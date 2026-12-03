@@ -26,6 +26,9 @@ async function tokenForAccount(account: IdentityRecord, hub_url: string, hub_id:
     account.security_level,
     undefined,
     account.subkey_cert,
+    undefined,
+    undefined,
+    false,
   );
   // Not "remember me" — this token was acquired transparently in the
   // background, not through a flow the user saw a remember-me choice for.

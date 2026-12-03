@@ -62,7 +62,17 @@ export async function acquireHubToken(
   subkey_cert?: unknown,
   alliance_voice_grant?: unknown,
   challenge_token?: string,
+  // False when signing in an account other than the active one: the saved
+  // hubs are the active account's, and asking them about another identity
+  // would tell them the two belong together (Wavvon-clients#547).
+  presentCerts = true,
 ): Promise<HubTokenResult> {
+  // Gathered before the challenge, whose clock is short. Certificates from
+  // issuers this hub trusts take the fast lane past the lobby and approval
+  // (certified-admission.md). They are issued to the master, which the hub
+  // resolves the same way.
+  const master = (subkey_cert as { master_pubkey?: string } | undefined)?.master_pubkey;
+  const certifications = presentCerts ? await presentableCertifications(auth_url, master ?? pubkeyHex) : [];
   const challengeRes: ChallengeResponse = await rawFetch(
     `${auth_url}/auth/challenge`,
     { method: "POST", body: JSON.stringify({ public_key: pubkeyHex }) },
@@ -102,11 +112,6 @@ export async function acquireHubToken(
   // Multi-device: presenting the cert lets the hub resolve this subkey to the
   // shared canonical identity (see resolve_canonical_identity in the hub).
   if (subkey_cert) body["subkey_cert"] = subkey_cert;
-  // Certificates from issuers this hub trusts take the fast lane past the
-  // lobby and approval (certified-admission.md). They are issued to the
-  // master, which the hub resolves the same way.
-  const master = (subkey_cert as { master_pubkey?: string } | undefined)?.master_pubkey;
-  const certifications = await presentableCertifications(auth_url, master ?? pubkeyHex);
   if (certifications.length > 0) body["certifications"] = certifications;
   // Voice in an alliance channel: a grant our own hub signed, which this hub
   // redeems for a voice-only session (alliances.md). Ignored by a hub that

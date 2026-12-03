@@ -475,13 +475,18 @@ pub(crate) async fn presentable_certs(
     hub_url: &str,
     subject: &str,
 ) -> Vec<serde_json::Value> {
-    let info: serde_json::Value = match client
-        .get(format!("{}/info", hub_url.trim_end_matches('/')))
-        .send()
-        .await
-    {
-        Ok(res) => res.json().await.unwrap_or_default(),
-        Err(_) => return Vec::new(),
+    // Sign-in waits on this, so a saved hub that is down must not hold it
+    // up: each request is short and they run side by side
+    // (Wavvon-clients#547).
+    const PER_HUB: std::time::Duration = std::time::Duration::from_secs(3);
+    async fn get_json(client: &reqwest::Client, url: String) -> Option<serde_json::Value> {
+        let res = client.get(url).timeout(PER_HUB).send().await.ok()?;
+        res.json().await.ok()
+    }
+
+    let Some(info) = get_json(client, format!("{}/info", hub_url.trim_end_matches('/'))).await
+    else {
+        return Vec::new();
     };
     let req = &info["cert_requirement"];
     let mut trusted: Vec<&str> = req["trusted_issuers"]
@@ -495,29 +500,34 @@ pub(crate) async fn presentable_certs(
         return Vec::new();
     }
 
+    let portfolios =
+        futures_util::future::join_all(crate::local_store::load_saved_hubs().into_iter().map(
+            |hub| {
+                get_json(
+                    client,
+                    format!(
+                        "{}/identity/{subject}/certs",
+                        hub.hub_url.trim_end_matches('/')
+                    ),
+                )
+            },
+        ))
+        .await;
     let mut out: Vec<serde_json::Value> = Vec::new();
-    for hub in crate::local_store::load_saved_hubs() {
-        let Ok(res) = client
-            .get(format!(
-                "{}/identity/{subject}/certs",
-                hub.hub_url.trim_end_matches('/')
-            ))
-            .send()
-            .await
-        else {
-            continue;
-        };
-        let certs: Vec<serde_json::Value> = res.json().await.unwrap_or_default();
-        for cert in certs {
-            let p = &cert["payload"];
-            let usable = p["label"].is_null()
-                && p["standing"] == "good"
-                && p["issuer_pubkey"]
-                    .as_str()
-                    .is_some_and(|i| trusted.contains(&i));
-            if usable && !out.iter().any(|c| c["signature"] == cert["signature"]) {
-                out.push(cert);
-            }
+    for cert in portfolios
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_array().cloned())
+        .flatten()
+    {
+        let p = &cert["payload"];
+        let usable = p["label"].is_null()
+            && p["standing"] == "good"
+            && p["issuer_pubkey"]
+                .as_str()
+                .is_some_and(|i| trusted.contains(&i));
+        if usable && !out.iter().any(|c| c["signature"] == cert["signature"]) {
+            out.push(cert);
         }
     }
     out

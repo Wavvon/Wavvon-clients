@@ -86,6 +86,22 @@ impl AuthCredentials {
         challenge_token: Option<&str>,
         alliance_voice_grant: Option<&serde_json::Value>,
     ) -> Result<AuthOutcome, String> {
+        let self_cert = match (&self.cert, &self.signing_source) {
+            (None, SigningSource::Legacy(identity)) => {
+                Some(self.self_signed_cert(identity, hub_url)?)
+            }
+            _ => None,
+        };
+        // Gathered before the challenge, whose clock is short. Certificates
+        // from issuers this hub trusts take the fast lane past the PoW floor,
+        // the lobby and approval (certified-admission.md). They are issued to
+        // the master, which the hub resolves the same way.
+        let subject = self
+            .cert
+            .as_ref()
+            .or(self_cert.as_ref())
+            .map_or(self.public_key_hex.as_str(), |c| c.master_pubkey.as_str());
+        let certs = crate::certs::presentable_certs(client, hub_url, subject).await;
         let challenge_raw = client
             .post(format!("{hub_url}/auth/challenge"))
             .json(&serde_json::json!({ "public_key": self.public_key_hex }))
@@ -154,25 +170,10 @@ impl AuthCredentials {
         // caller knows it. Nothing persists it: it is re-derivable from the
         // seed, the hub upserts by (master, subkey), and desktop reads device
         // certs from the hub rather than from disk.
-        let self_cert = match (&self.cert, &self.signing_source) {
-            (None, SigningSource::Legacy(identity)) => {
-                Some(self.self_signed_cert(identity, hub_url)?)
-            }
-            _ => None,
-        };
         if let Some(cert) = self.cert.as_ref().or(self_cert.as_ref()) {
             body["subkey_cert"] =
                 serde_json::to_value(cert).map_err(|e| format!("serialize cert: {e}"))?;
         }
-        // Certificates from issuers this hub trusts take the fast lane past
-        // the PoW floor, the lobby and approval (certified-admission.md). They
-        // are issued to the master, which the hub resolves the same way.
-        let subject = self
-            .cert
-            .as_ref()
-            .or(self_cert.as_ref())
-            .map_or(self.public_key_hex.as_str(), |c| c.master_pubkey.as_str());
-        let certs = crate::certs::presentable_certs(client, hub_url, subject).await;
         if !certs.is_empty() {
             body["certifications"] = serde_json::Value::Array(certs);
         }
