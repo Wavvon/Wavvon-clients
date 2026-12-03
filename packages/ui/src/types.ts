@@ -235,6 +235,9 @@ export interface User {
    *  `name_color_mode` — clients render it as-is, no priority logic. Null
    *  when nothing resolved (mode "none", or neither role nor user color set). */
   name_color: string | null;
+  /** Set client-side on the context-menu stand-in for a sender the hub
+   *  reports as no longer a member. Never sent by the hub. */
+  former?: boolean;
 }
 
 export interface LinkPreview {
@@ -761,6 +764,18 @@ export interface UserProfile {
   birthday: string | null;
   /** Final, server-resolved name color — see User.name_color. */
   name_color: string | null;
+  /** Hubs with `members.former`: true when this key is no longer a member.
+   *  Everything else on the profile is then empty or absent. */
+  former_member?: boolean;
+  /** Only for a viewer holding moderation.kick or moderation.ban. */
+  exit?: MemberExit;
+}
+
+export interface MemberExit {
+  kind: "left" | "kicked" | "banned";
+  at: number;
+  by: string | null;
+  reason: string | null;
 }
 
 export interface PublicHubEntry {

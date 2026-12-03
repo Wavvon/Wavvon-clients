@@ -11,14 +11,17 @@ interface Props {
   displayName: string;
   position: { x: number; y: number };
   channels: VoiceMoveChannelOption[];
-  onMove: (channelId: string) => void;
+  /** Omit when the viewer cannot move members. */
+  onMove?: (channelId: string) => void;
+  /** Omit when the viewer cannot kick from voice or the hub lacks `voice.kick`. */
+  onKick?: () => void;
   onClose: () => void;
 }
 
-/** Right-click menu on a voice roster participant — a single "Move to
- *  channel…" entry that reveals the channel picker as a hover submenu
- *  (events.md §7.1 Phase 1 client surface). */
-export function VoiceMoveMenu({ displayName, position, channels, onMove, onClose }: Props) {
+/** Right-click menu on a voice roster participant — "Move to channel…"
+ *  (a hover submenu with the channel picker, events.md §7.1 Phase 1 client
+ *  surface) and "Kick from voice". */
+export function VoiceMoveMenu({ displayName, position, channels, onMove, onKick, onClose }: Props) {
   const { t } = useTranslation();
 
   useEffect(() => {
@@ -42,7 +45,7 @@ export function VoiceMoveMenu({ displayName, position, channels, onMove, onClose
         onClick={(e) => e.stopPropagation()}
       >
         <div className="context-menu-header">{displayName}</div>
-        <HoverSubmenu
+        {onMove && <HoverSubmenu
           trigger={<button className="context-menu-item context-menu-submenu-trigger">{t("voice.move.menu_item")} ▸</button>}
         >
           {channels.length === 0 ? (
@@ -54,13 +57,19 @@ export function VoiceMoveMenu({ displayName, position, channels, onMove, onClose
               <button
                 key={c.id}
                 className="context-menu-item context-menu-subitem"
-                onClick={() => { onMove(c.id); onClose(); }}
+                onClick={() => { onMove?.(c.id); onClose(); }}
               >
                 {c.name}
               </button>
             ))
           )}
-        </HoverSubmenu>
+        </HoverSubmenu>}
+        {onKick && (
+          <button className="context-menu-item danger" onClick={() => { onKick(); onClose(); }}>
+            {t("voice.kick.menu_item")}
+            <span className="muted" style={{ display: "block", fontSize: "var(--text-xs)" }}>{t("voice.kick.hint")}</span>
+          </button>
+        )}
       </div>
     </div>
   );

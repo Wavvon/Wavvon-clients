@@ -166,6 +166,7 @@ commands.allow = [
   "list_hub_members",
   "search_member_keys",
   "kick_user_cmd",
+  "voice_kick_cmd",
   "ban_user_cmd",
   "report_message",
   "mute_user_cmd",

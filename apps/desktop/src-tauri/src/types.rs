@@ -570,6 +570,9 @@ pub(crate) enum WsServerMessage {
         #[serde(default)]
         auto: Option<bool>,
     },
+    /// The hub already dropped us from this voice room (`voice.kick`).
+    #[serde(rename = "voice_kicked")]
+    VoiceKicked { channel_id: String },
     #[serde(rename = "voice_joined")]
     VoiceJoined {
         channel_id: String,

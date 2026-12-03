@@ -5,6 +5,9 @@ import { formatRelative, formatPubkey } from "@wavvon/core";
 import type { ForumActions } from "./ForumView";
 import { LockIcon, ForumIcon, SearchIcon } from "../Icons";
 import { Avatar } from "../Avatar";
+import { FormerAvatar } from "../users/FormerAvatar";
+import { FormerMemberPill } from "../users/FormerMemberPill";
+import { useFormerMember } from "../../hooks/useFormerMembers";
 
 type ForumLayout = "list" | "grid";
 // A member's choice for every forum, kept on this device.
@@ -170,6 +173,11 @@ function ForumPostRow({ post, users, layout, self, onClick }: { post: PostSummar
   const { t } = useTranslation();
   const user = users.find((u) => u.public_key === post.author_pubkey);
   const author = user?.display_name || formatPubkey(post.author_pubkey);
+  const former = useFormerMember(post.author_hub ? null : post.author_pubkey);
+  const avatar = (size: number) => former
+    ? <FormerAvatar size={size} />
+    : <Avatar src={user?.avatar} name={author} pubkey={post.author_pubkey} size={size} self={self} />;
+  const authorName = <span>{author} {former && <FormerMemberPill />} · </span>;
   const title = post.is_deleted ? t("forum.detail.deleted_title") : (post.title || t("forum.detail.no_title"));
   const tags = !post.is_deleted && post.tags && post.tags.length > 0 ? (
     post.tags.map((tag) => <span key={tag.id} className="forum-post-tag">{tag.label}</span>)
@@ -194,13 +202,13 @@ function ForumPostRow({ post, users, layout, self, onClick }: { post: PostSummar
       >
         {layout === "list" ? (
           <>
-            {!post.is_deleted && <Avatar src={user?.avatar} name={author} pubkey={post.author_pubkey} size={36} self={self} />}
+            {!post.is_deleted && avatar(36)}
             <span className="forum-post-row-main">
               <span className="forum-post-title">{title}{marks}</span>
               {!post.is_deleted && post.excerpt && <span className="forum-post-excerpt">{post.excerpt}</span>}
               <span className="forum-post-meta">
                 {tags}
-                {!post.is_deleted && <span>{author} · </span>}
+                {!post.is_deleted && authorName}
                 {formatRelative(post.last_activity_at)}
                 {via}
                 {unread}
@@ -217,8 +225,8 @@ function ForumPostRow({ post, users, layout, self, onClick }: { post: PostSummar
             <span className="forum-post-title">{title}</span>
             {!post.is_deleted && post.excerpt && <span className="forum-post-excerpt">{post.excerpt}</span>}
             <span className="forum-post-meta foot">
-              {!post.is_deleted && <Avatar src={user?.avatar} name={author} pubkey={post.author_pubkey} size={22} self={self} />}
-              {!post.is_deleted && <span>{author} · </span>}
+              {!post.is_deleted && avatar(22)}
+              {!post.is_deleted && authorName}
               {formatRelative(post.last_activity_at)}
               {via}
               {unread}

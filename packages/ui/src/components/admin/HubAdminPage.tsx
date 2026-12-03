@@ -861,7 +861,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
                         <button className="btn-secondary btn-small" disabled={busy} onClick={() => void memberAction(m, props.onVoiceMuteMember, "hub.admin.members.done.voice_muted")}>{t("hub.admin.members.voice_mute")}</button>
                       )}
                       <span className="member-admin-gap" />
-                      <button className="btn-secondary btn-small danger" disabled={busy} onClick={() => void memberAction(m, props.onKickMember, "hub.admin.members.done.kicked")}>{t("hub.admin.members.kick")}</button>
+                      <button className="btn-secondary btn-small danger" disabled={busy} onClick={() => { if (confirm(t("message.ctx.kick_confirm", { name: m.display_name || formatPubkey(m.public_key) }))) void memberAction(m, props.onKickMember, "hub.admin.members.done.kicked"); }}>{t("hub.admin.members.kick")}</button>
                       <button className="btn-secondary btn-small danger" disabled={busy} onClick={() => void memberAction(m, props.onBanMember, "hub.admin.members.done.banned")}>{t("hub.admin.members.ban")}</button>
                     </>
                   }

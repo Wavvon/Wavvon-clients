@@ -82,7 +82,7 @@ import { EditDescriptionModal } from "@wavvon/ui";
 import { AppLaunchCard, EventComposer, PollComposer, FocusTrap, GameModal, KeyboardShortcuts, ChannelContextMenu, VoiceMoveMenu, VoiceMoveToast, VoiceMovePromptModal, SearchBar, DiscoverPage, Lobby, HubSetupWizard, HubSuggestions, hubInterestsOrDefault } from "@wavvon/ui";
 import { createEvent, createPoll } from "@platform";
 import { moveChannelOptions } from "@wavvon/ui";
-import { useVoiceMoveUx, usePresenceStatus, useHubSetupWizardGate } from "@wavvon/ui";
+import { useVoiceMoveUx, useVoiceKickedUx, usePresenceStatus, useHubSetupWizardGate } from "@wavvon/ui";
 import { HubAdminContainer } from "@components/admin/HubAdminContainer";
 import {
   channelPermissionsTabActions, channelBansTabActions, channelTalkPowerTabActions,
@@ -95,7 +95,7 @@ import { listFriends, listPendingFriendRequests, sendFriendRequest, acceptFriend
 import { MobileShell } from "@wavvon/ui";
 import { buildChannelTree } from "@wavvon/core";
 import type { TreeNode } from "@wavvon/core";
-import { listAppCommands, getDmBlocks, fetchVoiceRoster, activeSession, sendAppJoin, listConversations } from "@platform";
+import { listAppCommands, getDmBlocks, fetchVoiceRoster, kickFromVoice, activeSession, sendAppJoin, listConversations } from "@platform";
 import { sendSetStatus } from "@platform";
 import {
   listHubs,
@@ -458,6 +458,7 @@ export default function App({ initialView }: AppProps = {}) {
   });
   const video = useVideo({ voiceChannelId: voice.voiceChannelId, showHubError, publicKeyRef });
   const voiceMoveUx = useVoiceMoveUx({ joinVoice: voice.handleVoiceJoin, isInVoice: voice.isInOrJoiningVoice });
+  const voiceKickedUx = useVoiceKickedUx({ getVoiceChannelId: voice.getVoiceChannelId, leaveVoice: voice.handleVoiceLeave, onNotice: showNotice });
   const whisper = useWhisper({ activeHubId, voiceChannelId: voice.voiceChannelId });
   voiceExtRef.current = {
     createVideoSession: video.createVideoSession,
@@ -592,6 +593,7 @@ export default function App({ initialView }: AppProps = {}) {
     handleVideoMessage: video.handleVideoMessage,
     receiveWhisperEvent: whisper.receiveWhisperEvent,
     onVoiceMovePush: voiceMoveUx.onVoiceMovePush,
+    onVoiceKickedPush: voiceKickedUx.onVoiceKickedPush,
     setActiveApps, setActiveOpenApp,
   });
 
@@ -915,6 +917,7 @@ export default function App({ initialView }: AppProps = {}) {
     canSendMessages, canUseSoundboard, canScreenShare, canUseCamera, canManageSoundboard,
     canManageHubAlliances, myRoles, myMaxPriority,
   } = usePermissions(meInfo, voice.myVoicePerms, voice.voiceChannelId);
+  const canKickVoice = can("voice.kick") && activeHubSupports("voice.kick");
 
   // First-run hub setup wizard (decisions.md 2026-07-25): shown once per hub
   // when an admin lands on an empty channel list. "Done" covers both
@@ -1076,7 +1079,11 @@ export default function App({ initialView }: AppProps = {}) {
           displayName={voiceMoveUx.voiceMoveMenu.displayName}
           position={voiceMoveUx.voiceMoveMenu.position}
           channels={voiceMoveChannelOptions}
-          onMove={(channelId) => { handleMoveMember(voiceMoveUx.voiceMoveMenu!.pubkey, channelId); voiceMoveUx.setVoiceMoveMenu(null); }}
+          onMove={canMoveMembers ? (channelId) => { handleMoveMember(voiceMoveUx.voiceMoveMenu!.pubkey, channelId); voiceMoveUx.setVoiceMoveMenu(null); } : undefined}
+          onKick={canKickVoice ? () => {
+            const { pubkey, currentChannelId } = voiceMoveUx.voiceMoveMenu!;
+            kickFromVoice(currentChannelId, pubkey).catch((e) => showHubError(e instanceof HubApiError && e.status === 409 ? t("voice.kick.not_in_room") : t("voice.kick.failed")));
+          } : undefined}
           onClose={() => voiceMoveUx.setVoiceMoveMenu(null)}
         />
       )}
@@ -1258,7 +1265,7 @@ export default function App({ initialView }: AppProps = {}) {
         canCreateInvites={canCreateInvites}
         canEditChannelPermissions={canEditChannelPermissions}
         canManageRoles={canManageRoles}
-        canMoveMembers={canMoveMembers}
+        canMoveMembers={canMoveMembers || canKickVoice}
         canUseSoundboard={canUseSoundboard}
         canScreenShare={canScreenShare}
         canUseCamera={canUseCamera}

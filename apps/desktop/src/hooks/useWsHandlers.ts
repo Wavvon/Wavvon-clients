@@ -17,6 +17,7 @@ export interface WsHandlersParams {
   /// Current whisper receive opt-out, re-pushed on every (re)connect.
   whisperOptoutRef: RefObject<boolean>;
   onVoiceMove: (raw: unknown) => void;
+  onVoiceKicked: (raw: unknown) => void;
   setHubConnected: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
   setAssertiveAnnouncement: (msg: string) => void;
   setToast: (msg: string) => void;
@@ -92,6 +93,7 @@ export function useWsHandlers({
   onBotAppOpen,
   onBotAppClose,
   onVoiceMove,
+  onVoiceKicked,
   onChannelsChanged,
   onHubBrandingChanged,
   onSoundboardPlayed,
@@ -223,6 +225,13 @@ export function useWsHandlers({
             );
           }
         )
+      );
+
+      scope.add(
+        listen<{ hub_id: string; channel_id: string }>("voice-kicked", (event) => {
+          if (event.payload.hub_id !== activeHubIdRef.current) return;
+          onVoiceKicked(event.payload);
+        })
       );
 
       scope.add(

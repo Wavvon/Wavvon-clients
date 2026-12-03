@@ -298,6 +298,7 @@ pub fn run() {
             admin::list_hub_members,
             admin::search_member_keys,
             admin::kick_user_cmd,
+            admin::voice_kick_cmd,
             admin::ban_user_cmd,
             admin::report_message,
             admin::mute_user_cmd,

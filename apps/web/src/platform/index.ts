@@ -195,7 +195,7 @@ export { getNotifPref, setNotifPref } from "./notifPrefs";
 export { pushSupported, enablePush, disablePush, disableAllPush } from "./push";
 export type { PushNotifyMode, PushPrefs, PushTexts } from "./push";
 
-export { fetchVoiceRoster } from "./commands/voice";
+export { fetchVoiceRoster, kickFromVoice } from "./commands/voice";
 
 export {
   listSoundboardClips,

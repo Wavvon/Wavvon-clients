@@ -7,6 +7,8 @@ interface Props {
   position: { x: number; y: number };
   senderLabel: string;
   senderPubkey: string;
+  /** The hub reports the author as no longer a member: only Ban stays. */
+  senderFormer?: boolean;
   isMine: boolean;
   canDelete: boolean;
   isAdmin: boolean;
@@ -35,7 +37,7 @@ interface Props {
  * top, then actions for its author. Author moderation mirrors
  * UserContextMenu (the menu the author's name/avatar opens). */
 export function MessageContextMenu({
-  position, senderLabel, senderPubkey, isMine, canDelete, isAdmin, isPinned,
+  position, senderLabel, senderPubkey, senderFormer, isMine, canDelete, isAdmin, isPinned,
   onClose, onReply, onCopyText, onCopyLink, onMarkUnread, isSaved, onToggleSave, onRemind, onRemindCustom, onPinToggle, onEdit, onDelete,
   onReport, onViewProfile, onToast, onMute, onKick, onBan,
 }: Props) {
@@ -176,12 +178,16 @@ export function MessageContextMenu({
         </button>
         {isAdmin && !isMine && (
           <>
-            <button className="context-menu-item" onClick={() => void moderate("mute")}>
-              {t("message.ctx.mute")}
-            </button>
-            <button className="context-menu-item danger" onClick={() => void moderate("kick")}>
-              {t("message.ctx.kick")}
-            </button>
+            {!senderFormer && (
+              <>
+                <button className="context-menu-item" onClick={() => void moderate("mute")}>
+                  {t("message.ctx.mute")}
+                </button>
+                <button className="context-menu-item danger" onClick={() => void moderate("kick")}>
+                  {t("message.ctx.kick")}
+                </button>
+              </>
+            )}
             <button className="context-menu-item danger" onClick={() => void moderate("ban")}>
               {t("message.ctx.ban")}
             </button>

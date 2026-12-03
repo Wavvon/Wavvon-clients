@@ -731,6 +731,20 @@ pub(crate) async fn kick_user_cmd(
 }
 
 #[tauri::command]
+pub(crate) async fn voice_kick_cmd(
+    channel_id: String,
+    target_public_key: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    post_moderation(
+        &state,
+        &format!("channels/{channel_id}/voice-kick/{target_public_key}"),
+        serde_json::json!({}),
+    )
+    .await
+}
+
+#[tauri::command]
 pub(crate) async fn ban_user_cmd(
     target_public_key: String,
     reason: Option<String>,

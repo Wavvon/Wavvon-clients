@@ -21,6 +21,9 @@ import { MessageContextMenu } from "./MessageContextMenu";
 import { RemindAtModal } from "./RemindAtModal";
 import { formatMuteEnd as formatRemindTime } from "../layout/MuteForItems";
 import { Avatar } from "../Avatar";
+import { FormerAvatar } from "../users/FormerAvatar";
+import { FormerMemberPill, FormerMemberPillFor } from "../users/FormerMemberPill";
+import { useFormerMember } from "../../hooks/useFormerMembers";
 import { MessageAttachments } from "../Attachments";
 import { StickerMessage } from "../stickers/StickerMessage";
 import type { StickerActions } from "../stickers/stickerActions";
@@ -179,6 +182,7 @@ export function MessageRow({
     myRoles.some((r) => r.permissions.some((p) => p === "messages.manage"));
   const isEditing = editingMessageId === m.id;
   const senderUser = users.find((u) => u.public_key === m.sender);
+  const former = useFormerMember(m.masquerade ? null : m.sender);
   const senderLabel = senderUser?.display_name || m.sender_name || formatPubkey(m.sender);
   // A masquerade shows another name and, when the hub keeps its own copy, an
   // avatar. Only a hub path is loaded: a third-party URL (a hub that predates
@@ -261,6 +265,7 @@ export function MessageRow({
       position={ctxMenu}
       senderLabel={senderLabel}
       senderPubkey={m.sender}
+      senderFormer={former}
       isMine={isMine}
       canDelete={canDelete}
       isAdmin={isAdmin}
@@ -334,6 +339,7 @@ export function MessageRow({
           >
             {shownName}
           </span>
+          {former && <FormerMemberPill />}
           {m.masquerade && <span className="app-badge">{t("message.via", { name: senderLabel })}</span>}
           {showBirthdayBadge && <span className="birthday-badge" title={t("message.birthday")} aria-label={t("message.birthday")}><CakeIcon size={13} /></span>}
           <span className="action-text">
@@ -371,7 +377,9 @@ export function MessageRow({
           </div>
         )}
         <span className="message-avatar" onContextMenu={(e) => onAuthorContextMenu(e, m.sender, senderLabel)}>
-          <Avatar src={m.masquerade ? masqueradeAvatar : senderUser?.avatar} name={shownName} pubkey={m.sender} size={40} self={m.sender === publicKey && !m.masquerade} />
+          {former
+            ? <FormerAvatar size={40} />
+            : <Avatar src={m.masquerade ? masqueradeAvatar : senderUser?.avatar} name={shownName} pubkey={m.sender} size={40} self={m.sender === publicKey && !m.masquerade} />}
         </span>
         {/* Who and when sit on their own line above the message, so the body
             can be the largest type in the stream. A flat row put the name at
@@ -385,6 +393,7 @@ export function MessageRow({
           >
             {shownName}
           </span>
+          {former && <FormerMemberPill />}
           {m.masquerade && <span className="app-badge">{t("message.via", { name: senderLabel })}</span>}
           {showBirthdayBadge && <span className="birthday-badge" title={t("message.birthday")} aria-label={t("message.birthday")}><CakeIcon size={13} /></span>}
           {senderUser?.is_webhook && (
@@ -595,6 +604,7 @@ export function MessageRow({
                       >
                         {rLabel}
                       </span>
+                      <FormerMemberPillFor pubkey={reply.sender} />
                       <span className="message-time" title={formatFullTimestamp(reply.created_at)}>
                         {formatRelative(reply.created_at)}
                       </span>

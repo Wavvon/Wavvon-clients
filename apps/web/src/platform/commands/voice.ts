@@ -6,6 +6,11 @@ export async function fetchVoiceRoster(): Promise<Record<string, VoiceParticipan
   return res.json() as Promise<Record<string, VoiceParticipant[]>>;
 }
 
+/** Removes someone from the voice room only (`voice.kick`); they may rejoin at once. */
+export async function kickFromVoice(channelId: string, publicKey: string): Promise<void> {
+  await hubFetch(`/channels/${channelId}/voice-kick/${publicKey}`, { method: "POST" });
+}
+
 // The floor in a room with a talk-power threshold (moderation.md, raise hand).
 export async function raiseHand(channelId: string): Promise<void> {
   await hubFetch(`/channels/${channelId}/raise-hand`, { method: "POST" });

@@ -351,6 +351,7 @@ export type {
   FavoriteHub,
   BadgeSummary,
   UserProfile,
+  MemberExit,
   PublicHubEntry,
   PublicHubProfile,
   MemberHistoryEntry,
@@ -533,6 +534,9 @@ export { useNoticeToast } from "./hooks/useNoticeToast";
 export type { Notice } from "./hooks/useNoticeToast";
 export { useVoiceMoveUx } from "./hooks/useVoiceMoveUx";
 export type { VoiceMoveMenuState } from "./hooks/useVoiceMoveUx";
+export { useVoiceKickedUx } from "./hooks/useVoiceKickedUx";
+export { useFormerMembersState, FormerMembersContext } from "./hooks/useFormerMembers";
+
 export { RemoveHubModal } from "./components/RemoveHubModal";
 export { EncryptionWarningModal } from "./components/EncryptionWarningModal";
 export { ContentReportsSection } from "./components/admin/ContentReportsSection";

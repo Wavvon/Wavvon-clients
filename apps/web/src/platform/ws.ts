@@ -50,6 +50,8 @@ export interface WsHandlers {
   onAppEvent?: (e: object) => void;
   /** Hub-pushed voice_move (events.md §7.1) — targeted-by-pubkey, like whisper. */
   onVoiceMove?: (e: object) => void;
+  /** The hub dropped us from a voice room (`voice.kick`); it has already removed us. */
+  onVoiceKicked?: (e: object) => void;
   /** voice-transport-v2.md E2E key distribution — a peer's key offer for us. */
   onVoiceKeyReceived?: (e: object) => void;
   /** A newcomer needs our current voice key; reply with a one-bundle offer. */
@@ -265,6 +267,8 @@ export class HubWebSocket {
       this.handlers.onVoiceZoneState?.(tagged);
     } else if (type === "voice_move") {
       this.handlers.onVoiceMove?.(tagged);
+    } else if (type === "voice_kicked") {
+      this.handlers.onVoiceKicked?.(tagged);
     } else if (type === "voice_key_received") {
       this.handlers.onVoiceKeyReceived?.(tagged);
     } else if (type === "voice_key_request") {

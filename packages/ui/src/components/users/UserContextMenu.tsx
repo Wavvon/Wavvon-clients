@@ -62,6 +62,7 @@ export function UserContextMenu({
   const [profile, setProfile] = useState<PublicHubProfile | null | "loading">(actions.fetchPublicProfile ? "loading" : null);
   const [history, setHistory] = useState<MemberHistoryEntry[]>([]);
   const isSelf = pubkey === publicKey;
+  const former = user.former === true;
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -138,7 +139,7 @@ export function UserContextMenu({
   }
 
   async function handleKick() {
-    if (!confirm(`Kick ${displayName ?? formatPubkey(pubkey)}?`)) return;
+    if (!confirm(t("message.ctx.kick_confirm", { name: displayName ?? formatPubkey(pubkey) }))) return;
     try {
       await actions.kickUser(pubkey);
       onToast("Kicked");
@@ -211,12 +212,12 @@ export function UserContextMenu({
           {displayName || formatPubkey(pubkey)}
         </div>
 
-        {!isSelf && actions.dm && (
+        {!isSelf && !former && actions.dm && (
           <button className="context-menu-item" onClick={() => { actions.dm!(user); onClose(); }}>
             {t("user.ctx.dm")}
           </button>
         )}
-        {!isSelf && actions.addFriend && (
+        {!isSelf && !former && actions.addFriend && (
           <button className="context-menu-item" onClick={() => { actions.addFriend!(user); onClose(); }}>
             {t("user.ctx.add_friend")}
           </button>
@@ -243,7 +244,7 @@ export function UserContextMenu({
           </button>
         )}
 
-        {canManageRoles && (
+        {canManageRoles && !former && (
           <>
             <div className="context-menu-separator" />
             <div className="context-menu-header">{t("user.ctx.roles")}</div>
@@ -303,8 +304,8 @@ export function UserContextMenu({
         {isAdmin && !isSelf && (
           <>
             <div className="context-menu-separator" />
-            <button className="context-menu-item" onClick={handleMute}>{t("message.ctx.mute")}</button>
-            <button className="context-menu-item danger" onClick={handleKick}>{t("message.ctx.kick")}</button>
+            {!former && <button className="context-menu-item" onClick={handleMute}>{t("message.ctx.mute")}</button>}
+            {!former && <button className="context-menu-item danger" onClick={handleKick}>{t("message.ctx.kick")}</button>}
             <button className="context-menu-item danger" onClick={handleBan}>{t("message.ctx.ban")}</button>
           </>
         )}
