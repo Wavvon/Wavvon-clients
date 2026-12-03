@@ -8819,16 +8819,6 @@ a.embed-title:hover {
    BOT CARD POPOVER
    ============================================================ */
 
-.cert-lockout-warning {
-  background: rgba(255, 80, 80, 0.1);
-  border: 1px solid rgba(255, 80, 80, 0.35);
-  border-radius: var(--r-sm, 4px);
-  color: var(--danger);
-  font-size: 0.8rem;
-  padding: 8px 12px;
-  margin-top: 6px;
-}
-
 .participant-gain-badge {
   margin-left: 4px;
   font-size: 12px;
