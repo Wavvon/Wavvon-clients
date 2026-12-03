@@ -43,20 +43,22 @@ pub(crate) fn open_mini_app(
         return Ok(());
     }
 
-    let init_script = format!(
-        "window.__WAVVON_HUB__ = {:?}; \
-         window.__WAVVON_TOKEN__ = {:?}; \
-         window.__WAVVON_CHANNEL__ = {:?}; \
-         window.__WAVVON_APP_ID__ = {:?}; \
-         window.__WAVVON_REQUIRES_CAMERA__ = {};          {}",
-        hub_url, token, channel_id, app_id, requires_camera, VOICE_BRIDGE_SCRIPT
-    );
-
     let url: url::Url = url.parse().map_err(|e: url::ParseError| e.to_string())?;
+    if !matches!(url.scheme(), "https" | "http") {
+        return Err("a mini-app must be an http(s) page".into());
+    }
     // The window has no address bar, so its title is where the user sees whose
     // page this is.
     let title = format!("Mini App - {}", url.host_str().unwrap_or_default());
     let origin = url.origin().ascii_serialization();
+    let init_script = init_script(
+        &origin,
+        &hub_url,
+        &token,
+        &channel_id,
+        &app_id,
+        requires_camera,
+    );
 
     // The injected listener forwards a frame's voice request to one command.
     // Only this window, and only while it is on the app's own origin, may call it.
@@ -110,6 +112,41 @@ pub(crate) fn open_mini_app(
     });
 
     Ok(())
+}
+
+/// The script a mini-app window runs on every page it loads. The hub named one
+/// origin, so only a page on that origin gets the token: anywhere the app
+/// navigates or is redirected to gets nothing (Wavvon-clients#549).
+fn init_script(
+    origin: &str,
+    hub_url: &str,
+    token: &str,
+    channel_id: &str,
+    app_id: &str,
+    requires_camera: bool,
+) -> String {
+    format!(
+        "if (window.location.origin === {origin:?}) {{ \
+         window.__WAVVON_HUB__ = {hub_url:?}; \
+         window.__WAVVON_TOKEN__ = {token:?}; \
+         window.__WAVVON_CHANNEL__ = {channel_id:?}; \
+         window.__WAVVON_APP_ID__ = {app_id:?}; \
+         window.__WAVVON_REQUIRES_CAMERA__ = {requires_camera}; \
+         {VOICE_BRIDGE_SCRIPT} }}"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn token_is_set_only_inside_the_origin_check() {
+        let s = super::init_script("https://app.example", "https://hub", "tok", "c", "a", false);
+        let gate = s
+            .find("if (window.location.origin === \"https://app.example\") {")
+            .unwrap();
+        assert!(s.find("__WAVVON_TOKEN__").unwrap() > gate);
+        assert!(s.trim_end().ends_with('}'));
+    }
 }
 
 #[tauri::command]
