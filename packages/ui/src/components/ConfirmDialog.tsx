@@ -69,6 +69,9 @@ export function askConfirm(request: ConfirmRequest): Promise<boolean> {
   const [title, ...rest] = request.title.split("\n\n");
   request = { ...request, title, body: request.body ?? (rest.join(" ") || undefined) };
   const host = document.body.appendChild(document.createElement("div"));
+  // Above every other overlay, the hub admin modal (9000) included: the
+  // question is asked from inside it.
+  host.style.cssText = "position: relative; z-index: 9500;";
   const root = createRoot(host);
   return new Promise<boolean>((resolve) => {
     const settle = (ok: boolean) => {
