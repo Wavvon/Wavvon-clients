@@ -170,6 +170,7 @@ interface Props {
   voiceStage?: VoiceStageInfo;
   memberActivity?: Map<string, MemberActivity>;
   hideBirthdays?: boolean;
+  formerMembersEnabled?: boolean;
   inputText: string;
   typingByKey: Record<string, TypingEntry>;
   dmTypingByKey: Record<string, TypingEntry>;
@@ -230,7 +231,7 @@ interface Props {
 
 export function ContentArea(props: Props) {
   const {
-    hubs, activeHubId, channels, users, selectedChannel, isAdmin,
+    hubs, activeHubId, channels, users, selectedChannel, isAdmin, myRoles,
     voicePartByChannel, canMoveMembers, onMoveMember, onScrollToMessage,
   } = props;
   const [showPinned, setShowPinned] = useState(false);
@@ -273,6 +274,9 @@ export function ContentArea(props: Props) {
   const profileCardActions: UserProfileCardActions = {
     getUserProfile: (pubkey) => invoke<UserProfile>("get_user_profile", { hubUrl: activeHub?.hub_url ?? "", pubkey }),
     listRoleCategories: () => invoke<RoleCategory[]>("list_role_categories"),
+    unbanUser: isAdmin || myRoles.some((r) => r.permissions?.includes("moderation.ban"))
+      ? (pubkey) => invoke("unban_user", { targetPublicKey: pubkey })
+      : undefined,
     saveMyProfile: (_hubId, fields) =>
       invoke<void>("update_my_profile_on_hub", { hubUrl: activeHub?.hub_url ?? "", profile: fields }),
   };

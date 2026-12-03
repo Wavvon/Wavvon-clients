@@ -867,6 +867,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     voiceChannelId,
     voiceHubUrl,
     isInOrJoiningVoice: () => !!voiceChannelIdRef.current || !!joiningVoiceRef.current,
+    getVoiceChannelId: () => voiceChannelIdRef.current,
     floor,
     stagePins,
     selfMuted,

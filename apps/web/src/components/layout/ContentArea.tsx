@@ -399,7 +399,13 @@ export function ContentArea(props: Props) {
         onStartConversation={dms.handleStartConversation}
         dmPeerNames={dms.peerNames}
         alliancePeopleActions={activeHubSupports("alliance.people") ? alliancePeopleActions : undefined}
-        profileCardActions={profileCardActions}
+        profileCardActions={{
+          ...profileCardActions,
+          unbanUser: hasPerm("moderation.ban")
+            ? async (pk) => { await hubFetch(`/moderation/bans/${pk}`, { method: "DELETE" }); }
+            : undefined,
+        }}
+        formerMembersEnabled={activeHubSupports("members.former")}
         forumActions={forumActions}
         messageRowActions={{
           ...messageRowActions,

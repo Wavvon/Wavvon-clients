@@ -674,6 +674,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     positionRefused,
     positionRefusals,
     isInOrJoiningVoice: () => !!voiceChannelIdRef.current || !!joiningVoiceRef.current,
+    getVoiceChannelId: () => voiceChannelIdRef.current,
     floor,
     stagePins,
     selfMuted,

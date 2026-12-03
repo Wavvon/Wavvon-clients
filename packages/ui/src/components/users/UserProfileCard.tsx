@@ -11,6 +11,7 @@ import { GameEmojiRow } from "../profile/GameEmojiRow";
 import { StatusBubble } from "../profile/StatusBubble";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 import { CloseIcon } from "../Icons";
+import { FormerMemberCard } from "./FormerMemberCard";
 
 const ACTIVITIES_MAX = 500;
 
@@ -24,6 +25,8 @@ const trimToNull = (s: string) => {
  * no `saveMyProfile` → view-only own-profile fields. */
 export interface UserProfileCardActions {
   getUserProfile: (pubkey: string) => Promise<UserProfile>;
+  /** Moderator's Unban on a former member's card. Omit unless the viewer may unban. */
+  unbanUser?: (pubkey: string) => Promise<void>;
   listRoleCategories?: (hubId: string) => Promise<RoleCategory[]>;
   saveMyProfile?: (
     hubId: string,
@@ -38,6 +41,8 @@ interface Props {
   activeHubId?: string | null;
   actions: UserProfileCardActions;
   onClose: () => void;
+  /** Resolves a key to a member's name, for "by whom" on a former member's card. */
+  memberName?: (pubkey: string) => string | null;
   onStartConversation?: (pubkey: string) => void;
 }
 
@@ -58,7 +63,7 @@ function loadRoleCategories(hubId: string, listRoleCategories: (hubId: string) =
   return cached;
 }
 
-export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClose, onStartConversation }: Props) {
+export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClose, memberName, onStartConversation }: Props) {
   useCloseOnEscape(onClose);
   const { t } = useTranslation();
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -168,7 +173,17 @@ export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClos
           </p>
         )}
 
-        {profile && (
+        {profile?.former_member === true && (
+          <FormerMemberCard
+            pubkey={pubkey}
+            displayName={profile.display_name}
+            exit={profile.exit}
+            memberName={memberName}
+            onUnban={actions.unbanUser}
+          />
+        )}
+
+        {profile && profile.former_member !== true && (
           <>
             {/* Banner: the member's cover / accent / key-derived colors —
                 the payoff for the profile cosmetics. */}

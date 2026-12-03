@@ -199,6 +199,12 @@ pub(crate) async fn spawn_ws_task(
                                             "auto": auto,
                                         }));
                                     }
+                                    WsServerMessage::VoiceKicked { channel_id } => {
+                                        let _ = app.emit("voice-kicked", serde_json::json!({
+                                            "hub_id": hub_id_for_task,
+                                            "channel_id": channel_id,
+                                        }));
+                                    }
                                     WsServerMessage::VoiceJoined { channel_id, participants, voice_token, may_speak } => {
                                         // Bind the WebRTC voice session with the token
                                         // (voice-transport-v3.md). Spawned so the WS receive

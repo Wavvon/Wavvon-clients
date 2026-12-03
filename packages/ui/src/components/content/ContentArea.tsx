@@ -41,6 +41,7 @@ import { WelcomeInviteBanner } from "./WelcomeInviteBanner";
 import { CloseIcon } from "../Icons";
 import { FocusTrap } from "../FocusTrap";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
+import { useFormerMembersState, FormerMembersContext } from "../../hooks/useFormerMembers";
 import type { AllianceScrollback } from "../../hooks/useAlliances";
 
 interface SelectedAllianceChannel {
@@ -161,6 +162,8 @@ interface Props {
   dmPeerNames?: Record<string, string>;
   onShowPinned: () => void;
   profileCardActions: UserProfileCardActions;
+  /** Hub advertises `members.former`: mark and handle senders who left. */
+  formerMembersEnabled?: boolean;
 
   // Per-app platform wiring (built by the caller; see forumActions/messageRowActions
   // precedent -- packages/ui never imports @platform or Tauri's invoke directly).
@@ -227,7 +230,7 @@ export function ContentArea({
   dmPeerNames,
   alliancePeopleActions,
   onShowPinned,
-  profileCardActions,
+  profileCardActions, formerMembersEnabled,
   forumActions, messageRowActions, stickerActions, onSendVoice,
   loadHubEmojis, loadChannelPolls, loadThreadReplies,
   loadExpandedThreads, saveExpandedThreads,
@@ -236,6 +239,12 @@ export function ContentArea({
   getEvents, deleteEvent, rsvpEvent, createEvent, eventStaging,
 }: Props) {
   const { t } = useTranslation();
+  const formerMembers = useFormerMembersState({
+    enabled: !!formerMembersEnabled,
+    hubId: activeHubId,
+    users,
+    getProfile: profileCardActions.getUserProfile,
+  });
 
   const [slashSuggestions, setSlashSuggestions] = useState<SlashCommandEntry[]>([]);
   const [slashSelectedIdx, setSlashSelectedIdx] = useState(0);
@@ -356,6 +365,7 @@ export function ContentArea({
       online: false,
       group_role: null,
       name_color: null,
+      former: formerMembers.isFormer(pubkey),
     };
     onSetUserContextMenu({ x: e.clientX, y: e.clientY, user });
   }
@@ -477,7 +487,7 @@ export function ContentArea({
   );
 
   return (
-    <>
+    <FormerMembersContext.Provider value={formerMembers}>
       <div
         role="status"
         aria-live="polite"
@@ -760,6 +770,7 @@ export function ContentArea({
           myPubkey={publicKey}
           activeHubId={activeHubId}
           actions={profileCardActions}
+          memberName={(pk) => users.find((u) => u.public_key === pk)?.display_name ?? null}
           onClose={() => setProfileCardPubkey(null)}
           onStartConversation={onStartConversation ? (pubkey) => {
             setProfileCardPubkey(null);
@@ -795,6 +806,6 @@ export function ContentArea({
           </FocusTrap>
         </div>
       )}
-    </>
+    </FormerMembersContext.Provider>
   );
 }

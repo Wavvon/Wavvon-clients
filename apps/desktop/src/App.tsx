@@ -26,7 +26,7 @@ import { SavedMessagesModal, notifyReminder, type SavedMessage } from "@wavvon/u
 import { useSavedList } from "./hooks/useSavedList";
 import { PendingApplication } from "./components/PendingApplication";
 import { AppLaunchCard, DiscoverPage, Lobby, type CreateEventPayload, type HubEvent, type Poll, ClockIcon, HubRefusedPanel, SettingsModal } from "@wavvon/ui";
-import { useConfirm, useNoticeToast, NoticeToast, VoiceMoveMenu, VoiceMoveToast, VoiceMovePromptModal, SearchBar, moveChannelOptions } from "@wavvon/ui";
+import { useConfirm, useNoticeToast, useVoiceKickedUx, NoticeToast, VoiceMoveMenu, VoiceMoveToast, VoiceMovePromptModal, SearchBar, moveChannelOptions } from "@wavvon/ui";
 import { useVoiceMoveUx, usePresenceStatus, useHubSetupWizardGate, useSoundboardChips } from "@wavvon/ui";
 import { WhisperInbox } from "@wavvon/ui";
 import type { GlobalSearchResult } from "@wavvon/ui";
@@ -61,6 +61,7 @@ import { useHubAdmin } from "./hooks/useHubAdmin";
 import { useFriends } from "./hooks/useFriends";
 import { useSettingsProfile } from "./hooks/useSettingsProfile";
 import { useActiveHubTheme } from "./hooks/useActiveHubTheme";
+import { useHubCapabilities } from "./hooks/useHubCapabilities";
 import { useActiveHubLanguages } from "./hooks/useActiveHubLanguages";
 import { useDms } from "./hooks/useDms";
 import { useChannelMessages } from "./hooks/useChannelMessages";
@@ -617,6 +618,12 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     onVoiceMovePush,
   } = useVoiceMoveUx({ joinVoice: (id) => void voice.handleVoiceJoin(id), isInVoice: voice.isInOrJoiningVoice });
 
+  const voiceKickedUx = useVoiceKickedUx({
+    getVoiceChannelId: voice.getVoiceChannelId,
+    leaveVoice: leaveVoiceChannel,
+    onNotice: showNotice,
+  });
+
   // Web's useVoice clears this on voice-leave (extRef.clearVoiceChannelNameHint);
   // desktop's hook has no ext-callback hook, so the call site clears it directly.
   function leaveVoiceChannel() {
@@ -625,6 +632,14 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   }
 
   const canMoveMembers = isAdmin || myRoles.some((r) => r.permissions?.includes("voice.move_members"));
+  const activeHubCaps = useHubCapabilities(hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? null);
+  const canKickVoice = activeHubCaps.includes("voice.kick")
+    && (isAdmin || myRoles.some((r) => r.permissions?.includes("voice.kick")));
+
+  function handleKickFromVoice(channelId: string, targetPubkey: string) {
+    invoke("voice_kick_cmd", { channelId, targetPublicKey: targetPubkey })
+      .catch((e) => setToast(String(e).includes("409") ? t("voice.kick.not_in_room") : t("voice.kick.failed")));
+  }
   const voiceMoveChannelOptions = useMemo(
     () => moveChannelOptions(channels).filter((c) => c.id !== voiceMoveMenu?.currentChannelId),
     [channels, voiceMoveMenu],
@@ -817,6 +832,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     onBotAppOpen,
     onBotAppClose,
     onVoiceMove: onVoiceMovePush,
+    onVoiceKicked: voiceKickedUx.onVoiceKickedPush,
     onChannelsChanged: () => {
       invoke<Channel[]>("list_channels").then(setChannels).catch(() => {});
     },
@@ -1508,7 +1524,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                   setShowCreateChannel={setShowCreateChannel}
                   setChannelSettingsModal={setChannelSettingsModal}
                   leaveVoiceChannel={leaveVoiceChannel}
-                  canMoveMembers={canMoveMembers}
+                  canMoveMembers={canMoveMembers || canKickVoice}
                   openFriends={openFriends}
                   openVoiceSettings={() => { settingsProfile.setSettingsTab("voice"); void openSettings(); }}
                   onDragEnd={handleDragEnd}
@@ -1564,7 +1580,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                     displayName={voiceMoveMenu.displayName}
                     position={voiceMoveMenu.position}
                     channels={voiceMoveChannelOptions}
-                    onMove={(channelId) => { handleMoveMember(voiceMoveMenu.pubkey, channelId); setVoiceMoveMenu(null); }}
+                    onMove={canMoveMembers ? (channelId) => { handleMoveMember(voiceMoveMenu.pubkey, channelId); setVoiceMoveMenu(null); } : undefined}
+                    onKick={canKickVoice ? () => handleKickFromVoice(voiceMoveMenu.currentChannelId, voiceMoveMenu.pubkey) : undefined}
                     onClose={() => setVoiceMoveMenu(null)}
                   />
                 )}

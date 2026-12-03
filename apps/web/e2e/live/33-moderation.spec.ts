@@ -71,7 +71,14 @@ test("hub admin says what a mute and a kick did", async ({ page, browser }) => {
     await expect(row.locator(".member-admin-meta")).toContainText("muted");
     await expect(row.getByRole("button", { name: "Unmute", exact: true })).toBeVisible();
 
+    // A hub kick asks first and says what it ends.
+    let confirmText = "";
+    page.once("dialog", (d) => {
+      confirmText = d.message();
+      void d.accept();
+    });
     await row.getByRole("button", { name: "Kick", exact: true }).click();
+    await expect.poll(() => confirmText).toContain("Certificates and conditional badges");
     await expect(page.getByText(`${memberName} was kicked.`)).toBeVisible({ timeout: 10000 });
     await expect(row).toHaveCount(0);
   } finally {

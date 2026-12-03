@@ -189,6 +189,7 @@ export function ContentAreaContainer({
         voiceActiveUsers={voice.speakingPubkeys}
         memberActivity={memberActivity(voice.voicePartByChannel, voice.hubStreams, (id) => channels.find((c) => c.id === id)?.name)}
         hideBirthdays={hideBirthdays}
+        formerMembersEnabled={caps.includes("members.former")}
         inputText={channelMessages.inputText}
         typingByKey={typingForScope(typing.typingByKey, selectedChannel?.id)}
         dmTypingByKey={typingForScope(typing.dmTypingByKey, dms.selectedConversation?.id)}

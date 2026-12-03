@@ -59,6 +59,7 @@ export interface UseWsHandlersParams {
   handleVideoMessage: (raw: Record<string, unknown>) => void;
   receiveWhisperEvent: (senderPubkey: string, isWhisper: boolean) => void;
   onVoiceMovePush: (raw: unknown) => void;
+  onVoiceKickedPush: (raw: unknown) => void;
   setActiveApps: React.Dispatch<React.SetStateAction<Map<string, AppLaunchEvent>>>;
   setActiveOpenApp: React.Dispatch<React.SetStateAction<{ event: AppOpenEvent; hubUrl: string } | null>>;
 }
@@ -80,7 +81,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
     loadHubDataRef, voiceOnVoiceState, voiceOnVoiceZoneState, voiceOnVoiceZoneCreated,
     voiceOnVoiceZoneDestroyed, voiceOnVoicePositionUpdated, voiceOnVoicePositionRefused, voiceOnVoiceKeyReceived,
     voiceOnVoiceKeyRequest, handleVideoMessage,
-    receiveWhisperEvent, onVoiceMovePush, setActiveApps, setActiveOpenApp,
+    receiveWhisperEvent, onVoiceMovePush, onVoiceKickedPush, setActiveApps, setActiveOpenApp,
   } = deps;
 
   const stableHandlersRef = useRef<WsHandlers>({});
@@ -172,6 +173,11 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       const m = raw as { _hub_id?: string };
       if (m._hub_id !== activeHubIdRef.current) return;
       onVoiceMovePush(raw);
+    },
+    onVoiceKicked: (raw) => {
+      const m = raw as { _hub_id?: string };
+      if (m._hub_id !== activeHubIdRef.current) return;
+      onVoiceKickedPush(raw);
     },
     onVoiceState: (raw) => {
       const m = raw as { _hub_id?: string };
