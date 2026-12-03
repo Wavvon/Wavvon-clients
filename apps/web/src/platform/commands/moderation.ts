@@ -2,7 +2,7 @@ import type { LockdownSettings } from "@wavvon/ui";
 import { hubFetch } from "../http";
 import { activeHubCapabilities } from "../session";
 import { fetchAllPages, LIST_CURSOR_ADMIN_CAP, LIST_CURSOR_CAP, LIST_MAX_PAGES, LIST_PAGE_SIZE } from "./paged";
-import type { MemberHistoryEntry } from "@wavvon/ui";
+import type { MemberHistoryEntry, BanlistFlag } from "@wavvon/ui";
 import type {
   Report,
   ModerationSettings,
@@ -209,6 +209,18 @@ export async function fetchMemberHistory(pubkey: string): Promise<MemberHistoryE
   const res = await hubFetch(`/moderation/history/${encodeURIComponent(pubkey)}`);
   const body = (await res.json()) as { entries?: MemberHistoryEntry[] };
   return body.entries ?? [];
+}
+
+/** Soft-flag matches the hub raised (`moderation.banlistflags`); `cursor` is the last row id. */
+export async function listBanlistFlags(status: "pending" | "dismissed", cursor?: string): Promise<BanlistFlag[]> {
+  const params = new URLSearchParams({ status, limit: "200" });
+  if (cursor) params.set("cursor", cursor);
+  const res = await hubFetch(`/moderation/banlist-flags?${params}`);
+  return (await res.json()) as BanlistFlag[];
+}
+
+export async function dismissBanlistFlag(id: string): Promise<void> {
+  await hubFetch(`/moderation/banlist-flags/${encodeURIComponent(id)}/dismiss`, { method: "POST" });
 }
 
 /**

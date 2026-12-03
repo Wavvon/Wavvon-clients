@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { formatDateTime, formatPubkey, formatRelative, type Channel } from "@wavvon/core";
 import { PendingApplicationDetails } from "./PendingApplicationDetails";
-import type { BanInfo, InviteInfo, MemberAdminInfo, MuteInfo, NameColorMode, PendingUser, RoleInfo, SurveyResponseAdmin } from "../../types";
+import { MemberHistoryMark } from "./MemberHistoryMark";
+import { PendingHistoryMark } from "./PendingHistoryMark";
+import { useFlaggedMembers } from "../../hooks/useFlaggedMembers";
+import type { BanInfo, MemberHistoryActions, MemberHistoryEntry, InviteInfo, MemberAdminInfo, MuteInfo, NameColorMode, PendingUser, RoleInfo, SurveyResponseAdmin } from "../../types";
 import { Avatar } from "../Avatar";
 import type { User } from "../../types";
 import { ImagePicker } from "../ImagePicker";
@@ -131,6 +134,8 @@ export interface HubAdminPageProps {
   ) => Promise<void>;
 
   pendingMembers: PendingUser[];
+  /** Other-hub ban history marks on the approval queue and Members list. */
+  memberHistory?: MemberHistoryActions;
   onApproveMember: (publicKey: string) => void;
   /** A joiner's application answers (join-forms.md); absent hides them. */
   loadApplication?: (publicKey: string) => Promise<SurveyResponseAdmin | null>;
@@ -260,6 +265,17 @@ export function HubAdminPage(props: HubAdminPageProps) {
   const { t } = useTranslation();
   const [adminOpen, setAdminOpen] = useState<string | null>(null);
   const [openApplication, setOpenApplication] = useState<string | null>(null);
+  const flagged = useFlaggedMembers(props.memberHistory?.listBanlistFlags);
+  const historyCache = useRef(new Map<string, Promise<MemberHistoryEntry[]>>());
+  const loadHistory = useCallback((pk: string) => {
+    const cached = historyCache.current.get(pk);
+    if (cached) return cached;
+    const p = props.memberHistory!.fetchMemberHistory(pk);
+    historyCache.current.set(pk, p);
+    p.catch(() => historyCache.current.delete(pk));
+    return p;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!props.memberHistory]);
   const adminRow = (id: string) => ({
     open: adminOpen === id,
     onToggle: () => setAdminOpen((cur) => (cur === id ? null : id)),
@@ -599,6 +615,9 @@ export function HubAdminPage(props: HubAdminPageProps) {
                         <td>
                           <div>{p.display_name || t("hub.admin.members.pending.no_name")}</div>
                           <div className="member-pk" title={p.public_key}>{formatPubkey(p.public_key)}</div>
+                          {props.memberHistory && (
+                            <PendingHistoryMark pubkey={p.public_key} load={loadHistory} hubName={props.memberHistory.hubName} />
+                          )}
                           {p.ban_evasion_match && (
                             <div className="muted" style={{ fontSize: "var(--text-xs)" }} title={p.ban_evasion_match}>
                               {t("hub.admin.members.pending.ban_evasion", { banned: formatPubkey(p.ban_evasion_match) })}
@@ -832,6 +851,12 @@ export function HubAdminPage(props: HubAdminPageProps) {
                   profile={profile}
                   nameColor={nameColor}
                   status={status}
+                  mark={flagged.has(m.public_key) ? (
+                    <MemberHistoryMark
+                      entries={flagged.get(m.public_key)!.map((f) => ({ source_hub_pubkey: f.source_hub_pubkey, at: f.listed_at, reason: f.reason }))}
+                      hubName={props.memberHistory?.hubName}
+                    />
+                  ) : undefined}
                   open={row.open}
                   onToggle={row.onToggle}
                   roles={props.canManageRoles ? (

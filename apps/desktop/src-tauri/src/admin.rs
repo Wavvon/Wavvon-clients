@@ -1393,6 +1393,92 @@ pub(crate) async fn review_report(
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct MemberHistoryEntry {
+    pub source_hub_pubkey: String,
+    pub policy: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    pub added_at: i64,
+}
+
+#[derive(serde::Deserialize)]
+struct MemberHistoryResponse {
+    #[serde(default)]
+    entries: Vec<MemberHistoryEntry>,
+}
+
+#[tauri::command]
+pub(crate) async fn fetch_member_history(
+    pubkey: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<MemberHistoryEntry>, String> {
+    let (hub_url, token) = active_session(&state)?;
+    let base = hub_url.trim_end_matches('/');
+    let body: MemberHistoryResponse = crate::http::send_json(
+        state
+            .http_client
+            .get(format!("{base}/moderation/history/{pubkey}"))
+            .bearer_auth(&token),
+    )
+    .await?;
+    Ok(body.entries)
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct BanlistFlag {
+    pub id: String,
+    pub subject_pubkey: String,
+    pub source_hub_pubkey: String,
+    pub reason: Option<String>,
+    pub listed_at: i64,
+    pub raised_at: i64,
+    pub status: String,
+}
+
+#[tauri::command]
+pub(crate) async fn list_banlist_flags(
+    status: String,
+    cursor: Option<String>,
+    limit: Option<i64>,
+    state: State<'_, AppState>,
+) -> Result<Vec<BanlistFlag>, String> {
+    let (hub_url, token) = active_session(&state)?;
+    let base = hub_url.trim_end_matches('/');
+    let mut query = vec![("status", status)];
+    if let Some(c) = cursor {
+        query.push(("cursor", c));
+    }
+    if let Some(l) = limit {
+        query.push(("limit", l.to_string()));
+    }
+    crate::http::send_json(
+        state
+            .http_client
+            .get(format!("{base}/moderation/banlist-flags"))
+            .query(&query)
+            .bearer_auth(&token),
+    )
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn dismiss_banlist_flag(
+    id: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let (hub_url, token) = active_session(&state)?;
+    let base = hub_url.trim_end_matches('/');
+    crate::http::send_ok(
+        state
+            .http_client
+            .post(format!("{base}/moderation/banlist-flags/{id}/dismiss"))
+            .bearer_auth(&token),
+    )
+    .await?;
+    Ok(())
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct ModerationSettings {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub webhook_url: Option<String>,

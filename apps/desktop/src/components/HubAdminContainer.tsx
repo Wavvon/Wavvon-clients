@@ -27,6 +27,8 @@ import {
   makeApplicationActions,
   makeOnboardingActions,
   makeSurveyActions,
+  fetchMemberHistory,
+  listBanlistFlags,
 } from "../hooks/hubAdminActions";
 import { stickerPacksActions, stickerStorageActions, stickerSettingsActions } from "../hooks/stickerActions";
 import { attachmentSettingsActions } from "../hooks/attachmentActions";
@@ -80,6 +82,7 @@ export function HubAdminContainer({
   const hubLanguagesActions = useMemo(() => (activeHubUrl ? makeHubLanguagesActions(activeHubUrl) : null), [activeHubUrl]);
   const inviteLandingActions = useMemo(() => (activeHubUrl ? makeInviteLandingActions(activeHubUrl) : null), [activeHubUrl]);
   const hubCaps = useHubCapabilities(activeHubUrl || null);
+  const hubName = (pk: string) => hubs.find((h) => h.hub_id === pk)?.hub_name;
   const joinFormsCapable = hubCaps.includes("admission.application");
   const can = (p: string) => isAdmin || myRoles.some((r) => r.permissions?.includes(p));
   const stickersAdmin = hubCaps.includes("stickers")
@@ -102,7 +105,17 @@ export function HubAdminContainer({
       isAdmin={isAdmin}
       supportsBoundInvites={hubCaps.includes("invites.bound")}
       supportsCustomInviteCode={hubCaps.includes("invites.customcode")}
-      renderModerationTab={() => <ModerationTab lockdown={hubCaps.includes("hub.lockdown")} />}
+      memberHistory={can("moderation.ban.permanent")
+        ? { fetchMemberHistory, hubName, listBanlistFlags: hubCaps.includes("moderation.banlistflags") ? listBanlistFlags : undefined }
+        : undefined}
+      renderModerationTab={() => (
+        <ModerationTab
+          lockdown={hubCaps.includes("hub.lockdown")}
+          banlistFlags={hubCaps.includes("moderation.banlistflags")}
+          hubName={hubName}
+          memberName={(pk) => rest.memberProfiles?.find((u) => u.public_key === pk)?.display_name ?? undefined}
+        />
+      )}
       renderRecoveryContacts={() => (
         <RecoveryContactsSection
           isAdmin={isAdmin}

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-list-banlist-flags"
+description = "Enables the list_banlist_flags command without any pre-configured scope."
+commands.allow = ["list_banlist_flags"]
+
+[[permission]]
+identifier = "deny-list-banlist-flags"
+description = "Denies the list_banlist_flags command without any pre-configured scope."
+commands.deny = ["list_banlist_flags"]

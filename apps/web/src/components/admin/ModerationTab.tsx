@@ -1,5 +1,6 @@
 import {
   ContentReportsSection,
+  BanlistFlagsSection,
   AutomodWebhookSection,
   FederatedBanlistSection,
   LockdownSection,
@@ -8,6 +9,8 @@ import { activeHubSupports } from "@platform";
 import { useTranslation } from "react-i18next";
 import {
   listReports,
+  listBanlistFlags,
+  dismissBanlistFlag,
   reviewReport,
   getModerationSettings,
   patchModerationSettings,
@@ -41,7 +44,10 @@ const banlistActions = {
   setBanlistPublish,
 };
 
-export function ModerationTab() {
+export function ModerationTab({ hubName, memberName }: {
+  hubName?: (pubkey: string) => string | undefined;
+  memberName?: (pubkey: string) => string | undefined;
+}) {
   const { t } = useTranslation();
   return (
     <section>
@@ -49,6 +55,9 @@ export function ModerationTab() {
       <p className="muted">{t("hub.admin.moderation.hint")}</p>
       {activeHubSupports("hub.lockdown") && <LockdownSection actions={lockdownActions} />}
       <ContentReportsSection actions={contentReportActions} />
+      {activeHubSupports("moderation.banlistflags") && (
+        <BanlistFlagsSection actions={{ listFlags: listBanlistFlags, dismissFlag: dismissBanlistFlag, hubName, memberName }} />
+      )}
       <AutomodWebhookSection actions={automodActions} />
       <FederatedBanlistSection actions={banlistActions} />
     </section>

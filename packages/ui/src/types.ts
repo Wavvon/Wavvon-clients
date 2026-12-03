@@ -1116,3 +1116,25 @@ export interface BadgeAward {
   level: number;
   awarded_at: number;
 }
+
+/** A member a `soft-flag` ban-list source lists, as `GET /moderation/banlist-flags`
+ *  returns it. Advisory: the hub does nothing to the member. */
+export interface BanlistFlag {
+  id: string;
+  subject_pubkey: string;
+  source_hub_pubkey: string;
+  reason: string | null;
+  listed_at: number;
+  raised_at: number;
+  status: "pending" | "dismissed";
+}
+
+/** Moderation-history reads for the Members list and approval queue. Omitted
+ *  when the viewer lacks the permission; `listBanlistFlags` also when the hub
+ *  lacks `moderation.banlistflags`. */
+export interface MemberHistoryActions {
+  fetchMemberHistory: (pubkey: string) => Promise<MemberHistoryEntry[]>;
+  listBanlistFlags?: (status: "pending", cursor?: string) => Promise<BanlistFlag[]>;
+  /** Hub name by pubkey when the client knows that hub. */
+  hubName?: (pubkey: string) => string | undefined;
+}
