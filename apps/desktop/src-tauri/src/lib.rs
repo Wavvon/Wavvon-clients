@@ -62,11 +62,12 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         // The main window shows the app and nothing else. Without this, a link
         // a hub put in a message could turn the whole window into the hub's own
-        // page, with no address bar to tell the user they left Wavvon. Other
-        // windows (mini-apps, the stream pop-out) keep their own rules.
+        // page, with no address bar to tell the user they left Wavvon. The
+        // stream pop-outs load only pip.html and are held to the same rule
+        // (Wavvon-clients#550). Mini-apps keep their own.
         .plugin(
             tauri::plugin::Builder::<tauri::Wry>::new("main-window-navigation")
-                .on_navigation(|webview, url| webview.label() != "main" || is_app_url(url))
+                .on_navigation(|webview, url| !is_app_window(webview.label()) || is_app_url(url))
                 .build(),
         )
         .setup(|app| {
@@ -630,6 +631,11 @@ mod tests {
 
 /// The app's own pages: the bundled frontend, or the Vite dev server in a
 /// debug build.
+/// Windows that only ever show the app's own pages.
+fn is_app_window(label: &str) -> bool {
+    label == "main" || label.starts_with("screen-share-pip-")
+}
+
 fn is_app_url(url: &tauri::Url) -> bool {
     match (url.scheme(), url.host_str()) {
         ("tauri", _) => true,
@@ -651,5 +657,12 @@ mod navigation_tests {
         assert!(ok("http://tauri.localhost/"));
         assert!(!ok("https://evil.example/recover"));
         assert!(!ok("https://hub.example/attachments/x"));
+    }
+
+    #[test]
+    fn stream_pop_outs_are_held_to_the_app_pages_too() {
+        assert!(super::is_app_window("main"));
+        assert!(super::is_app_window("screen-share-pip-ab_1"));
+        assert!(!super::is_app_window("mini-app-x"));
     }
 }

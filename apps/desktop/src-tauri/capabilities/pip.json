@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "pip",
+  "description": "The stream pop-out windows: their own events and click-through, nothing else",
+  "windows": [
+    "screen-share-pip-*"
+  ],
+  "permissions": [
+    "core:event:default",
+    "allow-pip-window"
+  ]
+}
