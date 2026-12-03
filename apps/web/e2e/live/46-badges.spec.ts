@@ -23,12 +23,11 @@ test("owner defines a badge in the catalogue and grants it; it lands in the memb
     await expectInHub(page);
     await page.locator(".hub-header-button").click();
     await page.getByRole("button", { name: "Hub settings" }).click();
-    await openHubAdminSection(page, "Certifications");
+    await openHubAdminSection(page, "Badges");
 
     // A hub with the catalogue defines the badge once, then grants it from
     // the badge's own page.
     const badgeName = uniqueName("Raid Leader");
-    await page.getByRole("tab", { name: /^Badges/ }).click();
     await page.getByRole("button", { name: "New badge" }).click();
     const create = page.getByRole("dialog", { name: "New badge" });
     await create.getByLabel("Badge icon").fill("🏆");

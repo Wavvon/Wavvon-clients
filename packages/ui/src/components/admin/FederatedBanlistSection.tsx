@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { SettingRow } from "../SettingRow";
 import { useTranslation } from "react-i18next";
+import { formatPubkey, formatRelative } from "@wavvon/core";
 import type { BanlistSource, FederatedBanEntry, BanlistOverride } from "../../types";
 
 export interface FederatedBanlistActions {
@@ -18,8 +18,12 @@ export interface FederatedBanlistActions {
   removeBanlistOverride: (targetPubkey: string) => Promise<void>;
   setBanlistPublish: (publish: boolean) => Promise<void>;
 }
-import { formatRelative } from "@wavvon/core";
 
+type Policy = "hard-reject" | "soft-flag";
+
+/** The ban lists this hub follows, each with what a match does, and the local
+ *  exceptions that beat them. Lives in hub settings > Joining > Entry
+ *  requirements; the item a Flag match raises is read in Moderation. */
 export function FederatedBanlistSection({ actions }: { actions: FederatedBanlistActions }) {
   const { t } = useTranslation();
   const [sources, setSources] = useState<BanlistSource[]>([]);
@@ -27,12 +31,12 @@ export function FederatedBanlistSection({ actions }: { actions: FederatedBanlist
   const [overrides, setOverrides] = useState<BanlistOverride[]>([]);
   const [publishBanlist, setPublishBanlist] = useState(false);
   const [entriesOpen, setEntriesOpen] = useState(false);
-  const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [loaded, setLoaded] = useState(false);
+  const [addingSource, setAddingSource] = useState(false);
+  const [addingOverride, setAddingOverride] = useState(false);
 
   const [newSourceUrl, setNewSourceUrl] = useState("");
-  const [newSourcePolicy, setNewSourcePolicy] = useState<"hard-reject" | "soft-flag">("hard-reject");
+  const [newSourcePolicy, setNewSourcePolicy] = useState<Policy>("hard-reject");
 
   const [newOverridePubkey, setNewOverridePubkey] = useState("");
   const [newOverrideType, setNewOverrideType] = useState<"whitelist" | "blacklist">("whitelist");
@@ -52,36 +56,15 @@ export function FederatedBanlistSection({ actions }: { actions: FederatedBanlist
       setOverrides(overridesData);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setLoaded(true);
     }
   }
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function handleAddSource() {
-    if (!newSourceUrl.trim()) return;
+  async function change(fn: () => Promise<void>, after?: () => void) {
     try {
-      await actions.addBanlistSource(newSourceUrl.trim(), newSourcePolicy);
-      setNewSourceUrl("");
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }
-
-  async function handleRemoveSource(url: string) {
-    try {
-      await actions.removeBanlistSource(url);
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }
-
-  async function handlePolicyChange(url: string, policy: "hard-reject" | "soft-flag") {
-    try {
-      await actions.updateBanlistSourcePolicy(url, policy);
+      await fn();
+      after?.();
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -97,132 +80,144 @@ export function FederatedBanlistSection({ actions }: { actions: FederatedBanlist
     }
   }
 
-  async function handleAddOverride() {
-    if (!newOverridePubkey.trim()) return;
-    try {
-      await actions.addBanlistOverride(
-        newOverridePubkey.trim(),
-        newOverrideType,
-        newOverrideReason.trim() || undefined,
-      );
-      setNewOverridePubkey("");
-      setNewOverrideReason("");
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }
-
-  async function handleRemoveOverride(pubkey: string) {
-    try {
-      await actions.removeBanlistOverride(pubkey);
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }
-
-  const stateLine = !loaded ? t("modal.loading") : [
-    sources.length === 0
-      ? t("hub.admin.banlist.sources_empty")
-      : t("hub.admin.banlist.state.sources", { count: sources.length }),
-    publishBanlist
-      ? t("hub.admin.banlist.state.published")
-      : t("hub.admin.banlist.state.unpublished"),
-  ].join(" · ");
+  const initials = (s: string) => s.replace(/^https?:\/\//, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 2).toUpperCase();
+  const policySelect = (value: Policy, onChange: (p: Policy) => void, label: string) => (
+    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as Policy)}>
+      <option value="hard-reject">{t("hub.admin.banlist.policy.hard")}</option>
+      <option value="soft-flag">{t("hub.admin.banlist.policy.soft")}</option>
+    </select>
+  );
 
   return (
-    <SettingRow
-      title={t("hub.admin.banlist.title")}
-      state={stateLine}
-      meta={entries.length > 0 ? String(entries.length) : undefined}
-      open={open}
-      onToggle={() => setOpen((v) => !v)}
-    >
-      {error && <p className="error-text">{error}</p>}
-
-      <h3>{t("hub.admin.banlist.sources")}</h3>
-      {sources.length === 0 && <p className="muted">{t("hub.admin.banlist.sources_empty")}</p>}
-      {sources.length > 0 && (
-        <table className="members-table">
-          <thead>
-            <tr>
-              <th>URL</th>
-              <th>{t("hub.admin.banlist.col.policy")}</th>
-              <th>{t("hub.admin.banlist.col.added")}</th>
-              <th>{t("hub.admin.banlist.col.actions")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sources.map((s) => (
-              <tr key={s.url}>
-                <td style={{ wordBreak: "break-all" }}>{s.url}</td>
-                <td>
-                  <select
-                    value={s.policy}
-                    onChange={(e) =>
-                      handlePolicyChange(s.url, e.target.value as "hard-reject" | "soft-flag")
-                    }
-                  >
-                    <option value="hard-reject">{t("hub.admin.banlist.policy.hard")}</option>
-                    <option value="soft-flag">{t("hub.admin.banlist.policy.soft")}</option>
-                  </select>
-                </td>
-                <td>{formatRelative(s.added_at)}</td>
-                <td>
+    <div className="entry-banlists">
+      {error && <p className="error-text" role="alert">{error}</p>}
+      <p className="muted">{t("hub.admin.banlist.intro")}</p>
+      <div className="cert-admission-lists">
+        <div className="cert-admission-box">
+          <h3>{t("hub.admin.banlist.followed")}</h3>
+          {sources.length > 0 && (
+            <ul className="cert-admission-rows">
+              {sources.map((s) => (
+                <li key={s.url}>
+                  <span className="cert-admission-av" aria-hidden="true">{initials(s.url)}</span>
+                  <span className="cert-admission-what">
+                    <span style={{ wordBreak: "break-all" }}>{s.url}</span>
+                    <span className="muted entry-banlists-sub">{t("hub.admin.banlist.added", { when: formatRelative(s.added_at) })}</span>
+                  </span>
+                  {policySelect(s.policy, (p) => void change(() => actions.updateBanlistSourcePolicy(s.url, p)), t("hub.admin.banlist.policy_for", { name: s.url }))}
                   <button
-                    className="btn-small btn-secondary danger"
-                    onClick={() => handleRemoveSource(s.url)}
+                    type="button"
+                    className="btn-secondary btn-small"
+                    aria-label={t("hub.admin.certs.admission.remove_named", { name: s.url })}
+                    onClick={() => void change(() => actions.removeBanlistSource(s.url))}
                   >
-                    {t("hub.admin.banlist.remove")}
+                    {t("hub.admin.certs.admission.remove")}
                   </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      <div className="settings-row" style={{ marginTop: "var(--space-3)" }}>
-        <input
-          type="url"
-          placeholder="https://hub.example/federation/banlist"
-          value={newSourceUrl}
-          onChange={(e) => setNewSourceUrl(e.target.value)}
-          style={{ flex: 1 }}
-        />
-        <select
-          value={newSourcePolicy}
-          onChange={(e) => setNewSourcePolicy(e.target.value as "hard-reject" | "soft-flag")}
-        >
-          <option value="hard-reject">{t("hub.admin.banlist.policy.hard")}</option>
-          <option value="soft-flag">{t("hub.admin.banlist.policy.soft")}</option>
-        </select>
-        <button onClick={handleAddSource} disabled={!newSourceUrl.trim()}>
-          {t("hub.admin.banlist.add_source")}
-        </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {addingSource ? (
+            <div className="cert-admission-pick">
+              <input
+                type="url"
+                placeholder="https://hub.example/federation/banlist"
+                aria-label={t("hub.admin.banlist.source_url")}
+                value={newSourceUrl}
+                onChange={(e) => setNewSourceUrl(e.target.value)}
+              />
+              {policySelect(newSourcePolicy, setNewSourcePolicy, t("hub.admin.banlist.col.policy"))}
+              <button
+                type="button"
+                className="btn-secondary btn-small"
+                disabled={!newSourceUrl.trim()}
+                onClick={() => void change(() => actions.addBanlistSource(newSourceUrl.trim(), newSourcePolicy), () => { setNewSourceUrl(""); setAddingSource(false); })}
+              >
+                {t("hub.admin.certs.admission.add")}
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="cert-admission-add-btn" onClick={() => setAddingSource(true)}>{t("hub.admin.banlist.add_source")}</button>
+          )}
+        </div>
+
+        <div className="cert-admission-box">
+          <h3>{t("hub.admin.banlist.overrides")}</h3>
+          {overrides.length > 0 && (
+            <ul className="cert-admission-rows">
+              {overrides.map((o) => (
+                <li key={o.target_pubkey}>
+                  <span className="cert-admission-what">
+                    <span className="member-pk" title={o.target_pubkey}>{formatPubkey(o.target_pubkey)}</span>
+                    {o.reason && <span className="muted entry-banlists-sub">{o.reason}</span>}
+                  </span>
+                  <span className="badge-chip">{t(`hub.admin.banlist.override.${o.override_type}`)}</span>
+                  <button
+                    type="button"
+                    className="btn-secondary btn-small"
+                    aria-label={t("hub.admin.certs.admission.remove_named", { name: formatPubkey(o.target_pubkey) })}
+                    onClick={() => void change(() => actions.removeBanlistOverride(o.target_pubkey))}
+                  >
+                    {t("hub.admin.certs.admission.remove")}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {addingOverride ? (
+            <div className="cert-admission-pick">
+              <input
+                type="text"
+                placeholder={t("hub.admin.banlist.pubkey_placeholder")}
+                aria-label={t("hub.admin.banlist.pubkey_placeholder")}
+                value={newOverridePubkey}
+                onChange={(e) => setNewOverridePubkey(e.target.value)}
+              />
+              <select aria-label={t("hub.admin.banlist.col.type")} value={newOverrideType} onChange={(e) => setNewOverrideType(e.target.value as "whitelist" | "blacklist")}>
+                <option value="whitelist">{t("hub.admin.banlist.override.whitelist")}</option>
+                <option value="blacklist">{t("hub.admin.banlist.override.blacklist")}</option>
+              </select>
+              <input
+                type="text"
+                placeholder={t("hub.admin.banlist.reason_placeholder")}
+                aria-label={t("hub.admin.banlist.reason_placeholder")}
+                value={newOverrideReason}
+                onChange={(e) => setNewOverrideReason(e.target.value)}
+              />
+              <button
+                type="button"
+                className="btn-secondary btn-small"
+                disabled={!newOverridePubkey.trim()}
+                onClick={() => void change(
+                  () => actions.addBanlistOverride(newOverridePubkey.trim(), newOverrideType, newOverrideReason.trim() || undefined),
+                  () => { setNewOverridePubkey(""); setNewOverrideReason(""); setAddingOverride(false); },
+                )}
+              >
+                {t("hub.admin.certs.admission.add")}
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="cert-admission-add-btn" onClick={() => setAddingOverride(true)}>{t("hub.admin.banlist.add_override")}</button>
+          )}
+        </div>
       </div>
 
-      <div className="settings-section">
-        <label className="checkbox-label">
-          <input
-            type="checkbox"
-            checked={publishBanlist}
-            onChange={(e) => handlePublishToggle(e.target.checked)}
-          />
-          {t("hub.admin.banlist.publish")}
-        </label>
-      </div>
+      <label className="roles-perm-row">
+        <span className="roles-perm-text">
+          <span>{t("hub.admin.banlist.publish")}</span>
+        </span>
+        <input type="checkbox" role="switch" className="roles-switch" checked={publishBanlist} onChange={(e) => void handlePublishToggle(e.target.checked)} />
+      </label>
 
-      <h3>
-        <button
-          className="btn-secondary"
-          style={{ fontSize: "inherit", padding: "0 var(--space-1)" }}
-          onClick={() => setEntriesOpen((o) => !o)}
-          aria-expanded={entriesOpen}
-        >
-          {entriesOpen ? "▾" : "▸"} {t("hub.admin.banlist.entries.title", { count: entries.length })}
-        </button>
-      </h3>
+      <button
+        type="button"
+        className="btn-secondary btn-small"
+        style={{ alignSelf: "flex-start" }}
+        onClick={() => setEntriesOpen((o) => !o)}
+        aria-expanded={entriesOpen}
+      >
+        {entriesOpen ? "▾" : "▸"} {t("hub.admin.banlist.entries.title", { count: entries.length })}
+      </button>
       {entriesOpen && (
         entries.length === 0 ? (
           <p className="muted">{t("hub.admin.banlist.entries_empty")}</p>
@@ -249,68 +244,6 @@ export function FederatedBanlistSection({ actions }: { actions: FederatedBanlist
           </table>
         )
       )}
-
-      <h3>{t("hub.admin.banlist.overrides")}</h3>
-      {overrides.length === 0 && <p className="muted">{t("hub.admin.banlist.overrides_empty")}</p>}
-      {overrides.length > 0 && (
-        <table className="members-table">
-          <thead>
-            <tr>
-              <th>{t("hub.admin.banlist.col.pubkey")}</th>
-              <th>{t("hub.admin.banlist.col.type")}</th>
-              <th>{t("hub.admin.banlist.col.reason")}</th>
-              <th>{t("hub.admin.banlist.col.actions")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {overrides.map((o) => (
-              <tr key={o.target_pubkey}>
-                <td className="member-pk">{o.target_pubkey.slice(0, 8)}</td>
-                <td>
-                  <span className="badge-chip">
-                    {o.override_type}
-                  </span>
-                </td>
-                <td>{o.reason ?? <span className="muted">—</span>}</td>
-                <td>
-                  <button
-                    className="btn-small btn-secondary danger"
-                    onClick={() => handleRemoveOverride(o.target_pubkey)}
-                  >
-                    {t("hub.admin.banlist.remove")}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      <div className="settings-row" style={{ marginTop: "var(--space-3)", flexWrap: "wrap", gap: "var(--space-2)" }}>
-        <input
-          type="text"
-          placeholder={t("hub.admin.banlist.pubkey_placeholder")}
-          value={newOverridePubkey}
-          onChange={(e) => setNewOverridePubkey(e.target.value)}
-          style={{ flex: 1, minWidth: 160 }}
-        />
-        <select
-          value={newOverrideType}
-          onChange={(e) => setNewOverrideType(e.target.value as "whitelist" | "blacklist")}
-        >
-          <option value="whitelist">{t("hub.admin.banlist.override.whitelist")}</option>
-          <option value="blacklist">{t("hub.admin.banlist.override.blacklist")}</option>
-        </select>
-        <input
-          type="text"
-          placeholder={t("hub.admin.banlist.reason_placeholder")}
-          value={newOverrideReason}
-          onChange={(e) => setNewOverrideReason(e.target.value)}
-          style={{ flex: 1, minWidth: 140 }}
-        />
-        <button onClick={handleAddOverride} disabled={!newOverridePubkey.trim()}>
-          {t("hub.admin.banlist.add_override")}
-        </button>
-      </div>
-    </SettingRow>
+    </div>
   );
 }

@@ -4,7 +4,6 @@ import type {
   RoleInfo,
   RoleCategory,
   InviteInfo,
-  PendingUser,
   Hub,
 } from "../types";
 import type {
@@ -16,10 +15,11 @@ import type {
   ServerTagsSectionActions,
   InviteManagerActions,
   AuditLogSectionActions,
-  CertificationsSectionActions,
+  MemberCertActions,
+  EntryRequirementsActions,
+  BadgesSectionActions,
   AllianceMember,
   AllianceManager,
-  OnboardingAdminSectionActions,
   WebhooksSectionActions,
   AlliancesSectionActions,
   HubIconsSectionActions,
@@ -218,7 +218,7 @@ export async function lookupIssuerHub(url: string): Promise<IssuerHub> {
   return { pubkey: info.public_key, name: info.name, url: base, icon: info.icon ?? null };
 }
 
-export function makeCertActions(getHubUrl: () => string): CertificationsSectionActions {
+export function makeMemberCertActions(getHubUrl: () => string): MemberCertActions {
   return {
     listCertIssuances: () => invoke<CertIssuance[]>("list_issued_certs", { hubUrl: getHubUrl() }),
     getCertSettings: () => invoke<CertAdmissionSettings>("get_cert_settings", { hubUrl: getHubUrl() }),
@@ -228,6 +228,11 @@ export function makeCertActions(getHubUrl: () => string): CertificationsSectionA
     createCertType: (name, description) => invoke("create_cert_type", { hubUrl: getHubUrl(), name, description: description ?? null }),
     deleteCertType: (id) => invoke("delete_cert_type", { hubUrl: getHubUrl(), id }),
     revokeCert: (subjectPubkey) => invoke("revoke_cert", { hubUrl: getHubUrl(), subjectPubkey }),
+  };
+}
+
+export function makeBadgeActions(getHubUrl: () => string): BadgesSectionActions {
+  return {
     grantUserBadge: (subjectPubkey, label) =>
       invoke("grant_user_badge", { hubUrl: getHubUrl(), subjectPubkey, label }),
     badgeCatalogue: {
@@ -240,6 +245,14 @@ export function makeCertActions(getHubUrl: () => string): CertificationsSectionA
       grantBadgeDef: (id, subjects, level) => invoke("grant_badge_def", { hubUrl: getHubUrl(), id, subjects, level: level ?? null }),
       revokeBadgeAward: (id, pubkey) => invoke("revoke_badge_award", { hubUrl: getHubUrl(), id, pubkey }),
     },
+  };
+}
+
+export function makeEntryActions(getHubUrl: () => string): EntryRequirementsActions {
+  return {
+    getCertSettings: () => invoke<CertAdmissionSettings>("get_cert_settings", { hubUrl: getHubUrl() }),
+    saveCertSettings: (settings) => invoke("save_cert_settings", { hubUrl: getHubUrl(), settings }),
+    listCertTypes: (hubUrl) => invoke<CertType[]>("list_cert_types", { hubUrl: hubUrl ?? getHubUrl() }),
     listKnownHubs: async () => {
       const hubs = await invoke<Hub[]>("list_hubs");
       const alliances = await invoke<Alliance[]>("list_alliances").catch(() => [] as Alliance[]);
@@ -251,19 +264,13 @@ export function makeCertActions(getHubUrl: () => string): CertificationsSectionA
       return knownIssuerHubs(hubs, partners, getHubUrl());
     },
     lookupHub: lookupIssuerHub,
-  };
-}
-
-export function makeOnboardingActions(getHubUrl: () => string): OnboardingAdminSectionActions {
-  return {
-    listPendingUsers: () => invoke<PendingUser[]>("list_pending_members"),
-    approvePendingUser: (pk) => invoke("approve_member", { targetPublicKey: pk }),
     setLobbySettings: (lobbyEnabled, welcomeMd) =>
       invoke("set_lobby_settings", { hubUrl: getHubUrl(), lobbyEnabled, welcomeMd: welcomeMd ?? null }),
     setChallengeSettings: (mode, difficulty) =>
       invoke("set_challenge_settings", { hubUrl: getHubUrl(), challengeMode: mode, challengeDifficulty: difficulty }),
     getLobbyWelcome: () =>
       invoke<{ welcome_md: string }>("lobby_get_welcome", { hubUrl: getHubUrl() }),
+    banlist: banlistActions,
   };
 }
 

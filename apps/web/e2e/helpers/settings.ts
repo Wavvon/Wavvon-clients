@@ -30,10 +30,10 @@ export async function openSettingsSection(page: Page, section: string) {
 // Which area of hub settings holds each section (English labels).
 const HUB_AREA_OF: Record<string, string> = {
   Identity: "General", Behaviour: "General", "Voice and channels": "General",
-  "Approval and anti-spam": "Joining", "Welcome message": "Joining", "Message limits": "Content",
+  "Approval queue": "Joining", "Entry requirements": "Joining", "Welcome message": "Joining", "Message limits": "Content",
   Discovery: "General", Tags: "General", Theme: "General", Languages: "General",
-  Invites: "Joining", Onboarding: "Joining", Survey: "Joining", Application: "Joining",
-  Members: "Members", Roles: "Roles", Certifications: "Certifications",
+  Invites: "Joining", Survey: "Joining", Application: "Joining",
+  Members: "Members", Roles: "Roles", Badges: "Badges",
   Reports: "Moderation", "Recovery requests": "Moderation", Bans: "Moderation", "Audit log": "Moderation",
   Icons: "Content", "Sticker packs": "Content", "Sticker settings": "Content", Soundboard: "Content",
   Attachments: "Content", "Stored stickers": "Content",

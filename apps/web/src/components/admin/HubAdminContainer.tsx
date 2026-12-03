@@ -12,7 +12,7 @@ import type { HubLanding } from "@wavvon/core";
 import {
   rolesActions, rolesActionsWithOrder, rolesActionsWithEveryoneOrder, memberRoleActions, serverTagsActions, inviteActions,
   webhookActions, auditLogActions,
-  certActions, soundboardActions, onboardingActions, allianceActions,
+  memberCertActions, entryActions, badgeActions, soundboardActions, allianceActions,
   hubIconActions, surveyActions, applicationActions,
   stickerPacksActions, stickerStorageActions, stickerSettingsActions,
 } from "../../platform/adminActions";
@@ -186,7 +186,9 @@ export function HubAdminContainer({
         inviteActions={inviteActions}
         webhookActions={webhookActions}
         auditLogActions={auditLogActions}
-        certActions={activeHubSupports("badges.catalogue") ? { ...certActions, badgeCatalogue: badgeCatalogueActions } : certActions}
+        entryActions={entryActions}
+        memberCertActions={memberCertActions}
+        badgeActions={activeHubSupports("badges.catalogue") ? { ...badgeActions, badgeCatalogue: badgeCatalogueActions } : badgeActions}
         soundboardActions={soundboardActions}
         stickersAdmin={stickersAdmin}
         attachmentSettingsActions={activeHubSupports("attachments.stored") && canDo("hub.settings")
@@ -195,7 +197,6 @@ export function HubAdminContainer({
         widgetActions={activeHubSupports("hub.widget") && canDo("hub.settings") ? widgetActions : undefined}
         hubThemeActions={activeHubSupports("hub.theme") && canDo("hub.appearance") ? hubThemeActions : undefined}
         hubLanguagesActions={activeHubSupports("hub.languages") && isAdmin ? hubLanguagesActions : undefined}
-        onboardingActions={onboardingActions}
         allianceActions={allianceActions}
         hubIconActions={hubIconActions}
         surveyActions={surveyActions}

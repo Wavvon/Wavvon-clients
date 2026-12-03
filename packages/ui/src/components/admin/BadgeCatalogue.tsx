@@ -16,11 +16,13 @@ interface Props {
   listRoles?: () => Promise<RoleInfo[]>;
   /** Told how many badges the catalogue holds, for the tab label. */
   onCount?: (n: number) => void;
+  /** Told how many awards the catalogue holds in all, for the other tab. */
+  onAwarded?: (n: number) => void;
 }
 
 const total = (d: BadgeDef) => Object.values(d.holders).reduce((a, b) => a + b, 0);
 
-export function BadgeCatalogue({ actions, members, listRoles, onCount }: Props) {
+export function BadgeCatalogue({ actions, members, listRoles, onCount, onAwarded }: Props) {
   const { t } = useTranslation();
   const { confirm, dialog } = useConfirm();
   const [defs, setDefs] = useState<BadgeDef[]>([]);
@@ -37,6 +39,7 @@ export function BadgeCatalogue({ actions, members, listRoles, onCount }: Props) 
       const list = await actions.listBadgeDefs();
       setDefs(list);
       onCount?.(list.length);
+      onAwarded?.(list.reduce((n, d) => n + total(d), 0));
       setError(null);
     } catch (e) {
       setError(String(e));

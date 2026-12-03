@@ -23,9 +23,10 @@ import {
   outgoingWebhookActions,
   makeWebhookActions,
   makeAuditLogActions,
-  makeCertActions,
+  makeMemberCertActions,
+  makeEntryActions,
+  makeBadgeActions,
   makeApplicationActions,
-  makeOnboardingActions,
   makeSurveyActions,
   fetchMemberHistory,
   listBanlistFlags,
@@ -43,7 +44,7 @@ type PassthroughProps = Omit<
   | "rolesActions" | "memberRoleActions" | "serverTagsActions" | "inviteActions"
   | "allianceActions" | "hubIconActions" | "submitToDirectory"
   | "webhookActions"
-  | "auditLogActions" | "certActions" | "onboardingActions" | "surveyActions"
+  | "auditLogActions" | "entryActions" | "memberCertActions" | "badgeActions" | "surveyActions"
   | "activeHubUrl" | "myPubkey"
   | "canManageRoles" | "myMaxPriority" | "canManageSoundboard" | "canManageHubAlliances"
 >;
@@ -74,8 +75,9 @@ export function HubAdminContainer({
 
   const webhookActions = useMemo(() => makeWebhookActions(getActiveHubUrl), [activeHubUrl]);
   const auditLogActions = useMemo(() => makeAuditLogActions(getActiveHubUrl), [activeHubUrl]);
-  const certActions = useMemo(() => makeCertActions(getActiveHubUrl), [activeHubUrl]);
-  const onboardingActions = useMemo(() => makeOnboardingActions(getActiveHubUrl), [activeHubUrl]);
+  const memberCertActions = useMemo(() => makeMemberCertActions(() => activeHubUrl), [activeHubUrl]);
+  const entryActions = useMemo(() => makeEntryActions(() => activeHubUrl), [activeHubUrl]);
+  const badgeActions = useMemo(() => makeBadgeActions(() => activeHubUrl), [activeHubUrl]);
   const surveyActions = useMemo(() => makeSurveyActions(getActiveHubUrl), [activeHubUrl]);
   const applicationActions = useMemo(() => makeApplicationActions(() => activeHubUrl), [activeHubUrl]);
   const hubThemeActions = useMemo(() => (activeHubUrl ? makeHubThemeActions(activeHubUrl) : null), [activeHubUrl]);
@@ -148,8 +150,9 @@ export function HubAdminContainer({
       submitToDirectory={submitToDirectory}
       webhookActions={webhookActions}
       auditLogActions={auditLogActions}
-      certActions={hubCaps.includes("badges.catalogue") ? certActions : { ...certActions, badgeCatalogue: undefined }}
-      onboardingActions={onboardingActions}
+      entryActions={entryActions}
+      memberCertActions={memberCertActions}
+      badgeActions={hubCaps.includes("badges.catalogue") ? badgeActions : { ...badgeActions, badgeCatalogue: undefined }}
       surveyActions={surveyActions}
       applicationActions={applicationActions}
       joinFormsCapable={joinFormsCapable}

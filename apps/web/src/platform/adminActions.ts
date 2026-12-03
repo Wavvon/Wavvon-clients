@@ -23,7 +23,7 @@ import {
   listCertIssuances, getCertSettings, saveCertSettings, issueCertManual, revokeCert, grantUserBadge,
   listCertTypes, createCertType, deleteCertType,
   listSoundboardClips, uploadSoundboardClip, deleteSoundboardClip,
-  listPendingUsers, approvePendingUser, setLobbySettings, setChallengeSettings,
+  setLobbySettings, setChallengeSettings, getLobbyWelcome,
   getSurveyAdmin, setSurveyAdmin, getSurveyResponses,
   getApplicationAdmin, setApplicationAdmin,
   listAlliances, createAlliance, leaveAlliance,
@@ -47,14 +47,19 @@ import {
   adminListWebhooks, adminCreateWebhook, adminRegenerateWebhook, adminDeleteWebhook,
 } from "./commands/apps";
 import {
+  getBanlistSettings, getBanlistEntries, getBanlistOverrides,
+  addBanlistSource, removeBanlistSource, updateBanlistSourcePolicy,
+  addBanlistOverride, removeBanlistOverride, setBanlistPublish,
+} from "./commands/moderation";
+import {
 } from "@platform";
 import { loadDefaultProfile, saveDefaultProfile, loadFollowsDefault } from "../utils/profiles";
 import type {
   UserProfileCardActions,
   ChannelPermissionsTabActions, ChannelBansTabActions, ChannelTalkPowerTabActions,
   RolesSectionActions, MemberRoleManagerActions, ServerTagsSectionActions, InviteManagerActions,
-  AuditLogSectionActions, CertificationsSectionActions,
-  SoundboardAdminSectionActions, OnboardingAdminSectionActions,
+  AuditLogSectionActions, MemberCertActions, EntryRequirementsActions, BadgesSectionActions, FederatedBanlistActions,
+  SoundboardAdminSectionActions,
 } from "@wavvon/ui";
 
 // The member profile card's own-profile save also propagates to every other
@@ -145,12 +150,26 @@ async function listKnownIssuerHubs(): Promise<IssuerHub[]> {
   return knownIssuerHubs(listHubs(), partners, listHubs().find((h) => h.hub_id === getActiveHubId())?.hub_url);
 }
 
-export const certActions = {
-  listCertIssuances, getCertSettings, saveCertSettings, issueCertManual, revokeCert, grantUserBadge,
+export const memberCertActions: MemberCertActions = {
+  listCertIssuances, getCertSettings, saveCertSettings, issueCertManual, revokeCert,
   listCertTypes, createCertType, deleteCertType,
+};
+
+const banlistActions: FederatedBanlistActions = {
+  getBanlistSettings, getBanlistEntries, getBanlistOverrides,
+  addBanlistSource, removeBanlistSource, updateBanlistSourcePolicy,
+  addBanlistOverride, removeBanlistOverride, setBanlistPublish,
+};
+
+export const entryActions: EntryRequirementsActions = {
+  getCertSettings, saveCertSettings, listCertTypes,
   listKnownHubs: listKnownIssuerHubs,
   lookupHub: lookupIssuerHub,
-} as CertificationsSectionActions;
+  setLobbySettings, setChallengeSettings, getLobbyWelcome,
+  banlist: banlistActions,
+};
+
+export const badgeActions: BadgesSectionActions = { grantUserBadge };
 
 export const soundboardActions = {
   listSoundboardClips, uploadSoundboardClip, deleteSoundboardClip, fetchSoundboardAudioBytes,
@@ -177,10 +196,6 @@ export const stickerSettingsActions: StickerSettingsActions = {
   getSettings: getStickerSettings,
   saveSettings: saveStickerSettings,
 };
-
-export const onboardingActions = {
-  listPendingUsers, approvePendingUser, setLobbySettings, setChallengeSettings,
-} as OnboardingAdminSectionActions;
 
 export const allianceActions = {
   listAlliances, createAlliance, leaveAlliance,
