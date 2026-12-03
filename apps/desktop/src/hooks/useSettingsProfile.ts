@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import i18n from "@wavvon/i18n";
 import { listAccounts } from "../accounts/store";
 import { markIdentityBackedUp } from "../utils/identityBackup";
-import { deviceThemeStore, useThemes } from "@wavvon/ui";
+import { askConfirm, deviceThemeStore, useThemes } from "@wavvon/ui";
 import type { SettingsTab } from "../components/SettingsPage";
 
 interface UseSettingsProfileParams {
@@ -32,11 +32,13 @@ export function useSettingsProfile({ setError, setToast }: UseSettingsProfilePar
   }
 
   async function handleClearLocalData() {
-    const ok = confirm(
-      "Clear local preferences?\n\nThis wipes unread, mutes, pinned channels, collapsed categories, voice settings, and recently-used emojis.\n\nYour identity and saved hubs are kept.",
-    );
+    const ok = await askConfirm({
+      title: "Clear local preferences?\n\nThis wipes unread, mutes, pinned channels, collapsed categories, voice settings, and recently-used emojis.\n\nYour identity and saved hubs are kept.",
+      confirmLabel: i18n.t("confirm.yes_clear"),
+      danger: true,
+    });
     if (!ok) return;
-    const confirm2 = confirm(i18n.t("confirm.cannot_undo"));
+    const confirm2 = await askConfirm({ title: i18n.t("confirm.cannot_undo"), confirmLabel: i18n.t("confirm.yes_clear"), danger: true });
     if (!confirm2) return;
     try {
       await invoke("clear_local_data");

@@ -4,7 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { mentionsName, playMentionPing, playSound, slowmodeRetryAfter } from "@wavvon/core";
 import { saveDraft, loadDraft, clearDraft } from "../utils/drafts";
 import { MAX_ATTACHMENT_BYTES } from "../constants";
-import { firstUnreadId as findFirstUnread, readFileAsB64, useOlderPages, usePendingFiles, type PendingFilesState, type SelectedAllianceChannel } from "@wavvon/ui";
+import { askConfirm, firstUnreadId as findFirstUnread, readFileAsB64, useOlderPages, usePendingFiles, type PendingFilesState, type SelectedAllianceChannel } from "@wavvon/ui";
 import { uploadAttachment } from "../utils/uploadAttachment";
 import { listenerScope } from "../utils/listenerScope";
 import type { Channel, Message, Attachment, AllianceInfo, AllianceSharedChannel, NotifyMode, PresenceStatus } from "../types";
@@ -533,7 +533,7 @@ export function useChannelMessages({
 
   async function handleDeleteMessage(messageId: string) {
     if (!selectedChannel) return;
-    if (!confirm(i18n.t("confirm.delete_message"))) return;
+    if (!(await askConfirm({ title: i18n.t("confirm.delete_message"), confirmLabel: i18n.t("confirm.yes_delete"), danger: true }))) return;
     try {
       await invoke("delete_message", { channelId: selectedChannel.id, messageId });
       setMessages((prev) => prev.filter((m) => m.id !== messageId));

@@ -571,7 +571,7 @@ export { ROOM_MAP_RADIUS } from "./components/content/VoiceRoomMap";
 export type { VoiceRoomMapInfo } from "./components/content/VoiceRoomMap";
 export { useOlderPages, mergeOlderPage, MESSAGE_PAGE_SIZE } from "./hooks/useOlderPages";
 export type { AllianceScrollback } from "./hooks/useAlliances";
-export { useConfirm } from "./components/ConfirmDialog";
+export { askConfirm, useConfirm } from "./components/ConfirmDialog";
 export { SettingRow } from "./components/SettingRow";
 export { HoverTips } from "./components/HoverTips";
 export { LanguageSetting } from "./components/LanguageSetting";

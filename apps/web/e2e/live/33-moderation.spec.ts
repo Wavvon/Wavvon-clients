@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { openHubAdminSection } from "../helpers/settings";
-import { channelButton, createChannel, expectInHub, hubApi, newMemberPage, uniqueName } from "./helpers/live";
+import { channelButton, confirmInApp, createChannel, expectInHub, hubApi, newMemberPage, uniqueName } from "./helpers/live";
 
 // P33 — ban a member from the right-click menu. The client used to POST to
 // /admin/bans (and DELETE /admin/members/... for kick, /admin/members/../mute
@@ -25,10 +25,10 @@ test("owner bans a member via the right-click menu", async ({ page, browser }) =
     const row = page.locator("li.user-list-item", { hasText: memberName }).first();
     await expect(row).toBeVisible({ timeout: 15000 });
 
-    // Right-click → context menu → Ban (accept the confirm()).
-    page.on("dialog", (d) => d.accept());
+    // Right-click → context menu → Ban, then the app's confirmation.
     await row.click({ button: "right" });
     await page.getByRole("button", { name: "Ban", exact: true }).click();
+    await confirmInApp(page);
 
     // The ban landed server-side (previously the wrong endpoint 404/405'd).
     await expect
@@ -72,13 +72,9 @@ test("hub admin says what a mute and a kick did", async ({ page, browser }) => {
     await expect(row.getByRole("button", { name: "Unmute", exact: true })).toBeVisible();
 
     // A hub kick asks first and says what it ends.
-    let confirmText = "";
-    page.once("dialog", (d) => {
-      confirmText = d.message();
-      void d.accept();
-    });
     await row.getByRole("button", { name: "Kick", exact: true }).click();
-    await expect.poll(() => confirmText).toContain("Certificates and conditional badges");
+    await expect(page.locator(".confirm-modal")).toContainText("Certificates and conditional badges");
+    await confirmInApp(page);
     await expect(page.getByText(`${memberName} was kicked.`)).toBeVisible({ timeout: 10000 });
     await expect(row).toHaveCount(0);
   } finally {

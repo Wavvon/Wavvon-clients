@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { HoverSubmenu } from "../HoverSubmenu";
 import { REMIND_IN, remindDeadline } from "../../utils/savedMessages";
+import { askConfirm } from "../ConfirmDialog";
 
 interface Props {
   position: { x: number; y: number };
@@ -83,7 +84,7 @@ export function MessageContextMenu({
 
   async function moderate(kind: "mute" | "kick" | "ban") {
     onClose();
-    if (kind !== "mute" && !confirm(t(kind === "kick" ? "message.ctx.kick_confirm" : "message.ctx.ban_confirm", { name: senderLabel }))) return;
+    if (kind !== "mute" && !(await askConfirm({ title: t(kind === "kick" ? "message.ctx.kick_confirm" : "message.ctx.ban_confirm", { name: senderLabel }), confirmLabel: t(kind === "kick" ? "message.ctx.kick" : "message.ctx.ban"), danger: true }))) return;
     try {
       if (kind === "mute") await onMute(senderPubkey);
       else if (kind === "kick") await onKick(senderPubkey);

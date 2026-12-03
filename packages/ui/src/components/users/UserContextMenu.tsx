@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { RoleInfo, User, PublicHubProfile, MemberHistoryEntry } from "../../types";
 import { formatPubkey, formatDateTime } from "@wavvon/core";
 import { safeRoleColor } from "../../utils/roleAppearance";
+import { askConfirm } from "../ConfirmDialog";
 
 /** Platform-calling operations the roster context menu needs. Role
  * management and moderation are wired on both clients; the social actions
@@ -139,25 +140,27 @@ export function UserContextMenu({
   }
 
   async function handleKick() {
-    if (!confirm(t("message.ctx.kick_confirm", { name: displayName ?? formatPubkey(pubkey) }))) return;
+    // The menu closes first: left open, it sits over the dialog and takes its clicks.
+    onClose();
+    if (!(await askConfirm({ title: t("message.ctx.kick_confirm", { name: displayName ?? formatPubkey(pubkey) }), confirmLabel: t("message.ctx.kick"), danger: true }))) return;
     try {
       await actions.kickUser(pubkey);
       onToast("Kicked");
     } catch (e) {
       onError(`Failed to kick: ${e}`);
     }
-    onClose();
   }
 
   async function handleBan() {
-    if (!confirm(`Ban ${displayName ?? formatPubkey(pubkey)}? They won't be able to rejoin.`)) return;
+    // The menu closes first: left open, it sits over the dialog and takes its clicks.
+    onClose();
+    if (!(await askConfirm({ title: t("message.ctx.ban_confirm", { name: displayName ?? formatPubkey(pubkey) }), confirmLabel: t("message.ctx.ban"), danger: true }))) return;
     try {
       await actions.banUser(pubkey);
       onToast("Banned");
     } catch (e) {
       onError(`Failed to ban: ${e}`);
     }
-    onClose();
   }
 
   async function handleMute() {
