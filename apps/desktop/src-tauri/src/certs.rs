@@ -461,3 +461,64 @@ pub(crate) async fn revoke_badge_award(
     .await
     .map(|_| ())
 }
+
+/// The certificates to present at `hub_url`'s `/auth/verify`: those `subject`
+/// holds from an issuer the hub trusts, read from every saved hub's public
+/// portfolio. Empty when the hub trusts no issuer (no `cert_requirement` in
+/// its `/info`), so a hub without the fast lane costs one request.
+///
+/// Badges are left out: a badge never opens a door, and the hub refuses one.
+/// Presenting is a hint, not the proof: the hub asks the issuer itself before
+/// it admits anyone.
+pub(crate) async fn presentable_certs(
+    client: &reqwest::Client,
+    hub_url: &str,
+    subject: &str,
+) -> Vec<serde_json::Value> {
+    let info: serde_json::Value = match client
+        .get(format!("{}/info", hub_url.trim_end_matches('/')))
+        .send()
+        .await
+    {
+        Ok(res) => res.json().await.unwrap_or_default(),
+        Err(_) => return Vec::new(),
+    };
+    let req = &info["cert_requirement"];
+    let mut trusted: Vec<&str> = req["trusted_issuers"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|v| v.as_str()).collect())
+        .unwrap_or_default();
+    if let Some(types) = req["trusted_types"].as_array() {
+        trusted.extend(types.iter().filter_map(|t| t["issuer"].as_str()));
+    }
+    if trusted.is_empty() {
+        return Vec::new();
+    }
+
+    let mut out: Vec<serde_json::Value> = Vec::new();
+    for hub in crate::local_store::load_saved_hubs() {
+        let Ok(res) = client
+            .get(format!(
+                "{}/identity/{subject}/certs",
+                hub.hub_url.trim_end_matches('/')
+            ))
+            .send()
+            .await
+        else {
+            continue;
+        };
+        let certs: Vec<serde_json::Value> = res.json().await.unwrap_or_default();
+        for cert in certs {
+            let p = &cert["payload"];
+            let usable = p["label"].is_null()
+                && p["standing"] == "good"
+                && p["issuer_pubkey"]
+                    .as_str()
+                    .is_some_and(|i| trusted.contains(&i));
+            if usable && !out.iter().any(|c| c["signature"] == cert["signature"]) {
+                out.push(cert);
+            }
+        }
+    }
+    out
+}

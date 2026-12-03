@@ -59,3 +59,26 @@ export async function listMyCertifications(myPubkey: string): Promise<Certificat
   }
   return out;
 }
+
+/** The certificates to present at `authUrl`'s `/auth/verify`: those `subject`
+ *  holds from an issuer the hub trusts, read from every saved hub's public
+ *  portfolio. Empty when the hub trusts no issuer (no `cert_requirement` in
+ *  its `/info`). Badges are left out: a badge never opens a door. Presenting
+ *  is a hint; the hub asks the issuer itself before it admits anyone.
+ *  Mirrors the desktop `presentable_certs`. */
+export async function presentableCertifications(authUrl: string, subject: string): Promise<Certification[]> {
+  let trusted: string[] = [];
+  try {
+    const info = (await (await rawFetch(`${authUrl}/info`)).json()) as {
+      cert_requirement?: { trusted_issuers?: string[]; trusted_types?: { issuer: string }[] } | null;
+    };
+    const req = info.cert_requirement;
+    trusted = [...(req?.trusted_issuers ?? []), ...(req?.trusted_types ?? []).map((t) => t.issuer)];
+  } catch {
+    return [];
+  }
+  if (trusted.length === 0) return [];
+  return (await listMyCertifications(subject))
+    .filter((c) => !c.payload.label && c.payload.standing === "good" && trusted.includes(c.payload.issuer_pubkey))
+    .map(({ payload, signature }) => ({ payload, signature }));
+}
