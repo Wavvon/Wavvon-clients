@@ -896,8 +896,6 @@ export interface TrustedCertType {
 }
 
 export interface CertAdmissionSettings {
-  /** Hubs before certified admission (`admission.certfastlane`) only. */
-  cert_mode?: "none" | "any" | "trusted";
   /** Certified admission: present on hubs that have it. */
   cert_trusted_types?: TrustedCertType[];
   cert_others?: "lobby" | "refuse";

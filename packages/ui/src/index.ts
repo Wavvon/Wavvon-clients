@@ -424,8 +424,9 @@ export { InviteManager } from "./components/admin/InviteManager";
 export type { InviteManagerActions } from "./components/admin/InviteManager";
 export { AuditLogSection, normalizeAuditPage } from "./components/admin/AuditLogSection";
 export type { AuditLogSectionActions, AuditLogQuery } from "./components/admin/AuditLogSection";
-export { CertificationsSection } from "./components/admin/CertificationsSection";
-export type { CertificationsSectionActions } from "./components/admin/CertificationsSection";
+export type { BadgesSectionActions } from "./components/admin/BadgesSection";
+export type { EntryRequirementsActions } from "./components/admin/EntryRequirementsSection";
+export type { MemberCertActions } from "./components/admin/MemberCertStrip";
 export type { BadgeCatalogueActions } from "./components/admin/BadgeCatalogueActions";
 
 // ---------------------------------------------------------------------------
@@ -489,8 +490,7 @@ export {
 } from "./utils/stickers";
 export { SoundboardAdminSection } from "./components/admin/SoundboardAdminSection";
 export type { SoundboardAdminSectionActions } from "./components/admin/SoundboardAdminSection";
-export { OnboardingAdminSection } from "./components/admin/OnboardingAdminSection";
-export type { OnboardingAdminSectionActions } from "./components/admin/OnboardingAdminSection";
+export type { EntryBaseRulesActions } from "./components/admin/EntryBaseRules";
 export { ChallengePreviewModal } from "./components/admin/ChallengePreviewModal";
 export type {
   PendingUser,
@@ -547,7 +547,6 @@ export type { BanlistFlagsActions } from "./components/admin/BanlistFlagsSection
 export { AutomodWebhookSection } from "./components/admin/AutomodWebhookSection";
 export { LockdownSection } from "./components/admin/LockdownSection";
 export type { LockdownActions, LockdownSettings } from "./components/admin/LockdownSection";
-export { FederatedBanlistSection } from "./components/admin/FederatedBanlistSection";
 export type { FederatedBanlistActions } from "./components/admin/FederatedBanlistSection";
 export { OutgoingWebhooksSection } from "./components/admin/OutgoingWebhooksSection";
 export type { OutgoingWebhookActions } from "./components/admin/OutgoingWebhooksSection";

@@ -3,7 +3,7 @@ import { openHubAdminSection } from "../helpers/settings";
 import { channelButton, confirmInApp, createChannel, expectInHub, hubApi, newMemberPage, openSettingRow, settingRow, uniqueName } from "./helpers/live";
 
 // P18 — admin features ported from desktop: audit log, hub icon library,
-// alliances, onboarding (lobby/challenge), and per-channel bans. Each is
+// alliances, entry requirements (lobby/challenge/ban lists), and per-channel bans. Each is
 // gated on admin (the owner session is admin).
 
 async function openAdminTab(page: Page, tab: string) {
@@ -87,16 +87,25 @@ test("alliance: create, share a channel, unshare, leave", async ({ page }) => {
   await expect(page.locator(".alliance-row", { hasText: name })).toBeHidden({ timeout: 10000 });
 });
 
-test("onboarding: save challenge settings", async ({ page }) => {
+test("entry requirements: the challenge mode reaches the hub", async ({ page }) => {
   await page.goto("/");
   await expectInHub(page);
-  await openAdminTab(page, "Onboarding");
-  await expect(page.getByRole("heading", { name: "Onboarding", exact: true })).toBeVisible();
+  await openAdminTab(page, "Entry requirements");
+  await expect(page.getByRole("heading", { name: "Entry requirements", exact: true })).toBeVisible();
 
-  // Challenge settings are write-only; saving should report success.
-  const challenge = await openSettingRow(page, "Anti-spam challenge");
-  await challenge.getByRole("button", { name: "Save challenge" }).click();
-  await expect(page.getByText("Challenge settings saved")).toBeVisible({ timeout: 10000 });
+  // The form cannot read the mode back, but /info publishes it.
+  const mode = page.getByLabel("Mode", { exact: true });
+  const published = async () => (await hubApi<{ challenge_mode: string }>(page, "/info")).challenge_mode;
+  await mode.selectOption("click");
+  await expect.poll(published, { timeout: 10000 }).toBe("click");
+  await mode.selectOption("off");
+  await expect.poll(published, { timeout: 10000 }).toBe("off");
+
+  // The ban lists moved here from Moderation. Whether our own list is
+  // published comes from the hub, so a switch that renders says little; the
+  // section itself and its add controls are what must be reachable.
+  await expect(page.getByRole("heading", { name: "Federated ban lists", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "+ Follow a list" })).toBeVisible({ timeout: 10000 });
 });
 
 test("channel bans: ban and unban a real member", async ({ page, browser }) => {
@@ -164,13 +173,6 @@ test("the moderation tab shows the content report queue", async ({ page }) => {
   // circuit-breaker state is what says the section reached the hub.
   const automod = settingRow(page, "Auto-moderation webhook");
   await expect(automod.locator(".setting-row-state")).toContainText("Circuit closed", {
-    timeout: 10000,
-  });
-
-  // Federated ban lists, the third hoisted section. Whether our own list is
-  // published comes from the hub, so stating it at all means the fetch landed.
-  const banlist = settingRow(page, "Federated ban lists");
-  await expect(banlist.locator(".setting-row-state")).toContainText("our list is", {
     timeout: 10000,
   });
 });

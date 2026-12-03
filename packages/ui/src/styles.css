@@ -11261,22 +11261,14 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
 .member-admin-key { margin: 0; font-family: var(--font-mono); font-size: var(--text-sm); color: var(--text-faint); word-break: break-all; }
 .members-admin-foot { display: flex; align-items: center; gap: 12px; margin-top: var(--space-3); font-size: var(--text-sm); color: var(--text-muted); }
 
-/* Hub settings › Certifications (hub-settings design, boards D4, D6, D7). */
-.certs-admin { max-width: 1000px; }
-.certs-intro { max-width: 70ch; margin: 0 0 var(--space-4); }
-.certs-tabs { margin-bottom: var(--space-4); }
-.certs-panel { display: flex; flex-direction: column; gap: var(--space-3); }
+/* Hub settings › Members: the automatic-issuance strip and the issuance types. */
+.member-cert-strip { display: flex; flex-direction: column; gap: var(--space-3); margin-bottom: var(--space-3); }
 .certs-auto { display: flex; align-items: center; gap: var(--space-3); padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); }
 .certs-auto-text { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: var(--text-md); }
 .certs-auto-text .muted { font-size: var(--text-sm); }
 .certs-auto-edit { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; }
 .certs-auto-edit label { display: flex; flex-direction: column; gap: 4px; }
 .certs-auto-edit input { width: 100px; }
-.certs-toolbar { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
-.certs-toolbar input { width: min(320px, 100%); }
-.certs-toolbar-gap { flex: 1; }
-.certs-issue { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; padding: 12px; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--r-md); }
-.certs-issue input { flex: 1; min-width: 200px; }
 .certs-table { width: 100%; border-collapse: collapse; font-size: var(--text-md); }
 .certs-table th { text-align: left; font-size: var(--text-xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-faint); padding: 8px 12px; }
 .certs-table td { padding: 10px 12px; border-top: 1px solid var(--border); color: var(--text-muted); }
@@ -11284,8 +11276,20 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
 .certs-table tr.revoked td { opacity: 0.6; }
 .certs-person { font-weight: 500; }
 .certs-actions { text-align: right; }
-.certs-types { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: var(--space-2); }
+.certs-types { display: flex; flex-direction: column; gap: var(--space-2); }
 .certs-types h2 { margin: 0; font-size: var(--text-lg); }
+
+/* Hub settings › Joining › Entry requirements. */
+.entry-requirements { max-width: 1000px; display: flex; flex-direction: column; gap: var(--space-3); }
+.entry-requirements h1, .entry-requirements h2 { margin: 0; }
+.entry-requirements h2 { margin-top: var(--space-3); font-size: var(--text-lg); }
+.entry-intro { max-width: 92ch; margin: 0; }
+.entry-rules, .entry-banlists { display: flex; flex-direction: column; gap: var(--space-3); }
+.entry-rules > .roles-perm-row { padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); }
+.entry-rules-welcome { display: flex; gap: var(--space-2); align-items: flex-start; }
+.entry-rules-welcome textarea { flex: 1; }
+.entry-banlists h3 { margin: 0; font-size: var(--text-md); }
+.entry-banlists-sub { display: block; font-size: var(--text-sm); }
 
 /* Certifications › Admission from other hubs (board D7). */
 .cert-admission { display: flex; flex-direction: column; gap: var(--space-4); }

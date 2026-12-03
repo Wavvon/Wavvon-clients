@@ -2,7 +2,6 @@ import {
   ContentReportsSection,
   BanlistFlagsSection,
   AutomodWebhookSection,
-  FederatedBanlistSection,
   LockdownSection,
 } from "@wavvon/ui";
 import { activeHubSupports } from "@platform";
@@ -14,15 +13,6 @@ import {
   reviewReport,
   getModerationSettings,
   patchModerationSettings,
-  getBanlistSettings,
-  getBanlistEntries,
-  getBanlistOverrides,
-  addBanlistSource,
-  removeBanlistSource,
-  updateBanlistSourcePolicy,
-  addBanlistOverride,
-  removeBanlistOverride,
-  setBanlistPublish,
   getLockdown,
   putLockdown,
 } from "../../platform/commands/moderation";
@@ -32,17 +22,6 @@ import {
 const contentReportActions = { listReports, reviewReport };
 const automodActions = { getModerationSettings, patchModerationSettings };
 const lockdownActions = { getLockdown, putLockdown };
-const banlistActions = {
-  getBanlistSettings,
-  getBanlistEntries,
-  getBanlistOverrides,
-  addBanlistSource,
-  removeBanlistSource,
-  updateBanlistSourcePolicy,
-  addBanlistOverride,
-  removeBanlistOverride,
-  setBanlistPublish,
-};
 
 export function ModerationTab({ hubName, memberName }: {
   hubName?: (pubkey: string) => string | undefined;
@@ -59,7 +38,6 @@ export function ModerationTab({ hubName, memberName }: {
         <BanlistFlagsSection actions={{ listFlags: listBanlistFlags, dismissFlag: dismissBanlistFlag, hubName, memberName }} />
       )}
       <AutomodWebhookSection actions={automodActions} />
-      <FederatedBanlistSection actions={banlistActions} />
     </section>
   );
 }

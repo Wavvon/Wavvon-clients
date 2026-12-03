@@ -17,13 +17,15 @@ interface Props {
   roles?: ReactNode;
   /** The moderation buttons. */
   actions: ReactNode;
+  /** The certificate line, when the viewer may issue certificates. */
+  certificate?: ReactNode;
   /** A line under the name, e.g. the ban-list history mark. */
   mark?: ReactNode;
 }
 
 /** One member in hub settings › People: who they are and their roles at a
  *  glance; "Manage" opens the roles, the actions and the full key. */
-export function MemberAdminRow({ member, profile, nameColor, status, open, onToggle, roles, actions, mark }: Props) {
+export function MemberAdminRow({ member, profile, nameColor, status, open, onToggle, roles, actions, mark, certificate }: Props) {
   const { t } = useTranslation();
   const name = member.display_name || t("hub.admin.members.pending.no_name");
   const chips = member.roles.filter((r) => r.id !== "builtin-everyone");
@@ -67,6 +69,7 @@ export function MemberAdminRow({ member, profile, nameColor, status, open, onTog
             <span className="member-admin-label">{t("hub.admin.members.actions_label")}</span>
             {actions}
           </div>
+          {certificate}
           <p className="member-admin-key">{member.public_key}</p>
         </div>
       )}

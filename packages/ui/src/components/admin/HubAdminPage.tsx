@@ -5,7 +5,7 @@ import { PendingApplicationDetails } from "./PendingApplicationDetails";
 import { MemberHistoryMark } from "./MemberHistoryMark";
 import { PendingHistoryMark } from "./PendingHistoryMark";
 import { useFlaggedMembers } from "../../hooks/useFlaggedMembers";
-import type { BanInfo, MemberHistoryActions, MemberHistoryEntry, InviteInfo, MemberAdminInfo, MuteInfo, NameColorMode, PendingUser, RoleInfo, SurveyResponseAdmin } from "../../types";
+import type { BanInfo, CertIssuance, CertType, MemberHistoryActions, MemberHistoryEntry, InviteInfo, MemberAdminInfo, MuteInfo, NameColorMode, PendingUser, RoleInfo, SurveyResponseAdmin } from "../../types";
 import { Avatar } from "../Avatar";
 import type { User } from "../../types";
 import { ImagePicker } from "../ImagePicker";
@@ -19,13 +19,15 @@ import { MemberAdminRow } from "./MemberAdminRow";
 import { ServerTagsSection, type ServerTagsSectionActions } from "./ServerTagsSection";
 import { InviteManager, type InviteManagerActions } from "./InviteManager";
 import { AuditLogSection, type AuditLogSectionActions } from "./AuditLogSection";
-import { CertificationsSection, type CertificationsSectionActions } from "./CertificationsSection";
+import { BadgesSection, type BadgesSectionActions } from "./BadgesSection";
+import { EntryRequirementsSection, type EntryRequirementsActions } from "./EntryRequirementsSection";
+import { MemberCertStrip, type MemberCertActions } from "./MemberCertStrip";
+import { MemberCertLine } from "./MemberCertLine";
 import { SoundboardAdminSection, type SoundboardAdminSectionActions } from "./SoundboardAdminSection";
 import { StickerPacksSection, type StickerPacksActions } from "./StickerPacksSection";
 import { StickerStorageSection, type StickerStorageActions } from "./StickerStorageSection";
 import { StickerSettingsSection, type StickerSettingsActions } from "./StickerSettingsSection";
 import { AttachmentSettingsSection, type AttachmentSettingsActions } from "./AttachmentSettingsSection";
-import { OnboardingAdminSection, type OnboardingAdminSectionActions } from "./OnboardingAdminSection";
 import { moveChannelOptions } from "../../utils/voiceMove";
 import { SettingRow } from "../SettingRow";
 import { WidgetSection, type WidgetActions } from "./WidgetSection";
@@ -52,7 +54,8 @@ export type HubAdminTab =
   | "bans"
   | "invites"
   | "integrations"
-  | "certifications"
+  | "badges"
+  | "requirements"
   | "recovery"
   | "moderation"
   | "soundboard"
@@ -65,7 +68,6 @@ export type HubAdminTab =
   | "hub-icons"
   | "hub-theme"
   | "hub-languages"
-  | "onboarding"
   | "survey"
   | "application"
   | "audit-log";
@@ -203,7 +205,12 @@ export interface HubAdminPageProps {
   inviteActions: InviteManagerActions;
   webhookActions: WebhooksSectionActions;
   auditLogActions: AuditLogSectionActions;
-  certActions: CertificationsSectionActions;
+  /** Entry requirements: the lobby, the challenge, accepted certificates and
+   *  the federated ban lists. */
+  entryActions: EntryRequirementsActions;
+  /** Issuing certificates from the member list. */
+  memberCertActions: MemberCertActions;
+  badgeActions: BadgesSectionActions;
   /** Soundboard hub routes (upload/list/delete/fetch-audio) — omitted where
    *  the platform has no Tauri commands for them yet; the tab disappears. */
   soundboardActions?: SoundboardAdminSectionActions;
@@ -225,7 +232,6 @@ export interface HubAdminPageProps {
   hubThemeActions?: HubThemeActions;
   /** Present only on a hub advertising `hub.languages`, for its owner. */
   hubLanguagesActions?: HubLanguagesActions;
-  onboardingActions: OnboardingAdminSectionActions;
   allianceActions: AlliancesSectionActions;
   hubIconActions: HubIconsSectionActions;
   surveyActions: SurveyAdminSectionActions;
@@ -320,6 +326,28 @@ export function HubAdminPage(props: HubAdminPageProps) {
       setMemberBusy(null);
     }
   }
+  const [issuances, setIssuances] = useState<CertIssuance[]>([]);
+  const [certTypes, setCertTypes] = useState<CertType[]>([]);
+  const certActions = props.memberCertActions;
+  const loadIssuances = useCallback(() => {
+    certActions.listCertIssuances().then(setIssuances).catch(() => setIssuances([]));
+  }, [certActions]);
+  const loadCertTypes = useCallback(() => {
+    certActions.listCertTypes().then(setCertTypes).catch(() => setCertTypes([]));
+  }, [certActions]);
+  useEffect(() => {
+    if (props.tab !== "members" || !props.isAdmin) return;
+    loadIssuances();
+    loadCertTypes();
+  }, [props.tab, props.isAdmin, loadIssuances, loadCertTypes]);
+  // A badge is a labelled certificate and belongs to the Badges section.
+  const memberCerts = new Map<string, CertIssuance>();
+  for (const c of issuances) {
+    if (c.payload?.label) continue;
+    const seen = memberCerts.get(c.subject_pubkey);
+    if (!seen || c.issued_at > seen.issued_at) memberCerts.set(c.subject_pubkey, c);
+  }
+  const issuedCount = [...memberCerts.values()].filter((c) => c.standing === "good").length;
   const [memberQuery, setMemberQuery] = useState("");
   const [memberMatches, setMemberMatches] = useState<Set<string> | null>(null);
   const [memberLimit, setMemberLimit] = useState(MEMBER_PAGE);
@@ -390,7 +418,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
   // Six areas, in the order an admin reaches for them (Wavvon-clients#464).
   // A section appears only when this viewer and this hub can use it; an area
   // with nothing in it is not shown.
-  type Area = "general" | "joining" | "people" | "roles" | "certifications" | "moderation" | "content" | "connections";
+  type Area = "general" | "joining" | "people" | "roles" | "badges" | "moderation" | "content" | "connections";
   const admin = props.isAdmin;
   // The tab holds the hub-scoped acts (alliances.manage) and the per-alliance
   // grant lists (roles.manage edits them); either is reason to reach it.
@@ -405,22 +433,22 @@ export function HubAdminPage(props: HubAdminPageProps) {
     ...(props.hubThemeActions ? [S("hub-theme", t("hub.admin.tabs.theme"), "general")] : []),
     ...(props.hubLanguagesActions ? [S("hub-languages", t("hub.admin.tabs.languages"), "general")] : []),
     S("invites", t("hub.admin.tabs.invites"), "joining"),
+    S("welcome", t("hub.admin.overview.welcome"), "joining", [t("hub.admin.overview.welcome_label"), t("hub.admin.overview.farewell_label")]),
+    S("requirements", t("hub.admin.entry.title"), "joining", [t("hub.admin.overview.antispam"), t("hub.admin.entry.lobby"), t("hub.admin.entry.challenge"), t("hub.admin.entry.approval"), t("hub.admin.entry.accepted"), t("hub.admin.banlist.title")]),
     {
-      ...S("admission", t("hub.admin.section.admission"), "joining", [t("hub.admin.overview.require_approval"), t("hub.admin.overview.antispam")]),
+      ...S("admission", t("hub.admin.section.admission"), "joining"),
       // Newcomers waiting on approval: the Joining tab carries the marker.
       attention: props.pendingMembers.length > 0
         ? t("hub.admin.members.pending.title", { count: props.pendingMembers.length })
         : undefined,
     },
     ...(admin ? [
-      S("onboarding", t("hub.admin.tabs.onboarding"), "joining"),
       S("survey", t("hub.admin.tabs.survey"), "joining"),
       ...(props.joinFormsCapable && props.applicationActions ? [S("application", t("hub.admin.tabs.application"), "joining")] : []),
     ] : []),
-    S("welcome", t("hub.admin.overview.welcome"), "joining", [t("hub.admin.overview.welcome_label"), t("hub.admin.overview.farewell_label")]),
     S("members", t("hub.admin.tabs.members"), "people"),
     S("roles", t("hub.admin.tabs.roles"), "roles"),
-    S("certifications", t("hub.admin.tabs.certifications"), "certifications"),
+    S("badges", t("hub.admin.badges.title"), "badges"),
     ...(admin && props.renderModerationTab ? [S("moderation", t("hub.admin.tabs.moderation"), "moderation")] : []),
     ...(admin && props.renderRecoveryContacts ? [S("recovery", t("hub.admin.tabs.recovery"), "moderation")] : []),
     S("bans", t("hub.admin.tabs.bans"), "moderation"),
@@ -441,7 +469,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
     { id: "joining", label: t("hub.admin.group.joining") },
     { id: "people", label: t("hub.admin.tabs.members") },
     { id: "roles", label: t("hub.admin.area.roles") },
-    { id: "certifications", label: t("hub.admin.area.certifications") },
+    { id: "badges", label: t("hub.admin.badges.title") },
     { id: "moderation", label: t("hub.admin.group.moderation") },
     { id: "content", label: t("hub.admin.area.content") },
     { id: "connections", label: t("hub.admin.group.connections") },
@@ -596,10 +624,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
         {section === "admission" && (
           <section>
             <h1>{t("hub.admin.section.admission")}</h1>
-            <SettingRow
-              title={t("hub.admin.overview.require_approval")}
-              control={<input type="checkbox" aria-label={t("hub.admin.overview.require_approval")} checked={props.requireApproval} onChange={(e) => edit(props.onRequireApprovalChange, 0)(e.target.checked)} />}
-            />
+            {props.pendingMembers.length === 0 && <p className="muted">{t("hub.admin.onboarding.queue_empty")}</p>}
             {props.pendingMembers.length > 0 && (
               <div className="pending-section">
                 <h2>{t("hub.admin.members.pending.title", { count: props.pendingMembers.length })}</h2>
@@ -658,10 +683,6 @@ export function HubAdminPage(props: HubAdminPageProps) {
                 </table>
               </div>
             )}
-            <SettingRow
-              title={t("hub.admin.overview.antispam")}
-              control={<input type="number" aria-label={t("hub.admin.overview.antispam")} min={0} max={9999} style={{ width: 90 }} value={props.minSecurityLevel} onChange={(e) => edit(props.onMinSecurityLevelChange)(Number(e.target.value))} />}
-            />
           </section>
         )}
         {section === "welcome" && (
@@ -819,6 +840,9 @@ export function HubAdminPage(props: HubAdminPageProps) {
                 aria-label={t("hub.admin.members.search")}
               />
             </div>
+            {props.isAdmin && (
+              <MemberCertStrip actions={certActions} issuedCount={issuedCount} types={certTypes} onTypesChanged={loadCertTypes} />
+            )}
             {memberNotice && (
               <p role="status" className={memberNotice.error ? "error-text" : "muted"} style={{ marginBottom: "var(--space-3)" }}>
                 {memberNotice.text}
@@ -859,6 +883,19 @@ export function HubAdminPage(props: HubAdminPageProps) {
                   ) : undefined}
                   open={row.open}
                   onToggle={row.onToggle}
+                  certificate={props.isAdmin ? (
+                    <MemberCertLine
+                      cert={memberCerts.get(m.public_key)}
+                      types={certTypes}
+                      busy={busy}
+                      onIssue={(certType) => void memberAction(m, async (pk) => { await certActions.issueCertManual(pk, certType); loadIssuances(); }, "hub.admin.members.done.cert_issued")}
+                      onRevoke={() => {
+                        if (confirm(t("hub.admin.certs.revoke_confirm", { pubkey: m.display_name || formatPubkey(m.public_key) }))) {
+                          void memberAction(m, async (pk) => { await certActions.revokeCert(pk); loadIssuances(); }, "hub.admin.members.done.cert_revoked");
+                        }
+                      }}
+                    />
+                  ) : undefined}
                   roles={props.canManageRoles ? (
                     <MemberRoleManager
                       pubkey={m.public_key}
@@ -955,8 +992,18 @@ export function HubAdminPage(props: HubAdminPageProps) {
           </section>
         )}
 
-        {section === "certifications" && (
-          <CertificationsSection actions={props.certActions} members={props.members} listRoles={props.rolesActions.listRoles} />
+        {section === "requirements" && (
+          <EntryRequirementsSection
+            actions={props.entryActions}
+            requireApproval={props.requireApproval}
+            onRequireApprovalChange={edit(props.onRequireApprovalChange, 0)}
+            minSecurityLevel={props.minSecurityLevel}
+            onMinSecurityLevelChange={edit(props.onMinSecurityLevelChange)}
+          />
+        )}
+
+        {section === "badges" && (
+          <BadgesSection actions={props.badgeActions} members={props.members} listRoles={props.rolesActions.listRoles} />
         )}
 
         {section === "recovery" && (
@@ -1017,9 +1064,6 @@ export function HubAdminPage(props: HubAdminPageProps) {
         )}
         {section === "hub-languages" && props.hubLanguagesActions && (
           <HubLanguagesSection actions={props.hubLanguagesActions} />
-        )}
-        {section === "onboarding" && props.isAdmin && (
-          <OnboardingAdminSection actions={props.onboardingActions} />
         )}
         {section === "survey" && props.isAdmin && (
           <SurveyAdminSection actions={props.surveyActions} extendedKinds={props.joinFormsCapable} />
