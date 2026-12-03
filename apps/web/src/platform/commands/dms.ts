@@ -8,6 +8,7 @@ import i18n from "@wavvon/i18n";
 import { holdsMasterSeed, loadIdentity, loadOwnDmAttachments, saveOwnDmAttachments } from "../../identity/store";
 import type { IdentityRecord } from "../../identity/store";
 import { getScoped, setScoped } from "../../utils/accountScope";
+import { checkDmPeer } from "@wavvon/ui";
 
 const PLAINTEXT_SIGNER_CERT_CAP = "dms.plaintext.signercert";
 const PLAINTEXT_V2_CAP = "dms.plaintext.v2";
@@ -337,12 +338,15 @@ export async function sendDm(
     return "sent";
   }
 
-  const members = conversation.members;
   // Conversation membership is keyed to the canonical pubkey, not this
   // device's own signing key — a paired device's subkey never appears in
   // it (see decisions.md "Paired-device DMs attribute to canonical via
   // cert-chained envelopes").
-  const recipientPubkey = members.find((m) => m !== senderPubkey);
+  const pinKey = `wavvon_dm_peer_${conversation_id}`;
+  const check = checkDmPeer(conversation.members, senderPubkey, getScoped(pinKey));
+  if ("refused" in check) throw new Error(i18n.t(`dm.encryption_warning.${check.refused}`));
+  setScoped(pinKey, check.peer);
+  const recipientPubkey = check.peer;
 
   const sendPlaintext = async () => {
     // A recipient on another hub only takes a plaintext DM the sender signed;
@@ -382,13 +386,6 @@ export async function sendDm(
       }),
     });
   };
-
-  // Nobody else in the conversation: there is no one to encrypt to, and
-  // nothing to disclose to a third party either.
-  if (!recipientPubkey) {
-    await sendPlaintext();
-    return "sent";
-  }
 
   // Throws rather than answering null when the lookup itself failed — that
   // used to read as "no key" and send the message in the clear.

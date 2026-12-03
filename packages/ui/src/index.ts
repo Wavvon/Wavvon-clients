@@ -49,6 +49,7 @@ export { BlockedUsersSection } from "./components/BlockedUsersSection";
 export { IdentityBackupSection } from "./components/IdentityBackupSection";
 export { passphraseStrength } from "./utils/passphraseStrength";
 export { firstUnreadId } from "./utils/unreadCounts";
+export { checkDmPeer, type DmPeerCheck } from "./utils/dmPeer";
 export { heardSpeakers } from "./utils/heardSpeakers";
 export { readFileAsB64 } from "./utils/attachments";
 export type { PassphraseStrength } from "./utils/passphraseStrength";

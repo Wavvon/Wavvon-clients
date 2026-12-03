@@ -321,6 +321,8 @@
   "dm.leave_group.title": "Leave this group?",
   "dm.encryption_warning.failed": "Encryption failed. The message was not sent.",
   "dm.encryption_warning.no_key": "This recipient hasn't published an encryption key yet, so this message would reach their hub readable. Send it anyway?",
+  "dm.encryption_warning.no_peer": "The hub lists nobody else in this conversation, or more than one person, so there is no one to encrypt to. The message was not sent.",
+  "dm.encryption_warning.peer_changed": "The hub now names a different person in this conversation than the one this device first wrote to. The message was not sent.",
   "dm.encryption_warning.send_anyway": "Send anyway",
   "dm.encryption_warning.title": "Not encrypted",
   "dm.header.title": "Direct Messages",
