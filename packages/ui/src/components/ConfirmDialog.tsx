@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
 import { useTranslation } from "react-i18next";
 import { FocusTrap } from "./FocusTrap";
 import { useCloseOnEscape } from "../hooks/useCloseOnEscape";
@@ -50,6 +51,33 @@ export function useConfirm() {
   const dialog = request ? <ConfirmDialog request={request} onSettle={settle} /> : null;
 
   return { confirm, dialog };
+}
+
+/**
+ * The same dialog, for code that has no component to render it in: event
+ * handlers in hooks and context menus that close as they act. Mounts its own
+ * root on `document.body` and removes it when answered.
+ *
+ * Never `window.confirm()` in its place. Besides everything `useConfirm`
+ * says about it, on desktop Tauri's dialog plugin makes it async, so
+ * `if (!confirm(...))` tests a Promise, which is always truthy: kicks, bans
+ * and deletes ran without asking (Wavvon-clients#552). The lint config bans
+ * the global.
+ */
+export function askConfirm(request: ConfirmRequest): Promise<boolean> {
+  // Catalogue strings written for window.confirm put the body after a blank line.
+  const [title, ...rest] = request.title.split("\n\n");
+  request = { ...request, title, body: request.body ?? (rest.join(" ") || undefined) };
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  return new Promise<boolean>((resolve) => {
+    const settle = (ok: boolean) => {
+      root.unmount();
+      host.remove();
+      resolve(ok);
+    };
+    root.render(<ConfirmDialog request={request} onSettle={settle} />);
+  });
 }
 
 function ConfirmDialog({

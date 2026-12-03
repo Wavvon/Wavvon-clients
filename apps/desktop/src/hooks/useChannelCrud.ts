@@ -15,6 +15,7 @@ import {
   channelTalkPowerTabActions,
 } from "./channelSettingsTabActions";
 import i18n from "@wavvon/i18n";
+import { askConfirm } from "@wavvon/ui";
 
 interface UseChannelCrudParams {
   hubs: Hub[];
@@ -182,7 +183,7 @@ export function useChannelCrud({
   }
 
   async function handleDeleteChannel(channelId: string) {
-    if (!confirm(i18n.t("confirm.delete_channel"))) return;
+    if (!(await askConfirm({ title: i18n.t("confirm.delete_channel"), confirmLabel: i18n.t("confirm.yes_delete"), danger: true }))) return;
     try {
       await invoke("delete_channel", { channelId });
       setChannels((prev) => prev.filter((c) => c.id !== channelId));

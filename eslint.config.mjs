@@ -68,6 +68,13 @@ export default tseslint.config(
         },
       ],
       "react-hooks/rules-of-hooks": "error",
+      // On desktop, Tauri's dialog plugin makes `confirm` async, so
+      // `if (!confirm(...))` tests a Promise and never stops the action:
+      // fourteen kicks, bans and deletes ran unasked (#552).
+      "no-restricted-globals": [
+        "error",
+        { name: "confirm", message: "Use `await askConfirm(...)` from @wavvon/ui, or useConfirm()." },
+      ],
 
       // Both initializers it flags are deliberate and documented: a `let`
       // seeded with the safe default that the comment above it explains, then

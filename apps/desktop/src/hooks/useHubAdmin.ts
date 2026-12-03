@@ -9,7 +9,7 @@ import type {
   InviteInfo,
   PendingUser,
 } from "../types";
-import type { HubAdminTab, NameColorMode, SurveyResponseAdmin } from "@wavvon/ui";
+import { askConfirm, type HubAdminTab, type NameColorMode, type SurveyResponseAdmin } from "@wavvon/ui";
 import i18n from "@wavvon/i18n";
 
 interface UseHubAdminParams {
@@ -206,7 +206,7 @@ export function useHubAdmin({
 
   async function handleBanMember(publicKey: string) {
     const reason = prompt("Reason for ban (optional)");
-    if (reason === null || !confirm(i18n.t("confirm.ban_user"))) return false;
+    if (reason === null || !(await askConfirm({ title: i18n.t("confirm.ban_user"), confirmLabel: i18n.t("hub.admin.members.ban"), danger: true }))) return false;
     await invoke("ban_user_cmd", { targetPublicKey: publicKey, reason: reason.trim() || null });
     removeMember(publicKey);
   }
@@ -262,7 +262,7 @@ export function useHubAdmin({
   }
 
   async function handleUnban(publicKey: string) {
-    if (!confirm(i18n.t("confirm.unban_user"))) return;
+    if (!(await askConfirm({ title: i18n.t("confirm.unban_user"), confirmLabel: i18n.t("hub.admin.bans.unban"), danger: true }))) return;
     try {
       await invoke("unban_user", { targetPublicKey: publicKey });
       setToast(i18n.t("toast.unbanned"));
@@ -302,7 +302,7 @@ export function useHubAdmin({
   }
 
   async function handleRevokeInvite(code: string) {
-    if (!confirm(i18n.t("confirm.revoke_invite", { code }))) return;
+    if (!(await askConfirm({ title: i18n.t("confirm.revoke_invite", { code }), confirmLabel: i18n.t("confirm.yes_revoke"), danger: true }))) return;
     try {
       await invoke("revoke_invite", { code });
       await refreshInvites();

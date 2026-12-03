@@ -35,6 +35,7 @@ import { HubThemeSection, type HubThemeActions } from "./HubThemeSection";
 import { HubLanguagesSection, type HubLanguagesActions } from "./HubLanguagesSection";
 import { InviteLandingSection, type InviteLandingActions } from "./InviteLandingSection";
 import { SettingsShell, type SettingsAreaDef, type SettingsSectionDef } from "../settings/SettingsShell";
+import { askConfirm } from "../ConfirmDialog";
 
 const MEMBER_PAGE = 50;
 
@@ -889,8 +890,8 @@ export function HubAdminPage(props: HubAdminPageProps) {
                       types={certTypes}
                       busy={busy}
                       onIssue={(certType) => void memberAction(m, async (pk) => { await certActions.issueCertManual(pk, certType); loadIssuances(); }, "hub.admin.members.done.cert_issued")}
-                      onRevoke={() => {
-                        if (confirm(t("hub.admin.certs.revoke_confirm", { pubkey: m.display_name || formatPubkey(m.public_key) }))) {
+                      onRevoke={async () => {
+                        if (await askConfirm({ title: t("hub.admin.certs.revoke_confirm", { pubkey: m.display_name || formatPubkey(m.public_key) }), confirmLabel: t("hub.admin.certs.revoke"), danger: true })) {
                           void memberAction(m, async (pk) => { await certActions.revokeCert(pk); loadIssuances(); }, "hub.admin.members.done.cert_revoked");
                         }
                       }}
@@ -923,7 +924,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
                         <button className="btn-secondary btn-small" disabled={busy} onClick={() => void memberAction(m, props.onVoiceMuteMember, "hub.admin.members.done.voice_muted")}>{t("hub.admin.members.voice_mute")}</button>
                       )}
                       <span className="member-admin-gap" />
-                      <button className="btn-secondary btn-small danger" disabled={busy} onClick={() => { if (confirm(t("message.ctx.kick_confirm", { name: m.display_name || formatPubkey(m.public_key) }))) void memberAction(m, props.onKickMember, "hub.admin.members.done.kicked"); }}>{t("hub.admin.members.kick")}</button>
+                      <button className="btn-secondary btn-small danger" disabled={busy} onClick={async () => { if (await askConfirm({ title: t("message.ctx.kick_confirm", { name: m.display_name || formatPubkey(m.public_key) }), confirmLabel: t("hub.admin.members.kick"), danger: true })) void memberAction(m, props.onKickMember, "hub.admin.members.done.kicked"); }}>{t("hub.admin.members.kick")}</button>
                       <button className="btn-secondary btn-small danger" disabled={busy} onClick={() => void memberAction(m, props.onBanMember, "hub.admin.members.done.banned")}>{t("hub.admin.members.ban")}</button>
                     </>
                   }

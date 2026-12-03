@@ -29,6 +29,7 @@
     "baseline-unused-css": "node find-unused-css.mjs --baseline"
   },
   "devDependencies": {
+    "@types/react-dom": "^19.3.0",
     "vitest": "^4.1.12"
   },
   "dependencies": {

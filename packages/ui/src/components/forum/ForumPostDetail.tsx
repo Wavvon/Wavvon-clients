@@ -14,6 +14,7 @@ import { EmojiPicker } from "../content/EmojiPicker";
 import type { ForumActions } from "./ForumView";
 import { PinIcon, LockIcon, CloseIcon } from "../Icons";
 import { FormerMemberPillFor } from "../users/FormerMemberPill";
+import { askConfirm } from "../ConfirmDialog";
 
 const NO_MENTIONS = new Set<string>();
 // 5 text rows at the --leading-normal line-height (1.5 * 14px).
@@ -282,7 +283,7 @@ export function ForumPostDetail({
 
   async function handleDeletePost() {
     if (!post) return;
-    if (!confirm(t("forum.detail.delete_post_confirm"))) return;
+    if (!(await askConfirm({ title: t("forum.detail.delete_post_confirm"), confirmLabel: t("forum.detail.delete"), danger: true }))) return;
     try {
       await actions.deletePost(channelId, post.id);
       onBack();
@@ -305,7 +306,7 @@ export function ForumPostDetail({
 
   async function handleDeleteReply(replyId: string) {
     if (!post) return;
-    if (!confirm(t("forum.detail.delete_reply_confirm"))) return;
+    if (!(await askConfirm({ title: t("forum.detail.delete_reply_confirm"), confirmLabel: t("forum.detail.delete"), danger: true }))) return;
     try {
       await actions.deleteReply(channelId, post.id, replyId);
       await reload();
