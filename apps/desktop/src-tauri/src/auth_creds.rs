@@ -164,6 +164,18 @@ impl AuthCredentials {
             body["subkey_cert"] =
                 serde_json::to_value(cert).map_err(|e| format!("serialize cert: {e}"))?;
         }
+        // Certificates from issuers this hub trusts take the fast lane past
+        // the PoW floor, the lobby and approval (certified-admission.md). They
+        // are issued to the master, which the hub resolves the same way.
+        let subject = self
+            .cert
+            .as_ref()
+            .or(self_cert.as_ref())
+            .map_or(self.public_key_hex.as_str(), |c| c.master_pubkey.as_str());
+        let certs = crate::certs::presentable_certs(client, hub_url, subject).await;
+        if !certs.is_empty() {
+            body["certifications"] = serde_json::Value::Array(certs);
+        }
         if let Some(code) = invite_code {
             body["invite_code"] = serde_json::Value::String(code.to_string());
         }
