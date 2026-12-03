@@ -1772,8 +1772,10 @@ pub(crate) fn dr_envelope_signing_bytes(
 /// Generate a fresh X25519 keypair for use as a ratchet DH key.
 /// Returns `(priv_hex, pub_hex)`.
 fn generate_ratchet_keypair() -> (String, String) {
-    use rand::rngs::OsRng;
-    let priv_key = x25519_dalek::StaticSecret::random_from_rng(OsRng);
+    use rand::RngCore;
+    let mut seed = zeroize::Zeroizing::new([0u8; 32]);
+    rand::rngs::OsRng.fill_bytes(&mut *seed);
+    let priv_key = x25519_dalek::StaticSecret::from(*seed);
     let pub_key = x25519_dalek::PublicKey::from(&priv_key);
     (
         hex::encode(priv_key.to_bytes()),
