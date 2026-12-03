@@ -32,9 +32,17 @@ struct SavedIdentity {
     security_level: Option<u32>,
 }
 
+/// A fresh Ed25519 key from the OS RNG. Mirrors wavvon_identity: ed25519-dalek 3
+/// takes a rand_core 0.10 RNG, so the seed is filled here instead.
+pub fn random_signing_key() -> SigningKey {
+    let mut seed = zeroize::Zeroizing::new([0u8; 32]);
+    OsRng.fill_bytes(&mut *seed);
+    SigningKey::from_bytes(&seed)
+}
+
 impl Identity {
     pub fn generate() -> Self {
-        let signing_key = SigningKey::generate(&mut OsRng);
+        let signing_key = random_signing_key();
         Self {
             signing_key,
             security_nonce: 0,
@@ -248,7 +256,7 @@ pub struct DeviceSubkey {
 impl DeviceSubkey {
     pub fn generate() -> Self {
         Self {
-            signing_key: SigningKey::generate(&mut OsRng),
+            signing_key: random_signing_key(),
         }
     }
 
