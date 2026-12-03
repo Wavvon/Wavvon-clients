@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-pip-window"
+description = "The one app command pip.html calls."
+commands.allow = ["set_pip_click_through"]
