@@ -44,7 +44,7 @@ import { DISCOVERY_URL } from "../constants";
 import type { useAddHubFlow } from "../hooks/useAddHubFlow";
 import type { useChannelCrud } from "../hooks/useChannelCrud";
 import type { useVoice } from "../hooks/useVoice";
-import type { EncryptionWarning } from "@wavvon/ui";
+import type { EncryptionWarning, MemberHistoryEntry } from "@wavvon/ui";
 import { ScreenShareModal } from "./ScreenShareModal";
 import { ScreenShareOverlay } from "./ScreenShareOverlay";
 import { ChannelPalette } from "./ChannelPalette";
@@ -469,6 +469,7 @@ export function AppModals(p: AppModalsProps) {
             muteUser: (pubkey) => invoke("mute_user_cmd", { targetPublicKey: pubkey, reason: null }),
             kickUser: (pubkey) => invoke("kick_user_cmd", { targetPublicKey: pubkey, reason: null }),
             banUser: (pubkey) => invoke("ban_user_cmd", { targetPublicKey: pubkey, reason: null }),
+            fetchMemberHistory: (pubkey) => invoke<MemberHistoryEntry[]>("fetch_member_history", { pubkey }),
             dm: handleUserDm,
             addFriend: handleUserAddFriend,
             toggleBlock: toggleBlockUser,

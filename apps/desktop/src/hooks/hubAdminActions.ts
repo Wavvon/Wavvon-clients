@@ -8,6 +8,8 @@ import type {
   Hub,
 } from "../types";
 import type {
+  MemberHistoryEntry,
+  BanlistFlag,
   PermissionCatalogueEntry,
   RolesSectionActions,
   MemberRoleManagerActions,
@@ -296,6 +298,12 @@ export function makeApplicationActions(getHubUrl: () => string): SurveyAdminSect
 // sections above these commands take no hub URL — `list_reports` /
 // `review_report` act on the active session, the way the rest of the
 // moderation surface will when it follows (parity pass, 2026-09-08).
+export const fetchMemberHistory = (pubkey: string) =>
+  invoke<MemberHistoryEntry[]>("fetch_member_history", { pubkey });
+export const listBanlistFlags = (status: "pending", cursor?: string) =>
+  invoke<BanlistFlag[]>("list_banlist_flags", { status, cursor: cursor ?? null, limit: 200 });
+export const dismissBanlistFlag = (id: string) => invoke<void>("dismiss_banlist_flag", { id });
+
 export const contentReportActions: ContentReportsActions = {
   listReports: (status) => invoke<Report[]>("list_reports", { status }),
   reviewReport: (reportId, action) => invoke("review_report", { reportId, action, note: null }),

@@ -17,6 +17,7 @@ import {
   stickerPacksActions, stickerStorageActions, stickerSettingsActions,
 } from "../../platform/adminActions";
 import { ModerationTab } from "./ModerationTab";
+import { fetchMemberHistory, listBanlistFlags } from "../../platform/commands/moderation";
 import {
   getWidget,
   putWidget,
@@ -74,6 +75,10 @@ export function HubAdminContainer({
         settings: canDo("hub.settings") ? stickerSettingsActions : undefined,
       }
     : undefined;
+
+  const hubName = (pk: string) => hubs.find((h) => h.hub_id === pk)?.hub_name;
+  const memberName = (pk: string) => users.find((u) => u.public_key === pk)?.display_name ?? undefined;
+  const canSeeHistory = canDo("moderation.ban.permanent");
 
   const inviteLandingActions = useMemo<InviteLandingActions | undefined>(() => {
     if (!activeHubUrl) return undefined;
@@ -196,7 +201,10 @@ export function HubAdminContainer({
         surveyActions={surveyActions}
         applicationActions={applicationActions}
         joinFormsCapable={activeHubSupports("admission.application")}
-        renderModerationTab={() => <ModerationTab />}
+        memberHistory={canSeeHistory
+          ? { fetchMemberHistory, hubName, listBanlistFlags: activeHubSupports("moderation.banlistflags") ? listBanlistFlags : undefined }
+          : undefined}
+        renderModerationTab={() => <ModerationTab hubName={hubName} memberName={memberName} />}
         renderOutgoingWebhooks={() => (
           <OutgoingWebhooksSection channels={channels} actions={outgoingWebhookActions} />
         )}

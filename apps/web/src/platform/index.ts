@@ -208,6 +208,8 @@ export {
 
 export {
   fetchMemberHistory,
+  listBanlistFlags,
+  dismissBanlistFlag,
   reportMessage,
   listReports,
   reviewReport,

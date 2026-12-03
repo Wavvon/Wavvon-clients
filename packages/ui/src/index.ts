@@ -355,6 +355,8 @@ export type {
   PublicHubEntry,
   PublicHubProfile,
   MemberHistoryEntry,
+  BanlistFlag,
+  MemberHistoryActions,
 } from "./types";
 export type {
   ChannelRoleOverwrites,
@@ -540,6 +542,8 @@ export { useFormerMembersState, FormerMembersContext } from "./hooks/useFormerMe
 export { RemoveHubModal } from "./components/RemoveHubModal";
 export { EncryptionWarningModal } from "./components/EncryptionWarningModal";
 export { ContentReportsSection } from "./components/admin/ContentReportsSection";
+export { BanlistFlagsSection } from "./components/admin/BanlistFlagsSection";
+export type { BanlistFlagsActions } from "./components/admin/BanlistFlagsSection";
 export { AutomodWebhookSection } from "./components/admin/AutomodWebhookSection";
 export { LockdownSection } from "./components/admin/LockdownSection";
 export type { LockdownActions, LockdownSettings } from "./components/admin/LockdownSection";
