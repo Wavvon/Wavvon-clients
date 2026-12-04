@@ -5,6 +5,7 @@ import { BadgeAwardsList } from "./BadgeAwardsList";
 import { BadgeCatalogue } from "./BadgeCatalogue";
 import type { BadgeCatalogueActions } from "./BadgeCatalogueActions";
 import { LegacyBadgeGrant } from "./LegacyBadgeGrant";
+import { CrestEditor, type CrestEditorActions } from "./CrestEditor";
 
 export interface BadgesSectionActions {
   /** Present only on hubs advertising `badges.catalogue`. */
@@ -12,6 +13,8 @@ export interface BadgesSectionActions {
   /** The one-off grant a hub without the catalogue keeps. `icon` is optional:
    *  desktop's Tauri command doesn't accept it yet. */
   grantUserBadge?: (subjectPubkey: string, label: string, description?: string, icon?: string) => Promise<void>;
+  /** Present only on hubs advertising `hub.crest`, for badges.manage. */
+  crest?: CrestEditorActions;
 }
 
 interface Props {
@@ -20,7 +23,7 @@ interface Props {
   listRoles?: () => Promise<RoleInfo[]>;
 }
 
-type Tab = "catalogue" | "awarded";
+type Tab = "catalogue" | "awarded" | "crest";
 
 /** Hub settings > Badges: what the hub can award and who holds what. A badge
  *  never opens a door, so none of this touches admission. */
@@ -34,6 +37,7 @@ export function BadgesSection({ actions, members, listRoles }: Props) {
   const tabs: { id: Tab; label: string }[] = [
     { id: "catalogue", label: count === null ? t("hub.admin.badges.tab.catalogue_plain") : t("hub.admin.badges.tab.catalogue", { count }) },
     { id: "awarded", label: awarded === null ? t("hub.admin.badges.tab.awarded_plain") : t("hub.admin.badges.tab.awarded", { count: awarded }) },
+    ...(actions.crest ? [{ id: "crest" as const, label: t("hub.admin.crest.tab") }] : []),
   ];
 
   return (
@@ -66,6 +70,7 @@ export function BadgesSection({ actions, members, listRoles }: Props) {
             />
           </div>
           {tab === "awarded" && <BadgeAwardsList actions={catalogue} members={members} />}
+          {tab === "crest" && actions.crest && <CrestEditor actions={actions.crest} listBadges={catalogue.listBadgeDefs} />}
         </>
       ) : actions.grantUserBadge ? (
         <LegacyBadgeGrant grant={actions.grantUserBadge} />

@@ -36,7 +36,7 @@ import { attachmentSettingsActions } from "../hooks/attachmentActions";
 import { widgetActions } from "../hooks/widgetActions";
 import { makeHubThemeActions } from "../hooks/hubThemeActions";
 import { makeHubLanguagesActions } from "../hooks/hubLanguagesActions";
-import { crestPolicyActionsFor } from "../hooks/crestPolicyActions";
+import { crestEditorActionsFor, crestPolicyActionsFor } from "../hooks/crestPolicyActions";
 import { makeInviteLandingActions } from "../hooks/inviteLandingActions";
 
 type PassthroughProps = Omit<
@@ -85,6 +85,7 @@ export function HubAdminContainer({
   const hubLanguagesActions = useMemo(() => (activeHubUrl ? makeHubLanguagesActions(activeHubUrl) : null), [activeHubUrl]);
   // Keyed on the hub so switching hubs reloads the section.
   const crestPolicyActions = useMemo(() => (activeHubUrl ? crestPolicyActionsFor() : null), [activeHubUrl]);
+  const crestEditorActions = useMemo(() => (activeHubUrl ? crestEditorActionsFor(activeHubUrl) : undefined), [activeHubUrl]);
   const inviteLandingActions = useMemo(() => (activeHubUrl ? makeInviteLandingActions(activeHubUrl) : null), [activeHubUrl]);
   const hubCaps = useHubCapabilities(activeHubUrl || null);
   const hubName = (pk: string) => hubs.find((h) => h.hub_id === pk)?.hub_name;
@@ -155,7 +156,9 @@ export function HubAdminContainer({
       auditLogActions={auditLogActions}
       entryActions={entryActions}
       memberCertActions={memberCertActions}
-      badgeActions={hubCaps.includes("badges.catalogue") ? badgeActions : { ...badgeActions, badgeCatalogue: undefined }}
+      badgeActions={hubCaps.includes("badges.catalogue")
+        ? { ...badgeActions, crest: hubCaps.includes("hub.crest") && can("badges.manage") ? crestEditorActions : undefined }
+        : { ...badgeActions, badgeCatalogue: undefined }}
       surveyActions={surveyActions}
       applicationActions={applicationActions}
       joinFormsCapable={joinFormsCapable}

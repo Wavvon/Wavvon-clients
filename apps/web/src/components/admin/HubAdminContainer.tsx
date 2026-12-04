@@ -35,9 +35,10 @@ const widgetActions = { getWidget, putWidget };
 const hubThemeActions = { fetchCurrent: fetchCurrentHubTheme, upload: uploadHubTheme, remove: removeHubTheme };
 const hubLanguagesActions = { list: listHubLanguages, upload: uploadHubLanguage, remove: removeHubLanguage, setDefault: setHubDefaultLanguage };
 const crestPolicyActions = { get: getCrestPolicy, save: saveCrestPolicy };
+const crestEditorActions = { get: getOwnCrest, save: saveOwnCrest };
 import { listRecoveryPeople, listRecoveryRequestsToAttest } from "../../platform/commands/recoveryPeople";
 import { outgoingWebhookActions } from "./outgoingWebhookActions";
-import { getCrestPolicy, saveCrestPolicy } from "../../platform/commands/crestPolicy";
+import { getCrestPolicy, getOwnCrest, saveCrestPolicy, saveOwnCrest } from "../../platform/commands/crestPolicy";
 import type { useHubAdmin } from "../../hooks/useHubAdmin";
 import type { Channel, Hub, InviteInfo, User } from "@shared/types";
 
@@ -189,7 +190,9 @@ export function HubAdminContainer({
         auditLogActions={auditLogActions}
         entryActions={entryActions}
         memberCertActions={memberCertActions}
-        badgeActions={activeHubSupports("badges.catalogue") ? { ...badgeActions, badgeCatalogue: badgeCatalogueActions } : badgeActions}
+        badgeActions={activeHubSupports("badges.catalogue")
+          ? { ...badgeActions, badgeCatalogue: badgeCatalogueActions, crest: activeHubSupports("hub.crest") && canDo("badges.manage") ? crestEditorActions : undefined }
+          : badgeActions}
         soundboardActions={soundboardActions}
         stickersAdmin={stickersAdmin}
         attachmentSettingsActions={activeHubSupports("attachments.stored") && canDo("hub.settings")

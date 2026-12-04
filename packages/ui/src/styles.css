@@ -7036,6 +7036,12 @@ select:focus-visible {
 }
 .crest-choice-row .crest-mark { margin-left: 0; }
 .crest-choice-hub { font-weight: var(--weight-semi); }
+.crest-level-row { align-items: center; gap: var(--space-3); }
+.badge-dialog.crest-dialog { width: min(520px, 94vw); }
+.crest-dialog-body { display: flex; flex-direction: column; gap: var(--space-3); padding: 18px 22px; }
+.crest-dialog-body .settings-section { margin: 0; }
+.crest-dialog input[type="color"] { width: 44px; height: 32px; flex: none; padding: 2px; }
+.crest-level-name { flex: 1; min-width: 0; font-weight: var(--weight-semi); }
 .profile-card-crest {
   margin-top: var(--space-1);
 }
