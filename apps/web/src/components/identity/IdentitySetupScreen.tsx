@@ -1,6 +1,7 @@
 import type React from "react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { publicJson } from "../../platform/commands/crest";
 import { postPairingClaim, getPairingStatus, previewHubInfo, previewInvite, fetchWithTimeout } from "@platform";
 import {
   generateSubkeySeed,
@@ -25,7 +26,7 @@ import { deviceFingerprint, inviteCodeFromPath, verifySubkeyCert } from "@wavvon
 import { DESKTOP_DOWNLOAD_URL, DISCOVERY_URL, MULTI_HUB, USER_CLIENT_URL } from "../../constants";
 import { clearMigrated, migratedPubkey } from "../../utils/migrated";
 import { markIdentityBackedUp } from "../../utils/identityBackup";
-import { passphraseStrength, OnboardingFrame, InterestsStep, HubSuggestions, hubInterestsOrDefault, saveHubInterests, type InvitingHub, type HubInterests } from "@wavvon/ui";
+import { passphraseStrength, OnboardingFrame, InterestsStep, HubSuggestions, hubInterestsOrDefault, saveHubInterests, loadHubCard, type HubCardData, type HubInterests } from "@wavvon/ui";
 import { onboardingSteps, type SetupStep } from "./onboardingSteps";
 
 export interface IdentitySetupCompletion {
@@ -95,7 +96,7 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
   const [backupDone, setBackupDone] = useState(false);
   const [invitedToHub, setInvitedToHub] = useState<string | null>(null);
   const [skippedPhrase, setSkippedPhrase] = useState(false);
-  const [invitingHub, setInvitingHub] = useState<InvitingHub | null>(null);
+  const [invitingHub, setInvitingHub] = useState<HubCardData | null>(null);
 
   // Someone arriving on an invite link is here because of a place, not
   // because of Wavvon. Name the place. Only the hub build can: it is served by
@@ -108,22 +109,19 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
     previewHubInfo(window.location.origin)
       .then((info) => { if (!cancelled && info.name) setInvitedToHub(info.name); })
       .catch(() => { /* unreachable or too old to say — keep the plain title */ });
-    // The invite preview says how the hub looks and how busy it is
-    // (hub.landing); an older hub answers with less and the panel shows less.
+    // The left half is the hub card (hub-crest.md); the invite preview adds
+    // the counts, which /crest publishes only while the hub gives a crest.
     const code = inviteCodeFromPath(window.location.pathname)!;
-    previewInvite(window.location.origin, code)
-      .then((p) => {
-        if (cancelled || !p?.hub_name) return;
+    const origin = window.location.origin;
+    Promise.all([loadHubCard(origin, publicJson), previewInvite(origin, code).catch(() => null)])
+      .then(([card, p]) => {
+        if (cancelled || !card) return;
         setInvitingHub({
-          name: p.hub_name,
-          description: p.description,
-          memberCount: p.member_count,
-          onlineCount: p.online_count,
-          imageUrl: p.landing?.image ? `${window.location.origin}${p.landing.image}` : null,
-          colors: p.landing?.colors ?? null,
+          ...card,
+          memberCount: card.memberCount ?? p?.member_count ?? null,
+          onlineCount: card.onlineCount ?? p?.online_count ?? null,
         });
-      })
-      .catch(() => { /* no preview: the panel explains Wavvon instead */ });
+      });
     return () => { cancelled = true; };
   }, [variant]);
 

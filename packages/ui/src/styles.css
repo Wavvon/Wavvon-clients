@@ -1777,6 +1777,45 @@ button.crest-mark { cursor: pointer; }
   text-shadow: 0 1px 1px rgb(0 0 0 / 0.4);
   white-space: nowrap;
 }
+/* The hub card (hub-crest.md): a hub as it presents itself to a stranger. */
+.hubcard { display: flex; flex-direction: column; min-width: 0; }
+.hubcard-banner {
+  height: 96px;
+  background: var(--bg-sunken) center / cover no-repeat;
+  border-radius: var(--r-md) var(--r-md) 0 0;
+}
+.hubcard-body { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); }
+.hubcard-head { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.hubcard-title { min-width: 0; }
+.hubcard-title h3 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hubcard-verified { margin-left: var(--space-1); color: var(--accent); font-size: var(--text-sm); }
+.hubcard-url { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-faint); }
+.hubcard-text, .hubcard-counts { margin: 0; color: var(--text-muted); }
+.hubcard-unverified { margin: 0; color: var(--warning); font-size: var(--text-sm); }
+.hubcard-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.hubcard-chip {
+  padding: 1px var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+.hubcard-ladder { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.hubcard-ladder.has-held .hubcard-rung:not(.held) { opacity: 0.55; }
+.hubcard-rung.held { opacity: 1; outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-pill); }
+.hubcard-rung .crest-mark { margin-left: 0; }
+.hubcard-action { display: flex; justify-content: flex-end; }
+.hubcard-popover {
+  position: fixed;
+  z-index: 1000;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-lg, 0 8px 24px rgb(0 0 0 / 0.35));
+  overflow: hidden;
+}
+.hubcard-loading { margin: 0; padding: var(--space-3); }
+.onboarding-side .hubcard-body { padding: 0; }
 .role-badge-tinted {
   color: color-mix(in srgb, var(--role-color) 60%, var(--text));
   border-color: color-mix(in srgb, var(--role-color) 45%, var(--border));

@@ -159,7 +159,7 @@ export function CrestEditor({ actions, listBadges }: Props) {
             <div key={level} className="settings-row crest-level-row">
               <span className="crest-level-name">{name || t("hub.admin.crest.everyone")}</span>
               {look ? (
-                <CrestMark
+                <CrestMark card={false}
                   crest={{
                     hub_url: "", hub_name: crest.hub_name, level, level_name: name, kind: look.kind,
                     icon: look.icon, text: look.text, colors: look.colors, image_url: look.imagePreview, alt: look.alt, verified: true,

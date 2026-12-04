@@ -75,7 +75,8 @@ import { fetchAdmissionChallenge, submitAdmissionChallenge } from "@platform";
 import { fetchMemberHistory } from "@platform";
 import { SurveyModal } from "@components/polls/SurveyModal";
 import { HubStreamsPanel, ShareDialog } from "@wavvon/ui";
-import { AddHubModal } from "@wavvon/ui";
+import { AddHubModal, HubCardContext, type HubCardActions } from "@wavvon/ui";
+import { publicJson } from "./platform/commands/crest";
 import { QuickInviteModal } from "@wavvon/ui";
 import { ChannelSettingsModal } from "@wavvon/ui";
 import { EditDescriptionModal } from "@wavvon/ui";
@@ -1022,8 +1023,24 @@ export default function App({ initialView }: AppProps = {}) {
   const hasNoHubs = hubs.length === 0;
   const sidebarView = hasNoHubs ? "dms" : view;
 
+  const hubCardActions: HubCardActions = {
+    getJson: publicJson,
+    isJoined: (url) => hubs.some((h) => h.hub_url.replace(/\/+$/, "") === url),
+    open: (url) => {
+      const hub = hubs.find((h) => h.hub_url.replace(/\/+$/, "") === url);
+      if (hub) handleSwitchHub(hub.hub_id);
+    },
+    // The hub build has no Add-hub flow: the other hub serves its own client.
+    join: (url) => {
+      if (!MULTI_HUB) return void window.open(url, "_blank", "noopener");
+      setHubUrl(url);
+      setInviteCode("");
+      setShowAddHub(true);
+    },
+  };
 
   return (
+    <HubCardContext.Provider value={hubCardActions}>
     <div className="main-layout">
       {reinstalledDialog}
       <div
@@ -1561,5 +1578,6 @@ export default function App({ initialView }: AppProps = {}) {
         />
       )}
     </div>
+    </HubCardContext.Provider>
   );
 }

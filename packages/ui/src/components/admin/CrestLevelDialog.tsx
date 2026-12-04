@@ -111,8 +111,8 @@ export function CrestLevelDialog({ level, levelName, hubName, initial, onDone, o
           <div className="settings-section">
             <label className="settings-label">{t("hub.admin.crest.preview")}</label>
             <div className="crest-choice-row">
-              <span className="user-name">{t("hub.admin.crest.preview_name")}</span><CrestMark crest={preview} />
-              <span className="user-name">{t("hub.admin.crest.preview_name")}</span><CrestMark crest={preview} size={24} />
+              <span className="user-name">{t("hub.admin.crest.preview_name")}</span><CrestMark card={false} crest={preview} />
+              <span className="user-name">{t("hub.admin.crest.preview_name")}</span><CrestMark card={false} crest={preview} size={24} />
             </div>
           </div>
           {error && <p className="error-text" role="alert">{error}</p>}

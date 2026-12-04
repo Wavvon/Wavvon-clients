@@ -4,7 +4,7 @@ import { applyCrestChoice, CREST_CHOICE_KEY, loadCrestOptions, type CrestChoiceA
 import type { Hub } from "../types";
 
 // The crest routes read here are public, so a plain fetch serves them.
-const getJson: GetJson = (url) =>
+export const getJson: GetJson = (url) =>
   fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
 const patchMe = (hubUrl: string, body: { crest_hub_url: string }) =>
