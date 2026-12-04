@@ -29,7 +29,7 @@ import type { Hub } from "@shared/types";
 import type { Survey } from "@wavvon/ui";
 import { probeSessionScope } from "./lobby";
 import { acquireHubToken as authenticate, admitFarmToken } from "./hubAuth";
-import { refreshCertCopy } from "./certifications";
+import { forgetCertCopy, refreshCertCopy } from "./certifications";
 import { ensureHomeHubDesignation, ensureSelfDeviceCert } from "./identity";
 
 interface InfoResponse {
@@ -448,6 +448,8 @@ export function setActiveHub(hub_id: string): void {
 export async function removeHub(hub_id: string): Promise<void> {
   const s = getSession(hub_id);
   s?.ws?.close();
+  const hubUrl = s?.hub_url ?? loadSavedHubs().find((h) => h.hub_id === hub_id)?.hub_url;
+  if (hubUrl) forgetCertCopy(hubUrl);
   removeSession(hub_id);
   removeSavedHub(hub_id);
   clearToken(hub_id);
@@ -669,6 +671,11 @@ export async function restorePersistedHubs(handlers: WsHandlers): Promise<Hub[]>
   const seedHex = identity.seed_hex;
   const pubkeyHex = publicKeyHex(seedHex);
   const savedActiveId = loadActiveHubId();
+  // Every saved hub, including one that no longer lets us in: the read is
+  // public, and a hub that removed us answers without its certificates, so
+  // the copy stops claiming them (Wavvon-clients#565).
+  const certSubject = identity.subkey_cert?.master_pubkey ?? pubkeyHex;
+  for (const hub of saved) void refreshCertCopy(hub.hub_url, certSubject, pubkeyHex);
 
   for (const hub of saved) {
     try {
@@ -734,8 +741,6 @@ export async function restorePersistedHubs(handlers: WsHandlers): Promise<Hub[]>
         hub_version: hub.hub_version,
         canonical_pubkey: canonical,
       });
-      // Off the sign-in path: the copy the next sign-in presents from.
-      void refreshCertCopy(hub.hub_url, identity.subkey_cert?.master_pubkey ?? pubkeyHex, pubkeyHex);
 
       result.push({
         hub_id: hub.hub_id,

@@ -208,38 +208,38 @@ pub(crate) async fn grant_user_badge(
     Ok(())
 }
 
+/// The member's own certificates, read from every saved hub by the subject
+/// sign-in presents. The read is public, so a hub that removed them answers
+/// too, without what it revoked. Each answer updates the local copy, so
+/// opening the list is how a member refreshes it. Mirrors the web
+/// `listMyCertifications`.
 #[tauri::command]
 pub(crate) async fn fetch_my_certs(
     state: State<'_, AppState>,
 ) -> Result<Vec<serde_json::Value>, String> {
-    let pubkey = crate::identity_cmd::device_public_key()?;
-    let sessions: Vec<(String, String)> = {
-        let hubs = state.hubs.lock().unwrap();
-        hubs.values()
-            .map(|s| (s.hub_url.clone(), s.token.clone()))
-            .collect()
-    };
-    let mut all_certs = Vec::new();
-    for (hub_url, token) in sessions {
-        if let Ok(res) = state
-            .http_client
-            .get(format!(
-                "{}/identity/{}/certs",
-                hub_url.trim_end_matches('/'),
-                pubkey
-            ))
-            .bearer_auth(&token)
-            .send()
-            .await
-        {
-            if res.status().is_success() {
-                if let Ok(certs) = res.json::<Vec<serde_json::Value>>().await {
-                    all_certs.extend(certs);
-                }
-            }
+    let subject = crate::auth_creds::load_active_credentials()?.cert_subject();
+    let path = cert_copy_path()?;
+    let hubs: Vec<String> = crate::local_store::load_saved_hubs()
+        .into_iter()
+        .map(|h| h.hub_url.trim_end_matches('/').to_string())
+        .collect();
+    futures_util::future::join_all(hubs.iter().map(|hub| {
+        refresh_cert_copy(
+            state.http_client.clone(),
+            hub.clone(),
+            subject.clone(),
+            path.clone(),
+        )
+    }))
+    .await;
+    let copy = load_cert_copy(&path);
+    let mut out: Vec<serde_json::Value> = Vec::new();
+    for cert in hubs.iter().filter_map(|h| copy.get(h)).flatten() {
+        if !out.iter().any(|c| c["signature"] == cert["signature"]) {
+            out.push(cert.clone());
         }
     }
-    Ok(all_certs)
+    Ok(out)
 }
 
 /// A hub's certificate catalogue; public, so any hub's URL works.
@@ -508,6 +508,20 @@ pub(crate) async fn refresh_cert_copy(
     copy.insert(hub_url, certs);
     if let Ok(json) = serde_json::to_string(&copy) {
         let _ = std::fs::write(&path, json);
+    }
+}
+
+/// Drop a hub's list from the active account's copy, when the hub is removed
+/// or left: what it issued went with the membership.
+pub(crate) fn forget_cert_copy(hub_url: &str) {
+    let Ok(path) = cert_copy_path() else {
+        return;
+    };
+    let mut copy = load_cert_copy(&path);
+    if copy.remove(hub_url.trim_end_matches('/')).is_some() {
+        if let Ok(json) = serde_json::to_string(&copy) {
+            let _ = std::fs::write(&path, json);
+        }
     }
 }
 

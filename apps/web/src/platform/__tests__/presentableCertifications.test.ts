@@ -6,7 +6,11 @@ vi.mock("../../utils/accountScope", () => ({
   setScoped: (key: string, value: string, id: string) => store.set(`${id}:${key}`, value),
 }));
 
-import { presentableCertifications, refreshCertCopy } from "../commands/certifications";
+vi.mock("../storage", () => ({ loadSavedHubs: () => [{ hub_url: "https://home.example" }] }));
+vi.mock("../../identity/store", () => ({ loadIdentity: async () => ({ seed_hex: "seed", subkey_cert: { master_pubkey: "me" } }) }));
+vi.mock("@wavvon/core", () => ({ publicKeyHex: () => "acct" }));
+
+import { listMyCertifications, presentableCertifications, refreshCertCopy } from "../commands/certifications";
 
 const TRUSTED = "11".repeat(32);
 const cert = (sig: string, payload: Record<string, unknown>) => ({
@@ -15,6 +19,7 @@ const cert = (sig: string, payload: Record<string, unknown>) => ({
 });
 
 let homeAnswers = true;
+let kicked = false;
 
 function stubFetch(info: unknown) {
   vi.stubGlobal(
@@ -23,6 +28,7 @@ function stubFetch(info: unknown) {
       if (url === "https://hub.example/info") return new Response(JSON.stringify(info));
       if (url === "https://home.example/identity/me/certs") {
         if (!homeAnswers) throw new TypeError("Failed to fetch");
+        if (kicked) return new Response("[]");
         return new Response(
           JSON.stringify([
             cert("ok", {}),
@@ -42,6 +48,15 @@ describe("presentableCertifications", () => {
     vi.unstubAllGlobals();
     store.clear();
     homeAnswers = true;
+    kicked = false;
+  });
+
+  it("drops what a hub revoked once the member refreshes their list", async () => {
+    stubFetch({ cert_requirement: { trusted_issuers: [TRUSTED] } });
+    await refreshCertCopy("https://home.example", "me", "acct");
+    kicked = true;
+    expect(await listMyCertifications("me")).toEqual([]);
+    expect(await presentableCertifications("https://hub.example", "me", "acct")).toEqual([]);
   });
 
   it("presents from the local copy: good, unlabelled, from an issuer the hub trusts", async () => {
