@@ -144,7 +144,7 @@ export function useHubAdmin({
       const refreshed = await invoke<Hub[]>("list_hubs");
       setHubs(() => refreshed);
     } catch (e) {
-      setError(String(e));
+      throw new Error(String(e));
     }
   }
 

@@ -5,6 +5,7 @@ import type { IssuerHub } from "../settings/IssuerHubPicker";
 import { CertAdmissionBlock } from "./CertAdmissionBlock";
 import { EntryBaseRules, type EntryBaseRulesActions } from "./EntryBaseRules";
 import { FederatedBanlistSection, type FederatedBanlistActions } from "./FederatedBanlistSection";
+import { useDraftSection } from "../settings/SettingsDraft";
 
 export interface EntryRequirementsActions extends EntryBaseRulesActions {
   getCertSettings: () => Promise<CertAdmissionSettings>;
@@ -32,32 +33,34 @@ export function EntryRequirementsSection({ actions, requireApproval, onRequireAp
   const { t } = useTranslation();
   const [settings, setSettings] = useState<CertAdmissionSettings | null>(null);
   const [knownHubs, setKnownHubs] = useState<IssuerHub[]>([]);
+  const [saved, setSaved] = useState<CertAdmissionSettings | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [status, setStatus] = useState<"idle" | "saving" | "saved" | string>("idle");
 
   useEffect(() => {
-    actions.getCertSettings().then(setSettings).catch((e) => setLoadError(String(e)));
+    actions.getCertSettings().then((s) => { setSettings(s); setSaved(s); }).catch((e) => setLoadError(String(e)));
     actions.listKnownHubs().then(setKnownHubs).catch(() => setKnownHubs([]));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function save(s: CertAdmissionSettings) {
-    setStatus("saving");
-    try {
-      // Only what this section edits: the issuing rule lives in Members and a
-      // stale copy of it must not overwrite a newer one.
-      await actions.saveCertSettings({
-        cert_trusted_issuers: s.cert_trusted_issuers,
-        cert_trusted_types: s.cert_trusted_types ?? [],
-        cert_others: s.cert_others,
-        cert_replaces_invite: !!s.cert_replaces_invite,
-        cert_issuer_urls: s.cert_issuer_urls ?? {},
-      });
-      setStatus("saved");
-      setTimeout(() => setStatus("idle"), 2000);
-    } catch (e) {
-      setStatus(String(e));
-    }
-  }
+  // Only what this section edits: the issuing rule lives in Members and a
+  // stale copy of it must not overwrite a newer one.
+  const edited = (s: CertAdmissionSettings | null) => s && {
+    cert_trusted_issuers: s.cert_trusted_issuers,
+    cert_trusted_types: s.cert_trusted_types ?? [],
+    cert_others: s.cert_others,
+    cert_replaces_invite: !!s.cert_replaces_invite,
+    cert_issuer_urls: s.cert_issuer_urls ?? {},
+  };
+  const patch = edited(settings);
+  useDraftSection(
+    "entry-certs",
+    !!patch && JSON.stringify(patch) !== JSON.stringify(edited(saved)),
+    async () => {
+      if (!patch) return;
+      await actions.saveCertSettings(patch);
+      setSaved(settings);
+    },
+    () => setSettings(saved),
+  );
 
   return (
     <section className="entry-requirements">
@@ -80,16 +83,6 @@ export function EntryRequirementsSection({ actions, requireApproval, onRequireAp
             lookupHub={actions.lookupHub}
             listCertTypes={(url) => actions.listCertTypes(url)}
           />
-          <div className="settings-row">
-            <button type="button" className="btn-primary" onClick={() => void save(settings)} disabled={status === "saving"}>
-              {t("hub.admin.certs.save")}
-            </button>
-            {status !== "idle" && (
-              <span className={status === "saving" || status === "saved" ? "muted" : "error-text"}>
-                {status === "saving" ? t("hub.admin.certs.saving") : status === "saved" ? t("hub.admin.certs.saved") : status}
-              </span>
-            )}
-          </div>
         </>
       )}
 

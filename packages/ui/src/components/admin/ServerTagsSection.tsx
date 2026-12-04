@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { HubBadge, HubSelfTagSettings, PendingBadgeOffer } from "../../types";
 import { useConfirm } from "../ConfirmDialog";
 import { SettingRow } from "../SettingRow";
+import { useDraftSection } from "../settings/SettingsDraft";
 
 export interface ServerTagsSectionActions {
   getDiscoveryTags: () => Promise<HubSelfTagSettings>;
@@ -29,7 +30,8 @@ export function ServerTagsSection({ actions }: Props) {
   });
   const [tagsInput, setTagsInput] = useState("");
   const [nsfw, setNsfw] = useState(false);
-  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | string>("idle");
+  const [savedTags, setSavedTags] = useState({ tags: "", nsfw: false });
+  const [error, setError] = useState<string | null>(null);
 
   const [badges, setBadges] = useState<HubBadge[]>([]);
   const [pendingBadges, setPendingBadges] = useState<PendingBadgeOffer[]>([]);
@@ -50,6 +52,7 @@ export function ServerTagsSection({ actions }: Props) {
       const s = await actions.getDiscoveryTags();
       setTagsInput(s.self_tags.join(", "));
       setNsfw(s.nsfw);
+      setSavedTags({ tags: s.self_tags.join(", "), nsfw: s.nsfw });
     } catch { /* first load — ignore */ }
   }
 
@@ -64,17 +67,19 @@ export function ServerTagsSection({ actions }: Props) {
     }
   }
 
-  async function handleSaveTags() {
-    setSaveStatus("saving");
-    try {
+  useDraftSection(
+    "server-tags",
+    tagsInput !== savedTags.tags || nsfw !== savedTags.nsfw,
+    async () => {
       const tags = tagsInput.split(",").map((t) => t.trim()).filter(Boolean);
       await actions.setDiscoveryTags(tags, nsfw);
-      setSaveStatus("saved");
-      setTimeout(() => setSaveStatus("idle"), 2000);
-    } catch (e) {
-      setSaveStatus(String(e));
-    }
-  }
+      setSavedTags({ tags: tagsInput, nsfw });
+    },
+    () => {
+      setTagsInput(savedTags.tags);
+      setNsfw(savedTags.nsfw);
+    },
+  );
 
   async function handleAccept(id: string) {
     try { await actions.acceptBadge(id); await loadBadgeData(); } catch { /* ignore */ }
@@ -97,7 +102,7 @@ export function ServerTagsSection({ actions }: Props) {
       await actions.removeBadge(id);
       await loadBadgeData();
     } catch (e) {
-      setSaveStatus(e instanceof Error ? e.message : String(e));
+      setError(e instanceof Error ? e.message : String(e));
     }
   }
 
@@ -119,6 +124,7 @@ export function ServerTagsSection({ actions }: Props) {
     <section>
       {dialog}
       <h1>{t("hub.admin.tags.title")}</h1>
+      {error && <p className="error-text">{error}</p>}
 
       <SettingRow
         title={t("hub.admin.tags.self.label")}
@@ -137,13 +143,6 @@ export function ServerTagsSection({ actions }: Props) {
           <input type="checkbox" checked={nsfw} onChange={(e) => setNsfw(e.target.checked)} />
           {t("hub.admin.tags.nsfw")}
         </label>
-        {saveStatus === "saved" && <p className="muted">{t("hub.admin.tags.saved")}</p>}
-        {saveStatus !== "idle" && saveStatus !== "saving" && saveStatus !== "saved" && (
-          <p className="error-text">{saveStatus}</p>
-        )}
-        <button className="btn-primary" onClick={handleSaveTags} disabled={saveStatus === "saving"}>
-          {saveStatus === "saving" ? t("hub.admin.tags.saving") : t("hub.admin.tags.save")}
-        </button>
       </SettingRow>
 
       <SettingRow

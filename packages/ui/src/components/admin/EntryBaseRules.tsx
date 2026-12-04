@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ChallengeDifficulty, ChallengeMode } from "../../types";
 import { ChallengePreviewModal } from "./ChallengePreviewModal";
+import { useDraftSection } from "../settings/SettingsDraft";
 
 export interface EntryBaseRulesActions {
   setLobbySettings: (lobbyEnabled: boolean, welcomeMd?: string) => Promise<void>;
@@ -21,7 +22,7 @@ interface Props {
 }
 
 /** What a newcomer without a trusted certificate goes through: the
- *  proof-of-work floor, the lobby, the anti-spam challenge and approval. Each change applies at once. */
+ *  proof-of-work floor, the lobby, the anti-spam challenge and approval. Changes wait for the page's Save. */
 export function EntryBaseRules({ actions, requireApproval, onRequireApprovalChange, minSecurityLevel, onMinSecurityLevelChange }: Props) {
   const { t } = useTranslation();
   const [lobby, setLobby] = useState(false);
@@ -29,41 +30,37 @@ export function EntryBaseRules({ actions, requireApproval, onRequireApprovalChan
   const [mode, setMode] = useState<ChallengeMode>("off");
   const [difficulty, setDifficulty] = useState<ChallengeDifficulty>("easy");
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // The hub has no GET for lobby or challenge, so "saved" starts at the defaults.
+  const [saved, setSaved] = useState({ lobby: false, welcomeMd: "", mode: "off" as ChallengeMode, difficulty: "easy" as ChallengeDifficulty });
 
   useEffect(() => {
-    actions.getLobbyWelcome?.().then((w) => setWelcomeMd(w.welcome_md ?? "")).catch(() => {});
+    actions.getLobbyWelcome?.().then((w) => {
+      setWelcomeMd(w.welcome_md ?? "");
+      setSaved((s) => ({ ...s, welcomeMd: w.welcome_md ?? "" }));
+    }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function run(fn: () => Promise<void>, rollback?: () => void) {
-    setError(null);
-    try {
-      await fn();
-    } catch (e) {
-      rollback?.();
-      setError(String(e));
-    }
-  }
-
-  function changeLobby(on: boolean) {
-    setLobby(on);
-    void run(() => actions.setLobbySettings(on, welcomeMd.trim() || undefined), () => setLobby(!on));
-  }
-
-  function changeChallenge(nextMode: ChallengeMode, nextDifficulty: ChallengeDifficulty) {
-    const prev = { mode, difficulty };
-    setMode(nextMode);
-    setDifficulty(nextDifficulty);
-    void run(
-      () => actions.setChallengeSettings(nextMode, nextDifficulty),
-      () => { setMode(prev.mode); setDifficulty(prev.difficulty); },
-    );
-  }
+  const lobbyChanged = lobby !== saved.lobby || welcomeMd !== saved.welcomeMd;
+  const challengeChanged = mode !== saved.mode || difficulty !== saved.difficulty;
+  useDraftSection(
+    "entry-base-rules",
+    lobbyChanged || challengeChanged,
+    async () => {
+      if (lobbyChanged) await actions.setLobbySettings(lobby, welcomeMd.trim() || undefined);
+      if (challengeChanged) await actions.setChallengeSettings(mode, difficulty);
+      setSaved({ lobby, welcomeMd, mode, difficulty });
+    },
+    () => {
+      setLobby(saved.lobby);
+      setWelcomeMd(saved.welcomeMd);
+      setMode(saved.mode);
+      setDifficulty(saved.difficulty);
+    },
+  );
 
   return (
     <div className="entry-rules">
-      {error && <p className="error-text" role="alert">{error}</p>}
       <div className="roles-perm-row">
         <span className="roles-perm-text">
           <span>{t("hub.admin.entry.min_level")}</span>
@@ -76,7 +73,7 @@ export function EntryBaseRules({ actions, requireApproval, onRequireApprovalChan
           <span>{t("hub.admin.entry.lobby")}</span>
           <span className="muted roles-perm-desc">{t("hub.admin.entry.lobby_desc")}</span>
         </span>
-        <input type="checkbox" role="switch" className="roles-switch" aria-label={t("hub.admin.entry.lobby")} checked={lobby} onChange={(e) => changeLobby(e.target.checked)} />
+        <input type="checkbox" role="switch" className="roles-switch" aria-label={t("hub.admin.entry.lobby")} checked={lobby} onChange={(e) => setLobby(e.target.checked)} />
       </div>
       <div className="entry-rules-welcome">
         <textarea
@@ -86,9 +83,6 @@ export function EntryBaseRules({ actions, requireApproval, onRequireApprovalChan
           aria-label={t("hub.admin.onboarding.welcome_placeholder")}
           rows={2}
         />
-        <button type="button" className="btn-secondary btn-small" onClick={() => void run(() => actions.setLobbySettings(lobby, welcomeMd.trim() || undefined))}>
-          {t("hub.admin.entry.welcome_save")}
-        </button>
       </div>
       <div className="roles-perm-row">
         <span className="roles-perm-text">
@@ -96,13 +90,13 @@ export function EntryBaseRules({ actions, requireApproval, onRequireApprovalChan
           <span className="muted roles-perm-desc">{t("hub.admin.entry.challenge_desc")}</span>
         </span>
         <label className="muted" htmlFor="entry-challenge-mode">{t("hub.admin.onboarding.mode")}</label>
-        <select id="entry-challenge-mode" value={mode} onChange={(e) => changeChallenge(e.target.value as ChallengeMode, difficulty)}>
+        <select id="entry-challenge-mode" value={mode} onChange={(e) => setMode(e.target.value as ChallengeMode)}>
           <option value="off">{t("hub.admin.onboarding.mode.off")}</option>
           <option value="click">{t("hub.admin.onboarding.mode.click")}</option>
           <option value="puzzle">{t("hub.admin.onboarding.mode.puzzle")}</option>
           <option value="both">{t("hub.admin.onboarding.mode.both")}</option>
         </select>
-        <select aria-label={t("hub.admin.onboarding.difficulty")} value={difficulty} onChange={(e) => changeChallenge(mode, e.target.value as ChallengeDifficulty)}>
+        <select aria-label={t("hub.admin.onboarding.difficulty")} value={difficulty} onChange={(e) => setDifficulty(e.target.value as ChallengeDifficulty)}>
           <option value="easy">{t("hub.admin.onboarding.difficulty.easy")}</option>
           <option value="medium">{t("hub.admin.onboarding.difficulty.medium")}</option>
         </select>

@@ -10872,6 +10872,51 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
 .settings-status-bar:empty {
   visibility: hidden;
 }
+/* The one Save for a settings page (Wavvon-clients#567). Sticky at the end of
+   the content, so at the bottom of the page it takes its own room instead of
+   covering the last field. */
+.settings-save-notice {
+  position: sticky;
+  bottom: var(--space-4);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--accent);
+  border-radius: var(--r-lg);
+  background: var(--bg);
+  box-shadow: var(--shadow-lg);
+  animation: settings-save-notice-in 160ms ease-out;
+  z-index: 2;
+}
+.settings-save-notice-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
+.settings-save-notice-text {
+  flex: 1;
+  min-width: 0;
+  font-weight: var(--weight-semi);
+}
+.settings-save-notice.flash {
+  animation: settings-save-notice-flash 420ms ease-in-out;
+}
+@keyframes settings-save-notice-in {
+  from { transform: translateY(8px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes settings-save-notice-flash {
+  0%, 100% { transform: none; }
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-save-notice, .settings-save-notice.flash { animation: none; }
+}
 /* Settings search: finds a section in any area by its name or the rows in it. */
 .settings-search {
   position: relative;

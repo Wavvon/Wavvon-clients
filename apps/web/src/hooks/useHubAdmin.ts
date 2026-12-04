@@ -43,7 +43,6 @@ export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdm
   const [hubAdminAfkTimeoutSecs, setHubAdminAfkTimeoutSecs] = useState(300);
   // Seeded with the hub default; the real value arrives from GET /hub/settings.
   const [hubAdminMaxAttachmentBytes, setHubAdminMaxAttachmentBytes] = useState(3 * 1024 * 1024);
-  const [hubAdminSaveError, setHubAdminSaveError] = useState<string | null>(null);
   const [hubAdminMembers, setHubAdminMembers] = useState<MemberAdminInfo[]>([]);
   const [hubAdminBans, setHubAdminBans] = useState<BanInfo[]>([]);
   const [hubAdminInvites, setHubAdminInvites] = useState<InviteInfo[]>([]);
@@ -56,7 +55,6 @@ export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdm
   async function openHubAdmin() {
     setShowHubAdmin(true);
     setHubAdminTab("overview");
-    setHubAdminSaveError(null);
     try {
       const s = await getHubSettings();
       setHubAdminName(s.hub_name);
@@ -167,7 +165,6 @@ export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdm
   }
 
   async function saveHubAdminSettings() {
-    setHubAdminSaveError(null);
     try {
       await saveHubSettings({
         name: hubAdminName,
@@ -188,7 +185,7 @@ export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdm
       });
       onSaved?.();
     } catch (e) {
-      setHubAdminSaveError(e instanceof HubApiError ? e.message : String(e));
+      throw new Error(e instanceof HubApiError ? e.message : String(e));
     }
   }
 
@@ -237,7 +234,6 @@ export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdm
     hubAdminMaxAttachmentBytes,
     setHubAdminMaxAttachmentBytes,
     setHubAdminAfkTimeoutSecs,
-    hubAdminSaveError,
     hubAdminMembers,
     hubAdminBans,
     hubAdminInvites,

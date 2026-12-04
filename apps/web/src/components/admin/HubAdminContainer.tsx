@@ -135,7 +135,6 @@ export function HubAdminContainer({
         onAfkChannelIdChange={hubAdmin.setHubAdminAfkChannelId}
         afkTimeoutSecs={hubAdmin.hubAdminAfkTimeoutSecs}
         onAfkTimeoutSecsChange={hubAdmin.setHubAdminAfkTimeoutSecs}
-        saveError={hubAdmin.hubAdminSaveError}
         onSave={hubAdmin.saveHubAdminSettings}
         hubListed={hubAdmin.hubListed}
         onHubListedChange={hubAdmin.onHubListedChange}

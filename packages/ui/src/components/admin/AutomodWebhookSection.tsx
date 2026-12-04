@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ModerationSettings } from "../../types";
 import { SettingRow } from "../SettingRow";
+import { useDraftSection } from "../settings/SettingsDraft";
 import { formatDateTime } from "@wavvon/core";
 
 export interface AutomodWebhookActions {
@@ -25,7 +26,6 @@ export function AutomodWebhookSection({ actions }: { actions: AutomodWebhookActi
   const [saving, setSaving] = useState(false);
   const [urlInput, setUrlInput] = useState("");
   const [secretInput, setSecretInput] = useState("");
-  const [saved, setSaved] = useState(false);
   const [open, setOpen] = useState(false);
 
   async function load() {
@@ -44,24 +44,19 @@ export function AutomodWebhookSection({ actions }: { actions: AutomodWebhookActi
 
   useEffect(() => { load(); }, []);
 
-  async function handleSave() {
-    setSaving(true);
-    setError(null);
-    try {
-      await actions.patchModerationSettings(
-        urlInput || undefined,
-        secretInput || undefined,
-      );
+  useDraftSection(
+    "automod-webhook",
+    !!settings && (urlInput !== (settings.webhook_url ?? "") || secretInput !== ""),
+    async () => {
+      await actions.patchModerationSettings(urlInput || undefined, secretInput || undefined);
       setSecretInput("");
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
       await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setSaving(false);
-    }
-  }
+    },
+    () => {
+      setUrlInput(settings?.webhook_url ?? "");
+      setSecretInput("");
+    },
+  );
 
   async function handleClear() {
     setSaving(true);
@@ -125,9 +120,6 @@ export function AutomodWebhookSection({ actions }: { actions: AutomodWebhookActi
             />
           </div>
           <div className="settings-row">
-            <button className="btn-primary" onClick={handleSave} disabled={saving}>
-              {saving ? t("hub.admin.automod.saving") : saved ? t("hub.admin.automod.saved") : t("hub.admin.automod.save")}
-            </button>
             {settings.webhook_url && (
               <button className="btn-secondary" onClick={handleClear} disabled={saving}>
                 {t("hub.admin.automod.clear")}

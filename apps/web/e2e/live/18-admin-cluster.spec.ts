@@ -87,6 +87,13 @@ test("alliance: create, share a channel, unshare, leave", async ({ page }) => {
   await expect(page.locator(".alliance-row", { hasText: name })).toBeHidden({ timeout: 10000 });
 });
 
+// Hub settings are a draft until the page's one Save (Wavvon-clients#567).
+async function saveDraft(page: Page) {
+  const notice = page.locator(".settings-save-notice");
+  await notice.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(notice).toContainText("Saved", { timeout: 10000 });
+}
+
 test("entry requirements: the challenge mode reaches the hub", async ({ page }) => {
   await page.goto("/");
   await expectInHub(page);
@@ -97,8 +104,10 @@ test("entry requirements: the challenge mode reaches the hub", async ({ page }) 
   const mode = page.getByLabel("Mode", { exact: true });
   const published = async () => (await hubApi<{ challenge_mode: string }>(page, "/info")).challenge_mode;
   await mode.selectOption("click");
+  await saveDraft(page);
   await expect.poll(published, { timeout: 10000 }).toBe("click");
   await mode.selectOption("off");
+  await saveDraft(page);
   await expect.poll(published, { timeout: 10000 }).toBe("off");
 
   // The ban lists moved here from Moderation. Whether our own list is
@@ -177,10 +186,9 @@ test("the moderation tab shows the content report queue", async ({ page }) => {
   });
 });
 
-// Overview has no Save button any more (Wavvon-clients#163): a select saves
-// as soon as it changes. Read back from the hub, not from the page, so a save
-// that never left the client cannot pass.
-test("overview saves a change by itself", async ({ page }) => {
+// Overview waits for the page's Save (Wavvon-clients#567). Read back from the
+// hub, not from the page, so a save that never left the client cannot pass.
+test("overview saves a change on Save", async ({ page }) => {
   await page.goto("/");
   await expectInHub(page);
   await openAdminTab(page, "Identity");
@@ -189,13 +197,14 @@ test("overview saves a change by itself", async ({ page }) => {
   const before = await select.inputValue();
   const next = before === "none" ? "role_over_user" : "none";
   await select.selectOption(next);
-  await expect(page.getByText("All changes saved.")).toBeVisible({ timeout: 10000 });
+  await saveDraft(page);
   await expect
     .poll(async () => (await hubApi<{ name_color_mode: string }>(page, "/hub/settings")).name_color_mode)
     .toBe(next);
 
   // Put it back for the specs that follow.
   await select.selectOption(before);
+  await saveDraft(page);
   await expect
     .poll(async () => (await hubApi<{ name_color_mode: string }>(page, "/hub/settings")).name_color_mode)
     .toBe(before);

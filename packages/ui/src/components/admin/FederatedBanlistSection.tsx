@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useDraftSection } from "../settings/SettingsDraft";
 import { useTranslation } from "react-i18next";
 import { formatPubkey, formatRelative } from "@wavvon/core";
 import type { BanlistSource, FederatedBanEntry, BanlistOverride } from "../../types";
@@ -30,6 +31,7 @@ export function FederatedBanlistSection({ actions }: { actions: FederatedBanlist
   const [entries, setEntries] = useState<FederatedBanEntry[]>([]);
   const [overrides, setOverrides] = useState<BanlistOverride[]>([]);
   const [publishBanlist, setPublishBanlist] = useState(false);
+  const [savedPublish, setSavedPublish] = useState(false);
   const [entriesOpen, setEntriesOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [addingSource, setAddingSource] = useState(false);
@@ -52,6 +54,7 @@ export function FederatedBanlistSection({ actions }: { actions: FederatedBanlist
       ]);
       setSources(settingsData.sources);
       setPublishBanlist(settingsData.publish_banlist);
+      setSavedPublish(settingsData.publish_banlist);
       setEntries(entriesData);
       setOverrides(overridesData);
     } catch (e) {
@@ -71,14 +74,17 @@ export function FederatedBanlistSection({ actions }: { actions: FederatedBanlist
     }
   }
 
-  async function handlePublishToggle(checked: boolean) {
-    try {
-      await actions.setBanlistPublish(checked);
-      setPublishBanlist(checked);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }
+  // Sources and overrides are list actions and apply at once; the publish
+  // switch is a setting and waits for the page's Save.
+  useDraftSection(
+    "banlist-publish",
+    publishBanlist !== savedPublish,
+    async () => {
+      await actions.setBanlistPublish(publishBanlist);
+      setSavedPublish(publishBanlist);
+    },
+    () => setPublishBanlist(savedPublish),
+  );
 
   const initials = (s: string) => s.replace(/^https?:\/\//, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 2).toUpperCase();
   const policySelect = (value: Policy, onChange: (p: Policy) => void, label: string) => (
@@ -206,7 +212,7 @@ export function FederatedBanlistSection({ actions }: { actions: FederatedBanlist
         <span className="roles-perm-text">
           <span>{t("hub.admin.banlist.publish")}</span>
         </span>
-        <input type="checkbox" role="switch" className="roles-switch" checked={publishBanlist} onChange={(e) => void handlePublishToggle(e.target.checked)} />
+        <input type="checkbox" role="switch" className="roles-switch" checked={publishBanlist} onChange={(e) => setPublishBanlist(e.target.checked)} />
       </label>
 
       <button
