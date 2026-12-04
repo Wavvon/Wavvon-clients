@@ -22,7 +22,7 @@ import type {
   LobbyStatus,
   Message,
 } from "./types";
-import { SavedMessagesModal, notifyReminder, type SavedMessage } from "@wavvon/ui";
+import { SavedMessagesModal, notifyReminder, type SavedMessage, HubCardContext, type HubCardActions } from "@wavvon/ui";
 import { useSavedList } from "./hooks/useSavedList";
 import { PendingApplication } from "./components/PendingApplication";
 import { AppLaunchCard, DiscoverPage, Lobby, type CreateEventPayload, type HubEvent, type Poll, ClockIcon, HubRefusedPanel, SettingsModal } from "@wavvon/ui";
@@ -84,7 +84,7 @@ import { WelcomeScreen, HubSuggestions, hubInterestsOrDefault } from "@wavvon/ui
 import { UpdateBanner } from "./components/UpdateBanner";
 import { setSwitchGuard } from "./accounts/store";
 import { DisplayNamePrompt } from "@wavvon/ui";
-import { useApplySavedCrest } from "./utils/crestActions";
+import { getJson, useApplySavedCrest } from "./utils/crestActions";
 
 /** Where first-run onboarding left off: a suggested hub to join, or the directory. */
 export interface OnboardingExit {
@@ -1216,7 +1216,18 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     onOpenShortcuts: () => setShowKeyboardShortcuts(true),
   });
 
+  const hubCardActions: HubCardActions = {
+    getJson,
+    isJoined: (url) => hubs.some((h) => h.hub_url.replace(/\/+$/, "") === url),
+    open: (url) => {
+      const hub = hubs.find((h) => h.hub_url.replace(/\/+$/, "") === url);
+      if (hub) { handleSwitchHub(hub.hub_id); setView("channels"); }
+    },
+    join: (url) => handleDiscoverJoin(url, ""),
+  };
+
   return (
+    <HubCardContext.Provider value={hubCardActions}>
     <div className="app">
       {reinstalledDialog}
       <div
@@ -1709,6 +1720,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
 
       </>
     </div>
+    </HubCardContext.Provider>
   );
 }
 

@@ -61,7 +61,7 @@ export function CrestChoiceSection({ actions }: { actions: CrestChoiceActions })
           {options.map((o) => (
             <label key={o.hub_url} className="crest-choice-row">
               <input type="radio" name="crest-choice" checked={choice === o.hub_url} disabled={busy} onChange={() => void choose(o.hub_url)} />
-              <CrestMark crest={o} />
+              <CrestMark card={false} crest={o} />
               <span className="crest-choice-hub">{o.hub_name}</span>
               {o.level_name && <span className="muted">{o.level_name}</span>}
             </label>

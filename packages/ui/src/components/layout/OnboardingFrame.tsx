@@ -1,17 +1,7 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-
-/** The inviting hub as its invite preview shows it to someone not yet in. */
-export interface InvitingHub {
-  name: string;
-  description?: string | null;
-  memberCount?: number | null;
-  onlineCount?: number | null;
-  /** Absolute URL of the hub's landing image. */
-  imageUrl?: string | null;
-  /** Two `#rrggbb` colours, used when there is no image. */
-  colors?: [string, string] | null;
-}
+import type { HubCardData } from "../../utils/hubCard";
+import { HubCard } from "../HubCard";
 
 /** The invite landing's backdrop: the image when there is one, else the two
  *  colours, else nothing. Shared with the admin preview so both paint the
@@ -30,7 +20,7 @@ export function landingBackdrop(
  * what Wavvon is) on the left, the step on the right with "Step n of N".
  */
 export function OnboardingFrame({ hub, step, total, children }: {
-  hub?: InvitingHub | null;
+  hub?: HubCardData | null;
   step?: number;
   total?: number;
   children: React.ReactNode;
@@ -44,14 +34,7 @@ export function OnboardingFrame({ hub, step, total, children }: {
           {hub ? (
             <>
               <p className="onboarding-mark">{t("onboarding.frame.invited")}</p>
-              <h2 className="onboarding-side-title">{hub.name}</h2>
-              {hub.description && <p className="onboarding-side-text">{hub.description}</p>}
-              {hub.memberCount != null && (
-                <p className="onboarding-side-counts">
-                  {t("onboarding.frame.members", { count: hub.memberCount })}
-                  {hub.onlineCount != null && <> · {t("onboarding.frame.online", { count: hub.onlineCount })}</>}
-                </p>
-              )}
+              <HubCard data={hub} banner={false} />
             </>
           ) : (
             <>

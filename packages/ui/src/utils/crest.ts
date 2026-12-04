@@ -31,7 +31,7 @@ interface CrestLevel {
   alt?: string | null;
 }
 
-interface CrestDefinition {
+export interface CrestDefinition {
   enabled: boolean;
   hub_name: string;
   levels: CrestLevel[];
