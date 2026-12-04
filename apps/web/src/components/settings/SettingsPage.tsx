@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Hub, BlockEntry } from "@shared/types";
 import type { WebPush } from "../../hooks/useWebPush";
@@ -7,6 +7,7 @@ import { AboutTab, CameraTab, HelpTab, ProfileTab, resolveManagingAccount, Setti
 import { lookupIssuerHub } from "../../platform/adminActions";
 import { listAccountsOrdered, getActiveAccountId, onAccountsChanged, type IdentityRecord } from "@identity/index";
 import { profileEditorActions } from "../../utils/profileEditorActions";
+import { crestChoiceActions } from "../../platform/commands/crest";
 import { addTrustRoot } from "@wavvon/ui";
 import { loadTrustRoots, saveTrustRoots } from "@shared/utils/trustRoots";
 import { identityNeedsBackup } from "../../utils/identityBackup";
@@ -92,6 +93,11 @@ export function SettingsPage(props: SettingsPageProps) {
 
   const { areas, sections } = userSettingsLayout(t, accountsAttention);
 
+  const crestActions = useMemo(
+    () => (props.publicKey ? crestChoiceActions(props.publicKey) : undefined),
+    [props.publicKey],
+  );
+
   function renderSection(section: SettingsTab) {
     return (
       <>
@@ -107,6 +113,7 @@ export function SettingsPage(props: SettingsPageProps) {
             onShowBirthdaysChange={(show) => {
               if (show === props.hideBirthdays) props.onToggleHideBirthdays();
             }}
+            crest={crestActions}
             {...perAccount}
           />
         )}

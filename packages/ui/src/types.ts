@@ -215,6 +215,23 @@ export interface SelectOption {
   description?: string;
 }
 
+/** A crest worn on this hub, drawn by another hub (hub-crest.md). The hub
+ *  omits it when nothing is worn or its crest policy hides it. */
+export interface WornCrest {
+  hub_url: string;
+  hub_name: string;
+  level: number;
+  level_name: string;
+  kind: "editor" | "image";
+  icon?: string;
+  text?: string;
+  colors: string[];
+  /** Made absolute by the client on arrival; the hub sends a path. */
+  image_url?: string;
+  alt?: string;
+  verified: boolean;
+}
+
 export interface User {
   public_key: string;
   display_name: string | null;
@@ -235,6 +252,7 @@ export interface User {
    *  `name_color_mode` — clients render it as-is, no priority logic. Null
    *  when nothing resolved (mode "none", or neither role nor user color set). */
   name_color: string | null;
+  crest?: WornCrest | null;
   /** Set client-side on the context-menu stand-in for a sender the hub
    *  reports as no longer a member. Never sent by the hub. */
   former?: boolean;
@@ -764,6 +782,7 @@ export interface UserProfile {
   birthday: string | null;
   /** Final, server-resolved name color — see User.name_color. */
   name_color: string | null;
+  crest?: WornCrest | null;
   /** Hubs with `members.former`: true when this key is no longer a member.
    *  Everything else on the profile is then empty or absent. */
   former_member?: boolean;

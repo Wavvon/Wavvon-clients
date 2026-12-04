@@ -6,6 +6,7 @@ import { Avatar } from "../Avatar";
 import { nameColorStyle, safeRoleColor } from "../../utils/roleAppearance";
 import { CakeIcon, MicOnIcon, SearchIcon } from "../Icons";
 import type { MemberActivity } from "../../utils/memberActivity";
+import { CrestMark } from "./CrestMark";
 
 interface Section {
   key: string;
@@ -162,13 +163,14 @@ export function UserListGrouped({
                   </span>
                   <span className="user-text">
                     <span
-                      className={`user-name${safeRoleColor(u.name_color) ? " name-colored" : ""}`}
+                      className={`user-name user-name-row${safeRoleColor(u.name_color) ? " name-colored" : ""}`}
                       style={nameColorStyle(u.name_color)}
                     >
-                      {u.display_name || u.public_key.slice(0, 16)}
+                      <span className="user-name-text">{u.display_name || u.public_key.slice(0, 16)}</span>
                       {!hideBirthdays && isBirthdayToday(u.birthday) && (
                         <span className="birthday-badge" title={t("message.birthday")} aria-label={t("message.birthday")}><CakeIcon size={12} /></span>
                       )}
+                      {u.crest && <CrestMark crest={u.crest} />}
                     </span>
                     {line && <span className="user-status-line">{line}</span>}
                   </span>

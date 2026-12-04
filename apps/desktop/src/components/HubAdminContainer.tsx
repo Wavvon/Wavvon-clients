@@ -36,6 +36,7 @@ import { attachmentSettingsActions } from "../hooks/attachmentActions";
 import { widgetActions } from "../hooks/widgetActions";
 import { makeHubThemeActions } from "../hooks/hubThemeActions";
 import { makeHubLanguagesActions } from "../hooks/hubLanguagesActions";
+import { crestPolicyActionsFor } from "../hooks/crestPolicyActions";
 import { makeInviteLandingActions } from "../hooks/inviteLandingActions";
 
 type PassthroughProps = Omit<
@@ -82,6 +83,8 @@ export function HubAdminContainer({
   const applicationActions = useMemo(() => makeApplicationActions(() => activeHubUrl), [activeHubUrl]);
   const hubThemeActions = useMemo(() => (activeHubUrl ? makeHubThemeActions(activeHubUrl) : null), [activeHubUrl]);
   const hubLanguagesActions = useMemo(() => (activeHubUrl ? makeHubLanguagesActions(activeHubUrl) : null), [activeHubUrl]);
+  // Keyed on the hub so switching hubs reloads the section.
+  const crestPolicyActions = useMemo(() => (activeHubUrl ? crestPolicyActionsFor() : null), [activeHubUrl]);
   const inviteLandingActions = useMemo(() => (activeHubUrl ? makeInviteLandingActions(activeHubUrl) : null), [activeHubUrl]);
   const hubCaps = useHubCapabilities(activeHubUrl || null);
   const hubName = (pk: string) => hubs.find((h) => h.hub_id === pk)?.hub_name;
@@ -136,6 +139,7 @@ export function HubAdminContainer({
       stickersAdmin={stickersAdmin}
       attachmentSettingsActions={hubCaps.includes("attachments.stored") && can("hub.settings") ? attachmentSettingsActions : undefined}
       widgetActions={hubCaps.includes("hub.widget") && can("hub.settings") ? widgetActions : undefined}
+      crestPolicyActions={hubCaps.includes("hub.crest") && can("hub.settings") && crestPolicyActions ? crestPolicyActions : undefined}
       hubThemeActions={hubCaps.includes("hub.theme") && can("hub.appearance") && hubThemeActions ? hubThemeActions : undefined}
       inviteLandingActions={hubCaps.includes("hub.landing") && can("hub.settings") && inviteLandingActions ? inviteLandingActions : undefined}
       hubLanguagesActions={hubCaps.includes("hub.languages") && isAdmin && hubLanguagesActions ? hubLanguagesActions : undefined}

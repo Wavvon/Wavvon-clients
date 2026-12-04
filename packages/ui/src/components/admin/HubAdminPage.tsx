@@ -34,6 +34,7 @@ import { SettingRow } from "../SettingRow";
 import { WidgetSection, type WidgetActions } from "./WidgetSection";
 import { HubThemeSection, type HubThemeActions } from "./HubThemeSection";
 import { HubLanguagesSection, type HubLanguagesActions } from "./HubLanguagesSection";
+import { CrestPolicySection, type CrestPolicyActions } from "./CrestPolicySection";
 import { InviteLandingSection, type InviteLandingActions } from "./InviteLandingSection";
 import { SettingsShell, type SettingsAreaDef, type SettingsSectionDef } from "../settings/SettingsShell";
 import { askConfirm } from "../ConfirmDialog";
@@ -66,6 +67,7 @@ export type HubAdminTab =
   | "sticker-settings"
   | "attachments"
   | "widget"
+  | "crest-policy"
   | "alliances"
   | "hub-icons"
   | "hub-theme"
@@ -234,6 +236,8 @@ export interface HubAdminPageProps {
   hubThemeActions?: HubThemeActions;
   /** Present only on a hub advertising `hub.languages`, for its owner. */
   hubLanguagesActions?: HubLanguagesActions;
+  /** Which other hubs' crests show here; hubs with `hub.crest`, hub.settings only. */
+  crestPolicyActions?: CrestPolicyActions;
   allianceActions: AlliancesSectionActions;
   hubIconActions: HubIconsSectionActions;
   surveyActions: SurveyAdminSectionActions;
@@ -484,6 +488,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
     ...(showAlliances ? [S("alliances", t("hub.admin.tabs.alliances"), "connections")] : []),
     S("integrations", t("hub.admin.tabs.webhooks"), "connections"),
     ...(props.widgetActions ? [S("widget", t("hub.admin.tabs.widget"), "connections")] : []),
+    ...(props.crestPolicyActions ? [S("crest-policy", t("hub.admin.tabs.crest_policy"), "connections")] : []),
   ];
   const AREAS: SettingsAreaDef<Area>[] = ([
     { id: "general", label: t("hub.admin.group.general") },
@@ -1082,6 +1087,9 @@ export function HubAdminPage(props: HubAdminPageProps) {
         )}
         {section === "hub-theme" && props.hubThemeActions && (
           <HubThemeSection actions={props.hubThemeActions} />
+        )}
+        {section === "crest-policy" && props.crestPolicyActions && (
+          <CrestPolicySection actions={props.crestPolicyActions} />
         )}
         {section === "hub-languages" && props.hubLanguagesActions && (
           <HubLanguagesSection actions={props.hubLanguagesActions} />

@@ -26,6 +26,7 @@ import { FormerMemberPill, FormerMemberPillFor } from "../users/FormerMemberPill
 import { useFormerMember } from "../../hooks/useFormerMembers";
 import { MessageAttachments } from "../Attachments";
 import { StickerMessage } from "../stickers/StickerMessage";
+import { CrestMark } from "../users/CrestMark";
 import type { StickerActions } from "../stickers/stickerActions";
 import { MessageContent } from "../MessageContent";
 import { GameCard } from "../GameCard";
@@ -340,6 +341,7 @@ export function MessageRow({
             {shownName}
           </span>
           {former && <FormerMemberPill />}
+          {senderUser?.crest && <CrestMark crest={senderUser.crest} />}
           {m.masquerade && <span className="app-badge">{t("message.via", { name: senderLabel })}</span>}
           {showBirthdayBadge && <span className="birthday-badge" title={t("message.birthday")} aria-label={t("message.birthday")}><CakeIcon size={13} /></span>}
           <span className="action-text">
@@ -394,6 +396,7 @@ export function MessageRow({
             {shownName}
           </span>
           {former && <FormerMemberPill />}
+          {senderUser?.crest && <CrestMark crest={senderUser.crest} />}
           {m.masquerade && <span className="app-badge">{t("message.via", { name: senderLabel })}</span>}
           {showBirthdayBadge && <span className="birthday-badge" title={t("message.birthday")} aria-label={t("message.birthday")}><CakeIcon size={13} /></span>}
           {senderUser?.is_webhook && (
@@ -605,6 +608,7 @@ export function MessageRow({
                         {rLabel}
                       </span>
                       <FormerMemberPillFor pubkey={reply.sender} />
+                      {rSenderUser?.crest && <CrestMark crest={rSenderUser.crest} />}
                       <span className="message-time" title={formatFullTimestamp(reply.created_at)}>
                         {formatRelative(reply.created_at)}
                       </span>

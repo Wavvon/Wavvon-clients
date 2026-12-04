@@ -1748,6 +1748,35 @@ body:has(.channel-banner) #root {
 /* Blends the role's hex color into the theme's own text/border colors
    (not the raw hex) so contrast stays readable across light and dark
    themes — see docs/docs/role-categories.md §4. */
+/* A crest from another hub (hub-crest.md): never shrinks, so a long name
+   truncates beside it instead. */
+.crest-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin-left: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  vertical-align: middle;
+  line-height: 1;
+}
+button.crest-mark { cursor: pointer; }
+.crest-mark img { display: block; border-radius: 3px; }
+.crest-mark-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  color: #fff;
+  font-size: 11px;
+  font-weight: var(--weight-semi);
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 1px rgb(0 0 0 / 0.4);
+  white-space: nowrap;
+}
 .role-badge-tinted {
   color: color-mix(in srgb, var(--role-color) 60%, var(--text));
   border-color: color-mix(in srgb, var(--role-color) 45%, var(--border));
@@ -6990,6 +7019,27 @@ select:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.user-name-row {
+  display: flex;
+  align-items: center;
+}
+.user-name-row > .user-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.crest-choice-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+}
+.crest-choice-row .crest-mark { margin-left: 0; }
+.crest-choice-hub { font-weight: var(--weight-semi); }
+.profile-card-crest {
+  margin-top: var(--space-1);
+}
+.profile-card-crest .crest-mark { margin-left: 0; }
 
 /* ============================================================
    PAIRING

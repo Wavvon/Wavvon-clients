@@ -12,6 +12,7 @@ import { StatusBubble } from "../profile/StatusBubble";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 import { CloseIcon } from "../Icons";
 import { FormerMemberCard } from "./FormerMemberCard";
+import { CrestMark } from "./CrestMark";
 
 const ACTIVITIES_MAX = 500;
 
@@ -224,6 +225,7 @@ export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClos
               >
                 {pubkey.slice(0, 16)}…{pubkey.slice(-8)}
               </div>
+              {profile.crest && <div className="profile-card-crest"><CrestMark crest={profile.crest} size={24} /></div>}
             </div>
 
             {onStartConversation && myPubkey !== pubkey && (
