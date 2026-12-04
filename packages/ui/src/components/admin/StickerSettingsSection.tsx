@@ -5,6 +5,7 @@ import { parseHubError, stickerErrorKey } from "../../utils/stickers";
 import type { RolesSectionActions } from "./RolesSection";
 import { ErrorRetry } from "../ErrorRetry";
 import { SettingRow } from "../SettingRow";
+import { useDraftSection } from "../settings/SettingsDraft";
 
 const EVERYONE = "builtin-everyone";
 const EXTERNAL = "stickers.external";
@@ -41,25 +42,32 @@ const FIELDS: Field[] = [
   { key: "stickers_orphan_gc_days", unit: 1, min: 1, max: 365 },
 ];
 
+function limitsOf(s: StickerSettings): Record<string, string> {
+  return Object.fromEntries(FIELDS.map((f) => [f.key, String(Math.round(s[f.key] / f.unit))]));
+}
+
 export function StickerSettingsSection({ actions, rolesActions, canManageRoles }: Props) {
   const { t } = useTranslation();
   const [settings, setSettings] = useState<StickerSettings | null>(null);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [external, setExternal] = useState<boolean | null>(null);
+  const [exportDraft, setExportDraft] = useState(false);
+  const [externalDraft, setExternalDraft] = useState<boolean | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
 
   async function load() {
     setLoadError(null);
     try {
       const s = await actions.getSettings();
       setSettings(s);
-      setDraft(Object.fromEntries(FIELDS.map((f) => [f.key, String(Math.round(s[f.key] / f.unit))])));
+      setDraft(limitsOf(s));
+      setExportDraft(s.stickers_export);
       if (canManageRoles) {
         const roles = await rolesActions.listRoles();
-        setExternal(roles.find((r) => r.id === EVERYONE)?.permissions.includes(EXTERNAL) ?? false);
+        const on = roles.find((r) => r.id === EVERYONE)?.permissions.includes(EXTERNAL) ?? false;
+        setExternal(on);
+        setExternalDraft(on);
       }
     } catch (e) {
       setLoadError(t(stickerErrorKey(e, "manage")));
@@ -71,52 +79,49 @@ export function StickerSettingsSection({ actions, rolesActions, canManageRoles }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function toggleExport(on: boolean) {
-    setError(null);
-    try {
-      await actions.saveSettings({ stickers_export: on });
-      setSettings((s) => (s ? { ...s, stickers_export: on } : s));
-    } catch (e) {
-      setError(t(stickerErrorKey(e, "manage")));
-    }
-  }
-
-  async function toggleExternal(on: boolean) {
-    setError(null);
-    try {
-      const roles = await rolesActions.listRoles();
-      const everyone = roles.find((r) => r.id === EVERYONE);
-      if (!everyone) throw new Error("no everyone role");
-      const without = everyone.permissions.filter((p) => p !== EXTERNAL);
-      await rolesActions.updateRole(EVERYONE, { permissions: on ? [...without, EXTERNAL] : without });
-      setExternal(on);
-    } catch (e) {
-      const { body } = parseHubError(e);
-      setError(t(body.includes("Cannot modify built-in")
-        ? "hub.admin.sticker_settings.external_unsupported"
-        : stickerErrorKey(e, "manage")));
-    }
-  }
-
-  async function save() {
-    if (!settings) return;
-    const patch: Partial<StickerSettings> = {};
+  // Everything here is one draft, sent on the page's Save (Wavvon-clients#567).
+  const patch: Partial<StickerSettings> = {};
+  if (settings) {
     for (const f of FIELDS) {
       const next = Number(draft[f.key]) * f.unit;
       if (Number.isFinite(next) && next !== settings[f.key]) patch[f.key] = Math.round(next);
     }
-    if (Object.keys(patch).length === 0) return;
-    setSaving(true);
-    setError(null);
-    try {
-      await actions.saveSettings(patch);
-      await load();
-    } catch (e) {
-      setError(t(stickerErrorKey(e, "manage")));
-    } finally {
-      setSaving(false);
-    }
+    if (exportDraft !== settings.stickers_export) patch.stickers_export = exportDraft;
   }
+  const externalChanged = externalDraft !== null && externalDraft !== external;
+  useDraftSection(
+    "sticker-settings",
+    Object.keys(patch).length > 0 || externalChanged,
+    async () => {
+      try {
+        if (Object.keys(patch).length > 0) await actions.saveSettings(patch);
+      } catch (e) {
+        throw new Error(t(stickerErrorKey(e, "manage")), { cause: e });
+      }
+      if (externalChanged) {
+        try {
+          const roles = await rolesActions.listRoles();
+          const everyone = roles.find((r) => r.id === EVERYONE);
+          if (!everyone) throw new Error("no everyone role");
+          const without = everyone.permissions.filter((p) => p !== EXTERNAL);
+          await rolesActions.updateRole(EVERYONE, { permissions: externalDraft ? [...without, EXTERNAL] : without });
+        } catch (e) {
+          const { body } = parseHubError(e);
+          throw new Error(t(body.includes("Cannot modify built-in")
+            ? "hub.admin.sticker_settings.external_unsupported"
+            : stickerErrorKey(e, "manage")), { cause: e });
+        }
+      }
+      await load();
+    },
+    () => {
+      if (settings) {
+        setDraft(limitsOf(settings));
+        setExportDraft(settings.stickers_export);
+      }
+      setExternalDraft(external);
+    },
+  );
 
   if (!settings) {
     return loadError
@@ -128,31 +133,30 @@ export function StickerSettingsSection({ actions, rolesActions, canManageRoles }
     <section>
       <h1>{t("hub.admin.sticker_settings.title")}</h1>
       <p className="muted">{t("hub.admin.sticker_settings.hint")}</p>
-      {error && <p className="error-text">{error}</p>}
 
       <SettingRow
         title={t("hub.admin.sticker_settings.export")}
-        state={t(settings.stickers_export ? "hub.admin.sticker_settings.export_on" : "hub.admin.sticker_settings.export_off")}
+        state={t(exportDraft ? "hub.admin.sticker_settings.export_on" : "hub.admin.sticker_settings.export_off")}
         control={
           <input
             type="checkbox"
-            checked={settings.stickers_export}
+            checked={exportDraft}
             aria-label={t("hub.admin.sticker_settings.export")}
-            onChange={(e) => void toggleExport(e.target.checked)}
+            onChange={(e) => setExportDraft(e.target.checked)}
           />
         }
       />
 
-      {canManageRoles && external !== null && (
+      {canManageRoles && externalDraft !== null && (
         <SettingRow
           title={t("hub.admin.sticker_settings.external")}
-          state={t(external ? "hub.admin.sticker_settings.external_on" : "hub.admin.sticker_settings.external_off")}
+          state={t(externalDraft ? "hub.admin.sticker_settings.external_on" : "hub.admin.sticker_settings.external_off")}
           control={
             <input
               type="checkbox"
-              checked={external}
+              checked={externalDraft}
               aria-label={t("hub.admin.sticker_settings.external")}
-              onChange={(e) => void toggleExternal(e.target.checked)}
+              onChange={(e) => setExternalDraft(e.target.checked)}
             />
           }
         />
@@ -182,9 +186,6 @@ export function StickerSettingsSection({ actions, rolesActions, canManageRoles }
             />
           </div>
         ))}
-        <div className="settings-section">
-          <button onClick={() => void save()} disabled={saving}>{t("hub.admin.sticker_settings.save")}</button>
-        </div>
       </SettingRow>
     </section>
   );

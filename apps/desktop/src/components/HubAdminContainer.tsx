@@ -128,7 +128,6 @@ export function HubAdminContainer({
       renderOutgoingWebhooks={() => (
         <OutgoingWebhooksSection channels={rest.channels} actions={outgoingWebhookActions} />
       )}
-      saveError={null}
       activeHubUrl={activeHubUrl}
       myPubkey={publicKey ?? ""}
       canManageRoles={canManageRoles}

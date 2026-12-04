@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { LANGUAGES } from "@wavvon/i18n";
 import { loadLangPack } from "../../languages/langPack";
 import type { HubLanguagesInfo } from "../../languages/hubLanguages";
+import { useDraftSection } from "../settings/SettingsDraft";
 
 /** The hub's language packs and default language (`hub.languages`,
  *  language-packs.md §3). Owner only. */
@@ -20,6 +21,19 @@ export function HubLanguagesSection({ actions }: { actions: HubLanguagesActions 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  // The default language is part of the page's draft; packs upload at once.
+  const [defaultDraft, setDefaultDraft] = useState<string | null | undefined>(undefined);
+  const savedDefault = info?.default ?? null;
+  useDraftSection(
+    "hub-languages",
+    defaultDraft !== undefined && defaultDraft !== savedDefault,
+    async () => {
+      await actions.setDefault(defaultDraft ?? null);
+      setInfo(await actions.list());
+      setDefaultDraft(undefined);
+    },
+    () => setDefaultDraft(undefined),
+  );
 
   useEffect(() => {
     actions
@@ -70,9 +84,9 @@ export function HubLanguagesSection({ actions }: { actions: HubLanguagesActions 
           <label className="settings-label" htmlFor="hub-default-language">{t("hub.admin.languages.default")}</label>
           <select
             id="hub-default-language"
-            value={info.default ?? ""}
+            value={(defaultDraft === undefined ? info.default : defaultDraft) ?? ""}
             disabled={busy}
-            onChange={(e) => void run(() => actions.setDefault(e.target.value || null))}
+            onChange={(e) => setDefaultDraft(e.target.value || null)}
           >
             <option value="">{t("hub.admin.languages.default_none")}</option>
             {codes.map((c) => (

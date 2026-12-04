@@ -9,6 +9,7 @@ import type { BanInfo, CertIssuance, CertType, MemberHistoryActions, MemberHisto
 import { Avatar } from "../Avatar";
 import type { User } from "../../types";
 import { ImagePicker } from "../ImagePicker";
+import { DraftProvider, useDraftRegistry, useDraftSection } from "../settings/SettingsDraft";
 import { AlliancesSection, type AlliancesSectionActions } from "./AlliancesSection";
 import { WebhooksSection, type WebhooksSectionActions } from "./WebhooksSection";
 import { HubIconsSection, type HubIconsSectionActions } from "./HubIconsSection";
@@ -121,9 +122,9 @@ export interface HubAdminPageProps {
    *  channel. Hub minimum is 60. */
   afkTimeoutSecs: number;
   onAfkTimeoutSecsChange: (v: number) => void;
-  saveError: string | null;
   /** Called after each overview edit settles; there is no Save button. */
-  onSave: () => void | Promise<void>;
+  /** Sends the overview fields; throws when the hub refuses, so the draft stays. */
+  onSave: () => Promise<void>;
 
   /** Whether this hub is currently listed in `/federation/listing`. */
   hubListed: boolean;
@@ -288,28 +289,47 @@ export function HubAdminPage(props: HubAdminPageProps) {
     onToggle: () => setAdminOpen((cur) => (cur === id ? null : id)),
   });
   const [copiedShare, setCopiedShare] = useState(false);
-  // Overview saves itself. `edit` wraps a change handler: the value lands in
-  // the app's state as before, and a save follows `delay` ms after the last
-  // edit, 0 for a toggle or a select and a pause for typing.
-  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
-  const [pendingSave, setPendingSave] = useState<{ delay: number } | null>(null);
-  const saveRef = useRef(props.onSave);
-  saveRef.current = props.onSave;
-  function edit<T>(fn: (value: T) => void, delay = 700) {
+  // Hub settings are a draft until Save (Wavvon-clients#567). These fields
+  // live in the app's state and save together through `onSave`; the values
+  // they had before the first edit are kept, so Cancel can put them back.
+  const drafts = useDraftRegistry();
+  const fields: [unknown, (v: never) => void][] = [
+    [props.hubName, props.onHubNameChange],
+    [props.hubDescription, props.onHubDescriptionChange],
+    [props.hubIcon, props.onHubIconChange],
+    [props.timezone, props.onTimezoneChange],
+    [props.birthdaysEnabled, props.onBirthdaysEnabledChange],
+    [props.nameColorMode, props.onNameColorModeChange],
+    [props.afkChannelId, props.onAfkChannelIdChange],
+    [props.afkTimeoutSecs, props.onAfkTimeoutSecsChange],
+    [props.maxChannelDepth, props.onMaxChannelDepthChange],
+    [props.welcomeLabel, props.onWelcomeLabelChange],
+    [props.welcomeInviteUrl, props.onWelcomeInviteUrlChange],
+    [props.farewellLabel, props.onFarewellLabelChange],
+    [props.maxAttachmentBytes, props.onMaxAttachmentBytesChange],
+    [props.requireApproval, props.onRequireApprovalChange],
+    [props.minSecurityLevel, props.onMinSecurityLevelChange],
+  ];
+  const [savedFields, setSavedFields] = useState<unknown[] | null>(null);
+  function edit<T>(fn: (value: T) => void) {
     return (value: T) => {
+      setSavedFields((prev) => prev ?? fields.map(([v]) => v));
       fn(value);
-      setPendingSave({ delay });
     };
   }
-  useEffect(() => {
-    if (!pendingSave) return;
-    const id = setTimeout(async () => {
-      setSaveStatus("saving");
-      await saveRef.current();
-      setSaveStatus("saved");
-    }, pendingSave.delay);
-    return () => clearTimeout(id);
-  }, [pendingSave]);
+  useDraftSection(
+    "hub-overview",
+    savedFields !== null && fields.some(([v], i) => v !== savedFields[i]),
+    async () => {
+      await props.onSave();
+      setSavedFields(null);
+    },
+    () => {
+      if (savedFields) fields.forEach(([, set], i) => (set as (v: unknown) => void)(savedFields[i]));
+      setSavedFields(null);
+    },
+    drafts.register,
+  );
   // One member action at a time: the row's buttons stay disabled until the
   // hub answers, so a click that seems to do nothing cannot be sent eleven
   // times, and the outcome is said out loud above the list.
@@ -520,8 +540,8 @@ export function HubAdminPage(props: HubAdminPageProps) {
                       <div className="hub-icon-preview placeholder">{t("hub.admin.overview.icon_none")}</div>
                     )}
                     <ImagePicker
-                      onPick={edit(props.onHubIconChange, 0)}
-                      onClear={() => edit(props.onHubIconChange, 0)("")}
+                      onPick={edit(props.onHubIconChange)}
+                      onClear={() => edit(props.onHubIconChange)("")}
                       hasValue={!!props.hubIcon}
                       buttonLabel={t("hub.admin.overview.icon_pick")}
                     />
@@ -540,7 +560,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
                 <select
                   aria-label={t("hub.admin.overview.timezone")}
                   value={props.timezone}
-                  onChange={(e) => edit(props.onTimezoneChange, 0)(e.target.value)}
+                  onChange={(e) => edit(props.onTimezoneChange)(e.target.value)}
                   style={{ maxWidth: 220 }}
                 >
                   <option value="">{t("hub.admin.overview.timezone_unset")}</option>
@@ -554,7 +574,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
             />
             <SettingRow
               title={t("hub.admin.overview.birthdays")}
-              control={<input type="checkbox" aria-label={t("hub.admin.overview.birthdays")} checked={props.birthdaysEnabled} onChange={(e) => edit(props.onBirthdaysEnabledChange, 0)(e.target.checked)} />}
+              control={<input type="checkbox" aria-label={t("hub.admin.overview.birthdays")} checked={props.birthdaysEnabled} onChange={(e) => edit(props.onBirthdaysEnabledChange)(e.target.checked)} />}
             />
             <SettingRow
               title={t("hub.admin.overview.name_colors")}
@@ -563,7 +583,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
                 <select
                   aria-label={t("hub.admin.overview.name_colors")}
                   value={props.nameColorMode}
-                  onChange={(e) => edit(props.onNameColorModeChange, 0)(e.target.value as typeof props.nameColorMode)}
+                  onChange={(e) => edit(props.onNameColorModeChange)(e.target.value as typeof props.nameColorMode)}
                 >
                   {/* Short labels: the sentence-length ones overflowed the
                       select in a narrow card, and the line above already
@@ -592,7 +612,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
                   <select
                     aria-label={t("hub.admin.overview.afk_channel")}
                     value={props.afkChannelId}
-                    onChange={(e) => edit(props.onAfkChannelIdChange, 0)(e.target.value)}
+                    onChange={(e) => edit(props.onAfkChannelIdChange)(e.target.value)}
                   >
                     <option value="">{t("hub.admin.overview.afk_channel_none")}</option>
                     {moveChannelOptions(props.channels).map((c) => (
@@ -603,7 +623,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
                     <select
                       aria-label={t("hub.admin.overview.afk_timeout")}
                       value={props.afkTimeoutSecs}
-                      onChange={(e) => edit(props.onAfkTimeoutSecsChange, 0)(Number(e.target.value))}
+                      onChange={(e) => edit(props.onAfkTimeoutSecsChange)(Number(e.target.value))}
                     >
                       <option value={60}>{t("hub.admin.overview.afk_timeout.1m")}</option>
                       <option value={300}>{t("hub.admin.overview.afk_timeout.5m")}</option>
@@ -997,7 +1017,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
           <EntryRequirementsSection
             actions={props.entryActions}
             requireApproval={props.requireApproval}
-            onRequireApprovalChange={edit(props.onRequireApprovalChange, 0)}
+            onRequireApprovalChange={edit(props.onRequireApprovalChange)}
             minSecurityLevel={props.minSecurityLevel}
             onMinSecurityLevelChange={edit(props.onMinSecurityLevelChange)}
           />
@@ -1080,6 +1100,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
   }
 
   return (
+    <DraftProvider value={drafts.register}>
     <SettingsShell
       title={t("hub.admin.nav.title")}
       areas={AREAS}
@@ -1088,9 +1109,8 @@ export function HubAdminPage(props: HubAdminPageProps) {
       onSection={props.onTab}
       renderSection={renderSection}
       onClose={props.onClose}
-      status={props.saveError ? (
-        <span className="error-text">{props.saveError}</span>
-      ) : saveStatus === "saving" ? t("hub.admin.overview.saving") : saveStatus === "saved" ? t("hub.admin.overview.saved") : undefined}
+      draft={drafts}
     />
+    </DraftProvider>
   );
 }

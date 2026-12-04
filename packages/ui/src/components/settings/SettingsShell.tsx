@@ -2,6 +2,8 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { CloseIcon } from "../Icons";
 import { searchSettings } from "./settingsSearch";
+import { SaveNotice } from "./SaveNotice";
+import type { DraftState } from "./SettingsDraft";
 
 export interface SettingsAreaDef<TArea extends string = string> {
   id: TArea;
@@ -40,6 +42,9 @@ interface Props<TSection extends string, TArea extends string> {
   /** Save progress or an error for the whole page, shown in one bar at the
    *  bottom instead of once per section. */
   status?: ReactNode;
+  /** Edits not sent yet (Wavvon-clients#567): one notice for the whole page,
+   *  and leaving the area or closing is refused while there are any. */
+  draft?: { state: DraftState; refuseLeave: () => boolean };
 }
 
 const anchorId = (id: string) => `settings-section-${id}`;
@@ -50,19 +55,24 @@ const anchorId = (id: string) => `settings-section-${id}`;
 // the grouping and the section bodies, which keep their own <section> root so
 // the `.settings-content > section` rhythm still applies.
 export function SettingsShell<TSection extends string, TArea extends string>({
-  title, areas, sections, activeSection, onSection, renderSection, onClose, accountPicker, helpSection, status,
+  title, areas, sections, activeSection, onSection, renderSection, onClose, accountPicker, helpSection, status, draft,
 }: Props<TSection, TArea>) {
   const { t } = useTranslation();
   const mainRef = useRef<HTMLElement>(null);
   const [spied, setSpied] = useState<TSection | null>(null);
   const [query, setQuery] = useState("");
   const hits = searchSettings(sections, areas, query);
+  const activeArea = sections.find((s) => s.id === activeSection)?.area ?? sections[0]?.area;
+  // Another area unmounts this one's sections, and their drafts with them.
   function go(id: TSection) {
     setQuery("");
+    const area = sections.find((s) => s.id === id)?.area;
+    if (area !== activeArea && draft?.refuseLeave()) return;
     onSection(id);
   }
-
-  const activeArea = sections.find((s) => s.id === activeSection)?.area ?? sections[0]?.area;
+  function close() {
+    if (!draft?.refuseLeave()) onClose();
+  }
   const areaDef = areas.find((a) => a.id === activeArea);
   const pageSections = sections.filter((s) => s.area === activeArea);
 
@@ -133,7 +143,7 @@ export function SettingsShell<TSection extends string, TArea extends string>({
               {t("settings.tabs.help")}
             </button>
           )}
-          <button type="button" className="settings-close-x" onClick={onClose} title={t("modal.close")} aria-label={t("modal.close")}>
+          <button type="button" className="settings-close-x" onClick={close} title={t("modal.close")} aria-label={t("modal.close")}>
             <CloseIcon size={13} />
           </button>
         </div>
@@ -149,7 +159,7 @@ export function SettingsShell<TSection extends string, TArea extends string>({
                 title={attention}
                 onClick={() => {
                   const first = firstOf(a.id);
-                  if (first) onSection(first);
+                  if (first) go(first);
                 }}
               >
                 {a.label}
@@ -193,6 +203,7 @@ export function SettingsShell<TSection extends string, TArea extends string>({
             </Fragment>
           ))}
           <div className="settings-status-bar" role="status">{status}</div>
+          {draft && <SaveNotice state={draft.state} />}
         </main>
       </div>
     </div>
