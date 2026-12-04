@@ -462,32 +462,90 @@ pub(crate) async fn revoke_badge_award(
     .map(|_| ())
 }
 
-/// The certificates to present at `hub_url`'s `/auth/verify`: those `subject`
-/// holds from an issuer the hub trusts, read from every saved hub's public
-/// portfolio. Empty when the hub trusts no issuer (no `cert_requirement` in
-/// its `/info`), so a hub without the fast lane costs one request.
+// The certificates this account holds, kept on the device: one list per hub
+// they were read from. Signing in presents from here and asks no one, so a
+// saved hub that is down never holds up sign-in (Wavvon-clients#547). A stale
+// copy is safe: the hub asks the issuer itself before it admits anyone.
+type CertCopy = std::collections::HashMap<String, Vec<serde_json::Value>>;
+
+pub(crate) fn cert_copy_path() -> Result<std::path::PathBuf, String> {
+    Ok(crate::accounts::active_account_dir()?.join("cert_copy.json"))
+}
+
+fn load_cert_copy(path: &std::path::Path) -> CertCopy {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+/// Re-read `subject`'s certificates from `hub_url` into the copy at `path`,
+/// taken before the request so an account switch meanwhile cannot redirect
+/// the write. A failed read keeps the old list: "could not ask" is not
+/// "holds none".
+pub(crate) async fn refresh_cert_copy(
+    client: reqwest::Client,
+    hub_url: String,
+    subject: String,
+    path: std::path::PathBuf,
+) {
+    let hub_url = hub_url.trim_end_matches('/').to_string();
+    let Ok(res) = client
+        .get(format!("{hub_url}/identity/{subject}/certs"))
+        .timeout(std::time::Duration::from_secs(10))
+        .send()
+        .await
+    else {
+        return;
+    };
+    if !res.status().is_success() {
+        return;
+    }
+    let Ok(certs) = res.json::<Vec<serde_json::Value>>().await else {
+        return;
+    };
+    let mut copy = load_cert_copy(&path);
+    copy.insert(hub_url, certs);
+    if let Ok(json) = serde_json::to_string(&copy) {
+        let _ = std::fs::write(&path, json);
+    }
+}
+
+/// The certificates to present at `hub_url`'s `/auth/verify`: those in the
+/// account's local copy that `subject` holds from an issuer the hub trusts.
+/// Empty when the hub trusts no issuer (no `cert_requirement` in its
+/// `/info`).
 ///
 /// Badges are left out: a badge never opens a door, and the hub refuses one.
 /// Presenting is a hint, not the proof: the hub asks the issuer itself before
-/// it admits anyone.
+/// it admits anyone. Mirrors the web `presentableCertifications`.
 pub(crate) async fn presentable_certs(
     client: &reqwest::Client,
     hub_url: &str,
     subject: &str,
 ) -> Vec<serde_json::Value> {
-    // Sign-in waits on this, so a saved hub that is down must not hold it
-    // up: each request is short and they run side by side
-    // (Wavvon-clients#547).
-    const PER_HUB: std::time::Duration = std::time::Duration::from_secs(3);
-    async fn get_json(client: &reqwest::Client, url: String) -> Option<serde_json::Value> {
-        let res = client.get(url).timeout(PER_HUB).send().await.ok()?;
-        res.json().await.ok()
-    }
-
-    let Some(info) = get_json(client, format!("{}/info", hub_url.trim_end_matches('/'))).await
+    let Ok(res) = client
+        .get(format!("{}/info", hub_url.trim_end_matches('/')))
+        .timeout(std::time::Duration::from_secs(3))
+        .send()
+        .await
     else {
         return Vec::new();
     };
+    let Ok(info) = res.json::<serde_json::Value>().await else {
+        return Vec::new();
+    };
+    let copy = cert_copy_path()
+        .map(|p| load_cert_copy(&p))
+        .unwrap_or_default();
+    usable_certs(&info, &copy, subject)
+}
+
+fn usable_certs(
+    info: &serde_json::Value,
+    copy: &CertCopy,
+    subject: &str,
+) -> Vec<serde_json::Value> {
     let req = &info["cert_requirement"];
     let mut trusted: Vec<&str> = req["trusted_issuers"]
         .as_array()
@@ -499,36 +557,63 @@ pub(crate) async fn presentable_certs(
     if trusted.is_empty() {
         return Vec::new();
     }
-
-    let portfolios =
-        futures_util::future::join_all(crate::local_store::load_saved_hubs().into_iter().map(
-            |hub| {
-                get_json(
-                    client,
-                    format!(
-                        "{}/identity/{subject}/certs",
-                        hub.hub_url.trim_end_matches('/')
-                    ),
-                )
-            },
-        ))
-        .await;
     let mut out: Vec<serde_json::Value> = Vec::new();
-    for cert in portfolios
-        .into_iter()
-        .flatten()
-        .filter_map(|v| v.as_array().cloned())
-        .flatten()
-    {
+    for cert in copy.values().flatten() {
         let p = &cert["payload"];
-        let usable = p["label"].is_null()
+        let usable = p["subject_pubkey"] == subject
+            && p["label"].is_null()
             && p["standing"] == "good"
             && p["issuer_pubkey"]
                 .as_str()
                 .is_some_and(|i| trusted.contains(&i));
         if usable && !out.iter().any(|c| c["signature"] == cert["signature"]) {
-            out.push(cert);
+            out.push(cert.clone());
         }
     }
     out
+}
+
+#[cfg(test)]
+mod cert_copy_tests {
+    use super::*;
+
+    #[test]
+    fn presents_only_good_unlabelled_certs_of_the_subject_from_a_trusted_issuer() {
+        let trusted = "11".repeat(32);
+        let cert = |sig: &str, extra: serde_json::Value| {
+            let mut payload = serde_json::json!({
+                "issuer_pubkey": trusted, "subject_pubkey": "me", "standing": "good"
+            });
+            payload
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            serde_json::json!({ "signature": sig, "payload": payload })
+        };
+        let mut copy = CertCopy::new();
+        copy.insert(
+            "https://home.example".into(),
+            vec![
+                cert("ok", serde_json::json!({})),
+                cert("badge", serde_json::json!({ "label": "Veteran" })),
+                cert("revoked", serde_json::json!({ "standing": "revoked" })),
+                cert(
+                    "stranger",
+                    serde_json::json!({ "issuer_pubkey": "22".repeat(32) }),
+                ),
+                cert("other", serde_json::json!({ "subject_pubkey": "someone" })),
+            ],
+        );
+        copy.insert(
+            "https://second.example".into(),
+            vec![cert("ok", serde_json::json!({}))],
+        );
+        let info = serde_json::json!({ "cert_requirement": { "trusted_issuers": [trusted] } });
+        let sigs: Vec<_> = usable_certs(&info, &copy, "me")
+            .iter()
+            .map(|c| c["signature"].clone())
+            .collect();
+        assert_eq!(sigs, vec![serde_json::json!("ok")]);
+        assert!(usable_certs(&serde_json::json!({}), &copy, "me").is_empty());
+    }
 }

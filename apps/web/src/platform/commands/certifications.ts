@@ -1,5 +1,6 @@
 import { rawFetch, hubFetch } from "../http";
 import { loadSavedHubs } from "../storage";
+import { getScoped, setScoped } from "../../utils/accountScope";
 
 export interface Certification {
   payload: {
@@ -60,42 +61,67 @@ export async function listMyCertifications(myPubkey: string): Promise<Certificat
   return out;
 }
 
-/** How long one hub may take to answer while signing in. A saved hub that
- *  is down must not hold up sign-in to another (Wavvon-clients#547). */
-const PRESENT_TIMEOUT_MS = 3000;
+// The certificates this account holds, kept on the device: one list per hub
+// they were read from. Signing in presents from here and asks no one, so a
+// saved hub that is down never holds up sign-in, and one account's key is
+// never looked up at another account's hubs (Wavvon-clients#547). A stale
+// copy is safe: the hub asks the issuer itself before it admits anyone.
+const CERT_COPY_KEY = "wavvon:cert_copy";
 
-function withinPresentTimeout<T>(p: Promise<T>, fallback: T): Promise<T> {
-  return Promise.race([p.catch(() => fallback), new Promise<T>((r) => setTimeout(() => r(fallback), PRESENT_TIMEOUT_MS))]);
+type CertCopy = Record<string, Certification[]>;
+
+function loadCertCopy(accountId: string): CertCopy {
+  try {
+    return (JSON.parse(getScoped(CERT_COPY_KEY, accountId) ?? "{}") as CertCopy) ?? {};
+  } catch {
+    return {};
+  }
 }
 
-/** The certificates to present at `authUrl`'s `/auth/verify`: those `subject`
- *  holds from an issuer the hub trusts, read from every saved hub's public
- *  portfolio in parallel, each bounded by a short timeout. Empty when the hub
+/** Re-read `subject`'s certificates from `hubUrl` into the account's copy.
+ *  Called for a hub the account is already on. A failed read keeps the old
+ *  list: "could not ask" is not "holds none". */
+export async function refreshCertCopy(hubUrl: string, subject: string, accountId: string): Promise<void> {
+  let certs: unknown;
+  try {
+    certs = await (await rawFetch(`${hubUrl}/identity/${subject}/certs`)).json();
+  } catch {
+    return;
+  }
+  if (!Array.isArray(certs)) return;
+  const copy = loadCertCopy(accountId);
+  copy[hubUrl] = certs as Certification[];
+  setScoped(CERT_COPY_KEY, JSON.stringify(copy), accountId);
+}
+
+/** The certificates to present at `authUrl`'s `/auth/verify`: those in the
+ *  account's local copy from an issuer the hub trusts. Empty when the hub
  *  trusts no issuer (no `cert_requirement` in its `/info`). Badges are left
  *  out: a badge never opens a door. Presenting is a hint; the hub asks the
  *  issuer itself before it admits anyone. Mirrors the desktop
  *  `presentable_certs`. */
-export async function presentableCertifications(authUrl: string, subject: string): Promise<Certification[]> {
+export async function presentableCertifications(
+  authUrl: string,
+  subject: string,
+  accountId: string,
+): Promise<Certification[]> {
   type Info = { cert_requirement?: { trusted_issuers?: string[]; trusted_types?: { issuer: string }[] } | null };
-  const info = await withinPresentTimeout<Info | null>(
-    rawFetch(`${authUrl}/info`).then((r) => r.json() as Promise<Info>),
-    null,
-  );
+  const info = await rawFetch(`${authUrl}/info`)
+    .then((r) => r.json() as Promise<Info>)
+    .catch(() => null);
   const req = info?.cert_requirement;
   const trusted = [...(req?.trusted_issuers ?? []), ...(req?.trusted_types ?? []).map((t) => t.issuer)];
   if (trusted.length === 0) return [];
-  const lists = await Promise.all(
-    loadSavedHubs().map((hub) =>
-      withinPresentTimeout(
-        rawFetch(`${hub.hub_url}/identity/${subject}/certs`).then((r) => r.json() as Promise<Certification[]>),
-        [] as Certification[],
-      ),
-    ),
-  );
   const seen = new Set<string>();
-  return lists
+  return Object.values(loadCertCopy(accountId))
     .flat()
-    .filter((c) => !c.payload.label && c.payload.standing === "good" && trusted.includes(c.payload.issuer_pubkey))
+    .filter(
+      (c) =>
+        c.payload.subject_pubkey === subject &&
+        !c.payload.label &&
+        c.payload.standing === "good" &&
+        trusted.includes(c.payload.issuer_pubkey),
+    )
     .filter((c) => !seen.has(c.signature) && !!seen.add(c.signature))
     .map(({ payload, signature }) => ({ payload, signature }));
 }
