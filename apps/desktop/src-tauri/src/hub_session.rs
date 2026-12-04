@@ -46,7 +46,7 @@ pub(crate) async fn add_hub(
         tauri::async_runtime::spawn(crate::certs::refresh_cert_copy(
             client.clone(),
             hub_url.clone(),
-            auth.cert_subject.clone(),
+            creds.cert_subject(),
             path,
         ));
     }
@@ -244,6 +244,9 @@ pub(crate) fn remove_hub(hub_id: String, state: State<'_, AppState>) -> Result<(
         }
     }
     let mut saved = load_saved_hubs();
+    if let Some(hub) = saved.iter().find(|h| h.hub_id == hub_id) {
+        crate::certs::forget_cert_copy(&hub.hub_url);
+    }
     saved.retain(|h| h.hub_id != hub_id);
     let _ = save_hubs_list(&saved);
     Ok(())
@@ -325,6 +328,20 @@ pub(crate) async fn auto_connect_saved(
         if let Err(error) =
             add_hub(hub.hub_url.clone(), None, None, state.clone(), app.clone()).await
         {
+            // A hub that no longer lets us in still answers the public read,
+            // without what it revoked, so the copy stops claiming it
+            // (Wavvon-clients#565). add_hub refreshed it on success.
+            if let (Ok(creds), Ok(path)) = (
+                crate::auth_creds::load_active_credentials(),
+                crate::certs::cert_copy_path(),
+            ) {
+                tauri::async_runtime::spawn(crate::certs::refresh_cert_copy(
+                    state.http_client.clone(),
+                    hub.hub_url.clone(),
+                    creds.cert_subject(),
+                    path,
+                ));
+            }
             unreachable.push(UnreachableHub {
                 hub_name: hub.hub_name.clone(),
                 hub_url: hub.hub_url.clone(),

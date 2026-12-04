@@ -66,6 +66,21 @@ impl AuthCredentials {
         })
     }
 
+    /// Who this identity's certificates are issued to: the master its cert
+    /// names (or the one it self-certifies under), else this key alone.
+    pub fn cert_subject(&self) -> String {
+        if let Some(cert) = &self.cert {
+            return cert.master_pubkey.clone();
+        }
+        match &self.signing_source {
+            SigningSource::Legacy(identity) => identity
+                .master()
+                .map(|m| m.public_key_hex())
+                .unwrap_or_else(|_| self.public_key_hex.clone()),
+            SigningSource::Subkey(_) => self.public_key_hex.clone(),
+        }
+    }
+
     pub fn sign(&self, msg: &[u8]) -> [u8; 64] {
         match &self.signing_source {
             SigningSource::Legacy(id) => id.sign(msg).to_bytes(),
@@ -96,13 +111,7 @@ impl AuthCredentials {
         // from issuers this hub trusts take the fast lane past the PoW floor,
         // the lobby and approval (certified-admission.md). They are issued to
         // the master, which the hub resolves the same way.
-        let subject = self
-            .cert
-            .as_ref()
-            .or(self_cert.as_ref())
-            .map_or(self.public_key_hex.as_str(), |c| c.master_pubkey.as_str())
-            .to_string();
-        let certs = crate::certs::presentable_certs(client, hub_url, &subject).await;
+        let certs = crate::certs::presentable_certs(client, hub_url, &self.cert_subject()).await;
         let challenge_raw = client
             .post(format!("{hub_url}/auth/challenge"))
             .json(&serde_json::json!({ "public_key": self.public_key_hex }))
@@ -215,7 +224,6 @@ impl AuthCredentials {
         Ok(AuthOutcome {
             token: verify.token,
             canonical_pubkey,
-            cert_subject: subject,
         })
     }
 }
@@ -403,8 +411,6 @@ struct VerifyResponse {
 pub struct AuthOutcome {
     pub token: String,
     pub canonical_pubkey: String,
-    /// Who the certificates are issued to: the master, or this key alone.
-    pub cert_subject: String,
 }
 
 /// The public key of the server at `base`: a hub's /info, or a farm's
