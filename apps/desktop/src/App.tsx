@@ -322,8 +322,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   // purely cosmetic, same posture as memberSidebarHidden
   // below, not worth a dedicated per-account local_store file+command. The
   // "isAdmin" gate matches the sidebar's own "create channel" entry;
-  // loadHubData sets myRoles then channels in the same call, so there's no
-  // stale-isAdmin window here.
+  // loadHubData sets myRoles and channels in one synchronous step, so there
+  // is no admin-with-no-channels-yet render.
   const { showHubSetupWizard, setShowHubSetupWizard, closeHubSetupWizard } = useHubSetupWizardGate({
     storageGet: () => localStorage.getItem("wavvon.hubSetupWizardDone"),
     storageSet: (raw) => { localStorage.setItem("wavvon.hubSetupWizardDone", raw); },
@@ -886,7 +886,9 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       let refusal: HubRefusal | null = null;
       try {
         me = await invoke<MeInfo>("get_me");
-        setMyRoles(me.roles);
+        // Roles are set with the channel list below, not here: in between,
+        // an admin with no channels yet read as an empty hub and the setup
+        // wizard opened over one already set up (Wavvon-clients#554).
         setMyApprovalStatus(me.approval_status);
       } catch (e) {
         setMyRoles([]);
@@ -912,6 +914,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
 
       if (me?.approval_status === "pending") {
         // Reset everything else; show the landing screen.
+        setMyRoles(me.roles);
         setChannels([]);
         setUsers([]);
         setConversations([]);
@@ -928,6 +931,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
 
       const ch = await invoke<Channel[]>("list_channels");
       setChannels(ch);
+      setMyRoles(me?.roles ?? []);
       const u = await invoke<User[]>("list_users");
       setUsers(u);
       const c = await invoke<Conversation[]>("list_conversations");
