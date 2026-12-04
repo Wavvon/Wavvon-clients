@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-decide-recovery-request"
+description = "Enables the decide_recovery_request command without any pre-configured scope."
+commands.allow = ["decide_recovery_request"]
+
+[[permission]]
+identifier = "deny-decide-recovery-request"
+description = "Denies the decide_recovery_request command without any pre-configured scope."
+commands.deny = ["decide_recovery_request"]

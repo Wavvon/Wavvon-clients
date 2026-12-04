@@ -24,6 +24,7 @@ export function ModerationTab({ lockdown = false, banlistFlags = false, hubName,
   return (
     <section>
       <h1>{t("channel.settings.tab_moderation")}</h1>
+      <p className="muted">{t("hub.admin.moderation.hint")}</p>
       {lockdown && <LockdownSection actions={lockdownActions} />}
       <ContentReportsSection actions={contentReportActions} />
       {banlistFlags && (

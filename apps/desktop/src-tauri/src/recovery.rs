@@ -143,6 +143,52 @@ pub(crate) async fn remove_recovery_contact(
     Ok(())
 }
 
+/// `GET /admin/recovery/pending`: the recovery requests an admin decides.
+#[tauri::command]
+pub(crate) async fn list_admin_recovery_requests(
+    hub_url: String,
+    state: State<'_, AppState>,
+) -> Result<serde_json::Value, String> {
+    let token = crate::state::session_for_url(&state, &hub_url)?;
+    let base = hub_url.trim_end_matches('/');
+    crate::http::send_json(
+        state
+            .http_client
+            .get(format!("{base}/admin/recovery/pending"))
+            .bearer_auth(&token),
+    )
+    .await
+}
+
+/// `POST /admin/recovery/{id}/approve` or `/deny`.
+#[tauri::command]
+pub(crate) async fn decide_recovery_request(
+    hub_url: String,
+    request_id: String,
+    approve: bool,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    // The id goes into the path.
+    if request_id.is_empty()
+        || !request_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err("invalid request id".into());
+    }
+    let token = crate::state::session_for_url(&state, &hub_url)?;
+    let base = hub_url.trim_end_matches('/');
+    let verb = if approve { "approve" } else { "deny" };
+    crate::http::send_ok(
+        state
+            .http_client
+            .post(format!("{base}/admin/recovery/{request_id}/{verb}"))
+            .bearer_auth(&token),
+    )
+    .await?;
+    Ok(())
+}
+
 /// `GET {base}/info`, no auth — used to bind the recovery signing bundle to
 /// this hub (recovery-attestation.md: `hub_pubkey` blocks cross-hub replay).
 async fn get_hub_pubkey(state: &AppState, base: &str) -> Result<String, String> {
