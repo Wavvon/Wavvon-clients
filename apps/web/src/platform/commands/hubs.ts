@@ -29,6 +29,7 @@ import type { Hub } from "@shared/types";
 import type { Survey } from "@wavvon/ui";
 import { probeSessionScope } from "./lobby";
 import { acquireHubToken as authenticate, admitFarmToken } from "./hubAuth";
+import { refreshCertCopy } from "./certifications";
 import { ensureHomeHubDesignation, ensureSelfDeviceCert } from "./identity";
 
 interface InfoResponse {
@@ -293,6 +294,8 @@ export async function addHub(
     hub_version: info.version,
   };
   upsertSavedHub(saved);
+  const pubkeyHex = publicKeyHex(identity.seed_hex);
+  void refreshCertCopy(url, identity.subkey_cert?.master_pubkey ?? pubkeyHex, pubkeyHex);
 
   const isActive = getActiveHubId() === info.public_key;
 
@@ -731,6 +734,8 @@ export async function restorePersistedHubs(handlers: WsHandlers): Promise<Hub[]>
         hub_version: hub.hub_version,
         canonical_pubkey: canonical,
       });
+      // Off the sign-in path: the copy the next sign-in presents from.
+      void refreshCertCopy(hub.hub_url, identity.subkey_cert?.master_pubkey ?? pubkeyHex, pubkeyHex);
 
       result.push({
         hub_id: hub.hub_id,

@@ -100,8 +100,9 @@ impl AuthCredentials {
             .cert
             .as_ref()
             .or(self_cert.as_ref())
-            .map_or(self.public_key_hex.as_str(), |c| c.master_pubkey.as_str());
-        let certs = crate::certs::presentable_certs(client, hub_url, subject).await;
+            .map_or(self.public_key_hex.as_str(), |c| c.master_pubkey.as_str())
+            .to_string();
+        let certs = crate::certs::presentable_certs(client, hub_url, &subject).await;
         let challenge_raw = client
             .post(format!("{hub_url}/auth/challenge"))
             .json(&serde_json::json!({ "public_key": self.public_key_hex }))
@@ -214,6 +215,7 @@ impl AuthCredentials {
         Ok(AuthOutcome {
             token: verify.token,
             canonical_pubkey,
+            cert_subject: subject,
         })
     }
 }
@@ -401,6 +403,8 @@ struct VerifyResponse {
 pub struct AuthOutcome {
     pub token: String,
     pub canonical_pubkey: String,
+    /// Who the certificates are issued to: the master, or this key alone.
+    pub cert_subject: String,
 }
 
 /// The public key of the server at `base`: a hub's /info, or a farm's

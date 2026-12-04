@@ -41,6 +41,15 @@ pub(crate) async fn add_hub(
             None,
         )
         .await?;
+    // Off the sign-in path: the copy the next sign-in presents from.
+    if let Ok(path) = crate::certs::cert_copy_path() {
+        tauri::async_runtime::spawn(crate::certs::refresh_cert_copy(
+            client.clone(),
+            hub_url.clone(),
+            auth.cert_subject.clone(),
+            path,
+        ));
+    }
     let token = auth.token;
 
     if auth_url != hub_url {
