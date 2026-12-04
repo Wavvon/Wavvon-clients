@@ -68,7 +68,7 @@ export function InviteLandingSection({
         if (imageChanged) await actions.saveImage(imageUrl ?? "");
         if (colorsChanged) await actions.saveColors(colors);
       } catch (e) {
-        throw new Error(t("hub.admin.landing.save_failed", { error: e instanceof Error ? e.message : String(e) }), { cause: e });
+        throw new Error(t("hub.admin.landing.save_failed", { error: e instanceof Error ? e.message : String(e) }));
       }
       setSaved({ imageUrl, colors });
     },

@@ -96,7 +96,7 @@ export function StickerSettingsSection({ actions, rolesActions, canManageRoles }
       try {
         if (Object.keys(patch).length > 0) await actions.saveSettings(patch);
       } catch (e) {
-        throw new Error(t(stickerErrorKey(e, "manage")), { cause: e });
+        throw new Error(t(stickerErrorKey(e, "manage")));
       }
       if (externalChanged) {
         try {
@@ -109,7 +109,7 @@ export function StickerSettingsSection({ actions, rolesActions, canManageRoles }
           const { body } = parseHubError(e);
           throw new Error(t(body.includes("Cannot modify built-in")
             ? "hub.admin.sticker_settings.external_unsupported"
-            : stickerErrorKey(e, "manage")), { cause: e });
+            : stickerErrorKey(e, "manage")));
         }
       }
       await load();
