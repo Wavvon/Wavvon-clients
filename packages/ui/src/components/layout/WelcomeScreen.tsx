@@ -18,8 +18,6 @@ interface WelcomeScreenProps {
   /** Local/LAN hub discovery — a native-network capability desktop has and
    *  a browser tab doesn't, so this stays unset (button hidden) on web. */
   onCheckHubUrl?: () => void;
-  /** Lets the user proceed without joining a hub yet. */
-  onDismiss?: () => void;
   homeHubHint?: string;
   /** Hub build: there is one hub and it is the one serving this page, so the
    *  address is shown rather than typed. Without this the "one hub" promise
@@ -39,7 +37,6 @@ export function WelcomeScreen({
   onJoin,
   onBrowse,
   onCheckHubUrl,
-  onDismiss,
   homeHubHint,
   hubUrlLocked,
   suggestions,
@@ -198,12 +195,6 @@ export function WelcomeScreen({
           </li>
         </ul>
       </details>
-
-      {onDismiss && (
-        <button className="welcome-settings-link muted" onClick={onDismiss}>
-          {t("onboarding.display_name.skip")}
-        </button>
-      )}
 
       {error && <div className="error" style={{ marginTop: 12, color: "var(--danger)" }}>{error}</div>}
     </div>
