@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import type { Hub, PerAccountProps, ProfileAccountRef, ProfileEditorActions, MyCertification } from "../../types";
 import { ProfileEditorSection } from "./ProfileEditorSection";
 import { MyCertificationsSection } from "./MyCertificationsSection";
+import { CrestChoiceSection, type CrestChoiceActions } from "./CrestChoiceSection";
 import { loadHiddenBadgeSet, saveHiddenBadgeSet } from "../../utils/hiddenBadges";
 import type { TrustRoot } from "../../utils/trustRoots";
 
@@ -17,6 +18,8 @@ interface Props extends PerAccountProps<ProfileAccountRef> {
   onTrustIssuer?: (issuerPubkey: string, label?: string) => void;
   showBirthdays?: boolean;
   onShowBirthdaysChange?: (show: boolean) => void;
+  /** Which hub's crest to wear (hub-crest.md); active account only. */
+  crest?: CrestChoiceActions;
 }
 
 // Who the selected account is: one profile editor over every context (the
@@ -49,6 +52,8 @@ export function ProfileTab(props: Props) {
           />
         )}
         {managingIsActive && (
+          <div>
+          {props.crest && <CrestChoiceSection actions={props.crest} />}
           <MyCertificationsSection
             publicKey={props.publicKey}
             listMyCertifications={props.actions.listMyCertifications as (pubkey: string) => Promise<MyCertification[]>}
@@ -59,6 +64,7 @@ export function ProfileTab(props: Props) {
             myHubPubkeys={props.hubs.map((h) => h.hub_id)}
             onTrustIssuer={props.onTrustIssuer}
           />
+          </div>
         )}
       </div>
     </section>

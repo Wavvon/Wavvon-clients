@@ -84,6 +84,7 @@ import { WelcomeScreen, HubSuggestions, hubInterestsOrDefault } from "@wavvon/ui
 import { UpdateBanner } from "./components/UpdateBanner";
 import { setSwitchGuard } from "./accounts/store";
 import { DisplayNamePrompt } from "@wavvon/ui";
+import { useApplySavedCrest } from "./utils/crestActions";
 
 /** Where first-run onboarding left off: a suggested hub to join, or the directory. */
 export interface OnboardingExit {
@@ -220,6 +221,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     handleSwitchHub,
     handleRemoveHub,
   } = hubLifecycle;
+  useApplySavedCrest(hubs);
 
   const {
     showHubAdmin,

@@ -74,7 +74,7 @@ pub(crate) async fn list_users(
         let page: Vec<UserInfo> = resp.json().await.map_err(|e| format!("Invalid: {e}"))?;
         let short = page.len() < crate::paging::LIST_PAGE_SIZE;
         cursor = page.last().map(|u| u.public_key.clone());
-        all.extend(page);
+        all.extend(page.into_iter().map(|u| with_absolute_crest(u, &hub_url)));
         if short || cursor.is_none() {
             return Ok(all);
         }
@@ -86,6 +86,39 @@ pub(crate) async fn list_users(
         all.len()
     );
     Ok(all)
+}
+
+/// The hub sends a cached crest image as a path on itself.
+fn with_absolute_crest(mut user: UserInfo, hub_url: &str) -> UserInfo {
+    if let Some(url) = user
+        .crest
+        .as_mut()
+        .and_then(|c| c.get_mut("image_url"))
+        .filter(|u| u.as_str().is_some_and(|s| s.starts_with('/')))
+    {
+        let path = url.as_str().unwrap_or_default().to_string();
+        *url = serde_json::Value::String(format!("{}{path}", hub_url.trim_end_matches('/')));
+    }
+    user
+}
+
+#[cfg(test)]
+mod crest_tests {
+    use super::*;
+
+    #[test]
+    fn a_crest_image_path_becomes_a_hub_url() {
+        let user: UserInfo = serde_json::from_value(serde_json::json!({
+            "public_key": "k", "display_name": null, "online": true,
+            "crest": { "kind": "image", "image_url": "/crests/image/ab" }
+        }))
+        .unwrap();
+        let user = with_absolute_crest(user, "https://hub.example/");
+        assert_eq!(
+            user.crest.unwrap()["image_url"],
+            "https://hub.example/crests/image/ab"
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------

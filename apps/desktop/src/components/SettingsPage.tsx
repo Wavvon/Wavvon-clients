@@ -29,6 +29,7 @@ import {
 } from "@wavvon/ui";
 import { listAccounts, switchAccountGuarded, SWITCH_BLOCKED_COOLDOWN, type AccountSummary } from "../accounts/store";
 import { buildProfileEditorActions, loadDefaultProfileAsync } from "../utils/profileEditorActions";
+import { buildCrestChoiceActions } from "../utils/crestActions";
 import { ManageAccountsTab } from "./settings/ManageAccountsTab";
 import { identityNeedsBackup } from "../utils/identityBackup";
 import { loadTrustRoots, saveTrustRoots } from "../utils/trustRoots";
@@ -146,6 +147,10 @@ export function SettingsPage(props: SettingsPageProps) {
     onManagingChange: setManagingId,
   };
   const profileEditorActions = useMemo(() => buildProfileEditorActions(props.hubs), [props.hubs]);
+  const crestActions = useMemo(
+    () => (props.publicKey ? buildCrestChoiceActions(props.hubs, props.publicKey) : undefined),
+    [props.hubs, props.publicKey],
+  );
 
   // Loaded per account, so switching identity switches whom you believe.
   const [trustRoots, setTrustRoots] = useState<TrustRoot[]>([]);
@@ -185,6 +190,7 @@ export function SettingsPage(props: SettingsPageProps) {
             onShowBirthdaysChange={(show) => {
               if (show === props.hideBirthdays) props.onToggleHideBirthdays();
             }}
+            crest={crestActions}
             {...perAccount}
           />
         )}

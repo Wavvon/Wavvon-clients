@@ -38,6 +38,11 @@ export type {
 } from "./types";
 export { AudioProfileSection } from "./components/AudioProfileSection";
 export { Avatar } from "./components/Avatar";
+export { CrestMark } from "./components/users/CrestMark";
+export { absoluteCrest, applyCrestChoice, loadCrestOptions, CREST_CHOICE_KEY } from "./utils/crest";
+export type { CrestChoiceActions } from "./components/settings/CrestChoiceSection";
+export type { GetJson } from "./utils/crest";
+export type { CrestPolicy, CrestPolicyActions } from "./components/admin/CrestPolicySection";
 export { AvatarPicker } from "./components/AvatarPicker";
 export { generateAvatarDataUrl, randomAvatarSeed } from "./utils/avatarGenerator";
 export { MessageAttachments, PendingAttachments } from "./components/Attachments";

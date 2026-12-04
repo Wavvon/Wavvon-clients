@@ -285,6 +285,10 @@ pub(crate) struct UserInfo {
     /// rendered as-is, no client-side priority logic.
     #[serde(default)]
     pub name_color: Option<String>,
+    /// A crest worn from another hub; `image_url` is made absolute in
+    /// `list_users`, since a webview `<img>` cannot resolve the hub's path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crest: Option<serde_json::Value>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]

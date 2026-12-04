@@ -30,6 +30,7 @@ import type { Survey } from "@wavvon/ui";
 import { probeSessionScope } from "./lobby";
 import { acquireHubToken as authenticate, admitFarmToken } from "./hubAuth";
 import { forgetCertCopy, refreshCertCopy } from "./certifications";
+import { applySavedCrest } from "./crest";
 import { ensureHomeHubDesignation, ensureSelfDeviceCert } from "./identity";
 
 interface InfoResponse {
@@ -294,6 +295,7 @@ export async function addHub(
     hub_version: info.version,
   };
   upsertSavedHub(saved);
+  if (scope !== "lobby") applySavedCrest(url);
   const pubkeyHex = publicKeyHex(identity.seed_hex);
   void refreshCertCopy(url, identity.subkey_cert?.master_pubkey ?? pubkeyHex, pubkeyHex);
 
@@ -741,6 +743,7 @@ export async function restorePersistedHubs(handlers: WsHandlers): Promise<Hub[]>
         hub_version: hub.hub_version,
         canonical_pubkey: canonical,
       });
+      if (scope !== "lobby") applySavedCrest(hub.hub_url);
 
       result.push({
         hub_id: hub.hub_id,
