@@ -9816,9 +9816,6 @@ a.embed-title:hover {
 .onboarding-side.hub .onboarding-side-scrim {
   background: linear-gradient(to top, color-mix(in srgb, var(--bg) 92%, transparent), transparent);
 }
-.onboarding-side-counts {
-  color: var(--text-muted);
-}
 .onboarding-explainer dt {
   font-weight: var(--weight-semi);
   margin-top: var(--space-4);
@@ -10753,6 +10750,26 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
   color: var(--text);
   font-size: var(--text-sm);
   cursor: pointer;
+}
+.invite-landing-side .onboarding-side-scrim {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.invite-landing-icon {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+}
+/* On the card the avatar is the preview: the picker shrinks to its buttons. */
+.invite-landing-icon .image-picker {
+  padding: 0;
+  border: 0;
+  gap: var(--space-1);
+}
+.invite-landing-icon .image-picker-hint {
+  display: none;
 }
 .invite-landing-name {
   font-size: var(--text-2xl);

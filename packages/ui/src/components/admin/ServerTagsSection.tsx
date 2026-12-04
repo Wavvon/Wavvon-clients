@@ -18,9 +18,11 @@ export interface ServerTagsSectionActions {
 
 interface Props {
   actions: ServerTagsSectionActions;
+  /** Self-tags are edited on the hub card; only the NSFW flag stays here. */
+  tagsOnCard?: boolean;
 }
 
-export function ServerTagsSection({ actions }: Props) {
+export function ServerTagsSection({ actions, tagsOnCard }: Props) {
   const { t } = useTranslation();
   const { confirm, dialog } = useConfirm();
   const [open, setOpen] = useState<string | null>(null);
@@ -69,9 +71,12 @@ export function ServerTagsSection({ actions }: Props) {
 
   useDraftSection(
     "server-tags",
-    tagsInput !== savedTags.tags || nsfw !== savedTags.nsfw,
+    (!tagsOnCard && tagsInput !== savedTags.tags) || nsfw !== savedTags.nsfw,
     async () => {
-      const tags = tagsInput.split(",").map((t) => t.trim()).filter(Boolean);
+      // With the tags on the card, keep whatever the card last saved.
+      const tags = tagsOnCard
+        ? (await actions.getDiscoveryTags()).self_tags
+        : tagsInput.split(",").map((t) => t.trim()).filter(Boolean);
       await actions.setDiscoveryTags(tags, nsfw);
       setSavedTags({ tags: tagsInput, nsfw });
     },
@@ -131,14 +136,20 @@ export function ServerTagsSection({ actions }: Props) {
         state={tagsInput.trim() || t("settings.row.none")}
         {...row("self")}
       >
-        <p className="muted">{t("hub.admin.tags.self.hint")}</p>
-        <input
-          type="text"
-          value={tagsInput}
-          onChange={(e) => setTagsInput(e.target.value)}
-          placeholder={t("hub.admin.tags.self.placeholder")}
-          style={{ width: "100%" }}
-        />
+        {tagsOnCard ? (
+          <p className="muted">{t("hub.admin.tags.self.on_card")}</p>
+        ) : (
+          <>
+            <p className="muted">{t("hub.admin.tags.self.hint")}</p>
+            <input
+              type="text"
+              value={tagsInput}
+              onChange={(e) => setTagsInput(e.target.value)}
+              placeholder={t("hub.admin.tags.self.placeholder")}
+              style={{ width: "100%" }}
+            />
+          </>
+        )}
         <label className="checkbox-label" style={{ marginTop: 8 }}>
           <input type="checkbox" checked={nsfw} onChange={(e) => setNsfw(e.target.checked)} />
           {t("hub.admin.tags.nsfw")}

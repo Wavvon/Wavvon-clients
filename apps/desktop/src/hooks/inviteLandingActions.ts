@@ -7,14 +7,19 @@ export function makeInviteLandingActions(hubUrl: string): InviteLandingActions {
   const patch = (body: object) => invoke("sticker_api", { method: "PATCH", path: "/hub", body }).then(() => {});
   return {
     load: async () => {
-      const s = (await invoke("sticker_api", { method: "GET", path: "/hub/settings", body: null })) as { landing?: HubLanding };
+      const [s, info] = (await Promise.all([
+        invoke("sticker_api", { method: "GET", path: "/hub/settings", body: null }),
+        invoke("sticker_api", { method: "GET", path: "/info", body: null }),
+      ])) as [{ landing?: HubLanding }, { spoken_languages?: string[] }];
       return {
         // The path never changes, so a fresh query keeps a replaced image out of the cache.
         imageUrl: s.landing?.image ? `${base}${s.landing.image}?v=${Date.now()}` : null,
         colors: s.landing?.colors ?? null,
+        languages: info.spoken_languages ?? [],
       };
     },
     saveImage: (dataUrl) => patch({ landing_image: dataUrl }),
     saveColors: (colors) => patch({ landing_colors: colors ?? [] }),
+    saveLanguages: (codes) => patch({ spoken_languages: codes }),
   };
 }

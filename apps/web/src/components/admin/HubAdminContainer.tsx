@@ -89,15 +89,20 @@ export function HubAdminContainer({
     const patch = (body: object) => hubFetch("/hub", { method: "PATCH", body: JSON.stringify(body) }).then(() => {});
     return {
       load: async () => {
-        const s = (await (await hubFetch("/hub/settings")).json()) as { landing?: HubLanding };
+        const [s, info] = (await Promise.all([
+          hubFetch("/hub/settings").then((r) => r.json()),
+          hubFetch("/info").then((r) => r.json()),
+        ])) as [{ landing?: HubLanding }, { spoken_languages?: string[] }];
         return {
           // The path never changes, so a fresh query keeps a replaced image out of the cache.
           imageUrl: s.landing?.image ? `${base}${s.landing.image}?v=${Date.now()}` : null,
           colors: s.landing?.colors ?? null,
+          languages: info.spoken_languages ?? [],
         };
       },
       saveImage: (dataUrl) => patch({ landing_image: dataUrl }),
       saveColors: (colors) => patch({ landing_colors: colors ?? [] }),
+      saveLanguages: (codes) => patch({ spoken_languages: codes }),
     };
   }, [activeHubUrl]);
 
