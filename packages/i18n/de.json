@@ -688,7 +688,6 @@
   "hub.admin.overview.name_colors.user_only": "Nur Mitgliedsfarben",
   "hub.admin.overview.name_colors.user_over_role": "Wahl des Mitglieds gewinnt",
   "hub.admin.overview.name_colors_hint": "Mitglieder können eine eigene Namensfarbe wählen, Rollen können ebenfalls eine tragen. Das hier entscheidet, welche gewinnt, wenn beide gesetzt sind.",
-  "hub.admin.overview.save": "Änderungen speichern",
   "hub.admin.overview.state.no_welcome": "Keine Willkommensnachricht",
   "hub.admin.overview.state.unnamed": "Noch kein Name",
   "hub.admin.overview.timezone": "Zeitzone des Hubs",

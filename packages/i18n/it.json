@@ -688,7 +688,6 @@
   "hub.admin.overview.name_colors.user_only": "Solo colori dei membri",
   "hub.admin.overview.name_colors.user_over_role": "Vince la scelta del membro",
   "hub.admin.overview.name_colors_hint": "I membri possono scegliere il colore del proprio nome e anche i ruoli possono avere un colore. Questa impostazione decide quale prevale quando ci sono entrambi.",
-  "hub.admin.overview.save": "Salva modifiche",
   "hub.admin.overview.state.no_welcome": "Nessun messaggio di benvenuto",
   "hub.admin.overview.state.unnamed": "Ancora senza nome",
   "hub.admin.overview.timezone": "Fuso orario dell'hub",
