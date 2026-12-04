@@ -78,13 +78,15 @@ export async function loadCrestOptions(hubUrls: string[], memberKey: string, get
   return found.filter((c): c is WornCrest => c !== null);
 }
 
+type PatchMe = (hubUrl: string, body: { crest_hub_url: string }) => Promise<void>;
+
 /** Tells each hub that shows crests which one to wear. A refusal on one hub
  *  (that hub no longer says you hold it) leaves the others alone. */
 export async function applyCrestChoice(
   hubUrls: string[],
   choice: string,
   getJson: GetJson,
-  patchMe: (hubUrl: string, body: { crest_hub_url: string }) => Promise<void>,
+  patchMe: PatchMe,
 ): Promise<void> {
   await Promise.all(
     hubUrls.map(async (url) => {
