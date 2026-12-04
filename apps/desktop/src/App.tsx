@@ -319,7 +319,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
 
   // First-run hub setup wizard (decisions.md 2026-07-25): shown once per hub
   // when an admin lands on an empty channel list. localStorage is fine here —
-  // purely cosmetic, same posture as wavvon.seenWelcome/memberSidebarHidden
+  // purely cosmetic, same posture as memberSidebarHidden
   // below, not worth a dedicated per-account local_store file+command. The
   // "isAdmin" gate matches the sidebar's own "create channel" entry;
   // loadHubData sets myRoles and channels in one synchronous step, so there
@@ -671,13 +671,11 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   useActiveHubLanguages(hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? null);
 
   const [showDiscover, setShowDiscover] = useState(false);
-  const [showWelcome, setShowWelcome] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem("wavvon.seenWelcome") !== "1";
-    } catch {
-      return true;
-    }
-  });
+  // No dismiss, as on web: with no hub there is nothing else to show. Not
+  // before the saved hubs are restored, and not when they were saved but
+  // unreachable: that is not "no hub".
+  const [startup, setStartup] = useState<"loading" | "done" | "unreachable">("loading");
+  const showWelcome = startup === "done" && hubs.length === 0;
 
   const addHubFlow = useAddHubFlow({
     showWelcome,
@@ -995,16 +993,16 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
         if (unreachable.length > 0) {
           for (const h of unreachable) console.warn("Saved hub unreachable at startup:", h.hub_url, h.error);
           setToast(t("app.hub_unreachable_at_start", { hub: unreachable.map((h) => h.hub_name || h.hub_url).join(", ") }));
-          setShowWelcome(false);
         }
+        setStartup(unreachable.length > 0 && allHubs.length === 0 ? "unreachable" : "done");
         if (allHubs.length > 0) {
           setHubs(allHubs);
           const active = allHubs.find((h) => h.is_active) ?? allHubs[0];
           setActiveHubId(active.hub_id);
-          setShowWelcome(false);
         }
       } catch (e) {
         console.error("Auto-connect failed:", e);
+        setStartup("done");
       }
       // Read after auto-connect, so a channel link that launched the app
       // can be matched against the hubs this account has joined.
@@ -1017,10 +1015,6 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       );
     })();
   }, []);
-
-  useEffect(() => {
-    if (hubs.length > 0) setShowWelcome(false);
-  }, [hubs.length]);
 
   // Who we are is a per-hub answer, and the first read happens before any hub
   // is connected. A hub that met this identity through its self-signed cert
@@ -1118,13 +1112,6 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   async function closeSettings() {
     if (voice.micTesting) await voice.toggleMicTest();
     setShowSettings(false);
-  }
-
-  function dismissWelcome() {
-    try {
-      localStorage.setItem("wavvon.seenWelcome", "1");
-    } catch {}
-    setShowWelcome(false);
   }
 
   const channelTree = useMemo(() => {
@@ -1401,35 +1388,32 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                 fetchUrl={(url) => fetchWithTimeout(url)}
                 directoryUrl={DISCOVERY_URL}
               />
+            ) : showWelcome ? (
+              <WelcomeScreen
+                hubUrl={hubUrl}
+                onHubUrlChange={handleHubUrlChange}
+                hubPreview={hubPreview}
+                loading={loading}
+                error={error}
+                onJoin={() => handleAddHub()}
+                onBrowse={DISCOVERY_URL ? () => setShowDiscover(true) : undefined}
+                suggestions={DISCOVERY_URL ? (
+                  <HubSuggestions
+                    directoryUrl={DISCOVERY_URL}
+                    fetchUrl={fetchWithTimeout}
+                    interests={hubInterestsOrDefault(i18n.language)}
+                    onJoinHub={handleDiscoverJoin}
+                    onSeeAll={() => setShowDiscover(true)}
+                  />
+                ) : undefined}
+              />
             ) : !hasActiveHub ? (
-              showWelcome ? (
-                <WelcomeScreen
-                  hubUrl={hubUrl}
-                  onHubUrlChange={handleHubUrlChange}
-                  hubPreview={hubPreview}
-                  loading={loading}
-                  error={error}
-                  onJoin={() => handleAddHub()}
-                  onBrowse={DISCOVERY_URL ? () => setShowDiscover(true) : undefined}
-                  onDismiss={dismissWelcome}
-                  suggestions={DISCOVERY_URL ? (
-                    <HubSuggestions
-                      directoryUrl={DISCOVERY_URL}
-                      fetchUrl={fetchWithTimeout}
-                      interests={hubInterestsOrDefault(i18n.language)}
-                      onJoinHub={handleDiscoverJoin}
-                      onSeeAll={() => setShowDiscover(true)}
-                    />
-                  ) : undefined}
-                />
-              ) : (
-                <div className="empty-state">
-                  <p className="muted">{t("app.no_hubs")}</p>
-                  <button className="primary" onClick={() => setShowAddHub(true)}>
-                    {t("app.add_hub")}
-                  </button>
-                </div>
-              )
+              startup === "loading" ? null : <div className="empty-state">
+                <p className="muted">{t("app.no_hubs")}</p>
+                <button className="primary" onClick={() => setShowAddHub(true)}>
+                  {t("app.add_hub")}
+                </button>
+              </div>
             ) : activeHubId && hubScope[activeHubId] === "lobby" && publicKey ? (
               <Lobby
                 hubId={activeHubId}
