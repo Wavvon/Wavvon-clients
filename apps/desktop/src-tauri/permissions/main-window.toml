@@ -286,6 +286,8 @@ commands.allow = [
   "list_recovery_requests_to_attest",
   "set_recovery_contacts",
   "remove_recovery_contact",
+  "list_admin_recovery_requests",
+  "decide_recovery_request",
   "submit_rotation_request",
   "get_rotation_request_bundle",
   "attest_rotation_request",

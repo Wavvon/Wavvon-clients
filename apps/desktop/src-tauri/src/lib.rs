@@ -427,6 +427,8 @@ pub fn run() {
             recovery::list_recovery_requests_to_attest,
             recovery::set_recovery_contacts,
             recovery::remove_recovery_contact,
+            recovery::list_admin_recovery_requests,
+            recovery::decide_recovery_request,
             recovery::submit_rotation_request,
             recovery::get_rotation_request_bundle,
             recovery::attest_rotation_request,
