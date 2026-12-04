@@ -20,7 +20,7 @@ import { MemberAdminRow } from "./MemberAdminRow";
 import { ServerTagsSection, type ServerTagsSectionActions } from "./ServerTagsSection";
 import { InviteManager, type InviteManagerActions } from "./InviteManager";
 import { AuditLogSection, type AuditLogSectionActions } from "./AuditLogSection";
-import { BadgesSection, type BadgesSectionActions } from "./BadgesSection";
+import { BadgesSection, type BadgesSectionActions, type BadgesTab } from "./BadgesSection";
 import { EntryRequirementsSection, type EntryRequirementsActions } from "./EntryRequirementsSection";
 import { MemberCertStrip, type MemberCertActions } from "./MemberCertStrip";
 import { MemberCertLine } from "./MemberCertLine";
@@ -276,6 +276,7 @@ function hubToWavvonUrl(hubUrl: string): string {
 export function HubAdminPage(props: HubAdminPageProps) {
   const { t } = useTranslation();
   const [adminOpen, setAdminOpen] = useState<string | null>(null);
+  const [badgesTab, setBadgesTab] = useState<BadgesTab | undefined>(undefined);
   const [openApplication, setOpenApplication] = useState<string | null>(null);
   const flagged = useFlaggedMembers(props.memberHistory?.listBanlistFlags);
   const historyCache = useRef(new Map<string, Promise<MemberHistoryEntry[]>>());
@@ -450,7 +451,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
   const showAlliances = props.canManageHubAlliances || props.canManageRoles;
   const S = (id: HubAdminTab, label: string, area: Area, keywords?: string[]): SettingsSectionDef<HubAdminTab, Area> => ({ id, label, area, keywords });
   const SECTIONS: SettingsSectionDef<HubAdminTab, Area>[] = [
-    S("overview", t("hub.admin.overview.identity"), "general", [t("hub.admin.overview.name"), t("hub.admin.overview.description"), t("hub.admin.overview.icon"), t("hub.admin.landing.background")]),
+    S("overview", t("hub.admin.overview.identity"), "general", [t("hub.admin.overview.name"), t("hub.admin.overview.description"), t("hub.admin.overview.icon"), t("hub.admin.landing.background"), t("hub.admin.landing.languages"), t("hub.admin.landing.tags")]),
     S("behaviour", t("hub.admin.section.behaviour"), "general", [t("hub.admin.overview.timezone"), t("hub.admin.overview.birthdays"), t("hub.admin.overview.name_colors")]),
     S("voice-channels", t("hub.admin.section.voice_channels"), "general", [t("hub.admin.overview.afk_channel"), t("hub.admin.overview.afk_timeout"), t("hub.admin.overview.max_depth")]),
     ...(props.discoveryUrl ? [S("discovery", t("hub.admin.tabs.discovery"), "general", [t("hub.admin.discovery.list_publicly"), t("hub.admin.discovery.directory.title")])] : []),
@@ -518,8 +519,13 @@ export function HubAdminPage(props: HubAdminPageProps) {
                     description={props.hubDescription}
                     onNameChange={edit(props.onHubNameChange)}
                     onDescriptionChange={edit(props.onHubDescriptionChange)}
+                    icon={props.hubIcon}
+                    onIconChange={edit(props.onHubIconChange)}
                     memberCount={props.members.length}
                     actions={props.inviteLandingActions}
+                    tagsActions={props.serverTagsActions}
+                    crest={props.badgeActions.crest}
+                    onOpenCrest={props.badgeActions.crest ? () => { setBadgesTab("crest"); props.onTab("badges"); } : undefined}
                   />
                 ) : (
                   <>
@@ -531,13 +537,8 @@ export function HubAdminPage(props: HubAdminPageProps) {
                       <label className="settings-label" htmlFor="admin-hub-desc">{t("hub.admin.overview.description")}</label>
                       <textarea id="admin-hub-desc" rows={2} value={props.hubDescription} onChange={(e) => edit(props.onHubDescriptionChange)(e.target.value)} />
                     </div>
-                  </>
-                )}
                 <div className="settings-section">
                   <label className="settings-label">{t("hub.admin.overview.icon")}</label>
-                  {props.inviteLandingActions && (
-                    <p className="muted" style={{ fontSize: "var(--text-sm)", margin: "0 0 var(--space-2)" }}>{t("hub.admin.landing.icon_hint")}</p>
-                  )}
                   <div className="hub-icon-editor">
                     {props.hubIcon ? (
                       <img src={props.hubIcon} alt={t("hub.admin.overview.icon")} className="hub-icon-preview" />
@@ -552,6 +553,8 @@ export function HubAdminPage(props: HubAdminPageProps) {
                     />
                   </div>
                 </div>
+                  </>
+                )}
             </SettingRow>
           </section>
         )}
@@ -851,7 +854,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
         )}
 
         {section === "tags" && (
-          <ServerTagsSection actions={props.serverTagsActions} />
+          <ServerTagsSection actions={props.serverTagsActions} tagsOnCard={!!props.inviteLandingActions} />
         )}
 
         {section === "members" && (
@@ -1029,7 +1032,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
         )}
 
         {section === "badges" && (
-          <BadgesSection actions={props.badgeActions} members={props.members} listRoles={props.rolesActions.listRoles} />
+          <BadgesSection key={badgesTab} actions={props.badgeActions} members={props.members} listRoles={props.rolesActions.listRoles} initialTab={badgesTab} />
         )}
 
         {section === "recovery" && (

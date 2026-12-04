@@ -21,15 +21,17 @@ interface Props {
   actions: BadgesSectionActions;
   members: MemberAdminInfo[];
   listRoles?: () => Promise<RoleInfo[]>;
+  initialTab?: Tab;
 }
 
+export type BadgesTab = Tab;
 type Tab = "catalogue" | "awarded" | "crest";
 
 /** Hub settings > Badges: what the hub can award and who holds what. A badge
  *  never opens a door, so none of this touches admission. */
-export function BadgesSection({ actions, members, listRoles }: Props) {
+export function BadgesSection({ actions, members, listRoles, initialTab }: Props) {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<Tab>("catalogue");
+  const [tab, setTab] = useState<Tab>(initialTab ?? "catalogue");
   const [count, setCount] = useState<number | null>(null);
   const [awarded, setAwarded] = useState<number | null>(null);
   const catalogue = actions.badgeCatalogue;
