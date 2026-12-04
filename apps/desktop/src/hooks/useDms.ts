@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback, type RefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type { EncryptionWarning } from "@wavvon/ui";
+import { checkDmPeer, type EncryptionWarning } from "@wavvon/ui";
 import type { Conversation, DmMessage, DmMessageFull, Attachment, Hub } from "../types";
 
 
@@ -307,11 +307,22 @@ export function useDms({
       return;
     }
 
-    const otherKey = conv.members.find((k) => k !== publicKey);
-    if (!otherKey) { await doSend(); return; }
+    // Neither a list naming nobody else nor a missing hub is a reason to
+    // send in the clear: both used to, without asking (Wavvon-clients#546).
+    const notSent = (messageKey: string) =>
+      setEncryptionWarning({ messageKey, onCancel: () => setEncryptionWarning(null) });
+    // localStorage is device-wide here, so the pin carries the account.
+    const pinKey = `wavvon:dm-peer:${publicKey}:${conv.id}`;
+    const check = checkDmPeer(conv.members, publicKey ?? "", publicKey ? localStorage.getItem(pinKey) : null);
+    if (!publicKey || "refused" in check) {
+      notSent(`dm.encryption_warning.${"refused" in check ? check.refused : "failed"}`);
+      return;
+    }
+    localStorage.setItem(pinKey, check.peer);
+    const otherKey = check.peer;
 
     const activeHub = getActiveHub();
-    if (!activeHub) { await doSend(); return; }
+    if (!activeHub) { notSent("dm.encryption_warning.failed"); return; }
 
     try {
       const dhPubkey = await invoke<string | null>("fetch_dh_key", {

@@ -321,6 +321,8 @@
   "dm.leave_group.title": "¿Salir de este grupo?",
   "dm.encryption_warning.failed": "El cifrado falló. El mensaje no se envió.",
   "dm.encryption_warning.no_key": "Este destinatario aún no ha publicado una clave de cifrado, por lo que el mensaje llegaría a su hub en texto legible. ¿Enviarlo de todos modos?",
+  "dm.encryption_warning.no_peer": "El hub no lista a nadie más en esta conversación, o lista a más de una persona, así que no hay a quién cifrar. El mensaje no se envió.",
+  "dm.encryption_warning.peer_changed": "El hub indica ahora en esta conversación a una persona distinta de aquella a la que este dispositivo escribió primero. El mensaje no se envió.",
   "dm.encryption_warning.send_anyway": "Enviar de todos modos",
   "dm.encryption_warning.title": "Sin cifrar",
   "dm.header.title": "Mensajes directos",

@@ -321,6 +321,8 @@
   "dm.leave_group.title": "Diese Gruppe verlassen?",
   "dm.encryption_warning.failed": "Verschlüsselung fehlgeschlagen. Die Nachricht wurde nicht gesendet.",
   "dm.encryption_warning.no_key": "Diese Person hat noch keinen Verschlüsselungsschlüssel veröffentlicht, die Nachricht würde ihren Hub also lesbar erreichen. Trotzdem senden?",
+  "dm.encryption_warning.no_peer": "Der Hub nennt in dieser Unterhaltung niemanden sonst oder mehr als eine Person, also gibt es niemanden, für den verschlüsselt werden kann. Die Nachricht wurde nicht gesendet.",
+  "dm.encryption_warning.peer_changed": "Der Hub nennt in dieser Unterhaltung jetzt eine andere Person als die, an die dieses Gerät zuerst geschrieben hat. Die Nachricht wurde nicht gesendet.",
   "dm.encryption_warning.send_anyway": "Trotzdem senden",
   "dm.encryption_warning.title": "Nicht verschlüsselt",
   "dm.header.title": "Direktnachrichten",
