@@ -9816,10 +9816,6 @@ a.embed-title:hover {
 .onboarding-side.hub .onboarding-side-scrim {
   background: linear-gradient(to top, color-mix(in srgb, var(--bg) 92%, transparent), transparent);
 }
-.onboarding-side-title {
-  margin-bottom: var(--space-2);
-}
-.onboarding-side-text,
 .onboarding-side-counts {
   color: var(--text-muted);
 }
