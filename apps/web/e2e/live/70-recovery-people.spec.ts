@@ -37,7 +37,7 @@ test("a contact is picked by name and finds the request that names them", async 
     // as a sentence that starts from a majority, never 0.
     await openManageAccounts(page);
     const contacts = page.locator(".settings-content");
-    await contacts.getByRole("searchbox", { name: /^Search a member of/ }).fill(contactName);
+    await contacts.getByRole("combobox", { name: /^Search a member of/ }).fill(contactName);
     await contacts.getByRole("button", { name: "Add", exact: true }).click();
     await expect(contacts.getByRole("combobox", { name: "How many confirmations are needed" })).toHaveValue("1");
     const notice = page.locator(".settings-save-notice");

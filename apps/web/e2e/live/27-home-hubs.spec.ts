@@ -46,7 +46,7 @@ test("publish a home-hub list and read it back", async ({ page }) => {
   await expect(section.getByText(HUB_HOST, { exact: false })).toHaveCount(0);
 
   // Put it back, so the DM specs later in the file still have a home hub.
-  await section.getByRole("textbox", { name: "Home hub URL" }).fill(HUB_URL);
+  await section.getByRole("combobox", { name: "Home hub URL" }).fill(HUB_URL);
   await section.getByRole("button", { name: "Add", exact: true }).click();
   await saveHomeHubs(page);
 
