@@ -10,14 +10,13 @@ interface Props {
   programName?: string;
   actions: BadgeCatalogueActions;
   members: MemberAdminInfo[];
-  onClose: () => void;
   onChanged: () => void;
   onDelete: () => void;
 }
 
-/** One badge, in place of the catalogue: who holds it at which level, and for
+/** One badge, a second level of Badge e stemma: who holds it at which level, and for
  *  a badge given by hand, granting and removing it. */
-export function BadgeDetailDialog({ def, programName, actions, members, onClose, onChanged, onDelete }: Props) {
+export function BadgeDetailDialog({ def, programName, actions, members, onChanged, onDelete }: Props) {
   const { t } = useTranslation();
   const [awards, setAwards] = useState<BadgeAward[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -65,12 +64,9 @@ export function BadgeDetailDialog({ def, programName, actions, members, onClose,
 
   return (
     <div className="badge-detail">
-      <button type="button" className="link-button badge-detail-back" onClick={onClose}>‹ {t("hub.admin.badges.title")}</button>
-
       <div className="badge-detail-head">
         <span className="badge-row-icon badge-detail-icon" aria-hidden="true">{def.icon || "🏅"}</span>
         <div className="badge-detail-title">
-          <h2>{def.name}</h2>
           <div className="muted"><BadgeRuleText def={def} programName={programName} /></div>
         </div>
         <button type="button" className="btn-secondary btn-small danger" onClick={onDelete}>{t("hub.admin.badges.delete")}</button>

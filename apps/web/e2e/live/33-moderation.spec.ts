@@ -62,17 +62,20 @@ test("hub admin says what a mute and a kick did", async ({ page, browser }) => {
   const { context } = await newMemberPage(browser, memberName);
   try {
     await openAdminTab(page, "Members");
-    // A member row says who they are; Manage opens its roles and actions.
-    const row = page.locator(".member-admin-row", { hasText: memberName });
-    await row.getByRole("button", { name: "Manage", exact: true }).click();
-
-    await row.getByRole("button", { name: "Mute", exact: true }).click();
+    // A member row says who they are; its Actions menu holds what can be done
+    // to them, and offers only what applies now.
+    const row = page.locator(".pp-member", { hasText: memberName });
+    const actions = row.getByRole("button", { name: "Actions" });
+    await actions.click();
+    await row.getByRole("menuitem", { name: "Mute", exact: true }).click();
     await expect(page.getByText(`${memberName} is muted.`)).toBeVisible({ timeout: 10000 });
-    await expect(row.locator(".member-admin-meta")).toContainText("muted");
-    await expect(row.getByRole("button", { name: "Unmute", exact: true })).toBeVisible();
+    await expect(row.locator(".vs-row-desc")).toContainText("muted");
+    await actions.click();
+    await expect(row.getByRole("menuitem", { name: "Unmute", exact: true })).toBeVisible();
+    await expect(row.getByRole("menuitem", { name: "Mute", exact: true })).toHaveCount(0);
 
     // A hub kick asks first and says what it ends.
-    await row.getByRole("button", { name: "Kick", exact: true }).click();
+    await row.getByRole("menuitem", { name: "Kick…", exact: true }).click();
     await expect(page.locator(".confirm-modal")).toContainText("Certificates and conditional badges");
     await confirmInApp(page);
     await expect(page.getByText(`${memberName} was kicked.`)).toBeVisible({ timeout: 10000 });

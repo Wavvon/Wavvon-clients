@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { formatDateTime, formatPubkey, formatRelative, type Channel } from "@wavvon/core";
+import { formatPubkey, formatRelative, type Channel } from "@wavvon/core";
 import { PendingApplicationDetails } from "./PendingApplicationDetails";
 import { MemberHistoryMark } from "./MemberHistoryMark";
 import { PendingHistoryMark } from "./PendingHistoryMark";
@@ -13,15 +13,14 @@ import { WebhooksSection, type WebhooksSectionActions } from "./WebhooksSection"
 import { HubIconsSection, type HubIconsSectionActions } from "./HubIconsSection";
 import { SurveyAdminSection, type SurveyAdminSectionActions } from "./SurveyAdminSection";
 import { RolesSection, type RolesSectionActions } from "./RolesSection";
-import { MemberRoleManager, type MemberRoleManagerActions } from "./MemberRoleManager";
-import { MemberAdminRow } from "./MemberAdminRow";
+import type { MemberRoleManagerActions } from "./memberRoleActions";
+import { MembersPage } from "./MembersPage";
 import { ServerTagsSection, type ServerTagsSectionActions } from "./ServerTagsSection";
 import { InviteManager, type InviteManagerActions } from "./InviteManager";
 import { AuditLogSection, type AuditLogSectionActions } from "./AuditLogSection";
-import { BadgesSection, type BadgesSectionActions, type BadgesTab } from "./BadgesSection";
+import { BadgesSection, type BadgesSectionActions } from "./BadgesSection";
 import { EntryRequirementsSection, type EntryRequirementsActions } from "./EntryRequirementsSection";
-import { MemberCertStrip, type MemberCertActions } from "./MemberCertStrip";
-import { MemberCertLine } from "./MemberCertLine";
+import { CertificatesPage, type MemberCertActions } from "./CertificatesPage";
 import { SoundboardAdminSection, type SoundboardAdminSectionActions } from "./SoundboardAdminSection";
 import { StickerPacksSection, type StickerPacksActions } from "./StickerPacksSection";
 import { StickerStorageSection, type StickerStorageActions } from "./StickerStorageSection";
@@ -38,11 +37,9 @@ import { hubAdminMenu, type HubAdminTab } from "./hubAdminMenu";
 import { ContentReportsSection, type ContentReportsActions } from "./ContentReportsSection";
 import { BanlistFlagsSection, type BanlistFlagsActions } from "./BanlistFlagsSection";
 import { LockdownSection, type LockdownActions } from "./LockdownSection";
-import { askConfirm } from "../ConfirmDialog";
 
-const MEMBER_PAGE = 50;
-
-export type MemberAction = Promise<boolean | void>;
+export type { MemberAction } from "./MembersPage";
+import type { MemberAction } from "./MembersPage";
 
 export type { HubAdminTab };
 
@@ -223,6 +220,8 @@ export interface HubAdminPageProps {
   /** The hub has `admission.application`: the application tab, and the
    *  multi and consent kinds on both forms. */
   joinFormsCapable?: boolean;
+  /** The hub has `emojis.manage`: the role page offers that permission. */
+  emojisPermission?: boolean;
 
   /** Whether the viewer holds a hub permission; the menu shows a page only to
    *  someone who does (the owner holds them all). */
@@ -246,8 +245,6 @@ export interface HubAdminPageProps {
 
 export function HubAdminPage(props: HubAdminPageProps) {
   const { t } = useTranslation();
-  const [adminOpen, setAdminOpen] = useState<string | null>(null);
-  const [badgesTab, setBadgesTab] = useState<BadgesTab | undefined>(undefined);
   const [openApplication, setOpenApplication] = useState<string | null>(null);
   const flagged = useFlaggedMembers(props.memberHistory?.listBanlistFlags);
   const historyCache = useRef(new Map<string, Promise<MemberHistoryEntry[]>>());
@@ -260,10 +257,6 @@ export function HubAdminPage(props: HubAdminPageProps) {
     return p;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [!!props.memberHistory]);
-  const adminRow = (id: string) => ({
-    open: adminOpen === id,
-    onToggle: () => setAdminOpen((cur) => (cur === id ? null : id)),
-  });
   // Hub settings are a draft until Save (Wavvon-clients#567). These fields
   // live in the app's state and save together through `onSave`; the values
   // they had before the first edit are kept, so Cancel can put them back.
@@ -303,23 +296,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
     },
     drafts.register,
   );
-  // One member action at a time: the row's buttons stay disabled until the
-  // hub answers, so a click that seems to do nothing cannot be sent eleven
-  // times, and the outcome is said out loud above the list.
-  const [memberBusy, setMemberBusy] = useState<string | null>(null);
-  const [memberNotice, setMemberNotice] = useState<{ text: string; error: boolean } | null>(null);
-  async function memberAction(m: MemberAdminInfo, run: (publicKey: string) => MemberAction, doneKey: string) {
-    setMemberBusy(m.public_key);
-    setMemberNotice(null);
-    try {
-      if ((await run(m.public_key)) === false) return;
-      setMemberNotice({ text: t(doneKey, { name: m.display_name || formatPubkey(m.public_key) }), error: false });
-    } catch (e) {
-      setMemberNotice({ text: t("hub.admin.members.action_failed", { error: e instanceof Error ? e.message : String(e) }), error: true });
-    } finally {
-      setMemberBusy(null);
-    }
-  }
+  const canCerts = props.canDo("certs.issue") || props.canDo("certs.settings");
   const [issuances, setIssuances] = useState<CertIssuance[]>([]);
   const [certTypes, setCertTypes] = useState<CertType[]>([]);
   const certActions = props.memberCertActions;
@@ -330,10 +307,10 @@ export function HubAdminPage(props: HubAdminPageProps) {
     certActions.listCertTypes().then(setCertTypes).catch(() => setCertTypes([]));
   }, [certActions]);
   useEffect(() => {
-    if ((props.tab !== "members" && props.tab !== "certificates") || !props.isAdmin) return;
+    if ((props.tab !== "members" && props.tab !== "certificates") || !canCerts) return;
     loadIssuances();
     loadCertTypes();
-  }, [props.tab, props.isAdmin, loadIssuances, loadCertTypes]);
+  }, [props.tab, canCerts, loadIssuances, loadCertTypes]);
   // A badge is a labelled certificate and belongs to the Badges section.
   const memberCerts = new Map<string, CertIssuance>();
   for (const c of issuances) {
@@ -341,38 +318,16 @@ export function HubAdminPage(props: HubAdminPageProps) {
     const seen = memberCerts.get(c.subject_pubkey);
     if (!seen || c.issued_at > seen.issued_at) memberCerts.set(c.subject_pubkey, c);
   }
-  const issuedCount = [...memberCerts.values()].filter((c) => c.standing === "good").length;
-  const [memberQuery, setMemberQuery] = useState("");
-  const [memberMatches, setMemberMatches] = useState<Set<string> | null>(null);
-  const [memberLimit, setMemberLimit] = useState(MEMBER_PAGE);
-  const searchRef = useRef(props.onSearchMembers);
-  searchRef.current = props.onSearchMembers;
-  useEffect(() => {
-    setMemberLimit(MEMBER_PAGE);
-    const q = memberQuery.trim();
-    const search = searchRef.current;
-    if (!q || !search) {
-      setMemberMatches(null);
-      return;
-    }
-    let stale = false;
-    const id = setTimeout(() => {
-      search(q).then((keys) => { if (!stale) setMemberMatches(new Set(keys)); }, () => { if (!stale) setMemberMatches(null); });
-    }, 300);
-    return () => { stale = true; clearTimeout(id); };
-  }, [memberQuery]);
   const profiles = new Map((props.memberProfiles ?? []).map((u) => [u.public_key, u]));
-  const needle = memberQuery.trim().toLowerCase();
-  const filteredMembers = !needle
-    ? props.members
-    : props.members.filter((m) =>
-        memberMatches
-          ? memberMatches.has(m.public_key)
-          : (m.display_name ?? "").toLowerCase().includes(needle) || m.public_key.toLowerCase().includes(needle));
-  const nowSecs = Date.now() / 1000;
-  const activeMutes = new Map(
-    props.mutes.filter((x) => x.expires_at === null || x.expires_at > nowSecs).map((x) => [x.target_public_key, x]),
-  );
+  const memberMarks = new Map<string, ReactNode>();
+  for (const [pk, entries] of flagged) {
+    memberMarks.set(pk, (
+      <MemberHistoryMark
+        entries={entries.map((f) => ({ source_hub_pubkey: f.source_hub_pubkey, at: f.listed_at, reason: f.reason }))}
+        hubName={props.memberHistory?.hubName}
+      />
+    ));
+  }
   const can = props.canDo;
   const admin = props.isAdmin;
   const mod = props.moderationActions;
@@ -492,7 +447,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
             actions={props.inviteLandingActions}
             tagsActions={props.serverTagsActions}
             crest={props.badgeActions.crest}
-            onOpenCrest={props.badgeActions.crest && can("badges.manage") ? () => { setBadgesTab("crest"); props.onTab("badges"); } : undefined}
+            onOpenCrest={props.badgeActions.crest && can("badges.manage") ? () => props.onTab("badges") : undefined}
           />
         )}
         {section === "behaviour" && (
@@ -618,117 +573,36 @@ export function HubAdminPage(props: HubAdminPageProps) {
         )}
 
         {section === "members" && (
-          <section className="members-admin">
-            <div className="members-admin-top">
-              <h1>{t("hub.admin.members.heading")} <span className="members-admin-count">{props.members.length}</span></h1>
-              <input
-                type="search"
-                value={memberQuery}
-                onChange={(e) => setMemberQuery(e.target.value)}
-                placeholder={t("hub.admin.members.search")}
-                aria-label={t("hub.admin.members.search")}
-              />
-            </div>
-            {memberNotice && (
-              <p role="status" className={memberNotice.error ? "error-text" : "muted"} style={{ marginBottom: "var(--space-3)" }}>
-                {memberNotice.text}
-              </p>
-            )}
-            {filteredMembers.length > 0 && (
-            <ul className="member-admin-list">
-            {filteredMembers.slice(0, memberLimit).map((m) => {
-              const profile = profiles.get(m.public_key);
-              const topRole = m.roles.reduce<RoleInfo | null>((a, r) => (!a || r.priority > a.priority ? r : a), null);
-              const nameColor = profile?.name_color ?? topRole?.color ?? undefined;
-              const mute = activeMutes.get(m.public_key);
-              const busy = memberBusy === m.public_key;
-              const status = [
-                profile?.online && t("hub.admin.members.online"),
-                t("hub.admin.members.state", { joined: formatRelative(m.first_seen_at) }),
-                mute &&
-                  (mute.expires_at === null
-                    ? t("hub.admin.members.muted")
-                    : t("hub.admin.members.timed_out_until", { time: formatDateTime(mute.expires_at) })),
-                props.voiceMutedKeys.has(m.public_key) && t("hub.admin.members.voice_muted"),
-              ]
-                .filter(Boolean)
-                .join(" · ");
-              const row = adminRow(m.public_key);
-              return (
-                <MemberAdminRow
-                  key={m.public_key}
-                  member={m}
-                  profile={profile}
-                  nameColor={nameColor}
-                  status={status}
-                  mark={flagged.has(m.public_key) ? (
-                    <MemberHistoryMark
-                      entries={flagged.get(m.public_key)!.map((f) => ({ source_hub_pubkey: f.source_hub_pubkey, at: f.listed_at, reason: f.reason }))}
-                      hubName={props.memberHistory?.hubName}
-                    />
-                  ) : undefined}
-                  open={row.open}
-                  onToggle={row.onToggle}
-                  certificate={props.isAdmin ? (
-                    <MemberCertLine
-                      cert={memberCerts.get(m.public_key)}
-                      types={certTypes}
-                      busy={busy}
-                      onIssue={(certType) => void memberAction(m, async (pk) => { await certActions.issueCertManual(pk, certType); loadIssuances(); }, "hub.admin.members.done.cert_issued")}
-                      onRevoke={async () => {
-                        if (await askConfirm({ title: t("hub.admin.certs.revoke_confirm", { pubkey: m.display_name || formatPubkey(m.public_key) }), confirmLabel: t("hub.admin.certs.revoke"), danger: true })) {
-                          void memberAction(m, async (pk) => { await certActions.revokeCert(pk); loadIssuances(); }, "hub.admin.members.done.cert_revoked");
-                        }
-                      }}
-                    />
-                  ) : undefined}
-                  roles={props.canManageRoles ? (
-                    <MemberRoleManager
-                      pubkey={m.public_key}
-                      currentRoles={m.roles}
-                      myMaxPriority={props.myMaxPriority}
-                      onChanged={(roles) => props.onMemberRolesChanged(m.public_key, roles)}
-                      actions={props.memberRoleActions}
-                    />
-                  ) : undefined}
-                  actions={
-                    <>
-                      {mute ? (
-                        <button className="btn-secondary btn-small" disabled={busy} onClick={() => void memberAction(m, props.onUnmuteMember, "hub.admin.members.done.unmuted")}>
-                          {t(mute.expires_at === null ? "hub.admin.members.unmute" : "hub.admin.members.end_timeout")}
-                        </button>
-                      ) : (
-                        <>
-                          <button className="btn-secondary btn-small" disabled={busy} onClick={() => void memberAction(m, props.onMuteMember, "hub.admin.members.done.muted")}>{t("hub.admin.members.mute")}</button>
-                          <button className="btn-secondary btn-small" disabled={busy} onClick={() => void memberAction(m, props.onTimeoutMember, "hub.admin.members.done.timed_out")}>{t("hub.admin.members.timeout")}</button>
-                        </>
-                      )}
-                      {props.voiceMutedKeys.has(m.public_key) ? (
-                        <button className="btn-secondary btn-small" disabled={busy} onClick={() => void memberAction(m, props.onVoiceUnmuteMember, "hub.admin.members.done.voice_unmuted")}>{t("hub.admin.members.voice_unmute")}</button>
-                      ) : (
-                        <button className="btn-secondary btn-small" disabled={busy} onClick={() => void memberAction(m, props.onVoiceMuteMember, "hub.admin.members.done.voice_muted")}>{t("hub.admin.members.voice_mute")}</button>
-                      )}
-                      <span className="member-admin-gap" />
-                      <button className="btn-secondary btn-small danger" disabled={busy} onClick={async () => { if (await askConfirm({ title: t("message.ctx.kick_confirm", { name: m.display_name || formatPubkey(m.public_key) }), confirmLabel: t("hub.admin.members.kick"), danger: true })) void memberAction(m, props.onKickMember, "hub.admin.members.done.kicked"); }}>{t("hub.admin.members.kick")}</button>
-                      <button className="btn-secondary btn-small danger" disabled={busy} onClick={() => void memberAction(m, props.onBanMember, "hub.admin.members.done.banned")}>{t("hub.admin.members.ban")}</button>
-                    </>
-                  }
-                />
-              );
-            })}
-            </ul>
-            )}
-            {filteredMembers.length > 0 && (
-              <div className="members-admin-foot">
-                <span>{t("hub.admin.members.shown", { shown: Math.min(memberLimit, filteredMembers.length), total: filteredMembers.length })}</span>
-                {filteredMembers.length > memberLimit && (
-                  <button className="btn-secondary btn-small" onClick={() => setMemberLimit((n) => n + MEMBER_PAGE)}>{t("hub.admin.members.load_more")}</button>
-                )}
-              </div>
-            )}
-            {props.members.length === 0 && <p className="muted">{t("hub.admin.members.empty")}</p>}
-            {props.members.length > 0 && filteredMembers.length === 0 && <p className="muted">{t("hub.admin.members.no_match")}</p>}
-          </section>
+          <MembersPage
+            members={props.members}
+            profiles={profiles}
+            mutes={props.mutes}
+            voiceMutedKeys={props.voiceMutedKeys}
+            onSearchMembers={props.onSearchMembers}
+            marks={memberMarks}
+            listRoles={props.memberRoleActions.listRoles}
+            roleEditing={props.canManageRoles ? {
+              myMaxPriority: props.myMaxPriority,
+              assign: props.memberRoleActions.assignRoleToUser,
+              remove: props.memberRoleActions.removeRoleFromUser,
+              onChanged: props.onMemberRolesChanged,
+            } : undefined}
+            moderation={{
+              kick: props.onKickMember,
+              ban: props.onBanMember,
+              mute: props.onMuteMember,
+              unmute: props.onUnmuteMember,
+              timeout: props.onTimeoutMember,
+              voiceMute: props.onVoiceMuteMember,
+              voiceUnmute: props.onVoiceUnmuteMember,
+            }}
+            certificates={can("certs.issue") ? {
+              latest: memberCerts,
+              types: certTypes,
+              issue: async (pk, type) => { await certActions.issueCertManual(pk, type); loadIssuances(); },
+              revoke: can("certs.revoke") ? async (pk) => { await certActions.revokeCert(pk); loadIssuances(); } : undefined,
+            } : undefined}
+          />
         )}
 
         {section === "bans" && (
@@ -767,7 +641,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
           />
         )}
 
-        {section === "roles" && <RolesSection actions={props.rolesActions} myMaxPriority={props.myMaxPriority} members={props.members} onMemberRolesChanged={props.onMemberRolesChanged} />}
+        {section === "roles" && <RolesSection actions={props.rolesActions} myMaxPriority={props.myMaxPriority} members={props.members} onMemberRolesChanged={props.onMemberRolesChanged} emojisPermission={props.emojisPermission} />}
 
         {section === "integrations" && (
           <section>
@@ -788,7 +662,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
         )}
 
         {section === "badges" && (
-          <BadgesSection key={badgesTab} actions={props.badgeActions} members={props.members} listRoles={props.rolesActions.listRoles} initialTab={badgesTab} />
+          <BadgesSection actions={props.badgeActions} members={props.members} listRoles={props.rolesActions.listRoles} />
         )}
 
         {section === "recovery" && (
@@ -842,9 +716,13 @@ export function HubAdminPage(props: HubAdminPageProps) {
           </section>
         )}
         {section === "certificates" && (
-          <section>
-            <MemberCertStrip actions={certActions} issuedCount={issuedCount} types={certTypes} onTypesChanged={loadCertTypes} />
-          </section>
+          <CertificatesPage
+            actions={certActions}
+            issuances={issuances}
+            types={certTypes}
+            onTypesChanged={() => { loadCertTypes(); loadIssuances(); }}
+            onOpenMembers={() => props.onTab("members")}
+          />
         )}
 
         {section === "alliances" && showAlliances && (

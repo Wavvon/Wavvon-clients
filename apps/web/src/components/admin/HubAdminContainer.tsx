@@ -221,6 +221,7 @@ export function HubAdminContainer({
         surveyActions={surveyActions}
         applicationActions={applicationActions}
         joinFormsCapable={activeHubSupports("admission.application")}
+        emojisPermission={activeHubSupports("emojis.manage")}
         memberHistory={canSeeHistory
           ? { fetchMemberHistory, hubName, listBanlistFlags: activeHubSupports("moderation.banlistflags") ? listBanlistFlags : undefined }
           : undefined}
