@@ -35,6 +35,7 @@ const PAGE = 20;
  *  defines it (Wavvon-server `STAFF_EVENT_TYPES`). */
 const STAFF_EVENT_TYPES = [
   "member.banned",
+  "member.unbanned",
   "member.kicked",
   "voice.kicked",
   "message.deleted_by_moderator",
@@ -66,6 +67,7 @@ const OTHER_EVENT_TYPES = [
   "message.created",
   "soundboard.clip_uploaded",
   "soundboard.clip_deleted",
+  "soundboard.clip_updated",
 ];
 
 /** Which page of the hub settings a `hub.updated` field belongs to. */

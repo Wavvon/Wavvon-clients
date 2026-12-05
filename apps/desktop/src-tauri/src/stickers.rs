@@ -1,7 +1,8 @@
-//! Sticker routes (stickers.md section 5). One pass-through command for the
-//! JSON routes instead of a command per route: the shared admin UI speaks the
-//! hub's own shapes, so the shell only adds the session's token and refuses
-//! anything that is not a sticker route.
+//! Sticker routes (stickers.md section 5), and the other content-settings
+//! routes the shared admin pages speak (custom emoji, soundboard edits). One
+//! pass-through command for the JSON routes instead of a command per route:
+//! the shared admin UI speaks the hub's own shapes, so the shell only adds the
+//! session's token and refuses anything that is not on the list.
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use tauri::State;
@@ -18,6 +19,11 @@ fn allowed(method: &str, path: &str) -> bool {
     let segs: Vec<&str> = path.trim_matches('/').split('/').collect();
     match (method, segs.as_slice()) {
         (_, ["stickers", "packs", ..]) | (_, ["admin", "stickers", ..]) => true,
+        ("GET", ["stickers", "limits"]) => true,
+        ("GET", ["emojis"]) | ("POST", ["admin", "emojis"]) => true,
+        ("PATCH" | "DELETE", ["admin", "emojis", id]) => !id.is_empty(),
+        ("GET", ["soundboard", "settings"]) => true,
+        ("PATCH", ["soundboard", id]) => !id.is_empty(),
         ("POST", ["channels", id, "stickers"]) => !id.is_empty(),
         ("GET", ["hub", "settings"]) | ("PATCH", ["hub"]) => true,
         ("GET" | "PUT", ["admin", "settings", "widget"]) => true,
@@ -167,6 +173,17 @@ mod tests {
         assert!(!allowed("DELETE", "/channels/c1/stickers"));
         assert!(!allowed("GET", "/stickers/packs/../../admin/users"));
         assert!(!allowed("GET", "stickers/packs"));
+        assert!(allowed("GET", "/stickers/limits"));
+        assert!(allowed("GET", "/emojis"));
+        assert!(allowed("POST", "/admin/emojis"));
+        assert!(allowed("PATCH", "/admin/emojis/e1"));
+        assert!(allowed("DELETE", "/admin/emojis/e1"));
+        assert!(!allowed("GET", "/admin/emojis"));
+        assert!(allowed("GET", "/soundboard/settings"));
+        assert!(allowed("PATCH", "/soundboard/settings"));
+        assert!(allowed("PATCH", "/soundboard/c1"));
+        assert!(!allowed("DELETE", "/soundboard/c1"));
+        assert!(!allowed("POST", "/soundboard"));
     }
 
     #[test]

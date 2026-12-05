@@ -10,7 +10,8 @@ import type { User } from "../../types";
 import { DraftProvider, useDraftRegistry, useDraftSection } from "../settings/SettingsDraft";
 import { AlliancesSection, type AlliancesSectionActions } from "./AlliancesSection";
 import { WebhooksSection, type WebhooksSectionActions } from "./WebhooksSection";
-import { HubIconsSection, type HubIconsSectionActions } from "./HubIconsSection";
+import type { HubIconsSectionActions } from "./HubIconsSection";
+import { EmojiPage, type HubEmojiActions } from "./EmojiPage";
 import { SurveyAdminSection, type SurveyAdminSectionActions } from "./SurveyAdminSection";
 import { RolesSection, type RolesSectionActions } from "./RolesSection";
 import type { MemberRoleManagerActions } from "./memberRoleActions";
@@ -22,11 +23,9 @@ import { BadgesSection, type BadgesSectionActions } from "./BadgesSection";
 import { EntryRequirementsSection, type EntryRequirementsActions } from "./EntryRequirementsSection";
 import { CertificatesPage, type MemberCertActions } from "./CertificatesPage";
 import { SoundboardAdminSection, type SoundboardAdminSectionActions } from "./SoundboardAdminSection";
-import { StickerPacksSection, type StickerPacksActions } from "./StickerPacksSection";
-import { StickerStorageSection, type StickerStorageActions } from "./StickerStorageSection";
-import { StickerSettingsSection, type StickerSettingsActions } from "./StickerSettingsSection";
+import { StickersPage, type StickerPacksActions, type StickerSettingsActions } from "./StickersPage";
+import type { StickerStorageActions } from "./StickerStorageSection";
 import { AttachmentSettingsSection, type AttachmentSettingsActions } from "./AttachmentSettingsSection";
-import { SettingRow } from "../SettingRow";
 import { HubVisibilityPage, type HubDirectoryListing, type WidgetActions } from "./HubVisibilityPage";
 import { HubThemeLanguagesPage, type HubThemeActions, type HubLanguagesActions } from "./HubThemeLanguagesPage";
 import { HubBehaviourPage } from "./HubBehaviourPage";
@@ -45,10 +44,10 @@ import type { MemberAction } from "./MembersPage";
 export type { HubAdminTab };
 
 type Part =
-  | "card" | "behaviour" | "admission" | "message-limits" | "visibility" | "hub-badges"
+  | "card" | "behaviour" | "admission" | "visibility" | "hub-badges"
   | "members" | "bans" | "invites" | "roles" | "integrations" | "requirements" | "badges" | "recovery"
-  | "soundboard" | "stickers" | "sticker-storage" | "sticker-settings" | "attachments"
-  | "crest-policy" | "alliances" | "hub-icons" | "theme-languages" | "survey" | "application"
+  | "soundboard" | "stickers" | "attachments" | "emoji"
+  | "crest-policy" | "alliances" | "theme-languages" | "survey" | "application"
   | "audit-log" | "certificates" | "reports" | "raid";
 
 export interface HubAdminPageProps {
@@ -215,6 +214,9 @@ export interface HubAdminPageProps {
   crestPolicyActions?: CrestPolicyActions;
   allianceActions: AlliancesSectionActions;
   hubIconActions: HubIconsSectionActions;
+  /** Custom emoji: on a hub with `emojis.manage` for a viewer holding it,
+   *  on an older hub for an admin. */
+  emojiActions?: HubEmojiActions;
   surveyActions: SurveyAdminSectionActions;
   /** The join application's editor (join-forms.md). The tab shows only with
    *  these and a hub advertising `admission.application`. */
@@ -393,7 +395,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
     bans: can("moderation.ban.permanent") || can("moderation.ban.temporary") || can("banlist.read") || (!!mod && can("banlist.settings")),
     raid: !!mod?.lockdown && can("moderation.settings"),
     audit: can("audit.read"),
-    emoji: admin,
+    emoji: !!props.emojiActions || can("hub.appearance"),
     stickers: !!(props.stickersAdmin?.packs || props.stickersAdmin?.settings || props.stickersAdmin?.storage),
     soundboard: props.canManageSoundboard && !!props.soundboardActions,
     attachments: can("hub.settings"),
@@ -416,7 +418,10 @@ export function HubAdminPage(props: HubAdminPageProps) {
       reports: [t("hub.admin.mod.reports.messages_label"), t("hub.admin.mod.reports.listed_label")],
       raid: [t("hub.admin.mod.raid.auto_on"), t("hub.admin.mod.raid.threshold"), t("hub.admin.mod.raid.lock_now")],
       requests: [t("hub.admin.section.admission"), t("hub.admin.tabs.recovery")],
-      attachments: [t("hub.admin.overview.attachment_cap")],
+      emoji: [t("hub.admin.emoji.icons_title")],
+      stickers: [t("hub.admin.stickers.limits_title"), t("hub.admin.sticker_settings.export"), t("hub.admin.sticker_settings.external"), t("hub.admin.sticker_storage.title")],
+      soundboard: [t("hub.admin.soundboard.max")],
+      attachments: [t("hub.admin.attachment_settings.per_message"), t("hub.admin.attachment_settings.files"), t("hub.admin.attachment_settings.total"), t("hub.admin.attachment_settings.retention")],
       otherhubs: [t("hub.admin.tabs.crest_policy"), t("hub.admin.tags.badges.label")],
       certificates: [t("hub.admin.members.certs.title")],
     },
@@ -439,10 +444,10 @@ export function HubAdminPage(props: HubAdminPageProps) {
     bans: ["bans"],
     raid: ["raid"],
     audit: ["audit-log"],
-    emoji: ["hub-icons"],
-    stickers: ["stickers", "sticker-settings", "sticker-storage"],
+    emoji: ["emoji"],
+    stickers: ["stickers"],
     soundboard: ["soundboard"],
-    attachments: ["attachments", "message-limits"],
+    attachments: ["attachments"],
     alliances: ["alliances"],
     otherhubs: ["crest-policy", "hub-badges"],
     programs: [],
@@ -549,31 +554,6 @@ export function HubAdminPage(props: HubAdminPageProps) {
             )}
           </section>
         )}
-        {section === "message-limits" && (
-          <section>
-            <h1>{t("hub.admin.section.message_limits")}</h1>
-            <SettingRow
-              title={t("hub.admin.overview.attachment_cap")}
-              state={t("hub.admin.overview.attachment_cap_hint")}
-              control={
-                <span className="settings-row" style={{ gap: "var(--space-1)" }}>
-                  <input
-                    type="number"
-                    aria-label={t("hub.admin.overview.attachment_cap")}
-                    min={1}
-                    max={8}
-                    step={1}
-                    style={{ width: 60 }}
-                    value={Math.max(1, Math.round(props.maxAttachmentBytes / 1024 / 1024))}
-                    onChange={(e) => edit(props.onMaxAttachmentBytesChange)(Number(e.target.value) * 1024 * 1024)}
-                  />
-                  <span className="muted">{t("hub.admin.overview.attachment_cap_unit")}</span>
-                </span>
-              }
-            />
-          </section>
-        )}
-
         {section === "visibility" && (
           <HubVisibilityPage
             hubUrl={props.activeHubUrl}
@@ -679,24 +659,31 @@ export function HubAdminPage(props: HubAdminPageProps) {
           <SoundboardAdminSection actions={props.soundboardActions} />
         )}
 
-        {section === "stickers" && props.stickersAdmin?.packs && (
-          <StickerPacksSection actions={props.stickersAdmin.packs} hubUrl={props.stickersAdmin.hubUrl} />
-        )}
-
-        {section === "sticker-storage" && props.stickersAdmin?.storage && (
-          <StickerStorageSection actions={props.stickersAdmin.storage} hubUrl={props.stickersAdmin.hubUrl} />
-        )}
-
-        {section === "sticker-settings" && props.stickersAdmin?.settings && (
-          <StickerSettingsSection
-            actions={props.stickersAdmin.settings}
+        {section === "stickers" && props.stickersAdmin && (
+          <StickersPage
+            hubUrl={props.stickersAdmin.hubUrl}
+            packs={props.stickersAdmin.packs}
+            settings={props.stickersAdmin.settings}
+            storage={props.stickersAdmin.storage}
             rolesActions={props.rolesActions}
             canManageRoles={props.canManageRoles}
           />
         )}
 
-        {section === "attachments" && props.attachmentSettingsActions && (
-          <AttachmentSettingsSection actions={props.attachmentSettingsActions} />
+        {section === "attachments" && (
+          <AttachmentSettingsSection
+            actions={props.attachmentSettingsActions}
+            maxAttachmentBytes={props.maxAttachmentBytes}
+            onMaxAttachmentBytesChange={edit(props.onMaxAttachmentBytesChange)}
+          />
+        )}
+
+        {section === "emoji" && (
+          <EmojiPage
+            actions={props.emojiActions}
+            hubUrl={props.activeHubUrl}
+            icons={can("hub.appearance") ? props.hubIconActions : undefined}
+          />
         )}
 
         {section === "reports" && mod && (
@@ -737,9 +724,6 @@ export function HubAdminPage(props: HubAdminPageProps) {
             }}
             canManageHubAlliances={props.canManageHubAlliances}
           />
-        )}
-        {section === "hub-icons" && props.isAdmin && (
-          <HubIconsSection actions={props.hubIconActions} />
         )}
         {section === "theme-languages" && (
           <HubThemeLanguagesPage theme={props.hubThemeActions} languages={props.hubLanguagesActions} />

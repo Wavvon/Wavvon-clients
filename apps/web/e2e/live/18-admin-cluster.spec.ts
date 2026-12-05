@@ -29,6 +29,9 @@ test("create and delete a hub SVG icon", async ({ page }) => {
   await expectInHub(page);
   await openAdminTab(page, "Icons");
   await expect(page.getByRole("heading", { name: "Emoji", exact: true })).toBeVisible();
+  // The channel-icon library is a second level of the Emoji page.
+  await page.getByRole("button", { name: "Channel icons ›" }).click();
+  await expect(page.getByRole("heading", { name: "Channel icons", exact: true })).toBeVisible();
 
   const iconName = uniqueName("star");
   const add = await openSettingRow(page, "Add an icon");
