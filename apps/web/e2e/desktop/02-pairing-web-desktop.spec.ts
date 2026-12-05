@@ -48,10 +48,8 @@ test.describe("web → desktop pairing", () => {
     await page.getByRole("menu").getByRole("menuitem", { name: "Profile", exact: true }).click();
     await page.getByRole("button", { name: "Devices", exact: true }).click();
     const devices = page;
-    await expect(page.getByText("Pair a new device")).toBeVisible({ timeout: 15_000 });
-    const enable = devices.getByRole("button", { name: "Enable multi-device" });
-    if (await enable.isVisible().catch(() => false)) await enable.click();
-    await devices.getByRole("button", { name: "Start pairing" }).click();
+    await expect(page.getByText("Link a new device")).toBeVisible({ timeout: 15_000 });
+    await devices.getByRole("button", { name: "Show the code" }).click();
     const codeBox = devices.getByLabel("Pairing code");
     await expect(codeBox).toBeVisible({ timeout: 15_000 });
     let code = "";
