@@ -7,6 +7,7 @@ import { Avatar } from "../Avatar";
 import { MessageContent } from "../MessageContent";
 import { MessageAttachments } from "../Attachments";
 import { AlliancePeoplePanel, type AlliancePeopleActions } from "./AlliancePeoplePanel";
+import { allianceChannelIcon } from "../layout/channelSidebarLayout";
 
 interface SelectedAllianceChannel {
   alliance_id: string;
@@ -68,7 +69,7 @@ export function AllianceView({
     <>
       <div className="channel-header">
         <div className="channel-header-info">
-          <h3># {selectedAllianceChannel.channel.channel_name}</h3>
+          <h3>{allianceChannelIcon(selectedAllianceChannel.channel)} {selectedAllianceChannel.channel.channel_name}</h3>
           <p className="channel-description">
             🤝 {selectedAllianceChannel.alliance_name} · hosted on{" "}
             {selectedAllianceChannel.channel.hub_name}
