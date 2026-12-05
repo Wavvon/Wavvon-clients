@@ -88,5 +88,5 @@ export async function prepareEmojiImage(file: File): Promise<{ mime: string; dat
   if (!file.type.startsWith("image/")) throw new Error("not_image");
   const blob = await redraw(file);
   if (blob.size > EMOJI_MAX_BYTES) throw new Error("too_large");
-  return { mime: "image/png", dataB64: toBase64(new Uint8Array(await blob.arrayBuffer())) };
+  return { mime: blob.type, dataB64: toBase64(new Uint8Array(await blob.arrayBuffer())) };
 }
