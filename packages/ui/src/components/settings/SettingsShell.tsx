@@ -81,6 +81,10 @@ export function SettingsShell<TId extends string>({
     if (mainRef.current) mainRef.current.scrollTop = 0;
   }, [active]);
 
+  useEffect(() => {
+    if (mainRef.current) mainRef.current.scrollTop = 0;
+  }, [subpage?.title]);
+
   function item(i: SettingsMenuItem<TId>) {
     const current = i.id === active;
     return (

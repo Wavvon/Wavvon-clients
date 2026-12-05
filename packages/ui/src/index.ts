@@ -36,7 +36,6 @@ export type {
   WhisperReplyBind,
   SoundboardChip,
 } from "./types";
-export { AudioProfileSection } from "./components/AudioProfileSection";
 export { Avatar } from "./components/Avatar";
 export { CrestMark } from "./components/users/CrestMark";
 export { absoluteCrest, applyCrestChoice, loadCrestOptions, CREST_CHOICE_KEY } from "./utils/crest";
@@ -585,7 +584,8 @@ export type { HubLanguagesActions } from "./components/admin/HubLanguagesSection
 export { applyHubLanguages, registerHubLanguages, loadHubLangPack, hubLanguageUrl, LANGUAGE_CHOICE_KEY } from "./languages/hubLanguages";
 export type { HubLanguagesInfo } from "./languages/hubLanguages";
 export type { SettingRowProps } from "./components/SettingRow";
-export { CameraTab } from "./components/CameraTab";
+export { VoiceSettings } from "./components/settings/voice/VoiceSettings";
+export type { DeviceOption, MicTestState, StoredVoiceValues, VoiceSettingsValues } from "./components/settings/voice/voiceSettingsTypes";
 export type { ConfirmRequest } from "./components/ConfirmDialog";
 export { useHubPing, applyProbeResult, PING_INTERVAL_MS, OFFLINE_AFTER_FAILURES } from "./hooks/useHubPing";
 export type { PingByHub, HubPingState } from "./hooks/useHubPing";

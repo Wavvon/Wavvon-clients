@@ -15,17 +15,17 @@ async function openCameraSettings(page: import("@playwright/test").Page) {
   await openSettingsSection(page, "Camera");
 }
 
-test("background picker offers none/blur/image/video and persists the choice", async ({ page }) => {
+test("background menu offers none/blur/image/video and persists the choice on Save", async ({ page }) => {
   await page.goto("/");
   await expectInHub(page);
   await openCameraSettings(page);
 
-  const picker = page.getByRole("radiogroup", { name: "Background effect" });
-  await expect(picker).toBeVisible({ timeout: 10000 });
-  await expect(picker.getByRole("radio")).toHaveText(["None", "Blur", "Image", "Video"]);
+  const menu = page.locator("#camera-background");
+  await expect(menu).toBeVisible({ timeout: 10000 });
+  await expect(menu.locator("option")).toHaveText(["None", "Blurred", "Image", "Video"]);
 
-  await picker.getByRole("radio", { name: "Blur" }).click();
-  await expect(picker.getByRole("radio", { name: "Blur" })).toHaveAttribute("aria-checked", "true");
+  await menu.selectOption("blur");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect
     .poll(() => page.evaluate(() => localStorage.getItem("wavvon.bgMode")))
     .toBe("blur");
@@ -36,7 +36,7 @@ test("camera preview still works with blur selected, and the model is self-hoste
   await expectInHub(page);
   await openCameraSettings(page);
 
-  await page.getByRole("radiogroup", { name: "Background effect" }).getByRole("radio", { name: "Blur" }).click();
+  await page.locator("#camera-background").selectOption("blur");
 
   // Even if segmentation can't load headless, the pipeline falls back to raw
   // video, so the preview must still play (camera never breaks).

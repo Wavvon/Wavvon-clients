@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { Hub, BlockEntry } from "@shared/types";
 import type { WebPush } from "../../hooks/useWebPush";
 import type { ThemesController, TrustRoot, UserSettingsSection } from "@wavvon/ui";
-import { AboutTab, CameraTab, DraftProvider, HelpTab, ProfileTab, resolveManagingAccount, SettingsAccountPicker, SettingsShell, TrustedIssuersTab, knownIssuerHubs, useDraftRegistry, userSettingsLayout } from "@wavvon/ui";
+import { AboutTab, DraftProvider, HelpTab, ProfileTab, resolveManagingAccount, SettingsAccountPicker, SettingsShell, TrustedIssuersTab, knownIssuerHubs, useDraftRegistry, userSettingsLayout } from "@wavvon/ui";
 import { lookupIssuerHub } from "../../platform/adminActions";
 import { listAccountsOrdered, getActiveAccountId, onAccountsChanged, type IdentityRecord } from "@identity/index";
 import { profileEditorActions } from "../../utils/profileEditorActions";
@@ -165,10 +165,7 @@ export function SettingsPage(props: SettingsPageProps) {
         )}
 
         {section === "voice" && (
-          <>
-            <VoiceTab />
-            <CameraTab />
-          </>
+          <VoiceTab />
         )}
 
         {section === "help" && (

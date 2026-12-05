@@ -24,10 +24,7 @@ interface Props {
 
 // Absorbs the SettingsPage call site the same way the sidebar/content-area
 // containers do: grouped hook-result objects (voice, channelMessages,
-// settingsProfile) replace the flat prop list. The voice-settings persist
-// callbacks (onInputDeviceChange, onVadChange, ...) all close purely over
-// `voice` fields, so they move in wholesale rather than staying as
-// individually-threaded props in App.
+// settingsProfile) replace the flat prop list.
 export function SettingsPageContainer({
   onClose, onHubProfileSaved, hubs, activeHubId, isAdmin, publicKey,
   blockedUsers, onUnblock, knownNames,
@@ -46,81 +43,9 @@ export function SettingsPageContainer({
       activeHubUrl={hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? ""}
       isAdmin={isAdmin}
       publicKey={publicKey}
-      audioInputs={voice.audioInputs}
-      audioOutputs={voice.audioOutputs}
-      voiceInputDevice={voice.voiceInputDevice}
-      voiceOutputDevice={voice.voiceOutputDevice}
-      onInputDeviceChange={(v) => {
-        voice.setVoiceInputDevice(v);
-        voice.persistVoiceSettings(v, voice.voiceOutputDevice, voice.vadThreshold);
-      }}
-      onOutputDeviceChange={(v) => {
-        voice.setVoiceOutputDevice(v);
-        voice.persistVoiceSettings(voice.voiceInputDevice, v, voice.vadThreshold);
-      }}
-      mediaOutputDevices={voice.mediaOutputDevices}
-      mediaOutputDeviceId={voice.mediaOutputDeviceId}
-      onMediaOutputDeviceChange={voice.setMediaOutputDeviceId}
-      vadThreshold={voice.vadThreshold}
-      onVadChange={(v) => {
-        voice.setVadThreshold(v);
-        voice.persistVoiceSettings(voice.voiceInputDevice, voice.voiceOutputDevice, v);
-      }}
-      voiceMode={voice.voiceMode}
-      onVoiceModeChange={(m) => {
-        voice.setVoiceMode(m);
-        voice.persistVoiceSettings(voice.voiceInputDevice, voice.voiceOutputDevice, voice.vadThreshold, m, voice.pttKey);
-      }}
-      pttKey={voice.pttKey}
-      onPttKeyChange={(k) => {
-        voice.setPttKey(k);
-        voice.persistVoiceSettings(voice.voiceInputDevice, voice.voiceOutputDevice, voice.vadThreshold, voice.voiceMode, k);
-      }}
-      audioProfile={voice.audioProfile}
-      onAudioProfileChange={(p) => {
-        voice.setAudioProfile(p);
-        voice.persistAudioSettings(p);
-      }}
-      customBitrate={voice.customBitrate}
-      onCustomBitrateChange={(v) => {
-        voice.setCustomBitrate(v);
-        voice.persistAudioSettings(undefined, v);
-      }}
-      customApp={voice.customApp}
-      onCustomAppChange={(v) => {
-        voice.setCustomApp(v);
-        voice.persistAudioSettings(undefined, undefined, v);
-      }}
-      customNoiseSuppress={voice.customNoiseSuppress}
-      onCustomNoiseSuppressChange={(v) => {
-        voice.setCustomNoiseSuppress(v);
-        voice.persistAudioSettings(undefined, undefined, undefined, v);
-      }}
-      customVad={voice.customVad}
-      onCustomVadChange={(v) => {
-        voice.setCustomVad(v);
-        voice.persistAudioSettings(undefined, undefined, undefined, undefined, v);
-      }}
-      customVadThreshold={voice.customVadThreshold}
-      onCustomVadThresholdChange={(v) => {
-        voice.setCustomVadThreshold(v);
-        voice.persistAudioSettings(undefined, undefined, undefined, undefined, undefined, v);
-      }}      customFrameMs={voice.customFrameMs}
-      onCustomFrameMsChange={(v) => {
-        voice.setCustomFrameMs(v);
-        voice.persistAudioSettings(undefined, undefined, undefined, undefined, undefined, undefined, undefined, v);
-      }}
-      customComplexity={voice.customComplexity}
-      onCustomComplexityChange={(v) => {
-        voice.setCustomComplexity(v);
-        voice.persistAudioSettings(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, v);
-      }}
-      inVoice={voice.voiceChannelId !== null}
+      voice={voice}
       mentionPingEnabled={channelMessages.mentionPingEnabled}
       onMentionPingChange={channelMessages.setMentionPingEnabled}
-      micLevel={voice.micLevel}
-      micTesting={voice.micTesting}
-      onToggleMicTest={voice.toggleMicTest}
       recoveryPhrase={settingsProfile.recoveryPhrase}
       onShowRecovery={settingsProfile.handleShowRecovery}
       onClearLocalData={settingsProfile.handleClearLocalData}
