@@ -110,12 +110,6 @@ export function SettingsPage(props: SettingsPageProps) {
             publicKey={props.publicKey}
             onHubProfileSaved={props.onHubProfileSaved}
             actions={profileEditorActions}
-            trustRoots={trustRoots}
-            onTrustIssuer={(pubkey, label) => updateTrustRoots(addTrustRoot(trustRoots, pubkey, label))}
-            showBirthdays={!props.hideBirthdays}
-            onShowBirthdaysChange={(show) => {
-              if (show === props.hideBirthdays) props.onToggleHideBirthdays();
-            }}
             crest={crestActions}
             {...perAccount}
           />

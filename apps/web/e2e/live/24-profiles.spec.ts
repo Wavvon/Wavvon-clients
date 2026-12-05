@@ -12,9 +12,7 @@ async function openProfileEditor(page: import("@playwright/test").Page) {
 
   await page.getByRole("menu").getByRole("menuitem", { name: "Profile", exact: true }).click();
   await openSettingsSection(page, "Profile");
-  const section = page
-    .locator(".settings-section", { has: page.getByText("Profile to edit", { exact: true }) })
-    .first();
+  const section = page.locator(".pc-section");
   await expect(section).toBeVisible({ timeout: 10000 });
   return section;
 }
