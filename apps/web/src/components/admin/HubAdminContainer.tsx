@@ -18,7 +18,9 @@ import {
   stickerPacksActions, stickerStorageActions, stickerSettingsActions, banlistActions,
 } from "../../platform/adminActions";
 import { getUserProfile } from "../../platform/commands/profiles";
-import { getSoundboardSettings } from "../../platform/commands/soundboard";
+import { getSoundboardSettings, saveSoundboardSettings, updateSoundboardClipEmoji } from "../../platform/commands/soundboard";
+import { renamePackSticker, getStickerLimits } from "../../platform/commands/stickers";
+import { listHubEmojis, uploadHubEmoji, renameHubEmoji, deleteHubEmoji } from "../../platform/commands/emojis";
 import { fetchMemberHistory, listBanlistFlags, dismissBanlistFlag, listReports, reviewReport, getLockdown, putLockdown } from "../../platform/commands/moderation";
 import {
   getWidget,
@@ -37,6 +39,12 @@ import {
 const widgetActions = { getWidget, putWidget };
 const hubThemeActions = { fetchCurrent: fetchCurrentHubTheme, upload: uploadHubTheme, remove: removeHubTheme };
 const hubThemeActionsWithDate = { ...hubThemeActions, uploadedAt: fetchHubThemeUploadedAt };
+const emojiActions = { listEmojis: listHubEmojis, uploadEmoji: uploadHubEmoji, deleteEmoji: deleteHubEmoji };
+const emojiActionsWithRename = { ...emojiActions, renameEmoji: renameHubEmoji };
+const stickerPacksActionsWithEdit = { ...stickerPacksActions, renameSticker: renamePackSticker, getLimits: getStickerLimits };
+const soundboardActionsWithLimit = { ...soundboardActions, getSoundboardSettings, saveSoundboardSettings };
+const soundboardActionsWithEdit = { ...soundboardActions, updateSoundboardClipEmoji };
+const soundboardActionsWithBoth = { ...soundboardActionsWithLimit, updateSoundboardClipEmoji };
 const directoryListing = DISCOVERY_URL ? () => loadDirectoryListing(DISCOVERY_URL!) : undefined;
 const hubLanguagesActions = { list: listHubLanguages, upload: uploadHubLanguage, remove: removeHubLanguage, setDefault: setHubDefaultLanguage };
 const crestPolicyActions = { get: getCrestPolicy, save: saveCrestPolicy };
@@ -82,7 +90,9 @@ export function HubAdminContainer({
   const stickersAdmin = activeHubSupports("stickers")
     ? {
         hubUrl: activeHubUrl,
-        packs: canDo("stickers.packs.manage") ? stickerPacksActions : undefined,
+        packs: canDo("stickers.packs.manage")
+          ? (activeHubSupports("content.edit") ? stickerPacksActionsWithEdit : stickerPacksActions)
+          : undefined,
         storage: canDo("stickers.moderate") ? stickerStorageActions : undefined,
         settings: canDo("hub.settings") ? stickerSettingsActions : undefined,
       }
@@ -208,7 +218,9 @@ export function HubAdminContainer({
         badgeActions={activeHubSupports("badges.catalogue")
           ? { ...badgeActions, badgeCatalogue: badgeCatalogueActions, crest: activeHubSupports("hub.crest") && canDo("badges.manage") ? crestEditorActions : undefined }
           : badgeActions}
-        soundboardActions={activeHubSupports("soundboard.cliplimit") ? { ...soundboardActions, getSoundboardSettings } : soundboardActions}
+        soundboardActions={activeHubSupports("soundboard.cliplimit")
+          ? (activeHubSupports("content.edit") ? soundboardActionsWithBoth : soundboardActionsWithLimit)
+          : activeHubSupports("content.edit") ? soundboardActionsWithEdit : soundboardActions}
         stickersAdmin={stickersAdmin}
         attachmentSettingsActions={activeHubSupports("attachments.stored") && canDo("hub.settings")
           ? { getSettings: getAttachmentSettings, saveSettings: saveAttachmentSettings }
@@ -221,6 +233,9 @@ export function HubAdminContainer({
         hubLanguagesActions={activeHubSupports("hub.languages") && isAdmin ? hubLanguagesActions : undefined}
         allianceActions={allianceActions}
         hubIconActions={hubIconActions}
+        emojiActions={(activeHubSupports("emojis.manage") ? canDo("emojis.manage") : isAdmin)
+          ? (activeHubSupports("content.edit") ? emojiActionsWithRename : emojiActions)
+          : undefined}
         surveyActions={surveyActions}
         applicationActions={applicationActions}
         joinFormsCapable={activeHubSupports("admission.application")}

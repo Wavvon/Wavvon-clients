@@ -1,4 +1,4 @@
-import { CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import { CSSProperties, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { loadRecentEmojis, pushRecentEmoji } from "@wavvon/core";
 import { EMOJI_CATALOG } from "../../emojiCatalog";
@@ -22,9 +22,12 @@ interface Props {
   loadHubEmojis?: () => Promise<HubEmoji[]>;
   /** Words on the trigger instead of an icon (with buttonClassName). */
   triggerLabel?: string;
+  /** Drawn inside the trigger instead of the words or the icon, which
+   *  `triggerLabel` then only names (a soundboard sound's current icon). */
+  triggerContent?: ReactNode;
 }
 
-export function EmojiPicker({ onPick, hubUrl, buttonClassName, unicodeOnly, loadHubEmojis, triggerLabel }: Props) {
+export function EmojiPicker({ onPick, hubUrl, buttonClassName, unicodeOnly, loadHubEmojis, triggerLabel, triggerContent }: Props) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [popupStyle, setPopupStyle] = useState<CSSProperties>({});
@@ -107,7 +110,7 @@ export function EmojiPicker({ onPick, hubUrl, buttonClassName, unicodeOnly, load
         title={triggerLabel ?? t(buttonClassName ? "composer.emoji" : "reaction.add")}
         aria-label={triggerLabel ?? t(buttonClassName ? "composer.emoji" : "reaction.add")}
       >
-        {triggerLabel ?? (buttonClassName ? (
+        {triggerContent ?? triggerLabel ?? (buttonClassName ? (
           <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <circle cx="10" cy="10" r="8" />
             <path d="M7 12s1 2 3 2 3-2 3-2" />

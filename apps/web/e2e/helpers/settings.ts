@@ -43,6 +43,7 @@ const HUB_ENTRY: Record<string, string> = {
   Members: "Members", Roles: "Roles", Badges: "Badges and crest",
   Reports: "Reports", Bans: "Bans", "Audit log": "Activity log",
   Icons: "Emoji",
+  Emoji: "Emoji",
   "Sticker packs": "Stickers", "Sticker settings": "Stickers", "Stored stickers": "Stickers",
   Soundboard: "Soundboard",
   Attachments: "Attachments", "Message limits": "Attachments",

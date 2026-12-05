@@ -352,6 +352,14 @@ export function settingRow(page: Page, title: string | RegExp) {
  * to it. Rows are always open (Wavvon-clients#580); the name is kept so the
  * specs that reach a control through its row read as before.
  */
+/** A row of a settings card (a sound, a sticker pack), found by its title. */
+export function listRow(page: Page, title: string | RegExp) {
+  return page
+    .locator(".vs-row-group")
+    .filter({ has: page.locator(".vs-row-title", { hasText: title }) })
+    .first();
+}
+
 export async function openSettingRow(page: Page, title: string | RegExp) {
   const row = settingRow(page, title);
   await expect(row).toBeVisible({ timeout: 15000 });
@@ -368,7 +376,7 @@ export async function addSoundboardClip(page: Page, name: string, file: { name: 
   await expect(page.locator(".sc-handle-end")).toBeVisible({ timeout: 15000 });
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByRole("button", { name: "Add to the soundboard" }).click();
-  await expect(settingRow(page, name)).toBeVisible({ timeout: 20000 });
+  await expect(listRow(page, name)).toBeVisible({ timeout: 20000 });
 }
 
 // Without a camera permission the preview area holds the button that asks

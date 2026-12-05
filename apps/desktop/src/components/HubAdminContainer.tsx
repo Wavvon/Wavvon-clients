@@ -35,7 +35,8 @@ import {
   banlistActions,
 } from "../hooks/hubAdminActions";
 import { invoke } from "@tauri-apps/api/core";
-import { stickerPacksActions, stickerStorageActions, stickerSettingsActions } from "../hooks/stickerActions";
+import { stickerPacksActions, stickerPacksActionsWithEdit, stickerStorageActions, stickerSettingsActions } from "../hooks/stickerActions";
+import { emojiActions, emojiActionsWithRename, saveSoundboardSettings, updateSoundboardClipEmoji } from "../hooks/emojiActions";
 import { attachmentSettingsActions } from "../hooks/attachmentActions";
 import { widgetActions } from "../hooks/widgetActions";
 import { makeHubThemeActions } from "../hooks/hubThemeActions";
@@ -110,10 +111,12 @@ export function HubAdminContainer({
   );
   const joinFormsCapable = hubCaps.includes("admission.application");
   const can = (p: string) => isAdmin || myRoles.some((r) => r.permissions?.includes(p));
+  const contentEdit = hubCaps.includes("content.edit");
+  const clipLimit = hubCaps.includes("soundboard.cliplimit");
   const stickersAdmin = hubCaps.includes("stickers")
     ? {
         hubUrl: activeHubUrl,
-        packs: can("stickers.packs.manage") ? stickerPacksActions : undefined,
+        packs: can("stickers.packs.manage") ? (contentEdit ? stickerPacksActionsWithEdit : stickerPacksActions) : undefined,
         storage: can("stickers.moderate") ? stickerStorageActions : undefined,
         settings: can("hub.settings") ? stickerSettingsActions : undefined,
       }
@@ -156,9 +159,12 @@ export function HubAdminContainer({
       canManageRoles={canManageRoles}
       myMaxPriority={myMaxPriority}
       canManageSoundboard={canManageSoundboard}
-      soundboardActions={rest.soundboardActions && !hubCaps.includes("soundboard.cliplimit")
-        ? { ...rest.soundboardActions, getSoundboardSettings: undefined }
-        : rest.soundboardActions}
+      soundboardActions={rest.soundboardActions && {
+        ...rest.soundboardActions,
+        getSoundboardSettings: clipLimit ? rest.soundboardActions.getSoundboardSettings : undefined,
+        saveSoundboardSettings: clipLimit ? saveSoundboardSettings : undefined,
+        updateSoundboardClipEmoji: contentEdit ? updateSoundboardClipEmoji : undefined,
+      }}
       stickersAdmin={stickersAdmin}
       attachmentSettingsActions={hubCaps.includes("attachments.stored") && can("hub.settings") ? attachmentSettingsActions : undefined}
       widgetActions={hubCaps.includes("hub.widget") && can("hub.settings") ? widgetActions : undefined}
@@ -173,6 +179,9 @@ export function HubAdminContainer({
       inviteActions={inviteActions}
       allianceActions={allianceActions}
       hubIconActions={hubIconActions}
+      emojiActions={(hubCaps.includes("emojis.manage") ? can("emojis.manage") : isAdmin)
+        ? (contentEdit ? emojiActionsWithRename : emojiActions)
+        : undefined}
       submitToDirectory={submitToDirectory}
       discoveryUrl={DISCOVERY_URL ?? undefined}
       loadDirectoryListing={loadDirectoryListing}
