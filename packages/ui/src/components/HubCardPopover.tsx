@@ -25,7 +25,7 @@ const WIDTH = 320;
 const lastSeen = new Map<string, HubCardData>();
 
 function fromCrest(crest: WornCrest): HubCardData {
-  return { hubUrl: crest.hub_url, name: crest.hub_name, languages: [], tags: [], ladder: [crest], way: null };
+  return { hubUrl: crest.hub_url, name: crest.hub_name, languages: [], tags: [], ladder: [crest], way: null, disclosures: [] };
 }
 
 /** The hub card anchored to the crest it was opened from. The hub is asked

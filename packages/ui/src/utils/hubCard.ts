@@ -1,5 +1,6 @@
 import type { WornCrest } from "../types";
 import { crestLook, type CrestDefinition, type GetJson } from "./crest";
+import { readDisclosures, type MessageDisclosure } from "./messageDisclosure";
 
 /** What the hub card shows, read from the hub's public `/info` and `/crest`. */
 export interface HubCardData {
@@ -17,6 +18,8 @@ export interface HubCardData {
   ladder: WornCrest[];
   /** How a stranger gets in; null when the button is off or only an invite works. */
   way: "join" | "apply" | null;
+  /** Where outgoing webhooks send message content; empty on a hub that does not say. */
+  disclosures: MessageDisclosure[];
 }
 
 interface Info {
@@ -71,6 +74,7 @@ export async function loadHubCard(hubUrl: string, getJson: GetJson): Promise<Hub
           .map((l) => crestLook(base, crest, l.level))
           .filter((c): c is WornCrest => c !== null)
       : [],
+    disclosures: readDisclosures(info) ?? [],
     way: !showJoin ? null : !info.invite_only ? "join" : takesApplication ? "apply" : null,
   };
 }

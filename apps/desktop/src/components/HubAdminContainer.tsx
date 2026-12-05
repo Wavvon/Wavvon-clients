@@ -19,7 +19,7 @@ import {
   allianceActions,
   hubIconActions,
   submitToDirectory,
-  outgoingWebhookActions,
+  makeOutgoingWebhookActions,
   makeWebhookActions,
   makeAuditLogActions,
   makeMemberCertActions,
@@ -78,6 +78,7 @@ export function HubAdminContainer({
   const getActiveHubUrl = () => activeHubUrl;
 
   const webhookActions = useMemo(() => makeWebhookActions(getActiveHubUrl), [activeHubUrl]);
+  const outgoingWebhookActions = useMemo(() => makeOutgoingWebhookActions(activeHubUrl), [activeHubUrl]);
   const auditLogActions = useMemo(() => makeAuditLogActions(getActiveHubUrl), [activeHubUrl]);
   const memberCertActions = useMemo(() => makeMemberCertActions(() => activeHubUrl), [activeHubUrl]);
   const entryActions = useMemo(() => makeEntryActions(() => activeHubUrl), [activeHubUrl]);

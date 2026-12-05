@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import { knownIssuerHubs, normalizeAuditPage, type IssuerHub } from "@wavvon/ui";
+import { knownIssuerHubs, normalizeAuditPage, readDisclosures, type IssuerHub } from "@wavvon/ui";
+import { getJson } from "../utils/crestActions";
 import type {
   RoleInfo,
   RoleCategory,
@@ -340,14 +341,16 @@ export const banlistActions: FederatedBanlistActions = {
 };
 
 // Outgoing webhooks. Active-session calls like the rest of the moderation
-// surface, so this is a module-level const: the section loads on mount, and a
-// fresh object every render would reload it every render.
+// surface; only the disclosure read needs the hub's address, since /info is
+// public. Memoize the result per hub: the section loads on mount, and a fresh
+// object every render would reload it every render.
 //
 // `update` passes only the fields it was given — the Rust side builds the
 // PATCH body from the ones that are Some, because the hub reads an absent
 // field as "leave it alone" and Tauri cannot tell an omitted argument from an
 // explicit null.
-export const outgoingWebhookActions: OutgoingWebhookActions = {
+export const makeOutgoingWebhookActions = (hubUrl: string): OutgoingWebhookActions => ({
+  disclosures: () => getJson(`${hubUrl.replace(/\/+$/, "")}/info`).then(readDisclosures),
   list: () => invoke<OutgoingWebhookSummary[]>("admin_list_outgoing_webhooks"),
   create: (url, displayName) =>
     invoke<OutgoingWebhookCreatedResult>("admin_create_outgoing_webhook", {
@@ -376,4 +379,4 @@ export const outgoingWebhookActions: OutgoingWebhookActions = {
       eventType: params.eventType ?? null,
       success: params.success ?? null,
     }),
-};
+});

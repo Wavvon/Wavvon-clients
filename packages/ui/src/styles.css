@@ -1644,6 +1644,9 @@ button.crest-mark { cursor: pointer; }
 .hubcard-ladder.has-held .hubcard-rung:not(.held) { opacity: 0.55; }
 .hubcard-rung.held { opacity: 1; outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-pill); }
 .hubcard-rung .crest-mark { margin-left: 0; }
+.hubcard-disclosure { margin: 0; color: var(--text-muted); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.hubcard-disclosure-arrow { color: var(--accent); }
+.hubcard-disclosure-host { font-family: var(--font-mono); color: var(--text); background: none; padding: 0; }
 .hubcard-action { display: flex; justify-content: flex-end; }
 .hubcard-popover {
   position: fixed;

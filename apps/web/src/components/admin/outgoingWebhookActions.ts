@@ -1,4 +1,6 @@
-import type { OutgoingWebhookActions } from "@wavvon/ui";
+import { readDisclosures, type OutgoingWebhookActions } from "@wavvon/ui";
+import { activeSession } from "../../platform/session";
+import { publicJson } from "../../platform/commands/crest";
 import {
   adminListOutgoingWebhooks,
   adminCreateOutgoingWebhook,
@@ -23,4 +25,5 @@ export const outgoingWebhookActions: OutgoingWebhookActions = {
   rotateSecret: adminRotateOutgoingWebhookSecret,
   enable: adminEnableOutgoingWebhook,
   listDeliveries: adminListOutgoingWebhookDeliveries,
+  disclosures: () => publicJson(`${activeSession().hub_url.replace(/\/+$/, "")}/info`).then(readDisclosures),
 };

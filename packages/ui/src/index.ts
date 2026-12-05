@@ -629,5 +629,6 @@ export { OnboardingFrame } from "./components/layout/OnboardingFrame";
 export { HubCard } from "./components/HubCard";
 export { HubCardContext, type HubCardActions } from "./components/HubCardPopover";
 export { loadHubCard, type HubCardData } from "./utils/hubCard";
+export { readDisclosures, type MessageDisclosure } from "./utils/messageDisclosure";
 export { SettingsModal } from "./components/settings/SettingsModal";
 export { voiceTransportFailure, VOICE_UNREACHABLE_AFTER_MS } from "./utils/voiceFailure";
