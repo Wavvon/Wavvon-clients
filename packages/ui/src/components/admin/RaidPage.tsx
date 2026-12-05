@@ -108,7 +108,7 @@ export function RaidPage({ actions }: { actions: LockdownActions }) {
         </div>
         <button
           type="button"
-          className={settings.enabled ? "btn-small" : "btn-small danger"}
+          className={settings.enabled ? "btn-small" : ["btn-small", "danger"].join(" ")}
           disabled={saving}
           onClick={() => void save({ ...settings, enabled: !settings.enabled })}
         >
