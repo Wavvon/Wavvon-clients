@@ -2181,6 +2181,12 @@
           "markdownDescription": "Enables the soundboard_fetch_audio command without any pre-configured scope."
         },
         {
+          "description": "Enables the soundboard_get_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-soundboard-get-settings",
+          "markdownDescription": "Enables the soundboard_get_settings command without any pre-configured scope."
+        },
+        {
           "description": "Enables the soundboard_list_clips command without any pre-configured scope.",
           "type": "string",
           "const": "allow-soundboard-list-clips",
@@ -4291,6 +4297,12 @@
           "type": "string",
           "const": "deny-soundboard-fetch-audio",
           "markdownDescription": "Denies the soundboard_fetch_audio command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the soundboard_get_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-soundboard-get-settings",
+          "markdownDescription": "Denies the soundboard_get_settings command without any pre-configured scope."
         },
         {
           "description": "Denies the soundboard_list_clips command without any pre-configured scope.",

@@ -1,9 +1,8 @@
 {
-  "total": 15,
+  "total": 14,
   "files": {
     "apps/web/src/components/identity/IdentitySetupScreen.tsx": 1,
     "packages/ui/src/components/admin/ColorSwatchPicker.tsx": 1,
-    "packages/ui/src/components/admin/SoundboardAdminSection.tsx": 1,
     "packages/ui/src/components/channels/ChannelContextMenu.tsx": 1,
     "packages/ui/src/components/channels/ChannelSettingsModal.tsx": 4,
     "packages/ui/src/components/MessageContent.tsx": 1,

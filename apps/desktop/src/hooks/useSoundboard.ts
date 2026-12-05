@@ -54,6 +54,7 @@ export function useSoundboard(voiceChannelId: string | null) {
       });
     },
     deleteSoundboardClip: (id) => invoke("soundboard_delete_clip", { clipId: id }),
+    getSoundboardSettings: () => invoke("soundboard_get_settings"),
     fetchSoundboardAudioBytes: async (clipId) => {
       const b64 = await invoke<string>("soundboard_fetch_audio", { clipId });
       return base64ToArrayBuffer(b64);

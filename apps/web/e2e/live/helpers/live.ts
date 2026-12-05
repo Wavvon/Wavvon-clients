@@ -358,6 +358,19 @@ export async function openSettingRow(page: Page, title: string | RegExp) {
   return row;
 }
 
+/**
+ * Adds a soundboard clip the way a person does (H-Suono): "+ Add a sound",
+ * pick a file, keep the piece the page starts with, name it, add it. The
+ * client decodes and re-encodes the file, so it has to be real audio.
+ */
+export async function addSoundboardClip(page: Page, name: string, file: { name: string; mimeType: string; buffer: Buffer }) {
+  await page.locator('input[type="file"][aria-label="+ Add a sound"]').setInputFiles(file);
+  await expect(page.locator(".sc-handle-end")).toBeVisible({ timeout: 15000 });
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByRole("button", { name: "Add to the soundboard" }).click();
+  await expect(settingRow(page, name)).toBeVisible({ timeout: 20000 });
+}
+
 // Without a camera permission the preview area holds the button that asks
 // for it; with one, the preview starts by itself.
 export async function startCameraPreview(page: Page) {

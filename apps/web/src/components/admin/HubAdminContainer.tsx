@@ -17,6 +17,7 @@ import {
   hubIconActions, surveyActions, applicationActions,
   stickerPacksActions, stickerStorageActions, stickerSettingsActions,
 } from "../../platform/adminActions";
+import { getSoundboardSettings } from "../../platform/commands/soundboard";
 import { fetchMemberHistory, listBanlistFlags, dismissBanlistFlag, listReports, reviewReport, getLockdown, putLockdown } from "../../platform/commands/moderation";
 import {
   getWidget,
@@ -205,7 +206,7 @@ export function HubAdminContainer({
         badgeActions={activeHubSupports("badges.catalogue")
           ? { ...badgeActions, badgeCatalogue: badgeCatalogueActions, crest: activeHubSupports("hub.crest") && canDo("badges.manage") ? crestEditorActions : undefined }
           : badgeActions}
-        soundboardActions={soundboardActions}
+        soundboardActions={activeHubSupports("soundboard.cliplimit") ? { ...soundboardActions, getSoundboardSettings } : soundboardActions}
         stickersAdmin={stickersAdmin}
         attachmentSettingsActions={activeHubSupports("attachments.stored") && canDo("hub.settings")
           ? { getSettings: getAttachmentSettings, saveSettings: saveAttachmentSettings }

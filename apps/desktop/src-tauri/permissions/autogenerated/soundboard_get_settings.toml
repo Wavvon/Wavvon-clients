@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-soundboard-get-settings"
+description = "Enables the soundboard_get_settings command without any pre-configured scope."
+commands.allow = ["soundboard_get_settings"]
+
+[[permission]]
+identifier = "deny-soundboard-get-settings"
+description = "Denies the soundboard_get_settings command without any pre-configured scope."
+commands.deny = ["soundboard_get_settings"]

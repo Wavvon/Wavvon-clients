@@ -1,11 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatPubkey } from "@wavvon/core";
 import type { SoundboardClip } from "../../types";
-import { EmojiPicker } from "../content/EmojiPicker";
 import { ErrorRetry } from "../ErrorRetry";
 import { useConfirm } from "../ConfirmDialog";
 import { SettingRow } from "../SettingRow";
+import { NewSoundPage, type SoundClipLimits } from "./NewSoundPage";
+import { FALLBACK_CLIP_LIMITS } from "../../utils/soundClip";
+
+const OGG_TYPE = "audio/ogg";
 
 function formatDuration(ms: number): string {
   return `${(ms / 1000).toFixed(1)}s`;
@@ -17,9 +20,12 @@ function formatSize(bytes: number): string {
 
 export interface SoundboardAdminSectionActions {
   listSoundboardClips: () => Promise<SoundboardClip[]>;
-  uploadSoundboardClip: (name: string, emoji: string | null, audio: File) => Promise<SoundboardClip>;
+  uploadSoundboardClip: (name: string, emoji: string | null, audio: Blob) => Promise<SoundboardClip>;
   deleteSoundboardClip: (id: string) => Promise<void>;
   fetchSoundboardAudioBytes: (clipId: string) => Promise<ArrayBuffer>;
+  /** `GET /soundboard/settings`, on hubs with `soundboard.cliplimit`;
+   *  without it a clip is held to the old fixed 10 s / 512 KB. */
+  getSoundboardSettings?: () => Promise<SoundClipLimits>;
 }
 
 interface Props {
@@ -31,11 +37,9 @@ export function SoundboardAdminSection({ actions }: Props) {
   const { confirm, dialog } = useConfirm();
   const [clips, setClips] = useState<SoundboardClip[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [name, setName] = useState("");
-  const [emoji, setEmoji] = useState<string | null>(null);
-  const [file, setFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [uploading, setUploading] = useState(false);
+  const [newFile, setNewFile] = useState<File | null>(null);
+  const [limits, setLimits] = useState<SoundClipLimits>(FALLBACK_CLIP_LIMITS);
+  const fileRef = useRef<HTMLInputElement>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
 
   async function load() {
@@ -52,31 +56,28 @@ export function SoundboardAdminSection({ actions }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    if (!file) {
-      setPreviewUrl(null);
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    setPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
-
-  async function handleUpload() {
-    if (!name.trim() || !file) return;
-    setUploading(true);
+  async function openNewSound(file: File) {
     setError(null);
-    try {
-      await actions.uploadSoundboardClip(name.trim(), emoji, file);
-      setName("");
-      setEmoji(null);
-      setFile(null);
-      await load();
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setUploading(false);
+    if (actions.getSoundboardSettings) {
+      try {
+        setLimits(await actions.getSoundboardSettings());
+      } catch (e) {
+        setError(String(e));
+        return;
+      }
     }
+    setNewFile(file);
+  }
+
+  if (newFile) {
+    return (
+      <NewSoundPage
+        file={newFile}
+        limits={limits}
+        upload={async (name, emoji, ogg) => { await actions.uploadSoundboardClip(name, emoji, new Blob([ogg as BlobPart], { type: OGG_TYPE })); }}
+        onClose={() => { setNewFile(null); void load(); }}
+      />
+    );
   }
 
   async function handleDelete(id: string) {
@@ -98,7 +99,7 @@ export function SoundboardAdminSection({ actions }: Props) {
     setError(null);
     try {
       const bytes = await actions.fetchSoundboardAudioBytes(clip.id);
-      const url = URL.createObjectURL(new Blob([bytes], { type: "audio/ogg" }));
+      const url = URL.createObjectURL(new Blob([bytes], { type: OGG_TYPE }));
       setPlayingId(clip.id);
       const audio = new Audio(url);
       audio.onended = () => { setPlayingId((cur) => (cur === clip.id ? null : cur)); URL.revokeObjectURL(url); };
@@ -117,45 +118,21 @@ export function SoundboardAdminSection({ actions }: Props) {
 
       {error && clips !== null && <p className="error-text">{error}</p>}
 
-      <SettingRow
-        title={t("hub.admin.soundboard.add.title")}
-        state={clips === null
-          ? t("hub.admin.soundboard.loading")
-          : t("hub.admin.soundboard.state.count", { count: clips.length })}
-      >
-      <div className="settings-section">
-        <label className="settings-label">{t("hub.admin.soundboard.name_label")}</label>
-        <input type="text" value={name} onChange={(e) => setName(e.target.value)} style={{ width: "100%" }} />
-      </div>
-      <div className="settings-section">
-        <label className="settings-label">{t("hub.admin.soundboard.emoji_label")}</label>
-        <div className="settings-row">
-          {emoji && <span style={{ fontSize: 20 }}>{emoji}</span>}
-          <EmojiPicker onPick={setEmoji} unicodeOnly />
-          {emoji && (
-            <button type="button" className="btn-small btn-secondary" onClick={() => setEmoji(null)}>
-              {t("modal.clear")}
-            </button>
-          )}
-        </div>
-      </div>
-      <div className="settings-section">
-        <label className="settings-label">{t("hub.admin.soundboard.file_label")}</label>
+      <div className="settings-row">
+        <button type="button" onClick={() => fileRef.current?.click()}>{t("hub.admin.soundboard.add_sound")}</button>
         <input
+          ref={fileRef}
           type="file"
-          accept="audio/ogg,.ogg"
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          accept="audio/*"
+          hidden
+          aria-label={t("hub.admin.soundboard.add_sound")}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (f) void openNewSound(f);
+          }}
         />
-        {previewUrl && (
-          <audio controls src={previewUrl} style={{ display: "block", marginTop: "var(--space-2)" }} />
-        )}
       </div>
-      <div className="settings-section">
-        <button onClick={handleUpload} disabled={uploading || !name.trim() || !file}>
-          {uploading ? t("hub.admin.soundboard.uploading") : t("hub.admin.soundboard.upload_button")}
-        </button>
-      </div>
-      </SettingRow>
 
       {clips === null ? (
         error ? <ErrorRetry message={error} onRetry={load} /> : <p className="muted">{t("hub.admin.soundboard.loading")}</p>

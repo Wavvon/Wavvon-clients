@@ -41,6 +41,11 @@ export async function uploadSoundboardClip(
   return res.json() as Promise<SoundboardClip>;
 }
 
+/** The limits an upload is held to (`soundboard.cliplimit`). */
+export async function getSoundboardSettings(): Promise<{ max_clip_secs: number; max_clip_bytes: number }> {
+  return (await hubFetch("/soundboard/settings")).json();
+}
+
 export async function deleteSoundboardClip(id: string): Promise<void> {
   await hubFetch(`/soundboard/${id}`, { method: "DELETE" });
 }
