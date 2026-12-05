@@ -40,7 +40,8 @@ import { WhisperPanel } from "../voice/WhisperPanel";
 import { MicBelowGateWarning } from "../voice/MicBelowGateWarning";
 import {
   DRILL_DEPTH, computeIndent, resolveDrillInScope,
-  flattenAllianceChannels, allianceChannelIcon, computeDragIntent,
+  flattenAllianceChannels, allianceChannelIcon, allianceChannelSelectable,
+  allianceChannelOffersVoiceJoin, computeDragIntent,
 } from "./channelSidebarLayout";
 import { isSpawnerChannel, resolveOwnerDisplayName } from "../../utils/spawnerChannels";
 import { dmPeerLabel } from "../../utils/dmPeerLabel";
@@ -707,7 +708,7 @@ export function ChannelSidebar({
                               </li>
                             );
                           }
-                          const clickable = c.channel_type === "text" || c.channel_type === "forum";
+                          const clickable = allianceChannelSelectable(c);
                           const isSelected =
                             selectedAllianceChannel?.alliance_id === a.id &&
                             selectedAllianceChannel.channel.channel_id === c.channel_id;
@@ -720,7 +721,7 @@ export function ChannelSidebar({
                               title={`Hosted on ${c.hub_name}`}
                             >
                               {allianceChannelIcon(c)} {c.channel_name}
-                              {onJoinAllianceVoice && c.channel_type === "text" && (
+                              {onJoinAllianceVoice && allianceChannelOffersVoiceJoin(c) && (
                                 <button
                                   className="btn-icon alliance-voice-join"
                                   title={t("alliance.voice.join_title", { hub: c.hub_name })}

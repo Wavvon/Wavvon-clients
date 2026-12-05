@@ -389,6 +389,8 @@ export {
   resolveDrillInScope,
   flattenAllianceChannels,
   allianceChannelIcon,
+  allianceChannelSelectable,
+  allianceChannelOffersVoiceJoin,
   computeDragIntent,
 } from "./components/layout/channelSidebarLayout";
 export type { IndentInfo, DrillInScope, AllianceFlatNode, DragIntent, DragRect } from "./components/layout/channelSidebarLayout";
