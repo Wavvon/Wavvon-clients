@@ -3835,42 +3835,6 @@ select:focus-visible {
 }
 
 
-.voice-devices-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-4);
-}
-
-.voice-devices-row select {
-  width: 100%;
-}
-
-/* Two related short controls side by side (e.g. input/output device
-   pickers), collapsing to one column when the container is too narrow
-   to fit both comfortably — unlike voice-devices-row's fixed grid. */
-.settings-row-2col {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-}
-
-.settings-row-2col > * {
-  flex: 1 1 200px;
-  min-width: 200px;
-}
-
-.voice-mic-test {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin-top: var(--space-3);
-}
-
-.voice-mic-test-hint {
-  font-size: var(--text-xs);
-  line-height: var(--leading-normal);
-}
-
 .settings-row {
   display: flex;
   align-items: center;
@@ -3964,17 +3928,6 @@ select:focus-visible {
   outline: none;
 }
 
-
-.public-key {
-  background: var(--bg-sunken);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--r-md);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-  word-break: break-all;
-  user-select: text;
-}
 
 /* ============================================================
    FRIENDS LIST
@@ -8832,55 +8785,6 @@ a.embed-title:hover {
    it is hub-asserted, not proven, so it must not read as a verified marker. */
 .participant-visiting-from { font-size: var(--text-xs); color: var(--text-faint); }
 
-.audio-profile-picker {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 12px;
-}
-.audio-profile-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  padding: 10px 12px;
-  border-radius: 6px;
-  cursor: pointer;
-  border: 2px solid var(--border);
-  background: var(--surface);
-  text-align: left;
-  transition: border-color 0.15s;
-}
-.audio-profile-btn.active {
-  border-color: var(--accent);
-}
-.audio-profile-btn:hover:not(.active) {
-  border-color: var(--text-muted);
-}
-.audio-profile-btn-name {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
-  margin-bottom: 2px;
-}
-.audio-profile-btn-desc {
-  font-size: 11px;
-  color: var(--text-muted);
-}
-.audio-custom-panel {
-  background: var(--bg-sunken);
-  border-radius: 6px;
-  padding: 12px;
-  margin-top: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.settings-value {
-  font-size: 12px;
-  color: var(--text-muted);
-  min-width: 56px;
-  text-align: right;
-}/* ============================================================
    GLOBAL MESSAGE SEARCH (Task #28)
    ============================================================ */
 .global-search-wrap {
@@ -9813,19 +9717,6 @@ a.embed-title:hover {
   gap: 2px;
 }
 
-
-/* A control that does nothing in the current mode stays where it is and says
-   so. Removing it made everything below jump, and left no way to see what the
-   mode had turned off. */
-.settings-section.is-inert .settings-label,
-.settings-section.is-inert .settings-value {
-  color: var(--text-faint);
-}
-
-.settings-section.is-inert input[type="range"] {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
 
 /* ============================================================
    CONFIRM DIALOG
