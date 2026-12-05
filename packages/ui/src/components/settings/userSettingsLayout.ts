@@ -29,7 +29,7 @@ export function userSettingsLayout(t: (key: string) => string, accountAttention?
         item("profile", [t("settings.profile.fields.bio_label"), t("settings.profile.fields.status_label"), t("settings.profile.fields.pronouns_label"), t("settings.account.certifications.label")]),
       ] },
       { id: "device", label: t("settings.menu.group.device"), items: [
-        item("voice", [t("settings.voice.devices.label"), t("settings.ptt.label"), t("settings.voice.noise.label"), t("settings.voice.mic_test.label"), t("settings.voice.quality.label"), t("settings.camera.background_label")]),
+        item("voice", [t("settings.voice.microphone"), t("settings.voice.page.speakers"), t("settings.voice.page.vad_title"), t("settings.voice.page.ptt_title"), t("settings.camera.device_label"), t("settings.camera.background_label"), t("settings.voice.page.advanced_title"), t("settings.voice.bitrate.label"), t("settings.voice.noise.label")]),
         item("appearance", [t("settings.theme.label"), t("settings.language.label")]),
         item("notifications", [t("settings.notifications.desktop.label"), t("settings.notifications.push.label"), t("settings.notifications.mention.label"), t("settings.notifications.voice_sounds.label"), t("settings.notifications.per_hub.label")]),
       ] },

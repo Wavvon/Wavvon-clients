@@ -362,7 +362,7 @@ export async function openSettingRow(page: Page, title: string | RegExp) {
 // for it; with one, the preview starts by itself.
 export async function startCameraPreview(page: Page) {
   const allow = page.getByRole("button", { name: "Allow camera" });
-  const video = page.locator(".camera-preview video");
+  const video = page.locator(".vs-cam-swatch video");
   await expect(allow.or(video)).toBeVisible({ timeout: 10000 });
   if (await allow.isVisible()) await allow.click();
   await expect(video).toBeVisible({ timeout: 15000 });

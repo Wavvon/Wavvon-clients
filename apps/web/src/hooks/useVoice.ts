@@ -8,7 +8,7 @@ import { useBatchedAnnouncement, ROOM_MAP_RADIUS, heardSpeakers } from "@wavvon/
 import i18n from "@wavvon/i18n";
 import type { Channel, VoiceParticipant, MeInfo, SoundboardClip } from "@shared/types";
 import { getScoped, setScoped } from "../utils/accountScope";
-import { loadPttConfig } from "@components/settings/PushToTalkSection";
+import { loadPttConfig } from "../utils/pttConfig";
 import { loadIdentity } from "../identity/store";
 import { resolveDmSendAttribution } from "../platform/commands/dms";
 import { VoiceSession, type AudioProfileConfig } from "../platform/voice";

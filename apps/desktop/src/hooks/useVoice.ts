@@ -7,7 +7,7 @@ import { useHubStreams } from "./useHubStreams";
 import { listenerScope } from "../utils/listenerScope";
 import { playSound, playVoiceTone, INITIAL_SUB_GATE_STATE, nextSubGateState, createPositionCoalescer, type PositionCoalescer } from "@wavvon/core";
 import i18n from "@wavvon/i18n";
-import type { ScreenShareViewerRef } from "@wavvon/ui";
+import type { ScreenShareViewerRef, StoredVoiceValues } from "@wavvon/ui";
 import { voiceTransportFailure, ROOM_MAP_RADIUS, heardSpeakers } from "@wavvon/ui";
 
 interface UseVoiceParams {
@@ -358,69 +358,47 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     localStorage.setItem("wavvon.mediaOutputDeviceId", id);
   }
 
-  async function persistVoiceSettings(
-    input: string,
-    output: string,
-    threshold: number,
-    mode: "vad" | "ptt" = voiceMode,
-    key: string = pttKey,
-  ) {
+  // Settings saves everything it edited at once. One write, from the values
+  // being saved: writing field by field from this render would put back the
+  // ones the previous call had just changed.
+  async function saveVoiceValues(v: StoredVoiceValues) {
+    setVoiceInputDevice(v.inputDevice);
+    setVoiceOutputDevice(v.outputDevice);
+    setVadThreshold(v.vadThreshold);
+    setVoiceMode(v.mode);
+    setPttKey(v.pttKey);
+    setAudioProfile(v.profile);
+    setCustomBitrate(v.customBitrate);
+    setCustomApp(v.customApp);
+    setCustomNoiseSuppress(v.customNoiseSuppress);
+    setCustomVad(v.customVad);
+    // The settings page has one sensitivity, so the custom profile uses it too.
+    setCustomVadThreshold(v.vadThreshold);
+    setCustomFrameMs(v.customFrameMs);
+    setCustomComplexity(v.customComplexity);
+    setMediaOutputDeviceId(v.mediaOutputDevice);
     try {
       await invoke("save_voice_settings", {
         settings: {
-          input_device: input || null,
-          output_device: output || null,
-          vad_threshold: threshold,
-          voice_mode: mode,
-          ptt_key: key,
-          audio_profile: audioProfile,
-          custom_bitrate: customBitrate,
-          custom_app: customApp,
-          custom_noise_suppress: customNoiseSuppress,
-          custom_vad: customVad,
-          custom_vad_threshold: customVadThreshold,
+          input_device: v.inputDevice || null,
+          output_device: v.outputDevice || null,
+          vad_threshold: v.vadThreshold,
+          voice_mode: v.mode,
+          ptt_key: v.pttKey,
+          audio_profile: v.profile,
+          custom_bitrate: v.customBitrate,
+          custom_app: v.customApp,
+          custom_noise_suppress: v.customNoiseSuppress,
+          custom_vad: v.customVad,
+          custom_vad_threshold: v.vadThreshold,
           custom_channels: customChannels,
-          custom_frame_ms: customFrameMs,
-          custom_complexity: customComplexity,
+          custom_frame_ms: v.customFrameMs,
+          custom_complexity: v.customComplexity,
         },
       });
     } catch (e) {
       setError(String(e));
-    }
-  }
-
-  async function persistAudioSettings(
-    profile: "standard" | "music" | "custom" = audioProfile,
-    bitrate: number | null = customBitrate,
-    app: "voip" | "audio" | "lowdelay" = customApp,
-    noiseSuppress: boolean = customNoiseSuppress,
-    vad: boolean = customVad,
-    vadThr: number = customVadThreshold,
-    channels: 1 | 2 = customChannels,
-    frameMs: 20 | 40 | 60 = customFrameMs,
-    complexity: number = customComplexity,
-  ) {
-    try {
-      await invoke("save_voice_settings", {
-        settings: {
-          input_device: voiceInputDevice || null,
-          output_device: voiceOutputDevice || null,
-          vad_threshold: vadThreshold,
-          voice_mode: voiceMode,
-          ptt_key: pttKey,
-          audio_profile: profile,
-          custom_bitrate: bitrate,
-          custom_app: app,
-          custom_noise_suppress: noiseSuppress,
-          custom_vad: vad,
-          custom_vad_threshold: vadThr,
-          custom_channels: channels,
-          custom_frame_ms: frameMs,
-          custom_complexity: complexity,
-        },
-      });
-    } catch (e) {
-      setError(String(e));
+      throw e;
     }
   }
 
@@ -733,8 +711,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     customComplexity,
     setCustomComplexity,
     loadVoiceSettings,
-    persistVoiceSettings,
-    persistAudioSettings,
+    saveVoiceValues,
     toggleMicTest,
     toggleSelfMute,
     toggleSelfDeafen,

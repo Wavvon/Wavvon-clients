@@ -3,7 +3,7 @@ import { openSettingsSection } from "./helpers/settings";
 import { injectSession, mockJson, HUB_URL } from "./helpers/mockApi";
 
 // Settings nav regression: every user-settings tab must be reachable and the
-// Camera tab must render its section. Mock-API — no real hub needed.
+// Webcam card must render its device menu. Mock-API — no real hub needed.
 
 const ME_INFO = {
   public_key: "my-pubkey",
@@ -44,12 +44,12 @@ test("user settings shows every menu entry, and every page is reachable", async 
   }
 });
 
-test("camera tab renders the device picker", async ({ page }) => {
+test("webcam card renders the device menu", async ({ page }) => {
   await setupBaseRoutes(page);
   await page.goto("/");
   await page.locator(".user-menu-trigger:visible").click({ timeout: 10000 });
 
   await page.getByRole("menu").getByRole("menuitem", { name: "Profile", exact: true }).click();
   await openSettingsSection(page, "Camera");
-  await expect(page.getByLabel("Camera device").first()).toBeVisible();
+  await expect(page.locator("#camera-device")).toBeVisible();
 });

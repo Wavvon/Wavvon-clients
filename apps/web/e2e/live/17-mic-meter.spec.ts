@@ -1,11 +1,10 @@
 import { test, expect } from "@playwright/test";
 import { openSettingsSection } from "../helpers/settings";
-import { expectInHub, openSettingRow } from "./helpers/live";
+import { expectInHub } from "./helpers/live";
 
-// P17 — mic level meter in Settings → Voice (client-only; getUserMedia +
-// AnalyserNode). Chromium's fake capture device feeds a tone, which is enough
-// to drive the meter and to cross the transmit gate — so this also covers the
-// verdict the meter now gives about whether anyone would actually hear you.
+// P17 — mic level bar behind the sensitivity line in Settings → Voice and
+// video (client-only; getUserMedia + AnalyserNode). Chromium's fake capture
+// device feeds a tone, which is enough to drive the bar.
 
 test("mic test meter renders and toggles", async ({ page }) => {
   await page.goto("/");
@@ -17,40 +16,21 @@ test("mic test meter renders and toggles", async ({ page }) => {
   await page.getByRole("menu").getByRole("menuitem", { name: "Profile", exact: true }).click();
   await openSettingsSection(page, "Voice");
 
-  await openSettingRow(page, "Sensitivity");
-  await expect(page.getByText("Microphone test")).toBeVisible();
-  const meter = page.getByRole("meter", { name: "Microphone level" });
-  await expect(meter).toBeVisible();
+  // The sensitivity line sits on the level bar: the setting and the evidence
+  // for it are one control.
+  const line = page.getByRole("slider", { name: "Sensitivity" });
+  await expect(line).toBeVisible();
+  await expect(line).toHaveAttribute("aria-valuenow", "0.02");
 
-  // The level at which transmission actually starts, drawn on the bar. Without
-  // it the meter answers "is my mic working", which is not the question
-  // someone nobody can hear is asking.
-  await expect(
-    meter.locator("[title='Wavvon starts transmitting at this level']"),
-  ).toBeVisible();
-
-  // And the setting that moves that line, on the standard profile — it used to
-  // live inside the custom audio panel, so the one control over whether anyone
-  // hears you was reachable only by switching profile. Desktop has always had
-  // it in the open.
-  const sensitivity = page.locator("#vad-sensitivity");
-  await expect(sensitivity).toBeVisible();
-  await expect(sensitivity).toHaveValue("0.02");
-
-  // "Test microphone" until the voice tab was localized (clients 5e90ac8):
-  // the label is now settings.voice.mic_test.start.
-  await page.getByRole("button", { name: "Start mic test" }).click();
+  await page.getByRole("button", { name: "Test", exact: true }).click();
   await expect(page.getByRole("button", { name: "Stop test" })).toBeVisible({ timeout: 10000 });
 
-  // `--use-fake-device-for-media-stream` feeds a tone loud enough to cross the
-  // gate, so this is the "nothing to fix here" verdict. (The header of this
-  // file used to say fake audio would not move the bar. It does — that claim
-  // was only ever tested against a meter that said nothing either way.)
-  const verdict = page.getByText("Loud enough", { exact: false });
-  await expect(verdict).toBeVisible({ timeout: 15000 });
+  // `--use-fake-device-for-media-stream` feeds a tone, which is a level that
+  // only a decoded capture can move.
+  const fill = line.locator(".mic-meter-fill");
+  await expect.poll(() => fill.evaluate((e) => parseFloat((e as HTMLElement).style.width)), { timeout: 15000 }).toBeGreaterThan(0);
 
   await page.getByRole("button", { name: "Stop test" }).click();
-  await expect(page.getByRole("button", { name: "Start mic test" })).toBeVisible();
-  // The verdict belongs to the run that produced it.
-  await expect(verdict).not.toBeVisible();
+  await expect(page.getByRole("button", { name: "Test", exact: true })).toBeVisible();
+  await expect.poll(() => fill.evaluate((e) => parseFloat((e as HTMLElement).style.width))).toBe(0);
 });

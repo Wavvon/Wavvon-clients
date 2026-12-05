@@ -1,9 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Hub } from "../types";
-import { AudioProfileSection } from "./AudioProfileSection";
-import { MicLevelMeter } from "./MicLevelMeter";
-import { PttKeyBinder } from "./PttKeyBinder";
 import { DISCOVERY_URL } from "../constants";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import {
@@ -37,8 +34,10 @@ import { RecoveryTab } from "./settings/RecoveryTab";
 import { HomeHubsTab } from "./settings/HomeHubsTab";
 import { identityNeedsBackup } from "../utils/identityBackup";
 import { loadTrustRoots, saveTrustRoots } from "../utils/trustRoots";
-import { addTrustRoot, CameraTab, type TrustRoot } from "@wavvon/ui";
+import { addTrustRoot, type TrustRoot } from "@wavvon/ui";
 import { DevicesTab } from "./settings/DevicesTab";
+import { VoiceTab } from "./settings/VoiceTab";
+import type { useVoice } from "../hooks/useVoice";
 import { PrivacyTab } from "./settings/PrivacyTab";
 import { NotificationsTab } from "./settings/NotificationsTab";
 import { lookupIssuerHub } from "../hooks/hubAdminActions";
@@ -59,42 +58,9 @@ export interface SettingsPageProps {
   activeHubUrl: string;
   isAdmin: boolean;
   publicKey: string | null;
-  audioInputs: string[];
-  audioOutputs: string[];
-  voiceInputDevice: string;
-  voiceOutputDevice: string;
-  onInputDeviceChange: (v: string) => void;
-  onOutputDeviceChange: (v: string) => void;
-  mediaOutputDevices: { deviceId: string; label: string }[];
-  mediaOutputDeviceId: string;
-  onMediaOutputDeviceChange: (id: string) => void;
-  vadThreshold: number;
-  onVadChange: (v: number) => void;
-  voiceMode: "vad" | "ptt";
-  onVoiceModeChange: (m: "vad" | "ptt") => void;
-  pttKey: string;
-  onPttKeyChange: (k: string) => void;
-  audioProfile: "standard" | "music" | "custom";
-  onAudioProfileChange: (p: "standard" | "music" | "custom") => void;
-  customBitrate: number | null;
-  onCustomBitrateChange: (v: number | null) => void;
-  customApp: "voip" | "audio" | "lowdelay";
-  onCustomAppChange: (v: "voip" | "audio" | "lowdelay") => void;
-  customNoiseSuppress: boolean;
-  onCustomNoiseSuppressChange: (v: boolean) => void;
-  customVad: boolean;
-  onCustomVadChange: (v: boolean) => void;
-  customVadThreshold: number;
-  onCustomVadThresholdChange: (v: number) => void;  customFrameMs: 20 | 40 | 60;
-  onCustomFrameMsChange: (v: 20 | 40 | 60) => void;
-  customComplexity: number;
-  onCustomComplexityChange: (v: number) => void;
-  inVoice: boolean;
+  voice: ReturnType<typeof useVoice>;
   mentionPingEnabled: boolean;
   onMentionPingChange: (v: boolean) => void;
-  micLevel: number;
-  micTesting: boolean;
-  onToggleMicTest: () => void;
   recoveryPhrase: string | null;
   onShowRecovery: () => void;
   onClearLocalData: () => void;
@@ -261,141 +227,7 @@ export function SettingsPage(props: SettingsPageProps) {
           </section>
         )}
 
-        {section === "voice" && (
-          <section>
-            <h1>{t("settings.tabs.voice")}</h1>
-
-            <SettingRow
-              title={t("settings.voice.devices.label")}
-              state={props.voiceInputDevice || t("settings.voice.system_default")}
-            >
-              <div className="voice-devices-row">
-                <div>
-                  <label className="settings-label" htmlFor="settings-mic">{t("settings.voice.microphone")}</label>
-                  <select
-                    id="settings-mic"
-                    value={props.voiceInputDevice}
-                    onChange={(e) => props.onInputDeviceChange(e.target.value)}
-                  >
-                    <option value="">{t("settings.voice.system_default")}</option>
-                    {props.audioInputs.map((d) => (
-                      <option key={d} value={d}>{d}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="settings-label" htmlFor="settings-speaker">{t("settings.voice.speaker")}</label>
-                  <select
-                    id="settings-speaker"
-                    value={props.voiceOutputDevice}
-                    onChange={(e) => props.onOutputDeviceChange(e.target.value)}
-                  >
-                    <option value="">{t("settings.voice.system_default")}</option>
-                    {props.audioOutputs.map((d) => (
-                      <option key={d} value={d}>{d}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              {props.mediaOutputDevices.length > 0 && (
-                <div className="voice-devices-row" style={{ marginTop: "var(--space-3)" }}>
-                  <div>
-                    <label className="settings-label" htmlFor="settings-media-speaker">{t("settings.voice.media_speaker", "Screen share audio output")}</label>
-                    <select
-                      id="settings-media-speaker"
-                      value={props.mediaOutputDeviceId}
-                      onChange={(e) => props.onMediaOutputDeviceChange(e.target.value)}
-                    >
-                      <option value="">{t("settings.voice.system_default")}</option>
-                      {props.mediaOutputDevices.map((d) => (
-                        <option key={d.deviceId} value={d.deviceId}>{d.label}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              )}
-            </SettingRow>
-
-            <SettingRow
-              title={t("settings.voice.vad.sensitivity")}
-              state={props.vadThreshold.toFixed(3)}
-            >
-              <p className="muted">{t("settings.voice.sensitivity.hint")}</p>
-              <MicLevelMeter
-                level={props.micLevel}
-                threshold={props.vadThreshold}
-                onChange={props.onVadChange}
-              />
-              <div className="voice-mic-test">
-                <button onClick={props.onToggleMicTest} className="btn-small">
-                  {props.micTesting ? t("settings.voice.mic_test.stop") : t("settings.voice.mic_test.start")}
-                </button>
-                <span className="muted voice-mic-test-hint">
-                  {t("settings.voice.mic_test.hint")}
-                </span>
-              </div>
-            </SettingRow>
-
-            <SettingRow
-              title={t("settings.voice.mode.label")}
-              state={t(`settings.voice.mode.${props.voiceMode}`)}
-            >
-              <p className="muted">{t("settings.voice.mode.hint")}</p>
-              <div className="settings-row">
-                <label className="checkbox-label">
-                  <input
-                    type="radio"
-                    name="voice-mode"
-                    checked={props.voiceMode === "vad"}
-                    onChange={() => props.onVoiceModeChange("vad")}
-                  />
-                  {t("settings.voice.mode.vad")}
-                </label>
-                <label className="checkbox-label">
-                  <input
-                    type="radio"
-                    name="voice-mode"
-                    checked={props.voiceMode === "ptt"}
-                    onChange={() => props.onVoiceModeChange("ptt")}
-                  />
-                  {t("settings.voice.mode.ptt")}
-                </label>
-              </div>
-              {props.voiceMode === "ptt" && (
-                <PttKeyBinder
-                  value={props.pttKey}
-                  onChange={props.onPttKeyChange}
-                />
-              )}
-            </SettingRow>
-
-            <SettingRow
-              title={t("settings.voice.quality.label")}
-              state={t(`settings.voice.quality.${props.audioProfile}`)}
-            >
-              <AudioProfileSection
-                profile={props.audioProfile}
-                onProfile={props.onAudioProfileChange}
-                customBitrate={props.customBitrate}
-                onCustomBitrate={props.onCustomBitrateChange}
-                customApp={props.customApp}
-                onCustomApp={props.onCustomAppChange}
-                customNoiseSuppress={props.customNoiseSuppress}
-                onCustomNoiseSuppress={props.onCustomNoiseSuppressChange}
-                customVad={props.customVad}
-                onCustomVad={props.onCustomVadChange}
-                customVadThreshold={props.customVadThreshold}
-                onCustomVadThreshold={props.onCustomVadThresholdChange}                customFrameMs={props.customFrameMs}
-                onCustomFrameMs={props.onCustomFrameMsChange}
-                customComplexity={props.customComplexity}
-                onCustomComplexity={props.onCustomComplexityChange}
-                inVoice={props.inVoice}
-              />
-            </SettingRow>
-          </section>
-        )}
-
-        {section === "voice" && <CameraTab />}
+        {section === "voice" && <VoiceTab voice={props.voice} />}
 
         {section === "help" && (
           <>
