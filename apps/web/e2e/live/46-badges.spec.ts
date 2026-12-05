@@ -77,13 +77,12 @@ test("a granted badge shows in the member's portfolio and can be hidden", async 
 
     await member.getByRole("menu").getByRole("menuitem", { name: "Profile", exact: true }).click();
     await openSettingsSection(member, "Profile");
-    const section = member
-      .locator(".settings-section", { has: member.getByText("Badges & certifications") })
-      .first();
+    const section = member.locator(".pc-block", { has: member.locator(".pc-label", { hasText: "Badges" }) });
     await expect(section.getByText("Top Contributor")).toBeVisible({ timeout: 10000 });
 
-    // Hide it → the choice persists locally (curation).
+    // Hide it, then Save → the choice persists locally (curation).
     await section.getByRole("button", { name: "Hide" }).first().click();
+    await member.locator(".settings-save-notice").getByRole("button", { name: "Save", exact: true }).click();
     await expect
       .poll(async () => (await scopedLocalStorageItem(member, "wavvon.hiddenBadges")) ?? "")
       .toMatch(/[0-9a-f]{16,}/);
