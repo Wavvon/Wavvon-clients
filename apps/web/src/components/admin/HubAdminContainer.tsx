@@ -15,8 +15,9 @@ import {
   webhookActions, auditLogActions,
   memberCertActions, entryActions, badgeActions, soundboardActions, allianceActions,
   hubIconActions, surveyActions, applicationActions,
-  stickerPacksActions, stickerStorageActions, stickerSettingsActions,
+  stickerPacksActions, stickerStorageActions, stickerSettingsActions, banlistActions,
 } from "../../platform/adminActions";
+import { getUserProfile } from "../../platform/commands/profiles";
 import { getSoundboardSettings } from "../../platform/commands/soundboard";
 import { fetchMemberHistory, listBanlistFlags, dismissBanlistFlag, listReports, reviewReport, getLockdown, putLockdown } from "../../platform/commands/moderation";
 import {
@@ -43,6 +44,7 @@ const crestEditorActions = { get: getOwnCrest, save: saveOwnCrest };
 const contentReportActions = { listReports, reviewReport };
 const lockdownActions = { getLockdown, putLockdown };
 const banlistFlagActions = { listFlags: listBanlistFlags, dismissFlag: dismissBanlistFlag };
+const lookupName = (pk: string) => getUserProfile(pk).then((p) => p.display_name ?? null);
 import { listRecoveryPeople, listRecoveryRequestsToAttest } from "../../platform/commands/recoveryPeople";
 import { outgoingWebhookActions } from "./outgoingWebhookActions";
 import { getCrestPolicy, getOwnCrest, saveCrestPolicy, saveOwnCrest } from "../../platform/commands/crestPolicy";
@@ -173,7 +175,7 @@ export function HubAdminContainer({
         onVoiceUnmuteMember={hubAdmin.onVoiceUnmuteMember}
         voiceMutedKeys={hubAdmin.voiceMutedKeys}
         bans={hubAdmin.hubAdminBans}
-        onUnban={(pk) => hubFetch(`/moderation/bans/${pk}`, { method: "DELETE" }).catch(() => {})}
+        onUnban={hubAdmin.onUnban}
         invites={hubAdmin.hubAdminInvites}
         activeHubUrl={activeHubUrl}
         myPubkey={publicKey ?? ""}
@@ -231,6 +233,9 @@ export function HubAdminContainer({
           reports: contentReportActions,
           banlistFlags: activeHubSupports("moderation.banlistflags") ? banlistFlagActions : undefined,
           lockdown: activeHubSupports("hub.lockdown") ? lockdownActions : undefined,
+          banlist: banlistActions,
+          lookupName,
+          pages: activeHubSupports("moderation.pages"),
         }}
         renderOutgoingWebhooks={() => (
           <OutgoingWebhooksSection channels={channels} actions={outgoingWebhookActions} />

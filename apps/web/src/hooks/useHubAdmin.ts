@@ -126,6 +126,12 @@ export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdm
     listBans().then(setHubAdminBans).catch(() => {});
   }
 
+  // Throws on failure: the Ban page shows the hub's message.
+  async function handleUnban(publicKey: string) {
+    await hubFetch(`/moderation/bans/${publicKey}`, { method: "DELETE" });
+    setHubAdminBans(await listBans());
+  }
+
   async function handleMuteMember(publicKey: string) {
     await muteMember(publicKey, null);
     await refreshMutes();
@@ -237,6 +243,7 @@ export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdm
     voiceMutedKeys,
     onKickMember: handleKickMember,
     onBanMember: handleBanMember,
+    onUnban: handleUnban,
     onMuteMember: handleMuteMember,
     onUnmuteMember: handleUnmuteMember,
     mutes,

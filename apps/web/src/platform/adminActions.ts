@@ -155,7 +155,7 @@ export const memberCertActions: MemberCertActions = {
   listCertTypes, createCertType, deleteCertType,
 };
 
-const banlistActions: FederatedBanlistActions = {
+export const banlistActions: FederatedBanlistActions = {
   getBanlistSettings, getBanlistEntries, getBanlistOverrides,
   addBanlistSource, removeBanlistSource, updateBanlistSourcePolicy,
   addBanlistOverride, removeBanlistOverride, setBanlistPublish,
@@ -166,7 +166,6 @@ export const entryActions: EntryRequirementsActions = {
   listKnownHubs: listKnownIssuerHubs,
   lookupHub: lookupIssuerHub,
   setLobbySettings, setChallengeSettings, getLobbyWelcome,
-  banlist: banlistActions,
 };
 
 export const badgeActions: BadgesSectionActions = { grantUserBadge };

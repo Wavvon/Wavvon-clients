@@ -32,6 +32,7 @@ pub(crate) async fn get_audit_log(
     limit: Option<i64>,
     event_type: Option<String>,
     actor: Option<String>,
+    staff_only: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let token = crate::state::session_for_url(&state, &hub_url)?;
@@ -45,6 +46,9 @@ pub(crate) async fn get_audit_log(
     }
     if let Some(a) = actor {
         query.push_str(&format!("&actor={a}"));
+    }
+    if staff_only == Some(true) {
+        query.push_str("&staff_only=true");
     }
     let res = state
         .http_client

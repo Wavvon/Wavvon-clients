@@ -1379,7 +1379,7 @@ pub(crate) async fn update_my_profile_on_hub(
 // Web has had these since the moderation suite shipped; desktop had no surface
 // for them at all, so a moderator on desktop could not see what members had
 // flagged. Parity pass 2026-09-08 — the UI is the shared
-// `ContentReportsSection`, and this is the transport half.
+// `ReportsPage`, and this is the transport half.
 // ---------------------------------------------------------------------------
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -1388,6 +1388,9 @@ pub(crate) struct Report {
     pub message_id: String,
     pub message_content: Option<String>,
     pub channel_id: String,
+    /// Who wrote the message, on a hub with `moderation.pages`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_author_pubkey: Option<String>,
     pub reporter_pubkey: String,
     pub reason: String,
     pub reported_at: i64,
@@ -1486,6 +1489,9 @@ pub(crate) struct BanlistFlag {
     pub id: String,
     pub subject_pubkey: String,
     pub source_hub_pubkey: String,
+    /// The followed source's name, on a hub with `moderation.pages`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_name: Option<String>,
     pub reason: Option<String>,
     pub listed_at: i64,
     pub raised_at: i64,
@@ -1550,6 +1556,12 @@ pub(crate) struct BanlistSource {
     pub added_at: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub issuer_pubkey: Option<String>,
+    /// The source hub's name and the entries its last sync left, on a hub
+    /// with `moderation.pages`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry_count: Option<i64>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]

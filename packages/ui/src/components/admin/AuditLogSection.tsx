@@ -1,14 +1,18 @@
-import { useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
-import { formatPubkey, formatDate, formatTime } from "@wavvon/core";
+import { useEffect, useState, type ReactNode } from "react";
+import { Trans, useTranslation } from "react-i18next";
+import { formatDate, formatPubkey } from "@wavvon/core";
 import type { AuditLogEntry, AuditLogPage } from "../../types";
 import { ErrorRetry } from "../ErrorRetry";
+import { SettingsCard } from "../settings/voice/SettingsCard";
+import { useNames, type NameSource } from "./useNames";
 
 export interface AuditLogQuery {
   cursor?: number;
   limit: number;
   eventType?: string;
   actor?: string;
+  /** Only what administrators and moderators did (`moderation.pages`). */
+  staffOnly?: boolean;
 }
 
 export interface AuditLogSectionActions {
@@ -17,33 +21,69 @@ export interface AuditLogSectionActions {
 
 interface Props {
   actions: AuditLogSectionActions;
-  /** Names for the keys in the log; anyone not listed shows as a key. */
+  /** The people offered in the "who" filter. */
   members: { public_key: string; display_name: string | null }[];
   channels: { id: string; name: string }[];
+  names: NameSource;
+  /** The hub has `moderation.pages`: ask for staff actions only. */
+  staffOnly: boolean;
 }
 
 const PAGE = 20;
 
-/** The events a hub writes, offered as the type filter. */
-const EVENT_TYPES = [
-  "channel.created",
-  "channel.deleted",
-  "channel.permission_overwrite.set",
-  "channel.permission_overwrite.cleared",
-  "member.joined",
-  "member.left",
-  "member.kicked",
+/** What administrators and moderators do, as the hub's `staff_only` filter
+ *  defines it (Wavvon-server `STAFF_EVENT_TYPES`). */
+const STAFF_EVENT_TYPES = [
   "member.banned",
-  "voice.joined",
-  "voice.left",
-  "message.created",
+  "member.kicked",
+  "voice.kicked",
+  "message.deleted_by_moderator",
+  "message.deleted_by_visitor",
+  "forum.post_deleted_by_visitor",
+  "forum.reply_deleted_by_visitor",
+  "role.assigned",
+  "role.unassigned",
   "role.appearance_updated",
   "role_category.created",
   "role_category.updated",
   "role_category.deleted",
+  "channel.created",
+  "channel.deleted",
+  "channel.permission_overwrite.set",
+  "channel.permission_overwrite.cleared",
+  "invite.created",
+  "hub.updated",
+  "hub.lockdown",
+];
+
+/** A hub without `moderation.pages` cannot filter to staff; these are the
+ *  other events it writes. */
+const OTHER_EVENT_TYPES = [
+  "member.joined",
+  "member.left",
+  "voice.joined",
+  "voice.left",
+  "message.created",
   "soundboard.clip_uploaded",
   "soundboard.clip_deleted",
 ];
+
+/** Which page of the hub settings a `hub.updated` field belongs to. */
+const FIELD_AREA: Record<string, string> = {
+  name: "card", description: "card", icon: "card", landing_image: "card", landing_colors: "card", spoken_languages: "card",
+  timezone: "behaviour", birthdays_enabled: "behaviour", name_color_mode: "behaviour", afk_channel_id: "behaviour",
+  afk_timeout_secs: "behaviour", max_channel_depth: "behaviour", farewell_label: "behaviour",
+  require_approval: "entry", min_security_level: "entry", lobby_enabled: "entry", lobby_message: "entry", challenge_difficulty: "entry",
+  max_attachment_bytes: "attachments", max_upload_bytes: "attachments", max_preview_image_bytes: "attachments",
+};
+const AREA_ORDER = ["card", "behaviour", "entry", "attachments", "other"];
+
+/** What a `hub.updated` row names: the first page, in menu order, that one of
+ *  the changed fields belongs to. */
+export function hubUpdatedArea(fields: string[]): string {
+  const areas = fields.map((f) => FIELD_AREA[f] ?? "other");
+  return AREA_ORDER.find((a) => areas.includes(a)) ?? "other";
+}
 
 /**
  * Turn either answer of `GET /admin/audit-log` into one page shape. A hub with
@@ -64,30 +104,8 @@ export function normalizeAuditPage(body: unknown, limit: number): AuditLogPage {
   return { entries: env.entries, next_cursor: env.next_cursor, newestFirst: false };
 }
 
-interface Run {
-  first: AuditLogEntry;
-  entries: AuditLogEntry[];
-}
-
-/** Days, newest first, each a list of runs: consecutive entries of one event
- *  by one actor (nine channels made in a minute) collapse into one line. */
-function byDay(entries: AuditLogEntry[]): { day: string; runs: Run[] }[] {
-  const out: { day: string; runs: Run[] }[] = [];
-  for (const e of entries) {
-    const day = formatDate(e.at);
-    let group = out[out.length - 1];
-    if (!group || group.day !== day) {
-      group = { day, runs: [] };
-      out.push(group);
-    }
-    const run = group.runs[group.runs.length - 1];
-    if (run && run.first.event_type === e.event_type && run.first.actor_pubkey === e.actor_pubkey) run.entries.push(e);
-    else group.runs.push({ first: e, entries: [e] });
-  }
-  return out;
-}
-
-export function AuditLogSection({ actions, members, channels }: Props) {
+/** H-Registro: one row per act, what was done, who did it and when. */
+export function AuditLogSection({ actions, members, channels, names, staffOnly }: Props) {
   const { t, i18n } = useTranslation();
   const [entries, setEntries] = useState<AuditLogEntry[]>([]);
   const [cursor, setCursor] = useState<number | null>(null);
@@ -106,6 +124,7 @@ export function AuditLogSection({ actions, members, channels }: Props) {
         limit: PAGE,
         eventType: eventType || undefined,
         actor: actor || undefined,
+        staffOnly: staffOnly || undefined,
       });
       setEntries((prev) => (next == null ? page.entries : [...prev, ...page.entries]));
       setCursor(page.next_cursor);
@@ -122,31 +141,56 @@ export function AuditLogSection({ actions, members, channels }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventType, actor]);
 
-  const nameOf = (pubkey: string | null) =>
-    pubkey ? members.find((m) => m.public_key === pubkey)?.display_name || formatPubkey(pubkey) : t("hub.admin.audit.the_hub");
+  const nameOf = useNames(entries.flatMap((e) => [e.actor_pubkey, e.target_pubkey]), names);
+  const types = staffOnly ? STAFF_EVENT_TYPES : [...STAFF_EVENT_TYPES, ...OTHER_EVENT_TYPES];
+  const typeLabel = (type: string) => {
+    const key = `hub.admin.mod.log.type.${type}`;
+    return i18n.exists(key) ? t(key) : type;
+  };
 
-  function sentence(e: AuditLogEntry): string {
-    const payload = (e.payload ?? {}) as { name?: string };
+  function what(e: AuditLogEntry): ReactNode {
+    const payload = (e.payload ?? {}) as { name?: string; role_name?: string; code?: string; fields?: string[]; enabled?: boolean };
     const channel = payload.name ?? channels.find((c) => c.id === e.channel_id)?.name ?? t("hub.admin.audit.deleted_channel");
-    const vars = { actor: nameOf(e.actor_pubkey), target: nameOf(e.target_pubkey ?? e.actor_pubkey), channel };
-    const key = `hub.admin.audit.event.${e.event_type}`;
-    return i18n.exists(key) ? t(key, vars) : t("hub.admin.audit.event_unknown", { ...vars, event: e.event_type });
+    const bold = { b: <strong /> };
+    if (e.event_type === "hub.updated") {
+      const fields = payload.fields ?? [];
+      return (
+        <>
+          {t(`hub.admin.mod.log.hub_updated.${hubUpdatedArea(fields)}`)}
+          {fields.length > 1 && <span className="muted"> {t("hub.admin.mod.log.and_more", { count: fields.length - 1 })}</span>}
+        </>
+      );
+    }
+    if (e.event_type === "hub.lockdown") return t(payload.enabled === false ? "hub.admin.mod.log.lockdown_off" : "hub.admin.mod.log.lockdown_on");
+    const values = {
+      target: e.target_pubkey ? nameOf(e.target_pubkey) : "",
+      channel,
+      role: payload.role_name ?? "",
+      code: payload.code ?? "",
+      event: e.event_type,
+    };
+    const key = `hub.admin.mod.log.event.${e.event_type}`;
+    return i18n.exists(key)
+      ? <Trans i18nKey={key} values={values} components={bold} />
+      : t("hub.admin.mod.log.unknown", values);
   }
+
+  const when = (at: number) => formatDate(at, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
   return (
     <section>
-      <h1>{t("hub.admin.audit.title")}</h1>
-      <p className="muted">{t("hub.admin.audit.hint")}</p>
+      <h1>{t("settings.menu.hub.audit")}</h1>
+      <p className="st-lead">{t("hub.admin.mod.log.lead")}</p>
       {filterable && (
-        <div className="settings-row" style={{ gap: "var(--space-2)", flexWrap: "wrap" }}>
+        <div className="md-filters">
           <select aria-label={t("hub.admin.audit.filter_event")} value={eventType} onChange={(e) => setEventType(e.target.value)}>
-            <option value="">{t("hub.admin.audit.filter_event_all")}</option>
-            {EVENT_TYPES.map((type) => (
-              <option key={type} value={type}>{type}</option>
+            <option value="">{t("hub.admin.mod.log.all_actions")}</option>
+            {types.map((type) => (
+              <option key={type} value={type}>{typeLabel(type)}</option>
             ))}
           </select>
           <select aria-label={t("hub.admin.audit.filter_actor")} value={actor} onChange={(e) => setActor(e.target.value)}>
-            <option value="">{t("hub.admin.audit.filter_actor_all")}</option>
+            <option value="">{t("hub.admin.mod.log.all_people")}</option>
             {members.map((m) => (
               <option key={m.public_key} value={m.public_key}>{m.display_name || formatPubkey(m.public_key)}</option>
             ))}
@@ -157,45 +201,35 @@ export function AuditLogSection({ actions, members, channels }: Props) {
 
       {entries.length === 0 && !loading && error ? (
         <ErrorRetry message={error} onRetry={() => load()} />
-      ) : entries.length === 0 && !loading ? (
-        <p className="muted">{t("hub.admin.audit.empty")}</p>
       ) : (
-        <div style={{ marginTop: "var(--space-3)" }}>
-          {byDay(entries).map((group) => (
-            <div key={group.day} className="audit-day">
-              <div className="audit-day-label">{group.day}</div>
-              {group.runs.map((run) =>
-                run.entries.length === 1 ? (
-                  <div key={run.first.seq} className="audit-entry">
-                    <span className="audit-entry-time">{formatTime(run.first.at)}</span>
-                    <span className="audit-entry-what">{sentence(run.first)}</span>
+        <div className="vs-group md-log">
+          <SettingsCard>
+            {entries.length === 0 ? (
+              <p className="muted md-empty">{loading ? t("hub.admin.audit.loading") : t("hub.admin.audit.empty")}</p>
+            ) : (
+              <div role="table" aria-label={t("settings.menu.hub.audit")}>
+                <div className="md-table-head md-cols-log" role="row">
+                  <span role="columnheader">{t("hub.admin.mod.col.action")}</span>
+                  <span role="columnheader">{t("hub.admin.mod.col.who")}</span>
+                  <span role="columnheader">{t("hub.admin.mod.col.when")}</span>
+                </div>
+                {entries.map((e) => (
+                  <div key={e.seq} className="md-table-row md-cols-log" role="row">
+                    <span role="cell">{what(e)}</span>
+                    <span role="cell" title={e.actor_pubkey ?? undefined}>{e.actor_pubkey ? nameOf(e.actor_pubkey) : t("hub.admin.audit.the_hub")}</span>
+                    <span role="cell">{when(e.at)}</span>
                   </div>
-                ) : (
-                  <details key={run.first.seq} className="audit-entry">
-                    <summary>
-                      <span className="audit-entry-time">{formatTime(run.first.at)}</span>
-                      <span className="audit-entry-what">
-                        {sentence(run.first)} <span className="muted">{t("hub.admin.audit.and_more", { count: run.entries.length - 1 })}</span>
-                      </span>
-                    </summary>
-                    {run.entries.slice(1).map((e) => (
-                      <div key={e.seq} className="audit-entry">
-                        <span className="audit-entry-time">{formatTime(e.at)}</span>
-                        <span className="audit-entry-what">{sentence(e)}</span>
-                      </div>
-                    ))}
-                  </details>
-                ),
-              )}
-            </div>
-          ))}
+                ))}
+              </div>
+            )}
+          </SettingsCard>
         </div>
       )}
 
-      {loading && <p className="muted">{t("hub.admin.audit.loading")}</p>}
+      {entries.length > 0 && loading && <p className="muted md-more">{t("hub.admin.audit.loading")}</p>}
       {cursor != null && !loading && (
-        <button className="btn-secondary" style={{ marginTop: "var(--space-3)" }} onClick={() => load(cursor)}>
-          {t(filterable ? "hub.admin.audit.load_older" : "hub.admin.audit.load_more")}
+        <button type="button" className="md-more" onClick={() => load(cursor)}>
+          {t(filterable ? "hub.admin.mod.log.older" : "hub.admin.audit.load_more")}
         </button>
       )}
     </section>
