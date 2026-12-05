@@ -66,7 +66,11 @@ export const DESKTOP_DOWNLOAD_URL = "https://github.com/Wavvon/Wavvon-clients/re
 // cannot accidentally light up a directory in the hub build.
 const DIRECTORY_URL: string | null = null;
 
-export const DISCOVERY_URL: string | null = MULTI_HUB ? DIRECTORY_URL : null;
+// A dev server may point at a local directory (VITE_DEV_DIRECTORY_URL) to
+// exercise those surfaces; a production build never reads it.
+const DEV_DIRECTORY_URL: string | null = import.meta.env.DEV ? import.meta.env.VITE_DEV_DIRECTORY_URL || null : null;
+
+export const DISCOVERY_URL: string | null = MULTI_HUB ? DEV_DIRECTORY_URL ?? DIRECTORY_URL : null;
 
 // Small preset palette for role/role-category color pickers. Free hex input
 // is offered alongside these for anything more specific.

@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import type { HubBadge, HubSelfTagSettings, PendingBadgeOffer } from "../../types";
 import { useConfirm } from "../ConfirmDialog";
 import { SettingRow } from "../SettingRow";
-import { useDraftSection } from "../settings/SettingsDraft";
 
 export interface ServerTagsSectionActions {
   getDiscoveryTags: () => Promise<HubSelfTagSettings>;
@@ -18,16 +17,13 @@ export interface ServerTagsSectionActions {
 
 interface Props {
   actions: ServerTagsSectionActions;
-  /** Self-tags are edited on the hub card; only the NSFW flag stays here. */
-  tagsOnCard?: boolean;
 }
 
-export function ServerTagsSection({ actions, tagsOnCard }: Props) {
+/** Badges between hubs: the ones others gave this hub, offers waiting, and
+ *  giving one. Self-tags and the adult flag are edited on the hub card. */
+export function ServerTagsSection({ actions }: Props) {
   const { t } = useTranslation();
   const { confirm, dialog } = useConfirm();
-  const [tagsInput, setTagsInput] = useState("");
-  const [nsfw, setNsfw] = useState(false);
-  const [savedTags, setSavedTags] = useState({ tags: "", nsfw: false });
   const [error, setError] = useState<string | null>(null);
 
   const [badges, setBadges] = useState<HubBadge[]>([]);
@@ -39,19 +35,9 @@ export function ServerTagsSection({ actions, tagsOnCard }: Props) {
   const [grantStatus, setGrantStatus] = useState<"idle" | "sending" | "ok" | string>("idle");
 
   useEffect(() => {
-    void loadTags();
     void loadBadgeData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  async function loadTags() {
-    try {
-      const s = await actions.getDiscoveryTags();
-      setTagsInput(s.self_tags.join(", "));
-      setNsfw(s.nsfw);
-      setSavedTags({ tags: s.self_tags.join(", "), nsfw: s.nsfw });
-    } catch { /* first load — ignore */ }
-  }
 
   async function loadBadgeData() {
     setLoadingBadges(true);
@@ -63,23 +49,6 @@ export function ServerTagsSection({ actions, tagsOnCard }: Props) {
       setLoadingBadges(false);
     }
   }
-
-  useDraftSection(
-    "server-tags",
-    (!tagsOnCard && tagsInput !== savedTags.tags) || nsfw !== savedTags.nsfw,
-    async () => {
-      // With the tags on the card, keep whatever the card last saved.
-      const tags = tagsOnCard
-        ? (await actions.getDiscoveryTags()).self_tags
-        : tagsInput.split(",").map((t) => t.trim()).filter(Boolean);
-      await actions.setDiscoveryTags(tags, nsfw);
-      setSavedTags({ tags: tagsInput, nsfw });
-    },
-    () => {
-      setTagsInput(savedTags.tags);
-      setNsfw(savedTags.nsfw);
-    },
-  );
 
   async function handleAccept(id: string) {
     try { await actions.acceptBadge(id); await loadBadgeData(); } catch { /* ignore */ }
@@ -123,32 +92,8 @@ export function ServerTagsSection({ actions, tagsOnCard }: Props) {
   return (
     <section>
       {dialog}
-      <h1>{t("hub.admin.tags.title")}</h1>
+      <h2>{t("hub.admin.tags.badges.label")}</h2>
       {error && <p className="error-text">{error}</p>}
-
-      <SettingRow
-        title={t("hub.admin.tags.self.label")}
-        state={tagsInput.trim() || t("settings.row.none")}
-      >
-        {tagsOnCard ? (
-          <p className="muted">{t("hub.admin.tags.self.on_card")}</p>
-        ) : (
-          <>
-            <p className="muted">{t("hub.admin.tags.self.hint")}</p>
-            <input
-              type="text"
-              value={tagsInput}
-              onChange={(e) => setTagsInput(e.target.value)}
-              placeholder={t("hub.admin.tags.self.placeholder")}
-              style={{ width: "100%" }}
-            />
-          </>
-        )}
-        <label className="checkbox-label" style={{ marginTop: 8 }}>
-          <input type="checkbox" checked={nsfw} onChange={(e) => setNsfw(e.target.checked)} />
-          {t("hub.admin.tags.nsfw")}
-        </label>
-      </SettingRow>
 
       <SettingRow
         title={t("hub.admin.tags.badges.label")}

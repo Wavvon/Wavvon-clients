@@ -140,13 +140,10 @@ export function useHubAdmin({
     }
   }
 
+  // Throws on failure: the settings draft keeps the change and says why.
   async function handleHubListedChange(next: boolean) {
-    try {
-      await invoke("set_hub_listed", { hubUrl: activeHubUrl(), listed: next });
-      setHubListedState(next);
-    } catch (e) {
-      setError(String(e));
-    }
+    await invoke("set_hub_listed", { hubUrl: activeHubUrl(), listed: next });
+    setHubListedState(next);
   }
 
   async function refreshPending() {
@@ -282,7 +279,7 @@ export function useHubAdmin({
   ) {
     // A refusal (a taken code) goes back to the form, which shows it beside
     // the field instead of in the error banner.
-    await invoke<InviteInfo>("create_invite", {
+    const invite = await invoke<InviteInfo>("create_invite", {
       maxUses,
       expiresInSeconds,
       grantRoleId,
@@ -291,6 +288,7 @@ export function useHubAdmin({
     });
     await refreshInvites();
     setToast(i18n.t("toast.invite_created"));
+    return invite;
   }
 
   async function handleRevokeInvite(code: string) {

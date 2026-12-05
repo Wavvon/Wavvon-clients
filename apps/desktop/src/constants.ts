@@ -17,7 +17,9 @@ export const MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024;
 // The public hub directory (discovery-v2.md). null means the surfaces that
 // need it are not rendered — same rule the web client uses. The desktop hub
 // browser used to point at hub-directory.wavvon.io, which does not resolve.
-export const DISCOVERY_URL: string | null = null;
+// A dev server may point at a local directory (VITE_DEV_DIRECTORY_URL) to
+// exercise those surfaces; a production build never reads it.
+export const DISCOVERY_URL: string | null = import.meta.env.DEV ? import.meta.env.VITE_DEV_DIRECTORY_URL || null : null;
 
 export const MIC_METER_MAX = 0.2;
 

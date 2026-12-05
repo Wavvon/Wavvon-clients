@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { formatDateTime, formatPubkey, formatRelative, type Channel } from "@wavvon/core";
 import { PendingApplicationDetails } from "./PendingApplicationDetails";
@@ -6,9 +6,7 @@ import { MemberHistoryMark } from "./MemberHistoryMark";
 import { PendingHistoryMark } from "./PendingHistoryMark";
 import { useFlaggedMembers } from "../../hooks/useFlaggedMembers";
 import type { BanInfo, CertIssuance, CertType, MemberHistoryActions, MemberHistoryEntry, InviteInfo, MemberAdminInfo, MuteInfo, NameColorMode, PendingUser, RoleInfo, SurveyResponseAdmin } from "../../types";
-import { Avatar } from "../Avatar";
 import type { User } from "../../types";
-import { ImagePicker } from "../ImagePicker";
 import { DraftProvider, useDraftRegistry, useDraftSection } from "../settings/SettingsDraft";
 import { AlliancesSection, type AlliancesSectionActions } from "./AlliancesSection";
 import { WebhooksSection, type WebhooksSectionActions } from "./WebhooksSection";
@@ -29,13 +27,12 @@ import { StickerPacksSection, type StickerPacksActions } from "./StickerPacksSec
 import { StickerStorageSection, type StickerStorageActions } from "./StickerStorageSection";
 import { StickerSettingsSection, type StickerSettingsActions } from "./StickerSettingsSection";
 import { AttachmentSettingsSection, type AttachmentSettingsActions } from "./AttachmentSettingsSection";
-import { moveChannelOptions } from "../../utils/voiceMove";
 import { SettingRow } from "../SettingRow";
-import { WidgetSection, type WidgetActions } from "./WidgetSection";
-import { HubThemeSection, type HubThemeActions } from "./HubThemeSection";
-import { HubLanguagesSection, type HubLanguagesActions } from "./HubLanguagesSection";
+import { HubVisibilityPage, type HubDirectoryListing, type WidgetActions } from "./HubVisibilityPage";
+import { HubThemeLanguagesPage, type HubThemeActions, type HubLanguagesActions } from "./HubThemeLanguagesPage";
+import { HubBehaviourPage } from "./HubBehaviourPage";
 import { CrestPolicySection, type CrestPolicyActions } from "./CrestPolicySection";
-import { InviteLandingSection, type InviteLandingActions } from "./InviteLandingSection";
+import { HubCardPage, type InviteLandingActions } from "./HubCardPage";
 import { SettingsShell } from "../settings/SettingsShell";
 import { hubAdminMenu, type HubAdminTab } from "./hubAdminMenu";
 import { ContentReportsSection, type ContentReportsActions } from "./ContentReportsSection";
@@ -50,10 +47,10 @@ export type MemberAction = Promise<boolean | void>;
 export type { HubAdminTab };
 
 type Part =
-  | "overview" | "behaviour" | "voice-channels" | "admission" | "message-limits" | "discovery" | "tags"
+  | "card" | "behaviour" | "admission" | "message-limits" | "visibility" | "hub-badges"
   | "members" | "bans" | "invites" | "roles" | "integrations" | "requirements" | "badges" | "recovery"
-  | "soundboard" | "stickers" | "sticker-storage" | "sticker-settings" | "attachments" | "widget"
-  | "crest-policy" | "alliances" | "hub-icons" | "hub-theme" | "hub-languages" | "survey" | "application"
+  | "soundboard" | "stickers" | "sticker-storage" | "sticker-settings" | "attachments"
+  | "crest-policy" | "alliances" | "hub-icons" | "theme-languages" | "survey" | "application"
   | "audit-log" | "certificates" | "reports" | "raid";
 
 export interface HubAdminPageProps {
@@ -106,7 +103,8 @@ export interface HubAdminPageProps {
 
   /** Whether this hub is currently listed in `/federation/listing`. */
   hubListed: boolean;
-  onHubListedChange: (listed: boolean) => void;
+  /** Throws when the hub refuses, so the draft stays. */
+  onHubListedChange: (listed: boolean) => void | Promise<void>;
   submitToDirectory: (
     directoryUrl: string,
     tags: string[],
@@ -162,7 +160,7 @@ export interface HubAdminPageProps {
     grantRoleId: string | null,
     boundPubkey: string | null,
     code?: string | null,
-  ) => void | Promise<void>;
+  ) => void | Promise<void | InviteInfo>;
   /** `invites.bound` — see `InviteManager`. Omitted by a platform that does
    *  not read hub capabilities yet, which reads as "do not offer it". */
   supportsBoundInvites?: boolean;
@@ -170,6 +168,8 @@ export interface HubAdminPageProps {
 
   myPubkey: string;
   isAdmin: boolean;
+  /** This hub's key and its listing in the directory; needed with `discoveryUrl`. */
+  loadDirectoryListing?: () => Promise<{ hubPubkey: string; listing: HubDirectoryListing | null }>;
   /** Base URL of the hub directory, or absent when none is configured — the
    *  Discovery tab is then not offered at all. It used to seed its form with
    *  a hardcoded discovery.wavvon.io, a host that does not resolve. */
@@ -244,22 +244,6 @@ export interface HubAdminPageProps {
   renderRecoveryContacts?: () => ReactNode;
 }
 
-// `Intl.supportedValuesOf` isn't in every configured lib target here yet
-// (TS lib.esnext.intl); cast locally rather than widen the whole app's lib
-// set for one feature-detected call.
-const supportedTimeZones = (Intl as unknown as { supportedValuesOf?: (key: "timeZone") => string[] })
-  .supportedValuesOf;
-
-function hubToWavvonUrl(hubUrl: string): string {
-  try {
-    const u = new URL(hubUrl);
-    const hostPort = u.port ? `${u.hostname}:${u.port}` : u.hostname;
-    return `wavvon://${hostPort}`;
-  } catch {
-    return `wavvon://${hubUrl}`;
-  }
-}
-
 export function HubAdminPage(props: HubAdminPageProps) {
   const { t } = useTranslation();
   const [adminOpen, setAdminOpen] = useState<string | null>(null);
@@ -280,7 +264,6 @@ export function HubAdminPage(props: HubAdminPageProps) {
     open: adminOpen === id,
     onToggle: () => setAdminOpen((cur) => (cur === id ? null : id)),
   });
-  const [copiedShare, setCopiedShare] = useState(false);
   // Hub settings are a draft until Save (Wavvon-clients#567). These fields
   // live in the app's state and save together through `onSave`; the values
   // they had before the first edit are kept, so Cancel can put them back.
@@ -390,42 +373,6 @@ export function HubAdminPage(props: HubAdminPageProps) {
   const activeMutes = new Map(
     props.mutes.filter((x) => x.expires_at === null || x.expires_at > nowSecs).map((x) => [x.target_public_key, x]),
   );
-  const [dirTags, setDirTags] = useState("");
-  const [dirLanguage, setDirLanguage] = useState("en");
-  const [dirBio, setDirBio] = useState("");
-  const [dirInviteCode, setDirInviteCode] = useState("");
-  const [dirUrl, setDirUrl] = useState(props.discoveryUrl ?? "");
-  const [dirStatus, setDirStatus] = useState<"idle" | "submitting" | "ok" | "error">("idle");
-  const [dirError, setDirError] = useState("");
-  const [listingBusy, setListingBusy] = useState(false);
-
-  async function handleSubmitToDirectory() {
-    setDirStatus("submitting");
-    setDirError("");
-    try {
-      await props.submitToDirectory(
-        dirUrl,
-        dirTags.split(",").map((s) => s.trim()).filter(Boolean),
-        dirLanguage.trim() || "en",
-        dirBio,
-        dirInviteCode.trim() || null,
-      );
-      setDirStatus("ok");
-    } catch (e) {
-      setDirError(String(e));
-      setDirStatus("error");
-    }
-  }
-
-  async function handleListingToggle(next: boolean) {
-    setListingBusy(true);
-    try {
-      await props.onHubListedChange(next);
-    } finally {
-      setListingBusy(false);
-    }
-  }
-
   const can = props.canDo;
   const admin = props.isAdmin;
   const mod = props.moderationActions;
@@ -443,11 +390,29 @@ export function HubAdminPage(props: HubAdminPageProps) {
     return () => { stale = true; };
   }, [canReadReports]);
 
+  const { discoveryUrl, loadDirectoryListing, hubListed, onHubListedChange, submitToDirectory } = props;
+  const directory = useMemo(
+    () =>
+      discoveryUrl && loadDirectoryListing && can("directory.publish")
+        ? {
+            url: discoveryUrl,
+            actions: {
+              load: loadDirectoryListing,
+              listed: hubListed,
+              setListed: async (v: boolean) => { await onHubListedChange(v); },
+              submit: (tags: string[], language: string, bio: string, invite: string | null) =>
+                submitToDirectory(discoveryUrl, tags, language, bio, invite),
+            },
+          }
+        : undefined,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [discoveryUrl, loadDirectoryListing, hubListed, can("directory.publish")],
+  );
   const visible: Record<HubAdminTab, boolean> = {
-    card: can("hub.settings"),
+    card: can("hub.settings") && !!props.inviteLandingActions,
     behaviour: can("hub.settings"),
     theme: !!props.hubThemeActions || !!props.hubLanguagesActions,
-    visibility: (!!props.discoveryUrl && (can("directory.publish") || can("hub.settings"))) || !!props.widgetActions,
+    visibility: !!directory || !!props.widgetActions,
     entry: can("hub.admission"),
     invites: can("invites.manage"),
     survey: can("surveys.manage"),
@@ -465,7 +430,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
     soundboard: props.canManageSoundboard && !!props.soundboardActions,
     attachments: can("hub.settings"),
     alliances: showAlliances,
-    otherhubs: !!props.crestPolicyActions,
+    otherhubs: !!props.crestPolicyActions || can("hub.settings"),
     programs: can("apps.register"),
     integrations: can("webhooks.incoming.manage") || can("webhooks.outgoing.manage"),
   };
@@ -474,23 +439,23 @@ export function HubAdminPage(props: HubAdminPageProps) {
     visible,
     { requests: props.pendingMembers.length, reports: reportCount },
     {
-      card: [t("hub.admin.overview.name"), t("hub.admin.overview.description"), t("hub.admin.overview.icon"), t("hub.admin.landing.background"), t("hub.admin.landing.languages"), t("hub.admin.landing.tags"), t("hub.admin.tabs.tags")],
-      behaviour: [t("hub.admin.overview.timezone"), t("hub.admin.overview.birthdays"), t("hub.admin.overview.name_colors"), t("hub.admin.overview.farewell_label"), t("hub.admin.overview.afk_channel"), t("hub.admin.overview.afk_timeout"), t("hub.admin.overview.max_depth")],
-      theme: [t("hub.admin.tabs.theme"), t("hub.admin.tabs.languages")],
-      visibility: [t("hub.admin.discovery.list_publicly"), t("hub.admin.discovery.directory.title"), t("hub.admin.tabs.widget")],
+      card: [t("hub.admin.overview.name"), t("hub.admin.overview.description"), t("hub.admin.overview.icon"), t("hub.admin.landing.background"), t("hub.admin.landing.languages"), t("hub.admin.landing.tags"), t("hub.admin.card.button"), t("hub.admin.card.adult")],
+      behaviour: [t("hub.admin.behaviour.timezone"), t("hub.admin.behaviour.birthdays"), t("hub.admin.behaviour.name_colors"), t("hub.admin.behaviour.afk_channel"), t("hub.admin.behaviour.max_depth"), t("hub.admin.behaviour.farewell")],
+      theme: [t("hub.admin.look.theme"), t("hub.admin.look.default_language"), t("hub.admin.look.upload_pack")],
+      visibility: [t("hub.admin.visibility.directory"), t("hub.admin.visibility.list"), t("hub.admin.visibility.share"), t("hub.admin.visibility.widget"), t("hub.admin.visibility.widget_code")],
       entry: [t("hub.admin.overview.antispam"), t("hub.admin.entry.lobby"), t("hub.admin.entry.challenge"), t("hub.admin.entry.approval"), t("hub.admin.entry.accepted"), t("hub.admin.banlist.title")],
       requests: [t("hub.admin.section.admission"), t("hub.admin.tabs.recovery")],
       attachments: [t("hub.admin.overview.attachment_cap")],
-      otherhubs: [t("hub.admin.tabs.crest_policy")],
+      otherhubs: [t("hub.admin.tabs.crest_policy"), t("hub.admin.tags.badges.label")],
       certificates: [t("hub.admin.members.certs.title")],
     },
   );
   const active: HubAdminTab = visible[props.tab] ? props.tab : (groups[0]?.items[0]?.id ?? props.tab);
   const PAGES: Record<HubAdminTab, Part[]> = {
-    card: ["overview", "tags"],
-    behaviour: ["behaviour", "voice-channels"],
-    theme: ["hub-theme", "hub-languages"],
-    visibility: ["discovery", "widget"],
+    card: ["card"],
+    behaviour: ["behaviour"],
+    theme: ["theme-languages"],
+    visibility: ["visibility"],
     entry: ["requirements"],
     invites: ["invites"],
     survey: ["survey", "application"],
@@ -508,7 +473,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
     soundboard: ["soundboard"],
     attachments: ["attachments", "message-limits"],
     alliances: ["alliances"],
-    otherhubs: ["crest-policy"],
+    otherhubs: ["crest-policy", "hub-badges"],
     programs: [],
     integrations: ["integrations"],
   };
@@ -516,163 +481,38 @@ export function HubAdminPage(props: HubAdminPageProps) {
   function renderPart(section: Part) {
     return (
       <>
-        {section === "overview" && (
-          <section>
-            <h1>{t("hub.admin.overview.identity")}</h1>
-            <SettingRow
-              title={t("hub.admin.overview.identity")}
-              state={props.hubName.trim() || t("hub.admin.overview.state.unnamed")}
-            >
-                {props.inviteLandingActions ? (
-                  <InviteLandingSection
-                    name={props.hubName}
-                    description={props.hubDescription}
-                    onNameChange={edit(props.onHubNameChange)}
-                    onDescriptionChange={edit(props.onHubDescriptionChange)}
-                    icon={props.hubIcon}
-                    onIconChange={edit(props.onHubIconChange)}
-                    memberCount={props.members.length}
-                    actions={props.inviteLandingActions}
-                    tagsActions={props.serverTagsActions}
-                    crest={props.badgeActions.crest}
-                    onOpenCrest={props.badgeActions.crest ? () => { setBadgesTab("crest"); props.onTab("badges"); } : undefined}
-                  />
-                ) : (
-                  <>
-                    <div className="settings-section">
-                      <label className="settings-label" htmlFor="admin-hub-name">{t("hub.admin.overview.name")}</label>
-                      <input id="admin-hub-name" type="text" value={props.hubName} onChange={(e) => edit(props.onHubNameChange)(e.target.value)} />
-                    </div>
-                    <div className="settings-section">
-                      <label className="settings-label" htmlFor="admin-hub-desc">{t("hub.admin.overview.description")}</label>
-                      <textarea id="admin-hub-desc" rows={2} value={props.hubDescription} onChange={(e) => edit(props.onHubDescriptionChange)(e.target.value)} />
-                    </div>
-                <div className="settings-section">
-                  <label className="settings-label">{t("hub.admin.overview.icon")}</label>
-                  <div className="hub-icon-editor">
-                    {props.hubIcon ? (
-                      <img src={props.hubIcon} alt={t("hub.admin.overview.icon")} className="hub-icon-preview" />
-                    ) : (
-                      <div className="hub-icon-preview placeholder">{t("hub.admin.overview.icon_none")}</div>
-                    )}
-                    <ImagePicker
-                      onPick={edit(props.onHubIconChange)}
-                      onClear={() => edit(props.onHubIconChange)("")}
-                      hasValue={!!props.hubIcon}
-                      buttonLabel={t("hub.admin.overview.icon_pick")}
-                    />
-                  </div>
-                </div>
-                  </>
-                )}
-            </SettingRow>
-          </section>
+        {section === "card" && props.inviteLandingActions && (
+          <HubCardPage
+            name={props.hubName}
+            description={props.hubDescription}
+            icon={props.hubIcon}
+            onNameChange={edit(props.onHubNameChange)}
+            onDescriptionChange={edit(props.onHubDescriptionChange)}
+            onIconChange={edit(props.onHubIconChange)}
+            actions={props.inviteLandingActions}
+            tagsActions={props.serverTagsActions}
+            crest={props.badgeActions.crest}
+            onOpenCrest={props.badgeActions.crest && can("badges.manage") ? () => { setBadgesTab("crest"); props.onTab("badges"); } : undefined}
+          />
         )}
         {section === "behaviour" && (
-          <section>
-            <h1>{t("hub.admin.section.behaviour")}</h1>
-            <SettingRow
-              title={t("hub.admin.overview.timezone")}
-              state={t("hub.admin.overview.timezone_hint")}
-              control={typeof supportedTimeZones === "function" ? (
-                <select
-                  aria-label={t("hub.admin.overview.timezone")}
-                  value={props.timezone}
-                  onChange={(e) => edit(props.onTimezoneChange)(e.target.value)}
-                  style={{ maxWidth: 220 }}
-                >
-                  <option value="">{t("hub.admin.overview.timezone_unset")}</option>
-                  {supportedTimeZones("timeZone").map((tz) => (
-                    <option key={tz} value={tz}>{tz}</option>
-                  ))}
-                </select>
-              ) : (
-                <span className="muted">{t("hub.admin.overview.timezone_unsupported")}</span>
-              )}
-            />
-            <SettingRow
-              title={t("hub.admin.overview.birthdays")}
-              control={<input type="checkbox" aria-label={t("hub.admin.overview.birthdays")} checked={props.birthdaysEnabled} onChange={(e) => edit(props.onBirthdaysEnabledChange)(e.target.checked)} />}
-            />
-            <SettingRow
-              title={t("hub.admin.overview.name_colors")}
-              state={t("hub.admin.overview.name_colors_hint")}
-              control={
-                <select
-                  aria-label={t("hub.admin.overview.name_colors")}
-                  value={props.nameColorMode}
-                  onChange={(e) => edit(props.onNameColorModeChange)(e.target.value as typeof props.nameColorMode)}
-                >
-                  {/* Short labels: the sentence-length ones overflowed the
-                      select in a narrow card, and the line above already
-                      carries the explanation. */}
-                  <option value="role_over_user">{t("hub.admin.overview.name_colors.role_over_user")}</option>
-                  <option value="user_over_role">{t("hub.admin.overview.name_colors.user_over_role")}</option>
-                  <option value="role_only">{t("hub.admin.overview.name_colors.role_only")}</option>
-                  <option value="user_only">{t("hub.admin.overview.name_colors.user_only")}</option>
-                  <option value="none">{t("hub.admin.overview.name_colors.none")}</option>
-                </select>
-              }
-            />
-
-            <SettingRow
-              title={t("hub.admin.overview.farewell_label")}
-              state={t("hub.admin.overview.farewell_label_hint")}
-              control={
-                <textarea
-                  aria-label={t("hub.admin.overview.farewell_label")}
-                  rows={2}
-                  maxLength={280}
-                  value={props.farewellLabel}
-                  placeholder={t("hub.admin.overview.farewell_label_placeholder")}
-                  onChange={(e) => edit(props.onFarewellLabelChange)(e.target.value)}
-                />
-              }
-            />
-          </section>
-        )}
-        {section === "voice-channels" && (
-          <section>
-            <h1>{t("hub.admin.section.voice_channels")}</h1>
-            {/* Channel and timeout are one decision, so they share a row; the
-                timeout only appears once a channel is picked. */}
-            <SettingRow
-              title={t("hub.admin.overview.afk_channel")}
-              state={t("hub.admin.overview.afk_channel_hint")}
-              control={
-                <span className="settings-row" style={{ gap: "var(--space-2)" }}>
-                  <select
-                    aria-label={t("hub.admin.overview.afk_channel")}
-                    value={props.afkChannelId}
-                    onChange={(e) => edit(props.onAfkChannelIdChange)(e.target.value)}
-                  >
-                    <option value="">{t("hub.admin.overview.afk_channel_none")}</option>
-                    {moveChannelOptions(props.channels).map((c) => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
-                    ))}
-                  </select>
-                  {props.afkChannelId && (
-                    <select
-                      aria-label={t("hub.admin.overview.afk_timeout")}
-                      value={props.afkTimeoutSecs}
-                      onChange={(e) => edit(props.onAfkTimeoutSecsChange)(Number(e.target.value))}
-                    >
-                      <option value={60}>{t("hub.admin.overview.afk_timeout.1m")}</option>
-                      <option value={300}>{t("hub.admin.overview.afk_timeout.5m")}</option>
-                      <option value={900}>{t("hub.admin.overview.afk_timeout.15m")}</option>
-                      <option value={1800}>{t("hub.admin.overview.afk_timeout.30m")}</option>
-                      <option value={3600}>{t("hub.admin.overview.afk_timeout.1h")}</option>
-                    </select>
-                  )}
-                </span>
-              }
-            />
-            <SettingRow
-              title={t("hub.admin.overview.max_depth")}
-              state={t("hub.admin.overview.max_depth_hint")}
-              control={<input type="number" aria-label={t("hub.admin.overview.max_depth")} min={0} max={20} style={{ width: 70 }} value={props.maxChannelDepth} onChange={(e) => edit(props.onMaxChannelDepthChange)(Number(e.target.value))} />}
-            />
-          </section>
+          <HubBehaviourPage
+            channels={props.channels}
+            timezone={props.timezone}
+            onTimezoneChange={edit(props.onTimezoneChange)}
+            birthdaysEnabled={props.birthdaysEnabled}
+            onBirthdaysEnabledChange={edit(props.onBirthdaysEnabledChange)}
+            nameColorMode={props.nameColorMode}
+            onNameColorModeChange={edit(props.onNameColorModeChange)}
+            afkChannelId={props.afkChannelId}
+            onAfkChannelIdChange={edit(props.onAfkChannelIdChange)}
+            afkTimeoutSecs={props.afkTimeoutSecs}
+            onAfkTimeoutSecsChange={edit(props.onAfkTimeoutSecsChange)}
+            maxChannelDepth={props.maxChannelDepth}
+            onMaxChannelDepthChange={edit(props.onMaxChannelDepthChange)}
+            farewellLabel={props.farewellLabel}
+            onFarewellLabelChange={edit(props.onFarewellLabelChange)}
+          />
         )}
         {section === "admission" && (
           <section>
@@ -763,65 +603,18 @@ export function HubAdminPage(props: HubAdminPageProps) {
           </section>
         )}
 
-        {section === "discovery" && props.discoveryUrl && (
-          <section>
-            <h1>{t("hub.admin.discovery.title")}</h1>
-            <div className="settings-section">
-              <label className="settings-label">{t("hub.admin.discovery.public_listing")}</label>
-              <div className="settings-row">
-                <label>{t("hub.admin.discovery.list_publicly")}</label>
-                <input
-                  type="checkbox"
-                  checked={props.hubListed}
-                  disabled={listingBusy}
-                  onChange={(e) => handleListingToggle(e.target.checked)}
-                />
-              </div>
-              <p className="muted">{t("hub.admin.discovery.list_publicly_hint")}</p>
-            </div>
-            <div className="settings-section">
-              <label className="settings-label">{t("hub.admin.discovery.share.label")}</label>
-              <div className="settings-row">
-                <code className="pubkey-display">{hubToWavvonUrl(props.activeHubUrl)}</code>
-                <button onClick={() => { navigator.clipboard.writeText(hubToWavvonUrl(props.activeHubUrl)).catch(() => {}); setCopiedShare(true); setTimeout(() => setCopiedShare(false), 2000); }}>
-                  {copiedShare ? t("hub.admin.discovery.share.copied") : t("modal.copy")}
-                </button>
-              </div>
-            </div>
-            <div className="settings-section">
-              <label className="settings-label">{t("hub.admin.discovery.directory.title")}</label>
-              <p className="muted">{t("hub.admin.discovery.directory.submit_to", { url: dirUrl })}</p>
-              <div className="settings-section">
-                <label className="settings-label">{t("hub.admin.discovery.directory.tags")}</label>
-                <input type="text" placeholder={t("hub.admin.discovery.directory.tags_placeholder")} value={dirTags} onChange={(e) => setDirTags(e.target.value)} />
-              </div>
-              <div className="settings-section">
-                <label className="settings-label">{t("hub.admin.discovery.directory.language")}</label>
-                <input type="text" placeholder={t("hub.admin.discovery.directory.language_placeholder")} value={dirLanguage} onChange={(e) => setDirLanguage(e.target.value)} />
-              </div>
-              <div className="settings-section">
-                <label className="settings-label">{t("hub.admin.discovery.directory.bio")}</label>
-                <textarea rows={3} placeholder={t("hub.admin.discovery.directory.bio_placeholder")} value={dirBio} onChange={(e) => setDirBio(e.target.value)} />
-              </div>
-              <div className="settings-section">
-                <label className="settings-label">{t("hub.admin.discovery.directory.invite_code")}</label>
-                <input type="text" placeholder={t("hub.admin.discovery.directory.invite_code_placeholder")} value={dirInviteCode} onChange={(e) => setDirInviteCode(e.target.value)} />
-              </div>
-              <div className="settings-section">
-                <label className="settings-label">{t("hub.admin.discovery.directory.url")}</label>
-                <input type="text" value={dirUrl} onChange={(e) => setDirUrl(e.target.value)} />
-              </div>
-              {dirStatus === "ok" && <p className="muted" style={{ color: "var(--success)" }}>{t("hub.admin.discovery.directory.submitted")}</p>}
-              {dirStatus === "error" && <p className="error-text">{dirError}</p>}
-              <button onClick={handleSubmitToDirectory} disabled={dirStatus === "submitting"}>
-                {dirStatus === "submitting" ? t("hub.admin.discovery.directory.submitting") : t("hub.admin.discovery.directory.submit")}
-              </button>
-            </div>
-          </section>
+        {section === "visibility" && (
+          <HubVisibilityPage
+            hubUrl={props.activeHubUrl}
+            directory={directory}
+            widget={props.widgetActions}
+            invites={props.invites}
+            onCreateInvite={async () => (await props.onCreateInvite(null, null, null, null)) ?? undefined}
+          />
         )}
 
-        {section === "tags" && (
-          <ServerTagsSection actions={props.serverTagsActions} tagsOnCard={!!props.inviteLandingActions} />
+        {section === "hub-badges" && (
+          <ServerTagsSection actions={props.serverTagsActions} />
         )}
 
         {section === "members" && (
@@ -968,7 +761,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
             isAdmin={props.isAdmin}
             supportsBoundInvites={props.supportsBoundInvites}
             supportsCustomInviteCode={props.supportsCustomInviteCode}
-            onCreateInvite={props.onCreateInvite}
+            onCreateInvite={async (...args) => { await props.onCreateInvite(...args); }}
             onRevokeInvite={props.onRevokeInvite}
             actions={props.inviteActions}
           />
@@ -1025,10 +818,6 @@ export function HubAdminPage(props: HubAdminPageProps) {
           />
         )}
 
-        {section === "widget" && props.widgetActions && (
-          <WidgetSection actions={props.widgetActions} hubUrl={props.activeHubUrl} />
-        )}
-
         {section === "attachments" && props.attachmentSettingsActions && (
           <AttachmentSettingsSection actions={props.attachmentSettingsActions} />
         )}
@@ -1074,14 +863,11 @@ export function HubAdminPage(props: HubAdminPageProps) {
         {section === "hub-icons" && props.isAdmin && (
           <HubIconsSection actions={props.hubIconActions} />
         )}
-        {section === "hub-theme" && props.hubThemeActions && (
-          <HubThemeSection actions={props.hubThemeActions} />
+        {section === "theme-languages" && (
+          <HubThemeLanguagesPage theme={props.hubThemeActions} languages={props.hubLanguagesActions} />
         )}
         {section === "crest-policy" && props.crestPolicyActions && (
           <CrestPolicySection actions={props.crestPolicyActions} />
-        )}
-        {section === "hub-languages" && props.hubLanguagesActions && (
-          <HubLanguagesSection actions={props.hubLanguagesActions} />
         )}
         {section === "survey" && (
           <SurveyAdminSection actions={props.surveyActions} extendedKinds={props.joinFormsCapable} />

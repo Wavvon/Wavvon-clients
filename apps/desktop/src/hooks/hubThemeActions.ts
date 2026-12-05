@@ -2,9 +2,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { bytesToBase64, type HubThemeActions, type HubThemeRef } from "@wavvon/ui";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 
-export function makeHubThemeActions(hubUrl: string): HubThemeActions {
+export function makeHubThemeActions(hubUrl: string, withUploadedAt: boolean): HubThemeActions {
   const base = hubUrl.replace(/\/+$/, "");
   return {
+    uploadedAt: withUploadedAt
+      ? async () => ((await (await fetchWithTimeout(`${base}/info`)).json()) as { theme?: HubThemeRef }).theme?.uploaded_at ?? null
+      : undefined,
     fetchCurrent: async () => {
       const info = (await (await fetchWithTimeout(`${base}/info`)).json()) as { theme?: HubThemeRef };
       if (!info.theme) return null;

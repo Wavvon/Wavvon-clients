@@ -1,12 +1,13 @@
 import { useMemo } from "react";
 import { hubFetch, searchMemberKeys, activeHubSupports, badgeCatalogueActions, getApplicationResponse, rejectApplication, getAttachmentSettings, saveAttachmentSettings } from "@platform";
 import {
-  submitToDirectory,
+  submitToDirectory, loadDirectoryListing,
   getRecoveryContacts, setRecoveryContacts, removeRecoveryContact,
   listAdminRecoveryRequests, approveRecoveryRequest, denyRecoveryRequest,
   openRotationRequest, getRotationRequestBundle, attestRotationRequest,
 } from "@platform";
-import { HubAdminPage, RecoveryContactsSection, OutgoingWebhooksSection, SettingsModal } from "@wavvon/ui";
+import { HubAdminPage, RecoveryContactsSection, OutgoingWebhooksSection, SettingsModal, readDisclosures } from "@wavvon/ui";
+import { DISCOVERY_URL } from "../../constants";
 import type { InviteLandingActions, RecoveryContactsSectionActions } from "@wavvon/ui";
 import type { HubLanding } from "@wavvon/core";
 import {
@@ -21,6 +22,7 @@ import {
   getWidget,
   putWidget,
   fetchCurrentHubTheme,
+  fetchHubThemeUploadedAt,
   uploadHubTheme,
   removeHubTheme,
   listHubLanguages,
@@ -32,6 +34,8 @@ import {
 // Module-level: the section reloads whenever its actions object changes.
 const widgetActions = { getWidget, putWidget };
 const hubThemeActions = { fetchCurrent: fetchCurrentHubTheme, upload: uploadHubTheme, remove: removeHubTheme };
+const hubThemeActionsWithDate = { ...hubThemeActions, uploadedAt: fetchHubThemeUploadedAt };
+const directoryListing = DISCOVERY_URL ? () => loadDirectoryListing(DISCOVERY_URL!) : undefined;
 const hubLanguagesActions = { list: listHubLanguages, upload: uploadHubLanguage, remove: removeHubLanguage, setDefault: setHubDefaultLanguage };
 const crestPolicyActions = { get: getCrestPolicy, save: saveCrestPolicy };
 const crestEditorActions = { get: getOwnCrest, save: saveOwnCrest };
@@ -90,15 +94,19 @@ export function HubAdminContainer({
     const patch = (body: object) => hubFetch("/hub", { method: "PATCH", body: JSON.stringify(body) }).then(() => {});
     return {
       load: async () => {
-        const [s, info] = (await Promise.all([
+        const [s, info, crest] = (await Promise.all([
           hubFetch("/hub/settings").then((r) => r.json()),
           hubFetch("/info").then((r) => r.json()),
-        ])) as [{ landing?: HubLanding }, { spoken_languages?: string[] }];
+          hubFetch("/crest").then((r) => r.json()).catch(() => null),
+        ])) as [{ landing?: HubLanding }, { spoken_languages?: string[] }, { member_count_approx?: number; online_count?: number } | null];
         return {
           // The path never changes, so a fresh query keeps a replaced image out of the cache.
           imageUrl: s.landing?.image ? `${base}${s.landing.image}?v=${Date.now()}` : null,
           colors: s.landing?.colors ?? null,
           languages: info.spoken_languages ?? [],
+          memberCountApprox: crest?.member_count_approx ?? null,
+          onlineCount: crest?.online_count ?? null,
+          disclosures: readDisclosures(info),
         };
       },
       saveImage: (dataUrl) => patch({ landing_image: dataUrl }),
@@ -144,6 +152,8 @@ export function HubAdminContainer({
         hubListed={hubAdmin.hubListed}
         onHubListedChange={hubAdmin.onHubListedChange}
         submitToDirectory={submitToDirectory}
+        discoveryUrl={DISCOVERY_URL ?? undefined}
+        loadDirectoryListing={directoryListing}
         pendingMembers={hubAdmin.hubAdminPending}
         onApproveMember={(pk) => hubFetch(`/hub/pending/${pk}/approve`, { method: "POST" })
           .then(() => hubAdmin.dropPending(pk)).catch(() => {})}
@@ -177,7 +187,7 @@ export function HubAdminContainer({
         onCreateInvite={(maxUses, expiresIn, grantRoleId, boundPubkey, code) =>
           hubFetch("/invites", { method: "POST", body: JSON.stringify({ max_uses: maxUses, expires_in_seconds: expiresIn, grant_role_id: grantRoleId, bound_pubkey: boundPubkey, ...(code ? { code } : {}) }) })
             .then((r) => r.json() as Promise<InviteInfo>)
-            .then((inv) => hubAdmin.addInvite(inv))
+            .then((inv) => { hubAdmin.addInvite(inv); return inv; })
         }
         onRevokeInvite={(code) => {
           hubFetch(`/invites/${code}`, { method: "DELETE" }).catch(() => {});
@@ -202,7 +212,9 @@ export function HubAdminContainer({
           : undefined}
         widgetActions={activeHubSupports("hub.widget") && canDo("hub.settings") ? widgetActions : undefined}
         crestPolicyActions={activeHubSupports("hub.crest") && canDo("hub.settings") ? crestPolicyActions : undefined}
-        hubThemeActions={activeHubSupports("hub.theme") && canDo("hub.appearance") ? hubThemeActions : undefined}
+        hubThemeActions={activeHubSupports("hub.theme") && canDo("hub.appearance")
+          ? (activeHubSupports("hub.theme.uploadedat") ? hubThemeActionsWithDate : hubThemeActions)
+          : undefined}
         hubLanguagesActions={activeHubSupports("hub.languages") && isAdmin ? hubLanguagesActions : undefined}
         allianceActions={allianceActions}
         hubIconActions={hubIconActions}

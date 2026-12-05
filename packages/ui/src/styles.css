@@ -1485,32 +1485,6 @@ body:has(.channel-banner) #root {
   font-size: var(--text-sm);
 }
 
-/* ============================================================
-   HUB BRANDING EDITOR (admin)
-   ============================================================ */
-.hub-icon-editor {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-}
-
-.hub-icon-preview {
-  width: 72px;
-  height: 72px;
-  border-radius: var(--r-lg);
-  object-fit: cover;
-  background: var(--bg-sunken);
-}
-
-.hub-icon-preview.placeholder {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: var(--text-xs);
-  color: var(--text-faint);
-  border: 1px dashed var(--border);
-}
-
 .profile-editor {
   padding: var(--space-4);
   border: none;
@@ -10296,115 +10270,6 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
   html[data-layout-tabs="side"] .top-bar .top-bar-search span,
   html[data-layout-tabs="side"] .top-bar .top-bar-search kbd { display: none; }
 }
-/* Hub settings: identity edited on a preview of the invite landing. */
-.invite-landing-preview {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  overflow: hidden;
-  margin-bottom: var(--space-3);
-}
-.invite-landing-side {
-  min-height: 280px;
-  border-right: 1px solid var(--border);
-}
-.invite-landing-edit-bg {
-  position: absolute;
-  top: var(--space-2);
-  right: var(--space-2);
-  padding: 4px 10px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--bg) 80%, transparent);
-  color: var(--text);
-  font-size: var(--text-sm);
-  cursor: pointer;
-}
-.invite-landing-side .onboarding-side-scrim {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-.invite-landing-icon {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex: none;
-}
-/* On the card the avatar is the preview: the picker shrinks to its buttons. */
-.invite-landing-icon .image-picker {
-  padding: 0;
-  border: 0;
-  gap: var(--space-1);
-}
-.invite-landing-icon .image-picker-hint {
-  display: none;
-}
-.invite-landing-name {
-  font-size: var(--text-2xl);
-  font-weight: var(--weight-semi);
-}
-.invite-landing-description {
-  resize: none;
-  color: var(--text-muted);
-}
-.invite-landing-next {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-5);
-  background: var(--bg);
-  opacity: 0.5;
-}
-.invite-landing-bar {
-  height: 36px;
-  border-radius: var(--r-sm);
-  background: var(--surface);
-  border: 1px solid var(--border);
-}
-.invite-landing-bar.short {
-  width: 60%;
-  background: var(--accent);
-  border-color: var(--accent);
-}
-.invite-landing-controls {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-3);
-}
-/* The native swatch carries its own padding; without this it shrinks to a sliver. */
-.invite-landing-controls input[type="color"]::-webkit-color-swatch-wrapper {
-  padding: 0;
-}
-.invite-landing-controls input[type="color"]::-webkit-color-swatch {
-  border: none;
-  border-radius: 2px;
-}
-.invite-landing-controls input[type="color"] {
-  flex: 0 0 40px;
-  width: 40px;
-  min-width: 0;
-  height: 32px;
-  padding: 2px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  background: none;
-  cursor: pointer;
-}
-@media (max-width: 720px) {
-  .invite-landing-preview {
-    grid-template-columns: 1fr;
-  }
-  .invite-landing-side {
-    border-right: none;
-  }
-  .invite-landing-next {
-    display: none;
-  }
-}
 /* ============================================================
    SETTINGS SHELL: one fixed menu on the left, one scrolling page on the right
    (settings redesign, Wavvon-clients#580).
@@ -11706,3 +11571,130 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
 .st-pick-list { display: flex; flex-direction: column; max-height: 200px; overflow-y: auto; }
 .st-pick { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) 0; }
 .st-after { max-width: 760px; margin: var(--space-3) 0 0; }
+/* ============================================================
+   HUB GROUP: Scheda, Comportamento, Tema e lingue, Visibilità (Wavvon-clients#585)
+   ============================================================ */
+.hce-card {
+  width: 440px;
+  max-width: 100%;
+  margin: var(--space-5) auto 0;
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+}
+.hce-banner {
+  position: relative;
+  height: 96px;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  padding: var(--space-2);
+  background: var(--bg-sunken) center / cover no-repeat;
+}
+.hce-bg-button {
+  padding: 4px 9px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: rgb(13 15 20 / 0.7);
+  color: #fff;
+  font-size: var(--text-xs);
+}
+.hce-bg-panel {
+  position: absolute;
+  top: calc(100% - 50px);
+  right: var(--space-2);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-lg);
+}
+.hce-bg-panel input[type="color"] { width: 32px; height: 28px; padding: 2px; }
+.hce-body { display: flex; flex-direction: column; gap: 10px; padding: 0 22px 20px; margin-top: -30px; position: relative; }
+.hce-iconrow { display: flex; align-items: flex-end; gap: 10px; }
+.hce-icon {
+  width: 60px;
+  height: 60px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 4px solid var(--bg-sunken);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: var(--weight-semi);
+}
+.hce-icon img { width: 100%; height: 100%; object-fit: cover; }
+.hce-icon-link { padding-bottom: 6px; font-size: var(--text-xs); }
+.hce-name .profile-inline-input { font-size: 20px; font-weight: var(--weight-semi); }
+.hce-desc { font-size: var(--text-sm); line-height: 1.5; color: var(--text-muted); }
+.hce-desc .pc-inline { width: 100%; }
+.hce-counts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--text-muted); font-size: var(--text-sm); }
+.hce-counts .crest-mark { margin-left: 0; }
+.hce-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.hce-chip {
+  padding: 2px var(--space-2);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-xs);
+}
+button.hce-chip:hover { text-decoration: line-through; }
+.hce-chip-input { font-size: var(--text-xs); padding: 2px var(--space-2); min-width: 160px; }
+.hce-edit-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.hce-join {
+  align-self: flex-start;
+  padding: 7px 16px;
+  border-radius: var(--r-md);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: var(--weight-semi);
+  font-size: var(--text-sm);
+}
+.hce-settings { max-width: 760px; margin-top: var(--space-5); }
+.hce-crest-note { margin: var(--space-4) 0 0; color: var(--text-muted); font-size: var(--text-sm); }
+.hb-number { width: 80px; }
+.settings-content input.hb-wide { flex: 1; width: 100%; max-width: none; box-sizing: border-box; }
+.htl-tile {
+  display: block;
+  width: 90px;
+  height: 44px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-sunken) center / cover no-repeat;
+}
+.hv-tags { width: 150px; }
+.hv-language { width: 100px; }
+.hv-mono { font-family: var(--font-mono); font-size: var(--text-sm); }
+.hv-code { display: block; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.invite-picker-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 200px;
+  background: var(--bg-sunken);
+  font-size: var(--text-md);
+  padding: var(--space-2) var(--space-3);
+}
+.invite-picker-list { min-width: 240px; }
+.invite-picker-list button.on { color: var(--accent); }
+.invite-picker-sep { border-top: 1px solid var(--border); margin: var(--space-1) 0; }
+.invite-picker-list .invite-picker-create { color: var(--accent); }
+.invite-picker-error { padding: var(--space-2) var(--space-3); font-size: var(--text-sm); }

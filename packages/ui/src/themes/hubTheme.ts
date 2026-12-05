@@ -6,6 +6,8 @@ import { loadTheme, type ThemeManifest } from "./theme";
 export interface HubThemeRef {
   sha256: string;
   has_preview: boolean;
+  /** RFC 3339, on a hub advertising `hub.theme.uploadedat`. */
+  uploaded_at?: string;
 }
 
 export type HubTheme = StoredPackage<ThemeManifest>;

@@ -40,6 +40,8 @@ import { makeHubThemeActions } from "../hooks/hubThemeActions";
 import { makeHubLanguagesActions } from "../hooks/hubLanguagesActions";
 import { crestEditorActionsFor, crestPolicyActionsFor } from "../hooks/crestPolicyActions";
 import { makeInviteLandingActions } from "../hooks/inviteLandingActions";
+import { loadHubDirectoryListing } from "../hooks/directoryListing";
+import { DISCOVERY_URL } from "../constants";
 
 type PassthroughProps = Omit<
   HubAdminPageProps,
@@ -85,13 +87,19 @@ export function HubAdminContainer({
   const badgeActions = useMemo(() => makeBadgeActions(() => activeHubUrl), [activeHubUrl]);
   const surveyActions = useMemo(() => makeSurveyActions(getActiveHubUrl), [activeHubUrl]);
   const applicationActions = useMemo(() => makeApplicationActions(() => activeHubUrl), [activeHubUrl]);
-  const hubThemeActions = useMemo(() => (activeHubUrl ? makeHubThemeActions(activeHubUrl) : null), [activeHubUrl]);
+
   const hubLanguagesActions = useMemo(() => (activeHubUrl ? makeHubLanguagesActions(activeHubUrl) : null), [activeHubUrl]);
   // Keyed on the hub so switching hubs reloads the section.
   const crestPolicyActions = useMemo(() => (activeHubUrl ? crestPolicyActionsFor() : null), [activeHubUrl]);
   const crestEditorActions = useMemo(() => (activeHubUrl ? crestEditorActionsFor(activeHubUrl) : undefined), [activeHubUrl]);
   const inviteLandingActions = useMemo(() => (activeHubUrl ? makeInviteLandingActions(activeHubUrl) : null), [activeHubUrl]);
   const hubCaps = useHubCapabilities(activeHubUrl || null);
+  const themeDated = hubCaps.includes("hub.theme.uploadedat");
+  const hubThemeActions = useMemo(() => (activeHubUrl ? makeHubThemeActions(activeHubUrl, themeDated) : null), [activeHubUrl, themeDated]);
+  const loadDirectoryListing = useMemo(
+    () => (DISCOVERY_URL && activeHubUrl ? () => loadHubDirectoryListing(DISCOVERY_URL!, activeHubUrl) : undefined),
+    [activeHubUrl],
+  );
   const hubName = (pk: string) => hubs.find((h) => h.hub_id === pk)?.hub_name;
   const joinFormsCapable = hubCaps.includes("admission.application");
   const can = (p: string) => isAdmin || myRoles.some((r) => r.permissions?.includes(p));
@@ -153,6 +161,8 @@ export function HubAdminContainer({
       allianceActions={allianceActions}
       hubIconActions={hubIconActions}
       submitToDirectory={submitToDirectory}
+      discoveryUrl={DISCOVERY_URL ?? undefined}
+      loadDirectoryListing={loadDirectoryListing}
       webhookActions={webhookActions}
       auditLogActions={auditLogActions}
       entryActions={entryActions}

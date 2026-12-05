@@ -1,7 +1,7 @@
 import { hubFetch, rawFetch } from "../http";
 import { activeHubCapabilities, activeSession, allSessions } from "../session";
 import { fetchAllPages, LIST_CURSOR_ADMIN_CAP, LIST_CURSOR_CAP, LIST_MAX_PAGES, LIST_PAGE_SIZE } from "./paged";
-import type { MemberAdminInfo } from "@wavvon/ui";
+import type { HubDirectoryListing, MemberAdminInfo } from "@wavvon/ui";
 import type {
   HubSelfTagSettings,
   HubBadge,
@@ -49,6 +49,22 @@ export async function submitToDirectory(
     method: "POST",
     body: JSON.stringify({ ...listing, ...signed }),
   });
+}
+
+/** This hub's key, and what the directory at `directoryUrl` holds for it;
+ *  `listing` is null when the directory has never heard of the hub. */
+export async function loadDirectoryListing(directoryUrl: string): Promise<{ hubPubkey: string; listing: HubDirectoryListing | null }> {
+  const { hub_url } = activeSession();
+  const info = (await rawFetch(`${hub_url.replace(/\/+$/, "")}/info`).then((r) => r.json())) as { public_key: string };
+  const res = await fetch(`${directoryUrl.replace(/\/+$/, "")}/api/hubs/${info.public_key}`);
+  // 404 is "not listed yet"; any other failure is not an answer.
+  if (res.status === 404) return { hubPubkey: info.public_key, listing: null };
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const l = (await res.json()) as Partial<HubDirectoryListing>;
+  return {
+    hubPubkey: info.public_key,
+    listing: { tags: l.tags ?? [], language: l.language ?? "", bio: l.bio ?? "", invite_code: l.invite_code ?? null },
+  };
 }
 
 // ---- Badges ----
