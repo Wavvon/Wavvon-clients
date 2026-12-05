@@ -16,6 +16,7 @@ test("switching language updates the UI and persists", async ({ page }) => {
   await openSettingsSection(page, "Appearance");
 
   await page.locator("#settings-language").first().selectOption("it");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
 
   // The nav labels re-render in Italian.
   await expect(page.getByRole("button", { name: "Aspetto", exact: true }).first()).toBeVisible({ timeout: 5000 });

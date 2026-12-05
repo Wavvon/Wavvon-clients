@@ -153,7 +153,8 @@ export function SettingsPage(props: SettingsPageProps) {
 
         {section === "notifications" && (
           <NotificationsTab
-            hubs={props.hubs}
+            hideBirthdays={props.hideBirthdays}
+            onToggleHideBirthdays={props.onToggleHideBirthdays}
             mentionPingEnabled={props.mentionPingEnabled}
             onMentionPingChange={props.onMentionPingChange}
             webPush={props.webPush}

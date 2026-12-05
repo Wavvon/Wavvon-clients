@@ -1,7 +1,5 @@
-import { useState, type CSSProperties } from "react";
-import { useTranslation } from "react-i18next";
+import type { CSSProperties } from "react";
 import type { SoundboardChip } from "../types";
-import { SettingRow } from "./SettingRow";
 
 const KEY = "wavvon.soundboardBursts";
 
@@ -19,7 +17,7 @@ const PARTICLES: { dx: number; dist: number; rot: number; s: number; delay: numb
   { dx: -4, dist: 58, rot: -10, s: 0.8, delay: 0.6 },
 ];
 
-function burstsEnabled(): boolean {
+export function burstsEnabled(): boolean {
   try {
     return localStorage.getItem(KEY) !== "off";
   } catch {
@@ -49,31 +47,11 @@ export function SoundboardBurst({ chips, pubkey }: { chips?: SoundboardChip[]; p
   );
 }
 
-/** Settings → Appearance row that turns the bursts off on this device. */
-export function SoundboardBurstSetting() {
-  const { t } = useTranslation();
-  const [on, setOn] = useState(burstsEnabled);
-  function toggle(next: boolean) {
-    setOn(next);
-    try {
-      if (next) localStorage.removeItem(KEY);
-      else localStorage.setItem(KEY, "off");
-    } catch {
-      // private mode: the choice lasts for this page
-    }
+export function setBurstsEnabled(on: boolean): void {
+  try {
+    if (on) localStorage.removeItem(KEY);
+    else localStorage.setItem(KEY, "off");
+  } catch {
+    // private mode: the choice lasts for this page
   }
-  return (
-    <SettingRow
-      title={t("settings.soundboard_bursts.label")}
-      state={t("settings.soundboard_bursts.hint")}
-      control={
-        <input
-          type="checkbox"
-          aria-label={t("settings.soundboard_bursts.label")}
-          checked={on}
-          onChange={(e) => toggle(e.target.checked)}
-        />
-      }
-    />
-  );
 }

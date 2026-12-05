@@ -5,6 +5,10 @@ import type { Channel, VoiceParticipant, VoiceMuteInfo, ScreenShareOpts } from "
 import { useScreenShare } from "./useScreenShare";
 import { useHubStreams } from "./useHubStreams";
 import { listenerScope } from "../utils/listenerScope";
+
+function voiceSoundsOn(): boolean {
+  try { return localStorage.getItem("wavvon.voiceSounds") !== "0"; } catch { return true; }
+}
 import { playSound, playVoiceTone, INITIAL_SUB_GATE_STATE, nextSubGateState, createPositionCoalescer, type PositionCoalescer } from "@wavvon/core";
 import i18n from "@wavvon/i18n";
 import type { ScreenShareViewerRef, StoredVoiceValues } from "@wavvon/ui";
@@ -449,7 +453,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
       setVoiceHubId(null);
       setSelfMuted(false);
       setSelfDeafened(false);
-      playVoiceTone("down");
+      if (voiceSoundsOn()) playVoiceTone("down");
     } catch (e) {
       setError(String(e));
     }
@@ -468,7 +472,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
         await invoke("voice_leave");
       }
       await invoke("voice_join", { channelId: target.id });
-      playVoiceTone("up");
+      if (voiceSoundsOn()) playVoiceTone("up");
       // The pipeline reads the saved threshold itself; the sub-threshold warning
       // needs the same value here, and nothing else loads it before Settings opens.
       void loadVoiceSettings();
@@ -499,7 +503,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
       // One session per identity per hub: the old room goes down first.
       if (voiceChannelId) await handleVoiceLeave();
       voiceVisitIdRef.current = await invoke<string>("alliance_voice_join", { channelId, minted });
-      playVoiceTone("up");
+      if (voiceSoundsOn()) playVoiceTone("up");
       return minted.channel_name;
     } catch (e) {
       voiceVisitIdRef.current = null;

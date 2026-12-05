@@ -679,51 +679,6 @@ export function MentionIcon({ size = 11 }: { size?: number }) {
   );
 }
 
-// What the theme editor shows next to an icon name before a theme replaces it.
-export function iconPreview(name: string, size: number): React.ReactElement | null {
-  switch (name) {
-    case "phone-off": return <PhoneOffIcon />;
-    case "mic": return <MicOnIcon size={size} />;
-    case "mic-off": return <MicOffIcon size={size} />;
-    case "deafen": return <DeafenIcon size={size} />;
-    case "screen-share": return <ScreenShareIcon size={size} />;
-    case "camera": return <CameraOnIcon size={size} />;
-    case "camera-off": return <CameraOffIcon size={size} />;
-    case "pin": return <PinIcon size={size} />;
-    case "search": return <SearchIcon size={size} />;
-    case "members": return <MembersIcon size={size} />;
-    case "link": return <LinkIcon size={size} />;
-    case "flag": return <FlagIcon size={size} />;
-    case "reply": return <ReplyIcon size={size} />;
-    case "edit": return <EditIcon size={size} />;
-    case "trash": return <TrashIcon size={size} />;
-    case "settings": return <GearIcon size={size} />;
-    case "plus": return <PlusIcon size={size} />;
-    case "close": return <CloseIcon size={size} />;
-    case "chevron": return <ChevronIcon size={size} />;
-    case "expand": return <ExpandIcon size={size} />;
-    case "reset": return <ResetIcon size={size} />;
-    case "forum": return <ForumIcon size={size} />;
-    case "bell-off": return <BellOffIcon size={size} />;
-    case "lock": return <LockIcon size={size} />;
-    case "paperclip": return <PaperclipIcon size={size} />;
-    case "speaker": return <SpeakerIcon size={size} />;
-    case "clock": return <ClockIcon size={size} />;
-    case "whisper": return <WhisperIcon size={size} />;
-    case "cake": return <CakeIcon size={size} />;
-    case "calendar": return <CalendarIcon size={size} />;
-    case "wave": return <WaveIcon size={size} />;
-    case "reaction-add": return <ReactionAddIcon size={size} />;
-    case "messages": return <MessagesIcon size={size} />;
-    case "discover": return <DiscoverIcon size={size} />;
-    case "mention": return <MentionIcon size={size} />;
-    case "channel-text": case "channel-voice": case "channel-forum": case "channel-spawner":
-      return <ChannelIcon icon={null} customIconSvg={null} channelType={name.slice(8)} size={size} />;
-  }
-  if (name.startsWith("channel-")) return <ChannelIconGlyph icon={name.slice(8)} size={size} />;
-  return null;
-}
-
 export function MenuIcon({ size = 14 }: { size?: number }) {
   const themed = useThemedIcon("menu", size);
   if (themed) return themed;
