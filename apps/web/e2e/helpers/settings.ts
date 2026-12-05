@@ -18,11 +18,16 @@ const USER_ENTRY: Record<string, string> = {
   "Blocked users": "Privacy and blocks",
 };
 
+// A count pill is part of the accessible name ("Requests 2").
+function menuName(entry: string) {
+  return new RegExp("^" + entry + "( \\d+)?$");
+}
+
 /** Opens a user-settings page by its menu entry (the settings must already be open). */
 export async function openSettingsSection(page: Page, section: string) {
   const entry = USER_ENTRY[section];
   if (!entry) throw new Error(`unknown settings section: ${section}`);
-  await page.locator(".settings-menu").getByRole("button", { name: entry, exact: true }).click();
+  await page.locator(".settings-menu").getByRole("button", { name: menuName(entry) }).click();
 }
 
 // The menu entry that holds each hub-settings section (English labels).
@@ -48,5 +53,5 @@ const HUB_ENTRY: Record<string, string> = {
 export async function openHubAdminSection(page: Page, section: string) {
   const entry = HUB_ENTRY[section];
   if (!entry) throw new Error(`unknown hub settings section: ${section}`);
-  await page.locator(".settings-menu").getByRole("button", { name: entry, exact: true }).click();
+  await page.locator(".settings-menu").getByRole("button", { name: menuName(entry) }).click();
 }
