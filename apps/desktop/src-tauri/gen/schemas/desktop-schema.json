@@ -747,12 +747,6 @@
           "markdownDescription": "Enables the create_role_category command without any pre-configured scope."
         },
         {
-          "description": "Enables the decide_recovery_request command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-decide-recovery-request",
-          "markdownDescription": "Enables the decide_recovery_request command without any pre-configured scope."
-        },
-        {
           "description": "Enables the decline_badge command without any pre-configured scope.",
           "type": "string",
           "const": "allow-decline-badge",
@@ -843,12 +837,6 @@
           "markdownDescription": "Enables the directory_identity_unpublish command without any pre-configured scope."
         },
         {
-          "description": "Enables the dismiss_banlist_flag command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-dismiss-banlist-flag",
-          "markdownDescription": "Enables the dismiss_banlist_flag command without any pre-configured scope."
-        },
-        {
           "description": "Enables the edit_message command without any pre-configured scope.",
           "type": "string",
           "const": "allow-edit-message",
@@ -895,12 +883,6 @@
           "type": "string",
           "const": "allow-fetch-link-preview",
           "markdownDescription": "Enables the fetch_link_preview command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the fetch_member_history command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-fetch-member-history",
-          "markdownDescription": "Enables the fetch_member_history command without any pre-configured scope."
         },
         {
           "description": "Enables the fetch_my_certs command without any pre-configured scope.",
@@ -1341,12 +1323,6 @@
           "markdownDescription": "Enables the list_accounts command without any pre-configured scope."
         },
         {
-          "description": "Enables the list_admin_recovery_requests command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-list-admin-recovery-requests",
-          "markdownDescription": "Enables the list_admin_recovery_requests command without any pre-configured scope."
-        },
-        {
           "description": "Enables the list_alliance_shared_channels command without any pre-configured scope.",
           "type": "string",
           "const": "allow-list-alliance-shared-channels",
@@ -1387,12 +1363,6 @@
           "type": "string",
           "const": "allow-list-badges",
           "markdownDescription": "Enables the list_badges command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the list_banlist_flags command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-list-banlist-flags",
-          "markdownDescription": "Enables the list_banlist_flags command without any pre-configured scope."
         },
         {
           "description": "Enables the list_bans command without any pre-configured scope.",
@@ -1705,12 +1675,6 @@
           "type": "string",
           "const": "allow-ping-hub",
           "markdownDescription": "Enables the ping_hub command without any pre-configured scope."
-        },
-        {
-          "description": "The one app command pip.html calls.",
-          "type": "string",
-          "const": "allow-pip-window",
-          "markdownDescription": "The one app command pip.html calls."
         },
         {
           "description": "Enables the poll_pairing_status command without any pre-configured scope.",
@@ -2427,12 +2391,6 @@
           "markdownDescription": "Enables the voice_join command without any pre-configured scope."
         },
         {
-          "description": "Enables the voice_kick_cmd command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-voice-kick-cmd",
-          "markdownDescription": "Enables the voice_kick_cmd command without any pre-configured scope."
-        },
-        {
           "description": "Enables the voice_leave command without any pre-configured scope.",
           "type": "string",
           "const": "allow-voice-leave",
@@ -2865,12 +2823,6 @@
           "markdownDescription": "Denies the create_role_category command without any pre-configured scope."
         },
         {
-          "description": "Denies the decide_recovery_request command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-decide-recovery-request",
-          "markdownDescription": "Denies the decide_recovery_request command without any pre-configured scope."
-        },
-        {
           "description": "Denies the decline_badge command without any pre-configured scope.",
           "type": "string",
           "const": "deny-decline-badge",
@@ -2961,12 +2913,6 @@
           "markdownDescription": "Denies the directory_identity_unpublish command without any pre-configured scope."
         },
         {
-          "description": "Denies the dismiss_banlist_flag command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-dismiss-banlist-flag",
-          "markdownDescription": "Denies the dismiss_banlist_flag command without any pre-configured scope."
-        },
-        {
           "description": "Denies the edit_message command without any pre-configured scope.",
           "type": "string",
           "const": "deny-edit-message",
@@ -3013,12 +2959,6 @@
           "type": "string",
           "const": "deny-fetch-link-preview",
           "markdownDescription": "Denies the fetch_link_preview command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the fetch_member_history command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-fetch-member-history",
-          "markdownDescription": "Denies the fetch_member_history command without any pre-configured scope."
         },
         {
           "description": "Denies the fetch_my_certs command without any pre-configured scope.",
@@ -3459,12 +3399,6 @@
           "markdownDescription": "Denies the list_accounts command without any pre-configured scope."
         },
         {
-          "description": "Denies the list_admin_recovery_requests command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-list-admin-recovery-requests",
-          "markdownDescription": "Denies the list_admin_recovery_requests command without any pre-configured scope."
-        },
-        {
           "description": "Denies the list_alliance_shared_channels command without any pre-configured scope.",
           "type": "string",
           "const": "deny-list-alliance-shared-channels",
@@ -3505,12 +3439,6 @@
           "type": "string",
           "const": "deny-list-badges",
           "markdownDescription": "Denies the list_badges command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the list_banlist_flags command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-list-banlist-flags",
-          "markdownDescription": "Denies the list_banlist_flags command without any pre-configured scope."
         },
         {
           "description": "Denies the list_bans command without any pre-configured scope.",
@@ -4531,12 +4459,6 @@
           "type": "string",
           "const": "deny-voice-join",
           "markdownDescription": "Denies the voice_join command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the voice_kick_cmd command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-voice-kick-cmd",
-          "markdownDescription": "Denies the voice_kick_cmd command without any pre-configured scope."
         },
         {
           "description": "Denies the voice_leave command without any pre-configured scope.",
