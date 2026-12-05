@@ -25,11 +25,6 @@ interface Props {
 export function ServerTagsSection({ actions, tagsOnCard }: Props) {
   const { t } = useTranslation();
   const { confirm, dialog } = useConfirm();
-  const [open, setOpen] = useState<string | null>(null);
-  const row = (id: string) => ({
-    open: open === id,
-    onToggle: () => setOpen((cur) => (cur === id ? null : id)),
-  });
   const [tagsInput, setTagsInput] = useState("");
   const [nsfw, setNsfw] = useState(false);
   const [savedTags, setSavedTags] = useState({ tags: "", nsfw: false });
@@ -134,7 +129,6 @@ export function ServerTagsSection({ actions, tagsOnCard }: Props) {
       <SettingRow
         title={t("hub.admin.tags.self.label")}
         state={tagsInput.trim() || t("settings.row.none")}
-        {...row("self")}
       >
         {tagsOnCard ? (
           <p className="muted">{t("hub.admin.tags.self.on_card")}</p>
@@ -163,7 +157,6 @@ export function ServerTagsSection({ actions, tagsOnCard }: Props) {
           : t("hub.admin.tags.state.badges", { count: badges.length })}
         meta={badges.length > 0 ? String(badges.length) : undefined}
         attention={pendingBadges.length > 0}
-        {...row("badges")}
       >
         <p className="muted">{t("hub.admin.tags.badges.hint")}</p>
         {loadingBadges && <p className="muted">{t("hub.admin.tags.badges.loading")}</p>}
@@ -206,7 +199,6 @@ export function ServerTagsSection({ actions, tagsOnCard }: Props) {
       <SettingRow
         title={t("hub.admin.tags.grant.label")}
         state={t("hub.admin.tags.state.grant")}
-        {...row("grant")}
       >
         <p className="muted">{t("hub.admin.tags.grant.hint")}</p>
         <div className="settings-row" style={{ flexDirection: "column", alignItems: "flex-start", gap: 8 }}>

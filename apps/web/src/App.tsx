@@ -998,8 +998,7 @@ export default function App({ initialView }: AppProps = {}) {
     hubs, channels, selectedChannel, messageInputRef, unreadByChannel, activeHubIdRef,
     switchHub: handleSwitchHub, handleSelectChannel,
     showKeyboardShortcuts, setShowKeyboardShortcuts,
-    showSettings, setShowSettings,
-    showHubAdmin, setShowHubAdmin,
+    setShowSettings,
     showAddHub, setShowAddHub,
     showQuickInvite, setShowQuickInvite,
     showSearchBar, setShowSearchBar,
@@ -1462,13 +1461,13 @@ export default function App({ initialView }: AppProps = {}) {
         encryptionWarning={dms.encryptionWarning}
         onOpenHomeHubSettings={() => {
           removeHubConfirm.cancel();
-          settingsProfile.setSettingsTab("accounts");
+          settingsProfile.setSettingsTab("homehubs");
           setShowSettings(true);
         }}
         showBackupPrompt={showBackupPrompt}
         onBackupPromptShowPhrase={() => {
           setShowBackupPrompt(false);
-          settingsProfile.setSettingsTab("accounts");
+          settingsProfile.setSettingsTab("account");
           setShowSettings(true);
         }}
         onBackupPromptLater={() => setShowBackupPrompt(false)}

@@ -23,7 +23,6 @@ export function AccountSwitcherSection({ onBackedUp }: { onBackedUp?: () => void
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { confirm, dialog } = useConfirm();
-  const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [exportingId, setExportingId] = useState<string | null>(null);
   const exporting = accounts.find((a) => a.id === exportingId);
@@ -111,8 +110,6 @@ export function AccountSwitcherSection({ onBackedUp }: { onBackedUp?: () => void
         ? t("modal.loading")
         : (accounts.find((a) => a.is_active)?.label ?? t("settings.account.accounts.active_button"))}
       meta={accounts.length > 1 ? String(accounts.length) : undefined}
-      open={open}
-      onToggle={() => setOpen((v) => !v)}
     >
       {dialog}
       <p className="muted">{t("settings.account.accounts.hint")}</p>

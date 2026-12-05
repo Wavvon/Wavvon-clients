@@ -16,7 +16,6 @@ interface Props {
 // matching the Tauri commands backing them (settings-ia.md piece 3 gap).
 export function DevicesTab({ hubs }: Props) {
   const { t } = useTranslation();
-  const [pairingOpen, setPairingOpen] = useState(false);
 
   return (
     <section>
@@ -25,8 +24,6 @@ export function DevicesTab({ hubs }: Props) {
       <SettingRow
         title={t("settings.devices.pairing.title")}
         state={t("settings.devices.pairing.state")}
-        open={pairingOpen}
-        onToggle={() => setPairingOpen((v) => !v)}
       >
         <p className="muted">{t("settings.devices.pairing.hint")}</p>
         <PairingSection hubs={hubs} />

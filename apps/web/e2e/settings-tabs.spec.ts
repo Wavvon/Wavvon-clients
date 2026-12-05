@@ -30,18 +30,16 @@ async function setupBaseRoutes(page: import("@playwright/test").Page) {
   });
 }
 
-test("user settings shows every area, and every section is reachable", async ({ page }) => {
+test("user settings shows every menu entry, and every page is reachable", async ({ page }) => {
   await setupBaseRoutes(page);
   await page.goto("/");
   await page.locator(".user-menu-trigger:visible").click({ timeout: 10000 });
 
   await page.getByRole("menu").getByRole("menuitem", { name: "Profile", exact: true }).click();
-  const areas = page.locator(".settings-areas");
-  for (const name of ["Profile", "Audio and video", "App", "Account and security", "Blocked users"]) {
-    await expect(areas.getByRole("button", { name, exact: true })).toBeVisible();
-  }
-  for (const name of ["Trusted issuers", "Voice", "Camera", "Appearance", "Notifications", "About & credits", "Manage accounts", "Devices", "Blocked users"]) {
-    await openSettingsSection(page, name);
+  const menu = page.locator(".settings-menu");
+  for (const name of ["Profile", "Voice and video", "Appearance", "Notifications", "Account and backup", "Recovery", "Devices", "Home hubs", "Privacy and blocks", "Help and information"]) {
+    await expect(menu.getByRole("button", { name, exact: true })).toBeVisible();
+    await menu.getByRole("button", { name, exact: true }).click();
     await expect(page.getByRole("heading", { name, exact: true }).first()).toBeVisible();
   }
 });

@@ -762,26 +762,6 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     if (voice.shareError) setToast(voice.shareError);
   }, [voice.shareError]);
 
-  // ESC closes the settings view (and stops the mic test if one is running)
-  useEffect(() => {
-    if (!showSettings) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeSettings();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [showSettings, voice.micTesting]);
-
-  // ESC closes the hub admin view
-  useEffect(() => {
-    if (!showHubAdmin) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setShowHubAdmin(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [showHubAdmin]);
-
   useEffect(() => {
     if (!showHubAdmin) return;
     loadAdminTabData(hubAdminTab, voice.refreshVoiceMutes);
@@ -1653,7 +1633,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
           removeHubConfirm={removeHubConfirm}
           onOpenHomeHubSettings={() => {
             removeHubConfirm.cancel();
-            settingsProfile.setSettingsTab("accounts");
+            settingsProfile.setSettingsTab("homehubs");
             setShowSettings(true);
           }}
           addHub={addHubFlow}

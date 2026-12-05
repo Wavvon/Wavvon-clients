@@ -27,7 +27,7 @@ interface UseHubAdminParams {
 
 export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdminParams) {
   const [showHubAdmin, setShowHubAdmin] = useState(false);
-  const [hubAdminTab, setHubAdminTab] = useState<HubAdminTab>("overview");
+  const [hubAdminTab, setHubAdminTab] = useState<HubAdminTab>("card");
   const [hubAdminName, setHubAdminName] = useState("");
   const [hubAdminDescription, setHubAdminDescription] = useState("");
   const [hubAdminIcon, setHubAdminIcon] = useState("");
@@ -52,7 +52,7 @@ export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdm
 
   async function openHubAdmin() {
     setShowHubAdmin(true);
-    setHubAdminTab("overview");
+    setHubAdminTab("card");
     try {
       const s = await getHubSettings();
       setHubAdminName(s.hub_name);

@@ -127,7 +127,6 @@ export function OutgoingWebhooksSection({ channels, actions }: Props) {
   const [rotatedSecret, setRotatedSecret] = useState<{ id: string; secret: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [panels, setPanels] = useState<Record<string, PanelState>>({});
-  const [open, setOpen] = useState(false);
 
   const textChannels = channels.filter((c) => !c.is_category);
 
@@ -297,8 +296,6 @@ export function OutgoingWebhooksSection({ channels, actions }: Props) {
         ? t("hub.admin.owh.state.none")
         : t("hub.admin.owh.state.some", { count: webhooks.length })}
       meta={webhooks.length > 0 ? String(webhooks.length) : undefined}
-      open={open}
-      onToggle={() => setOpen((v) => !v)}
     >
       {dialog}
       <p className="muted">{t("hub.admin.owh.hint")}</p>

@@ -48,11 +48,6 @@ interface Props {
 
 export function InviteManager(props: Props) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState<string | null>(null);
-  const row = (id: string) => ({
-    open: open === id,
-    onToggle: () => setOpen((cur) => (cur === id ? null : id)),
-  });
   const { actions } = props;
   const [copiedInvite, setCopiedInvite] = useState<string | null>(null);
   const [inviteMaxUses, setInviteMaxUses] = useState("");
@@ -156,7 +151,6 @@ export function InviteManager(props: Props) {
           title={t("invites.default_role.title")}
           state={defaultRoleOptions.find((r) => r.id === defaultRoleId)?.name
             ?? t("invites.default_role.none")}
-          {...row("default-role")}
         >
           <p className="muted">{t("invites.default_role.hint")}</p>
           <div className="settings-row">
@@ -180,7 +174,6 @@ export function InviteManager(props: Props) {
           ? t("invites.state.none")
           : t("invites.state.active", { count: props.invites.length })}
         meta={props.invites.length > 0 ? String(props.invites.length) : undefined}
-        {...row("create")}
       >
         <div className="settings-row">
           <input
@@ -269,7 +262,6 @@ export function InviteManager(props: Props) {
             key={inv.code}
             title={inv.code}
             state={`${inv.uses}/${inv.max_uses ?? "∞"} ${t("admin.invite.uses_label")}${inv.expires_at ? ` · ${expiryLabel(inv.expires_at)}` : ""}${grantedRole ? ` · ${grantedRole.name}` : ""}${inv.bound_pubkey ? ` · ${t("invites.bound_to", { key: inv.bound_pubkey.slice(0, 12) })}` : ""}`}
-            {...row(inv.code)}
           >
             <code className="pubkey-display" style={{ display: "block", marginBottom: "var(--space-3)", wordBreak: "break-all" }} title={link}>{link}</code>
             <div className="settings-row">

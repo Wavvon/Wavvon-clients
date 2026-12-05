@@ -337,9 +337,8 @@ export async function confirmInApp(page: Page): Promise<void> {
 }
 
 /**
- * One settings row, open or closed. Its head is always in the DOM, so this is
- * what to use for the title, the `.setting-row-state` line, and the `meta`
- * count — everything the row says about itself without being opened.
+ * One settings row. Every row is open on its page, so this is what to use for
+ * the title, the `.setting-row-state` line, the `meta` count and the form.
  */
 export function settingRow(page: Page, title: string | RegExp) {
   return page
@@ -349,24 +348,13 @@ export function settingRow(page: Page, title: string | RegExp) {
 }
 
 /**
- * Every settings tab is a list of rows that state what they are set to and
- * open to the form that changes it. A spec that reaches straight for the
- * control finds nothing: until the row is open, the form is not in the DOM.
- *
- * Several tabs are accordions — opening one closes the one before it — so
- * assert what an open row says before opening the next.
- *
- * Returns the row, so the caller can scope its queries to it.
+ * Waits for a settings row and returns it, so the caller can scope its queries
+ * to it. Rows are always open (Wavvon-clients#580); the name is kept so the
+ * specs that reach a control through its row read as before.
  */
 export async function openSettingRow(page: Page, title: string | RegExp) {
   const row = settingRow(page, title);
   await expect(row).toBeVisible({ timeout: 15000 });
-  const alreadyOpen = await row.evaluate((el) => el.classList.contains("open"));
-  if (!alreadyOpen) {
-    // Closed, the head's disclosure is the row's only button.
-    await row.getByRole("button").first().click();
-    await expect(row).toHaveClass(/\bopen\b/, { timeout: 10000 });
-  }
   return row;
 }
 
@@ -400,7 +388,7 @@ export async function openPermissionSection(scope: Locator, name: string): Promi
 export async function openRolesAdmin(page: Page): Promise<void> {
   await page.locator(".hub-header-button").click();
   await page.getByRole("button", { name: "Hub settings" }).click();
-  await page.locator(".settings-areas").getByRole("button", { name: "Roles", exact: true }).click();
+  await page.locator(".settings-menu").getByRole("button", { name: "Roles", exact: true }).click();
   await expect(page.locator(".roles-list-pane")).toBeVisible();
 }
 

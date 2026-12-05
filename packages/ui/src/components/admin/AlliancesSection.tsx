@@ -364,11 +364,6 @@ function AllianceRow({ alliance, myChannels, busy, activeHubUrl, onLeave, onErro
 
 export function AlliancesSection({ activeHubUrl, channels, actions, managerRoles, canManageHubAlliances }: Props) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState<string | null>(null);
-  const row = (id: string) => ({
-    open: open === id,
-    onToggle: () => setOpen((cur) => (cur === id ? null : id)),
-  });
   const { confirm, dialog } = useConfirm();
   const [alliances, setAlliances] = useState<Alliance[] | null>(null);
   const [invites, setInvites] = useState<PendingAllianceInvite[]>([]);
@@ -445,7 +440,6 @@ export function AlliancesSection({ activeHubUrl, channels, actions, managerRoles
       <SettingRow
         title={t("alliances.create")}
         state={t("alliances.state.create")}
-        {...row("create")}
       >
       <div className="settings-row" style={{ gap: "var(--space-2)" }}>
         <input
@@ -464,7 +458,6 @@ export function AlliancesSection({ activeHubUrl, channels, actions, managerRoles
         <SettingRow
           title={t("alliances.join.label")}
           state={t("alliances.state.join")}
-          {...row("join")}
         >
           <p className="muted" style={{ fontSize: "var(--text-sm)" }}>{t("alliances.join.hint")}</p>
           <div className="settings-row" style={{ gap: "var(--space-2)" }}>
@@ -487,7 +480,6 @@ export function AlliancesSection({ activeHubUrl, channels, actions, managerRoles
           state={t("alliances.state.pending", { count: invites.length })}
           attention
           meta={String(invites.length)}
-          {...row("pending")}
         >
           {invites.map((inv) => (
             <div key={inv.id} className="settings-row" style={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
@@ -510,7 +502,6 @@ export function AlliancesSection({ activeHubUrl, channels, actions, managerRoles
             ? t("alliances.empty")
             : t("alliances.state.yours", { count: alliances.length })}
         meta={alliances && alliances.length > 0 ? String(alliances.length) : undefined}
-        {...row("yours")}
       >
         {alliances === null ? (
           error ? <ErrorRetry message={error} onRetry={load} /> : <p className="muted">{t("alliances.loading")}</p>

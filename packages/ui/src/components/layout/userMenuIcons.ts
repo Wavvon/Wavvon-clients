@@ -1,6 +1,6 @@
 // Stroke paths for the user menu glyphs (24×24 viewBox).
 export const ICON = {
-  accounts: "M12 3l7 3v6c0 4-3 7.5-7 9-4-1.5-7-5-7-9V6z",
+  account: "M12 3l7 3v6c0 4-3 7.5-7 9-4-1.5-7-5-7-9V6z",
   devices: "M4 5h16v11H4zM8 20h8M12 16v4",
   privacy: "M6 11V8a6 6 0 0 1 12 0v3M5 11h14v10H5z",
   notifications: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4",

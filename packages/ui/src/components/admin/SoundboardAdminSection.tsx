@@ -29,11 +29,6 @@ interface Props {
 export function SoundboardAdminSection({ actions }: Props) {
   const { t } = useTranslation();
   const { confirm, dialog } = useConfirm();
-  const [open, setOpen] = useState<string | null>(null);
-  const row = (id: string) => ({
-    open: open === id,
-    onToggle: () => setOpen((cur) => (cur === id ? null : id)),
-  });
   const [clips, setClips] = useState<SoundboardClip[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -127,7 +122,6 @@ export function SoundboardAdminSection({ actions }: Props) {
         state={clips === null
           ? t("hub.admin.soundboard.loading")
           : t("hub.admin.soundboard.state.count", { count: clips.length })}
-        {...row("add")}
       >
       <div className="settings-section">
         <label className="settings-label">{t("hub.admin.soundboard.name_label")}</label>
@@ -183,7 +177,6 @@ export function SoundboardAdminSection({ actions }: Props) {
                     size: formatSize(clip.size_bytes),
                   })}
               meta={clip.emoji ?? undefined}
-              {...row(clip.id)}
             >
               <div className="settings-row">
                 <button

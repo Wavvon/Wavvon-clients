@@ -16,7 +16,7 @@ async function openManageAccounts(page: Page) {
   await page.locator(".user-menu-trigger:visible").click();
 
   await page.getByRole("menu").getByRole("menuitem", { name: "Profile", exact: true }).click();
-  await openSettingsSection(page, "Manage accounts");
+  await openSettingsSection(page, "Recovery");
 }
 
 test("a contact is picked by name and finds the request that names them", async ({ page, browser }) => {

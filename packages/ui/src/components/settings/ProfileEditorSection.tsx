@@ -16,6 +16,7 @@ import { FindableByAlliesToggle } from "./FindableByAlliesToggle";
 import { AvatarChooser } from "./AvatarChooser";
 import { EditIcon, CloseIcon } from "../Icons";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
+import { useDraftSection } from "./SettingsDraft";
 
 interface Props {
   hubs: Hub[];
@@ -356,11 +357,12 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
     if (status === "saved") setStatus("idle");
   }
 
-  async function saveAll() {
+  /** Resolves true when everything was written; the reason is in `error` otherwise. */
+  async function saveAll(): Promise<boolean> {
     setError(null);
     if (contentDirty.some((c) => !effectiveOf(c)?.display_name.trim())) {
       setError("name_required");
-      return;
+      return false;
     }
     setStatus("saving");
     try {
@@ -396,12 +398,38 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
       }
       setStatus("saved");
       onboarding?.onSaved();
+      return true;
     } catch (e) {
       setStatus("idle");
       const msg = e instanceof Error ? e.message : String(e);
       setError(msg === actions.noHubSessionError ? "no_session" : msg);
+      return false;
     }
   }
+
+  function discardAll() {
+    setDrafts((ds) => {
+      const next = { ...ds };
+      for (const c of Object.keys(baselines)) next[c] = { ...baselines[c] };
+      return next;
+    });
+    setFollowing(new Set(followingBaseline));
+    setError(null);
+  }
+
+  // In settings the page's one Save notice sends this; the onboarding card
+  // keeps its own Continue.
+  useDraftSection(
+    "profile-editor",
+    onboarding ? 0 : dirtyContexts.length,
+    async () => {
+      const nameMissing = contentDirty.some((c) => !effectiveOf(c)?.display_name.trim());
+      if (!(await saveAll())) {
+        throw new Error(nameMissing ? t("settings.profile.save_name_required") : t("settings.profile.save_failed"));
+      }
+    },
+    discardAll,
+  );
 
   const contextLabel = (id: string, label: string) =>
     dirtyContexts.includes(id) ? `${label} •` : label;
@@ -858,22 +886,19 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
             </div>
           )}
           <div className="settings-row" style={{ maxWidth: 560, gap: "var(--space-2)", flexWrap: "wrap", alignItems: "center", marginTop: 14 }}>
-            <button
-              className={onboarding ? "btn-primary" : undefined}
-              onClick={saveAll}
-              disabled={dirtyContexts.length === 0 || status === "saving"}
-            >
-              {onboarding ? t("onboarding.profile.continue") : t("settings.profile.save_all")}
-            </button>
             {onboarding && (
-              <button className="btn-ghost" onClick={onboarding.onSkip}>
-                {t("onboarding.profile.skip")}
-              </button>
-            )}
-            {!onboarding && status === "saved" && (
-              <span className="muted" style={{ fontSize: "var(--text-sm)" }}>
-                ✓ {t("settings.profile.default.saved")}
-              </span>
+              <>
+                <button
+                  className="btn-primary"
+                  onClick={() => void saveAll()}
+                  disabled={dirtyContexts.length === 0 || status === "saving"}
+                >
+                  {t("onboarding.profile.continue")}
+                </button>
+                <button className="btn-ghost" onClick={onboarding.onSkip}>
+                  {t("onboarding.profile.skip")}
+                </button>
+              </>
             )}
           </div>
         </>

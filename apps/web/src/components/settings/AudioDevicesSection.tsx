@@ -17,7 +17,6 @@ export function AudioDevicesSection() {
   const [output, setOutput] = useState<string>(() => localStorage.getItem(OUTPUT_KEY) ?? "");
   const [needsPermission, setNeedsPermission] = useState(false);
   const [justGranted, setJustGranted] = useState(false);
-  const [open, setOpen] = useState(false);
   const supportsOutput = typeof (AudioContext.prototype as { setSinkId?: unknown }).setSinkId === "function";
 
   async function refresh() {
@@ -72,8 +71,6 @@ export function AudioDevicesSection() {
     <SettingRow
       title={t("settings.voice.devices.label")}
       state={chosenLabel(inputs, input)}
-      open={open}
-      onToggle={() => setOpen((v) => !v)}
     >
       <p className="muted">{t("settings.voice.devices.hint")}</p>
 

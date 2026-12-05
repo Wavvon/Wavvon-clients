@@ -13,7 +13,6 @@ interface Props {
 // separately); there's no second, distinct desktop setting to carry over.
 export function NotificationsTab({ mentionPingEnabled, onMentionPingChange }: Props) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
   return (
     <section>
       <h1>{t("settings.tabs.notifications")}</h1>
@@ -28,8 +27,6 @@ export function NotificationsTab({ mentionPingEnabled, onMentionPingChange }: Pr
             onChange={(e) => onMentionPingChange(e.target.checked)}
           />
         }
-        open={open}
-        onToggle={() => setOpen((v) => !v)}
       />
     </section>
   );

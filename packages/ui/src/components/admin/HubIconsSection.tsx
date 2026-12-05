@@ -72,12 +72,7 @@ function errorMessage(e: unknown): string {
 export function HubIconsSection({ actions }: Props) {
   const { t } = useTranslation();
   const { confirm, dialog } = useConfirm();
-  const [open, setOpen] = useState<string | null>(null);
   const [renames, setRenames] = useState<Record<string, string>>({});
-  const row = (id: string) => ({
-    open: open === id,
-    onToggle: () => setOpen((cur) => (cur === id ? null : id)),
-  });
   const [icons, setIcons] = useState<HubIcon[] | null>(null);
   const [name, setName] = useState("");
   const [svg, setSvg] = useState("");
@@ -138,7 +133,6 @@ export function HubIconsSection({ actions }: Props) {
         state={icons === null
           ? t("hub.admin.icons.loading")
           : t("hub.admin.icons.state.count", { count: icons.length })}
-        {...row("add")}
       >
       <div className="settings-section">
         <input
@@ -203,7 +197,6 @@ export function HubIconsSection({ actions }: Props) {
               key={icon.id}
               title={icon.name}
               state={t("hub.admin.icons.state.icon")}
-              {...row(icon.id)}
             >
               <div style={{ display: "flex", gap: "var(--space-4)", alignItems: "flex-start" }}>
                 <div

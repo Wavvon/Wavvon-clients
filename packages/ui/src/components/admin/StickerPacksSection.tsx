@@ -26,7 +26,6 @@ export function StickerPacksSection({ actions, hubUrl }: Props) {
   const [packs, setPacks] = useState<StickerPack[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [renames, setRenames] = useState<Record<string, string>>({});
   const [fileNames, setFileNames] = useState<Record<string, string>>({});
@@ -100,8 +99,6 @@ export function StickerPacksSection({ actions, hubUrl }: Props) {
             key={pack.id}
             title={pack.name}
             state={t("hub.admin.stickers.pack_state", { count: pack.stickers.length })}
-            open={open === pack.id}
-            onToggle={() => setOpen((cur) => (cur === pack.id ? null : pack.id))}
           >
             <div className="settings-section">
               <div className="settings-row">

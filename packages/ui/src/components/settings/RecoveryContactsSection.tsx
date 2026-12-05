@@ -61,11 +61,6 @@ function majority(n: number): number {
 }
 
 export function RecoveryContactsSection({ isAdmin, actions, showMemberCards = true }: Props) {
-  const [open, setOpen] = useState<string | null>(null);
-  const row = (id: string) => ({
-    open: open === id,
-    onToggle: () => setOpen((cur) => (cur === id ? null : id)),
-  });
   const { t } = useTranslation();
   const [people, setPeople] = useState<RecoveryPerson[]>([]);
   const [threshold, setThreshold] = useState(1);
@@ -242,7 +237,6 @@ export function RecoveryContactsSection({ isAdmin, actions, showMemberCards = tr
           ? t("recovery.contacts.state.none")
           : contacts.map((c) => nameOf(c.pubkey, c.display_name)).join(", ")}
         meta={contacts.length > 0 ? String(contacts.length) : undefined}
-        {...row("contacts")}
       >
         <p className="muted">{t("recovery.contacts.hint")}</p>
         <input
@@ -296,7 +290,6 @@ export function RecoveryContactsSection({ isAdmin, actions, showMemberCards = tr
             })
           : t("recovery.request.state.none")}
         attention={!!openRequest}
-        {...row("request")}
       >
         <p className="muted">{t("recovery.request.hint")}</p>
         {!openRequest ? (
@@ -371,7 +364,6 @@ export function RecoveryContactsSection({ isAdmin, actions, showMemberCards = tr
           : t("recovery.vouch.state.idle")}
         attention={waiting.length > 0}
         meta={waiting.length > 0 ? String(waiting.length) : undefined}
-        {...row("vouch")}
       >
         <p className="muted">{t("recovery.vouch.warning")}</p>
         {waiting.map((req) => (
@@ -448,7 +440,6 @@ export function RecoveryContactsSection({ isAdmin, actions, showMemberCards = tr
             : t("recovery.queue.state.waiting", { count: adminRequests.length })}
           attention={adminRequests.length > 0}
           meta={adminRequests.length > 0 ? String(adminRequests.length) : undefined}
-          {...row("queue")}
         >
           <p className="muted">{t("recovery.queue.hint")}</p>
           {adminError && <p className="error-text">{adminError}</p>}

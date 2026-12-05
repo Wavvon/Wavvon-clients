@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { Hub, BlockEntry } from "@shared/types";
 import type { WebPush } from "../../hooks/useWebPush";
 import type { ThemesController, TrustRoot, UserSettingsSection } from "@wavvon/ui";
-import { AboutTab, CameraTab, HelpTab, ProfileTab, resolveManagingAccount, SettingsAccountPicker, SettingsShell, TrustedIssuersTab, knownIssuerHubs, userSettingsLayout } from "@wavvon/ui";
+import { AboutTab, CameraTab, DraftProvider, HelpTab, ProfileTab, resolveManagingAccount, SettingsAccountPicker, SettingsShell, TrustedIssuersTab, knownIssuerHubs, useDraftRegistry, userSettingsLayout } from "@wavvon/ui";
 import { lookupIssuerHub } from "../../platform/adminActions";
 import { listAccountsOrdered, getActiveAccountId, onAccountsChanged, type IdentityRecord } from "@identity/index";
 import { profileEditorActions } from "../../utils/profileEditorActions";
@@ -15,6 +15,8 @@ import { NotificationsTab } from "./tabs/NotificationsTab";
 import { AppearanceTab } from "./tabs/AppearanceTab";
 import { VoiceTab } from "./tabs/VoiceTab";
 import { ManageAccountsTab } from "./tabs/ManageAccountsTab";
+import { RecoveryTab } from "./tabs/RecoveryTab";
+import { HomeHubsTab } from "./tabs/HomeHubsTab";
 import { DevicesTab } from "./tabs/DevicesTab";
 import { PrivacyTab } from "./tabs/PrivacyTab";
 
@@ -91,7 +93,8 @@ export function SettingsPage(props: SettingsPageProps) {
   const managing = resolveManagingAccount(accounts, managingId, activeId);
   const perAccount = { accounts, activeId, managing, onManagingChange: setManagingId };
 
-  const { areas, sections } = userSettingsLayout(t, accountsAttention);
+  const { groups, pinned, deviceWide } = userSettingsLayout(t, accountsAttention);
+  const drafts = useDraftRegistry();
 
   const crestActions = useMemo(
     () => (props.publicKey ? crestChoiceActions(props.publicKey) : undefined),
@@ -118,18 +121,8 @@ export function SettingsPage(props: SettingsPageProps) {
           />
         )}
 
-        {section === "trusted" && (
-          <TrustedIssuersTab
-            roots={trustRoots}
-            onChange={updateTrustRoots}
-            joinedHubs={knownIssuerHubs(props.hubs, [])}
-            lookupHub={lookupIssuerHub}
-          />
-        )}
-
-        {section === "accounts" && (
+        {section === "account" && (
           <ManageAccountsTab
-            hubs={props.hubs}
             publicKey={props.publicKey}
             recoveryPhrase={props.recoveryPhrase}
             onShowRecovery={props.onShowRecovery}
@@ -139,17 +132,29 @@ export function SettingsPage(props: SettingsPageProps) {
           />
         )}
 
+        {section === "recovery" && <RecoveryTab hubs={props.hubs} />}
+
+        {section === "homehubs" && <HomeHubsTab hubs={props.hubs} {...perAccount} />}
+
         {section === "devices" && (
           <DevicesTab hubs={props.hubs} publicKey={props.publicKey} {...perAccount} />
         )}
 
         {section === "privacy" && (
-          <PrivacyTab
-            blocks={props.blocks}
-            onUnblock={props.onUnblock}
-            knownNames={props.knownNames}
-            {...perAccount}
-          />
+          <>
+            <PrivacyTab
+              blocks={props.blocks}
+              onUnblock={props.onUnblock}
+              knownNames={props.knownNames}
+              {...perAccount}
+            />
+            <TrustedIssuersTab
+              roots={trustRoots}
+              onChange={updateTrustRoots}
+              joinedHubs={knownIssuerHubs(props.hubs, [])}
+              lookupHub={lookupIssuerHub}
+            />
+          </>
         )}
 
         {section === "notifications" && (
@@ -165,29 +170,39 @@ export function SettingsPage(props: SettingsPageProps) {
           <AppearanceTab themes={props.themes} />
         )}
 
-        {section === "voice" && <VoiceTab />}
+        {section === "voice" && (
+          <>
+            <VoiceTab />
+            <CameraTab />
+          </>
+        )}
 
-        {section === "camera" && <CameraTab />}
-
-        {section === "help" && <HelpTab />}
-        {section === "about" && <AboutTab version={import.meta.env.VITE_APP_VERSION} />}
+        {section === "help" && (
+          <>
+            <HelpTab />
+            <AboutTab version={import.meta.env.VITE_APP_VERSION} />
+          </>
+        )}
       </>
     );
   }
 
   return (
-    <SettingsShell
-      title={t("settings.title")}
-      areas={areas}
-      sections={sections}
-      activeSection={props.tab}
-      onSection={props.onTab}
-      renderSection={renderSection}
-      helpSection="help"
-      onClose={props.onClose}
-      accountPicker={accounts && accounts.length > 1 && managing ? (
-        <SettingsAccountPicker accounts={accounts} activeId={activeId} selectedId={managing.id} onChange={setManagingId} />
-      ) : undefined}
-    />
+    <DraftProvider value={drafts.register}>
+      <SettingsShell
+        header={<h2 className="settings-menu-title">{t("settings.title")}</h2>}
+        groups={groups}
+        pinned={pinned}
+        deviceWide={deviceWide}
+        active={props.tab}
+        onSelect={props.onTab}
+        renderPage={renderSection}
+        onClose={props.onClose}
+        draft={drafts}
+        accountPicker={accounts && accounts.length > 1 && managing ? (
+          <SettingsAccountPicker accounts={accounts} activeId={activeId} selectedId={managing.id} onChange={setManagingId} />
+        ) : undefined}
+      />
+    </DraftProvider>
   );
 }

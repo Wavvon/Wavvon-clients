@@ -1,52 +1,57 @@
 import type { Page } from "@playwright/test";
 
-// Which area of user settings holds each section (English labels), so a spec
-// can ask for a section by the name it always had.
-const AREA_OF: Record<string, string> = {
+// The menu entry that holds each user-settings section (English labels), so a
+// spec can ask for a section by the name it always had.
+const USER_ENTRY: Record<string, string> = {
   Profile: "Profile",
-  "Trusted issuers": "Profile",
-  Voice: "Audio and video",
-  Camera: "Audio and video",
-  Appearance: "App",
-  Notifications: "App",
-  "About & credits": "App",
-  "Manage accounts": "Account and security",
-  Devices: "Account and security",
-  "Blocked users": "Blocked users",
+  "Trusted issuers": "Privacy and blocks",
+  Voice: "Voice and video",
+  Camera: "Voice and video",
+  Appearance: "Appearance",
+  Notifications: "Notifications",
+  "About & credits": "Help and information",
+  "Help & FAQ": "Help and information",
+  "Manage accounts": "Account and backup",
+  Recovery: "Recovery",
+  Devices: "Devices",
+  "Home hubs": "Home hubs",
+  "Blocked users": "Privacy and blocks",
 };
 
-/** Opens a user-settings section: its area tab, then its entry in the index
- *  when the area has more than one section. */
-export async function openSettingsSection(page: Page, section: string) {
-  const area = AREA_OF[section];
-  if (!area) throw new Error(`unknown settings section: ${section}`);
-  await page.locator(".settings-areas").getByRole("button", { name: area, exact: true }).click();
-  const index = page.locator(".settings-index");
-  if (await index.count()) {
-    await index.getByRole("button", { name: section, exact: true }).click();
-  }
+// A count pill is part of the accessible name ("Requests 2").
+function menuName(entry: string) {
+  return new RegExp("^" + entry + "( \\d+)?$");
 }
 
-// Which area of hub settings holds each section (English labels).
-const HUB_AREA_OF: Record<string, string> = {
-  Identity: "General", Behaviour: "General", "Voice and channels": "General",
-  "Approval queue": "Joining", "Entry requirements": "Joining", "Welcome message": "Joining", "Message limits": "Content",
-  Discovery: "General", Tags: "General", Theme: "General", Languages: "General",
-  Invites: "Joining", Survey: "Joining", Application: "Joining",
-  Members: "Members", Roles: "Roles", Badges: "Badges",
-  Reports: "Moderation", "Recovery requests": "Moderation", Bans: "Moderation", "Audit log": "Moderation",
-  Icons: "Content", "Sticker packs": "Content", "Sticker settings": "Content", Soundboard: "Content",
-  Attachments: "Content", "Stored stickers": "Content",
-  Alliances: "Connections", Webhooks: "Connections", "Online widget": "Connections",
+/** Opens a user-settings page by its menu entry (the settings must already be open). */
+export async function openSettingsSection(page: Page, section: string) {
+  const entry = USER_ENTRY[section];
+  if (!entry) throw new Error(`unknown settings section: ${section}`);
+  await page.locator(".settings-menu").getByRole("button", { name: menuName(entry) }).click();
+}
+
+// The menu entry that holds each hub-settings section (English labels).
+const HUB_ENTRY: Record<string, string> = {
+  Identity: "Hub card", Tags: "Hub card",
+  Behaviour: "Behaviour", "Voice and channels": "Behaviour",
+  Theme: "Theme and languages", Languages: "Theme and languages",
+  Discovery: "Visibility", "Online widget": "Visibility",
+  "Entry requirements": "Who can join",
+  Invites: "Invites",
+  Survey: "Questionnaire", Application: "Questionnaire",
+  "Approval queue": "Requests", "Recovery requests": "Requests",
+  Members: "Members", Roles: "Roles", Badges: "Badges and crest",
+  Reports: "Reports", Bans: "Bans", "Audit log": "Activity log",
+  Icons: "Emoji",
+  "Sticker packs": "Stickers", "Sticker settings": "Stickers", "Stored stickers": "Stickers",
+  Soundboard: "Soundboard",
+  Attachments: "Attachments", "Message limits": "Attachments",
+  Alliances: "Alliances", Webhooks: "Integrations",
 };
 
-/** Opens a hub-settings section (the settings must already be open). */
+/** Opens a hub-settings page by its menu entry (the settings must already be open). */
 export async function openHubAdminSection(page: Page, section: string) {
-  const area = HUB_AREA_OF[section];
-  if (!area) throw new Error(`unknown hub settings section: ${section}`);
-  await page.locator(".settings-areas").getByRole("button", { name: area, exact: true }).click();
-  const index = page.locator(".settings-index");
-  if (await index.count()) {
-    await index.getByRole("button", { name: section, exact: true }).click();
-  }
+  const entry = HUB_ENTRY[section];
+  if (!entry) throw new Error(`unknown hub settings section: ${section}`);
+  await page.locator(".settings-menu").getByRole("button", { name: menuName(entry) }).click();
 }

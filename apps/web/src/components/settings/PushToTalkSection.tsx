@@ -37,7 +37,6 @@ export function PushToTalkSection() {
   const { t } = useTranslation();
   const [cfg, setCfg] = useState<PttConfig>(loadPttConfig);
   const [binding, setBinding] = useState(false);
-  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     if (!binding) return;
@@ -64,8 +63,6 @@ export function PushToTalkSection() {
       state={cfg.enabled
         ? t("settings.ptt.state.on", { key: keyLabel(cfg.key) })
         : t("settings.ptt.state.off")}
-      open={open}
-      onToggle={() => setOpen((v) => !v)}
     >
       <label className="checkbox-label">
         <input type="checkbox" checked={cfg.enabled} onChange={(e) => update({ enabled: e.target.checked })} />

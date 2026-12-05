@@ -54,7 +54,6 @@ export function StickerSettingsSection({ actions, rolesActions, canManageRoles }
   const [exportDraft, setExportDraft] = useState(false);
   const [externalDraft, setExternalDraft] = useState<boolean | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
 
   async function load() {
     setLoadError(null);
@@ -168,8 +167,6 @@ export function StickerSettingsSection({ actions, rolesActions, canManageRoles }
           perPack: settings.stickers_per_pack,
           packs: settings.sticker_packs_per_hub,
         })}
-        open={open}
-        onToggle={() => setOpen((v) => !v)}
       >
         {FIELDS.map((f) => (
           <div className="settings-section" key={f.key}>

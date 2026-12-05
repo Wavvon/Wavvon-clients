@@ -10,7 +10,7 @@ async function openHomeHubs(page: import("@playwright/test").Page) {
   await page.locator(".user-menu-trigger:visible").click();
 
   await page.getByRole("menu").getByRole("menuitem", { name: "Profile", exact: true }).click();
-  await openSettingsSection(page, "Manage accounts");
+  await openSettingsSection(page, "Home hubs");
   // Not exact: the section label gains an account-label suffix ("Home hubs
   // — <label>") now that naming an account is mandatory (identity_setup.label).
   const section = page

@@ -40,17 +40,11 @@ export function SurveyAdminSection({ actions, purpose = "onboarding", extendedKi
   const isApplication = purpose === "application";
   const [survey, setSurvey] = useState<SurveyAdmin | null>(null);
   const [responses, setResponses] = useState<SurveyResponseView[] | null>(null);
-  const [showResponses, setShowResponses] = useState(false);
   const [expandedResponseId, setExpandedResponseId] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [assignableRoles, setAssignableRoles] = useState<{ id: string; name: string }[]>([]);
-  const [open, setOpen] = useState<string | null>(null);
-  const row = (id: string) => ({
-    open: open === id,
-    onToggle: () => setOpen((cur) => (cur === id ? null : id)),
-  });
 
   useEffect(() => {
     (async () => {
@@ -65,6 +59,7 @@ export function SurveyAdminSection({ actions, purpose = "onboarding", extendedKi
     actions.loadAssignableRoles()
       .then(setAssignableRoles)
       .catch(() => setAssignableRoles([]));
+    if (!isApplication) void loadResponses();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -75,13 +70,6 @@ export function SurveyAdminSection({ actions, purpose = "onboarding", extendedKi
       setError(errorMessage(e));
       setResponses([]);
     }
-  }
-
-  function toggleResponses() {
-    const next = !showResponses;
-    setShowResponses(next);
-    setOpen(next ? "responses" : null);
-    if (next && responses === null) void loadResponses();
   }
 
   function patch(next: Partial<SurveyAdmin>) {
@@ -173,7 +161,6 @@ export function SurveyAdminSection({ actions, purpose = "onboarding", extendedKi
         step={1}
         title={t("hub.admin.survey.enable")}
         state={survey.enabled ? t("hub.admin.survey.state.on") : t("hub.admin.survey.state.off")}
-        {...row("enable")}
       >
         <label className="checkbox-label">
           <input type="checkbox" checked={survey.enabled} onChange={(e) => patch({ enabled: e.target.checked })} />
@@ -192,7 +179,6 @@ export function SurveyAdminSection({ actions, purpose = "onboarding", extendedKi
           ? t("hub.admin.survey.state.no_questions")
           : t("hub.admin.survey.state.questions", { count: survey.questions.length, required: requiredCount })}
         meta={survey.questions.length > 0 ? String(survey.questions.length) : undefined}
-        {...row("questions")}
       >
         {survey.questions.map((q, i) => (
           <div key={q.id} className="survey-question-edit">
@@ -302,8 +288,6 @@ export function SurveyAdminSection({ actions, purpose = "onboarding", extendedKi
             ? t("hub.admin.survey.responses_empty")
             : t("hub.admin.survey.state.answers", { count: responses.length })}
         meta={responses && responses.length > 0 ? String(responses.length) : undefined}
-        open={showResponses}
-        onToggle={toggleResponses}
       >
         {responses === null ? (
           <p className="muted">{t("hub.admin.survey.loading")}</p>
