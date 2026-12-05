@@ -209,7 +209,6 @@ export { ConnectionStatus } from "./components/content/ConnectionStatus";
 export { ChannelComposer } from "./components/content/ChannelComposer";
 export { ChannelMessageList } from "./components/content/ChannelMessageList";
 export { DmView } from "./components/content/DmView";
-export { WelcomeInviteBanner } from "./components/content/WelcomeInviteBanner";
 export { ContentArea } from "./components/content/ContentArea";
 export type { VoiceStageInfo, VoiceFloor, VoiceStagePins } from "./components/content/VoiceStage";
 export type { VoiceLive } from "./components/content/LiveTray";

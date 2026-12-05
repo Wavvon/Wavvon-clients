@@ -14,7 +14,7 @@ import { MULTI_HUB } from "../../constants";
 type HubPreview =
   | { state: "idle" }
   | { state: "loading" }
-  | { state: "ok"; url: string; name: string; description?: string | null; icon?: string | null; invite_only?: boolean; min_security_level?: number; challenge_mode?: string | null; welcome_label?: string | null; welcome_invite_url?: string | null }
+  | { state: "ok"; url: string; name: string; description?: string | null; icon?: string | null; invite_only?: boolean; min_security_level?: number; challenge_mode?: string | null }
   | { state: "error"; message: string };
 
 // Standalone stateful wrapper used when rendered from App.tsx.
@@ -50,7 +50,7 @@ export function WelcomeScreenContainer({ wsHandlers, onHubAdded, initialHubUrl, 
         const parsed = parseHubInput(trimmed);
         const cleanUrl = parsed?.hubUrl ?? trimmed;
         const info = await previewHubInfo(cleanUrl);
-        setHubPreview({ state: "ok", url: cleanUrl, name: info.name, icon: info.icon, welcome_label: info.welcome_label, welcome_invite_url: info.welcome_invite_url });
+        setHubPreview({ state: "ok", url: cleanUrl, name: info.name, icon: info.icon });
       } catch (e) {
         setHubPreview({ state: "error", message: e instanceof Error ? e.message : String(e) });
       }

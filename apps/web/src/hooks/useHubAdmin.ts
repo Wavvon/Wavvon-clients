@@ -33,9 +33,7 @@ export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdm
   const [hubAdminIcon, setHubAdminIcon] = useState("");
   const [hubAdminRequireApproval, setHubAdminRequireApproval] = useState(false);
   const [hubAdminMinLevel, setHubAdminMinLevel] = useState(0);
-  const [hubAdminWelcomeLabel, setHubAdminWelcomeLabel] = useState("");
   const [hubAdminFarewellLabel, setHubAdminFarewellLabel] = useState("");
-  const [hubAdminWelcomeInviteUrl, setHubAdminWelcomeInviteUrl] = useState("");
   const [hubAdminTimezone, setHubAdminTimezone] = useState("");
   const [hubAdminBirthdaysEnabled, setHubAdminBirthdaysEnabled] = useState(true);
   const [hubAdminNameColorMode, setHubAdminNameColorMode] = useState<NameColorMode>("role_over_user");
@@ -63,9 +61,7 @@ export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdm
       setHubAdminRequireApproval(s.require_approval ?? false);
       setHubAdminMinLevel(s.min_security_level ?? 0);
       setMaxChannelDepth(s.max_channel_depth ?? 0);
-      setHubAdminWelcomeLabel(s.welcome_label ?? "");
       setHubAdminFarewellLabel(s.farewell_label ?? "");
-      setHubAdminWelcomeInviteUrl(s.welcome_invite_url ?? "");
       setHubAdminTimezone(s.timezone ?? "");
       setHubAdminBirthdaysEnabled(s.birthdays_enabled ?? true);
       setHubAdminNameColorMode(s.name_color_mode ?? "role_over_user");
@@ -173,9 +169,7 @@ export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdm
         require_approval: hubAdminRequireApproval,
         min_security_level: hubAdminMinLevel,
         max_channel_depth: maxChannelDepth,
-        welcome_label: hubAdminWelcomeLabel,
         farewell_label: hubAdminFarewellLabel,
-        welcome_invite_url: hubAdminWelcomeInviteUrl,
         timezone: hubAdminTimezone,
         birthdays_enabled: hubAdminBirthdaysEnabled,
         afk_channel_id: hubAdminAfkChannelId,
@@ -216,12 +210,8 @@ export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdm
     setHubAdminRequireApproval,
     hubAdminMinLevel,
     setHubAdminMinLevel,
-    hubAdminWelcomeLabel,
     hubAdminFarewellLabel,
     setHubAdminFarewellLabel,
-    setHubAdminWelcomeLabel,
-    hubAdminWelcomeInviteUrl,
-    setHubAdminWelcomeInviteUrl,
     hubAdminTimezone,
     setHubAdminTimezone,
     hubAdminBirthdaysEnabled,

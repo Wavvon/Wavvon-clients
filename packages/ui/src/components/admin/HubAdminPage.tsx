@@ -48,7 +48,6 @@ export type HubAdminTab =
   | "behaviour"
   | "voice-channels"
   | "admission"
-  | "welcome"
   | "message-limits"
   | "discovery"
   | "tags"
@@ -100,10 +99,6 @@ export interface HubAdminPageProps {
   maxAttachmentBytes: number;
   onMaxAttachmentBytesChange: (bytes: number) => void;
   onMaxChannelDepthChange: (v: number) => void;
-  welcomeLabel: string;
-  onWelcomeLabelChange: (v: string) => void;
-  welcomeInviteUrl: string;
-  onWelcomeInviteUrlChange: (v: string) => void;
   farewellLabel: string;
   onFarewellLabelChange: (v: string) => void;
   /** IANA name, or "" for unset — matches the empty-string-clears convention
@@ -308,8 +303,6 @@ export function HubAdminPage(props: HubAdminPageProps) {
     [props.afkChannelId, props.onAfkChannelIdChange],
     [props.afkTimeoutSecs, props.onAfkTimeoutSecsChange],
     [props.maxChannelDepth, props.onMaxChannelDepthChange],
-    [props.welcomeLabel, props.onWelcomeLabelChange],
-    [props.welcomeInviteUrl, props.onWelcomeInviteUrlChange],
     [props.farewellLabel, props.onFarewellLabelChange],
     [props.maxAttachmentBytes, props.onMaxAttachmentBytesChange],
     [props.requireApproval, props.onRequireApprovalChange],
@@ -452,14 +445,13 @@ export function HubAdminPage(props: HubAdminPageProps) {
   const S = (id: HubAdminTab, label: string, area: Area, keywords?: string[]): SettingsSectionDef<HubAdminTab, Area> => ({ id, label, area, keywords });
   const SECTIONS: SettingsSectionDef<HubAdminTab, Area>[] = [
     S("overview", t("hub.admin.overview.identity"), "general", [t("hub.admin.overview.name"), t("hub.admin.overview.description"), t("hub.admin.overview.icon"), t("hub.admin.landing.background"), t("hub.admin.landing.languages"), t("hub.admin.landing.tags")]),
-    S("behaviour", t("hub.admin.section.behaviour"), "general", [t("hub.admin.overview.timezone"), t("hub.admin.overview.birthdays"), t("hub.admin.overview.name_colors")]),
+    S("behaviour", t("hub.admin.section.behaviour"), "general", [t("hub.admin.overview.timezone"), t("hub.admin.overview.birthdays"), t("hub.admin.overview.name_colors"), t("hub.admin.overview.farewell_label")]),
     S("voice-channels", t("hub.admin.section.voice_channels"), "general", [t("hub.admin.overview.afk_channel"), t("hub.admin.overview.afk_timeout"), t("hub.admin.overview.max_depth")]),
     ...(props.discoveryUrl ? [S("discovery", t("hub.admin.tabs.discovery"), "general", [t("hub.admin.discovery.list_publicly"), t("hub.admin.discovery.directory.title")])] : []),
     S("tags", t("hub.admin.tabs.tags"), "general"),
     ...(props.hubThemeActions ? [S("hub-theme", t("hub.admin.tabs.theme"), "general")] : []),
     ...(props.hubLanguagesActions ? [S("hub-languages", t("hub.admin.tabs.languages"), "general")] : []),
     S("invites", t("hub.admin.tabs.invites"), "joining"),
-    S("welcome", t("hub.admin.overview.welcome"), "joining", [t("hub.admin.overview.welcome_label"), t("hub.admin.overview.farewell_label")]),
     S("requirements", t("hub.admin.entry.title"), "joining", [t("hub.admin.overview.antispam"), t("hub.admin.entry.lobby"), t("hub.admin.entry.challenge"), t("hub.admin.entry.approval"), t("hub.admin.entry.accepted"), t("hub.admin.banlist.title")]),
     {
       ...S("admission", t("hub.admin.section.admission"), "joining"),
@@ -605,6 +597,20 @@ export function HubAdminPage(props: HubAdminPageProps) {
               }
             />
 
+            <SettingRow
+              title={t("hub.admin.overview.farewell_label")}
+              state={t("hub.admin.overview.farewell_label_hint")}
+              control={
+                <textarea
+                  aria-label={t("hub.admin.overview.farewell_label")}
+                  rows={2}
+                  maxLength={280}
+                  value={props.farewellLabel}
+                  placeholder={t("hub.admin.overview.farewell_label_placeholder")}
+                  onChange={(e) => edit(props.onFarewellLabelChange)(e.target.value)}
+                />
+              }
+            />
           </section>
         )}
         {section === "voice-channels" && (
@@ -712,63 +718,6 @@ export function HubAdminPage(props: HubAdminPageProps) {
                 </table>
               </div>
             )}
-          </section>
-        )}
-        {section === "welcome" && (
-          <section>
-            <h1>{t("hub.admin.overview.welcome")}</h1>
-            <SettingRow
-              title={t("hub.admin.overview.welcome")}
-              state={props.welcomeLabel.trim() || t("hub.admin.overview.state.no_welcome")}
-              {...adminRow("welcome")}
-            >
-                <div className="settings-section">
-                  <p className="muted">{t("hub.admin.overview.welcome_intro")}</p>
-                  <div className="settings-card-row">
-                    <div>
-                      <label className="settings-label" htmlFor="admin-welcome-label">{t("hub.admin.overview.welcome_label")}</label>
-                      <input
-                        id="admin-welcome-label"
-                        type="text"
-                        maxLength={100}
-                        value={props.welcomeLabel}
-                        placeholder={t("hub.admin.overview.welcome_label_placeholder")}
-                        onChange={(e) => edit(props.onWelcomeLabelChange)(e.target.value)}
-                      />
-                    </div>
-                    <div>
-                      <label className="settings-label" htmlFor="admin-welcome-invite">{t("hub.admin.overview.welcome_invite_url")}</label>
-                      <input
-                        id="admin-welcome-invite"
-                        type="text"
-                        value={props.welcomeInviteUrl}
-                        placeholder={t("hub.admin.overview.welcome_invite_url_placeholder")}
-                        onChange={(e) => edit(props.onWelcomeInviteUrlChange)(e.target.value)}
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="settings-label" htmlFor="admin-farewell-label">{t("hub.admin.overview.farewell_label")}</label>
-                    <textarea
-                      id="admin-farewell-label"
-                      rows={2}
-                      maxLength={280}
-                      value={props.farewellLabel}
-                      placeholder={t("hub.admin.overview.farewell_label_placeholder")}
-                      onChange={(e) => edit(props.onFarewellLabelChange)(e.target.value)}
-                    />
-                    <p className="muted" style={{ fontSize: "var(--text-xs)" }}>
-                      {t("hub.admin.overview.farewell_label_hint")}
-                    </p>
-                  </div>
-                  {(props.welcomeLabel.trim() || props.welcomeInviteUrl.trim()) && (
-                    <p className="muted">{t("hub.admin.overview.welcome_preview", {
-                      label: props.welcomeLabel.trim() || t("hub.admin.overview.welcome_preview_no_label"),
-                      invite: props.welcomeInviteUrl.trim() || t("hub.admin.overview.welcome_preview_no_invite"),
-                    })}</p>
-                  )}
-                </div>
-            </SettingRow>
           </section>
         )}
         {section === "message-limits" && (

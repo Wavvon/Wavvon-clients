@@ -137,18 +137,6 @@ function onComponentInteract(messageId: string, customId: string, values: string
   } catch { /* no active session to send over */ }
 }
 
-function dismissKey(hubId: string): string {
-  return `wavvon.welcomeBannerDismissed.${hubId}`;
-}
-
-function isWelcomeDismissed(hubId: string): boolean {
-  try { return getScoped(dismissKey(hubId)) === "1"; } catch { return false; }
-}
-
-function dismissWelcome(hubId: string): void {
-  try { setScoped(dismissKey(hubId), "1"); } catch { /* ignore */ }
-}
-
 interface TypingEntry { name: string; ts: number }
 
 interface SlashCommandEntry {
@@ -421,9 +409,6 @@ export function ContentArea(props: Props) {
         saveExpandedThreads={saveExpandedThreads}
         onComponentInteract={onComponentInteract}
         onCreatePoll={createPoll}
-        loadWelcomeInfo={previewHubInfo}
-        isWelcomeDismissed={isWelcomeDismissed}
-        dismissWelcome={dismissWelcome}
         getEvents={getEventsAction}
         deleteEvent={deleteEvent}
         rsvpEvent={rsvpEventAction}

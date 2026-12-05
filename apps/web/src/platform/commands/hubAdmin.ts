@@ -310,9 +310,7 @@ export async function saveHubSettings(settings: {
   require_approval?: boolean;
   min_security_level?: number;
   max_channel_depth?: number;
-  welcome_label?: string;
   farewell_label?: string;
-  welcome_invite_url?: string;
   /** Role auto-granted at invite redemption when the invite carries no
    *  explicit grant_role_id. null clears it (newcomers get only @everyone). */
   default_invite_role_id?: string | null;
@@ -342,9 +340,7 @@ export async function getHubSettings(): Promise<{
   require_approval: boolean;
   min_security_level: number;
   max_channel_depth: number;
-  welcome_label: string;
   farewell_label: string;
-  welcome_invite_url: string;
   default_invite_role_id: string | null;
   timezone: string;
   birthdays_enabled: boolean;
@@ -371,9 +367,7 @@ export async function getHubSettings(): Promise<{
       name: string;
       description?: string | null;
       icon?: string | null;
-      welcome_label?: string | null;
       farewell_label?: string | null;
-      welcome_invite_url?: string | null;
     }>),
   ]);
   return {
@@ -383,9 +377,7 @@ export async function getHubSettings(): Promise<{
     require_approval: settingsRes.require_approval,
     min_security_level: settingsRes.min_security_level,
     max_channel_depth: settingsRes.max_channel_depth,
-    welcome_label: infoRes.welcome_label ?? "",
     farewell_label: infoRes.farewell_label ?? "",
-    welcome_invite_url: infoRes.welcome_invite_url ?? "",
     default_invite_role_id: settingsRes.default_invite_role_id ?? null,
     timezone: settingsRes.timezone ?? "",
     birthdays_enabled: settingsRes.birthdays_enabled ?? true,
