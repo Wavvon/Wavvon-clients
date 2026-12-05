@@ -178,12 +178,6 @@ test("the moderation tab shows the content report queue", async ({ page }) => {
     timeout: 10000,
   });
 
-  // The automod webhook sits in the same tab and was hoisted with it. Its
-  // circuit-breaker state is what says the section reached the hub.
-  const automod = settingRow(page, "Auto-moderation webhook");
-  await expect(automod.locator(".setting-row-state")).toContainText("Circuit closed", {
-    timeout: 10000,
-  });
 });
 
 // Overview waits for the page's Save (Wavvon-clients#567). Read back from the

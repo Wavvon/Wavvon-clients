@@ -1,7 +1,6 @@
 import {
   ContentReportsSection,
   BanlistFlagsSection,
-  AutomodWebhookSection,
   LockdownSection,
 } from "@wavvon/ui";
 import { activeHubSupports } from "@platform";
@@ -11,8 +10,6 @@ import {
   listBanlistFlags,
   dismissBanlistFlag,
   reviewReport,
-  getModerationSettings,
-  patchModerationSettings,
   getLockdown,
   putLockdown,
 } from "../../platform/commands/moderation";
@@ -20,7 +17,6 @@ import {
 // Module-level: each section loads on mount, and a new object every render
 // would reload it every render.
 const contentReportActions = { listReports, reviewReport };
-const automodActions = { getModerationSettings, patchModerationSettings };
 const lockdownActions = { getLockdown, putLockdown };
 
 export function ModerationTab({ hubName, memberName }: {
@@ -37,7 +33,6 @@ export function ModerationTab({ hubName, memberName }: {
       {activeHubSupports("moderation.banlistflags") && (
         <BanlistFlagsSection actions={{ listFlags: listBanlistFlags, dismissFlag: dismissBanlistFlag, hubName, memberName }} />
       )}
-      <AutomodWebhookSection actions={automodActions} />
     </section>
   );
 }

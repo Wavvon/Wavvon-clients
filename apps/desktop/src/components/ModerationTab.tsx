@@ -2,18 +2,16 @@ import { useTranslation } from "react-i18next";
 import {
   ContentReportsSection,
   BanlistFlagsSection,
-  AutomodWebhookSection,
   LockdownSection,
 } from "@wavvon/ui";
-import { contentReportActions, automodActions, lockdownActions, listBanlistFlags, dismissBanlistFlag } from "../hooks/hubAdminActions";
+import { contentReportActions, lockdownActions, listBanlistFlags, dismissBanlistFlag } from "../hooks/hubAdminActions";
 
 /** Desktop's moderation tab. Web has had one since the moderation suite
  *  shipped; desktop had no surface for any of it, so a moderator here could
  *  not see what members had flagged.
  *
- *  Reports, flags and the automod webhook. The
- *  outgoing-webhook manager is here too, in its own admin tab rather than
- *  this one — same place web keeps it. */
+ *  Reports, flags and lockdown. The outgoing-webhook manager is in its own
+ *  admin tab rather than this one — same place web keeps it. */
 export function ModerationTab({ lockdown = false, banlistFlags = false, hubName, memberName }: {
   lockdown?: boolean;
   banlistFlags?: boolean;
@@ -30,7 +28,6 @@ export function ModerationTab({ lockdown = false, banlistFlags = false, hubName,
       {banlistFlags && (
         <BanlistFlagsSection actions={{ listFlags: listBanlistFlags, dismissFlag: dismissBanlistFlag, hubName, memberName }} />
       )}
-      <AutomodWebhookSection actions={automodActions} />
     </section>
   );
 }

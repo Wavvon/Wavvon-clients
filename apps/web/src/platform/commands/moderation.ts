@@ -5,7 +5,6 @@ import { fetchAllPages, LIST_CURSOR_ADMIN_CAP, LIST_CURSOR_CAP, LIST_MAX_PAGES, 
 import type { MemberHistoryEntry, BanlistFlag } from "@wavvon/ui";
 import type {
   Report,
-  ModerationSettings,
   BanInfo,
   BanlistSource,
   FederatedBanEntry,
@@ -34,21 +33,6 @@ export async function reviewReport(
   await hubFetch(`/admin/reports/${reportId}/review`, {
     method: "POST",
     body: JSON.stringify({ action, note }),
-  });
-}
-
-export async function getModerationSettings(): Promise<ModerationSettings> {
-  const r = await hubFetch("/admin/settings/moderation");
-  return r.json() as Promise<ModerationSettings>;
-}
-
-export async function patchModerationSettings(
-  webhookUrl?: string,
-  webhookSecret?: string,
-): Promise<void> {
-  await hubFetch("/admin/settings/moderation", {
-    method: "PATCH",
-    body: JSON.stringify({ webhook_url: webhookUrl, webhook_secret: webhookSecret }),
   });
 }
 
