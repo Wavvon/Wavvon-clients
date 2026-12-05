@@ -15,6 +15,11 @@ function rememberRef(theme: HubThemeRef | undefined): void {
   if (id && s) setSession(id, { ...s, theme });
 }
 
+/** When the current theme was uploaded, as `/info` says (`hub.theme.uploadedat`). */
+export async function fetchHubThemeUploadedAt(): Promise<string | null> {
+  return (await currentRef())?.uploaded_at ?? null;
+}
+
 export async function fetchCurrentHubTheme(): Promise<Uint8Array | null> {
   const ref = await currentRef();
   if (!ref) return null;

@@ -103,11 +103,10 @@ export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdm
     } catch { /* ignore */ }
   }
 
+  // Throws on failure: the settings draft keeps the change and says why.
   async function handleHubListedChange(next: boolean) {
-    try {
-      await setHubListedRemote(next);
-      setHubListedState(next);
-    } catch { /* leave state unchanged on error */ }
+    await setHubListedRemote(next);
+    setHubListedState(next);
   }
 
   // Member actions throw on failure: HubAdminPage shows the hub's message.

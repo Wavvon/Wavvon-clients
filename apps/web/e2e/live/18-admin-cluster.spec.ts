@@ -187,7 +187,7 @@ test("overview saves a change on Save", async ({ page }) => {
   await expectInHub(page);
   await openAdminTab(page, "Behaviour");
 
-  const select = page.getByLabel("Member name colors", { exact: true });
+  const select = page.getByLabel("Name colour", { exact: true });
   const before = await select.inputValue();
   const next = before === "none" ? "role_over_user" : "none";
   await select.selectOption(next);
