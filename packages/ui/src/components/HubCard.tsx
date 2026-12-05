@@ -4,6 +4,7 @@ import type { WornCrest } from "../types";
 import type { HubCardData } from "../utils/hubCard";
 import { languageName } from "../utils/hubCard";
 import { Avatar } from "./Avatar";
+import { MessageDisclosureLine } from "./MessageDisclosureLine";
 import { landingBackdrop } from "./layout/OnboardingFrame";
 import { CrestMark } from "./users/CrestMark";
 
@@ -58,6 +59,7 @@ export function HubCard({ data, crest, unverified, banner = true, action }: Prop
             ))}
           </div>
         )}
+        {data.disclosures.map((d, i) => <MessageDisclosureLine key={`${i}-${d.host}`} disclosure={d} />)}
         {action && <div className="hubcard-action">{action}</div>}
       </div>
     </div>

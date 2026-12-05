@@ -39,6 +39,15 @@ describe("loadHubCard", () => {
     });
     expect(card!.ladder.map((c) => c.level)).toEqual([0, 1]);
     expect(card!.ladder[1].image_url).toBe(`${H}/crest/image/1`);
+    expect(card!.disclosures).toEqual([]);
+  });
+
+  it("carries where message content goes, only when the hub advertises it", async () => {
+    const disclosing = { ...info, capabilities: ["webhooks.disclosure"], message_disclosures: [{ host: "bot.example", channels: [{ id: "c", name: "meteo" }] }] };
+    const card = await loadHubCard(H, from({ [`${H}/info`]: disclosing }));
+    expect(card!.disclosures).toEqual([{ host: "bot.example", channels: ["meteo"], privateChannels: 0, allChannels: false }]);
+    const older = await loadHubCard(H, from({ [`${H}/info`]: { ...disclosing, capabilities: [] } }));
+    expect(older!.disclosures).toEqual([]);
   });
 
   it("follows the way in: application, invite only, showcase", async () => {

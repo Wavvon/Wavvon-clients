@@ -11,6 +11,7 @@ import type {
 import { EventSubscriptionEditor, eventSubscriptionsAreValid } from "../events/EventSubscriptionEditor";
 import { useConfirm } from "../ConfirmDialog";
 import { SettingRow } from "../SettingRow";
+import { disclosureText, joinList, type MessageDisclosure } from "../../utils/messageDisclosure";
 
 /** Every hub call this section makes, injected — the same shape the other
  *  admin sections use, so the component itself has no transport. */
@@ -30,6 +31,8 @@ export interface OutgoingWebhookActions {
     id: string,
     params: { limit?: number; cursor?: string; eventType?: string; success?: boolean },
   ) => Promise<OutgoingWebhookDelivery[]>;
+  /** What the hub card discloses now; null when the hub does not advertise `webhooks.disclosure`. */
+  disclosures: () => Promise<MessageDisclosure[] | null>;
 }
 
 interface Props {
@@ -117,7 +120,7 @@ function SecretRevealDialog({
 }
 
 export function OutgoingWebhooksSection({ channels, actions }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { confirm, dialog } = useConfirm();
   const [webhooks, setWebhooks] = useState<OutgoingWebhookSummary[]>([]);
   const [url, setUrl] = useState("");
@@ -127,6 +130,7 @@ export function OutgoingWebhooksSection({ channels, actions }: Props) {
   const [rotatedSecret, setRotatedSecret] = useState<{ id: string; secret: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [panels, setPanels] = useState<Record<string, PanelState>>({});
+  const [disclosures, setDisclosures] = useState<MessageDisclosure[] | null>(null);
 
   const textChannels = channels.filter((c) => !c.is_category);
 
@@ -134,6 +138,7 @@ export function OutgoingWebhooksSection({ channels, actions }: Props) {
     try {
       const list = await actions.list();
       setWebhooks(list);
+      setDisclosures(await actions.disclosures().catch(() => null));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -516,6 +521,19 @@ export function OutgoingWebhooksSection({ channels, actions }: Props) {
             })}
           </tbody>
         </table>
+      )}
+
+      {disclosures && (
+        <p className="muted">
+          {disclosures.length === 0
+            ? t("hub.admin.owh.disclosure_note")
+            : t("hub.admin.owh.disclosure_note_quoted", {
+                lines: joinList(
+                  disclosures.map((d) => t("hub.admin.owh.disclosure_quote", { line: disclosureText(d, t, i18n.language) })),
+                  i18n.language,
+                ),
+              })}
+        </p>
       )}
     </SettingRow>
   );
