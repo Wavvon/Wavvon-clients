@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { passphraseStrength } from "../utils/passphraseStrength";
 import { useConfirm } from "./ConfirmDialog";
+import { SettingsListRow } from "./settings/SettingsListRow";
 import { totalRestored, totalSkipped, type RestoreSummary, type UnrestorableNote } from "../utils/fullArchive";
 
 export interface FullArchiveRestoreResult {
@@ -142,12 +143,8 @@ export function FullArchiveSection({ canExport, actions }: Props) {
     }
   }
 
-  return (
-    <div className="settings-section">
-      {dialog}
-      <label className="settings-label">{t("settings.account.full_archive.label")}</label>
-      <p className="muted">{t("settings.account.full_archive.hint")}</p>
-
+  const extra = (
+    <>
       {mode === "idle" && restoreSummary && (
         <div>
           <p className="muted" style={{ fontSize: "var(--text-sm)" }}>
@@ -165,17 +162,6 @@ export function FullArchiveSection({ canExport, actions }: Props) {
       )}
 
       {mode === "idle" && error && <p className="error-text">{error}</p>}
-
-      {mode === "idle" && (
-        <div className="settings-row">
-          <button className="btn-secondary" disabled={!canExport} onClick={() => { setMode("export"); setError(null); }}>
-            {t("settings.account.full_archive.open_button")}
-          </button>
-          <button className="btn-secondary" onClick={() => { setMode("restore"); setError(null); setRestoreSummary(null); }}>
-            {t("settings.account.full_archive.restore_button")}
-          </button>
-        </div>
-      )}
 
       {mode === "export" && (
         <div>
@@ -250,6 +236,24 @@ export function FullArchiveSection({ canExport, actions }: Props) {
           </div>
         </div>
       )}
-    </div>
+    </>
+  );
+
+  return (
+    <>
+      {dialog}
+      <SettingsListRow
+        title={t("settings.account.page.archive_title")}
+        description={t("settings.account.page.archive_desc")}
+        extra={mode === "idle" && !restoreSummary && !error ? undefined : extra}
+      >
+        <button type="button" className="btn-small" disabled={!canExport || mode !== "idle"} onClick={() => { setMode("export"); setError(null); }}>
+          {t("settings.account.page.archive_export")}
+        </button>
+        <button type="button" className="btn-small" disabled={mode !== "idle"} onClick={() => { setMode("restore"); setError(null); setRestoreSummary(null); }}>
+          {t("settings.account.page.archive_restore")}
+        </button>
+      </SettingsListRow>
+    </>
   );
 }

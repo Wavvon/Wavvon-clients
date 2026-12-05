@@ -1324,7 +1324,6 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
             }}
             hubs={hubs}
             activeHubId={activeHubId}
-            isAdmin={isAdmin}
             publicKey={publicKey}
             blockedUsers={blockedUsers}
             onUnblock={toggleBlockUser}

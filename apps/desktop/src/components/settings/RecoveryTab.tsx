@@ -1,13 +1,20 @@
-import { useTranslation } from "react-i18next";
-import { RecoveryContactsSection } from "@wavvon/ui";
+import { useMemo, useState } from "react";
+import { RecoveryPage } from "@wavvon/ui";
 import { buildRecoveryActions } from "../../utils/recoveryActions";
+import type { Hub } from "../../types";
 
-export function RecoveryTab({ activeHubUrl, isAdmin }: { activeHubUrl: string; isAdmin: boolean }) {
-  const { t } = useTranslation();
+export function RecoveryTab({ hubs, activeHubUrl, refuseChange }: { hubs: Hub[]; activeHubUrl: string; refuseChange: () => boolean }) {
+  const [chosen, setChosen] = useState<string | null>(null);
+  const hub = hubs.find((h) => h.hub_id === chosen) ?? hubs.find((h) => h.hub_url === activeHubUrl) ?? hubs[0];
+  const actions = useMemo(() => (hub ? buildRecoveryActions(hub.hub_url) : null), [hub?.hub_url]);
+
   return (
-    <section>
-      <h1>{t("settings.menu.user.recovery")}</h1>
-      {activeHubUrl && <RecoveryContactsSection isAdmin={isAdmin} actions={buildRecoveryActions(activeHubUrl)} />}
-    </section>
+    <RecoveryPage
+      hubs={hubs.map((h) => ({ id: h.hub_id, name: h.hub_name }))}
+      hubId={hub?.hub_id ?? null}
+      onHubChange={setChosen}
+      actions={actions}
+      refuseChange={refuseChange}
+    />
   );
 }

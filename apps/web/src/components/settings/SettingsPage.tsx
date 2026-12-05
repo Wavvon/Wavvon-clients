@@ -3,12 +3,10 @@ import { useTranslation } from "react-i18next";
 import type { Hub, BlockEntry } from "@shared/types";
 import type { WebPush } from "../../hooks/useWebPush";
 import type { ThemesController, TrustRoot, UserSettingsSection } from "@wavvon/ui";
-import { AboutTab, DraftProvider, HelpTab, ProfileTab, resolveManagingAccount, SettingsAccountPicker, SettingsShell, TrustedIssuersTab, knownIssuerHubs, useDraftRegistry, userSettingsLayout } from "@wavvon/ui";
-import { lookupIssuerHub } from "../../platform/adminActions";
+import { DraftProvider, HelpPage, ProfileTab, resolveManagingAccount, SettingsAccountPicker, SettingsShell, useDraftRegistry, userSettingsLayout } from "@wavvon/ui";
 import { listAccountsOrdered, getActiveAccountId, onAccountsChanged, type IdentityRecord } from "@identity/index";
 import { profileEditorActions } from "../../utils/profileEditorActions";
 import { crestChoiceActions } from "../../platform/commands/crest";
-import { addTrustRoot } from "@wavvon/ui";
 import { loadTrustRoots, saveTrustRoots } from "@shared/utils/trustRoots";
 import { identityNeedsBackup } from "../../utils/identityBackup";
 import { NotificationsTab } from "./tabs/NotificationsTab";
@@ -126,29 +124,24 @@ export function SettingsPage(props: SettingsPageProps) {
           />
         )}
 
-        {section === "recovery" && <RecoveryTab hubs={props.hubs} />}
+        {section === "recovery" && <RecoveryTab hubs={props.hubs} refuseChange={drafts.refuseLeave} />}
 
         {section === "homehubs" && <HomeHubsTab hubs={props.hubs} {...perAccount} />}
 
         {section === "devices" && (
-          <DevicesTab hubs={props.hubs} publicKey={props.publicKey} {...perAccount} />
+          <DevicesTab hubs={props.hubs} {...perAccount} />
         )}
 
         {section === "privacy" && (
-          <>
-            <PrivacyTab
-              blocks={props.blocks}
-              onUnblock={props.onUnblock}
-              knownNames={props.knownNames}
-              {...perAccount}
-            />
-            <TrustedIssuersTab
-              roots={trustRoots}
-              onChange={updateTrustRoots}
-              joinedHubs={knownIssuerHubs(props.hubs, [])}
-              lookupHub={lookupIssuerHub}
-            />
-          </>
+          <PrivacyTab
+            hubs={props.hubs}
+            blocks={props.blocks}
+            onUnblock={props.onUnblock}
+            knownNames={props.knownNames}
+            trustRoots={trustRoots}
+            onTrustChange={updateTrustRoots}
+            {...perAccount}
+          />
         )}
 
         {section === "notifications" && (
@@ -169,12 +162,7 @@ export function SettingsPage(props: SettingsPageProps) {
           <VoiceTab />
         )}
 
-        {section === "help" && (
-          <>
-            <HelpTab />
-            <AboutTab version={import.meta.env.VITE_APP_VERSION} />
-          </>
-        )}
+        {section === "help" && <HelpPage version={import.meta.env.VITE_APP_VERSION} />}
       </>
     );
   }

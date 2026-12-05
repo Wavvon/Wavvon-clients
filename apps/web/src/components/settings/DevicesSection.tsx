@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { bytesToHex, deviceFingerprint } from "@wavvon/core";
+import { bytesToHex, deviceFingerprint, formatRelative } from "@wavvon/core";
 import {
   saveIdentity,
   getActiveAccountId,
@@ -25,11 +25,11 @@ import {
   postPairingComplete,
   upgradeActiveHubIdentity,
 } from "@platform";
-import { SettingRow } from "@wavvon/ui";
+import { DevicesPage, loadDeviceAliases, saveDeviceAlias, type DeviceRowData } from "@wavvon/ui";
 import { DESKTOP_DOWNLOAD_URL } from "../../constants";
 
-// Operates on `account` — the account currently selected in AccountTab's
-// "Managing" selector, which defaults to (but need not be) the active one.
+// Operates on `account` — the account currently selected in the settings
+// account picker, which defaults to (but need not be) the active one.
 interface Props {
   activeHubUrl?: string;
   account: IdentityRecord;
@@ -55,9 +55,9 @@ function randomToken(): string {
   return bytesToHex(crypto.getRandomValues(new Uint8Array(32))); // 64 hex chars
 }
 
-// Multi-device identity: register/list this master's device certs, opt into
-// pairing, and pair a new device by issuing it a master-signed cert. This
-// device's own key is subkey 0 (its pubkey equals the legacy identity pubkey).
+// Multi-device identity: register/list this master's device certs and pair a
+// new device by issuing it a master-signed cert. This device's own key is
+// subkey 0 (its pubkey equals the legacy identity pubkey).
 function deriveFromAccount(account: IdentityRecord): Derived {
   return {
     seedHex: account.seed_hex,
@@ -70,25 +70,18 @@ function deriveFromAccount(account: IdentityRecord): Derived {
 
 export function DevicesSection({ activeHubUrl, account }: Props) {
   const { t } = useTranslation();
-  const accountLabel = account.account_label ?? null;
   // Only the active account's own hub session can be told "this device's
   // canonical identity is now X" (upgradeActiveHubIdentity re-auths the
   // active hub connection, which belongs to whichever account is actually
   // switched in) — managing a different account's devices skips that call.
   const isActive = account.id === getActiveAccountId();
   const [d, setD] = useState<Derived>(() => deriveFromAccount(account));
-  // Re-derive whenever a different account is selected — any optimistic
-  // local edit (below) belongs only to the account that was active when it
-  // happened.
-  // The device label lives inside the master-signed cert, so it is chosen
-  // before the cert is issued and changing it means re-issuing. Prefilled
-  // from whatever this device is already called.
   const [deviceName, setDeviceName] = useState(account.device_label ?? "");
-  const [renaming, setRenaming] = useState(false);
+  const [aliases, setAliases] = useState(() => loadDeviceAliases(account.id));
   useEffect(() => {
     setD(deriveFromAccount(account));
     setDeviceName(account.device_label ?? "");
-    setRenaming(false);
+    setAliases(loadDeviceAliases(account.id));
   }, [account]);
   const [certs, setCerts] = useState<SubkeyCert[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -139,17 +132,31 @@ export function DevicesSection({ activeHubUrl, account }: Props) {
     return deviceName.trim() || t("settings.account.devices.default_label");
   }
 
-  async function enableMultiDevice() {
+  // Re-auth now so the hub records the master on our row — required for a
+  // newly paired device to resolve to this same canonical identity. Only
+  // meaningful for the active account's own hub session.
+  async function becomeMultiDevice(label: string) {
+    await issueSelfCert(label);
+    if (isActive) await upgradeActiveHubIdentity().catch(() => {});
+    setD((prev) => ({ ...prev, enabled: true }));
+    await refreshCerts(d.masterPubkey);
+  }
+
+  async function renameDevice(id: string, label: string) {
+    if (id !== d.devicePubkey) {
+      setAliases(saveDeviceAlias(account.id, id, label));
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      await issueSelfCert(chosenDeviceName());
-      // Re-auth now so the hub records the master on our row — required for a
-      // newly paired device to resolve to this same canonical identity. Only
-      // meaningful for the active account's own hub session.
-      if (isActive) await upgradeActiveHubIdentity().catch(() => {});
-      setD({ ...d, enabled: true });
-      await refreshCerts(d.masterPubkey);
+      setDeviceName(label);
+      if (d.enabled) {
+        await issueSelfCert(label);
+        await refreshCerts(d.masterPubkey);
+      } else {
+        await becomeMultiDevice(label);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -157,26 +164,12 @@ export function DevicesSection({ activeHubUrl, account }: Props) {
     }
   }
 
-  async function renameDevice() {
+  async function revoke(id: string) {
+    if (id === d.devicePubkey) return; // never revoke self here
     setBusy(true);
     setError(null);
     try {
-      await issueSelfCert(chosenDeviceName());
-      setRenaming(false);
-      await refreshCerts(d.masterPubkey);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function revoke(cert: SubkeyCert) {
-    if (cert.subkey_pubkey === d.devicePubkey) return; // never revoke self here
-    setBusy(true);
-    setError(null);
-    try {
-      const entry = buildRevocation(d.masterSeed, d.masterPubkey, cert.subkey_pubkey, Math.floor(Date.now() / 1000));
+      const entry = buildRevocation(d.masterSeed, d.masterPubkey, id, Math.floor(Date.now() / 1000));
       await postDeviceRevocation(entry);
       await refreshCerts(d.masterPubkey);
     } catch (e) {
@@ -193,6 +186,7 @@ export function DevicesSection({ activeHubUrl, account }: Props) {
     const hubUrl = activeHubUrl.replace(/\/+$/, "");
     setError(null);
     try {
+      if (!d.enabled) await becomeMultiDevice(chosenDeviceName());
       const token = randomToken();
       const issuedAt = Math.floor(Date.now() / 1000);
       const offerEnvelope = buildPairingOffer(d.masterSeed, d.masterPubkey, [hubUrl], token, issuedAt, issuedAt + 300);
@@ -268,151 +262,93 @@ export function DevicesSection({ activeHubUrl, account }: Props) {
   // at.
   const pairingCode = offer.phase === "waiting" ? offer.code : null;
 
-  return (
-    <SettingRow
-      title={t("settings.account.devices.label")}
-      state={!d.enabled
-        ? t("settings.account.devices.state.single")
-        : t("settings.account.devices.state.linked", { count: certs.length })}
-      meta={d.enabled && certs.length > 0 ? String(certs.length) : undefined}
-    >
-      <p className="muted">{t("settings.account.devices.hint")}</p>
+  const thisDevice: DeviceRowData = {
+    id: d.devicePubkey,
+    name: aliases[d.devicePubkey] ?? (deviceName.trim() || t("settings.account.devices.default_label")),
+    meta: t("settings.devices.page.this_device", { platform: "web" }),
+    isThis: true,
+    canRevoke: false,
+  };
+  const rows: DeviceRowData[] = d.enabled && certs.length > 0
+    ? certs.map((c) => (c.subkey_pubkey === d.devicePubkey
+      ? { ...thisDevice, name: aliases[c.subkey_pubkey] ?? c.device_label }
+      : {
+          id: c.subkey_pubkey,
+          name: aliases[c.subkey_pubkey] ?? c.device_label,
+          meta: t("settings.pairing.device_added", { when: formatRelative(c.issued_at) }),
+          isThis: false,
+          canRevoke: true,
+        }))
+    : [thisDevice];
 
-      {!d.enabled ? (
-        <>
-          <label className="settings-label" style={{ fontSize: "var(--text-sm)" }} htmlFor="device-name">
-            {t("settings.account.devices.name_label")}
-          </label>
-          <input
-            id="device-name"
-            value={deviceName}
-            onChange={(e) => setDeviceName(e.target.value)}
-            placeholder={t("settings.account.devices.name_placeholder")}
-            style={{ marginBottom: 8, maxWidth: 280 }}
-          />
-          <button className="btn-primary" onClick={enableMultiDevice} disabled={busy}>
-            {busy ? t("settings.account.devices.enabling") : t("settings.account.devices.enable_button")}
-          </button>
-        </>
-      ) : (
-        <>
-          <div className="settings-row" style={{ flexDirection: "column", alignItems: "flex-start", gap: 4 }}>
-            <span className="muted" style={{ fontSize: "var(--text-xs)" }}>
-              {t("settings.account.devices.master_key_label", { key: d.masterPubkey.slice(0, 16) })}
-            </span>
-          </div>
-
-          {certs.length === 0 ? (
-            <p className="muted">{t("settings.account.devices.empty")}</p>
-          ) : (
-            certs.map((c) => (
-              <div
-                key={c.subkey_pubkey}
-                className="settings-row"
-                style={{ alignItems: "center", justifyContent: "space-between", gap: 6 }}
-              >
-                {c.subkey_pubkey === d.devicePubkey && renaming ? (
-                  <input
-                    value={deviceName}
-                    onChange={(e) => setDeviceName(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === "Enter") void renameDevice(); }}
-                    placeholder={t("settings.account.devices.name_placeholder")}
-                    aria-label={t("settings.account.devices.name_label")}
-                    autoFocus
-                    style={{ maxWidth: 220 }}
-                  />
-                ) : (
-                  <span>
-                    <strong>{c.device_label}</strong>
-                    {c.subkey_pubkey === d.devicePubkey && (
-                      <span className="muted" style={{ fontSize: "var(--text-xs)" }}> · {t("settings.account.devices.this_device_suffix")}</span>
-                    )}
-                    <span className="muted" style={{ fontSize: "var(--text-xs)" }}> — {c.subkey_pubkey.slice(0, 12)}…</span>
-                  </span>
-                )}
-                {c.subkey_pubkey === d.devicePubkey ? (
-                  <button className="btn-small" onClick={() => (renaming ? void renameDevice() : setRenaming(true))} disabled={busy}>
-                    {renaming ? t("settings.account.devices.rename_save") : t("settings.account.devices.rename_button")}
-                  </button>
-                ) : (
-                  <button className="btn-small danger" onClick={() => revoke(c)} disabled={busy}>
-                    {t("settings.account.revoke_button")}
-                  </button>
-                )}
-              </div>
-            ))
-          )}
-
-          <div style={{ marginTop: "var(--space-4)" }}>
-            <span className="settings-label">{t("settings.account.devices.pair_label")}</span>
-            {/* The desktop app pairs from its first screen (issue #378). The
-                code is pasted, never put in a wavvon:// link: it carries the
-                claim token, and a URL ends up in history and logs. */}
-            {(offer.phase === "idle" || offer.phase === "waiting") && (
-              <p className="muted" style={{ fontSize: "var(--text-sm)" }}>
-                {t("settings.account.devices.desktop_hint")}{" "}
-                <a href={DESKTOP_DOWNLOAD_URL} target="_blank" rel="noreferrer" style={{ color: "var(--accent)" }}>
-                  {t("identity_setup.choose.desktop_get")}
-                </a>
-              </p>
-            )}
-            {offer.phase === "idle" && (
-              <button className="btn-secondary" onClick={startPairing} disabled={!activeHubUrl}>
-                {t("settings.account.devices.start_pairing_button")}
-              </button>
-            )}
-            {offer.phase === "waiting" && pairingCode && (
-              <div>
-                <p className="muted" style={{ fontSize: "var(--text-sm)" }}>
-                  {t("settings.account.devices.pair_code_hint")}
-                </p>
-                <textarea
-                  readOnly
-                  aria-label={t("settings.account.devices.pairing_code_aria")}
-                  value={pairingCode}
-                  onFocus={(e) => e.currentTarget.select()}
-                  style={{ width: "100%", fontFamily: "monospace", fontSize: "var(--text-xs)", minHeight: 60 }}
-                />
-                <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
-                  <button className="btn-small" onClick={() => navigator.clipboard.writeText(pairingCode)}>
-                    {t("settings.account.devices.copy_code_button")}
-                  </button>
-                  <button className="btn-small" onClick={resetOffer}>{t("modal.cancel")}</button>
-                </div>
-                <p className="muted" style={{ fontSize: "var(--text-xs)", marginTop: 6 }}>{t("settings.account.devices.waiting_other")}</p>
-              </div>
-            )}
-            {offer.phase === "claimed" && (
-              <div>
-                <p style={{ fontSize: "var(--text-sm)" }}>
-                  <strong>{offer.label}</strong> {t("settings.account.devices.claim_wants_to_link")}
-                </p>
-                <p className="muted" style={{ fontSize: "var(--text-sm)" }}>
-                  {t("settings.pairing.fingerprint_label")}{" "}
-                  <code className="pairing-fingerprint">{deviceFingerprint(offer.subkeyPubkey)}</code>
-                </p>
-                <p className="muted" style={{ fontSize: "var(--text-sm)" }}>{t("settings.pairing.confirm_hint")}</p>
-                <div style={{ display: "flex", gap: 8 }}>
-                  <button className="btn-primary" onClick={approve}>{t("settings.pairing.confirm_button")}</button>
-                  <button className="btn-small" onClick={resetOffer}>{t("settings.account.devices.reject_button")}</button>
-                </div>
-              </div>
-            )}
-            {offer.phase === "completing" && <p className="muted">{t("settings.account.devices.linking")}</p>}
-            {offer.phase === "done" && (
-              <p style={{ fontSize: "var(--text-sm)" }}>
-                {t("settings.account.devices.linked_prefix")} <strong>{offer.label}</strong> ✓ <button className="btn-small" onClick={resetOffer}>{t("settings.account.done_button")}</button>
-              </p>
-            )}
-            {offer.phase === "error" && (
-              <p className="error-text">
-                {offer.message} <button className="btn-small" onClick={resetOffer}>{t("settings.account.devices.reset_button")}</button>
-              </p>
-            )}
-          </div>
-        </>
+  const flow = offer.phase === "idle" ? undefined : (
+    <>
+      {(offer.phase === "waiting") && (
+        <p className="muted">
+          {t("settings.account.devices.desktop_hint")}{" "}
+          <a href={DESKTOP_DOWNLOAD_URL} target="_blank" rel="noreferrer" style={{ color: "var(--accent)" }}>
+            {t("identity_setup.choose.desktop_get")}
+          </a>
+        </p>
       )}
-      {error && <p className="error-text" style={{ marginTop: 8 }}>{error}</p>}
-    </SettingRow>
+      {offer.phase === "waiting" && pairingCode && (
+        <div>
+          <p className="muted">{t("settings.account.devices.pair_code_hint")}</p>
+          <textarea
+            readOnly
+            aria-label={t("settings.account.devices.pairing_code_aria")}
+            value={pairingCode}
+            onFocus={(e) => e.currentTarget.select()}
+            style={{ width: "100%", fontFamily: "monospace", fontSize: "var(--text-xs)", minHeight: 60 }}
+          />
+          <div className="st-actions" style={{ marginTop: 6 }}>
+            <button type="button" className="btn-small" onClick={() => navigator.clipboard.writeText(pairingCode)}>
+              {t("settings.account.devices.copy_code_button")}
+            </button>
+            <button type="button" className="btn-small" onClick={resetOffer}>{t("modal.cancel")}</button>
+          </div>
+          <p className="muted" style={{ marginTop: 6 }}>{t("settings.account.devices.waiting_other")}</p>
+        </div>
+      )}
+      {offer.phase === "claimed" && (
+        <div>
+          <p><strong>{offer.label}</strong> {t("settings.account.devices.claim_wants_to_link")}</p>
+          <p className="muted">
+            {t("settings.pairing.fingerprint_label")}{" "}
+            <code className="pairing-fingerprint">{deviceFingerprint(offer.subkeyPubkey)}</code>
+          </p>
+          <p className="muted">{t("settings.pairing.confirm_hint")}</p>
+          <div className="st-actions">
+            <button type="button" className="btn-small btn-primary" onClick={approve}>{t("settings.pairing.confirm_button")}</button>
+            <button type="button" className="btn-small" onClick={resetOffer}>{t("settings.account.devices.reject_button")}</button>
+          </div>
+        </div>
+      )}
+      {offer.phase === "completing" && <p className="muted">{t("settings.account.devices.linking")}</p>}
+      {offer.phase === "done" && (
+        <p>
+          {t("settings.account.devices.linked_prefix")} <strong>{offer.label}</strong> ✓{" "}
+          <button type="button" className="btn-small" onClick={resetOffer}>{t("settings.account.done_button")}</button>
+        </p>
+      )}
+      {offer.phase === "error" && (
+        <p className="error-text">
+          {offer.message} <button type="button" className="btn-small" onClick={resetOffer}>{t("settings.account.devices.reset_button")}</button>
+        </p>
+      )}
+    </>
+  );
+
+  return (
+    <DevicesPage
+      devices={rows}
+      busy={busy}
+      error={error}
+      onRename={renameDevice}
+      onRevoke={(id) => void revoke(id)}
+      onShowCode={() => void startPairing()}
+      showCodeDisabled={!activeHubUrl}
+      pairingFlow={flow}
+    />
   );
 }

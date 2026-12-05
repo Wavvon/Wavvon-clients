@@ -140,6 +140,7 @@ commands.allow = [
   "list_banlist_flags",
   "dismiss_banlist_flag",
   "list_users",
+  "list_users_on_hub",
   "get_me",
   "get_hub_branding",
   "update_hub_branding",

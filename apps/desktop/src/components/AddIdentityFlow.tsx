@@ -203,7 +203,7 @@ export function AddIdentityFlow({ variant, onDone, onCancel }: {
   if (step === "pair") {
     return (
       <OnboardingFrame>
-        <PairingSection hubs={[]} claimOnly onCancel={() => setStep("choose")} onPaired={() => onDone(null)} />
+        <PairingSection onCancel={() => setStep("choose")} onPaired={() => onDone(null)} />
       </OnboardingFrame>
     );
   }

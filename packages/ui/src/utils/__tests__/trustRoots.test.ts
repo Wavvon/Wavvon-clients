@@ -56,7 +56,18 @@ describe("addTrustRoot / removeTrustRoot", () => {
   it("adds once and updates the label rather than duplicating", () => {
     let roots = addTrustRoot([], A, "First");
     roots = addTrustRoot(roots, A.toUpperCase(), "Second");
-    expect(roots).toEqual([{ pubkey: A, label: "Second" }]);
+    expect(roots).toEqual([{ pubkey: A, label: "Second", since: expect.any(Number) }]);
+  });
+
+  it("keeps when it was first trusted across an update", () => {
+    const first = addTrustRoot([], A, "First");
+    const aged = [{ ...first[0], since: 1_700_000_000 }];
+    expect(addTrustRoot(aged, A, "Second")[0].since).toBe(1_700_000_000);
+  });
+
+  it("reads the date back from storage", () => {
+    const stored = serializeTrustRoots([{ pubkey: A, since: 1_700_000_000 }]);
+    expect(parseTrustRoots(stored)).toEqual([{ pubkey: A, since: 1_700_000_000 }]);
   });
 
   it("ignores a key it could never match", () => {

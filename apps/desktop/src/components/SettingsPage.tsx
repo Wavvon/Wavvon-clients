@@ -5,8 +5,7 @@ import { DISCOVERY_URL } from "../constants";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import {
   AppearanceSettings,
-  HelpTab,
-  AboutTab,
+  HelpPage,
   ProfileTab,
   SettingsShell,
   DraftProvider,
@@ -15,8 +14,6 @@ import {
   ActiveAccountOnlyNotice,
   resolveManagingAccount,
   type ThemesController,
-  TrustedIssuersTab,
-  knownIssuerHubs,
   userSettingsLayout,
   type UserSettingsSection,
   type PerAccountProps,
@@ -30,13 +27,12 @@ import { RecoveryTab } from "./settings/RecoveryTab";
 import { HomeHubsTab } from "./settings/HomeHubsTab";
 import { identityNeedsBackup } from "../utils/identityBackup";
 import { loadTrustRoots, saveTrustRoots } from "../utils/trustRoots";
-import { addTrustRoot, type TrustRoot } from "@wavvon/ui";
+import type { TrustRoot } from "@wavvon/ui";
 import { DevicesTab } from "./settings/DevicesTab";
 import { VoiceTab } from "./settings/VoiceTab";
 import type { useVoice } from "../hooks/useVoice";
 import { PrivacyTab } from "./settings/PrivacyTab";
 import { NotificationsTab } from "./settings/NotificationsTab";
-import { lookupIssuerHub } from "../hooks/hubAdminActions";
 import type { BlockEntry } from "../types";
 
 export type SettingsTab = UserSettingsSection;
@@ -52,7 +48,6 @@ export interface SettingsPageProps {
   themes: ThemesController;
   activeHubId: string | null;
   activeHubUrl: string;
-  isAdmin: boolean;
   publicKey: string | null;
   voice: ReturnType<typeof useVoice>;
   mentionPingEnabled: boolean;
@@ -154,7 +149,6 @@ export function SettingsPage(props: SettingsPageProps) {
         {section === "account" && accounts && (
           <ManageAccountsTab
             activeHubUrl={props.activeHubUrl}
-            accounts={accounts}
             recoveryPhrase={props.recoveryPhrase}
             onShowRecovery={props.onShowRecovery}
             onClearLocalData={props.onClearLocalData}
@@ -162,28 +156,24 @@ export function SettingsPage(props: SettingsPageProps) {
           />
         )}
 
-        {section === "recovery" && <RecoveryTab activeHubUrl={props.activeHubUrl} isAdmin={props.isAdmin} />}
+        {section === "recovery" && <RecoveryTab hubs={props.hubs} activeHubUrl={props.activeHubUrl} refuseChange={drafts.refuseLeave} />}
 
         {section === "devices" && (
-          <DevicesTab hubs={props.hubs} />
+          <DevicesTab hubs={props.hubs} accountId={activeId} />
         )}
 
-        {section === "homehubs" && <HomeHubsTab hubs={props.hubs} />}
+        {section === "homehubs" && <HomeHubsTab hubs={props.hubs} activeHubUrl={props.activeHubUrl} />}
 
         {section === "privacy" && (
-          <>
-            <PrivacyTab
-              blocks={props.blocks}
-              onUnblock={props.onUnblock}
-              knownNames={props.knownNames}
-            />
-            <TrustedIssuersTab
-              roots={trustRoots}
-              onChange={updateTrustRoots}
-              joinedHubs={knownIssuerHubs(props.hubs, [])}
-              lookupHub={lookupIssuerHub}
-            />
-          </>
+          <PrivacyTab
+            hubs={props.hubs}
+            blocks={props.blocks}
+            onUnblock={props.onUnblock}
+            knownNames={props.knownNames}
+            visibility={profileEditorActions}
+            trustRoots={trustRoots}
+            onTrustChange={updateTrustRoots}
+          />
         )}
 
         {section === "notifications" && (
@@ -204,12 +194,7 @@ export function SettingsPage(props: SettingsPageProps) {
 
         {section === "voice" && <VoiceTab voice={props.voice} />}
 
-        {section === "help" && (
-          <>
-            <HelpTab />
-            <AboutTab version={import.meta.env.VITE_APP_VERSION} extraCredits={["Tauri", "Opus", "RNNoise (nnnoiseless)", "cpal", "wtransport"]} />
-          </>
-        )}
+        {section === "help" && <HelpPage version={import.meta.env.VITE_APP_VERSION} extraCredits={["Tauri", "Opus", "RNNoise (nnnoiseless)", "cpal", "wtransport"]} />}
       </>
     );
   }

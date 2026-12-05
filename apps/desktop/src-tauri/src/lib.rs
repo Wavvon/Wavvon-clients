@@ -273,6 +273,7 @@ pub fn run() {
             admin::list_banlist_flags,
             admin::dismiss_banlist_flag,
             admin::list_users,
+            admin::list_users_on_hub,
             admin::get_me,
             admin::get_hub_branding,
             admin::update_hub_branding,

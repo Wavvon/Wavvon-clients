@@ -88,6 +88,36 @@ pub(crate) async fn list_users(
     Ok(all)
 }
 
+/// The member roster of a joined hub identified by URL rather than "whichever
+/// is active", for settings pages that act on one chosen hub. No transparent
+/// reauth: a lapsed session reports its error and the caller shows no members.
+#[tauri::command]
+pub(crate) async fn list_users_on_hub(
+    hub_url: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<UserInfo>, String> {
+    let token = crate::state::session_for_url(&state, &hub_url)?;
+    let hub_url = hub_url.trim_end_matches('/').to_string();
+    let client = state.http_client.clone();
+
+    let mut all: Vec<UserInfo> = Vec::new();
+    let mut cursor: Option<String> = None;
+    for _ in 0..crate::paging::LIST_MAX_PAGES {
+        let resp = fetch_users_page(&client, &hub_url, &token, cursor.as_deref()).await?;
+        if !resp.status().is_success() {
+            return Err(format!("Failed: HTTP {}", resp.status()));
+        }
+        let page: Vec<UserInfo> = resp.json().await.map_err(|e| format!("Invalid: {e}"))?;
+        let short = page.len() < crate::paging::LIST_PAGE_SIZE;
+        cursor = page.last().map(|u| u.public_key.clone());
+        all.extend(page.into_iter().map(|u| with_absolute_crest(u, &hub_url)));
+        if short || cursor.is_none() {
+            break;
+        }
+    }
+    Ok(all)
+}
+
 /// The hub sends a cached crest image as a path on itself.
 fn with_absolute_crest(mut user: UserInfo, hub_url: &str) -> UserInfo {
     if let Some(url) = user

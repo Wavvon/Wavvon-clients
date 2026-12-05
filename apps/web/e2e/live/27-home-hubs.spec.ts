@@ -11,14 +11,18 @@ async function openHomeHubs(page: import("@playwright/test").Page) {
 
   await page.getByRole("menu").getByRole("menuitem", { name: "Profile", exact: true }).click();
   await openSettingsSection(page, "Home hubs");
-  // Not exact: the section label gains an account-label suffix ("Home hubs
-  // — <label>") now that naming an account is mandatory (identity_setup.label).
-  const section = page
-    .locator(".settings-section", { has: page.getByText("Home hubs") })
-    .first();
+  const section = page.locator(".home-hubs-section");
   await expect(section).toBeVisible({ timeout: 10000 });
   return section;
 }
+
+async function saveHomeHubs(page: import("@playwright/test").Page) {
+  const notice = page.locator(".settings-save-notice");
+  await notice.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(notice.getByText("Saved")).toBeVisible({ timeout: 10000 });
+}
+
+const HUB_HOST = new URL(HUB_URL).host;
 
 test("publish a home-hub list and read it back", async ({ page }) => {
   await page.goto("/");
@@ -31,28 +35,26 @@ test("publish a home-hub list and read it back", async ({ page }) => {
   // The round-trip is proven by emptying the published list and putting it
   // back: every assertion below reads what the hub serves, since the section
   // loads from getHomeHubDesignation rather than from local state.
-  await expect(section.getByText(HUB_URL, { exact: false }).first()).toBeVisible({ timeout: 10000 });
+  await expect(section.getByText(HUB_HOST, { exact: false }).first()).toBeVisible({ timeout: 10000 });
   await section.getByRole("button", { name: "Remove" }).first().click();
-  await section.getByRole("button", { name: "Publish home hubs" }).click();
-  await expect(section.getByText("Published ✓")).toBeVisible({ timeout: 10000 });
+  await saveHomeHubs(page);
 
   // An emptied list stays empty — nothing is added back on the next load.
   await page.reload();
   await expectInHub(page);
   section = await openHomeHubs(page);
-  await expect(section.getByText(HUB_URL, { exact: false })).toHaveCount(0);
+  await expect(section.getByText(HUB_HOST, { exact: false })).toHaveCount(0);
 
   // Put it back, so the DM specs later in the file still have a home hub.
-  await section.getByRole("textbox", { name: "Home hub URL" }).fill(HUB_URL);
+  await section.getByRole("combobox", { name: "Home hub URL" }).fill(HUB_URL);
   await section.getByRole("button", { name: "Add", exact: true }).click();
-  await section.getByRole("button", { name: "Publish home hubs" }).click();
-  await expect(section.getByText("Published ✓")).toBeVisible({ timeout: 10000 });
+  await saveHomeHubs(page);
 
-  // Reload: the hub must serve it again, marked preferred (★), which only
+  // Reload: the hub must serve it again, marked main, which only
   // happens if the signed write stuck.
   await page.reload();
   await expectInHub(page);
   section = await openHomeHubs(page);
-  await expect(section.getByText(HUB_URL, { exact: false }).first()).toBeVisible({ timeout: 10000 });
-  await expect(section.getByText("★", { exact: false }).first()).toBeVisible();
+  await expect(section.getByText(HUB_HOST, { exact: false }).first()).toBeVisible({ timeout: 10000 });
+  await expect(section.getByText("· main", { exact: false }).first()).toBeVisible();
 });

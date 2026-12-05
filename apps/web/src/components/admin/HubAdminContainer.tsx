@@ -235,7 +235,7 @@ export function HubAdminContainer({
             getRotationRequest: (id) => getRotationRequestBundle(activeHubUrl, id),
             attestRotationRequest: (bundle) => attestRotationRequest(activeHubUrl, bundle),
           };
-          return <RecoveryContactsSection isAdmin={isAdmin} actions={recoveryActions} showMemberCards={false} />;
+          return <RecoveryContactsSection isAdmin={isAdmin} actions={recoveryActions} />;
         }}
       />
     </SettingsModal>

@@ -127,7 +127,6 @@ export function HubAdminContainer({
         <RecoveryContactsSection
           isAdmin={isAdmin}
           actions={buildRecoveryActions(activeHubUrl, isAdmin)}
-          showMemberCards={false}
         />
       )}
       renderOutgoingWebhooks={() => (
