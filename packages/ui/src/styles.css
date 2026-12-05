@@ -280,7 +280,7 @@ h4 { font-size: var(--text-md); }
    Every interactive element shares a consistent transition.
    Disabled when the user prefers reduced motion.
    ============================================================ */
-button, a, input, textarea, select, .channel-item, .hub-tab, .user-list-item, .hub-dropdown-item, .hub-header-button, .settings-nav-item, .context-menu-item, .message-action, .btn-icon, .btn-icon-gear, .btn-small, .btn-secondary {
+button, a, input, textarea, select, .channel-item, .hub-tab, .user-list-item, .hub-dropdown-item, .hub-header-button, .context-menu-item, .message-action, .btn-icon, .btn-icon-gear, .btn-small, .btn-secondary {
   transition:
     background-color var(--transition-fast),
     color var(--transition-fast),
@@ -569,19 +569,6 @@ button, a, input, textarea, select, .channel-item, .hub-tab, .user-list-item, .h
   flex: 1 1 auto;
 }
 
-.settings-nav-item {
-  display: block;
-  width: 100%;
-  text-align: left;
-  background: none;
-  border: none;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--r-sm);
-  color: var(--text-muted);
-  cursor: pointer;
-  font-size: var(--text-md);
-}
-
 /* Section header within the admin nav — groups the long tab list. */
 .settings-account-picker {
   display: block;
@@ -597,17 +584,6 @@ button, a, input, textarea, select, .channel-item, .hub-tab, .user-list-item, .h
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
   color: var(--text-faint);
-}
-
-.settings-nav-item:hover {
-  background: var(--surface);
-  color: var(--text);
-}
-
-.settings-nav-item.active {
-  background: var(--surface);
-  color: var(--text);
-  font-weight: var(--weight-medium);
 }
 
 
@@ -10525,7 +10501,6 @@ details.audit-entry > .audit-entry:last-child {
   }
   .settings-nav h2, .settings-nav > p, .settings-nav-group { display: none; }
   .settings-nav ul { display: flex; gap: var(--space-1); }
-  .settings-nav-item { width: auto; white-space: nowrap; }
   .settings-content { padding: var(--space-4) !important; }
   .settings-close-x { top: var(--space-3); right: var(--space-3); }
   /* Title keeps a readable width; a wide control drops to its own line. */
