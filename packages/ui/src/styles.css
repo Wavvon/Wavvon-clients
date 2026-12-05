@@ -8787,9 +8787,6 @@ a.embed-title:hover {
 .sticker-origin a { color: inherit; text-decoration: underline; }
 .sticker-origin a:hover { color: var(--accent); }
 .sticker-actions { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.sticker-admin-grid { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
-.sticker-admin-cell { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; max-width: 96px; }
-.sticker-admin-name { font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; max-width: 96px; }
 .sticker-admin-facts { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 8px 0; }
 .sticker-admin-facts dt { color: var(--text-muted); }
 .sticker-admin-facts dd { margin: 0; }
