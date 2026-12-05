@@ -6871,31 +6871,6 @@ select:focus-visible {
    PAIRING
    ============================================================ */
 
-.pairing-status-card {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--r-md);
-  border: 1px solid var(--border);
-  margin-bottom: var(--space-4);
-}
-
-.pairing-status-card.paired {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-}
-
-.pairing-status-card.legacy {
-  background: var(--surface);
-}
-
-.pairing-status-icon {
-  font-size: var(--text-xl);
-  line-height: 1;
-  flex-shrink: 0;
-}
-
 .pairing-action-row {
   display: flex;
   gap: var(--space-3);
