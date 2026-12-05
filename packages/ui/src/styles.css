@@ -3975,18 +3975,6 @@ select:focus-visible {
   margin-bottom: 0;
 }
 
-/* Two short related controls side by side within a card, collapsing to
-   one column when the card is too narrow for both. */
-.settings-card-row {
-  display: grid;
-  /* 140px, not 160: a card in the narrowest 4-column layout is 336px of
-     content, and a 160px minimum lands exactly on that boundary — the
-     pair stacked on sub-pixel rounding. */
-  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
-  gap: var(--space-4);
-  align-items: start;
-}
-
 /* Controls fill their field instead of taking the browser's default
    width, which is what left the pane looking empty. */
 .settings-card input[type="text"],
