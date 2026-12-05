@@ -9,7 +9,6 @@ interface Props {
   onHubProfileSaved: (hubId: string) => void;
   hubs: Hub[];
   activeHubId: string | null;
-  isAdmin: boolean;
   publicKey: string | null;
   blockedUsers: Set<string>;
   onUnblock: (pubkey: string) => void;
@@ -26,7 +25,7 @@ interface Props {
 // containers do: grouped hook-result objects (voice, channelMessages,
 // settingsProfile) replace the flat prop list.
 export function SettingsPageContainer({
-  onClose, onHubProfileSaved, hubs, activeHubId, isAdmin, publicKey,
+  onClose, onHubProfileSaved, hubs, activeHubId, publicKey,
   blockedUsers, onUnblock, knownNames,
   hideBirthdays, onToggleHideBirthdays,
   voice, channelMessages, settingsProfile,
@@ -41,7 +40,6 @@ export function SettingsPageContainer({
       themes={settingsProfile.themes}
       activeHubId={activeHubId}
       activeHubUrl={hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? ""}
-      isAdmin={isAdmin}
       publicKey={publicKey}
       voice={voice}
       mentionPingEnabled={channelMessages.mentionPingEnabled}

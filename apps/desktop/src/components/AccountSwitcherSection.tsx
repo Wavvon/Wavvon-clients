@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { suggestBackupFilename } from "@wavvon/core";
-import { AccountList, ExportIdentityModal, IdentityModal, SettingRow, useConfirm } from "@wavvon/ui";
+import { AccountPage, ExportIdentityModal, IdentityModal, useConfirm, type FullArchiveSectionActions } from "@wavvon/ui";
 import { AddIdentityFlow } from "./AddIdentityFlow";
 import { identityNeedsBackup, markIdentityBackedUp } from "../utils/identityBackup";
 import { useTranslation } from "react-i18next";
@@ -17,7 +17,16 @@ import {
 
 // The accounts on this device, drawn by the shared AccountList and wired
 // straight into the Rust accounts.rs commands.
-export function AccountSwitcherSection({ onBackedUp }: { onBackedUp?: () => void }) {
+interface Props {
+  onBackedUp?: () => void;
+  recoveryPhrase: string | null;
+  onShowRecovery: () => void;
+  onClearLocalData: () => void;
+  canExportArchive: boolean;
+  archiveActions: FullArchiveSectionActions;
+}
+
+export function AccountSwitcherSection({ onBackedUp, recoveryPhrase, onShowRecovery, onClearLocalData, canExportArchive, archiveActions }: Props) {
   const { t } = useTranslation();
   const [accounts, setAccounts] = useState<AccountSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -103,46 +112,49 @@ export function AccountSwitcherSection({ onBackedUp }: { onBackedUp?: () => void
     }
   }
 
+  const active = accounts.find((a) => a.is_active);
+
   return (
-    <SettingRow
-      title={t("settings.account.accounts.label")}
-      state={loading
-        ? t("modal.loading")
-        : (accounts.find((a) => a.is_active)?.label ?? t("settings.account.accounts.active_button"))}
-      meta={accounts.length > 1 ? String(accounts.length) : undefined}
-    >
-      {dialog}
-      <p className="muted">{t("settings.account.accounts.hint")}</p>
-      {error && <p className="error-text">{error}</p>}
-      {loading ? (
-        <p className="muted">{t("modal.loading")}</p>
-      ) : (
-        <AccountList
-          accounts={accounts.map((a) => ({ id: a.id, label: a.label ?? null, publicKey: a.id, active: a.is_active, exportable: a.kind === "owned" }))}
-          onSwitch={(id) => void handleSwitch(id)}
-          onExport={setExportingId}
-          onRename={(id, label) => { const acc = accounts.find((x) => x.id === id); if (acc) void handleRename(acc, label); }}
-          onRemove={(id) => { const acc = accounts.find((x) => x.id === id); if (acc) void handleRemove(acc); }}
-          onReorder={(ids) => { void reorderAccounts(ids).then(setAccounts).catch((e) => setError(String(e))); }}
-        />
-      )}
-      <div className="settings-row" style={{ marginTop: 8 }}>
-        <button className="btn-secondary" onClick={() => setAdding(true)}>
-          {t("settings.account.accounts.add")}
-        </button>
-      </div>
-      {exporting && (
-        <ExportIdentityModal
-          label={exporting.label || exporting.id.slice(0, 12)}
-          onClose={() => setExportingId(null)}
-          onExport={(passphrase) => exportBackup(exporting, passphrase)}
-        />
-      )}
-      {adding && (
-        <IdentityModal label={t("identity_setup.add.title")} onClose={() => setAdding(false)}>
-          <AddIdentityFlow variant="add" onCancel={() => setAdding(false)} onDone={() => { setAdding(false); void refresh(); }} />
-        </IdentityModal>
-      )}
-    </SettingRow>
+    <AccountPage
+      accounts={accounts.map((a) => ({
+        id: a.id,
+        label: a.label ?? null,
+        name: a.label || a.id.slice(0, 12),
+        publicKey: a.id,
+        active: a.is_active,
+        exportable: a.kind === "owned",
+      }))}
+      onSwitch={(id) => void handleSwitch(id)}
+      onExport={setExportingId}
+      onRename={(id, label) => { const acc = accounts.find((x) => x.id === id); if (acc) void handleRename(acc, label); }}
+      onRemove={(id) => { const acc = accounts.find((x) => x.id === id); if (acc) void handleRemove(acc); }}
+      onReorder={(ids) => { void reorderAccounts(ids).then(setAccounts).catch((e) => setError(String(e))); }}
+      onAdd={() => setAdding(true)}
+      needsBackup={identityNeedsBackup(active)}
+      recoveryPhrase={recoveryPhrase}
+      phraseHeldElsewhere={active?.kind === "paired"}
+      onShowPhrase={onShowRecovery}
+      fullArchive={{ canExport: canExportArchive, actions: archiveActions }}
+      onClearLocalData={onClearLocalData}
+      accountNotices={
+        <>
+          {dialog}
+          {error && <p className="error-text">{error}</p>}
+          {loading && <p className="muted">{t("modal.loading")}</p>}
+          {exporting && (
+            <ExportIdentityModal
+              label={exporting.label || exporting.id.slice(0, 12)}
+              onClose={() => setExportingId(null)}
+              onExport={(passphrase) => exportBackup(exporting, passphrase)}
+            />
+          )}
+          {adding && (
+            <IdentityModal label={t("identity_setup.add.title")} onClose={() => setAdding(false)}>
+              <AddIdentityFlow variant="add" onCancel={() => setAdding(false)} onDone={() => { setAdding(false); void refresh(); }} />
+            </IdentityModal>
+          )}
+        </>
+      }
+    />
   );
 }

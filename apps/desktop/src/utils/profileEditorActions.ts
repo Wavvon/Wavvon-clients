@@ -144,6 +144,21 @@ export function buildProfileEditorActions(hubs: Hub[]): ProfileEditorActions {
     loadFollowsDefault: (accountId) => loadFollowsDefault(accountId),
     saveFollowsDefault: (hubIds, accountId) => saveFollowsDefault(hubIds, accountId),
     listMyCertifications: () => invoke<MyCertification[]>("fetch_my_certs"),
+    // A hub that predates alliance discovery never sends the field, which
+    // hides the switch.
+    async loadFindableByAllies(hubId) {
+      const me = await invoke<{ findable_by_allies?: boolean }>("get_me_on_hub", { hubUrl: hubUrlFor(hubId) });
+      return me.findable_by_allies ?? null;
+    },
+    // Turning it on also hands the hubs the signed home-hub list an ally looks
+    // this member up by; a paired device cannot sign one, and the switch still goes.
+    async saveFindableByAllies(hubId, value) {
+      if (value) {
+        const list = await invoke<{ hubs: string[] } | null>("get_home_hub_list").catch(() => null);
+        if (list) await invoke("set_home_hub_list", { urls: list.hubs }).catch(() => {});
+      }
+      await invoke("update_my_profile_on_hub", { hubUrl: hubUrlFor(hubId), profile: { findable_by_allies: value } });
+    },
     // A hub without the widget never sends the field, which hides the switch.
     async loadWidgetHidden(hubId) {
       const me = await invoke<{ widget_hidden?: boolean }>("get_me_on_hub", { hubUrl: hubUrlFor(hubId) });

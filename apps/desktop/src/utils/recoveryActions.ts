@@ -41,7 +41,7 @@ export function buildRecoveryActions(hubUrl: string, admin = false): RecoveryCon
     },
     async listPeople() {
       const [members, friends] = await Promise.all([
-        invoke<User[]>("list_users"),
+        invoke<User[]>("list_users_on_hub", { hubUrl }),
         invoke<Friend[]>("list_friends").catch(() => [] as Friend[]),
       ]);
       const byKey = new Map<string, RecoveryPerson>();

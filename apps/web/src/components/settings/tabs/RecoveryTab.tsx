@@ -1,33 +1,20 @@
-import { useTranslation } from "react-i18next";
+import { useMemo, useState } from "react";
 import type { Hub } from "@shared/types";
-import { RecoveryContactsSection, type RecoveryContactsSectionActions } from "@wavvon/ui";
-import {
-  getRecoveryContacts, setRecoveryContacts, removeRecoveryContact,
-  openRotationRequest, getRotationRequestBundle, attestRotationRequest,
-} from "@platform";
-import { listRecoveryPeople, listRecoveryRequestsToAttest } from "../../../platform/commands/recoveryPeople";
+import { RecoveryPage } from "@wavvon/ui";
+import { recoveryActionsOnHub } from "../../../platform/commands/recoveryOnHub";
 
-export function RecoveryTab({ hubs }: { hubs: Hub[] }) {
-  const { t } = useTranslation();
-  const activeHubUrl = hubs.find((h) => h.is_active)?.hub_url;
-
-  // Member-facing cards only (designate/request/vouch) — the admin queue
-  // lives in the hub settings' Requests page.
-  const recoveryActions: RecoveryContactsSectionActions = {
-    getContacts: getRecoveryContacts,
-    setContacts: setRecoveryContacts,
-    removeContact: removeRecoveryContact,
-    listPeople: listRecoveryPeople,
-    listRequestsToAttest: listRecoveryRequestsToAttest,
-    openRotationRequest: (oldPubkey, reason) => openRotationRequest(activeHubUrl ?? "", oldPubkey, reason),
-    getRotationRequest: (id) => getRotationRequestBundle(activeHubUrl ?? "", id),
-    attestRotationRequest: (bundle) => attestRotationRequest(activeHubUrl ?? "", bundle),
-  };
+export function RecoveryTab({ hubs, refuseChange }: { hubs: Hub[]; refuseChange: () => boolean }) {
+  const [chosen, setChosen] = useState<string | null>(null);
+  const hub = hubs.find((h) => h.hub_id === chosen) ?? hubs.find((h) => h.is_active) ?? hubs[0];
+  const actions = useMemo(() => (hub ? recoveryActionsOnHub(hub) : null), [hub?.hub_id, hub?.hub_url]);
 
   return (
-    <section>
-      <h1>{t("settings.menu.user.recovery")}</h1>
-      {activeHubUrl && <RecoveryContactsSection isAdmin={false} actions={recoveryActions} />}
-    </section>
+    <RecoveryPage
+      hubs={hubs.map((h) => ({ id: h.hub_id, name: h.hub_name }))}
+      hubId={hub?.hub_id ?? null}
+      onHubChange={setChosen}
+      actions={actions}
+      refuseChange={refuseChange}
+    />
   );
 }

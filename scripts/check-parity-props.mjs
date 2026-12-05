@@ -14,6 +14,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // only, so the shared component hiding its control is the design working.
 // Everything else that lands in this report is a feature one client lost.
 const PLATFORM_BOUND = new Set([
+  // Wipes the desktop shell's local store (Tauri clear_local_data); the browser keeps no such store.
+  "onClearLocalData",
   // Windows/macOS picture-in-picture is an OS surface the browser has no
   // equivalent for.
   "onOpenOsPipWindow", "onCloseOsPipWindow", "onListenOsPipClose",

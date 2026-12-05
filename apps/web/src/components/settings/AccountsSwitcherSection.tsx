@@ -17,7 +17,7 @@ import {
 import { identityNeedsBackup, markIdentityBackedUp } from "../../utils/identityBackup";
 import { downloadFile } from "../../utils/downloadFile";
 import { IdentitySetupScreen } from "@components/identity/IdentitySetupScreen";
-import { AccountList, ExportIdentityModal, IdentityModal } from "@wavvon/ui";
+import { AccountPage, ExportIdentityModal, IdentityModal, type FullArchiveSectionActions } from "@wavvon/ui";
 
 // Short, typeable identifier for the "type to confirm" removal guard — the
 // formatted fingerprint (formatPubkey) contains an ellipsis and dashes that
@@ -30,6 +30,10 @@ function shortFingerprint(id: string): string {
 const UNDO_MS = 8000;
 
 interface Props {
+  recoveryPhrase: string | null;
+  onShowRecovery: () => void;
+  canExportArchive: boolean;
+  archiveActions: FullArchiveSectionActions;
   // Whether this device's active account is currently joined to a voice
   // channel — switching is blocked outright while true (not auto-left).
   inVoice?: boolean;
@@ -39,7 +43,7 @@ interface Props {
 // Accounts are device-local: this list is just every row in the identity
 // store (see identity/store.ts) — there is no server-side account registry
 // and nothing here is ever synced to a hub.
-export function AccountsSwitcherSection({ inVoice = false, onBackedUp }: Props) {
+export function AccountsSwitcherSection({ inVoice = false, onBackedUp, recoveryPhrase, onShowRecovery, canExportArchive, archiveActions }: Props) {
   const { t } = useTranslation();
   const [accounts, setAccounts] = useState<IdentityRecord[] | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -162,16 +166,34 @@ export function AccountsSwitcherSection({ inVoice = false, onBackedUp }: Props) 
   const removingAccount = accounts?.find((a) => a.id === removingId) ?? null;
   const exportingAccount = accounts?.find((a) => a.id === exportingId) ?? null;
 
+  const activeRecord = accounts?.find((a) => a.id === activeId);
+  const rows = (accounts ?? []).filter((a) => a.id !== pendingRemoval?.id).map((a) => ({
+    id: a.id,
+    label: a.account_label || null,
+    name: a.account_label || formatPubkey(a.canonical_pubkey ?? a.id),
+    publicKey: a.canonical_pubkey ?? a.id,
+    active: a.id === activeId,
+    exportable: holdsMasterSeed(a),
+  }));
+
   return (
-    <div className="settings-section">
-      <label className="settings-label">{t("settings.account.accounts.label")}</label>
-      <p className="muted" style={{ fontSize: "var(--text-sm)", marginBottom: 4 }}>
-        {t("settings.account.accounts.hint")}
-      </p>
-      <p className="muted" style={{ fontSize: "var(--text-sm)", marginBottom: 8 }}>
-        {t("settings.account.accounts.pubkey_hint")}
-      </p>
-      {switchError && <p className="error-text" style={{ marginBottom: 8 }}>{switchError}</p>}
+    <AccountPage
+      accounts={rows}
+      switchBlockedReason={inVoice ? t("settings.account.accounts.switch_blocked_voice") : cooldownActive ? t("settings.account.accounts.switch_cooldown") : null}
+      onSwitch={handleSwitchClick}
+      onExport={setExportingId}
+      onRename={(id, label) => { const acc = accounts?.find((x) => x.id === id); if (acc) void renameTo(acc, label); }}
+      onRemove={startRemove}
+      onReorder={(ids) => void persistOrder(ids)}
+      onAdd={() => setShowAdd(true)}
+      needsBackup={identityNeedsBackup(activeRecord)}
+      recoveryPhrase={recoveryPhrase}
+      phraseHeldElsewhere={activeRecord ? !holdsMasterSeed(activeRecord) : false}
+      onShowPhrase={onShowRecovery}
+      fullArchive={{ canExport: canExportArchive, actions: archiveActions }}
+      accountNotices={
+        <>
+          {switchError && <p className="error-text" style={{ marginBottom: 8 }}>{switchError}</p>}
       {pendingRemoval && (
         <div className="settings-row" style={{ marginBottom: 8 }} role="status">
           <span>{t("settings.account.accounts.removed_notice", { label: pendingRemoval.account_label || formatPubkey(pendingRemoval.id) })}</span>
@@ -180,23 +202,7 @@ export function AccountsSwitcherSection({ inVoice = false, onBackedUp }: Props) 
           </button>
         </div>
       )}
-
-      <AccountList
-        accounts={(accounts ?? []).filter((a) => a.id !== pendingRemoval?.id).map((a) => ({
-          id: a.id,
-          label: a.account_label || null,
-          publicKey: a.canonical_pubkey ?? a.id,
-          active: a.id === activeId,
-          exportable: holdsMasterSeed(a),
-        }))}
-        switchBlockedReason={inVoice ? t("settings.account.accounts.switch_blocked_voice") : cooldownActive ? t("settings.account.accounts.switch_cooldown") : null}
-        onSwitch={handleSwitchClick}
-        onExport={setExportingId}
-        onRename={(id, label) => { const acc = accounts?.find((x) => x.id === id); if (acc) void renameTo(acc, label); }}
-        onRemove={startRemove}
-        onReorder={(ids) => void persistOrder(ids)}
-      />
-      {removingAccount && (() => {
+          {removingAccount && (() => {
         const account = removingAccount;
         const fp = shortFingerprint(account.id);
         const unsaved = identityNeedsBackup(account);
@@ -278,11 +284,8 @@ export function AccountsSwitcherSection({ inVoice = false, onBackedUp }: Props) 
           />
           </IdentityModal>
       )}
-      <div className="settings-row" style={{ marginTop: 8 }}>
-        <button type="button" className="btn-secondary" onClick={() => setShowAdd(true)}>
-          {t("settings.account.accounts.add")}
-        </button>
-      </div>
-    </div>
+        </>
+      }
+    />
   );
 }

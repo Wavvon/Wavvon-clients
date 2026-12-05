@@ -1,15 +1,10 @@
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { ActiveAccountOnlyNotice, FullArchiveSection, IdentityBackupSection } from "@wavvon/ui";
+import { ActiveAccountOnlyNotice } from "@wavvon/ui";
 import { formatPubkey } from "@wavvon/core";
 import { AccountsSwitcherSection } from "../AccountsSwitcherSection";
-import {
-  switchAccount,
-  SWITCH_BLOCKED_COOLDOWN,
-  holdsMasterSeed,
-  type IdentityRecord,
-} from "@identity/index";
+import { switchAccount, SWITCH_BLOCKED_COOLDOWN, type IdentityRecord } from "@identity/index";
 import type { PerAccountProps } from "@wavvon/ui";
-import { identityNeedsBackup } from "../../../utils/identityBackup";
 import { buildFullArchiveActions } from "../../../utils/fullArchiveActions";
 
 interface Props extends PerAccountProps<IdentityRecord> {
@@ -20,18 +15,13 @@ interface Props extends PerAccountProps<IdentityRecord> {
   onBackedUp: () => void;
 }
 
-// The accounts on this device and their backups: the switcher table
-// (create/switch/remove/rename/reorder), recovery phrase + identity backup
-// (unified shared component, settings-ia.md §4a) and the full archive, all
-// active-account-scoped.
+// The accounts on this device and their backups, all active-account-scoped.
 export function ManageAccountsTab(props: Props) {
   const { t } = useTranslation();
-  const activeRecord = props.accounts?.find((a) => a.id === props.activeId);
-  const activeIsPaired = activeRecord ? !holdsMasterSeed(activeRecord) : false;
+  const archiveActions = useMemo(() => buildFullArchiveActions(t("settings.account.accounts.switch_cooldown")), [t]);
 
   // switchAccount refuses (voice guard, switch cooldown) rather than always
-  // succeeding — the import already went through by this point, so surface
-  // the refusal via alert() rather than silently staying on the old account.
+  // succeeding, so say so instead of silently staying on the old account.
   function switchOrAlert(accountId: string) {
     const refused = switchAccount(accountId, "settings-account");
     if (refused) {
@@ -40,22 +30,21 @@ export function ManageAccountsTab(props: Props) {
   }
 
   return (
-    <section>
-      <h1 style={{ marginBottom: 20 }}>{t("settings.menu.user.account")}</h1>
-      <AccountsSwitcherSection inVoice={props.inVoice} onBackedUp={props.onBackedUp} />
+    <>
       {props.managing && props.managing.id !== props.activeId && (
         <ActiveAccountOnlyNotice
           label={props.managing.account_label || formatPubkey(props.managing.id)}
           onSwitch={() => switchOrAlert(props.managing!.id)}
         />
       )}
-      <IdentityBackupSection
+      <AccountsSwitcherSection
+        inVoice={props.inVoice}
+        onBackedUp={props.onBackedUp}
         recoveryPhrase={props.recoveryPhrase}
-        onRevealPhrase={props.onShowRecovery}
-        needsBackup={identityNeedsBackup(activeRecord)}
-        phraseHeldElsewhere={activeIsPaired}
+        onShowRecovery={props.onShowRecovery}
+        canExportArchive={!!props.publicKey}
+        archiveActions={archiveActions}
       />
-      <FullArchiveSection canExport={!!props.publicKey} actions={buildFullArchiveActions(t("settings.account.accounts.switch_cooldown"))} />
-    </section>
+    </>
   );
 }

@@ -22,12 +22,14 @@ interface Props {
   /** Reads a hub's `/info` so one the client is not in can be added by
    *  address. Omit to offer the known hubs only. */
   lookupHub?: (url: string) => Promise<IssuerHub>;
+  /** Say nothing when there are no hubs to list, for a host that only wants the address lookup. */
+  hideEmpty?: boolean;
 }
 
 // Picking an issuer used to mean pasting its 64-character key. The client
 // knows every hub it joined, so the common case is a tick; "add by address"
 // covers a hub it does not know, and still never shows the key.
-export function IssuerHubPicker({ hubs, trusted, implicit, onToggle, lookupHub }: Props) {
+export function IssuerHubPicker({ hubs, trusted, implicit, onToggle, lookupHub, hideEmpty }: Props) {
   const { t } = useTranslation();
   const [address, setAddress] = useState("");
   const [found, setFound] = useState<IssuerHub | null>(null);
@@ -50,7 +52,7 @@ export function IssuerHubPicker({ hubs, trusted, implicit, onToggle, lookupHub }
 
   return (
     <div>
-      {hubs.length === 0 && <p className="muted" style={{ fontSize: "var(--text-sm)" }}>{t("issuer_picker.no_hubs")}</p>}
+      {hubs.length === 0 && !hideEmpty && <p className="muted" style={{ fontSize: "var(--text-sm)" }}>{t("issuer_picker.no_hubs")}</p>}
       {hubs.map((hub) => (
         <label key={hub.pubkey} className="settings-row" style={{ gap: "var(--space-2)" }} title={hub.pubkey}>
           <input
