@@ -3,15 +3,26 @@ import { useTranslation } from "react-i18next";
 import type { Hub, MyCertification } from "../../types";
 import { EyeIcon } from "./EyeIcon";
 
+export interface CardHubBadge {
+  id: string;
+  text: string;
+  /** The hub can hide it from everyone (`badges.hide`); otherwise no eye. */
+  hideable: boolean;
+}
+
 interface Props {
   label: string;
   publicKey: string | null;
   listCertifications: (pubkey: string) => Promise<MyCertification[]>;
   hubs: Hub[];
+  /** Identity-wide certificates hidden on this device only. */
   hidden: Set<string>;
   onToggle: (signature: string) => void;
-  /** Labels earned on the hub whose card this is; nothing to hide there. */
-  hubBadges: string[];
+  /** Badges earned on hubs: the card's own hub, or every hub on the shared card. */
+  hubBadges: CardHubBadge[];
+  /** Hub badge ids this card hides from everyone. */
+  hubHidden: readonly string[];
+  onToggleHubBadge: (id: string) => void;
   clean: boolean;
 }
 
@@ -24,7 +35,7 @@ function host(url: string): string {
 }
 
 /** Earned badges as others see them, each with an eye to hide it. */
-export function ProfileBadges({ label, publicKey, listCertifications, hubs, hidden, onToggle, hubBadges, clean }: Props) {
+export function ProfileBadges({ label, publicKey, listCertifications, hubs, hidden, onToggle, hubBadges, hubHidden, onToggleHubBadge, clean }: Props) {
   const { t } = useTranslation();
   const [certs, setCerts] = useState<MyCertification[]>([]);
 
@@ -39,13 +50,15 @@ export function ProfileBadges({ label, publicKey, listCertifications, hubs, hidd
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [publicKey]);
 
+  const isHubHidden = (b: CardHubBadge) => b.hideable && hubHidden.includes(b.id);
   const shown = clean ? certs.filter((c) => !hidden.has(c.signature)) : certs;
-  if (clean && shown.length === 0 && hubBadges.length === 0) return null;
+  const shownHub = clean ? hubBadges.filter((b) => !isHubHidden(b)) : hubBadges;
+  if (clean && shown.length === 0 && shownHub.length === 0) return null;
 
   return (
     <div className="pc-block">
       <span className="pc-label">{label}</span>
-      {shown.length === 0 && hubBadges.length === 0 && <span className="muted">{t("settings.profile.card.no_badges")}</span>}
+      {shown.length === 0 && shownHub.length === 0 && <span className="muted">{t("settings.profile.card.no_badges")}</span>}
       <div className="pc-chips">
         {shown.map((c) => {
           const isHidden = hidden.has(c.signature);
@@ -55,25 +68,30 @@ export function ProfileBadges({ label, publicKey, listCertifications, hubs, hidd
           return (
             <span key={c.signature} className={`pc-badge${isHidden ? " hidden" : ""}`}>
               {text}
-              {!clean && (
-                <button
-                  type="button"
-                  className="pc-eye"
-                  aria-pressed={!isHidden}
-                  aria-label={isHidden ? t("settings.account.certifications.show") : t("settings.account.certifications.hide")}
-                  title={isHidden ? t("settings.account.certifications.show") : t("settings.account.certifications.hide")}
-                  onClick={() => onToggle(c.signature)}
-                >
-                  <EyeIcon off={isHidden} />
-                </button>
-              )}
+              {!clean && <BadgeEye hidden={isHidden} onToggle={() => onToggle(c.signature)} />}
             </span>
           );
         })}
-        {hubBadges.map((name) => (
-          <span key={`hub:${name}`} className="pc-badge">{name}</span>
-        ))}
+        {shownHub.map((b, i) => {
+          const isHidden = isHubHidden(b);
+          return (
+            <span key={b.id ? `hub:${b.id}` : `hub#${i}`} className={`pc-badge${isHidden ? " hidden" : ""}`}>
+              {b.text}
+              {!clean && b.hideable && <BadgeEye hidden={isHidden} onToggle={() => onToggleHubBadge(b.id)} />}
+            </span>
+          );
+        })}
       </div>
     </div>
+  );
+}
+
+function BadgeEye({ hidden, onToggle }: { hidden: boolean; onToggle: () => void }) {
+  const { t } = useTranslation();
+  const label = hidden ? t("settings.account.certifications.show") : t("settings.account.certifications.hide");
+  return (
+    <button type="button" className="pc-eye" aria-pressed={!hidden} aria-label={label} title={label} onClick={onToggle}>
+      <EyeIcon off={hidden} />
+    </button>
   );
 }

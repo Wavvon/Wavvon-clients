@@ -4,13 +4,14 @@ import { EditIcon } from "../Icons";
 import type { FavoriteHub, Hub, MyCertification } from "../../types";
 import { profileBannerStyle } from "../../utils/identityColor";
 import { InlineField } from "./InlineField";
-import { ProfileBadges } from "./ProfileBadges";
+import { ProfileBadges, type CardHubBadge } from "./ProfileBadges";
 import { ProfileBirthday } from "./ProfileBirthday";
 import { ProfileCoverControls } from "./ProfileCover";
 import { ProfileCrestPicker } from "./ProfileCrestPicker";
 import { ProfileHubs } from "./ProfileHubs";
 import type { CrestDraft } from "./useCrestDraft";
 import type { Draft } from "./profileDraft";
+import { toggleId } from "./hubBadges";
 
 const BIO_MAX = 500;
 const PRONOUNS_MAX = 40;
@@ -31,7 +32,7 @@ interface Props {
     listCertifications: (pubkey: string) => Promise<MyCertification[]>;
     hiddenBadges: Set<string>;
     onToggleBadge: (signature: string) => void;
-    hubBadges: string[];
+    hubBadges: CardHubBadge[];
   };
 }
 
@@ -155,6 +156,8 @@ export function ProfileCard({ accountId, draft, update, clean, onEditAvatar, ext
               hidden={extras.hiddenBadges}
               onToggle={extras.onToggleBadge}
               hubBadges={extras.hubBadges}
+              hubHidden={draft.hidden_badges}
+              onToggleHubBadge={(id) => update({ hidden_badges: toggleId(draft.hidden_badges, id) })}
               clean={clean}
             />
             <ProfileHubs label={t("settings.profile.tabs.hubs")} hubs={extras.hubs} favorites={draft.favorite_hubs} show={draft.show_hubs} onChange={onHubs} clean={clean} />

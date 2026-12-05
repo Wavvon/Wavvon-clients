@@ -561,13 +561,16 @@ mod tests {
                 display_name: "Alice".to_string(),
                 avatar: Some("data:image/png;base64,xx".to_string()),
                 bio: Some("hi".to_string()),
+                hidden_badges: vec!["b1".to_string()],
                 ..Default::default()
             }),
             theme: Some("calm".to_string()),
         };
         let json = serde_json::to_string(&p).unwrap();
         let back: LocalProfile = serde_json::from_str(&json).unwrap();
-        assert_eq!(back.default_profile.unwrap().display_name, "Alice");
+        let dp = back.default_profile.unwrap();
+        assert_eq!(dp.display_name, "Alice");
+        assert_eq!(dp.hidden_badges, vec!["b1".to_string()]);
         assert_eq!(back.theme.as_deref(), Some("calm"));
     }
 

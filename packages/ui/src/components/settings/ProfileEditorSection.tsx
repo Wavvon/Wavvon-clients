@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Hub, MyCertification, ProfileAccountRef, ProfileDraftFields, ProfileEditorActions } from "../../types";
+import type { Hub, EarnedHubBadge, MyCertification, ProfileAccountRef, ProfileDraftFields, ProfileEditorActions } from "../../types";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 import { AvatarChooser } from "./AvatarChooser";
 import { CloseIcon } from "../Icons";
@@ -8,6 +8,8 @@ import { ProfileCard } from "../profile/ProfileCard";
 import { ProfileScopeBar } from "../profile/ProfileScopeBar";
 import { useCrestDraft, type CrestChoiceActions } from "../profile/useCrestDraft";
 import { useHiddenBadges } from "../profile/useHiddenBadges";
+import { hiddenOnHub } from "../profile/hubBadges";
+import type { CardHubBadge } from "../profile/ProfileBadges";
 import { DEFAULT_CONTEXT, blankDraft, fromExternal, sameDraft, trimToNull, type Draft } from "../profile/profileDraft";
 import { useDraftSection } from "./SettingsDraft";
 
@@ -33,7 +35,9 @@ interface Props {
 // One card drawn as others see it, edited in place, over many contexts: "Scheda
 // per" picks the card for every hub or one hub's own. Edits are kept as
 // per-context drafts and the page's one Save persists all of them: default →
-// local scoped storage, each hub → its own session (PATCH /me).
+// local scoped storage, each hub → its own session (PATCH /me). Hub badges
+// hidden on the shared card are kept in the default profile and reach each
+// following hub as that hub's own `hidden_badges`.
 
 export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHubProfileSaved, actions, crest, onboarding }: Props) {
   const { t } = useTranslation();
@@ -41,8 +45,8 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
   const [clean, setClean] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [baselines, setBaselines] = useState<Record<string, Draft>>({});
-  // Read-only: badges earned on each hub, shown as members see them.
-  const [badgesByCtx, setBadgesByCtx] = useState<Record<string, string[]>>({});
+  // Badges earned on each hub, and whether that hub can hide them (`badges.hide`).
+  const [badgesByCtx, setBadgesByCtx] = useState<Record<string, { badges: EarnedHubBadge[]; hides: boolean }>>({});
   const [choosingAvatar, setChoosingAvatar] = useState(false);
   useCloseOnEscape(() => setChoosingAvatar(false), choosingAvatar);
   const [status, setStatus] = useState<"idle" | "loading" | "saving" | "saved">("idle");
@@ -60,9 +64,17 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
   const isDefault = context === DEFAULT_CONTEXT;
   const contextHub = hubs.find((h) => h.hub_id === context);
   const isFollowing = following.has(context);
+  // The default draft as one hub holds it: badge ids are per hub, so its
+  // share of the hidden list is only its own badges.
+  const asHubCard = (c: string, d: Draft): Draft => {
+    const info = badgesByCtx[c];
+    return { ...d, hidden_badges: info?.hides ? hiddenOnHub(d.hidden_badges, info.badges) : [] };
+  };
   // What a context actually shows/saves: the default draft when following.
-  const effectiveOf = (c: string): Draft | undefined =>
-    following.has(c) ? drafts[DEFAULT_CONTEXT] : drafts[c];
+  const effectiveOf = (c: string): Draft | undefined => {
+    const def = drafts[DEFAULT_CONTEXT];
+    return following.has(c) ? def && asHubCard(c, def) : drafts[c];
+  };
   const draft = effectiveOf(context);
 
   // A different account means different profiles everywhere: reset to just
@@ -104,7 +116,7 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
           const d = draftFromHub(p);
           setBaselines((b) => (b[id] ? b : { ...b, [id]: d }));
           setDrafts((ds) => (ds[id] ? ds : { ...ds, [id]: d }));
-          setBadgesByCtx((m) => ({ ...m, [id]: p.badges }));
+          setBadgesByCtx((m) => ({ ...m, [id]: { badges: p.badges, hides: p.hides_badges } }));
         })
         .catch(() => { /* offline hub — see comment above */ });
     }
@@ -140,7 +152,7 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
         const d = draftFromHub(p);
         setBaselines((b) => ({ ...b, [context]: d }));
         setDrafts((ds) => ({ ...ds, [context]: d }));
-        setBadgesByCtx((m) => ({ ...m, [context]: p.badges }));
+        setBadgesByCtx((m) => ({ ...m, [context]: { badges: p.badges, hides: p.hides_badges } }));
         setStatus("idle");
       })
       .catch((e) => {
@@ -169,7 +181,7 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
     setDrafts((ds) => {
       // Editing a following context detaches it: materialize the default
       // values it was mirroring, then apply the edit on top.
-      const base = following.has(context) ? ds[DEFAULT_CONTEXT] : ds[context];
+      const base = following.has(context) ? asHubCard(context, ds[DEFAULT_CONTEXT]) : ds[context];
       return { ...ds, [context]: { ...base, ...patch } };
     });
     if (following.has(context)) {
@@ -208,6 +220,8 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
           show_hubs: d.show_hubs,
           birthday: d.birthday || null,
         };
+        // A hub without `badges.hide` keeps whatever it has: nothing to send.
+        if (c === DEFAULT_CONTEXT || badgesByCtx[c]?.hides) profile.hidden_badges = d.hidden_badges;
         if (c === DEFAULT_CONTEXT) {
           actions.saveDefaultProfile(profile, account.id);
           setHasDefault(true);
@@ -267,10 +281,16 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
   const ownHubs = isDefault
     ? hubs.filter((h) => {
         const own = drafts[h.hub_id];
-        return !following.has(h.hub_id) && own && defaultDraft && !sameDraft(own, defaultDraft);
+        return !following.has(h.hub_id) && own && defaultDraft && !sameDraft(own, asHubCard(h.hub_id, defaultDraft));
       })
     : contextHub && !isFollowing ? [contextHub] : [];
   const canFollowDefault = hasDefault || !!defaultDraft?.display_name.trim();
+
+  // The shared card shows every hub's badges; a hub's card only its own.
+  const cardHubBadges: CardHubBadge[] = (isDefault ? hubs : contextHub ? [contextHub] : []).flatMap((h) => {
+    const info = badgesByCtx[h.hub_id];
+    return (info?.badges ?? []).map((b) => ({ id: b.id, text: `${b.label} · ${hubName(h)}`, hideable: info!.hides && !!b.id }));
+  });
 
   function backToAll() {
     setFollowing((s) => new Set([...s, ...ownHubs.map((h) => h.hub_id)]));
@@ -325,7 +345,7 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
                     listCertifications: actions.listMyCertifications as (pubkey: string) => Promise<MyCertification[]>,
                     hiddenBadges: hiddenBadges.hidden,
                     onToggleBadge: hiddenBadges.toggle,
-                    hubBadges: isDefault ? [] : badgesByCtx[context] ?? [],
+                    hubBadges: cardHubBadges,
                   }
             }
           />

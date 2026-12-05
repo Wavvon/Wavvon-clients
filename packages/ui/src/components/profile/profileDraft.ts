@@ -1,4 +1,5 @@
 import type { FavoriteHub, ProfileDraftFields } from "../../types";
+import { normalizeIds, sameIds } from "./hubBadges";
 
 export const DEFAULT_CONTEXT = "__default__";
 
@@ -16,6 +17,8 @@ export interface Draft {
   show_hubs: boolean;
   /** MM-DD, or "" for unset. Never a year. */
   birthday: string;
+  /** Hub badge ids hidden from other members, sorted. */
+  hidden_badges: string[];
 }
 
 // Text fields are always strings here so inputs stay controlled; the wire and
@@ -34,6 +37,7 @@ export function fromExternal(p: Omit<ProfileDraftFields, "display_name"> & { dis
     favorite_hubs: p.favorite_hubs,
     show_hubs: p.show_hubs,
     birthday: p.birthday ?? "",
+    hidden_badges: normalizeIds(p.hidden_badges ?? []),
   };
 }
 
@@ -51,6 +55,7 @@ export function blankDraft(): Draft {
     favorite_hubs: [],
     show_hubs: false,
     birthday: "",
+    hidden_badges: [],
   };
 }
 
@@ -66,6 +71,7 @@ export const sameDraft = (a: Draft, b: Draft) =>
   a.cover === b.cover &&
   a.show_hubs === b.show_hubs &&
   a.birthday === b.birthday &&
+  sameIds(a.hidden_badges, b.hidden_badges) &&
   JSON.stringify(a.favorite_hubs) === JSON.stringify(b.favorite_hubs);
 
 export const trimToNull = (s: string) => {
