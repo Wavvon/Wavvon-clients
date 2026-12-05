@@ -20,19 +20,20 @@ function truncate(s: string | null, max: number): string {
  *  moderator can do about each. Hoisted from web 2026-09-08 so desktop can
  *  have it too — the reason this is prop-only is that the two clients reach
  *  the same hub endpoints through different transports. */
-export function ContentReportsSection({ actions }: { actions: ContentReportsActions }) {
+export function ContentReportsSection({ actions, onLoaded }: { actions: ContentReportsActions; onLoaded?: (pending: number) => void }) {
   const { t } = useTranslation();
   const [reports, setReports] = useState<Report[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { confirm, dialog } = useConfirm();
-  const [open, setOpen] = useState(false);
 
   async function load() {
     setLoading(true);
     setError(null);
     try {
-      setReports(await actions.listReports("pending"));
+      const pending = await actions.listReports("pending");
+      setReports(pending);
+      onLoaded?.(pending.length);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -75,8 +76,6 @@ export function ContentReportsSection({ actions }: { actions: ContentReportsActi
       state={loading ? t("hub.admin.reports.loading") : reports.length === 0 ? t("hub.admin.reports.empty") : t("hub.admin.reports.waiting", { count: reports.length })}
       attention={reports.length > 0}
       meta={reports.length > 0 ? String(reports.length) : undefined}
-      open={open}
-      onToggle={() => setOpen((v) => !v)}
     >
       {dialog}
       {error && <p className="error-text">{error}</p>}

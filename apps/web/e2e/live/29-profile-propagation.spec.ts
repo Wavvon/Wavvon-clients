@@ -37,7 +37,7 @@ test("a member's rename propagates live to other clients", async ({ page, browse
     await member.locator("#profile-context-select").selectOption({ index: 1 });
     const nameInput = member.locator("#profile-editor-name").first();
     await nameInput.fill(renamed);
-    await member.getByRole("button", { name: "Save changes" }).first().click();
+    await member.locator(".settings-save-notice").getByRole("button", { name: "Save", exact: true }).click();
 
     // Owner sees the new name appear and the old one gone — live, no reload.
     await expect(

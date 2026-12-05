@@ -32,8 +32,8 @@ export function useUserMenu({ users, publicKey, presence, onSetStatus, onSetCust
     onOpenSettings,
     accounts,
     // A refusal (in voice, too soon) is explained on the accounts tab.
-    onSwitchAccount: (id) => { void switchAccountGuarded(id).then((refused) => { if (refused) onOpenSettings("accounts"); }); },
-    onAddAccount: () => onOpenSettings("accounts"),
+    onSwitchAccount: (id) => { void switchAccountGuarded(id).then((refused) => { if (refused) onOpenSettings("account"); }); },
+    onAddAccount: () => onOpenSettings("account"),
     onOpenShortcuts,
   };
 }

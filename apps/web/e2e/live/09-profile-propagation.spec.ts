@@ -26,7 +26,7 @@ async function renameSelf(page: import("@playwright/test").Page, name: string) {
   await page.locator("#profile-context-select").selectOption({ index: 1 });
   const input = page.locator("#profile-editor-name");
   await input.fill(name);
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.locator(".settings-save-notice").getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved", { exact: false }).first()).toBeVisible({ timeout: 5000 });
   // Close settings overlay.
   await page.locator(".settings-close-x").first().click();

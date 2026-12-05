@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 
 /** A settings section with edits the hub has not received yet. */
 interface DirtySection {
+  /** How many separate edits it holds, for the "N unsaved changes" count. */
+  changes: number;
   save: () => Promise<void>;
   reset: () => void;
 }
@@ -16,12 +18,14 @@ export const DraftProvider = DraftContext.Provider;
  * Settings are a draft until Save (Wavvon-clients#567): a section keeps its
  * edits locally and reports here while they differ from what the hub holds.
  * `save` sends them and must throw on failure, so the draft is kept; `reset`
- * puts the saved values back. Outside a `DraftProvider` it does nothing.
+ * puts the saved values back. `dirty` is a number when the section can say
+ * how many edits it holds, and a boolean (one edit) when it cannot. Outside a
+ * `DraftProvider` it does nothing.
  * `own` is for the page that owns the registry, which sits above its provider.
  */
 export function useDraftSection(
   id: string,
-  dirty: boolean,
+  dirty: boolean | number,
   save: () => Promise<void>,
   reset: () => void,
   own?: Register,
@@ -30,14 +34,17 @@ export function useDraftSection(
   const register = own ?? provided;
   const latest = useRef({ save, reset });
   latest.current = { save, reset };
+  const changes = typeof dirty === "number" ? dirty : dirty ? 1 : 0;
   useEffect(() => {
-    register?.(id, dirty ? { save: () => latest.current.save(), reset: () => latest.current.reset() } : null);
-  }, [register, id, dirty]);
+    register?.(id, changes > 0 ? { changes, save: () => latest.current.save(), reset: () => latest.current.reset() } : null);
+  }, [register, id, changes]);
   useEffect(() => () => register?.(id, null), [register, id]);
 }
 
 export interface DraftState {
   dirty: boolean;
+  /** Edits not sent yet, across every section. */
+  count: number;
   saving: boolean;
   saved: boolean;
   error: string | null;
@@ -71,7 +78,8 @@ export function useDraftRegistry(): { register: Register; state: DraftState; ref
     return () => clearTimeout(timer);
   }, [saved]);
 
-  const dirty = Object.keys(sections).length > 0;
+  const count = Object.values(sections).reduce((n, s) => n + s.changes, 0);
+  const dirty = count > 0;
 
   async function onSave() {
     setSaving(true);
@@ -102,7 +110,7 @@ export function useDraftRegistry(): { register: Register; state: DraftState; ref
 
   return {
     register,
-    state: { dirty, saving, saved, error, flash, onSave: () => void onSave(), onCancel },
+    state: { dirty, count, saving, saved, error, flash, onSave: () => void onSave(), onCancel },
     refuseLeave,
   };
 }

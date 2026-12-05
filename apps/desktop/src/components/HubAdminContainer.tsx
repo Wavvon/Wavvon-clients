@@ -7,7 +7,6 @@ import {
   type HubAdminPageProps,
   type RecoveryContactsSectionActions,
 } from "@wavvon/ui";
-import { ModerationTab } from "./ModerationTab";
 import { buildRecoveryActions } from "../utils/recoveryActions";
 import type { Hub, RoleInfo } from "../types";
 import {
@@ -30,6 +29,9 @@ import {
   makeSurveyActions,
   fetchMemberHistory,
   listBanlistFlags,
+  dismissBanlistFlag,
+  contentReportActions,
+  lockdownActions,
 } from "../hooks/hubAdminActions";
 import { stickerPacksActions, stickerStorageActions, stickerSettingsActions } from "../hooks/stickerActions";
 import { attachmentSettingsActions } from "../hooks/attachmentActions";
@@ -48,6 +50,7 @@ type PassthroughProps = Omit<
   | "auditLogActions" | "entryActions" | "memberCertActions" | "badgeActions" | "surveyActions"
   | "activeHubUrl" | "myPubkey"
   | "canManageRoles" | "myMaxPriority" | "canManageSoundboard" | "canManageHubAlliances"
+  | "canDo" | "moderationActions"
 >;
 
 interface HubAdminContainerProps extends PassthroughProps {
@@ -114,14 +117,12 @@ export function HubAdminContainer({
       memberHistory={can("moderation.ban.permanent")
         ? { fetchMemberHistory, hubName, listBanlistFlags: hubCaps.includes("moderation.banlistflags") ? listBanlistFlags : undefined }
         : undefined}
-      renderModerationTab={() => (
-        <ModerationTab
-          lockdown={hubCaps.includes("hub.lockdown")}
-          banlistFlags={hubCaps.includes("moderation.banlistflags")}
-          hubName={hubName}
-          memberName={(pk) => rest.memberProfiles?.find((u) => u.public_key === pk)?.display_name ?? undefined}
-        />
-      )}
+      canDo={can}
+      moderationActions={{
+        reports: contentReportActions,
+        banlistFlags: hubCaps.includes("moderation.banlistflags") ? { listFlags: listBanlistFlags, dismissFlag: dismissBanlistFlag } : undefined,
+        lockdown: hubCaps.includes("hub.lockdown") ? lockdownActions : undefined,
+      }}
       renderRecoveryContacts={() => (
         <RecoveryContactsSection
           isAdmin={isAdmin}

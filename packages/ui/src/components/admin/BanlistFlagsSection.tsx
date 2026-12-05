@@ -19,7 +19,6 @@ export function BanlistFlagsSection({ actions }: { actions: BanlistFlagsActions 
   const [flags, setFlags] = useState<BanlistFlag[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -47,8 +46,6 @@ export function BanlistFlagsSection({ actions }: { actions: BanlistFlagsActions 
       state={loading ? t("hub.admin.reports.loading") : flags.length === 0 ? t("hub.admin.banlist_flags.empty") : t("hub.admin.banlist_flags.waiting", { count: flags.length })}
       attention={flags.length > 0}
       meta={flags.length > 0 ? String(flags.length) : undefined}
-      open={open}
-      onToggle={() => setOpen((v) => !v)}
     >
       <p className="muted">{t("hub.admin.banlist_flags.hint")}</p>
       {error && <p className="error-text">{error}</p>}

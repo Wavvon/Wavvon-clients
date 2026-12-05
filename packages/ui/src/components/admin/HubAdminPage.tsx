@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { formatDateTime, formatPubkey, formatRelative, type Channel } from "@wavvon/core";
 import { PendingApplicationDetails } from "./PendingApplicationDetails";
@@ -36,44 +36,25 @@ import { HubThemeSection, type HubThemeActions } from "./HubThemeSection";
 import { HubLanguagesSection, type HubLanguagesActions } from "./HubLanguagesSection";
 import { CrestPolicySection, type CrestPolicyActions } from "./CrestPolicySection";
 import { InviteLandingSection, type InviteLandingActions } from "./InviteLandingSection";
-import { SettingsShell, type SettingsAreaDef, type SettingsSectionDef } from "../settings/SettingsShell";
+import { SettingsShell } from "../settings/SettingsShell";
+import { hubAdminMenu, type HubAdminTab } from "./hubAdminMenu";
+import { ContentReportsSection, type ContentReportsActions } from "./ContentReportsSection";
+import { BanlistFlagsSection, type BanlistFlagsActions } from "./BanlistFlagsSection";
+import { LockdownSection, type LockdownActions } from "./LockdownSection";
 import { askConfirm } from "../ConfirmDialog";
 
 const MEMBER_PAGE = 50;
 
 export type MemberAction = Promise<boolean | void>;
 
-export type HubAdminTab =
-  | "overview"
-  | "behaviour"
-  | "voice-channels"
-  | "admission"
-  | "message-limits"
-  | "discovery"
-  | "tags"
-  | "roles"
-  | "members"
-  | "bans"
-  | "invites"
-  | "integrations"
-  | "badges"
-  | "requirements"
-  | "recovery"
-  | "moderation"
-  | "soundboard"
-  | "stickers"
-  | "sticker-storage"
-  | "sticker-settings"
-  | "attachments"
-  | "widget"
-  | "crest-policy"
-  | "alliances"
-  | "hub-icons"
-  | "hub-theme"
-  | "hub-languages"
-  | "survey"
-  | "application"
-  | "audit-log";
+export type { HubAdminTab };
+
+type Part =
+  | "overview" | "behaviour" | "voice-channels" | "admission" | "message-limits" | "discovery" | "tags"
+  | "members" | "bans" | "invites" | "roles" | "integrations" | "requirements" | "badges" | "recovery"
+  | "soundboard" | "stickers" | "sticker-storage" | "sticker-settings" | "attachments" | "widget"
+  | "crest-policy" | "alliances" | "hub-icons" | "hub-theme" | "hub-languages" | "survey" | "application"
+  | "audit-log" | "certificates" | "reports" | "raid";
 
 export interface HubAdminPageProps {
   tab: HubAdminTab;
@@ -243,11 +224,22 @@ export interface HubAdminPageProps {
    *  multi and consent kinds on both forms. */
   joinFormsCapable?: boolean;
 
-  /** These three subtrees stay platform-local render props rather than
+  /** Whether the viewer holds a hub permission; the menu shows a page only to
+   *  someone who does (the owner holds them all). */
+  canDo: (permission: string) => boolean;
+  /** Reports and ban-list flags (Reports), the raid lock (Raid lock). `lockdown`
+   *  is present only on a hub advertising `hub.lockdown`, `banlistFlags` on one
+   *  advertising `moderation.banlistflags`. */
+  moderationActions?: {
+    reports: ContentReportsActions;
+    banlistFlags?: Pick<BanlistFlagsActions, "listFlags" | "dismissFlag">;
+    lockdown?: LockdownActions;
+  };
+
+  /** These two subtrees stay platform-local render props rather than
    *  hoisted components: they have no counterpart to converge with on the
-   *  other platform (moderation suite / outgoing webhooks / recovery
-   *  contacts are web-only today — see docs/docs/client-parity.md). */
-  renderModerationTab?: () => ReactNode;
+   *  other platform (outgoing webhooks / recovery contacts — see
+   *  docs/docs/client-parity.md). */
   renderOutgoingWebhooks?: () => ReactNode;
   renderRecoveryContacts?: () => ReactNode;
 }
@@ -317,7 +309,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
   }
   useDraftSection(
     "hub-overview",
-    savedFields !== null && fields.some(([v], i) => v !== savedFields[i]),
+    savedFields === null ? 0 : fields.filter(([v], i) => v !== savedFields[i]).length,
     async () => {
       await props.onSave();
       setSavedFields(null);
@@ -355,7 +347,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
     certActions.listCertTypes().then(setCertTypes).catch(() => setCertTypes([]));
   }, [certActions]);
   useEffect(() => {
-    if (props.tab !== "members" || !props.isAdmin) return;
+    if ((props.tab !== "members" && props.tab !== "certificates") || !props.isAdmin) return;
     loadIssuances();
     loadCertTypes();
   }, [props.tab, props.isAdmin, loadIssuances, loadCertTypes]);
@@ -434,67 +426,94 @@ export function HubAdminPage(props: HubAdminPageProps) {
     }
   }
 
-  // Six areas, in the order an admin reaches for them (Wavvon-clients#464).
-  // A section appears only when this viewer and this hub can use it; an area
-  // with nothing in it is not shown.
-  type Area = "general" | "joining" | "people" | "roles" | "badges" | "moderation" | "content" | "connections";
+  const can = props.canDo;
   const admin = props.isAdmin;
+  const mod = props.moderationActions;
   // The tab holds the hub-scoped acts (alliances.manage) and the per-alliance
   // grant lists (roles.manage edits them); either is reason to reach it.
   const showAlliances = props.canManageHubAlliances || props.canManageRoles;
-  const S = (id: HubAdminTab, label: string, area: Area, keywords?: string[]): SettingsSectionDef<HubAdminTab, Area> => ({ id, label, area, keywords });
-  const SECTIONS: SettingsSectionDef<HubAdminTab, Area>[] = [
-    S("overview", t("hub.admin.overview.identity"), "general", [t("hub.admin.overview.name"), t("hub.admin.overview.description"), t("hub.admin.overview.icon"), t("hub.admin.landing.background"), t("hub.admin.landing.languages"), t("hub.admin.landing.tags")]),
-    S("behaviour", t("hub.admin.section.behaviour"), "general", [t("hub.admin.overview.timezone"), t("hub.admin.overview.birthdays"), t("hub.admin.overview.name_colors"), t("hub.admin.overview.farewell_label")]),
-    S("voice-channels", t("hub.admin.section.voice_channels"), "general", [t("hub.admin.overview.afk_channel"), t("hub.admin.overview.afk_timeout"), t("hub.admin.overview.max_depth")]),
-    ...(props.discoveryUrl ? [S("discovery", t("hub.admin.tabs.discovery"), "general", [t("hub.admin.discovery.list_publicly"), t("hub.admin.discovery.directory.title")])] : []),
-    S("tags", t("hub.admin.tabs.tags"), "general"),
-    ...(props.hubThemeActions ? [S("hub-theme", t("hub.admin.tabs.theme"), "general")] : []),
-    ...(props.hubLanguagesActions ? [S("hub-languages", t("hub.admin.tabs.languages"), "general")] : []),
-    S("invites", t("hub.admin.tabs.invites"), "joining"),
-    S("requirements", t("hub.admin.entry.title"), "joining", [t("hub.admin.overview.antispam"), t("hub.admin.entry.lobby"), t("hub.admin.entry.challenge"), t("hub.admin.entry.approval"), t("hub.admin.entry.accepted"), t("hub.admin.banlist.title")]),
-    {
-      ...S("admission", t("hub.admin.section.admission"), "joining"),
-      // Newcomers waiting on approval: the Joining tab carries the marker.
-      attention: props.pendingMembers.length > 0
-        ? t("hub.admin.members.pending.title", { count: props.pendingMembers.length })
-        : undefined,
-    },
-    ...(admin ? [
-      S("survey", t("hub.admin.tabs.survey"), "joining"),
-      ...(props.joinFormsCapable && props.applicationActions ? [S("application", t("hub.admin.tabs.application"), "joining")] : []),
-    ] : []),
-    S("members", t("hub.admin.tabs.members"), "people"),
-    S("roles", t("hub.admin.tabs.roles"), "roles"),
-    S("badges", t("hub.admin.badges.title"), "badges"),
-    ...(admin && props.renderModerationTab ? [S("moderation", t("hub.admin.tabs.moderation"), "moderation")] : []),
-    ...(admin && props.renderRecoveryContacts ? [S("recovery", t("hub.admin.tabs.recovery"), "moderation")] : []),
-    S("bans", t("hub.admin.tabs.bans"), "moderation"),
-    ...(admin ? [S("audit-log", t("hub.admin.tabs.audit_log"), "moderation")] : []),
-    ...(admin ? [S("hub-icons", t("hub.admin.tabs.icons"), "content")] : []),
-    ...(props.stickersAdmin?.packs ? [S("stickers", t("hub.admin.tabs.stickers"), "content")] : []),
-    ...(props.stickersAdmin?.settings ? [S("sticker-settings", t("hub.admin.tabs.sticker_settings"), "content")] : []),
-    ...(props.canManageSoundboard && props.soundboardActions ? [S("soundboard", t("hub.admin.tabs.soundboard"), "content")] : []),
-    ...(props.attachmentSettingsActions ? [S("attachments", t("hub.admin.tabs.attachments"), "content")] : []),
-    S("message-limits", t("hub.admin.section.message_limits"), "content", [t("hub.admin.overview.attachment_cap")]),
-    ...(props.stickersAdmin?.storage ? [S("sticker-storage", t("hub.admin.tabs.sticker_storage"), "content")] : []),
-    ...(showAlliances ? [S("alliances", t("hub.admin.tabs.alliances"), "connections")] : []),
-    S("integrations", t("hub.admin.tabs.webhooks"), "connections"),
-    ...(props.widgetActions ? [S("widget", t("hub.admin.tabs.widget"), "connections")] : []),
-    ...(props.crestPolicyActions ? [S("crest-policy", t("hub.admin.tabs.crest_policy"), "connections")] : []),
-  ];
-  const AREAS: SettingsAreaDef<Area>[] = ([
-    { id: "general", label: t("hub.admin.group.general") },
-    { id: "joining", label: t("hub.admin.group.joining") },
-    { id: "people", label: t("hub.admin.tabs.members") },
-    { id: "roles", label: t("hub.admin.area.roles") },
-    { id: "badges", label: t("hub.admin.badges.title") },
-    { id: "moderation", label: t("hub.admin.group.moderation") },
-    { id: "content", label: t("hub.admin.area.content") },
-    { id: "connections", label: t("hub.admin.group.connections") },
-  ] satisfies SettingsAreaDef<Area>[]).filter((a) => SECTIONS.some((sec) => sec.area === a.id));
+  const [reportCount, setReportCount] = useState(0);
+  const listReportsRef = useRef(mod?.reports.listReports);
+  listReportsRef.current = mod?.reports.listReports;
+  const canReadReports = !!mod && can("moderation.reports.read");
+  useEffect(() => {
+    if (!canReadReports) return;
+    let stale = false;
+    listReportsRef.current?.("pending").then((r) => { if (!stale) setReportCount(r.length); }, () => {});
+    return () => { stale = true; };
+  }, [canReadReports]);
 
-  function renderSection(section: HubAdminTab) {
+  const visible: Record<HubAdminTab, boolean> = {
+    card: can("hub.settings"),
+    behaviour: can("hub.settings"),
+    theme: !!props.hubThemeActions || !!props.hubLanguagesActions,
+    visibility: (!!props.discoveryUrl && (can("directory.publish") || can("hub.settings"))) || !!props.widgetActions,
+    entry: can("hub.admission"),
+    invites: can("invites.manage"),
+    survey: can("surveys.manage"),
+    requests: can("hub.admission"),
+    members: can("members.read"),
+    roles: props.canManageRoles,
+    badges: can("badges.manage"),
+    certificates: can("certs.settings") || can("certs.issue"),
+    reports: canReadReports,
+    bans: can("moderation.ban.permanent") || can("moderation.ban.temporary") || can("banlist.read"),
+    raid: !!mod?.lockdown && can("moderation.settings"),
+    audit: can("audit.read"),
+    emoji: admin,
+    stickers: !!(props.stickersAdmin?.packs || props.stickersAdmin?.settings || props.stickersAdmin?.storage),
+    soundboard: props.canManageSoundboard && !!props.soundboardActions,
+    attachments: can("hub.settings"),
+    alliances: showAlliances,
+    otherhubs: !!props.crestPolicyActions,
+    programs: can("apps.register"),
+    integrations: can("webhooks.incoming.manage") || can("webhooks.outgoing.manage"),
+  };
+  const groups = hubAdminMenu(
+    t,
+    visible,
+    { requests: props.pendingMembers.length, reports: reportCount },
+    {
+      card: [t("hub.admin.overview.name"), t("hub.admin.overview.description"), t("hub.admin.overview.icon"), t("hub.admin.landing.background"), t("hub.admin.landing.languages"), t("hub.admin.landing.tags"), t("hub.admin.tabs.tags")],
+      behaviour: [t("hub.admin.overview.timezone"), t("hub.admin.overview.birthdays"), t("hub.admin.overview.name_colors"), t("hub.admin.overview.farewell_label"), t("hub.admin.overview.afk_channel"), t("hub.admin.overview.afk_timeout"), t("hub.admin.overview.max_depth")],
+      theme: [t("hub.admin.tabs.theme"), t("hub.admin.tabs.languages")],
+      visibility: [t("hub.admin.discovery.list_publicly"), t("hub.admin.discovery.directory.title"), t("hub.admin.tabs.widget")],
+      entry: [t("hub.admin.overview.antispam"), t("hub.admin.entry.lobby"), t("hub.admin.entry.challenge"), t("hub.admin.entry.approval"), t("hub.admin.entry.accepted"), t("hub.admin.banlist.title")],
+      requests: [t("hub.admin.section.admission"), t("hub.admin.tabs.recovery")],
+      attachments: [t("hub.admin.overview.attachment_cap")],
+      otherhubs: [t("hub.admin.tabs.crest_policy")],
+      certificates: [t("hub.admin.members.certs.title")],
+    },
+  );
+  const active: HubAdminTab = visible[props.tab] ? props.tab : (groups[0]?.items[0]?.id ?? props.tab);
+  const PAGES: Record<HubAdminTab, Part[]> = {
+    card: ["overview", "tags"],
+    behaviour: ["behaviour", "voice-channels"],
+    theme: ["hub-theme", "hub-languages"],
+    visibility: ["discovery", "widget"],
+    entry: ["requirements"],
+    invites: ["invites"],
+    survey: ["survey", "application"],
+    requests: ["admission", "recovery"],
+    members: ["members"],
+    roles: ["roles"],
+    badges: ["badges"],
+    certificates: ["certificates"],
+    reports: ["reports"],
+    bans: ["bans"],
+    raid: ["raid"],
+    audit: ["audit-log"],
+    emoji: ["hub-icons"],
+    stickers: ["stickers", "sticker-settings", "sticker-storage"],
+    soundboard: ["soundboard"],
+    attachments: ["attachments", "message-limits"],
+    alliances: ["alliances"],
+    otherhubs: ["crest-policy"],
+    programs: [],
+    integrations: ["integrations"],
+  };
+
+  function renderPart(section: Part) {
     return (
       <>
         {section === "overview" && (
@@ -503,7 +522,6 @@ export function HubAdminPage(props: HubAdminPageProps) {
             <SettingRow
               title={t("hub.admin.overview.identity")}
               state={props.hubName.trim() || t("hub.admin.overview.state.unnamed")}
-              {...adminRow("identity")}
             >
                 {props.inviteLandingActions ? (
                   <InviteLandingSection
@@ -745,7 +763,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
           </section>
         )}
 
-        {section === "discovery" && (
+        {section === "discovery" && props.discoveryUrl && (
           <section>
             <h1>{t("hub.admin.discovery.title")}</h1>
             <div className="settings-section">
@@ -818,9 +836,6 @@ export function HubAdminPage(props: HubAdminPageProps) {
                 aria-label={t("hub.admin.members.search")}
               />
             </div>
-            {props.isAdmin && (
-              <MemberCertStrip actions={certActions} issuedCount={issuedCount} types={certTypes} onTypesChanged={loadCertTypes} />
-            )}
             {memberNotice && (
               <p role="status" className={memberNotice.error ? "error-text" : "muted"} style={{ marginBottom: "var(--space-3)" }}>
                 {memberNotice.text}
@@ -935,7 +950,6 @@ export function HubAdminPage(props: HubAdminPageProps) {
                   reason: b.reason || t("hub.admin.bans.state.no_reason"),
                   when: formatRelative(b.created_at),
                 })}
-                {...adminRow(b.target_public_key)}
               >
                 <p className="muted" style={{ marginBottom: "var(--space-3)" }}>
                   {t("hub.admin.bans.state.by", { who: formatPubkey(b.banned_by) })}
@@ -1019,7 +1033,30 @@ export function HubAdminPage(props: HubAdminPageProps) {
           <AttachmentSettingsSection actions={props.attachmentSettingsActions} />
         )}
 
-        {section === "moderation" && props.isAdmin && props.renderModerationTab?.()}
+        {section === "reports" && mod && (
+          <section>
+            <ContentReportsSection actions={mod.reports} onLoaded={setReportCount} />
+            {mod.banlistFlags && (
+              <BanlistFlagsSection
+                actions={{
+                  ...mod.banlistFlags,
+                  hubName: props.memberHistory?.hubName,
+                  memberName: (pk) => props.members.find((m) => m.public_key === pk)?.display_name ?? undefined,
+                }}
+              />
+            )}
+          </section>
+        )}
+        {section === "raid" && mod?.lockdown && (
+          <section>
+            <LockdownSection actions={mod.lockdown} />
+          </section>
+        )}
+        {section === "certificates" && (
+          <section>
+            <MemberCertStrip actions={certActions} issuedCount={issuedCount} types={certTypes} onTypesChanged={loadCertTypes} />
+          </section>
+        )}
 
         {section === "alliances" && showAlliances && (
           <AlliancesSection
@@ -1046,28 +1083,30 @@ export function HubAdminPage(props: HubAdminPageProps) {
         {section === "hub-languages" && props.hubLanguagesActions && (
           <HubLanguagesSection actions={props.hubLanguagesActions} />
         )}
-        {section === "survey" && props.isAdmin && (
+        {section === "survey" && (
           <SurveyAdminSection actions={props.surveyActions} extendedKinds={props.joinFormsCapable} />
         )}
-        {section === "application" && props.isAdmin && props.joinFormsCapable && props.applicationActions && (
+        {section === "application" && props.joinFormsCapable && props.applicationActions && (
           <SurveyAdminSection key="application" actions={props.applicationActions} purpose="application" extendedKinds />
         )}
-        {section === "audit-log" && props.isAdmin && (
+        {section === "audit-log" && (
           <AuditLogSection actions={props.auditLogActions} members={props.members} channels={props.channels} />
         )}
       </>
     );
   }
 
+  const iconNode = props.hubIcon
+    ? <img className="settings-menu-hub-icon" src={props.hubIcon} alt="" />
+    : <span className="settings-menu-hub-icon placeholder" aria-hidden="true" />;
   return (
     <DraftProvider value={drafts.register}>
     <SettingsShell
-      title={t("hub.admin.nav.title")}
-      areas={AREAS}
-      sections={SECTIONS}
-      activeSection={SECTIONS.some((sec) => sec.id === props.tab) ? props.tab : "overview"}
-      onSection={props.onTab}
-      renderSection={renderSection}
+      header={<>{iconNode}<span className="settings-menu-hub-name">{props.hubName}</span></>}
+      groups={groups}
+      active={active}
+      onSelect={props.onTab}
+      renderPage={(page) => PAGES[page].map((part) => <Fragment key={part}>{renderPart(part)}</Fragment>)}
       onClose={props.onClose}
       draft={drafts}
     />

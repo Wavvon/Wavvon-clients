@@ -28,8 +28,6 @@ test.describe("web → fresh desktop pairing", () => {
     await page.locator(".user-menu-trigger:visible").click();
     await page.getByRole("menu").getByRole("menuitem", { name: "Profile", exact: true }).click();
     await page.getByRole("button", { name: "Devices", exact: true }).click();
-    // The Devices tab shows a collapsed row since the settings redesign.
-    await page.getByRole("button", { name: "Open", exact: true }).first().click();
     const devices = page;
     await expect(page.getByText("Pair a new device")).toBeVisible({ timeout: 15_000 });
     const enable = devices.getByRole("button", { name: "Enable multi-device" });

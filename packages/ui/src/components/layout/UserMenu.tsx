@@ -41,7 +41,7 @@ const STATUS_HINT: Partial<Record<PresenceStatus, string>> = {
 };
 
 const SECTIONS = [
-  { tab: "accounts", key: "user_menu.account_backup", device: false },
+  { tab: "account", key: "user_menu.account_backup", device: false },
   { tab: "devices", key: "settings.tabs.devices", device: false },
   { tab: "privacy", key: "user_menu.privacy", device: false },
   { tab: "notifications", key: "settings.tabs.notifications", device: true },
@@ -180,7 +180,7 @@ export function UserMenu(p: UserMenuProps) {
               <button key={s.tab} type="button" role="menuitem" className="user-menu-item" onClick={() => act(() => p.onOpenSettings(s.tab))}>
                 <Glyph d={ICON[s.tab]} className="user-menu-icon" />
                 <span className="user-menu-item-label">{t(s.key)}</span>
-                {s.tab === "accounts" && p.settingsNeedsAttention && (
+                {s.tab === "account" && p.settingsNeedsAttention && (
                   <>
                     <span className="user-menu-attention">{t("user_menu.backup_now")}</span>
                     <span className="settings-nav-dot" aria-label={t("settings.identity_backup.badge")} />
@@ -222,8 +222,7 @@ export function UserMenu(p: UserMenuProps) {
 
           <div className="user-menu-sep" role="separator" />
           <div className="user-menu-footer">
-            <button type="button" role="menuitem" className="user-menu-link" onClick={() => act(() => p.onOpenSettings("help"))}>{t("user_menu.help")}</button>
-            <button type="button" role="menuitem" className="user-menu-link" onClick={() => act(() => p.onOpenSettings("about"))}>{t("user_menu.about")}</button>
+            <button type="button" role="menuitem" className="user-menu-link" onClick={() => act(() => p.onOpenSettings("help"))}>{t("settings.menu.user.help")}</button>
             {p.onOpenShortcuts && (
               <button type="button" role="menuitem" className="user-menu-link end" onClick={() => act(p.onOpenShortcuts!)}>
                 {t("user_menu.shortcuts")} <kbd>Ctrl /</kbd>

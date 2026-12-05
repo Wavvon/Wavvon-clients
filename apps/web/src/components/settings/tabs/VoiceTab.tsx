@@ -57,11 +57,6 @@ function saveAudioProfile(cfg: AudioProfileConfig) {
 export function VoiceTab() {
   const { t } = useTranslation();
   const [audioProfile, setAudioProfile] = useState<AudioProfileConfig>(loadAudioProfile);
-  const [open, setOpen] = useState<string | null>(null);
-  const row = (id: string) => ({
-    open: open === id,
-    onToggle: () => setOpen((cur) => (cur === id ? null : id)),
-  });
 
   function updateAudioProfile(patch: Partial<AudioProfileConfig>) {
     setAudioProfile((prev) => {
@@ -90,7 +85,6 @@ export function VoiceTab() {
         state={gateOff
           ? t("settings.voice.vad.state.inert")
           : audioProfile.vadThreshold.toFixed(3)}
-        {...row("sensitivity")}
       >
         <MicLevelMeter audioProfile={audioProfile} />
         <div className={gateOff ? "is-inert" : undefined}>
@@ -130,7 +124,6 @@ export function VoiceTab() {
       <SettingRow
         title={t("settings.voice.quality.label")}
         state={t(`settings.voice.quality.${audioProfile.profile}`)}
-        {...row("quality")}
       >
         <AudioProfileSection
           profile={audioProfile.profile}

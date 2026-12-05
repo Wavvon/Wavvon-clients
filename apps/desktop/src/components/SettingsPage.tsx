@@ -13,6 +13,8 @@ import {
   AboutTab,
   ProfileTab,
   SettingsShell,
+  DraftProvider,
+  useDraftRegistry,
   SettingsAccountPicker,
   ActiveAccountOnlyNotice,
   SettingRow,
@@ -31,6 +33,8 @@ import { listAccounts, switchAccountGuarded, SWITCH_BLOCKED_COOLDOWN, type Accou
 import { buildProfileEditorActions, loadDefaultProfileAsync } from "../utils/profileEditorActions";
 import { buildCrestChoiceActions } from "../utils/crestActions";
 import { ManageAccountsTab } from "./settings/ManageAccountsTab";
+import { RecoveryTab } from "./settings/RecoveryTab";
+import { HomeHubsTab } from "./settings/HomeHubsTab";
 import { identityNeedsBackup } from "../utils/identityBackup";
 import { loadTrustRoots, saveTrustRoots } from "../utils/trustRoots";
 import { addTrustRoot, CameraTab, type TrustRoot } from "@wavvon/ui";
@@ -113,11 +117,6 @@ export function SettingsPage(props: SettingsPageProps) {
   // DevicesTab/PrivacyTab comments), so they don't need this.
   const [accounts, setAccounts] = useState<AccountSummary[] | null>(null);
   const [managingId, setManagingId] = useState<string | null>(null);
-  const [openRow, setOpenRow] = useState<string | null>(null);
-  const settingRow = (id: string) => ({
-    open: openRow === id,
-    onToggle: () => setOpenRow((cur) => (cur === id ? null : id)),
-  });
   const activeId = accounts?.find((a) => a.is_active)?.id ?? null;
   // Bumped when a backup is exported, so the tab marker clears at once;
   // revealing the phrase already re-renders through the recoveryPhrase prop.
@@ -160,7 +159,8 @@ export function SettingsPage(props: SettingsPageProps) {
     saveTrustRoots(activeId, roots);
   }
 
-  const { areas, sections } = userSettingsLayout(t, accountsAttention);
+  const { groups, pinned, deviceWide } = userSettingsLayout(t, accountsAttention);
+  const drafts = useDraftRegistry();
 
   function renderSection(section: SettingsTab) {
     return (
@@ -168,7 +168,7 @@ export function SettingsPage(props: SettingsPageProps) {
         {/* Desktop's Manage accounts, Devices and Privacy act on the active
             account only (their Tauri commands are scoped to it), so picking
             another account says so, once at the top of each of their pages. */}
-        {managing && managing.id !== activeId && (section === "accounts" || section === "privacy") && (
+        {managing && managing.id !== activeId && (section === "account" || section === "privacy") && (
           <ActiveAccountOnlyNotice
             label={managing.account_label || managing.id.slice(0, 12)}
             onSwitch={() => {
@@ -195,20 +195,9 @@ export function SettingsPage(props: SettingsPageProps) {
           />
         )}
 
-        {section === "trusted" && (
-          <TrustedIssuersTab
-            roots={trustRoots}
-            onChange={updateTrustRoots}
-            joinedHubs={knownIssuerHubs(props.hubs, [])}
-            lookupHub={lookupIssuerHub}
-          />
-        )}
-
-        {section === "accounts" && accounts && (
+        {section === "account" && accounts && (
           <ManageAccountsTab
-            hubs={props.hubs}
             activeHubUrl={props.activeHubUrl}
-            isAdmin={props.isAdmin}
             accounts={accounts}
             recoveryPhrase={props.recoveryPhrase}
             onShowRecovery={props.onShowRecovery}
@@ -217,16 +206,28 @@ export function SettingsPage(props: SettingsPageProps) {
           />
         )}
 
+        {section === "recovery" && <RecoveryTab activeHubUrl={props.activeHubUrl} isAdmin={props.isAdmin} />}
+
         {section === "devices" && (
           <DevicesTab hubs={props.hubs} />
         )}
 
+        {section === "homehubs" && <HomeHubsTab hubs={props.hubs} />}
+
         {section === "privacy" && (
-          <PrivacyTab
-            blocks={props.blocks}
-            onUnblock={props.onUnblock}
-            knownNames={props.knownNames}
-          />
+          <>
+            <PrivacyTab
+              blocks={props.blocks}
+              onUnblock={props.onUnblock}
+              knownNames={props.knownNames}
+            />
+            <TrustedIssuersTab
+              roots={trustRoots}
+              onChange={updateTrustRoots}
+              joinedHubs={knownIssuerHubs(props.hubs, [])}
+              lookupHub={lookupIssuerHub}
+            />
+          </>
         )}
 
         {section === "notifications" && (
@@ -240,12 +241,11 @@ export function SettingsPage(props: SettingsPageProps) {
           <section>
             <h1>{t("settings.tabs.appearance")}</h1>
 
-            <LanguageSetting {...settingRow("language")} />
+            <LanguageSetting />
 
             <SettingRow
               title={t("settings.theme.label")}
               state={props.themes.active?.manifest.name ?? t("settings.theme.builtin")}
-              {...settingRow("theme")}
             >
               <p className="muted">{t("settings.theme.hint")}</p>
               <ThemesSection controller={props.themes} />
@@ -274,7 +274,6 @@ export function SettingsPage(props: SettingsPageProps) {
             <SettingRow
               title={t("settings.voice.devices.label")}
               state={props.voiceInputDevice || t("settings.voice.system_default")}
-              {...settingRow("devices")}
             >
               <div className="voice-devices-row">
                 <div>
@@ -326,7 +325,6 @@ export function SettingsPage(props: SettingsPageProps) {
             <SettingRow
               title={t("settings.voice.vad.sensitivity")}
               state={props.vadThreshold.toFixed(3)}
-              {...settingRow("sensitivity")}
             >
               <p className="muted">{t("settings.voice.sensitivity.hint")}</p>
               <MicLevelMeter
@@ -347,7 +345,6 @@ export function SettingsPage(props: SettingsPageProps) {
             <SettingRow
               title={t("settings.voice.mode.label")}
               state={t(`settings.voice.mode.${props.voiceMode}`)}
-              {...settingRow("mode")}
             >
               <p className="muted">{t("settings.voice.mode.hint")}</p>
               <div className="settings-row">
@@ -381,7 +378,6 @@ export function SettingsPage(props: SettingsPageProps) {
             <SettingRow
               title={t("settings.voice.quality.label")}
               state={t(`settings.voice.quality.${props.audioProfile}`)}
-              {...settingRow("quality")}
             >
               <AudioProfileSection
                 profile={props.audioProfile}
@@ -405,29 +401,34 @@ export function SettingsPage(props: SettingsPageProps) {
           </section>
         )}
 
-        {section === "help" && <HelpTab />}
-        {section === "about" && (
-          <AboutTab version={import.meta.env.VITE_APP_VERSION} extraCredits={["Tauri", "Opus", "RNNoise (nnnoiseless)", "cpal", "wtransport"]} />
-        )}
+        {section === "voice" && <CameraTab />}
 
-        {section === "camera" && <CameraTab />}
+        {section === "help" && (
+          <>
+            <HelpTab />
+            <AboutTab version={import.meta.env.VITE_APP_VERSION} extraCredits={["Tauri", "Opus", "RNNoise (nnnoiseless)", "cpal", "wtransport"]} />
+          </>
+        )}
       </>
     );
   }
 
   return (
-    <SettingsShell
-      title={t("settings.title")}
-      areas={areas}
-      sections={sections}
-      activeSection={props.tab}
-      onSection={props.onTab}
-      renderSection={renderSection}
-      helpSection="help"
-      onClose={props.onClose}
-      accountPicker={profileAccounts && profileAccounts.length > 1 && managing ? (
-        <SettingsAccountPicker accounts={profileAccounts} activeId={activeId} selectedId={managing.id} onChange={setManagingId} />
-      ) : undefined}
-    />
+    <DraftProvider value={drafts.register}>
+      <SettingsShell
+        header={<h2 className="settings-menu-title">{t("settings.title")}</h2>}
+        groups={groups}
+        pinned={pinned}
+        deviceWide={deviceWide}
+        active={props.tab}
+        onSelect={props.onTab}
+        renderPage={renderSection}
+        onClose={props.onClose}
+        draft={drafts}
+        accountPicker={profileAccounts && profileAccounts.length > 1 && managing ? (
+          <SettingsAccountPicker accounts={profileAccounts} activeId={activeId} selectedId={managing.id} onChange={setManagingId} />
+        ) : undefined}
+      />
+    </DraftProvider>
   );
 }

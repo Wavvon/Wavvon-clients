@@ -16,8 +16,7 @@ import {
   hubIconActions, surveyActions, applicationActions,
   stickerPacksActions, stickerStorageActions, stickerSettingsActions,
 } from "../../platform/adminActions";
-import { ModerationTab } from "./ModerationTab";
-import { fetchMemberHistory, listBanlistFlags } from "../../platform/commands/moderation";
+import { fetchMemberHistory, listBanlistFlags, dismissBanlistFlag, listReports, reviewReport, getLockdown, putLockdown } from "../../platform/commands/moderation";
 import {
   getWidget,
   putWidget,
@@ -36,6 +35,9 @@ const hubThemeActions = { fetchCurrent: fetchCurrentHubTheme, upload: uploadHubT
 const hubLanguagesActions = { list: listHubLanguages, upload: uploadHubLanguage, remove: removeHubLanguage, setDefault: setHubDefaultLanguage };
 const crestPolicyActions = { get: getCrestPolicy, save: saveCrestPolicy };
 const crestEditorActions = { get: getOwnCrest, save: saveOwnCrest };
+const contentReportActions = { listReports, reviewReport };
+const lockdownActions = { getLockdown, putLockdown };
+const banlistFlagActions = { listFlags: listBanlistFlags, dismissFlag: dismissBanlistFlag };
 import { listRecoveryPeople, listRecoveryRequestsToAttest } from "../../platform/commands/recoveryPeople";
 import { outgoingWebhookActions } from "./outgoingWebhookActions";
 import { getCrestPolicy, getOwnCrest, saveCrestPolicy, saveOwnCrest } from "../../platform/commands/crestPolicy";
@@ -80,7 +82,6 @@ export function HubAdminContainer({
     : undefined;
 
   const hubName = (pk: string) => hubs.find((h) => h.hub_id === pk)?.hub_name;
-  const memberName = (pk: string) => users.find((u) => u.public_key === pk)?.display_name ?? undefined;
   const canSeeHistory = canDo("moderation.ban.permanent");
 
   const inviteLandingActions = useMemo<InviteLandingActions | undefined>(() => {
@@ -211,7 +212,12 @@ export function HubAdminContainer({
         memberHistory={canSeeHistory
           ? { fetchMemberHistory, hubName, listBanlistFlags: activeHubSupports("moderation.banlistflags") ? listBanlistFlags : undefined }
           : undefined}
-        renderModerationTab={() => <ModerationTab hubName={hubName} memberName={memberName} />}
+        canDo={canDo}
+        moderationActions={{
+          reports: contentReportActions,
+          banlistFlags: activeHubSupports("moderation.banlistflags") ? banlistFlagActions : undefined,
+          lockdown: activeHubSupports("hub.lockdown") ? lockdownActions : undefined,
+        }}
         renderOutgoingWebhooks={() => (
           <OutgoingWebhooksSection channels={channels} actions={outgoingWebhookActions} />
         )}

@@ -34,11 +34,6 @@ export function NotificationsTab(props: Props) {
     }
     return prefs;
   });
-  const [open, setOpen] = useState<string | null>(null);
-  const row = (id: string) => ({
-    open: open === id,
-    onToggle: () => setOpen((cur) => (cur === id ? null : id)),
-  });
 
   const mentionOn = props.mentionPingEnabled ?? true;
   const permission = typeof Notification !== "undefined" ? Notification.permission : null;
@@ -58,7 +53,6 @@ export function NotificationsTab(props: Props) {
             onChange={(e) => props.onMentionPingChange?.(e.target.checked)}
           />
         }
-        {...row("mention")}
       />
 
       <SettingRow
@@ -72,7 +66,6 @@ export function NotificationsTab(props: Props) {
             onChange={(e) => toggleVoiceSounds(e.target.checked)}
           />
         }
-        {...row("voice-sounds")}
       />
 
       <SettingRow
@@ -80,7 +73,6 @@ export function NotificationsTab(props: Props) {
         state={permission
           ? t(`settings.notifications.desktop.state.${permission}`)
           : t("settings.notifications.desktop.state.unsupported")}
-        {...row("desktop")}
       >
         <p className="muted">{t("settings.notifications.desktop.hint")}</p>
         <button
@@ -110,7 +102,6 @@ export function NotificationsTab(props: Props) {
               onChange={(e) => void props.webPush?.setEnabled(e.target.checked)}
             />
           ) : undefined}
-          {...row("push")}
         >
           <p className="muted">{t("settings.notifications.push.hint")}</p>
           {props.webPush.permission === "denied" && (
@@ -123,7 +114,6 @@ export function NotificationsTab(props: Props) {
         <SettingRow
           title={t("settings.notifications.per_hub.label")}
           state={t("settings.notifications.per_hub.state", { count: props.hubs.length })}
-          {...row("per-hub")}
         >
           <p className="muted">{t("settings.notifications.per_hub.hint")}</p>
           {props.hubs.map((hub) => (

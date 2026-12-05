@@ -34,7 +34,7 @@ test("edit the profile on a hub picked from the context dropdown", async ({ page
   await nameInput.fill(dispName);
   await section.getByLabel("Pronouns").fill("they/them");
   await section.getByLabel("About me").fill("Bio set by the live e2e pass.");
-  await section.getByRole("button", { name: /^Save changes/ }).click();
+  await page.locator(".settings-save-notice").getByRole("button", { name: "Save", exact: true }).click();
 
   // /me now reflects the whole profile — the hub stored it.
   type Me = { display_name: string | null; bio: string | null; pronouns: string | null };
@@ -54,8 +54,8 @@ test("save a default profile for the account", async ({ page }) => {
 
   const name = uniqueName("Default");
   await section.getByPlaceholder("Display name").fill(name);
-  await section.getByRole("button", { name: /^Save changes/ }).click();
-  await expect(section.getByText("Saved")).toBeVisible();
+  await page.locator(".settings-save-notice").getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".settings-save-notice").getByText("Saved")).toBeVisible();
 
   // Purely local: nothing on the hub changed because of the default profile.
   const me = await hubApi<{ display_name: string | null }>(page, "/me");

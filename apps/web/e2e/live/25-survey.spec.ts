@@ -10,7 +10,7 @@ async function openSurveyAdmin(page: Page) {
   await page.locator(".hub-header-button").click();
   await page.getByRole("button", { name: "Hub settings" }).click();
   await openHubAdminSection(page, "Survey");
-  await expect(page.getByRole("heading", { name: "Onboarding survey" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Questionnaire", exact: true })).toBeVisible();
 }
 
 test("build a survey, a member submits it, admin sees the response", async ({ page, browser }) => {
@@ -25,7 +25,7 @@ test("build a survey, a member submits it, admin sees the response", async ({ pa
   // Scope to the first rendered survey section (the responsive shell renders
   // the admin twice). The tab is three settings rows — enable, questions,
   // answers — and it is an accordion, so each is opened as it is needed.
-  const admin = page.locator("section", { has: page.getByRole("heading", { name: "Onboarding survey" }) }).first();
+  const admin = page.locator(".settings-content");
 
   // A text question and a choice question with two choices.
   const questions = await openSettingRow(page, "Questions");

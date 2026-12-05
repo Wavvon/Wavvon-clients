@@ -47,8 +47,6 @@ test.describe("web → desktop pairing", () => {
 
     await page.getByRole("menu").getByRole("menuitem", { name: "Profile", exact: true }).click();
     await page.getByRole("button", { name: "Devices", exact: true }).click();
-    // The Devices tab shows a collapsed row since the settings redesign.
-    await page.getByRole("button", { name: "Open", exact: true }).first().click();
     const devices = page;
     await expect(page.getByText("Pair a new device")).toBeVisible({ timeout: 15_000 });
     const enable = devices.getByRole("button", { name: "Enable multi-device" });
@@ -75,7 +73,6 @@ test.describe("web → desktop pairing", () => {
 
     await desktop.page.getByRole("menu").getByRole("menuitem", { name: "Profile", exact: true }).click();
     await desktop.page.getByRole("button", { name: "Devices", exact: true }).click();
-    await desktop.page.locator(".setting-row", { hasText: "Device Pairing" }).getByRole("button", { name: "Open" }).click();
     await desktop.page.getByRole("button", { name: "Pair this device with another…" }).click();
     await desktop.page.getByPlaceholder("Paste pairing code here…").fill(code);
     await desktop.page.getByPlaceholder("e.g. My Laptop").fill("Paired desktop");

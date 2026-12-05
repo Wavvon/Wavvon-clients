@@ -1,4 +1,6 @@
 {
-  "total": 0,
-  "groups": {}
+  "total": 18,
+  "groups": {
+    "hub.admin": 18
+  }
 }

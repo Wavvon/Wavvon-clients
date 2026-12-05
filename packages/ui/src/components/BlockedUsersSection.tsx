@@ -14,7 +14,6 @@ interface Props {
 
 export function BlockedUsersSection({ blocks, onUnblock, knownNames }: Props) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
 
   return (
     <SettingRow
@@ -23,8 +22,6 @@ export function BlockedUsersSection({ blocks, onUnblock, knownNames }: Props) {
         ? t("settings.account.blocked_users.empty")
         : t("settings.account.blocked_users.state", { count: blocks.length })}
       meta={blocks.length > 0 ? String(blocks.length) : undefined}
-      open={open}
-      onToggle={() => setOpen((cur) => !cur)}
     >
       <p className="muted">{t("settings.account.blocked_users.hint")}</p>
       {blocks.map((b) => (

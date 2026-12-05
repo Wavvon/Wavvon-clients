@@ -28,7 +28,6 @@ export function TrustedIssuersSection({ roots, onChange, joinedHubs = [], lookup
   const { t } = useTranslation();
   const [pubkeyInput, setPubkeyInput] = useState("");
   const [labelInput, setLabelInput] = useState("");
-  const [open, setOpen] = useState(false);
 
   const pending = normalizePubkey(pubkeyInput);
   const alreadyTrusted = !!pending && roots.some((r) => r.pubkey === pending);
@@ -41,8 +40,6 @@ export function TrustedIssuersSection({ roots, onChange, joinedHubs = [], lookup
         ? t("settings.privacy.trusted_issuers.empty")
         : t("settings.privacy.trusted_issuers.state", { count: roots.length })}
       meta={roots.length > 0 ? String(roots.length) : undefined}
-      open={open}
-      onToggle={() => setOpen((v) => !v)}
     >
       <p className="muted">{t("settings.privacy.trusted_issuers.hint")}</p>
 

@@ -20,7 +20,7 @@ test("audit log opens on the newest event, written as a sentence", async ({ page
   const channel = uniqueName("audited");
   await createChannel(page, channel);
   await openAdminTab(page, "Audit log");
-  await expect(page.getByRole("heading", { name: "Audit log" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Activity log" })).toBeVisible();
   await expect(page.locator(".audit-entry-what").first()).toContainText(`created #${channel}`, { timeout: 10000 });
 });
 
@@ -28,7 +28,7 @@ test("create and delete a hub SVG icon", async ({ page }) => {
   await page.goto("/");
   await expectInHub(page);
   await openAdminTab(page, "Icons");
-  await expect(page.getByRole("heading", { name: "Icon library" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Emoji", exact: true })).toBeVisible();
 
   const iconName = uniqueName("star");
   const add = await openSettingRow(page, "Add an icon");
@@ -98,7 +98,7 @@ test("entry requirements: the challenge mode reaches the hub", async ({ page }) 
   await page.goto("/");
   await expectInHub(page);
   await openAdminTab(page, "Entry requirements");
-  await expect(page.getByRole("heading", { name: "Entry requirements", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Who can join", exact: true })).toBeVisible();
 
   // The form cannot read the mode back, but /info publishes it.
   const mode = page.getByLabel("Mode", { exact: true });
@@ -185,7 +185,7 @@ test("the moderation tab shows the content report queue", async ({ page }) => {
 test("overview saves a change on Save", async ({ page }) => {
   await page.goto("/");
   await expectInHub(page);
-  await openAdminTab(page, "Identity");
+  await openAdminTab(page, "Behaviour");
 
   const select = page.getByLabel("Member name colors", { exact: true });
   const before = await select.inputValue();

@@ -94,11 +94,6 @@ export function DevicesSection({ activeHubUrl, account }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [offer, setOffer] = useState<OfferState>({ phase: "idle" });
-  const [open, setOpen] = useState<string | null>(null);
-  const row = (id: string) => ({
-    open: open === id,
-    onToggle: () => setOpen((cur) => (cur === id ? null : id)),
-  });
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const refreshCerts = useCallback(async (masterPubkey: string) => {
@@ -280,7 +275,6 @@ export function DevicesSection({ activeHubUrl, account }: Props) {
         ? t("settings.account.devices.state.single")
         : t("settings.account.devices.state.linked", { count: certs.length })}
       meta={d.enabled && certs.length > 0 ? String(certs.length) : undefined}
-      {...row("devices")}
     >
       <p className="muted">{t("settings.account.devices.hint")}</p>
 

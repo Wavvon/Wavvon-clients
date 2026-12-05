@@ -9,7 +9,6 @@ import { formatPubkey, formatRelative } from "@wavvon/core";
 export function DeviceListSection() {
   const { t } = useTranslation();
   const [devices, setDevices] = useState<PairedDevice[]>([]);
-  const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [revokeStatus, setRevokeStatus] = useState<Record<string, "revoking" | "revoked">>({});
 
@@ -37,8 +36,6 @@ export function DeviceListSection() {
           ? t("settings.pairing.devices_empty")
           : t("settings.account.devices.state.linked", { count: devices.length })}
       meta={devices.length > 0 ? String(devices.length) : undefined}
-      open={open}
-      onToggle={() => setOpen((v) => !v)}
     >
       {devices.map((d) => (
         <div key={d.subkey_pubkey} className="settings-row" style={{ marginBottom: 8, padding: "8px", background: "var(--bg-elevated)", borderRadius: "var(--r-sm)" }}>

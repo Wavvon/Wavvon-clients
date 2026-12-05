@@ -23,7 +23,7 @@ export function AppearanceTab(props: Props) {
     <section>
       <h1>{t("settings.tabs.appearance")}</h1>
 
-      <LanguageSetting {...row("language")} />
+      <LanguageSetting />
 
       <SettingRow title={t("settings.theme.label")} state={themeState} {...row("theme")}>
         <p className="muted">{t("settings.theme.hint")}</p>

@@ -31,7 +31,6 @@ export function WebhooksSection({ channels, actions }: Props) {
   const [displayName, setDisplayName] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
   const [creating, setCreating] = useState(false);
-  const [open, setOpen] = useState(false);
   const [createdResult, setCreatedResult] = useState<WebhookCreatedResult | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [regeneratedUrl, setRegeneratedUrl] = useState<string | null>(null);
@@ -106,8 +105,6 @@ export function WebhooksSection({ channels, actions }: Props) {
         ? t("webhooks.state.none")
         : t("webhooks.state.some", { count: webhooks.length })}
       meta={webhooks.length > 0 ? String(webhooks.length) : undefined}
-      open={open}
-      onToggle={() => setOpen((v) => !v)}
     >
       {dialog}
       <p className="muted">

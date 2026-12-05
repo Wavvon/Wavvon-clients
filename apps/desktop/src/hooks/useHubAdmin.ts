@@ -31,7 +31,7 @@ export function useHubAdmin({
   onMemberRemoved,
 }: UseHubAdminParams) {
   const [showHubAdmin, setShowHubAdmin] = useState(false);
-  const [hubAdminTab, setHubAdminTab] = useState<HubAdminTab>("overview");
+  const [hubAdminTab, setHubAdminTab] = useState<HubAdminTab>("card");
   const [myRoles, setMyRoles] = useState<RoleInfo[]>([]);
   const [myApprovalStatus, setMyApprovalStatus] = useState<
     "approved" | "pending" | "unknown"
@@ -64,7 +64,7 @@ export function useHubAdmin({
 
   async function openHubAdmin() {
     setShowHubAdmin(true);
-    setHubAdminTab("overview");
+    setHubAdminTab("card");
     try {
       const branding = await invoke<{
         name: string;
@@ -310,6 +310,8 @@ export function useHubAdmin({
       refreshPending();
       refreshVoiceMutes();
       refreshMutes();
+    } else if (tab === "requests") {
+      refreshPending();
     } else if (tab === "bans") {
       refreshBans();
     } else if (tab === "invites") {

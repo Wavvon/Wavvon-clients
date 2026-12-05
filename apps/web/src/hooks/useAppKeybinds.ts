@@ -14,10 +14,7 @@ export interface UseAppKeybindsParams {
   handleSelectChannel: (ch: Channel) => void | Promise<void>;
   showKeyboardShortcuts: boolean;
   setShowKeyboardShortcuts: Dispatch<SetStateAction<boolean>>;
-  showSettings: boolean;
   setShowSettings: Dispatch<SetStateAction<boolean>>;
-  showHubAdmin: boolean;
-  setShowHubAdmin: Dispatch<SetStateAction<boolean>>;
   showAddHub: boolean;
   setShowAddHub: Dispatch<SetStateAction<boolean>>;
   showQuickInvite: boolean;
@@ -36,8 +33,7 @@ export function useAppKeybinds({
   hubs, channels, selectedChannel, messageInputRef, unreadByChannel, activeHubIdRef,
   switchHub, handleSelectChannel,
   showKeyboardShortcuts, setShowKeyboardShortcuts,
-  showSettings, setShowSettings,
-  showHubAdmin, setShowHubAdmin,
+  setShowSettings,
   showAddHub, setShowAddHub,
   showQuickInvite, setShowQuickInvite,
   showSearchBar, setShowSearchBar,
@@ -56,7 +52,7 @@ export function useAppKeybinds({
       }
       if (mod && e.key === ",") {
         e.preventDefault();
-        setShowSettings((v) => !v);
+        setShowSettings(true);
         return;
       }
       if (mod && e.key.toLowerCase() === "k") {
@@ -104,8 +100,6 @@ export function useAppKeybinds({
       }
       if (e.key === "Escape" && !inInput) {
         if (showKeyboardShortcuts) { setShowKeyboardShortcuts(false); return; }
-        if (showSettings) { setShowSettings(false); return; }
-        if (showHubAdmin) { setShowHubAdmin(false); return; }
         if (showAddHub) { setShowAddHub(false); return; }
         if (showQuickInvite) { setShowQuickInvite(false); return; }
         if (showSearchBar) { setShowSearchBar(false); return; }
@@ -114,5 +108,5 @@ export function useAppKeybinds({
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [hubs, channels, selectedChannel, messageInputRef, unreadByChannel, showKeyboardShortcuts, showSettings, showHubAdmin, showAddHub, showQuickInvite, showSearchBar, searchOpen]);
+  }, [hubs, channels, selectedChannel, messageInputRef, unreadByChannel, showKeyboardShortcuts, showAddHub, showQuickInvite, showSearchBar, searchOpen]);
 }
