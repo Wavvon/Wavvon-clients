@@ -1,0 +1,78 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+let caps: string[] = [];
+const calls: { path: string; body?: string }[] = [];
+let profileRead: unknown = {};
+let meRead: unknown = {};
+
+vi.mock("../session", () => ({
+  getSession: () => ({ hub_id: "h1", hub_url: "https://hub.example", token: "t" }),
+  hubSupports: (_hubId: string, cap: string) => caps.includes(cap),
+}));
+vi.mock("../seat", () => ({ seatOf: async () => "me" }));
+vi.mock("../commands/identity", () => ({ getHomeHubDesignation: async () => null }));
+vi.mock("../../identity/store", () => ({ loadIdentity: async () => null, masterPubkeyOf: () => "me" }));
+vi.mock("../http", () => ({
+  hubFetchWithToken: async (_url: string, _token: string, path: string, init?: { body?: string }) => {
+    calls.push({ path, body: init?.body });
+    return new Response(JSON.stringify(path === "/me" ? meRead : profileRead));
+  },
+}));
+
+import { getMyProfileOnHub, updateMyProfileOnHub } from "../commands/myProfile";
+
+const profile = {
+  display_name: "luna",
+  avatar: null,
+  bio: null,
+  pronouns: null,
+  status_message: null,
+  activities: null,
+  accent_color: null,
+  name_color: null,
+  cover: null,
+  favorite_hubs: [],
+  show_hubs: false,
+  birthday: null,
+};
+
+describe("web hub profile: hidden badges", () => {
+  beforeEach(() => {
+    calls.length = 0;
+  });
+
+  it("reads the hub's list from the holder's own profile read on a badges.hide hub", async () => {
+    caps = ["badges.hide"];
+    profileRead = { display_name: "luna", badges: [{ id: "b1", label: "Early", hidden: true }, { id: "b2", label: "Veteran" }] };
+    const p = await getMyProfileOnHub("h1", "me");
+    expect(calls.map((c) => c.path)).toContain("/users/me/profile");
+    expect(p.hides_badges).toBe(true);
+    expect(p.hidden_badges).toEqual(["b1"]);
+  });
+
+  it("offers nothing to hide on an older hub", async () => {
+    caps = [];
+    profileRead = { badges: [{ id: "b1", label: "Early" }] };
+    const p = await getMyProfileOnHub("h1", "me");
+    expect(p.hides_badges).toBe(false);
+    expect(p.hidden_badges).toEqual([]);
+  });
+
+  // The profile read carries the color others see, which a colored role
+  // overrides; the card edits the member's own choice.
+  it("takes the name color from /me, not the role-resolved one in the profile", async () => {
+    profileRead = { name_color: "#f39c12", badges: [] };
+    meRead = { name_color: null };
+    expect((await getMyProfileOnHub("h1", "me")).name_color).toBeNull();
+    meRead = { name_color: "#123456" };
+    expect((await getMyProfileOnHub("h1", "me")).name_color).toBe("#123456");
+  });
+
+  it("PATCHes hidden_badges as a full list, and leaves it out when the card has none for the hub", async () => {
+    calls.length = 0;
+    await updateMyProfileOnHub("h1", { ...profile, hidden_badges: [] });
+    expect(JSON.parse(calls[0].body!).hidden_badges).toEqual([]);
+    await updateMyProfileOnHub("h1", profile);
+    expect("hidden_badges" in JSON.parse(calls[1].body!)).toBe(false);
+  });
+});

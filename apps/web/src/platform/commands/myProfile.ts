@@ -4,6 +4,7 @@ import { seatOf } from "../seat";
 import { getHomeHubDesignation } from "./identity";
 import { loadIdentity, masterPubkeyOf } from "../../identity/store";
 import type { FavoriteHub } from "@shared/types";
+import { BADGES_HIDE_CAP, readHubBadges, type EarnedHubBadge } from "@wavvon/ui";
 
 // My member profile on a specific hub — not necessarily the active one. The
 // app holds a live session (token) for every connected hub, so reading and
@@ -22,9 +23,11 @@ export interface MyHubProfile {
   cover: string | null;
   favorite_hubs: FavoriteHub[];
   show_hubs: boolean;
-  // Earned on that hub, read-only — shown in the editor card as members
-  // would see them (labels only).
-  badges: string[];
+  // Earned on that hub, shown in the editor card as members see them.
+  badges: EarnedHubBadge[];
+  // The hub hides badges from everyone (`badges.hide`); hidden_badges is its list.
+  hides_badges: boolean;
+  hidden_badges: string[];
   // MM-DD, never a year. Absent/null when unset or the hub has birthdays
   // disabled (the server omits it entirely in that case).
   birthday: string | null;
@@ -44,6 +47,8 @@ export interface MyProfileUpdate {
   favorite_hubs: FavoriteHub[];
   show_hubs: boolean;
   birthday: string | null;
+  // Full replacement on a hub with `badges.hide`; absent = unchanged.
+  hidden_badges?: string[];
 }
 
 // Thrown when the hub has no live session this run (saved but never
@@ -60,10 +65,16 @@ export async function getMyProfileOnHub(hubId: string, _accountPubkey: string): 
   const s = sessionOf(hubId);
   // Looked up under the key this hub seated us as, which can differ from the
   // account's: a pre-certificate hub keeps the device key, a newer one the
-  // master. The public profile endpoint rather than /me: same member state,
-  // plus badges — exactly what other members' profile cards render.
+  // master. The public profile endpoint for the badges other members' cards
+  // render; /me for the name color, since the profile carries the one others
+  // see, which a colored role overrides. Read from the profile, a role color
+  // made such a hub "have its own" card and was saved back as the member's.
   const me = await seatOf(s);
-  const res = await hubFetchWithToken(s.hub_url, s.token, `/users/${me}/profile`);
+  const [res, meRes] = await Promise.all([
+    hubFetchWithToken(s.hub_url, s.token, `/users/${me}/profile`),
+    hubFetchWithToken(s.hub_url, s.token, "/me"),
+  ]);
+  const own = (await meRes.json()) as { name_color?: string | null };
   const p = (await res.json()) as {
     display_name?: string | null;
     avatar?: string | null;
@@ -76,9 +87,10 @@ export async function getMyProfileOnHub(hubId: string, _accountPubkey: string): 
     cover?: string | null;
     favorite_hubs?: FavoriteHub[];
     show_hubs?: boolean;
-    badges?: { id: string; label: string }[];
+    badges?: { id: string; label: string; hidden?: boolean }[];
     birthday?: string | null;
   };
+  const hides = hubSupports(hubId, BADGES_HIDE_CAP);
   return {
     display_name: p.display_name ?? null,
     avatar: p.avatar ?? null,
@@ -87,11 +99,12 @@ export async function getMyProfileOnHub(hubId: string, _accountPubkey: string): 
     status_message: p.status_message ?? null,
     activities: p.activities ?? null,
     accent_color: p.accent_color ?? null,
-    name_color: p.name_color ?? null,
+    name_color: own.name_color ?? null,
     cover: p.cover ?? null,
     favorite_hubs: p.favorite_hubs ?? [],
     show_hubs: p.show_hubs ?? false,
-    badges: (p.badges ?? []).map((b) => b.label),
+    ...readHubBadges(p.badges, hides),
+    hides_badges: hides,
     birthday: p.birthday ?? null,
   };
 }
@@ -129,6 +142,7 @@ export async function updateMyProfileOnHub(hubId: string, profile: MyProfileUpda
       favorite_hubs: profile.favorite_hubs,
       show_hubs: profile.show_hubs,
       birthday: profile.birthday ?? "",
+      ...(profile.hidden_badges ? { hidden_badges: profile.hidden_badges } : {}),
     }),
   });
 }

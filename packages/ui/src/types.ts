@@ -705,15 +705,29 @@ export interface ProfileDraftFields {
   show_hubs: boolean;
   /** MM-DD, never a year. null = unset/cleared. */
   birthday: string | null;
+  /** Ids of the hub badges this card hides from other members (`badges.hide`).
+   *  The default profile keeps the shared card's list across every hub; a
+   *  hub's card holds only its own. Absent = leave the hub's list unchanged. */
+  hidden_badges?: string[];
+}
+
+/** A badge earned on one hub, as that hub's own profile read returns it. */
+export interface EarnedHubBadge {
+  id: string;
+  label: string;
+  /** Hidden from other members; only the holder's own read carries it. */
+  hidden?: boolean;
 }
 
 export interface HubProfileSnapshot extends Omit<ProfileDraftFields, "display_name"> {
   // Unlike ProfileDraftFields (a write payload, where display_name is
   // required), a hub's read response can have no display_name set yet.
   display_name: string | null;
-  /** Earned on that hub, read-only — shown in the editor card as members
-   *  would see them (labels only). */
-  badges: string[];
+  /** Earned on that hub, shown in the editor card as members see them. */
+  badges: EarnedHubBadge[];
+  /** The hub advertises `badges.hide`: its badges can be hidden from everyone,
+   *  and `hidden_badges` is what the hub holds. */
+  hides_badges: boolean;
 }
 
 // A member's own earned hub certifications + achievement badges, aggregated

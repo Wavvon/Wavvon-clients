@@ -83,6 +83,10 @@ pub(crate) struct DefaultProfileFields {
     /// field existed still deserializes.
     #[serde(default)]
     pub birthday: Option<String>,
+    /// The shared card's hidden hub badge ids, sent to each hub following
+    /// the default as its own `hidden_badges`.
+    #[serde(default)]
+    pub hidden_badges: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
