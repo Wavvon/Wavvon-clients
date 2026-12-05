@@ -238,12 +238,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     setAdminHubDescription,
     adminHubIcon,
     setAdminHubIcon,
-    adminWelcomeLabel,
     adminFarewellLabel,
     setAdminFarewellLabel,
-    setAdminWelcomeLabel,
-    adminWelcomeInviteUrl,
-    setAdminWelcomeInviteUrl,
     adminMembers,
     adminBans,
     adminInvites,
@@ -1288,12 +1284,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
             maxAttachmentBytes={maxAttachmentBytes}
             onMaxAttachmentBytesChange={setMaxAttachmentBytes}
             onMaxChannelDepthChange={setMaxChannelDepth}
-            welcomeLabel={adminWelcomeLabel}
-            onWelcomeLabelChange={setAdminWelcomeLabel}
             farewellLabel={adminFarewellLabel}
             onFarewellLabelChange={setAdminFarewellLabel}
-            welcomeInviteUrl={adminWelcomeInviteUrl}
-            onWelcomeInviteUrlChange={setAdminWelcomeInviteUrl}
             timezone={hubTimezone}
             onTimezoneChange={setHubTimezone}
             birthdaysEnabled={birthdaysEnabled}

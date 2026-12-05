@@ -52,8 +52,6 @@ interface InfoResponse {
   languages?: HubLanguagesInfo;
   /** "off", "click", "puzzle" or "both": a join needs a solved challenge first. */
   challenge_mode?: string | null;
-  welcome_label?: string | null;
-  welcome_invite_url?: string | null;
   /** SHA-256 hex of the LAN self-signed cert, present when lan_tls === "self". */
   lan_fingerprint?: string | null;
   /** Present while a key rotation's transition window is open: the old key's
@@ -593,8 +591,6 @@ export async function previewHubInfo(hub_url: string): Promise<{
   name: string;
   public_key: string;
   icon: string | null;
-  welcome_label: string | null;
-  welcome_invite_url: string | null;
   lan_fingerprint: string | null;
 }> {
   const url = hub_url.replace(/\/$/, "");
@@ -603,8 +599,6 @@ export async function previewHubInfo(hub_url: string): Promise<{
     name: info.name,
     public_key: info.public_key,
     icon: info.icon,
-    welcome_label: info.welcome_label ?? null,
-    welcome_invite_url: info.welcome_invite_url ?? null,
     lan_fingerprint: info.lan_fingerprint ?? null,
   };
 }

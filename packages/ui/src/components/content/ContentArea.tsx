@@ -37,7 +37,6 @@ import { VoiceStage, type VoiceStageInfo } from "./VoiceStage";
 import type { MessageRowActions } from "./MessageRow";
 import type { StickerActions } from "../stickers/stickerActions";
 import { DmView } from "./DmView";
-import { WelcomeInviteBanner } from "./WelcomeInviteBanner";
 import { CloseIcon } from "../Icons";
 import { FocusTrap } from "../FocusTrap";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
@@ -181,9 +180,6 @@ interface Props {
   saveExpandedThreads: (channelId: string, ids: Set<string>) => void;
   onComponentInteract: (messageId: string, customId: string, values: string[]) => void;
   onCreatePoll: (channelId: string, question: string, options: string[]) => Promise<Poll>;
-  loadWelcomeInfo: (hubUrl: string) => Promise<{ welcome_label: string | null; welcome_invite_url: string | null }>;
-  isWelcomeDismissed: (hubId: string) => boolean;
-  dismissWelcome: (hubId: string) => void;
 
   getEvents: (params?: { upcoming?: boolean; limit?: number; channelId?: string }) => Promise<HubEvent[]>;
   deleteEvent: (eventId: string) => Promise<void>;
@@ -235,7 +231,6 @@ export function ContentArea({
   loadHubEmojis, loadChannelPolls, loadThreadReplies,
   loadExpandedThreads, saveExpandedThreads,
   onComponentInteract, onCreatePoll,
-  loadWelcomeInfo, isWelcomeDismissed, dismissWelcome,
   getEvents, deleteEvent, rsvpEvent, createEvent, eventStaging,
 }: Props) {
   const { t } = useTranslation();
@@ -502,16 +497,6 @@ export function ContentArea({
           <ReconnectBanner
             reconnecting={!!reconnectingHubs[activeHubId]}
             onReconnect={onReconnect}
-          />
-        )}
-
-        {view === "channels" && activeHubId && activeHub && (
-          <WelcomeInviteBanner
-            hubId={activeHubId}
-            hubUrl={activeHub.hub_url}
-            loadHubInfo={loadWelcomeInfo}
-            isDismissed={isWelcomeDismissed}
-            dismiss={dismissWelcome}
           />
         )}
 

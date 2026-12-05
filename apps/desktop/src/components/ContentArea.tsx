@@ -51,27 +51,6 @@ function domainOf(url: string): string {
   try { return new URL(url).hostname; } catch { return url; }
 }
 
-interface HubInfoResponse {
-  welcome_label: string | null;
-  welcome_invite_url: string | null;
-}
-
-function loadWelcomeInfo(hubUrl: string): Promise<HubInfoResponse> {
-  return invoke<HubInfoResponse>("preview_hub_info", { url: hubUrl });
-}
-
-function dismissKey(hubId: string): string {
-  return `wavvon.welcomeBannerDismissed.${hubId}`;
-}
-
-function isWelcomeDismissed(hubId: string): boolean {
-  try { return localStorage.getItem(dismissKey(hubId)) === "1"; } catch { return false; }
-}
-
-function dismissWelcome(hubId: string): void {
-  try { localStorage.setItem(dismissKey(hubId), "1"); } catch { /* ignore */ }
-}
-
 // Desktop has no alliance-forum access yet (federation write-proxy is a
 // web-only surface so far), so the alliance-prefixed actions stay unset.
 // Reply-thread pagination (the old desktop forum_get_post_replies command)
@@ -397,9 +376,6 @@ export function ContentArea(props: Props) {
         saveExpandedThreads={saveExpandedThreads}
         onComponentInteract={handleComponentInteract}
         onCreatePoll={onCreatePoll}
-        loadWelcomeInfo={loadWelcomeInfo}
-        isWelcomeDismissed={isWelcomeDismissed}
-        dismissWelcome={dismissWelcome}
         getEvents={getEvents}
         deleteEvent={deleteEvent}
         rsvpEvent={rsvpEvent}
