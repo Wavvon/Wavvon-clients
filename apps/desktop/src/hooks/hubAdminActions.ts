@@ -42,13 +42,11 @@ import type {
   PendingAllianceInvite,
   SharedChannel,
   ContentReportsActions,
-  AutomodWebhookActions,
   LockdownActions,
   FederatedBanlistActions,
   BanlistSource,
   FederatedBanEntry,
   BanlistOverride,
-  ModerationSettings,
   Report,
   OutgoingWebhookActions,
   OutgoingWebhookSummary,
@@ -314,18 +312,6 @@ export const dismissBanlistFlag = (id: string) => invoke<void>("dismiss_banlist_
 export const contentReportActions: ContentReportsActions = {
   listReports: (status) => invoke<Report[]>("list_reports", { status }),
   reviewReport: (reportId, action) => invoke("review_report", { reportId, action, note: null }),
-};
-
-// Automod webhook. `undefined` leaves a field alone and `""` clears it — the
-// Rust command builds its body from the fields that are Some, because Tauri
-// cannot tell an omitted argument from an explicit null.
-export const automodActions: AutomodWebhookActions = {
-  getModerationSettings: () => invoke<ModerationSettings>("get_moderation_settings"),
-  patchModerationSettings: (webhookUrl, webhookSecret) =>
-    invoke("set_moderation_settings", {
-      webhookUrl: webhookUrl ?? null,
-      webhookSecret: webhookSecret ?? null,
-    }),
 };
 
 // Raid lockdown (`hub.lockdown`), on the active session.

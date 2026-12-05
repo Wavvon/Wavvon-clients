@@ -1149,12 +1149,6 @@
           "markdownDescription": "Enables the get_messages command without any pre-configured scope."
         },
         {
-          "description": "Enables the get_moderation_settings command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-get-moderation-settings",
-          "markdownDescription": "Enables the get_moderation_settings command without any pre-configured scope."
-        },
-        {
           "description": "Enables the get_my_pubkey command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-my-pubkey",
@@ -2089,12 +2083,6 @@
           "type": "string",
           "const": "allow-set-lobby-settings",
           "markdownDescription": "Enables the set_lobby_settings command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the set_moderation_settings command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-set-moderation-settings",
-          "markdownDescription": "Enables the set_moderation_settings command without any pre-configured scope."
         },
         {
           "description": "Enables the set_pip_click_through command without any pre-configured scope.",
@@ -3237,12 +3225,6 @@
           "markdownDescription": "Denies the get_messages command without any pre-configured scope."
         },
         {
-          "description": "Denies the get_moderation_settings command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-get-moderation-settings",
-          "markdownDescription": "Denies the get_moderation_settings command without any pre-configured scope."
-        },
-        {
           "description": "Denies the get_my_pubkey command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-my-pubkey",
@@ -4171,12 +4153,6 @@
           "type": "string",
           "const": "deny-set-lobby-settings",
           "markdownDescription": "Denies the set_lobby_settings command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the set_moderation_settings command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-set-moderation-settings",
-          "markdownDescription": "Denies the set_moderation_settings command without any pre-configured scope."
         },
         {
           "description": "Denies the set_pip_click_through command without any pre-configured scope.",

@@ -213,8 +213,6 @@ export {
   reportMessage,
   listReports,
   reviewReport,
-  getModerationSettings,
-  patchModerationSettings,
   getBanlistSettings,
   addBanlistSource,
   removeBanlistSource,

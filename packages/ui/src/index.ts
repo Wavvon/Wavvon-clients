@@ -169,7 +169,7 @@ export { SurveyAdminSection } from "./components/admin/SurveyAdminSection";
 export type { SurveyAdminSectionActions } from "./components/admin/SurveyAdminSection";
 export { SearchBar } from "./components/layout/SearchBar";
 export type { GlobalSearchResult } from "./types";
-export type { Report, ReportAction, ModerationSettings, BanlistSource, FederatedBanEntry, BanlistOverride } from "./types";
+export type { Report, ReportAction, BanlistSource, FederatedBanEntry, BanlistOverride } from "./types";
 export { DiscoverPage } from "./components/hubs/DiscoverPage";
 export { InterestsStep } from "./components/hubs/InterestsStep";
 export { HubSuggestions } from "./components/hubs/HubSuggestions";
@@ -550,7 +550,6 @@ export { EncryptionWarningModal } from "./components/EncryptionWarningModal";
 export { ContentReportsSection } from "./components/admin/ContentReportsSection";
 export { BanlistFlagsSection } from "./components/admin/BanlistFlagsSection";
 export type { BanlistFlagsActions } from "./components/admin/BanlistFlagsSection";
-export { AutomodWebhookSection } from "./components/admin/AutomodWebhookSection";
 export { LockdownSection } from "./components/admin/LockdownSection";
 export type { LockdownActions, LockdownSettings } from "./components/admin/LockdownSection";
 export type { FederatedBanlistActions } from "./components/admin/FederatedBanlistSection";
@@ -561,7 +560,6 @@ export {
   eventSubscriptionsAreValid,
 } from "./components/events/EventSubscriptionEditor";
 export type { EventSubscriptionEditorProps } from "./components/events/EventSubscriptionEditor";
-export type { AutomodWebhookActions } from "./components/admin/AutomodWebhookSection";
 export type { ContentReportsActions } from "./components/admin/ContentReportsSection";
 export type { EncryptionWarning } from "./components/EncryptionWarningModal";
 export { homeHubStatus } from "./utils/homeHubStatus";

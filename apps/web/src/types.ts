@@ -257,13 +257,6 @@ export interface Report {
   status: string;
 }
 
-export interface ModerationSettings {
-  webhook_url?: string;
-  webhook_secret_set: boolean;
-  circuit_open: boolean;
-  circuit_open_until: number | null;
-}
-
 export interface BanlistSource {
   url: string;
   policy: "hard-reject" | "soft-flag";
