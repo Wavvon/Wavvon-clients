@@ -1,33 +1,36 @@
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
-import { SettingRow } from "@wavvon/ui";
+import { NotificationsSettings, type NotificationValues } from "@wavvon/ui";
 
 interface Props {
   mentionPingEnabled: boolean;
   onMentionPingChange: (v: boolean) => void;
+  hideBirthdays: boolean;
+  onToggleHideBirthdays: () => void;
 }
 
-// Mention ping + notify sound together (settings-ia.md §4b) — moved out of
-// the Voice tab. Desktop only ever had one such toggle (labeled "notify
-// sound" in Voice but backed by the same mention-ping state web exposes
-// separately); there's no second, distinct desktop setting to carry over.
-export function NotificationsTab({ mentionPingEnabled, onMentionPingChange }: Props) {
-  const { t } = useTranslation();
-  return (
-    <section>
-      <h1>{t("settings.tabs.notifications")}</h1>
-      <SettingRow
-        title={t("settings.notifications.mention.label")}
-        state={mentionPingEnabled ? t("settings.state.on") : t("settings.state.off")}
-        control={
-          <input
-            type="checkbox"
-            checked={mentionPingEnabled}
-            aria-label={t("settings.notifications.mention.enable")}
-            onChange={(e) => onMentionPingChange(e.target.checked)}
-          />
-        }
-      />
-    </section>
-  );
+const VOICE_SOUNDS_KEY = "wavvon.voiceSounds";
+
+function voiceSoundsOn(): boolean {
+  try { return localStorage.getItem(VOICE_SOUNDS_KEY) !== "0"; } catch { return true; }
+}
+
+export function NotificationsTab(props: Props) {
+  const [voiceSounds, setVoiceSounds] = useState(voiceSoundsOn);
+  const saved: NotificationValues = {
+    mentionSound: props.mentionPingEnabled,
+    voiceSounds,
+    birthdays: !props.hideBirthdays,
+    closedApp: false,
+  };
+
+  async function save(changed: Partial<NotificationValues>) {
+    if (changed.mentionSound !== undefined) props.onMentionPingChange(changed.mentionSound);
+    if (changed.voiceSounds !== undefined) {
+      try { localStorage.setItem(VOICE_SOUNDS_KEY, changed.voiceSounds ? "1" : "0"); } catch { /* ignore */ }
+      setVoiceSounds(changed.voiceSounds);
+    }
+    if (changed.birthdays !== undefined) props.onToggleHideBirthdays();
+  }
+
+  return <NotificationsSettings saved={saved} onSave={save} />;
 }

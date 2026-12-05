@@ -25,9 +25,6 @@ const APPEARANCE_KEY = "wavvon:appearance";
 interface Appearance {
   mode: SchemeMode;
   themeId: string | null;
-  /** User switches: the theme's background off entirely, or just its blur. */
-  bgOff: boolean;
-  blurOff: boolean;
   /** The user's own layout choices; a key left out follows the theme. */
   layout: LayoutChoice;
   /** 0 to 1, scales every sound. */
@@ -43,14 +40,12 @@ function readAppearance(): Appearance {
     return {
       mode: a.mode === "light" || a.mode === "system" ? a.mode : "dark",
       themeId: typeof a.themeId === "string" ? a.themeId : null,
-      bgOff: a.bgOff === true,
-      blurOff: a.blurOff === true,
       layout: normalizeLayout(a.layout),
       soundVolume: typeof a.soundVolume === "number" ? Math.min(1, Math.max(0, a.soundVolume)) : 1,
       ...(typeof a.hubThemes === "boolean" ? { hubThemes: a.hubThemes } : {}),
     };
   } catch {
-    return { mode: "dark", themeId: null, bgOff: false, blurOff: false, layout: {}, soundVolume: 1 };
+    return { mode: "dark", themeId: null, layout: {}, soundVolume: 1 };
   }
 }
 
@@ -151,11 +146,10 @@ export function useThemes(store: ThemeStore, opts: UseThemesOptions = {}) {
     document.documentElement.dataset.theme = scheme;
     applyThemeTokens(manifest?.colors[scheme], { reduceTransparency });
     const bg = manifest?.background;
-    if (manifest && bg && bgUrl && !appearance.bgOff) {
+    if (manifest && bg && bgUrl) {
       applyBackground(bg, {
         url: bgUrl,
         reduceTransparency,
-        blurOff: appearance.blurOff,
         resolve: (t) => manifest.colors[scheme]?.[t] ?? readBaseToken(t, scheme),
       });
     } else {
@@ -163,26 +157,28 @@ export function useThemes(store: ThemeStore, opts: UseThemesOptions = {}) {
     }
   }, [shown, loaded, appearance, systemDark, reduceTransparency, bgUrl]);
 
+  // Several setters can run in one tick (a Save applies every changed field),
+  // so each merges into the latest value rather than the one it rendered with.
+  const latest = useRef(appearance);
   const persist = useCallback((next: Appearance) => {
+    latest.current = next;
     setAppearance(next);
     localStorage.setItem(APPEARANCE_KEY, JSON.stringify(next));
   }, []);
 
-  const select = useCallback((themeId: string | null) => persist({ ...appearance, themeId }), [appearance, persist]);
-  const setBackgroundOff = useCallback((bgOff: boolean) => persist({ ...appearance, bgOff }), [appearance, persist]);
-  const setBlurOff = useCallback((blurOff: boolean) => persist({ ...appearance, blurOff }), [appearance, persist]);
+  const select = useCallback((themeId: string | null) => persist({ ...latest.current, themeId }), [persist]);
   const setUserLayout = useCallback(
     (key: LayoutKey, value: string | null) => {
-      const layout = { ...appearance.layout };
+      const layout = { ...latest.current.layout };
       if (value === null) delete layout[key];
       else layout[key] = value;
-      persist({ ...appearance, layout });
+      persist({ ...latest.current, layout });
     },
-    [appearance, persist],
+    [persist],
   );
-  const setSoundVolumeChoice = useCallback((soundVolume: number) => persist({ ...appearance, soundVolume }), [appearance, persist]);
-  const setMode = useCallback((mode: SchemeMode) => persist({ ...appearance, mode }), [appearance, persist]);
-  const setHubThemesOn = useCallback((hubThemes: boolean) => persist({ ...appearance, hubThemes }), [appearance, persist]);
+  const setSoundVolumeChoice = useCallback((soundVolume: number) => persist({ ...latest.current, soundVolume }), [persist]);
+  const setMode = useCallback((mode: SchemeMode) => persist({ ...latest.current, mode }), [persist]);
+  const setHubThemesOn = useCallback((hubThemes: boolean) => persist({ ...latest.current, hubThemes }), [persist]);
 
   const save = useCallback(
     async (pkg: StoredPackage<ThemeManifest>) => {
@@ -218,38 +214,37 @@ export function useThemes(store: ThemeStore, opts: UseThemesOptions = {}) {
     setPreview(null);
   }, [preview, save, select]);
 
-  /** Throws PackageError naming the broken rule; nothing is installed then. */
+  /** Throws PackageError naming the broken rule; nothing is installed then.
+   *  The theme is kept, not worn: wearing it is the Settings draft's call. */
   const install = useCallback(
     async (bytes: Uint8Array) => {
-      const pkg = loadTheme(bytes);
-      const stored = { id: newPackageId(), ...pkg };
+      const stored = { id: newPackageId(), ...loadTheme(bytes) };
       await save(stored);
-      select(stored.id);
       return stored;
     },
-    [save, select],
+    [save],
   );
 
   const create = useCallback(
     async (name: string) => {
-      const scheme = resolveScheme(null, appearance.mode, systemDark);
+      const scheme = resolveScheme(null, latest.current.mode, systemDark);
       const stored = { id: newPackageId(), ...newTheme(name, scheme) };
       await save(stored);
-      select(stored.id);
+      return stored;
     },
-    [save, select, appearance.mode, systemDark],
+    [save, systemDark],
   );
 
   const remove = useCallback(
     async (id: string) => {
       await store.remove(id);
       setThemes((cur) => cur.filter((t) => t.id !== id));
-      if (appearance.themeId === id) persist({ ...appearance, themeId: null });
+      if (latest.current.themeId === id) persist({ ...latest.current, themeId: null });
     },
-    [store, appearance, persist],
+    [store, persist],
   );
 
-  return { themes, active, preview: preview?.pkg ?? null, startPreview, discardPreview, keepPreview, mode: appearance.mode, bgOff: appearance.bgOff, blurOff: appearance.blurOff, userLayout: appearance.layout, soundVolume: appearance.soundVolume, setSoundVolume: setSoundVolumeChoice, systemDark, select, setMode, hubTheme, setHubTheme, hubThemesOn, setHubThemesOn, setBackgroundOff, setBlurOff, setUserLayout, edit, install, create, remove };
+  return { themes, active, preview: preview?.pkg ?? null, startPreview, discardPreview, keepPreview, mode: appearance.mode, userLayout: appearance.layout, soundVolume: appearance.soundVolume, setSoundVolume: setSoundVolumeChoice, systemDark, select, setMode, hubTheme, setHubTheme, hubThemesOn, setHubThemesOn, setUserLayout, saveTheme: save, edit, install, create, remove };
 }
 
 export type ThemesController = ReturnType<typeof useThemes>;

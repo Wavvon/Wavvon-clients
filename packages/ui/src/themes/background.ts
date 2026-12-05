@@ -33,7 +33,6 @@ export function translucent(color: string, opacity: number): string | null {
 export interface BackgroundOptions {
   url: string;
   reduceTransparency: boolean;
-  blurOff: boolean;
   /** The colour a token has with the theme applied. */
   resolve: (token: string) => string;
 }
@@ -65,7 +64,7 @@ export function applyBackground(bg: ThemeBackground, opts: BackgroundOptions): v
   layer.style.backgroundImage = `linear-gradient(${veil}, ${veil}), url("${opts.url}")`;
   layer.style.backgroundSize = `auto, ${bg.fit === "cover" || bg.fit === "contain" ? bg.fit : "auto"}`;
   layer.style.backgroundRepeat = bg.fit === "tile" ? "repeat" : "no-repeat";
-  const blur = opts.reduceTransparency || opts.blurOff ? 0 : bg.blur;
+  const blur = opts.reduceTransparency ? 0 : bg.blur;
   layer.style.filter = blur ? `blur(${blur}px)` : "";
   layer.style.inset = blur ? `-${blur * 2}px` : "";
   html.dataset.themeBg = "1";

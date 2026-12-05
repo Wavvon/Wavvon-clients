@@ -4,8 +4,7 @@ import type { Hub } from "../types";
 import { DISCOVERY_URL } from "../constants";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import {
-  ThemesGallery,
-  ThemesSection,
+  AppearanceSettings,
   HelpTab,
   AboutTab,
   ProfileTab,
@@ -14,9 +13,6 @@ import {
   useDraftRegistry,
   SettingsAccountPicker,
   ActiveAccountOnlyNotice,
-  SettingRow,
-  LanguageSetting,
-  SoundboardBurstSetting,
   resolveManagingAccount,
   type ThemesController,
   TrustedIssuersTab,
@@ -194,37 +190,16 @@ export function SettingsPage(props: SettingsPageProps) {
           <NotificationsTab
             mentionPingEnabled={props.mentionPingEnabled}
             onMentionPingChange={props.onMentionPingChange}
+            hideBirthdays={props.hideBirthdays}
+            onToggleHideBirthdays={props.onToggleHideBirthdays}
           />
         )}
 
         {section === "appearance" && (
-          <section>
-            <h1>{t("settings.tabs.appearance")}</h1>
-
-            <LanguageSetting />
-
-            <SettingRow
-              title={t("settings.theme.label")}
-              state={props.themes.active?.manifest.name ?? t("settings.theme.builtin")}
-            >
-              <p className="muted">{t("settings.theme.hint")}</p>
-              <ThemesSection controller={props.themes} />
-            </SettingRow>
-
-            <SoundboardBurstSetting />
-
-            {/* Not a row: the gallery renders nothing when the directory is
-                unreachable, and a row that opens onto nothing is worse than none. */}
-            {DISCOVERY_URL && (
-              <ThemesGallery controller={props.themes} fetchWithTimeout={fetchWithTimeout} discoveryUrl={DISCOVERY_URL} />
-            )}
-
-            {/* About folded in here rather than its own tab (settings-ia.md
-                piece 4) — a static footnote doesn't need a nav slot. */}
-            <p className="muted" style={{ fontSize: "var(--text-xs)", marginTop: 24 }}>
-              {t("settings.about.description")}
-            </p>
-          </section>
+          <AppearanceSettings
+            themes={props.themes}
+            gallery={DISCOVERY_URL ? { fetchWithTimeout, discoveryUrl: DISCOVERY_URL } : undefined}
+          />
         )}
 
         {section === "voice" && <VoiceTab voice={props.voice} />}
