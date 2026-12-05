@@ -230,6 +230,7 @@ pub fn run() {
             soundboard::soundboard_fetch_audio,
             soundboard::soundboard_upload_clip,
             soundboard::soundboard_delete_clip,
+            soundboard::soundboard_get_settings,
             soundboard::soundboard_play_clip,
             stickers::sticker_api,
             stickers::sticker_upload,

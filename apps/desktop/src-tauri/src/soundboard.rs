@@ -82,6 +82,27 @@ pub(crate) async fn soundboard_upload_clip(
     .await
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct SoundboardSettings {
+    pub max_clip_secs: i64,
+    pub max_clip_bytes: i64,
+}
+
+/// The limits an upload is held to, on hubs with `soundboard.cliplimit`.
+#[tauri::command]
+pub(crate) async fn soundboard_get_settings(
+    state: State<'_, AppState>,
+) -> Result<SoundboardSettings, String> {
+    let (hub_url, token) = crate::state::active_session(&state)?;
+    crate::http::send_json(
+        state
+            .http_client
+            .get(format!("{hub_url}/soundboard/settings"))
+            .bearer_auth(&token),
+    )
+    .await
+}
+
 #[tauri::command]
 pub(crate) async fn soundboard_delete_clip(
     state: State<'_, AppState>,

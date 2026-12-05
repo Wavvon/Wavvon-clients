@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { openHubAdminSection } from "../helpers/settings";
 import { readFileSync } from "node:fs";
-import { channelButton, createChannel, expectInHub, newMemberPage, openSettingRow, settingRow, uniqueName } from "./helpers/live";
+import { addSoundboardClip, channelButton, createChannel, expectInHub, newMemberPage, uniqueName } from "./helpers/live";
 
 // P81 — a soundboard clip plays to the room while its player is muted (#487).
 //
@@ -55,20 +55,12 @@ test("a muted player's soundboard clip still reaches the room", async ({ page, b
   await page.goto("/");
   await expectInHub(page);
 
-  // Upload the clip through the admin UI, as P7 does.
+  // Add the clip through the admin UI, as P7 does.
   const clipName = uniqueName("tone");
   await page.locator(".hub-header-button").click();
   await page.getByRole("button", { name: "Hub settings" }).click();
   await openHubAdminSection(page, "Soundboard");
-  const addRow = await openSettingRow(page, "Add a clip");
-  await addRow.getByRole("textbox").first().fill(clipName);
-  await addRow.locator('input[type="file"]').setInputFiles({
-    name: "tone-440.ogg",
-    mimeType: "audio/ogg",
-    buffer: CLIP,
-  });
-  await addRow.getByRole("button", { name: "Upload clip" }).click();
-  await expect(settingRow(page, clipName)).toBeVisible({ timeout: 20000 });
+  await addSoundboardClip(page, clipName, { name: "tone-440.ogg", mimeType: "audio/ogg", buffer: CLIP });
   await page.keyboard.press("Escape");
 
   // The microphone gate is shut as in P66 before anyone joins, so nothing of

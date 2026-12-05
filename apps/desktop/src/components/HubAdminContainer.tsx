@@ -146,6 +146,9 @@ export function HubAdminContainer({
       canManageRoles={canManageRoles}
       myMaxPriority={myMaxPriority}
       canManageSoundboard={canManageSoundboard}
+      soundboardActions={rest.soundboardActions && !hubCaps.includes("soundboard.cliplimit")
+        ? { ...rest.soundboardActions, getSoundboardSettings: undefined }
+        : rest.soundboardActions}
       stickersAdmin={stickersAdmin}
       attachmentSettingsActions={hubCaps.includes("attachments.stored") && can("hub.settings") ? attachmentSettingsActions : undefined}
       widgetActions={hubCaps.includes("hub.widget") && can("hub.settings") ? widgetActions : undefined}

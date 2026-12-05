@@ -99,6 +99,7 @@ commands.allow = [
   "soundboard_fetch_audio",
   "soundboard_upload_clip",
   "soundboard_delete_clip",
+  "soundboard_get_settings",
   "soundboard_play_clip",
   "sticker_api",
   "sticker_upload",
