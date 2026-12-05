@@ -1011,6 +1011,8 @@ export interface Report {
   message_id: string;
   message_content: string | null;
   channel_id: string;
+  /** Who wrote the message; on a hub with `moderation.pages`. */
+  message_author_pubkey?: string;
   reporter_pubkey: string;
   reason: string;
   reported_at: number;
@@ -1026,6 +1028,10 @@ export interface BanlistSource {
   policy: "hard-reject" | "soft-flag";
   added_at: number;
   issuer_pubkey?: string;
+  /** The source hub's name, once a sync reached it (`moderation.pages`). */
+  name?: string | null;
+  /** Entries its last sync left (`moderation.pages`). */
+  entry_count?: number;
 }
 
 export interface FederatedBanEntry {
@@ -1131,6 +1137,8 @@ export interface BanlistFlag {
   id: string;
   subject_pubkey: string;
   source_hub_pubkey: string;
+  /** The followed source's name (`moderation.pages`). */
+  source_name?: string | null;
   reason: string | null;
   listed_at: number;
   raised_at: number;

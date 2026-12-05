@@ -32,7 +32,9 @@ import {
   dismissBanlistFlag,
   contentReportActions,
   lockdownActions,
+  banlistActions,
 } from "../hooks/hubAdminActions";
+import { invoke } from "@tauri-apps/api/core";
 import { stickerPacksActions, stickerStorageActions, stickerSettingsActions } from "../hooks/stickerActions";
 import { attachmentSettingsActions } from "../hooks/attachmentActions";
 import { widgetActions } from "../hooks/widgetActions";
@@ -101,6 +103,11 @@ export function HubAdminContainer({
     [activeHubUrl],
   );
   const hubName = (pk: string) => hubs.find((h) => h.hub_id === pk)?.hub_name;
+  const lookupName = useMemo(
+    () => (pk: string) =>
+      invoke<{ display_name?: string | null }>("get_user_profile", { hubUrl: activeHubUrl, pubkey: pk }).then((p) => p.display_name ?? null),
+    [activeHubUrl],
+  );
   const joinFormsCapable = hubCaps.includes("admission.application");
   const can = (p: string) => isAdmin || myRoles.some((r) => r.permissions?.includes(p));
   const stickersAdmin = hubCaps.includes("stickers")
@@ -131,6 +138,9 @@ export function HubAdminContainer({
         reports: contentReportActions,
         banlistFlags: hubCaps.includes("moderation.banlistflags") ? { listFlags: listBanlistFlags, dismissFlag: dismissBanlistFlag } : undefined,
         lockdown: hubCaps.includes("hub.lockdown") ? lockdownActions : undefined,
+        banlist: banlistActions,
+        lookupName,
+        pages: hubCaps.includes("moderation.pages"),
       }}
       renderRecoveryContacts={() => (
         <RecoveryContactsSection

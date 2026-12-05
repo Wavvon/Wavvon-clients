@@ -204,6 +204,7 @@ export function makeAuditLogActions(getHubUrl: () => string): AuditLogSectionAct
           limit: opts.limit,
           eventType: opts.eventType ?? null,
           actor: opts.actor ?? null,
+          staffOnly: opts.staffOnly ?? null,
         }),
         opts.limit,
       ),
@@ -269,7 +270,6 @@ export function makeEntryActions(getHubUrl: () => string): EntryRequirementsActi
       invoke("set_challenge_settings", { hubUrl: getHubUrl(), challengeMode: mode, challengeDifficulty: difficulty }),
     getLobbyWelcome: () =>
       invoke<{ welcome_md: string }>("lobby_get_welcome", { hubUrl: getHubUrl() }),
-    banlist: banlistActions,
   };
 }
 

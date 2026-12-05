@@ -4,7 +4,6 @@ import type { CertAdmissionSettings, CertType } from "../../types";
 import type { IssuerHub } from "../settings/IssuerHubPicker";
 import { CertAdmissionBlock } from "./CertAdmissionBlock";
 import { EntryBaseRules, type EntryBaseRulesActions } from "./EntryBaseRules";
-import { FederatedBanlistSection, type FederatedBanlistActions } from "./FederatedBanlistSection";
 import { useDraftSection } from "../settings/SettingsDraft";
 
 export interface EntryRequirementsActions extends EntryBaseRulesActions {
@@ -16,7 +15,6 @@ export interface EntryRequirementsActions extends EntryBaseRulesActions {
    *  alliance partners. */
   listKnownHubs: () => Promise<IssuerHub[]>;
   lookupHub: (url: string) => Promise<IssuerHub>;
-  banlist: FederatedBanlistActions;
 }
 
 interface Props {
@@ -86,8 +84,6 @@ export function EntryRequirementsSection({ actions, requireApproval, onRequireAp
         </>
       )}
 
-      <h2>{t("hub.admin.banlist.title")}</h2>
-      <FederatedBanlistSection actions={actions.banlist} />
     </section>
   );
 }

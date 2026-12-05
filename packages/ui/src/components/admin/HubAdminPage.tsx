@@ -34,9 +34,10 @@ import { CrestPolicySection, type CrestPolicyActions } from "./CrestPolicySectio
 import { HubCardPage, type InviteLandingActions } from "./HubCardPage";
 import { SettingsShell } from "../settings/SettingsShell";
 import { hubAdminMenu, type HubAdminTab } from "./hubAdminMenu";
-import { ContentReportsSection, type ContentReportsActions } from "./ContentReportsSection";
-import { BanlistFlagsSection, type BanlistFlagsActions } from "./BanlistFlagsSection";
-import { LockdownSection, type LockdownActions } from "./LockdownSection";
+import { ReportsPage, groupReports, type ContentReportsActions, type BanlistFlagsActions } from "./ReportsPage";
+import { BansPage, type FederatedBanlistActions } from "./BansPage";
+import { RaidPage, type LockdownActions } from "./RaidPage";
+import type { NameSource } from "./useNames";
 
 export type { MemberAction } from "./MembersPage";
 import type { MemberAction } from "./MembersPage";
@@ -142,7 +143,8 @@ export interface HubAdminPageProps {
   onMemberRolesChanged: (publicKey: string, roles: RoleInfo[]) => void;
 
   bans: BanInfo[];
-  onUnban: (publicKey: string) => void;
+  /** Rejects with the hub's message; resolves once the list is current. */
+  onUnban: (publicKey: string) => Promise<void> | void;
 
   invites: InviteInfo[];
   activeHubUrl: string;
@@ -226,13 +228,20 @@ export interface HubAdminPageProps {
   /** Whether the viewer holds a hub permission; the menu shows a page only to
    *  someone who does (the owner holds them all). */
   canDo: (permission: string) => boolean;
-  /** Reports and ban-list flags (Reports), the raid lock (Raid lock). `lockdown`
-   *  is present only on a hub advertising `hub.lockdown`, `banlistFlags` on one
-   *  advertising `moderation.banlistflags`. */
+  /** Reports and ban-list flags (Segnalazioni), the followed ban lists (Ban),
+   *  the raid lock (Blocco raid). `lockdown` is present only on a hub
+   *  advertising `hub.lockdown`, `banlistFlags` on one advertising
+   *  `moderation.banlistflags`. */
   moderationActions?: {
     reports: ContentReportsActions;
-    banlistFlags?: Pick<BanlistFlagsActions, "listFlags" | "dismissFlag">;
+    banlistFlags?: BanlistFlagsActions;
     lockdown?: LockdownActions;
+    banlist: FederatedBanlistActions;
+    /** A name for someone not on the roster (`GET /users/{pk}/profile`). */
+    lookupName?: (pubkey: string) => Promise<string | null>;
+    /** The hub has `moderation.pages`: report authors, list names and
+     *  counts, the last lockdown, the staff-only log. */
+    pages?: boolean;
   };
 
   /** These two subtrees stay platform-local render props rather than
@@ -319,6 +328,10 @@ export function HubAdminPage(props: HubAdminPageProps) {
     if (!seen || c.issued_at > seen.issued_at) memberCerts.set(c.subject_pubkey, c);
   }
   const profiles = new Map((props.memberProfiles ?? []).map((u) => [u.public_key, u]));
+  const knownNames = new Map<string, string>();
+  for (const u of props.memberProfiles ?? []) if (u.display_name) knownNames.set(u.public_key, u.display_name);
+  for (const m of props.members) if (m.display_name) knownNames.set(m.public_key, m.display_name);
+  const names: NameSource = { known: knownNames, lookup: props.moderationActions?.lookupName };
   const memberMarks = new Map<string, ReactNode>();
   for (const [pk, entries] of flagged) {
     memberMarks.set(pk, (
@@ -341,7 +354,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
   useEffect(() => {
     if (!canReadReports) return;
     let stale = false;
-    listReportsRef.current?.("pending").then((r) => { if (!stale) setReportCount(r.length); }, () => {});
+    listReportsRef.current?.("pending").then((r) => { if (!stale) setReportCount(groupReports(r).length); }, () => {});
     return () => { stale = true; };
   }, [canReadReports]);
 
@@ -377,7 +390,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
     badges: can("badges.manage"),
     certificates: can("certs.settings") || can("certs.issue"),
     reports: canReadReports,
-    bans: can("moderation.ban.permanent") || can("moderation.ban.temporary") || can("banlist.read"),
+    bans: can("moderation.ban.permanent") || can("moderation.ban.temporary") || can("banlist.read") || (!!mod && can("banlist.settings")),
     raid: !!mod?.lockdown && can("moderation.settings"),
     audit: can("audit.read"),
     emoji: admin,
@@ -398,7 +411,10 @@ export function HubAdminPage(props: HubAdminPageProps) {
       behaviour: [t("hub.admin.behaviour.timezone"), t("hub.admin.behaviour.birthdays"), t("hub.admin.behaviour.name_colors"), t("hub.admin.behaviour.afk_channel"), t("hub.admin.behaviour.max_depth"), t("hub.admin.behaviour.farewell")],
       theme: [t("hub.admin.look.theme"), t("hub.admin.look.default_language"), t("hub.admin.look.upload_pack")],
       visibility: [t("hub.admin.visibility.directory"), t("hub.admin.visibility.list"), t("hub.admin.visibility.share"), t("hub.admin.visibility.widget"), t("hub.admin.visibility.widget_code")],
-      entry: [t("hub.admin.overview.antispam"), t("hub.admin.entry.lobby"), t("hub.admin.entry.challenge"), t("hub.admin.entry.approval"), t("hub.admin.entry.accepted"), t("hub.admin.banlist.title")],
+      entry: [t("hub.admin.overview.antispam"), t("hub.admin.entry.lobby"), t("hub.admin.entry.challenge"), t("hub.admin.entry.approval"), t("hub.admin.entry.accepted")],
+      bans: [t("hub.admin.mod.bans.ours"), t("hub.admin.mod.bans.lists"), t("hub.admin.mod.bans.exceptions"), t("hub.admin.mod.bans.publish")],
+      reports: [t("hub.admin.mod.reports.messages_label"), t("hub.admin.mod.reports.listed_label")],
+      raid: [t("hub.admin.mod.raid.auto_on"), t("hub.admin.mod.raid.threshold"), t("hub.admin.mod.raid.lock_now")],
       requests: [t("hub.admin.section.admission"), t("hub.admin.tabs.recovery")],
       attachments: [t("hub.admin.overview.attachment_cap")],
       otherhubs: [t("hub.admin.tabs.crest_policy"), t("hub.admin.tags.badges.label")],
@@ -606,25 +622,12 @@ export function HubAdminPage(props: HubAdminPageProps) {
         )}
 
         {section === "bans" && (
-          <section>
-            <h1>{t("hub.admin.bans.title", { count: props.bans.length })}</h1>
-            {props.bans.length === 0 && <p className="muted">{t("hub.admin.bans.empty")}</p>}
-            {props.bans.map((b) => (
-              <SettingRow
-                key={b.target_public_key}
-                title={formatPubkey(b.target_public_key)}
-                state={t("hub.admin.bans.state", {
-                  reason: b.reason || t("hub.admin.bans.state.no_reason"),
-                  when: formatRelative(b.created_at),
-                })}
-              >
-                <p className="muted" style={{ marginBottom: "var(--space-3)" }}>
-                  {t("hub.admin.bans.state.by", { who: formatPubkey(b.banned_by) })}
-                </p>
-                <button className="btn-small" onClick={() => props.onUnban(b.target_public_key)}>{t("hub.admin.bans.unban")}</button>
-              </SettingRow>
-            ))}
-          </section>
+          <BansPage
+            bans={props.bans}
+            onUnban={can("moderation.ban.permanent") ? props.onUnban : undefined}
+            banlist={mod && can("banlist.settings") ? mod.banlist : undefined}
+            names={names}
+          />
         )}
 
         {section === "invites" && (
@@ -697,24 +700,21 @@ export function HubAdminPage(props: HubAdminPageProps) {
         )}
 
         {section === "reports" && mod && (
-          <section>
-            <ContentReportsSection actions={mod.reports} onLoaded={setReportCount} />
-            {mod.banlistFlags && (
-              <BanlistFlagsSection
-                actions={{
-                  ...mod.banlistFlags,
-                  hubName: props.memberHistory?.hubName,
-                  memberName: (pk) => props.members.find((m) => m.public_key === pk)?.display_name ?? undefined,
-                }}
-              />
-            )}
-          </section>
+          <ReportsPage
+            reports={mod.reports}
+            flags={mod.banlistFlags}
+            channels={props.channels}
+            profiles={profiles}
+            names={names}
+            hubName={props.memberHistory?.hubName}
+            ban={can("moderation.ban.permanent") ? props.onBanMember : undefined}
+            canBanFromReport={!mod.pages || can("moderation.ban.permanent")}
+            onLoaded={setReportCount}
+            onOpenBans={visible.bans ? () => props.onTab("bans") : undefined}
+            onOpenIntegrations={visible.integrations ? () => props.onTab("integrations") : undefined}
+          />
         )}
-        {section === "raid" && mod?.lockdown && (
-          <section>
-            <LockdownSection actions={mod.lockdown} />
-          </section>
-        )}
+        {section === "raid" && mod?.lockdown && <RaidPage actions={mod.lockdown} />}
         {section === "certificates" && (
           <CertificatesPage
             actions={certActions}
@@ -754,7 +754,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
           <SurveyAdminSection key="application" actions={props.applicationActions} purpose="application" extendedKinds />
         )}
         {section === "audit-log" && (
-          <AuditLogSection actions={props.auditLogActions} members={props.members} channels={props.channels} />
+          <AuditLogSection actions={props.auditLogActions} members={props.members} channels={props.channels} names={names} staffOnly={!!mod?.pages} />
         )}
       </>
     );

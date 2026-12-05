@@ -9978,67 +9978,6 @@ input[type="range"] {
   background: var(--border);
 }
 
-/* ============================================================
-   AUDIT LOG
-   Grouped by day, because that is how anyone reads a log. Inside a day the
-   time is enough; the full timestamp on every row was four identical dates
-   down the page.
-   ============================================================ */
-.audit-day + .audit-day {
-  margin-top: var(--space-5);
-}
-
-.audit-day-label {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin-bottom: var(--space-2);
-  font-size: var(--text-sm);
-  color: var(--text-muted);
-}
-
-.audit-day-label::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--border);
-}
-
-.audit-entry {
-  display: grid;
-  grid-template-columns: 56px minmax(0, 1fr);
-  gap: var(--space-4);
-  align-items: baseline;
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.audit-entry-time {
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  color: var(--text-faint);
-}
-
-/* A run of the same action by the same person: one line that opens to the
-   rest. The summary takes the row's grid; the entries inside keep their own. */
-details.audit-entry {
-  display: block;
-}
-details.audit-entry > summary {
-  display: grid;
-  grid-template-columns: 56px minmax(0, 1fr);
-  gap: var(--space-4);
-  cursor: pointer;
-}
-details.audit-entry > .audit-entry:last-child {
-  border-bottom: none;
-}
-
-.audit-day,
-.audit-entry {
-  max-width: 52rem;
-}
-
 /* MobileShell */
 .mobile-shell-desktop { display: contents; }
 .mobile-shell-mobile { display: none; }
@@ -10774,12 +10713,10 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
 .entry-requirements h1, .entry-requirements h2 { margin: 0; }
 .entry-requirements h2 { margin-top: var(--space-3); font-size: var(--text-lg); }
 .entry-intro { max-width: 92ch; margin: 0; }
-.entry-rules, .entry-banlists { display: flex; flex-direction: column; gap: var(--space-3); }
+.entry-rules { display: flex; flex-direction: column; gap: var(--space-3); }
 .entry-rules > .roles-perm-row { padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); }
 .entry-rules-welcome { display: flex; gap: var(--space-2); align-items: flex-start; }
 .entry-rules-welcome textarea { flex: 1; }
-.entry-banlists h3 { margin: 0; font-size: var(--text-md); }
-.entry-banlists-sub { display: block; font-size: var(--text-sm); }
 
 /* Certifications › Admission from other hubs (board D7). */
 .cert-admission { display: flex; flex-direction: column; gap: var(--space-4); }
@@ -11681,3 +11618,36 @@ button.hce-chip:hover { text-decoration: line-through; }
 .sc-icon { width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 18px; border-radius: var(--r-md); background: var(--surface); }
 .sc-icon.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .sc-foot { display: flex; justify-content: flex-end; gap: var(--space-2); max-width: 760px; margin-top: var(--space-5); }
+
+/* H-Segnalazioni, H-Ban, H-Raid, H-Registro (Wavvon-clients#588). */
+.md-empty { margin: 0; padding: var(--space-4) 0; }
+.md-table-head, .md-table-row { display: grid; align-items: center; gap: var(--space-4); }
+.md-table-head { padding: var(--space-4) 0 var(--space-2); font-size: var(--text-sm); color: var(--text-muted); }
+.md-table-row { min-height: 28px; padding: var(--space-3) 0; border-top: 1px solid var(--border); }
+.md-table-row > span { min-width: 0; overflow-wrap: anywhere; }
+.md-cols-ban { grid-template-columns: minmax(0, 1fr) 120px 120px 100px; }
+.md-cols-log { grid-template-columns: minmax(0, 1fr) 120px 120px; }
+.md-cell-action { display: flex; justify-content: flex-end; }
+.md-inline-link { color: inherit; font-size: inherit; }
+.md-entries { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--text-sm); }
+.md-entries li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto; gap: var(--space-3); }
+.md-doors { border-color: var(--border); background: var(--bg-elevated); }
+.md-doors.closed { border-color: var(--danger); }
+.md-filters { display: flex; gap: var(--space-3); max-width: 760px; margin-top: var(--space-5); }
+.md-filters select { min-width: 200px; }
+.md-log { margin-top: var(--space-5); }
+.md-more {
+  display: block;
+  width: 100%;
+  max-width: 760px;
+  margin: var(--space-4) 0 0;
+  padding: var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: center;
+}
+button.md-more { cursor: pointer; }
+button.md-more:hover { color: var(--text); }

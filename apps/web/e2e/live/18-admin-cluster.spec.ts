@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { openHubAdminSection } from "../helpers/settings";
-import { channelButton, confirmInApp, createChannel, expectInHub, hubApi, newMemberPage, openSettingRow, settingRow, uniqueName } from "./helpers/live";
+import { channelButton, confirmInApp, createChannel, expectInHub, hubApi, newMemberPage, openSettingRow, uniqueName } from "./helpers/live";
 
 // P18 — admin features ported from desktop: audit log, hub icon library,
 // alliances, entry requirements (lobby/challenge/ban lists), and per-channel bans. Each is
@@ -21,7 +21,7 @@ test("audit log opens on the newest event, written as a sentence", async ({ page
   await createChannel(page, channel);
   await openAdminTab(page, "Audit log");
   await expect(page.getByRole("heading", { name: "Activity log" })).toBeVisible();
-  await expect(page.locator(".audit-entry-what").first()).toContainText(`created #${channel}`, { timeout: 10000 });
+  await expect(page.locator(".md-table-row").first()).toContainText(`created #${channel}`, { timeout: 10000 });
 });
 
 test("create and delete a hub SVG icon", async ({ page }) => {
@@ -109,12 +109,19 @@ test("entry requirements: the challenge mode reaches the hub", async ({ page }) 
   await mode.selectOption("off");
   await saveDraft(page);
   await expect.poll(published, { timeout: 10000 }).toBe("off");
+});
 
-  // The ban lists moved here from Moderation. Whether our own list is
-  // published comes from the hub, so a switch that renders says little; the
-  // section itself and its add controls are what must be reachable.
-  await expect(page.getByRole("heading", { name: "Federated ban lists", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "+ Follow a list" })).toBeVisible({ timeout: 10000 });
+test("the ban page holds the followed ban lists and the exceptions", async ({ page }) => {
+  await page.goto("/");
+  await expectInHub(page);
+  await openAdminTab(page, "Bans");
+  // Whether our own list is published comes from the hub, so a switch that
+  // renders says little; the sections and their add controls are what must
+  // be reachable.
+  await expect(page.getByRole("heading", { name: "Other hubs' ban lists", exact: true })).toBeVisible();
+  await expect(page.getByPlaceholder("A list's address")).toBeVisible({ timeout: 10000 });
+  await expect(page.getByRole("heading", { name: "Exceptions", exact: true })).toBeVisible();
+  await expect(page.getByPlaceholder("Public key")).toBeVisible();
 });
 
 test("channel bans: ban and unban a real member", async ({ page, browser }) => {
@@ -165,18 +172,10 @@ test("the moderation tab shows the content report queue", async ({ page }) => {
   await expectInHub(page);
   await openAdminTab(page, "Reports");
 
-  // Each of the three sections is one settings row, and a row's own line is
-  // computed from what the hub answered — so reading the line is what says
-  // the fetch landed. An error renders in the body instead, and none of these
-  // lines can be reached by a section that rendered its own defaults.
-  //
-  // Nobody has reported anything on this hub, and saying so is the section
-  // having loaded.
-  const reports = settingRow(page, "Content reports");
-  await expect(reports).toBeVisible({ timeout: 10000 });
-  await expect(reports.locator(".setting-row-state")).toHaveText("No pending reports.", {
-    timeout: 10000,
-  });
+  // The empty line is drawn only once the hub answered: an error renders
+  // instead, and loading says so. Nobody has reported anything on this hub.
+  await expect(page.getByRole("heading", { name: "Reported messages · 0", exact: true })).toBeVisible({ timeout: 10000 });
+  await expect(page.getByText("No pending reports.", { exact: true })).toBeVisible({ timeout: 10000 });
 
 });
 

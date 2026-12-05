@@ -534,12 +534,12 @@ export { useFormerMembersState, FormerMembersContext } from "./hooks/useFormerMe
 
 export { RemoveHubModal } from "./components/RemoveHubModal";
 export { EncryptionWarningModal } from "./components/EncryptionWarningModal";
-export { ContentReportsSection } from "./components/admin/ContentReportsSection";
-export { BanlistFlagsSection } from "./components/admin/BanlistFlagsSection";
-export type { BanlistFlagsActions } from "./components/admin/BanlistFlagsSection";
-export { LockdownSection } from "./components/admin/LockdownSection";
-export type { LockdownActions, LockdownSettings } from "./components/admin/LockdownSection";
-export type { FederatedBanlistActions } from "./components/admin/FederatedBanlistSection";
+export { ReportsPage, groupReports } from "./components/admin/ReportsPage";
+export type { BanlistFlagsActions, ContentReportsActions } from "./components/admin/ReportsPage";
+export { RaidPage, lockdownSpan } from "./components/admin/RaidPage";
+export type { LockdownActions, LockdownSettings } from "./components/admin/RaidPage";
+export { BansPage } from "./components/admin/BansPage";
+export type { FederatedBanlistActions } from "./components/admin/BansPage";
 export { OutgoingWebhooksSection } from "./components/admin/OutgoingWebhooksSection";
 export type { OutgoingWebhookActions } from "./components/admin/OutgoingWebhooksSection";
 export {
@@ -547,7 +547,6 @@ export {
   eventSubscriptionsAreValid,
 } from "./components/events/EventSubscriptionEditor";
 export type { EventSubscriptionEditorProps } from "./components/events/EventSubscriptionEditor";
-export type { ContentReportsActions } from "./components/admin/ContentReportsSection";
 export type { EncryptionWarning } from "./components/EncryptionWarningModal";
 export { homeHubStatus } from "./utils/homeHubStatus";
 export { resolveStoredPresence, storedPresenceFor } from "./utils/presenceExpiry";
