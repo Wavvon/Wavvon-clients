@@ -1,0 +1,169 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { MemberAdminInfo, RoleCategory, RoleInfo } from "../../types";
+import type { PermissionCatalogueEntry } from "../../utils/channelPermissions";
+import { safeRoleColor } from "../../utils/roleAppearance";
+import { Avatar } from "../Avatar";
+import { EmojiPicker } from "../content/EmojiPicker";
+import { Switch } from "../settings/Switch";
+import { SettingsCard } from "../settings/voice/SettingsCard";
+import { SettingsListRow } from "../settings/SettingsListRow";
+import { RolePermissionList } from "./RolePermissionList";
+import type { RoleDraft } from "./roleDraft";
+
+const SWATCHES = ["#27ae60", "#2980b9", "#f39c12", "#e74c3c", "#8e44ad"];
+
+interface Props {
+  /** With the draft applied. */
+  role: RoleInfo;
+  /** null for @everyone. */
+  memberCount: number | null;
+  showAppearance: boolean;
+  /** Absent on a hub without role categories. */
+  categories?: RoleCategory[];
+  onDraft: (patch: RoleDraft) => void;
+  permissionIds: string[];
+  catalogue: PermissionCatalogueEntry[];
+  membersPanel?: {
+    members: MemberAdminInfo[];
+    /** Public keys holding the role in the draft. */
+    holders: string[];
+    /** False when the role is at or above the viewer's own rank. */
+    canEdit: boolean;
+    onChange: (holders: string[]) => void;
+  };
+  onDelete?: () => void;
+}
+
+const nameOf = (m: MemberAdminInfo) => m.display_name || m.public_key.slice(0, 8);
+
+/** H-Ruolo: one role, second level of Ruoli. Everything here is part of the draft. */
+export function RolePage({ role, memberCount, showAppearance, categories, onDraft, permissionIds, catalogue, membersPanel, onDelete }: Props) {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState("");
+  const color = safeRoleColor(role.color);
+  const custom = color && !SWATCHES.includes(color.toLowerCase()) ? color : null;
+  const holders = membersPanel ? membersPanel.members.filter((m) => membersPanel.holders.includes(m.public_key)) : [];
+  const needle = query.trim().toLowerCase();
+  const candidates = membersPanel && needle
+    ? membersPanel.members.filter((m) => !membersPanel.holders.includes(m.public_key) && nameOf(m).toLowerCase().includes(needle)).slice(0, 8)
+    : [];
+
+  return (
+    <>
+      <p className="st-lead">
+        {memberCount === null ? t("hub.admin.people.roles.everyone_members") : t("hub.admin.people.roles.members", { count: memberCount })}
+      </p>
+
+      {showAppearance && (
+        <div className="vs-group">
+          <h2 className="vs-group-title">{t("hub.admin.people.role.appearance")}</h2>
+          <SettingsCard>
+            <SettingsListRow title={t("hub.admin.people.role.name")}>
+              <EmojiPicker onPick={(icon) => onDraft({ icon })} unicodeOnly buttonClassName="btn-small pp-icon-pick" />
+              {role.icon && (
+                <button type="button" className="btn-small" title={t("hub.admin.roles.clear_icon")} aria-label={t("hub.admin.roles.clear_icon")} onClick={() => onDraft({ icon: null })}>
+                  {role.icon} ×
+                </button>
+              )}
+              <input type="text" aria-label={t("hub.admin.people.role.name")} value={role.name} onChange={(e) => onDraft({ name: e.target.value })} />
+            </SettingsListRow>
+            <SettingsListRow title={t("hub.admin.people.role.color")}>
+              <span className="pp-swatches" role="radiogroup" aria-label={t("hub.admin.people.role.color")}>
+                {SWATCHES.map((hex) => {
+                  const on = color?.toLowerCase() === hex;
+                  return (
+                    <button
+                      key={hex}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      className={`pp-swatch${on ? " on" : ""}`}
+                      style={{ background: hex }}
+                      title={on ? t("hub.admin.people.role.color_clear") : hex}
+                      aria-label={hex}
+                      onClick={() => onDraft({ color: on ? null : hex })}
+                    />
+                  );
+                })}
+                <label className={`pp-swatch pp-swatch-custom${custom ? " on" : ""}`} title={t("hub.admin.people.role.color_custom")} style={custom ? { background: custom } : undefined}>
+                  <input type="color" aria-label={t("hub.admin.people.role.color_custom")} value={custom ?? "#888888"} onChange={(e) => onDraft({ color: e.target.value })} />
+                </label>
+              </span>
+            </SettingsListRow>
+            {categories && (
+              <SettingsListRow title={t("hub.admin.people.role.group")}>
+                <select aria-label={t("hub.admin.people.role.group")} value={role.category_id ?? ""} onChange={(e) => onDraft({ category_id: e.target.value || null })}>
+                  <option value="">{t("hub.admin.people.roles.no_group")}</option>
+                  {categories.slice().sort((a, b) => a.position - b.position).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </SettingsListRow>
+            )}
+            <SettingsListRow title={t("hub.admin.people.role.apart")}>
+              <Switch label={t("hub.admin.people.role.apart")} checked={!!role.display_separately} onChange={(v) => onDraft({ display_separately: v })} />
+            </SettingsListRow>
+          </SettingsCard>
+        </div>
+      )}
+
+      <RolePermissionList ids={permissionIds} catalogue={catalogue} granted={role.permissions} onChange={(permissions) => onDraft({ permissions })} />
+
+      {membersPanel && (
+        <div className="vs-group">
+          <h2 className="vs-group-title">{t("hub.admin.people.role.members")}</h2>
+          <SettingsCard>
+            {holders.map((m) => (
+              <SettingsListRow key={m.public_key} lead={<Avatar name={m.display_name} pubkey={m.public_key} size={30} />} title={nameOf(m)}>
+                {membersPanel.canEdit && (
+                  <button
+                    type="button"
+                    className="btn-small"
+                    aria-label={t("hub.admin.roles.member_remove_aria", { name: nameOf(m) })}
+                    onClick={() => membersPanel.onChange(membersPanel.holders.filter((pk) => pk !== m.public_key))}
+                  >
+                    {t("hub.admin.people.role.remove_member")}
+                  </button>
+                )}
+              </SettingsListRow>
+            ))}
+            {membersPanel.canEdit ? (
+              <div className="st-field-row pp-member-add">
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={t("hub.admin.people.role.add_member")}
+                  aria-label={t("hub.admin.people.role.add_member")}
+                />
+                {candidates.length > 0 && (
+                  <ul className="st-menu-list pp-suggest" role="listbox">
+                    {candidates.map((m) => (
+                      <li key={m.public_key} role="none">
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={false}
+                          onClick={() => { membersPanel.onChange([...membersPanel.holders, m.public_key]); setQuery(""); }}
+                        >
+                          {nameOf(m)}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ) : (
+              <p className="muted st-field-row">{t("hub.admin.roles.members_locked")}</p>
+            )}
+          </SettingsCard>
+        </div>
+      )}
+
+      {onDelete && (
+        <div className="vs-group">
+          <button type="button" className="btn-small danger" onClick={onDelete}>{t("hub.admin.people.role.delete")}</button>
+        </div>
+      )}
+    </>
+  );
+}

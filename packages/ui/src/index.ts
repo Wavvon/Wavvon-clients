@@ -412,10 +412,8 @@ export { HubAdminPage } from "./components/admin/HubAdminPage";
 export type { HubAdminTab, HubAdminPageProps, MemberAction } from "./components/admin/HubAdminPage";
 export { RolesSection, ALL_PERMISSIONS } from "./components/admin/RolesSection";
 export type { RolesSectionActions, RoleUpdateInput } from "./components/admin/RolesSection";
-export { MemberRoleManager } from "./components/admin/MemberRoleManager";
-export type { MemberRoleManagerActions } from "./components/admin/MemberRoleManager";
-export { RoleCategoryManager } from "./components/admin/RoleCategoryManager";
-export type { RoleCategoryManagerActions } from "./components/admin/RoleCategoryManager";
+export type { MemberRoleManagerActions } from "./components/admin/memberRoleActions";
+export type { RoleCategoryManagerActions } from "./components/admin/RolesSection";
 export { ColorSwatchPicker } from "./components/admin/ColorSwatchPicker";
 export { ServerTagsSection } from "./components/admin/ServerTagsSection";
 export type { ServerTagsSectionActions } from "./components/admin/ServerTagsSection";
@@ -425,7 +423,7 @@ export { AuditLogSection, normalizeAuditPage } from "./components/admin/AuditLog
 export type { AuditLogSectionActions, AuditLogQuery } from "./components/admin/AuditLogSection";
 export type { BadgesSectionActions } from "./components/admin/BadgesSection";
 export type { EntryRequirementsActions } from "./components/admin/EntryRequirementsSection";
-export type { MemberCertActions } from "./components/admin/MemberCertStrip";
+export type { MemberCertActions } from "./components/admin/CertificatesPage";
 export type { BadgeCatalogueActions } from "./components/admin/BadgeCatalogueActions";
 
 // ---------------------------------------------------------------------------

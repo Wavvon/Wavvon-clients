@@ -2,8 +2,8 @@ import { test, expect } from "@playwright/test";
 import { expectInHub, hubApi, uniqueName, openRolesAdmin } from "./helpers/live";
 
 // P77 — roles reorder in one call (clients#286): the admin drags a role up
-// with the keyboard (dnd-kit: Space picks up, arrows move, Space drops) and
-// the hub holds the new order.
+// with the keyboard (dnd-kit: Space picks up, arrows move, Space drops), saves
+// the page, and the hub holds the new order.
 
 type Role = { id: string; name: string; priority: number };
 
@@ -40,6 +40,8 @@ test("reorder roles by keyboard drag and save them in one call", async ({ page }
   await page.keyboard.press("ArrowUp");
   await expect(live.filter({ hasText: `over droppable area ${ids[0]}` })).toHaveCount(1);
   await page.keyboard.press("Space");
+  // The new order is part of the page draft until its one Save.
+  await page.locator(".settings-save-notice").getByRole("button", { name: "Save", exact: true }).click();
   expect((await put).status()).toBe(200);
 
   const ours = (await hubApi<Role[]>(page, "/roles"))

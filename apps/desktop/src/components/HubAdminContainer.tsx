@@ -173,6 +173,7 @@ export function HubAdminContainer({
       surveyActions={surveyActions}
       applicationActions={applicationActions}
       joinFormsCapable={joinFormsCapable}
+      emojisPermission={hubCaps.includes("emojis.manage")}
     />
   );
 }

@@ -37,9 +37,9 @@ test("hub custom emoji appear in the composer but not in icon pickers", async ({
 
   // A role icon picker (unicodeOnly) does NOT — no "This server" section.
   await openRolesAdmin(page);
-  // A new role opens on Appearance, where the icon picker is.
+  // A new role opens on its page; the icon picker sits in the Name row.
   const editor = await createRoleInEditor(page, uniqueName("Emo"));
-  await editor.getByRole("button", { name: "Add reaction" }).click();
+  await editor.getByRole("button", { name: "Emoji", exact: true }).click();
   // The picker is open, but with no hub-emoji section.
   await expect(page.getByText("Standard").first()).toBeVisible({ timeout: 10000 });
   await expect(page.getByText("This server")).toHaveCount(0);

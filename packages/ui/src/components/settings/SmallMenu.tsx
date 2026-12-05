@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { ChevronIcon } from "../Icons";
 
 export interface SmallMenuItem {
@@ -6,6 +6,8 @@ export interface SmallMenuItem {
   onSelect: () => void;
   danger?: boolean;
   disabled?: boolean;
+  /** A line above this item: the start of another block of the list. */
+  separated?: boolean;
 }
 
 /** A small button that opens a short list of actions under it. */
@@ -37,17 +39,20 @@ export function SmallMenu({ label, items }: { label: string; items: SmallMenuIte
       {open && (
         <ul className="st-menu-list" role="menu">
           {items.map((i) => (
-            <li key={i.label} role="none">
-              <button
-                type="button"
-                role="menuitem"
-                className={i.danger ? "danger" : undefined}
-                disabled={i.disabled}
-                onClick={() => { setOpen(false); i.onSelect(); }}
-              >
-                {i.label}
-              </button>
-            </li>
+            <Fragment key={i.label}>
+              {i.separated && <li role="separator" className="st-menu-sep" />}
+              <li role="none">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={i.danger ? "danger" : undefined}
+                  disabled={i.disabled}
+                  onClick={() => { setOpen(false); i.onSelect(); }}
+                >
+                  {i.label}
+                </button>
+              </li>
+            </Fragment>
           ))}
         </ul>
       )}

@@ -383,45 +383,44 @@ export async function openPermissionSection(scope: Locator, name: string): Promi
   await expect(header).toHaveAttribute("aria-expanded", "true");
 }
 
-/** Hub settings, Roles: the list on the left, the selected role's editor on
- *  the right. */
+/** Hub settings, Roles: the roles in their groups. */
 export async function openRolesAdmin(page: Page): Promise<void> {
   await page.locator(".hub-header-button").click();
   await page.getByRole("button", { name: "Hub settings" }).click();
   await page.locator(".settings-menu").getByRole("button", { name: "Roles", exact: true }).click();
-  await expect(page.locator(".roles-list-pane")).toBeVisible();
+  await expect(page.getByRole("button", { name: "+ New role", exact: true })).toBeVisible();
 }
 
-/** Selects `name` in the roles list and returns the editor pane. */
+/** Opens `name`'s own page, the second level of Roles, and returns the page.
+ *  The built-in everyone role is listed as "@everyone". */
 export async function selectRole(page: Page, name: string): Promise<Locator> {
-  await page.locator(".roles-row-main", { hasText: name }).first().click();
-  const editor = page.locator(".roles-editor");
-  await expect(editor.getByRole("heading", { name, exact: true })).toBeVisible();
-  return editor;
+  await page.getByRole("button", { name: `Edit ${name}`, exact: true }).click();
+  await expect(page.locator(".settings-page-title")).toHaveText(name);
+  return page.locator(".settings-content");
 }
 
-/** "+ New" creates a role at once and opens it on Appearance; this renames it
- *  and saves, then returns the editor pane. */
+/** "+ New role" creates a role at once and opens its page; this renames it
+ *  and saves, then returns the page. */
 export async function createRoleInEditor(page: Page, name: string): Promise<Locator> {
-  await page.locator(".roles-list-pane").getByRole("button", { name: "+ New" }).click();
-  const editor = page.locator(".roles-editor");
-  await expect(editor.getByRole("tab", { name: "Appearance" })).toHaveAttribute("aria-selected", "true");
-  await editor.getByRole("textbox", { name: "Name" }).fill(name);
+  await page.getByRole("button", { name: "+ New role", exact: true }).click();
+  const editor = page.locator(".settings-content");
+  await expect(page.locator(".settings-page-title")).toHaveText("New role");
+  await editor.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   await saveRole(page);
-  await expect(editor.getByRole("heading", { name, exact: true })).toBeVisible();
+  await expect(page.locator(".settings-page-title")).toHaveText(name);
   return editor;
 }
 
-/** Saves the pending edits and waits for the save bar to go away. */
+/** Saves the page's draft through the shell's one Save. */
 export async function saveRole(page: Page): Promise<void> {
-  const bar = page.locator(".roles-savebar");
-  await bar.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(bar).toBeHidden({ timeout: 10000 });
+  const notice = page.locator(".settings-save-notice");
+  await notice.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(notice).toContainText("Saved", { timeout: 10000 });
 }
 
-/** Deletes the role open in the editor, through the app's confirmation. */
+/** Deletes the role whose page is open, through the app's confirmation. */
 export async function deleteSelectedRole(page: Page): Promise<void> {
-  await page.locator(".roles-editor-header").getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "Delete role", exact: true }).click();
   await confirmInApp(page);
-  await expect(page.locator(".roles-editor")).toBeHidden({ timeout: 10000 });
+  await expect(page.getByRole("button", { name: "+ New role", exact: true })).toBeVisible({ timeout: 10000 });
 }

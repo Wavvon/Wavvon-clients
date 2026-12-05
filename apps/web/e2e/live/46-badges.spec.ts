@@ -25,8 +25,8 @@ test("owner defines a badge in the catalogue and grants it; it lands in the memb
     await page.getByRole("button", { name: "Hub settings" }).click();
     await openHubAdminSection(page, "Badges");
 
-    // A hub with the catalogue defines the badge once, then grants it from
-    // the badge's own page.
+    // A hub with the catalogue defines the badge once, then gives it from its
+    // row; the badge's own page lists who holds it.
     const badgeName = uniqueName("Raid Leader");
     await page.getByRole("button", { name: "New badge" }).click();
     const create = page.getByRole("dialog", { name: "New badge" });
@@ -35,15 +35,18 @@ test("owner defines a badge in the catalogue and grants it; it lands in the memb
     await create.getByRole("button", { name: "Create", exact: true }).click();
     await expect(create).toBeHidden();
 
-    await page.locator(".badge-row-main", { hasText: badgeName }).click();
-    // The badge opens in place of the catalogue.
-    const detail = page.locator(".badge-detail");
-    await expect(detail.getByRole("heading", { name: badgeName })).toBeVisible();
-    await detail.getByRole("button", { name: "Grant to…" }).click();
-    await detail.getByLabel("Find a member").fill(memberName);
-    await detail.getByRole("checkbox", { name: memberName }).check();
-    await detail.getByRole("button", { name: "Grant to 1 member" }).click();
-    await expect(detail.locator(".certs-table")).toContainText(memberName);
+    const row = page.locator(".vs-row-group", { has: page.locator(".vs-row-title", { hasText: badgeName }) });
+    await row.getByRole("button", { name: "Give", exact: true }).click();
+    await row.getByLabel("Find a member").fill(memberName);
+    await row.getByRole("checkbox", { name: memberName }).check();
+    await row.getByRole("button", { name: "Grant to 1 member" }).click();
+    await expect(row.locator(".vs-row-desc")).toContainText("1 holds it");
+
+    // "Who holds it" opens the badge as a second-level page.
+    await row.getByRole("button", { name: "More" }).click();
+    await row.getByRole("menuitem", { name: "Who holds it" }).click();
+    await expect(page.locator(".settings-page-title")).toHaveText(badgeName);
+    await expect(page.locator(".badge-detail .certs-table")).toContainText(memberName);
 
     // The badge (a labelled cert) is now in the member's portfolio.
     await expect

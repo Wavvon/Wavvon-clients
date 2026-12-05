@@ -7,8 +7,8 @@ import { expectInHub, hubApi, uniqueName, openRolesAdmin, selectRole, saveRole }
 
 const groupOf = (page: Page, cat: string) =>
   page
-    .locator(".roles-list-pane .role-category-group")
-    .filter({ has: page.locator(".role-category-header", { hasText: cat }) });
+    .locator(".settings-content .vs-group")
+    .filter({ has: page.locator(".vs-group-title", { hasText: cat }) });
 
 test("role category grouping, color, and icon persist", async ({ page }) => {
   await page.goto("/");
@@ -22,36 +22,33 @@ test("role category grouping, color, and icon persist", async ({ page }) => {
 
   await openRolesAdmin(page);
 
-  // Categories live in their own dialog.
+  // A group is added under the list, at once.
   const cat = uniqueName("teams");
-  await page.getByRole("button", { name: "Manage categories" }).click();
-  const dialog = page.getByRole("dialog", { name: "Manage categories" });
-  await dialog.getByPlaceholder("New category, e.g. Moderation").fill(cat);
-  await dialog.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(dialog.locator(".roles-cat-row", { hasText: cat })).toContainText("0 roles");
-  await dialog.getByRole("button", { name: "Done" }).click();
-  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "+ New role group" }).click();
+  await page.getByRole("textbox", { name: "Name of the new group" }).fill(cat);
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(groupOf(page, cat)).toContainText("No roles in this group.");
 
   // File the role under it, colour it and give it an icon, in one save.
   const editor = await selectRole(page, role);
-  await editor.getByRole("tab", { name: "Appearance" }).click();
-  await editor.getByRole("combobox", { name: "Category" }).selectOption({ label: cat });
-  await editor.getByTitle("#e74c3c", { exact: true }).click();
-  await editor.getByRole("button", { name: "Add reaction" }).click();
+  await editor.getByRole("combobox", { name: "Group" }).selectOption({ label: cat });
+  await editor.getByRole("radio", { name: "#e74c3c" }).click();
+  await editor.getByRole("button", { name: "Emoji", exact: true }).click();
   await page.locator(".reaction-picker-emoji", { hasText: "🎮" }).first().click();
   await saveRole(page);
 
-  const row = groupOf(page, cat).locator(".roles-row", { hasText: role });
+  await page.locator(".settings-back").click();
+  const row = groupOf(page, cat).locator(".pp-role-row", { hasText: role });
   await expect(row).toBeVisible();
-  await expect(row.locator(".roles-dot")).toHaveCSS("background-color", "rgb(231, 76, 60)");
+  await expect(row).toContainText("🎮");
+  await expect(row.locator(".pp-dot")).toHaveCSS("background-color", "rgb(231, 76, 60)");
 
   // Persistence: reload and re-open.
   await page.reload();
   await expectInHub(page);
   await openRolesAdmin(page);
-  await expect(groupOf(page, cat).locator(".roles-row", { hasText: role })).toBeVisible();
+  await expect(groupOf(page, cat).locator(".pp-role-row", { hasText: role })).toContainText("🎮");
   const after = await selectRole(page, role);
-  await after.getByRole("tab", { name: "Appearance" }).click();
-  await expect(after.locator(".roles-preview")).toContainText("🎮");
-  await expect(after.getByTitle("#e74c3c", { exact: true })).toHaveClass(/\bselected\b/);
+  await expect(after.getByRole("radio", { name: "#e74c3c" })).toHaveAttribute("aria-checked", "true");
+  await expect(after.getByRole("combobox", { name: "Group" })).toHaveValue(/.+/);
 });
