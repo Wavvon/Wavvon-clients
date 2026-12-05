@@ -1677,7 +1677,6 @@
   "settings.voice.complexity.label": "Komplexität",
   "settings.voice.devices.system_default": "Systemstandard",
   "settings.voice.devices.unnamed": "Gerät {n}",
-  "settings.voice.mic_test.start": "Mikrofontest starten",
   "settings.voice.mic_test.stop": "Test beenden",
   "settings.voice.microphone": "Mikrofon",
   "settings.voice.noise.label": "Rauschunterdrückung",
