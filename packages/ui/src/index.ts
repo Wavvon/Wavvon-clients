@@ -40,7 +40,7 @@ export { AudioProfileSection } from "./components/AudioProfileSection";
 export { Avatar } from "./components/Avatar";
 export { CrestMark } from "./components/users/CrestMark";
 export { absoluteCrest, applyCrestChoice, loadCrestOptions, CREST_CHOICE_KEY } from "./utils/crest";
-export type { CrestChoiceActions } from "./components/settings/CrestChoiceSection";
+export type { CrestChoiceActions } from "./components/profile/useCrestDraft";
 export type { GetJson } from "./utils/crest";
 export type { CrestPolicy, CrestPolicyActions } from "./components/admin/CrestPolicySection";
 export type { CrestEditorActions, OwnCrest } from "./components/admin/CrestEditor";
@@ -441,7 +441,6 @@ export type { BadgeCatalogueActions } from "./components/admin/BadgeCatalogueAct
 // ---------------------------------------------------------------------------
 export { ProfileTab } from "./components/settings/ProfileTab";
 export { ProfileEditorSection } from "./components/settings/ProfileEditorSection";
-export { MyCertificationsSection } from "./components/settings/MyCertificationsSection";
 export { TrustedIssuersSection } from "./components/settings/TrustedIssuersSection";
 export { TrustedIssuersTab } from "./components/settings/TrustedIssuersTab";
 export { userSettingsLayout } from "./components/settings/userSettingsLayout";
@@ -456,7 +455,6 @@ export {
   normalizePubkey,
 } from "./utils/trustRoots";
 export type { TrustRoot } from "./utils/trustRoots";
-export { FavoriteHubsEditor } from "./components/settings/FavoriteHubsEditor";
 export { AvatarChooser } from "./components/settings/AvatarChooser";
 export type {
   ProfileAccountRef,

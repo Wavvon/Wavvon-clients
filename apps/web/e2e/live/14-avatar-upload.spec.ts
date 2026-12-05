@@ -36,7 +36,7 @@ test("upload an avatar image; it saves as a data URL", async ({ page }) => {
   });
 
   // The card's avatar renders the cropped data URL (JPEG).
-  const preview = page.locator(".profile-card-avatar-wrap img.avatar-img");
+  const preview = page.locator(".pc-avatar img.avatar-img");
   await expect(preview).toBeVisible({ timeout: 10000 });
   await expect(preview).toHaveAttribute("src", /^data:image\/jpeg/);
 
