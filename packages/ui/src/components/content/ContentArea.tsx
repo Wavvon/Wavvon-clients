@@ -72,6 +72,8 @@ interface Props {
   searchQuery: string;
   dmMessages: Record<string, DmMessage[]>;
   allianceMessages: Message[];
+  /** See `AlliancesReturn.allianceReadRefused`. */
+  allianceReadRefused?: boolean;
   allianceScrollback: AllianceScrollback;
   users: User[];
   publicKey: string | null;
@@ -197,7 +199,7 @@ export function ContentArea({
   view, activeHubId, hubs, channels, onBreadcrumbCategoryClick,
   selectedChannel, selectedConversation, selectedAllianceChannel,
   messages, searchResults, searchOpen, searchQuery,
-  dmMessages, allianceMessages, allianceScrollback,
+  dmMessages, allianceMessages, allianceReadRefused, allianceScrollback,
   users, publicKey, blockedUsers, knownDisplayNames, myDisplayName,
   isAdmin, myRoles, editingMessageId, editingDraft, replyTarget,
   pendingAttachments, channelFiles, stickToBottom, newWhileScrolledUp,
@@ -706,6 +708,7 @@ export function ContentArea({
             connectionStatus={connectionStatus}
             selectedAllianceChannel={selectedAllianceChannel}
             allianceMessages={allianceMessages}
+            readRefused={allianceReadRefused}
             scrollback={allianceScrollback}
             inputText={inputText}
             knownDisplayNames={knownDisplayNames}

@@ -28,6 +28,7 @@ interface Props {
   cameras: Map<string, MediaStream>;
   soundboardChipsByChannel: Record<string, SoundboardChip[]>;
   allianceScrollback: AllianceScrollback;
+  allianceReadRefused: boolean;
   view: "channels" | "dms";
   channels: Channel[];
   users: User[];
@@ -70,7 +71,7 @@ interface Props {
 export function ContentAreaContainer({
   cameras,
   soundboardChipsByChannel,
-  allianceScrollback, view, channels, users, publicKey, blockedUsers,
+  allianceScrollback, allianceReadRefused, view, channels, users, publicKey, blockedUsers,
   knownDisplayNames, myDisplayName, isAdmin, myRoles,
   memberSidebarHidden, setMemberSidebarHidden, hideBirthdays,
   openEditDescription, setUserContextMenu, slashCommands, openImage,
@@ -169,6 +170,7 @@ export function ContentAreaContainer({
         dmMessages={dms.dmMessages}
         allianceMessages={channelMessages.allianceMessages}
         allianceScrollback={allianceScrollback}
+        allianceReadRefused={allianceReadRefused}
         users={users}
         publicKey={publicKey}
         blockedUsers={blockedUsers}

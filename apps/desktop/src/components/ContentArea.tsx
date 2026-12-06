@@ -129,6 +129,7 @@ interface Props {
   dmMessages: Record<string, DmMessage[]>;
   allianceMessages: Message[];
   allianceScrollback: AllianceScrollback;
+  allianceReadRefused?: boolean;
   users: User[];
   publicKey: string | null;
   blockedUsers: Set<string>;

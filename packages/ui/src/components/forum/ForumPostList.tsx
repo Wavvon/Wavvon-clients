@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import type { PostSummary, ForumTagDef, User } from "../../types";
-import { formatRelative, formatPubkey } from "@wavvon/core";
+import { formatRelative, formatPubkey, isAllianceReadNotGranted } from "@wavvon/core";
 import type { ForumActions } from "./ForumView";
 import { LockIcon, ForumIcon, SearchIcon } from "../Icons";
 import { Avatar } from "../Avatar";
@@ -39,6 +39,8 @@ export function ForumPostList({ channelId, channelName, channelDescription, canC
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The owning hub of an alliance forum does not let our visitors read it.
+  const [readRefused, setReadRefused] = useState(false);
   const [tags, setTags] = useState<ForumTagDef[]>([]);
   const [activeTagId, setActiveTagId] = useState<string | undefined>(undefined);
   const [layout, setLayout] = useState<ForumLayout>(readLayout);
@@ -51,6 +53,7 @@ export function ForumPostList({ channelId, channelName, channelDescription, canC
   const load = useCallback(async (replace: boolean, cur?: string, tagId?: string) => {
     setLoading(true);
     setError(null);
+    setReadRefused(false);
     try {
       const res = allianceId
         ? await actions.listAlliancePosts!(allianceId, channelId, cur, tagId)
@@ -59,7 +62,8 @@ export function ForumPostList({ channelId, channelName, channelDescription, canC
       setCursor(res.cursor);
       setHasMore(!!res.cursor);
     } catch (e) {
-      setError(String(e));
+      if (allianceId && isAllianceReadNotGranted(e)) setReadRefused(true);
+      else setError(String(e));
     } finally {
       setLoading(false);
     }
@@ -156,7 +160,7 @@ export function ForumPostList({ channelId, channelName, channelDescription, canC
         {shown.map((p) => <ForumPostRow key={p.id} post={p} users={users} layout={layout} self={!!publicKey && p.author_pubkey === publicKey} onClick={() => onOpenPost(p)} />)}
       </ul>
       {posts.length === 0 && !loading && !error && (
-        <p className="muted forum-list-note">{t("forum.list.empty")}</p>
+        <p className="muted forum-list-note">{readRefused ? t("forum.errors.read_not_granted") : t("forum.list.empty")}</p>
       )}
       {loading && <p className="muted forum-list-note">{t("forum.list.loading")}</p>}
       {hasMore && !loading && (

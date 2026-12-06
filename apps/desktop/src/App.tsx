@@ -1579,6 +1579,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                   cameras={cameras}
                   soundboardChipsByChannel={soundboardChipsByChannel}
                   allianceScrollback={alliances.allianceScrollback}
+                  allianceReadRefused={alliances.allianceReadRefused}
                   view={view}
                   channels={channels}
                   users={users}

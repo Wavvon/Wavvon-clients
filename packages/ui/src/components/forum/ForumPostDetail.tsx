@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { StoredAttachment } from "../StoredAttachment";
 import { isAttachmentRef } from "../../utils/attachments";
 import type { PostDetail, ReplyView, ReactionCount, ForumAttachment, AttachmentRef, ForumTagDef, User } from "../../types";
-import { formatRelative, formatPubkey } from "@wavvon/core";
+import { formatRelative, formatPubkey, isAllianceReadNotGranted } from "@wavvon/core";
 import { describeForumWriteError } from "./forumErrors";
 import { ForumTagPicker } from "./ForumTagPicker";
 import { toggleTagSelection } from "../../utils/forumTags";
@@ -152,6 +152,7 @@ export function ForumPostDetail({
   const [post, setPost] = useState<PostDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [readRefused, setReadRefused] = useState(false);
   const [replyBody, setReplyBody] = useState("");
   const [replyTo, setReplyTo] = useState<string | undefined>(undefined);
   const [submitting, setSubmitting] = useState(false);
@@ -189,8 +190,10 @@ export function ForumPostDetail({
         p.reply_cursor = next.reply_cursor;
       }
       setPost(p);
+      setReadRefused(false);
     } catch (e) {
-      setError(String(e));
+      if (allianceId && isAllianceReadNotGranted(e)) setReadRefused(true);
+      else setError(String(e));
     }
   }
 
@@ -367,6 +370,16 @@ export function ForumPostDetail({
   const canModerate = !readOnly && (isAdmin || canManagePosts);
 
   if (loading) return <div className="forum-detail"><p className="muted">{t("forum.detail.loading")}</p></div>;
+  if (readRefused) {
+    return (
+      <div className="forum-detail">
+        <div className="forum-detail-nav">
+          <button className="btn-secondary" onClick={onBack}>{t("forum.detail.back")}</button>
+        </div>
+        <p className="muted">{t("forum.errors.read_not_granted")}</p>
+      </div>
+    );
+  }
   if (error) return <div className="forum-detail"><p className="error-text">{error}</p></div>;
   if (!post) return null;
 

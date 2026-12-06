@@ -300,6 +300,7 @@ export function ContentArea(props: Props) {
         searchQuery={channelMessages.searchQuery}
         dmMessages={dms.dmMessages}
         allianceMessages={alliances.allianceMessages}
+        allianceReadRefused={alliances.allianceReadRefused}
         allianceScrollback={alliances.allianceScrollback}
         users={users}
         publicKey={publicKey}
