@@ -74,6 +74,7 @@ export function ProfileCard({ accountId, draft, update, clean, onEditAvatar, ext
                 placeholder={t("settings.profile.fields.status_placeholder")}
                 ariaLabel={t("settings.profile.fields.status_label")}
                 maxLength={STATUS_MAX}
+                emoji
                 clean={clean}
               />
             </span>
@@ -102,6 +103,11 @@ export function ProfileCard({ accountId, draft, update, clean, onEditAvatar, ext
                 title={t("settings.profile.banner.name_color_label")}
               />
             )}
+            {!clean && (
+              <button type="button" className="pc-link" disabled={!draft.name_color} onClick={() => update({ name_color: null })}>
+                {t("settings.profile.card.name_color_reset")}
+              </button>
+            )}
             {extras?.crest && <ProfileCrestPicker crest={extras.crest} clean={clean} />}
           </div>
           <span className="muted pc-meta">
@@ -128,6 +134,7 @@ export function ProfileCard({ accountId, draft, update, clean, onEditAvatar, ext
               ariaLabel={t("settings.profile.fields.bio_label")}
               maxLength={BIO_MAX}
               multiline
+              emoji
               clean={clean}
             />
           </div>
@@ -143,6 +150,7 @@ export function ProfileCard({ accountId, draft, update, clean, onEditAvatar, ext
               ariaLabel={t("settings.profile.card.doing")}
               maxLength={ACTIVITIES_MAX}
               multiline
+              emoji
               clean={clean}
             />
           </div>

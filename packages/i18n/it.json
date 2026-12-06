@@ -2127,6 +2127,7 @@
   "settings.profile.cover.error_too_large": "Immagine troppo grande (max 10 MB).",
   "settings.profile.cover.error_load_failed": "Impossibile caricare l'immagine, prova con un altro file.",
   "settings.profile.card.edit": "Modifica",
+  "settings.profile.card.name_color_reset": "Ripristina",
   "settings.profile.card.doing": "Cosa sto facendo",
   "settings.profile.card.birthday": "compie gli anni il {date}",
   "settings.profile.card.birthday_empty": "aggiungi il compleanno",
