@@ -213,6 +213,7 @@ commands.allow = [
   "share_channel_with_alliance",
   "unshare_channel_from_alliance",
   "alliance_managers",
+  "alliance_roles",
   "list_accounts",
   "create_account",
   "switch_account",

@@ -35,16 +35,11 @@ interface Props {
   actions: ForumActions;
   onBack: () => void;
   /** Set when this post lives in a read-through alliance-shared forum, not a
-   * locally-owned channel -- routes the detail fetch (and, when `canWrite`
-   * allows it, replies/reactions) through the alliance proxy. `readOnly`
-   * always disables moderation and edit/delete, which have no alliance
-   * write-proxy regardless of policy. */
+   * locally-owned channel -- routes the detail fetch, replies and reactions
+   * through the alliance proxy. `readOnly` always disables moderation and
+   * edit/delete, which have no alliance write-proxy. */
   allianceId?: string;
   readOnly?: boolean;
-  /** Whether replying and reacting to posts is allowed in this alliance
-   * context (forum_remote_write !== "none"). Ignored when `allianceId` is
-   * unset -- local channels are always writable per the caller's roles. */
-  canWrite?: boolean;
   hubUrl?: string;
   canAttach?: boolean;
   /** Channel setting (forum.md §10.1) -- block a retag-to-zero edit. */
@@ -150,7 +145,7 @@ function AttachmentList({ attachments, hubUrl = "" }: { attachments: (Attachment
 }
 
 export function ForumPostDetail({
-  postId, channelId, publicKey, isAdmin, canManagePosts, actions, onBack, allianceId, readOnly, canWrite = true,
+  postId, channelId, publicKey, isAdmin, canManagePosts, actions, onBack, allianceId, readOnly,
   forumRequireTag, users, hubUrl, canAttach,
 }: Props) {
   const { t } = useTranslation();
@@ -468,7 +463,6 @@ export function ForumPostDetail({
           <ReactionBar
             reactions={post.reactions ?? []}
             onToggle={(emoji, me) => void handlePostReaction(emoji, me)}
-            readOnly={!canWrite}
           />
         </>
       )}
@@ -494,7 +488,6 @@ export function ForumPostDetail({
             replyingTo={replyTo}
             onReaction={(emoji, me) => void handleReplyReaction(reply.id, emoji, me)}
             readOnly={readOnly}
-            canWrite={canWrite}
             users={users}
           />
         ))}
@@ -505,11 +498,7 @@ export function ForumPostDetail({
         )}
       </div>
 
-      {!canWrite ? (
-        <div className="forum-locked-banner">
-          <span>{t("forum.detail.read_only_banner")}</span>
-        </div>
-      ) : post.is_locked && !canModerate ? (
+      {post.is_locked && !canModerate ? (
         <div className="forum-locked-banner">
           <span>{t("forum.detail.locked_banner")}</span>
         </div>
@@ -596,7 +585,6 @@ interface ReplyRowProps {
   onReplyTo: (id: string) => void;
   onReaction: (emoji: string, me: boolean) => void;
   readOnly?: boolean;
-  canWrite?: boolean;
   users: User[];
 }
 
@@ -604,7 +592,7 @@ function ForumReplyRow({
   reply, replies, publicKey, canModerate,
   editingId, editingBody, replyingTo,
   onEditStart, onEditSave, onEditCancel, onEditBodyChange, onDelete, onReplyTo, onReaction,
-  readOnly, canWrite = true, users, hubUrl,
+  readOnly, users, hubUrl,
 }: ReplyRowProps) {
   const { t } = useTranslation();
   const quotedReply = reply.reply_to_id ? replies.find((r) => r.id === reply.reply_to_id) : null;
@@ -653,21 +641,17 @@ function ForumReplyRow({
             onToggle={onReaction}
             readOnly={readOnly}
           />
-          {(canWrite || !readOnly) && (
-            <div className="forum-reply-actions">
-              {canWrite && (
-                <button className="btn-ghost" onClick={() => onReplyTo(reply.id)}>
-                  {replyingTo === reply.id ? t("forum.detail.cancel_reply") : t("forum.detail.reply")}
-                </button>
-              )}
-              {!readOnly && (canModerate || reply.author_pubkey === publicKey) && (
-                <>
-                  <button className="btn-ghost" onClick={() => onEditStart(reply)}>{t("forum.detail.edit")}</button>
-                  <button className="btn-ghost danger" onClick={() => onDelete(reply.id)}>{t("forum.detail.delete")}</button>
-                </>
-              )}
-            </div>
-          )}
+          <div className="forum-reply-actions">
+            <button className="btn-ghost" onClick={() => onReplyTo(reply.id)}>
+              {replyingTo === reply.id ? t("forum.detail.cancel_reply") : t("forum.detail.reply")}
+            </button>
+            {!readOnly && (canModerate || reply.author_pubkey === publicKey) && (
+              <>
+                <button className="btn-ghost" onClick={() => onEditStart(reply)}>{t("forum.detail.edit")}</button>
+                <button className="btn-ghost danger" onClick={() => onDelete(reply.id)}>{t("forum.detail.delete")}</button>
+              </>
+            )}
+          </div>
         </>
       )}
     </div>

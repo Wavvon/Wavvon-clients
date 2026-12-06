@@ -347,6 +347,7 @@ pub fn run() {
             admin_alliance::share_channel_with_alliance,
             admin_alliance::unshare_channel_from_alliance,
             admin_alliance::alliance_managers,
+            admin_alliance::alliance_roles,
             // Accounts (multi-account switcher)
             accounts::list_accounts,
             accounts::create_account,

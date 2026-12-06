@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Channel } from "@wavvon/core";
 import { ErrorRetry } from "../ErrorRetry";
-import type { Alliance, AllianceDetail, AllianceInvite, AllianceManager, PendingAllianceInvite, RoleInfo, SharedChannel } from "../../types";
+import type { Alliance, AllianceDetail, AllianceInvite, AllianceManager, AllianceRole, PendingAllianceInvite, RoleInfo, SharedChannel } from "../../types";
 import { SettingsListRow } from "../settings/SettingsListRow";
 import { SmallMenu } from "../settings/SmallMenu";
 import { SettingsCard } from "../settings/voice/SettingsCard";
@@ -10,6 +10,8 @@ import { ChevronIcon } from "../Icons";
 import { joinList } from "../../utils/messageDisclosure";
 import { useDraftSection } from "../settings/SettingsDraft";
 import { AlliancePage, type AllianceDraft } from "./AlliancePage";
+import type { AllianceRoleEdit, NewAllianceRole } from "./AllianceRolesBlock";
+import type { AllianceRoleActions } from "./allianceRoleActions";
 
 export interface AlliancesSectionActions {
   listAlliances: () => Promise<Alliance[]>;
@@ -41,6 +43,8 @@ export interface AlliancesSectionActions {
   listAllianceManagers?: (allianceId: string) => Promise<AllianceManager[] | null>;
   grantAllianceManager?: (allianceId: string, roleId: string) => Promise<void>;
   revokeAllianceManager?: (allianceId: string, roleId: string) => Promise<void>;
+  /** Present on a hub advertising `alliance.roles`. */
+  roles?: AllianceRoleActions;
 }
 
 /** What the managers row needs from the roles page: delegating is
@@ -92,14 +96,55 @@ export function AlliancesSection({ activeHubUrl, hubName, channels, actions, man
   const [peopleDraft, setPeopleDraft] = useState<Record<string, boolean>>({});
   const [managersSaved, setManagersSaved] = useState<Record<string, string[]>>({});
   const [managersDraft, setManagersDraft] = useState<Record<string, string[]>>({});
+  const [rolesSaved, setRolesSaved] = useState<Record<string, AllianceRole[]>>({});
+  const [roleEdits, setRoleEdits] = useState<Record<string, Record<string, AllianceRoleEdit>>>({});
+  const [rolesAdded, setRolesAdded] = useState<Record<string, NewAllianceRole[]>>({});
+  const [rolesVersion, setRolesVersion] = useState(0);
 
   const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
   const peopleChanges = Object.entries(peopleDraft).filter(([id, v]) => peopleSaved[id] !== undefined && v !== peopleSaved[id]);
   const managerChanges = Object.entries(managersDraft).filter(([id, v]) => managersSaved[id] && !sameSet(v, managersSaved[id]));
+  // Per alliance, each role's fields that really differ from the saved list.
+  const roleChanges = Object.entries(roleEdits).flatMap(([aid, edits]) =>
+    Object.entries(edits).flatMap(([rid, e]) => {
+      const saved = rolesSaved[aid]?.find((r) => r.id === rid);
+      if (!saved) return [];
+      const patch: AllianceRoleEdit = {};
+      if (e.name !== undefined && e.name.trim() !== saved.name) patch.name = e.name.trim();
+      if (e.colour !== undefined && (e.colour ?? null) !== (saved.colour ?? null)) patch.colour = e.colour;
+      return Object.keys(patch).length ? [{ aid, rid, patch }] : [];
+    }),
+  );
+  const roleChangeCount = roleChanges.reduce((n, c) => n + Object.keys(c.patch).length, 0)
+    + Object.values(rolesAdded).reduce((n, l) => n + l.length, 0);
+  const resetRoles = () => {
+    setRoleEdits({});
+    setRolesAdded({});
+  };
   useDraftSection(
     "alliances",
-    peopleChanges.length + managerChanges.length,
+    peopleChanges.length + managerChanges.length + roleChangeCount,
     async () => {
+      if (actions.roles) {
+        for (const list of Object.values(rolesAdded)) {
+          if (list.some((n) => !n.name.trim())) throw new Error(t("hub.admin.links.alliance.roles.name_required"));
+        }
+        for (const { aid, rid, patch } of roleChanges) {
+          await actions.roles.update(aid, rid, patch);
+          setRoleEdits(({ [aid]: edits, ...rest }) => {
+            const { [rid]: _done, ...left } = edits ?? {};
+            return { ...rest, [aid]: left };
+          });
+        }
+        for (const [aid, list] of Object.entries(rolesAdded)) {
+          for (const n of list) {
+            await actions.roles.create(aid, { name: n.name.trim(), colour: n.colour });
+            setRolesAdded((d) => ({ ...d, [aid]: (d[aid] ?? []).filter((x) => x.key !== n.key) }));
+          }
+        }
+        resetRoles();
+        setRolesVersion((v) => v + 1);
+      }
       for (const [id, v] of peopleChanges) {
         await actions.setAlliancePeopleVisible!(id, v);
         setPeopleSaved((s) => ({ ...s, [id]: v }));
@@ -116,6 +161,7 @@ export function AlliancesSection({ activeHubUrl, hubName, channels, actions, man
     () => {
       setPeopleDraft({});
       setManagersDraft({});
+      resetRoles();
     },
   );
 
@@ -127,6 +173,18 @@ export function AlliancesSection({ activeHubUrl, hubName, channels, actions, man
     onLoaded: (people, managers) => {
       if (people !== null) setPeopleSaved((s) => ({ ...s, [id]: people }));
       if (managers) setManagersSaved((s) => ({ ...s, [id]: managers.map((m) => m.role_id) }));
+    },
+    roles: {
+      edits: roleEdits[id] ?? {},
+      setEdit: (roleId, edit) =>
+        setRoleEdits((d) => {
+          const { [roleId]: _old, ...rest } = d[id] ?? {};
+          return { ...d, [id]: edit ? { ...rest, [roleId]: edit } : rest };
+        }),
+      added: rolesAdded[id] ?? [],
+      setAdded: (list) => setRolesAdded((d) => ({ ...d, [id]: list })),
+      version: rolesVersion,
+      onLoaded: (list) => setRolesSaved((s) => ({ ...s, [id]: list })),
     },
   });
 

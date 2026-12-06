@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { formatPubkey } from "@wavvon/core";
-import type { CertIssuance, CertType, MemberAdminInfo, MuteInfo, RoleInfo, User } from "../../types";
+import type { Alliance, AllianceRole, CertIssuance, CertType, MemberAdminInfo, MuteInfo, RoleInfo, User } from "../../types";
+import type { AllianceRoleActions } from "./allianceRoleActions";
 import { askConfirm } from "../ConfirmDialog";
 import { useDraftSection } from "../settings/SettingsDraft";
 import { SettingsCard } from "../settings/voice/SettingsCard";
@@ -56,13 +57,22 @@ interface Props {
   moderation: MemberModeration;
   /** Present when the viewer may issue certificates. */
   certificates?: MemberCertificates;
+  /** On a hub with `alliance.roles`, with `roleEditing`: the alliance roles
+   *  this hub gives its own members, in the same draft. */
+  allianceRoles?: { listAlliances: () => Promise<Alliance[]>; actions: AllianceRoleActions };
+}
+
+interface AllianceGroup {
+  id: string;
+  name: string;
+  roles: AllianceRole[];
 }
 
 const visibleRoles = (roles: RoleInfo[]) =>
   roles.filter((r) => r.id !== "builtin-everyone").sort((a, b) => b.priority - a.priority);
 
 /** H-Membri: every person, their roles and what can be done to them, from the row. */
-export function MembersPage({ members, profiles, mutes, voiceMutedKeys, onSearchMembers, marks, listRoles, roleEditing, moderation, certificates }: Props) {
+export function MembersPage({ members, profiles, mutes, voiceMutedKeys, onSearchMembers, marks, listRoles, roleEditing, moderation, certificates, allianceRoles }: Props) {
   const { t, i18n } = useTranslation();
   const [query, setQuery] = useState("");
   const [matches, setMatches] = useState<Set<string> | null>(null);
@@ -73,12 +83,57 @@ export function MembersPage({ members, profiles, mutes, voiceMutedKeys, onSearch
   const [draft, setDraft] = useState<Record<string, string[]>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
+  const [groups, setGroups] = useState<AllianceGroup[]>([]);
+  // Saved alliance roles by member, and the draft's, as role ids.
+  const [aHeld, setAHeld] = useState<Record<string, string[]>>({});
+  const [aDraft, setADraft] = useState<Record<string, string[]>>({});
+  const allianceEditing = roleEditing ? allianceRoles : undefined;
   const searchRef = useRef(onSearchMembers);
   searchRef.current = onSearchMembers;
 
   useEffect(() => {
     listRoles().then(setAllRoles).catch(() => setAllRoles([]));
   }, [listRoles]);
+
+  useEffect(() => {
+    if (!allianceEditing) return;
+    let stale = false;
+    void (async () => {
+      try {
+        const alliances = await allianceEditing.listAlliances();
+        // Only this hub's copy: the counts the partners would add are not
+        // shown here, and a partner that is down would hold the page.
+        const loaded = await Promise.all(alliances.map(async (a) => {
+          const roles = (await allianceEditing.actions.list(a.id, { localOnly: true })).filter((r) => !r.builtin);
+          const holders = await Promise.all(roles.map((r) => allianceEditing.actions.holders(a.id, r.id)));
+          return { group: { id: a.id, name: a.name, roles }, holders: roles.map((r, i) => [r.id, holders[i]] as const) };
+        }));
+        const held: Record<string, string[]> = {};
+        for (const { holders } of loaded) {
+          for (const [roleId, list] of holders) {
+            for (const h of list) held[h.public_key] = [...(held[h.public_key] ?? []), roleId];
+          }
+        }
+        if (stale) return;
+        setGroups(loaded.map((l) => l.group));
+        setAHeld(held);
+      } catch (e) {
+        if (!stale) setNotice({ text: t("hub.admin.members.action_failed", { error: e instanceof Error ? e.message : String(e) }), error: true });
+      }
+    })();
+    return () => { stale = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allianceEditing !== undefined]);
+
+  const allianceOf = new Map(groups.flatMap((g) => g.roles.map((r) => [r.id, g] as const)));
+  const aSaved = (pk: string) => aHeld[pk] ?? [];
+  const aShown = (pk: string) => aDraft[pk] ?? aSaved(pk);
+  const aDiff = (pk: string) => {
+    const next = aDraft[pk];
+    if (!next) return { add: [] as string[], remove: [] as string[] };
+    const saved = aSaved(pk);
+    return { add: next.filter((id) => !saved.includes(id)), remove: saved.filter((id) => !next.includes(id)) };
+  };
 
   useEffect(() => {
     setLimit(PAGE);
@@ -110,7 +165,8 @@ export function MembersPage({ members, profiles, mutes, voiceMutedKeys, onSearch
   };
   const changes = members.reduce((n, m) => {
     const d = diff(m);
-    return n + d.add.length + d.remove.length;
+    const a = aDiff(m.public_key);
+    return n + d.add.length + d.remove.length + a.add.length + a.remove.length;
   }, 0);
 
   useDraftSection(
@@ -119,6 +175,14 @@ export function MembersPage({ members, profiles, mutes, voiceMutedKeys, onSearch
     async () => {
       if (!roleEditing) return;
       for (const m of members) {
+        const a = aDiff(m.public_key);
+        if (allianceEditing && a.add.length + a.remove.length > 0) {
+          for (const id of a.add) await allianceEditing.actions.addHolder(allianceOf.get(id)!.id, id, m.public_key);
+          for (const id of a.remove) await allianceEditing.actions.removeHolder(allianceOf.get(id)!.id, id, m.public_key);
+          const next = aShown(m.public_key);
+          setAHeld((h) => ({ ...h, [m.public_key]: next }));
+          setADraft(({ [m.public_key]: _done, ...rest }) => rest);
+        }
         const d = diff(m);
         if (d.add.length + d.remove.length === 0) continue;
         for (const id of d.add) await roleEditing.assign(m.public_key, id);
@@ -129,8 +193,12 @@ export function MembersPage({ members, profiles, mutes, voiceMutedKeys, onSearch
         ]);
       }
       setDraft({});
+      setADraft({});
     },
-    () => setDraft({}),
+    () => {
+      setDraft({});
+      setADraft({});
+    },
   );
 
   function toggleRole(m: MemberAdminInfo, roleId: string) {
@@ -138,6 +206,17 @@ export function MembersPage({ members, profiles, mutes, voiceMutedKeys, onSearch
       const cur = d[m.public_key] ?? savedIds(m);
       const next = cur.includes(roleId) ? cur.filter((x) => x !== roleId) : [...cur, roleId];
       const saved = savedIds(m);
+      const same = next.length === saved.length && next.every((x) => saved.includes(x));
+      const { [m.public_key]: _drop, ...rest } = d;
+      return same ? rest : { ...d, [m.public_key]: next };
+    });
+  }
+
+  function toggleAllianceRole(m: MemberAdminInfo, roleId: string) {
+    setADraft((d) => {
+      const saved = aSaved(m.public_key);
+      const cur = d[m.public_key] ?? saved;
+      const next = cur.includes(roleId) ? cur.filter((x) => x !== roleId) : [...cur, roleId];
       const same = next.length === saved.length && next.every((x) => saved.includes(x));
       const { [m.public_key]: _drop, ...rest } = d;
       return same ? rest : { ...d, [m.public_key]: next };
@@ -271,6 +350,11 @@ export function MembersPage({ members, profiles, mutes, voiceMutedKeys, onSearch
                   onRoles={roleEditing ? () => setOpen(isOpen === "roles" ? null : { pk: m.public_key, panel: "roles" }) : undefined}
                   menu={menu(m)}
                   busy={busy === m.public_key}
+                  allianceRoles={aShown(m.public_key).flatMap((id) => {
+                    const g = allianceOf.get(id);
+                    const r = g?.roles.find((x) => x.id === id);
+                    return g && r ? [{ id, name: r.name, colour: r.colour, alliance: g.name }] : [];
+                  })}
                   panel={
                     isOpen === "roles" && roleEditing ? (
                       <MemberRolesPanel
@@ -278,6 +362,7 @@ export function MembersPage({ members, profiles, mutes, voiceMutedKeys, onSearch
                         held={shownRoles(m).map((r) => r.id)}
                         myMaxPriority={roleEditing.myMaxPriority}
                         onToggle={(id) => toggleRole(m, id)}
+                        alliances={allianceEditing ? { groups, held: aShown(m.public_key), onToggle: (id) => toggleAllianceRole(m, id) } : undefined}
                       />
                     ) : isOpen === "cert" && certificates ? (
                       <MemberCertPanel

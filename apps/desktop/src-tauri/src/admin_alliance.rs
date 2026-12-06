@@ -49,7 +49,6 @@ pub(crate) struct AllianceSharedChannel {
     pub channel_type: String,
     pub parent_id: Option<String>,
     pub is_category: bool,
-    pub forum_remote_write: Option<String>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
@@ -435,4 +434,51 @@ pub(crate) async fn alliance_managers(
         .await
         .map(Some)
         .map_err(|e| format!("Invalid: {e}"))
+}
+
+/// Alliance roles (`alliance.roles`): the shared list, and which of this
+/// hub's members hold each. `action` is `list`, `list_local` (without asking
+/// the partner hubs), `create`, `update`, `delete`, `holders`, `add_holder` or
+/// `remove_holder`. Only the fields given are sent
+/// on `update`, and an empty `colour` clears it, so an omitted field is never
+/// read as a cleared one.
+#[tauri::command]
+pub(crate) async fn alliance_roles(
+    alliance_id: String,
+    action: String,
+    role_id: Option<String>,
+    pubkey: Option<String>,
+    name: Option<String>,
+    colour: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<serde_json::Value, String> {
+    let (hub_url, token) = active_session(&state)?;
+    let base = format!("{hub_url}/alliances/{alliance_id}/roles");
+    let role = || role_id.clone().ok_or("role_id required".to_string());
+    let key = || pubkey.clone().ok_or("pubkey required".to_string());
+    let mut body = serde_json::Map::new();
+    if let Some(n) = &name {
+        body.insert("name".into(), n.clone().into());
+    }
+    if let Some(c) = &colour {
+        body.insert("colour".into(), c.clone().into());
+    }
+    let client = &state.http_client;
+    let req = match action.as_str() {
+        "list" => client.get(&base),
+        "list_local" => client.get(&base).query(&[("local_only", "true")]),
+        "create" => client.post(&base).json(&body),
+        "update" => client.put(format!("{base}/{}", role()?)).json(&body),
+        "delete" => client.delete(format!("{base}/{}", role()?)),
+        "holders" => client.get(format!("{base}/{}/holders", role()?)),
+        "add_holder" => client.put(format!("{base}/{}/holders/{}", role()?, key()?)),
+        "remove_holder" => client.delete(format!("{base}/{}/holders/{}", role()?, key()?)),
+        other => return Err(format!("unknown action: {other}")),
+    };
+    let resp = crate::http::send_ok(req.bearer_auth(&token)).await?;
+    if matches!(action.as_str(), "list" | "list_local" | "holders") {
+        resp.json().await.map_err(|e| format!("Invalid: {e}"))
+    } else {
+        Ok(serde_json::Value::Null)
+    }
 }

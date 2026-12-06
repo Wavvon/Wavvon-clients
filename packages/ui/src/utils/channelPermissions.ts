@@ -59,6 +59,13 @@ export function overwritableIds(catalogue: PermissionCatalogueEntry[]): string[]
   return catalogue.filter((p) => p.scope === "hub_and_channel").map((p) => p.id);
 }
 
+/** Ids an alliance role may be given in a channel: the channel-scoped ones
+ *  minus bans, which are about membership of this hub — the hub's
+ *  `alliance_grantable`, and it answers 400 for anything else. */
+export function allianceGrantableIds(catalogue: PermissionCatalogueEntry[]): string[] {
+  return overwritableIds(catalogue).filter((id) => id !== "moderation.ban.temporary" && id !== "moderation.ban.permanent");
+}
+
 export function deriveRowStates(
   role: ChannelRolePermissions,
   ids: string[],

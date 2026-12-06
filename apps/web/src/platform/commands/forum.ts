@@ -191,9 +191,9 @@ export async function getAllianceChannelPost(
 // Requester-side alliance forum writes (forum federation phase 2). A
 // locally-owned channel_id is served straight from the caller's own
 // permissions on this hub; a peer-owned one is proxied over federation and
-// gated by that channel's `forum_remote_write` policy -- see
-// SharedChannelResponse.forum_remote_write and the 403 codes in
-// mapAllianceForumWriteError below.
+// gated by what that channel grants the caller's alliance roles (an owning
+// hub without `alliance.roles` still answers with the per-share policy codes
+// below).
 
 export async function createAllianceChannelPost(
   allianceId: string,

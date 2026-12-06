@@ -32,9 +32,11 @@ import {
   createAllianceInvite, sendAlliancePushInvite, joinAllianceByCode,
   getAlliance, getOwnHubKey, setAlliancePeopleVisible,
   listAllianceManagers, grantAllianceManager, revokeAllianceManager,
+  listAllianceRoles, createAllianceRole, updateAllianceRole, deleteAllianceRole,
+  listAllianceRoleHolders, addAllianceRoleHolder, removeAllianceRoleHolder,
   getAllianceMembers, listHubs, getActiveHubId, rawFetch,
 } from "@platform";
-import { knownIssuerHubs, type IssuerHub, type StickerPacksActions, type StickerStorageActions, type StickerSettingsActions } from "@wavvon/ui";
+import { knownIssuerHubs, type AllianceRoleActions, type IssuerHub, type StickerPacksActions, type StickerStorageActions, type StickerSettingsActions } from "@wavvon/ui";
 import {
   listStickerPacks, createStickerPack, renameStickerPack, deleteStickerPack,
   uploadStickerToPack, removeStickerFromPack,
@@ -210,6 +212,18 @@ export const allianceActions = {
   revokeAllianceManager,
   joinAllianceByCode: (inviterHubUrl: string, allianceId: string, inviteToken: string, ownHubUrl: string) =>
     joinAllianceByCode(inviterHubUrl, allianceId, inviteToken, ownHubUrl).then(() => {}),
+};
+
+/** Alliance roles, for a hub advertising `alliance.roles`. */
+export const allianceRoleActions: AllianceRoleActions = {
+  list: listAllianceRoles,
+  create: createAllianceRole,
+  update: updateAllianceRole,
+  remove: deleteAllianceRole,
+  holders: listAllianceRoleHolders,
+  addHolder: addAllianceRoleHolder,
+  removeHolder: removeAllianceRoleHolder,
+  channelPermissions: getChannelPermissions,
 };
 
 export const hubIconActions = { listHubIcons, createHubIcon, renameHubIcon, deleteHubIcon };

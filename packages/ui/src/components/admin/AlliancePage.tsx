@@ -11,6 +11,7 @@ import { Switch } from "../settings/Switch";
 import { SettingsCard } from "../settings/voice/SettingsCard";
 import { joinList } from "../../utils/messageDisclosure";
 import type { AllianceManagerRoles, AlliancesSectionActions } from "./AlliancesSection";
+import { AllianceRolesBlock, type AllianceRolesDraft } from "./AllianceRolesBlock";
 
 /** The two settings of one alliance are a draft, held by the list page so a
  *  back link does not drop them. */
@@ -22,6 +23,7 @@ export interface AllianceDraft {
   setManagers: (ids: string[]) => void;
   /** What the hub said, once it has: the page reports it so the draft has a base. */
   onLoaded: (people: boolean | null, managers: AllianceManager[] | null) => void;
+  roles: AllianceRolesDraft;
 }
 
 interface Props {
@@ -58,8 +60,8 @@ function errorMessage(e: unknown): string {
 }
 
 /** H-Alleanza. Sharing, unsharing, inviting and leaving happen at once; the
- *  people switch and who manages the alliance are a draft. The "Ruoli
- *  dell'alleanza" block of the drawing is Wavvon-clients#591. */
+ *  people switch, who manages the alliance and the alliance roles' names and
+ *  colours are a draft. */
 export function AlliancePage({ alliance, activeHubUrl, hubName, channels, actions, managerRoles, canManageHubAlliances, draft, onBack, onLeft }: Props) {
   const { t, i18n } = useTranslation();
   const { confirm, dialog } = useConfirm();
@@ -297,7 +299,14 @@ export function AlliancePage({ alliance, activeHubUrl, hubName, channels, action
         </SettingsCard>
       </div>
 
-      {/* The drawing's "Ruoli dell'alleanza" block goes here: Wavvon-clients#591. */}
+      {actions.roles && (
+        <AllianceRolesBlock
+          allianceId={alliance.id}
+          actions={actions.roles}
+          shared={ours.map((s) => ({ id: s.channel_id, name: s.channel_name }))}
+          draft={draft.roles}
+        />
+      )}
 
       <div className="vs-group">
         <h2 className="vs-group-title">{t("hub.admin.links.alliance.channels", { count: ours.length })}</h2>

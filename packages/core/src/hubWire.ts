@@ -414,10 +414,6 @@ export interface AllianceSharedChannel {
   channel_type: "text" | "voice" | "forum" | "banner" | "spawner";
   parent_id: string | null;
   is_category: boolean;
-  /** Policy governing writes proxied from other alliance-member hubs into
-   * this channel (forum federation phase 2). Absent from peers that haven't
-   * upgraded yet; treat as "replies_only", the hub-side column default. */
-  forum_remote_write?: "none" | "replies_only" | "posts_and_replies";
 }
 
 // --- Badges: both copies were wrong ----------------------------------------
