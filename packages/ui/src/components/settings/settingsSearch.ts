@@ -20,6 +20,7 @@ export function searchSettings<TId extends string>(
   const scored: { hit: SettingsSearchHit<TId>; rank: number }[] = [];
   for (const g of groups) {
     for (const item of g.items) {
+      if (item.disabled !== undefined) continue;
       const label = fold(item.label);
       const haystack = [label, ...(item.keywords ?? []).map(fold)].join(" ");
       if (!words.every((w) => haystack.includes(w))) continue;

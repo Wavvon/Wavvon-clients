@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { formatPubkey } from "@wavvon/core";
 import type { SoundboardClip } from "../../types";
 import { ErrorRetry } from "../ErrorRetry";
 import { useConfirm } from "../ConfirmDialog";
@@ -166,11 +167,14 @@ export function SoundboardAdminSection({ actions }: Props) {
           {clips?.map((clip, i) => {
             const icon = icons[clip.id] ?? clip.emoji ?? "";
             const duration = t("hub.admin.soundboard.duration", { secs: Math.max(1, Math.round(clip.duration_ms / 1000)) });
-            const description = !icon
+            const iconText = !icon
               ? t("hub.admin.soundboard.no_icon", { duration })
               : canEditIcon && i === 0
                 ? t("hub.admin.soundboard.change_icon", { duration })
                 : duration;
+            const description = clip.uploader
+              ? `${iconText} · ${t("hub.admin.soundboard.uploaded_by", { who: formatPubkey(clip.uploader) })}`
+              : iconText;
             const tile = icon
               ? <span className="ct-sound-icon">{icon}</span>
               : <span className="ct-sound-icon empty">{t("hub.admin.soundboard.icon_placeholder")}</span>;
@@ -189,6 +193,16 @@ export function SoundboardAdminSection({ actions }: Props) {
                 title={clip.name}
                 description={description}
               >
+                {canEditIcon && icon && (
+                  <button
+                    type="button"
+                    className="btn-small"
+                    aria-label={t("hub.admin.soundboard.clear_icon_label", { name: clip.name })}
+                    onClick={() => setIcons((m) => ({ ...m, [clip.id]: "" }))}
+                  >
+                    {t("hub.admin.soundboard.clear_icon")}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn-small"

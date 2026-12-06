@@ -124,8 +124,8 @@ export function HubIconsSection({ actions }: Props) {
   return (
     <section>
       {dialog}
-      <h1>{t("hub.admin.icons.title")}</h1>
-      <p className="muted">{t("hub.admin.icons.hint", { size: RASTER_SIZE })}</p>
+      <h1>{t("settings.menu.hub.channelicons")}</h1>
+      <p className="st-lead">{t("hub.admin.icons.hint", { size: RASTER_SIZE })}</p>
       {error && <p className="error-text">{error}</p>}
 
       <SettingRow

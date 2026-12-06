@@ -7,8 +7,6 @@ import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 import { useConfirm } from "../ConfirmDialog";
 import { ErrorRetry } from "../ErrorRetry";
 import { useDraftSection } from "../settings/SettingsDraft";
-import { useSettingsSubpage } from "../settings/SettingsSubpage";
-import { HubIconsSection, type HubIconsSectionActions } from "./HubIconsSection";
 
 export interface HubEmojiActions {
   listEmojis: () => Promise<HubEmoji[]>;
@@ -19,11 +17,8 @@ export interface HubEmojiActions {
 }
 
 interface Props {
-  /** Custom emoji (`emojis.manage`); absent, only the icon library is reachable. */
   actions?: HubEmojiActions;
   hubUrl: string;
-  /** The channel-icon library, for a viewer who may edit it. */
-  icons?: HubIconsSectionActions;
 }
 
 type Uploading = { key: string; file: string };
@@ -31,10 +26,9 @@ type Uploading = { key: string; file: string };
 /** H-Emoji: the hub's custom emoji as tiles. "Aggiungi" takes several images
  *  and names each from its file; clicking one renames or removes it. Names
  *  are a draft until Save; adding and removing happen at once. */
-export function EmojiPage({ actions, hubUrl, icons }: Props) {
+export function EmojiPage({ actions, hubUrl }: Props) {
   const { t } = useTranslation();
   const { confirm, dialog } = useConfirm();
-  const [view, setView] = useState<"list" | "icons">("list");
   const [emojis, setEmojis] = useState<HubEmoji[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +39,6 @@ export function EmojiPage({ actions, hubUrl, icons }: Props) {
 
   // Escape closes the editor, not the settings around it.
   useCloseOnEscape(() => setOpen(null), open !== null);
-  useSettingsSubpage(view === "icons" ? { title: t("hub.admin.emoji.icons_title"), onBack: () => setView("list") } : null);
 
   async function load() {
     if (!actions) return;
@@ -132,8 +125,6 @@ export function EmojiPage({ actions, hubUrl, icons }: Props) {
     }
   }
 
-  if (view === "icons" && icons) return <HubIconsSection actions={icons} />;
-
   const base = hubUrl.replace(/\/+$/, "");
   const editing = emojis?.find((e) => e.id === open);
   const count = emojis?.length ?? 0;
@@ -219,12 +210,6 @@ export function EmojiPage({ actions, hubUrl, icons }: Props) {
           {error && <p className="vs-error" role="alert">{error}</p>}
           <p className="pp-foot ct-foot">{t(actions.renameEmoji ? "hub.admin.emoji.foot" : "hub.admin.emoji.foot_no_rename")}</p>
         </div>
-      )}
-
-      {icons && (
-        <p className="pp-foot ct-icons-link">
-          <button type="button" className="st-link" onClick={() => setView("icons")}>{t("hub.admin.emoji.icons_link")}</button>
-        </p>
       )}
     </section>
   );
