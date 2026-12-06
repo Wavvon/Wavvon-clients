@@ -1,9 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { formatPubkey, formatRelative, type Channel } from "@wavvon/core";
-import { PendingApplicationDetails } from "./PendingApplicationDetails";
+import type { Channel } from "@wavvon/core";
 import { MemberHistoryMark } from "./MemberHistoryMark";
-import { PendingHistoryMark } from "./PendingHistoryMark";
 import { useFlaggedMembers } from "../../hooks/useFlaggedMembers";
 import type { BanInfo, CertIssuance, CertType, MemberHistoryActions, MemberHistoryEntry, InviteInfo, MemberAdminInfo, MuteInfo, NameColorMode, PendingUser, RoleInfo, SurveyResponseAdmin } from "../../types";
 import type { User } from "../../types";
@@ -12,7 +10,9 @@ import { AlliancesSection, type AlliancesSectionActions } from "./AlliancesSecti
 import { WebhooksSection, type WebhooksSectionActions } from "./WebhooksSection";
 import type { HubIconsSectionActions } from "./HubIconsSection";
 import { EmojiPage, type HubEmojiActions } from "./EmojiPage";
-import { SurveyAdminSection, type SurveyAdminSectionActions } from "./SurveyAdminSection";
+import { SurveyPage, type SurveyAdminSectionActions } from "./SurveyPage";
+import type { JoinFormActions } from "./JoinFormBox";
+import { RequestsPage, type RecoveryQueueActions } from "./RequestsPage";
 import { RolesSection, type RolesSectionActions } from "./RolesSection";
 import type { MemberRoleManagerActions } from "./memberRoleActions";
 import { MembersPage } from "./MembersPage";
@@ -48,7 +48,7 @@ type Part =
   | "card" | "behaviour" | "admission" | "visibility" | "other-hubs" | "programs"
   | "members" | "bans" | "invites" | "roles" | "integrations" | "requirements" | "badges" | "recovery"
   | "soundboard" | "stickers" | "attachments" | "emoji"
-  | "alliances" | "theme-languages" | "survey" | "application"
+  | "alliances" | "theme-languages" | "survey"
   | "audit-log" | "certificates" | "reports" | "raid";
 
 export interface HubAdminPageProps {
@@ -117,7 +117,9 @@ export interface HubAdminPageProps {
   onApproveMember: (publicKey: string) => void;
   /** A joiner's application answers (join-forms.md); absent hides them. */
   loadApplication?: (publicKey: string) => Promise<SurveyResponseAdmin | null>;
-  /** Reject a joiner's application with a reason they will read. */
+  /** `admission.rejectany`: a joiner who filed no application can be rejected too. */
+  rejectAny?: boolean;
+  /** Reject a joiner with a reason they will read. */
   onRejectMember?: (publicKey: string, reason: string) => Promise<void>;
   members: MemberAdminInfo[];
   /** The app's member roster, for what `members` lacks: avatar, resolved name colour, presence. */
@@ -221,7 +223,7 @@ export interface HubAdminPageProps {
   surveyActions: SurveyAdminSectionActions;
   /** The join application's editor (join-forms.md). The tab shows only with
    *  these and a hub advertising `admission.application`. */
-  applicationActions?: SurveyAdminSectionActions;
+  applicationActions?: JoinFormActions;
   /** The hub has `admission.application`: the application tab, and the
    *  multi and consent kinds on both forms. */
   joinFormsCapable?: boolean;
@@ -253,13 +255,12 @@ export interface HubAdminPageProps {
   programsActions?: ProgramsActions;
   /** `apps.boundinvite`: a program seated by its bound invite skips the application and the approval. */
   boundSeatsApproved?: boolean;
-  /** Recovery contacts stay a platform-local render prop (docs/docs/client-parity.md). */
-  renderRecoveryContacts?: () => ReactNode;
+  /** The recovery requests waiting for an admin, in Richieste; absent for anyone who cannot decide them. */
+  recoveryQueue?: RecoveryQueueActions;
 }
 
 export function HubAdminPage(props: HubAdminPageProps) {
   const { t } = useTranslation();
-  const [openApplication, setOpenApplication] = useState<string | null>(null);
   // Programmi's "Ruoli ›" opens the program's own role.
   const [roleToOpen, setRoleToOpen] = useState<string | null>(null);
   useEffect(() => {
@@ -358,6 +359,16 @@ export function HubAdminPage(props: HubAdminPageProps) {
   // grant lists (roles.manage edits them); either is reason to reach it.
   const showAlliances = props.canManageHubAlliances || props.canManageRoles;
   const [reportCount, setReportCount] = useState(0);
+  const [recoveryCount, setRecoveryCount] = useState(0);
+  const listRecoveryRef = useRef(props.recoveryQueue?.list);
+  listRecoveryRef.current = props.recoveryQueue?.list;
+  const hasRecoveryQueue = !!props.recoveryQueue;
+  useEffect(() => {
+    if (!hasRecoveryQueue) return;
+    let stale = false;
+    listRecoveryRef.current?.().then((r) => { if (!stale) setRecoveryCount(r.length); }, () => {});
+    return () => { stale = true; };
+  }, [hasRecoveryQueue]);
   const listReportsRef = useRef(mod?.reports.listReports);
   listReportsRef.current = mod?.reports.listReports;
   const canReadReports = !!mod && can("moderation.reports.read");
@@ -368,6 +379,33 @@ export function HubAdminPage(props: HubAdminPageProps) {
     return () => { stale = true; };
   }, [canReadReports]);
 
+  const [applicationOn, setApplicationOn] = useState(false);
+  const getApplication = props.joinFormsCapable ? props.applicationActions?.getSurveyAdmin : undefined;
+  useEffect(() => {
+    if (props.tab !== "entry" || !getApplication) return;
+    let stale = false;
+    getApplication().then((a) => { if (!stale) setApplicationOn(!!a?.enabled); }, () => {});
+    return () => { stale = true; };
+  }, [props.tab, getApplication]);
+  const [invitesInUse, setInvitesInUse] = useState<Map<string, string[]>>(new Map());
+  const loadDirectoryForInvites = props.loadDirectoryListing;
+  const getWidgetForInvites = props.widgetActions?.getWidget;
+  useEffect(() => {
+    if (props.tab !== "invites") return;
+    let stale = false;
+    Promise.all([
+      loadDirectoryForInvites && props.discoveryUrl ? loadDirectoryForInvites().then((d) => d.listing?.invite_code ?? null, () => null) : null,
+      getWidgetForInvites ? getWidgetForInvites().then((w) => w.invite_code ?? null, () => null) : null,
+    ]).then(([directoryCode, widgetCode]) => {
+      if (stale) return;
+      const m = new Map<string, string[]>();
+      if (directoryCode) m.set(directoryCode, ["directory"]);
+      if (widgetCode) m.set(widgetCode, [...(m.get(widgetCode) ?? []), "widget"]);
+      setInvitesInUse(m);
+    });
+    return () => { stale = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.tab, props.invites.length]);
   const { discoveryUrl, loadDirectoryListing, hubListed, onHubListedChange, submitToDirectory } = props;
   const directory = useMemo(
     () =>
@@ -415,17 +453,19 @@ export function HubAdminPage(props: HubAdminPageProps) {
   const groups = hubAdminMenu(
     t,
     visible,
-    { requests: props.pendingMembers.length, reports: reportCount },
+    { requests: props.pendingMembers.length + recoveryCount, reports: reportCount },
     {
       card: [t("hub.admin.overview.name"), t("hub.admin.overview.description"), t("hub.admin.overview.icon"), t("hub.admin.landing.background"), t("hub.admin.landing.languages"), t("hub.admin.landing.tags"), t("hub.admin.card.button"), t("hub.admin.card.adult")],
       behaviour: [t("hub.admin.behaviour.timezone"), t("hub.admin.behaviour.birthdays"), t("hub.admin.behaviour.name_colors"), t("hub.admin.behaviour.afk_channel"), t("hub.admin.behaviour.max_depth"), t("hub.admin.behaviour.farewell")],
       theme: [t("hub.admin.look.theme"), t("hub.admin.look.default_language"), t("hub.admin.look.upload_pack")],
       visibility: [t("hub.admin.visibility.directory"), t("hub.admin.visibility.list"), t("hub.admin.visibility.share"), t("hub.admin.visibility.widget"), t("hub.admin.visibility.widget_code")],
-      entry: [t("hub.admin.overview.antispam"), t("hub.admin.entry.lobby"), t("hub.admin.entry.challenge"), t("hub.admin.entry.approval"), t("hub.admin.entry.accepted")],
+      entry: [t("hub.admin.entry.min_level"), t("hub.admin.join.challenge"), t("hub.admin.join.lobby"), t("hub.admin.join.welcome"), t("hub.admin.entry.approval"), t("hub.admin.join.cert_hubs"), t("hub.admin.join.cert_types"), t("hub.admin.join.cert_invite"), t("hub.admin.join.others")],
+      invites: [t("hub.admin.join.invites.code"), t("hub.admin.join.invites.uses"), t("hub.admin.join.invites.expires"), t("hub.admin.join.invites.role"), t("hub.admin.join.invites.bound"), t("hub.admin.join.invites.default_role")],
+      survey: [t("hub.admin.join.survey.before_toggle"), t("hub.admin.join.survey.after_toggle")],
       bans: [t("hub.admin.mod.bans.ours"), t("hub.admin.mod.bans.lists"), t("hub.admin.mod.bans.exceptions"), t("hub.admin.mod.bans.publish")],
       reports: [t("hub.admin.mod.reports.messages_label"), t("hub.admin.mod.reports.listed_label")],
       raid: [t("hub.admin.mod.raid.auto_on"), t("hub.admin.mod.raid.threshold"), t("hub.admin.mod.raid.lock_now")],
-      requests: [t("hub.admin.section.admission"), t("hub.admin.tabs.recovery")],
+      requests: [t("hub.admin.join.requests.want_in", { count: 0 }), t("hub.admin.join.requests.want_back", { count: 0 })],
       emoji: [t("hub.admin.emoji.icons_title")],
       stickers: [t("hub.admin.stickers.limits_title"), t("hub.admin.sticker_settings.export"), t("hub.admin.sticker_settings.external"), t("hub.admin.sticker_storage.title")],
       soundboard: [t("hub.admin.soundboard.max")],
@@ -445,8 +485,8 @@ export function HubAdminPage(props: HubAdminPageProps) {
     visibility: ["visibility"],
     entry: ["requirements"],
     invites: ["invites"],
-    survey: ["survey", "application"],
-    requests: ["admission", "recovery"],
+    survey: ["survey"],
+    requests: ["admission"],
     members: ["members"],
     roles: ["roles"],
     badges: ["badges"],
@@ -502,68 +542,18 @@ export function HubAdminPage(props: HubAdminPageProps) {
           />
         )}
         {section === "admission" && (
-          <section>
-            <h1>{t("hub.admin.section.admission")}</h1>
-            {props.pendingMembers.length === 0 && <p className="muted">{t("hub.admin.onboarding.queue_empty")}</p>}
-            {props.pendingMembers.length > 0 && (
-              <div className="pending-section">
-                <h2>{t("hub.admin.members.pending.title", { count: props.pendingMembers.length })}</h2>
-                <table className="members-table">
-                  <thead><tr>
-                    <th>{t("hub.admin.members.pending.col.user")}</th>
-                    <th>{t("hub.admin.members.pending.col.signed_up")}</th>
-                    <th>{t("hub.admin.members.pending.col.actions")}</th>
-                  </tr></thead>
-                  <tbody>
-                    {props.pendingMembers.map((p) => (
-                      <tr key={p.public_key}>
-                        <td>
-                          <div>{p.display_name || t("hub.admin.members.pending.no_name")}</div>
-                          <div className="member-pk" title={p.public_key}>{formatPubkey(p.public_key)}</div>
-                          {props.memberHistory && (
-                            <PendingHistoryMark pubkey={p.public_key} load={loadHistory} hubName={props.memberHistory.hubName} />
-                          )}
-                          {p.ban_evasion_match && (
-                            <div className="muted" style={{ fontSize: "var(--text-xs)" }} title={p.ban_evasion_match}>
-                              {t("hub.admin.members.pending.ban_evasion", { banned: formatPubkey(p.ban_evasion_match) })}
-                            </div>
-                          )}
-                        </td>
-                        <td>{formatRelative(p.first_seen_at)}</td>
-                        <td>
-                          <button className="btn-small" onClick={() => props.onApproveMember(p.public_key)}>{t("hub.admin.members.pending.approve")}</button>
-                          {p.has_application && props.loadApplication && (
-                            <button
-                              className="btn-small btn-secondary"
-                              aria-expanded={openApplication === p.public_key}
-                              onClick={() => setOpenApplication((cur) => (cur === p.public_key ? null : p.public_key))}
-                            >
-                              {t("hub.admin.members.pending.application")}
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    )).flatMap((row, i) => {
-                      const p = props.pendingMembers[i];
-                      return openApplication === p.public_key && props.loadApplication
-                        ? [row, (
-                          <tr key={`${p.public_key}-application`}>
-                            <td colSpan={3}>
-                              <PendingApplicationDetails
-                                pubkey={p.public_key}
-                                loadApplication={props.loadApplication}
-                                onReject={props.onRejectMember}
-                              />
-                            </td>
-                          </tr>
-                        )]
-                        : [row];
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
+          <RequestsPage
+            pending={props.pendingMembers}
+            onApprove={props.onApproveMember}
+            onReject={props.onRejectMember}
+            rejectAny={!!props.rejectAny}
+            loadApplication={props.loadApplication}
+            loadHistory={props.memberHistory ? loadHistory : undefined}
+            hubName={props.memberHistory?.hubName}
+            names={names}
+            recovery={props.recoveryQueue}
+            onLoaded={setRecoveryCount}
+          />
         )}
         {section === "visibility" && (
           <HubVisibilityPage
@@ -637,6 +627,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
         {section === "invites" && (
           <InviteManager
             invites={props.invites}
+            usedBy={invitesInUse}
             activeHubUrl={props.activeHubUrl}
             myMaxPriority={props.myMaxPriority}
             isAdmin={props.isAdmin}
@@ -664,7 +655,9 @@ export function HubAdminPage(props: HubAdminPageProps) {
         {section === "requirements" && (
           <EntryRequirementsSection
             actions={props.entryActions}
+            hubName={props.hubName}
             requireApproval={props.requireApproval}
+            approvalByApplication={applicationOn}
             onRequireApprovalChange={edit(props.onRequireApprovalChange)}
             minSecurityLevel={props.minSecurityLevel}
             onMinSecurityLevelChange={edit(props.onMinSecurityLevelChange)}
@@ -673,13 +666,6 @@ export function HubAdminPage(props: HubAdminPageProps) {
 
         {section === "badges" && (
           <BadgesSection actions={props.badgeActions} members={props.members} listRoles={props.rolesActions.listRoles} />
-        )}
-
-        {section === "recovery" && (
-          <section>
-            <h1>{t("hub.admin.tabs.recovery")}</h1>
-            {props.renderRecoveryContacts?.()}
-          </section>
         )}
 
         {section === "soundboard" && props.canManageSoundboard && props.soundboardActions && (
@@ -757,10 +743,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
           <HubThemeLanguagesPage theme={props.hubThemeActions} languages={props.hubLanguagesActions} />
         )}
         {section === "survey" && (
-          <SurveyAdminSection actions={props.surveyActions} extendedKinds={props.joinFormsCapable} />
-        )}
-        {section === "application" && props.joinFormsCapable && props.applicationActions && (
-          <SurveyAdminSection key="application" actions={props.applicationActions} purpose="application" extendedKinds />
+          <SurveyPage survey={props.surveyActions} application={props.applicationActions} extendedKinds={!!props.joinFormsCapable} />
         )}
         {section === "audit-log" && (
           <AuditLogSection actions={props.auditLogActions} members={props.members} channels={props.channels} names={names} staffOnly={!!mod?.pages} />

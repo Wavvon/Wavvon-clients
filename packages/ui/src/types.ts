@@ -1018,6 +1018,8 @@ export interface RecoveryAdminRequest {
   reason: string | null;
   created_at: number;
   attestation_count: number;
+  /** Attestations the old key's contacts must give; 0 when it has no recovery settings. `settings.readback`. */
+  threshold?: number;
 }
 
 /** GET /recovery/rotation-request/:id — the bundle a reviewing contact signs,

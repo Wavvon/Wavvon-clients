@@ -164,8 +164,9 @@ export { WebhooksSection } from "./components/admin/WebhooksSection";
 export type { WebhooksSectionActions } from "./components/admin/WebhooksSection";
 export { HubIconsSection } from "./components/admin/HubIconsSection";
 export type { HubIconsSectionActions } from "./components/admin/HubIconsSection";
-export { SurveyAdminSection } from "./components/admin/SurveyAdminSection";
-export type { SurveyAdminSectionActions } from "./components/admin/SurveyAdminSection";
+export type { SurveyAdminSectionActions } from "./components/admin/SurveyPage";
+export type { JoinFormActions } from "./components/admin/JoinFormBox";
+export type { RecoveryQueueActions } from "./components/admin/RequestsPage";
 export { SearchBar } from "./components/layout/SearchBar";
 export type { GlobalSearchResult } from "./types";
 export type { Report, ReportAction, BanlistSource, FederatedBanEntry, BanlistOverride } from "./types";
@@ -529,7 +530,6 @@ export type {
   RecoveryRequestToAttest,
   RecoveryPerson,
 } from "./types";
-export { RecoveryContactsSection } from "./components/settings/RecoveryContactsSection";
 export type { RecoveryContactsSectionActions } from "./components/settings/RecoveryContactsSection";
 
 // Shared app-orchestration hooks (used by both web and desktop App.tsx).

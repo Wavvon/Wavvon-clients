@@ -51,3 +51,16 @@ export async function setChallengeSettings(
     body: JSON.stringify({ challenge_mode: mode, challenge_difficulty: difficulty }),
   });
 }
+
+/** On a hub with `settings.readback`: the lobby switch and the anti-spam game as stored. */
+export async function getEntrySettings(): Promise<{
+  lobby_enabled?: boolean;
+  challenge_mode?: ChallengeMode;
+  challenge_difficulty?: ChallengeDifficulty;
+}> {
+  const [settings, info] = await Promise.all([
+    hubFetch("/hub/settings").then((r) => r.json() as Promise<{ lobby_enabled?: boolean; challenge_difficulty?: ChallengeDifficulty }>),
+    hubFetch("/info").then((r) => r.json() as Promise<{ challenge_mode?: ChallengeMode }>),
+  ]);
+  return { lobby_enabled: settings.lobby_enabled, challenge_difficulty: settings.challenge_difficulty, challenge_mode: info.challenge_mode };
+}

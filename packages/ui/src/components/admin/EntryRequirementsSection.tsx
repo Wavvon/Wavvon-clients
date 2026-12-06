@@ -5,6 +5,7 @@ import type { IssuerHub } from "../settings/IssuerHubPicker";
 import { CertAdmissionBlock } from "./CertAdmissionBlock";
 import { EntryBaseRules, type EntryBaseRulesActions } from "./EntryBaseRules";
 import { useDraftSection } from "../settings/SettingsDraft";
+import { SettingsCard } from "../settings/voice/SettingsCard";
 
 export interface EntryRequirementsActions extends EntryBaseRulesActions {
   getCertSettings: () => Promise<CertAdmissionSettings>;
@@ -19,15 +20,27 @@ export interface EntryRequirementsActions extends EntryBaseRulesActions {
 
 interface Props {
   actions: EntryRequirementsActions;
+  hubName: string;
   requireApproval: boolean;
+  approvalByApplication: boolean;
   onRequireApprovalChange: (v: boolean) => void;
   minSecurityLevel: number;
   onMinSecurityLevelChange: (v: number) => void;
 }
 
-/** Hub settings > Joining > Entry requirements: everything that decides who
- *  comes in and how, in one place. */
-export function EntryRequirementsSection({ actions, requireApproval, onRequireApprovalChange, minSecurityLevel, onMinSecurityLevelChange }: Props) {
+const NO_CERTS: CertAdmissionSettings = {
+  cert_auto_issue: false,
+  cert_min_age_days: 0,
+  cert_validity_days: 0,
+  cert_trusted_issuers: [],
+  cert_trusted_types: [],
+  cert_others: "lobby",
+  cert_replaces_invite: false,
+  cert_issuer_urls: {},
+};
+
+/** H-Ingresso, "Chi può entrare": who comes in and how, without a certificate and with one. */
+export function EntryRequirementsSection({ actions, hubName, requireApproval, approvalByApplication, onRequireApprovalChange, minSecurityLevel, onMinSecurityLevelChange }: Props) {
   const { t } = useTranslation();
   const [settings, setSettings] = useState<CertAdmissionSettings | null>(null);
   const [knownHubs, setKnownHubs] = useState<IssuerHub[]>([]);
@@ -60,30 +73,49 @@ export function EntryRequirementsSection({ actions, requireApproval, onRequireAp
     () => setSettings(saved),
   );
 
+  const usable = !!settings && settings.cert_others !== undefined;
+  const reason = loadError
+    ? loadError
+    : !settings
+      ? t("hub.admin.certs.loading")
+      : settings.cert_others === undefined
+        ? t("hub.admin.entry.certs_unsupported")
+        : null;
+
   return (
-    <section className="entry-requirements">
-      <h1>{t("hub.admin.entry.title")}</h1>
-      <p className="muted entry-intro">{t("hub.admin.entry.intro")}</p>
+    <section>
+      <h1>{t("settings.menu.hub.entry")}</h1>
+      <p className="st-lead">{t("hub.admin.join.entry_lead")}</p>
 
-      <h2>{t("hub.admin.entry.without_cert")}</h2>
-      <EntryBaseRules actions={actions} requireApproval={requireApproval} onRequireApprovalChange={onRequireApprovalChange} minSecurityLevel={minSecurityLevel} onMinSecurityLevelChange={onMinSecurityLevelChange} />
+      <div className="vs-group">
+        <h2 className="vs-group-title">{t("hub.admin.join.without_cert")}</h2>
+        <SettingsCard>
+          <EntryBaseRules
+            actions={actions}
+            hubName={hubName}
+            requireApproval={requireApproval}
+            approvalByApplication={approvalByApplication}
+            onRequireApprovalChange={onRequireApprovalChange}
+            minSecurityLevel={minSecurityLevel}
+            onMinSecurityLevelChange={onMinSecurityLevelChange}
+          />
+        </SettingsCard>
+      </div>
 
-      <h2>{t("hub.admin.entry.accepted")}</h2>
-      {loadError && <p className="error-text">{loadError}</p>}
-      {!settings && !loadError && <p className="muted">{t("hub.admin.certs.loading")}</p>}
-      {settings && settings.cert_others === undefined && <p className="muted">{t("hub.admin.entry.certs_unsupported")}</p>}
-      {settings && settings.cert_others !== undefined && (
-        <>
+      <div className="vs-group">
+        <h2 className="vs-group-title">{t("hub.admin.join.with_cert")}</h2>
+        <SettingsCard>
+          {reason && <p className={`vs-row-desc jn-reason${loadError ? " error-text" : ""}`}>{reason}</p>}
           <CertAdmissionBlock
-            settings={settings}
+            settings={usable ? settings : NO_CERTS}
             onChange={setSettings}
+            disabled={!usable}
             knownHubs={knownHubs}
             lookupHub={actions.lookupHub}
             listCertTypes={(url) => actions.listCertTypes(url)}
           />
-        </>
-      )}
-
+        </SettingsCard>
+      </div>
     </section>
   );
 }

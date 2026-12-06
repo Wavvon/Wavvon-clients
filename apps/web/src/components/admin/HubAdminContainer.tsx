@@ -2,13 +2,11 @@ import { useMemo } from "react";
 import { hubFetch, searchMemberKeys, activeHubSupports, badgeCatalogueActions, getApplicationResponse, rejectApplication, getAttachmentSettings, saveAttachmentSettings } from "@platform";
 import {
   submitToDirectory, loadDirectoryListing,
-  getRecoveryContacts, setRecoveryContacts, removeRecoveryContact,
   listAdminRecoveryRequests, approveRecoveryRequest, denyRecoveryRequest,
-  openRotationRequest, getRotationRequestBundle, attestRotationRequest,
 } from "@platform";
-import { HubAdminPage, RecoveryContactsSection, SettingsModal, readDisclosures } from "@wavvon/ui";
+import { HubAdminPage, SettingsModal, readDisclosures } from "@wavvon/ui";
 import { DISCOVERY_URL } from "../../constants";
-import type { InviteLandingActions, RecoveryContactsSectionActions } from "@wavvon/ui";
+import type { InviteLandingActions } from "@wavvon/ui";
 import type { HubLanding } from "@wavvon/core";
 import {
   rolesActions, rolesActionsWithOrder, rolesActionsWithEveryoneOrder, memberRoleActions, serverTagsActions, inviteActions,
@@ -17,6 +15,7 @@ import {
   hubIconActions, surveyActions, applicationActions,
   stickerPacksActions, stickerStorageActions, stickerSettingsActions, banlistActions,
 } from "../../platform/adminActions";
+import { getEntrySettings } from "../../platform/commands/onboardingAdmin";
 import { getUserProfile } from "../../platform/commands/profiles";
 import { getSoundboardSettings, saveSoundboardSettings, updateSoundboardClipEmoji } from "../../platform/commands/soundboard";
 import { renamePackSticker, getStickerLimits } from "../../platform/commands/stickers";
@@ -50,6 +49,8 @@ const hubLanguagesActions = { list: listHubLanguages, upload: uploadHubLanguage,
 const crestPolicyActions = { get: getCrestPolicy, save: saveCrestPolicy };
 const crestEditorActions = { get: getOwnCrest, save: saveOwnCrest };
 const contentReportActions = { listReports, reviewReport };
+const recoveryQueue = { list: listAdminRecoveryRequests, approve: approveRecoveryRequest, deny: denyRecoveryRequest };
+const entryActionsWithReadback = { ...entryActions, getEntrySettings };
 const lockdownActions = { getLockdown, putLockdown };
 const banlistFlagActions = { listFlags: listBanlistFlags, dismissFlag: dismissBanlistFlag };
 const lookupName = (pk: string) => getUserProfile(pk).then((p) => p.display_name ?? null);
@@ -64,7 +65,6 @@ const allianceActionsByCaps = [
   allianceActionsFor(false, true), allianceActionsFor(true, true),
 ];
 import { adminListApps, adminGrantAppNeed, adminGrantAllAppNeeds } from "../../platform/commands/apps";
-import { listRecoveryPeople, listRecoveryRequestsToAttest } from "../../platform/commands/recoveryPeople";
 import { outgoingWebhookActions } from "./outgoingWebhookActions";
 import { getCrestPolicy, getOwnCrest, saveCrestPolicy, saveOwnCrest } from "../../platform/commands/crestPolicy";
 import type { useHubAdmin } from "../../hooks/useHubAdmin";
@@ -182,6 +182,7 @@ export function HubAdminContainer({
         onApproveMember={(pk) => hubFetch(`/hub/pending/${pk}/approve`, { method: "POST" })
           .then(() => hubAdmin.dropPending(pk)).catch(() => {})}
         loadApplication={getApplicationResponse}
+        rejectAny={activeHubSupports("admission.rejectany")}
         onRejectMember={async (pk, reason) => { await rejectApplication(pk, reason); hubAdmin.dropPending(pk); }}
         members={hubAdmin.hubAdminMembers}
         memberProfiles={users}
@@ -224,7 +225,7 @@ export function HubAdminContainer({
         inviteActions={inviteActions}
         webhookActions={webhookActions}
         auditLogActions={auditLogActions}
-        entryActions={entryActions}
+        entryActions={activeHubSupports("settings.readback") ? entryActionsWithReadback : entryActions}
         memberCertActions={memberCertActions}
         badgeActions={activeHubSupports("badges.catalogue")
           ? { ...badgeActions, badgeCatalogue: badgeCatalogueActions, crest: activeHubSupports("hub.crest") && canDo("badges.manage") ? crestEditorActions : undefined }
@@ -266,22 +267,7 @@ export function HubAdminContainer({
         outgoingWebhookActions={outgoingWebhookActions}
         programsActions={activeHubSupports("apps.needs") ? programsActions : undefined}
         boundSeatsApproved={activeHubSupports("apps.boundinvite")}
-        renderRecoveryContacts={() => {
-          const recoveryActions: RecoveryContactsSectionActions = {
-            getContacts: getRecoveryContacts,
-            setContacts: setRecoveryContacts,
-            removeContact: removeRecoveryContact,
-            listPeople: listRecoveryPeople,
-            listRequestsToAttest: listRecoveryRequestsToAttest,
-            listAdminRequests: isAdmin ? listAdminRecoveryRequests : undefined,
-            approveRequest: isAdmin ? approveRecoveryRequest : undefined,
-            denyRequest: isAdmin ? denyRecoveryRequest : undefined,
-            openRotationRequest: (oldPubkey, reason) => openRotationRequest(activeHubUrl, oldPubkey, reason),
-            getRotationRequest: (id) => getRotationRequestBundle(activeHubUrl, id),
-            attestRotationRequest: (bundle) => attestRotationRequest(activeHubUrl, bundle),
-          };
-          return <RecoveryContactsSection isAdmin={isAdmin} actions={recoveryActions} />;
-        }}
+        recoveryQueue={isAdmin ? recoveryQueue : undefined}
       />
     </SettingsModal>
   );

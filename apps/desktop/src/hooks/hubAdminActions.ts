@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { knownIssuerHubs, normalizeAuditPage, readDisclosures, type IssuerHub } from "@wavvon/ui";
+import { knownIssuerHubs, normalizeAuditPage, readDisclosures, type ChallengeDifficulty, type ChallengeMode, type IssuerHub } from "@wavvon/ui";
 import { getJson } from "../utils/crestActions";
 import type {
   RoleInfo,
@@ -299,8 +299,21 @@ export function makeBadgeActions(getHubUrl: () => string): BadgesSectionActions 
   };
 }
 
-export function makeEntryActions(getHubUrl: () => string): EntryRequirementsActions {
+export function makeEntryActions(getHubUrl: () => string, readback = false): EntryRequirementsActions {
   return {
+    getEntrySettings: readback
+      ? async () => {
+          const [settings, info] = await Promise.all([
+            invoke<{ lobby_enabled?: boolean | null; challenge_difficulty?: string | null }>("get_hub_settings"),
+            invoke<{ challenge_mode?: string | null }>("preview_hub_info", { url: getHubUrl() }),
+          ]);
+          return {
+            lobby_enabled: settings.lobby_enabled ?? undefined,
+            challenge_difficulty: (settings.challenge_difficulty ?? undefined) as ChallengeDifficulty | undefined,
+            challenge_mode: (info.challenge_mode ?? undefined) as ChallengeMode | undefined,
+          };
+        }
+      : undefined,
     getCertSettings: () => invoke<CertAdmissionSettings>("get_cert_settings", { hubUrl: getHubUrl() }),
     saveCertSettings: (settings) => invoke("save_cert_settings", { hubUrl: getHubUrl(), settings }),
     listCertTypes: (hubUrl) => invoke<CertType[]>("list_cert_types", { hubUrl: hubUrl ?? getHubUrl() }),
@@ -316,7 +329,7 @@ export function makeEntryActions(getHubUrl: () => string): EntryRequirementsActi
     },
     lookupHub: lookupIssuerHub,
     setLobbySettings: (lobbyEnabled, welcomeMd) =>
-      invoke("set_lobby_settings", { hubUrl: getHubUrl(), lobbyEnabled, welcomeMd: welcomeMd ?? null }),
+      invoke("set_lobby_settings", { hubUrl: getHubUrl(), lobbyEnabled, welcomeMd }),
     setChallengeSettings: (mode, difficulty) =>
       invoke("set_challenge_settings", { hubUrl: getHubUrl(), challengeMode: mode, challengeDifficulty: difficulty }),
     getLobbyWelcome: () =>

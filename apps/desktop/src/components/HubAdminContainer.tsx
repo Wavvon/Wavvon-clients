@@ -1,12 +1,6 @@
 import { useMemo } from "react";
 import { useHubCapabilities } from "../hooks/useHubCapabilities";
-import {
-  HubAdminPage,
-  RecoveryContactsSection,
-  type HubAdminPageProps,
-  type RecoveryContactsSectionActions,
-} from "@wavvon/ui";
-import { buildRecoveryActions } from "../utils/recoveryActions";
+import { HubAdminPage, type HubAdminPageProps, type RecoveryAdminRequest } from "@wavvon/ui";
 import type { Hub, RoleInfo } from "../types";
 import {
   rolesActions,
@@ -86,7 +80,16 @@ export function HubAdminContainer({
   const outgoingWebhookActions = useMemo(() => makeOutgoingWebhookActions(activeHubUrl), [activeHubUrl]);
   const auditLogActions = useMemo(() => makeAuditLogActions(getActiveHubUrl), [activeHubUrl]);
   const memberCertActions = useMemo(() => makeMemberCertActions(() => activeHubUrl), [activeHubUrl]);
-  const entryActions = useMemo(() => makeEntryActions(() => activeHubUrl), [activeHubUrl]);
+  const hubCaps = useHubCapabilities(activeHubUrl || null);
+  const settingsReadback = hubCaps.includes("settings.readback");
+  const entryActions = useMemo(() => makeEntryActions(() => activeHubUrl, settingsReadback), [activeHubUrl, settingsReadback]);
+  const recoveryQueue = useMemo(() => (isAdmin && activeHubUrl
+    ? {
+        list: () => invoke<RecoveryAdminRequest[]>("list_admin_recovery_requests", { hubUrl: activeHubUrl }),
+        approve: (requestId: string) => invoke<void>("decide_recovery_request", { hubUrl: activeHubUrl, requestId, approve: true }),
+        deny: (requestId: string) => invoke<void>("decide_recovery_request", { hubUrl: activeHubUrl, requestId, approve: false }),
+      }
+    : undefined), [isAdmin, activeHubUrl]);
   const badgeActions = useMemo(() => makeBadgeActions(() => activeHubUrl), [activeHubUrl]);
   const surveyActions = useMemo(() => makeSurveyActions(getActiveHubUrl), [activeHubUrl]);
   const applicationActions = useMemo(() => makeApplicationActions(() => activeHubUrl), [activeHubUrl]);
@@ -96,7 +99,6 @@ export function HubAdminContainer({
   const crestPolicyActions = useMemo(() => (activeHubUrl ? crestPolicyActionsFor() : null), [activeHubUrl]);
   const crestEditorActions = useMemo(() => (activeHubUrl ? crestEditorActionsFor(activeHubUrl) : undefined), [activeHubUrl]);
   const inviteLandingActions = useMemo(() => (activeHubUrl ? makeInviteLandingActions(activeHubUrl) : null), [activeHubUrl]);
-  const hubCaps = useHubCapabilities(activeHubUrl || null);
   const alliancePeople = hubCaps.includes("alliance.people");
   const allianceRolesCap = hubCaps.includes("alliance.roles");
   const allianceActions = useMemo(
@@ -151,12 +153,8 @@ export function HubAdminContainer({
         lookupName,
         pages: hubCaps.includes("moderation.pages"),
       }}
-      renderRecoveryContacts={() => (
-        <RecoveryContactsSection
-          isAdmin={isAdmin}
-          actions={buildRecoveryActions(activeHubUrl, isAdmin)}
-        />
-      )}
+      recoveryQueue={recoveryQueue}
+      rejectAny={hubCaps.includes("admission.rejectany")}
       outgoingWebhookActions={outgoingWebhookActions}
       programsActions={hubCaps.includes("apps.needs") ? programsActions : undefined}
       boundSeatsApproved={hubCaps.includes("apps.boundinvite")}
