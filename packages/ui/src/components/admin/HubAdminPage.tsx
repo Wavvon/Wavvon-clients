@@ -791,7 +791,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
           <SurveyPage survey={props.surveyActions} application={props.applicationActions} extendedKinds={!!props.joinFormsCapable} />
         )}
         {section === "audit-log" && (
-          <AuditLogSection actions={props.auditLogActions} members={props.members} channels={props.channels} names={names} staffOnly={!!mod?.pages} />
+          <AuditLogSection actions={props.auditLogActions} members={props.members} channels={props.channels} names={names} canFilterStaff={!!mod?.pages} />
         )}
       </>
     );
