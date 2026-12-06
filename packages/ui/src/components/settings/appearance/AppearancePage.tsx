@@ -72,7 +72,7 @@ export function AppearancePage({
               {MEMBER_LISTS.map((m) => <option key={m} value={m}>{t(`settings.appearance.layout.${m || "classic"}`)}</option>)}
             </select>
           </SettingsCardRow>
-          <SettingsCardRow title={t("settings.appearance.others_themes")}>
+          <SettingsCardRow title={t("settings.appearance.others_themes")} description={onBrowse ? undefined : t("directory.unavailable")}>
             <button type="button" className="pc-link" disabled={!onBrowse} onClick={onBrowse}>{t("settings.appearance.browse")}</button>
           </SettingsCardRow>
         </SettingsCard>

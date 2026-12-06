@@ -49,7 +49,7 @@ type PassthroughProps = Omit<
   | "auditLogActions" | "entryActions" | "memberCertActions" | "badgeActions" | "surveyActions"
   | "activeHubUrl" | "myPubkey"
   | "canManageRoles" | "myMaxPriority" | "canManageSoundboard" | "canManageHubAlliances"
-  | "canDo" | "moderationActions"
+  | "canDo" | "moderationActions" | "hubSupports"
 >;
 
 interface HubAdminContainerProps extends PassthroughProps {
@@ -139,6 +139,7 @@ export function HubAdminContainer({
     <HubAdminPage
       {...rest}
       isAdmin={isAdmin}
+      hubSupports={(cap) => hubCaps.includes(cap)}
       supportsBoundInvites={hubCaps.includes("invites.bound")}
       supportsCustomInviteCode={hubCaps.includes("invites.customcode")}
       memberHistory={can("moderation.ban.permanent")

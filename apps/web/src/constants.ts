@@ -35,8 +35,7 @@ export const MULTI_HUB: boolean = import.meta.env.VITE_BUILD_TARGET !== "hub";
 
 // Where the user build lives — the multi-hub client, hosted next to the
 // directory. The hub build points people at it; the user build has no use for
-// it. null means the invitation to move is not rendered at all: same rule as
-// the directory below, don't ship a dead button.
+// it. null: there is nowhere to move to, so no invitation is drawn.
 //
 // Only hub URL and invite code ever travel in that link. They are not secrets
 // and the user can read them in the address bar. A seed never goes in a URL —
@@ -53,9 +52,9 @@ export const USER_CLIENT_URL: string | null = MULTI_HUB ? null : USER_CLIENT_ORI
 export const DESKTOP_DOWNLOAD_URL = "https://github.com/Wavvon/Wavvon-clients/releases/latest";
 
 // The public hub directory (discovery-v2.md). null means every surface that
-// needs it — browse public hubs, the hub-creation wizard link, the themes
-// gallery, the directory listing form in hub admin — is not rendered at all.
-// Same rule as USER_CLIENT_URL above: don't ship a dead button.
+// needs it — browse public hubs, the themes gallery, the directory listing
+// form in hub admin — is drawn disabled, saying the directory is not available
+// yet (Wavvon-clients#632). Only the hub build drops them, through MULTI_HUB.
 //
 // It was three different hardcoded hostnames across five files
 // (discovery.wavvon.io, discovery.wavvon.app, hub-directory.wavvon.io), none

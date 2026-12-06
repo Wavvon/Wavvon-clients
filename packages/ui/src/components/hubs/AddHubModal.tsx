@@ -21,9 +21,11 @@ interface Props {
   onClose: () => void;
   /** Opens the public hub directory instead of adding by URL. */
   onBrowse?: () => void;
+  /** The client has no public directory yet: the browse button is shown greyed with the reason. */
+  directoryUnavailable?: boolean;
 }
 
-export function AddHubModal({ hubUrl, onHubUrlChange, hubPreview, loading, error, onAdd, onClose, onBrowse }: Props) {
+export function AddHubModal({ hubUrl, onHubUrlChange, hubPreview, loading, error, onAdd, onClose, onBrowse, directoryUnavailable }: Props) {
   useCloseOnEscape(onClose);
   const { t } = useTranslation();
   // The hint asks for an invite link, so it has nothing to say once the
@@ -81,9 +83,15 @@ export function AddHubModal({ hubUrl, onHubUrlChange, hubPreview, loading, error
           </button>
         </div>
         {error && <div className="error">{error}</div>}
-        {onBrowse && (
+        {(onBrowse || directoryUnavailable) && (
           <p style={{ marginTop: "var(--space-3)", textAlign: "center" }}>
-            <button className="btn-secondary" onClick={onBrowse} style={{ fontSize: "0.875em" }}>
+            <button
+              className="btn-secondary"
+              onClick={onBrowse}
+              disabled={!onBrowse}
+              title={onBrowse ? undefined : t("directory.unavailable")}
+              style={{ fontSize: "0.875em" }}
+            >
               {t("welcome.browse_hubs")}
             </button>
           </p>

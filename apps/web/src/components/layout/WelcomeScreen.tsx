@@ -24,10 +24,11 @@ interface WelcomeScreenContainerProps {
   onHubAdded: (hub: Hub, target?: HubInputResult["target"]) => void;
   initialHubUrl?: string;
   onBrowse?: () => void;
+  directoryUnavailable?: boolean;
   suggestions?: ReactNode;
 }
 
-export function WelcomeScreenContainer({ wsHandlers, onHubAdded, initialHubUrl, onBrowse, suggestions }: WelcomeScreenContainerProps) {
+export function WelcomeScreenContainer({ wsHandlers, onHubAdded, initialHubUrl, onBrowse, directoryUnavailable, suggestions }: WelcomeScreenContainerProps) {
   const { t } = useTranslation();
   const [hubUrl, setHubUrl] = useState(initialHubUrl ?? "");
   const [loading, setLoading] = useState(false);
@@ -94,6 +95,7 @@ export function WelcomeScreenContainer({ wsHandlers, onHubAdded, initialHubUrl, 
       error={error}
       onJoin={() => handleJoin()}
       onBrowse={onBrowse}
+      directoryUnavailable={directoryUnavailable}
       suggestions={suggestions}
       // The hub build already names its hub twice (the locked field and the
       // preview card). Elsewhere, name the hub, not the invite link it came in.

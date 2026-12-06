@@ -202,6 +202,7 @@ export function HubAdminContainer({
         activeHubUrl={activeHubUrl}
         myPubkey={publicKey ?? ""}
         isAdmin={isAdmin}
+        hubSupports={activeHubSupports}
         canManageSoundboard={canManageSoundboard}
         canManageHubAlliances={canManageHubAlliances}
         canManageRoles={canManageRoles}

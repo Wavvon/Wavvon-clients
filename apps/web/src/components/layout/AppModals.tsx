@@ -162,6 +162,7 @@ export function AppModals(p: AppModalsProps) {
             setAddHubError(null);
           }}
           onBrowse={DISCOVERY_URL ? () => { setShowAddHub(false); setShowDiscover(true); } : undefined}
+          directoryUnavailable={MULTI_HUB && !DISCOVERY_URL}
         />
       )}
 

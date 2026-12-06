@@ -1254,6 +1254,7 @@ export default function App({ initialView }: AppProps = {}) {
         savedDueCount={saved.dueCount}
         onAddHub={MULTI_HUB ? () => setShowAddHub(true) : undefined}
         onDiscover={DISCOVERY_URL ? () => setShowDiscover(true) : undefined}
+        directoryUnavailable={MULTI_HUB && !DISCOVERY_URL}
         userMenu={userMenu}
       />
 
@@ -1340,6 +1341,7 @@ export default function App({ initialView }: AppProps = {}) {
             }}
             initialHubUrl={homeHubUrl}
             onBrowse={DISCOVERY_URL ? () => setShowDiscover(true) : undefined}
+            directoryUnavailable={MULTI_HUB && !DISCOVERY_URL}
             suggestions={DISCOVERY_URL ? (
               <HubSuggestions
                 directoryUrl={DISCOVERY_URL}

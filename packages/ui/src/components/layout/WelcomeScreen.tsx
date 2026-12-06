@@ -15,6 +15,8 @@ interface WelcomeScreenProps {
   error: string | null;
   onJoin: () => void;
   onBrowse?: () => void;
+  /** The client has no public directory yet: the browse button is shown greyed with the reason. */
+  directoryUnavailable?: boolean;
   /** Local/LAN hub discovery — a native-network capability desktop has and
    *  a browser tab doesn't, so this stays unset (button hidden) on web. */
   onCheckHubUrl?: () => void;
@@ -36,6 +38,7 @@ export function WelcomeScreen({
   error,
   onJoin,
   onBrowse,
+  directoryUnavailable,
   onCheckHubUrl,
   homeHubHint,
   hubUrlLocked,
@@ -130,8 +133,8 @@ export function WelcomeScreen({
       </section>
 
       <div className="welcome-cta-row" style={{ display: "flex", gap: 8, marginBottom: 24 }}>
-        {onBrowse && (
-          <button className="btn-secondary" onClick={onBrowse}>
+        {(onBrowse || directoryUnavailable) && (
+          <button className="btn-secondary" onClick={onBrowse} disabled={!onBrowse} title={onBrowse ? undefined : t("directory.unavailable")}>
             {t("welcome.browse_hubs")}
           </button>
         )}

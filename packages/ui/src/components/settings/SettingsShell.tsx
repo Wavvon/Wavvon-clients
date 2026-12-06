@@ -16,7 +16,8 @@ export interface SettingsMenuItem<TId extends string = string> {
   /** Accessible label for a dot: something here needs the user. */
   attention?: string;
   /** Why the viewer cannot open this page: the entry is drawn greyed, with the
-   *  reason as its tooltip, and cannot be selected. */
+   *  reason as its tooltip, and cannot be selected. It carries no badge, and
+   *  the search lists it marked the same way. */
   disabled?: string;
   /** What else the search should find this page by: the titles of the rows
    *  inside it, in the viewer's language. */
@@ -97,12 +98,12 @@ export function SettingsShell<TId extends string>({
           className={`settings-menu-item${current ? " active" : ""}`}
           aria-current={current ? "page" : undefined}
           title={i.disabled ?? i.attention}
-          disabled={i.disabled !== undefined}
-          onClick={() => go(i.id)}
+          aria-disabled={i.disabled !== undefined || undefined}
+          onClick={() => i.disabled === undefined && go(i.id)}
         >
           <span className="settings-menu-label">{i.label}</span>
-          {i.count !== undefined && i.count > 0 && <span className="settings-menu-count">{i.count}</span>}
-          {i.attention && <span className="settings-nav-dot" role="img" aria-label={i.attention} />}
+          {!i.disabled && i.count !== undefined && i.count > 0 && <span className="settings-menu-count">{i.count}</span>}
+          {!i.disabled && i.attention && <span className="settings-nav-dot" role="img" aria-label={i.attention} />}
         </button>
       </li>
     );
@@ -118,7 +119,8 @@ export function SettingsShell<TId extends string>({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && hits[0]) go(hits[0].id);
+              const first = hits.find((h) => h.disabled === undefined);
+              if (e.key === "Enter" && first) go(first.id);
               if (e.key === "Escape") setQuery("");
             }}
             placeholder={t("settings.menu.search")}
@@ -131,7 +133,7 @@ export function SettingsShell<TId extends string>({
               {hits.length === 0 && <li className="muted">{t("settings.search.none")}</li>}
               {hits.map((h) => (
                 <li key={h.id}>
-                  <button type="button" onClick={() => go(h.id)}>
+                  <button type="button" title={h.disabled} aria-disabled={h.disabled !== undefined || undefined} onClick={() => h.disabled === undefined && go(h.id)}>
                     <span>{h.label}</span>
                     <span className="muted">{h.groupLabel}</span>
                   </button>

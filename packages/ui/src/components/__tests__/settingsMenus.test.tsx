@@ -2,7 +2,7 @@ import React from "react";
 import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { userSettingsLayout } from "../settings/userSettingsLayout";
-import { hubAdminMenu, type HubAdminTab } from "../admin/hubAdminMenu";
+import { hubAdminMenu } from "../admin/hubAdminMenu";
 import { searchSettings } from "../settings/settingsSearch";
 import { SettingsShell } from "../settings/SettingsShell";
 import { SaveNotice } from "../settings/SaveNotice";
@@ -30,14 +30,9 @@ describe("user settings menu", () => {
 });
 
 describe("hub settings menu", () => {
-  const all = Object.fromEntries(
-    ["card", "behaviour", "theme", "visibility", "entry", "invites", "survey", "requests", "members", "roles", "badges",
-      "certificates", "reports", "bans", "raid", "audit", "emoji", "stickers", "soundboard", "attachments", "channelicons", "alliances",
-      "otherhubs", "programs", "integrations"].map((id) => [id, true]),
-  ) as Record<HubAdminTab, boolean>;
 
   it("lists every entry in the agreed groups and order", () => {
-    const groups = hubAdminMenu(t, all, {}, {});
+    const groups = hubAdminMenu(t, {}, {}, {});
     expect(groups.map((g) => [g.id, g.items.map((i) => i.id)])).toEqual([
       ["hub", ["card", "behaviour", "theme", "visibility"]],
       ["entry", ["entry", "invites", "survey", "requests"]],
@@ -48,22 +43,24 @@ describe("hub settings menu", () => {
     ]);
   });
 
-  it("shows an entry only to someone who may use it, and drops an empty group", () => {
-    const visible = { ...all, reports: false, bans: false, raid: false, audit: false, roles: false };
-    const groups = hubAdminMenu(t, visible, {}, {});
-    expect(groups.map((g) => g.id)).not.toContain("moderation");
-    expect(groups.find((g) => g.id === "people")?.items.map((i) => i.id)).toEqual(["members", "badges", "certificates"]);
+  it("keeps an entry the viewer cannot open, with its reason, and every group", () => {
+    const disabled = { reports: "no", bans: "no", raid: "no", audit: "no", channelicons: "needs a permission" };
+    const groups = hubAdminMenu(t, {}, {}, disabled);
+    expect(groups.map((g) => g.id)).toContain("moderation");
+    const items = groups.flatMap((g) => g.items);
+    expect(items.find((i) => i.id === "channelicons")?.disabled).toBe("needs a permission");
+    expect(items.find((i) => i.id === "members")?.disabled).toBeUndefined();
   });
 
-  it("keeps a disabled entry in the menu with its reason, out of the search", () => {
-    const groups = hubAdminMenu(t, all, {}, {}, { channelicons: "needs a permission" });
-    const entry = groups.flatMap((g) => g.items).find((i) => i.id === "channelicons");
-    expect(entry?.disabled).toBe("needs a permission");
-    expect(searchSettings(groups, "channel")).toEqual([]);
+  it("still finds a disabled entry in the search, marked with its reason", () => {
+    const groups = hubAdminMenu(t, {}, { channelicons: ["icons"] }, { channelicons: "needs a permission" });
+    expect(searchSettings(groups, "icons")).toEqual([
+      { id: "channelicons", label: "settings.menu.hub.channelicons", groupLabel: "settings.menu.hub_group.content", disabled: "needs a permission" },
+    ]);
   });
 
   it("carries the counters on Requests and Reports", () => {
-    const items = hubAdminMenu(t, all, { requests: 3, reports: 2 }, {}).flatMap((g) => g.items);
+    const items = hubAdminMenu(t, { requests: 3, reports: 2 }, {}, {}).flatMap((g) => g.items);
     expect(items.find((i) => i.id === "requests")?.count).toBe(3);
     expect(items.find((i) => i.id === "reports")?.count).toBe(2);
     expect(items.find((i) => i.id === "members")?.count).toBeUndefined();
@@ -97,6 +94,17 @@ describe("SettingsShell", () => {
     const html = shell();
     expect(html).toContain('aria-label="no backup"');
     expect(html).toContain("settings-menu-pinned");
+  });
+
+  it("greys a disabled entry with its reason and draws no badge on it", () => {
+    const html = shell({
+      groups: [{ id: "g", label: "G", items: [{ id: "a", label: "A", count: 3, disabled: "needs a permission" }] }],
+      pinned: undefined,
+      active: "b",
+    });
+    expect(html).toContain('aria-disabled="true"');
+    expect(html).toContain('title="needs a permission"');
+    expect(html).not.toContain("settings-menu-count");
   });
 
   it("draws a counter pill only for a positive count", () => {

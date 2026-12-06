@@ -1363,6 +1363,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
               savedDueCount={saved.dueCount}
               onAddHub={() => setShowAddHub(true)}
               onDiscover={DISCOVERY_URL ? () => setShowDiscover((v) => !v) : undefined}
+              directoryUnavailable={!DISCOVERY_URL}
               userMenu={userMenu}
             />
             {showDiscover && DISCOVERY_URL ? (
@@ -1381,6 +1382,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                 error={error}
                 onJoin={() => handleAddHub()}
                 onBrowse={DISCOVERY_URL ? () => setShowDiscover(true) : undefined}
+                directoryUnavailable={!DISCOVERY_URL}
                 suggestions={DISCOVERY_URL ? (
                   <HubSuggestions
                     directoryUrl={DISCOVERY_URL}

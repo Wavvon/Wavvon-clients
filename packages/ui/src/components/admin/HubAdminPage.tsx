@@ -169,6 +169,8 @@ export interface HubAdminPageProps {
 
   myPubkey: string;
   isAdmin: boolean;
+  /** Whether the hub advertises a capability: names the true reason when a page is greyed. */
+  hubSupports: (capability: string) => boolean;
   /** This hub's key and its listing in the directory; needed with `discoveryUrl`. */
   loadDirectoryListing?: () => Promise<{ hubPubkey: string; listing: HubDirectoryListing | null }>;
   /** Base URL of the hub directory, or absent when none is configured — the
@@ -424,36 +426,66 @@ export function HubAdminPage(props: HubAdminPageProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [discoveryUrl, loadDirectoryListing, hubListed, can("directory.publish")],
   );
-  const visible: Record<HubAdminTab, boolean> = {
-    card: can("hub.settings") && !!props.inviteLandingActions,
-    behaviour: can("hub.settings"),
-    theme: !!props.hubThemeActions || !!props.hubLanguagesActions,
-    visibility: !!directory || !!props.widgetActions,
-    entry: can("hub.admission"),
-    invites: can("invites.manage"),
-    survey: can("surveys.manage"),
-    requests: can("hub.admission"),
-    members: can("members.read"),
-    roles: props.canManageRoles,
-    badges: can("badges.manage"),
-    certificates: can("certs.settings") || can("certs.issue"),
-    reports: canReadReports,
-    bans: can("moderation.ban.permanent") || can("moderation.ban.temporary") || can("banlist.read") || (!!mod && can("banlist.settings")),
-    raid: !!mod?.lockdown && can("moderation.settings"),
-    audit: can("audit.read"),
-    emoji: !!props.emojiActions,
-    stickers: !!(props.stickersAdmin?.packs || props.stickersAdmin?.settings || props.stickersAdmin?.storage),
-    soundboard: props.canManageSoundboard && !!props.soundboardActions,
-    attachments: can("hub.settings"),
-    channelicons: true,
-    alliances: showAlliances,
-    otherhubs: !!props.crestPolicyActions || can("hub.settings"),
-    programs: (!!props.programsActions && props.canManageRoles) || (can("invites.manage") && !!props.supportsBoundInvites),
-    integrations: can("webhooks.incoming.manage") || can("webhooks.outgoing.manage"),
+  const permLabel = (id: string) => t(`hub.admin.roles.perm.${id}`, { defaultValue: id });
+  const needs = (...ids: string[]) =>
+    ids.some(can)
+      ? undefined
+      : ids.length === 1
+        ? t("hub.admin.locked.permission", { permission: permLabel(ids[0]) })
+        : t("hub.admin.locked.permission_any", { permissions: ids.map(permLabel).join(", ") });
+  const noCap = t("hub.admin.locked.capability");
+  const adminOnly = t("hub.admin.locked.admin");
+  const both = (a?: string, b?: string) => (a && b ? (a === b ? a : `${a} · ${b}`) : undefined);
+  const directoryReason = directory
+    ? undefined
+    : !discoveryUrl ? t("directory.unavailable")
+      : !loadDirectoryListing ? t("hub.admin.locked.no_directory")
+        : needs("directory.publish");
+  const widgetReason = props.widgetActions
+    ? undefined
+    : !props.hubSupports("hub.widget") ? noCap : needs("hub.settings") ?? noCap;
+  const themeReason = props.hubThemeActions
+    ? undefined
+    : !props.hubSupports("hub.theme") ? noCap : needs("hub.appearance") ?? noCap;
+  const languagesReason = props.hubLanguagesActions
+    ? undefined
+    : !props.hubSupports("hub.languages") ? noCap : admin ? noCap : adminOnly;
+  const stickers = props.stickersAdmin;
+  const programPerms = [props.programsActions && "roles.manage", props.supportsBoundInvites && "invites.manage"].filter((p): p is string => !!p);
+  const locked: Partial<Record<HubAdminTab, string>> = {
+    card: needs("hub.settings") ?? (props.inviteLandingActions ? undefined : noCap),
+    behaviour: needs("hub.settings"),
+    theme: both(themeReason, languagesReason),
+    visibility: both(directoryReason, widgetReason),
+    entry: needs("hub.admission"),
+    invites: needs("invites.manage"),
+    survey: needs("surveys.manage"),
+    requests: needs("hub.admission"),
+    members: needs("members.read"),
+    roles: props.canManageRoles ? undefined : needs("roles.manage"),
+    badges: needs("badges.manage"),
+    certificates: needs("certs.settings", "certs.issue"),
+    reports: !mod ? noCap : needs("moderation.reports.read"),
+    bans: needs("moderation.ban.permanent", "moderation.ban.temporary", "banlist.read", ...(mod ? ["banlist.settings"] : [])),
+    raid: !mod?.lockdown ? noCap : needs("moderation.settings"),
+    audit: needs("audit.read"),
+    emoji: props.emojiActions
+      ? undefined
+      : props.hubSupports("emojis.manage") ? needs("emojis.manage") ?? noCap : adminOnly,
+    stickers: !stickers ? noCap : stickers.packs || stickers.settings || stickers.storage ? undefined : needs("stickers.packs.manage", "stickers.moderate", "hub.settings"),
+    soundboard: props.canManageSoundboard ? (props.soundboardActions ? undefined : noCap) : needs("voice.soundboard.manage"),
+    attachments: needs("hub.settings"),
+    channelicons: needs("hub.appearance"),
+    alliances: showAlliances ? undefined : needs("alliances.manage", "roles.manage"),
+    otherhubs: props.crestPolicyActions ? undefined : needs("hub.settings"),
+    programs: (props.programsActions && props.canManageRoles) || (can("invites.manage") && props.supportsBoundInvites)
+      ? undefined
+      : programPerms.length === 0 ? noCap : needs(...programPerms),
+    integrations: needs("webhooks.incoming.manage", "webhooks.outgoing.manage"),
   };
+  const open = (id: HubAdminTab) => locked[id] === undefined;
   const groups = hubAdminMenu(
     t,
-    visible,
     { requests: props.pendingMembers.length + recoveryCount, reports: reportCount },
     {
       card: [t("hub.admin.overview.name"), t("hub.admin.overview.description"), t("hub.admin.overview.icon"), t("hub.admin.landing.background"), t("hub.admin.landing.languages"), t("hub.admin.landing.tags"), t("hub.admin.card.button"), t("hub.admin.card.adult")],
@@ -477,9 +509,9 @@ export function HubAdminPage(props: HubAdminPageProps) {
       integrations: [t("webhooks.section"), t("hub.admin.links.integrations.outgoing")],
       certificates: [t("hub.admin.members.certs.title")],
     },
-    can("hub.appearance") ? {} : { channelicons: t("hub.admin.icons.needs_appearance") },
+    locked,
   );
-  const active: HubAdminTab = visible[props.tab] && !(props.tab === "channelicons" && !can("hub.appearance")) ? props.tab : (groups[0]?.items[0]?.id ?? props.tab);
+  const active: HubAdminTab = open(props.tab) ? props.tab : (groups.flatMap((g) => g.items).find((i) => i.disabled === undefined)?.id ?? props.tab);
   const PAGES: Record<HubAdminTab, Part[]> = {
     card: ["card"],
     behaviour: ["behaviour"],
@@ -562,7 +594,9 @@ export function HubAdminPage(props: HubAdminPageProps) {
           <HubVisibilityPage
             hubUrl={props.activeHubUrl}
             directory={directory}
+            directoryReason={directoryReason}
             widget={props.widgetActions}
+            widgetReason={widgetReason}
             invites={props.invites}
             onCreateInvite={async () => (await props.onCreateInvite(null, null, null, null)) ?? undefined}
           />
@@ -580,7 +614,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
             boundSeatsApproved={!!props.boundSeatsApproved}
             onKick={can("moderation.kick") ? props.onKickMember : undefined}
             onOpenRoles={props.canManageRoles ? (roleId) => { setRoleToOpen(roleId); props.onTab("roles"); } : undefined}
-            onOpenIntegrations={visible.integrations ? () => props.onTab("integrations") : undefined}
+            onOpenIntegrations={open("integrations") ? () => props.onTab("integrations") : undefined}
           />
         )}
 
@@ -672,7 +706,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
         )}
 
         {section === "soundboard" && props.canManageSoundboard && props.soundboardActions && (
-          <SoundboardAdminSection actions={props.soundboardActions} />
+          <SoundboardAdminSection actions={props.soundboardActions} names={names} />
         )}
 
         {section === "stickers" && props.stickersAdmin && (
@@ -681,6 +715,8 @@ export function HubAdminPage(props: HubAdminPageProps) {
             packs={props.stickersAdmin.packs}
             settings={props.stickersAdmin.settings}
             storage={props.stickersAdmin.storage}
+            settingsReason={needs("hub.settings")}
+            storageReason={needs("stickers.moderate")}
             rolesActions={props.rolesActions}
             canManageRoles={props.canManageRoles}
           />
@@ -714,8 +750,8 @@ export function HubAdminPage(props: HubAdminPageProps) {
             ban={can("moderation.ban.permanent") ? props.onBanMember : undefined}
             canBanFromReport={!mod.pages || can("moderation.ban.permanent")}
             onLoaded={setReportCount}
-            onOpenBans={visible.bans ? () => props.onTab("bans") : undefined}
-            onOpenIntegrations={visible.integrations ? () => props.onTab("integrations") : undefined}
+            onOpenBans={open("bans") ? () => props.onTab("bans") : undefined}
+            onOpenIntegrations={open("integrations") ? () => props.onTab("integrations") : undefined}
           />
         )}
         {section === "raid" && mod?.lockdown && <RaidPage actions={mod.lockdown} />}
@@ -744,7 +780,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
           />
         )}
         {section === "theme-languages" && (
-          <HubThemeLanguagesPage theme={props.hubThemeActions} languages={props.hubLanguagesActions} />
+          <HubThemeLanguagesPage theme={props.hubThemeActions} themeReason={themeReason} languages={props.hubLanguagesActions} languagesReason={languagesReason} />
         )}
         {section === "survey" && (
           <SurveyPage survey={props.surveyActions} application={props.applicationActions} extendedKinds={!!props.joinFormsCapable} />

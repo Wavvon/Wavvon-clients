@@ -8,6 +8,7 @@ import type { HubLanguagesInfo } from "../../languages/hubLanguages";
 import { useDraftSection } from "../settings/SettingsDraft";
 import { SettingsCard } from "../settings/voice/SettingsCard";
 import { SettingsListRow } from "../settings/SettingsListRow";
+import { LockedGroup } from "../settings/LockedGroup";
 
 /** The hub default theme (`hub.theme`, themes.md §4). */
 export interface HubThemeActions {
@@ -207,14 +208,25 @@ function LanguagesCard({ actions }: { actions: HubLanguagesActions }) {
 }
 
 /** H-TemaLingue: the theme and the app language the hub offers whoever comes in. */
-export function HubThemeLanguagesPage({ theme, languages }: { theme?: HubThemeActions; languages?: HubLanguagesActions }) {
+export function HubThemeLanguagesPage({ theme, themeReason, languages, languagesReason }: {
+  theme?: HubThemeActions;
+  /** Why there is no `theme`; the card is then shown greyed with it. */
+  themeReason?: string;
+  languages?: HubLanguagesActions;
+  /** Why there is no `languages`; the card is then shown greyed with it. */
+  languagesReason?: string;
+}) {
   const { t } = useTranslation();
   return (
     <section>
       <h1>{t("settings.menu.hub.theme")}</h1>
       <p className="st-lead">{t("hub.admin.look.lead")}</p>
-      {theme && <ThemeCard actions={theme} />}
-      {languages && <LanguagesCard actions={languages} />}
+      {theme
+        ? <ThemeCard actions={theme} />
+        : <LockedGroup title={t("hub.admin.look.theme_section")} reason={themeReason ?? ""} />}
+      {languages
+        ? <LanguagesCard actions={languages} />
+        : <LockedGroup title={t("hub.admin.look.language_section")} reason={languagesReason ?? ""} />}
     </section>
   );
 }

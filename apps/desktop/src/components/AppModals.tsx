@@ -218,6 +218,7 @@ export function AppModals(p: AppModalsProps) {
           onAdd={() => addHub.handleAddHub()}
           onClose={() => { addHub.setShowAddHub(false); addHub.setHubUrl(""); addHub.setInviteCode(""); }}
           onBrowse={DISCOVERY_URL ? () => { addHub.setShowAddHub(false); setShowDiscover(true); } : undefined}
+          directoryUnavailable={!DISCOVERY_URL}
         />
       )}
 
