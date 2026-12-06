@@ -9,8 +9,16 @@ interface Props {
   mediaOutputs?: DeviceOption[];
 }
 
-const PROFILES: AudioProfileId[] = ["standard", "music", "custom"];
-const SIGNALS: SignalType[] = ["voip", "audio", "lowdelay"];
+const PROFILES: { id: AudioProfileId; label: string }[] = [
+  { id: "standard", label: "settings.voice.page.profile_standard" },
+  { id: "music", label: "settings.voice.page.profile_music" },
+  { id: "custom", label: "settings.voice.page.profile_custom" },
+];
+const SIGNALS: { id: SignalType; label: string }[] = [
+  { id: "voip", label: "settings.voice.page.signal_voip" },
+  { id: "audio", label: "settings.voice.page.signal_audio" },
+  { id: "lowdelay", label: "settings.voice.page.signal_lowdelay" },
+];
 const PACKETS: PacketMs[] = [20, 40, 60];
 const DEFAULT_BITRATE = 64;
 
@@ -27,6 +35,7 @@ export function AudioAdvancedPage({ values, patch, mediaOutputs }: Props) {
     <section>
       <h1>{t("settings.voice.page.advanced_title")}</h1>
       <p>{t("settings.voice.page.advanced_subtitle")}</p>
+      <p className="vs-group-foot">{t("settings.voice.page.next_join")}</p>
 
       <div className="vs-group">
         <h2 className="vs-group-title">{t("settings.voice.page.quality")}</h2>
@@ -34,8 +43,8 @@ export function AudioAdvancedPage({ values, patch, mediaOutputs }: Props) {
           <SettingsCardRow title={t("settings.voice.page.profile")} description={t("settings.voice.page.profile_desc")}>
             <div className="vs-seg" role="radiogroup" aria-label={t("settings.voice.page.profile")}>
               {PROFILES.map((p) => (
-                <button key={p} type="button" role="radio" aria-checked={values.profile === p} className={values.profile === p ? "active" : undefined} onClick={() => patch({ profile: p })}>
-                  {t(`settings.voice.page.profile_${p}`)}
+                <button key={p.id} type="button" role="radio" aria-checked={values.profile === p.id} className={values.profile === p.id ? "active" : undefined} onClick={() => patch({ profile: p.id })}>
+                  {t(p.label)}
                 </button>
               ))}
             </div>
@@ -49,7 +58,7 @@ export function AudioAdvancedPage({ values, patch, mediaOutputs }: Props) {
           <SettingsCard>
             <SettingsCardRow title={t("settings.voice.page.signal")} htmlFor="adv-signal">
               <select id="adv-signal" value={values.customApp} onChange={(e) => patch({ customApp: e.target.value as SignalType })}>
-                {SIGNALS.map((s) => <option key={s} value={s}>{t(`settings.voice.page.signal_${s}`)}</option>)}
+                {SIGNALS.map((s) => <option key={s.id} value={s.id}>{t(s.label)}</option>)}
               </select>
             </SettingsCardRow>
             <SettingsCardRow

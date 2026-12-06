@@ -36,6 +36,8 @@ export interface MicTestState {
   /** Raw RMS of the capture, 0..1, on the same scale as the sensitivity. */
   level: number;
   onToggle: (inputDevice: string) => void;
+  /** The test sends the mic to the speakers, so the user hears themselves. */
+  playsBack?: boolean;
 }
 
 export type StoredVoiceValues = Omit<VoiceSettingsValues, "cameraDevice" | "bgMode" | "bgSource">;

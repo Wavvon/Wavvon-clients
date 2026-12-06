@@ -10972,6 +10972,8 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
 .vs-row-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .vs-row-title { font-weight: var(--weight-semi); }
 .vs-row-desc { font-size: var(--text-sm); color: var(--text-muted); }
+.vs-row-warn { color: var(--danger); }
+.vs-group-foot { margin: var(--space-2) 0 0; font-size: var(--text-sm); color: var(--text-muted); }
 .vs-row-control { flex: none; display: flex; align-items: center; }
 .vs-row-control select { min-width: 180px; }
 .vs-inline { display: flex; align-items: center; gap: var(--space-3); }
