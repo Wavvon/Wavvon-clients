@@ -33,14 +33,14 @@ export async function setDiscoveryTags(tags: string[], nsfw: boolean): Promise<v
 export async function submitToDirectory(
   directoryUrl: string,
   tags: string[],
-  language: string,
+  languages: string[],
   bio: string,
   inviteCode: string | null,
 ): Promise<void> {
   // The directory takes only a listing the hub itself signed, so the hub
   // signs first (`/admin/directory-sign`), as on desktop.
   const { hub_url } = activeSession();
-  const listing = { hub_url, tags, language, bio, invite_code: inviteCode };
+  const listing = { hub_url, tags, languages, bio, invite_code: inviteCode };
   const signed = (await (await hubFetch("/admin/directory-sign", {
     method: "POST",
     body: JSON.stringify(listing),
@@ -63,7 +63,7 @@ export async function loadDirectoryListing(directoryUrl: string): Promise<{ hubP
   const l = (await res.json()) as Partial<HubDirectoryListing>;
   return {
     hubPubkey: info.public_key,
-    listing: { tags: l.tags ?? [], language: l.language ?? "", bio: l.bio ?? "", invite_code: l.invite_code ?? null },
+    listing: { tags: l.tags ?? [], languages: l.languages ?? [], bio: l.bio ?? "", invite_code: l.invite_code ?? null },
   };
 }
 

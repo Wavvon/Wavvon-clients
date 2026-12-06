@@ -55,7 +55,7 @@ export interface DraftState {
 }
 
 /** The registry a settings page owns: what is dirty, and Save / Cancel for all of it. */
-export function useDraftRegistry(): { register: Register; state: DraftState; refuseLeave: () => boolean } {
+export function useDraftRegistry(afterSave?: (savedIds: string[]) => Promise<void>): { register: Register; state: DraftState; refuseLeave: () => boolean } {
   const [sections, setSections] = useState<Record<string, DirtySection>>({});
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -86,6 +86,7 @@ export function useDraftRegistry(): { register: Register; state: DraftState; ref
     setError(null);
     try {
       for (const s of Object.values(sections)) await s.save();
+      await afterSave?.(Object.keys(sections));
       setSaved(true);
       setFlash(0);
     } catch (e) {

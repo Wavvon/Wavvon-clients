@@ -32,6 +32,7 @@ import { HubVisibilityPage, type HubDirectoryListing, type WidgetActions } from 
 import { HubThemeLanguagesPage, type HubThemeActions, type HubLanguagesActions } from "./HubThemeLanguagesPage";
 import { HubBehaviourPage } from "./HubBehaviourPage";
 import { HubCardPage, type InviteLandingActions } from "./HubCardPage";
+import { cardListing } from "../../utils/directoryListing";
 import { SettingsShell } from "../settings/SettingsShell";
 import { hubAdminMenu, type HubAdminTab } from "./hubAdminMenu";
 import { ReportsPage, groupReports, type ContentReportsActions, type BanlistFlagsActions } from "./ReportsPage";
@@ -106,7 +107,7 @@ export interface HubAdminPageProps {
   submitToDirectory: (
     directoryUrl: string,
     tags: string[],
-    language: string,
+    languages: string[],
     bio: string,
     inviteCode: string | null,
   ) => Promise<void>;
@@ -282,7 +283,10 @@ export function HubAdminPage(props: HubAdminPageProps) {
   // Hub settings are a draft until Save (Wavvon-clients#567). These fields
   // live in the app's state and save together through `onSave`; the values
   // they had before the first edit are kept, so Cancel can put them back.
-  const drafts = useDraftRegistry();
+  const republishListing = useRef<(() => Promise<void>) | null>(null);
+  const drafts = useDraftRegistry(async (savedIds) => {
+    if (savedIds.includes("hub-card") || savedIds.includes("hub-overview")) await republishListing.current?.();
+  });
   const fields: [unknown, (v: never) => void][] = [
     [props.hubName, props.onHubNameChange],
     [props.hubDescription, props.onHubDescriptionChange],
@@ -409,6 +413,17 @@ export function HubAdminPage(props: HubAdminPageProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.tab, props.invites.length]);
   const { discoveryUrl, loadDirectoryListing, hubListed, onHubListedChange, submitToDirectory } = props;
+  const cardSources = useRef(props);
+  cardSources.current = props;
+  /** The card as the hub holds it now: what the directory lists. */
+  const readCard = async () => {
+    const p = cardSources.current;
+    const [landing, tags] = await Promise.all([
+      p.inviteLandingActions?.load(),
+      p.serverTagsActions.getDiscoveryTags().catch(() => null),
+    ]);
+    return { description: landing ? landing.description : p.hubDescription, tags: tags?.self_tags ?? [], languages: landing?.languages ?? [] };
+  };
   const directory = useMemo(
     () =>
       discoveryUrl && loadDirectoryListing && can("directory.publish")
@@ -418,14 +433,30 @@ export function HubAdminPage(props: HubAdminPageProps) {
               load: loadDirectoryListing,
               listed: hubListed,
               setListed: async (v: boolean) => { await onHubListedChange(v); },
-              submit: (tags: string[], language: string, bio: string, invite: string | null) =>
-                submitToDirectory(discoveryUrl, tags, language, bio, invite),
+              submit: async (invite: string | null) => {
+                const l = cardListing(await readCard());
+                await submitToDirectory(discoveryUrl, l.tags, l.languages, l.bio, invite);
+              },
             },
           }
         : undefined,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [discoveryUrl, loadDirectoryListing, hubListed, can("directory.publish")],
   );
+  const republish = directory && hubListed ? directory.actions.submit : null;
+  const directoryInvite = loadDirectoryListing;
+  useEffect(() => {
+    republishListing.current = republish && directoryInvite
+      ? async () => {
+          try {
+            const { listing } = await directoryInvite();
+            await republish(listing?.invite_code ?? null);
+          } catch (e) {
+            throw new Error(t("hub.admin.visibility.republish_failed", { error: e instanceof Error ? e.message : String(e) }));
+          }
+        }
+      : null;
+  }, [republish, directoryInvite, t]);
   const permLabel = (id: string) => t(`hub.admin.roles.perm.${id}`, { defaultValue: id });
   const needs = (...ids: string[]) =>
     ids.some(can)

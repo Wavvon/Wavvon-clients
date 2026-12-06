@@ -22,7 +22,7 @@ export interface WidgetActions {
 /** What the directory holds for this hub (`GET <directory>/api/hubs/<pubkey>`). */
 export interface HubDirectoryListing {
   tags: string[];
-  language: string;
+  languages: string[];
   bio: string;
   invite_code: string | null;
 }
@@ -34,8 +34,8 @@ export interface HubDirectoryActions {
   listed: boolean;
   /** Throws when the hub refuses. */
   setListed: (listed: boolean) => Promise<void>;
-  /** Signs the listing with the hub's key and sends it to the directory. */
-  submit: (tags: string[], language: string, bio: string, inviteCode: string | null) => Promise<void>;
+  /** Sends the hub card as the listing, signed with the hub's key; `inviteCode` is the link the directory uses. */
+  submit: (inviteCode: string | null) => Promise<void>;
 }
 
 const WIDGET_MODES: WidgetSettings["mode"][] = ["off", "counts", "names", "voice"];
@@ -69,11 +69,7 @@ function useCopy(): [string | null, (key: string, text: string) => void] {
 interface Dir {
   listed: boolean;
   invite: string | null;
-  tags: string;
-  language: string;
 }
-
-const tagList = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
 
 interface InviteProps {
   invites: InviteInfo[];
@@ -84,7 +80,6 @@ function DirectoryCard({ directoryUrl, actions, invites, onCreateInvite }: { dir
   const { t } = useTranslation();
   const [copied, copy] = useCopy();
   const [hubPubkey, setHubPubkey] = useState<string | null>(null);
-  const [bio, setBio] = useState("");
   const [saved, setSaved] = useState<Dir | null>(null);
   const [dir, setDir] = useState<Dir | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -97,11 +92,8 @@ function DirectoryCard({ directoryUrl, actions, invites, onCreateInvite }: { dir
         const d: Dir = {
           listed: actions.listed,
           invite: listing?.invite_code ?? null,
-          tags: (listing?.tags ?? []).join(", "),
-          language: listing?.language ?? "",
         };
         setHubPubkey(hubPubkey);
-        setBio(listing?.bio ?? "");
         setSaved(d);
         setDir(d);
       },
@@ -118,8 +110,7 @@ function DirectoryCard({ directoryUrl, actions, invites, onCreateInvite }: { dir
     async () => {
       if (!dir || !saved) return;
       if (dir.listed !== saved.listed) await actions.setListed(dir.listed);
-      // The bio is not edited here any more: what the listing holds goes back unchanged.
-      if (dir.listed) await actions.submit(tagList(dir.tags), dir.language.trim() || "en", bio, dir.invite);
+      if (dir.listed) await actions.submit(dir.invite);
       setSaved(dir);
     },
     () => setDir(saved),
@@ -143,26 +134,6 @@ function DirectoryCard({ directoryUrl, actions, invites, onCreateInvite }: { dir
             onChange={(code) => set({ invite: code })}
             createLabel={t("hub.admin.visibility.create_directory_invite")}
             onCreate={onCreateInvite}
-          />
-        </SettingsListRow>
-        <SettingsListRow title={t("hub.admin.visibility.search")}>
-          <input
-            type="text"
-            className="hv-tags"
-            value={dir?.tags ?? ""}
-            disabled={!dir}
-            onChange={(e) => set({ tags: e.target.value })}
-            aria-label={t("hub.admin.discovery.directory.tags")}
-            placeholder={t("hub.admin.discovery.directory.tags_placeholder")}
-          />
-          <input
-            type="text"
-            className="hv-language"
-            value={dir?.language ?? ""}
-            disabled={!dir}
-            onChange={(e) => set({ language: e.target.value })}
-            aria-label={t("hub.admin.discovery.directory.language")}
-            placeholder={t("hub.admin.discovery.directory.language_placeholder")}
           />
         </SettingsListRow>
         <SettingsListRow

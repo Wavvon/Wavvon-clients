@@ -122,12 +122,13 @@ export function HubAdminContainer({
           hubFetch("/hub/settings").then((r) => r.json()),
           hubFetch("/info").then((r) => r.json()),
           hubFetch("/crest").then((r) => r.json()).catch(() => null),
-        ])) as [{ landing?: HubLanding }, { spoken_languages?: string[] }, { member_count_approx?: number; online_count?: number } | null];
+        ])) as [{ landing?: HubLanding }, { spoken_languages?: string[]; description?: string | null }, { member_count_approx?: number; online_count?: number } | null];
         return {
           // The path never changes, so a fresh query keeps a replaced image out of the cache.
           imageUrl: s.landing?.image ? `${base}${s.landing.image}?v=${Date.now()}` : null,
           colors: s.landing?.colors ?? null,
           languages: info.spoken_languages ?? [],
+          description: info.description ?? null,
           memberCountApprox: crest?.member_count_approx ?? null,
           onlineCount: crest?.online_count ?? null,
           disclosures: readDisclosures(info),

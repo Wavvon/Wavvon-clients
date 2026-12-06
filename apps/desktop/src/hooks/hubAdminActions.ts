@@ -218,10 +218,10 @@ export const programsActions: ProgramsActions = {
 export const submitToDirectory = (
   directoryUrl: string,
   tags: string[],
-  language: string,
+  languages: string[],
   bio: string,
   inviteCode: string | null,
-) => invoke<void>("submit_to_directory", { directoryUrl, tags, language, bio, inviteCode });
+) => invoke<void>("submit_to_directory", { directoryUrl, tags, languages, bio, inviteCode });
 
 export const hubIconActions: HubIconsSectionActions = {
   listHubIcons: () => invoke<HubIcon[]>("list_hub_icons"),
