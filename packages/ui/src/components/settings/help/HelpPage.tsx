@@ -71,6 +71,7 @@ export function HelpPage({ version, extraCredits = [] }: Props) {
       <div className="vs-group">
         <h2 className="vs-group-title">{t("settings.help.page.about")}</h2>
         <SettingsCard>
+          <SettingsListRow title={t("settings.help.page.about_title")} description={t("settings.help.page.about_text")} />
           <SettingsListRow title={t("settings.help.page.version")}>
             <span className="st-value-mono">{version}</span>
           </SettingsListRow>
@@ -79,6 +80,15 @@ export function HelpPage({ version, extraCredits = [] }: Props) {
           </SettingsListRow>
           <SettingsListRow title={t("settings.help.page.source")}>
             <a className="st-link" href={`${REPO}/Wavvon-clients`} target="_blank" rel="noreferrer">{t("settings.help.page.github")}</a>
+          </SettingsListRow>
+          <SettingsListRow title={t("settings.help.page.server")}>
+            <a className="st-link" href={`${REPO}/Wavvon-server`} target="_blank" rel="noreferrer">{t("settings.help.page.github")}</a>
+          </SettingsListRow>
+          <SettingsListRow title={t("settings.help.page.docs")}>
+            <a className="st-link" href={`${REPO}/Wavvon-docs`} target="_blank" rel="noreferrer">{t("settings.help.page.github")}</a>
+          </SettingsListRow>
+          <SettingsListRow title={t("settings.help.page.directory")}>
+            <a className="st-link" href={`${REPO}/Wavvon-discovery`} target="_blank" rel="noreferrer">{t("settings.help.page.github")}</a>
           </SettingsListRow>
           <SettingsListRow
             title={<button type="button" className="st-name-toggle" aria-expanded={credits} onClick={() => setCredits((v) => !v)}>{t("settings.help.page.credits")}</button>}

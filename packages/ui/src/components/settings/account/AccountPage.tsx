@@ -15,7 +15,7 @@ interface Props extends AccountRowActions {
   onShowPhrase: () => void;
   onAdd: () => void;
   fullArchive: { canExport: boolean; actions: FullArchiveSectionActions };
-  /** Desktop only: wipes this device's cache. Absent on web, where the row says so. */
+  /** Desktop only: wipes this device's cache. Absent on web, where the row shows disabled with its reason. */
   onClearLocalData?: () => void;
   /** The app's own panels and dialogs for the accounts above: the removal
    *  confirmation, an undo notice, the export and add-account modals. */
@@ -77,16 +77,14 @@ export function AccountPage({
             )}
           </SettingsListRow>
           <FullArchiveSection canExport={fullArchive.canExport} actions={fullArchive.actions} />
-          {onClearLocalData && (
-            <SettingsListRow
-              title={t("settings.account.page.local_title")}
-              description={t("settings.account.page.local_desc")}
-            >
-              <button type="button" className="btn-small danger" onClick={onClearLocalData}>
-                {t("settings.account.page.local_button")}
-              </button>
-            </SettingsListRow>
-          )}
+          <SettingsListRow
+            title={t("settings.account.page.local_title")}
+            description={onClearLocalData ? t("settings.account.page.local_desc") : t("settings.account.page.local_web_reason")}
+          >
+            <button type="button" className="btn-small danger" disabled={!onClearLocalData} onClick={onClearLocalData}>
+              {t("settings.account.page.local_button")}
+            </button>
+          </SettingsListRow>
         </SettingsCard>
       </div>
     </section>
