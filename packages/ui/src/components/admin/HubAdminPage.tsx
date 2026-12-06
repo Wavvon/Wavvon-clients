@@ -8,7 +8,7 @@ import type { User } from "../../types";
 import { DraftProvider, useDraftRegistry, useDraftSection } from "../settings/SettingsDraft";
 import { AlliancesSection, type AlliancesSectionActions } from "./AlliancesSection";
 import { WebhooksSection, type WebhooksSectionActions } from "./WebhooksSection";
-import type { HubIconsSectionActions } from "./HubIconsSection";
+import { HubIconsSection, type HubIconsSectionActions } from "./HubIconsSection";
 import { EmojiPage, type HubEmojiActions } from "./EmojiPage";
 import { SurveyPage, type SurveyAdminSectionActions } from "./SurveyPage";
 import type { JoinFormActions } from "./JoinFormBox";
@@ -47,7 +47,7 @@ export type { HubAdminTab };
 type Part =
   | "card" | "behaviour" | "admission" | "visibility" | "other-hubs" | "programs"
   | "members" | "bans" | "invites" | "roles" | "integrations" | "requirements" | "badges" | "recovery"
-  | "soundboard" | "stickers" | "attachments" | "emoji"
+  | "soundboard" | "stickers" | "attachments" | "emoji" | "channel-icons"
   | "alliances" | "theme-languages" | "survey"
   | "audit-log" | "certificates" | "reports" | "raid";
 
@@ -441,10 +441,11 @@ export function HubAdminPage(props: HubAdminPageProps) {
     bans: can("moderation.ban.permanent") || can("moderation.ban.temporary") || can("banlist.read") || (!!mod && can("banlist.settings")),
     raid: !!mod?.lockdown && can("moderation.settings"),
     audit: can("audit.read"),
-    emoji: !!props.emojiActions || can("hub.appearance"),
+    emoji: !!props.emojiActions,
     stickers: !!(props.stickersAdmin?.packs || props.stickersAdmin?.settings || props.stickersAdmin?.storage),
     soundboard: props.canManageSoundboard && !!props.soundboardActions,
     attachments: can("hub.settings"),
+    channelicons: true,
     alliances: showAlliances,
     otherhubs: !!props.crestPolicyActions || can("hub.settings"),
     programs: (!!props.programsActions && props.canManageRoles) || (can("invites.manage") && !!props.supportsBoundInvites),
@@ -466,9 +467,9 @@ export function HubAdminPage(props: HubAdminPageProps) {
       reports: [t("hub.admin.mod.reports.messages_label"), t("hub.admin.mod.reports.listed_label")],
       raid: [t("hub.admin.mod.raid.auto_on"), t("hub.admin.mod.raid.threshold"), t("hub.admin.mod.raid.lock_now")],
       requests: [t("hub.admin.join.requests.want_in", { count: 0 }), t("hub.admin.join.requests.want_back", { count: 0 })],
-      emoji: [t("hub.admin.emoji.icons_title")],
       stickers: [t("hub.admin.stickers.limits_title"), t("hub.admin.sticker_settings.export"), t("hub.admin.sticker_settings.external"), t("hub.admin.sticker_storage.title")],
       soundboard: [t("hub.admin.soundboard.max")],
+      channelicons: [t("hub.admin.icons.add.title")],
       attachments: [t("hub.admin.attachment_settings.per_message"), t("hub.admin.attachment_settings.files"), t("hub.admin.attachment_settings.total"), t("hub.admin.attachment_settings.retention")],
       otherhubs: [t("hub.admin.links.other.crests"), t("hub.admin.links.other.received"), t("hub.admin.links.other.give")],
       alliances: [t("hub.admin.links.alliances.create"), t("hub.admin.links.alliances.join"), t("hub.admin.links.alliance.channels_word")],
@@ -476,8 +477,9 @@ export function HubAdminPage(props: HubAdminPageProps) {
       integrations: [t("webhooks.section"), t("hub.admin.links.integrations.outgoing")],
       certificates: [t("hub.admin.members.certs.title")],
     },
+    can("hub.appearance") ? {} : { channelicons: t("hub.admin.icons.needs_appearance") },
   );
-  const active: HubAdminTab = visible[props.tab] ? props.tab : (groups[0]?.items[0]?.id ?? props.tab);
+  const active: HubAdminTab = visible[props.tab] && !(props.tab === "channelicons" && !can("hub.appearance")) ? props.tab : (groups[0]?.items[0]?.id ?? props.tab);
   const PAGES: Record<HubAdminTab, Part[]> = {
     card: ["card"],
     behaviour: ["behaviour"],
@@ -499,6 +501,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
     stickers: ["stickers"],
     soundboard: ["soundboard"],
     attachments: ["attachments"],
+    channelicons: ["channel-icons"],
     alliances: ["alliances"],
     otherhubs: ["other-hubs"],
     programs: ["programs"],
@@ -695,9 +698,10 @@ export function HubAdminPage(props: HubAdminPageProps) {
           <EmojiPage
             actions={props.emojiActions}
             hubUrl={props.activeHubUrl}
-            icons={can("hub.appearance") ? props.hubIconActions : undefined}
           />
         )}
+
+        {section === "channel-icons" && <HubIconsSection actions={props.hubIconActions} />}
 
         {section === "reports" && mod && (
           <ReportsPage

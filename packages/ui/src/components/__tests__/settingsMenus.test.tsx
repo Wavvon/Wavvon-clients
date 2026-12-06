@@ -3,6 +3,7 @@ import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { userSettingsLayout } from "../settings/userSettingsLayout";
 import { hubAdminMenu, type HubAdminTab } from "../admin/hubAdminMenu";
+import { searchSettings } from "../settings/settingsSearch";
 import { SettingsShell } from "../settings/SettingsShell";
 import { SaveNotice } from "../settings/SaveNotice";
 import type { DraftState } from "../settings/SettingsDraft";
@@ -31,7 +32,7 @@ describe("user settings menu", () => {
 describe("hub settings menu", () => {
   const all = Object.fromEntries(
     ["card", "behaviour", "theme", "visibility", "entry", "invites", "survey", "requests", "members", "roles", "badges",
-      "certificates", "reports", "bans", "raid", "audit", "emoji", "stickers", "soundboard", "attachments", "alliances",
+      "certificates", "reports", "bans", "raid", "audit", "emoji", "stickers", "soundboard", "attachments", "channelicons", "alliances",
       "otherhubs", "programs", "integrations"].map((id) => [id, true]),
   ) as Record<HubAdminTab, boolean>;
 
@@ -42,7 +43,7 @@ describe("hub settings menu", () => {
       ["entry", ["entry", "invites", "survey", "requests"]],
       ["people", ["members", "roles", "badges", "certificates"]],
       ["moderation", ["reports", "bans", "raid", "audit"]],
-      ["content", ["emoji", "stickers", "soundboard", "attachments"]],
+      ["content", ["emoji", "stickers", "soundboard", "attachments", "channelicons"]],
       ["links", ["alliances", "otherhubs", "programs", "integrations"]],
     ]);
   });
@@ -52,6 +53,13 @@ describe("hub settings menu", () => {
     const groups = hubAdminMenu(t, visible, {}, {});
     expect(groups.map((g) => g.id)).not.toContain("moderation");
     expect(groups.find((g) => g.id === "people")?.items.map((i) => i.id)).toEqual(["members", "badges", "certificates"]);
+  });
+
+  it("keeps a disabled entry in the menu with its reason, out of the search", () => {
+    const groups = hubAdminMenu(t, all, {}, {}, { channelicons: "needs a permission" });
+    const entry = groups.flatMap((g) => g.items).find((i) => i.id === "channelicons");
+    expect(entry?.disabled).toBe("needs a permission");
+    expect(searchSettings(groups, "channel")).toEqual([]);
   });
 
   it("carries the counters on Requests and Reports", () => {

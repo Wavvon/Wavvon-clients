@@ -15,6 +15,9 @@ export interface SettingsMenuItem<TId extends string = string> {
   count?: number;
   /** Accessible label for a dot: something here needs the user. */
   attention?: string;
+  /** Why the viewer cannot open this page: the entry is drawn greyed, with the
+   *  reason as its tooltip, and cannot be selected. */
+  disabled?: string;
   /** What else the search should find this page by: the titles of the rows
    *  inside it, in the viewer's language. */
   keywords?: string[];
@@ -93,7 +96,8 @@ export function SettingsShell<TId extends string>({
           type="button"
           className={`settings-menu-item${current ? " active" : ""}`}
           aria-current={current ? "page" : undefined}
-          title={i.attention}
+          title={i.disabled ?? i.attention}
+          disabled={i.disabled !== undefined}
           onClick={() => go(i.id)}
         >
           <span className="settings-menu-label">{i.label}</span>

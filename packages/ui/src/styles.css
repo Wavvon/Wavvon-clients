@@ -10281,6 +10281,13 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
 .settings-menu-item:hover {
   background: var(--surface);
 }
+.settings-menu-item:disabled {
+  color: var(--text-faint);
+  cursor: not-allowed;
+}
+.settings-menu-item:disabled:hover {
+  background: none;
+}
 .settings-menu-item.active {
   background: var(--accent-wash);
   color: var(--accent);
@@ -11591,7 +11598,6 @@ button.md-more:hover { color: var(--text); }
 
 /* H-Emoji, H-Sticker, H-Pacchetto, H-Soundboard, H-Allegati (Wavvon-clients#589). */
 .ct-foot { margin-top: var(--space-2); max-width: none; }
-.ct-icons-link { margin-top: var(--space-6); }
 .ct-emoji-grid, .ct-sticker-grid { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .ct-emoji {
   display: flex;
