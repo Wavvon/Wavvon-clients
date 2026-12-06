@@ -4,6 +4,7 @@ let caps: string[] = [];
 const calls: { path: string; body?: string }[] = [];
 let profileRead: unknown = {};
 let meRead: unknown = {};
+let appsRead: unknown = [];
 
 vi.mock("../session", () => ({
   getSession: () => ({ hub_id: "h1", hub_url: "https://hub.example", token: "t" }),
@@ -15,7 +16,7 @@ vi.mock("../../identity/store", () => ({ loadIdentity: async () => null, masterP
 vi.mock("../http", () => ({
   hubFetchWithToken: async (_url: string, _token: string, path: string, init?: { body?: string }) => {
     calls.push({ path, body: init?.body });
-    return new Response(JSON.stringify(path === "/me" ? meRead : profileRead));
+    return new Response(JSON.stringify(path === "/me" ? meRead : path === "/apps" ? appsRead : profileRead));
   },
 }));
 
@@ -74,5 +75,24 @@ describe("web hub profile: hidden badges", () => {
     expect(JSON.parse(calls[0].body!).hidden_badges).toEqual([]);
     await updateMyProfileOnHub("h1", profile);
     expect("hidden_badges" in JSON.parse(calls[1].body!)).toBe(false);
+  });
+
+  it("reads a badges.earned hub's awards with their icon, and names a program badge from /apps", async () => {
+    caps = ["badges.hide", "badges.earned"];
+    appsRead = [{ pubkey: "p1", name: "TourneyBot", commands: [] }];
+    profileRead = { badges: [{ id: "b1", label: "Champion", icon: "🏆", program_pubkey: "p1" }, { id: "b2", label: "Early" }] };
+    const p = await getMyProfileOnHub("h1", "me");
+    expect(p.lists_earned_badges).toBe(true);
+    expect(p.badges[0]).toMatchObject({ icon: "🏆", program_pubkey: "p1", program_name: "TourneyBot" });
+    expect(p.badges[1].program_name).toBeUndefined();
+  });
+
+  it("does not ask for the program list when no badge is a program's", async () => {
+    caps = [];
+    calls.length = 0;
+    profileRead = { badges: [{ id: "b2", label: "Early" }] };
+    const p = await getMyProfileOnHub("h1", "me");
+    expect(p.lists_earned_badges).toBe(false);
+    expect(calls.map((c) => c.path)).not.toContain("/apps");
   });
 });

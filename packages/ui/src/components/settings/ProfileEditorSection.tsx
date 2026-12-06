@@ -8,7 +8,7 @@ import { ProfileCard } from "../profile/ProfileCard";
 import { ProfileScopeBar } from "../profile/ProfileScopeBar";
 import { useCrestDraft, type CrestChoiceActions } from "../profile/useCrestDraft";
 import { useHiddenBadges } from "../profile/useHiddenBadges";
-import { hiddenOnHub } from "../profile/hubBadges";
+import { earnedBadgeKey, hiddenOnHub, programLabel } from "../profile/hubBadges";
 import type { CardHubBadge } from "../profile/ProfileBadges";
 import { DEFAULT_CONTEXT, blankDraft, fromExternal, sameDraft, trimToNull, type Draft } from "../profile/profileDraft";
 import { useDraftSection } from "./SettingsDraft";
@@ -46,7 +46,7 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [baselines, setBaselines] = useState<Record<string, Draft>>({});
   // Badges earned on each hub, and whether that hub can hide them (`badges.hide`).
-  const [badgesByCtx, setBadgesByCtx] = useState<Record<string, { badges: EarnedHubBadge[]; hides: boolean }>>({});
+  const [badgesByCtx, setBadgesByCtx] = useState<Record<string, { badges: EarnedHubBadge[]; hides: boolean; earned: boolean }>>({});
   const [choosingAvatar, setChoosingAvatar] = useState(false);
   useCloseOnEscape(() => setChoosingAvatar(false), choosingAvatar);
   const [status, setStatus] = useState<"idle" | "loading" | "saving" | "saved">("idle");
@@ -116,7 +116,7 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
           const d = draftFromHub(p);
           setBaselines((b) => (b[id] ? b : { ...b, [id]: d }));
           setDrafts((ds) => (ds[id] ? ds : { ...ds, [id]: d }));
-          setBadgesByCtx((m) => ({ ...m, [id]: { badges: p.badges, hides: p.hides_badges } }));
+          setBadgesByCtx((m) => ({ ...m, [id]: { badges: p.badges, hides: p.hides_badges, earned: !!p.lists_earned_badges } }));
         })
         .catch(() => { /* offline hub — see comment above */ });
     }
@@ -152,7 +152,7 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
         const d = draftFromHub(p);
         setBaselines((b) => ({ ...b, [context]: d }));
         setDrafts((ds) => ({ ...ds, [context]: d }));
-        setBadgesByCtx((m) => ({ ...m, [context]: { badges: p.badges, hides: p.hides_badges } }));
+        setBadgesByCtx((m) => ({ ...m, [context]: { badges: p.badges, hides: p.hides_badges, earned: !!p.lists_earned_badges } }));
         setStatus("idle");
       })
       .catch((e) => {
@@ -287,10 +287,24 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
   const canFollowDefault = hasDefault || !!defaultDraft?.display_name.trim();
 
   // The shared card shows every hub's badges; a hub's card only its own.
-  const cardHubBadges: CardHubBadge[] = (isDefault ? hubs : contextHub ? [contextHub] : []).flatMap((h) => {
+  const cardHubs = isDefault ? hubs : contextHub ? [contextHub] : [];
+  const cardHubBadges: CardHubBadge[] = cardHubs.flatMap((h) => {
     const info = badgesByCtx[h.hub_id];
-    return (info?.badges ?? []).map((b) => ({ id: b.id, text: `${b.label} · ${hubName(h)}`, hideable: info!.hides && !!b.id }));
+    return (info?.badges ?? []).map((b) => ({
+      id: b.id,
+      text: `${b.icon ? `${b.icon} ` : ""}${b.label} · ${hubName(h)}`,
+      hideable: info!.hides && !!b.id,
+      program: programLabel(b),
+    }));
   });
+  // On a `badges.earned` hub the same award is also a portfolio certificate;
+  // the card keeps the hub badge, the one with the server-side eye.
+  const earnedKeys = new Set(
+    cardHubs.flatMap((h) => {
+      const info = badgesByCtx[h.hub_id];
+      return info?.earned ? info.badges.map((b) => earnedBadgeKey(h.hub_id, b.label)) : [];
+    }),
+  );
 
   function backToAll() {
     setFollowing((s) => new Set([...s, ...ownHubs.map((h) => h.hub_id)]));
@@ -346,6 +360,7 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
                     hiddenBadges: hiddenBadges.hidden,
                     onToggleBadge: hiddenBadges.toggle,
                     hubBadges: cardHubBadges,
+                    earnedKeys,
                   }
             }
           />

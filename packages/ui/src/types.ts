@@ -676,6 +676,11 @@ export interface BadgeSummary {
   id: string;
   label: string;
   color?: string;
+  icon?: string | null;
+  /** Set on a badge a program created and gives out (`badges.earned`). */
+  program_pubkey?: string | null;
+  /** The program's declared name (`GET /apps`), resolved by the client. */
+  program_name?: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -732,6 +737,9 @@ export interface EarnedHubBadge {
   label: string;
   /** Hidden from other members; only the holder's own read carries it. */
   hidden?: boolean;
+  icon?: string | null;
+  program_pubkey?: string | null;
+  program_name?: string | null;
 }
 
 export interface HubProfileSnapshot extends Omit<ProfileDraftFields, "display_name"> {
@@ -743,6 +751,9 @@ export interface HubProfileSnapshot extends Omit<ProfileDraftFields, "display_na
   /** The hub advertises `badges.hide`: its badges can be hidden from everyone,
    *  and `hidden_badges` is what the hub holds. */
   hides_badges: boolean;
+  /** The hub advertises `badges.earned`: `badges` are the member's own
+   *  catalogue awards, which the portfolio also holds as certificates. */
+  lists_earned_badges?: boolean;
 }
 
 // A member's own earned hub certifications + achievement badges, aggregated

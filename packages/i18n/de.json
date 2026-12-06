@@ -1378,6 +1378,7 @@
   "user.ctx.unblocked_feedback": "Entsperrt",
   "user.profile.aria_label": "Benutzerprofil",
   "user.profile.badges": "Abzeichen",
+  "user.profile.badge_program": "von {name}",
   "user.profile.close": "Profil schließen",
   "user.profile.joined": "Beigetreten {date}",
   "user.profile.message": "Nachricht",

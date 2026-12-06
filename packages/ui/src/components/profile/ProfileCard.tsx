@@ -33,6 +33,8 @@ interface Props {
     hiddenBadges: Set<string>;
     onToggleBadge: (signature: string) => void;
     hubBadges: CardHubBadge[];
+    /** `earnedBadgeKey`s of the hub badges that are also portfolio certificates. */
+    earnedKeys: ReadonlySet<string>;
   };
 }
 
@@ -156,6 +158,7 @@ export function ProfileCard({ accountId, draft, update, clean, onEditAvatar, ext
               hidden={extras.hiddenBadges}
               onToggle={extras.onToggleBadge}
               hubBadges={extras.hubBadges}
+              earnedKeys={extras.earnedKeys}
               hubHidden={draft.hidden_badges}
               onToggleHubBadge={(id) => update({ hidden_badges: toggleId(draft.hidden_badges, id) })}
               clean={clean}

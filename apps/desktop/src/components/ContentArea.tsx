@@ -45,7 +45,7 @@ import {
   PinnedMessagesModal,
 } from "@wavvon/ui";
 import type { AllianceScrollback, PendingFilesState } from "@wavvon/ui";
-import { absoluteCrest } from "@wavvon/ui";
+import { absoluteCrest, withProgramNames } from "@wavvon/ui";
 
 function domainOf(url: string): string {
   try { return new URL(url).hostname; } catch { return url; }
@@ -252,8 +252,12 @@ export function ContentArea(props: Props) {
   };
 
   const profileCardActions: UserProfileCardActions = {
-    getUserProfile: async (pubkey) =>
-      absoluteCrest(await invoke<UserProfile>("get_user_profile", { hubUrl: activeHub?.hub_url ?? "", pubkey }), activeHub?.hub_url ?? ""),
+    getUserProfile: async (pubkey) => {
+      const hubUrl = activeHub?.hub_url ?? "";
+      const profile = absoluteCrest(await invoke<UserProfile>("get_user_profile", { hubUrl, pubkey }), hubUrl);
+      if (!profile.badges) return profile;
+      return { ...profile, badges: await withProgramNames(profile.badges, () => invoke<{ pubkey: string; name: string }[]>("list_apps", { hubUrl })) };
+    },
     listRoleCategories: () => invoke<RoleCategory[]>("list_role_categories"),
     unbanUser: isAdmin || myRoles.some((r) => r.permissions?.includes("moderation.ban"))
       ? (pubkey) => invoke("unban_user", { targetPublicKey: pubkey })
