@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { MicActivationCards } from "./MicActivationCards";
+import { MicTestNote } from "./MicTestNote";
 import { SettingsCard, SettingsCardRow } from "./SettingsCard";
 import { WebcamCard } from "./WebcamCard";
 import type { DeviceOption, MicTestState, VoiceSettingsValues } from "./voiceSettingsTypes";
@@ -19,6 +20,7 @@ interface Props {
 export function VoicePage({ values, patch, inputs, outputs, outputUnsupported, micTest, onAdvanced }: Props) {
   const { t } = useTranslation();
   const systemDefault = t("settings.voice.devices.system_default");
+  const gate = { enabled: values.mode === "vad" && values.profile !== "music" && (values.profile !== "custom" || values.customVad), threshold: values.vadThreshold };
   const options = (list: DeviceOption[]) => list.map((d) => <option key={d.id} value={d.id}>{d.label}</option>);
   return (
     <section>
@@ -28,7 +30,7 @@ export function VoicePage({ values, patch, inputs, outputs, outputUnsupported, m
       <div className="vs-group">
         <h2 className="vs-group-title">{t("settings.voice.page.devices")}</h2>
         <SettingsCard>
-          <SettingsCardRow title={t("settings.voice.microphone")} htmlFor="voice-input">
+          <SettingsCardRow title={t("settings.voice.microphone")} htmlFor="voice-input" below={<MicTestNote micTest={micTest} gate={gate} />}>
             <div className="vs-inline">
               <select id="voice-input" value={values.inputDevice} onChange={(e) => patch({ inputDevice: e.target.value })}>
                 <option value="">{systemDefault}</option>
@@ -39,13 +41,14 @@ export function VoicePage({ values, patch, inputs, outputs, outputUnsupported, m
               </button>
             </div>
           </SettingsCardRow>
-          <SettingsCardRow title={t("settings.voice.page.speakers")} htmlFor="voice-output">
+          <SettingsCardRow title={t("settings.voice.page.speakers")} description={outputUnsupported ? t("settings.voice.page.output_unsupported") : undefined} htmlFor="voice-output">
             <select id="voice-output" value={values.outputDevice} disabled={outputUnsupported} onChange={(e) => patch({ outputDevice: e.target.value })}>
               <option value="">{systemDefault}</option>
               {options(outputs)}
             </select>
           </SettingsCardRow>
         </SettingsCard>
+        <p className="vs-group-foot">{t("settings.voice.page.next_join")}</p>
       </div>
 
       <div className="vs-group">

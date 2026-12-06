@@ -30,7 +30,7 @@ export function VoiceTab({ voice }: { voice: ReturnType<typeof useVoice> }) {
       inputs={voice.audioInputs.map((d) => ({ id: d, label: d }))}
       outputs={voice.audioOutputs.map((d) => ({ id: d, label: d }))}
       mediaOutputs={voice.mediaOutputDevices.map((d) => ({ id: d.deviceId, label: d.label }))}
-      micTest={{ testing: voice.micTesting, level: voice.micLevel, onToggle: () => void voice.toggleMicTest() }}
+      micTest={{ testing: voice.micTesting, level: voice.micLevel, onToggle: () => void voice.toggleMicTest(), playsBack: true }}
     />
   );
 }
