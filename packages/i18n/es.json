@@ -1378,6 +1378,7 @@
   "user.ctx.unblocked_feedback": "Desbloqueado",
   "user.profile.aria_label": "Perfil de usuario",
   "user.profile.badges": "Insignias",
+  "user.profile.badge_program": "de {name}",
   "user.profile.close": "Cerrar perfil",
   "user.profile.joined": "Unido {date}",
   "user.profile.message": "Mensaje",

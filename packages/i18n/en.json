@@ -1378,6 +1378,7 @@
   "user.ctx.unblocked_feedback": "Unblocked",
   "user.profile.aria_label": "User profile",
   "user.profile.badges": "Badges",
+  "user.profile.badge_program": "by {name}",
   "user.profile.close": "Close profile",
   "user.profile.joined": "Joined {date}",
   "user.profile.message": "Message",

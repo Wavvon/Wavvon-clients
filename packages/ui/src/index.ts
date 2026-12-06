@@ -332,7 +332,7 @@ export type { FriendsModalActions } from "./components/users/FriendsModal";
 export { AutoGrowTextarea } from "./components/profile/AutoGrowTextarea";
 export { StatusBubble } from "./components/profile/StatusBubble";
 export { GameEmojiRow } from "./components/profile/GameEmojiRow";
-export { BADGES_HIDE_CAP, readHubBadges } from "./components/profile/hubBadges";
+export { BADGES_EARNED_CAP, BADGES_HIDE_CAP, readHubBadges, withProgramNames } from "./components/profile/hubBadges";
 export {
   HEX_RE,
   safeRoleColor,

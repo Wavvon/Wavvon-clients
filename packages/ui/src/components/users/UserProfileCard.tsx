@@ -13,6 +13,7 @@ import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 import { CloseIcon } from "../Icons";
 import { FormerMemberCard } from "./FormerMemberCard";
 import { CrestMark } from "./CrestMark";
+import { MemberBadgeChip } from "./MemberBadgeChip";
 
 const ACTIVITIES_MAX = 500;
 
@@ -299,15 +300,7 @@ export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClos
                     <div>
                       <div className="profile-section-label">{t("user.profile.badges")}</div>
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-                        {profile.badges.map((b) => (
-                          <span
-                            key={b.id}
-                            className="role-badge"
-                            style={b.color ? { borderColor: b.color, color: b.color } : undefined}
-                          >
-                            {b.label}
-                          </span>
-                        ))}
+                        {profile.badges.map((b) => <MemberBadgeChip key={b.id} badge={b} />)}
                       </div>
                     </div>
                   )}

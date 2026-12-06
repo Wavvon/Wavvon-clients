@@ -2,12 +2,15 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Hub, MyCertification } from "../../types";
 import { EyeIcon } from "./EyeIcon";
+import { coveredByHubBadge, issuingHub } from "./hubBadges";
 
 export interface CardHubBadge {
   id: string;
   text: string;
   /** The hub can hide it from everyone (`badges.hide`); otherwise no eye. */
   hideable: boolean;
+  /** The program that gives it out, for a program badge. */
+  program?: string | null;
 }
 
 interface Props {
@@ -23,6 +26,9 @@ interface Props {
   /** Hub badge ids this card hides from everyone. */
   hubHidden: readonly string[];
   onToggleHubBadge: (id: string) => void;
+  /** `earnedBadgeKey`s of the hub badges on this card that the portfolio
+   *  also holds as certificates: those certificates are left out. */
+  earnedKeys?: ReadonlySet<string>;
   clean: boolean;
 }
 
@@ -35,7 +41,7 @@ function host(url: string): string {
 }
 
 /** Earned badges as others see them, each with an eye to hide it. */
-export function ProfileBadges({ label, publicKey, listCertifications, hubs, hidden, onToggle, hubBadges, hubHidden, onToggleHubBadge, clean }: Props) {
+export function ProfileBadges({ label, publicKey, listCertifications, hubs, hidden, onToggle, hubBadges, hubHidden, onToggleHubBadge, earnedKeys, clean }: Props) {
   const { t } = useTranslation();
   const [certs, setCerts] = useState<MyCertification[]>([]);
 
@@ -51,7 +57,8 @@ export function ProfileBadges({ label, publicKey, listCertifications, hubs, hidd
   }, [publicKey]);
 
   const isHubHidden = (b: CardHubBadge) => b.hideable && hubHidden.includes(b.id);
-  const shown = clean ? certs.filter((c) => !hidden.has(c.signature)) : certs;
+  const own = earnedKeys?.size ? certs.filter((c) => !coveredByHubBadge(c, hubs, earnedKeys)) : certs;
+  const shown = clean ? own.filter((c) => !hidden.has(c.signature)) : own;
   const shownHub = clean ? hubBadges.filter((b) => !isHubHidden(b)) : hubBadges;
   if (clean && shown.length === 0 && shownHub.length === 0) return null;
 
@@ -63,7 +70,7 @@ export function ProfileBadges({ label, publicKey, listCertifications, hubs, hidd
         {shown.map((c) => {
           const isHidden = hidden.has(c.signature);
           const link = c.payload.issuer_url || c.hub_url || "";
-          const hub = hubs.find((h) => h.hub_id === c.payload.issuer_pubkey || h.hub_url === link);
+          const hub = issuingHub(c, hubs);
           const text = `${c.payload.icon ? `${c.payload.icon} ` : ""}${c.payload.label} · ${hub?.hub_name || host(link)}`;
           return (
             <span key={c.signature} className={`pc-badge${isHidden ? " hidden" : ""}`}>
@@ -77,6 +84,7 @@ export function ProfileBadges({ label, publicKey, listCertifications, hubs, hidd
           return (
             <span key={b.id ? `hub:${b.id}` : `hub#${i}`} className={`pc-badge${isHidden ? " hidden" : ""}`}>
               {b.text}
+              {b.program && <span className="muted"> · {t("user.profile.badge_program", { name: b.program })}</span>}
               {!clean && b.hideable && <BadgeEye hidden={isHidden} onToggle={() => onToggleHubBadge(b.id)} />}
             </span>
           );

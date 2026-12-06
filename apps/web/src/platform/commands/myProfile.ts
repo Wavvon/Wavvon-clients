@@ -4,7 +4,7 @@ import { seatOf } from "../seat";
 import { getHomeHubDesignation } from "./identity";
 import { loadIdentity, masterPubkeyOf } from "../../identity/store";
 import type { FavoriteHub } from "@shared/types";
-import { BADGES_HIDE_CAP, readHubBadges, type EarnedHubBadge } from "@wavvon/ui";
+import { BADGES_EARNED_CAP, BADGES_HIDE_CAP, readHubBadges, withProgramNames, type EarnedHubBadge } from "@wavvon/ui";
 
 // My member profile on a specific hub — not necessarily the active one. The
 // app holds a live session (token) for every connected hub, so reading and
@@ -28,6 +28,8 @@ export interface MyHubProfile {
   // The hub hides badges from everyone (`badges.hide`); hidden_badges is its list.
   hides_badges: boolean;
   hidden_badges: string[];
+  // `badges.earned`: the badges are the member's own awards, also in the portfolio.
+  lists_earned_badges: boolean;
   // MM-DD, never a year. Absent/null when unset or the hub has birthdays
   // disabled (the server omits it entirely in that case).
   birthday: string | null;
@@ -87,10 +89,15 @@ export async function getMyProfileOnHub(hubId: string, _accountPubkey: string): 
     cover?: string | null;
     favorite_hubs?: FavoriteHub[];
     show_hubs?: boolean;
-    badges?: { id: string; label: string; hidden?: boolean }[];
+    badges?: { id: string; label: string; hidden?: boolean; icon?: string | null; program_pubkey?: string | null }[];
     birthday?: string | null;
   };
   const hides = hubSupports(hubId, BADGES_HIDE_CAP);
+  const read = readHubBadges(p.badges, hides);
+  const badges = await withProgramNames(read.badges, async () => {
+    const r = await hubFetchWithToken(s.hub_url, s.token, "/apps");
+    return (await r.json()) as { pubkey: string; name: string }[];
+  });
   return {
     display_name: p.display_name ?? null,
     avatar: p.avatar ?? null,
@@ -103,8 +110,10 @@ export async function getMyProfileOnHub(hubId: string, _accountPubkey: string): 
     cover: p.cover ?? null,
     favorite_hubs: p.favorite_hubs ?? [],
     show_hubs: p.show_hubs ?? false,
-    ...readHubBadges(p.badges, hides),
+    badges,
+    hidden_badges: read.hidden_badges,
     hides_badges: hides,
+    lists_earned_badges: hubSupports(hubId, BADGES_EARNED_CAP),
     birthday: p.birthday ?? null,
   };
 }

@@ -21,8 +21,8 @@ const profile = {
   birthday: null,
 };
 
-function answer(profileRead: unknown, me: unknown = {}) {
-  invokeMock.mockImplementation(async (cmd: string) => (cmd === "get_me_on_hub" ? me : profileRead));
+function answer(profileRead: unknown, me: unknown = {}, apps: unknown = []) {
+  invokeMock.mockImplementation(async (cmd: string) => (cmd === "get_me_on_hub" ? me : cmd === "list_apps" ? apps : profileRead));
 }
 
 function stubInfo(capabilities: string[]) {
@@ -62,5 +62,15 @@ describe("desktop profile editor actions: hidden badges", () => {
     expect(invokeMock.mock.calls[0][1].profile.hidden_badges).toEqual(["b1"]);
     await actions.updateMyProfileOnHub("h1", profile);
     expect("hidden_badges" in invokeMock.mock.calls[1][1].profile).toBe(false);
+  });
+
+  it("reads a badges.earned hub's awards with their icon, and names a program badge from list_apps", async () => {
+    stubInfo(["badges.hide", "badges.earned"]);
+    answer({ badges: [{ id: "b1", label: "Champion", icon: "🏆", program_pubkey: "p1" }] }, {}, [{ pubkey: "p1", name: "TourneyBot" }]);
+    const p = await buildProfileEditorActions([hub]).getMyProfileOnHub("h1", "pk");
+    expect(p.lists_earned_badges).toBe(true);
+    expect(p.hides_badges).toBe(true);
+    expect(p.badges[0]).toMatchObject({ icon: "🏆", program_name: "TourneyBot" });
+    expect(invokeMock.mock.calls.some(([cmd, args]) => cmd === "list_apps" && args.hubUrl === "http://hub.test")).toBe(true);
   });
 });

@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Hub } from "../types";
-import { BADGES_HIDE_CAP, readHubBadges, type HubProfileSnapshot, type MyCertification, type ProfileDraftFields, type ProfileEditorActions } from "@wavvon/ui";
+import { BADGES_EARNED_CAP, BADGES_HIDE_CAP, readHubBadges, withProgramNames, type HubProfileSnapshot, type MyCertification, type ProfileDraftFields, type ProfileEditorActions } from "@wavvon/ui";
 import { fetchWithTimeout } from "./fetchWithTimeout";
 
 // Desktop's platform wiring for the shared ProfileEditorSection
@@ -87,11 +87,11 @@ interface RawHubProfile {
   cover?: string | null;
   favorite_hubs?: ProfileDraftFields["favorite_hubs"];
   show_hubs?: boolean;
-  badges?: { id: string; label: string; hidden?: boolean }[] | string[];
+  badges?: { id: string; label: string; hidden?: boolean; icon?: string | null; program_pubkey?: string | null }[] | string[];
   birthday?: string | null;
 }
 
-export function shapeHubProfile(raw: RawHubProfile, hidesBadges: boolean): HubProfileSnapshot {
+export function shapeHubProfile(raw: RawHubProfile, hidesBadges: boolean, listsEarned = false): HubProfileSnapshot {
   return {
     display_name: raw.display_name ?? "",
     avatar: raw.avatar ?? null,
@@ -106,17 +106,18 @@ export function shapeHubProfile(raw: RawHubProfile, hidesBadges: boolean): HubPr
     show_hubs: raw.show_hubs ?? false,
     ...readHubBadges(raw.badges, hidesBadges),
     hides_badges: hidesBadges,
+    lists_earned_badges: listsEarned,
     birthday: raw.birthday ?? null,
   };
 }
 
 // Unknown reads as unsupported: the card then keeps the older behaviour.
-async function hubSupports(hubUrl: string, capability: string): Promise<boolean> {
+async function hubCapabilities(hubUrl: string): Promise<string[]> {
   try {
     const info = (await (await fetchWithTimeout(`${hubUrl.replace(/\/+$/, "")}/info`)).json()) as { capabilities?: string[] };
-    return info.capabilities?.includes(capability) ?? false;
+    return info.capabilities ?? [];
   } catch {
-    return false;
+    return [];
   }
 }
 
@@ -130,12 +131,18 @@ export function buildProfileEditorActions(hubs: Hub[]): ProfileEditorActions {
       const hubUrl = hubUrlFor(hubId);
       // The profile's name color is the one others see (a colored role
       // overrides it); the card edits the member's own, which only /me holds.
-      const [raw, own, hides] = await Promise.all([
+      const [raw, own, caps] = await Promise.all([
         invoke<RawHubProfile>("get_user_profile", { hubUrl, pubkey }),
         invoke<{ name_color?: string | null }>("get_me_on_hub", { hubUrl }),
-        hubSupports(hubUrl, BADGES_HIDE_CAP),
+        hubCapabilities(hubUrl),
       ]);
-      return shapeHubProfile({ ...raw, name_color: own.name_color ?? null }, hides);
+      const p = shapeHubProfile(
+        { ...raw, name_color: own.name_color ?? null },
+        caps.includes(BADGES_HIDE_CAP),
+        caps.includes(BADGES_EARNED_CAP),
+      );
+      const badges = await withProgramNames(p.badges, () => invoke<{ pubkey: string; name: string }[]>("list_apps", { hubUrl }));
+      return { ...p, badges };
     },
     async updateMyProfileOnHub(hubId, profile) {
       await invoke("update_my_profile_on_hub", {
