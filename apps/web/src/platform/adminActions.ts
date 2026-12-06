@@ -29,9 +29,8 @@ import {
   listAlliances, createAlliance, leaveAlliance,
   listPendingAllianceInvites, acceptAllianceInvite, declineAllianceInvite,
   listAllianceSharedChannels, shareChannelWithAlliance, unshareChannelFromAlliance,
-  setAllianceVoiceRemoteJoin,
   createAllianceInvite, sendAlliancePushInvite, joinAllianceByCode,
-  getAlliancePeopleVisible, setAlliancePeopleVisible,
+  getAlliance, getOwnHubKey, setAlliancePeopleVisible,
   listAllianceManagers, grantAllianceManager, revokeAllianceManager,
   getAllianceMembers, listHubs, getActiveHubId, rawFetch,
 } from "@platform";
@@ -202,10 +201,8 @@ export const allianceActions = {
   acceptAllianceInvite: (inviteId: string, ownHubUrl: string) => acceptAllianceInvite(inviteId, ownHubUrl).then(() => {}),
   declineAllianceInvite,
   listAllianceSharedChannels, shareChannelWithAlliance, unshareChannelFromAlliance,
-  setAllianceVoiceRemoteJoin,
   createAllianceInvite, sendAlliancePushInvite,
-  getAlliancePeopleVisible: (allianceId: string) =>
-    activeHubSupports("alliance.people") ? getAlliancePeopleVisible(allianceId) : Promise.resolve(null),
+  getAlliance, ownHubKey: getOwnHubKey,
   setAlliancePeopleVisible,
   listAllianceManagers: (allianceId: string) =>
     activeHubSupports("alliance.permissions") ? listAllianceManagers(allianceId) : Promise.resolve(null),

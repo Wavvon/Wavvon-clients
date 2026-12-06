@@ -147,19 +147,21 @@ interface Props {
   onMemberRolesChanged?: (publicKey: string, roles: RoleInfo[]) => void;
   /** The hub has `emojis.manage`: offer that permission. */
   emojisPermission?: boolean;
+  /** A role to open at once, e.g. a program's own role from Programmi. */
+  initialOpenId?: string | null;
 }
 
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
 /** H-Ruoli and, one level down, H-Ruolo. Every edit on either is part of the
  *  page's draft; creating and deleting a role or a group are immediate. */
-export function RolesSection({ actions, myMaxPriority, members, onMemberRolesChanged, emojisPermission }: Props) {
+export function RolesSection({ actions, myMaxPriority, members, onMemberRolesChanged, emojisPermission, initialOpenId }: Props) {
   const { t } = useTranslation();
   const [roles, setRoles] = useState<RoleInfo[] | null>(null);
   const [categories, setCategories] = useState<RoleCategory[]>([]);
   const [catalogue, setCatalogue] = useState<PermissionCatalogueEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(initialOpenId ?? null);
   const [roleDrafts, setRoleDrafts] = useState<Record<string, RoleDraft>>({});
   const [holderDrafts, setHolderDrafts] = useState<Record<string, string[]>>({});
   const [order, setOrder] = useState<string[] | null>(null);

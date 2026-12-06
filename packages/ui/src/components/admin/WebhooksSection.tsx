@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { SettingRow } from "../SettingRow";
 import { useTranslation } from "react-i18next";
-import { formatRelative, type Channel } from "@wavvon/core";
+import { formatDate, type Channel } from "@wavvon/core";
 import type { WebhookInfo, WebhookCreatedResult } from "../../types";
 import { useConfirm } from "../ConfirmDialog";
+import { SettingsListRow } from "../settings/SettingsListRow";
+import { SettingsCard } from "../settings/voice/SettingsCard";
 
 export interface WebhooksSectionActions {
   loadWebhooks: () => Promise<WebhookInfo[]>;
@@ -17,12 +18,24 @@ interface Props {
   actions: WebhooksSectionActions;
 }
 
-function maskUrl(url: string): string {
-  const idx = url.lastIndexOf("/");
-  if (idx < 0) return url;
-  return url.slice(0, idx + 1) + "****";
+function UrlReveal({ warning, url, onDismiss }: { warning: string; url: string; onDismiss: () => void }) {
+  const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="secret-reveal">
+      <p className="secret-warning">{warning}</p>
+      <code className="secret-value">{url}</code>
+      <div className="secret-actions">
+        <button type="button" className="btn-small" onClick={() => { navigator.clipboard?.writeText(url).catch(() => {}); setCopied(true); }}>
+          {copied ? t("webhooks.copied") : t("webhooks.copy_url")}
+        </button>
+        <button type="button" className="btn-small" onClick={onDismiss}>{t("webhooks.dismiss")}</button>
+      </div>
+    </div>
+  );
 }
 
+/** H-Integrazioni, "Webhook in entrata". Everything here happens at once. */
 export function WebhooksSection({ channels, actions }: Props) {
   const { t } = useTranslation();
   const { confirm, dialog } = useConfirm();
@@ -31,36 +44,30 @@ export function WebhooksSection({ channels, actions }: Props) {
   const [displayName, setDisplayName] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
   const [creating, setCreating] = useState(false);
-  const [createdResult, setCreatedResult] = useState<WebhookCreatedResult | null>(null);
-  const [copiedUrl, setCopiedUrl] = useState(false);
-  const [regeneratedUrl, setRegeneratedUrl] = useState<string | null>(null);
-  const [copiedRegen, setCopiedRegen] = useState(false);
+  const [created, setCreated] = useState<string | null>(null);
+  const [regenerated, setRegenerated] = useState<{ id: string; url: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const textChannels = channels.filter((c) => !c.is_category);
 
   async function loadWebhooks() {
     try {
-      const list = await actions.loadWebhooks();
-      setWebhooks(list);
+      setWebhooks(await actions.loadWebhooks());
     } catch (e) {
       setError(String(e));
     }
   }
 
-  useEffect(() => {
-    loadWebhooks();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  useEffect(() => { void loadWebhooks(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function handleCreate() {
     if (!channelId || !displayName.trim()) return;
     setCreating(true);
     setError(null);
-    setCreatedResult(null);
+    setCreated(null);
     try {
       const result = await actions.createWebhook(channelId, displayName.trim(), avatarUrl.trim() || null);
-      setCreatedResult(result);
+      setCreated(result.webhook_url);
       setChannelId("");
       setDisplayName("");
       setAvatarUrl("");
@@ -74,10 +81,9 @@ export function WebhooksSection({ channels, actions }: Props) {
 
   async function handleRegenerate(id: string) {
     setError(null);
-    setRegeneratedUrl(null);
     try {
       const result = await actions.regenerateWebhook(id);
-      setRegeneratedUrl(result.webhook_url);
+      setRegenerated({ id, url: result.webhook_url });
       await loadWebhooks();
     } catch (e) {
       setError(String(e));
@@ -85,11 +91,7 @@ export function WebhooksSection({ channels, actions }: Props) {
   }
 
   async function handleDelete(id: string) {
-    if (!(await confirm({
-      title: t("webhooks.delete_confirm"),
-      confirmLabel: t("webhooks.delete"),
-      danger: true,
-    }))) return;
+    if (!(await confirm({ title: t("webhooks.delete_confirm"), confirmLabel: t("webhooks.delete"), danger: true }))) return;
     try {
       await actions.deleteWebhook(id);
       await loadWebhooks();
@@ -98,139 +100,62 @@ export function WebhooksSection({ channels, actions }: Props) {
     }
   }
 
+  const channelName = (wh: WebhookInfo) => wh.channel_name ?? channels.find((c) => c.id === wh.channel_id)?.name ?? wh.channel_id.slice(0, 8);
+
   return (
-    <SettingRow
-      title={t("webhooks.section")}
-      state={webhooks.length === 0
-        ? t("webhooks.state.none")
-        : t("webhooks.state.some", { count: webhooks.length })}
-      meta={webhooks.length > 0 ? String(webhooks.length) : undefined}
-    >
+    <div className="vs-group">
       {dialog}
-      <p className="muted">
-        {t("webhooks.hint")}
-      </p>
-
-      {error && (
-        <p className="error-text">{error}</p>
-      )}
-
-      <div className="settings-section">
-        <label className="settings-label" htmlFor="webhook-channel">{t("webhooks.channel.label")}</label>
-        <select id="webhook-channel" value={channelId} onChange={(e) => setChannelId(e.target.value)} style={{ width: "100%" }}>
-          <option value="">{t("webhooks.channel.placeholder")}</option>
-          {textChannels.map((ch) => (
-            <option key={ch.id} value={ch.id}>#{ch.name}</option>
-          ))}
-        </select>
-      </div>
-      <div className="settings-section">
-        <label className="settings-label" htmlFor="webhook-name">{t("webhooks.name.label")}</label>
-        <input
-          id="webhook-name"
-          type="text"
-          value={displayName}
-          onChange={(e) => setDisplayName(e.target.value)}
-          placeholder={t("webhooks.name.placeholder")}
-          style={{ width: "100%" }}
-        />
-      </div>
-      <div className="settings-section">
-        <label className="settings-label" htmlFor="webhook-avatar">{t("webhooks.avatar.label")}</label>
-        <input
-          id="webhook-avatar"
-          type="text"
-          value={avatarUrl}
-          onChange={(e) => setAvatarUrl(e.target.value)}
-          placeholder="https://…"
-          style={{ width: "100%" }}
-        />
-      </div>
-      <div className="settings-section">
-        <button onClick={handleCreate} disabled={creating || !channelId || !displayName.trim()}>
-          {creating ? t("webhooks.creating") : t("webhooks.create")}
-        </button>
-      </div>
-
-      {createdResult && (
-        <div className="secret-reveal">
-          <p className="secret-warning">
-            {t("webhooks.secret_warning")}
-          </p>
-          <code className="secret-value">{createdResult.webhook_url}</code>
-          <div className="secret-actions">
-            <button
-              onClick={() => {
-                navigator.clipboard.writeText(createdResult.webhook_url);
-                setCopiedUrl(true);
-                setTimeout(() => setCopiedUrl(false), 2000);
-              }}
-            >
-              {copiedUrl ? t("webhooks.copied") : t("webhooks.copy_url")}
+      <h2 className="vs-group-title">{t("webhooks.section")}</h2>
+      <SettingsCard>
+        {webhooks.map((wh) => (
+          <SettingsListRow
+            key={wh.id}
+            title={t("hub.admin.links.integrations.incoming_title", { name: wh.display_name, channel: channelName(wh) })}
+            description={t("hub.admin.links.integrations.created", { date: formatDate(wh.created_at, { day: "numeric", month: "short" }) })}
+            extra={regenerated?.id === wh.id
+              ? <UrlReveal warning={t("webhooks.regen_warning")} url={regenerated.url} onDismiss={() => setRegenerated(null)} />
+              : undefined}
+          >
+            <button type="button" className="btn-small" onClick={() => void handleRegenerate(wh.id)}>
+              {t("hub.admin.links.integrations.new_secret")}
             </button>
-            <button className="btn-secondary" onClick={() => setCreatedResult(null)}>
-              {t("webhooks.dismiss")}
+            <button type="button" className="btn-small danger" onClick={() => void handleDelete(wh.id)}>
+              {t("webhooks.delete")}
             </button>
-          </div>
-        </div>
-      )}
-
-      {regeneratedUrl && (
-        <div className="secret-reveal">
-          <p className="secret-warning">
-            {t("webhooks.regen_warning")}
-          </p>
-          <code className="secret-value">{regeneratedUrl}</code>
-          <div className="secret-actions">
-            <button
-              onClick={() => {
-                navigator.clipboard.writeText(regeneratedUrl);
-                setCopiedRegen(true);
-                setTimeout(() => setCopiedRegen(false), 2000);
-              }}
-            >
-              {copiedRegen ? t("webhooks.copied") : t("webhooks.copy_url")}
-            </button>
-            <button className="btn-secondary" onClick={() => setRegeneratedUrl(null)}>
-              {t("webhooks.dismiss")}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {webhooks.length === 0 ? (
-        <p className="muted">{t("webhooks.empty")}</p>
-      ) : (
-        <table className="members-table" style={{ marginTop: "var(--space-4)" }}>
-          <thead>
-            <tr>
-              <th>{t("webhooks.col.name")}</th>
-              <th>{t("webhooks.col.channel")}</th>
-              <th>{t("webhooks.col.url")}</th>
-              <th>{t("webhooks.col.created")}</th>
-              <th>{t("webhooks.col.actions")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {webhooks.map((wh) => (
-              <tr key={wh.id}>
-                <td>{wh.display_name}</td>
-                <td>{wh.channel_name ? `#${wh.channel_name}` : wh.channel_id.slice(0, 8)}</td>
-                <td><code className="muted" style={{ fontSize: "var(--text-xs)" }}>{maskUrl(wh.webhook_url)}</code></td>
-                <td>{formatRelative(wh.created_at)}</td>
-                <td style={{ display: "flex", gap: "var(--space-2)" }}>
-                  <button className="btn-small btn-secondary" onClick={() => handleRegenerate(wh.id)}>
-                    {t("webhooks.regenerate")}
-                  </button>
-                  <button className="btn-small btn-secondary danger" onClick={() => handleDelete(wh.id)}>
-                    {t("webhooks.delete")}
-                  </button>
-                </td>
-              </tr>
+          </SettingsListRow>
+        ))}
+        <div className="st-field-row">
+          <select value={channelId} onChange={(e) => setChannelId(e.target.value)} aria-label={t("webhooks.channel.label")} className="lk-select">
+            <option value="">{t("webhooks.channel.label")}</option>
+            {textChannels.map((ch) => (
+              <option key={ch.id} value={ch.id}>#{ch.name}</option>
             ))}
-          </tbody>
-        </table>
-      )}
-    </SettingRow>
+          </select>
+          <input
+            type="text"
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+            placeholder={t("hub.admin.links.integrations.name")}
+            aria-label={t("hub.admin.links.integrations.name")}
+          />
+          <input
+            type="text"
+            value={avatarUrl}
+            onChange={(e) => setAvatarUrl(e.target.value)}
+            placeholder={t("hub.admin.links.integrations.avatar")}
+            aria-label={t("hub.admin.links.integrations.avatar")}
+          />
+          <button type="button" className="btn-small" onClick={() => void handleCreate()} disabled={creating || !channelId || !displayName.trim()}>
+            {t("hub.admin.links.integrations.create")}
+          </button>
+        </div>
+        {created && (
+          <div className="vs-row-extra">
+            <UrlReveal warning={t("webhooks.secret_warning")} url={created} onDismiss={() => setCreated(null)} />
+          </div>
+        )}
+      </SettingsCard>
+      {error && <p className="vs-error" role="alert">{error}</p>}
+    </div>
   );
 }

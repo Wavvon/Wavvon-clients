@@ -3,6 +3,8 @@ import { ChevronIcon } from "../Icons";
 
 export interface SmallMenuItem {
   label: string;
+  /** A line under the label, for a menu whose items need saying what they do. */
+  description?: string;
   onSelect: () => void;
   danger?: boolean;
   disabled?: boolean;
@@ -10,8 +12,10 @@ export interface SmallMenuItem {
   separated?: boolean;
 }
 
-/** A small button that opens a short list of actions under it. */
-export function SmallMenu({ label, items }: { label: string; items: SmallMenuItem[] }) {
+/** A small button that opens a short list of actions under it. `primary` is
+ *  the page's main button, drawn without the chevron; `wide` fits items
+ *  with a description. */
+export function SmallMenu({ label, items, primary, wide }: { label: string; items: SmallMenuItem[]; primary?: boolean; wide?: boolean }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -33,11 +37,11 @@ export function SmallMenu({ label, items }: { label: string; items: SmallMenuIte
 
   return (
     <div className="st-menu" ref={ref}>
-      <button type="button" className="btn-small" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        {label} <ChevronIcon size={10} />
+      <button type="button" className={`btn-small${primary ? " primary" : ""}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        {label}{!primary && <> <ChevronIcon size={10} /></>}
       </button>
       {open && (
-        <ul className="st-menu-list" role="menu">
+        <ul className={`st-menu-list${wide ? " wide" : ""}`} role="menu">
           {items.map((i) => (
             <Fragment key={i.label}>
               {i.separated && <li role="separator" className="st-menu-sep" />}
@@ -49,7 +53,12 @@ export function SmallMenu({ label, items }: { label: string; items: SmallMenuIte
                   disabled={i.disabled}
                   onClick={() => { setOpen(false); i.onSelect(); }}
                 >
-                  {i.label}
+                  {i.description ? (
+                    <>
+                      <span className="st-menu-item-title">{i.label}</span>
+                      <span className="st-menu-item-desc">{i.description}</span>
+                    </>
+                  ) : i.label}
                 </button>
               </li>
             </Fragment>

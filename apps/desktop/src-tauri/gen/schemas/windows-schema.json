@@ -435,6 +435,12 @@
           "markdownDescription": "Enables the add_reaction command without any pre-configured scope."
         },
         {
+          "description": "Enables the admin_apps command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-admin-apps",
+          "markdownDescription": "Enables the admin_apps command without any pre-configured scope."
+        },
+        {
           "description": "Enables the admin_create_outgoing_webhook command without any pre-configured scope.",
           "type": "string",
           "const": "allow-admin-create-outgoing-webhook",
@@ -1027,6 +1033,12 @@
           "type": "string",
           "const": "allow-forum-remove-reply-reaction",
           "markdownDescription": "Enables the forum_remove_reply_reaction command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_alliance command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-alliance",
+          "markdownDescription": "Enables the get_alliance command without any pre-configured scope."
         },
         {
           "description": "Enables the get_alliance_channel_messages command without any pre-configured scope.",
@@ -2049,6 +2061,12 @@
           "markdownDescription": "Enables the set_active_hub command without any pre-configured scope."
         },
         {
+          "description": "Enables the set_alliance_people_visible command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-alliance-people-visible",
+          "markdownDescription": "Enables the set_alliance_people_visible command without any pre-configured scope."
+        },
+        {
           "description": "Enables the set_badge_def_hidden command without any pre-configured scope.",
           "type": "string",
           "const": "allow-set-badge-def-hidden",
@@ -2563,6 +2581,12 @@
           "type": "string",
           "const": "deny-add-reaction",
           "markdownDescription": "Denies the add_reaction command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the admin_apps command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-admin-apps",
+          "markdownDescription": "Denies the admin_apps command without any pre-configured scope."
         },
         {
           "description": "Denies the admin_create_outgoing_webhook command without any pre-configured scope.",
@@ -3157,6 +3181,12 @@
           "type": "string",
           "const": "deny-forum-remove-reply-reaction",
           "markdownDescription": "Denies the forum_remove_reply_reaction command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_alliance command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-alliance",
+          "markdownDescription": "Denies the get_alliance command without any pre-configured scope."
         },
         {
           "description": "Denies the get_alliance_channel_messages command without any pre-configured scope.",
@@ -4165,6 +4195,12 @@
           "type": "string",
           "const": "deny-set-active-hub",
           "markdownDescription": "Denies the set_active_hub command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_alliance_people_visible command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-alliance-people-visible",
+          "markdownDescription": "Denies the set_alliance_people_visible command without any pre-configured scope."
         },
         {
           "description": "Denies the set_badge_def_hidden command without any pre-configured scope.",

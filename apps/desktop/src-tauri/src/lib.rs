@@ -332,6 +332,8 @@ pub fn run() {
             // Alliance / federation
             admin_alliance::list_alliances,
             admin_alliance::get_alliance_members,
+            admin_alliance::get_alliance,
+            admin_alliance::set_alliance_people_visible,
             admin_alliance::create_alliance,
             admin_alliance::create_alliance_invite,
             admin_alliance::join_alliance,
@@ -390,6 +392,7 @@ pub fn run() {
             dm::encrypt_dm_dr,
             // Apps / webhooks
             apps::list_apps,
+            apps::admin_apps,
             apps::send_component_interaction,
             hub_session::connection_stats,
             admin::admin_list_outgoing_webhooks,

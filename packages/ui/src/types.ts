@@ -538,6 +538,8 @@ export interface Alliance {
   name: string;
   created_by: string;
   created_at: number;
+  /** The other member hubs, oldest first (`links.names`). */
+  member_hub_names?: string[];
 }
 
 export interface AllianceMember {
@@ -563,10 +565,6 @@ export interface SharedChannel {
   parent_id: string | null;
   is_category: boolean;
   forum_remote_write?: "none" | "replies_only" | "posts_and_replies";
-  /** Whether members of allied hubs may join voice here (alliances.md).
-   *  Absent from peers that have not upgraded; treat as "allowed", the
-   *  hub-side column default. */
-  voice_remote_join?: "allowed" | "none";
 }
 
 export interface WebhookInfo {

@@ -16,7 +16,9 @@ import { SurveyAdminSection, type SurveyAdminSectionActions } from "./SurveyAdmi
 import { RolesSection, type RolesSectionActions } from "./RolesSection";
 import type { MemberRoleManagerActions } from "./memberRoleActions";
 import { MembersPage } from "./MembersPage";
-import { ServerTagsSection, type ServerTagsSectionActions } from "./ServerTagsSection";
+import { OtherHubsPage, type ServerTagsSectionActions, type CrestPolicyActions } from "./OtherHubsPage";
+import { ProgramsPage, type ProgramsActions } from "./ProgramsPage";
+import { OutgoingWebhooksSection, type OutgoingWebhookActions } from "./OutgoingWebhooksSection";
 import { InviteManager, type InviteManagerActions } from "./InviteManager";
 import { AuditLogSection, type AuditLogSectionActions } from "./AuditLogSection";
 import { BadgesSection, type BadgesSectionActions } from "./BadgesSection";
@@ -29,7 +31,6 @@ import { AttachmentSettingsSection, type AttachmentSettingsActions } from "./Att
 import { HubVisibilityPage, type HubDirectoryListing, type WidgetActions } from "./HubVisibilityPage";
 import { HubThemeLanguagesPage, type HubThemeActions, type HubLanguagesActions } from "./HubThemeLanguagesPage";
 import { HubBehaviourPage } from "./HubBehaviourPage";
-import { CrestPolicySection, type CrestPolicyActions } from "./CrestPolicySection";
 import { HubCardPage, type InviteLandingActions } from "./HubCardPage";
 import { SettingsShell } from "../settings/SettingsShell";
 import { hubAdminMenu, type HubAdminTab } from "./hubAdminMenu";
@@ -44,10 +45,10 @@ import type { MemberAction } from "./MembersPage";
 export type { HubAdminTab };
 
 type Part =
-  | "card" | "behaviour" | "admission" | "visibility" | "hub-badges"
+  | "card" | "behaviour" | "admission" | "visibility" | "other-hubs" | "programs"
   | "members" | "bans" | "invites" | "roles" | "integrations" | "requirements" | "badges" | "recovery"
   | "soundboard" | "stickers" | "attachments" | "emoji"
-  | "crest-policy" | "alliances" | "theme-languages" | "survey" | "application"
+  | "alliances" | "theme-languages" | "survey" | "application"
   | "audit-log" | "certificates" | "reports" | "raid";
 
 export interface HubAdminPageProps {
@@ -246,17 +247,24 @@ export interface HubAdminPageProps {
     pages?: boolean;
   };
 
-  /** These two subtrees stay platform-local render props rather than
-   *  hoisted components: they have no counterpart to converge with on the
-   *  other platform (outgoing webhooks / recovery contacts — see
-   *  docs/docs/client-parity.md). */
-  renderOutgoingWebhooks?: () => ReactNode;
+  /** Outgoing webhooks, for a viewer holding `webhooks.outgoing.manage`. */
+  outgoingWebhookActions?: OutgoingWebhookActions;
+  /** The programs and their needs: a hub with `apps.needs`, a viewer with `roles.manage`. */
+  programsActions?: ProgramsActions;
+  /** `apps.boundinvite`: a program seated by its bound invite skips the application and the approval. */
+  boundSeatsApproved?: boolean;
+  /** Recovery contacts stay a platform-local render prop (docs/docs/client-parity.md). */
   renderRecoveryContacts?: () => ReactNode;
 }
 
 export function HubAdminPage(props: HubAdminPageProps) {
   const { t } = useTranslation();
   const [openApplication, setOpenApplication] = useState<string | null>(null);
+  // Programmi's "Ruoli ›" opens the program's own role.
+  const [roleToOpen, setRoleToOpen] = useState<string | null>(null);
+  useEffect(() => {
+    if (props.tab !== "roles") setRoleToOpen(null);
+  }, [props.tab]);
   const flagged = useFlaggedMembers(props.memberHistory?.listBanlistFlags);
   const historyCache = useRef(new Map<string, Promise<MemberHistoryEntry[]>>());
   const loadHistory = useCallback((pk: string) => {
@@ -401,7 +409,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
     attachments: can("hub.settings"),
     alliances: showAlliances,
     otherhubs: !!props.crestPolicyActions || can("hub.settings"),
-    programs: can("apps.register"),
+    programs: (!!props.programsActions && props.canManageRoles) || (can("invites.manage") && !!props.supportsBoundInvites),
     integrations: can("webhooks.incoming.manage") || can("webhooks.outgoing.manage"),
   };
   const groups = hubAdminMenu(
@@ -422,7 +430,10 @@ export function HubAdminPage(props: HubAdminPageProps) {
       stickers: [t("hub.admin.stickers.limits_title"), t("hub.admin.sticker_settings.export"), t("hub.admin.sticker_settings.external"), t("hub.admin.sticker_storage.title")],
       soundboard: [t("hub.admin.soundboard.max")],
       attachments: [t("hub.admin.attachment_settings.per_message"), t("hub.admin.attachment_settings.files"), t("hub.admin.attachment_settings.total"), t("hub.admin.attachment_settings.retention")],
-      otherhubs: [t("hub.admin.tabs.crest_policy"), t("hub.admin.tags.badges.label")],
+      otherhubs: [t("hub.admin.links.other.crests"), t("hub.admin.links.other.received"), t("hub.admin.links.other.give")],
+      alliances: [t("hub.admin.links.alliances.create"), t("hub.admin.links.alliances.join"), t("hub.admin.links.alliance.channels_word")],
+      programs: [t("hub.admin.links.programs.add"), t("hub.admin.links.programs.needs")],
+      integrations: [t("webhooks.section"), t("hub.admin.links.integrations.outgoing")],
       certificates: [t("hub.admin.members.certs.title")],
     },
   );
@@ -449,8 +460,8 @@ export function HubAdminPage(props: HubAdminPageProps) {
     soundboard: ["soundboard"],
     attachments: ["attachments"],
     alliances: ["alliances"],
-    otherhubs: ["crest-policy", "hub-badges"],
-    programs: [],
+    otherhubs: ["other-hubs"],
+    programs: ["programs"],
     integrations: ["integrations"],
   };
 
@@ -564,8 +575,20 @@ export function HubAdminPage(props: HubAdminPageProps) {
           />
         )}
 
-        {section === "hub-badges" && (
-          <ServerTagsSection actions={props.serverTagsActions} />
+        {section === "other-hubs" && (
+          <OtherHubsPage crest={props.crestPolicyActions} badges={props.serverTagsActions} />
+        )}
+        {section === "programs" && (
+          <ProgramsPage
+            actions={props.canManageRoles ? props.programsActions : undefined}
+            createBoundInvite={can("invites.manage") && props.supportsBoundInvites
+              ? async (pk) => (await props.onCreateInvite(1, null, null, pk)) ?? undefined
+              : undefined}
+            boundSeatsApproved={!!props.boundSeatsApproved}
+            onKick={can("moderation.kick") ? props.onKickMember : undefined}
+            onOpenRoles={props.canManageRoles ? (roleId) => { setRoleToOpen(roleId); props.onTab("roles"); } : undefined}
+            onOpenIntegrations={visible.integrations ? () => props.onTab("integrations") : undefined}
+          />
         )}
 
         {section === "members" && (
@@ -624,13 +647,16 @@ export function HubAdminPage(props: HubAdminPageProps) {
           />
         )}
 
-        {section === "roles" && <RolesSection actions={props.rolesActions} myMaxPriority={props.myMaxPriority} members={props.members} onMemberRolesChanged={props.onMemberRolesChanged} emojisPermission={props.emojisPermission} />}
+        {section === "roles" && <RolesSection key={roleToOpen ?? "list"} initialOpenId={roleToOpen} actions={props.rolesActions} myMaxPriority={props.myMaxPriority} members={props.members} onMemberRolesChanged={props.onMemberRolesChanged} emojisPermission={props.emojisPermission} />}
 
         {section === "integrations" && (
           <section>
-            <h1>{t("webhooks.title")}</h1>
-            <WebhooksSection channels={props.channels} actions={props.webhookActions} />
-            {props.renderOutgoingWebhooks?.()}
+            <h1>{t("settings.menu.hub.integrations")}</h1>
+            <p className="st-lead">{t("hub.admin.links.integrations.lead")}</p>
+            {can("webhooks.incoming.manage") && <WebhooksSection channels={props.channels} actions={props.webhookActions} />}
+            {can("webhooks.outgoing.manage") && props.outgoingWebhookActions && (
+              <OutgoingWebhooksSection channels={props.channels} actions={props.outgoingWebhookActions} />
+            )}
           </section>
         )}
 
@@ -715,6 +741,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
         {section === "alliances" && showAlliances && (
           <AlliancesSection
             activeHubUrl={props.activeHubUrl}
+            hubName={props.hubName}
             channels={props.channels}
             actions={props.allianceActions}
             managerRoles={{
@@ -727,9 +754,6 @@ export function HubAdminPage(props: HubAdminPageProps) {
         )}
         {section === "theme-languages" && (
           <HubThemeLanguagesPage theme={props.hubThemeActions} languages={props.hubLanguagesActions} />
-        )}
-        {section === "crest-policy" && props.crestPolicyActions && (
-          <CrestPolicySection actions={props.crestPolicyActions} />
         )}
         {section === "survey" && (
           <SurveyAdminSection actions={props.surveyActions} extendedKinds={props.joinFormsCapable} />

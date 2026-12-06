@@ -7,6 +7,9 @@ pub(crate) struct AllianceInfo {
     pub name: String,
     pub created_by: String,
     pub created_at: i64,
+    /// The other member hubs, oldest first (`links.names`).
+    #[serde(default)]
+    pub member_hub_names: Vec<String>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
@@ -24,6 +27,9 @@ pub(crate) struct AllianceDetail {
     pub created_by: String,
     pub created_at: i64,
     pub members: Vec<AllianceMemberInfo>,
+    /// Whether this hub lists its opted-in members to the partners (`alliance.people`).
+    #[serde(default)]
+    pub people_visible: bool,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
@@ -57,6 +63,11 @@ pub(crate) struct PendingAllianceInvite {
     pub invite_token: String,
     pub created_at: i64,
     pub message: Option<String>,
+    /// What the inviter stated about the alliance (`links.names`).
+    #[serde(default)]
+    pub member_hub_names: Option<Vec<String>>,
+    #[serde(default)]
+    pub shared_channel_count: Option<i64>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
@@ -102,6 +113,43 @@ pub(crate) async fn get_alliance_members(
     .await?;
     let detail: AllianceDetail = resp.json().await.map_err(|e| format!("Invalid: {e}"))?;
     Ok(detail.members)
+}
+
+/// One alliance: its member hubs with the day each joined, and the people switch.
+#[tauri::command]
+pub(crate) async fn get_alliance(
+    alliance_id: String,
+    state: State<'_, AppState>,
+) -> Result<AllianceDetail, String> {
+    let (hub_url, token) = active_session(&state)?;
+    crate::http::send_json(
+        state
+            .http_client
+            .get(format!("{hub_url}/alliances/{alliance_id}"))
+            .bearer_auth(&token),
+    )
+    .await
+}
+
+/// `PUT /alliances/{id}/people-visibility`: the alliance-wide people switch.
+#[tauri::command]
+pub(crate) async fn set_alliance_people_visible(
+    alliance_id: String,
+    visible: bool,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let (hub_url, token) = active_session(&state)?;
+    crate::http::send_ok(
+        state
+            .http_client
+            .put(format!(
+                "{hub_url}/alliances/{alliance_id}/people-visibility"
+            ))
+            .bearer_auth(&token)
+            .json(&serde_json::json!({ "visible": visible })),
+    )
+    .await?;
+    Ok(())
 }
 
 #[tauri::command]

@@ -25,6 +25,37 @@ pub(crate) async fn list_apps(
         .map_err(|e| format!("Invalid response: {e}"))
 }
 
+/// The admin side of programs (`apps.needs`, roles.manage): `list` is
+/// `GET /admin/apps`, `grant` grants one declared need, `grant_all` every
+/// missing one. The hub's own shapes pass through.
+#[tauri::command]
+pub(crate) async fn admin_apps(
+    action: String,
+    pubkey: Option<String>,
+    need: Option<serde_json::Value>,
+    state: State<'_, AppState>,
+) -> Result<serde_json::Value, String> {
+    let (hub_url, token) = crate::state::active_session(&state)?;
+    let key = || {
+        pubkey
+            .clone()
+            .filter(|k| !k.is_empty() && k.chars().all(|c| c.is_ascii_hexdigit()))
+            .ok_or("pubkey required".to_string())
+    };
+    let req = match action.as_str() {
+        "list" => state.http_client.get(format!("{hub_url}/admin/apps")),
+        "grant" => state
+            .http_client
+            .post(format!("{hub_url}/admin/apps/{}/needs/grant", key()?))
+            .json(&need.clone().ok_or("need required".to_string())?),
+        "grant_all" => state
+            .http_client
+            .post(format!("{hub_url}/admin/apps/{}/needs/grant-all", key()?)),
+        other => return Err(format!("unknown action: {other}")),
+    };
+    crate::http::send_json(req.bearer_auth(&token)).await
+}
+
 // ---------------------------------------------------------------------------
 // Component interactions
 // ---------------------------------------------------------------------------

@@ -2,7 +2,6 @@ import { useMemo } from "react";
 import { useHubCapabilities } from "../hooks/useHubCapabilities";
 import {
   HubAdminPage,
-  OutgoingWebhooksSection,
   RecoveryContactsSection,
   type HubAdminPageProps,
   type RecoveryContactsSectionActions,
@@ -16,7 +15,8 @@ import {
   memberRoleActions,
   serverTagsActions,
   inviteActions,
-  allianceActions,
+  makeAllianceActions,
+  programsActions,
   hubIconActions,
   submitToDirectory,
   makeOutgoingWebhookActions,
@@ -97,6 +97,8 @@ export function HubAdminContainer({
   const crestEditorActions = useMemo(() => (activeHubUrl ? crestEditorActionsFor(activeHubUrl) : undefined), [activeHubUrl]);
   const inviteLandingActions = useMemo(() => (activeHubUrl ? makeInviteLandingActions(activeHubUrl) : null), [activeHubUrl]);
   const hubCaps = useHubCapabilities(activeHubUrl || null);
+  const alliancePeople = hubCaps.includes("alliance.people");
+  const allianceActions = useMemo(() => makeAllianceActions(activeHubUrl, alliancePeople), [activeHubUrl, alliancePeople]);
   const themeDated = hubCaps.includes("hub.theme.uploadedat");
   const hubThemeActions = useMemo(() => (activeHubUrl ? makeHubThemeActions(activeHubUrl, themeDated) : null), [activeHubUrl, themeDated]);
   const loadDirectoryListing = useMemo(
@@ -151,9 +153,9 @@ export function HubAdminContainer({
           actions={buildRecoveryActions(activeHubUrl, isAdmin)}
         />
       )}
-      renderOutgoingWebhooks={() => (
-        <OutgoingWebhooksSection channels={rest.channels} actions={outgoingWebhookActions} />
-      )}
+      outgoingWebhookActions={outgoingWebhookActions}
+      programsActions={hubCaps.includes("apps.needs") ? programsActions : undefined}
+      boundSeatsApproved={hubCaps.includes("apps.boundinvite")}
       activeHubUrl={activeHubUrl}
       myPubkey={publicKey ?? ""}
       canManageRoles={canManageRoles}

@@ -1,10 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { buildChannelTree, flattenTree, type Channel } from "@wavvon/core";
+import type { Channel } from "@wavvon/core";
 import { ErrorRetry } from "../ErrorRetry";
-import type { Alliance, AllianceInvite, AllianceManager, PendingAllianceInvite, RoleInfo, SharedChannel } from "../../types";
-import { useConfirm } from "../ConfirmDialog";
-import { SettingRow } from "../SettingRow";
+import type { Alliance, AllianceDetail, AllianceInvite, AllianceManager, PendingAllianceInvite, RoleInfo, SharedChannel } from "../../types";
+import { SettingsListRow } from "../settings/SettingsListRow";
+import { SmallMenu } from "../settings/SmallMenu";
+import { SettingsCard } from "../settings/voice/SettingsCard";
+import { ChevronIcon } from "../Icons";
+import { joinList } from "../../utils/messageDisclosure";
+import { useDraftSection } from "../settings/SettingsDraft";
+import { AlliancePage, type AllianceDraft } from "./AlliancePage";
 
 export interface AlliancesSectionActions {
   listAlliances: () => Promise<Alliance[]>;
@@ -16,18 +21,14 @@ export interface AlliancesSectionActions {
   listAllianceSharedChannels: (allianceId: string) => Promise<SharedChannel[]>;
   shareChannelWithAlliance: (allianceId: string, channelId: string, includeDescendants?: boolean) => Promise<void>;
   unshareChannelFromAlliance: (allianceId: string, channelId: string) => Promise<void>;
-  /** Allow or refuse voice joins by members of allied hubs, for one leaf
-   *  channel we host (alliances.md "Moderation"). Omitted where the platform
-   *  has no wrapper for it yet, and then no control is rendered — a toggle
-   *  that quietly changes nothing is worse than none. */
-  setAllianceVoiceRemoteJoin?: (allianceId: string, channelId: string, policy: "allowed" | "none") => Promise<void>;
-  /** The alliance-wide people switch. `get` resolves null when the hub has no
-   *  `alliance.people` capability, which hides the control; the hub refuses the
-   *  PUT with 403 for anyone who cannot manage the alliance. */
-  getAlliancePeopleVisible?: (allianceId: string) => Promise<boolean | null>;
+  /** `GET /alliances/{id}`: the member hubs with the day each joined, and the people switch. */
+  getAlliance: (allianceId: string) => Promise<AllianceDetail>;
+  /** This hub's own key, which tells it apart among the members. */
+  ownHubKey: () => Promise<string>;
+  /** The alliance-wide people switch; present only on a hub with
+   *  `alliance.people`. The hub refuses it to anyone who cannot manage the alliance. */
   setAlliancePeopleVisible?: (allianceId: string, visible: boolean) => Promise<void>;
-  /** Admin-initiated direct push to another hub's federation endpoint.
-   *  Omitted where the platform has no wrapper for it yet. */
+  /** Admin-initiated direct push to another hub's federation endpoint. */
   sendAlliancePushInvite?: (allianceId: string, targetHubUrl: string, ownHubUrl: string, message: string | null) => Promise<void>;
   /** Mints a signed invite token for this alliance — paired client-side with
    *  the hub's own URL into a pasteable share code (base64 JSON). */
@@ -36,13 +37,13 @@ export interface AlliancesSectionActions {
    *  alliance id, and the signed token it encodes. */
   joinAllianceByCode?: (inviterHubUrl: string, allianceId: string, inviteToken: string, ownHubUrl: string) => Promise<void>;
   /** The roles delegated to manage one alliance. Resolves null on a hub
-   *  without `alliance.permissions`, which hides the list. */
+   *  without `alliance.permissions`, which hides the row. */
   listAllianceManagers?: (allianceId: string) => Promise<AllianceManager[] | null>;
   grantAllianceManager?: (allianceId: string, roleId: string) => Promise<void>;
   revokeAllianceManager?: (allianceId: string, roleId: string) => Promise<void>;
 }
 
-/** What the managers list needs from the roles tab: delegating is
+/** What the managers row needs from the roles page: delegating is
  *  `roles.manage`, and only to a role below your own, as the hub enforces. */
 export interface AllianceManagerRoles {
   listRoles: () => Promise<RoleInfo[]>;
@@ -52,325 +53,82 @@ export interface AllianceManagerRoles {
 
 interface Props {
   activeHubUrl: string;
+  /** This hub's name as the settings show it, for its own row. */
+  hubName: string;
   channels: Channel[];
   actions: AlliancesSectionActions;
   managerRoles?: AllianceManagerRoles;
   /** `alliances.manage`: the hub-scoped acts (create, join, accept or
-   *  decline an invite, leave). Without it the tab still lists the alliances,
+   *  decline an invite, leave). Without it the page still lists the alliances,
    *  for someone who edits their grant lists or manages one of them. */
   canManageHubAlliances: boolean;
-}
-
-function sharedChannelIcon(s: SharedChannel): string {
-  if (s.is_category) return "📁";
-  switch (s.channel_type) {
-    case "forum": return "💬";
-    case "banner": return "🖼️";
-    case "spawner": return "🎙️";
-    default: return "#";
-  }
 }
 
 function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-// Per-alliance shared-channel manager (expanded on demand).
-function AllianceRow({ alliance, myChannels, busy, activeHubUrl, onLeave, onError, runGuard, actions, managerRoles }: {
-  managerRoles?: AllianceManagerRoles;
-  alliance: Alliance;
-  myChannels: Channel[];
-  busy: boolean;
-  activeHubUrl: string;
-  /** Absent without alliances.manage, which hides the button. */
-  onLeave?: () => void;
-  onError: (m: string) => void;
-  runGuard: (fn: () => Promise<void>) => void;
-  actions: AlliancesSectionActions;
-}) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const [shared, setShared] = useState<SharedChannel[] | null>(null);
-  const [sharedError, setSharedError] = useState<string | null>(null);
-  const [toShare, setToShare] = useState("");
-  const [pushTargetUrl, setPushTargetUrl] = useState("");
-  const [pushMessage, setPushMessage] = useState("");
-  const [pushSending, setPushSending] = useState(false);
-  const [pushSent, setPushSent] = useState(false);
-  const [shareCode, setShareCode] = useState<string | null>(null);
-  const [generatingCode, setGeneratingCode] = useState(false);
-
-  const shareableChannels = useMemo(
-    () => flattenTree(buildChannelTree(myChannels)),
-    [myChannels]
-  );
-  const selectedToShare = shareableChannels.find((f) => f.node.id === toShare)?.node ?? null;
-
-  async function loadShared() {
-    setSharedError(null);
-    try { setShared(await actions.listAllianceSharedChannels(alliance.id)); }
-    catch (e) {
-      const msg = errorMessage(e);
-      setSharedError(msg);
-      onError(msg);
-    }
-  }
-
-  useEffect(() => { if (open && shared === null) void loadShared(); }, [open]);
-
-  const [peopleVisible, setPeopleVisible] = useState<boolean | null>(null);
-  useEffect(() => {
-    if (!open || !actions.getAlliancePeopleVisible || !actions.setAlliancePeopleVisible) return;
-    actions.getAlliancePeopleVisible(alliance.id).then(setPeopleVisible).catch(() => setPeopleVisible(null));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, alliance.id]);
-
-  const [managers, setManagers] = useState<AllianceManager[] | null>(null);
-  const [roles, setRoles] = useState<RoleInfo[]>([]);
-  const [toDelegate, setToDelegate] = useState("");
-  async function loadManagers() {
-    if (!actions.listAllianceManagers) return;
-    // A 403 means we cannot see the list; that is the same as no list here.
-    setManagers(await actions.listAllianceManagers(alliance.id).catch(() => null));
-  }
-  useEffect(() => {
-    if (!open) return;
-    void loadManagers();
-    if (managerRoles?.canManageRoles) managerRoles.listRoles().then(setRoles).catch(() => setRoles([]));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, alliance.id]);
-  const delegable = roles.filter((r) =>
-    r.priority < (managerRoles?.myMaxPriority ?? 0) && !managers?.some((m) => m.role_id === r.id));
-
-  async function handleSendPushInvite() {
-    if (!actions.sendAlliancePushInvite || !pushTargetUrl.trim()) return;
-    setPushSending(true);
-    setPushSent(false);
-    try {
-      await actions.sendAlliancePushInvite(alliance.id, pushTargetUrl.trim(), activeHubUrl, pushMessage.trim() || null);
-      setPushTargetUrl("");
-      setPushMessage("");
-      setPushSent(true);
-    } catch (e) {
-      onError(errorMessage(e));
-    } finally {
-      setPushSending(false);
-    }
-  }
-
-  async function handleGenerateShareCode() {
-    if (!actions.createAllianceInvite) return;
-    setGeneratingCode(true);
-    try {
-      const inv = await actions.createAllianceInvite(alliance.id);
-      setShareCode(btoa(JSON.stringify({ u: activeHubUrl, a: inv.alliance_id, t: inv.token })));
-    } catch (e) {
-      onError(errorMessage(e));
-    } finally {
-      setGeneratingCode(false);
-    }
-  }
-
-  return (
-    <div className="settings-section alliance-row" style={{ borderLeft: "2px solid var(--border)", paddingLeft: "var(--space-2)" }}>
-      <div className="settings-row" style={{ alignItems: "center", justifyContent: "space-between" }}>
-        <button className="btn-ghost" onClick={() => setOpen((v) => !v)} style={{ fontWeight: 600 }}>
-          {open ? "▾" : "▸"} {alliance.name}
-        </button>
-        {onLeave && <button className="btn-small btn-secondary danger" disabled={busy} onClick={onLeave}>{t("alliances.detail.leave")}</button>}
-      </div>
-      {open && (
-        <div style={{ paddingLeft: "var(--space-3)" }}>
-          <label className="settings-label" style={{ fontSize: "var(--text-xs)" }}>{t("alliances.share.label")}</label>
-          {shared === null ? (
-            sharedError ? <ErrorRetry message={sharedError} onRetry={loadShared} /> : <p className="muted">{t("alliances.loading")}</p>
-          ) : shared.length === 0 ? (
-            <p className="muted" style={{ fontSize: "var(--text-sm)" }}>{t("alliances.share.empty")}</p>
-          ) : (
-            shared.map((s) => (
-              <div key={`${s.hub_public_key}:${s.channel_id}`} className="settings-row" style={{ alignItems: "center", justifyContent: "space-between" }}>
-                <span style={{ fontSize: "var(--text-sm)" }}>
-                  {sharedChannelIcon(s)} {s.channel_name}
-                  {s.is_category && s.parent_id === null && (
-                    <span className="muted"> {t("alliances.share.recursive_marker")}</span>
-                  )}
-                  {" "}<span className="muted">({s.hub_name})</span>
-                </span>
-                {/* Only our own leaf rooms: the policy lives on the hosting
-                    hub, and a category's row also carries the recursive-share
-                    flag that re-sharing would rewrite. */}
-                {actions.setAllianceVoiceRemoteJoin
-                  && !s.is_category
-                  && (s.channel_type ?? "text") === "text"
-                  && myChannels.some((c) => c.id === s.channel_id) && (
-                  <label style={{ display: "flex", alignItems: "center", gap: 4, fontSize: "var(--text-xs)" }}>
-                    <input
-                      type="checkbox"
-                      checked={(s.voice_remote_join ?? "allowed") === "allowed"}
-                      disabled={busy}
-                      onChange={(e) => runGuard(async () => {
-                        await actions.setAllianceVoiceRemoteJoin!(alliance.id, s.channel_id, e.target.checked ? "allowed" : "none");
-                        await loadShared();
-                      })}
-                    />
-                    {t("alliances.share.voice_remote_join")}
-                  </label>
-                )}
-                <button
-                  className="btn-small btn-secondary"
-                  disabled={busy}
-                  onClick={() => runGuard(async () => { await actions.unshareChannelFromAlliance(alliance.id, s.channel_id); await loadShared(); })}
-                >
-                  {t("alliances.share.unshare")}
-                </button>
-              </div>
-            ))
-          )}
-          <div className="settings-row" style={{ gap: "var(--space-2)", marginTop: "var(--space-2)" }}>
-            <select value={toShare} onChange={(e) => setToShare(e.target.value)}>
-              <option value="">{t("alliances.share.select_placeholder")}</option>
-              {shareableChannels.map(({ node, depth }) => (
-                <option key={node.id} value={node.id}>
-                  {"  ".repeat(depth)}{node.is_category ? "📁" : "#"} {node.name}
-                </option>
-              ))}
-            </select>
-            <button
-              disabled={busy || !toShare}
-              onClick={() => runGuard(async () => {
-                await actions.shareChannelWithAlliance(alliance.id, toShare, !!selectedToShare?.is_category);
-                setToShare("");
-                await loadShared();
-              })}
-            >
-              {t("alliances.share.button")}
-            </button>
-          </div>
-          {selectedToShare?.is_category && (
-            <p className="muted" style={{ fontSize: "var(--text-xs)" }}>{t("alliances.share.category_hint")}</p>
-          )}
-
-          {peopleVisible !== null && actions.setAlliancePeopleVisible && (
-            <div className="settings-section" style={{ marginTop: "var(--space-2)" }}>
-              <label className="settings-row" style={{ gap: "var(--space-2)", alignItems: "center", cursor: "pointer" }}>
-                <input
-                  type="checkbox"
-                  checked={peopleVisible}
-                  disabled={busy}
-                  onChange={(e) => runGuard(async () => {
-                    await actions.setAlliancePeopleVisible!(alliance.id, e.target.checked);
-                    setPeopleVisible(e.target.checked);
-                  })}
-                />
-                <span style={{ fontSize: "var(--text-sm)" }}>{t("alliances.people_visible.label")}</span>
-              </label>
-              <p className="muted" style={{ fontSize: "var(--text-xs)" }}>{t("alliances.people_visible.hint")}</p>
-            </div>
-          )}
-
-          {managers !== null && (
-            <div className="settings-section" style={{ marginTop: "var(--space-2)" }}>
-              <label className="settings-label" style={{ fontSize: "var(--text-xs)" }}>{t("alliances.managers.label")}</label>
-              <p className="muted" style={{ fontSize: "var(--text-xs)" }}>{t("alliances.managers.hint")}</p>
-              {managers.length === 0 ? (
-                <p className="muted" style={{ fontSize: "var(--text-sm)" }}>{t("alliances.managers.empty")}</p>
-              ) : managers.map((m) => (
-                <div key={m.role_id} className="settings-row" style={{ alignItems: "center", justifyContent: "space-between" }}>
-                  <span style={{ fontSize: "var(--text-sm)" }}>{m.role_name}</span>
-                  {managerRoles?.canManageRoles && actions.revokeAllianceManager && (
-                    <button
-                      className="btn-small btn-secondary"
-                      disabled={busy}
-                      onClick={() => runGuard(async () => { await actions.revokeAllianceManager!(alliance.id, m.role_id); await loadManagers(); })}
-                    >
-                      {t("alliances.managers.remove")}
-                    </button>
-                  )}
-                </div>
-              ))}
-              {managerRoles?.canManageRoles && actions.grantAllianceManager && delegable.length > 0 && (
-                <div className="settings-row" style={{ gap: "var(--space-2)", marginTop: "var(--space-2)" }}>
-                  <select value={toDelegate} onChange={(e) => setToDelegate(e.target.value)} aria-label={t("alliances.managers.select_placeholder")}>
-                    <option value="">{t("alliances.managers.select_placeholder")}</option>
-                    {delegable.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-                  </select>
-                  <button
-                    disabled={busy || !toDelegate}
-                    onClick={() => runGuard(async () => {
-                      await actions.grantAllianceManager!(alliance.id, toDelegate);
-                      setToDelegate("");
-                      await loadManagers();
-                    })}
-                  >
-                    {t("alliances.managers.add")}
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-
-          {actions.sendAlliancePushInvite && (
-            <div className="settings-section" style={{ marginTop: "var(--space-2)" }}>
-              <label className="settings-label" style={{ fontSize: "var(--text-xs)" }}>{t("alliances.invite.push.label")}</label>
-              <p className="muted" style={{ fontSize: "var(--text-xs)" }}>{t("alliances.invite.push.hint")}</p>
-              <input
-                type="text"
-                value={pushTargetUrl}
-                onChange={(e) => setPushTargetUrl(e.target.value)}
-                placeholder={t("alliances.invite.push.placeholder")}
-                disabled={pushSending}
-                style={{ width: "100%" }}
-              />
-              <textarea
-                value={pushMessage}
-                onChange={(e) => setPushMessage(e.target.value)}
-                placeholder={t("alliances.invite.push.message_placeholder")}
-                rows={2}
-                disabled={pushSending}
-                style={{ marginTop: "var(--space-2)", width: "100%", resize: "vertical" }}
-              />
-              <button onClick={handleSendPushInvite} disabled={!pushTargetUrl.trim() || pushSending} style={{ marginTop: "var(--space-2)" }}>
-                {pushSending ? t("alliances.invite.push.sending") : t("alliances.invite.push.send")}
-              </button>
-              {pushSent && <span className="muted" style={{ marginLeft: "var(--space-2)" }}>✓</span>}
-            </div>
-          )}
-
-          {actions.createAllianceInvite && (
-            <div className="settings-section" style={{ marginTop: "var(--space-2)" }}>
-              <label className="settings-label" style={{ fontSize: "var(--text-xs)" }}>{t("alliances.invite.code.label")}</label>
-              <p className="muted" style={{ fontSize: "var(--text-xs)" }}>{t("alliances.invite.code.hint")}</p>
-              <button className="btn-small btn-secondary" onClick={handleGenerateShareCode} disabled={generatingCode}>
-                {shareCode ? t("alliances.invite.code.regenerate") : t("alliances.invite.code.generate")}
-              </button>
-              {shareCode && (
-                <div style={{ marginTop: "var(--space-2)" }}>
-                  <p className="muted" style={{ fontSize: "var(--text-xs)" }}>{t("alliances.invite.code.share_hint")}</p>
-                  <div className="settings-row" style={{ gap: "var(--space-2)" }}>
-                    <code className="pubkey-display" style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{shareCode}</code>
-                    <button className="btn-small btn-secondary" onClick={() => navigator.clipboard.writeText(shareCode).catch(() => {})}>
-                      {t("alliances.invite.code.copy")}
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
+/** Leaf channels in a shared list: a category is a container, not a channel. */
+export function sharedChannelCount(list: SharedChannel[]): number {
+  return list.filter((s) => !s.is_category).length;
 }
 
-export function AlliancesSection({ activeHubUrl, channels, actions, managerRoles, canManageHubAlliances }: Props) {
-  const { t } = useTranslation();
-  const { confirm, dialog } = useConfirm();
+type Adding = null | "create" | "join";
+
+/** H-Alleanze: invitations on top, then the alliances this hub is in; one
+ *  alliance opens H-Alleanza. Every act on this page happens at once. */
+export function AlliancesSection({ activeHubUrl, hubName, channels, actions, managerRoles, canManageHubAlliances }: Props) {
+  const { t, i18n } = useTranslation();
   const [alliances, setAlliances] = useState<Alliance[] | null>(null);
   const [invites, setInvites] = useState<PendingAllianceInvite[]>([]);
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [open, setOpen] = useState<string | null>(null);
+  const [adding, setAdding] = useState<Adding>(null);
   const [name, setName] = useState("");
   const [joinCode, setJoinCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [peopleSaved, setPeopleSaved] = useState<Record<string, boolean>>({});
+  const [peopleDraft, setPeopleDraft] = useState<Record<string, boolean>>({});
+  const [managersSaved, setManagersSaved] = useState<Record<string, string[]>>({});
+  const [managersDraft, setManagersDraft] = useState<Record<string, string[]>>({});
+
+  const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+  const peopleChanges = Object.entries(peopleDraft).filter(([id, v]) => peopleSaved[id] !== undefined && v !== peopleSaved[id]);
+  const managerChanges = Object.entries(managersDraft).filter(([id, v]) => managersSaved[id] && !sameSet(v, managersSaved[id]));
+  useDraftSection(
+    "alliances",
+    peopleChanges.length + managerChanges.length,
+    async () => {
+      for (const [id, v] of peopleChanges) {
+        await actions.setAlliancePeopleVisible!(id, v);
+        setPeopleSaved((s) => ({ ...s, [id]: v }));
+      }
+      for (const [id, next] of managerChanges) {
+        const before = managersSaved[id];
+        for (const role of next.filter((r) => !before.includes(r))) await actions.grantAllianceManager!(id, role);
+        for (const role of before.filter((r) => !next.includes(r))) await actions.revokeAllianceManager!(id, role);
+        setManagersSaved((s) => ({ ...s, [id]: next }));
+      }
+      setPeopleDraft({});
+      setManagersDraft({});
+    },
+    () => {
+      setPeopleDraft({});
+      setManagersDraft({});
+    },
+  );
+
+  const draftFor = (id: string): AllianceDraft => ({
+    people: peopleDraft[id] ?? peopleSaved[id],
+    setPeople: (v) => setPeopleDraft((d) => ({ ...d, [id]: v })),
+    managers: managersDraft[id] ?? managersSaved[id],
+    setManagers: (ids) => setManagersDraft((d) => ({ ...d, [id]: ids })),
+    onLoaded: (people, managers) => {
+      if (people !== null) setPeopleSaved((s) => ({ ...s, [id]: people }));
+      if (managers) setManagersSaved((s) => ({ ...s, [id]: managers.map((m) => m.role_id) }));
+    },
+  });
 
   async function load() {
     setError(null);
@@ -383,31 +141,43 @@ export function AlliancesSection({ activeHubUrl, channels, actions, managerRoles
       ]);
       setAlliances(a);
       setInvites(i);
+      const entries = await Promise.all(a.map(async (al) => {
+        try {
+          return [al.id, sharedChannelCount(await actions.listAllianceSharedChannels(al.id))] as const;
+        } catch {
+          return null;
+        }
+      }));
+      setCounts(Object.fromEntries(entries.filter((e) => e !== null)));
     } catch (e) {
       setError(errorMessage(e));
     }
   }
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function run(fn: () => Promise<void>) {
     setBusy(true);
     setError(null);
-    try { await fn(); await load(); }
-    catch (e) { setError(errorMessage(e)); }
-    finally { setBusy(false); }
-  }
-
-  function runGuard(fn: () => Promise<void>) {
-    setBusy(true);
-    setError(null);
-    fn().catch((e) => setError(errorMessage(e))).finally(() => setBusy(false));
+    try {
+      await fn();
+      await load();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
   }
 
   function handleCreate() {
     const n = name.trim();
     if (!n) return;
-    void run(async () => { await actions.createAlliance(n); setName(""); });
+    void run(async () => {
+      const created = await actions.createAlliance(n);
+      setName("");
+      setAdding(null);
+      setOpen(created.id);
+    });
   }
 
   function handleJoin() {
@@ -426,111 +196,130 @@ export function AlliancesSection({ activeHubUrl, channels, actions, managerRoles
     void run(async () => {
       await actions.joinAllianceByCode!(inviterUrl, allianceId, inviteToken, activeHubUrl);
       setJoinCode("");
+      setAdding(null);
     });
   }
 
+  const openAlliance = open ? alliances?.find((a) => a.id === open) : undefined;
+  if (openAlliance) {
+    return (
+      <AlliancePage
+        alliance={openAlliance}
+        activeHubUrl={activeHubUrl}
+        hubName={hubName}
+        channels={channels}
+        actions={actions}
+        managerRoles={managerRoles}
+        canManageHubAlliances={canManageHubAlliances}
+        draft={draftFor(openAlliance.id)}
+        onBack={() => { setOpen(null); void load(); }}
+        onLeft={() => { setOpen(null); void load(); }}
+      />
+    );
+  }
+
+  const channelsLabel = (n: number | null | undefined) =>
+    n === null || n === undefined ? null : t("hub.admin.links.alliances.channels", { count: n });
+  const withHubs = (names: string[] | null | undefined) =>
+    names && names.length > 0 ? t("hub.admin.links.alliances.with", { hubs: joinList(names, i18n.language) }) : null;
+  const line = (...parts: (string | null)[]) => parts.filter(Boolean).join(" · ");
+  const total = (alliances?.length ?? 0) + invites.length;
+  const menuItems = [
+    { label: t("hub.admin.links.alliances.create"), description: t("hub.admin.links.alliances.create_desc"), onSelect: () => setAdding("create") },
+    ...(actions.joinAllianceByCode
+      ? [{ label: t("hub.admin.links.alliances.join"), description: t("hub.admin.links.alliances.join_desc"), onSelect: () => setAdding("join") }]
+      : []),
+  ];
+
   return (
     <section>
-      <h1>{t("alliances.title")}</h1>
-      {dialog}
-      <p className="muted">{t("alliances.hint")}</p>
-      {error && alliances !== null && <p className="error-text">{error}</p>}
-
-      {canManageHubAlliances && (<>
-      <SettingRow
-        title={t("alliances.create")}
-        state={t("alliances.state.create")}
-      >
-      <div className="settings-row" style={{ gap: "var(--space-2)" }}>
-        <input
-          type="text"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter") handleCreate(); }}
-          placeholder={t("alliances.new.placeholder")}
-          aria-label={t("alliances.new.placeholder")}
-        />
-        <button className="btn-primary" onClick={handleCreate} disabled={busy || !name.trim()}>{t("alliances.create")}</button>
-      </div>
-      </SettingRow>
-
-      {actions.joinAllianceByCode && (
-        <SettingRow
-          title={t("alliances.join.label")}
-          state={t("alliances.state.join")}
-        >
-          <p className="muted" style={{ fontSize: "var(--text-sm)" }}>{t("alliances.join.hint")}</p>
-          <div className="settings-row" style={{ gap: "var(--space-2)" }}>
-            <input
-              type="text"
-              value={joinCode}
-              onChange={(e) => setJoinCode(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") handleJoin(); }}
-              placeholder={t("alliances.join.placeholder")}
-              aria-label={t("alliances.join.label")}
-            />
-            <button className="btn-primary" onClick={handleJoin} disabled={busy || !joinCode.trim()}>{t("alliances.join.button")}</button>
-          </div>
-        </SettingRow>
-      )}
-
-      {invites.length > 0 && (
-        <SettingRow
-          title={t("alliances.pending")}
-          state={t("alliances.state.pending", { count: invites.length })}
-          attention
-          meta={String(invites.length)}
-        >
-          {invites.map((inv) => (
-            <div key={inv.id} className="settings-row" style={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
-              <span>{inv.alliance_name} <span className="muted" style={{ fontSize: "var(--text-xs)" }}>{t("alliances.invite_from", { hub: inv.from_hub_name })}</span></span>
-              <span style={{ display: "flex", gap: "var(--space-2)" }}>
-                <button className="btn-small" disabled={busy} onClick={() => run(() => actions.acceptAllianceInvite(inv.id, activeHubUrl))}>{t("alliances.accept")}</button>
-                <button className="btn-small btn-secondary" disabled={busy} onClick={() => run(() => actions.declineAllianceInvite(inv.id))}>{t("alliances.decline")}</button>
-              </span>
+      <h1>{t("settings.menu.hub.alliances")}</h1>
+      <p className="st-lead">{t("hub.admin.links.alliances.lead")}</p>
+      <div className="vs-group">
+        <div className="pp-group-head lk-group-head">
+          <h2 className="vs-group-title">{t("hub.admin.links.alliances.yours", { count: total })}</h2>
+          {canManageHubAlliances && (
+            <SmallMenu label={t("hub.admin.links.alliances.add")} items={menuItems} primary wide />
+          )}
+        </div>
+        {adding === "create" && (
+          <SettingsCard className="lk-add-card">
+            <div className="st-field-row">
+              <input
+                type="text"
+                autoFocus
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") handleCreate(); }}
+                placeholder={t("hub.admin.links.alliances.name_placeholder")}
+                aria-label={t("hub.admin.links.alliances.name_placeholder")}
+              />
+              <button type="button" className="btn-small" onClick={() => { setAdding(null); setName(""); }}>{t("hub.admin.links.cancel")}</button>
+              <button type="button" className="btn-small primary" disabled={busy || !name.trim()} onClick={handleCreate}>{t("hub.admin.links.alliances.create_button")}</button>
             </div>
-          ))}
-        </SettingRow>
-      )}
-      </>)}
-
-      <SettingRow
-        title={t("alliances.yours")}
-        state={alliances === null
-          ? t("alliances.loading")
-          : alliances.length === 0
-            ? t("alliances.empty")
-            : t("alliances.state.yours", { count: alliances.length })}
-        meta={alliances && alliances.length > 0 ? String(alliances.length) : undefined}
-      >
-        {alliances === null ? (
-          error ? <ErrorRetry message={error} onRetry={load} /> : <p className="muted">{t("alliances.loading")}</p>
-        ) : alliances.length === 0 ? (
-          <p className="muted">{t("alliances.empty")}</p>
-        ) : (
-          alliances.map((a) => (
-            <AllianceRow
-              key={a.id}
-              alliance={a}
-              myChannels={channels}
-              busy={busy}
-              activeHubUrl={activeHubUrl}
-              onLeave={canManageHubAlliances ? async () => {
-                const ok = await confirm({
-                  title: t("alliances.detail.leave_confirm", { name: a.name }),
-                  body: t("alliances.detail.leave_body"),
-                  confirmLabel: t("alliances.detail.leave"),
-                  danger: true,
-                });
-                if (ok) run(() => actions.leaveAlliance(a.id));
-              } : undefined}
-              onError={setError}
-              runGuard={runGuard}
-              actions={actions}
-            />
-          ))
+          </SettingsCard>
         )}
-      </SettingRow>
+        {adding === "join" && (
+          <SettingsCard className="lk-add-card">
+            <div className="st-field-row">
+              <input
+                type="text"
+                autoFocus
+                value={joinCode}
+                onChange={(e) => setJoinCode(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") handleJoin(); }}
+                placeholder={t("alliances.join.placeholder")}
+                aria-label={t("hub.admin.links.alliances.join")}
+              />
+              <button type="button" className="btn-small" onClick={() => { setAdding(null); setJoinCode(""); }}>{t("hub.admin.links.cancel")}</button>
+              <button type="button" className="btn-small primary" disabled={busy || !joinCode.trim()} onClick={handleJoin}>{t("alliances.join.button")}</button>
+            </div>
+          </SettingsCard>
+        )}
+        <SettingsCard>
+          {alliances === null ? (
+            error ? <ErrorRetry message={error} onRetry={load} /> : <p className="muted md-empty">{t("alliances.loading")}</p>
+          ) : total === 0 ? (
+            <p className="muted md-empty">{t("alliances.empty")}</p>
+          ) : (
+            <>
+              {invites.map((inv) => (
+                <SettingsListRow
+                  key={inv.id}
+                  className="lk-invite-row"
+                  lead={<span className="st-tile lk-alliance-tile" aria-hidden="true">🤝</span>}
+                  title={<>{inv.alliance_name} <span className="lk-tag">{t("hub.admin.links.alliances.invite_tag")}</span></>}
+                  description={line(
+                    t("hub.admin.links.alliances.invites_you", { hub: inv.from_hub_name }),
+                    withHubs(inv.member_hub_names),
+                    channelsLabel(inv.shared_channel_count),
+                  )}
+                >
+                  <button type="button" className="btn-small" disabled={busy} onClick={() => void run(() => actions.declineAllianceInvite(inv.id))}>
+                    {t("hub.admin.links.decline")}
+                  </button>
+                  <button type="button" className="btn-small primary" disabled={busy} onClick={() => void run(() => actions.acceptAllianceInvite(inv.id, activeHubUrl))}>
+                    {t("hub.admin.links.accept")}
+                  </button>
+                </SettingsListRow>
+              ))}
+              {alliances.map((a) => (
+                <button key={a.id} type="button" className="lk-row-button" onClick={() => setOpen(a.id)}>
+                  <SettingsListRow
+                    lead={<span className="st-tile lk-alliance-tile" aria-hidden="true">🤝</span>}
+                    title={a.name}
+                    description={line(withHubs(a.member_hub_names), channelsLabel(counts[a.id])) || undefined}
+                  >
+                    <ChevronIcon size={12} dir="right" />
+                  </SettingsListRow>
+                </button>
+              ))}
+            </>
+          )}
+        </SettingsCard>
+        {error && alliances !== null && <p className="vs-error" role="alert">{error}</p>}
+      </div>
+      <p className="lk-note">{t("hub.admin.links.alliances.note")}</p>
     </section>
   );
 }
