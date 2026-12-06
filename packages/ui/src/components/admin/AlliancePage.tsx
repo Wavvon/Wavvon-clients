@@ -11,6 +11,7 @@ import { Switch } from "../settings/Switch";
 import { SettingsCard } from "../settings/voice/SettingsCard";
 import { joinList } from "../../utils/messageDisclosure";
 import type { AllianceManagerRoles, AlliancesSectionActions } from "./AlliancesSection";
+import { AllyChannelsBlock, type AllyChannelGroup } from "./AllyChannelsBlock";
 import { AllianceRolesBlock, type AllianceRolesDraft } from "./AllianceRolesBlock";
 
 /** The two settings of one alliance are a draft, held by the list page so a
@@ -147,6 +148,17 @@ export function AlliancePage({ alliance, activeHubUrl, hubName, channels, action
   const sharedIds = new Set((shared ?? []).filter((s) => !ourKey || s.hub_public_key === ourKey).map((s) => s.channel_id));
   const shareable = tree.filter(({ node }) => !sharedIds.has(node.id));
   const picked = shareable.find(({ node }) => node.id === toShare)?.node;
+
+  const allyGroups: AllyChannelGroup[] = members.filter((m) => !m.own).flatMap((m) => {
+    const channels = (shared ?? []).filter((s) => s.hub_public_key === m.hub_public_key);
+    if (channels.length === 0) return [];
+    return [{
+      key: m.hub_public_key,
+      name: m.hub_name,
+      tile: <span className="st-tile lk-hub-tile" style={{ background: tileColor(m.hub_public_key) }} aria-hidden="true">{hubInitials(m.hub_name)}</span>,
+      channels,
+    }];
+  });
 
   const typeLabel = (s: SharedChannel) => {
     const local = byId.get(s.channel_id);
@@ -360,6 +372,8 @@ export function AlliancePage({ alliance, activeHubUrl, hubName, channels, action
         </SettingsCard>
         <p className="lk-note">{t("hub.admin.links.alliance.channels_note")}</p>
       </div>
+
+      <AllyChannelsBlock groups={allyGroups} typeLabel={typeLabel} />
 
       {(people !== undefined || managers !== null) && (
         <div className="vs-group">
