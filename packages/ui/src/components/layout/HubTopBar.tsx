@@ -121,7 +121,7 @@ export function HubTopBar(p: HubTopBarProps) {
           {active && <span className="hub-tab-name">{h.hub_name}</span>}
           {active && p.voiceHubId === h.hub_id && <span className="hub-tab-voice">{t("hubs.in_voice")}</span>}
           {p.lobbyHubIds?.has(h.hub_id) && <span className="hub-tab-mark" title={t("lobby.sidebar_hint")}><ClockIcon size={10} /></span>}
-          {p.hubNotifyMode[h.hub_id] === "silent" && <span className="hub-tab-mark" title={p.hubMuteUntil?.[h.hub_id] ? t("hub.mute.until", { time: formatMuteEnd(p.hubMuteUntil[h.hub_id]) }) : t("hub.notifications.silent")}><BellOffIcon size={10} /></span>}
+          {p.hubNotifyMode[h.hub_id] === "silent" && <span className="hub-tab-mark" title={p.hubMuteUntil?.[h.hub_id] ? t("hub.mute.until", { time: formatMuteEnd(p.hubMuteUntil[h.hub_id]) }) : t("channel.sidebar.muted")}><BellOffIcon size={10} /></span>}
           {b && p.hubNotifyMode[h.hub_id] !== "silent" && <Count {...b} />}
         </button>
       </SortableHubIcon>

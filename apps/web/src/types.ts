@@ -99,8 +99,6 @@ export type {
   VoiceParticipant,
 } from "@wavvon/ui";
 
-export type NotifLevel = "all" | "mentions" | "none";
-
 export type { ReplyContext, Message, User } from "@wavvon/ui";
 
 export type { NotifyMode } from "@wavvon/ui";
