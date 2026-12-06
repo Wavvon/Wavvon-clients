@@ -1,7 +1,7 @@
 import type { SettingsTab } from "@components/settings/SettingsPage";
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { useConfirm, useUnreadCounts, useNoticeToast, NoticeToast, ClockIcon, HubRefusedPanel, AdmissionChallenge, ApplicationPanel, ApplicationPreview } from "@wavvon/ui";
+import { canOpenHubAdmin, useConfirm, useUnreadCounts, useNoticeToast, NoticeToast, ClockIcon, HubRefusedPanel, AdmissionChallenge, ApplicationPanel, ApplicationPreview } from "@wavvon/ui";
 import { useNotificationPrefs } from "./hooks/useNotificationPrefs";
 import { useRemoveHubConfirm } from "./hooks/useRemoveHubConfirm";
 import { useTypingIndicators } from "./hooks/useTypingIndicators";
@@ -1280,6 +1280,8 @@ export default function App({ initialView }: AppProps = {}) {
         publicKey={publicKey}
         isAdmin={isAdmin}
         canCreateInvites={canCreateInvites}
+        canOpenHubAdmin={canOpenHubAdmin(can)}
+        canOpenHubAdminInvites={can("invites.manage")}
         canEditChannelPermissions={canEditChannelPermissions}
         canManageRoles={canManageRoles}
         canMoveMembers={canMoveMembers || canKickVoice}

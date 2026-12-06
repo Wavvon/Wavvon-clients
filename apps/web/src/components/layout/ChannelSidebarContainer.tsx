@@ -61,6 +61,8 @@ export interface ChannelSidebarContainerProps {
   publicKey: string | null;
   isAdmin: boolean;
   canCreateInvites: boolean;
+  canOpenHubAdmin: boolean;
+  canOpenHubAdminInvites: boolean;
   canManageRoles: boolean;
   canEditChannelPermissions: boolean;
   canMoveMembers: boolean;
@@ -87,7 +89,7 @@ export interface ChannelSidebarContainerProps {
 export function ChannelSidebarContainer({
   voice, video, whisper, voiceMoveUx, notifyPrefs, hubLifecycle, unreadCounts, onRequestRemoveHub,
   dms, alliances, screenShare, channelCrud, channelMessages, hubAdmin,
-  view, channels, channelTree, users, publicKey, isAdmin, canCreateInvites,
+  view, channels, channelTree, users, publicKey, isAdmin, canCreateInvites, canOpenHubAdmin, canOpenHubAdminInvites,
   canManageRoles, canEditChannelPermissions, canMoveMembers, canUseSoundboard, canScreenShare, canUseCamera, silencedChannelIds,
   soundboardChipsByChannel, whisperReplyBind, onSetWhisperReplyBind,
   onOpenQuickInvite, onOpenSetupTemplates, onChannelContextMenu, onOpenFriends, onOpenVoiceSettings,
@@ -133,6 +135,8 @@ export function ChannelSidebarContainer({
       hubBannerUrl={hubBannerUrl(activeHubUrl, activeHubSupports("hub.landing"), activeHubLanding())}
       isAdmin={isAdmin}
       canCreateInvites={canCreateInvites}
+      canOpenHubAdmin={canOpenHubAdmin}
+      canOpenHubAdminInvites={canOpenHubAdminInvites}
       hubNotifyMode={notifyPrefs.hubNotifyMode}
       hubDropdownOpen={hubDropdownOpen}
       hubTimezone={activeHubTimezone}

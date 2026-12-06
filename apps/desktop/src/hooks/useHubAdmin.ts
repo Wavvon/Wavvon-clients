@@ -76,7 +76,10 @@ export function useHubAdmin({
       setAdminHubDescription(branding.description ?? "");
       setAdminHubIcon(branding.icon ?? "");
       setAdminFarewellLabel(branding.farewell_label ?? "");
-
+    } catch {
+      // A viewer without hub.settings is refused these reads; their page is greyed instead.
+    }
+    try {
       const settings = await invoke<{
         require_approval: boolean;
         invite_only: boolean;
@@ -98,8 +101,8 @@ export function useHubAdmin({
       setAfkTimeoutSecs(settings.afk_timeout_secs ?? 300);
       setNameColorMode(settings.name_color_mode ?? "role_over_user");
       setMaxAttachmentBytes(settings.max_attachment_bytes ?? 3 * 1024 * 1024);
-    } catch (e) {
-      setError(String(e));
+    } catch {
+      // Refused for a viewer without hub.settings; their page is greyed instead.
     }
     const hubUrl = activeHubUrl();
     if (hubUrl) {

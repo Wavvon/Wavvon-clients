@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Dispatch, SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import type { DragEndEvent } from "@dnd-kit/core";
-import { ChannelSidebar, camerasOn, useConfirm } from "@wavvon/ui";
+import { ChannelSidebar, camerasOn, canOpenHubAdmin, useConfirm } from "@wavvon/ui";
 import type { VoiceMoveMenuState, SoundboardChip, WhisperReplyBind, UnreadCounts } from "@wavvon/ui";
 import { formatPubkey, hubBannerUrl, type TreeNode } from "@wavvon/core";
 import { hasDraft } from "../utils/drafts";
@@ -109,6 +109,7 @@ export function ChannelSidebarContainer({
       (r) => r.permissions?.includes("roles.manage") || r.permissions?.includes("channels.permissions"),
     );
   const canCreateInvites = isAdmin || myRoles.some((r) => r.permissions?.includes("channels.manage"));
+  const canDo = (p: string) => isAdmin || myRoles.some((r) => r.permissions?.includes(p));
   const canUseSoundboard = isAdmin || myRoles.some((r) => r.permissions?.includes("voice.soundboard.use"));
   const { t } = useTranslation();
   const { confirm, dialog } = useConfirm();
@@ -150,6 +151,8 @@ export function ChannelSidebarContainer({
       isAdmin={isAdmin}
       canOpenChannelSettings={canOpenChannelSettings}
       canCreateInvites={canCreateInvites}
+      canOpenHubAdmin={canOpenHubAdmin(canDo)}
+      canOpenHubAdminInvites={canDo("invites.manage")}
       hasDraft={hasDraft}
       hubNotifyMode={notifyPrefs.hubNotifyMode}
       hubDropdownOpen={hubDropdownOpen}
