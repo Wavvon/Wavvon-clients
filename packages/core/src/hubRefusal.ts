@@ -30,3 +30,11 @@ export function classifyHubRefusal(status: number, message: string): HubRefusal 
 export function isVoiceJoinNotGranted(e: unknown): boolean {
   return String(e instanceof Error ? e.message : e).includes("voice_join_not_granted");
 }
+
+/** The owning hub of an alliance channel refused a visitor's read (messages,
+ *  forum posts, one post) because the visitor's alliance roles are not granted
+ *  `messages.read` there. A closed channel, not a broken one; writing is a
+ *  separate permission and may still be open. Matched like the voice one. */
+export function isAllianceReadNotGranted(e: unknown): boolean {
+  return String(e instanceof Error ? e.message : e).includes("alliance_read_not_granted");
+}
