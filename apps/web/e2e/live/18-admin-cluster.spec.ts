@@ -27,10 +27,7 @@ test("audit log opens on the newest event, written as a sentence", async ({ page
 test("create and delete a hub SVG icon", async ({ page }) => {
   await page.goto("/");
   await expectInHub(page);
-  await openAdminTab(page, "Icons");
-  await expect(page.getByRole("heading", { name: "Emoji", exact: true })).toBeVisible();
-  // The channel-icon library is a second level of the Emoji page.
-  await page.getByRole("button", { name: "Channel icons ›" }).click();
+  await openAdminTab(page, "Channel icons");
   await expect(page.getByRole("heading", { name: "Channel icons", exact: true })).toBeVisible();
 
   const iconName = uniqueName("star");
