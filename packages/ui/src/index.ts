@@ -561,6 +561,8 @@ export { resolveStoredPresence, storedPresenceFor } from "./utils/presenceExpiry
 export type { StoredPresence } from "./utils/presenceExpiry";
 export { MUTE_FOR, muteDeadline, expiredMutes, withoutDeadlines } from "./utils/muteExpiry";
 export type { MuteDeadlines, MuteFor, ExpiredMutes } from "./utils/muteExpiry";
+export { notifyDelivery, addressedToMe } from "./utils/notifyDelivery";
+export type { IncomingMessage, Delivery } from "./utils/notifyDelivery";
 export { useMuteExpiry } from "./hooks/useMuteExpiry";
 export type { HomeHubStatus } from "./utils/homeHubStatus";
 export { useUnreadCounts } from "./hooks/useUnreadCounts";

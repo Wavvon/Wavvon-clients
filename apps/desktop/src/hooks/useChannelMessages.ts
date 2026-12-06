@@ -1,10 +1,10 @@
 import { useState, useRef, useEffect, type RefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { mentionsName, playMentionPing, playSound, slowmodeRetryAfter } from "@wavvon/core";
+import { playMentionPing, playSound, slowmodeRetryAfter } from "@wavvon/core";
 import { saveDraft, loadDraft, clearDraft } from "../utils/drafts";
 import { MAX_ATTACHMENT_BYTES } from "../constants";
-import { askConfirm, firstUnreadId as findFirstUnread, readFileAsB64, useOlderPages, usePendingFiles, type PendingFilesState, type SelectedAllianceChannel } from "@wavvon/ui";
+import { addressedToMe, askConfirm, firstUnreadId as findFirstUnread, notifyDelivery, readFileAsB64, useOlderPages, usePendingFiles, type PendingFilesState, type SelectedAllianceChannel } from "@wavvon/ui";
 import { uploadAttachment } from "../utils/uploadAttachment";
 import { listenerScope } from "../utils/listenerScope";
 import type { Channel, Message, Attachment, AllianceInfo, AllianceSharedChannel, NotifyMode, PresenceStatus } from "../types";
@@ -148,6 +148,10 @@ export function useChannelMessages({
     try { return localStorage.getItem("wavvon.mentionPing") !== "0"; } catch { return true; }
   });
   const mentionPingRef = useRef(mentionPingEnabled);
+  // The socket listeners below are registered once; the notify levels change
+  // after that, so they must read the latest resolver, not the first one.
+  const effectiveNotifyModeRef = useRef(effectiveNotifyMode);
+  effectiveNotifyModeRef.current = effectiveNotifyMode;
 
   function setMentionPingEnabled(v: boolean) {
     setMentionPingEnabledState(v);
@@ -278,37 +282,31 @@ export function useChannelMessages({
             if (!channelsRef.current.some((c) => c.id === channel_id)) return;
             const isActiveHub = hub_id === activeHubIdRef.current;
             const isActiveChannel = isActiveHub && channel_id === selectedChannelIdRef.current;
-            const myName = myDisplayNameRef.current;
-            const isMention =
-              !!myName &&
-              message.sender !== publicKeyRef.current &&
-              mentionsName(message.content, myName);
-            const mode = effectiveNotifyMode(hub_id, channel_id);
-            const allowBump = mode === "all" || (mode === "mentions" && isMention);
+            const addressed = addressedToMe(message, myDisplayNameRef.current, publicKeyRef.current);
+            const d = notifyDelivery({
+              mode: effectiveNotifyModeRef.current(hub_id, channel_id),
+              own: message.sender === publicKeyRef.current,
+              addressed,
+              inActiveChannel: isActiveChannel,
+              dnd: myPresenceRef.current?.status === "dnd",
+              focused: document.hasFocus(),
+            });
             if (isActiveChannel) {
-              if (message.sender !== publicKeyRef.current) playSound("message");
+              if (d.messageSound) playSound("message");
               setMessages((prev) => {
                 if (prev.some((m) => m.id === message.id)) return prev;
                 return [...prev, message];
               });
-            } else if (allowBump) {
-              bumpUnread(hub_id, channel_id, isMention);
+            } else if (d.unread) {
+              bumpUnread(hub_id, channel_id, d.unreadMention);
               setFirstNotify(hub_id, channel_id, message.id);
             }
-            // Read-time gate: "dnd" presence (global) suppresses the ping
-            // and system notification but unreads still accumulate above.
-            // Hub/channel "silent" notify mode is already covered by allowBump.
-            const shouldNotify =
-              allowBump &&
-              !isActiveChannel &&
-              myPresenceRef.current?.status !== "dnd" &&
-              (isMention || (mode === "all" && !document.hasFocus()));
-            if (shouldNotify) {
-              if (mentionPingRef.current) playMentionPing();
+            if (d.mentionPing && mentionPingRef.current) playMentionPing();
+            if (d.systemNotification) {
               const channelName = channelsRef.current.find((c) => c.id === channel_id)?.name ?? channel_id;
               const hubEntry = hubsRef.current.find((h) => h.hub_id === hub_id);
               const hubName = hubEntry?.hub_name ?? hub_id;
-              queueNotif(hub_id, hubName, channel_id, channelName, isMention);
+              queueNotif(hub_id, hubName, channel_id, channelName, addressed);
             }
           }
         )
@@ -368,7 +366,7 @@ export function useChannelMessages({
           (event) => {
             const { hub_id, channel_id } = event.payload;
             if (!channelsRef.current.some((c) => c.id === channel_id)) return;
-            const mode = effectiveNotifyMode(hub_id, channel_id);
+            const mode = effectiveNotifyModeRef.current(hub_id, channel_id);
             if (mode !== "silent" && hub_id !== activeHubIdRef.current || channel_id !== selectedChannelIdRef.current) {
               bumpUnread(hub_id, channel_id);
             }
@@ -382,7 +380,7 @@ export function useChannelMessages({
           (event) => {
             const { hub_id, channel_id } = event.payload;
             if (!channelsRef.current.some((c) => c.id === channel_id)) return;
-            const mode = effectiveNotifyMode(hub_id, channel_id);
+            const mode = effectiveNotifyModeRef.current(hub_id, channel_id);
             if (mode !== "silent" && (hub_id !== activeHubIdRef.current || channel_id !== selectedChannelIdRef.current)) {
               bumpUnread(hub_id, channel_id);
             }

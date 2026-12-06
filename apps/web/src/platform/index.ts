@@ -192,7 +192,6 @@ export {
 } from "./commands/events";
 export type { CreateEventSlotInput } from "./commands/events";
 
-export { getNotifPref, setNotifPref } from "./notifPrefs";
 export { pushSupported, enablePush, disablePush, disableAllPush } from "./push";
 export type { PushNotifyMode, PushPrefs, PushTexts } from "./push";
 
