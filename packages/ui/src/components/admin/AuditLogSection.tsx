@@ -25,8 +25,8 @@ interface Props {
   members: { public_key: string; display_name: string | null }[];
   channels: { id: string; name: string }[];
   names: NameSource;
-  /** The hub has `moderation.pages`: ask for staff actions only. */
-  staffOnly: boolean;
+  /** The hub has `moderation.pages`, so it can filter to staff actions. */
+  canFilterStaff: boolean;
 }
 
 const PAGE = 20;
@@ -107,11 +107,12 @@ export function normalizeAuditPage(body: unknown, limit: number): AuditLogPage {
 }
 
 /** H-Registro: one row per act, what was done, who did it and when. */
-export function AuditLogSection({ actions, members, channels, names, staffOnly }: Props) {
+export function AuditLogSection({ actions, members, channels, names, canFilterStaff }: Props) {
   const { t, i18n } = useTranslation();
   const [entries, setEntries] = useState<AuditLogEntry[]>([]);
   const [cursor, setCursor] = useState<number | null>(null);
   const [filterable, setFilterable] = useState(true);
+  const [staffOnly, setStaffOnly] = useState(canFilterStaff);
   const [eventType, setEventType] = useState("");
   const [actor, setActor] = useState("");
   const [loading, setLoading] = useState(true);
@@ -141,7 +142,7 @@ export function AuditLogSection({ actions, members, channels, names, staffOnly }
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [eventType, actor]);
+  }, [eventType, actor, staffOnly]);
 
   const nameOf = useNames(entries.flatMap((e) => [e.actor_pubkey, e.target_pubkey]), names);
   const types = staffOnly ? STAFF_EVENT_TYPES : [...STAFF_EVENT_TYPES, ...OTHER_EVENT_TYPES];
@@ -183,22 +184,34 @@ export function AuditLogSection({ actions, members, channels, names, staffOnly }
     <section>
       <h1>{t("settings.menu.hub.audit")}</h1>
       <p className="st-lead">{t("hub.admin.mod.log.lead")}</p>
-      {filterable && (
-        <div className="md-filters">
-          <select aria-label={t("hub.admin.audit.filter_event")} value={eventType} onChange={(e) => setEventType(e.target.value)}>
-            <option value="">{t("hub.admin.mod.log.all_actions")}</option>
-            {types.map((type) => (
-              <option key={type} value={type}>{typeLabel(type)}</option>
-            ))}
-          </select>
-          <select aria-label={t("hub.admin.audit.filter_actor")} value={actor} onChange={(e) => setActor(e.target.value)}>
-            <option value="">{t("hub.admin.mod.log.all_people")}</option>
-            {members.map((m) => (
-              <option key={m.public_key} value={m.public_key}>{m.display_name || formatPubkey(m.public_key)}</option>
-            ))}
-          </select>
-        </div>
-      )}
+      <div className="md-filters">
+        <select
+          aria-label={t("hub.admin.mod.log.scope")}
+          value={staffOnly ? "staff" : "all"}
+          disabled={!canFilterStaff || !filterable}
+          title={!filterable ? t("hub.admin.mod.log.filters_unavailable") : canFilterStaff ? undefined : t("hub.admin.mod.log.scope_unavailable")}
+          onChange={(e) => {
+            const next = e.target.value === "staff";
+            if (next && !STAFF_EVENT_TYPES.includes(eventType)) setEventType("");
+            setStaffOnly(next);
+          }}
+        >
+          <option value="all">{t("hub.admin.mod.log.scope_all")}</option>
+          <option value="staff">{t("hub.admin.mod.log.scope_staff")}</option>
+        </select>
+        <select aria-label={t("hub.admin.audit.filter_event")} value={eventType} disabled={!filterable} title={filterable ? undefined : t("hub.admin.mod.log.filters_unavailable")} onChange={(e) => setEventType(e.target.value)}>
+          <option value="">{t("hub.admin.mod.log.all_actions")}</option>
+          {types.map((type) => (
+            <option key={type} value={type}>{typeLabel(type)}</option>
+          ))}
+        </select>
+        <select aria-label={t("hub.admin.audit.filter_actor")} value={actor} disabled={!filterable} title={filterable ? undefined : t("hub.admin.mod.log.filters_unavailable")} onChange={(e) => setActor(e.target.value)}>
+          <option value="">{t("hub.admin.mod.log.all_people")}</option>
+          {members.map((m) => (
+            <option key={m.public_key} value={m.public_key}>{m.display_name || formatPubkey(m.public_key)}</option>
+          ))}
+        </select>
+      </div>
       {error && entries.length > 0 && <p className="error-text">{error}</p>}
 
       {entries.length === 0 && !loading && error ? (

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { formatPubkey } from "@wavvon/core";
+import { formatDate, formatPubkey } from "@wavvon/core";
 import { askConfirm } from "../ConfirmDialog";
 import { Avatar } from "../Avatar";
 import { SettingsCard } from "../settings/voice/SettingsCard";
@@ -76,6 +76,7 @@ export function ReportsPage({ reports, flags, channels, profiles, names, hubName
   const [messages, setMessages] = useState<ReportedMessage[] | null>(null);
   const [flagged, setFlagged] = useState<BanlistFlag[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function loadReports() {
@@ -143,7 +144,8 @@ export function ReportsPage({ reports, flags, channels, profiles, names, hubName
     });
   }
 
-  const nameOf = useNames([...(messages ?? []).map((m) => m.author), ...(flagged ?? []).map((f) => f.subject_pubkey)], names);
+  const nameOf = useNames([...(messages ?? []).map((m) => m.author), ...(messages ?? []).flatMap((m) => m.reports.map((r) => r.reporter_pubkey)), ...(flagged ?? []).map((f) => f.subject_pubkey)], names);
+  const when = (at: number) => formatDate(at, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const channelName = (id: string) => channels.find((c) => c.id === id)?.name ?? t("hub.admin.audit.deleted_channel");
 
   return (
@@ -161,12 +163,24 @@ export function ReportsPage({ reports, flags, channels, profiles, names, hubName
             <SettingsListRow
               key={m.messageId}
               title={m.author ? t("hub.admin.mod.reports.where_who", { channel: channelName(m.channelId), name: nameOf(m.author) }) : `#${channelName(m.channelId)}`}
-              description={t("hub.admin.mod.reports.what", {
+              description={`${t("hub.admin.mod.reports.what", {
                 excerpt: m.content ? `«${excerpt(m.content)}»` : t("hub.admin.mod.reports.gone"),
                 count: m.reports.length,
                 reasons: m.reasons.join(", ") || t("hub.admin.mod.reports.no_reason"),
-              })}
+              })} · ${t("hub.admin.mod.reports.latest", { date: when(Math.max(...m.reports.map((r) => r.reported_at))) })}`}
+              extra={open === m.messageId && (
+                <ul className="md-entries md-reporters" aria-label={t("hub.admin.mod.reports.reporters")}>
+                  {m.reports.map((r) => (
+                    <li key={r.id}>
+                      <span title={r.reporter_pubkey}>{nameOf(r.reporter_pubkey)}</span>
+                      <span className="muted">{r.reason.trim() || t("hub.admin.mod.reports.no_reason")}</span>
+                      <span className="muted">{when(r.reported_at)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             >
+              <button type="button" className="btn-small" aria-expanded={open === m.messageId} onClick={() => setOpen(open === m.messageId ? null : m.messageId)}>{t("hub.admin.mod.reports.who")}</button>
               <button type="button" className="btn-small" disabled={busy === m.messageId} onClick={() => void review(m, "dismiss")}>{t("hub.admin.mod.ignore")}</button>
               <button type="button" className="btn-small" disabled={busy === m.messageId || !m.content} onClick={() => void review(m, "delete_message")}>{t("hub.admin.reports.delete_message")}</button>
               {canBanFromReport && (
