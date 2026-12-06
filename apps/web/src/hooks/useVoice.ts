@@ -3,7 +3,7 @@ import type { RefObject } from "react";
 import { activeSession, activeHubSupports, getMyChannelPermissions, fetchSoundboardAudioBytes, markSoundboardPlayed, fetchDhKey, HubApiError } from "@platform";
 import { raiseHand, lowerHand, grantTalk, listRaisedHands, listVoicePins, pinVoice, unpinVoice } from "../platform/commands/voice";
 import type { MyChannelPermissions } from "@platform";
-import { playSound, playVoiceTone, formatPubkey, createPositionCoalescer, type PositionCoalescer } from "@wavvon/core";
+import { playSound, playVoiceTone, formatPubkey, createPositionCoalescer, isVoiceJoinNotGranted, type PositionCoalescer } from "@wavvon/core";
 import { useBatchedAnnouncement, ROOM_MAP_RADIUS, heardSpeakers } from "@wavvon/ui";
 import i18n from "@wavvon/i18n";
 import type { Channel, VoiceParticipant, MeInfo, SoundboardClip } from "@shared/types";
@@ -506,6 +506,10 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
       closeVoiceVisit();
       if (e instanceof OwnerHubUnsupportedError) {
         showHubError(i18n.t("voice.error.alliance_unsupported"));
+        return;
+      }
+      if (isVoiceJoinNotGranted(e)) {
+        showHubError(i18n.t("voice.error.alliance_not_granted"));
         return;
       }
       showHubError(voiceErrorMessage(e));

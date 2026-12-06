@@ -615,6 +615,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
               voiceMute: props.onVoiceMuteMember,
               voiceUnmute: props.onVoiceUnmuteMember,
             }}
+            allianceRoles={props.allianceActions.roles ? { listAlliances: props.allianceActions.listAlliances, actions: props.allianceActions.roles } : undefined}
             certificates={can("certs.issue") ? {
               latest: memberCerts,
               types: certTypes,

@@ -999,10 +999,22 @@ pub(crate) struct ChannelRolePermissionsView {
     pub effective: Vec<String>,
 }
 
+/// An alliance role as a channel's permissions list it (`alliance.roles`).
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub(crate) struct ChannelAllianceRolePermissionsView {
+    pub alliance_id: String,
+    pub alliance_name: String,
+    pub builtin: bool,
+    #[serde(flatten)]
+    pub view: ChannelRolePermissionsView,
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub(crate) struct ChannelPermissionsResponse {
     pub channel_id: String,
     pub roles: Vec<ChannelRolePermissionsView>,
+    #[serde(default)]
+    pub alliance_roles: Vec<ChannelAllianceRolePermissionsView>,
 }
 
 #[tauri::command]

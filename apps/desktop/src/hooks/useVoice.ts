@@ -9,7 +9,7 @@ import { listenerScope } from "../utils/listenerScope";
 function voiceSoundsOn(): boolean {
   try { return localStorage.getItem("wavvon.voiceSounds") !== "0"; } catch { return true; }
 }
-import { playSound, playVoiceTone, INITIAL_SUB_GATE_STATE, nextSubGateState, createPositionCoalescer, type PositionCoalescer } from "@wavvon/core";
+import { playSound, playVoiceTone, INITIAL_SUB_GATE_STATE, nextSubGateState, createPositionCoalescer, isVoiceJoinNotGranted, type PositionCoalescer } from "@wavvon/core";
 import i18n from "@wavvon/i18n";
 import type { ScreenShareViewerRef, StoredVoiceValues } from "@wavvon/ui";
 import { voiceTransportFailure, ROOM_MAP_RADIUS, heardSpeakers } from "@wavvon/ui";
@@ -510,7 +510,9 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
       setError(
         String(e) === "owner_hub_no_alliance_voice"
           ? i18n.t("voice.error.alliance_unsupported")
-          : i18n.t("voice.error.join_refused", { reason: String(e) }),
+          : isVoiceJoinNotGranted(e)
+            ? i18n.t("voice.error.alliance_not_granted")
+            : i18n.t("voice.error.join_refused", { reason: String(e) }),
       );
       return null;
     }

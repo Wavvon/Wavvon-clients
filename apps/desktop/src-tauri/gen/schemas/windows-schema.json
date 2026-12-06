@@ -525,6 +525,12 @@
           "markdownDescription": "Enables the alliance_managers command without any pre-configured scope."
         },
         {
+          "description": "Enables the alliance_roles command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-alliance-roles",
+          "markdownDescription": "Enables the alliance_roles command without any pre-configured scope."
+        },
+        {
           "description": "Enables the alliance_voice_join command without any pre-configured scope.",
           "type": "string",
           "const": "allow-alliance-voice-join",
@@ -2671,6 +2677,12 @@
           "type": "string",
           "const": "deny-alliance-managers",
           "markdownDescription": "Denies the alliance_managers command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the alliance_roles command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-alliance-roles",
+          "markdownDescription": "Denies the alliance_roles command without any pre-configured scope."
         },
         {
           "description": "Denies the alliance_voice_join command without any pre-configured scope.",

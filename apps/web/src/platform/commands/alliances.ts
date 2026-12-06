@@ -1,5 +1,5 @@
 import { hubFetch } from "../http";
-import type { Alliance, AllianceMember, AlliancePerson, AllianceDetail, AllianceInvite, PendingAllianceInvite, SharedChannel, AllianceManager } from "@wavvon/ui";
+import type { Alliance, AllianceMember, AlliancePerson, AllianceDetail, AllianceInvite, PendingAllianceInvite, SharedChannel, AllianceManager, AllianceRole, AllianceRoleHolder } from "@wavvon/ui";
 
 export type { Alliance, AllianceMember, AlliancePerson, AllianceDetail, AllianceInvite, PendingAllianceInvite, SharedChannel };
 
@@ -143,4 +143,48 @@ export async function grantAllianceManager(allianceId: string, roleId: string): 
 
 export async function revokeAllianceManager(allianceId: string, roleId: string): Promise<void> {
   await hubFetch(`/alliances/${allianceId}/managers/${roleId}`, { method: "DELETE" });
+}
+
+// Alliance roles (`alliance.roles`): one list shared by every member hub,
+// holders vouched for by their own hub.
+
+export async function listAllianceRoles(allianceId: string, opts: { localOnly?: boolean } = {}): Promise<AllianceRole[]> {
+  const r = await hubFetch(`/alliances/${allianceId}/roles${opts.localOnly ? "?local_only=true" : ""}`);
+  return r.json() as Promise<AllianceRole[]>;
+}
+
+export async function createAllianceRole(allianceId: string, input: { name: string; colour: string | null }): Promise<void> {
+  await hubFetch(`/alliances/${allianceId}/roles`, {
+    method: "POST",
+    body: JSON.stringify(input.colour ? { name: input.name, colour: input.colour } : { name: input.name }),
+  });
+}
+
+/** Only the fields given are sent; a `colour` of null clears it (the hub reads "" as clear). */
+export async function updateAllianceRole(
+  allianceId: string,
+  roleId: string,
+  patch: { name?: string; colour?: string | null },
+): Promise<void> {
+  const body: Record<string, string> = {};
+  if (patch.name !== undefined) body.name = patch.name;
+  if (patch.colour !== undefined) body.colour = patch.colour ?? "";
+  await hubFetch(`/alliances/${allianceId}/roles/${roleId}`, { method: "PUT", body: JSON.stringify(body) });
+}
+
+export async function deleteAllianceRole(allianceId: string, roleId: string): Promise<void> {
+  await hubFetch(`/alliances/${allianceId}/roles/${roleId}`, { method: "DELETE" });
+}
+
+export async function listAllianceRoleHolders(allianceId: string, roleId: string): Promise<AllianceRoleHolder[]> {
+  const r = await hubFetch(`/alliances/${allianceId}/roles/${roleId}/holders`);
+  return r.json() as Promise<AllianceRoleHolder[]>;
+}
+
+export async function addAllianceRoleHolder(allianceId: string, roleId: string, pubkey: string): Promise<void> {
+  await hubFetch(`/alliances/${allianceId}/roles/${roleId}/holders/${pubkey}`, { method: "PUT" });
+}
+
+export async function removeAllianceRoleHolder(allianceId: string, roleId: string, pubkey: string): Promise<void> {
+  await hubFetch(`/alliances/${allianceId}/roles/${roleId}/holders/${pubkey}`, { method: "DELETE" });
 }

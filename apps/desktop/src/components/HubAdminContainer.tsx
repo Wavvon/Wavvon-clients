@@ -98,7 +98,11 @@ export function HubAdminContainer({
   const inviteLandingActions = useMemo(() => (activeHubUrl ? makeInviteLandingActions(activeHubUrl) : null), [activeHubUrl]);
   const hubCaps = useHubCapabilities(activeHubUrl || null);
   const alliancePeople = hubCaps.includes("alliance.people");
-  const allianceActions = useMemo(() => makeAllianceActions(activeHubUrl, alliancePeople), [activeHubUrl, alliancePeople]);
+  const allianceRolesCap = hubCaps.includes("alliance.roles");
+  const allianceActions = useMemo(
+    () => makeAllianceActions(activeHubUrl, alliancePeople, allianceRolesCap),
+    [activeHubUrl, alliancePeople, allianceRolesCap],
+  );
   const themeDated = hubCaps.includes("hub.theme.uploadedat");
   const hubThemeActions = useMemo(() => (activeHubUrl ? makeHubThemeActions(activeHubUrl, themeDated) : null), [activeHubUrl, themeDated]);
   const loadDirectoryListing = useMemo(

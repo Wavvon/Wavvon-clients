@@ -138,6 +138,8 @@ export type {
   AllianceInvite,
   PendingAllianceInvite,
   AllianceManager,
+  AllianceRole,
+  AllianceRoleHolder,
   SharedChannel,
   WebhookInfo,
   WebhookCreatedResult,
@@ -157,6 +159,7 @@ export type {
 } from "./types";
 export { AlliancesSection } from "./components/admin/AlliancesSection";
 export type { AlliancesSectionActions, AllianceManagerRoles } from "./components/admin/AlliancesSection";
+export type { AllianceRoleActions } from "./components/admin/allianceRoleActions";
 export { WebhooksSection } from "./components/admin/WebhooksSection";
 export type { WebhooksSectionActions } from "./components/admin/WebhooksSection";
 export { HubIconsSection } from "./components/admin/HubIconsSection";
@@ -360,6 +363,7 @@ export type {
   ChannelRoleOverwrites,
   ChannelRolePermissions,
   ChannelPermissionsResponse,
+  ChannelAllianceRolePermissions,
 } from "./types";
 export { sanitizeSvgMarkup } from "./utils/svgSanitize";
 export {

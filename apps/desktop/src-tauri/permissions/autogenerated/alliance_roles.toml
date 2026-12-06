@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-alliance-roles"
+description = "Enables the alliance_roles command without any pre-configured scope."
+commands.allow = ["alliance_roles"]
+
+[[permission]]
+identifier = "deny-alliance-roles"
+description = "Denies the alliance_roles command without any pre-configured scope."
+commands.deny = ["alliance_roles"]

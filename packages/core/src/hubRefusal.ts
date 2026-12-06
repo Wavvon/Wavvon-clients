@@ -22,3 +22,11 @@ export function classifyHubRefusal(status: number, message: string): HubRefusal 
   if (message === "User is banned" || message === "Access denied") return { kind: "banned", reason: message };
   return { kind: "other", reason: message };
 }
+
+/** The owning hub of an alliance channel refused a visitor's voice grant
+ *  because nothing the visitor's alliance roles hold there includes
+ *  `voice.join`. Matched as a substring: the web client sees the hub's body,
+ *  the desktop shell an error string wrapping it. */
+export function isVoiceJoinNotGranted(e: unknown): boolean {
+  return String(e instanceof Error ? e.message : e).includes("voice_join_not_granted");
+}

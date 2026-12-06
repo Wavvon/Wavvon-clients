@@ -9,8 +9,13 @@ const FORUM_WRITE_ERROR_CODES = [
   "forum_remote_write_posts_disabled",
 ] as const;
 
+// With alliance roles, the owning hub refuses a visitor whose roles are not
+// granted the write with its ordinary missing-permission body.
+const NOT_GRANTED = /Missing permission: (forum\.posts\.create|messages\.send)/;
+
 export function describeForumWriteError(e: unknown, t: (key: string) => string): string {
   const message = String(e);
   const code = FORUM_WRITE_ERROR_CODES.find((c) => message.includes(c));
-  return code ? t(`forum.errors.${code}`) : message;
+  if (code) return t(`forum.errors.${code}`);
+  return NOT_GRANTED.test(message) ? t("forum.errors.not_granted") : message;
 }

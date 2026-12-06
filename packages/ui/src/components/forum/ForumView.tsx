@@ -5,16 +5,14 @@ import { ForumPostDetail } from "./ForumPostDetail";
 import { ForumPostList } from "./ForumPostList";
 
 /** Set when rendering an alliance-shared forum channel read through from
- * another hub (forum.md §9). `forumRemoteWrite` is this channel's
- * federated-write policy (SharedChannelResponse.forum_remote_write) and
- * drives which write affordances get un-gated -- see `canWrite` below.
- * Moderation (pin/lock/edit/delete) has no alliance write-proxy at all yet
- * and stays disabled regardless of policy. */
+ * another hub (forum.md §9). What a visitor may write there is the owning
+ * hub's channel permissions for its alliance roles, which this client cannot
+ * read: posting and replying are offered, and the owning hub's refusal is
+ * shown as such. Moderation (pin/lock/edit/delete) stays disabled. */
 export interface ForumAllianceContext {
   allianceId: string;
   allianceName: string;
   hubName: string;
-  forumRemoteWrite: "none" | "replies_only" | "posts_and_replies";
 }
 
 /** Data-access surface for the forum area, supplied by the app so this
@@ -117,12 +115,8 @@ export function ForumView({ channelId, channelName, channelDescription, myRoles,
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
   const [composing, setComposing] = useState(false);
   // `alliance` gates moderation/edit/delete, which never have a write-proxy.
-  // `canWrite` gates reply + react, un-gated once the policy allows it.
   const alliance = !!allianceContext;
-  const canWrite = !alliance || allianceContext!.forumRemoteWrite !== "none";
-  const canCreatePost = alliance
-    ? allianceContext!.forumRemoteWrite === "posts_and_replies"
-    : myRoles.some((r) => r.permissions.some((p) => p === "forum.posts.create"));
+  const canCreatePost = alliance || myRoles.some((r) => r.permissions.some((p) => p === "forum.posts.create"));
   const canManagePosts = !alliance && myRoles.some((r) =>
     r.permissions.some((p) => p === "forum.posts.manage")
   );
@@ -154,7 +148,6 @@ export function ForumView({ channelId, channelName, channelDescription, myRoles,
           canManagePosts={canManagePosts}
           allianceId={allianceContext?.allianceId}
           readOnly={alliance}
-          canWrite={canWrite}
           forumRequireTag={forumRequireTag}
           actions={actions}
           users={users}

@@ -96,6 +96,26 @@ test("alliance: create, share a channel, unshare, leave", async ({ page }) => {
   await shared.getByRole("button", { name: "Remove" }).click();
   await expect(channels.getByText("No channels shared yet.")).toBeVisible({ timeout: 10000 });
 
+  // Alliance roles (Wavvon-clients#591): Alleati first, a new role saved
+  // through the draft and pushed to the hub, then removed from its editor.
+  const info = await hubApi<{ capabilities?: string[] }>(page, "/info");
+  if (info.capabilities?.includes("alliance.roles")) {
+    const roles = page.locator(".vs-group", { has: page.getByRole("heading", { name: "Alliance roles", exact: true }) });
+    await expect(roles.getByText("Anyone arriving from an alliance hub")).toBeVisible({ timeout: 10000 });
+    const role = uniqueName("Pilot").slice(0, 40);
+    await roles.getByRole("button", { name: "+ New alliance role" }).click();
+    await roles.getByPlaceholder("New role").fill(role);
+    await saveDraft(page);
+    const roleRow = roles.locator(".lk-role-row", { hasText: role });
+    await expect(roleRow).toContainText("0 members here · 0 across the alliance", { timeout: 10000 });
+    const listed = await hubApi<Array<{ name: string }>>(page, `/alliances/${alliance.id}/roles`);
+    expect(listed.map((r) => r.name)).toContain(role);
+    await roleRow.getByRole("button", { name: "Edit" }).click();
+    await roleRow.getByRole("button", { name: "Remove" }).click();
+    await confirmInApp(page);
+    await expect(roleRow).toBeHidden({ timeout: 10000 });
+  }
+
   // Leave the alliance: back to the list, and it is no longer there.
   await page.getByRole("button", { name: "Leave", exact: true }).click();
   await confirmInApp(page);

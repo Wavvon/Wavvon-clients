@@ -57,6 +57,10 @@ import type {
   OutgoingWebhookCreatedResult,
   OutgoingWebhookDelivery,
   EventSubscription,
+  AllianceRoleActions,
+  AllianceRole,
+  AllianceRoleHolder,
+  ChannelPermissionsResponse,
 } from "@wavvon/ui";
 
 // Pure invoke wrappers for HubAdminPage's sections that take no hub-url
@@ -170,11 +174,33 @@ export const allianceActions: Omit<AlliancesSectionActions, "ownHubKey"> = {
     }).then(() => {}),
 };
 
-/** The alliance actions for one hub; `people` is the hub's `alliance.people`. */
-export function makeAllianceActions(hubUrl: string, people: boolean): AlliancesSectionActions {
+const allianceRoles = (allianceId: string, action: string, args: Record<string, string | undefined> = {}) =>
+  invoke("alliance_roles", { allianceId, action, ...args });
+
+export const allianceRoleActions: AllianceRoleActions = {
+  list: (allianceId, opts) => allianceRoles(allianceId, opts?.localOnly ? "list_local" : "list") as Promise<AllianceRole[]>,
+  create: (allianceId, { name, colour }) => allianceRoles(allianceId, "create", { name, colour: colour ?? undefined }).then(() => {}),
+  // The shell sends only the fields it is given; "" is how the hub clears a colour.
+  update: (allianceId, roleId, patch) =>
+    allianceRoles(allianceId, "update", {
+      roleId,
+      name: patch.name,
+      colour: patch.colour === undefined ? undefined : patch.colour ?? "",
+    }).then(() => {}),
+  remove: (allianceId, roleId) => allianceRoles(allianceId, "delete", { roleId }).then(() => {}),
+  holders: (allianceId, roleId) => allianceRoles(allianceId, "holders", { roleId }) as Promise<AllianceRoleHolder[]>,
+  addHolder: (allianceId, roleId, pubkey) => allianceRoles(allianceId, "add_holder", { roleId, pubkey }).then(() => {}),
+  removeHolder: (allianceId, roleId, pubkey) => allianceRoles(allianceId, "remove_holder", { roleId, pubkey }).then(() => {}),
+  channelPermissions: (channelId) => invoke<ChannelPermissionsResponse>("get_channel_permissions", { channelId }),
+};
+
+/** The alliance actions for one hub; `people` is the hub's `alliance.people`,
+ *  `roles` its `alliance.roles`. */
+export function makeAllianceActions(hubUrl: string, people: boolean, roles: boolean): AlliancesSectionActions {
   return {
     ...allianceActions,
     setAlliancePeopleVisible: people ? allianceActions.setAlliancePeopleVisible : undefined,
+    roles: roles ? allianceRoleActions : undefined,
     ownHubKey: async () => {
       const info = (await getJson(`${hubUrl.replace(/\/+$/, "")}/info`)) as { public_key?: string } | null;
       if (!info?.public_key) throw new Error("no /info");

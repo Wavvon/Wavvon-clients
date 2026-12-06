@@ -23,10 +23,12 @@ interface Props {
   busy: boolean;
   /** What a button opened under the row: the roles or the certificate. */
   panel?: ReactNode;
+  /** Alliance roles this hub vouches they hold, after the hub's own. */
+  allianceRoles?: { id: string; name: string; colour: string | null; alliance: string }[];
 }
 
 /** One person in H-Membri: who, since when, their roles, and Ruoli / Azioni. */
-export function MemberRow({ member, profile, roles, status, warn, mark, onRoles, rolesOpen, menu, busy, panel }: Props) {
+export function MemberRow({ member, profile, roles, status, warn, mark, onRoles, rolesOpen, menu, busy, panel, allianceRoles }: Props) {
   const { t } = useTranslation();
   const name = member.display_name || t("hub.admin.members.pending.no_name");
   return (
@@ -45,6 +47,9 @@ export function MemberRow({ member, profile, roles, status, warn, mark, onRoles,
           <span className="pp-chips">
             {roles.map((r) => (
               <span key={r.id} className="pp-chip" style={roleChipStyle(r.color)}>{r.icon ? `${r.icon} ` : ""}{r.name}</span>
+            ))}
+            {allianceRoles?.map((r) => (
+              <span key={r.id} className="pp-chip" style={roleChipStyle(r.colour)} title={r.alliance}>{r.name}</span>
             ))}
           </span>
         </div>

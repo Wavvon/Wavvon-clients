@@ -4,6 +4,7 @@ import {
   deriveRowStates,
   buildOverwritePayload,
   overwritableIds,
+  allianceGrantableIds,
   permissionSections,
   type PermissionCatalogueEntry,
 } from "../channelPermissions";
@@ -128,5 +129,19 @@ describe("permissionSections", () => {
 
   it("shows one section on a hub that serves no categories", () => {
     expect(permissionSections(["a.b", "c.d"], [entry("a.b"), entry("c.d")])).toEqual([{ key: "all", ids: ["a.b", "c.d"] }]);
+  });
+});
+
+describe("allianceGrantableIds", () => {
+  it("offers an alliance role the channel-scoped ids except bans", () => {
+    const catalogue: PermissionCatalogueEntry[] = [
+      ...CATALOGUE,
+      { id: "moderation.ban.temporary", scope: "hub_and_channel", group: "moderation" },
+      { id: "moderation.ban.permanent", scope: "hub_and_channel", group: "moderation" },
+      { id: "moderation.kick", scope: "hub_and_channel", group: "moderation" },
+    ];
+    expect(allianceGrantableIds(catalogue)).toEqual([
+      "messages.read", "messages.send", "messages.manage", "voice.join", "moderation.kick",
+    ]);
   });
 });

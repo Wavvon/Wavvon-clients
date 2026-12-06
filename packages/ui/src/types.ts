@@ -564,7 +564,24 @@ export interface SharedChannel {
   channel_type: "text" | "voice" | "forum" | "banner" | "spawner";
   parent_id: string | null;
   is_category: boolean;
-  forum_remote_write?: "none" | "replies_only" | "posts_and_replies";
+}
+
+/** One role of an alliance's shared list (`alliance.roles`). The base role
+ *  "Alleati" is `builtin`: every visitor holds it and it is never assigned. */
+export interface AllianceRole {
+  id: string;
+  name: string;
+  colour: string | null;
+  builtin: boolean;
+  /** This hub's members holding it. */
+  holders_here: number;
+  /** Every member hub that answered, this one included. */
+  holders_total: number;
+}
+
+export interface AllianceRoleHolder {
+  public_key: string;
+  display_name: string | null;
 }
 
 export interface WebhookInfo {
@@ -858,9 +875,19 @@ export interface ChannelRolePermissions {
   effective: string[];
 }
 
+/** An alliance role as a channel's permissions list it (`alliance.roles`). */
+export interface ChannelAllianceRolePermissions extends ChannelRolePermissions {
+  alliance_id: string;
+  alliance_name: string;
+  builtin: boolean;
+}
+
 export interface ChannelPermissionsResponse {
   channel_id: string;
   roles: ChannelRolePermissions[];
+  /** For each alliance the channel is shared into: "Alleati" and the
+   *  alliance's roles. Absent on a hub without `alliance.roles`. */
+  alliance_roles?: ChannelAllianceRolePermissions[];
 }
 
 // ---------------------------------------------------------------------------

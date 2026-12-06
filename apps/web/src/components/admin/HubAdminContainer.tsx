@@ -13,7 +13,7 @@ import type { HubLanding } from "@wavvon/core";
 import {
   rolesActions, rolesActionsWithOrder, rolesActionsWithEveryoneOrder, memberRoleActions, serverTagsActions, inviteActions,
   webhookActions, auditLogActions,
-  memberCertActions, entryActions, badgeActions, soundboardActions, allianceActions,
+  memberCertActions, entryActions, badgeActions, soundboardActions, allianceActions, allianceRoleActions,
   hubIconActions, surveyActions, applicationActions,
   stickerPacksActions, stickerStorageActions, stickerSettingsActions, banlistActions,
 } from "../../platform/adminActions";
@@ -54,8 +54,15 @@ const lockdownActions = { getLockdown, putLockdown };
 const banlistFlagActions = { listFlags: listBanlistFlags, dismissFlag: dismissBanlistFlag };
 const lookupName = (pk: string) => getUserProfile(pk).then((p) => p.display_name ?? null);
 const programsActions = { listApps: adminListApps, grantNeed: adminGrantAppNeed, grantAllNeeds: adminGrantAllAppNeeds };
-const allianceActionsWithPeople = allianceActions;
-const allianceActionsNoPeople = { ...allianceActions, setAlliancePeopleVisible: undefined };
+const allianceActionsFor = (people: boolean, roles: boolean) => ({
+  ...allianceActions,
+  setAlliancePeopleVisible: people ? allianceActions.setAlliancePeopleVisible : undefined,
+  roles: roles ? allianceRoleActions : undefined,
+});
+const allianceActionsByCaps = [
+  allianceActionsFor(false, false), allianceActionsFor(true, false),
+  allianceActionsFor(false, true), allianceActionsFor(true, true),
+];
 import { adminListApps, adminGrantAppNeed, adminGrantAllAppNeeds } from "../../platform/commands/apps";
 import { listRecoveryPeople, listRecoveryRequestsToAttest } from "../../platform/commands/recoveryPeople";
 import { outgoingWebhookActions } from "./outgoingWebhookActions";
@@ -235,7 +242,7 @@ export function HubAdminContainer({
           ? (activeHubSupports("hub.theme.uploadedat") ? hubThemeActionsWithDate : hubThemeActions)
           : undefined}
         hubLanguagesActions={activeHubSupports("hub.languages") && isAdmin ? hubLanguagesActions : undefined}
-        allianceActions={activeHubSupports("alliance.people") ? allianceActionsWithPeople : allianceActionsNoPeople}
+        allianceActions={allianceActionsByCaps[(activeHubSupports("alliance.people") ? 1 : 0) + (activeHubSupports("alliance.roles") ? 2 : 0)]}
         hubIconActions={hubIconActions}
         emojiActions={(activeHubSupports("emojis.manage") ? canDo("emojis.manage") : isAdmin)
           ? (activeHubSupports("content.edit") ? emojiActionsWithRename : emojiActions)
