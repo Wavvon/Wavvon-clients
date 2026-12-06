@@ -512,6 +512,11 @@ export function HubAdminPage(props: HubAdminPageProps) {
     locked,
   );
   const active: HubAdminTab = open(props.tab) ? props.tab : (groups.flatMap((g) => g.items).find((i) => i.disabled === undefined)?.id ?? props.tab);
+  const onTabRef = useRef(props.onTab);
+  onTabRef.current = props.onTab;
+  useEffect(() => {
+    if (active !== props.tab) onTabRef.current(active);
+  }, [active, props.tab]);
   const PAGES: Record<HubAdminTab, Part[]> = {
     card: ["card"],
     behaviour: ["behaviour"],

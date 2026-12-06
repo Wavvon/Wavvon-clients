@@ -113,6 +113,8 @@ interface Props {
   /** The hub's landing image, shown behind its card; absent on older hubs. */
   hubBannerUrl?: string;
   isAdmin: boolean;
+  canOpenHubAdmin?: boolean;
+  canOpenHubAdminInvites?: boolean;
   /** Gate for the "Invite people" entry. Wider than isAdmin: a manage_channels
    *  member can create invites too, just via the compact quick-invite modal
    *  rather than the full admin panel. Falls back to isAdmin when omitted. */
@@ -215,7 +217,7 @@ export function ChannelSidebar({
   view, activeHubId, hubs, channels, selectedChannel,
   unreadByChannel, collapsedCategories,
   voicePartByChannel, voiceChannelId, voiceChannelNameHint, selfMuted, selfDeafened, micBelowGate, onOpenVoiceSettings,
-  users, dmPeerNames, publicKey, pingByHub, hubBannerUrl, isAdmin, canCreateInvites, canOpenChannelSettings, hubNotifyMode, hubMuteUntil, hubDropdownOpen,
+  users, dmPeerNames, publicKey, pingByHub, hubBannerUrl, isAdmin, canOpenHubAdmin, canOpenHubAdminInvites, canCreateInvites, canOpenChannelSettings, hubNotifyMode, hubMuteUntil, hubDropdownOpen,
   hubTimezone,
   hideSilenced, silencedChannelIds,
   userAlliances, allianceChannels, selectedAllianceChannel,
@@ -509,6 +511,8 @@ export function ChannelSidebar({
                 activeHubId={activeHubId}
                 hubUrl={activeHub?.hub_url}
                 isAdmin={isAdmin}
+                canOpenHubAdmin={canOpenHubAdmin}
+                canOpenHubAdminInvites={canOpenHubAdminInvites}
                 canCreateInvites={canCreateInvites}
                 hideSilenced={hideSilenced}
                 hubNotifyMode={hubNotifyMode}
@@ -801,6 +805,8 @@ export function ChannelSidebar({
               activeHubId={activeHubId}
               hubUrl={activeHub?.hub_url}
               isAdmin={isAdmin}
+              canOpenHubAdmin={canOpenHubAdmin}
+              canOpenHubAdminInvites={canOpenHubAdminInvites}
               canCreateInvites={canCreateInvites}
               hideSilenced={hideSilenced}
               hubNotifyMode={hubNotifyMode}

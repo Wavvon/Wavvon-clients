@@ -62,3 +62,38 @@ export function hubAdminMenu(
       items: tabs.map(item),
     }));
 }
+
+// Every permission one of the hub settings pages is opened by (the `needs(...)`
+// lists in HubAdminPage). A member holding any of them gets the door; the
+// pages they lack are greyed inside.
+export const HUB_ADMIN_PERMISSIONS = [
+  "hub.settings",
+  "hub.appearance",
+  "hub.admission",
+  "directory.publish",
+  "invites.manage",
+  "surveys.manage",
+  "members.read",
+  "roles.manage",
+  "badges.manage",
+  "certs.settings",
+  "certs.issue",
+  "moderation.reports.read",
+  "moderation.ban.permanent",
+  "moderation.ban.temporary",
+  "banlist.read",
+  "banlist.settings",
+  "moderation.settings",
+  "audit.read",
+  "emojis.manage",
+  "stickers.packs.manage",
+  "stickers.moderate",
+  "voice.soundboard.manage",
+  "alliances.manage",
+  "webhooks.incoming.manage",
+  "webhooks.outgoing.manage",
+] as const;
+
+export function canOpenHubAdmin(can: (permission: string) => boolean): boolean {
+  return HUB_ADMIN_PERMISSIONS.some(can);
+}
