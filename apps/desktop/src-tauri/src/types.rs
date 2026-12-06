@@ -203,6 +203,11 @@ pub(crate) struct HubSettings {
     pub afk_timeout_secs: u32,
     #[serde(default = "default_name_color_mode")]
     pub name_color_mode: String,
+    /// On a hub with `settings.readback`.
+    #[serde(default)]
+    pub lobby_enabled: Option<bool>,
+    #[serde(default)]
+    pub challenge_difficulty: Option<String>,
 }
 
 pub(crate) fn default_afk_timeout_secs() -> u32 {

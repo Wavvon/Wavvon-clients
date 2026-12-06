@@ -1,6 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
-  RecoveryAdminRequest,
   RecoveryContactsSectionActions,
   RecoveryContactItem,
   RecoveryRequestBundle,
@@ -15,20 +14,9 @@ interface RecoveryContactsResponse {
   threshold: number;
 }
 
-/** The Tauri side of `RecoveryContactsSection`, in one place because two
- *  screens render that section — settings (your own contacts) and the hub
- *  admin page (the operator's view) — and a second copy is how they drift.
- *  `admin` adds the queue of requests an admin approves or denies, as web
- *  does on the hub admin page. */
-export function buildRecoveryActions(hubUrl: string, admin = false): RecoveryContactsSectionActions {
+/** The Tauri side of the Recupero page: your own contacts, asking and vouching. */
+export function buildRecoveryActions(hubUrl: string): RecoveryContactsSectionActions {
   return {
-    ...(admin
-      ? {
-          listAdminRequests: () => invoke<RecoveryAdminRequest[]>("list_admin_recovery_requests", { hubUrl }),
-          approveRequest: (requestId: string) => invoke<void>("decide_recovery_request", { hubUrl, requestId, approve: true }),
-          denyRequest: (requestId: string) => invoke<void>("decide_recovery_request", { hubUrl, requestId, approve: false }),
-        }
-      : {}),
     async getContacts() {
       const r = await invoke<RecoveryContactsResponse>("get_recovery_contacts", { hubUrl });
       return { threshold: r.threshold, contacts: r.contacts };

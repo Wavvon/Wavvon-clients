@@ -1,15 +1,19 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { formatRelativeSigned, buildInviteLink } from "@wavvon/core";
+import { buildInviteLink, formatPubkey } from "@wavvon/core";
 import type { InviteInfo, RoleInfo } from "../../types";
-import { safeRoleColor } from "../../utils/roleAppearance";
-import { SettingRow } from "../SettingRow";
+import { SettingsCard } from "../settings/voice/SettingsCard";
+import { SettingsListRow } from "../settings/SettingsListRow";
+import { useDraftSection } from "../settings/SettingsDraft";
 import { roleGrantsAdmin, grantableRoles, defaultInviteRoleOptions } from "../../utils/inviteRoles";
 
 // Mirrors hub/src/routes/invites.rs::ADMIN_GRANT_DEFAULT_EXPIRY_SECS — for
 // client-side annotation only, the server remains authoritative and clamps
 // independently of anything sent here.
 const ADMIN_GRANT_DEFAULT_EXPIRY_SECS = 24 * 3600;
+
+const USES = ["", "1", "5", "10", "25", "100"];
+const EXPIRIES: [string, number | null][] = [["1h", 3600], ["1d", 86400], ["7d", 7 * 86400], ["30d", 30 * 86400], ["never", null]];
 
 export interface InviteManagerActions {
   listRoles: () => Promise<RoleInfo[]>;
@@ -24,13 +28,11 @@ interface Props {
   activeHubUrl: string;
   /** Highest priority among the viewer's own roles; only lower-priority roles can be granted. */
   myMaxPriority: number;
-  /** Gates the "Default role for new members" section — mirrors the Overview
-   *  tab's own gating, since both read/write the same hub-settings surface. */
+  /** Gates the default role: it is a hub setting. */
   isAdmin: boolean;
   /** `invites.bound`: this hub can mint an invite that admits one named key.
-   *  Off by default, because a hub that ignores `bound_pubkey` mints an
-   *  ordinary bearer code while the admin believes they named somebody —
-   *  which is the one failure the feature exists to prevent. */
+   *  A hub that ignores `bound_pubkey` mints an ordinary bearer code while the
+   *  admin believes they named somebody, so the field stays off there. */
   supportsBoundInvites?: boolean;
   /** `invites.customcode`: the creator may choose the code. */
   supportsCustomInviteCode?: boolean;
@@ -43,23 +45,29 @@ interface Props {
     code?: string | null,
   ) => void | Promise<void>;
   onRevokeInvite: (code: string) => void;
+  /** Which of the hub's own surfaces use a link: code to "directory" and "widget". */
+  usedBy?: Map<string, string[]>;
   actions: InviteManagerActions;
 }
 
+const plural = (n: number) => ({ count: n });
+
+/** H-Inviti: a new link, the valid ones, and the role everyone gets. */
 export function InviteManager(props: Props) {
   const { t } = useTranslation();
   const { actions } = props;
-  const [copiedInvite, setCopiedInvite] = useState<string | null>(null);
-  const [inviteMaxUses, setInviteMaxUses] = useState("");
-  const [inviteExpiry, setInviteExpiry] = useState("");
+  const [copied, setCopied] = useState<string | null>(null);
+  const [uses, setUses] = useState("");
+  const [usesOther, setUsesOther] = useState("");
+  const [expiry, setExpiry] = useState("7d");
+  const [expiryDays, setExpiryDays] = useState("");
   const [grantRoleId, setGrantRoleId] = useState("");
   const [boundPubkey, setBoundPubkey] = useState("");
   const [customCode, setCustomCode] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
   const [roles, setRoles] = useState<RoleInfo[]>([]);
   const [defaultRoleId, setDefaultRoleId] = useState("");
-  const [defaultRoleStatus, setDefaultRoleStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
-  const [defaultRoleError, setDefaultRoleError] = useState<string | null>(null);
+  const [savedDefaultRoleId, setSavedDefaultRoleId] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -72,54 +80,54 @@ export function InviteManager(props: Props) {
     if (!props.isAdmin) return;
     let cancelled = false;
     actions.getHubSettings()
-      .then((s) => { if (!cancelled) setDefaultRoleId(s.default_invite_role_id ?? ""); })
-      .catch(() => { /* prefill skipped */ });
+      .then((s) => { if (!cancelled) { setDefaultRoleId(s.default_invite_role_id ?? ""); setSavedDefaultRoleId(s.default_invite_role_id ?? ""); } })
+      .catch(() => {});
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.isAdmin]);
 
+  useDraftSection(
+    "invite-default-role",
+    defaultRoleId !== savedDefaultRoleId,
+    async () => {
+      // "" clears the default; JSON null would read as "leave unchanged".
+      await actions.saveHubSettings({ default_invite_role_id: defaultRoleId });
+      setSavedDefaultRoleId(defaultRoleId);
+    },
+    () => setDefaultRoleId(savedDefaultRoleId),
+  );
+
   const rolesById = new Map(roles.map((r) => [r.id, r]));
-
-  // Same guard the hub enforces server-side (routes/invites.rs::create_invite):
-  // can't mint an invite that grants a role at or above your own priority.
-  // Mirrored here purely for a usable picker — the server remains authoritative.
-  const grantableRoleOptions = grantableRoles(roles, props.myMaxPriority);
-  const defaultRoleOptions = defaultInviteRoleOptions(roles);
-
-  function expiryLabel(expiresAt: number): string | null {
-    const rel = formatRelativeSigned(expiresAt);
-    if (!rel) return null;
-    return rel.future ? `Expires in ${rel.duration}` : `Expired ${rel.duration} ago`;
-  }
+  const grantable = grantableRoles(roles, props.myMaxPriority);
+  const defaultOptions = defaultInviteRoleOptions(roles);
+  const defaultName = rolesById.get(savedDefaultRoleId)?.name ?? t("hub.admin.join.invites.no_role");
 
   const selectedRole = grantRoleId ? rolesById.get(grantRoleId) : undefined;
   const bound = boundPubkey.trim();
-  // The hub caps a role-management grant to one use and 24 hours, and a bound
-  // invite to one use; say so before it happens rather than letting the
-  // numbers the admin typed come back changed.
   const adminCapped = selectedRole ? roleGrantsAdmin(selectedRole) : false;
   const forcesSingleUse = adminCapped || bound.length > 0;
-  // Blank means unlimited; anything typed must be a whole number from 1 up,
-  // or the hub would mint a code that is dead on arrival.
-  const notPositive = (v: string) => v.trim() !== "" && !(Number.isInteger(Number(v)) && Number(v) >= 1);
-  const badNumbers = (!forcesSingleUse && notPositive(inviteMaxUses)) || (!adminCapped && notPositive(inviteExpiry));
-  // The hub's own rule (routes/invites.rs::create_invite). Mirrored here so a
-  // typo is caught beside the field rather than as a 400 after the click.
-  const boundLooksWrong = bound.length > 0 && !/^[0-9a-f]{64}$/i.test(bound);
-  // The hub's rule for a chosen code, mirrored so a typo shows beside the field.
   const code = customCode.trim().toLowerCase();
   const codeLooksWrong = code.length > 0 && !/^[a-z0-9_-]{3,32}$/.test(code);
+  const boundLooksWrong = bound.length > 0 && !/^[0-9a-f]{64}$/i.test(bound);
+  const positive = (v: string) => Number.isInteger(Number(v)) && Number(v) >= 1;
+  const usesBad = !forcesSingleUse && uses === "other" && !positive(usesOther);
+  const expiryBad = !adminCapped && expiry === "other" && !positive(expiryDays);
 
-  async function handleCreate() {
+  function maxUses(): number | null {
+    if (forcesSingleUse) return 1;
+    if (uses === "other") return Number(usesOther);
+    return uses ? Number(uses) : null;
+  }
+  function expiresIn(): number | null {
+    if (adminCapped) return ADMIN_GRANT_DEFAULT_EXPIRY_SECS;
+    if (expiry === "other") return Number(expiryDays) * 86400;
+    return EXPIRIES.find(([k]) => k === expiry)?.[1] ?? null;
+  }
+
+  async function create() {
     setCreateError(null);
     try {
-      await props.onCreateInvite(
-        forcesSingleUse ? 1 : (inviteMaxUses ? Number(inviteMaxUses) : null),
-        adminCapped ? ADMIN_GRANT_DEFAULT_EXPIRY_SECS : (inviteExpiry ? Number(inviteExpiry) : null),
-        grantRoleId || null,
-        bound || null,
-        code || null,
-      );
+      await props.onCreateInvite(maxUses(), expiresIn(), grantRoleId || null, bound || null, code || null);
       setBoundPubkey("");
       setCustomCode("");
     } catch (e) {
@@ -127,155 +135,158 @@ export function InviteManager(props: Props) {
     }
   }
 
-  async function handleSaveDefaultRole() {
-    setDefaultRoleStatus("saving");
-    setDefaultRoleError(null);
-    try {
-      // Server convention: "" clears the default, omitting the key leaves it
-      // unchanged — and JSON null deserializes as omitted, so null would
-      // silently no-op instead of clearing.
-      await actions.saveHubSettings({ default_invite_role_id: defaultRoleId });
-      setDefaultRoleStatus("saved");
-      setTimeout(() => setDefaultRoleStatus("idle"), 2000);
-    } catch (e) {
-      setDefaultRoleError(String(e));
-      setDefaultRoleStatus("error");
-    }
+  function expiryText(expiresAt: number | null): string {
+    if (expiresAt === null) return t("hub.admin.join.invites.never");
+    const left = expiresAt - Date.now() / 1000;
+    if (left <= 0) return t("hub.admin.join.invites.expired");
+    if (left >= 86400 - 1800) return t("hub.admin.join.invites.in_days", plural(Math.max(1, Math.round(left / 86400))));
+    if (left >= 3600) return t("hub.admin.join.invites.in_hours", plural(Math.round(left / 3600)));
+    return t("hub.admin.join.invites.in_minutes", plural(Math.max(1, Math.round(left / 60))));
   }
+  const usedText = (inv: InviteInfo) => inv.max_uses === null
+    ? t("hub.admin.join.invites.used_times", plural(inv.uses))
+    : t("hub.admin.join.invites.used_of", { uses: inv.uses, max: inv.max_uses });
+
+  const host = buildInviteLink(props.activeHubUrl, "").replace(/^https?:\/\//, "");
 
   return (
     <section>
-      <h1>{t("invites.heading")}</h1>
-      {props.isAdmin && (
-        <SettingRow
-          title={t("invites.default_role.title")}
-          state={defaultRoleOptions.find((r) => r.id === defaultRoleId)?.name
-            ?? t("invites.default_role.none")}
-        >
-          <p className="muted">{t("invites.default_role.hint")}</p>
-          <div className="settings-row">
-            <select value={defaultRoleId} onChange={(e) => setDefaultRoleId(e.target.value)}>
-              <option value="">{t("invites.default_role.none")}</option>
-              {defaultRoleOptions.map((r) => (
-                <option key={r.id} value={r.id}>{r.name}</option>
-              ))}
+      <h1>{t("settings.menu.hub.invites")}</h1>
+      <p className="st-lead">{t("hub.admin.join.invites.lead")}</p>
+
+      <div className="vs-group">
+        <h2 className="vs-group-title">{t("hub.admin.join.invites.new")}</h2>
+        <SettingsCard>
+          <SettingsListRow
+            title={t("hub.admin.join.invites.code")}
+            description={props.supportsCustomInviteCode ? t("hub.admin.join.invites.code_hint") : t("hub.admin.join.invites.code_unsupported")}
+            extra={codeLooksWrong && <span className="error-text">{t("invites.create.code_invalid")}</span>}
+          >
+            <label className="jn-codefield">
+              <span className="jn-prefix">{host}</span>
+              <input
+                type="text"
+                value={customCode}
+                disabled={!props.supportsCustomInviteCode}
+                onChange={(e) => setCustomCode(e.target.value)}
+                aria-label={t("hub.admin.join.invites.code")}
+              />
+            </label>
+          </SettingsListRow>
+          <SettingsListRow
+            title={t("hub.admin.join.invites.uses")}
+            description={forcesSingleUse ? t("hub.admin.join.invites.single_use") : undefined}
+          >
+            {uses === "other" && !forcesSingleUse && (
+              <input type="number" className="hb-number" min={1} step={1} value={usesOther} onChange={(e) => setUsesOther(e.target.value)} aria-label={t("hub.admin.join.invites.uses")} />
+            )}
+            <select aria-label={t("hub.admin.join.invites.uses")} disabled={forcesSingleUse} value={forcesSingleUse ? "1" : uses} onChange={(e) => setUses(e.target.value)}>
+              <option value="">{t("hub.admin.join.invites.unlimited")}</option>
+              {USES.filter(Boolean).map((u) => <option key={u} value={u}>{t("hub.admin.join.invites.times", plural(Number(u)))}</option>)}
+              <option value="other">{t("hub.admin.join.invites.other")}</option>
             </select>
-            <button className="btn-primary" onClick={handleSaveDefaultRole} disabled={defaultRoleStatus === "saving"}>
-              {t("invites.default_role.save")}
-            </button>
-            {defaultRoleStatus === "saved" && <span className="muted" style={{ color: "var(--success)" }}>{t("invites.default_role.saved")}</span>}
-          </div>
-          {defaultRoleError && <p className="error-text">{defaultRoleError}</p>}
-        </SettingRow>
-      )}
-      <SettingRow
-        title={t("invites.create.title")}
-        state={props.invites.length === 0
-          ? t("invites.state.none")
-          : t("invites.state.active", { count: props.invites.length })}
-        meta={props.invites.length > 0 ? String(props.invites.length) : undefined}
-      >
-        <div className="settings-row">
-          <input
-            type="number"
-            min={1}
-            step={1}
-            placeholder={t("invites.create.max_uses_placeholder")}
-            value={forcesSingleUse ? "1" : inviteMaxUses}
-            disabled={forcesSingleUse}
-            onChange={(e) => setInviteMaxUses(e.target.value)}
-            style={{ width: 180 }}
-          />
-          <input
-            type="number"
-            min={1}
-            step={1}
-            placeholder={t("admin.invite.expires_placeholder")}
-            value={adminCapped ? String(ADMIN_GRANT_DEFAULT_EXPIRY_SECS) : inviteExpiry}
-            disabled={adminCapped}
-            onChange={(e) => setInviteExpiry(e.target.value)}
-            style={{ width: 220 }}
-          />
-          <select
-            value={grantRoleId}
-            onChange={(e) => setGrantRoleId(e.target.value)}
-            title={t("invites.create.grant_role_title")}
+          </SettingsListRow>
+          <SettingsListRow
+            title={t("hub.admin.join.invites.expires")}
+            description={adminCapped ? t("hub.admin.join.invites.admin_capped") : undefined}
           >
-            <option value="">{t("invites.create.grant_role_none")}</option>
-            {grantableRoleOptions.map((r) => (
-              <option key={r.id} value={r.id}>{r.name}</option>
-            ))}
-          </select>
-          <button className="btn-primary" onClick={() => void handleCreate()} disabled={boundLooksWrong || codeLooksWrong || badNumbers}>
-            {t("invites.create.submit")}
-          </button>
-        </div>
-        {badNumbers && <p className="error-text">{t("invites.create.positive_hint")}</p>}
-        {createError && <p className="error-text" role="alert">{createError}</p>}
-        {props.supportsCustomInviteCode && (
-          <div className="settings-section">
-            <label className="settings-label" htmlFor="invite-custom-code">
-              {t("invites.create.code_label")}
-            </label>
+            {expiry === "other" && !adminCapped && (
+              <input type="number" className="hb-number" min={1} step={1} value={expiryDays} onChange={(e) => setExpiryDays(e.target.value)} aria-label={t("hub.admin.join.invites.days")} />
+            )}
+            <select aria-label={t("hub.admin.join.invites.expires")} disabled={adminCapped} value={adminCapped ? "1d" : expiry} onChange={(e) => setExpiry(e.target.value)}>
+              <option value="1h">{t("hub.admin.join.invites.expiry_option.1h")}</option>
+              <option value="1d">{t("hub.admin.join.invites.expiry_option.1d")}</option>
+              <option value="7d">{t("hub.admin.join.invites.expiry_option.7d")}</option>
+              <option value="30d">{t("hub.admin.join.invites.expiry_option.30d")}</option>
+              <option value="never">{t("hub.admin.join.invites.never_option")}</option>
+              <option value="other">{t("hub.admin.join.invites.other")}</option>
+            </select>
+          </SettingsListRow>
+          <SettingsListRow title={t("hub.admin.join.invites.role")}>
+            <select aria-label={t("hub.admin.join.invites.role")} value={grantRoleId} onChange={(e) => setGrantRoleId(e.target.value)}>
+              <option value="">{defaultName}</option>
+              {grantable.filter((r) => r.id !== savedDefaultRoleId).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+            </select>
+          </SettingsListRow>
+          <SettingsListRow
+            title={t("hub.admin.join.invites.bound")}
+            description={props.supportsBoundInvites ? t("hub.admin.join.invites.bound_hint") : t("hub.admin.join.invites.bound_unsupported")}
+            extra={boundLooksWrong && <span className="error-text">{t("invites.create.bound_invalid")}</span>}
+          >
             <input
-              id="invite-custom-code"
               type="text"
-              value={customCode}
-              onChange={(e) => setCustomCode(e.target.value)}
-              placeholder={t("invites.create.code_placeholder")}
-              style={{ width: "100%", fontFamily: "var(--font-mono)" }}
-            />
-            <p className="muted" style={{ fontSize: "var(--text-xs)" }}>
-              {t("invites.create.code_hint")}
-            </p>
-            {codeLooksWrong && <p className="error-text">{t("invites.create.code_invalid")}</p>}
-          </div>
-        )}
-        {props.supportsBoundInvites && (
-          <div className="settings-section">
-            <label className="settings-label" htmlFor="invite-bound-pubkey">
-              {t("invites.create.bound_label")}
-            </label>
-            <input
-              id="invite-bound-pubkey"
-              type="text"
+              className="jn-key"
               value={boundPubkey}
+              disabled={!props.supportsBoundInvites}
+              placeholder={t("hub.admin.join.invites.bound_placeholder")}
               onChange={(e) => setBoundPubkey(e.target.value)}
-              placeholder={t("invites.create.bound_placeholder")}
-              style={{ width: "100%", fontFamily: "var(--font-mono)" }}
+              aria-label={t("hub.admin.join.invites.bound")}
             />
-            <p className="muted" style={{ fontSize: "var(--text-xs)" }}>
-              {t("invites.create.bound_hint")}
-            </p>
-            {boundLooksWrong && <p className="error-text">{t("invites.create.bound_invalid")}</p>}
+          </SettingsListRow>
+          <div className="vs-row jn-end">
+            {createError && <span className="error-text" role="alert">{createError}</span>}
+            <button type="button" className="btn-primary btn-small" disabled={codeLooksWrong || boundLooksWrong || usesBad || expiryBad} onClick={() => void create()}>
+              {t("hub.admin.join.invites.create")}
+            </button>
           </div>
-        )}
-        {adminCapped && (
-          <p className="muted">{t("invites.create.admin_grant_hint")}</p>
-        )}
-      </SettingRow>
-      {props.invites.map((inv) => {
-        const link = buildInviteLink(props.activeHubUrl, inv.code);
-        const grantedRole = inv.grant_role_id ? rolesById.get(inv.grant_role_id) : undefined;
-        return (
-          <SettingRow
-            key={inv.code}
-            title={inv.code}
-            state={`${inv.uses}/${inv.max_uses ?? "∞"} ${t("admin.invite.uses_label")}${inv.expires_at ? ` · ${expiryLabel(inv.expires_at)}` : ""}${grantedRole ? ` · ${grantedRole.name}` : ""}${inv.bound_pubkey ? ` · ${t("invites.bound_to", { key: inv.bound_pubkey.slice(0, 12) })}` : ""}`}
-          >
-            <code className="pubkey-display" style={{ display: "block", marginBottom: "var(--space-3)", wordBreak: "break-all" }} title={link}>{link}</code>
-            <div className="settings-row">
-              <button
-                className="btn-small"
-                onClick={() => { navigator.clipboard.writeText(link).catch(() => {}); setCopiedInvite(inv.code); setTimeout(() => setCopiedInvite(null), 2000); }}
-              >
-                {copiedInvite === inv.code ? t("invites.copied") : t("invites.copy")}
-              </button>
-              <button className="btn-small danger" onClick={() => props.onRevokeInvite(inv.code)}>{t("invites.revoke")}</button>
+        </SettingsCard>
+      </div>
+
+      <div className="vs-group">
+        <h2 className="vs-group-title">{t("hub.admin.join.invites.valid")}</h2>
+        <SettingsCard>
+          <div className="jn-links">
+            <div className="jn-links-head">
+              <span>{t("hub.admin.join.invites.col_link")}</span>
+              <span>{t("hub.admin.join.invites.col_used")}</span>
+              <span>{t("hub.admin.join.invites.col_expires")}</span>
+              <span />
             </div>
-          </SettingRow>
-        );
-      })}
+            {props.invites.length === 0 && <p className="vs-row-desc jn-links-empty">{t("hub.admin.join.invites.none")}</p>}
+            {props.invites.map((inv) => {
+              const link = buildInviteLink(props.activeHubUrl, inv.code);
+              const role = inv.grant_role_id ? rolesById.get(inv.grant_role_id)?.name : undefined;
+              return (
+                <div key={inv.code} className="jn-link-row">
+                  <span className="jn-link-name">
+                    <code title={link}>…/join/{inv.code}</code>
+                    {(props.usedBy?.get(inv.code) ?? []).map((u) => <span key={u} className="jn-chip">{t(`hub.admin.join.invites.used_by.${u}`)}</span>)}
+                    {inv.bound_pubkey && <span className="jn-chip" title={inv.bound_pubkey}>{t("hub.admin.join.invites.bound_chip", { key: formatPubkey(inv.bound_pubkey) })}</span>}
+                    {role && <span className="jn-chip">{role}</span>}
+                  </span>
+                  <span>{usedText(inv)}</span>
+                  <span>{expiryText(inv.expires_at)}</span>
+                  <span className="jn-link-actions">
+                    <button
+                      type="button"
+                      className="btn-secondary btn-small"
+                      onClick={() => { navigator.clipboard.writeText(link).catch(() => {}); setCopied(inv.code); setTimeout(() => setCopied(null), 2000); }}
+                    >
+                      {copied === inv.code ? t("invites.copied") : t("hub.admin.join.invites.copy")}
+                    </button>
+                    <button type="button" className="btn-small danger" onClick={() => props.onRevokeInvite(inv.code)}>{t("invites.revoke")}</button>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </SettingsCard>
+      </div>
+
+      <div className="vs-group">
+        <h2 className="vs-group-title">{t("hub.admin.join.invites.everyone")}</h2>
+        <SettingsCard>
+          <SettingsListRow
+            title={t("hub.admin.join.invites.default_role")}
+            description={props.isAdmin ? t("hub.admin.join.invites.default_role_hint") : t("hub.admin.join.invites.default_role_admin_only")}
+          >
+            <select aria-label={t("hub.admin.join.invites.default_role")} disabled={!props.isAdmin} value={defaultRoleId} onChange={(e) => setDefaultRoleId(e.target.value)}>
+              <option value="">{t("hub.admin.join.invites.no_role")}</option>
+              {defaultOptions.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+            </select>
+          </SettingsListRow>
+        </SettingsCard>
+      </div>
     </section>
   );
 }

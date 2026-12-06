@@ -3,20 +3,23 @@ import { useTranslation } from "react-i18next";
 import { formatPubkey } from "@wavvon/core";
 import type { CertAdmissionSettings, CertType } from "../../types";
 import { IssuerHubPicker, type IssuerHub } from "../settings/IssuerHubPicker";
+import { Switch } from "../settings/Switch";
+import { SettingsListRow } from "../settings/SettingsListRow";
 
 /**
- * Admission from other hubs as a fast lane (certified-admission.md): whole
- * trusted hubs, specific certificate types of a hub, what happens to everyone
- * else, and whether a certificate stands in for an invite. Edits `settings`
- * in place; the section saves it.
+ * The rows of "Con un certificato" (certified-admission.md): whole trusted hubs,
+ * specific certificate types of a hub, whether a certificate stands in for an
+ * invite, and what happens to everyone else. Edits `settings` in place; the
+ * section saves it. `disabled` keeps the rows on screen while they cannot be used.
  */
-export function CertAdmissionBlock({ settings, onChange, knownHubs, lookupHub, listCertTypes }: {
+export function CertAdmissionBlock({ settings, onChange, knownHubs, lookupHub, listCertTypes, disabled }: {
   settings: CertAdmissionSettings;
   onChange: (next: CertAdmissionSettings) => void;
   knownHubs: IssuerHub[];
   lookupHub: (url: string) => Promise<IssuerHub>;
   /** A hub's published catalogue, by its base URL. */
   listCertTypes: (hubUrl: string) => Promise<CertType[]>;
+  disabled?: boolean;
 }) {
   const { t } = useTranslation();
   const trustedTypes = settings.cert_trusted_types ?? [];
@@ -24,7 +27,7 @@ export function CertAdmissionBlock({ settings, onChange, knownHubs, lookupHub, l
   const [typesByIssuer, setTypesByIssuer] = useState<Record<string, CertType[]>>({});
   const [pickHub, setPickHub] = useState("");
   const [pickType, setPickType] = useState("");
-  const [addingHub, setAddingHub] = useState(false);
+  const [adding, setAdding] = useState<"hub" | "type" | null>(null);
 
   const hubs: IssuerHub[] = [
     ...knownHubs,
@@ -45,7 +48,6 @@ export function CertAdmissionBlock({ settings, onChange, knownHubs, lookupHub, l
     }
   }
 
-  // Names for the rows already trusted.
   useEffect(() => {
     for (const tt of trustedTypes) void loadTypes(tt.issuer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -68,7 +70,6 @@ export function CertAdmissionBlock({ settings, onChange, knownHubs, lookupHub, l
     setPickType("");
   }
 
-  const initials = (name: string) => name.replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
   const trustedHubs = settings.cert_trusted_issuers;
   const setTrusted = (hub: IssuerHub, on: boolean) => {
     const nextUrls = { ...urls };
@@ -77,70 +78,57 @@ export function CertAdmissionBlock({ settings, onChange, knownHubs, lookupHub, l
     onChange({ ...settings, cert_trusted_issuers: on ? [...issuers, hub.pubkey] : issuers, cert_issuer_urls: nextUrls });
   };
 
+  const items = (entries: { key: string; text: string; name: string; remove: () => void }[], empty: string) =>
+    entries.length === 0 ? empty : (
+      <span className="jn-items">
+        {entries.map((e) => (
+          <span key={e.key} className="jn-item">
+            {e.text}
+            <button type="button" className="jn-x" disabled={disabled} aria-label={t("hub.admin.certs.admission.remove_named", { name: e.name })} onClick={e.remove}>×</button>
+          </span>
+        ))}
+      </span>
+    );
+
   return (
-    <div className="cert-admission">
-      <p className="cert-admission-intro">{t("hub.admin.certs.admission.intro")}</p>
-
-      <div className="cert-admission-lists">
-        <div className="cert-admission-box">
-          <h2>{t("hub.admin.certs.admission.whole")}</h2>
-          <p className="muted">{t("hub.admin.certs.admission.whole_hint")}</p>
-          {trustedHubs.length > 0 && (
-            <ul className="cert-admission-rows">
-              {trustedHubs.map((pk) => (
-                <li key={pk}>
-                  <span className="cert-admission-av" aria-hidden="true">{initials(hubName(pk))}</span>
-                  <span className="cert-admission-what">{hubName(pk)} <span className="member-pk">{formatPubkey(pk)}</span></span>
-                  <button
-                    type="button"
-                    className="btn-secondary btn-small"
-                    aria-label={t("hub.admin.certs.admission.remove_named", { name: hubName(pk) })}
-                    onClick={() => setTrusted(hubs.find((h) => h.pubkey === pk) ?? { pubkey: pk, name: hubName(pk), url: urls[pk] ?? "" }, false)}
-                  >
-                    {t("hub.admin.certs.admission.remove")}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {addingHub ? (
-            <div className="cert-admission-add">
-              <IssuerHubPicker
-                hubs={hubs.filter((h) => !trustedHubs.includes(h.pubkey))}
-                trusted={new Set()}
-                onToggle={(hub, on) => { if (on) { setTrusted(hub, true); setAddingHub(false); } }}
-                lookupHub={lookupHub}
-              />
-            </div>
-          ) : (
-            <button type="button" className="cert-admission-add-btn" onClick={() => setAddingHub(true)}>
-              {t("hub.admin.certs.admission.add_hub")}
-            </button>
-          )}
-        </div>
-
-        <div className="cert-admission-box">
-          <h2>{t("hub.admin.certs.admission.specific")}</h2>
-          <p className="muted">{t("hub.admin.certs.admission.specific_hint")}</p>
-          {trustedTypes.length > 0 && (
-            <ul className="cert-admission-rows">
-              {trustedTypes.map((tt) => (
-                <li key={`${tt.issuer}:${tt.cert_type}`}>
-                  <span className="cert-admission-av" aria-hidden="true">{initials(hubName(tt.issuer))}</span>
-                  <span className="cert-admission-what">{hubName(tt.issuer)} <span className="muted">›</span> <strong>{typeName(tt.issuer, tt.cert_type)}</strong></span>
-                  <button
-                    type="button"
-                    className="btn-secondary btn-small"
-                    aria-label={t("hub.admin.certs.admission.remove_named", { name: typeName(tt.issuer, tt.cert_type) })}
-                    onClick={() => onChange({ ...settings, cert_trusted_types: trustedTypes.filter((x) => x !== tt) })}
-                  >
-                    {t("hub.admin.certs.admission.remove")}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="cert-admission-pick">
+    <>
+      <SettingsListRow
+        title={t("hub.admin.join.cert_hubs")}
+        description={items(
+          trustedHubs.map((pk) => ({
+            key: pk,
+            text: `${hubName(pk)} · ${t("hub.admin.join.any_cert")}`,
+            name: hubName(pk),
+            remove: () => setTrusted(hubs.find((h) => h.pubkey === pk) ?? { pubkey: pk, name: hubName(pk), url: urls[pk] ?? "" }, false),
+          })),
+          t("hub.admin.join.cert_hubs_none"),
+        )}
+        extra={adding === "hub" && (
+          <IssuerHubPicker
+            hubs={hubs.filter((h) => !trustedHubs.includes(h.pubkey))}
+            trusted={new Set()}
+            onToggle={(hub, on) => { if (on) { setTrusted(hub, true); setAdding(null); } }}
+            lookupHub={lookupHub}
+          />
+        )}
+      >
+        <button type="button" className="btn-secondary btn-small" disabled={disabled} onClick={() => setAdding(adding === "hub" ? null : "hub")}>
+          {t("hub.admin.join.add_hub")}
+        </button>
+      </SettingsListRow>
+      <SettingsListRow
+        title={t("hub.admin.join.cert_types")}
+        description={items(
+          trustedTypes.map((tt) => ({
+            key: `${tt.issuer}:${tt.cert_type}`,
+            text: `${hubName(tt.issuer)} · ${typeName(tt.issuer, tt.cert_type)}`,
+            name: typeName(tt.issuer, tt.cert_type),
+            remove: () => onChange({ ...settings, cert_trusted_types: trustedTypes.filter((x) => x !== tt) }),
+          })),
+          t("hub.admin.join.cert_types_none"),
+        )}
+        extra={adding === "type" && (
+          <div className="jn-pick">
             <select
               aria-label={t("hub.admin.certs.admission.pick_hub")}
               value={pickHub}
@@ -166,50 +154,25 @@ export function CertAdmissionBlock({ settings, onChange, knownHubs, lookupHub, l
               {t("hub.admin.certs.admission.add")}
             </button>
           </div>
+        )}
+      >
+        <button type="button" className="btn-secondary btn-small" disabled={disabled} onClick={() => setAdding(adding === "type" ? null : "type")}>
+          {t("hub.admin.join.add_type")}
+        </button>
+      </SettingsListRow>
+      <SettingsListRow title={t("hub.admin.join.cert_invite")} description={t("hub.admin.join.cert_invite_hint")}>
+        <Switch label={t("hub.admin.join.cert_invite")} checked={!!settings.cert_replaces_invite} disabled={disabled} onChange={(v) => onChange({ ...settings, cert_replaces_invite: v })} />
+      </SettingsListRow>
+      <SettingsListRow title={t("hub.admin.join.others")}>
+        <div className="vs-seg" role="radiogroup" aria-label={t("hub.admin.join.others")}>
+          <button type="button" role="radio" aria-checked={settings.cert_others !== "refuse"} className={settings.cert_others !== "refuse" ? "active" : undefined} disabled={disabled} onClick={() => onChange({ ...settings, cert_others: "lobby" })}>
+            {t("hub.admin.join.others_lobby")}
+          </button>
+          <button type="button" role="radio" aria-checked={settings.cert_others === "refuse"} className={settings.cert_others === "refuse" ? "active" : undefined} disabled={disabled} onClick={() => onChange({ ...settings, cert_others: "refuse" })}>
+            {t("hub.admin.join.others_refuse")}
+          </button>
         </div>
-      </div>
-
-      <fieldset className="cert-admission-others">
-        <legend>{t("hub.admin.certs.admission.others")}</legend>
-        <label className={settings.cert_others !== "refuse" ? "selected" : undefined}>
-          <input
-            type="radio"
-            name="cert-others"
-            checked={settings.cert_others !== "refuse"}
-            onChange={() => onChange({ ...settings, cert_others: "lobby" })}
-          />
-          <span>
-            <strong>{t("hub.admin.certs.admission.others_lobby_title")}</strong>
-            <span className="muted">{t("hub.admin.certs.admission.others_lobby_desc")}</span>
-          </span>
-        </label>
-        <label className={settings.cert_others === "refuse" ? "selected" : undefined}>
-          <input
-            type="radio"
-            name="cert-others"
-            checked={settings.cert_others === "refuse"}
-            onChange={() => onChange({ ...settings, cert_others: "refuse" })}
-          />
-          <span>
-            <strong>{t("hub.admin.certs.admission.others_refuse_title")}</strong>
-            <span className="muted">{t("hub.admin.certs.admission.others_refuse_desc")}</span>
-          </span>
-        </label>
-      </fieldset>
-
-      <label className="roles-perm-row cert-admission-invite">
-        <span className="roles-perm-text">
-          <span>{t("hub.admin.certs.admission.invite_title")}</span>
-          <span className="muted roles-perm-desc">{t("hub.admin.certs.admission.invite_desc")}</span>
-        </span>
-        <input
-          type="checkbox"
-          role="switch"
-          className="roles-switch"
-          checked={!!settings.cert_replaces_invite}
-          onChange={(e) => onChange({ ...settings, cert_replaces_invite: e.target.checked })}
-        />
-      </label>
-    </div>
+      </SettingsListRow>
+    </>
   );
 }
