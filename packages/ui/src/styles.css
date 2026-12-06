@@ -11426,8 +11426,6 @@ button.hce-chip:hover { text-decoration: line-through; }
   border: 1px solid var(--border-strong);
   background: var(--bg-sunken) center / cover no-repeat;
 }
-.hv-tags { width: 150px; }
-.hv-language { width: 100px; }
 .hv-mono { font-family: var(--font-mono); font-size: var(--text-sm); }
 .hv-code { display: block; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .invite-picker-button {

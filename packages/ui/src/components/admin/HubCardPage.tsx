@@ -21,6 +21,8 @@ export interface InviteLandingActions {
     imageUrl: string | null;
     colors: [string, string] | null;
     languages: string[];
+    /** The saved description, which the directory lists. */
+    description: string | null;
     /** `member_count_approx` of the public crest: rounded down to ten. */
     memberCountApprox?: number | null;
     onlineCount?: number | null;

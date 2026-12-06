@@ -15,6 +15,6 @@ export async function loadHubDirectoryListing(
   const l = (await res.json()) as Partial<HubDirectoryListing>;
   return {
     hubPubkey: info.public_key,
-    listing: { tags: l.tags ?? [], language: l.language ?? "", bio: l.bio ?? "", invite_code: l.invite_code ?? null },
+    listing: { tags: l.tags ?? [], languages: l.languages ?? [], bio: l.bio ?? "", invite_code: l.invite_code ?? null },
   };
 }
