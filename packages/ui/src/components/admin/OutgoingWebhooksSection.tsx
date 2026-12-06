@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatRelative } from "@wavvon/core";
 import type { Channel } from "@wavvon/core";
@@ -10,7 +10,11 @@ import type {
 } from "../../types";
 import { EventSubscriptionEditor, eventSubscriptionsAreValid } from "../events/EventSubscriptionEditor";
 import { useConfirm } from "../ConfirmDialog";
-import { SettingRow } from "../SettingRow";
+import { ChevronIcon } from "../Icons";
+import { useDraftSection } from "../settings/SettingsDraft";
+import { SettingsListRow } from "../settings/SettingsListRow";
+import { SmallMenu } from "../settings/SmallMenu";
+import { SettingsCard } from "../settings/voice/SettingsCard";
 import { disclosureText, joinList, type MessageDisclosure } from "../../utils/messageDisclosure";
 
 /** Every hub call this section makes, injected — the same shape the other
@@ -40,67 +44,42 @@ interface Props {
   actions: OutgoingWebhookActions;
 }
 
-interface PanelState {
-  expanded: boolean;
-  subscriptions: EventSubscription[];
-  subscriptionsLoaded: boolean;
-  deliveriesLoaded: boolean;
-  savingSubscriptions: boolean;
-  deliveries: OutgoingWebhookDelivery[];
-  deliveryEventFilter: string;
-  deliverySuccessFilter: string;
-  loadingDeliveries: boolean;
+interface DeliveryLog {
+  rows: OutgoingWebhookDelivery[];
+  eventType: string;
+  success: string;
+  loading: boolean;
 }
 
+/** The disclosure names a host without its port. */
 function hostOf(url: string): string {
   try {
-    return new URL(url).host;
+    return new URL(url).hostname;
   } catch {
     return url;
   }
 }
 
-function emptyPanel(): PanelState {
-  return {
-    expanded: false,
-    subscriptions: [],
-    subscriptionsLoaded: false,
-    deliveriesLoaded: false,
-    savingSubscriptions: false,
-    deliveries: [],
-    deliveryEventFilter: "",
-    deliverySuccessFilter: "",
-    loadingDeliveries: false,
-  };
+function errorMessage(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
 }
 
-function SecretRevealDialog({
-  title,
-  warning,
-  secret,
-  onDismiss,
-}: {
-  title: string;
-  warning: string;
-  secret: string;
-  onDismiss: () => void;
-}) {
+function SecretReveal({ title, warning, secret, onDismiss }: { title: string; warning: string; secret: string; onDismiss: () => void }) {
   const { t } = useTranslation();
-  const { confirm, dialog } = useConfirm();
   const [copied, setCopied] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   return (
     <div className="secret-reveal">
-      {dialog}
       <p className="secret-warning">{title}</p>
       <p className="muted">{warning}</p>
       <code className="secret-value">{secret}</code>
       <div className="secret-actions">
         <button
+          type="button"
+          className="btn-small"
           onClick={() => {
-            navigator.clipboard.writeText(secret);
+            navigator.clipboard?.writeText(secret).catch(() => {});
             setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
           }}
         >
           {copied ? t("hub.admin.owh.secret.copied") : t("hub.admin.owh.secret.copy")}
@@ -111,7 +90,7 @@ function SecretRevealDialog({
         {t("hub.admin.owh.secret.confirm")}
       </label>
       <div className="secret-actions">
-        <button className="btn-secondary" disabled={!confirmed} onClick={onDismiss}>
+        <button type="button" className="btn-small" disabled={!confirmed} onClick={onDismiss}>
           {t("hub.admin.owh.secret.dismiss")}
         </button>
       </div>
@@ -119,412 +98,273 @@ function SecretRevealDialog({
   );
 }
 
+/** H-Integrazioni, "Webhook in uscita". Adding, removing, pausing and a new
+ *  secret happen at once; the events a webhook receives are a draft. */
 export function OutgoingWebhooksSection({ channels, actions }: Props) {
   const { t, i18n } = useTranslation();
   const { confirm, dialog } = useConfirm();
-  const [webhooks, setWebhooks] = useState<OutgoingWebhookSummary[]>([]);
+  const [webhooks, setWebhooks] = useState<OutgoingWebhookSummary[] | null>(null);
   const [url, setUrl] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [creating, setCreating] = useState(false);
   const [createdSecret, setCreatedSecret] = useState<string | null>(null);
-  const [rotatedSecret, setRotatedSecret] = useState<{ id: string; secret: string } | null>(null);
+  const [rotated, setRotated] = useState<{ id: string; secret: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [panels, setPanels] = useState<Record<string, PanelState>>({});
   const [disclosures, setDisclosures] = useState<MessageDisclosure[] | null>(null);
+  const [eventsOpen, setEventsOpen] = useState<string | null>(null);
+  const [logOpen, setLogOpen] = useState<string | null>(null);
+  const [savedSubs, setSavedSubs] = useState<Record<string, EventSubscription[]>>({});
+  const [draftSubs, setDraftSubs] = useState<Record<string, EventSubscription[]>>({});
+  const [logs, setLogs] = useState<Record<string, DeliveryLog>>({});
 
   const textChannels = channels.filter((c) => !c.is_category);
 
   async function loadWebhooks() {
     try {
-      const list = await actions.list();
-      setWebhooks(list);
+      setWebhooks(await actions.list());
       setDisclosures(await actions.disclosures().catch(() => null));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorMessage(e));
     }
   }
 
-  useEffect(() => {
-    loadWebhooks();
-  }, []);
+  useEffect(() => { void loadWebhooks(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function panelFor(id: string): PanelState {
-    return panels[id] ?? emptyPanel();
-  }
+  const changedSubs = Object.entries(draftSubs).filter(([id, subs]) => savedSubs[id] && JSON.stringify(subs) !== JSON.stringify(savedSubs[id]));
+  useDraftSection(
+    "outgoing-webhook-events",
+    changedSubs.length,
+    async () => {
+      for (const [id, subs] of changedSubs) {
+        if (!eventSubscriptionsAreValid(subs)) throw new Error(t("hub.admin.links.integrations.events_need_channel"));
+        await actions.setSubscriptions(id, subs);
+        setSavedSubs((s) => ({ ...s, [id]: subs }));
+      }
+      setDraftSubs({});
+      await loadWebhooks();
+    },
+    () => setDraftSubs({}),
+  );
 
-  function updatePanel(id: string, patch: Partial<PanelState>) {
-    setPanels((prev) => ({ ...prev, [id]: { ...panelFor(id), ...patch } }));
+  async function run(fn: () => Promise<void>) {
+    setError(null);
+    try {
+      await fn();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
   }
 
   async function handleCreate() {
     if (!url.trim()) return;
     setCreating(true);
-    setError(null);
     setCreatedSecret(null);
-    try {
+    await run(async () => {
       const result = await actions.create(url.trim(), displayName.trim() || null);
       setCreatedSecret(result.secret);
       setUrl("");
       setDisplayName("");
       await loadWebhooks();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setCreating(false);
-    }
+    });
+    setCreating(false);
   }
 
   async function handleDelete(id: string) {
-    if (!(await confirm({
-      title: t("hub.admin.owh.delete_confirm"),
-      confirmLabel: t("hub.admin.owh.delete"),
-      danger: true,
-    }))) return;
-    try {
+    if (!(await confirm({ title: t("hub.admin.owh.delete_confirm"), confirmLabel: t("hub.admin.owh.delete"), danger: true }))) return;
+    await run(async () => {
       await actions.remove(id);
       await loadWebhooks();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+    });
+  }
+
+  async function toggleEvents(id: string) {
+    const next = eventsOpen === id ? null : id;
+    setEventsOpen(next);
+    if (next && !savedSubs[id]) {
+      await run(async () => {
+        const subs = await actions.getSubscriptions(id);
+        setSavedSubs((s) => ({ ...s, [id]: subs }));
+      });
     }
   }
 
-  async function handleEnable(id: string) {
-    try {
-      await actions.enable(id);
-      await loadWebhooks();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }
-
-  async function handleDisable(id: string) {
-    try {
-      await actions.update(id, { active: false });
-      await loadWebhooks();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }
-
-  async function handleRotateSecret(id: string) {
-    try {
-      const result = await actions.rotateSecret(id);
-      setRotatedSecret({ id, secret: result.secret });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }
-
-  async function togglePanel(id: string) {
-    const panel = panelFor(id);
-    const expanded = !panel.expanded;
-    updatePanel(id, { expanded });
-    if (expanded && !panel.subscriptionsLoaded) {
-      try {
-        const subscriptions = await actions.getSubscriptions(id);
-        updatePanel(id, { subscriptions, subscriptionsLoaded: true });
-      } catch (e) {
-        setError(e instanceof Error ? e.message : String(e));
-      }
-    }
-    if (expanded && !panel.deliveriesLoaded) {
-      await loadDeliveries(id, { eventType: "", success: "", append: false });
-      updatePanel(id, { deliveriesLoaded: true });
-    }
-  }
-
-  async function saveSubscriptions(id: string) {
-    const panel = panelFor(id);
-    if (!eventSubscriptionsAreValid(panel.subscriptions)) {
-      setError("Select at least one channel for message events before saving.");
-      return;
-    }
-    updatePanel(id, { savingSubscriptions: true });
-    setError(null);
-    try {
-      await actions.setSubscriptions(id, panel.subscriptions);
-      await loadWebhooks();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      updatePanel(id, { savingSubscriptions: false });
-    }
-  }
-
-  async function loadDeliveries(
-    id: string,
-    opts: { eventType: string; success: string; cursor?: string; append: boolean },
-  ) {
-    updatePanel(id, { loadingDeliveries: true });
+  async function loadLog(id: string, eventType: string, success: string, cursor?: string) {
+    setLogs((l) => ({ ...l, [id]: { rows: l[id]?.rows ?? [], eventType, success, loading: true } }));
     try {
       const rows = await actions.listDeliveries(id, {
         limit: 50,
-        cursor: opts.cursor,
-        eventType: opts.eventType || undefined,
-        success: opts.success === "" ? undefined : opts.success === "true",
+        cursor,
+        eventType: eventType || undefined,
+        success: success === "" ? undefined : success === "true",
       });
-      const panel = panelFor(id);
-      updatePanel(id, {
-        deliveries: opts.append ? [...panel.deliveries, ...rows] : rows,
-        deliveryEventFilter: opts.eventType,
-        deliverySuccessFilter: opts.success,
-      });
+      setLogs((l) => ({ ...l, [id]: { rows: cursor ? [...(l[id]?.rows ?? []), ...rows] : rows, eventType, success, loading: false } }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      updatePanel(id, { loadingDeliveries: false });
+      setError(errorMessage(e));
+      setLogs((l) => ({ ...l, [id]: { ...(l[id] ?? { rows: [], eventType, success }), loading: false } }));
     }
   }
 
-  function statusBadge(wh: OutgoingWebhookSummary) {
-    if (!wh.active && wh.failure_count > 0) {
-      return (
-        <span
-          className="status-badge status-badge-danger"
-          onClick={() => togglePanel(wh.id)}
-          title={t("hub.admin.owh.status.failed_title")}
-        >
-          {t("hub.admin.owh.status.failed")}
-        </span>
-      );
-    }
+  function toggleLog(id: string) {
+    const next = logOpen === id ? null : id;
+    setLogOpen(next);
+    if (next && !logs[id]) void loadLog(id, "", "");
+  }
+
+  function description(wh: OutgoingWebhookSummary): string {
+    const host = hostOf(wh.url);
+    const disclosed = disclosures?.find((d) => d.host === host && (d.channels.length > 0 || d.allChannels));
+    const events = disclosed
+      ? t("hub.admin.links.integrations.events_including", {
+          count: wh.subscription_count,
+          channels: disclosed.allChannels ? t("hub_card.disclosure.all_channels") : joinList(disclosed.channels.map((c) => `#${c}`), i18n.language),
+        })
+      : t("hub.admin.links.integrations.events", { count: wh.subscription_count });
+    const parts = [events];
     if (!wh.active) {
-      return <span className="status-badge">{t("hub.admin.owh.status.disabled")}</span>;
+      parts.push(t(wh.failure_count > 0 ? "hub.admin.links.integrations.stopped" : "hub.admin.links.integrations.paused"));
     }
-    return <span className="status-badge status-badge-success">{t("hub.admin.owh.status.active")}</span>;
+    if (wh.last_delivery_at) parts.push(t("hub.admin.links.integrations.last_ok", { when: formatRelative(wh.last_delivery_at) }));
+    return parts.join(" · ");
   }
 
   return (
-    <SettingRow
-      title={t("hub.admin.tabs.outgoing_webhooks")}
-      state={webhooks.length === 0
-        ? t("hub.admin.owh.state.none")
-        : t("hub.admin.owh.state.some", { count: webhooks.length })}
-      meta={webhooks.length > 0 ? String(webhooks.length) : undefined}
-    >
+    <div className="vs-group">
       {dialog}
-      <p className="muted">{t("hub.admin.owh.hint")}</p>
-
-      {error && <p className="error-text">{error}</p>}
-
-      <div className="settings-section">
-        <label className="settings-label">URL</label>
-        <input
-          type="text"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          placeholder="https://example.com/hooks/wavvon"
-          style={{ width: "100%" }}
-        />
-      </div>
-      <div className="settings-section">
-        <label className="settings-label">{t("hub.admin.owh.name_label")}</label>
-        <input
-          type="text"
-          value={displayName}
-          onChange={(e) => setDisplayName(e.target.value)}
-          placeholder={t("hub.admin.owh.name_placeholder")}
-          style={{ width: "100%" }}
-        />
-      </div>
-      <div className="settings-section">
-        <button onClick={handleCreate} disabled={creating || !url.trim()}>
-          {creating ? t("hub.admin.owh.adding") : t("hub.admin.owh.add")}
-        </button>
-      </div>
-
-      {createdSecret && (
-        <SecretRevealDialog
-          title={t("hub.admin.owh.secret.created")}
-          warning={t("hub.admin.owh.secret.warn_created")}
-          secret={createdSecret}
-          onDismiss={() => setCreatedSecret(null)}
-        />
-      )}
-
-      {webhooks.length === 0 ? (
-        <p className="muted">{t("hub.admin.owh.empty")}</p>
-      ) : (
-        <table className="members-table" style={{ marginTop: "var(--space-4)" }}>
-          <thead>
-            <tr>
-              <th>{t("hub.admin.owh.col.name")}</th>
-              <th>URL</th>
-              <th>{t("hub.admin.owh.col.subscriptions")}</th>
-              <th>{t("hub.admin.owh.col.status")}</th>
-              <th>{t("hub.admin.owh.col.last_delivery")}</th>
-              <th>{t("hub.admin.owh.col.actions")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {webhooks.map((wh) => {
-              const panel = panelFor(wh.id);
-              return (
-                <React.Fragment key={wh.id}>
-                  <tr>
-                    <td>{wh.display_name || hostOf(wh.url)}</td>
-                    <td><code className="muted" style={{ fontSize: "var(--text-xs)" }}>{hostOf(wh.url)}</code></td>
-                    <td>{wh.subscription_count} event types</td>
-                    <td>{statusBadge(wh)}</td>
-                    <td>
-                      {wh.last_delivery_at ? formatRelative(wh.last_delivery_at) : <span className="muted">—</span>}
-                    </td>
-                    <td style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
-                      <button className="btn-small btn-secondary" onClick={() => togglePanel(wh.id)}>
-                        {panel.expanded ? t("hub.admin.owh.hide") : t("hub.admin.owh.manage")}
-                      </button>
-                      <button className="btn-small btn-secondary danger" onClick={() => handleDelete(wh.id)}>
-                        {t("hub.admin.owh.delete")}
-                      </button>
-                    </td>
-                  </tr>
-                  {panel.expanded && (
-                    <tr>
-                      <td colSpan={6}>
-                        <div style={{ padding: "var(--space-3)", background: "var(--bg-sunken)", borderRadius: "var(--r-md)", display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-                          <div>
-                            <div style={{ display: "flex", gap: "var(--space-2)", marginBottom: "var(--space-2)" }}>
-                              {wh.active ? (
-                                <button className="btn-small btn-secondary" onClick={() => handleDisable(wh.id)}>
-                                  {t("hub.admin.owh.disable")}
-                                </button>
-                              ) : (
-                                <button className="btn-small" onClick={() => handleEnable(wh.id)}>
-                                  {t("hub.admin.owh.reenable")}
-                                </button>
-                              )}
-                              <button className="btn-small btn-secondary" onClick={() => handleRotateSecret(wh.id)}>
-                                {t("hub.admin.owh.rotate")}
-                              </button>
-                            </div>
-                            {rotatedSecret?.id === wh.id && (
-                              <SecretRevealDialog
-                                title={t("hub.admin.owh.secret.rotated")}
-                                warning={t("hub.admin.owh.secret.warn_rotated")}
-                                secret={rotatedSecret.secret}
-                                onDismiss={() => setRotatedSecret(null)}
-                              />
-                            )}
-                          </div>
-
-                          <div>
-                            <label className="settings-label">{t("hub.admin.owh.subs.title")}</label>
-                            <p className="muted">{t("hub.admin.owh.subs.hint")}</p>
-                            {!panel.subscriptionsLoaded ? (
-                              <p className="muted">{t("hub.admin.owh.subs.loading")}</p>
-                            ) : (
-                              <>
-                                <EventSubscriptionEditor
-                                  channels={textChannels}
-                                  value={panel.subscriptions}
-                                  onChange={(subs) => updatePanel(wh.id, { subscriptions: subs })}
-                                />
-                                <div style={{ marginTop: "var(--space-2)" }}>
-                                  <button onClick={() => saveSubscriptions(wh.id)} disabled={panel.savingSubscriptions}>
-                                    {panel.savingSubscriptions ? t("hub.admin.owh.subs.saving") : t("hub.admin.owh.subs.save")}
-                                  </button>
-                                </div>
-                              </>
-                            )}
-                          </div>
-
-                          <div>
-                            <label className="settings-label">{t("hub.admin.owh.log.title")}</label>
-                            <div style={{ display: "flex", gap: "var(--space-2)", marginBottom: "var(--space-2)" }}>
-                              <select
-                                value={panel.deliveryEventFilter}
-                                onChange={(e) =>
-                                  loadDeliveries(wh.id, {
-                                    eventType: e.target.value,
-                                    success: panel.deliverySuccessFilter,
-                                    append: false,
-                                  })
-                                }
-                              >
-                                <option value="">{t("hub.admin.owh.log.all_events")}</option>
-                                {Array.from(new Set(panel.deliveries.map((d) => d.event_type))).map((ev) => (
-                                  <option key={ev} value={ev}>{ev}</option>
-                                ))}
-                              </select>
-                              <select
-                                value={panel.deliverySuccessFilter}
-                                onChange={(e) =>
-                                  loadDeliveries(wh.id, {
-                                    eventType: panel.deliveryEventFilter,
-                                    success: e.target.value,
-                                    append: false,
-                                  })
-                                }
-                              >
-                                <option value="">{t("hub.admin.owh.log.all_statuses")}</option>
-                                <option value="true">{t("hub.admin.owh.log.success")}</option>
-                                <option value="false">{t("hub.admin.owh.log.failure")}</option>
-                              </select>
-                            </div>
-                            {panel.deliveries.length === 0 ? (
-                              <p className="muted">{t("hub.admin.owh.log.empty")}</p>
-                            ) : (
-                              <table className="members-table">
-                                <thead>
-                                  <tr>
-                                    <th>{t("hub.admin.owh.log.col.time")}</th>
-                                    <th>{t("hub.admin.owh.log.col.event")}</th>
-                                    <th>{t("hub.admin.owh.log.col.attempt")}</th>
-                                    <th>{t("hub.admin.owh.col.status")}</th>
-                                    <th>{t("hub.admin.owh.log.col.result")}</th>
-                                  </tr>
-                                </thead>
-                                <tbody>
-                                  {panel.deliveries.map((d) => (
-                                    <tr key={d.id}>
-                                      <td>{formatRelative(d.attempted_at)}</td>
-                                      <td><code>{d.event_type}</code></td>
-                                      <td>{d.attempt_number}</td>
-                                      <td>{d.status_code ?? <span className="muted">—</span>}</td>
-                                      <td>
-                                        {d.success ? (
-                                          <span className="status-badge status-badge-success">OK</span>
-                                        ) : (
-                                          <span className="status-badge status-badge-danger" title={d.error_msg ?? undefined}>
-                                            {t("hub.admin.owh.log.failed")}
-                                          </span>
-                                        )}
-                                      </td>
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
-                            )}
-                            <div style={{ marginTop: "var(--space-2)" }}>
-                              <button
-                                className="btn-small btn-secondary"
-                                disabled={panel.loadingDeliveries}
-                                onClick={() =>
-                                  loadDeliveries(wh.id, {
-                                    eventType: panel.deliveryEventFilter,
-                                    success: panel.deliverySuccessFilter,
-                                    cursor: panel.deliveries[panel.deliveries.length - 1]?.id,
-                                    append: true,
-                                  })
-                                }
-                              >
-                                {panel.loadingDeliveries ? t("hub.admin.owh.log.loading") : t("hub.admin.owh.log.load_more")}
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-                    </tr>
+      <h2 className="vs-group-title">{t("hub.admin.links.integrations.outgoing")}</h2>
+      <SettingsCard>
+        {webhooks?.map((wh) => {
+          const subs = draftSubs[wh.id] ?? savedSubs[wh.id];
+          const log = logs[wh.id];
+          return (
+            <SettingsListRow
+              key={wh.id}
+              title={wh.display_name ? <>{wh.url} <span className="lk-row-aside">{wh.display_name}</span></> : wh.url}
+              description={description(wh)}
+              extra={(eventsOpen === wh.id || logOpen === wh.id || rotated?.id === wh.id) ? (
+                <>
+                  {rotated?.id === wh.id && (
+                    <SecretReveal
+                      title={t("hub.admin.owh.secret.rotated")}
+                      warning={t("hub.admin.owh.secret.warn_rotated")}
+                      secret={rotated.secret}
+                      onDismiss={() => setRotated(null)}
+                    />
                   )}
-                </React.Fragment>
-              );
-            })}
-          </tbody>
-        </table>
-      )}
-
+                  {eventsOpen === wh.id && (
+                    subs
+                      ? <EventSubscriptionEditor channels={textChannels} value={subs} onChange={(next) => setDraftSubs((d) => ({ ...d, [wh.id]: next }))} />
+                      : <p className="muted">{t("hub.admin.owh.subs.loading")}</p>
+                  )}
+                  {logOpen === wh.id && (
+                    <div className="lk-log">
+                      <div className="lk-code-row">
+                        <select
+                          aria-label={t("hub.admin.owh.log.all_events")}
+                          value={log?.eventType ?? ""}
+                          onChange={(e) => void loadLog(wh.id, e.target.value, log?.success ?? "")}
+                        >
+                          <option value="">{t("hub.admin.owh.log.all_events")}</option>
+                          {Array.from(new Set((log?.rows ?? []).map((d) => d.event_type))).map((ev) => (
+                            <option key={ev} value={ev}>{ev}</option>
+                          ))}
+                        </select>
+                        <select
+                          aria-label={t("hub.admin.owh.log.all_statuses")}
+                          value={log?.success ?? ""}
+                          onChange={(e) => void loadLog(wh.id, log?.eventType ?? "", e.target.value)}
+                        >
+                          <option value="">{t("hub.admin.owh.log.all_statuses")}</option>
+                          <option value="true">{t("hub.admin.owh.log.success")}</option>
+                          <option value="false">{t("hub.admin.owh.log.failure")}</option>
+                        </select>
+                      </div>
+                      {!log || log.rows.length === 0 ? (
+                        <p className="muted">{log?.loading ? t("hub.admin.owh.log.loading") : t("hub.admin.owh.log.empty")}</p>
+                      ) : (
+                        <table className="members-table">
+                          <thead>
+                            <tr>
+                              <th>{t("hub.admin.owh.log.col.time")}</th>
+                              <th>{t("hub.admin.owh.log.col.event")}</th>
+                              <th>{t("hub.admin.owh.log.col.attempt")}</th>
+                              <th>{t("hub.admin.owh.col.status")}</th>
+                              <th>{t("hub.admin.owh.log.col.result")}</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {log.rows.map((d) => (
+                              <tr key={d.id}>
+                                <td>{formatRelative(d.attempted_at)}</td>
+                                <td><code>{d.event_type}</code></td>
+                                <td>{d.attempt_number}</td>
+                                <td>{d.status_code ?? <span className="muted">—</span>}</td>
+                                <td>
+                                  {d.success ? (
+                                    <span className="status-badge status-badge-success">{t("hub.admin.owh.log.success")}</span>
+                                  ) : (
+                                    <span className="status-badge status-badge-danger" title={d.error_msg ?? undefined}>{t("hub.admin.owh.log.failed")}</span>
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      )}
+                      {log && log.rows.length > 0 && (
+                        <button
+                          type="button"
+                          className="btn-small"
+                          disabled={log.loading}
+                          onClick={() => void loadLog(wh.id, log.eventType, log.success, log.rows[log.rows.length - 1]?.id)}
+                        >
+                          {log.loading ? t("hub.admin.owh.log.loading") : t("hub.admin.owh.log.load_more")}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </>
+              ) : undefined}
+            >
+              <button type="button" className="btn-small" aria-expanded={eventsOpen === wh.id} onClick={() => void toggleEvents(wh.id)}>
+                {t("hub.admin.links.integrations.events_button")} <ChevronIcon size={10} />
+              </button>
+              <button type="button" className="btn-small" aria-expanded={logOpen === wh.id} onClick={() => toggleLog(wh.id)}>
+                {t("hub.admin.links.integrations.deliveries")}
+              </button>
+              <SmallMenu
+                label={t("hub.admin.links.integrations.more")}
+                items={[
+                  wh.active
+                    ? { label: t("hub.admin.owh.disable"), onSelect: () => void run(async () => { await actions.update(wh.id, { active: false }); await loadWebhooks(); }) }
+                    : { label: t("hub.admin.owh.reenable"), onSelect: () => void run(async () => { await actions.enable(wh.id); await loadWebhooks(); }) },
+                  { label: t("hub.admin.links.integrations.new_secret"), onSelect: () => void run(async () => setRotated({ id: wh.id, secret: (await actions.rotateSecret(wh.id)).secret })) },
+                  { label: t("hub.admin.owh.delete"), danger: true, separated: true, onSelect: () => void handleDelete(wh.id) },
+                ]}
+              />
+            </SettingsListRow>
+          );
+        })}
+        <div className="st-field-row">
+          <input type="text" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={t("hub.admin.links.integrations.url")} aria-label={t("hub.admin.links.integrations.url")} />
+          <input type="text" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder={t("hub.admin.links.integrations.name")} aria-label={t("hub.admin.links.integrations.name")} />
+          <button type="button" className="btn-small" onClick={() => void handleCreate()} disabled={creating || !url.trim()}>
+            {t("hub.admin.links.integrations.add")}
+          </button>
+        </div>
+        {createdSecret && (
+          <div className="vs-row-extra">
+            <SecretReveal
+              title={t("hub.admin.owh.secret.created")}
+              warning={t("hub.admin.owh.secret.warn_created")}
+              secret={createdSecret}
+              onDismiss={() => setCreatedSecret(null)}
+            />
+          </div>
+        )}
+      </SettingsCard>
+      {error && <p className="vs-error" role="alert">{error}</p>}
       {disclosures && (
-        <p className="muted">
+        <p className="lk-note">
           {disclosures.length === 0
             ? t("hub.admin.owh.disclosure_note")
             : t("hub.admin.owh.disclosure_note_quoted", {
@@ -535,6 +375,6 @@ export function OutgoingWebhooksSection({ channels, actions }: Props) {
               })}
         </p>
       )}
-    </SettingRow>
+    </div>
   );
 }

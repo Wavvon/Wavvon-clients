@@ -266,9 +266,8 @@ export {
   listAlliances, createAlliance, leaveAlliance,
   listPendingAllianceInvites, acceptAllianceInvite, declineAllianceInvite,
   listAllianceSharedChannels, shareChannelWithAlliance, unshareChannelFromAlliance,
-  setAllianceVoiceRemoteJoin,
   createAllianceInvite, sendAlliancePushInvite, joinAllianceByCode,
-  getAllianceMembers, getAlliancePeopleVisible, setAlliancePeopleVisible, listAlliancePeople,
+  getAllianceMembers, getAlliance, getOwnHubKey, setAlliancePeopleVisible, listAlliancePeople,
   listAllianceManagers, grantAllianceManager, revokeAllianceManager,
 } from "./commands/alliances";
 export type { Alliance, AllianceDetail, AllianceMember, AllianceInvite, PendingAllianceInvite, SharedChannel } from "./commands/alliances";

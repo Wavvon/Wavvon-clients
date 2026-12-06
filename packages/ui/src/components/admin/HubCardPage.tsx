@@ -13,7 +13,7 @@ import { fileToDataUrl } from "../../utils/imageFile";
 import { languageName } from "../../utils/hubCard";
 import type { MessageDisclosure } from "../../utils/messageDisclosure";
 import type { CrestEditorActions, OwnCrest } from "./CrestEditor";
-import type { ServerTagsSectionActions } from "./ServerTagsSection";
+import type { ServerTagsSectionActions } from "./OtherHubsPage";
 
 export interface InviteLandingActions {
   /** The card as the hub serves it; `imageUrl` is absolute, so the preview can load it. */

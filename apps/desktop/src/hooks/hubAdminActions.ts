@@ -23,6 +23,9 @@ import type {
   AllianceManager,
   WebhooksSectionActions,
   AlliancesSectionActions,
+  AllianceDetail,
+  AdminApp,
+  ProgramsActions,
   HubIconsSectionActions,
   SurveyAdminSectionActions,
   HubIcon,
@@ -134,8 +137,11 @@ export const inviteActions: InviteManagerActions = {
     invoke("update_hub_branding", { defaultInviteRoleId: settings.default_invite_role_id }),
 };
 
-export const allianceActions: AlliancesSectionActions = {
+/** Everything but this hub's own key, which needs the hub's URL: see `makeAllianceActions`. */
+export const allianceActions: Omit<AlliancesSectionActions, "ownHubKey"> = {
   listAlliances: () => invoke<Alliance[]>("list_alliances"),
+  getAlliance: (allianceId) => invoke<AllianceDetail>("get_alliance", { allianceId }),
+  setAlliancePeopleVisible: (allianceId, visible) => invoke("set_alliance_people_visible", { allianceId, visible }),
   createAlliance: (name) => invoke<Alliance>("create_alliance", { name }),
   leaveAlliance: (allianceId) => invoke("leave_alliance", { allianceId }),
   listPendingAllianceInvites: () => invoke<PendingAllianceInvite[]>("list_pending_alliance_invites"),
@@ -162,6 +168,25 @@ export const allianceActions: AlliancesSectionActions = {
     invoke("join_alliance", {
       inviterHubUrl, allianceId, inviteToken, ownHubPublicUrl: ownHubUrl,
     }).then(() => {}),
+};
+
+/** The alliance actions for one hub; `people` is the hub's `alliance.people`. */
+export function makeAllianceActions(hubUrl: string, people: boolean): AlliancesSectionActions {
+  return {
+    ...allianceActions,
+    setAlliancePeopleVisible: people ? allianceActions.setAlliancePeopleVisible : undefined,
+    ownHubKey: async () => {
+      const info = (await getJson(`${hubUrl.replace(/\/+$/, "")}/info`)) as { public_key?: string } | null;
+      if (!info?.public_key) throw new Error("no /info");
+      return info.public_key;
+    },
+  };
+}
+
+export const programsActions: ProgramsActions = {
+  listApps: () => invoke<AdminApp[]>("admin_apps", { action: "list" }),
+  grantNeed: (pubkey, need) => invoke<AdminApp>("admin_apps", { action: "grant", pubkey, need }),
+  grantAllNeeds: (pubkey) => invoke<AdminApp>("admin_apps", { action: "grant_all", pubkey }),
 };
 
 export const submitToDirectory = (

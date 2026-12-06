@@ -219,6 +219,9 @@ export interface PendingAllianceInvite {
   invite_token: string;
   message: string | null;
   created_at: number;
+  /** What the inviter stated about the alliance (`links.names`); null when it did not. */
+  member_hub_names?: string[] | null;
+  shared_channel_count?: number | null;
 }
 
 export interface LobbyStatus {
@@ -445,6 +448,8 @@ export interface HubBadge {
   label: string;
   payload: BadgePayload;
   accepted_at: number;
+  /** The issuer's name as it sent it (`links.names`). */
+  issuer_name?: string | null;
 }
 
 /// `GET /badges/pending` → `routes/badges.rs::PendingBadgeResponse`.
@@ -457,6 +462,8 @@ export interface PendingBadgeOffer {
   id: string;
   from_hub_pubkey: string;
   from_hub_url: string;
+  /** The issuer's name as it sent it (`links.names`). */
+  from_hub_name?: string | null;
   label: string;
   note: string | null;
   payload: BadgePayload;

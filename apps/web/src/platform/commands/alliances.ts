@@ -97,31 +97,20 @@ export async function joinAllianceByCode(
   return r.json() as Promise<AllianceDetail>;
 }
 
-/** Turns remote voice joins on or off for one **leaf** channel we share
- *  (alliances.md "Moderation"). Re-shares the channel with the policy set:
- *  the share upsert also rewrites include_descendants, which is why this is
- *  for leaves only — on a category it would silently unshare the subtree.
- *  A descendant that has no direct share row gets one here, which is exactly
- *  how a single room inside a recursively shared category is turned off. */
-export async function setAllianceVoiceRemoteJoin(
-  allianceId: string,
-  channelId: string,
-  policy: "allowed" | "none",
-): Promise<void> {
-  await hubFetch(`/alliances/${allianceId}/channels`, {
-    method: "POST",
-    body: JSON.stringify({ channel_id: channelId, include_descendants: false, voice_remote_join: policy }),
-  });
-}
-
 export async function getAllianceMembers(allianceId: string): Promise<AllianceMember[]> {
   const r = await hubFetch(`/alliances/${allianceId}`);
   return ((await r.json()) as AllianceDetail).members;
 }
 
-export async function getAlliancePeopleVisible(allianceId: string): Promise<boolean> {
+export async function getAlliance(allianceId: string): Promise<AllianceDetail> {
   const r = await hubFetch(`/alliances/${allianceId}`);
-  return ((await r.json()) as AllianceDetail).people_visible ?? false;
+  return r.json() as Promise<AllianceDetail>;
+}
+
+/** The active hub's own key, as `/info` gives it. */
+export async function getOwnHubKey(): Promise<string> {
+  const r = await hubFetch("/info");
+  return ((await r.json()) as { public_key: string }).public_key;
 }
 
 export async function setAlliancePeopleVisible(allianceId: string, visible: boolean): Promise<void> {

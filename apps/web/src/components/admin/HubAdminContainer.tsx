@@ -6,7 +6,7 @@ import {
   listAdminRecoveryRequests, approveRecoveryRequest, denyRecoveryRequest,
   openRotationRequest, getRotationRequestBundle, attestRotationRequest,
 } from "@platform";
-import { HubAdminPage, RecoveryContactsSection, OutgoingWebhooksSection, SettingsModal, readDisclosures } from "@wavvon/ui";
+import { HubAdminPage, RecoveryContactsSection, SettingsModal, readDisclosures } from "@wavvon/ui";
 import { DISCOVERY_URL } from "../../constants";
 import type { InviteLandingActions, RecoveryContactsSectionActions } from "@wavvon/ui";
 import type { HubLanding } from "@wavvon/core";
@@ -53,6 +53,10 @@ const contentReportActions = { listReports, reviewReport };
 const lockdownActions = { getLockdown, putLockdown };
 const banlistFlagActions = { listFlags: listBanlistFlags, dismissFlag: dismissBanlistFlag };
 const lookupName = (pk: string) => getUserProfile(pk).then((p) => p.display_name ?? null);
+const programsActions = { listApps: adminListApps, grantNeed: adminGrantAppNeed, grantAllNeeds: adminGrantAllAppNeeds };
+const allianceActionsWithPeople = allianceActions;
+const allianceActionsNoPeople = { ...allianceActions, setAlliancePeopleVisible: undefined };
+import { adminListApps, adminGrantAppNeed, adminGrantAllAppNeeds } from "../../platform/commands/apps";
 import { listRecoveryPeople, listRecoveryRequestsToAttest } from "../../platform/commands/recoveryPeople";
 import { outgoingWebhookActions } from "./outgoingWebhookActions";
 import { getCrestPolicy, getOwnCrest, saveCrestPolicy, saveOwnCrest } from "../../platform/commands/crestPolicy";
@@ -231,7 +235,7 @@ export function HubAdminContainer({
           ? (activeHubSupports("hub.theme.uploadedat") ? hubThemeActionsWithDate : hubThemeActions)
           : undefined}
         hubLanguagesActions={activeHubSupports("hub.languages") && isAdmin ? hubLanguagesActions : undefined}
-        allianceActions={allianceActions}
+        allianceActions={activeHubSupports("alliance.people") ? allianceActionsWithPeople : allianceActionsNoPeople}
         hubIconActions={hubIconActions}
         emojiActions={(activeHubSupports("emojis.manage") ? canDo("emojis.manage") : isAdmin)
           ? (activeHubSupports("content.edit") ? emojiActionsWithRename : emojiActions)
@@ -252,9 +256,9 @@ export function HubAdminContainer({
           lookupName,
           pages: activeHubSupports("moderation.pages"),
         }}
-        renderOutgoingWebhooks={() => (
-          <OutgoingWebhooksSection channels={channels} actions={outgoingWebhookActions} />
-        )}
+        outgoingWebhookActions={outgoingWebhookActions}
+        programsActions={activeHubSupports("apps.needs") ? programsActions : undefined}
+        boundSeatsApproved={activeHubSupports("apps.boundinvite")}
         renderRecoveryContacts={() => {
           const recoveryActions: RecoveryContactsSectionActions = {
             getContacts: getRecoveryContacts,

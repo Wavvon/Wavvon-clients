@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { openHubAdminSection } from "../helpers/settings";
-import { channelButton, confirmInApp, createChannel, expectInHub, hubApi, newMemberPage, openSettingRow, uniqueName } from "./helpers/live";
+import { channelButton, confirmInApp, createChannel, expectInHub, hubApi, listRow, newMemberPage, openSettingRow, uniqueName } from "./helpers/live";
 
 // P18 — admin features ported from desktop: audit log, hub icon library,
 // alliances, entry requirements (lobby/challenge/ban lists), and per-channel bans. Each is
@@ -57,37 +57,50 @@ test("alliance: create, share a channel, unshare, leave", async ({ page }) => {
   await createChannel(page, chan);
 
   await openAdminTab(page, "Alliances");
-  await expect(page.getByRole("heading", { name: "Alliances" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Alliances", exact: true })).toBeVisible();
 
+  // H-Alleanze: "+ Add alliance" opens a menu, and its first item the name field.
   const name = uniqueName("Pact");
-  const create = await openSettingRow(page, "Create alliance");
-  await create.getByPlaceholder("Alliance name").fill(name);
-  await create.getByRole("button", { name: "Create alliance" }).click();
+  await page.getByRole("button", { name: "+ Add alliance" }).click();
+  await page.getByRole("menuitem", { name: /Create a new alliance/ }).click();
+  await page.getByPlaceholder("Alliance name").fill(name);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
 
-  // The alliances themselves are in the form the "Your alliances" row opens
-  // to; opening it closes the creator above.
-  const yours = await openSettingRow(page, "Your alliances");
-  const section = yours.locator(".alliance-row", { hasText: name });
-  await expect(section).toBeVisible({ timeout: 10000 });
+  // Creating opens the new alliance's own page (H-Alleanza).
+  await expect(page.locator(".settings-page-title")).toHaveText(name, { timeout: 10000 });
 
-  // Expand the alliance and share the channel. The select's option label
-  // carries the channel's "# " icon prefix (AlliancesSection.tsx), not the
-  // bare name.
-  await section.getByRole("button", { name: new RegExp(name) }).click();
-  await section.locator("select").selectOption({ label: `# ${chan}` });
-  await section.getByRole("button", { name: "Share", exact: true }).click();
-  // getByText also matches the (still-present) <option> with the same label
-  // in the share select — scope to the shared-channel row itself.
-  await expect(section.locator(".settings-row", { hasText: `# ${chan}` })).toBeVisible({ timeout: 10000 });
+  // Back on the list, the alliance is one of this hub's.
+  await page.locator(".settings-back").click();
+  const row = listRow(page, name);
+  await expect(row).toBeVisible({ timeout: 10000 });
+  await row.click();
+  await expect(page.locator(".settings-page-title")).toHaveText(name, { timeout: 10000 });
+
+  // Share the channel. The option label carries the channel's "# " prefix.
+  const channels = page.locator(".vs-group", { has: page.getByRole("heading", { name: /^Channels you share/ }) });
+  await expect(channels.getByText("No channels shared yet.")).toBeVisible({ timeout: 10000 });
+  await channels.getByRole("button", { name: "+ Add a channel" }).click();
+  await channels.getByLabel("+ Add a channel").selectOption({ label: `# ${chan}` });
+  await channels.getByRole("button", { name: "Share", exact: true }).click();
+  const shared = listRow(page, chan);
+  await expect(shared).toBeVisible({ timeout: 10000 });
+  await expect(page.getByRole("heading", { name: "Channels you share · 1", exact: true })).toBeVisible();
+
+  // The hub agrees it is shared.
+  const alliances = await hubApi<Array<{ id: string; name: string }>>(page, "/alliances");
+  const alliance = alliances.find((a) => a.name === name)!;
+  const sharedNow = await hubApi<Array<{ channel_name: string }>>(page, `/alliances/${alliance.id}/channels`);
+  expect(sharedNow.map((s) => s.channel_name)).toContain(chan);
 
   // Unshare it.
-  await section.getByRole("button", { name: "Unshare" }).click();
-  await expect(section.getByText("No channels shared yet.")).toBeVisible({ timeout: 10000 });
+  await shared.getByRole("button", { name: "Remove" }).click();
+  await expect(channels.getByText("No channels shared yet.")).toBeVisible({ timeout: 10000 });
 
-  // Leave the alliance.
-  await section.getByRole("button", { name: "Leave" }).click();
+  // Leave the alliance: back to the list, and it is no longer there.
+  await page.getByRole("button", { name: "Leave", exact: true }).click();
   await confirmInApp(page);
-  await expect(page.locator(".alliance-row", { hasText: name })).toBeHidden({ timeout: 10000 });
+  await expect(page.getByRole("heading", { name: /^Your alliances/ })).toBeVisible({ timeout: 10000 });
+  await expect(listRow(page, name)).toBeHidden({ timeout: 10000 });
 });
 
 // Hub settings are a draft until the page's one Save (Wavvon-clients#567).
