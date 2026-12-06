@@ -41,12 +41,12 @@ test("a moderator reads an application and rejects it with a reason", async ({ p
     await page.getByRole("button", { name: "Hub settings" }).click();
     await openHubAdminSection(page, "Approval queue");
 
-    const row = page.locator("tr", { hasText: name });
-    await row.getByRole("button", { name: "Application", exact: true }).click();
-    await expect(page.getByText("To play on weekends")).toBeVisible({ timeout: 10000 });
+    const row = page.locator(".vs-row").filter({ hasText: name });
+    await expect(row.getByText(/To play on weekends/)).toBeVisible({ timeout: 10000 });
+    await row.getByRole("button", { name: "Reject", exact: true }).click();
     await page.getByPlaceholder(/Reason the applicant will read/).fill("Members only from our club");
-    await page.getByRole("button", { name: "Reject", exact: true }).click();
-    await expect(page.locator("tr", { hasText: name })).toHaveCount(0, { timeout: 10000 });
+    await page.locator(".jn-reject").getByRole("button", { name: "Reject", exact: true }).click();
+    await expect(page.locator(".vs-row").filter({ hasText: name })).toHaveCount(0, { timeout: 10000 });
 
     await member.getByRole("button", { name: /Check again/ }).click();
     await expect(member.getByText(/Members only from our club/)).toBeVisible({ timeout: 10000 });
