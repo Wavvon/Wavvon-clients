@@ -7,6 +7,7 @@ import { useDraftSection } from "../settings/SettingsDraft";
 import { SettingsListRow } from "../settings/SettingsListRow";
 import { useSettingsSubpage } from "../settings/SettingsSubpage";
 import { Switch } from "../settings/Switch";
+import { LockedGroup } from "../settings/LockedGroup";
 import { SettingsCard, SettingsCardRow } from "../settings/voice/SettingsCard";
 import type { RolesSectionActions } from "./RolesSection";
 import { StickerStorageSection, type StickerStorageActions } from "./StickerStorageSection";
@@ -38,6 +39,9 @@ interface Props {
   settings?: StickerSettingsActions;
   /** `stickers.moderate`: the sticker archive. */
   storage?: StickerStorageActions;
+  /** Why there are no `settings` / no `storage`: shown greyed in their place. */
+  settingsReason?: string;
+  storageReason?: string;
   /** The "members may use other hubs' stickers" switch edits @everyone;
    *  `canManageRoles` is the permission changing it needs. */
   rolesActions: Pick<RolesSectionActions, "listRoles" | "updateRole">;
@@ -76,7 +80,7 @@ type View = { kind: "list" } | { kind: "pack"; id: string } | { kind: "limits" }
  *  e archivio" (the sticker limits and the archive). The switches, the limits
  *  and every name are one draft, kept here so a back link does not drop it;
  *  creating and deleting a pack and adding or removing a sticker happen at once. */
-export function StickersPage({ hubUrl, packs: packActions, settings: settingsActions, storage, rolesActions, canManageRoles }: Props) {
+export function StickersPage({ hubUrl, packs: packActions, settings: settingsActions, storage, settingsReason, storageReason, rolesActions, canManageRoles }: Props) {
   const { t } = useTranslation();
   const [view, setView] = useState<View>({ kind: "list" });
   const [packs, setPacks] = useState<StickerPack[] | null>(null);
@@ -254,6 +258,8 @@ export function StickersPage({ hubUrl, packs: packActions, settings: settingsAct
         draft={limitsDraft}
         onDraft={(key, v) => setLimitsDraft((d) => ({ ...d, [key]: v }))}
         storage={storage}
+        settingsReason={settingsReason}
+        storageReason={storageReason}
         hubUrl={hubUrl}
         onBack={() => setView({ kind: "list" })}
       />
@@ -325,7 +331,7 @@ export function StickersPage({ hubUrl, packs: packActions, settings: settingsAct
 }
 
 function LimitsView({
-  settings, settingsError, retry, draft, onDraft, storage, hubUrl, onBack,
+  settings, settingsError, retry, draft, onDraft, storage, settingsReason, storageReason, hubUrl, onBack,
 }: {
   settings: StickerSettings | null | undefined;
   settingsError: string | null;
@@ -333,6 +339,8 @@ function LimitsView({
   draft: Record<string, string>;
   onDraft: (key: string, value: string) => void;
   storage?: StickerStorageActions;
+  settingsReason?: string;
+  storageReason?: string;
   hubUrl: string;
   onBack: () => void;
 }) {
@@ -342,6 +350,7 @@ function LimitsView({
     <>
       <section>
         <h1>{t("hub.admin.stickers.limits_title")}</h1>
+        {settings === undefined && <LockedGroup title={t("hub.admin.sticker_settings.limits")} reason={settingsReason ?? ""} />}
         {settings === null && (settingsError ? <ErrorRetry message={settingsError} onRetry={retry} /> : <p className="muted">{t("hub.admin.sticker_settings.loading")}</p>)}
         {settings && (
           <div className="vs-group">
@@ -364,7 +373,13 @@ function LimitsView({
           </div>
         )}
       </section>
-      {storage && <StickerStorageSection actions={storage} hubUrl={hubUrl} />}
+      {storage
+        ? <StickerStorageSection actions={storage} hubUrl={hubUrl} />
+        : (
+          <section>
+            <LockedGroup as="h1" title={t("hub.admin.sticker_storage.title")} reason={storageReason ?? ""} />
+          </section>
+        )}
     </>
   );
 }

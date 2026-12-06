@@ -53,7 +53,7 @@ export function FolderMosaic({ hubs }: { hubs: Hub[] }) {
  */
 export function HubDrawer({
   hubs, layout, onLayoutChange, unreadByHub, noticeByHub, activeHubId, voiceHubId,
-  onSwitchHub, onHubContextMenu, onAddHub, onDiscover, onClose,
+  onSwitchHub, onHubContextMenu, onAddHub, onDiscover, directoryUnavailable, onClose,
 }: {
   hubs: Hub[];
   layout: HubLayout;
@@ -66,6 +66,8 @@ export function HubDrawer({
   onHubContextMenu: (e: React.MouseEvent, hub: Hub) => void;
   onAddHub?: () => void;
   onDiscover?: () => void;
+  /** The client has no public directory yet: Discover is shown greyed with the reason. */
+  directoryUnavailable?: boolean;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -320,8 +322,14 @@ export function HubDrawer({
                   <PlusIcon size={14} /> {t("hub.join")}
                 </button>
               )}
-              {onDiscover && (
-                <button type="button" className="hub-drawer-action" onClick={() => { onClose(); onDiscover(); }}>
+              {(onDiscover || directoryUnavailable) && (
+                <button
+                  type="button"
+                  className="hub-drawer-action"
+                  disabled={!onDiscover}
+                  title={onDiscover ? undefined : t("directory.unavailable")}
+                  onClick={() => { onClose(); onDiscover?.(); }}
+                >
                   <DiscoverIcon size={14} /> {t("hub.discover")}
                 </button>
               )}

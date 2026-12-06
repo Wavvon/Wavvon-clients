@@ -10281,11 +10281,11 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
 .settings-menu-item:hover {
   background: var(--surface);
 }
-.settings-menu-item:disabled {
+.settings-menu-item[aria-disabled="true"] {
   color: var(--text-faint);
   cursor: not-allowed;
 }
-.settings-menu-item:disabled:hover {
+.settings-menu-item[aria-disabled="true"]:hover {
   background: none;
 }
 .settings-menu-item.active {
@@ -10479,6 +10479,16 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
 .settings-search-results button:hover,
 .settings-search-results button:focus-visible {
   background: var(--surface-hover);
+}
+.settings-search-results button[aria-disabled="true"] {
+  color: var(--text-faint);
+  cursor: not-allowed;
+}
+.settings-search-results button[aria-disabled="true"]:hover {
+  background: none;
+}
+.vs-locked {
+  opacity: 0.6;
 }
 @media (max-width: 767px) {
   .settings-shell {

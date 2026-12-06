@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { formatPubkey } from "@wavvon/core";
 import type { SoundboardClip } from "../../types";
 import { ErrorRetry } from "../ErrorRetry";
 import { useConfirm } from "../ConfirmDialog";
@@ -8,6 +7,7 @@ import { EmojiPicker } from "../content/EmojiPicker";
 import { useDraftSection } from "../settings/SettingsDraft";
 import { SettingsListRow } from "../settings/SettingsListRow";
 import { SettingsCard } from "../settings/voice/SettingsCard";
+import { useNames, type NameSource } from "./useNames";
 import { NewSoundPage, type SoundClipLimits } from "./NewSoundPage";
 import { FALLBACK_CLIP_LIMITS } from "../../utils/soundClip";
 
@@ -31,13 +31,15 @@ export interface SoundboardAdminSectionActions {
 
 interface Props {
   actions: SoundboardAdminSectionActions;
+  /** Names the uploader of a sound; the short key stands in for one nobody can name. */
+  names: NameSource;
 }
 
 /** H-Soundboard: each sound with its icon, a way to hear it and to take it
  *  out, "+ Aggiungi un suono" opening H-Suono, and the longest piece a new
  *  sound may be. Icons and the duration are a draft until Save; adding and
  *  removing a sound happen at once. */
-export function SoundboardAdminSection({ actions }: Props) {
+export function SoundboardAdminSection({ actions, names }: Props) {
   const { t } = useTranslation();
   const { confirm, dialog } = useConfirm();
   const [clips, setClips] = useState<SoundboardClip[] | null>(null);
@@ -46,6 +48,7 @@ export function SoundboardAdminSection({ actions }: Props) {
   const [limits, setLimits] = useState<SoundClipLimits | null>(null);
   const [maxDraft, setMaxDraft] = useState("");
   const [icons, setIcons] = useState<Record<string, string>>({});
+  const nameOf = useNames((clips ?? []).map((c) => c.uploader), names);
   const fileRef = useRef<HTMLInputElement>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
 
@@ -173,7 +176,7 @@ export function SoundboardAdminSection({ actions }: Props) {
                 ? t("hub.admin.soundboard.change_icon", { duration })
                 : duration;
             const description = clip.uploader
-              ? `${iconText} · ${t("hub.admin.soundboard.uploaded_by", { who: formatPubkey(clip.uploader) })}`
+              ? `${iconText} · ${t("hub.admin.soundboard.uploaded_by", { who: nameOf(clip.uploader) })}`
               : iconText;
             const tile = icon
               ? <span className="ct-sound-icon">{icon}</span>

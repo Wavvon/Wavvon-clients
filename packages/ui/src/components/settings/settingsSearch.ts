@@ -6,6 +6,8 @@ export interface SettingsSearchHit<TId extends string> {
   id: TId;
   label: string;
   groupLabel: string;
+  /** Set when the page cannot be opened: the hit is listed, marked, and not followed. */
+  disabled?: string;
 }
 
 /** Menu entries whose name or keywords contain every word of the query,
@@ -20,12 +22,11 @@ export function searchSettings<TId extends string>(
   const scored: { hit: SettingsSearchHit<TId>; rank: number }[] = [];
   for (const g of groups) {
     for (const item of g.items) {
-      if (item.disabled !== undefined) continue;
       const label = fold(item.label);
       const haystack = [label, ...(item.keywords ?? []).map(fold)].join(" ");
       if (!words.every((w) => haystack.includes(w))) continue;
       scored.push({
-        hit: { id: item.id, label: item.label, groupLabel: g.label },
+        hit: { id: item.id, label: item.label, groupLabel: g.label, ...(item.disabled !== undefined && { disabled: item.disabled }) },
         rank: words.every((w) => label.includes(w)) ? 0 : 1,
       });
     }

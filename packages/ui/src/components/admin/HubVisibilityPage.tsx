@@ -5,6 +5,7 @@ import { useDraftSection } from "../settings/SettingsDraft";
 import { Switch } from "../settings/Switch";
 import { SettingsCard } from "../settings/voice/SettingsCard";
 import { SettingsListRow } from "../settings/SettingsListRow";
+import { LockedGroup } from "../settings/LockedGroup";
 import { InvitePicker } from "./InvitePicker";
 
 /** The hub's public online widget (`/admin/settings/widget`). */
@@ -38,6 +39,12 @@ export interface HubDirectoryActions {
 }
 
 const WIDGET_MODES: WidgetSettings["mode"][] = ["off", "counts", "names", "voice"];
+const WIDGET_MODE_KEYS = {
+  off: "hub.admin.widget.mode_off",
+  counts: "hub.admin.widget.mode_counts",
+  names: "hub.admin.widget.mode_names",
+  voice: "hub.admin.widget.mode_voice",
+} as const;
 
 /** The snippet an admin pastes into the community's own site. */
 export function widgetEmbedCode(hubUrl: string): string {
@@ -208,7 +215,7 @@ function WidgetCard({ hubUrl, actions, invites, onCreateInvite }: { hubUrl: stri
             disabled={!draft}
             onChange={(e) => setDraft((d) => (d ? { ...d, mode: e.target.value as WidgetSettings["mode"] } : d))}
           >
-            {WIDGET_MODES.map((m) => <option key={m} value={m}>{t(`hub.admin.widget.mode_${m}`)}</option>)}
+            {WIDGET_MODES.map((m) => <option key={m} value={m}>{t(WIDGET_MODE_KEYS[m])}</option>)}
           </select>
         </SettingsListRow>
         <SettingsListRow title={t("hub.admin.visibility.widget_invite")}>
@@ -236,18 +243,26 @@ interface Props extends InviteProps {
   hubUrl: string;
   /** Present when a directory is configured and the viewer may publish to it. */
   directory?: { url: string; actions: HubDirectoryActions };
+  /** Why there is no `directory`; the card is then shown greyed with it. */
+  directoryReason?: string;
   widget?: WidgetActions;
+  /** Why there is no `widget`; the card is then shown greyed with it. */
+  widgetReason?: string;
 }
 
 /** H-Visibilita: where the hub shows itself outside Wavvon. */
-export function HubVisibilityPage({ hubUrl, directory, widget, invites, onCreateInvite }: Props) {
+export function HubVisibilityPage({ hubUrl, directory, directoryReason, widget, widgetReason, invites, onCreateInvite }: Props) {
   const { t } = useTranslation();
   return (
     <section>
       <h1>{t("settings.menu.hub.visibility")}</h1>
       <p className="st-lead">{t("hub.admin.visibility.lead")}</p>
-      {directory && <DirectoryCard directoryUrl={directory.url} actions={directory.actions} invites={invites} onCreateInvite={onCreateInvite} />}
-      {widget && <WidgetCard hubUrl={hubUrl} actions={widget} invites={invites} onCreateInvite={onCreateInvite} />}
+      {directory
+        ? <DirectoryCard directoryUrl={directory.url} actions={directory.actions} invites={invites} onCreateInvite={onCreateInvite} />
+        : <LockedGroup title={t("hub.admin.visibility.directory")} reason={directoryReason ?? ""} />}
+      {widget
+        ? <WidgetCard hubUrl={hubUrl} actions={widget} invites={invites} onCreateInvite={onCreateInvite} />
+        : <LockedGroup title={t("hub.admin.visibility.widget")} reason={widgetReason ?? ""} />}
     </section>
   );
 }

@@ -49,6 +49,7 @@ export interface HubTopBarProps {
   savedDueCount?: number;
   onAddHub?: () => void;
   onDiscover?: () => void;
+  directoryUnavailable?: boolean;
   userMenu: UserMenuProps;
 }
 
@@ -297,6 +298,7 @@ export function HubTopBar(p: HubTopBarProps) {
           onHubContextMenu={openContext}
           onAddHub={p.onAddHub}
           onDiscover={p.onDiscover}
+          directoryUnavailable={p.directoryUnavailable}
           onClose={() => setDrawer(false)}
         />
       )}
