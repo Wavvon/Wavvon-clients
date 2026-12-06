@@ -6,6 +6,7 @@ import { useConfirm } from "../ConfirmDialog";
 import { useDraftSection } from "../settings/SettingsDraft";
 import { SettingsListRow } from "../settings/SettingsListRow";
 import { SettingsCard, SettingsCardRow } from "../settings/voice/SettingsCard";
+import { BlocklistChips } from "./BlocklistChips";
 
 /** The hub's discovery tags (edited on the hub card) and the badges between hubs. */
 export interface ServerTagsSectionActions {
@@ -43,20 +44,6 @@ function hostOf(url: string): string {
   }
 }
 
-/** The blocklist holds hub URLs; the field shows them without "https://"
- *  and gives a bare address that scheme back. */
-export function blocklistToField(list: string[]): string {
-  return list.map((u) => u.replace(/^https:\/\//, "")).join(", ");
-}
-
-export function fieldToBlocklist(field: string): string[] {
-  return field
-    .split(/[\s,]+/)
-    .map((s) => s.trim().replace(/\/+$/, ""))
-    .filter(Boolean)
-    .map((s) => (/^https?:\/\//.test(s) ? s : `https://${s}`));
-}
-
 interface Props {
   /** Present on a hub with `hub.crest`, for a viewer holding `hub.settings`. */
   crest?: CrestPolicyActions;
@@ -70,7 +57,7 @@ export function OtherHubsPage({ crest, badges: actions }: Props) {
   const { confirm, dialog } = useConfirm();
   const [saved, setSaved] = useState<CrestPolicy | null>(null);
   const [policy, setPolicy] = useState<CrestPolicy["policy"]>("all");
-  const [blocked, setBlocked] = useState("");
+  const [blocked, setBlocked] = useState<string[]>([]);
   const [crestError, setCrestError] = useState<string | null>(null);
   const [badges, setBadges] = useState<HubBadge[] | null>(null);
   const [pending, setPending] = useState<PendingBadgeOffer[]>([]);
@@ -85,7 +72,7 @@ export function OtherHubsPage({ crest, badges: actions }: Props) {
     crest.get().then((p) => {
       setSaved(p);
       setPolicy(p.policy);
-      setBlocked(blocklistToField(p.blocklist));
+      setBlocked(p.blocklist);
     }).catch((e) => setCrestError(errorMessage(e)));
   }, [crest]);
 
@@ -101,7 +88,7 @@ export function OtherHubsPage({ crest, badges: actions }: Props) {
 
   useEffect(() => { void loadBadges(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const blocklist = fieldToBlocklist(blocked);
+  const blocklist = blocked;
   const policyChanged = !!saved && policy !== saved.policy;
   const blocklistChanged = !!saved && blocklist.join("\n") !== saved.blocklist.join("\n");
   useDraftSection(
@@ -111,12 +98,11 @@ export function OtherHubsPage({ crest, badges: actions }: Props) {
       const next = { policy, blocklist };
       await crest!.save(next);
       setSaved(next);
-      setBlocked(blocklistToField(next.blocklist));
     },
     () => {
       if (!saved) return;
       setPolicy(saved.policy);
-      setBlocked(blocklistToField(saved.blocklist));
+      setBlocked(saved.blocklist);
     },
   );
 
@@ -186,13 +172,7 @@ export function OtherHubsPage({ crest, badges: actions }: Props) {
                   </div>
                 </SettingsCardRow>
                 <SettingsCardRow title={t("hub.admin.links.other.blocked")} htmlFor="crest-blocklist">
-                  <input
-                    id="crest-blocklist"
-                    type="text"
-                    className="lk-field"
-                    value={blocked}
-                    onChange={(e) => setBlocked(e.target.value)}
-                  />
+                  <BlocklistChips id="crest-blocklist" value={blocked} onChange={setBlocked} />
                 </SettingsCardRow>
               </>
             )}

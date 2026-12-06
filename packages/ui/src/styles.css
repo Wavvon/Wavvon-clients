@@ -11824,6 +11824,12 @@ button.ct-sticker-name:hover { text-decoration: underline dotted; }
 .lk-role-grants { display: flex; flex-direction: column; gap: var(--space-1); }
 .pp-role-group { margin-top: var(--space-3); }
 .pp-role-heading { margin: 0 0 var(--space-2); font-size: var(--text-xs); color: var(--text-muted); }
+.lk-ally-group { margin-bottom: var(--space-4); }
+.lk-ally-head { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
+.lk-ally-name { font-weight: var(--weight-semi); }
+.lk-chip-field { display: flex; flex-direction: column; gap: var(--space-2); min-width: 260px; max-width: 420px; }
+.lk-chip-x { cursor: pointer; }
+.lk-chip-x:hover { text-decoration: none; background: var(--surface-hover, var(--surface)); }
 .lk-channel-icon { flex: none; width: 20px; display: inline-flex; justify-content: center; color: var(--text-muted); }
 .lk-code-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .lk-code-row > input, .lk-code-row > select { flex: 1; min-width: 160px; }
