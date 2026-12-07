@@ -11453,7 +11453,6 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
   background: var(--bg-sunken) center / cover no-repeat;
 }
 .hv-mono { font-family: var(--font-mono); font-size: var(--text-sm); }
-.hv-code { display: block; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .invite-picker-button {
   display: inline-flex;
   align-items: center;
@@ -12011,3 +12010,65 @@ button.ct-sticker-name:hover { text-decoration: underline dotted; }
 .jn-av .avatar-fallback { border-radius: 50% !important; }
 .jn-reject { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .jn-reject input { flex: 1; min-width: 200px; }
+
+.wg { display: flex; flex-direction: column; gap: var(--space-3); }
+.wg-top { display: flex; align-items: center; gap: var(--space-3); }
+.wg-top .vs-group-title { margin: 0; }
+.wg-grow { flex: 1; }
+.wg-search { width: 200px; }
+.wg-list { background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--r-xl); overflow: hidden; }
+.wg-list-head, .wg-row { display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-4); }
+.wg-list-head { padding-top: 6px; padding-bottom: 6px; font-size: var(--text-xs); font-weight: var(--weight-semi); letter-spacing: 0.05em; color: var(--text-faint); text-transform: uppercase; }
+.wg-th-spacer, .wg-th { width: 26px; height: 32px; flex: none; }
+.wg-th { border-radius: var(--r-sm); border: 1px solid var(--border-strong); }
+.wg-th-light { background: #f4f5f8; }
+.wg-th-dark { background: #16171a; }
+.wg-th-auto { background: linear-gradient(110deg, #f4f5f8 50%, #16171a 50%); }
+.wg-col-name { flex: 1; min-width: 0; }
+.wg-col-content { width: 240px; flex: none; }
+.wg-col-changed { width: 120px; flex: none; }
+.wg-col-actions { width: 146px; flex: none; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); }
+.wg-list-body { height: 200px; overflow-y: auto; }
+.wg-row { height: 40px; border-top: 1px solid var(--border); font-size: var(--text-md); cursor: pointer; box-sizing: border-box; }
+.wg-row.selected { background: var(--accent-wash); box-shadow: inset 3px 0 var(--accent); }
+.wg-row.selected .wg-name-button { font-weight: var(--weight-semi); }
+.wg-name { overflow: hidden; }
+.wg-name-button { max-width: 100%; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wg-muted { color: var(--text-muted); font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wg-rename { width: 100%; }
+.wg-more { width: 28px; height: 26px; border: 1px solid var(--border-strong); border-radius: var(--r-md); background: none; color: var(--text-muted); font-size: 15px; line-height: 1; cursor: pointer; }
+.wg-more:hover { color: var(--text); }
+.wg-menu { position: fixed; }
+.wg-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); height: 100%; color: var(--text-muted); }
+.wg-empty p { margin: 0; }
+.wg-work { display: flex; gap: var(--space-5); align-items: flex-start; }
+.wg-preview-panel { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4) var(--space-4); background: var(--bg-sunken); border: 1px solid var(--border); border-radius: var(--r-xl); overflow: auto; }
+.wg-caption { align-self: flex-start; font-size: var(--text-sm); color: var(--text-muted); }
+.wg-stage { position: relative; flex: none; border-radius: var(--r-lg); box-shadow: var(--shadow-md); }
+.wg-frame { display: block; border: 0; border-radius: var(--r-lg); background: #fff; }
+.wg-overlay { position: absolute; inset: 0; pointer-events: none; }
+.wg-part { position: absolute; border-radius: var(--r-md); outline: 1px dashed transparent; }
+.wg-part.open { outline-color: var(--accent); background: var(--accent-wash); }
+.wg-pen { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: var(--accent-text); cursor: pointer; pointer-events: auto; }
+.wg-pen:hover { background: var(--accent-hover); color: var(--accent-text); }
+.wg-popover { position: fixed; z-index: 9100; width: 260px; padding: var(--space-3); background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); pointer-events: auto; color: var(--text); font-size: var(--text-sm); }
+.wg-editor { display: flex; flex-direction: column; gap: var(--space-3); }
+.wg-field { display: flex; flex-direction: column; gap: var(--space-1); border: 0; padding: 0; margin: 0; min-width: 0; }
+.wg-field > span, .wg-field > legend { font-weight: var(--weight-semi); color: var(--text-muted); font-size: var(--text-xs); padding: 0; }
+.wg-field-inline { flex-direction: row; align-items: center; justify-content: space-between; }
+.wg-check { display: flex; align-items: center; gap: var(--space-2); font-weight: var(--weight-normal); color: var(--text); }
+.wg-room-list { list-style: none; margin: 0; padding: 0; max-height: 120px; overflow-y: auto; }
+.wg-accent { display: inline-flex; align-items: center; gap: var(--space-2); }
+.wg-accent input[type="color"] { width: 40px; height: 28px; padding: 2px; }
+.wg-look { display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-sm); color: var(--text-muted); flex-wrap: wrap; justify-content: center; }
+.wg-seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--r-lg); overflow: hidden; }
+.wg-seg button { padding: 4px 10px; border: 0; background: none; color: var(--text-muted); font: inherit; cursor: pointer; }
+.wg-seg button.on { background: var(--accent-wash); color: var(--accent); font-weight: var(--weight-semi); }
+.wg-size { display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-mono); }
+.wg-size input { width: 72px; }
+.wg-side { width: 300px; flex: none; display: flex; flex-direction: column; gap: var(--space-3); }
+.wg-label { font-size: var(--text-sm); font-weight: var(--weight-semi); color: var(--text-muted); }
+.wg-label-gap { margin-top: var(--space-2); }
+.wg-code { padding: var(--space-3); background: var(--bg-sunken); border: 1px solid var(--border); border-radius: var(--r-lg); line-height: 1.5; word-break: break-all; color: var(--text-muted); }
+.wg-copy { align-self: flex-start; }
+.wg-note { font-size: var(--text-sm); color: var(--text-muted); }

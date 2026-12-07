@@ -479,8 +479,10 @@ export { StickerStorageSection } from "./components/admin/StickerStorageSection"
 export type { StickerStorageActions } from "./components/admin/StickerStorageSection";
 export { AttachmentSettingsSection } from "./components/admin/AttachmentSettingsSection";
 export type { AttachmentSettingsActions } from "./components/admin/AttachmentSettingsSection";
-export { HubVisibilityPage, widgetEmbedCode, directoryHubPage } from "./components/admin/HubVisibilityPage";
-export type { WidgetActions, WidgetSettings, HubDirectoryActions, HubDirectoryListing } from "./components/admin/HubVisibilityPage";
+export { HubVisibilityPage, directoryHubPage } from "./components/admin/HubVisibilityPage";
+export type { HubDirectoryActions, HubDirectoryListing } from "./components/admin/HubVisibilityPage";
+export { widgetEmbedCode } from "./components/admin/widgets/widgetModel";
+export type { SavedWidget, WidgetActions, WidgetInput } from "./components/admin/widgets/widgetModel";
 export { HubThemeLanguagesPage } from "./components/admin/HubThemeLanguagesPage";
 export type { HubThemeActions, HubLanguagesActions } from "./components/admin/HubThemeLanguagesPage";
 export { HubCardPage } from "./components/admin/HubCardPage";
