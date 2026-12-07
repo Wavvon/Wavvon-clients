@@ -9,7 +9,7 @@ export default defineConfig({
   workers: 1,
   reporter: "list",
   use: {
-    baseURL: "http://localhost:1421",
+    baseURL: process.env.WAVVON_E2E_APP_URL ?? "http://localhost:1421",
     actionTimeout: 20000,
     deviceScaleFactor: 2,
     viewport: { width: 1600, height: 1000 },

@@ -2,14 +2,18 @@ import { test, expect, type Browser, type BrowserContext, type Page } from "@pla
 import fs from "node:fs";
 import path from "node:path";
 
-// Captures the README marketing assets (screenshots + join-flow video)
-// against a demo-seeded hub. Not part of the regular suites — run it
+// Captures the README marketing assets (screenshots, join-flow video and the
+// animated tour) against a demo-seeded hub. Not part of the regular suites — run it
 // explicitly with the dedicated config after seeding a fresh hub:
 //
 //   # 1. fresh hub on :3100 (own working dir + own Postgres DB), then:
 //   #    UPDATE hub_settings SET value='false' WHERE key='invite_only';
 //   # 2. HUB_URL=http://localhost:3100 CREDS_OUT=<creds.json> demo-seed
-//   # 3. from apps/web:
+//   # 3. a second hub (own dir, own DB, port 3200) seeded the same way and
+//   #    renamed with PATCH /hub, for the tour's hub tabs
+//   # 4. a vite on a free port: WAVVON_E2E_APP_URL=http://localhost:<port>
+//   # 5. an event in #general: POST /events as the admin
+//   # 6. from apps/web:
 //   CAPTURE_CREDS=<creds.json> CAPTURE_OUT=<assets-dir> \
 //     npx playwright test --config e2e/capture/playwright.capture.config.ts
 //
@@ -17,7 +21,13 @@ import path from "node:path";
 // screenshot-game-night.png / screenshot-voice.png (1600x1000 @2x =
 // 3200x2000), plus
 // join-flow.webm to convert to GIF with ffmpeg.
+//
+// The tour test (-g tour) writes tour-raw.webm plus tour-trim.json: the video
+// starts when the page is created, so the sign-in and hub setup are cut off at
+// trimStart (ffmpeg -ss). Speed the slow stretches up and encode with a
+// two-pass palette GIF at 960 px.
 
+const APP_URL = process.env.WAVVON_E2E_APP_URL ?? "http://localhost:1421";
 const HUB_URL = process.env.CAPTURE_HUB_URL ?? "http://localhost:3100";
 const CREDS_PATH = process.env.CAPTURE_CREDS ?? "";
 const OUT_DIR = process.env.CAPTURE_OUT ?? "";
@@ -74,7 +84,7 @@ async function newIdentityContext(
   viewport = { width: 1280, height: 800 },
 ): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext({
-    baseURL: "http://localhost:1421",
+    baseURL: APP_URL,
     // browser.newContext() does not inherit the config's `use`, so the
     // locale has to be repeated here or the English selectors miss.
     locale: "en-US",
@@ -104,7 +114,7 @@ test("capture README screenshots", async ({ browser }) => {
     voiceContexts.push(context);
     // Double-clicking a channel row in the sidebar joins its voice session.
     await channelButton(page, "Lounge").dblclick();
-    await expect(page.locator(".voice-status-bar")).toBeVisible({ timeout: 20000 });
+    await expect(page.locator(".hub-tab-voice")).toBeVisible({ timeout: 20000 });
   }
 
   // The viewer identity the screenshots are taken as.
@@ -126,10 +136,11 @@ test("capture README screenshots", async ({ browser }) => {
     await page.screenshot({ path: path.join(OUT_DIR, file) });
   }
 
-  // The voice room: one person pinned to the stage, the others in the audience.
+  // The voice room with the viewer joined, so the speaking rings show.
   await channelButton(page, "Lounge").click();
   await expect(page.locator(".voice-room")).toBeVisible({ timeout: 15000 });
-  await page.getByRole("button", { name: "Pin Nova" }).click();
+  await page.getByRole("button", { name: "Join voice" }).click();
+  await expect(page.locator(".hub-tab-voice")).toBeVisible({ timeout: 20000 });
   await page.mouse.move(0, 0);
   await page.waitForTimeout(2500);
   await page.screenshot({ path: path.join(OUT_DIR, "screenshot-voice.png") });
@@ -141,7 +152,7 @@ test("capture README screenshots", async ({ browser }) => {
 test("capture join-flow video", async ({ browser }) => {
   test.setTimeout(300000);
   const context = await browser.newContext({
-    baseURL: "http://localhost:1421",
+    baseURL: APP_URL,
     // browser.newContext() does not inherit the config's `use`, so the
     // locale has to be repeated here or the English selectors miss.
     locale: "en-US",
@@ -181,5 +192,163 @@ test("capture join-flow video", async ({ browser }) => {
   if (video) {
     const raw = await video.path();
     fs.renameSync(raw, path.join(OUT_DIR, "join-flow.webm"));
+  }
+});
+
+const HUB2_URL = process.env.CAPTURE_HUB2_URL ?? "http://localhost:3200";
+
+async function hubApi(identity: DemoIdentity, method: string, route: string, body?: unknown): Promise<unknown> {
+  const res = await fetch(`${HUB_URL}${route}`, {
+    method,
+    headers: { Authorization: `Bearer ${identity.session_token}`, "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`${method} ${route} -> ${res.status}`);
+  return res.json().catch(() => null);
+}
+
+// Headless video has no pointer, so a dot follows every mouse move.
+const CURSOR_DOT = `
+  const dot = document.createElement("div");
+  dot.style.cssText = "position:fixed;left:-40px;top:-40px;width:22px;height:22px;margin:-11px 0 0 -11px;" +
+    "border-radius:50%;background:rgba(255,255,255,.85);border:2px solid #111;box-shadow:0 0 0 3px rgba(255,255,255,.35);" +
+    "pointer-events:none;z-index:2147483647;transition:transform .08s";
+  const mount = () => document.documentElement.appendChild(dot);
+  document.documentElement ? mount() : document.addEventListener("DOMContentLoaded", mount);
+  window.addEventListener("mousemove", (e) => { dot.style.left = e.clientX + "px"; dot.style.top = e.clientY + "px"; }, true);
+  window.addEventListener("mousedown", () => { dot.style.transform = "scale(.7)"; }, true);
+  window.addEventListener("mouseup", () => { dot.style.transform = "scale(1)"; }, true);
+`;
+
+test("capture README tour video", async ({ browser }) => {
+  test.setTimeout(600000);
+  const creds = loadCreds();
+  const patches = identityByName(creds, "patches");
+
+  const voiceContexts: BrowserContext[] = [];
+  for (const name of ["MidnightOwl", "Stonebeard", "ferris_the_crab"]) {
+    const { context, page } = await newIdentityContext(browser, identityByName(creds, name));
+    voiceContexts.push(context);
+    await channelButton(page, "Lounge").dblclick();
+    await expect(page.locator(".hub-tab-voice")).toBeVisible({ timeout: 20000 });
+  }
+
+  const context = await browser.newContext({
+    baseURL: APP_URL,
+    locale: "en-US",
+    storageState: { cookies: [], origins: [] },
+    viewport: { width: 1600, height: 1000 },
+    recordVideo: { dir: OUT_DIR, size: { width: 1600, height: 1000 } },
+  });
+  await context.addInitScript(CURSOR_DOT);
+  const page = await context.newPage();
+  const recordingStart = Date.now();
+
+  // Setup the viewer never shows: sign in, join a second hub, pin both so
+  // they are top-bar tabs. The video is trimmed to start after this.
+  await onboard(page, patches.recovery_phrase);
+  await page.getByRole("button", { name: /^Hubs/ }).click();
+  await page.getByRole("button", { name: /Join a hub/ }).click();
+  await page.getByPlaceholder(/hub\.example\.com/).fill(HUB2_URL);
+  await page.getByRole("button", { name: "Join hub" }).click();
+  await expect(page.locator(".hub-header-name")).toHaveText("Pixel Garden", { timeout: 20000 });
+  await page.getByRole("button", { name: /^Hubs/ }).click();
+  for (const name of ["Wavvon HQ", "Pixel Garden"]) {
+    await page.locator(`.hub-drawer-pin[aria-label="Pin ${name}"]`).click();
+    await expect(page.locator(`.hub-drawer-pin[aria-label="Unpin ${name}"]`)).toBeVisible();
+  }
+  await page.keyboard.press("Escape");
+  const hub1Tab = page.locator('.hub-tab[title^="Wavvon HQ"]');
+  const hub2Tab = page.locator('.hub-tab[title^="Pixel Garden"]');
+  await hub1Tab.click();
+  await expect(page.locator(".hub-header-name")).toHaveText("Wavvon HQ");
+  await channelButton(page, "welcome").click();
+  await page.mouse.move(800, 500);
+  await page.waitForTimeout(1500);
+
+  let pointer = { x: 800, y: 500 };
+  const glide = async (target: ReturnType<Page["locator"]>) => {
+    const box = await target.boundingBox();
+    if (!box) throw new Error("glide target is not visible");
+    pointer = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await page.mouse.move(pointer.x, pointer.y, { steps: 12 });
+    await page.waitForTimeout(150);
+  };
+  // Clicks at the glided-to point rather than re-resolving the locator, which
+  // can re-render under a hovering pointer (hub tabs expand on hover).
+  const press = async (target: ReturnType<Page["locator"]>, double = false) => {
+    await glide(target);
+    if (double) await page.mouse.dblclick(pointer.x, pointer.y);
+    else await page.mouse.click(pointer.x, pointer.y);
+  };
+
+  const trimStart = (Date.now() - recordingStart) / 1000;
+
+  // 1. Chat: other members write, one reacts, the viewer RSVPs.
+  await press(channelButton(page, "general"));
+  await expect(page.locator(".message").first()).toBeVisible({ timeout: 15000 });
+  await page.waitForTimeout(900);
+  const general = (await hubApi(patches, "GET", "/channels") as Array<{ id: string; name: string }>).find((c) => c.name === "general")!;
+  const say = (who: string, content: string) =>
+    hubApi(identityByName(creds, who), "POST", `/channels/${general.id}/messages`, { content }) as Promise<{ id: string }>;
+  await say("kira.dev", "Heads up: hub 0.10 ships voice over WebRTC, no config needed.");
+  await page.waitForTimeout(900);
+  const last = await say("Vex", "Nice, just tested it on my phone and it is crystal clear.");
+  await page.waitForTimeout(700);
+  await hubApi(identityByName(creds, "Stonebeard"), "POST", `/channels/${general.id}/messages/${last.id}/reactions`, { emoji: "\u{1F389}" });
+  await page.waitForTimeout(800);
+  await press(page.getByRole("button", { name: "Events" }).or(page.locator("button[aria-label*='vents']")).first());
+  await page.waitForTimeout(700);
+  await press(page.getByRole("button", { name: "Going", exact: true }));
+  await page.waitForTimeout(700);
+  await press(page.getByRole("button", { name: "Close" }).last());
+  await page.waitForTimeout(300);
+
+  // 2. Voice: join the room the other three members are already in.
+  await press(channelButton(page, "Lounge"), true);
+  await expect(page.locator(".hub-tab-voice")).toBeVisible({ timeout: 20000 });
+  await page.mouse.move(800, 600, { steps: 10 });
+  await page.waitForTimeout(2800);
+
+  // 3. Hubs: over to the other hub and back.
+  await press(hub2Tab);
+  await expect(page.locator(".hub-header-name")).toHaveText("Pixel Garden");
+  await page.waitForTimeout(1500);
+  await press(hub1Tab);
+  await expect(page.locator(".hub-header-name")).toHaveText("Wavvon HQ");
+  await page.waitForTimeout(800);
+
+  await press(channelButton(page, "general"));
+  // 4. Theme: new theme from Dark, retint the accent, the whole app follows.
+  await press(page.locator(".top-bar").getByRole("button").last());
+  await page.waitForTimeout(250);
+  await press(page.getByText("Appearance", { exact: true }).first());
+  await page.waitForTimeout(300);
+  await press(page.getByRole("button", { name: /New theme/ }));
+  await page.waitForTimeout(300);
+  await press(page.getByRole("button", { name: "Open the editor" }));
+  await page.waitForTimeout(500);
+  await press(page.locator(".te-stage-wrap").getByRole("button", { name: "Going", exact: true }));
+  await page.waitForTimeout(300);
+  await press(page.locator(".te-popover, [role=dialog]").getByText("Accent", { exact: true }).first());
+  await page.waitForTimeout(300);
+  const hue = page.locator(".te-hue");
+  const hb = (await hue.boundingBox())!;
+  await page.mouse.move(hb.x + hb.width * 0.13, hb.y + hb.height / 2, { steps: 12 });
+  await page.mouse.down();
+  await page.mouse.move(hb.x + hb.width * 0.72, hb.y + hb.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+  await press(page.getByRole("button", { name: "Save and use" }));
+  await page.waitForTimeout(500);
+  await press(page.getByRole("button", { name: "Close" }).last());
+  await page.waitForTimeout(1600);
+
+  const video = page.video();
+  await context.close();
+  for (const c of voiceContexts) await c.close();
+  if (video) {
+    fs.renameSync(await video.path(), path.join(OUT_DIR, "tour-raw.webm"));
+    fs.writeFileSync(path.join(OUT_DIR, "tour-trim.json"), JSON.stringify({ trimStart }));
   }
 });
