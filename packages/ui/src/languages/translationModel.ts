@@ -125,7 +125,7 @@ export function coveragePercent(analysis: Analysis): number {
 export interface FilterCounts {
   todo: number;
   invalid: number;
-  /** Null while the key history is loading or the pack names no version. */
+  /** Null when the pack records no source keys or names no version. */
   new: number | null;
 }
 
@@ -220,4 +220,23 @@ export function segments(text: string, only?: Set<string>): Segment[] {
   }
   if (last < text.length) out.push({ text: text.slice(last), mark: false });
   return out;
+}
+
+/** The translatable keys the pack was not made against. */
+export function keysAddedSince(sourceKeys: readonly string[]): Set<string> {
+  const known = new Set(sourceKeys);
+  return new Set(TRANSLATABLE_KEYS.filter((k) => !known.has(k)));
+}
+
+/** The keys a save records: what the pack was made against plus what it now translates. */
+export function recordedSourceKeys(sourceKeys: readonly string[], strings: Record<string, string>): string[] {
+  const out = new Set(sourceKeys);
+  for (const k of TRANSLATABLE_KEYS) if (typeof strings[k] === "string" && strings[k] !== "") out.add(k);
+  return [...out];
+}
+
+/** "0.10.0" as "0.10", the way the filter names it. */
+export function releaseLabel(version: string): string {
+  const m = /^(\d+)\.(\d+)/.exec(version.trim());
+  return m ? `${m[1]}.${m[2]}` : version;
 }

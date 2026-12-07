@@ -3126,7 +3126,7 @@
   "translations.filter.invalid": "No válidas",
   "translations.filter.new": "Nuevas desde la {version}",
   "translations.filter.new_unknown": "Nuevas",
-  "translations.filter.new_reason": "El paquete no dice para qué versión se hizo.",
+  "translations.filter.new_reason": "El paquete no dice con respecto a qué claves se hizo.",
   "translations.list.area": "{area} · {count, plural, one {# clave} other {# claves}}",
   "translations.list.results": "Resultados · {count, plural, one {# clave} other {# claves}}",
   "translations.list.empty": "Ninguna clave aquí.",

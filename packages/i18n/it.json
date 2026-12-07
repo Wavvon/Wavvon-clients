@@ -3126,7 +3126,7 @@
   "translations.filter.invalid": "Non valide",
   "translations.filter.new": "Nuove dalla {version}",
   "translations.filter.new_unknown": "Nuove",
-  "translations.filter.new_reason": "Il pacchetto non dice per quale versione è stato fatto.",
+  "translations.filter.new_reason": "Il pacchetto non dice rispetto a quali chiavi è stato fatto.",
   "translations.list.area": "{area} · {count, plural, one {# chiave} other {# chiavi}}",
   "translations.list.results": "Risultati · {count, plural, one {# chiave} other {# chiavi}}",
   "translations.list.empty": "Nessuna chiave qui.",

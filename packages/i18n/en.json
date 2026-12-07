@@ -3126,7 +3126,7 @@
   "translations.filter.invalid": "Invalid",
   "translations.filter.new": "New since {version}",
   "translations.filter.new_unknown": "New keys",
-  "translations.filter.new_reason": "This pack does not say which version it was made for.",
+  "translations.filter.new_reason": "This pack does not say which keys it was made against.",
   "translations.list.area": "{area} · {count, plural, one {# key} other {# keys}}",
   "translations.list.results": "Results · {count, plural, one {# key} other {# keys}}",
   "translations.list.empty": "No keys here.",

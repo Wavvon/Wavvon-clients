@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { keysAddedSince, loadKeyHistory, releaseLabel, type KeyHistory } from "@wavvon/i18n";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 import { downloadLangPackJson, loadLangPack, type LangManifest } from "../../languages/langPack";
 import {
-  analyze, AREA_LABEL, areaStats, changedKeys, coveragePercent, FILTER_LABEL, filterCounts, keysInView, withText, type View,
+  analyze, AREA_LABEL, areaStats, changedKeys, coveragePercent, FILTER_LABEL, filterCounts, keysAddedSince, keysInView, recordedSourceKeys, releaseLabel, withText, type View,
 } from "../../languages/translationModel";
 import { CloseIcon } from "../Icons";
 import { useConfirm } from "../ConfirmDialog";
@@ -39,25 +38,16 @@ export function TranslationEditor({ seed, breadcrumb, mainLabel, onMain, onClose
   const [text, setText] = useState("");
   const [view, setView] = useState<View>({ kind: "area", id: "chat" });
   const [query, setQuery] = useState("");
-  const [history, setHistory] = useState<KeyHistory | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    let live = true;
-    loadKeyHistory().then((h) => live && setHistory(h)).catch(() => {});
-    return () => { live = false; };
-  }, []);
-
   const effective = useMemo(() => withText(strings, selected, text), [strings, selected, text]);
   const analysis = useMemo(() => analyze(strings, manifest.code), [strings, manifest.code]);
-  const since = manifest.client_version ? releaseLabel(manifest.client_version) : null;
-  const added = useMemo(
-    () => (history && manifest.client_version ? keysAddedSince(history, manifest.client_version) : null),
-    [history, manifest.client_version],
-  );
+  const sourceKeys = manifest.source_keys;
+  const since = sourceKeys && manifest.client_version ? releaseLabel(manifest.client_version) : null;
+  const added = useMemo(() => (since && sourceKeys ? keysAddedSince(sourceKeys) : null), [since, sourceKeys]);
   const counts = filterCounts(strings, analysis, added);
   const keys = useMemo(() => keysInView(view, { strings, analysis, added, query }), [view, strings, analysis, added, query]);
   const active = selected ?? keys[0] ?? null;
@@ -70,7 +60,11 @@ export function TranslationEditor({ seed, breadcrumb, mainLabel, onMain, onClose
     }
   }, [selected, keys, strings]);
 
-  const build = (from: Record<string, string>): LangManifest => ({ ...manifest, strings: from });
+  const build = (from: Record<string, string>): LangManifest => ({
+    ...manifest,
+    ...(sourceKeys ? { source_keys: recordedSourceKeys(sourceKeys, from) } : {}),
+    strings: from,
+  });
 
   async function submit() {
     setBusy(true);

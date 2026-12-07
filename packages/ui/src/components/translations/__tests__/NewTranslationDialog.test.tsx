@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { TRANSLATABLE_KEYS } from "@wavvon/i18n";
 import { initI18n } from "../../../../../i18n/i18n";
 import type { LangManifest } from "../../../languages/langPack";
 import { NewTranslationDialog } from "../NewTranslationDialog";
@@ -58,7 +59,7 @@ describe("Nuova traduzione", () => {
     await type(codeField(), "sc");
     await click(open());
     await until(() => onOpen.mock.calls.length > 0);
-    expect(seedOf(onOpen)).toEqual({ id: null, manifest: { format: "wavvon.lang", version: 1, code: "sc", name: "Sardu", client_version: "0.10.0", strings: {} } });
+    expect(seedOf(onOpen)).toEqual({ id: null, manifest: { format: "wavvon.lang", version: 1, code: "sc", name: "Sardu", client_version: "0.10.0", source_keys: TRANSLATABLE_KEYS, strings: {} } });
   });
 
   it("starts from an app language: its catalogue, without locked keys", async () => {
@@ -73,6 +74,7 @@ describe("Nuova traduzione", () => {
     expect(manifest.strings["modal.cancel"]).toBe("Annulla");
     expect(Object.keys(manifest.strings).some((k) => k.startsWith("recovery."))).toBe(false);
     expect(manifest.client_version).toBe("0.10.0");
+    expect(manifest.source_keys).toEqual(TRANSLATABLE_KEYS);
   });
 
   it("starts from a pack you have: its strings and the version it was made for", async () => {
@@ -84,6 +86,26 @@ describe("Nuova traduzione", () => {
     await click(open());
     await until(() => onOpen.mock.calls.length > 0);
     expect(seedOf(onOpen).manifest).toMatchObject({ name: "Furlan 2", client_version: "0.9.0", strings: { "modal.cancel": "Mole" } });
+  });
+
+  it("a pack you have hands on its own source keys", async () => {
+    const { onOpen } = await mount({ loadPack: async () => ({ ...packManifest, source_keys: ["modal.cancel"] }) });
+    await type(nameField(), "Furlan 2");
+    await type(codeField(), "fur");
+    await choose(labelled("A pack you have") as HTMLSelectElement, "p1");
+    await click(open());
+    await until(() => onOpen.mock.calls.length > 0);
+    expect(seedOf(onOpen).manifest.source_keys).toEqual(["modal.cancel"]);
+  });
+
+  it("a pack you have without source keys hands on none", async () => {
+    const { onOpen } = await mount();
+    await type(nameField(), "Furlan 2");
+    await type(codeField(), "fur");
+    await choose(labelled("A pack you have") as HTMLSelectElement, "p1");
+    await click(open());
+    await until(() => onOpen.mock.calls.length > 0);
+    expect(seedOf(onOpen).manifest.source_keys).toBeUndefined();
   });
 
   it("shows the pack choice disabled, with the reason, when there is none", async () => {

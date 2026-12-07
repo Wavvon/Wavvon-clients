@@ -3126,7 +3126,7 @@
   "translations.filter.invalid": "Ungültig",
   "translations.filter.new": "Neu seit {version}",
   "translations.filter.new_unknown": "Neue Schlüssel",
-  "translations.filter.new_reason": "Das Paket nennt nicht, für welche Version es erstellt wurde.",
+  "translations.filter.new_reason": "Das Paket nennt nicht, gegen welche Schlüssel es erstellt wurde.",
   "translations.list.area": "{area} · {count, plural, one {# Schlüssel} other {# Schlüssel}}",
   "translations.list.results": "Ergebnisse · {count, plural, one {# Schlüssel} other {# Schlüssel}}",
   "translations.list.empty": "Hier gibt es keine Schlüssel.",

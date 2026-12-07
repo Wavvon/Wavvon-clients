@@ -81,6 +81,7 @@ export function NewTranslationDialog({ packs, loadPack, taken, clientVersion, on
     try {
       let strings: Record<string, string> = {};
       let clientVersionOf: string | undefined = clientVersion;
+      let sourceKeys: string[] | undefined = TRANSLATABLE_KEYS;
       if (start === "app") {
         const catalogue = await officialCatalogue(appLanguage);
         strings = Object.fromEntries(TRANSLATABLE_KEYS.filter((k) => catalogue[k] !== undefined).map((k) => [k, catalogue[k]]));
@@ -88,9 +89,11 @@ export function NewTranslationDialog({ packs, loadPack, taken, clientVersion, on
         const source = await loadPack(packId);
         strings = { ...source.strings };
         clientVersionOf = source.client_version;
+        sourceKeys = source.source_keys;
       } else if (start === "file" && file) {
         strings = { ...file.manifest.strings };
         clientVersionOf = file.manifest.client_version;
+        sourceKeys = file.manifest.source_keys;
       }
       onOpen({
         id: null,
@@ -100,6 +103,7 @@ export function NewTranslationDialog({ packs, loadPack, taken, clientVersion, on
           code: canonical,
           name: trimmed,
           ...(clientVersionOf ? { client_version: clientVersionOf } : {}),
+          ...(sourceKeys ? { source_keys: [...sourceKeys] } : {}),
           strings,
         },
       });

@@ -11,7 +11,6 @@
     "react-i18next": ">=14"
   },
   "scripts": {
-    "key-history": "node gen-key-history.mjs",
     "check-hardcoded": "node find-hardcoded.mjs",
     "baseline-hardcoded": "node find-hardcoded.mjs --baseline",
     "check-unused-keys": "node find-unused-keys.mjs",
