@@ -79,8 +79,6 @@ pub(crate) struct InfoResponse {
     #[serde(default)]
     pub farm_url: Option<String>,
     #[serde(default)]
-    pub farewell_label: Option<String>,
-    #[serde(default)]
     pub timezone: Option<String>,
     #[serde(default = "default_birthdays_enabled")]
     pub birthdays_enabled: bool,
@@ -177,8 +175,6 @@ pub(crate) struct HubBranding {
     pub name: String,
     pub description: Option<String>,
     pub icon: Option<String>,
-    #[serde(default)]
-    pub farewell_label: Option<String>,
     /// Member-facing (unlike the rest of this admin-overview struct): read by
     /// every joined member for the ambient hub-local clock, not just admins.
     #[serde(default)]

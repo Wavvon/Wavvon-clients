@@ -9,9 +9,6 @@ interface Props {
    *  fetched, or when it could not be — the dialog then says nothing about
    *  home hubs rather than guessing either way. */
   homeHub: { isHomeHub: boolean; isLast: boolean } | null;
-  /** Operator-written farewell from the hub's `/info`. Rendered attributed and
-   *  secondary: this is the one moment a hub has an incentive to mislead. */
-  hubFarewell?: string | null;
   onOpenHomeHubSettings: () => void;
   /** Offered only where the hub advertises `hub.leave`. Removing is local and
    *  reversible; leaving is neither, so it sits here as a secondary action
@@ -39,7 +36,6 @@ interface Props {
 export function RemoveHubModal({
   hubName,
   homeHub,
-  hubFarewell,
   onOpenHomeHubSettings,
   onLeaveHub,
   leaveNeedsInvite,
@@ -48,7 +44,6 @@ export function RemoveHubModal({
 }: Props) {
   useCloseOnEscape(onCancel);
   const { t } = useTranslation();
-  const farewell = hubFarewell?.trim();
 
   return (
     <div
@@ -71,15 +66,6 @@ export function RemoveHubModal({
                 {t("hub.remove.edit_home_hubs")}
               </button>
             </div>
-          )}
-
-          {farewell && (
-            <blockquote className="settings-section">
-              <span className="muted" style={{ fontSize: "var(--text-xs)" }}>
-                {t("hub.remove.farewell_attribution", { hub: hubName })}
-              </span>
-              <p className="muted" style={{ fontSize: "var(--text-sm)" }}>{farewell}</p>
-            </blockquote>
           )}
 
           {onLeaveHub && (

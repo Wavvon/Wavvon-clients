@@ -80,15 +80,12 @@ describe("HubBehaviourPage", () => {
       onAfkTimeoutSecsChange={() => {}}
       maxChannelDepth={3}
       onMaxChannelDepthChange={() => {}}
-      farewellLabel="Ci dispiace vederti andare: la porta resta aperta."
-      onFarewellLabelChange={() => {}}
     />,
   );
 
   it("draws the three cards in the design's order", () => {
     const order = ["hub.admin.behaviour.general", "hub.admin.behaviour.timezone", "hub.admin.behaviour.birthdays", "hub.admin.behaviour.name_colors",
-      "hub.admin.behaviour.channels", "hub.admin.behaviour.afk_channel", "hub.admin.behaviour.max_depth",
-      "hub.admin.behaviour.farewell_section", "hub.admin.behaviour.farewell"];
+      "hub.admin.behaviour.channels", "hub.admin.behaviour.afk_channel", "hub.admin.behaviour.max_depth"];
     const at = order.map((k) => html.indexOf(`>${k}<`));
     expect(at.every((i) => i >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);

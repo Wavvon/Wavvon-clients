@@ -14,7 +14,6 @@ const supportedTimeZones = (Intl as unknown as { supportedValuesOf?: (key: "time
 
 const AFK_TIMEOUTS = [60, 300, 600, 900, 1800, 3600];
 const NAME_COLOR_MODES: NameColorMode[] = ["role_over_user", "user_over_role", "role_only", "user_only", "none"];
-export const FAREWELL_MAX = 280;
 
 interface Props {
   channels: Channel[];
@@ -30,8 +29,6 @@ interface Props {
   onAfkTimeoutSecsChange: (v: number) => void;
   maxChannelDepth: number;
   onMaxChannelDepthChange: (v: number) => void;
-  farewellLabel: string;
-  onFarewellLabelChange: (v: string) => void;
 }
 
 /** H-Comportamento: everyday behaviour of the hub. Every field is part of the page's draft. */
@@ -99,25 +96,6 @@ export function HubBehaviourPage(p: Props) {
         </SettingsCard>
       </div>
 
-      <div className="vs-group">
-        <h2 className="vs-group-title">{t("hub.admin.behaviour.farewell_section")}</h2>
-        <SettingsCard>
-          <SettingsListRow title={t("hub.admin.behaviour.farewell")} description={t("hub.admin.behaviour.farewell_hint", { max: FAREWELL_MAX })}>
-            <span className="muted">{t("hub.admin.behaviour.farewell_count", { count: p.farewellLabel.length, max: FAREWELL_MAX })}</span>
-          </SettingsListRow>
-          <div className="vs-row">
-            <input
-              type="text"
-              className="hb-wide"
-              aria-label={t("hub.admin.behaviour.farewell")}
-              maxLength={FAREWELL_MAX}
-              value={p.farewellLabel}
-              placeholder={t("hub.admin.overview.farewell_label_placeholder")}
-              onChange={(e) => p.onFarewellLabelChange(e.target.value)}
-            />
-          </div>
-        </SettingsCard>
-      </div>
     </section>
   );
 }

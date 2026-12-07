@@ -502,7 +502,6 @@ export function AppModals(p: AppModalsProps) {
         <RemoveHubModal
           hubName={p.removeHubConfirm.pending.hubName}
           homeHub={p.removeHubConfirm.homeHub}
-          hubFarewell={p.removeHubConfirm.farewell}
           onLeaveHub={
             p.removeHubConfirm.canLeave ? () => void p.removeHubConfirm.leave() : undefined
           }

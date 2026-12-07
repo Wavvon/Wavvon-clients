@@ -48,7 +48,7 @@ describe("lockdownSpan", () => {
 
 describe("hubUpdatedArea", () => {
   it("names the first page in menu order", () => {
-    expect(hubUpdatedArea(["farewell_label", "name", "timezone"])).toBe("card");
+    expect(hubUpdatedArea(["name", "timezone"])).toBe("card");
     expect(hubUpdatedArea(["max_attachment_bytes", "require_approval"])).toBe("entry");
   });
 
