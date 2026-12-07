@@ -5,7 +5,7 @@ import { MemberHistoryMark } from "./MemberHistoryMark";
 import { useFlaggedMembers } from "../../hooks/useFlaggedMembers";
 import type { BanInfo, CertIssuance, CertType, MemberHistoryActions, MemberHistoryEntry, InviteInfo, MemberAdminInfo, MuteInfo, NameColorMode, PendingUser, RoleInfo, SurveyResponseAdmin } from "../../types";
 import type { User } from "../../types";
-import { DraftProvider, useDraftRegistry, useDraftSection } from "../settings/SettingsDraft";
+import { DraftFlashContext, DraftProvider, useDraftRegistry, useDraftSection } from "../settings/SettingsDraft";
 import { AlliancesSection, type AlliancesSectionActions } from "./AlliancesSection";
 import { WebhooksSection, type WebhooksSectionActions } from "./WebhooksSection";
 import { HubIconsSection, type HubIconsSectionActions } from "./HubIconsSection";
@@ -832,6 +832,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
     : <span className="settings-menu-hub-icon placeholder" aria-hidden="true" />;
   return (
     <DraftProvider value={drafts.register}>
+    <DraftFlashContext.Provider value={drafts.state.flash}>
     <SettingsShell
       header={<>{iconNode}<span className="settings-menu-hub-name">{props.hubName}</span></>}
       groups={groups}
@@ -841,6 +842,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
       onClose={props.onClose}
       draft={drafts}
     />
+    </DraftFlashContext.Provider>
     </DraftProvider>
   );
 }

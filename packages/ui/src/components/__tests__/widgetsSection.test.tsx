@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { WidgetsSection } from "../admin/widgets/WidgetsSection";
+import { DraftFlashContext, DraftProvider, useDraftRegistry } from "../settings/SettingsDraft";
 import { HubVisibilityPage } from "../admin/HubVisibilityPage";
 import { newWidgetInput, toInput } from "../admin/widgets/widgetModel";
 import type { SavedWidget, WidgetActions } from "../admin/widgets/widgetModel";
@@ -135,6 +136,87 @@ describe("WidgetsSection", () => {
     click(pens[1]);
     expect(host.querySelector(".wg-part.open")).not.toBeNull();
     expect(host.querySelector(".wg-popover select")).not.toBeNull();
+  });
+});
+
+const dirtyOne = async (actions: WidgetActions) => {
+  await mount(actions);
+  typeInto(host.querySelector("#wg-name") as HTMLInputElement, "Edited");
+};
+const discardButton = () => button("hub.admin.widgets.discard_confirm");
+const settle = async () => { await act(async () => { await vi.advanceTimersByTimeAsync(0); }); };
+
+describe("a dirty draft is not discarded silently", () => {
+  it("asks before another row is selected, keeps the draft on Cancel, drops it on confirm", async () => {
+    await dirtyOne(fakeActions([widget("a", "Siti"), widget("b", "Blog")]));
+    click(rows()[1].querySelector(".wg-name-button")!);
+    await settle();
+    expect(discardButton()).toBeDefined();
+    expect(rows()[0].getAttribute("aria-current")).toBe("true");
+    click(button("modal.cancel"));
+    await settle();
+    expect(rows()[0].getAttribute("aria-current")).toBe("true");
+    expect((host.querySelector("#wg-name") as HTMLInputElement).value).toBe("Edited");
+    click(rows()[1].querySelector(".wg-name-button")!);
+    await settle();
+    click(discardButton());
+    await settle();
+    expect(rows()[1].getAttribute("aria-current")).toBe("true");
+    expect((host.querySelector("#wg-name") as HTMLInputElement).value).toBe("Blog");
+  });
+
+  it("asks before New widget and Duplicate, and creates nothing until confirmed", async () => {
+    const actions = fakeActions([widget("a", "Siti")]);
+    await dirtyOne(actions);
+    click(button("hub.admin.widgets.new"));
+    await settle();
+    expect(actions.create).not.toHaveBeenCalled();
+    click(button("modal.cancel"));
+    await settle();
+    expect(actions.create).not.toHaveBeenCalled();
+    click(rows()[0].querySelector(".wg-more")!);
+    click([...host.querySelectorAll("[role=menuitem]")].find((e) => e.textContent === "hub.admin.widgets.duplicate")!);
+    await settle();
+    expect(actions.create).not.toHaveBeenCalled();
+    await act(async () => { discardButton().dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+    await settle();
+    expect(actions.create).toHaveBeenCalledOnce();
+  });
+
+  it("does not ask when nothing is changed", async () => {
+    await mount(fakeActions([widget("a", "Siti"), widget("b", "Blog")]));
+    click(rows()[1].querySelector(".wg-name-button")!);
+    await settle();
+    expect(rows()[1].getAttribute("aria-current")).toBe("true");
+  });
+});
+
+function Probe({ onRegistry }: { onRegistry: (r: ReturnType<typeof useDraftRegistry>) => void }) {
+  const drafts = useDraftRegistry();
+  const [actions] = useState(() => fakeActions([widget("a", "Siti")]));
+  onRegistry(drafts);
+  return (
+    <DraftProvider value={drafts.register}>
+      <DraftFlashContext.Provider value={drafts.state.flash}>
+        <WidgetsSection hubUrl="https://hub.example" actions={actions} invites={[]} voiceRooms={[]} />
+      </DraftFlashContext.Provider>
+    </DraftProvider>
+  );
+}
+
+describe("the page-wide leave guard", () => {
+  it("refuses leaving while the widget is dirty, without a second shared save notice", async () => {
+    let registry!: ReturnType<typeof useDraftRegistry>;
+    await act(async () => { root.render(<Probe onRegistry={(r) => { registry = r; }} />); });
+    expect(registry.refuseLeave()).toBe(false);
+    typeInto(host.querySelector("#wg-name") as HTMLInputElement, "Edited");
+    expect(registry.state.dirty).toBe(false);
+    let refused = false;
+    act(() => { refused = registry.refuseLeave(); });
+    expect(refused).toBe(true);
+    expect(host.querySelector(".wg-savebar")?.textContent).toContain("settings.draft.leave");
+    click(button("settings.draft.cancel"));
+    expect(registry.refuseLeave()).toBe(false);
   });
 });
 

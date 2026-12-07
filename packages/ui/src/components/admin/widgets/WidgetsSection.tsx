@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { InviteInfo } from "../../../types";
 import { useConfirm } from "../../ConfirmDialog";
+import { DraftFlashContext, useDraftSection } from "../../settings/SettingsDraft";
 import { useCopy } from "../useCopy";
 import { WidgetList } from "./WidgetList";
 import { WidgetLookBar } from "./WidgetLookBar";
@@ -102,8 +103,29 @@ export function WidgetsSection({ hubUrl, actions, invites, onCreateInvite, voice
     select(list, created.id);
   });
 
+  const keepDraft = async () => {
+    if (!draft || !saved || changeCount(draft, saved) === 0) return true;
+    return confirm({
+      title: t("hub.admin.widgets.discard_title", { name: saved.name }),
+      body: t("hub.admin.widgets.discard_body"),
+      confirmLabel: t("hub.admin.widgets.discard_confirm"),
+      danger: true,
+    });
+  };
+  const addGuarded = async (input: WidgetInput) => { if (await keepDraft()) await add(input); };
+
   const patch = (p: Partial<WidgetInput>) => setDraft((d) => (d ? { ...d, ...p } : d));
   const count = draft && saved ? changeCount(draft, saved) : 0;
+
+  useDraftSection(
+    "hub-widgets",
+    count,
+    async () => { if (draft && saved) await actions.update(saved.id, draft); },
+    () => { if (saved) setDraft(toInput(saved)); },
+    undefined,
+    true,
+  );
+  const flash = useContext(DraftFlashContext);
 
   const save = () => {
     if (!draft || !saved) return;
@@ -142,11 +164,11 @@ export function WidgetsSection({ hubUrl, actions, invites, onCreateInvite, voice
     })();
   };
 
-  const duplicate = (w: SavedWidget) => void add({ ...toInput(w), name: copyName(w.name, t("hub.admin.widgets.copy_suffix")) });
+  const duplicate = (w: SavedWidget) => void addGuarded({ ...toInput(w), name: copyName(w.name, t("hub.admin.widgets.copy_suffix")) });
 
   const choose = (id: string) => {
     if (id === selectedId || !widgets) return;
-    select(widgets, id);
+    void keepDraft().then((ok) => { if (ok && live.current) select(widgets, id); });
   };
 
   const editor = (part: PartId) => {
@@ -172,7 +194,7 @@ export function WidgetsSection({ hubUrl, actions, invites, onCreateInvite, voice
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <button type="button" className="btn-primary btn-small" onClick={() => void add(newWidgetInput(t("hub.admin.widgets.new_name"), defaultLang(i18n.language)))}>
+        <button type="button" className="btn-primary btn-small" onClick={() => void addGuarded(newWidgetInput(t("hub.admin.widgets.new_name"), defaultLang(i18n.language)))}>
           {t("hub.admin.widgets.new")}
         </button>
       </div>
@@ -191,7 +213,7 @@ export function WidgetsSection({ hubUrl, actions, invites, onCreateInvite, voice
         onRename={rename}
         onStopRename={() => setRenamingId(null)}
         onDelete={remove}
-        onNew={total === 0 ? () => void add(newWidgetInput(t("hub.admin.widgets.new_name"), defaultLang(i18n.language))) : undefined}
+        onNew={total === 0 ? () => void addGuarded(newWidgetInput(t("hub.admin.widgets.new_name"), defaultLang(i18n.language))) : undefined}
       />
       {draft && saved && (
         <>
@@ -218,8 +240,8 @@ export function WidgetsSection({ hubUrl, actions, invites, onCreateInvite, voice
             />
           </div>
           {count > 0 && (
-            <div className="settings-save-notice wg-savebar" role="region" aria-label={t("settings.draft.unsaved")}>
-              <span className="settings-save-notice-text" role="status">{t("hub.admin.widgets.changes", { count, name: saved.name })}</span>
+            <div key={flash} className={`settings-save-notice wg-savebar${flash ? " flash" : ""}`} role="region" aria-label={t("settings.draft.unsaved")}>
+              <span className="settings-save-notice-text" role="status">{flash ? `${t("hub.admin.widgets.changes", { count, name: saved.name })} · ${t("settings.draft.leave")}` : t("hub.admin.widgets.changes", { count, name: saved.name })}</span>
               <button type="button" className="settings-save-notice-cancel" disabled={saving} onClick={() => setDraft(toInput(saved))}>{t("settings.draft.cancel")}</button>
               <button type="button" className="btn-primary btn-small" disabled={saving || draft.name.trim() === ""} onClick={save}>
                 {saving ? t("settings.draft.saving") : t("settings.draft.save")}

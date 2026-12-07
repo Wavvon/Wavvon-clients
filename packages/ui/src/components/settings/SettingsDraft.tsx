@@ -6,6 +6,8 @@ interface DirtySection {
   changes: number;
   save: () => Promise<void>;
   reset: () => void;
+  /** The section draws its own save bar: it only takes part in the leave guard, not the shared notice. */
+  ownBar?: boolean;
 }
 
 type Register = (id: string, section: DirtySection | null) => void;
@@ -13,6 +15,9 @@ type Register = (id: string, section: DirtySection | null) => void;
 const DraftContext = createContext<Register | null>(null);
 
 export const DraftProvider = DraftContext.Provider;
+
+/** Bumped when leaving is refused, for a section that draws its own bar. */
+export const DraftFlashContext = createContext(0);
 
 /**
  * Settings are a draft until Save (Wavvon-clients#567): a section keeps its
@@ -22,6 +27,8 @@ export const DraftProvider = DraftContext.Provider;
  * how many edits it holds, and a boolean (one edit) when it cannot. Outside a
  * `DraftProvider` it does nothing.
  * `own` is for the page that owns the registry, which sits above its provider.
+ * `ownBar` is for a section that draws its own Save bar: it still refuses leaving
+ * while dirty, but the shared notice does not count or save it.
  */
 export function useDraftSection(
   id: string,
@@ -29,6 +36,7 @@ export function useDraftSection(
   save: () => Promise<void>,
   reset: () => void,
   own?: Register,
+  ownBar?: boolean,
 ) {
   const provided = useContext(DraftContext);
   const register = own ?? provided;
@@ -36,8 +44,8 @@ export function useDraftSection(
   latest.current = { save, reset };
   const changes = typeof dirty === "number" ? dirty : dirty ? 1 : 0;
   useEffect(() => {
-    register?.(id, changes > 0 ? { changes, save: () => latest.current.save(), reset: () => latest.current.reset() } : null);
-  }, [register, id, changes]);
+    register?.(id, changes > 0 ? { changes, ownBar, save: () => latest.current.save(), reset: () => latest.current.reset() } : null);
+  }, [register, id, changes, ownBar]);
   useEffect(() => () => register?.(id, null), [register, id]);
 }
 
@@ -78,15 +86,17 @@ export function useDraftRegistry(afterSave?: (savedIds: string[]) => Promise<voi
     return () => clearTimeout(timer);
   }, [saved]);
 
-  const count = Object.values(sections).reduce((n, s) => n + s.changes, 0);
+  const shared = Object.values(sections).filter((s) => !s.ownBar);
+  const count = shared.reduce((n, s) => n + s.changes, 0);
   const dirty = count > 0;
+  const holdsDraft = Object.keys(sections).length > 0;
 
   async function onSave() {
     setSaving(true);
     setError(null);
     try {
-      for (const s of Object.values(sections)) await s.save();
-      await afterSave?.(Object.keys(sections));
+      for (const s of shared) await s.save();
+      await afterSave?.(Object.keys(sections).filter((id) => !sections[id].ownBar));
       setSaved(true);
       setFlash(0);
     } catch (e) {
@@ -99,12 +109,12 @@ export function useDraftRegistry(afterSave?: (savedIds: string[]) => Promise<voi
   function onCancel() {
     setError(null);
     setFlash(0);
-    for (const s of Object.values(sections)) s.reset();
+    for (const s of shared) s.reset();
   }
 
   /** True when there is a draft, in which case leaving is refused and the notice flashes. */
   function refuseLeave() {
-    if (!dirty) return false;
+    if (!holdsDraft) return false;
     setFlash((n) => n + 1);
     return true;
   }
