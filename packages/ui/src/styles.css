@@ -12262,6 +12262,7 @@ button.ct-sticker-name:hover { text-decoration: underline dotted; }
 .tr-label-row { display: flex; align-items: center; gap: var(--space-2); }
 .tr-insert-label { margin-left: auto; font-size: var(--text-sm); color: var(--text-muted); }
 .tr-english { padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-elevated); font-size: var(--text-lg); white-space: pre-wrap; }
+.tr-context { margin: 0; font-size: var(--text-sm); }
 .tr-ph { padding: 0 4px; border-radius: 5px; background: color-mix(in srgb, var(--info) 22%, transparent); color: var(--info-hover); }
 .tr-locked { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--text-sm); color: var(--text-muted); }
 .tr-insert { padding: 2px 8px; border: 1px solid color-mix(in srgb, var(--info) 45%, transparent); border-radius: var(--r-md); background: color-mix(in srgb, var(--info) 14%, transparent); color: var(--info-hover); font-family: var(--font-mono); font-size: var(--text-sm); cursor: pointer; }

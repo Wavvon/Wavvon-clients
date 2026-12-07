@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { loadContext, type ContextCatalogue } from "@wavvon/i18n";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 import { downloadLangPackJson, loadLangPack, type LangManifest } from "../../languages/langPack";
 import {
@@ -41,6 +42,7 @@ export function TranslationEditor({ seed, breadcrumb, mainLabel, onMain, onClose
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [context, setContext] = useState<ContextCatalogue>({});
   const fileRef = useRef<HTMLInputElement>(null);
 
   const effective = useMemo(() => withText(strings, selected, text), [strings, selected, text]);
@@ -52,6 +54,12 @@ export function TranslationEditor({ seed, breadcrumb, mainLabel, onMain, onClose
   const keys = useMemo(() => keysInView(view, { strings, analysis, added, query }), [view, strings, analysis, added, query]);
   const active = selected ?? keys[0] ?? null;
   const unsaved = changedKeys(effective, baseline);
+
+  useEffect(() => {
+    let live = true;
+    void loadContext().then((c) => live && setContext(c)).catch(() => {});
+    return () => { live = false; };
+  }, []);
 
   useEffect(() => {
     if (selected === null && keys[0]) {
@@ -177,6 +185,7 @@ export function TranslationEditor({ seed, breadcrumb, mainLabel, onMain, onClose
           <TranslationKeyPanel
             key={active}
             langKey={active}
+            context={context[active]}
             languageName={manifest.name}
             locale={manifest.code}
             text={active === selected ? text : (strings[active] ?? "")}

@@ -1,12 +1,13 @@
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { argNames, checkTranslation, ENGLISH, isLockedKey, sampleRender } from "@wavvon/i18n";
+import { argNames, checkTranslation, ENGLISH, isLockedKey, sampleRender, type KeyContext } from "@wavvon/i18n";
 import { LockIcon } from "../Icons";
 import { applyFix, insertAt, segments, suggestFixes } from "../../languages/translationModel";
 import { TranslationField } from "./TranslationField";
 
 interface Props {
   langKey: string;
+  context?: KeyContext;
   languageName: string;
   locale: string;
   text: string;
@@ -21,7 +22,7 @@ interface Props {
 }
 
 /** The key being translated: the English with its placeholders marked, the field, the live check. */
-export function TranslationKeyPanel({ langKey, languageName, locale, text, index, total, newSince, onText, onPrevious, onSaveDraft, onSaveNext }: Props) {
+export function TranslationKeyPanel({ langKey, context, languageName, locale, text, index, total, newSince, onText, onPrevious, onSaveDraft, onSaveNext }: Props) {
   const { t } = useTranslation();
   const field = useRef<HTMLTextAreaElement>(null);
   const english = ENGLISH[langKey];
@@ -54,6 +55,7 @@ export function TranslationKeyPanel({ langKey, languageName, locale, text, index
         <div className="tr-english">
           {segments(english).map((s, i) => (s.mark ? <span key={i} className="tr-ph">{s.text}</span> : s.text))}
         </div>
+        {context?.note && <p className="tr-muted tr-context">{context.note}</p>}
       </div>
       {locked ? (
         <p className="tr-locked"><LockIcon size={14} />{t("translations.panel.locked")}</p>
@@ -75,7 +77,7 @@ export function TranslationKeyPanel({ langKey, languageName, locale, text, index
                 <li className="bad">✗ {t("translations.check.no_parse")}</li>
               )}
               {check.missing.map((name) => (
-                <li key={`m-${name}`} className="bad">✗ {t("translations.check.missing", { name: `{${name}}` })}</li>
+                <li key={`m-${name}`} className="bad">✗ {t("translations.check.missing", { name: `{${name}}` })}{context?.placeholders?.[name] && <span className="tr-muted"> · {context.placeholders[name]}</span>}</li>
               ))}
               {check.unknown.map((name) => {
                 const fix = fixes.find((f) => f.from === name);

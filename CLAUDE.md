@@ -389,6 +389,18 @@ it", the spec is about admission and the feature has no coverage.
   per-file baseline in `packages/i18n/hardcoded-baseline.json`: a file may not
   gain a literal, and the count only ratchets down. Translated a batch? Re-run
   `node packages/i18n/find-hardcoded.mjs --baseline` to bank it.
+- **`packages/i18n/context.json` is the translator notes, English only.** Beside
+  `en.json`: key -> `{ "note": "where it shows", "placeholders": { "name": "what it
+  stands for" } }`, both optional, written by hand from the call sites. The
+  translation editor shows `note` under the English source and the placeholder
+  note after a "missing placeholder" check. It is loaded lazily by the editor
+  only (`loadContext`), never put in a language pack and never translated.
+  `check-context` (`apps/web`, CI) fails on a note for a key that is gone from
+  `en.json` and on a placeholder note the English does not have; it does not
+  ask for a note on every key. Every key with a placeholder or a plural has one;
+  add a note when a key is a single word that means different things by place
+  (Join, Leave, Ban). Renaming or deleting a key in `en.json` means doing the
+  same in `context.json`.
 - **Messages are ICU: `{name}`, one brace.** The app initialises i18next with
   i18next-icu, so `{{name}}` — i18next's own interpolation — is a malformed ICU
   argument and renders as its own braces on screen. Two keys shipped that way

@@ -1,0 +1,3587 @@
+{
+  "admin.members.ban": {
+    "note": "Button that bans a member from the hub. The action, not the state."
+  },
+  "admin.members.kick": {
+    "note": "Button that removes a member from the hub; they can come back by joining again. The action, not the state."
+  },
+  "alliance.voice.confirm.body": {
+    "note": "Second line of the confirmation shown before joining a voice channel that belongs to an allied hub.",
+    "placeholders": {
+      "hub": "address of the allied hub that hosts the channel"
+    }
+  },
+  "alliance.voice.confirm.title": {
+    "note": "Title of the confirmation shown before joining a voice channel that belongs to an allied hub.",
+    "placeholders": {
+      "channel": "name of the voice channel"
+    }
+  },
+  "alliance.voice.join_title": {
+    "note": "Tooltip and screen-reader label of the join button on a voice channel of an allied hub, in the channel list.",
+    "placeholders": {
+      "hub": "name of the allied hub that hosts the channel"
+    }
+  },
+  "alliances.detail.leave": {
+    "note": "Confirm button of the dialog that leaves an alliance: the hub stops sharing channels with its partners."
+  },
+  "alliances.detail.leave_confirm": {
+    "note": "Title of the confirmation for leaving an alliance, in the hub admin Alliances page.",
+    "placeholders": {
+      "name": "name of the alliance"
+    }
+  },
+  "alliances.join.button": {
+    "note": "Button that joins an alliance with the invite code the admin just typed, in the hub admin Alliances page. Not joining a hub or a voice channel."
+  },
+  "app.approval.hub_requires": {
+    "note": "Shown to someone who tried to join a hub that approves new members by hand.",
+    "placeholders": {
+      "hub": "name of the hub; \"this hub\" when the name is not known"
+    }
+  },
+  "app.badge": {
+    "note": "Small tag on messages sent by a program."
+  },
+  "app.default_title": {
+    "note": "Title used for a game or program session whose name is not known."
+  },
+  "app.join": {
+    "note": "Button on the launch card of a game or program that lets the person join the running session."
+  },
+  "app.welcome_toast": {
+    "note": "Toast shown right after the first join of a hub.",
+    "placeholders": {
+      "hub": "name of the hub"
+    }
+  },
+  "attachment.remove": {
+    "note": "Button that takes a file out of the message being written, before sending. Does not delete anything already sent."
+  },
+  "attachment.removed": {
+    "note": "Shown in place of a file attachment that the hub removed.",
+    "placeholders": {
+      "name": "file name"
+    }
+  },
+  "attachment.expired": {
+    "note": "Shown in place of a file attachment the hub deleted after its retention time.",
+    "placeholders": {
+      "name": "file name"
+    }
+  },
+  "attachment.download_title": {
+    "note": "Title of the confirmation before downloading a file from a message.",
+    "placeholders": {
+      "name": "file name"
+    }
+  },
+  "attachment.download_confirm": {
+    "note": "Confirm button of the warning shown before downloading a file from a message."
+  },
+  "hub.admin.attachment_settings.evictions": {
+    "note": "Hub admin, attachment storage: how many files were deleted before their time because the storage was full.",
+    "placeholders": {
+      "count": "number of files"
+    }
+  },
+  "avatar_picker.shuffle": {
+    "note": "Button that generates another random avatar."
+  },
+  "challenge.verified": {
+    "note": "Label shown next to a check mark when the person passed the puzzle a hub asks before letting someone in."
+  },
+  "challenge.wrong_remaining": {
+    "note": "Shown after a wrong answer to the puzzle a hub asks before letting someone in.",
+    "placeholders": {
+      "count": "attempts left"
+    }
+  },
+  "channel.appearance.emoji": {
+    "note": "Label of the emoji picker for a channel's icon in the channel settings."
+  },
+  "channel.appearance.no_color": {
+    "note": "Option of the channel colour picker: no colour."
+  },
+  "channel.bans.ban": {
+    "note": "Button that bans someone from one channel only, not from the whole hub."
+  },
+  "channel.bans.unban": {
+    "note": "Button that lifts a ban from one channel only."
+  },
+  "channel.create.spawner_template_hint": {
+    "note": "Hint under the room-name field of a \"join to create\" voice channel: each person who joins gets a room named after this template.",
+    "placeholders": {
+      "ph": "the literal text {user} that the admin types in the template; keep it as is",
+      "def": "the default template used when the field is empty"
+    }
+  },
+  "channel.create.spawner_template_placeholder": {
+    "note": "Placeholder text of the room-name field of a \"join to create\" voice channel.",
+    "placeholders": {
+      "ph": "the literal text {user} that stands for the name of the person who joins; keep it as is"
+    }
+  },
+  "channel.create.type_banner": {
+    "note": "Channel kind in the new-channel dialog: a decorative banner that sits in the list without holding messages."
+  },
+  "channel.create.type_category": {
+    "note": "Channel kind in the new-channel dialog: a heading that groups channels."
+  },
+  "channel.create.type_forum": {
+    "note": "Channel kind in the new-channel dialog: a board of posts with replies."
+  },
+  "channel.create.type_label": {
+    "note": "Label of the channel kind picker in the new-channel dialog."
+  },
+  "channel.create.type_text": {
+    "note": "Channel kind in the new-channel dialog: a normal chat channel."
+  },
+  "channel.create.under_category": {
+    "note": "Line in the new-channel dialog saying which category the channel will be created in.",
+    "placeholders": {
+      "name": "name of the category"
+    }
+  },
+  "channel.ctx.create_in": {
+    "note": "Entry of the right-click menu of a category in the channel list.",
+    "placeholders": {
+      "name": "name of the category"
+    }
+  },
+  "channel.ctx.delete": {
+    "note": "Entry of the channel right-click menu that deletes a channel or a category.",
+    "placeholders": {
+      "type": "the word \"channel\" or \"category\""
+    }
+  },
+  "channel.ctx.delete_name": {
+    "note": "Entry of the channel right-click menu, in red.",
+    "placeholders": {
+      "name": "name of the channel"
+    }
+  },
+  "channel.ctx.edit_name": {
+    "note": "Entry of the channel right-click menu.",
+    "placeholders": {
+      "name": "name of the channel"
+    }
+  },
+  "channel.empty.welcome": {
+    "note": "Heading of a channel that has no messages yet.",
+    "placeholders": {
+      "channel": "name of the channel, without the #"
+    }
+  },
+  "channel.permissions.allow": {
+    "note": "Choice for one permission of a role in the channel permissions tab: explicitly allowed here."
+  },
+  "channel.permissions.alliance_group": {
+    "note": "Group heading in the role list of the channel permissions tab, for roles that come from an alliance.",
+    "placeholders": {
+      "name": "name of the alliance"
+    }
+  },
+  "channel.permissions.alliance_hint": {
+    "note": "Explanation shown when a role of an alliance is selected in the channel permissions tab.",
+    "placeholders": {
+      "name": "name of the alliance"
+    }
+  },
+  "channel.permissions.alliance_base_hint": {
+    "note": "Explanation shown when the base entry of an alliance is selected in the channel permissions tab.",
+    "placeholders": {
+      "name": "name of the alliance"
+    }
+  },
+  "channel.permissions.deny": {
+    "note": "Choice for one permission of a role in the channel permissions tab: explicitly denied here."
+  },
+  "channel.permissions.inherit": {
+    "note": "Choice for one permission of a role in the channel permissions tab: use what the hub-wide role says."
+  },
+  "channel.search.count": {
+    "note": "Number of results next to the search box of a channel.",
+    "placeholders": {
+      "count": "number of messages found"
+    }
+  },
+  "channel.search.placeholder": {
+    "note": "Placeholder of the search box in the channel header.",
+    "placeholders": {
+      "channel": "name of the channel, without the #"
+    }
+  },
+  "channel.settings.delete_button": {
+    "note": "Button that deletes a channel or category, at the bottom of its settings.",
+    "placeholders": {
+      "type": "the word \"channel\" or \"category\""
+    }
+  },
+  "channel.settings.delete_confirm": {
+    "note": "Confirmation line next to the delete button in the channel settings.",
+    "placeholders": {
+      "name": "name of the channel or category"
+    }
+  },
+  "channel.sidebar.collapse": {
+    "note": "Tooltip of the arrow that folds a category of the channel list. The action, not the state."
+  },
+  "channel.sidebar.draft_badge": {
+    "note": "Small tag on a channel in the sidebar that holds an unsent message the person started writing."
+  },
+  "channel.sidebar.drill_in": {
+    "note": "Tooltip of the button that shows only the contents of one category in the channel list.",
+    "placeholders": {
+      "name": "name of the category"
+    }
+  },
+  "channel.sidebar.drill_in.announce": {
+    "note": "Screen-reader announcement after the channel list was narrowed to one category.",
+    "placeholders": {
+      "name": "name of the category"
+    }
+  },
+  "channel.sidebar.expand": {
+    "note": "Tooltip of the arrow that unfolds a category of the channel list. The action, not the state."
+  },
+  "channel.sidebar.muted": {
+    "note": "Tooltip of the bell-off mark on a muted channel or hub in the sidebar. A state."
+  },
+  "channel.sidebar.volume_reset": {
+    "note": "Button in the volume popup of a voice participant that sets the volume back to 100%."
+  },
+  "channel.temp.badge": {
+    "note": "Small tag on a voice room that disappears when it is empty."
+  },
+  "channel.temp.owner_tooltip": {
+    "note": "Tooltip of a temporary voice room in the channel list.",
+    "placeholders": {
+      "name": "name of the person who owns the room"
+    }
+  },
+  "composer.emoji": {
+    "note": "Tooltip of the button that opens the emoji picker next to the message box."
+  },
+  "composer.placeholder": {
+    "note": "Placeholder of the message box.",
+    "placeholders": {
+      "channel": "name of the channel, without the #"
+    }
+  },
+  "composer.placeholder.reply": {
+    "note": "Placeholder of the message box while replying to a message.",
+    "placeholders": {
+      "name": "display name of the author of the message being answered"
+    }
+  },
+  "composer.send": {
+    "note": "Button that sends the message being written."
+  },
+  "discover.join": {
+    "note": "Button on a hub in the directory that opens the join flow for that hub."
+  },
+  "dm.add_people.confirm": {
+    "note": "Button that adds the picked people to a group conversation.",
+    "placeholders": {
+      "count": "number of people picked"
+    }
+  },
+  "dm.leave_group.confirm": {
+    "note": "Confirm button of the dialog for leaving a group direct conversation. The person stops receiving its messages."
+  },
+  "events.card.counts": {
+    "note": "Line on an event card with the answers so far.",
+    "placeholders": {
+      "going": "number of people who said they will come",
+      "maybe": "number of people who answered maybe"
+    }
+  },
+  "events.card.delete_confirm_title": {
+    "note": "Title of the confirmation for deleting an event.",
+    "placeholders": {
+      "title": "title of the event"
+    }
+  },
+  "events.card.reminder": {
+    "note": "Line on an event card saying when the reminder fires.",
+    "placeholders": {
+      "value": "the offset before the event, already translated, for example \"1 hour before\""
+    }
+  },
+  "events.reminder.off": {
+    "note": "Option of the event reminder picker: no reminder."
+  },
+  "events.rsvp.going": {
+    "note": "Answer button on an event card: the person will come."
+  },
+  "events.rsvp.maybe": {
+    "note": "Answer button on an event card: the person may come."
+  },
+  "events.slots.claim": {
+    "note": "Button that signs the person up for a slot of an event, for example a role or a team place."
+  },
+  "events.slots.fill": {
+    "note": "Sign-up counter of a slot group of an event, when the group has a limit.",
+    "placeholders": {
+      "claimed": "places taken",
+      "capacity": "places in the group"
+    }
+  },
+  "events.slots.fill_unlimited": {
+    "note": "Sign-up counter of a slot group of an event that has no limit.",
+    "placeholders": {
+      "claimed": "people signed up"
+    }
+  },
+  "events.slots.full": {
+    "note": "Label of a slot of an event that has no places left."
+  },
+  "events.slots.title": {
+    "note": "Heading of the list of slots people can sign up for in an event."
+  },
+  "events.slots.unclaim": {
+    "note": "Button that withdraws the person from a slot of an event."
+  },
+  "events.staging.button": {
+    "note": "Button on an event card that opens the panel where the organizer moves people into voice channels before the event starts."
+  },
+  "events.staging.group.unassigned": {
+    "note": "Heading of the people of an event who are not assigned to a group yet."
+  },
+  "events.staging.move_all": {
+    "note": "Label of the voice channel picker that moves a whole group of an event to a channel.",
+    "placeholders": {
+      "group": "name of the group of people"
+    }
+  },
+  "events.staging.squad_rooms.default_prefix": {
+    "note": "Default start of the names of the voice rooms the organizer creates for the squads of an event; a number follows."
+  },
+  "events.staging.squad_rooms.spawn": {
+    "note": "Button that creates the voice rooms for the squads of an event."
+  },
+  "events.staging.status.assigned": {
+    "note": "Status of a person in the staging panel of an event: sent to a voice channel but not connected.",
+    "placeholders": {
+      "channel": "name of the voice channel"
+    }
+  },
+  "events.staging.status.in_voice": {
+    "note": "Status of a person in the staging panel of an event.",
+    "placeholders": {
+      "channel": "name of the voice channel they are in"
+    }
+  },
+  "events.staging.title": {
+    "note": "Title of the staging panel the organizer uses to move people into voice channels.",
+    "placeholders": {
+      "event": "title of the event"
+    }
+  },
+  "events.view.list": {
+    "note": "Option of the events view switch: a list of events in date order."
+  },
+  "events.view.month": {
+    "note": "Option of the events view switch: a calendar of the month."
+  },
+  "forum.attachment.size": {
+    "note": "Size shown after the name of a file attached to a forum post.",
+    "placeholders": {
+      "size": "size in kilobytes, already formatted"
+    }
+  },
+  "forum.composer.post": {
+    "note": "Button that publishes the new forum post."
+  },
+  "forum.detail.edited_at": {
+    "note": "Mark after the date of an edited forum post.",
+    "placeholders": {
+      "when": "how long ago the post was edited, for example \"2 hours ago\""
+    }
+  },
+  "forum.detail.lock": {
+    "note": "Button that stops further replies to a forum post (moderators only). The action."
+  },
+  "forum.detail.locked": {
+    "note": "Mark on a forum post that accepts no more replies. A state."
+  },
+  "forum.detail.pin": {
+    "note": "Button that keeps a forum post at the top of the list (moderators only). The action."
+  },
+  "forum.detail.pinned": {
+    "note": "Mark on a forum post kept at the top of the list. A state."
+  },
+  "forum.detail.remove_file": {
+    "note": "Label of the button that takes a file out of the reply being written.",
+    "placeholders": {
+      "name": "file name"
+    }
+  },
+  "forum.detail.replies": {
+    "note": "Heading above the replies of a forum post.",
+    "placeholders": {
+      "count": "number of replies"
+    }
+  },
+  "forum.detail.reply": {
+    "note": "Button that writes a reply to a forum post."
+  },
+  "forum.detail.unlock": {
+    "note": "Button that allows replies to a forum post again (moderators only)."
+  },
+  "forum.detail.via": {
+    "note": "Mark after the author of a forum post written from an allied hub.",
+    "placeholders": {
+      "hub": "short form of the key of the author's hub"
+    }
+  },
+  "forum.list.all_tags": {
+    "note": "Filter option that shows posts with any tag."
+  },
+  "forum.list.locked": {
+    "note": "Mark on a forum post that accepts no more replies, in the post list. A state."
+  },
+  "forum.list.title": {
+    "note": "Heading of the list of posts of a forum channel."
+  },
+  "forum.tags.delete_confirm": {
+    "note": "Confirmation for deleting a forum tag.",
+    "placeholders": {
+      "label": "name of the tag"
+    }
+  },
+  "friends.list.label": {
+    "note": "Heading of the friends list.",
+    "placeholders": {
+      "count": "number of friends"
+    }
+  },
+  "friends.message": {
+    "note": "Button that opens a direct conversation with a friend. The verb, not the noun."
+  },
+  "friends.pending.label": {
+    "note": "Heading of the list of friend requests waiting for an answer.",
+    "placeholders": {
+      "count": "number of requests"
+    }
+  },
+  "games.play": {
+    "note": "Button on a game card that starts the game."
+  },
+  "handover.adopt.from": {
+    "note": "Screen on a new device, after scanning the code from another one.",
+    "placeholders": {
+      "origin": "address of the device or app that offers the identity"
+    }
+  },
+  "handover.adopt.hub_label": {
+    "note": "Label of the hub the offered identity was last used on, on the screen that receives an identity from another app."
+  },
+  "handover.adopt.identity_label": {
+    "note": "Label of the fingerprint of the identity offered, on the screen that receives an identity from another app."
+  },
+  "hub.admin.banlist.col.policy": {
+    "note": "Column header of the table of ban list sources: what the hub does with the members of that list."
+  },
+  "hub.admin.banlist.col.type": {
+    "note": "Column header of the table of ban list sources: where the list comes from."
+  },
+  "hub.admin.bans.unban": {
+    "note": "Button that lifts a ban from the hub."
+  },
+  "hub.admin.certs.badge.granted": {
+    "note": "Confirmation after an admin grants a badge to someone.",
+    "placeholders": {
+      "label": "text of the badge"
+    }
+  },
+  "hub.admin.certs.revoke": {
+    "note": "Confirm button for revoking a member's certificate."
+  },
+  "hub.admin.certs.revoke_confirm": {
+    "note": "Confirmation before revoking a member's certificate.",
+    "placeholders": {
+      "pubkey": "display name of the member, or a shortened key when there is none"
+    }
+  },
+  "hub.admin.members.online": {
+    "note": "Mark on a member of the hub admin list who is connected now. A state."
+  },
+  "hub.admin.icons.delete_confirm": {
+    "note": "Confirmation for deleting a custom icon of the hub.",
+    "placeholders": {
+      "name": "name of the icon"
+    }
+  },
+  "hub.admin.icons.hint": {
+    "note": "Explanation above the custom icon library of the hub.",
+    "placeholders": {
+      "size": "side of the square, in pixels, that raster images are cropped to"
+    }
+  },
+  "hub.admin.icons.state.count": {
+    "note": "Summary of the icon library of the hub.",
+    "placeholders": {
+      "count": "number of icons"
+    }
+  },
+  "hub.admin.members.ban": {
+    "note": "Button that bans a member from the hub. The action, not the state."
+  },
+  "hub.admin.members.kick": {
+    "note": "Button that removes a member from the hub; they can come back by joining again. The action, not the state."
+  },
+  "hub.admin.members.pending.ban_evasion": {
+    "note": "Warning on a join request: the request comes from the same network address as someone who is banned.",
+    "placeholders": {
+      "banned": "the banned member, shortened key or name"
+    }
+  },
+  "hub.admin.onboarding.difficulty": {
+    "note": "Label of the picker choosing how hard the entry puzzle is."
+  },
+  "hub.admin.onboarding.mode": {
+    "note": "Label of the picker choosing which check new members must pass before they come in."
+  },
+  "hub.admin.onboarding.mode.both": {
+    "note": "Option of the entry check: the button and the puzzle."
+  },
+  "hub.admin.onboarding.mode.click": {
+    "note": "Option of the entry check: a single button to press."
+  },
+  "hub.admin.onboarding.mode.off": {
+    "note": "Option of the entry check: no check."
+  },
+  "hub.admin.onboarding.mode.puzzle": {
+    "note": "Option of the entry check: a short puzzle to solve."
+  },
+  "hub.admin.landing.save_failed": {
+    "note": "Error shown when saving the hub card fails.",
+    "placeholders": {
+      "error": "the reason, as reported by the hub"
+    }
+  },
+  "hub.admin.landing.languages_remove": {
+    "note": "Label of the button that removes a language from the hub card.",
+    "placeholders": {
+      "language": "name of the language"
+    }
+  },
+  "hub.admin.landing.languages_full": {
+    "note": "Shown when the hub card already lists the most languages it allows.",
+    "placeholders": {
+      "max": "the limit"
+    }
+  },
+  "hub.admin.owh.disable": {
+    "note": "Button that stops an outgoing webhook sending, without deleting it."
+  },
+  "hub.admin.owh.disclosure_note_quoted": {
+    "note": "Note in the hub admin that says what the hub card publicly states about outgoing webhooks.",
+    "placeholders": {
+      "lines": "the disclosure sentences, already joined as a list"
+    }
+  },
+  "hub.admin.owh.disclosure_quote": {
+    "note": "One disclosure sentence shown between quotes.",
+    "placeholders": {
+      "line": "the sentence"
+    }
+  },
+  "hub.admin.owh.log.col.attempt": {
+    "note": "Column header of the delivery log of an outgoing webhook: which try of the delivery this was."
+  },
+  "hub.admin.owh.log.col.result": {
+    "note": "Column header of the delivery log of an outgoing webhook: whether the receiving server accepted it."
+  },
+  "hub.admin.owh.secret.dismiss": {
+    "note": "Button that hides the one-time secret of an outgoing webhook after the person copied it."
+  },
+  "hub.admin.history.mark": {
+    "note": "Tooltip line on a member who was banned on another hub.",
+    "placeholders": {
+      "hub": "name of the hub that banned them",
+      "date": "date and time of the ban"
+    }
+  },
+  "hub.admin.history.more": {
+    "note": "Added after the first ban entry when a member has several.",
+    "placeholders": {
+      "count": "number of other entries"
+    }
+  },
+  "hub.admin.roles.delete_confirm": {
+    "note": "Confirmation for deleting a role.",
+    "placeholders": {
+      "name": "name of the role"
+    }
+  },
+  "hub.admin.roles.uncategorized": {
+    "note": "Name of the group of roles that belong to no category."
+  },
+  "hub.admin.soundboard.delete": {
+    "note": "Button that removes a clip from the hub soundboard."
+  },
+  "hub.admin.soundboard.delete_confirm": {
+    "note": "Confirmation for removing a clip from the hub soundboard.",
+    "placeholders": {
+      "name": "name of the clip"
+    }
+  },
+  "hub.notifications.all": {
+    "note": "Option of the notification picker of a hub or channel: every message."
+  },
+  "hub.notifications.silent": {
+    "note": "Option of the notification picker of a hub or channel: no notifications at all."
+  },
+  "hub.placeholder_name": {
+    "note": "Name shown for a hub whose own name is not known yet."
+  },
+  "hub.refused.body": {
+    "note": "Shown instead of a hub's content when the hub refused the session.",
+    "placeholders": {
+      "hub": "name of the hub; \"this hub\" when the name is not known"
+    }
+  },
+  "hub.refused.reason": {
+    "note": "Reason line under the refusal message.",
+    "placeholders": {
+      "reason": "text sent by the hub"
+    }
+  },
+  "hub.remove.title": {
+    "note": "Title of the confirmation for taking a hub off this device.",
+    "placeholders": {
+      "hub": "name of the hub"
+    }
+  },
+  "hub_setup.channel_name.cat_chat": {
+    "note": "Name of a category of text channels, in the setup wizard's template."
+  },
+  "hub_setup.channel_name.cat_library": {
+    "note": "Name of a category of channels about books, in the reading hub template of the setup wizard."
+  },
+  "hub_setup.channel_name.cat_ops": {
+    "note": "Name of a category in the clan template of the setup wizard that holds the raid voice room and the officers room. \"Ops\" as in operations."
+  },
+  "hub_setup.channel_name.cat_text": {
+    "note": "Name of a category of text channels, in the setup wizard's template."
+  },
+  "hub_setup.channel_name.cat_voice": {
+    "note": "Name of a category of voice channels, in the setup wizard's template."
+  },
+  "hub_setup.creating_progress": {
+    "note": "Progress line while the setup wizard creates the channels of a hub.",
+    "placeholders": {
+      "current": "channel being created, counting from 1",
+      "total": "number of channels to create"
+    }
+  },
+  "hub_setup.template.clan.title": {
+    "note": "Name of a starting layout in the setup wizard: for a group of players who play together."
+  },
+  "hub_setup.template.community.title": {
+    "note": "Name of a starting layout in the setup wizard: for a general community."
+  },
+  "hub_setup.template.gaming.title": {
+    "note": "Name of a starting layout in the setup wizard: for people who play games."
+  },
+  "hub_setup.template.reading.title": {
+    "note": "Name of a starting layout in the setup wizard: for a book club."
+  },
+  "identity_setup.choose.invited_to": {
+    "note": "Headline of the first screen when the person arrived through an invite link.",
+    "placeholders": {
+      "name": "name of the hub that invited them"
+    }
+  },
+  "identity_setup.label.suggestion": {
+    "note": "Suggested name for an additional account on this device.",
+    "placeholders": {
+      "n": "ordinal of the account, 1, 2, 3..."
+    }
+  },
+  "lobby.eta_min": {
+    "note": "Time left in the waiting room, when a hub makes new members wait before they can come in.",
+    "placeholders": {
+      "min": "minutes, rounded up"
+    }
+  },
+  "lobby.pause": {
+    "note": "Button of the waiting room that pauses the countdown for entering a hub."
+  },
+  "lobby.resume": {
+    "note": "Button of the waiting room that resumes the paused countdown."
+  },
+  "lobby.verifying": {
+    "note": "Progress line of the waiting room.",
+    "placeholders": {
+      "current": "level reached",
+      "required": "level the hub asks for"
+    }
+  },
+  "lobby.welcome": {
+    "note": "Message shown when someone gets out of the waiting room.",
+    "placeholders": {
+      "hub": "name of the hub"
+    }
+  },
+  "message.action.saved": {
+    "note": "Tooltip of the bookmark button of a message that is already saved. A state."
+  },
+  "message.count.new_messages": {
+    "note": "Screen-reader announcement when new messages arrive in the open channel.",
+    "placeholders": {
+      "count": "number of new messages"
+    }
+  },
+  "message.ctx.ban": {
+    "note": "Entry of the right-click menu of a person or a message: permanently removes them from the hub. The action, not the state."
+  },
+  "message.ctx.ban_confirm": {
+    "note": "Confirmation for banning someone from the hub, from the message menu or the member menu.",
+    "placeholders": {
+      "name": "display name of the person"
+    }
+  },
+  "message.ctx.banned": {
+    "note": "Confirmation shown after someone was banned from the hub. A state, past tense."
+  },
+  "message.ctx.kick": {
+    "note": "Entry of the right-click menu of a person or a message: removes them from the hub; they can come back by joining again. The action, not the state."
+  },
+  "message.ctx.kick_confirm": {
+    "note": "Confirmation for kicking someone out of the hub.",
+    "placeholders": {
+      "name": "display name of the person"
+    }
+  },
+  "message.ctx.kicked": {
+    "note": "Confirmation shown after someone was kicked from the hub. A state, past tense."
+  },
+  "message.ctx.mute": {
+    "note": "Entry of the right-click menu: stops a person from writing in the hub. The action, not the state."
+  },
+  "message.ctx.muted": {
+    "note": "Confirmation shown after someone was muted in text. A state, past tense."
+  },
+  "message.jump.bottom": {
+    "note": "Button over the message list that jumps to the newest message while the reader is scrolled up.",
+    "placeholders": {
+      "count": "new messages that arrived meanwhile"
+    }
+  },
+  "message.unread.divider": {
+    "note": "Label on the line in the message list above the first message the person has not read."
+  },
+  "message.unread.bar": {
+    "note": "Divider in the message list above the first unread message.",
+    "placeholders": {
+      "count": "number of unread messages"
+    }
+  },
+  "message.unread.jump": {
+    "note": "Button next to the unread divider that scrolls to the first unread message."
+  },
+  "message.pinned.by": {
+    "note": "Line under a pinned message.",
+    "placeholders": {
+      "name": "who pinned it, as a short form of their key"
+    }
+  },
+  "message.report.reported": {
+    "note": "Shown after the person reported a message to the moderators. A state, past tense."
+  },
+  "message.via": {
+    "note": "Tag on a message a program sent under another name and avatar, so readers can tell it did not come from that person.",
+    "placeholders": {
+      "name": "display name of the real sender, the program"
+    }
+  },
+  "mobile.panel.channel": {
+    "note": "Name of the mobile panel with the channels of the open hub."
+  },
+  "mobile.panel.content": {
+    "note": "Name of the mobile panel with the conversation of the open channel."
+  },
+  "mobile.panel.hub": {
+    "note": "Name of the mobile panel with the person's hubs."
+  },
+  "modal.clear": {
+    "note": "Button that empties a field or a selection."
+  },
+  "modal.copy": {
+    "note": "Button that copies a text or a link to the clipboard."
+  },
+  "modal.dismiss": {
+    "note": "Button that closes a notice without taking any action."
+  },
+  "modal.retry": {
+    "note": "Button that repeats the action that just failed."
+  },
+  "onboarding.hubs.why_language": {
+    "note": "Reason shown on a suggested hub in the onboarding.",
+    "placeholders": {
+      "language": "name of the language of the hub"
+    }
+  },
+  "onboarding.hubs.why_latency": {
+    "note": "Reason shown on a suggested hub in the onboarding.",
+    "placeholders": {
+      "ms": "measured round trip to the hub, in milliseconds"
+    }
+  },
+  "onboarding.hubs.why_tags": {
+    "note": "Reason shown on a suggested hub in the onboarding.",
+    "placeholders": {
+      "tags": "the topics the person picked that the hub also lists, separated by commas"
+    }
+  },
+  "onboarding.later": {
+    "note": "Button that skips an onboarding step until later."
+  },
+  "polls.card.ends": {
+    "note": "Closing date on a poll.",
+    "placeholders": {
+      "date": "date the poll closes"
+    }
+  },
+  "polls.card.votes": {
+    "note": "Vote counter of a poll.",
+    "placeholders": {
+      "count": "number of votes"
+    }
+  },
+  "polls.composer.option_placeholder": {
+    "note": "Placeholder of an answer field when writing a poll.",
+    "placeholders": {
+      "n": "position of the answer, starting from 1"
+    }
+  },
+  "presence.away": {
+    "note": "Status of a person who is idle or chose not to be disturbed."
+  },
+  "presence.invisible": {
+    "note": "Status the person can choose: appear offline to others while staying connected."
+  },
+  "profile.avatar_chooser.generated_tab": {
+    "note": "Tab of the avatar chooser: avatars the app generates, as opposed to uploading an image."
+  },
+  "push.mention": {
+    "note": "Text of a system notification pushed while the app is closed.",
+    "placeholders": {
+      "hub": "name of the hub"
+    }
+  },
+  "push.reply": {
+    "note": "Text of a system notification pushed while the app is closed.",
+    "placeholders": {
+      "hub": "name of the hub"
+    }
+  },
+  "push.dm": {
+    "note": "Text of a system notification pushed while the app is closed.",
+    "placeholders": {
+      "hub": "name of the hub"
+    }
+  },
+  "reconnect.button": {
+    "note": "Button of the banner shown when the connection to the hub was lost: tries to connect again."
+  },
+  "recovery.request.progress": {
+    "note": "Progress of an account recovery, seen by the person who asked for it.",
+    "placeholders": {
+      "count": "contacts who confirmed so far",
+      "threshold": "confirmations needed",
+      "status": "state of the request"
+    }
+  },
+  "recovery.vouch.progress": {
+    "note": "Progress line on a recovery request that a contact is asked to confirm.",
+    "placeholders": {
+      "count": "confirmations so far",
+      "threshold": "confirmations needed",
+      "status": "state of the request"
+    }
+  },
+  "settings.account.accounts.remove_confirm_placeholder": {
+    "note": "Placeholder of the field where the person types the account fingerprint to confirm removal.",
+    "placeholders": {
+      "fingerprint": "short fingerprint of the account, to type back as is"
+    }
+  },
+  "settings.account.accounts.remove_title": {
+    "note": "Title of the confirmation for taking an account off this device.",
+    "placeholders": {
+      "label": "name of the account"
+    }
+  },
+  "settings.account.accounts.switch": {
+    "note": "Button that makes another account on this device the one in use."
+  },
+  "settings.account.blocked_users.title": {
+    "note": "Heading of the list of people the person blocked."
+  },
+  "settings.account.certifications.hide": {
+    "note": "Button that hides one badge or hub from the person's public profile."
+  },
+  "crest.title": {
+    "note": "Tooltip of a member's crest, the mark that grows with activity on a hub.",
+    "placeholders": {
+      "hub": "name of the hub",
+      "level": "name of the level reached"
+    }
+  },
+  "hub_card.verified": {
+    "note": "Tooltip of the check mark on a hub card whose address was confirmed.",
+    "placeholders": {
+      "url": "address of the hub"
+    }
+  },
+  "hub_card.created": {
+    "note": "Line on a hub card.",
+    "placeholders": {
+      "date": "month and year the hub was created"
+    }
+  },
+  "hub_card.join": {
+    "note": "Button on a hub card that opens the join flow for that hub."
+  },
+  "hub_card.disclosure.line": {
+    "note": "Line on a hub card telling that messages of some channels are sent to an outside service.",
+    "placeholders": {
+      "channels": "list of the channel names",
+      "host": "the outside service's address; shown in bold"
+    }
+  },
+  "hub_card.disclosure.private_channels": {
+    "note": "Part of the list of channels in the disclosure line of a hub card.",
+    "placeholders": {
+      "count": "number of private channels"
+    }
+  },
+  "crest.choice.title": {
+    "note": "Label of the picker where the person chooses which crest to show next to their name."
+  },
+  "crest.choice.none": {
+    "note": "Option of the crest picker: show no crest."
+  },
+  "settings.account.certifications.show": {
+    "note": "Button that shows again a badge or hub the person had hidden from their profile."
+  },
+  "settings.account.devices.reject_button": {
+    "note": "Button that refuses a request to pair another device."
+  },
+  "settings.account.full_archive.progress": {
+    "note": "Progress while the full archive of the account is being written.",
+    "placeholders": {
+      "done": "conversations fetched so far",
+      "total": "conversations to fetch"
+    }
+  },
+  "settings.account.full_archive.restore_complete": {
+    "note": "Result after restoring a full archive.",
+    "placeholders": {
+      "restored": "items brought back",
+      "skipped": "items that were already present"
+    }
+  },
+  "settings.account.full_archive.restore_switch.body": {
+    "note": "Body of the dialog that offers to switch to the restored account.",
+    "placeholders": {
+      "restored": "items brought back",
+      "skipped": "items that were already present"
+    }
+  },
+  "settings.account.full_archive.restore_switch.confirm": {
+    "note": "Confirm button of the dialog that offers to switch to the account just restored."
+  },
+  "settings.account.full_archive.strength": {
+    "note": "Label next to the passphrase field while exporting a full archive.",
+    "placeholders": {
+      "strength": "the word for how strong the passphrase is, already translated"
+    }
+  },
+  "settings.account.full_archive.strength_weak": {
+    "note": "Word for a weak passphrase, shown after \"Strength:\"."
+  },
+  "settings.account.full_archive.strength_fair": {
+    "note": "Word for a passphrase of medium strength, shown after \"Strength:\"."
+  },
+  "settings.account.full_archive.strength_strong": {
+    "note": "Word for a strong passphrase, shown after \"Strength:\"."
+  },
+  "settings.account.home_hubs.paired_read_only": {
+    "note": "Notice in the home hubs settings.",
+    "placeholders": {
+      "label": "name of the account; \"this account\" when none"
+    }
+  },
+  "settings.account.home_hubs.saved_count": {
+    "note": "Confirmation after the home hub list was saved.",
+    "placeholders": {
+      "count": "number of hubs the list was sent to"
+    }
+  },
+  "settings.account.identity_backup.restore_now": {
+    "note": "Button that restores an account from the backup file chosen."
+  },
+  "settings.account.managing.active_option": {
+    "note": "Entry of the account picker at the top of the settings.",
+    "placeholders": {
+      "label": "name of the account"
+    }
+  },
+  "settings.account.not_member_notice": {
+    "note": "Notice in the settings of an account that has not joined the hub currently open.",
+    "placeholders": {
+      "label": "name of the account; \"this account\" when none"
+    }
+  },
+  "settings.account.pubkey.copied": {
+    "note": "Short confirmation after the public key was copied to the clipboard."
+  },
+  "settings.camera.bg.image": {
+    "note": "Option of the camera background kind: a still image behind the person."
+  },
+  "settings.camera.bg.video": {
+    "note": "Option of the camera background kind: a video loop behind the person."
+  },
+  "settings.camera.fallback_name": {
+    "note": "Name of a camera that reports no name, in the camera picker.",
+    "placeholders": {
+      "num": "position in the list, from 1"
+    }
+  },
+  "settings.pairing.confirm_prompt": {
+    "note": "Asked on the device that scanned a pairing code.",
+    "placeholders": {
+      "label": "name the new device gave itself"
+    }
+  },
+  "settings.pairing.deny_button": {
+    "note": "Button that refuses the pairing request of another device."
+  },
+  "settings.pairing.device_added": {
+    "note": "Line under a device in the list of paired devices.",
+    "placeholders": {
+      "when": "how long ago the device was added"
+    }
+  },
+  "settings.pairing.sync_skipped_reason": {
+    "note": "Result shown after pairing when the preferences could not be copied.",
+    "placeholders": {
+      "reason": "why it was skipped"
+    }
+  },
+  "settings.privacy.trusted_issuers.add": {
+    "note": "Button that trusts the hub typed in the field as an issuer of certificates."
+  },
+  "settings.profile.fields.activities_label": {
+    "note": "Label of the profile field listing games and activities the person is into."
+  },
+  "settings.profile.fields.game_icon_insert": {
+    "note": "Tooltip and label of an emoji button next to the \"games\" profile field.",
+    "placeholders": {
+      "emoji": "the emoji the button inserts"
+    }
+  },
+  "settings.profile.tabs.activities": {
+    "note": "Tab of the profile card listing the person's games and activities."
+  },
+  "settings.profile.tabs.bio": {
+    "note": "Tab of the profile card with the person's short text about themselves."
+  },
+  "settings.theme.mode.dark": {
+    "note": "Option of the colour mode picker of a theme."
+  },
+  "settings.theme.mode.light": {
+    "note": "Option of the colour mode picker of a theme."
+  },
+  "settings.theme.gallery.install": {
+    "note": "Button that installs a theme from the gallery."
+  },
+  "settings.theme.gallery.update": {
+    "note": "Button that replaces an installed theme with its newer version."
+  },
+  "settings.theme.gallery.previewing": {
+    "note": "Banner shown while a theme from the gallery is being tried.",
+    "placeholders": {
+      "name": "name of the theme"
+    }
+  },
+  "settings.theme.gallery.keep": {
+    "note": "Button that keeps the theme being previewed."
+  },
+  "settings.theme.gallery.discard": {
+    "note": "Button that drops the theme being previewed and goes back to the previous one."
+  },
+  "settings.theme.gallery.page": {
+    "note": "Page counter of the theme gallery.",
+    "placeholders": {
+      "page": "current page",
+      "total": "number of pages"
+    }
+  },
+  "settings.voice.bitrate.label": {
+    "note": "Label of the setting for how much data per second the microphone audio uses."
+  },
+  "settings.voice.complexity.label": {
+    "note": "Label of the setting for how much processing the audio encoder spends; higher sounds better and uses more processor."
+  },
+  "settings.voice.devices.unnamed": {
+    "note": "Name of an audio device that reports no name.",
+    "placeholders": {
+      "n": "position in the list, from 1"
+    }
+  },
+  "settings.voice.vad.sensitivity": {
+    "note": "Label of the slider that sets how loud a sound must be to open the microphone in voice-activated mode."
+  },
+  "join_form.consent_required": {
+    "note": "Error when someone submits the join form without ticking a required consent.",
+    "placeholders": {
+      "prompt": "text of the consent as the hub wrote it"
+    }
+  },
+  "update.downloading": {
+    "note": "Text of the update banner of the desktop app.",
+    "placeholders": {
+      "version": "version number being downloaded, without the v"
+    }
+  },
+  "update.eta_minutes": {
+    "note": "Time left of an update download.",
+    "placeholders": {
+      "count": "minutes"
+    }
+  },
+  "update.eta_seconds": {
+    "note": "Time left of an update download.",
+    "placeholders": {
+      "count": "seconds"
+    }
+  },
+  "update.failed": {
+    "note": "Text of the update banner of the desktop app.",
+    "placeholders": {
+      "version": "version number, without the v"
+    }
+  },
+  "update.later": {
+    "note": "Button of the update banner that postpones the update."
+  },
+  "update.progress_of": {
+    "note": "Download progress of an update.",
+    "placeholders": {
+      "done": "megabytes downloaded",
+      "total": "total megabytes"
+    }
+  },
+  "update.progress_received": {
+    "note": "Download progress of an update when the total size is not known.",
+    "placeholders": {
+      "done": "megabytes downloaded"
+    }
+  },
+  "update.ready": {
+    "note": "Text of the update banner of the desktop app.",
+    "placeholders": {
+      "version": "version number, without the v"
+    }
+  },
+  "user.ctx.history_header": {
+    "note": "Heading in the right-click menu of a member who was seen on other hubs where they were banned or removed.",
+    "placeholders": {
+      "count": "number of entries"
+    }
+  },
+  "user.ctx.roles": {
+    "note": "Entry of the right-click menu that opens the role picker for a member."
+  },
+  "user.ctx.unblocked_feedback": {
+    "note": "Confirmation after the person unblocked someone. A state, past tense."
+  },
+  "user.profile.badge_program": {
+    "note": "Small text on a badge granted by a program.",
+    "placeholders": {
+      "name": "name of the program"
+    }
+  },
+  "user.profile.joined": {
+    "note": "Line on a profile card.",
+    "placeholders": {
+      "date": "how long ago they joined this hub"
+    }
+  },
+  "user.profile.message": {
+    "note": "Button on a profile card that opens a direct conversation with that person. The verb, not the noun."
+  },
+  "user.profile.roles": {
+    "note": "Heading of the roles the person holds, on a profile card."
+  },
+  "voice.announce.joined": {
+    "note": "Screen-reader announcement.",
+    "placeholders": {
+      "name": "display name of the person"
+    }
+  },
+  "voice.announce.left": {
+    "note": "Screen-reader announcement.",
+    "placeholders": {
+      "name": "display name of the person"
+    }
+  },
+  "voice.room_map.moved_by": {
+    "note": "Hint in the voice room map while a program moves the person.",
+    "placeholders": {
+      "app": "name of the program"
+    }
+  },
+  "voice.error.join_refused": {
+    "note": "Error when the hub refuses to let someone into a voice channel.",
+    "placeholders": {
+      "reason": "text of the refusal"
+    }
+  },
+  "voice.error.unreachable": {
+    "note": "Error when the voice server of a hub cannot be reached.",
+    "placeholders": {
+      "host": "address of the hub's voice server"
+    }
+  },
+  "voice.move.prompt.accept": {
+    "note": "Button to accept being moved to another voice channel by an event organizer."
+  },
+  "voice.move.prompt.body": {
+    "note": "Body of the dialog where an event organizer asks to move the person to another voice channel.",
+    "placeholders": {
+      "channel": "name of the destination channel"
+    }
+  },
+  "voice.move.prompt.decline": {
+    "note": "Button to refuse being moved to another voice channel by an event organizer."
+  },
+  "voice.move.toast": {
+    "note": "Toast shown after the person was moved to another voice channel.",
+    "placeholders": {
+      "channel": "name of the destination channel"
+    }
+  },
+  "member.former.mod.kind.left": {
+    "note": "Tag on the card of a former member: they left by themselves."
+  },
+  "member.former.mod.kind.kicked": {
+    "note": "Tag on the card of a former member: a moderator removed them. A state, past tense."
+  },
+  "member.former.mod.kind.banned": {
+    "note": "Tag on the card of a former member: a moderator banned them. A state, past tense."
+  },
+  "member.former.mod.by": {
+    "note": "Line on the card of a former member who was kicked or banned.",
+    "placeholders": {
+      "name": "who did it"
+    }
+  },
+  "member.former.mod.reason": {
+    "note": "Line on the card of a former member who was kicked or banned.",
+    "placeholders": {
+      "reason": "the reason the moderator wrote"
+    }
+  },
+  "voice.participant.visiting_from": {
+    "note": "Tooltip of the mark on a person who joined voice from an allied hub.",
+    "placeholders": {
+      "hub": "name of their hub"
+    }
+  },
+  "voice.screen_share.overlay.expand": {
+    "note": "Button that enlarges the small window of a screen share you are watching."
+  },
+  "voice.screen_share.overlay.minimize": {
+    "note": "Button that shrinks the window of a screen share you are watching."
+  },
+  "voice.screen_share.picker.camera_aria": {
+    "note": "Screen-reader label of the camera picker in the share dialog."
+  },
+  "voice.screen_share.picker.camera_fallback": {
+    "note": "Name of a camera that reports no name, in the share dialog.",
+    "placeholders": {
+      "id": "first characters of the device id"
+    }
+  },
+  "voice.screen_share.picker.share_button": {
+    "note": "Button that starts sharing the screen or window chosen."
+  },
+  "voice.share.volume": {
+    "note": "Label of the volume slider of the sound of a screen share you are watching."
+  },
+  "voice.soundboard_played": {
+    "note": "Line announcing that someone played a soundboard clip.",
+    "placeholders": {
+      "name": "who played it",
+      "clip": "name of the clip"
+    }
+  },
+  "voice.speaking": {
+    "note": "Screen-reader word for a person who is speaking right now, in the member list. A state."
+  },
+  "voice.streams.watch": {
+    "note": "Button that opens a live screen share to watch it."
+  },
+  "voice.whisper": {
+    "note": "Name of the feature that sends your voice to a few people or channels only, not to the whole room."
+  },
+  "voice.whisper.active": {
+    "note": "Banner shown while the person is whispering.",
+    "placeholders": {
+      "targets": "names of the people or lists being whispered to, separated by commas"
+    }
+  },
+  "voice.whisper.inbox.title": {
+    "note": "Heading of the list of people who whispered to you."
+  },
+  "voice.whisper.key": {
+    "note": "Label of the key bound to a whisper list.",
+    "placeholders": {
+      "key": "the key combination; \"none\" when unbound"
+    }
+  },
+  "voice.whisper.key_none": {
+    "note": "Shown instead of a key when no key is bound to a whisper list. Lowercase on purpose."
+  },
+  "voice.whisper.mode.hold": {
+    "note": "Option for the whisper key: whisper only while the key is held down."
+  },
+  "voice.whisper.mode.toggle": {
+    "note": "Option for the whisper key: press once to start and once to stop."
+  },
+  "voice.whisper.reply_key": {
+    "note": "Label of the key that whispers back to whoever whispered last.",
+    "placeholders": {
+      "key": "the key combination; \"none\" when unbound"
+    }
+  },
+  "voice.whisper.start": {
+    "note": "Button that starts whispering to the selected people.",
+    "placeholders": {
+      "count": "number of selected targets"
+    }
+  },
+  "voice.whisper.stop": {
+    "note": "Button that stops whispering."
+  },
+  "webhooks.channel.label": {
+    "note": "Label of the picker choosing the channel an incoming webhook posts in."
+  },
+  "welcome.alliances_label": {
+    "note": "Label of the alliances section of the welcome screen."
+  },
+  "errors.attachments_cap": {
+    "note": "Error when the files attached to a message add up to more than the limit.",
+    "placeholders": {
+      "size": "total size already attached, in megabytes"
+    }
+  },
+  "toast.friend_request_sent": {
+    "note": "Toast after sending a friend request.",
+    "placeholders": {
+      "name": "display name of the person"
+    }
+  },
+  "confirm.revoke_invite": {
+    "note": "Confirmation for revoking an invite link.",
+    "placeholders": {
+      "code": "the invite code"
+    }
+  },
+  "errors.screen_capture": {
+    "note": "Error when the browser or system refuses to share the screen.",
+    "placeholders": {
+      "error": "the system's error text"
+    }
+  },
+  "errors.copy_failed": {
+    "note": "Error when copying to the clipboard fails.",
+    "placeholders": {
+      "error": "the system's error text"
+    }
+  },
+  "toast.reconnected": {
+    "note": "Toast shown when the connection to the hub is back."
+  },
+  "toast.undo": {
+    "note": "Button of a notice toast that reverses the action just taken."
+  },
+  "notify.mentioned_you": {
+    "note": "Title of a system notification.",
+    "placeholders": {
+      "name": "display name of the person who mentioned you"
+    }
+  },
+  "notify.someone": {
+    "note": "Name used in a notification when the sender's name is not known."
+  },
+  "notify.new_message": {
+    "note": "Title of a system notification for a message in a hub that is not open.",
+    "placeholders": {
+      "name": "display name of the sender",
+      "hub": "name of the hub"
+    }
+  },
+  "notify.replied_you": {
+    "note": "Title of a system notification.",
+    "placeholders": {
+      "name": "display name of the person who replied"
+    }
+  },
+  "errors.timed_out_reaching": {
+    "note": "Error when a hub does not answer in time.",
+    "placeholders": {
+      "host": "host name of the hub"
+    }
+  },
+  "errors.could_not_reach": {
+    "note": "Error when a hub cannot be reached at all.",
+    "placeholders": {
+      "host": "host name of the hub"
+    }
+  },
+  "settings.account.full_archive.note_dm_history": {
+    "note": "Note listing what a full archive restore leaves out.",
+    "placeholders": {
+      "conversations": "number of direct conversations in the archive",
+      "messages": "number of direct messages in the archive"
+    }
+  },
+  "alliance.people.tab": {
+    "note": "Tab of an allied channel that lists the people of the alliance."
+  },
+  "alliance.people.message": {
+    "note": "Button that opens a direct conversation with a person of an allied hub. The verb, not the noun."
+  },
+  "app.hub_unreachable_at_start": {
+    "note": "Shown at startup when saved hubs did not answer.",
+    "placeholders": {
+      "hub": "names of the hubs, separated by commas"
+    }
+  },
+  "settings.account.accounts.removed_notice": {
+    "note": "Notice after an account was taken off this device, with an undo button next to it.",
+    "placeholders": {
+      "label": "name of the account"
+    }
+  },
+  "hub.admin.members.done.kicked": {
+    "note": "Notice after a moderator kicked a member.",
+    "placeholders": {
+      "name": "display name of the member"
+    }
+  },
+  "hub.admin.members.done.banned": {
+    "note": "Notice after a moderator banned a member.",
+    "placeholders": {
+      "name": "display name of the member"
+    }
+  },
+  "hub.admin.members.done.muted": {
+    "note": "Notice after a moderator muted a member in text.",
+    "placeholders": {
+      "name": "display name of the member"
+    }
+  },
+  "hub.admin.members.done.timed_out": {
+    "note": "Notice after a moderator put a member in timeout.",
+    "placeholders": {
+      "name": "display name of the member"
+    }
+  },
+  "hub.admin.members.done.unmuted": {
+    "note": "Notice after a moderator lifted a member's mute.",
+    "placeholders": {
+      "name": "display name of the member"
+    }
+  },
+  "hub.admin.members.done.voice_muted": {
+    "note": "Notice after a moderator muted a member in voice.",
+    "placeholders": {
+      "name": "display name of the member"
+    }
+  },
+  "hub.admin.members.done.voice_unmuted": {
+    "note": "Notice after a moderator let a member speak in voice again.",
+    "placeholders": {
+      "name": "display name of the member"
+    }
+  },
+  "hub.admin.members.action_failed": {
+    "note": "Notice when a moderation action on a member fails.",
+    "placeholders": {
+      "error": "the reason, as reported by the hub"
+    }
+  },
+  "issuer_picker.trust": {
+    "note": "Button that trusts the hub typed in the field as an issuer of certificates."
+  },
+  "issuer_picker.lookup_failed": {
+    "note": "Error in the field where an admin types the address of another hub to pick it.",
+    "placeholders": {
+      "error": "the reason the hub could not be read"
+    }
+  },
+  "settings.account.picker.label": {
+    "note": "Label of the picker choosing which account the settings page shows."
+  },
+  "settings.account.active_only": {
+    "note": "Notice at the top of settings sections that only work on the account currently in use.",
+    "placeholders": {
+      "label": "name of the account the settings page is showing"
+    }
+  },
+  "settings.account.switch_to": {
+    "note": "Button next to the notice for sections that only work on the active account.",
+    "placeholders": {
+      "label": "name of the account to make active"
+    }
+  },
+  "recovery.request.progress_sentence": {
+    "note": "Progress sentence of an account recovery.",
+    "placeholders": {
+      "count": "contacts who confirmed so far",
+      "threshold": "confirmations needed"
+    }
+  },
+  "recovery.vouch.asks": {
+    "note": "Message to a recovery contact who is asked to confirm that a person who lost their key is who they say.",
+    "placeholders": {
+      "name": "name of the person asking"
+    }
+  },
+  "voice.stage.dismiss": {
+    "note": "Button next to a raised hand in a stage channel: the moderator puts the hand down without giving the floor."
+  },
+  "application.rejected_reason": {
+    "note": "Shown to someone whose application to a hub was refused.",
+    "placeholders": {
+      "reason": "text the moderator wrote"
+    }
+  },
+  "application.retry_on": {
+    "note": "Shown to someone whose application was refused, when they may apply again.",
+    "placeholders": {
+      "date": "date, in the reader's format"
+    }
+  },
+  "application.preview_title": {
+    "note": "Title of the preview of the application form, in the hub admin.",
+    "placeholders": {
+      "hub": "name of the hub"
+    }
+  },
+  "stickers.from_hub": {
+    "note": "Source line on a sticker that came from another hub.",
+    "placeholders": {
+      "hub": "name of the hub the sticker came from"
+    }
+  },
+  "stickers.saved": {
+    "note": "Label of the person's own collection of stickers."
+  },
+  "stickers.pick_pack": {
+    "note": "Label of the picker choosing which pack a sticker is added to."
+  },
+  "stickers.add": {
+    "note": "Button that adds a sticker seen in a message to the person's own collection."
+  },
+  "stickers.picker.saved": {
+    "note": "Tab of the sticker picker with the person's own collection."
+  },
+  "stickers.picker.external_off": {
+    "note": "Tooltip of a sticker that cannot be sent because the hub only allows its own stickers.",
+    "placeholders": {
+      "name": "name of the sticker"
+    }
+  },
+  "stickers.picker.from": {
+    "note": "Tooltip of a sticker in the picker that came from another hub.",
+    "placeholders": {
+      "name": "name of the sticker",
+      "hub": "name of the hub it came from"
+    }
+  },
+  "stickers.picker.remove": {
+    "note": "Label of the button that takes a sticker out of the person's collection.",
+    "placeholders": {
+      "name": "name of the sticker"
+    }
+  },
+  "hub.admin.stickers.pack_state": {
+    "note": "Number of stickers in a pack, in the hub admin.",
+    "placeholders": {
+      "count": "number of stickers"
+    }
+  },
+  "hub.admin.stickers.delete_pack_confirm": {
+    "note": "Confirmation for deleting a sticker pack.",
+    "placeholders": {
+      "name": "name of the pack"
+    }
+  },
+  "hub.admin.stickers.remove": {
+    "note": "Label of the button that takes a sticker out of its pack.",
+    "placeholders": {
+      "name": "name of the sticker"
+    }
+  },
+  "hub.admin.sticker_storage.evictions": {
+    "note": "Hub admin, sticker storage: copies of stickers dropped when storage ran out.",
+    "placeholders": {
+      "count": "number of copies"
+    }
+  },
+  "hub.admin.sticker_storage.sort_created": {
+    "note": "Sort option of the sticker storage list: most recently added first."
+  },
+  "hub.admin.sticker_storage.row_state": {
+    "note": "Line under a sticker in the storage list.",
+    "placeholders": {
+      "size": "file size, already formatted",
+      "origin": "name of the hub it came from, or \"own pack\"",
+      "count": "number of messages that use it"
+    }
+  },
+  "hub.admin.sticker_storage.state_removed": {
+    "note": "Mark on a sticker deleted by an admin."
+  },
+  "hub.admin.sticker_storage.state_evicted": {
+    "note": "Mark on a sticker whose file was dropped to free space."
+  },
+  "hub.admin.sticker_storage.delete_confirm": {
+    "note": "Confirmation for deleting a sticker from storage.",
+    "placeholders": {
+      "name": "name of the sticker"
+    }
+  },
+  "hub.admin.sticker_storage.block_confirm": {
+    "note": "Confirmation for deleting a sticker and refusing the same image from now on.",
+    "placeholders": {
+      "name": "name of the sticker"
+    }
+  },
+  "hub.admin.sticker_storage.unblock": {
+    "note": "Button that allows an image that an admin blocked to be added again."
+  },
+  "hub.admin.sticker_settings.limits": {
+    "note": "Heading of the size and count limits of stickers."
+  },
+  "voice.live.title": {
+    "note": "Heading of the list of live screen shares and cameras in a voice channel.",
+    "placeholders": {
+      "count": "number of live streams"
+    }
+  },
+  "voice.live.all": {
+    "note": "Filter option that shows every live stream of the hub."
+  },
+  "voice.live.camera": {
+    "note": "Name of a camera stream in the list of live streams.",
+    "placeholders": {
+      "name": "display name of the person"
+    }
+  },
+  "voice.screen_share.picker.native": {
+    "note": "Option of the share resolution picker: the screen's own resolution, unscaled."
+  },
+  "forum.list.layout_list": {
+    "note": "Option of the post list layout: one post per row."
+  },
+  "forum.list.layout_grid": {
+    "note": "Option of the post list layout: posts as cards."
+  },
+  "forum.list.replies": {
+    "note": "Reply counter of a post in the forum list.",
+    "placeholders": {
+      "count": "number of replies"
+    }
+  },
+  "member.status.in_voice": {
+    "note": "Status line of a member in the member list.",
+    "placeholders": {
+      "channel": "name of the voice channel"
+    }
+  },
+  "member.status.live": {
+    "note": "Status line of a member who is sharing their screen.",
+    "placeholders": {
+      "channel": "name of the voice channel"
+    }
+  },
+  "user_menu.open": {
+    "note": "Label of the button at the bottom of the sidebar that opens the person's own menu.",
+    "placeholders": {
+      "name": "the person's display name"
+    }
+  },
+  "user_menu.status": {
+    "note": "Entry of the user menu that sets the person's status."
+  },
+  "hubs.button": {
+    "note": "Button that opens the hub drawer.",
+    "placeholders": {
+      "count": "number of hubs the person has joined"
+    }
+  },
+  "hubs.search": {
+    "note": "Placeholder of the search box over the hub drawer."
+  },
+  "hubs.mention_ago": {
+    "note": "Line under a hub in the drawer when it holds an unread mention.",
+    "placeholders": {
+      "ago": "how long ago, for example \"5 min\""
+    }
+  },
+  "hubs.drawer.filter": {
+    "note": "Screen-reader label of the group of filter buttons of the hub drawer."
+  },
+  "hubs.drawer.filter_all": {
+    "note": "Filter button of the hub drawer that shows every hub."
+  },
+  "hubs.drawer.filter_pinned": {
+    "note": "Filter button of the hub drawer that shows only pinned hubs."
+  },
+  "hubs.drawer.pinned": {
+    "note": "Heading of the pinned hubs in the hub drawer."
+  },
+  "hubs.drawer.pin": {
+    "note": "Label of the pin button next to a hub in the drawer.",
+    "placeholders": {
+      "name": "name of the hub"
+    }
+  },
+  "hubs.drawer.unpin": {
+    "note": "Label of the pin button of a pinned hub in the drawer.",
+    "placeholders": {
+      "name": "name of the hub"
+    }
+  },
+  "hubs.drawer.create": {
+    "note": "Button of the hub drawer that creates a folder of hubs."
+  },
+  "hubs.drawer.delete_folder": {
+    "note": "Label of the button that deletes a folder of hubs, leaving the hubs themselves.",
+    "placeholders": {
+      "name": "name of the folder"
+    }
+  },
+  "hub.card.members": {
+    "note": "Member count on the hub card shown in the channel list header.",
+    "placeholders": {
+      "count": "number of members"
+    }
+  },
+  "hub.card.online": {
+    "note": "Online count on the hub card shown in the channel list header.",
+    "placeholders": {
+      "count": "number of members online now"
+    }
+  },
+  "channel.voice.count": {
+    "note": "Tooltip of the number next to a voice channel.",
+    "placeholders": {
+      "count": "number of people connected"
+    }
+  },
+  "channel.voice.you": {
+    "note": "Small tag next to the person's own name in the list of people in a voice channel."
+  },
+  "channel.voice.summary": {
+    "note": "Names of the people in a voice channel, shown under it in the channel list.",
+    "placeholders": {
+      "names": "names of the first people, separated by commas",
+      "count": "how many more people are not named"
+    }
+  },
+  "voice.bar.label": {
+    "note": "Screen-reader label of the toolbar of voice and media controls in the channel list."
+  },
+  "voice.stage.pin": {
+    "note": "Label of the button that pins a participant in the voice view.",
+    "placeholders": {
+      "name": "display name of the participant"
+    }
+  },
+  "voice.stage.unpin": {
+    "note": "Label of the button that unpins a participant in the voice view.",
+    "placeholders": {
+      "name": "display name of the participant"
+    }
+  },
+  "voice.stage.audience": {
+    "note": "Heading of the list of voice participants who are not on stage.",
+    "placeholders": {
+      "count": "number of people"
+    }
+  },
+  "voice.stage.you_share": {
+    "note": "Name shown on the tile of the person's own screen share."
+  },
+  "voice.stage.sending": {
+    "note": "Caption of the person's own screen share tile.",
+    "placeholders": {
+      "mbps": "upload rate in megabits per second"
+    }
+  },
+  "voice.share.fullscreen": {
+    "note": "Button that shows a screen share you are watching full screen."
+  },
+  "onboarding.frame.members": {
+    "note": "Member count on the hub card of the join screen.",
+    "placeholders": {
+      "count": "number of members"
+    }
+  },
+  "onboarding.frame.online": {
+    "note": "Online count on the hub card of the join screen.",
+    "placeholders": {
+      "count": "number of members online now"
+    }
+  },
+  "onboarding.frame.step": {
+    "note": "Step counter at the top of the onboarding.",
+    "placeholders": {
+      "step": "current step, from 1",
+      "total": "number of steps"
+    }
+  },
+  "hub.reinstalled.title": {
+    "note": "Title of the dialog shown when a hub the person had joined now has a different identity.",
+    "placeholders": {
+      "name": "name of the hub as it was saved"
+    }
+  },
+  "hub.reinstalled.body": {
+    "note": "Body of the dialog shown when a hub the person had joined now has a different identity.",
+    "placeholders": {
+      "url": "address of the hub"
+    }
+  },
+  "settings.pairing.own_fingerprint": {
+    "note": "Shown on the device that is being paired, while it waits for the other device to approve.",
+    "placeholders": {
+      "fingerprint": "short code that both devices must show"
+    }
+  },
+  "channel.settings.slowmode": {
+    "note": "Label of the setting limiting how often one person can send a message in a channel."
+  },
+  "channel.settings.slowmode_off": {
+    "note": "Option of the slowmode picker: no limit."
+  },
+  "channel.settings.slowmode_seconds": {
+    "note": "Option of the slowmode picker in the channel settings.",
+    "placeholders": {
+      "count": "seconds between two messages of the same person"
+    }
+  },
+  "channel.settings.slowmode_minutes": {
+    "note": "Option of the slowmode picker in the channel settings.",
+    "placeholders": {
+      "count": "minutes between two messages of the same person"
+    }
+  },
+  "channel.settings.slowmode_hours": {
+    "note": "Option of the slowmode picker in the channel settings.",
+    "placeholders": {
+      "count": "hours between two messages of the same person"
+    }
+  },
+  "channel.slowmode_wait": {
+    "note": "Error shown when someone sends a message too soon in a channel with slowmode.",
+    "placeholders": {
+      "seconds": "seconds still to wait"
+    }
+  },
+  "content.streams.title_live": {
+    "note": "Tooltip of the screen share button when shares are live.",
+    "placeholders": {
+      "count": "number of live screen shares"
+    }
+  },
+  "hub.admin.crest.kind.editor": {
+    "note": "Option for how a crest level is made: drawn in the editor."
+  },
+  "hub.admin.crest.kind.image": {
+    "note": "Option for how a crest level is made: from an uploaded image."
+  },
+  "hub.admin.crest.icon": {
+    "note": "Label of the emoji used as the symbol of a crest level."
+  },
+  "hub.admin.crest.text": {
+    "note": "Label of the text field of a crest level in the hub admin.",
+    "placeholders": {
+      "max": "maximum number of characters"
+    }
+  },
+  "hub.admin.crest.colors": {
+    "note": "Label of the background colour of a crest level."
+  },
+  "hub.admin.crest.preview_name": {
+    "note": "Example member name used in the preview of a crest."
+  },
+  "dm.key_changed.body": {
+    "note": "Warning in a direct conversation when the other person's encryption key is not the one seen before.",
+    "placeholders": {
+      "name": "display name of the other person"
+    }
+  },
+  "hub.admin.roles.section.count": {
+    "note": "Counter on a group of permissions in the role editor.",
+    "placeholders": {
+      "set": "permissions turned on in the group",
+      "total": "permissions in the group"
+    }
+  },
+  "settings.language.coverage": {
+    "note": "Entry of the language picker.",
+    "placeholders": {
+      "label": "name of the language",
+      "percent": "share of the interface already translated"
+    }
+  },
+  "settings.language.hub_coverage": {
+    "note": "Entry of the language picker for a language the hub provides.",
+    "placeholders": {
+      "label": "name of the language",
+      "percent": "share of the interface already translated"
+    }
+  },
+  "hub.mute.until": {
+    "note": "Tooltip of the muted mark of a hub in the hub list.",
+    "placeholders": {
+      "time": "when the mute ends, already formatted"
+    }
+  },
+  "saved.saved_at": {
+    "note": "Line under a saved message.",
+    "placeholders": {
+      "when": "how long ago it was saved"
+    }
+  },
+  "saved.hub_gone": {
+    "note": "Shown when a saved message belongs to a hub the person has left.",
+    "placeholders": {
+      "hub": "name of the hub, or its address when there is no name"
+    }
+  },
+  "remind.set_toast": {
+    "note": "Toast after setting a reminder on a message.",
+    "placeholders": {
+      "time": "time of the reminder, already formatted"
+    }
+  },
+  "remind.pending": {
+    "note": "Line under a saved message that has a reminder.",
+    "placeholders": {
+      "time": "time of the reminder, already formatted"
+    }
+  },
+  "remind.toast": {
+    "note": "In-app notice when a reminder fires.",
+    "placeholders": {
+      "excerpt": "beginning of the message"
+    }
+  },
+  "remind.notification_title": {
+    "note": "Title of the system notification when a reminder fires.",
+    "placeholders": {
+      "where": "the channel (with #) or the hub the message is in"
+    }
+  },
+  "voice_message.label": {
+    "note": "Screen-reader label of the player of a voice message.",
+    "placeholders": {
+      "name": "display name of the sender"
+    }
+  },
+  "voice_message.speed": {
+    "note": "Label of the playback speed button of a voice message.",
+    "placeholders": {
+      "speed": "the speed factor, for example 1.5"
+    }
+  },
+  "findable.consent_body": {
+    "note": "Consent text shown before the person lets others find them in a public listing.",
+    "placeholders": {
+      "hub": "address of their home hub"
+    }
+  },
+  "voice.stage.camera_badge": {
+    "note": "Small tag on a voice tile when the person has a camera on but it is not shown."
+  },
+  "voice.stage.in_voice": {
+    "note": "Count in the header of the voice view.",
+    "placeholders": {
+      "count": "number of people connected"
+    }
+  },
+  "voice.stage.cameras": {
+    "note": "Count of cameras in the header of the voice view.",
+    "placeholders": {
+      "count": "number of cameras on"
+    }
+  },
+  "voice.stage.stage_label": {
+    "note": "Heading of the stage area of the voice view.",
+    "placeholders": {
+      "count": "number of tiles on stage"
+    }
+  },
+  "voice.stage.collapse": {
+    "note": "Button that shrinks the stage area of the voice view. The action."
+  },
+  "voice.stage.expand": {
+    "note": "Button that enlarges the stage area of the voice view. The action."
+  },
+  "voice.stage.camera_fullscreen": {
+    "note": "Label of the full screen button on a camera tile.",
+    "placeholders": {
+      "name": "display name of the person"
+    }
+  },
+  "voice.participant.muted": {
+    "note": "Tooltip of the mark on a person who muted their own microphone. A state."
+  },
+  "voice.participant.deafened": {
+    "note": "Tooltip of the mark on a person who muted their own speakers. A state."
+  },
+  "voice.stage.layout_grid": {
+    "note": "Option of the voice view layout: tiles in an even grid."
+  },
+  "hubs.messages_ago": {
+    "note": "Line under a hub in the drawer with unread messages.",
+    "placeholders": {
+      "count": "number of unread messages",
+      "ago": "how long ago the latest arrived"
+    }
+  },
+  "hubs.folder_summary": {
+    "note": "Summary under the name of a folder in the hub drawer.",
+    "placeholders": {
+      "count": "number of hubs in the folder"
+    }
+  },
+  "hubs.folder_search": {
+    "note": "Placeholder of the search box inside a folder of the hub drawer.",
+    "placeholders": {
+      "name": "name of the folder"
+    }
+  },
+  "hubs.drawer.summary": {
+    "note": "Summary under the heading of the hub drawer.",
+    "placeholders": {
+      "hubs": "number of hubs",
+      "folders": "number of folders"
+    }
+  },
+  "hubs.drawer.filter_notified_n": {
+    "note": "Filter button of the hub drawer.",
+    "placeholders": {
+      "count": "number of hubs with notifications"
+    }
+  },
+  "hubs.drawer.filter_pinned_n": {
+    "note": "Filter button of the hub drawer.",
+    "placeholders": {
+      "count": "number of pinned hubs"
+    }
+  },
+  "hubs.drawer.unpinned_notices": {
+    "note": "Heading of the hubs that are not pinned, in the hub drawer.",
+    "placeholders": {
+      "count": "number of notifications waiting on them"
+    }
+  },
+  "hubs.drawer.unpinned": {
+    "note": "Heading of the hubs that are not pinned, in the hub drawer.",
+    "placeholders": {
+      "count": "number of hubs"
+    }
+  },
+  "hubs.drawer.folders": {
+    "note": "Heading of the folders of hubs in the hub drawer."
+  },
+  "hubs.drawer.folder_count": {
+    "note": "Number of hubs in a folder of the hub drawer.",
+    "placeholders": {
+      "count": "number of hubs"
+    }
+  },
+  "voice.stage.pinned": {
+    "note": "Label of a pinned participant tile in the voice view. A state."
+  },
+  "voice.live.watch": {
+    "note": "Button that opens a live stream to watch it."
+  },
+  "voice.live.stop_watching": {
+    "note": "Button that closes a live stream you are watching; it does not stop the stream for others."
+  },
+  "voice.live.search_n": {
+    "note": "Placeholder of the search box over the live streams of a voice channel.",
+    "placeholders": {
+      "count": "number of live streams"
+    }
+  },
+  "voice.footer.ping": {
+    "note": "Connection delay shown in the voice footer.",
+    "placeholders": {
+      "ms": "round trip to the hub, in milliseconds"
+    }
+  },
+  "forum.list.new_replies": {
+    "note": "Badge on a forum post that has replies the person has not read.",
+    "placeholders": {
+      "count": "number of unread replies"
+    }
+  },
+  "forum.list.replies_word": {
+    "note": "The word \"reply\" next to a number that is shown separately, in the forum list.",
+    "placeholders": {
+      "count": "the number it follows, to pick the singular or plural"
+    }
+  },
+  "voice.screen_share.picker.quality": {
+    "note": "Label of the picker choosing the quality of the screen share."
+  },
+  "voice.screen_share.picker.bitrate_note": {
+    "note": "Note in the screen share dialog.",
+    "placeholders": {
+      "mbps": "upload rate in megabits per second"
+    }
+  },
+  "voice.screen_share.picker.footer": {
+    "note": "Summary line at the bottom of the screen share dialog.",
+    "placeholders": {
+      "resolution": "chosen size, for example 1080p",
+      "fps": "frames per second"
+    }
+  },
+  "settings.account.identity_backup.error_other": {
+    "note": "Error when restoring a backup file fails for an unexpected reason.",
+    "placeholders": {
+      "error": "the error text"
+    }
+  },
+  "settings.account.identity_backup.export_title": {
+    "note": "Title of the dialog that exports an account to a file.",
+    "placeholders": {
+      "label": "name of the account"
+    }
+  },
+  "voice.stage.tools.cols": {
+    "note": "Option of the column picker in the voice view layout tools.",
+    "placeholders": {
+      "count": "number of columns"
+    }
+  },
+  "voice.stage.tools.scale": {
+    "note": "Option of the size picker in the voice view layout tools.",
+    "placeholders": {
+      "n": "how many times the size of a person's tile; 1 means the same"
+    }
+  },
+  "hub.admin.certs.types.delete_confirm": {
+    "note": "Confirmation for deleting a certificate type.",
+    "placeholders": {
+      "name": "name of the type"
+    }
+  },
+  "hub.admin.roles.member_remove_aria": {
+    "note": "Label of the button that takes a person out of a role.",
+    "placeholders": {
+      "name": "display name of the person"
+    }
+  },
+  "hub.admin.roles.drag_role": {
+    "note": "Label of the handle used to drag a role up or down in the list.",
+    "placeholders": {
+      "name": "name of the role"
+    }
+  },
+  "hub.admin.roles.cat.rename": {
+    "note": "Label of the field to rename a role category.",
+    "placeholders": {
+      "name": "current name of the category"
+    }
+  },
+  "hub.admin.roles.cat.delete_confirm": {
+    "note": "Confirmation for deleting a role category.",
+    "placeholders": {
+      "name": "name of the category"
+    }
+  },
+  "hub.admin.badges.hidden": {
+    "note": "Mark on a badge that does not show on member profiles. A state."
+  },
+  "hub.admin.badges.levels": {
+    "note": "Label of the section where the levels of a badge are set."
+  },
+  "hub.admin.badges.hide": {
+    "note": "Button that hides a badge from member profiles."
+  },
+  "hub.admin.badges.show": {
+    "note": "Button that shows a hidden badge on member profiles again."
+  },
+  "hub.admin.badges.delete_confirm": {
+    "note": "Confirmation for deleting a badge.",
+    "placeholders": {
+      "name": "name of the badge"
+    }
+  },
+  "hub.admin.badges.rule.program": {
+    "note": "Describes how a badge is earned when a program grants it.",
+    "placeholders": {
+      "name": "name of the program, or the start of its key"
+    }
+  },
+  "hub.admin.badges.create.rule": {
+    "note": "Label of the picker choosing what earns the badge."
+  },
+  "hub.admin.badges.create.role": {
+    "note": "Label of the picker choosing the role whose holders get the badge."
+  },
+  "hub.admin.badges.create.level_name": {
+    "note": "Label of the name field of one level of a badge.",
+    "placeholders": {
+      "n": "level number, from 1"
+    }
+  },
+  "hub.admin.badges.create.level_amount": {
+    "note": "Label of the threshold field of one level of a badge.",
+    "placeholders": {
+      "n": "level number, from 1"
+    }
+  },
+  "hub.admin.badges.create.level_unit": {
+    "note": "Label of the unit picker of one level of a badge.",
+    "placeholders": {
+      "n": "level number, from 1"
+    }
+  },
+  "hub.admin.badges.create.remove_level": {
+    "note": "Label of the button that removes one level of a badge.",
+    "placeholders": {
+      "n": "level number, from 1"
+    }
+  },
+  "hub.admin.badges.create.retro": {
+    "note": "Shown when creating a badge: how many existing members already qualify.",
+    "placeholders": {
+      "count": "number of members"
+    }
+  },
+  "hub.admin.badges.create.confirm_award": {
+    "note": "Confirm button when creating a badge that existing members already qualify for.",
+    "placeholders": {
+      "count": "number of members who receive it"
+    }
+  },
+  "hub.admin.badges.detail.remove_aria": {
+    "note": "Label of the button that takes a badge away from a person.",
+    "placeholders": {
+      "name": "display name of the person"
+    }
+  },
+  "hub.admin.badges.detail.level": {
+    "note": "Label of the level of a badge held by a person."
+  },
+  "hub.admin.badges.detail.grant_n": {
+    "note": "Button that grants a badge to the people picked.",
+    "placeholders": {
+      "count": "number of people picked"
+    }
+  },
+  "hub.admin.roles.cat.delete_confirm_n": {
+    "note": "Confirmation for deleting a role category.",
+    "placeholders": {
+      "name": "name of the category",
+      "count": "number of roles in it"
+    }
+  },
+  "hub.admin.badges.create.after": {
+    "note": "Word between the name of a badge level and its threshold number, as in \"after 100 messages\"."
+  },
+  "hub.admin.badges.create.retro_title": {
+    "note": "Heading of the note saying existing members who already qualify get the badge when it is created."
+  },
+  "hub.admin.badges.detail.since": {
+    "note": "Line under a person who holds a badge.",
+    "placeholders": {
+      "when": "date and time it was granted"
+    }
+  },
+  "hub.admin.certs.admission.remove_named": {
+    "note": "Label of the button that removes a hub from the list of trusted certificate issuers.",
+    "placeholders": {
+      "name": "name of the hub, or its address"
+    }
+  },
+  "hub.admin.entry.approval": {
+    "note": "Heading of the setting that makes new members wait for an admin to approve them."
+  },
+  "hub.admin.banlist.policy_for": {
+    "note": "Label of the picker choosing what to do with the members of a ban list.",
+    "placeholders": {
+      "name": "name of the ban list source"
+    }
+  },
+  "hub.admin.members.done.cert_issued": {
+    "note": "Notice after a certificate was issued.",
+    "placeholders": {
+      "name": "display name of the member"
+    }
+  },
+  "hub.admin.members.done.cert_revoked": {
+    "note": "Notice after a certificate was revoked.",
+    "placeholders": {
+      "name": "display name of the member"
+    }
+  },
+  "settings.menu.back": {
+    "note": "Back button of the settings on small screens.",
+    "placeholders": {
+      "list": "title of the list it goes back to"
+    }
+  },
+  "settings.menu.group.me": {
+    "note": "Heading of the settings group about the person themselves."
+  },
+  "settings.menu.group.account": {
+    "note": "Heading of the settings group about the person's account and security."
+  },
+  "settings.menu.user.recovery": {
+    "note": "Settings page about getting an account back after losing access to the device."
+  },
+  "settings.menu.hub_group.entry": {
+    "note": "Heading of the group of hub admin pages about how people join."
+  },
+  "settings.menu.hub_group.links": {
+    "note": "Heading of the group of hub admin pages about links to other hubs, programs and integrations."
+  },
+  "settings.menu.hub.survey": {
+    "note": "Hub admin page where the questions asked of new members are written."
+  },
+  "settings.menu.hub.requests": {
+    "note": "Hub admin page listing people waiting to be let in."
+  },
+  "hub.admin.locked.permission": {
+    "note": "Shown on a hub admin page the person cannot change.",
+    "placeholders": {
+      "permission": "name of the missing permission"
+    }
+  },
+  "hub.admin.locked.permission_any": {
+    "note": "Shown on a hub admin page the person cannot change.",
+    "placeholders": {
+      "permissions": "names of the permissions, any of which is enough"
+    }
+  },
+  "hub.admin.soundboard.clear_icon_label": {
+    "note": "Label of the button that removes the icon of a soundboard clip.",
+    "placeholders": {
+      "name": "name of the clip"
+    }
+  },
+  "hub.admin.soundboard.uploaded_by": {
+    "note": "Detail line under a soundboard clip.",
+    "placeholders": {
+      "who": "display name of the person who uploaded it"
+    }
+  },
+  "settings.draft.count": {
+    "note": "Notice of the bar that appears when a settings page has changes not saved yet.",
+    "placeholders": {
+      "count": "number of changes"
+    }
+  },
+  "settings.profile.scope.own": {
+    "note": "Line of the profile settings when some hubs have their own profile.",
+    "placeholders": {
+      "count": "number of hubs",
+      "hubs": "names of the hubs, separated by commas"
+    }
+  },
+  "settings.profile.card.birthday": {
+    "note": "Line on the preview of the profile card.",
+    "placeholders": {
+      "date": "day and month, without the year"
+    }
+  },
+  "settings.voice.page.bitrate_value": {
+    "note": "Value shown next to the custom audio bitrate slider.",
+    "placeholders": {
+      "kbps": "kilobits per second"
+    }
+  },
+  "settings.voice.page.packet_ms": {
+    "note": "Option of the audio packet size picker.",
+    "placeholders": {
+      "ms": "milliseconds of audio per packet"
+    }
+  },
+  "themeeditor.copy_name": {
+    "note": "Name given to a copy of a theme.",
+    "placeholders": {
+      "name": "name of the original theme"
+    }
+  },
+  "themeeditor.discard.title": {
+    "note": "Title of the confirmation for closing the theme editor with changes.",
+    "placeholders": {
+      "name": "name of the theme"
+    }
+  },
+  "themeeditor.discard.body": {
+    "note": "Body of the confirmation for closing the theme editor with changes.",
+    "placeholders": {
+      "count": "number of changes"
+    }
+  },
+  "themeeditor.import.title": {
+    "note": "Title of the confirmation for importing a theme file over the one being edited.",
+    "placeholders": {
+      "name": "name of the theme in the file"
+    }
+  },
+  "themeeditor.import.body": {
+    "note": "Body of the confirmation for importing a theme file over the one being edited.",
+    "placeholders": {
+      "count": "number of changes that would be lost"
+    }
+  },
+  "themeeditor.role.places": {
+    "note": "Detail of a colour in the theme editor.",
+    "placeholders": {
+      "count": "number of places in the preview that use it"
+    }
+  },
+  "themeeditor.role.dotted": {
+    "note": "Detail of a colour in the theme editor.",
+    "placeholders": {
+      "count": "number of places in the preview that use it"
+    }
+  },
+  "themeeditor.media.set_for": {
+    "note": "Label of the button that picks an image or sound for one slot of the theme.",
+    "placeholders": {
+      "name": "name of the slot"
+    }
+  },
+  "themeeditor.media.clear_for": {
+    "note": "Label of the button that removes the image or sound of one slot of the theme.",
+    "placeholders": {
+      "name": "name of the slot"
+    }
+  },
+  "settings.appearance.edit_theme": {
+    "note": "Label of the pencil button on a theme tile.",
+    "placeholders": {
+      "name": "name of the theme"
+    }
+  },
+  "settings.appearance.more_for": {
+    "note": "Label of the three dots button on a theme tile.",
+    "placeholders": {
+      "name": "name of the theme"
+    }
+  },
+  "settings.themeedit.delete_title": {
+    "note": "Title of the confirmation for deleting a theme.",
+    "placeholders": {
+      "name": "name of the theme"
+    }
+  },
+  "settings.account.page.alert_title": {
+    "note": "Alert at the top of the account page when there is no backup.",
+    "placeholders": {
+      "name": "name of the account"
+    }
+  },
+  "settings.recovery.page.search": {
+    "note": "Placeholder of the search box that picks recovery contacts.",
+    "placeholders": {
+      "hub": "name of the hub whose members are searched"
+    }
+  },
+  "settings.recovery.page.of": {
+    "note": "Option of the picker for how many contacts must confirm a recovery.",
+    "placeholders": {
+      "n": "confirmations needed",
+      "total": "contacts picked"
+    }
+  },
+  "settings.devices.page.this_device": {
+    "note": "Mark on the device the person is using right now.",
+    "placeholders": {
+      "platform": "name of the operating system"
+    }
+  },
+  "settings.privacy.page.blocked_on": {
+    "note": "Line under a blocked person.",
+    "placeholders": {
+      "date": "day and month the block started"
+    }
+  },
+  "settings.privacy.page.trusted_since": {
+    "note": "Line under a trusted hub.",
+    "placeholders": {
+      "date": "day and month the trust started"
+    }
+  },
+  "hub.admin.card.members": {
+    "note": "Member count on the hub card preview in the hub admin.",
+    "placeholders": {
+      "count": "number of members"
+    }
+  },
+  "hub.admin.card.online": {
+    "note": "Online count on the hub card preview in the hub admin.",
+    "placeholders": {
+      "count": "number of members online now"
+    }
+  },
+  "hub.admin.card.levels": {
+    "note": "Count of crest levels on the hub card preview.",
+    "placeholders": {
+      "count": "number of levels"
+    }
+  },
+  "hub.admin.card.tag_emoji": {
+    "note": "Label of the button that picks an emoji for a tag on the hub card.",
+    "placeholders": {
+      "tag": "the tag, without the #"
+    }
+  },
+  "hub.admin.card.tag_emoji_clear": {
+    "note": "Label of the button that removes the emoji of a tag on the hub card.",
+    "placeholders": {
+      "tag": "the tag, without the #"
+    }
+  },
+  "hub.admin.card.remove_tag": {
+    "note": "Label of the button that removes a tag from the hub card.",
+    "placeholders": {
+      "tag": "the tag, without the #"
+    }
+  },
+  "hub.admin.behaviour.afk_after_minutes": {
+    "note": "Option of the \"move to away channel after\" picker.",
+    "placeholders": {
+      "count": "minutes of silence"
+    }
+  },
+  "hub.admin.behaviour.afk_after_hours": {
+    "note": "Option of the \"move to away channel after\" picker.",
+    "placeholders": {
+      "count": "hours of silence"
+    }
+  },
+  "hub.admin.visibility.republish_failed": {
+    "note": "Error when the hub card was saved but the public directory could not be updated.",
+    "placeholders": {
+      "error": "the reason"
+    }
+  },
+  "hub.admin.visibility.invite_expires_days": {
+    "note": "Detail of a directory invite.",
+    "placeholders": {
+      "count": "days left"
+    }
+  },
+  "hub.admin.visibility.invite_expires_hours": {
+    "note": "Detail of a directory invite.",
+    "placeholders": {
+      "count": "hours left"
+    }
+  },
+  "hub.admin.visibility.invite_uses_left": {
+    "note": "Detail of a directory invite.",
+    "placeholders": {
+      "count": "uses left"
+    }
+  },
+  "hub.admin.widgets.heading": {
+    "note": "Heading of the list of online widgets, in the hub admin.",
+    "placeholders": {
+      "count": "number of widgets"
+    }
+  },
+  "hub.admin.widgets.preview_caption": {
+    "note": "Caption under the preview of a widget.",
+    "placeholders": {
+      "name": "name of the widget"
+    }
+  },
+  "hub.admin.widgets.changes": {
+    "note": "Summary of the unsaved changes of a widget.",
+    "placeholders": {
+      "count": "number of changes",
+      "name": "name of the widget"
+    }
+  },
+  "hub.admin.widgets.delete_title": {
+    "note": "Title of the confirmation for deleting a widget.",
+    "placeholders": {
+      "name": "name of the widget"
+    }
+  },
+  "hub.admin.widgets.discard_title": {
+    "note": "Title of the confirmation for discarding the changes of a widget.",
+    "placeholders": {
+      "name": "name of the widget"
+    }
+  },
+  "hub.admin.people.members.lead": {
+    "note": "Introduction of the member list in the hub admin.",
+    "placeholders": {
+      "count": "number of members"
+    }
+  },
+  "hub.admin.people.members.alliance_roles": {
+    "note": "Heading above the roles that come from an alliance, in a member's role editor.",
+    "placeholders": {
+      "name": "name of the alliance"
+    }
+  },
+  "hub.admin.people.members.joined_days": {
+    "note": "Line under a member in the hub admin.",
+    "placeholders": {
+      "count": "days since they first appeared on the hub"
+    }
+  },
+  "hub.admin.people.members.since": {
+    "note": "Line under a member in the hub admin.",
+    "placeholders": {
+      "date": "month and year they first appeared on the hub"
+    }
+  },
+  "hub.admin.people.members.muted_for": {
+    "note": "Status of a muted member in the hub admin.",
+    "placeholders": {
+      "time": "time left of the mute, for example \"3 h\""
+    }
+  },
+  "hub.admin.people.members.certified": {
+    "note": "Status of a member holding a certificate.",
+    "placeholders": {
+      "type": "name of the certificate type"
+    }
+  },
+  "hub.admin.people.members.more": {
+    "note": "Button at the end of the member list.",
+    "placeholders": {
+      "count": "how many more members it will show"
+    }
+  },
+  "hub.admin.people.left.minutes": {
+    "note": "Short time left, used for a mute.",
+    "placeholders": {
+      "count": "minutes"
+    }
+  },
+  "hub.admin.people.left.hours": {
+    "note": "Short time left, used for a mute.",
+    "placeholders": {
+      "count": "hours"
+    }
+  },
+  "hub.admin.people.left.days": {
+    "note": "Short time left, used for a mute.",
+    "placeholders": {
+      "count": "days"
+    }
+  },
+  "hub.admin.people.span.years": {
+    "note": "A span of time, used when a badge level starts after some time.",
+    "placeholders": {
+      "count": "years"
+    }
+  },
+  "hub.admin.people.span.months": {
+    "note": "A span of time, used when a badge level starts after some time.",
+    "placeholders": {
+      "count": "months"
+    }
+  },
+  "hub.admin.people.span.days": {
+    "note": "A span of time, used when a badge level starts after some time.",
+    "placeholders": {
+      "count": "days"
+    }
+  },
+  "hub.admin.people.span.hours": {
+    "note": "A span of time, used when a badge level starts after some time.",
+    "placeholders": {
+      "count": "hours"
+    }
+  },
+  "hub.admin.people.crest.level": {
+    "note": "Name of a crest level in the hub admin.",
+    "placeholders": {
+      "n": "level number, from 1"
+    }
+  },
+  "hub.admin.people.crest.after": {
+    "note": "Describes when a crest level is reached.",
+    "placeholders": {
+      "span": "the time span, already written, for example \"3 months\""
+    }
+  },
+  "hub.admin.people.crest.after_messages": {
+    "note": "Describes when a crest level is reached.",
+    "placeholders": {
+      "count": "messages written"
+    }
+  },
+  "hub.admin.people.crest.after_active_days": {
+    "note": "Describes when a crest level is reached.",
+    "placeholders": {
+      "count": "days on which the member was active"
+    }
+  },
+  "hub.admin.people.crest.incomplete": {
+    "note": "Error when turning the crest on with a level left unfinished.",
+    "placeholders": {
+      "level": "name of the level"
+    }
+  },
+  "hub.admin.people.crest.needs_first": {
+    "note": "Error when turning the crest on before the first level is drawn.",
+    "placeholders": {
+      "level": "name of the first level"
+    }
+  },
+  "hub.admin.people.roles.members": {
+    "note": "Detail of a role in the role list.",
+    "placeholders": {
+      "count": "number of members who hold it"
+    }
+  },
+  "hub.admin.people.roles.permissions": {
+    "note": "Detail of a role in the role list.",
+    "placeholders": {
+      "count": "number of permissions it grants"
+    }
+  },
+  "hub.admin.people.roles.edit_aria": {
+    "note": "Label of the edit button of a role.",
+    "placeholders": {
+      "name": "name of the role"
+    }
+  },
+  "hub.admin.people.role.count": {
+    "note": "Counter on the permission list of a role.",
+    "placeholders": {
+      "on": "permissions turned on",
+      "total": "permissions in the list"
+    }
+  },
+  "hub.admin.people.badges.levels": {
+    "note": "Detail of a badge in the hub admin.",
+    "placeholders": {
+      "count": "number of levels"
+    }
+  },
+  "hub.admin.people.badges.holders": {
+    "note": "Detail of a badge in the hub admin.",
+    "placeholders": {
+      "count": "number of members who hold it"
+    }
+  },
+  "hub.admin.people.certs.days_unit": {
+    "note": "Word after the number field of how many days a certificate stays valid.",
+    "placeholders": {
+      "count": "the number in the field, to pick singular or plural"
+    }
+  },
+  "hub.admin.people.certs.active": {
+    "note": "Counter of the certificates currently valid.",
+    "placeholders": {
+      "count": "number of valid certificates"
+    }
+  },
+  "hub.admin.people.certs.foot": {
+    "note": "Footer of the certificates page, pointing to where certificates are given.",
+    "placeholders": {
+      "page": "name of the Members page",
+      "actions": "name of the actions menu"
+    }
+  },
+  "hub.admin.soundboard.new.length": {
+    "note": "Length of the clip being added.",
+    "placeholders": {
+      "length": "length of the clip, with its unit already formatted",
+      "max": "longest clip allowed, in seconds"
+    }
+  },
+  "hub.admin.mod.reports.messages": {
+    "note": "Heading of the list of reported messages.",
+    "placeholders": {
+      "count": "number of reported messages"
+    }
+  },
+  "hub.admin.mod.reports.listed": {
+    "note": "Heading of the list of members found in an imported ban list.",
+    "placeholders": {
+      "count": "number of members"
+    }
+  },
+  "hub.admin.mod.reports.where_who": {
+    "note": "Title of a reported message.",
+    "placeholders": {
+      "channel": "name of the channel",
+      "name": "display name of the author"
+    }
+  },
+  "hub.admin.mod.reports.what": {
+    "note": "Description of a reported message.",
+    "placeholders": {
+      "excerpt": "beginning of the message, in quotes",
+      "count": "number of times it was reported",
+      "reasons": "the reasons given, separated by commas"
+    }
+  },
+  "hub.admin.mod.reports.latest": {
+    "note": "Part of the description of a reported message.",
+    "placeholders": {
+      "date": "date and time of the latest report"
+    }
+  },
+  "hub.admin.mod.reports.in_list": {
+    "note": "Description of a member found in an imported ban list.",
+    "placeholders": {
+      "list": "name of the hub the list comes from"
+    }
+  },
+  "hub.admin.mod.reports.in_list_reason": {
+    "note": "Description of a member found in an imported ban list, with the reason it states.",
+    "placeholders": {
+      "list": "name of the hub the list comes from",
+      "reason": "the reason given there"
+    }
+  },
+  "hub.admin.mod.reports.automod": {
+    "note": "Note on the reports page when an automatic message check is connected.",
+    "placeholders": {
+      "page": "name of the Integrations page"
+    }
+  },
+  "hub.admin.mod.bans.who_reason": {
+    "note": "Title of a ban in the list of bans.",
+    "placeholders": {
+      "name": "display name of the banned person",
+      "reason": "the reason given"
+    }
+  },
+  "hub.admin.mod.bans.entries": {
+    "note": "Size of an imported ban list.",
+    "placeholders": {
+      "count": "number of entries"
+    }
+  },
+  "hub.admin.mod.raid.last": {
+    "note": "Line about the last time the hub was locked down.",
+    "placeholders": {
+      "date": "day it started",
+      "span": "how long it lasted, already written"
+    }
+  },
+  "hub.admin.mod.raid.closed_since": {
+    "note": "Line shown while the hub is locked down.",
+    "placeholders": {
+      "date": "date and time the lockdown started"
+    }
+  },
+  "hub.admin.mod.raid.span.minutes": {
+    "note": "How long a lockdown lasted.",
+    "placeholders": {
+      "count": "minutes"
+    }
+  },
+  "hub.admin.mod.raid.span.hours": {
+    "note": "How long a lockdown lasted.",
+    "placeholders": {
+      "count": "hours"
+    }
+  },
+  "hub.admin.mod.raid.span.days": {
+    "note": "How long a lockdown lasted.",
+    "placeholders": {
+      "count": "days"
+    }
+  },
+  "hub.admin.mod.log.and_more": {
+    "note": "Added after the first changed field in the audit log entry for a hub change.",
+    "placeholders": {
+      "count": "number of other fields changed"
+    }
+  },
+  "hub.admin.mod.log.unknown": {
+    "note": "Audit log line for an event type this client has no sentence for.",
+    "placeholders": {
+      "event": "technical name of the event"
+    }
+  },
+  "hub.admin.mod.log.event.member.banned": {
+    "note": "Audit log line, after the name of the moderator who did it.",
+    "placeholders": {
+      "target": "display name of the banned person; shown in bold"
+    }
+  },
+  "hub.admin.mod.log.event.member.unbanned": {
+    "note": "Audit log line, after the name of the moderator who did it.",
+    "placeholders": {
+      "target": "display name of the person; shown in bold"
+    }
+  },
+  "hub.admin.mod.log.event.member.kicked": {
+    "note": "Audit log line, after the name of the moderator who did it.",
+    "placeholders": {
+      "target": "display name of the person; shown in bold"
+    }
+  },
+  "hub.admin.mod.log.event.voice.kicked": {
+    "note": "Audit log line, after the name of the moderator who did it.",
+    "placeholders": {
+      "target": "display name of the person; shown in bold",
+      "channel": "name of the voice channel, without the #"
+    }
+  },
+  "hub.admin.mod.log.event.message.deleted_by_moderator": {
+    "note": "Audit log line, after the name of the moderator who did it.",
+    "placeholders": {
+      "channel": "name of the channel, without the #"
+    }
+  },
+  "hub.admin.mod.log.event.message.deleted_by_visitor": {
+    "note": "Audit log line, after the name of the person from an allied hub who did it.",
+    "placeholders": {
+      "channel": "name of the channel, without the #"
+    }
+  },
+  "hub.admin.mod.log.event.forum.post_deleted_by_visitor": {
+    "note": "Audit log line, after the name of the person from an allied hub who did it.",
+    "placeholders": {
+      "channel": "name of the forum channel, without the #"
+    }
+  },
+  "hub.admin.mod.log.event.forum.reply_deleted_by_visitor": {
+    "note": "Audit log line, after the name of the person from an allied hub who did it.",
+    "placeholders": {
+      "channel": "name of the forum channel, without the #"
+    }
+  },
+  "hub.admin.mod.log.event.role.assigned": {
+    "note": "Audit log line, after the name of the person who did it.",
+    "placeholders": {
+      "role": "name of the role; shown in bold",
+      "target": "display name of the person who received it"
+    }
+  },
+  "hub.admin.mod.log.event.role.unassigned": {
+    "note": "Audit log line, after the name of the person who did it.",
+    "placeholders": {
+      "role": "name of the role; shown in bold",
+      "target": "display name of the person who lost it"
+    }
+  },
+  "hub.admin.mod.log.event.channel.created": {
+    "note": "Audit log line, after the name of the person who did it.",
+    "placeholders": {
+      "channel": "name of the new channel, without the #"
+    }
+  },
+  "hub.admin.mod.log.event.channel.deleted": {
+    "note": "Audit log line, after the name of the person who did it.",
+    "placeholders": {
+      "channel": "name of the deleted channel, without the #"
+    }
+  },
+  "hub.admin.mod.log.event.channel.permission_overwrite.set": {
+    "note": "Audit log line, after the name of the person who did it.",
+    "placeholders": {
+      "channel": "name of the channel, without the #"
+    }
+  },
+  "hub.admin.mod.log.event.channel.permission_overwrite.cleared": {
+    "note": "Audit log line, after the name of the person who did it.",
+    "placeholders": {
+      "channel": "name of the channel, without the #"
+    }
+  },
+  "hub.admin.mod.log.event.invite.created": {
+    "note": "Audit log line, after the name of the person who did it.",
+    "placeholders": {
+      "code": "the invite code; shown in bold"
+    }
+  },
+  "hub.admin.mod.log.event.voice.joined": {
+    "note": "Audit log line, after the name of the person who joined.",
+    "placeholders": {
+      "channel": "name of the voice channel, without the #"
+    }
+  },
+  "hub.admin.mod.log.event.voice.left": {
+    "note": "Audit log line, after the name of the person who left.",
+    "placeholders": {
+      "channel": "name of the voice channel, without the #"
+    }
+  },
+  "hub.admin.mod.log.event.message.created": {
+    "note": "Audit log line, after the name of the person who wrote.",
+    "placeholders": {
+      "channel": "name of the channel, without the #"
+    }
+  },
+  "hub.admin.emoji.list": {
+    "note": "Heading of the list of custom emoji of the hub.",
+    "placeholders": {
+      "count": "number of emoji"
+    }
+  },
+  "hub.admin.emoji.remove_confirm": {
+    "note": "Confirmation for removing a custom emoji.",
+    "placeholders": {
+      "name": "short name of the emoji, without the colons"
+    }
+  },
+  "hub.admin.emoji.name_taken": {
+    "note": "Error when a custom emoji is renamed to a name already in use.",
+    "placeholders": {
+      "name": "the name that is taken, without the colons"
+    }
+  },
+  "hub.admin.emoji.add_failed": {
+    "note": "Error for one file of an upload of custom emoji.",
+    "placeholders": {
+      "file": "file name",
+      "reason": "why it was refused"
+    }
+  },
+  "hub.admin.stickers.too_large": {
+    "note": "Error for a sticker file that exceeds the size limit.",
+    "placeholders": {
+      "size": "size of the file",
+      "max": "largest size allowed"
+    }
+  },
+  "hub.admin.stickers.pack_lead": {
+    "note": "Introduction of a sticker pack page.",
+    "placeholders": {
+      "count": "number of stickers"
+    }
+  },
+  "hub.admin.stickers.stickers": {
+    "note": "Heading of the stickers of a pack.",
+    "placeholders": {
+      "count": "number of stickers"
+    }
+  },
+  "hub.admin.stickers.drop_hint": {
+    "note": "Hint of the area where sticker files are dropped.",
+    "placeholders": {
+      "max": "largest size allowed for one file, already formatted"
+    }
+  },
+  "hub.admin.stickers.delete_row": {
+    "note": "Title of the row that deletes a sticker.",
+    "placeholders": {
+      "name": "name of the sticker"
+    }
+  },
+  "hub.admin.soundboard.duration": {
+    "note": "Length of a soundboard clip.",
+    "placeholders": {
+      "secs": "seconds"
+    }
+  },
+  "hub.admin.soundboard.no_icon": {
+    "note": "Detail line under a soundboard clip without an icon.",
+    "placeholders": {
+      "duration": "length of the clip, already formatted"
+    }
+  },
+  "hub.admin.soundboard.change_icon": {
+    "note": "Detail line under a soundboard clip whose icon can be changed.",
+    "placeholders": {
+      "duration": "length of the clip, already formatted"
+    }
+  },
+  "hub.admin.soundboard.icon_label": {
+    "note": "Label of the button that picks the icon of a soundboard clip.",
+    "placeholders": {
+      "name": "name of the clip"
+    }
+  },
+  "hub.admin.attachment_settings.used": {
+    "note": "Storage used by the files of the hub.",
+    "placeholders": {
+      "used": "space used",
+      "cap": "space allowed"
+    }
+  },
+  "hub.admin.attachment_settings.days": {
+    "note": "Option of the picker for how long files are kept.",
+    "placeholders": {
+      "count": "days"
+    }
+  },
+  "hub.admin.attachment_settings.months": {
+    "note": "Option of the picker for how long files are kept.",
+    "placeholders": {
+      "count": "months"
+    }
+  },
+  "hub.admin.attachment_settings.years": {
+    "note": "Option of the picker for how long files are kept.",
+    "placeholders": {
+      "count": "years"
+    }
+  },
+  "hub.admin.links.alliances.yours": {
+    "note": "Heading of the list of alliances of the hub.",
+    "placeholders": {
+      "count": "number of alliances"
+    }
+  },
+  "hub.admin.links.alliances.invites_you": {
+    "note": "Title of an invitation to an alliance.",
+    "placeholders": {
+      "hub": "name of the hub that invites"
+    }
+  },
+  "hub.admin.links.alliances.with": {
+    "note": "Detail of an alliance or an invitation.",
+    "placeholders": {
+      "hubs": "names of the other member hubs, already joined as a list"
+    }
+  },
+  "hub.admin.links.alliances.channels": {
+    "note": "Detail of an invitation to an alliance.",
+    "placeholders": {
+      "count": "number of channels that would be shared"
+    }
+  },
+  "hub.admin.links.alliance.lead": {
+    "note": "Introduction of an alliance page.",
+    "placeholders": {
+      "hubs": "names of the partner hubs, already joined as a list"
+    }
+  },
+  "hub.admin.links.alliance.since": {
+    "note": "Detail of a partner hub in an alliance.",
+    "placeholders": {
+      "date": "day it joined"
+    }
+  },
+  "hub.admin.links.alliance.roles.counts": {
+    "note": "Detail of a role shared across an alliance.",
+    "placeholders": {
+      "here": "members holding it on this hub",
+      "total": "members holding it on every hub of the alliance"
+    }
+  },
+  "hub.admin.links.alliance.roles.remove_confirm": {
+    "note": "Confirmation for removing a role from every hub of an alliance.",
+    "placeholders": {
+      "name": "name of the role"
+    }
+  },
+  "hub.admin.links.alliance.channels": {
+    "note": "Heading of the channels this hub shares in an alliance.",
+    "placeholders": {
+      "count": "number of channels"
+    }
+  },
+  "hub.admin.links.alliance.channel_in": {
+    "note": "Detail of a shared channel.",
+    "placeholders": {
+      "type": "kind of channel",
+      "category": "name of the category it sits in"
+    }
+  },
+  "hub.admin.links.alliance.allies_count": {
+    "note": "Number of channels a partner hub shares.",
+    "placeholders": {
+      "count": "number of channels"
+    }
+  },
+  "hub.admin.links.alliance.leave": {
+    "note": "Title of the row that leaves an alliance.",
+    "placeholders": {
+      "name": "name of the alliance"
+    }
+  },
+  "hub.admin.links.other.blocked_remove": {
+    "note": "Label of the button that shows a hub's crest again.",
+    "placeholders": {
+      "hub": "name or address of the hub"
+    }
+  },
+  "hub.admin.links.other.blocked_invalid": {
+    "note": "Error when a hub address typed in the list of hidden crests is not valid.",
+    "placeholders": {
+      "value": "the invalid entries, separated by commas"
+    }
+  },
+  "hub.admin.links.other.blocked_max": {
+    "note": "Error when the list of hidden crests is full.",
+    "placeholders": {
+      "max": "the limit"
+    }
+  },
+  "hub.admin.links.other.from": {
+    "note": "Detail of a badge or crest issued by another hub.",
+    "placeholders": {
+      "hub": "name of the hub that issued it, or its address"
+    }
+  },
+  "hub.admin.links.other.offered_by": {
+    "note": "Detail of a program offered by another hub.",
+    "placeholders": {
+      "hub": "name of the hub that offers it, or its address"
+    }
+  },
+  "hub.admin.links.programs.in_hub": {
+    "note": "Heading of the list of programs in the hub.",
+    "placeholders": {
+      "count": "number of programs"
+    }
+  },
+  "hub.admin.links.programs.added_by": {
+    "note": "Detail of a program in the hub.",
+    "placeholders": {
+      "name": "who added it",
+      "date": "day it was added"
+    }
+  },
+  "hub.admin.links.programs.added": {
+    "note": "Detail of a program in the hub.",
+    "placeholders": {
+      "date": "day it was added"
+    }
+  },
+  "hub.admin.links.programs.missing": {
+    "note": "Count of permissions a program asked for and does not have.",
+    "placeholders": {
+      "count": "number of permissions"
+    }
+  },
+  "hub.admin.links.programs.grant_note": {
+    "note": "Note under the button that grants a program the permissions it asked for.",
+    "placeholders": {
+      "role": "name of the role created for that program"
+    }
+  },
+  "hub.admin.links.programs.need_in": {
+    "note": "Line listing what a program needs in a channel.",
+    "placeholders": {
+      "what": "what it needs, already written, for example \"read and send\"",
+      "channel": "name of the channel"
+    }
+  },
+  "hub.admin.links.integrations.incoming_title": {
+    "note": "Title of an incoming webhook.",
+    "placeholders": {
+      "name": "name shown for the webhook",
+      "channel": "name of the channel it posts in"
+    }
+  },
+  "hub.admin.links.integrations.created": {
+    "note": "Detail of a webhook.",
+    "placeholders": {
+      "date": "day it was created"
+    }
+  },
+  "hub.admin.links.integrations.events": {
+    "note": "Detail of an outgoing webhook.",
+    "placeholders": {
+      "count": "number of event types it listens to"
+    }
+  },
+  "hub.admin.links.integrations.events_including": {
+    "note": "Detail of an outgoing webhook that receives message text.",
+    "placeholders": {
+      "count": "number of event types it listens to",
+      "channels": "channels whose messages it receives, already joined as a list"
+    }
+  },
+  "hub.admin.links.integrations.last_ok": {
+    "note": "Detail of a webhook.",
+    "placeholders": {
+      "when": "how long ago it last delivered"
+    }
+  },
+  "hub.admin.join.invites.times": {
+    "note": "Option of the picker for how many times an invite can be used.",
+    "placeholders": {
+      "count": "number of uses"
+    }
+  },
+  "hub.admin.join.invites.used_times": {
+    "note": "Detail of an invite with no limit.",
+    "placeholders": {
+      "count": "number of times it was used"
+    }
+  },
+  "hub.admin.join.invites.used_of": {
+    "note": "Detail of an invite with a limit.",
+    "placeholders": {
+      "uses": "times used so far",
+      "max": "times it can be used"
+    }
+  },
+  "hub.admin.join.invites.in_days": {
+    "note": "When an invite expires.",
+    "placeholders": {
+      "count": "days left"
+    }
+  },
+  "hub.admin.join.invites.in_hours": {
+    "note": "When an invite expires.",
+    "placeholders": {
+      "count": "hours left"
+    }
+  },
+  "hub.admin.join.invites.in_minutes": {
+    "note": "When an invite expires.",
+    "placeholders": {
+      "count": "minutes left"
+    }
+  },
+  "hub.admin.join.invites.bound_chip": {
+    "note": "Chip on an invite that only one person can use.",
+    "placeholders": {
+      "key": "short form of that person's key"
+    }
+  },
+  "hub.admin.join.survey.responses": {
+    "note": "Button that opens the answers to the join questions.",
+    "placeholders": {
+      "count": "number of answers"
+    }
+  },
+  "hub.admin.join.form.role_of": {
+    "note": "Summary of a join question that grants roles.",
+    "placeholders": {
+      "roles": "names of the roles it grants, separated by commas"
+    }
+  },
+  "hub.admin.join.requests.want_in": {
+    "note": "Heading of the join requests waiting for approval.",
+    "placeholders": {
+      "count": "number of requests"
+    }
+  },
+  "hub.admin.join.requests.want_back": {
+    "note": "Heading of the requests of former members who want to return.",
+    "placeholders": {
+      "count": "number of requests"
+    }
+  },
+  "hub.admin.join.requests.new_account": {
+    "note": "Title of a request from someone who recovered their account under a new key.",
+    "placeholders": {
+      "name": "name they gave"
+    }
+  },
+  "hub.admin.join.requests.confirmations": {
+    "note": "Detail of a recovery request.",
+    "placeholders": {
+      "count": "confirmations so far",
+      "total": "confirmations needed"
+    }
+  },
+  "hub.admin.join.requests.confirmations_open": {
+    "note": "Detail of a recovery request with no fixed number of confirmations.",
+    "placeholders": {
+      "count": "confirmations so far"
+    }
+  },
+  "hub.admin.join.form.many_roles": {
+    "note": "Option of the role picker of a join question when several roles are granted.",
+    "placeholders": {
+      "count": "number of roles"
+    }
+  },
+  "notify.batch.mentioned_in": {
+    "note": "Title of a system notification that groups several messages of one channel, with a mention among them.",
+    "placeholders": {
+      "channel": "name of the channel, without the #"
+    }
+  },
+  "notify.batch.new_in_channel": {
+    "note": "Title of a system notification that groups several messages of one channel.",
+    "placeholders": {
+      "channel": "name of the channel, without the #"
+    }
+  },
+  "notify.batch.mentions_in_hub": {
+    "note": "Title of a system notification that groups messages of several channels of a hub, with a mention among them.",
+    "placeholders": {
+      "hub": "name of the hub"
+    }
+  },
+  "notify.batch.new_in_hub": {
+    "note": "Title of a system notification that groups messages of several channels of a hub.",
+    "placeholders": {
+      "hub": "name of the hub"
+    }
+  },
+  "notify.batch.count": {
+    "note": "Body of a grouped system notification.",
+    "placeholders": {
+      "count": "number of new messages",
+      "where": "the channels they are in, with #, separated by commas, or the hub name"
+    }
+  },
+  "translations.more_for": {
+    "note": "Label of the three dots button of a translation in the language settings.",
+    "placeholders": {
+      "name": "name of the translation"
+    }
+  },
+  "translations.row.made": {
+    "note": "Detail of a translation the person made.",
+    "placeholders": {
+      "percent": "share of the interface it covers",
+      "date": "day it was made"
+    }
+  },
+  "translations.row.file": {
+    "note": "Detail of a translation installed from a file.",
+    "placeholders": {
+      "percent": "share of the interface it covers"
+    }
+  },
+  "translations.row.hub": {
+    "note": "Detail of a translation the person uploaded to the hub.",
+    "placeholders": {
+      "percent": "share of the interface it covers"
+    }
+  },
+  "translations.remove.title": {
+    "note": "Title of the confirmation for removing a translation from this device.",
+    "placeholders": {
+      "name": "name of the translation"
+    }
+  },
+  "translations.unpublish.title": {
+    "note": "Title of the confirmation for taking a translation off the hub.",
+    "placeholders": {
+      "name": "name of the translation"
+    }
+  },
+  "translations.discard.title": {
+    "note": "Title of the confirmation for closing the translation editor with unsaved work.",
+    "placeholders": {
+      "name": "name of the translation"
+    }
+  },
+  "translations.discard.body": {
+    "note": "Body of the confirmation for closing the translation editor with unsaved work.",
+    "placeholders": {
+      "count": "number of changed keys"
+    }
+  },
+  "translations.import.done": {
+    "note": "Result after importing a translation file into the editor.",
+    "placeholders": {
+      "count": "number of keys taken from the file"
+    }
+  },
+  "translations.editor.title": {
+    "note": "Title of the translation editor window.",
+    "placeholders": {
+      "name": "name of the translation"
+    }
+  },
+  "translations.editor.percent": {
+    "note": "Next to the name of the translation, in the editor's header.",
+    "placeholders": {
+      "percent": "share of the keys already translated"
+    }
+  },
+  "translations.filter.new": {
+    "note": "Filter of the translation editor.",
+    "placeholders": {
+      "version": "client version the translation was made for"
+    }
+  },
+  "translations.list.area": {
+    "note": "Heading of the key list of the translation editor.",
+    "placeholders": {
+      "area": "name of the area or filter",
+      "count": "number of keys"
+    }
+  },
+  "translations.list.results": {
+    "note": "Heading of the key list of the translation editor while searching.",
+    "placeholders": {
+      "count": "number of keys found"
+    }
+  },
+  "translations.panel.new_since": {
+    "note": "Badge on a key of the translation editor.",
+    "placeholders": {
+      "version": "client version after which the key was added"
+    }
+  },
+  "translations.panel.position": {
+    "note": "Counter above a key of the translation editor.",
+    "placeholders": {
+      "index": "position in the list, from 1",
+      "total": "keys in the list"
+    }
+  },
+  "translations.check.missing": {
+    "note": "Check under the translation field of the translation editor.",
+    "placeholders": {
+      "name": "the placeholder that is missing, with its braces"
+    }
+  },
+  "translations.check.unknown": {
+    "note": "Check under the translation field of the translation editor.",
+    "placeholders": {
+      "name": "the placeholder that the English does not have"
+    }
+  },
+  "translations.check.did_you_mean": {
+    "note": "Fix offered under the translation field of the translation editor.",
+    "placeholders": {
+      "name": "the placeholder it would use instead"
+    }
+  },
+  "translations.sample.value": {
+    "note": "Test value used by the preview of the translation editor.",
+    "placeholders": {
+      "name": "placeholder name",
+      "value": "the test value"
+    }
+  },
+  "translations.new.pack_option": {
+    "note": "Option of the picker of the new translation dialog.",
+    "placeholders": {
+      "label": "name of the translation",
+      "percent": "share of the interface it covers"
+    }
+  },
+  "translations.new.replaces": {
+    "note": "Warning in the dialog that publishes a translation to the hub.",
+    "placeholders": {
+      "code": "language code",
+      "name": "name of the existing pack"
+    }
+  }
+}
