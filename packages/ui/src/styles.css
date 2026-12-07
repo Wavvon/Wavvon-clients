@@ -12298,3 +12298,18 @@ button.ct-sticker-name:hover { text-decoration: underline dotted; }
 .tr-hint { font-size: var(--text-sm); color: var(--text-muted); }
 .tr-dialog-note { margin: 0; font-size: var(--text-sm); color: var(--text-muted); }
 .tr-dialog-note.bad { color: var(--danger); }
+
+.tg-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.tg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.tg-card { display: flex; flex-direction: column; gap: 4px; padding: 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
+.tg-card.trying { border-color: var(--accent); }
+.tg-mini { position: relative; display: block; width: 100%; aspect-ratio: 5 / 3; overflow: hidden; margin-bottom: 8px; border: 1px solid var(--border); border-radius: var(--r-sm); object-fit: cover; }
+.tg-mini-stage { position: absolute; top: 0; left: 0; display: flex; transform-origin: 0 0; pointer-events: none; }
+.tg-name { font-weight: 600; font-size: var(--text-sm); }
+.tg-author { font-family: monospace; font-size: var(--text-xs); color: var(--text-faint); }
+.tg-desc { margin: 0; font-size: var(--text-xs); }
+.tg-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 8px; font-size: var(--text-xs); }
+.tg-variant { padding: 1px 8px; border: 1px solid var(--border-strong); border-radius: 999px; color: var(--text-muted); }
+.tg-contrast.ok { color: var(--success); }
+.tg-contrast.low { color: var(--warning); }
+.tg-actions { display: flex; gap: 8px; margin-top: auto; }

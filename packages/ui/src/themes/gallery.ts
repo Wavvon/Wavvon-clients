@@ -1,7 +1,8 @@
 import { contrastWarnings } from "./contrast";
 import { MAX_ZIP_BYTES } from "./packageFormat";
 import type { StoredPackage } from "./packageStore";
-import { readBaseToken, type Scheme, type ThemeManifest } from "./theme";
+import { readBaseToken, type Scheme, type ThemeManifest, type ThemePackage } from "./theme";
+import { validateTokenMap } from "./themeTokens";
 
 // The contract this client builds against (themes.md section 5), served by
 // GET {discovery}/api/themes?q=&page= as { themes: ThemeListing[], total }.
@@ -62,4 +63,37 @@ export function listingPassesContrast(
   return schemes.every(
     (s) => contrastWarnings((tok) => listing.metadata.colors?.[s]?.[tok] ?? base(tok, s)).length === 0,
   );
+}
+
+export function listingVariants(listing: ThemeListing): Scheme[] {
+  return (["dark", "light"] as Scheme[]).filter((s) => listing.metadata.colors?.[s]);
+}
+
+/** The listing as a colours-only package for the miniature. The directory is
+ *  untrusted, so the colours go through the same token check a package gets;
+ *  null when they fail it. */
+export function listingPackage(listing: ThemeListing): ThemePackage | null {
+  try {
+    const colors: ThemeManifest["colors"] = {};
+    for (const s of listingVariants(listing)) colors[s] = validateTokenMap(listing.metadata.colors?.[s], s);
+    if (!colors.dark && !colors.light) return null;
+    return { manifest: { format: "wavvon.theme", version: 1, name: listing.name, colors }, files: {} };
+  } catch {
+    return null;
+  }
+}
+
+export type VariantFilter = "all" | Scheme;
+export type ContrastFilter = "all" | "ok" | "low";
+
+export function matchesFilters(
+  listing: ThemeListing,
+  variant: VariantFilter,
+  contrast: ContrastFilter,
+  passes: boolean = listingPassesContrast(listing),
+): boolean {
+  if (variant !== "all" && !listingVariants(listing).includes(variant)) return false;
+  if (contrast === "ok") return passes;
+  if (contrast === "low") return !passes;
+  return true;
 }

@@ -1112,6 +1112,12 @@
       "name": "name of the theme"
     }
   },
+  "settings.theme.gallery.try": {
+    "note": "Button on a gallery theme card: wears the theme on the whole app for now, without installing it."
+  },
+  "settings.theme.gallery.trying": {
+    "note": "Replaces the Try button on the card of the theme being tried."
+  },
   "settings.theme.gallery.keep": {
     "note": "Button that keeps the theme being previewed."
   },
