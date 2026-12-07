@@ -69,6 +69,9 @@ jobs:
       - name: Hub-target vite build
         run: pnpm --filter wavvon-web build:hub
 
+      - name: Desktop frontend build
+        run: pnpm --filter wavvon-desktop build
+
       - name: The two builds do not ship each other's screens
         run: pnpm --filter wavvon-web run check-hub-build
 
