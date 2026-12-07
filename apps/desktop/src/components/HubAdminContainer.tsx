@@ -33,7 +33,7 @@ import { stickerPacksActions, stickerPacksActionsWithEdit, stickerStorageActions
 import { emojiActions, emojiActionsWithRename, saveSoundboardSettings, updateSoundboardClipEmoji } from "../hooks/emojiActions";
 import { attachmentSettingsActions } from "../hooks/attachmentActions";
 import { widgetActions } from "../hooks/widgetActions";
-import { makeHubThemeActions } from "../hooks/hubThemeActions";
+import { hubThemeActions } from "../hooks/hubThemeActions";
 import { makeHubLanguagesActions } from "../hooks/hubLanguagesActions";
 import { crestEditorActionsFor, crestPolicyActionsFor } from "../hooks/crestPolicyActions";
 import { makeInviteLandingActions } from "../hooks/inviteLandingActions";
@@ -105,8 +105,6 @@ export function HubAdminContainer({
     () => makeAllianceActions(activeHubUrl, alliancePeople, allianceRolesCap),
     [activeHubUrl, alliancePeople, allianceRolesCap],
   );
-  const themeDated = hubCaps.includes("hub.theme.uploadedat");
-  const hubThemeActions = useMemo(() => (activeHubUrl ? makeHubThemeActions(activeHubUrl, themeDated) : null), [activeHubUrl, themeDated]);
   const loadDirectoryListing = useMemo(
     () => (DISCOVERY_URL && activeHubUrl ? () => loadHubDirectoryListing(DISCOVERY_URL!, activeHubUrl) : undefined),
     [activeHubUrl],
@@ -174,7 +172,7 @@ export function HubAdminContainer({
       attachmentSettingsActions={hubCaps.includes("attachments.stored") && can("hub.settings") ? attachmentSettingsActions : undefined}
       widgetActions={hubCaps.includes("hub.widgets") && can("hub.settings") ? widgetActions : undefined}
       crestPolicyActions={hubCaps.includes("hub.crest") && can("hub.settings") && crestPolicyActions ? crestPolicyActions : undefined}
-      hubThemeActions={hubCaps.includes("hub.theme") && can("hub.appearance") && hubThemeActions ? hubThemeActions : undefined}
+      hubThemeActions={hubCaps.includes("hub.themes") && can("hub.appearance") ? hubThemeActions : undefined}
       inviteLandingActions={hubCaps.includes("hub.landing") && can("hub.settings") && inviteLandingActions ? inviteLandingActions : undefined}
       hubLanguagesActions={hubCaps.includes("hub.languages") && isAdmin && hubLanguagesActions ? hubLanguagesActions : undefined}
       clientVersion={import.meta.env.VITE_APP_VERSION}

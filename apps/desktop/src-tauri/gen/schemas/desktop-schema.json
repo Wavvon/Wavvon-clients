@@ -1299,6 +1299,18 @@
           "markdownDescription": "Enables the hub_language_upload command without any pre-configured scope."
         },
         {
+          "description": "Enables the hub_theme_package command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-hub-theme-package",
+          "markdownDescription": "Enables the hub_theme_package command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the hub_theme_save command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-hub-theme-save",
+          "markdownDescription": "Enables the hub_theme_save command without any pre-configured scope."
+        },
+        {
           "description": "Enables the hub_theme_upload command without any pre-configured scope.",
           "type": "string",
           "const": "allow-hub-theme-upload",
@@ -3457,6 +3469,18 @@
           "type": "string",
           "const": "deny-hub-language-upload",
           "markdownDescription": "Denies the hub_language_upload command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the hub_theme_package command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-hub-theme-package",
+          "markdownDescription": "Denies the hub_theme_package command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the hub_theme_save command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-hub-theme-save",
+          "markdownDescription": "Denies the hub_theme_save command without any pre-configured scope."
         },
         {
           "description": "Denies the hub_theme_upload command without any pre-configured scope.",

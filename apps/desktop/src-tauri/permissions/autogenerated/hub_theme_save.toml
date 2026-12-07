@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-hub-theme-save"
+description = "Enables the hub_theme_save command without any pre-configured scope."
+commands.allow = ["hub_theme_save"]
+
+[[permission]]
+identifier = "deny-hub-theme-save"
+description = "Denies the hub_theme_save command without any pre-configured scope."
+commands.deny = ["hub_theme_save"]

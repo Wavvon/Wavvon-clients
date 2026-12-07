@@ -3,6 +3,7 @@ import type { LanguageOption } from "@wavvon/i18n";
 import { SettingsCard, SettingsCardRow } from "../voice/SettingsCard";
 import { Switch } from "../Switch";
 import { LanguageCard } from "./LanguageCard";
+import type { RowMenuItem } from "../../translations/RowMenu";
 import { ThemeTiles, type TileTheme } from "./ThemeTiles";
 
 export type MemberListChoice = "" | "left" | "hidden";
@@ -23,10 +24,10 @@ interface Props {
   onPackInstalled: (id: string) => void;
   onPackRemoved: (id: string) => void;
   clientVersion: string;
-  customThemes: TileTheme[];
+  tiles: TileTheme[];
   onEditTheme: (id: string) => void;
-  onCreateTheme: () => void;
-  onInstallTheme: (bytes: Uint8Array) => Promise<void>;
+  themeMenu: (id: string) => RowMenuItem[];
+  onNewTheme: () => void;
   /** Absent where the directory is not configured; the link is then inert. */
   onBrowse?: () => void;
 }
@@ -35,7 +36,7 @@ const MEMBER_LISTS: MemberListChoice[] = ["", "left", "hidden"];
 
 /** U-Aspetto: language, themes as tiles, sounds and animations. */
 export function AppearancePage({
-  values, patch, languages, onPackInstalled, onPackRemoved, clientVersion, customThemes, onEditTheme, onCreateTheme, onInstallTheme, onBrowse,
+  values, patch, languages, onPackInstalled, onPackRemoved, clientVersion, tiles, onEditTheme, themeMenu, onNewTheme, onBrowse,
 }: Props) {
   const { t } = useTranslation();
   return (
@@ -58,12 +59,11 @@ export function AppearancePage({
       <div className="vs-group">
         <h2 className="vs-group-title">{t("settings.theme.label")}</h2>
         <ThemeTiles
-          selected={values.tile}
-          custom={customThemes}
-          onSelect={(tile) => patch({ tile })}
+          tiles={tiles.map((th) => ({ ...th, inUse: th.id === values.tile }))}
+          onPick={(tile) => patch({ tile })}
           onEdit={onEditTheme}
-          onCreate={onCreateTheme}
-          onInstall={onInstallTheme}
+          menu={themeMenu}
+          onNew={onNewTheme}
         />
         <SettingsCard className="vs-card-spaced">
           <SettingsCardRow title={t("settings.theme.hub_themes")} description={t("settings.appearance.hub_themes_hint")} htmlFor="appearance-hub-themes">

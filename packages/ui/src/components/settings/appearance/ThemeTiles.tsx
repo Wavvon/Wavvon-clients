@@ -1,96 +1,99 @@
-import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { readBaseToken, type Scheme, type ThemeManifest } from "../../../themes/theme";
-import type { StoredPackage } from "../../../themes/packageStore";
+import { RowMenu, type RowMenuItem } from "../../translations/RowMenu";
+
+export interface TileColors {
+  rail: string;
+  side: string;
+  main: string;
+}
 
 export interface TileTheme {
   id: string;
   name: string;
-  bg: string;
-  accent: string;
+  colors: TileColors;
+  inUse?: boolean;
+  /** Own themes and the hub's: a pencil and a ⋯ menu. Scuro and Chiaro are starting points only. */
+  editable?: boolean;
 }
 
-export function builtinTile(scheme: Scheme): { bg: string; accent: string } {
-  return { bg: readBaseToken("--bg", scheme), accent: readBaseToken("--accent", scheme) };
+const TOKENS = { rail: "--bg-sunken", side: "--bg-elevated", main: "--bg" } as const;
+
+export function builtinColors(scheme: Scheme): TileColors {
+  return { rail: readBaseToken(TOKENS.rail, scheme), side: readBaseToken(TOKENS.side, scheme), main: readBaseToken(TOKENS.main, scheme) };
 }
 
-export function packageTile(pkg: StoredPackage<ThemeManifest>, scheme: Scheme): TileTheme {
-  const colors = pkg.manifest.colors[scheme] ?? pkg.manifest.colors.dark ?? pkg.manifest.colors.light ?? {};
+export function manifestColors(manifest: Pick<ThemeManifest, "colors">, scheme: Scheme): TileColors {
+  const map = manifest.colors[scheme] ?? manifest.colors.dark ?? manifest.colors.light ?? {};
+  const used: Scheme = manifest.colors[scheme] ? scheme : manifest.colors.dark ? "dark" : "light";
   return {
-    id: pkg.id,
-    name: pkg.manifest.name,
-    bg: colors["--bg"] ?? readBaseToken("--bg", scheme),
-    accent: colors["--accent"] ?? readBaseToken("--accent", scheme),
+    rail: map[TOKENS.rail] ?? readBaseToken(TOKENS.rail, used),
+    side: map[TOKENS.side] ?? readBaseToken(TOKENS.side, used),
+    main: map[TOKENS.main] ?? readBaseToken(TOKENS.main, used),
   };
+}
+
+function PenIcon() {
+  return (
+    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
+      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </svg>
+  );
 }
 
 interface Props {
-  /** "dark", "light" or an installed theme's id; empty while following the system. */
-  selected: string;
-  custom: TileTheme[];
-  onSelect: (key: string) => void;
+  tiles: TileTheme[];
+  /** Picking a tile wears it; without it the previews are plain pictures (the hub's own themes). */
+  onPick?: (id: string) => void;
   onEdit: (id: string) => void;
-  onCreate: () => void;
-  onInstall: (bytes: Uint8Array) => Promise<void>;
+  menu: (id: string) => RowMenuItem[];
+  onNew: () => void;
 }
 
-/** The theme tiles of Aspetto: the two built-in looks, the installed themes, and the dashed tile that makes or installs one. */
-export function ThemeTiles({ selected, custom, onSelect, onEdit, onCreate, onInstall }: Props) {
+/** The theme tiles of a collection: the themes, each with a pencil and a ⋯ menu where it is editable, and "+ Nuovo tema". */
+export function ThemeTiles({ tiles, onPick, onEdit, menu, onNew }: Props) {
   const { t } = useTranslation();
-  const [error, setError] = useState<string | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const builtin: TileTheme[] = (["dark", "light"] as const).map((s) => ({
-    id: s,
-    name: t(`settings.theme.mode.${s}`),
-    ...builtinTile(s),
-  }));
-
-  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    try {
-      await onInstall(new Uint8Array(await file.arrayBuffer()));
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t("settings.theme.invalid"));
-    }
-  }
-
-  const tile = (th: TileTheme, editable: boolean) => {
-    const inUse = th.id === selected;
-    return (
-      <button
-        key={th.id}
-        type="button"
-        className={`theme-tile${inUse ? " selected" : ""}`}
-        aria-pressed={inUse}
-        title={editable && inUse ? t("settings.appearance.tile_edit") : undefined}
-        onClick={() => (editable && inUse ? onEdit(th.id) : onSelect(th.id))}
-      >
-        <span className="theme-tile-swatch" style={{ background: th.bg }}>
-          <span className="theme-tile-bar" style={{ background: th.accent }} />
-        </span>
-        <span className="theme-tile-label">
-          <span>{th.name}</span>
-          {inUse && <span className="theme-tile-use">{t("settings.appearance.in_use")}</span>}
-        </span>
-      </button>
-    );
-  };
-
+  const preview = (th: TileTheme) => (
+    <span className="theme-tile-preview">
+      <span className="theme-tile-rail" style={{ background: th.colors.rail }} />
+      <span className="theme-tile-side" style={{ background: th.colors.side }} />
+      <span className="theme-tile-main" style={{ background: th.colors.main }} />
+    </span>
+  );
+  const label = (th: TileTheme) => (
+    <span className="theme-tile-label">
+      {th.name}
+      {th.inUse && <span className="theme-tile-use">{t("settings.appearance.in_use")}</span>}
+    </span>
+  );
   return (
-    <>
-      <div className="theme-tiles">
-        {builtin.map((th) => tile(th, false))}
-        {custom.map((th) => tile(th, true))}
-        <div className="theme-tile theme-tile-new">
-          <button type="button" className="pc-link" onClick={onCreate}>{t("settings.appearance.new_theme")}</button>
-          <button type="button" className="theme-tile-install" onClick={() => fileRef.current?.click()}>{t("settings.appearance.install_theme")}</button>
-        </div>
-      </div>
-      <input ref={fileRef} type="file" accept=".wavvontheme,application/zip" hidden onChange={onFile} aria-label={t("settings.theme.install_aria")} />
-      {error && <p role="alert" className="vs-error">{error}</p>}
-    </>
+    <div className="theme-tiles">
+        {tiles.map((th) => (
+          <div key={th.id} className={`theme-tile${th.inUse ? " selected" : ""}`}>
+            {onPick ? (
+              <button type="button" className="theme-tile-pick" aria-pressed={!!th.inUse} onClick={() => onPick(th.id)}>
+                {preview(th)}
+                {label(th)}
+              </button>
+            ) : (
+              <div className="theme-tile-pick">
+                {preview(th)}
+                {label(th)}
+              </div>
+            )}
+            {th.editable && (
+              <>
+                <button type="button" className="theme-tile-pen" aria-label={t("settings.appearance.edit_theme", { name: th.name })} onClick={() => onEdit(th.id)}>
+                  <PenIcon />
+                </button>
+                <div className="theme-tile-more">
+                  <RowMenu items={menu(th.id)} label={t("settings.appearance.more_for", { name: th.name })} />
+                </div>
+              </>
+            )}
+          </div>
+        ))}
+        <button type="button" className="theme-tile-new" onClick={onNew}>{t("settings.appearance.new_theme")}</button>
+    </div>
   );
 }

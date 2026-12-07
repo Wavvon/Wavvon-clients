@@ -30,7 +30,8 @@ fn allowed(method: &str, path: &str) -> bool {
         ("GET" | "PUT", ["admin", "crest", "policy"]) => true,
         ("GET" | "POST", ["admin", "widgets"]) | ("POST", ["admin", "widgets", "preview"]) => true,
         ("PUT" | "DELETE", ["admin", "widgets", id]) => !id.is_empty(),
-        ("DELETE", ["hub", "theme"]) => true,
+        ("GET", ["hub", "themes"]) => true,
+        ("PUT", ["hub", "themes", id, "use"]) | ("DELETE", ["hub", "themes", id]) => !id.is_empty(),
         ("DELETE", ["hub", "languages", sha]) => !sha.is_empty(),
         _ => false,
     }
@@ -111,13 +112,52 @@ pub(crate) async fn sticker_upload(
     serde_json::from_str(&text).map_err(|e| format!("Invalid: {e}"))
 }
 
-/// `PUT /hub/theme`: the raw `.wavvontheme` package as the body.
+/// `POST /hub/themes` (a new theme) or `PUT /hub/themes/{id}` (publish over one): the
+/// raw `.wavvontheme` package as the body.
 #[tauri::command]
-pub(crate) async fn hub_theme_upload(
+pub(crate) async fn hub_theme_save(
+    id: Option<String>,
     file_b64: String,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    put_package(&state, "/hub/theme", file_b64).await
+    match id {
+        None => send_package(&state, reqwest::Method::POST, "/hub/themes", file_b64).await,
+        Some(id) if !id.is_empty() && !id.contains('/') => {
+            send_package(
+                &state,
+                reqwest::Method::PUT,
+                &format!("/hub/themes/{id}"),
+                file_b64,
+            )
+            .await
+        }
+        Some(_) => Err("bad theme id".to_string()),
+    }
+}
+
+/// `GET /hub/themes/{id}/package`: any saved theme's package, base64.
+#[tauri::command]
+pub(crate) async fn hub_theme_package(
+    id: String,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    if id.is_empty() || id.contains('/') {
+        return Err("bad theme id".to_string());
+    }
+    let (hub_url, token) = active_session(&state)?;
+    let resp = state
+        .http_client
+        .get(format!("{hub_url}/hub/themes/{id}/package"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .map_err(|e| format!("Failed: {e}"))?;
+    let status = resp.status();
+    if !status.is_success() {
+        return Err(status_error(status, resp.text().await.unwrap_or_default()));
+    }
+    let bytes = resp.bytes().await.map_err(|e| format!("Failed: {e}"))?;
+    Ok(B64.encode(bytes))
 }
 
 /// `PUT /hub/languages`: the raw `.wavvonlang` package as the body.
@@ -126,11 +166,12 @@ pub(crate) async fn hub_language_upload(
     file_b64: String,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    put_package(&state, "/hub/languages", file_b64).await
+    send_package(&state, reqwest::Method::PUT, "/hub/languages", file_b64).await
 }
 
-async fn put_package(
+async fn send_package(
     state: &State<'_, AppState>,
+    method: reqwest::Method,
     path: &str,
     file_b64: String,
 ) -> Result<serde_json::Value, String> {
@@ -140,7 +181,7 @@ async fn put_package(
         .map_err(|e| format!("Bad file data: {e}"))?;
     let resp = state
         .http_client
-        .put(format!("{hub_url}{path}"))
+        .request(method, format!("{hub_url}{path}"))
         .bearer_auth(&token)
         .header(reqwest::header::CONTENT_TYPE, "application/zip")
         .body(bytes)
@@ -168,8 +209,12 @@ mod tests {
         assert!(allowed("POST", "/channels/c1/stickers"));
         assert!(allowed("PATCH", "/hub"));
         assert!(!allowed("DELETE", "/hub"));
-        assert!(allowed("DELETE", "/hub/theme"));
-        assert!(!allowed("PUT", "/hub/theme"));
+        assert!(allowed("GET", "/hub/themes"));
+        assert!(!allowed("POST", "/hub/themes"));
+        assert!(allowed("PUT", "/hub/themes/t1/use"));
+        assert!(allowed("DELETE", "/hub/themes/t1"));
+        assert!(!allowed("PUT", "/hub/themes/t1"));
+        assert!(!allowed("DELETE", "/hub/theme"));
         assert!(allowed("DELETE", "/hub/languages/abc"));
         assert!(!allowed("PUT", "/hub/languages"));
         assert!(!allowed("GET", "/channels/c1/messages"));
