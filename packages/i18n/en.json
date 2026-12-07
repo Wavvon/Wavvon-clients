@@ -2292,6 +2292,7 @@
   "settings.devices.page.lead": "The other computers and phones you use this account on.",
   "settings.devices.page.linked": "Linked",
   "settings.devices.page.this_device": "this device · {platform}",
+  "settings.devices.page.this_device_name": "This device",
   "settings.devices.page.rename": "Rename",
   "settings.devices.page.revoke": "Unlink",
   "settings.devices.page.link_new": "Link a new device",
