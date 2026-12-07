@@ -30,8 +30,7 @@ fn allowed(method: &str, path: &str) -> bool {
         ("GET" | "PUT", ["admin", "crest", "policy"]) => true,
         ("GET" | "PUT", ["admin", "settings", "widget"]) => true,
         ("DELETE", ["hub", "theme"]) => true,
-        ("PUT", ["hub", "languages", "default"]) => true,
-        ("DELETE", ["hub", "languages", sha]) => !sha.is_empty() && *sha != "default",
+        ("DELETE", ["hub", "languages", sha]) => !sha.is_empty(),
         _ => false,
     }
 }
@@ -167,10 +166,8 @@ mod tests {
         assert!(!allowed("DELETE", "/hub"));
         assert!(allowed("DELETE", "/hub/theme"));
         assert!(!allowed("PUT", "/hub/theme"));
-        assert!(allowed("PUT", "/hub/languages/default"));
         assert!(allowed("DELETE", "/hub/languages/abc"));
         assert!(!allowed("PUT", "/hub/languages"));
-        assert!(!allowed("DELETE", "/hub/languages/default"));
         assert!(!allowed("GET", "/channels/c1/messages"));
         assert!(!allowed("DELETE", "/channels/c1/stickers"));
         assert!(!allowed("GET", "/stickers/packs/../../admin/users"));

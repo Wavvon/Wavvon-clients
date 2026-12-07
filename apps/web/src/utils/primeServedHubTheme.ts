@@ -40,11 +40,12 @@ export async function primeServedHubTheme(): Promise<void> {
 }
 
 /** The hub build, before initI18n: register the serving hub's language packs
- *  and return its default language's id, so the first paint is already in it
- *  when the user has not chosen one. */
-export async function primeServedHubLanguages(): Promise<string | null> {
-  if (MULTI_HUB) return null;
+ *  so a stored pack choice resolves before the first paint. Returns the packs
+ *  the hub lists, for the newcomer notice. */
+export async function primeServedHubLanguages(): Promise<HubLanguagesInfo["packs"]> {
+  if (MULTI_HUB) return [];
   const info = await servedInfo();
-  if (!info?.capabilities?.includes("hub.languages") || !info.languages) return null;
-  return registerHubLanguages(window.location.origin, info.languages, (url) => fetchWithTimeout(url, undefined, 3000)).catch(() => null);
+  if (!info?.capabilities?.includes("hub.languages") || !info.languages) return [];
+  await registerHubLanguages(window.location.origin, info.languages, (url) => fetchWithTimeout(url, undefined, 3000)).catch(() => undefined);
+  return info.languages.packs;
 }

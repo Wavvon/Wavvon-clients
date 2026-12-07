@@ -1,7 +1,6 @@
 import i18n, {
   currentLanguageId,
   languageOptions,
-  LANGUAGES,
   resolveLanguage,
   setLanguage,
   unregisterLanguagePack,
@@ -11,7 +10,6 @@ import { loadLangPack, registerLangPack, type StoredLangPack } from "./langPack"
 
 /** `languages` on a hub's `/info` and `GET /hub/languages` (`hub.languages`). */
 export interface HubLanguagesInfo {
-  default?: string | null;
   packs: { code: string; name: string; sha256: string }[];
 }
 
@@ -57,54 +55,40 @@ function storedChoice(): string | null {
   }
 }
 
-/** The language id a hub default names: its own pack for that code, else a
- *  shipped language with that code. */
-function defaultId(info: HubLanguagesInfo | null, packIds: Map<string, string>): string | null {
-  const code = info?.default;
-  if (!code) return null;
-  return packIds.get(code) ?? LANGUAGES.find((l) => l.id === code)?.id ?? null;
-}
-
 /** Offer the open hub's packs in the language list, replacing the previous
- *  hub's. Packs that fail to load are left out. Returns the id of the hub's
- *  default language, if it names one this client has. Safe before initI18n. */
+ *  hub's. Packs that fail to load are left out. Returns the id of the hub's. Safe before initI18n. */
 export async function registerHubLanguages(
   hubUrl: string | null,
   info: HubLanguagesInfo | null,
   fetchFn: (url: string) => Promise<Response>,
-): Promise<string | null> {
+): Promise<void> {
   const packs = hubUrl && info ? info.packs : [];
   const results = await Promise.allSettled(packs.map((p) => loadHubLangPack(hubUrl!, p.sha256, fetchFn)));
   const keep = new Set<string>();
-  const packIds = new Map<string, string>();
   for (const r of results) {
     if (r.status !== "fulfilled") continue;
     registerLangPack(r.value, "hub");
     keep.add(r.value.id);
-    packIds.set(r.value.manifest.code, r.value.id);
   }
   for (const o of languageOptions()) {
     if (o.source === "hub" && !keep.has(o.id)) unregisterLanguagePack(o.id);
   }
   i18n.emit("wavvonLanguagesChanged");
-  return defaultId(info, packIds);
 }
 
-/** registerHubLanguages, then switch: the user's own language always wins;
- *  otherwise the hub's default when `useDefault` (the hub build), and a
- *  language the previous hub chose is left once it is no longer offered. */
+/** registerHubLanguages, then switch: the user's own language wins, else the
+ *  browser's. A hub never picks one; a language the previous hub's pack gave is
+ *  left once it is no longer offered. */
 export async function applyHubLanguages(
   hubUrl: string | null,
   info: HubLanguagesInfo | null,
   fetchFn: (url: string) => Promise<Response>,
-  useDefault: boolean,
 ): Promise<void> {
-  const hubDefault = await registerHubLanguages(hubUrl, info, fetchFn);
-  const def = useDefault ? hubDefault : null;
+  await registerHubLanguages(hubUrl, info, fetchFn);
   const choice = storedChoice();
   const want =
     choice && languageOptions().some((o) => o.id === choice)
       ? choice
-      : def ?? resolveLanguage(null, typeof navigator === "undefined" ? "en" : navigator.language);
+      : resolveLanguage(null, typeof navigator === "undefined" ? "en" : navigator.language);
   if (want !== currentLanguageId()) await setLanguage(want);
 }

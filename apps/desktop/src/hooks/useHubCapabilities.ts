@@ -9,7 +9,7 @@ interface HubInfo {
   landing?: HubLanding;
   /** The hub's default theme (`hub.theme`), while one is set. */
   theme?: HubThemeRef;
-  /** The hub's language packs and default (`hub.languages`), while it has any. */
+  /** The hub's language packs (`hub.languages`), while it has any. */
   languages?: HubLanguagesInfo;
 }
 

@@ -31,7 +31,6 @@ import {
   listHubLanguages,
   uploadHubLanguage,
   removeHubLanguage,
-  setHubDefaultLanguage,
 } from "@platform";
 
 // Module-level: the section reloads whenever its actions object changes.
@@ -45,7 +44,7 @@ const soundboardActionsWithLimit = { ...soundboardActions, getSoundboardSettings
 const soundboardActionsWithEdit = { ...soundboardActions, updateSoundboardClipEmoji };
 const soundboardActionsWithBoth = { ...soundboardActionsWithLimit, updateSoundboardClipEmoji };
 const directoryListing = DISCOVERY_URL ? () => loadDirectoryListing(DISCOVERY_URL!) : undefined;
-const hubLanguagesActions = { list: listHubLanguages, upload: uploadHubLanguage, remove: removeHubLanguage, setDefault: setHubDefaultLanguage };
+const hubLanguagesActions = { list: listHubLanguages, upload: uploadHubLanguage, remove: removeHubLanguage };
 const crestPolicyActions = { get: getCrestPolicy, save: saveCrestPolicy };
 const crestEditorActions = { get: getOwnCrest, save: saveOwnCrest };
 const contentReportActions = { listReports, reviewReport };

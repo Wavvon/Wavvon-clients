@@ -7,7 +7,7 @@ import { activeSession, getActiveHubId, getSession, setSession } from "../sessio
 function remember(info: HubLanguagesInfo): HubLanguagesInfo {
   const id = getActiveHubId();
   const s = id ? getSession(id) : undefined;
-  if (id && s) setSession(id, { ...s, languages: info.default || info.packs.length ? info : undefined });
+  if (id && s) setSession(id, { ...s, languages: info.packs.length ? info : undefined });
   return info;
 }
 
@@ -26,12 +26,4 @@ export async function uploadHubLanguage(bytes: Uint8Array): Promise<void> {
 
 export async function removeHubLanguage(sha256: string): Promise<void> {
   await hubFetch(`/hub/languages/${encodeURIComponent(sha256)}`, { method: "DELETE" });
-}
-
-export async function setHubDefaultLanguage(code: string | null): Promise<void> {
-  await hubFetch("/hub/languages/default", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ code }),
-  });
 }

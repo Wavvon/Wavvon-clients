@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { LANGUAGES } from "@wavvon/i18n";
 import { loadTheme, type ThemePackage } from "../../themes/theme";
 import { useBlobUrl } from "../../themes/useBlobUrl";
 import { loadLangPack } from "../../languages/langPack";
 import type { HubLanguagesInfo } from "../../languages/hubLanguages";
-import { useDraftSection } from "../settings/SettingsDraft";
 import { SettingsCard } from "../settings/voice/SettingsCard";
 import { SettingsListRow } from "../settings/SettingsListRow";
 import { LockedGroup } from "../settings/LockedGroup";
@@ -22,14 +20,13 @@ export interface HubThemeActions {
   uploadedAt?: () => Promise<string | null>;
 }
 
-/** The hub's language packs and default language (`hub.languages`,
+/** The hub's language packs (`hub.languages`,
  *  language-packs.md §3). Owner only. */
 export interface HubLanguagesActions {
   list: () => Promise<HubLanguagesInfo>;
   /** Stores a package; a pack with the same code is replaced. */
   upload: (bytes: Uint8Array) => Promise<void>;
   remove: (sha256: string) => Promise<void>;
-  setDefault: (code: string | null) => Promise<void>;
 }
 
 /** The file extension of a theme package, after the theme's own name: the hub keeps no file name. */
@@ -125,19 +122,6 @@ function LanguagesCard({ actions }: { actions: HubLanguagesActions }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  // The default language is part of the page's draft; packs upload and go at once.
-  const [defaultDraft, setDefaultDraft] = useState<string | null | undefined>(undefined);
-  const savedDefault = info?.default ?? null;
-  useDraftSection(
-    "hub-languages",
-    defaultDraft !== undefined && defaultDraft !== savedDefault,
-    async () => {
-      await actions.setDefault(defaultDraft ?? null);
-      setInfo(await actions.list());
-      setDefaultDraft(undefined);
-    },
-    () => setDefaultDraft(undefined),
-  );
 
   useEffect(() => {
     actions.list().then(setInfo).catch((e) => setError(message(e)));
@@ -168,26 +152,10 @@ function LanguagesCard({ actions }: { actions: HubLanguagesActions }) {
     });
   }
 
-  const codes = [
-    ...LANGUAGES.map((l) => ({ code: l.id, label: l.label })),
-    ...(info?.packs ?? []).filter((p) => !LANGUAGES.some((l) => l.id === p.code)).map((p) => ({ code: p.code, label: p.name })),
-  ];
-
   return (
     <div className="vs-group">
       <h2 className="vs-group-title">{t("hub.admin.look.language_section")}</h2>
       <SettingsCard>
-        <SettingsListRow title={t("hub.admin.look.default_language")} description={t("hub.admin.look.default_language_hint")}>
-          <select
-            aria-label={t("hub.admin.look.default_language")}
-            value={(defaultDraft === undefined ? savedDefault : defaultDraft) ?? ""}
-            disabled={busy || !info}
-            onChange={(e) => setDefaultDraft(e.target.value || null)}
-          >
-            <option value="">{t("hub.admin.languages.default_none")}</option>
-            {codes.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
-          </select>
-        </SettingsListRow>
         {info?.packs.map((p) => (
           <SettingsListRow key={p.sha256} title={p.name} description={t("hub.admin.look.pack_uploaded")}>
             <button type="button" className="btn-small" disabled={busy} onClick={() => void run(() => actions.remove(p.sha256))}>
@@ -207,7 +175,7 @@ function LanguagesCard({ actions }: { actions: HubLanguagesActions }) {
   );
 }
 
-/** H-TemaLingue: the theme and the app language the hub offers whoever comes in. */
+/** H-TemaLingue: the theme and the language packs the hub offers whoever comes in. */
 export function HubThemeLanguagesPage({ theme, themeReason, languages, languagesReason }: {
   theme?: HubThemeActions;
   /** Why there is no `theme`; the card is then shown greyed with it. */
