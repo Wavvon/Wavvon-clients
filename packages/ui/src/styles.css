@@ -4691,9 +4691,16 @@ select:focus-visible {
   min-width: 0;
 }
 
-/* A reply preview belongs above the whole row, not beside the avatar. */
+/* A reply preview belongs above the whole row, not beside the avatar: it
+   takes the first row, and the avatar (pinned to row 1 otherwise) moves down
+   beside the name so the quote does not open an empty row. */
 .message-reply-preview {
   grid-column: 1 / -1;
+  grid-row: 1;
+}
+
+.message-reply-preview ~ .message-avatar {
+  grid-row: 2 / span 2;
 }
 
 .message-edited-tag {
