@@ -16,8 +16,5 @@ export function makeHubLanguagesActions(hubUrl: string): HubLanguagesActions {
     remove: async (sha256) => {
       await invoke("sticker_api", { method: "DELETE", path: `/hub/languages/${encodeURIComponent(sha256)}`, body: null });
     },
-    setDefault: async (code) => {
-      await invoke("sticker_api", { method: "PUT", path: "/hub/languages/default", body: { code } });
-    },
   };
 }

@@ -74,11 +74,10 @@ export function currentLanguageId(): string {
   return currentId;
 }
 
-export function resolveLanguage(stored: string | null, browser: string, hubDefault?: string | null): string {
+export function resolveLanguage(stored: string | null, browser: string): string {
   const ids = languageOptions().map((l) => l.id);
   return (
     ids.find((id) => id === stored) ??
-    ids.find((id) => id === hubDefault) ??
     ids.find((id) => id === browser.slice(0, 2)) ??
     'en'
   );
