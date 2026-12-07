@@ -9,33 +9,33 @@ const channel = (id: string, name: string, over: Partial<Channel> = {}): Channel
 
 export const SAMPLE_CHANNELS: Channel[] = [
   channel("cat-text", "", { is_category: true, channel_type: undefined }),
-  channel("general", "generale", { parent_id: "cat-text", description: "voli, meteo e chiacchiere" }),
-  channel("weather", "meteo", { parent_id: "cat-text" }),
-  channel("events", "eventi", { parent_id: "cat-text" }),
+  channel("general", "general", { parent_id: "cat-text" }),
+  channel("weather", "weather", { parent_id: "cat-text" }),
+  channel("events", "events", { parent_id: "cat-text" }),
   channel("cat-voice", "", { is_category: true, channel_type: undefined }),
   channel("hangar", "Hangar", { parent_id: "cat-voice", channel_type: "voice" }),
 ];
 
 export const SAMPLE_PEOPLE: User[] = [
-  { public_key: "pk-luna", display_name: "lunaverde", avatar: null, online: true, group_role: null, name_color: "#9b7bf0" },
+  { public_key: "pk-luna", display_name: "luna", avatar: null, online: true, group_role: null, name_color: "#9b7bf0" },
   { public_key: "pk-sky", display_name: "sky.ale", avatar: null, online: true, group_role: null, name_color: null },
-  { public_key: "pk-bear", display_name: "orsetto", avatar: null, online: true, status: "away", group_role: null, name_color: null },
-  { public_key: "pk-pilot", display_name: "pilota_k", avatar: null, online: false, group_role: null, name_color: null },
-  { public_key: "pk-bot", display_name: "meteo.bot", avatar: null, online: false, group_role: null, name_color: null },
+  { public_key: "pk-bear", display_name: "bear", avatar: null, online: true, status: "away", group_role: null, name_color: null },
+  { public_key: "pk-pilot", display_name: "pilot_k", avatar: null, online: false, group_role: null, name_color: null },
+  { public_key: "pk-bot", display_name: "weather.bot", avatar: null, online: false, group_role: null, name_color: null },
 ];
 
 export const SAMPLE_VOICE: VoiceParticipant[] = [
-  { public_key: "pk-luna", display_name: "lunaverde" },
+  { public_key: "pk-luna", display_name: "luna" },
   { public_key: "pk-sky", display_name: "sky.ale" },
 ];
 
 export const SAMPLE_ACTIVITY = new Map<string, MemberActivity>([["pk-luna", { kind: "voice", channel: "Hangar" }]]);
 
 export const SAMPLE_HUBS: Hub[] = [
-  { hub_id: "hub-orbit", hub_name: "Orbita 9", hub_url: "https://orbita.example", hub_icon: null, is_active: true },
-  { hub_id: "hub-green", hub_name: "Serra", hub_url: "https://serra.example", hub_icon: null, is_active: false },
-  { hub_id: "hub-red", hub_name: "Fucina", hub_url: "https://fucina.example", hub_icon: null, is_active: false },
-  { hub_id: "hub-violet", hub_name: "Archivio", hub_url: "https://archivio.example", hub_icon: null, is_active: false },
+  { hub_id: "hub-orbit", hub_name: "", hub_url: "https://orbita.example", hub_icon: null, is_active: true },
+  { hub_id: "hub-green", hub_name: "", hub_url: "https://serra.example", hub_icon: null, is_active: false },
+  { hub_id: "hub-red", hub_name: "", hub_url: "https://fucina.example", hub_icon: null, is_active: false },
+  { hub_id: "hub-violet", hub_name: "", hub_url: "https://archivio.example", hub_icon: null, is_active: false },
 ];
 
 export const SAMPLE_EVENT: HubEvent = {
