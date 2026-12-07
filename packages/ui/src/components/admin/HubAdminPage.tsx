@@ -587,6 +587,8 @@ export function HubAdminPage(props: HubAdminPageProps) {
             actions={props.inviteLandingActions}
             tagsActions={props.serverTagsActions}
             crest={props.badgeActions.crest}
+            tagEmoji={props.hubSupports("hub.tagemoji")}
+            hubUrl={props.activeHubUrl}
             onOpenCrest={props.badgeActions.crest && can("badges.manage") ? () => props.onTab("badges") : undefined}
           />
         )}

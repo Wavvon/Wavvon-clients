@@ -2,7 +2,7 @@ import type React from "react";
 import { useTranslation } from "react-i18next";
 import type { WornCrest } from "../types";
 import type { HubCardData } from "../utils/hubCard";
-import { languageName } from "../utils/hubCard";
+import { createdMonth, languageName, tagLabel } from "../utils/hubCard";
 import { Avatar } from "./Avatar";
 import { MessageDisclosureLine } from "./MessageDisclosureLine";
 import { landingBackdrop } from "./layout/OnboardingFrame";
@@ -23,31 +23,37 @@ interface Props {
 /** A hub as it presents itself to a stranger (hub-crest.md, "The hub card"). */
 export function HubCard({ data, crest, unverified, banner = true, action }: Props) {
   const { t, i18n } = useTranslation();
-  const counts = [
-    data.memberCount != null ? t("onboarding.frame.members", { count: data.memberCount }) : null,
-    data.onlineCount != null ? t("onboarding.frame.online", { count: data.onlineCount }) : null,
-  ].filter((c): c is string => c !== null);
   return (
-    <div className="hubcard">
+    <div className={`hubcard${banner ? " has-banner" : ""}`}>
       {banner && <div className="hubcard-banner" style={landingBackdrop(data.imageUrl, data.colors)} />}
       <div className="hubcard-body">
         <div className="hubcard-head">
-          <Avatar src={data.iconUrl ?? undefined} name={data.name} pubkey={data.hubUrl} size={40} />
+          <Avatar src={data.iconUrl ?? undefined} name={data.name} pubkey={data.hubUrl} size={72} />
           <div className="hubcard-title">
             <h3>
               {data.name}
               {!unverified && <span className="hubcard-verified" title={t("hub_card.verified", { url: data.hubUrl })} aria-label={t("hub_card.verified", { url: data.hubUrl })}>✓</span>}
             </h3>
             <span className="hubcard-url">{data.hubUrl.replace(/^https?:\/\//, "")}</span>
+            {(data.onlineCount != null || data.memberCount != null) && (
+              <p className="hubcard-counts">
+                {data.onlineCount != null && (
+                  <span className="hubcard-count"><i className="hubcard-dot online" aria-hidden="true" />{t("onboarding.frame.online", { count: data.onlineCount })}</span>
+                )}
+                {data.memberCount != null && (
+                  <span className="hubcard-count"><i className="hubcard-dot" aria-hidden="true" />{t("onboarding.frame.members", { count: data.memberCount })}</span>
+                )}
+              </p>
+            )}
+            {data.createdAt != null && <p className="hubcard-created">{t("hub_card.created", { date: createdMonth(data.createdAt, i18n.language) })}</p>}
           </div>
         </div>
         {unverified && <p className="hubcard-unverified">{t("hub_card.unverified")}</p>}
         {data.description && <p className="hubcard-text">{data.description}</p>}
-        {counts.length > 0 && <p className="hubcard-counts">{counts.join(" · ")}</p>}
         {(data.languages.length > 0 || data.tags.length > 0) && (
           <div className="hubcard-chips">
             {data.languages.map((l) => <span key={`l-${l}`} className="hubcard-chip lang">{languageName(l, i18n.language)}</span>)}
-            {data.tags.map((tag) => <span key={`t-${tag}`} className="hubcard-chip">#{tag}</span>)}
+            {data.tags.map((tag) => <span key={`t-${tag}`} className="hubcard-chip">{tagLabel(tag, data.tagEmoji?.[tag])}</span>)}
           </div>
         )}
         {data.ladder.length > 0 && (

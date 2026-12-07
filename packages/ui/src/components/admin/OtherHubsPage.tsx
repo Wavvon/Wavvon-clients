@@ -11,7 +11,8 @@ import { BlocklistChips } from "./BlocklistChips";
 /** The hub's discovery tags (edited on the hub card) and the badges between hubs. */
 export interface ServerTagsSectionActions {
   getDiscoveryTags: () => Promise<HubSelfTagSettings>;
-  setDiscoveryTags: (tags: string[], nsfw: boolean) => Promise<void>;
+  /** `emoji` replaces the per-tag emoji; omit it on a hub without `hub.tagemoji`. */
+  setDiscoveryTags: (tags: string[], nsfw: boolean, emoji?: Record<string, string>) => Promise<void>;
   listBadges: () => Promise<HubBadge[]>;
   listPendingBadges: () => Promise<PendingBadgeOffer[]>;
   acceptBadge: (id: string) => Promise<void>;

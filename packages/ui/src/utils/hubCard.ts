@@ -14,6 +14,10 @@ export interface HubCardData {
   onlineCount?: number | null;
   languages: string[];
   tags: string[];
+  /** An emoji per self-tag, from a hub with `hub.tagemoji`. */
+  tagEmoji?: Record<string, string>;
+  /** Unix seconds, from a hub with `hub.createdat`. */
+  createdAt?: number | null;
   /** Every level of the crest, level 0 first; empty when it gives none. */
   ladder: WornCrest[];
   /** How a stranger gets in; null when the button is off or only an invite works. */
@@ -29,6 +33,8 @@ interface Info {
   invite_only?: boolean;
   capabilities?: string[];
   self_tags?: string[];
+  self_tag_emoji?: Record<string, string>;
+  created_at?: number;
   spoken_languages?: string[];
   landing?: { image?: string | null; colors?: string[] | null } | null;
 }
@@ -69,6 +75,8 @@ export async function loadHubCard(hubUrl: string, getJson: GetJson): Promise<Hub
     onlineCount: crest?.online_count ?? null,
     languages: info.spoken_languages ?? [],
     tags: info.self_tags ?? [],
+    tagEmoji: info.self_tag_emoji ?? {},
+    createdAt: info.created_at ?? null,
     ladder: crest?.enabled
       ? crest.levels
           .map((l) => crestLook(base, crest, l.level))
@@ -86,4 +94,14 @@ export function languageName(code: string, uiLanguage: string): string {
   } catch {
     return code;
   }
+}
+
+/** A hub's creation time as month and year in the reader's language. */
+export function createdMonth(unixSeconds: number, uiLanguage: string): string {
+  return new Intl.DateTimeFormat(uiLanguage, { month: "long", year: "numeric" }).format(new Date(unixSeconds * 1000));
+}
+
+/** A self-tag as the card writes it: its emoji and the word, or the word after a hash. */
+export function tagLabel(tag: string, emoji?: string): string {
+  return emoji ? `${emoji} ${tag}` : `#${tag}`;
 }

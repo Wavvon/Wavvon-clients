@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { landingBackdrop } from "../layout/OnboardingFrame";
 import { MessageDisclosureLine } from "../MessageDisclosureLine";
+import { EditIcon } from "../Icons";
+import { EmojiPicker } from "../content/EmojiPicker";
 import { InlineField } from "../profile/InlineField";
 import { useDraftSection } from "../settings/SettingsDraft";
 import { Switch } from "../settings/Switch";
@@ -9,6 +11,7 @@ import { SettingsCard } from "../settings/voice/SettingsCard";
 import { SettingsListRow } from "../settings/SettingsListRow";
 import { CrestMark } from "../users/CrestMark";
 import { fileToDataUrl } from "../../utils/imageFile";
+import { createdMonth } from "../../utils/hubCard";
 import { LanguagePicker } from "./LanguagePicker";
 import type { MessageDisclosure } from "../../utils/messageDisclosure";
 import type { CrestEditorActions, OwnCrest } from "./CrestEditor";
@@ -25,6 +28,8 @@ export interface InviteLandingActions {
     /** `member_count_approx` of the public crest: rounded down to ten. */
     memberCountApprox?: number | null;
     onlineCount?: number | null;
+    /** Unix seconds; null on a hub without `hub.createdat`. */
+    createdAt?: number | null;
     /** Null when the hub does not advertise `webhooks.disclosure`. */
     disclosures?: MessageDisclosure[] | null;
   }>;
@@ -43,11 +48,12 @@ interface Look {
   colors: [string, string] | null;
   languages: string[];
   tags: string[];
+  tagEmoji: Record<string, string>;
   showJoin: boolean;
   nsfw: boolean;
 }
 
-const EMPTY: Look = { imageUrl: null, colors: null, languages: [], tags: [], showJoin: true, nsfw: false };
+const EMPTY: Look = { imageUrl: null, colors: null, languages: [], tags: [], tagEmoji: {}, showJoin: true, nsfw: false };
 
 interface Props {
   name: string;
@@ -61,11 +67,15 @@ interface Props {
   /** The hub's crest: its levels on the card and the join button. Absent without `hub.crest` or `badges.manage`. */
   crest?: CrestEditorActions;
   onOpenCrest?: () => void;
+  /** The hub advertises `hub.tagemoji`: each tag may carry an emoji. */
+  tagEmoji?: boolean;
+  /** The hub address, for the verified mark beside the name as a visitor sees it. */
+  hubUrl?: string;
 }
 
 /** H-Scheda: the hub card a stranger sees, edited in place. */
-export function HubCardPage({ name, description, icon, onNameChange, onDescriptionChange, onIconChange, actions, tagsActions, crest, onOpenCrest }: Props) {
-  const { t } = useTranslation();
+export function HubCardPage({ name, description, icon, onNameChange, onDescriptionChange, onIconChange, actions, tagsActions, crest, onOpenCrest, tagEmoji = false, hubUrl }: Props) {
+  const { t, i18n } = useTranslation();
   const [look, setLook] = useState<Look>(EMPTY);
   const [saved, setSaved] = useState<Look>(EMPTY);
   const [loaded, setLoaded] = useState(false);
@@ -75,7 +85,10 @@ export function HubCardPage({ name, description, icon, onNameChange, onDescripti
   const [bgOpen, setBgOpen] = useState(false);
   const [tagEdit, setTagEdit] = useState<string | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
+  const [createdAt, setCreatedAt] = useState<number | null>(null);
   const bgRef = useRef<HTMLDivElement>(null);
+  const iconInput = useRef<HTMLInputElement>(null);
+  const languagesRow = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let live = true;
@@ -87,12 +100,14 @@ export function HubCardPage({ name, description, icon, onNameChange, onDescripti
           colors: l.colors,
           languages: l.languages,
           tags: tags?.self_tags ?? [],
+          tagEmoji: tags?.emoji ?? {},
           showJoin: c?.show_join_button ?? true,
           nsfw: tags?.nsfw ?? false,
         };
         setLook(next);
         setSaved(next);
         setCounts({ members: l.memberCountApprox ?? null, online: l.onlineCount ?? null });
+        setCreatedAt(l.createdAt ?? null);
         setDisclosures(l.disclosures ?? []);
         setOwnCrest(c ?? null);
         setLoaded(true);
@@ -124,7 +139,9 @@ export function HubCardPage({ name, description, icon, onNameChange, onDescripti
         if (changed("imageUrl")) await actions.saveImage(look.imageUrl ?? "");
         if (changed("colors")) await actions.saveColors(look.colors);
         if (changed("languages")) await actions.saveLanguages(look.languages);
-        if (changed("tags") || changed("nsfw")) await tagsActions.setDiscoveryTags(look.tags, look.nsfw);
+        if (changed("tags") || changed("nsfw") || (tagEmoji && changed("tagEmoji"))) {
+          await tagsActions.setDiscoveryTags(look.tags, look.nsfw, tagEmoji ? look.tagEmoji : undefined);
+        }
         if (changed("showJoin") && crest) {
           const c = await crest.get();
           await crest.save({
@@ -167,6 +184,19 @@ export function HubCardPage({ name, description, icon, onNameChange, onDescripti
     set({ colors: next, imageUrl: null });
   }
 
+  function setEmoji(tag: string, emoji: string) {
+    const next = { ...look.tagEmoji };
+    if (emoji) next[tag] = emoji;
+    else delete next[tag];
+    set({ tagEmoji: next });
+  }
+
+  function removeTag(tag: string) {
+    const next = { ...look.tagEmoji };
+    delete next[tag];
+    set({ tags: look.tags.filter((x) => x !== tag), tagEmoji: next });
+  }
+
   function commitTag() {
     const tag = (tagEdit ?? "").trim().replace(/^#+/, "");
     if (tag && !look.tags.includes(tag)) set({ tags: [...look.tags, tag] });
@@ -175,10 +205,17 @@ export function HubCardPage({ name, description, icon, onNameChange, onDescripti
 
   const backdrop = landingBackdrop(look.imageUrl, look.colors) ?? landingBackdrop(null, DEFAULT_COLORS);
   const top = ownCrest?.enabled ? ownCrest.levels[ownCrest.levels.length - 1] : undefined;
-  const countLine = [
-    counts.members === null ? null : counts.members === 0 ? t("hub.admin.card.members_few") : t("hub.admin.card.members", { count: counts.members }),
-    counts.online === null ? null : t("hub.admin.card.online", { count: counts.online }),
-  ].filter((c): c is string => c !== null);
+  const countParts = [
+    counts.online === null ? null : (
+      <span key="online" className="hubcard-count"><i className="hubcard-dot online" aria-hidden="true" />{t("hub.admin.card.online", { count: counts.online })}</span>
+    ),
+    counts.members === null ? null : (
+      <span key="members" className="hubcard-count">
+        <i className="hubcard-dot" aria-hidden="true" />
+        {counts.members === 0 ? t("hub.admin.card.members_few") : t("hub.admin.card.members", { count: counts.members })}
+      </span>
+    ),
+  ].filter((c) => c !== null);
 
   return (
     <section>
@@ -187,8 +224,8 @@ export function HubCardPage({ name, description, icon, onNameChange, onDescripti
 
       <div className="hce-card" role="group" aria-label={t("hub.admin.landing.preview_aria")}>
         <div className="hce-banner" style={backdrop} ref={bgRef}>
-          <button type="button" className="hce-bg-button" aria-expanded={bgOpen} onClick={() => setBgOpen((v) => !v)}>
-            {t("hub.admin.card.change_background")}
+          <button type="button" className="hce-pen" aria-label={t("hub.admin.card.change_background")} title={t("hub.admin.card.change_background")} aria-expanded={bgOpen} onClick={() => setBgOpen((v) => !v)}>
+            <EditIcon size={14} />
           </button>
           {bgOpen && (
             <div className="hce-bg-panel">
@@ -206,25 +243,24 @@ export function HubCardPage({ name, description, icon, onNameChange, onDescripti
         </div>
         <div className="hce-body">
           <div className="hce-iconrow">
-            <span className="hce-icon">{icon ? <img src={icon} alt="" /> : <span aria-hidden="true">{name.trim().slice(0, 2).toUpperCase()}</span>}</span>
-            <label className="st-link hce-icon-link">
-              {t("hub.admin.card.change_icon")}
-              <input type="file" accept="image/*" hidden onChange={(e) => { void pickImage(e.target.files?.[0], 128, 128, onIconChange); e.target.value = ""; }} />
-            </label>
+            <span className="hce-icon">
+              {icon ? <img src={icon} alt="" /> : <span aria-hidden="true">{name.trim().slice(0, 2).toUpperCase()}</span>}
+            </span>
+            <button type="button" className="hce-pen hce-pen-corner" aria-label={t("hub.admin.card.change_icon")} title={t("hub.admin.card.change_icon")} onClick={() => iconInput.current?.click()}>
+              <EditIcon size={14} />
+            </button>
+            <input ref={iconInput} type="file" accept="image/*" hidden onChange={(e) => { void pickImage(e.target.files?.[0], 128, 128, onIconChange); e.target.value = ""; }} />
           </div>
           {imageError && <p role="alert" className="error-text">{imageError}</p>}
           <div className="hce-name">
             <InlineField value={name} onChange={onNameChange} placeholder={t("hub.admin.overview.state.unnamed")} ariaLabel={t("hub.admin.overview.name")} maxLength={64} />
+            {hubUrl && <span className="hubcard-verified" title={t("hub_card.verified", { url: hubUrl })} aria-label={t("hub_card.verified", { url: hubUrl })}>✓</span>}
           </div>
-          <div className="hce-desc">
-            <InlineField value={description} onChange={onDescriptionChange} placeholder={t("hub.admin.overview.description")} ariaLabel={t("hub.admin.overview.description")} multiline />
-          </div>
-          {(countLine.length > 0 || top) && (
+          {(countParts.length > 0 || top) && (
             <span className="hce-counts">
-              {countLine.join(" · ")}
+              {countParts}
               {top && ownCrest && (
-                <>
-                  {countLine.length > 0 && " · "}
+                <span className="hubcard-count">
                   <CrestMark
                     card={false}
                     crest={{
@@ -232,31 +268,51 @@ export function HubCardPage({ name, description, icon, onNameChange, onDescripti
                       icon: top.icon ?? undefined, text: top.text ?? undefined, colors: top.colors, image_url: top.image_url ?? undefined,
                       alt: top.alt ?? undefined, verified: true,
                     }}
-                  />{" "}
+                  />
                   {t("hub.admin.card.levels", { count: ownCrest.levels.length })}
-                </>
+                </span>
               )}
             </span>
           )}
-          <div className="hce-chips">
+          {createdAt !== null && <p className="hubcard-created">{t("hub_card.created", { date: createdMonth(createdAt, i18n.language) })}</p>}
+          <div className="hce-desc">
+            <InlineField value={description} onChange={onDescriptionChange} placeholder={t("hub.admin.overview.description")} ariaLabel={t("hub.admin.overview.description")} multiline />
+          </div>
+          <div className="hce-chips" ref={languagesRow}>
             <LanguagePicker value={look.languages} onChange={(languages) => set({ languages })} />
+            <button type="button" className="pc-pen" aria-label={t("hub.admin.card.edit_languages")} title={t("hub.admin.card.edit_languages")} onClick={() => languagesRow.current?.querySelector("input")?.focus()}>
+              <EditIcon size={12} />
+            </button>
           </div>
           <div className="hce-chips">
-            {look.tags.map((tag) => (
-              <button
-                key={tag}
-                type="button"
-                className="hce-chip"
-                title={t("hub.admin.card.remove_tag", { tag })}
-                aria-label={t("hub.admin.card.remove_tag", { tag })}
-                onClick={() => set({ tags: look.tags.filter((x) => x !== tag) })}
-              >
-                #{tag}
-              </button>
-            ))}
-            {tagEdit === null ? (
-              <button type="button" className="st-link" onClick={() => setTagEdit("")}>{t("hub.admin.card.add_tag")}</button>
-            ) : (
+            {look.tags.map((tag) => {
+              const emoji = look.tagEmoji[tag];
+              return (
+                <span key={tag} className="hce-chip">
+                  {tagEmoji && (
+                    <>
+                      <EmojiPicker
+                        unicodeOnly
+                        buttonClassName="hce-chip-emoji"
+                        triggerLabel={t("hub.admin.card.tag_emoji", { tag })}
+                        triggerContent={emoji ?? <span className="hce-chip-emoji-empty" aria-hidden="true">🙂</span>}
+                        onPick={(e) => setEmoji(tag, e)}
+                      />
+                      {emoji && (
+                        <button type="button" className="hce-chip-x hce-chip-reveal" title={t("hub.admin.card.tag_emoji_clear", { tag })} aria-label={t("hub.admin.card.tag_emoji_clear", { tag })} onClick={() => setEmoji(tag, "")}>
+                          ⌫
+                        </button>
+                      )}
+                    </>
+                  )}
+                  {emoji ? tag : `#${tag}`}
+                  <button type="button" className="hce-chip-x" title={t("hub.admin.card.remove_tag", { tag })} aria-label={t("hub.admin.card.remove_tag", { tag })} onClick={() => removeTag(tag)}>
+                    ×
+                  </button>
+                </span>
+              );
+            })}
+            {tagEdit !== null && (
               <input
                 type="text"
                 autoFocus
@@ -269,6 +325,9 @@ export function HubCardPage({ name, description, icon, onNameChange, onDescripti
                 aria-label={t("hub.admin.landing.tags")}
               />
             )}
+            <button type="button" className="pc-pen" aria-label={t("hub.admin.card.edit_tags")} title={t("hub.admin.card.edit_tags")} onClick={() => setTagEdit("")}>
+              <EditIcon size={12} />
+            </button>
           </div>
           {disclosures.map((d, i) => <MessageDisclosureLine key={`${i}-${d.host}`} disclosure={d} />)}
           {look.showJoin && <span className="hce-join" aria-hidden="true">{t("hub.admin.card.join")}</span>}

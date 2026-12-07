@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadHubCard } from "../hubCard";
+import { createdMonth, loadHubCard, tagLabel } from "../hubCard";
 
 const H = "https://clan.example";
 const crest = {
@@ -40,6 +40,22 @@ describe("loadHubCard", () => {
     expect(card!.ladder.map((c) => c.level)).toEqual([0, 1]);
     expect(card!.ladder[1].image_url).toBe(`${H}/crest/image/1`);
     expect(card!.disclosures).toEqual([]);
+  });
+
+  it("reads the creation time and the tag emoji a hub serves", async () => {
+    const card = await loadHubCard(H, from({ [`${H}/info`]: { ...info, created_at: 1_700_000_000, self_tag_emoji: { fps: "🎯" } } }));
+    expect(card).toMatchObject({ createdAt: 1_700_000_000, tagEmoji: { fps: "🎯" } });
+    const older = await loadHubCard(H, from({ [`${H}/info`]: info }));
+    expect(older).toMatchObject({ createdAt: null, tagEmoji: {} });
+  });
+
+  it("writes a tag with its emoji and no hash, or the hash alone", () => {
+    expect(tagLabel("boardgames", "🎲")).toBe("🎲 boardgames");
+    expect(tagLabel("boardgames")).toBe("#boardgames");
+  });
+
+  it("names the creation month and year", () => {
+    expect(createdMonth(1_700_000_000, "en")).toBe("November 2023");
   });
 
   it("carries where message content goes, only when the hub advertises it", async () => {

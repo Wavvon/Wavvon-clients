@@ -19,14 +19,14 @@ import { loadIdentity } from "../../identity/store";
 
 export async function getDiscoveryTags(): Promise<HubSelfTagSettings> {
   const r = await hubFetch("/admin/settings/tags");
-  const body = (await r.json()) as { tags: string[]; nsfw: boolean };
-  return { self_tags: body.tags, nsfw: body.nsfw };
+  const body = (await r.json()) as { tags: string[]; nsfw: boolean; emoji?: Record<string, string> };
+  return { self_tags: body.tags, nsfw: body.nsfw, emoji: body.emoji };
 }
 
-export async function setDiscoveryTags(tags: string[], nsfw: boolean): Promise<void> {
+export async function setDiscoveryTags(tags: string[], nsfw: boolean, emoji?: Record<string, string>): Promise<void> {
   await hubFetch("/admin/settings/tags", {
     method: "PATCH",
-    body: JSON.stringify({ tags, nsfw }),
+    body: JSON.stringify({ tags, nsfw, emoji }),
   });
 }
 
