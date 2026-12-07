@@ -7,7 +7,7 @@ import { loadLangPack, type LangManifest, type LanguageStore, type StoredLangPac
 import { LanguageCard } from "../../settings/appearance/LanguageCard";
 import { HubLanguagesCard } from "../../admin/HubLanguagesCard";
 import type { HubLanguagesActions } from "../../admin/HubThemeLanguagesPage";
-import { button, choose, click, labelled, mounter, q, qa, settle, type } from "./helpers";
+import { button, choose, click, labelled, mounter, q, qa, settle, type, until } from "./helpers";
 
 const m = mounter();
 beforeAll(async () => { await initI18n("en"); });
@@ -84,12 +84,12 @@ describe("Settings > Aspetto > Lingua", () => {
     const s = await packs();
     const { onInstalled } = await mountCard(s);
     await click(qa("button").find((b) => b.textContent === "Edit"));
-    await settle();
+    await until(() => q("h1"));
     expect(q(".tr-crumb")!.textContent).toBe("Settings › Appearance › Language");
     expect(q("h1")!.textContent).toContain("Sardu");
     await typeKey("modal.close", "Serra");
     await click(button("Install"));
-    await settle();
+    await until(() => !q(".tr-editor"));
     const stored = (await s.list()).find((p) => p.id === "a")!;
     expect(stored.manifest.strings).toEqual({ "modal.cancel": "Lassa", "modal.close": "Serra" });
     expect(stored.origin).toBe("made");
@@ -106,10 +106,10 @@ describe("Settings > Aspetto > Lingua", () => {
     await type(q<HTMLInputElement>(".tr-mono-input")!, "it-CH");
     await choose(labelled("An app language") as HTMLSelectElement, "it");
     await click(button("Open the editor"));
-    await settle();
+    await until(() => q("h1"));
     expect(q("h1")!.textContent).toMatch(/^Italiano svizzero · \d+% translated$/);
     await click(button("Install"));
-    await settle();
+    await until(() => !q(".tr-editor"));
     const [only] = await s.list();
     expect(only.manifest).toMatchObject({ code: "it-CH", name: "Italiano svizzero" });
     expect(only.manifest.strings["modal.cancel"]).toBe("Annulla");
@@ -121,7 +121,7 @@ describe("Settings > Aspetto > Lingua", () => {
     const s = await packs();
     await mountCard(s);
     await click(qa("button").find((b) => b.textContent === "Edit"));
-    await settle();
+    await until(() => q("h1"));
     await typeKey("modal.close", "Serra");
     await click(labelled("Close"));
     expect(document.body.textContent).toContain("Discard the changes to Sardu?");
@@ -172,13 +172,13 @@ describe("Hub > Tema e lingue > Lingua dell'app", () => {
     const hub = fakeHub([sardu, { ...sardu, code: "fur", name: "Furlan" }]);
     await mountHub(hub);
     await click(qa("button").filter((b) => b.textContent === "Edit")[0]);
-    await settle();
+    await until(() => q("h1"));
     expect(hub.fetch).toHaveBeenCalledWith("sha0");
     expect(q("h1")!.textContent).toContain("Sardu");
     expect(q(".tr-crumb")!.textContent).toBe("Theme and languages › App language");
     await typeKey("modal.close", "Serra");
     await click(button("Publish to the hub"));
-    await settle();
+    await until(() => !q(".tr-editor"));
     expect(hub.upload).toHaveBeenCalledTimes(1);
     const sent = loadLangPack((hub.upload as ReturnType<typeof vi.fn>).mock.calls[0][0] as Uint8Array).manifest;
     expect(sent.strings).toEqual({ "modal.cancel": "Lassa", "modal.close": "Serra" });
@@ -194,6 +194,7 @@ describe("Hub > Tema e lingue > Lingua dell'app", () => {
     await click(qa('[role="menuitem"]')[1]);
     expect(document.body.textContent).toContain("Take Sardu off the hub?");
     await click(qa(".confirm-modal-actions button").find((b) => b.textContent === "Take off"));
+    await until(() => (hub.remove as ReturnType<typeof vi.fn>).mock.calls.length > 0);
     await settle();
     expect(hub.remove).toHaveBeenCalledWith("sha0");
     expect(rowNames()).toEqual([]);
@@ -208,7 +209,7 @@ describe("Hub > Tema e lingue > Lingua dell'app", () => {
     await type(q<HTMLInputElement>(".tr-dialog-names input:not(.tr-mono-input)")!, "Sardu 2");
     await choose(labelled("A pack you have") as HTMLSelectElement, "sha0");
     await click(button("Open the editor"));
-    await settle();
+    await until(() => q("h1"));
     expect(q("h1")!.textContent).toContain("Sardu 2");
   });
 });

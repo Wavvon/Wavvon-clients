@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { initI18n } from "../../../../../i18n/i18n";
 import type { LangManifest } from "../../../languages/langPack";
 import { NewTranslationDialog } from "../NewTranslationDialog";
-import { button, choose, click, labelled, mounter, pick, q, settle, type } from "./helpers";
+import { button, choose, click, labelled, mounter, pick, q, type, until } from "./helpers";
 
 const m = mounter();
 beforeAll(async () => { await initI18n("en"); });
@@ -57,7 +57,7 @@ describe("Nuova traduzione", () => {
     await type(nameField(), "Sardu");
     await type(codeField(), "sc");
     await click(open());
-    await settle();
+    await until(() => onOpen.mock.calls.length > 0);
     expect(seedOf(onOpen)).toEqual({ id: null, manifest: { format: "wavvon.lang", version: 1, code: "sc", name: "Sardu", client_version: "0.10.0", strings: {} } });
   });
 
@@ -67,7 +67,7 @@ describe("Nuova traduzione", () => {
     await type(codeField(), "it-ch");
     await choose(labelled("An app language") as HTMLSelectElement, "it");
     await click(open());
-    await settle();
+    await until(() => onOpen.mock.calls.length > 0);
     const { manifest } = seedOf(onOpen);
     expect(manifest.code).toBe("it-CH");
     expect(manifest.strings["modal.cancel"]).toBe("Annulla");
@@ -82,7 +82,7 @@ describe("Nuova traduzione", () => {
     await choose(labelled("A pack you have") as HTMLSelectElement, "p1");
     expect(q(".tr-dialog")!.textContent).toContain("Furlan 41%");
     await click(open());
-    await settle();
+    await until(() => onOpen.mock.calls.length > 0);
     expect(seedOf(onOpen).manifest).toMatchObject({ name: "Furlan 2", client_version: "0.9.0", strings: { "modal.cancel": "Mole" } });
   });
 
@@ -101,7 +101,7 @@ describe("Nuova traduzione", () => {
     expect(codeField().value).toBe("sc");
     expect(q(".tr-dialog")!.textContent).toContain("sc.json");
     await click(open());
-    await settle();
+    await until(() => onOpen.mock.calls.length > 0);
     expect(seedOf(onOpen).manifest).toMatchObject({ strings: { "modal.cancel": "Lassa" }, client_version: "0.8.0" });
   });
 

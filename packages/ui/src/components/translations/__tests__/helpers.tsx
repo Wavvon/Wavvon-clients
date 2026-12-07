@@ -50,3 +50,7 @@ export async function choose(select: HTMLSelectElement, value: string) {
 }
 
 export const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+
+export async function until(ready: () => unknown) {
+  for (let i = 0; i < 200 && !ready(); i++) await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+}
