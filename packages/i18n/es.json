@@ -2422,6 +2422,8 @@
   "hub.admin.widget.mode_names": "Número y nombres",
   "hub.admin.widget.mode_voice": "Nombres y salas de voz",
   "hub.admin.visibility.widget_invite": "Quien pulsa «Unirse» en vuestro sitio entra con el enlace",
+  "hub.admin.visibility.widget_lang": "Idioma del widget",
+  "hub.admin.visibility.widget_lang_hint": "Las palabras del propio widget, como «en línea» y el botón para unirse. Va en el código de abajo.",
   "hub.admin.visibility.widget_code": "Código para pegar en el sitio",
   "hub.admin.people.add": "Añadir",
   "hub.admin.people.edit": "Editar",

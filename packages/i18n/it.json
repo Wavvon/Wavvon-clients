@@ -2422,6 +2422,8 @@
   "hub.admin.widget.mode_names": "Numero e nomi",
   "hub.admin.widget.mode_voice": "Nomi e stanze vocali",
   "hub.admin.visibility.widget_invite": "Chi clicca «Unisciti» sul vostro sito entra con il link",
+  "hub.admin.visibility.widget_lang": "Lingua del widget",
+  "hub.admin.visibility.widget_lang_hint": "Le parole del widget, come «online» e il pulsante per entrare. Finisce nel codice qui sotto.",
   "hub.admin.visibility.widget_code": "Codice da incollare nel sito",
   "hub.admin.people.add": "Aggiungi",
   "hub.admin.people.edit": "Modifica",

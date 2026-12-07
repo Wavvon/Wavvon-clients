@@ -2422,6 +2422,8 @@
   "hub.admin.widget.mode_names": "Count and names",
   "hub.admin.widget.mode_voice": "Names and voice rooms",
   "hub.admin.visibility.widget_invite": "Whoever clicks «Join» on your site joins with the link",
+  "hub.admin.visibility.widget_lang": "Widget language",
+  "hub.admin.visibility.widget_lang_hint": "The widget's own words, like “online” and the Join button. It goes into the code below.",
   "hub.admin.visibility.widget_code": "Code to paste into the site",
   "hub.admin.people.add": "Add",
   "hub.admin.people.edit": "Edit",

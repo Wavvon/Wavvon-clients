@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { InviteInfo } from "../../types";
 import { useDraftSection } from "../settings/SettingsDraft";
@@ -46,9 +46,12 @@ const WIDGET_MODE_KEYS = {
   voice: "hub.admin.widget.mode_voice",
 } as const;
 
-/** The snippet an admin pastes into the community's own site. */
-export function widgetEmbedCode(hubUrl: string): string {
-  return `<iframe src="${hubUrl.replace(/\/+$/, "")}/widget" width="320" height="400" style="border:0"></iframe>`;
+export const WIDGET_LANGS = ["en", "it", "es", "de"] as const;
+export type WidgetLang = (typeof WIDGET_LANGS)[number];
+
+/** The snippet an admin pastes into the community's own site, in the widget language chosen (`GET /widget?lang=`). */
+export function widgetEmbedCode(hubUrl: string, lang: WidgetLang = "en"): string {
+  return `<iframe src="${hubUrl.replace(/\/+$/, "")}/widget?lang=${lang}" width="320" height="400" style="border:0"></iframe>`;
 }
 
 /** The directory's page for a hub. */
@@ -150,8 +153,24 @@ function DirectoryCard({ directoryUrl, actions, invites, onCreateInvite }: { dir
   );
 }
 
+/** The admin's own language when the widget speaks it, else English. */
+function defaultWidgetLang(uiLanguage: string): WidgetLang {
+  const primary = uiLanguage.split(/[-_]/)[0].toLowerCase();
+  return WIDGET_LANGS.find((l) => l === primary) ?? "en";
+}
+
 function WidgetCard({ hubUrl, actions, invites, onCreateInvite }: { hubUrl: string; actions: WidgetActions } & InviteProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // Only the copied code carries it, so it is not a saved setting.
+  const [lang, setLang] = useState<WidgetLang>(() => defaultWidgetLang(i18n.language));
+  const langNames = useMemo(() => {
+    let names: Intl.DisplayNames | null = null;
+    try { names = new Intl.DisplayNames([i18n.language], { type: "language" }); } catch { /* the code stands in */ }
+    return (code: WidgetLang) => {
+      const n = names?.of(code) ?? code;
+      return n.charAt(0).toLocaleUpperCase(i18n.language) + n.slice(1);
+    };
+  }, [i18n.language]);
   const [copied, copy] = useCopy();
   const [saved, setSaved] = useState<WidgetSettings | null>(null);
   const [draft, setDraft] = useState<WidgetSettings | null>(null);
@@ -174,7 +193,7 @@ function WidgetCard({ hubUrl, actions, invites, onCreateInvite }: { hubUrl: stri
     () => setDraft(saved),
   );
 
-  const code = widgetEmbedCode(hubUrl);
+  const code = widgetEmbedCode(hubUrl, lang);
   return (
     <div className="vs-group">
       <h2 className="vs-group-title">{t("hub.admin.visibility.widget")}</h2>
@@ -198,6 +217,11 @@ function WidgetCard({ hubUrl, actions, invites, onCreateInvite }: { hubUrl: stri
             createLabel={t("hub.admin.visibility.create_widget_invite")}
             onCreate={onCreateInvite}
           />
+        </SettingsListRow>
+        <SettingsListRow title={t("hub.admin.visibility.widget_lang")} description={t("hub.admin.visibility.widget_lang_hint")}>
+          <select aria-label={t("hub.admin.visibility.widget_lang")} value={lang} onChange={(e) => setLang(e.target.value as WidgetLang)}>
+            {WIDGET_LANGS.map((l) => <option key={l} value={l}>{langNames(l)}</option>)}
+          </select>
         </SettingsListRow>
         <SettingsListRow title={t("hub.admin.visibility.widget_code")} description={<span className="hv-mono hv-code">{code}</span>}>
           <button type="button" className="btn-small" onClick={() => copy("code", code)}>
