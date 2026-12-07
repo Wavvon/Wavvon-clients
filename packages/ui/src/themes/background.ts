@@ -2,7 +2,7 @@ import { parseColor } from "./contrast";
 import type { ThemeBackground } from "./theme";
 
 // The panels' own tokens become translucent so the image shows through.
-const PANEL_TOKENS = ["--bg", "--bg-elevated", "--bg-sunken", "--surface", "--surface-hover"];
+export const PANEL_TOKENS = ["--bg", "--bg-elevated", "--bg-sunken", "--surface", "--surface-hover"];
 
 export const BG_FITS = ["cover", "contain", "tile", "center"] as const;
 export type BackgroundFit = (typeof BG_FITS)[number];

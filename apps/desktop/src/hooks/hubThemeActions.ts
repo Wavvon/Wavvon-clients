@@ -1,25 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
-import { bytesToBase64, type HubThemeActions, type HubThemeRef } from "@wavvon/ui";
-import { fetchWithTimeout } from "../utils/fetchWithTimeout";
+import { base64ToBytes, bytesToBase64, type HubThemeActions, type HubThemeEntry } from "@wavvon/ui";
 
-export function makeHubThemeActions(hubUrl: string, withUploadedAt: boolean): HubThemeActions {
-  const base = hubUrl.replace(/\/+$/, "");
-  return {
-    uploadedAt: withUploadedAt
-      ? async () => ((await (await fetchWithTimeout(`${base}/info`)).json()) as { theme?: HubThemeRef }).theme?.uploaded_at ?? null
-      : undefined,
-    fetchCurrent: async () => {
-      const info = (await (await fetchWithTimeout(`${base}/info`)).json()) as { theme?: HubThemeRef };
-      if (!info.theme) return null;
-      const res = await fetchWithTimeout(`${base}/hub/theme/${info.theme.sha256}`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return new Uint8Array(await res.arrayBuffer());
-    },
-    upload: async (bytes) => {
-      await invoke("hub_theme_upload", { fileB64: bytesToBase64(bytes) });
-    },
-    remove: async () => {
-      await invoke("sticker_api", { method: "DELETE", path: "/hub/theme", body: null });
-    },
-  };
-}
+const api = <T>(method: string, path: string) => invoke<T>("sticker_api", { method, path, body: null });
+
+export const hubThemeActions: HubThemeActions = {
+  list: () => api<HubThemeEntry[]>("GET", "/hub/themes"),
+  fetchPackage: async (id) => base64ToBytes(await invoke<string>("hub_theme_package", { id })),
+  create: (bytes) => invoke<HubThemeEntry>("hub_theme_save", { id: null, fileB64: bytesToBase64(bytes) }),
+  publish: (id, bytes) => invoke<HubThemeEntry>("hub_theme_save", { id, fileB64: bytesToBase64(bytes) }),
+  use: async (id) => void (await api("PUT", `/hub/themes/${encodeURIComponent(id)}/use`)),
+  remove: async (id) => void (await api("DELETE", `/hub/themes/${encodeURIComponent(id)}`)),
+};

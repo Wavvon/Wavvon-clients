@@ -1,5 +1,5 @@
 {
-  "total": 54,
+  "total": 53,
   "calls": [
     "apps/web/src/platform/commands/dms.ts :: dm.encryption_warning.${check.refused}",
     "packages/ui/src/components/HubCardPopover.tsx :: hub_card.${way}",
@@ -46,7 +46,6 @@
     "packages/ui/src/components/layout/UserMenu.tsx :: presence.${p.status}",
     "packages/ui/src/components/layout/UserMenu.tsx :: presence.${s}",
     "packages/ui/src/components/settings/appearance/AppearancePage.tsx :: settings.appearance.layout.${m || \"classic\"}",
-    "packages/ui/src/components/settings/appearance/ThemeTiles.tsx :: settings.theme.mode.${s}",
     "packages/ui/src/components/settings/help/HelpPage.tsx :: settings.help.faq.${k}.a",
     "packages/ui/src/components/settings/help/HelpPage.tsx :: settings.help.faq.${k}.q",
     "packages/ui/src/components/settings/notifications/NotificationsSettings.tsx :: settings.notif.system_desc.${permission}",

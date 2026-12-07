@@ -5,7 +5,6 @@ import { applyLayout, normalizeLayout, resolveLayout, type LayoutChoice, type La
 import {
   applyThemeTokens,
   loadTheme,
-  newTheme,
   readBaseToken,
   resolveScheme,
   type SchemeMode,
@@ -188,17 +187,6 @@ export function useThemes(store: ThemeStore, opts: UseThemesOptions = {}) {
     [store],
   );
 
-  // Editor changes arrive per drag tick; the package may hold megabytes.
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const edit = useCallback(
-    (pkg: StoredPackage<ThemeManifest>) => {
-      setThemes((cur) => cur.map((t) => (t.id === pkg.id ? pkg : t)));
-      clearTimeout(timer.current);
-      timer.current = setTimeout(() => void store.put(pkg), 400);
-    },
-    [store],
-  );
-
   const startPreview = useCallback(
     (bytes: Uint8Array, sha256: string, replaces?: string) => {
       const pkg = { id: replaces ?? newPackageId(), sha256, ...loadTheme(bytes) };
@@ -214,27 +202,6 @@ export function useThemes(store: ThemeStore, opts: UseThemesOptions = {}) {
     setPreview(null);
   }, [preview, save, select]);
 
-  /** Throws PackageError naming the broken rule; nothing is installed then.
-   *  The theme is kept, not worn: wearing it is the Settings draft's call. */
-  const install = useCallback(
-    async (bytes: Uint8Array) => {
-      const stored = { id: newPackageId(), ...loadTheme(bytes) };
-      await save(stored);
-      return stored;
-    },
-    [save],
-  );
-
-  const create = useCallback(
-    async (name: string) => {
-      const scheme = resolveScheme(null, latest.current.mode, systemDark);
-      const stored = { id: newPackageId(), ...newTheme(name, scheme) };
-      await save(stored);
-      return stored;
-    },
-    [save, systemDark],
-  );
-
   const remove = useCallback(
     async (id: string) => {
       await store.remove(id);
@@ -244,7 +211,7 @@ export function useThemes(store: ThemeStore, opts: UseThemesOptions = {}) {
     [store, persist],
   );
 
-  return { themes, active, preview: preview?.pkg ?? null, startPreview, discardPreview, keepPreview, mode: appearance.mode, userLayout: appearance.layout, soundVolume: appearance.soundVolume, setSoundVolume: setSoundVolumeChoice, systemDark, select, setMode, hubTheme, setHubTheme, hubThemesOn, setHubThemesOn, setUserLayout, saveTheme: save, edit, install, create, remove };
+  return { themes, active, preview: preview?.pkg ?? null, startPreview, discardPreview, keepPreview, mode: appearance.mode, userLayout: appearance.layout, soundVolume: appearance.soundVolume, setSoundVolume: setSoundVolumeChoice, systemDark, select, setMode, hubTheme, setHubTheme, hubThemesOn, setHubThemesOn, setUserLayout, saveTheme: save, remove };
 }
 
 export type ThemesController = ReturnType<typeof useThemes>;

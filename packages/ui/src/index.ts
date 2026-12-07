@@ -314,7 +314,7 @@ export {
 } from "./languages/langPack";
 export type { LangManifest, LangPackage, StoredLangPack, LanguageStore, ArchiveLanguage, RestoredLanguage } from "./languages/langPack";
 export { loadHubTheme, hubThemeUrl } from "./themes/hubTheme";
-export type { HubThemeRef, HubTheme } from "./themes/hubTheme";
+export type { HubThemeRef, HubTheme, HubThemeActions, HubThemeEntry } from "./themes/hubTheme";
 export { LAYOUT_OPTIONS, LAYOUT_KEYS, LAYOUT_DEFAULTS, normalizeLayout, resolveLayout } from "./themes/layout";
 export type { LayoutKey, LayoutChoice } from "./themes/layout";
 export { ICON_NAMES, isIconName, OFF_STATE_ICONS } from "./themes/iconRegistry";
@@ -484,7 +484,7 @@ export type { HubDirectoryActions, HubDirectoryListing } from "./components/admi
 export { widgetEmbedCode } from "./components/admin/widgets/widgetModel";
 export type { SavedWidget, WidgetActions, WidgetInput } from "./components/admin/widgets/widgetModel";
 export { HubThemeLanguagesPage } from "./components/admin/HubThemeLanguagesPage";
-export type { HubThemeActions, HubLanguagesActions } from "./components/admin/HubThemeLanguagesPage";
+export type { HubLanguagesActions } from "./components/admin/HubThemeLanguagesPage";
 export { HubCardPage } from "./components/admin/HubCardPage";
 export type { InviteLandingActions } from "./components/admin/HubCardPage";
 export { StickerPicker } from "./components/stickers/StickerPicker";

@@ -2,18 +2,20 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { currentLanguageId, languageOptions, resolveLanguage } from "@wavvon/i18n";
 import type { ThemesController } from "../../../hooks/useThemes";
-import type { StoredPackage } from "../../../themes/packageStore";
-import { resolveScheme, type ThemeManifest } from "../../../themes/theme";
+import { newPackageId } from "../../../themes/packageStore";
+import { downloadTheme, resolveScheme, type ThemePackage } from "../../../themes/theme";
+import type { SeedSource } from "../../../themes/themeSeed";
+import { useConfirm } from "../../ConfirmDialog";
 import { burstsEnabled, setBurstsEnabled } from "../../SoundboardBurst";
 import { ThemesGallery } from "../../ThemesGallery";
+import { NewThemeDialog } from "../../theme-editor/NewThemeDialog";
+import { ThemeEditor, type ThemeSeed } from "../../theme-editor/ThemeEditor";
 import { useDraftSection } from "../SettingsDraft";
 import { useSettingsSubpage } from "../SettingsSubpage";
 import { AppearancePage, type AppearanceValues, type MemberListChoice } from "./AppearancePage";
 import { chooseLanguage } from "./languageChoice";
-import { ThemeEditorPage, type ThemeField } from "./ThemeEditorPage";
-import { packageTile } from "./ThemeTiles";
-
-type Pkg = StoredPackage<ThemeManifest>;
+import { MODE_LABEL } from "../../theme-editor/themeLabels";
+import { builtinColors, manifestColors, type TileTheme } from "./ThemeTiles";
 
 interface Props {
   themes: ThemesController;
@@ -23,23 +25,27 @@ interface Props {
   gallery?: { fetchWithTimeout: (url: string) => Promise<Response>; discoveryUrl: string };
 }
 
-type View = { kind: "list" } | { kind: "edit"; id: string } | { kind: "gallery" };
+type View = { kind: "list" } | { kind: "gallery" };
+type Session = { kind: "new" } | { kind: "edit"; seed: ThemeSeed };
 
-interface ThemeDraft {
-  pkg: Pkg;
-  touched: Set<ThemeField>;
+type Edits = Partial<AppearanceValues>;
+
+function dropTile(e: Edits): Edits {
+  const { tile: _tile, ...rest } = e;
+  return rest;
 }
 
 function memberListOf(layout: ThemesController["userLayout"]): MemberListChoice {
   return layout.member_list === "left" || layout.member_list === "hidden" ? layout.member_list : "";
 }
 
-/** Aspetto and its second levels (Modifica tema, Sfoglia i temi), edited as one draft. */
+/** Aspetto, its theme tiles with the editor over them, and Sfoglia i temi, edited as one draft. */
 export function AppearanceSettings({ themes, clientVersion, gallery }: Props) {
   const { t, i18n } = useTranslation();
+  const { confirm, dialog } = useConfirm();
   const [view, setView] = useState<View>({ kind: "list" });
+  const [session, setSession] = useState<Session | null>(null);
   const [edits, setEdits] = useState<Partial<AppearanceValues>>({});
-  const [drafts, setDrafts] = useState<Record<string, ThemeDraft>>({});
   const [, rerender] = useState(0);
   const [savedBursts, setSavedBursts] = useState(burstsEnabled);
 
@@ -59,7 +65,6 @@ export function AppearanceSettings({ themes, clientVersion, gallery }: Props) {
   };
   const values: AppearanceValues = { ...base, ...edits };
   const valueKeys = (Object.keys(edits) as (keyof AppearanceValues)[]).filter((k) => edits[k] !== base[k]);
-  const themeChanges = Object.values(drafts).reduce((n, d) => n + d.touched.size, 0);
 
   const patch = useCallback((p: Partial<AppearanceValues>) => setEdits((e) => ({ ...e, ...p })), []);
 
@@ -77,50 +82,56 @@ export function AppearanceSettings({ themes, clientVersion, gallery }: Props) {
       setBurstsEnabled(values.bursts);
       setSavedBursts(values.bursts);
     }
-    for (const d of Object.values(drafts)) await themes.saveTheme(d.pkg);
     if (valueKeys.includes("language")) await chooseLanguage(values.language);
     setEdits({});
-    setDrafts({});
   }
 
   function reset() {
     setEdits({});
-    setDrafts({});
   }
 
-  useDraftSection("appearance", valueKeys.length + themeChanges, save, reset);
-
-  const editing = view.kind === "edit" ? view.id : null;
-  const basePkg = editing ? themes.themes.find((p) => p.id === editing) : undefined;
-  const editPkg = editing ? (drafts[editing]?.pkg ?? basePkg) : undefined;
-
-  useEffect(() => {
-    if (editing && !basePkg) setView({ kind: "list" });
-  }, [editing, basePkg]);
+  useDraftSection("appearance", valueKeys.length, save, reset);
 
   const toList = useCallback(() => setView({ kind: "list" }), []);
-  useSettingsSubpage(
-    view.kind === "gallery"
-      ? { title: t("settings.theme.gallery.title"), onBack: toList }
-      : editPkg
-        ? { title: t("settings.themeedit.title", { name: editPkg.manifest.name }), onBack: toList }
-        : null,
-  );
+  useSettingsSubpage(view.kind === "gallery" ? { title: t("settings.theme.gallery.title"), onBack: toList } : null);
 
-  function editTheme(field: ThemeField, pkg: Pkg) {
-    setDrafts((d) => ({ ...d, [pkg.id]: { pkg, touched: new Set(d[pkg.id]?.touched).add(field) } }));
+  const scheme = resolveScheme(null, themes.mode, themes.systemDark);
+  const own = themes.themes;
+  const ownPackage = (id: string): ThemePackage | undefined => {
+    const p = own.find((x) => x.id === id);
+    return p && { manifest: p.manifest, files: p.files };
+  };
+
+  function wornSource(): { name: string; source: SeedSource } {
+    const worn = themes.active ?? (themes.hubThemesOn ? themes.hubTheme : null);
+    if (worn) return { name: worn.manifest.name, source: { pkg: { manifest: worn.manifest, files: worn.files } } };
+    return { name: t(MODE_LABEL[scheme]), source: { builtin: scheme } };
   }
 
-  async function deleteTheme(id: string) {
-    const name = themes.themes.find((p) => p.id === id)?.manifest.name ?? "";
-    if (!window.confirm(t("settings.themeedit.delete_confirm", { name }))) return;
-    await themes.remove(id);
-    setDrafts((d) => {
-      const { [id]: _gone, ...rest } = d;
-      return rest;
+  async function duplicate(id: string) {
+    const p = own.find((x) => x.id === id);
+    if (!p) return;
+    await themes.saveTheme({ ...p, id: newPackageId(), sha256: undefined, manifest: { ...p.manifest, name: t("themeeditor.copy_name", { name: p.manifest.name }).slice(0, 48) } });
+  }
+
+  async function remove(id: string) {
+    const name = own.find((x) => x.id === id)?.manifest.name ?? "";
+    const ok = await confirm({
+      title: t("settings.themeedit.delete_title", { name }),
+      body: t(values.tile === id ? "settings.themeedit.delete_in_use" : "settings.themeedit.delete_body"),
+      confirmLabel: t("settings.themeedit.delete"),
+      danger: true,
     });
-    setEdits((e) => (e.tile === id ? { ...e, tile: undefined } : e));
-    toList();
+    if (!ok) return;
+    await themes.remove(id);
+    setEdits((e) => (e.tile === id ? dropTile(e) : e));
+  }
+
+  async function wear(seed: ThemeSeed, pkg: ThemePackage) {
+    const id = seed.id ?? newPackageId();
+    await themes.saveTheme({ id, ...pkg });
+    themes.select(id);
+    setEdits(dropTile);
   }
 
   if (view.kind === "gallery" && gallery) {
@@ -131,34 +142,54 @@ export function AppearanceSettings({ themes, clientVersion, gallery }: Props) {
     );
   }
 
-  if (editPkg) {
-    return (
-      <ThemeEditorPage
-        pkg={editPkg}
-        mode={themes.mode}
-        systemDark={themes.systemDark}
-        onEdit={editTheme}
-        onDelete={() => void deleteTheme(editPkg.id)}
-      />
-    );
-  }
+  const tiles: TileTheme[] = [
+    ...(["dark", "light"] as const).map((s) => ({ id: s, name: t(MODE_LABEL[s]), colors: builtinColors(s) })),
+    ...own.map((p) => ({ id: p.id, name: p.manifest.name, colors: manifestColors(p.manifest, scheme), editable: true })),
+  ];
 
-  const scheme = resolveScheme(null, themes.mode, themes.systemDark);
   return (
-    <AppearancePage
-      values={values}
-      patch={patch}
-      languages={languageOptions()}
-      clientVersion={clientVersion}
-      onPackInstalled={(id) => patch({ language: id })}
-      onPackRemoved={(id) => {
-        if (values.language === id) patch({ language: resolveLanguage(null, navigator.language) });
-      }}
-      customThemes={themes.themes.map((p) => packageTile(drafts[p.id]?.pkg ?? p, scheme))}
-      onEditTheme={(id) => setView({ kind: "edit", id })}
-      onCreateTheme={() => void themes.create(t("settings.theme.new_name")).then((p) => setView({ kind: "edit", id: p.id }))}
-      onInstallTheme={async (bytes) => void (await themes.install(bytes))}
-      onBrowse={gallery ? () => setView({ kind: "gallery" }) : undefined}
-    />
+    <>
+      <AppearancePage
+        values={values}
+        patch={patch}
+        languages={languageOptions()}
+        clientVersion={clientVersion}
+        onPackInstalled={(id) => patch({ language: id })}
+        onPackRemoved={(id) => {
+          if (values.language === id) patch({ language: resolveLanguage(null, navigator.language) });
+        }}
+        tiles={tiles}
+        onEditTheme={(id) => {
+          const pkg = ownPackage(id);
+          if (pkg) setSession({ kind: "edit", seed: { id, pkg } });
+        }}
+        themeMenu={(id) => [
+          { label: t("settings.themeedit.duplicate"), onSelect: () => void duplicate(id) },
+          { label: t("settings.theme.export"), onSelect: () => { const pkg = ownPackage(id); if (pkg) downloadTheme(pkg); } },
+          { label: t("settings.themeedit.remove"), danger: true, onSelect: () => void remove(id) },
+        ]}
+        onNewTheme={() => setSession({ kind: "new" })}
+        onBrowse={gallery ? () => setView({ kind: "gallery" }) : undefined}
+      />
+      {dialog}
+      {session?.kind === "new" && (
+        <NewThemeDialog
+          inUse={wornSource()}
+          own={own.map((p) => ({ id: p.id, name: p.manifest.name, pkg: { manifest: p.manifest, files: p.files } }))}
+          onCancel={() => setSession(null)}
+          onOpen={(pkg) => setSession({ kind: "edit", seed: { id: null, pkg } })}
+        />
+      )}
+      {session?.kind === "edit" && (
+        <ThemeEditor
+          seed={session.seed}
+          breadcrumb={[t("settings.menu.user.appearance")]}
+          mainLabel={t("themeeditor.save_and_use")}
+          initialScheme={resolveScheme(session.seed.pkg.manifest, themes.mode, themes.systemDark)}
+          onMain={(pkg) => wear(session.seed, pkg)}
+          onClose={() => setSession(null)}
+        />
+      )}
+    </>
   );
 }

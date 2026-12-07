@@ -27,9 +27,11 @@ import {
   updateWidget,
   deleteWidget,
   previewWidget,
-  fetchCurrentHubTheme,
-  fetchHubThemeUploadedAt,
-  uploadHubTheme,
+  listHubThemes,
+  fetchHubThemePackage,
+  createHubTheme,
+  publishHubTheme,
+  setHubThemeInUse,
   removeHubTheme,
   listHubLanguages,
   fetchHubLanguage,
@@ -39,8 +41,7 @@ import {
 
 // Module-level: the section reloads whenever its actions object changes.
 const widgetActions: WidgetActions = { list: listWidgets, create: createWidget, update: updateWidget, remove: deleteWidget, preview: previewWidget };
-const hubThemeActions = { fetchCurrent: fetchCurrentHubTheme, upload: uploadHubTheme, remove: removeHubTheme };
-const hubThemeActionsWithDate = { ...hubThemeActions, uploadedAt: fetchHubThemeUploadedAt };
+const hubThemeActions = { list: listHubThemes, fetchPackage: fetchHubThemePackage, create: createHubTheme, publish: publishHubTheme, use: setHubThemeInUse, remove: removeHubTheme };
 const emojiActions = { listEmojis: listHubEmojis, uploadEmoji: uploadHubEmoji, deleteEmoji: deleteHubEmoji };
 const emojiActionsWithRename = { ...emojiActions, renameEmoji: renameHubEmoji };
 const stickerPacksActionsWithEdit = { ...stickerPacksActions, renameSticker: renamePackSticker, getLimits: getStickerLimits };
@@ -243,9 +244,7 @@ export function HubAdminContainer({
           : undefined}
         widgetActions={activeHubSupports("hub.widgets") && canDo("hub.settings") ? widgetActions : undefined}
         crestPolicyActions={activeHubSupports("hub.crest") && canDo("hub.settings") ? crestPolicyActions : undefined}
-        hubThemeActions={activeHubSupports("hub.theme") && canDo("hub.appearance")
-          ? (activeHubSupports("hub.theme.uploadedat") ? hubThemeActionsWithDate : hubThemeActions)
-          : undefined}
+        hubThemeActions={activeHubSupports("hub.themes") && canDo("hub.appearance") ? hubThemeActions : undefined}
         hubLanguagesActions={activeHubSupports("hub.languages") && isAdmin ? hubLanguagesActions : undefined}
         clientVersion={import.meta.env.VITE_APP_VERSION}
         allianceActions={allianceActionsByCaps[(activeHubSupports("alliance.people") ? 1 : 0) + (activeHubSupports("alliance.roles") ? 2 : 0)]}

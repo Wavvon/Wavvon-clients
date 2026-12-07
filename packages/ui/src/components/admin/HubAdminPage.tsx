@@ -30,7 +30,8 @@ import type { StickerStorageActions } from "./StickerStorageSection";
 import { AttachmentSettingsSection, type AttachmentSettingsActions } from "./AttachmentSettingsSection";
 import { HubVisibilityPage, type HubDirectoryListing } from "./HubVisibilityPage";
 import type { WidgetActions } from "./widgets/widgetModel";
-import { HubThemeLanguagesPage, type HubThemeActions, type HubLanguagesActions } from "./HubThemeLanguagesPage";
+import { HubThemeLanguagesPage, type HubLanguagesActions } from "./HubThemeLanguagesPage";
+import type { HubThemeActions } from "../../themes/hubTheme";
 import { HubBehaviourPage } from "./HubBehaviourPage";
 import { HubCardPage, type InviteLandingActions } from "./HubCardPage";
 import { cardListing } from "../../utils/directoryListing";
@@ -211,7 +212,7 @@ export interface HubAdminPageProps {
   attachmentSettingsActions?: AttachmentSettingsActions;
   /** Present only on a hub advertising `hub.widgets`, for a viewer holding `hub.settings`. */
   widgetActions?: WidgetActions;
-  /** Present only on a hub advertising `hub.theme`, for a viewer holding `hub.appearance`. */
+  /** Present only on a hub advertising `hub.themes`, for a viewer holding `hub.appearance`. */
   hubThemeActions?: HubThemeActions;
   /** Present only on a hub advertising `hub.languages`, for its owner. */
   hubLanguagesActions?: HubLanguagesActions;
@@ -477,7 +478,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
     : !props.hubSupports("hub.widgets") ? noCap : needs("hub.settings") ?? noCap;
   const themeReason = props.hubThemeActions
     ? undefined
-    : !props.hubSupports("hub.theme") ? noCap : needs("hub.appearance") ?? noCap;
+    : !props.hubSupports("hub.themes") ? noCap : needs("hub.appearance") ?? noCap;
   const languagesReason = props.hubLanguagesActions
     ? undefined
     : !props.hubSupports("hub.languages") ? noCap : admin ? noCap : adminOnly;
@@ -521,7 +522,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
     {
       card: [t("hub.admin.overview.name"), t("hub.admin.overview.description"), t("hub.admin.overview.icon"), t("hub.admin.landing.background"), t("hub.admin.landing.languages"), t("hub.admin.landing.tags"), t("hub.admin.card.button"), t("hub.admin.card.adult")],
       behaviour: [t("hub.admin.behaviour.timezone"), t("hub.admin.behaviour.birthdays"), t("hub.admin.behaviour.name_colors"), t("hub.admin.behaviour.afk_channel"), t("hub.admin.behaviour.max_depth")],
-      theme: [t("hub.admin.look.theme"), t("translations.new_link")],
+      theme: [t("hub.admin.look.theme_section"), t("translations.new_link")],
       visibility: [t("hub.admin.visibility.directory"), t("hub.admin.visibility.list"), t("hub.admin.visibility.share"), t("hub.admin.visibility.widget"), t("hub.admin.widgets.code"), t("hub.admin.widgets.new")],
       entry: [t("hub.admin.entry.min_level"), t("hub.admin.join.challenge"), t("hub.admin.join.lobby"), t("hub.admin.join.welcome"), t("hub.admin.entry.approval"), t("hub.admin.join.cert_hubs"), t("hub.admin.join.cert_types"), t("hub.admin.join.cert_invite"), t("hub.admin.join.others")],
       invites: [t("hub.admin.join.invites.code"), t("hub.admin.join.invites.uses"), t("hub.admin.join.invites.expires"), t("hub.admin.join.invites.role"), t("hub.admin.join.invites.bound"), t("hub.admin.join.invites.default_role")],
