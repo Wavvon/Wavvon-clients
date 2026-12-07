@@ -26,7 +26,7 @@ import { deviceFingerprint, inviteCodeFromPath, verifySubkeyCert } from "@wavvon
 import { DESKTOP_DOWNLOAD_URL, DISCOVERY_URL, MULTI_HUB, USER_CLIENT_URL } from "../../constants";
 import { clearMigrated, migratedPubkey } from "../../utils/migrated";
 import { markIdentityBackedUp } from "../../utils/identityBackup";
-import { passphraseStrength, OnboardingFrame, InterestsStep, HubSuggestions, hubInterestsOrDefault, saveHubInterests, loadHubCard, type HubCardData, type HubInterests } from "@wavvon/ui";
+import { passphraseStrength, PASSPHRASE_STRENGTH_KEY, OnboardingFrame, InterestsStep, HubSuggestions, hubInterestsOrDefault, saveHubInterests, loadHubCard, type HubCardData, type HubInterests } from "@wavvon/ui";
 import { onboardingSteps, type SetupStep } from "./onboardingSteps";
 
 export interface IdentitySetupCompletion {
@@ -453,7 +453,7 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
               />
               {backupPassphrase && (
                 <span className={`passphrase-strength ${passphraseStrength(backupPassphrase)}`}>
-                  {t("settings.account.full_archive.strength", { strength: t(`settings.account.full_archive.strength_${passphraseStrength(backupPassphrase)}`) })}
+                  {t("settings.account.full_archive.strength", { strength: t(PASSPHRASE_STRENGTH_KEY[passphraseStrength(backupPassphrase)]) })}
                 </span>
               )}
               {passphraseStrength(backupPassphrase) === "weak" && backupPassphrase && (

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { passphraseStrength } from "../../utils/passphraseStrength";
+import { passphraseStrength, PASSPHRASE_STRENGTH_KEY } from "../../utils/passphraseStrength";
 import { IdentityModal } from "./IdentityModal";
 
 /**
@@ -51,7 +51,7 @@ export function ExportIdentityModal({ label, onExport, onClose }: {
         />
         {strength && (
           <span className={`passphrase-strength ${strength}`}>
-            {t("settings.account.full_archive.strength", { strength: t(`settings.account.full_archive.strength_${strength}`) })}
+            {t("settings.account.full_archive.strength", { strength: t(PASSPHRASE_STRENGTH_KEY[strength]) })}
           </span>
         )}
         {strength === "weak" && <p className="export-identity-warning">{t("settings.account.identity_backup.weak_warning")}</p>}

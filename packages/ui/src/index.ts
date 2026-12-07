@@ -50,7 +50,7 @@ export { PendingFiles } from "./components/PendingFiles";
 export { usePendingFiles } from "./hooks/usePendingFiles";
 export type { PendingFile, PendingFilesState } from "./hooks/usePendingFiles";
 export { StoredAttachment } from "./components/StoredAttachment";
-export { passphraseStrength } from "./utils/passphraseStrength";
+export { passphraseStrength, PASSPHRASE_STRENGTH_KEY } from "./utils/passphraseStrength";
 export { firstUnreadId } from "./utils/unreadCounts";
 export { checkDmPeer, type DmPeerCheck } from "./utils/dmPeer";
 export { heardSpeakers } from "./utils/heardSpeakers";
