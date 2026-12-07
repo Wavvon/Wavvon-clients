@@ -24,9 +24,14 @@ export function zoneOffset(zone: string, at: Date = new Date()): { minutes: numb
   }
   const m = /^GMT([+-])(\d{2}):(\d{2})$/.exec(name);
   // Engines print a zero offset as "GMT" or "GMT+00:00"; both read as zero.
-  if (!m) return { minutes: 0, label: "UTC+00:00" };
-  const minutes = (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) || 0;
-  return { minutes, label: minutes === 0 ? "UTC+00:00" : `UTC${m[1]}${m[2]}:${m[3]}` };
+  const minutes = m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) || 0 : 0;
+  return { minutes, label: offsetLabel(minutes) };
+}
+
+function offsetLabel(minutes: number): string {
+  const abs = Math.abs(minutes);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `UTC${minutes < 0 ? "-" : "+"}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
 }
 
 /** Every zone the runtime knows, sorted by current offset then by name; null where the runtime cannot list them. */
