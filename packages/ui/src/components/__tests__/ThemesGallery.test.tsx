@@ -50,7 +50,7 @@ beforeEach(async () => {
   await act(async () => {
     root.render(<I18nextProvider i18n={i18n}><ThemesGallery controller={controller} fetchWithTimeout={fetchWithTimeout} discoveryUrl="https://d" /></I18nextProvider>);
   });
-  await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  await act(async () => { await vi.waitFor(() => expect(host.querySelector(".tg-card")).not.toBeNull(), { timeout: 3000 }); });
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -59,8 +59,9 @@ afterEach(() => {
 
 const button = (label: string) => [...host.querySelectorAll("button")].find((b) => b.textContent === label)!;
 const click = async (b: HTMLElement) => {
-  await act(async () => { b.click(); await new Promise((r) => setTimeout(r, 20)); });
+  await act(async () => { b.click(); });
 };
+const settled = (check: () => void) => act(async () => { await vi.waitFor(check, { timeout: 3000 }); });
 
 describe("the gallery", () => {
   it("draws a miniature from the listing's colours", () => {
@@ -69,13 +70,13 @@ describe("the gallery", () => {
 
   it("Prova starts a trial without installing", async () => {
     await click(button("Try"));
-    expect(controller.startPreview).toHaveBeenCalledTimes(1);
+    await settled(() => expect(controller.startPreview).toHaveBeenCalledTimes(1));
     expect(controller.saveTheme).not.toHaveBeenCalled();
   });
 
   it("Installa saves without wearing", async () => {
     await click(button("Install"));
-    expect(controller.saveTheme).toHaveBeenCalledTimes(1);
+    await settled(() => expect(controller.saveTheme).toHaveBeenCalledTimes(1));
     expect(controller.startPreview).not.toHaveBeenCalled();
   });
 
