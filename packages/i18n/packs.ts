@@ -37,7 +37,7 @@ export function isLockedKey(key: string): boolean {
   return LOCKED_KEY_PREFIXES.some((p) => key.startsWith(p));
 }
 
-type IcuElement = { type: number; value?: unknown; options?: Record<string, { value: IcuElement[] }> };
+type IcuElement = { type: number; value?: unknown; children?: IcuElement[]; options?: Record<string, { value: IcuElement[] }> };
 
 // ICU node types of intl-messageformat: 2 number, 6 plural take a count;
 // 8 is a tag, whose children are a message of their own.
@@ -60,7 +60,7 @@ function collectArgs(elements: IcuElement[], into: Found) {
       if (el.type === NUMBER || el.type === PLURAL) into.counts.add(el.value);
     }
     for (const option of Object.values(el.options ?? {})) collectArgs(option.value, into);
-    if (Array.isArray(el.value)) collectArgs(el.value as IcuElement[], into); // tag children
+    if (el.children) collectArgs(el.children, into); // tag children
   }
 }
 

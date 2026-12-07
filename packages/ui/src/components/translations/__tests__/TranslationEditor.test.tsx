@@ -300,3 +300,35 @@ describe("the main button", () => {
     expect(button("Publish to the hub")).toBeTruthy();
   });
 });
+
+describe("the context note of a key", () => {
+  it("shows the note under the English source, and nothing for a key without one", async () => {
+    await mount();
+    await openKey(KEY);
+    const note = q(".tr-context")!;
+    expect(note.textContent).toBe("Title of the confirmation shown before joining a voice channel that belongs to an allied hub.");
+    expect(note.previousElementSibling!.className).toBe("tr-english");
+
+    await openKey("modal.cancel");
+    expect(q(".tr-context")).toBeNull();
+  });
+
+  it("adds what the placeholder stands for after the missing-placeholder check", async () => {
+    await mount();
+    await openKey(KEY);
+    await type(field(), "Bessire dae?");
+    const missing = [...document.body.querySelectorAll(".tr-check li")].find((li) => li.textContent?.includes("{channel} is missing"))!;
+    expect(missing.textContent).toContain("name of the voice channel");
+  });
+
+  it("adds nothing to a missing placeholder that has no note", async () => {
+    await mount();
+    await openKey("dm.add_people.confirm");
+    await type(field(), "Agiunghe");
+    const missing = [...document.body.querySelectorAll(".tr-check li")].find((li) => li.textContent?.includes("{count} is missing"))!;
+    expect(missing.querySelector(".tr-muted")?.textContent).toBe(" · number of people picked");
+    await openKey("modal.cancel");
+    await type(field(), "Annulla {x}");
+    expect([...document.body.querySelectorAll(".tr-check li")].every((li) => !li.querySelector(".tr-muted"))).toBe(true);
+  });
+});

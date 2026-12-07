@@ -78,6 +78,9 @@ jobs:
       - name: i18n coverage check
         run: pnpm --filter wavvon-web run check-i18n
 
+      - name: Translator notes match the English catalogue
+        run: pnpm --filter wavvon-web run check-context
+
       - name: No new hardcoded UI strings
         run: pnpm --filter wavvon-web run check-hardcoded
 
