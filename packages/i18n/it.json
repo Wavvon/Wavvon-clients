@@ -698,6 +698,8 @@
   "hub.refused.title": "Questo hub non ti ha ammesso",
   "hub.refused.body": "{hub} ha rifiutato la tua sessione, quindi qui non c'è nulla da mostrare.",
   "hub.refused.reason": "L'hub ha risposto: {reason}",
+  "hub.refused.reason_invite_required": "Questo hub fa entrare solo chi ha un invito.",
+  "hub.refused.reason_banned": "Questo hub ha bannato questa identità.",
   "hub.refused.invite_placeholder": "Codice di invito",
   "hub.refused.invite_submit": "Entra con l'invito",
   "hub.refused.remove": "Rimuovi questo hub",
