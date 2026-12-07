@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { Channel } from "@wavvon/core";
 import type { NameColorMode } from "../../types";
@@ -5,12 +6,7 @@ import { moveChannelOptions } from "../../utils/voiceMove";
 import { Switch } from "../settings/Switch";
 import { SettingsCard } from "../settings/voice/SettingsCard";
 import { SettingsListRow } from "../settings/SettingsListRow";
-
-// `Intl.supportedValuesOf` isn't in every configured lib target here yet
-// (TS lib.esnext.intl); cast locally rather than widen the whole app's lib
-// set for one feature-detected call.
-const supportedTimeZones = (Intl as unknown as { supportedValuesOf?: (key: "timeZone") => string[] })
-  .supportedValuesOf;
+import { timeZoneOptions } from "../../utils/timeZones";
 
 const AFK_TIMEOUTS = [60, 300, 600, 900, 1800, 3600];
 const NAME_COLOR_MODES: NameColorMode[] = ["role_over_user", "user_over_role", "role_only", "user_only", "none"];
@@ -34,6 +30,8 @@ interface Props {
 /** H-Comportamento: everyday behaviour of the hub. Every field is part of the page's draft. */
 export function HubBehaviourPage(p: Props) {
   const { t } = useTranslation();
+  // About 400 zones, each formatted once per open of the page.
+  const zones = useMemo(() => timeZoneOptions(), []);
   const timeouts = AFK_TIMEOUTS.includes(p.afkTimeoutSecs) ? AFK_TIMEOUTS : [...AFK_TIMEOUTS, p.afkTimeoutSecs].sort((a, b) => a - b);
   return (
     <section>
@@ -44,10 +42,10 @@ export function HubBehaviourPage(p: Props) {
         <h2 className="vs-group-title">{t("hub.admin.behaviour.general")}</h2>
         <SettingsCard>
           <SettingsListRow title={t("hub.admin.behaviour.timezone")} description={t("hub.admin.behaviour.timezone_hint")}>
-            {typeof supportedTimeZones === "function" ? (
+            {zones ? (
               <select aria-label={t("hub.admin.behaviour.timezone")} value={p.timezone} onChange={(e) => p.onTimezoneChange(e.target.value)}>
                 <option value="">{t("hub.admin.overview.timezone_unset")}</option>
-                {supportedTimeZones("timeZone").map((tz) => <option key={tz} value={tz}>{tz}</option>)}
+                {zones.map((z) => <option key={z.zone} value={z.zone}>{`(${z.offsetLabel}) ${z.zone}`}</option>)}
               </select>
             ) : (
               <span className="muted">{t("hub.admin.overview.timezone_unsupported")}</span>
