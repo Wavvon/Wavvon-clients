@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { argNames, checkTranslation, isLockedKey, keysAddedSince, sampleRender, sanitizePackStrings, TRANSLATABLE_KEYS, ENGLISH, type KeyHistory } from "@wavvon/i18n";
+import { argNames, checkTranslation, isLockedKey, sampleRender, sanitizePackStrings, TRANSLATABLE_KEYS, ENGLISH } from "@wavvon/i18n";
 import {
-  analyze, applyFix, areaOf, areaStats, filterCounts, insertAt, keysInView, keysOfArea, segments, suggestFixes,
+  analyze, applyFix, areaOf, areaStats, filterCounts, insertAt, keysAddedSince, keysInView, keysOfArea, knownKeys, recordedSourceKeys, releaseLabel, segments, suggestFixes,
 } from "../translationModel";
 
 const CHANNEL_KEY = "alliance.voice.confirm.title";
@@ -125,22 +125,37 @@ describe("areas, filters and coverage", () => {
   });
 });
 
-describe("keys added since a release", () => {
-  const history: KeyHistory = {
-    versions: ["0.9.0", "0.10.0"],
-    added: { "0.9.0": TRANSLATABLE_KEYS.slice(0, 100), "0.10.0": TRANSLATABLE_KEYS.slice(100, 150) },
-  };
+describe("keys added since the pack was made", () => {
+  const first = TRANSLATABLE_KEYS[0];
+  const second = TRANSLATABLE_KEYS[1];
+  const last = TRANSLATABLE_KEYS[TRANSLATABLE_KEYS.length - 1];
+  const older = TRANSLATABLE_KEYS.slice(0, -1);
 
-  it("is every key no release up to that version carried", () => {
-    expect(keysAddedSince(history, "0.9.0")!.has(TRANSLATABLE_KEYS[120])).toBe(true);
-    expect(keysAddedSince(history, "0.9.0")!.has(TRANSLATABLE_KEYS[10])).toBe(false);
-    const sinceTen = keysAddedSince(history, "0.10.0")!;
-    expect(sinceTen.has(TRANSLATABLE_KEYS[120])).toBe(false);
-    expect(sinceTen.has(TRANSLATABLE_KEYS[200])).toBe(true);
-    expect(sinceTen.size).toBe(TRANSLATABLE_KEYS.length - 150);
+  it("is every catalogue key the pack neither lists nor translates", () => {
+    expect([...keysAddedSince(knownKeys(older, {}))]).toEqual([last]);
+    expect([...keysAddedSince(knownKeys([], { [first]: "x" }))].includes(first)).toBe(false);
+    expect(keysAddedSince(knownKeys(TRANSLATABLE_KEYS, {})).size).toBe(0);
   });
 
-  it("is null for a version it cannot read", () => {
-    expect(keysAddedSince(history, "soon")).toBeNull();
+  it("lists only the known keys still untranslated, and a translated one leaves the list", () => {
+    const known = knownKeys([first, second], { [first]: "x" });
+    expect(recordedSourceKeys(known, { [first]: "x" })).toEqual([second]);
+  });
+
+  it("puts a known key back when its translation is cleared, and never adds an unknown one", () => {
+    const known = knownKeys([], { [first]: "x" });
+    expect(recordedSourceKeys(known, { [first]: "" })).toEqual([first]);
+    expect(recordedSourceKeys(known, { [first]: "x", [last]: "y" })).toEqual([]);
+    expect(recordedSourceKeys(known, {})).not.toContain(last);
+  });
+
+  it("is empty, not missing, for a fully translated pack", () => {
+    const all = Object.fromEntries(TRANSLATABLE_KEYS.map((k) => [k, "x"]));
+    expect(recordedSourceKeys(knownKeys([], all), all)).toEqual([]);
+  });
+
+  it("names a release by its major and minor", () => {
+    expect(releaseLabel("0.10.2")).toBe("0.10");
+    expect(releaseLabel("soon")).toBe("soon");
   });
 });

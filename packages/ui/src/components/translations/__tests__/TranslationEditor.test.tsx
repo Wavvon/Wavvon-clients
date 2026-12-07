@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
 import i18n, { initI18n } from "../../../../../i18n/i18n";
-import { loadKeyHistory, keysAddedSince } from "@wavvon/i18n";
+import { TRANSLATABLE_KEYS } from "@wavvon/i18n";
 import type { LangManifest } from "../../../languages/langPack";
 import { DraftProvider, useDraftRegistry } from "../../settings/SettingsDraft";
 import { TranslationEditor } from "../TranslationEditor";
@@ -13,10 +13,11 @@ import { TranslationEditor } from "../TranslationEditor";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const KEY = "alliance.voice.confirm.title";
+const NEW_KEY = TRANSLATABLE_KEYS[TRANSLATABLE_KEYS.length - 1];
 const LOCKED = "recovery.queue.empty";
 
 const manifest = (strings: Record<string, string> = {}): LangManifest => ({
-  format: "wavvon.lang", version: 1, code: "sc", name: "Sardu", client_version: "0.10.0", strings,
+  format: "wavvon.lang", version: 1, code: "sc", name: "Sardu", client_version: "0.10.0", source_keys: TRANSLATABLE_KEYS.slice(0, -1), strings,
 });
 
 let host: HTMLElement;
@@ -91,20 +92,51 @@ describe("TranslationEditor layout", () => {
     expect(button("Import")).toBeTruthy();
   });
 
-  it("names the filter after the release the pack was made for, once the key history is in", async () => {
+  it("names the filter after the release and lists the keys the pack was not made against", async () => {
     await mount();
-    await act(async () => { await loadKeyHistory(); });
     expect(q(".tr-nav")!.textContent).toContain("New since 0.10");
-    const history = await loadKeyHistory();
-    expect(history.versions).toContain("0.10.0");
-    expect(keysAddedSince(history, "0.10.0")!.size).toBeGreaterThan(0);
+    await click(button(/New since/));
+    const rows = [...document.body.querySelectorAll(".tr-key")];
+    expect(rows.length).toBe(1);
+    expect(rows[0].textContent).toContain(NEW_KEY);
   });
 
-  it("disables the new-keys filter with the reason when the pack names no version", async () => {
-    await mount({ seed: { id: null, manifest: { ...manifest(), client_version: undefined } } });
+  it("shows nothing new for a pack made against the whole catalogue", async () => {
+    await mount({ seed: { id: null, manifest: { ...manifest(), source_keys: TRANSLATABLE_KEYS } } });
+    expect(button(/New since/).textContent).toBe("New since 0.100");
+  });
+
+  it("saves the known keys still untranslated: a translated one leaves the list, a new one is not added", async () => {
+    const { onMain } = await mount();
+    await openKey("modal.cancel");
+    await type(field(), "Annulla");
+    await click(button("Install"));
+    const saved = (onMain.mock.calls[0] as unknown as [LangManifest])[0];
+    expect(saved.source_keys).toEqual(TRANSLATABLE_KEYS.slice(0, -1).filter((k) => k !== "modal.cancel"));
+  });
+
+  it("does not list a new key even once it is translated", async () => {
+    const { onMain } = await mount();
+    await openKey(NEW_KEY);
+    await type(field(), "Lassa");
+    await click(button("Install"));
+    expect((onMain.mock.calls[0] as unknown as [LangManifest])[0].source_keys).toEqual(TRANSLATABLE_KEYS.slice(0, -1));
+  });
+
+  it("puts a known key back in the list when it is taken back to English", async () => {
+    const seed = { id: null, manifest: { ...manifest({ "modal.cancel": "Annulla" }), source_keys: [] } };
+    const { onMain } = await mount({ seed });
+    await openKey("modal.cancel");
+    await click(button("Back to English"));
+    await click(button("Install"));
+    expect((onMain.mock.calls[0] as unknown as [LangManifest])[0].source_keys).toEqual(["modal.cancel"]);
+  });
+
+  it("disables the new-keys filter with the reason when the pack records no source keys", async () => {
+    await mount({ seed: { id: null, manifest: { ...manifest(), source_keys: undefined } } });
     const filter = button(/New keys/);
     expect(filter.disabled).toBe(true);
-    expect(filter.title).toMatch(/does not say which version/);
+    expect(filter.title).toMatch(/does not say which keys/);
   });
 
   it("counts coverage per area from valid translations only", async () => {

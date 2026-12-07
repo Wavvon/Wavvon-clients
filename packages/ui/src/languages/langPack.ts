@@ -15,6 +15,7 @@ import {
 
 export const LANG_MANIFEST_FILE = "lang.json";
 export const MAX_LANG_BYTES = 512 * 1024;
+const MAX_SOURCE_KEYS = 20000;
 
 export interface LangManifest {
   format: "wavvon.lang";
@@ -25,6 +26,9 @@ export interface LangManifest {
   author_pubkey?: string;
   description?: string;
   client_version?: string;
+  /** The translatable English keys the pack was made against; the editor
+   *  lists the catalogue keys outside it as new. */
+  source_keys?: string[];
   /** Flat, like the client catalogues: key to ICU message. */
   strings: Record<string, string>;
 }
@@ -68,6 +72,9 @@ export function validateLangManifest(raw: unknown): LangManifest {
     ...(typeof s.author_pubkey === "string" ? { author_pubkey: s.author_pubkey } : {}),
     ...(typeof s.description === "string" ? { description: s.description.slice(0, 500) } : {}),
     ...(typeof s.client_version === "string" ? { client_version: s.client_version.slice(0, 32) } : {}),
+    ...(Array.isArray(s.source_keys)
+      ? { source_keys: s.source_keys.filter((k): k is string => typeof k === "string" && k.length <= 200).slice(0, MAX_SOURCE_KEYS) }
+      : {}),
     strings: st as Record<string, string>,
   };
 }

@@ -107,3 +107,19 @@ describe("a plain lang.json (#628)", () => {
     expect(JSON.parse(langPackJson(manifest))).toEqual(manifest);
   });
 });
+
+describe("source_keys", () => {
+  const text = (o: unknown) => new TextEncoder().encode(JSON.stringify(o));
+
+  it("keeps the strings, drops the rest, and survives an export and a load", () => {
+    const loaded = loadLangPack(text({ ...base, source_keys: ["modal.cancel", 3, null, "modal.save"] })).manifest;
+    expect(loaded.source_keys).toEqual(["modal.cancel", "modal.save"]);
+    expect(loadLangPack(text(JSON.parse(langPackJson(loaded)))).manifest).toEqual(loaded);
+    expect(loadLangPack(pack(JSON.parse(langPackJson(loaded)))).manifest.source_keys).toEqual(["modal.cancel", "modal.save"]);
+  });
+
+  it("is absent unless it is a list", () => {
+    expect(loadLangPack(text(base)).manifest.source_keys).toBeUndefined();
+    expect(loadLangPack(text({ ...base, source_keys: "modal.cancel" })).manifest.source_keys).toBeUndefined();
+  });
+});

@@ -125,7 +125,7 @@ export function coveragePercent(analysis: Analysis): number {
 export interface FilterCounts {
   todo: number;
   invalid: number;
-  /** Null while the key history is loading or the pack names no version. */
+  /** Null when the pack records no source keys or names no version. */
   new: number | null;
 }
 
@@ -220,4 +220,29 @@ export function segments(text: string, only?: Set<string>): Segment[] {
   }
   if (last < text.length) out.push({ text: text.slice(last), mark: false });
   return out;
+}
+
+const isTranslated = (strings: Record<string, string>, k: string) => typeof strings[k] === "string" && strings[k] !== "";
+
+/** The keys a pack knew when it was opened: the untranslated ones it lists plus every one it translates. */
+export function knownKeys(sourceKeys: readonly string[], strings: Record<string, string>): Set<string> {
+  const known = new Set(sourceKeys);
+  for (const k of TRANSLATABLE_KEYS) if (isTranslated(strings, k)) known.add(k);
+  return known;
+}
+
+/** The translatable keys the pack did not know. */
+export function keysAddedSince(known: ReadonlySet<string>): Set<string> {
+  return new Set(TRANSLATABLE_KEYS.filter((k) => !known.has(k)));
+}
+
+/** What a save lists: the known keys still untranslated. A new key is never added. */
+export function recordedSourceKeys(known: ReadonlySet<string>, strings: Record<string, string>): string[] {
+  return TRANSLATABLE_KEYS.filter((k) => known.has(k) && !isTranslated(strings, k));
+}
+
+/** "0.10.0" as "0.10", the way the filter names it. */
+export function releaseLabel(version: string): string {
+  const m = /^(\d+)\.(\d+)/.exec(version.trim());
+  return m ? `${m[1]}.${m[2]}` : version;
 }
