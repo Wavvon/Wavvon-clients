@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { strToU8 } from "fflate";
-import { downloadListing, findInstalled, isUpdate, listingPassesContrast, sha256Hex, type ThemeListing } from "../gallery";
+import { downloadListing, findInstalled, isUpdate, listingPackage, listingPassesContrast, listingVariants, matchesFilters, sha256Hex, type ThemeListing } from "../gallery";
 import { newTheme } from "../theme";
 
 const listing = (over: Partial<ThemeListing> = {}): ThemeListing => ({
@@ -43,5 +43,22 @@ describe("gallery", () => {
     expect(listingPassesContrast(listing(), base)).toBe(true);
     const bad = listing({ metadata: { colors: { dark: { "--text": "#777777", "--bg": "#808080", "--surface": "#808080", "--bg-elevated": "#808080" } } } });
     expect(listingPassesContrast(bad, () => "#808080")).toBe(false);
+  });
+
+  it("filters by variant and by contrast", () => {
+    const l = listing();
+    expect(listingVariants(l)).toEqual(["dark"]);
+    expect(matchesFilters(l, "dark", "all", true)).toBe(true);
+    expect(matchesFilters(l, "light", "all", true)).toBe(false);
+    expect(matchesFilters(l, "all", "ok", true)).toBe(true);
+    expect(matchesFilters(l, "all", "low", true)).toBe(false);
+    expect(matchesFilters(l, "all", "low", false)).toBe(true);
+  });
+
+  it("builds the miniature package from valid colours only", () => {
+    expect(listingPackage(listing())?.manifest.colors.dark?.["--accent"]).toBe("#ff8fb1");
+    const hostile = listing({ metadata: { colors: { dark: { "--bg": "url(https://evil/x)" } } } });
+    expect(listingPackage(hostile)).toBeNull();
+    expect(listingPackage(listing({ metadata: {} }))).toBeNull();
   });
 });

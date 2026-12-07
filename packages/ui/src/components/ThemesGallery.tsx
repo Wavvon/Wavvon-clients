@@ -6,8 +6,14 @@ import {
   findInstalled,
   isUpdate,
   listingPassesContrast,
+  matchesFilters,
+  type ContrastFilter,
   type ThemeListing,
+  type VariantFilter,
 } from "../themes/gallery";
+import { newPackageId } from "../themes/packageStore";
+import { loadTheme, resolveScheme } from "../themes/theme";
+import { ThemeListingCard } from "./ThemeListingCard";
 
 interface Props {
   controller: ThemesController;
@@ -18,10 +24,6 @@ interface Props {
 }
 
 const PAGE_SIZE = 20;
-
-function truncatePubkey(pk: string): string {
-  return pk.length <= 20 ? pk : `${pk.slice(0, 10)}…${pk.slice(-6)}`;
-}
 
 export function ThemesGallery({ controller, fetchWithTimeout, discoveryUrl }: Props) {
   const { t } = useTranslation();
@@ -34,6 +36,9 @@ export function ThemesGallery({ controller, fetchWithTimeout, discoveryUrl }: Pr
   // connection error: the whole section hides itself.
   const [unreachable, setUnreachable] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [tryingId, setTryingId] = useState<string | null>(null);
+  const [variant, setVariant] = useState<VariantFilter>("all");
+  const [contrast, setContrast] = useState<ContrastFilter>("all");
   const [error, setError] = useState<string | null>(null);
   const debounce = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -69,18 +74,39 @@ export function ThemesGallery({ controller, fetchWithTimeout, discoveryUrl }: Pr
     }, 300);
   }
 
-  async function onInstall(listing: ThemeListing) {
+  const { discardPreview } = controller;
+  const trialOpen = !!controller.preview;
+  useEffect(() => {
+    if (!trialOpen) setTryingId(null);
+  }, [trialOpen]);
+  // Leaving the page puts the previous theme back.
+  useEffect(() => discardPreview, [discardPreview]);
+
+  async function run(listing: ThemeListing, trying: boolean, work: (bytes: Uint8Array) => void | Promise<void>) {
     setBusyId(listing.id);
+    if (trying) setTryingId(listing.id);
     setError(null);
     try {
-      const bytes = await downloadListing(listing, fetchWithTimeout);
-      controller.startPreview(bytes, listing.sha256, findInstalled(listing, controller.themes)?.id);
+      await work(await downloadListing(listing, fetchWithTimeout));
     } catch (e) {
+      if (trying) setTryingId(null);
       setError(e instanceof Error ? e.message : t("settings.theme.gallery.failed"));
     } finally {
       setBusyId(null);
     }
   }
+
+  const onTry = (l: ThemeListing) =>
+    run(l, true, (bytes) => controller.startPreview(bytes, l.sha256, findInstalled(l, controller.themes)?.id));
+
+  const onInstall = (l: ThemeListing) =>
+    run(l, false, async (bytes) => {
+      const pkg = loadTheme(bytes);
+      await controller.saveTheme({ id: findInstalled(l, controller.themes)?.id ?? newPackageId(), sha256: l.sha256, ...pkg });
+    });
+
+  const scheme = resolveScheme(null, controller.mode, controller.systemDark);
+  const visible = listings.filter((l) => matchesFilters(l, variant, contrast));
 
   const bar = controller.preview && (
     <div className="settings-section" role="status" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -104,32 +130,40 @@ export function ThemesGallery({ controller, fetchWithTimeout, discoveryUrl }: Pr
         onChange={(e) => onSearch(e.target.value)}
         style={{ width: "100%", marginBottom: 12 }}
       />
+      <div className="tg-filters">
+        <select aria-label={t("settings.theme.gallery.filter_variant")} value={variant} onChange={(e) => setVariant(e.target.value as VariantFilter)}>
+          <option value="all">{t("settings.theme.gallery.filter_variant_all")}</option>
+          <option value="dark">{t("settings.theme.mode.dark")}</option>
+          <option value="light">{t("settings.theme.mode.light")}</option>
+        </select>
+        <select aria-label={t("settings.theme.gallery.filter_contrast")} value={contrast} onChange={(e) => setContrast(e.target.value as ContrastFilter)}>
+          <option value="all">{t("settings.theme.gallery.filter_contrast_all")}</option>
+          <option value="ok">{t("settings.theme.gallery.contrast_ok")}</option>
+          <option value="low">{t("settings.theme.gallery.contrast_low")}</option>
+        </select>
+      </div>
       {error && <p role="alert" style={{ color: "var(--danger)", fontSize: "var(--text-xs)" }}>{error}</p>}
       {loading && <p className="muted" style={{ fontSize: "var(--text-sm)" }}>{t("settings.theme.gallery.loading")}</p>}
-      {!loading && listings.length === 0 && <p className="muted" style={{ fontSize: "var(--text-sm)" }}>{t("settings.theme.gallery.empty")}</p>}
+      {!loading && visible.length === 0 && <p className="muted" style={{ fontSize: "var(--text-sm)" }}>{t("settings.theme.gallery.empty")}</p>}
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 10 }}>
-        {listings.map((l) => {
+      <div className="tg-grid">
+        {visible.map((l) => {
           const installed = findInstalled(l, controller.themes);
           const update = isUpdate(l, controller.themes);
-          const passes = listingPassesContrast(l);
           return (
-            <div key={l.id} style={{ padding: 12, borderRadius: "var(--r-md)", border: "1px solid var(--border)", background: "var(--surface)" }}>
-              {l.preview_url && (
-                <img src={l.preview_url} alt="" aria-hidden="true" loading="lazy" style={{ width: "100%", aspectRatio: "16 / 9", objectFit: "cover", borderRadius: "var(--r-sm)", marginBottom: 8 }} />
-              )}
-              <div style={{ fontWeight: 600, fontSize: "var(--text-sm)" }}>{l.name}</div>
-              <div title={l.author_pubkey} style={{ fontSize: "var(--text-xs)", color: "var(--text-faint)", fontFamily: "monospace", marginBottom: 4 }}>
-                {truncatePubkey(l.author_pubkey)}
-              </div>
-              {l.description && <p className="muted" style={{ fontSize: "var(--text-xs)", margin: "0 0 6px" }}>{l.description}</p>}
-              <div style={{ fontSize: "var(--text-xs)", color: passes ? "var(--success)" : "var(--warning)", marginBottom: 8 }}>
-                {passes ? t("settings.theme.gallery.contrast_ok") : t("settings.theme.gallery.contrast_low")}
-              </div>
-              <button className="btn-small" disabled={busyId === l.id || (!!installed && !update)} onClick={() => void onInstall(l)}>
-                {update ? t("settings.theme.gallery.update") : installed ? t("settings.theme.gallery.installed") : t("settings.theme.gallery.install")}
-              </button>
-            </div>
+            <ThemeListingCard
+              key={l.id}
+              listing={l}
+              scheme={scheme}
+              passes={listingPassesContrast(l)}
+              installed={!!installed}
+              update={update}
+              trying={tryingId === l.id}
+              busy={busyId === l.id}
+              tryDisabled={trialOpen || busyId !== null || (!!installed && !update)}
+              onTry={() => void onTry(l)}
+              onInstall={() => void onInstall(l)}
+            />
           );
         })}
       </div>
