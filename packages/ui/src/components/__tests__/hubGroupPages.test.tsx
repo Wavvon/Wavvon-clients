@@ -2,7 +2,7 @@ import React from "react";
 import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { landingBackdrop } from "../layout/OnboardingFrame";
-import { widgetEmbedCode, directoryHubPage } from "../admin/HubVisibilityPage";
+import { directoryHubPage } from "../admin/HubVisibilityPage";
 import { inviteLimitText, usableInvites } from "../admin/InvitePicker";
 import { HubBehaviourPage } from "../admin/HubBehaviourPage";
 import { HubCardPage } from "../admin/HubCardPage";
@@ -23,13 +23,6 @@ describe("landingBackdrop", () => {
 
   it("paints nothing when neither is set", () => {
     expect(landingBackdrop(null, null)).toBeUndefined();
-  });
-});
-
-describe("widgetEmbedCode", () => {
-  it("frames the hub's /widget page whatever the trailing slash", () => {
-    expect(widgetEmbedCode("https://hub.example/")).toContain('src="https://hub.example/widget?lang=en"');
-    expect(widgetEmbedCode("https://hub.example/hub/x", "it")).toContain('src="https://hub.example/hub/x/widget?lang=it"');
   });
 });
 

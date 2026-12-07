@@ -6,7 +6,7 @@ import {
 } from "@platform";
 import { HubAdminPage, SettingsModal, readDisclosures } from "@wavvon/ui";
 import { DISCOVERY_URL } from "../../constants";
-import type { InviteLandingActions } from "@wavvon/ui";
+import type { InviteLandingActions, WidgetActions } from "@wavvon/ui";
 import type { HubLanding } from "@wavvon/core";
 import {
   rolesActions, rolesActionsWithOrder, rolesActionsWithEveryoneOrder, memberRoleActions, serverTagsActions, inviteActions,
@@ -22,8 +22,11 @@ import { renamePackSticker, getStickerLimits } from "../../platform/commands/sti
 import { listHubEmojis, uploadHubEmoji, renameHubEmoji, deleteHubEmoji } from "../../platform/commands/emojis";
 import { fetchMemberHistory, listBanlistFlags, dismissBanlistFlag, listReports, reviewReport, getLockdown, putLockdown } from "../../platform/commands/moderation";
 import {
-  getWidget,
-  putWidget,
+  listWidgets,
+  createWidget,
+  updateWidget,
+  deleteWidget,
+  previewWidget,
   fetchCurrentHubTheme,
   fetchHubThemeUploadedAt,
   uploadHubTheme,
@@ -34,7 +37,7 @@ import {
 } from "@platform";
 
 // Module-level: the section reloads whenever its actions object changes.
-const widgetActions = { getWidget, putWidget };
+const widgetActions: WidgetActions = { list: listWidgets, create: createWidget, update: updateWidget, remove: deleteWidget, preview: previewWidget };
 const hubThemeActions = { fetchCurrent: fetchCurrentHubTheme, upload: uploadHubTheme, remove: removeHubTheme };
 const hubThemeActionsWithDate = { ...hubThemeActions, uploadedAt: fetchHubThemeUploadedAt };
 const emojiActions = { listEmojis: listHubEmojis, uploadEmoji: uploadHubEmoji, deleteEmoji: deleteHubEmoji };
@@ -237,7 +240,7 @@ export function HubAdminContainer({
         attachmentSettingsActions={activeHubSupports("attachments.stored") && canDo("hub.settings")
           ? { getSettings: getAttachmentSettings, saveSettings: saveAttachmentSettings }
           : undefined}
-        widgetActions={activeHubSupports("hub.widget") && canDo("hub.settings") ? widgetActions : undefined}
+        widgetActions={activeHubSupports("hub.widgets") && canDo("hub.settings") ? widgetActions : undefined}
         crestPolicyActions={activeHubSupports("hub.crest") && canDo("hub.settings") ? crestPolicyActions : undefined}
         hubThemeActions={activeHubSupports("hub.theme") && canDo("hub.appearance")
           ? (activeHubSupports("hub.theme.uploadedat") ? hubThemeActionsWithDate : hubThemeActions)

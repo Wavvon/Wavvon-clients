@@ -28,7 +28,8 @@ import { SoundboardAdminSection, type SoundboardAdminSectionActions } from "./So
 import { StickersPage, type StickerPacksActions, type StickerSettingsActions } from "./StickersPage";
 import type { StickerStorageActions } from "./StickerStorageSection";
 import { AttachmentSettingsSection, type AttachmentSettingsActions } from "./AttachmentSettingsSection";
-import { HubVisibilityPage, type HubDirectoryListing, type WidgetActions } from "./HubVisibilityPage";
+import { HubVisibilityPage, type HubDirectoryListing } from "./HubVisibilityPage";
+import type { WidgetActions } from "./widgets/widgetModel";
 import { HubThemeLanguagesPage, type HubThemeActions, type HubLanguagesActions } from "./HubThemeLanguagesPage";
 import { HubBehaviourPage } from "./HubBehaviourPage";
 import { HubCardPage, type InviteLandingActions } from "./HubCardPage";
@@ -208,7 +209,7 @@ export interface HubAdminPageProps {
   };
   /** Present only on a hub advertising `attachments.stored`, for a viewer holding `hub.settings`. */
   attachmentSettingsActions?: AttachmentSettingsActions;
-  /** Present only on a hub advertising `hub.widget`, for a viewer holding `hub.settings`. */
+  /** Present only on a hub advertising `hub.widgets`, for a viewer holding `hub.settings`. */
   widgetActions?: WidgetActions;
   /** Present only on a hub advertising `hub.theme`, for a viewer holding `hub.appearance`. */
   hubThemeActions?: HubThemeActions;
@@ -392,18 +393,18 @@ export function HubAdminPage(props: HubAdminPageProps) {
   }, [props.tab, getApplication]);
   const [invitesInUse, setInvitesInUse] = useState<Map<string, string[]>>(new Map());
   const loadDirectoryForInvites = props.loadDirectoryListing;
-  const getWidgetForInvites = props.widgetActions?.getWidget;
+  const listWidgetsForInvites = props.widgetActions?.list;
   useEffect(() => {
     if (props.tab !== "invites") return;
     let stale = false;
     Promise.all([
       loadDirectoryForInvites && props.discoveryUrl ? loadDirectoryForInvites().then((d) => d.listing?.invite_code ?? null, () => null) : null,
-      getWidgetForInvites ? getWidgetForInvites().then((w) => w.invite_code ?? null, () => null) : null,
-    ]).then(([directoryCode, widgetCode]) => {
+      listWidgetsForInvites ? listWidgetsForInvites().then((ws) => ws.map((w) => w.invite_code).filter((c): c is string => !!c), () => []) : [],
+    ]).then(([directoryCode, widgetCodes]) => {
       if (stale) return;
       const m = new Map<string, string[]>();
       if (directoryCode) m.set(directoryCode, ["directory"]);
-      if (widgetCode) m.set(widgetCode, [...(m.get(widgetCode) ?? []), "widget"]);
+      for (const code of new Set(widgetCodes)) m.set(code, [...(m.get(code) ?? []), "widget"]);
       setInvitesInUse(m);
     });
     return () => { stale = true; };
@@ -471,7 +472,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
         : needs("directory.publish");
   const widgetReason = props.widgetActions
     ? undefined
-    : !props.hubSupports("hub.widget") ? noCap : needs("hub.settings") ?? noCap;
+    : !props.hubSupports("hub.widgets") ? noCap : needs("hub.settings") ?? noCap;
   const themeReason = props.hubThemeActions
     ? undefined
     : !props.hubSupports("hub.theme") ? noCap : needs("hub.appearance") ?? noCap;
@@ -519,7 +520,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
       card: [t("hub.admin.overview.name"), t("hub.admin.overview.description"), t("hub.admin.overview.icon"), t("hub.admin.landing.background"), t("hub.admin.landing.languages"), t("hub.admin.landing.tags"), t("hub.admin.card.button"), t("hub.admin.card.adult")],
       behaviour: [t("hub.admin.behaviour.timezone"), t("hub.admin.behaviour.birthdays"), t("hub.admin.behaviour.name_colors"), t("hub.admin.behaviour.afk_channel"), t("hub.admin.behaviour.max_depth")],
       theme: [t("hub.admin.look.theme"), t("hub.admin.look.upload_pack")],
-      visibility: [t("hub.admin.visibility.directory"), t("hub.admin.visibility.list"), t("hub.admin.visibility.share"), t("hub.admin.visibility.widget"), t("hub.admin.visibility.widget_code")],
+      visibility: [t("hub.admin.visibility.directory"), t("hub.admin.visibility.list"), t("hub.admin.visibility.share"), t("hub.admin.visibility.widget"), t("hub.admin.widgets.code"), t("hub.admin.widgets.new")],
       entry: [t("hub.admin.entry.min_level"), t("hub.admin.join.challenge"), t("hub.admin.join.lobby"), t("hub.admin.join.welcome"), t("hub.admin.entry.approval"), t("hub.admin.join.cert_hubs"), t("hub.admin.join.cert_types"), t("hub.admin.join.cert_invite"), t("hub.admin.join.others")],
       invites: [t("hub.admin.join.invites.code"), t("hub.admin.join.invites.uses"), t("hub.admin.join.invites.expires"), t("hub.admin.join.invites.role"), t("hub.admin.join.invites.bound"), t("hub.admin.join.invites.default_role")],
       survey: [t("hub.admin.join.survey.before_toggle"), t("hub.admin.join.survey.after_toggle")],
@@ -630,6 +631,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
             directoryReason={directoryReason}
             widget={props.widgetActions}
             widgetReason={widgetReason}
+            voiceRooms={props.channels.filter((c) => c.channel_type === "voice").map((c) => ({ id: c.id, name: c.name }))}
             invites={props.invites}
             onCreateInvite={async () => (await props.onCreateInvite(null, null, null, null)) ?? undefined}
           />

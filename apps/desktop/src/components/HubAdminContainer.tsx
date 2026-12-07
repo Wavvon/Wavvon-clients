@@ -172,7 +172,7 @@ export function HubAdminContainer({
       }}
       stickersAdmin={stickersAdmin}
       attachmentSettingsActions={hubCaps.includes("attachments.stored") && can("hub.settings") ? attachmentSettingsActions : undefined}
-      widgetActions={hubCaps.includes("hub.widget") && can("hub.settings") ? widgetActions : undefined}
+      widgetActions={hubCaps.includes("hub.widgets") && can("hub.settings") ? widgetActions : undefined}
       crestPolicyActions={hubCaps.includes("hub.crest") && can("hub.settings") && crestPolicyActions ? crestPolicyActions : undefined}
       hubThemeActions={hubCaps.includes("hub.theme") && can("hub.appearance") && hubThemeActions ? hubThemeActions : undefined}
       inviteLandingActions={hubCaps.includes("hub.landing") && can("hub.settings") && inviteLandingActions ? inviteLandingActions : undefined}

@@ -28,7 +28,8 @@ fn allowed(method: &str, path: &str) -> bool {
         ("GET", ["hub", "settings"]) | ("PATCH", ["hub"]) => true,
         ("GET", ["info"]) | ("GET", ["crest"]) | ("PUT", ["admin", "crest"]) => true,
         ("GET" | "PUT", ["admin", "crest", "policy"]) => true,
-        ("GET" | "PUT", ["admin", "settings", "widget"]) => true,
+        ("GET" | "POST", ["admin", "widgets"]) | ("POST", ["admin", "widgets", "preview"]) => true,
+        ("PUT" | "DELETE", ["admin", "widgets", id]) => !id.is_empty(),
         ("DELETE", ["hub", "theme"]) => true,
         ("DELETE", ["hub", "languages", sha]) => !sha.is_empty(),
         _ => false,
@@ -69,6 +70,9 @@ pub(crate) async fn sticker_api(
     }
     if text.is_empty() {
         return Ok(serde_json::Value::Null);
+    }
+    if path == "/admin/widgets/preview" {
+        return Ok(serde_json::Value::String(text));
     }
     serde_json::from_str(&text).map_err(|e| format!("Invalid: {e}"))
 }
@@ -182,6 +186,10 @@ mod tests {
         assert!(allowed("PATCH", "/soundboard/settings"));
         assert!(allowed("GET", "/info"));
         assert!(allowed("GET", "/crest"));
+        assert!(allowed("GET", "/admin/widgets"));
+        assert!(allowed("POST", "/admin/widgets/preview"));
+        assert!(allowed("DELETE", "/admin/widgets/w1"));
+        assert!(!allowed("GET", "/admin/settings/widget"));
         assert!(allowed("PUT", "/admin/crest"));
         assert!(allowed("GET", "/admin/crest/policy"));
         assert!(allowed("PUT", "/admin/crest/policy"));
