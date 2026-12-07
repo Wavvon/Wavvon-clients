@@ -3,14 +3,13 @@ import { useTranslation } from "react-i18next";
 import { landingBackdrop } from "../layout/OnboardingFrame";
 import { MessageDisclosureLine } from "../MessageDisclosureLine";
 import { InlineField } from "../profile/InlineField";
-import { EditIcon } from "../Icons";
 import { useDraftSection } from "../settings/SettingsDraft";
 import { Switch } from "../settings/Switch";
 import { SettingsCard } from "../settings/voice/SettingsCard";
 import { SettingsListRow } from "../settings/SettingsListRow";
 import { CrestMark } from "../users/CrestMark";
 import { fileToDataUrl } from "../../utils/imageFile";
-import { languageName } from "../../utils/hubCard";
+import { LanguagePicker } from "./LanguagePicker";
 import type { MessageDisclosure } from "../../utils/messageDisclosure";
 import type { CrestEditorActions, OwnCrest } from "./CrestEditor";
 import type { ServerTagsSectionActions } from "./OtherHubsPage";
@@ -38,7 +37,6 @@ export interface InviteLandingActions {
 }
 
 const DEFAULT_COLORS: [string, string] = ["#1e3a8a", "#0ea5e9"];
-const MAX_LANGUAGES = 5;
 
 interface Look {
   imageUrl: string | null;
@@ -50,7 +48,6 @@ interface Look {
 }
 
 const EMPTY: Look = { imageUrl: null, colors: null, languages: [], tags: [], showJoin: true, nsfw: false };
-const list = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
 
 interface Props {
   name: string;
@@ -68,7 +65,7 @@ interface Props {
 
 /** H-Scheda: the hub card a stranger sees, edited in place. */
 export function HubCardPage({ name, description, icon, onNameChange, onDescriptionChange, onIconChange, actions, tagsActions, crest, onOpenCrest }: Props) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [look, setLook] = useState<Look>(EMPTY);
   const [saved, setSaved] = useState<Look>(EMPTY);
   const [loaded, setLoaded] = useState(false);
@@ -76,7 +73,6 @@ export function HubCardPage({ name, description, icon, onNameChange, onDescripti
   const [disclosures, setDisclosures] = useState<MessageDisclosure[]>([]);
   const [ownCrest, setOwnCrest] = useState<OwnCrest | null>(null);
   const [bgOpen, setBgOpen] = useState(false);
-  const [langEdit, setLangEdit] = useState<string | null>(null);
   const [tagEdit, setTagEdit] = useState<string | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
   const bgRef = useRef<HTMLDivElement>(null);
@@ -119,14 +115,11 @@ export function HubCardPage({ name, description, icon, onNameChange, onDescripti
 
   const set = (patch: Partial<Look>) => setLook((cur) => ({ ...cur, ...patch }));
   const changed = <K extends keyof Look>(k: K) => JSON.stringify(look[k]) !== JSON.stringify(saved[k]);
-  const editedLanguages = langEdit === null ? look.languages : list(langEdit);
-  const tooManyLanguages = editedLanguages.length > MAX_LANGUAGES;
 
   useDraftSection(
     "hub-card",
     loaded ? (Object.keys(look) as (keyof Look)[]).filter(changed).length : 0,
     async () => {
-      if (tooManyLanguages) throw new Error(t("hub.admin.landing.languages_max", { max: MAX_LANGUAGES }));
       try {
         if (changed("imageUrl")) await actions.saveImage(look.imageUrl ?? "");
         if (changed("colors")) await actions.saveColors(look.colors);
@@ -153,7 +146,6 @@ export function HubCardPage({ name, description, icon, onNameChange, onDescripti
     },
     () => {
       setLook(saved);
-      setLangEdit(null);
       setTagEdit(null);
     },
   );
@@ -173,12 +165,6 @@ export function HubCardPage({ name, description, icon, onNameChange, onDescripti
     const next: [string, string] = [...(look.colors ?? DEFAULT_COLORS)];
     next[index] = value;
     set({ colors: next, imageUrl: null });
-  }
-
-  function commitLanguages() {
-    if (langEdit === null) return;
-    set({ languages: list(langEdit) });
-    setLangEdit(null);
   }
 
   function commitTag() {
@@ -253,28 +239,8 @@ export function HubCardPage({ name, description, icon, onNameChange, onDescripti
             </span>
           )}
           <div className="hce-chips">
-            {langEdit === null ? (
-              <>
-                {look.languages.map((l) => <span key={l} className="hce-chip">{languageName(l, i18n.language)}</span>)}
-                <button type="button" className="hce-edit-link" onClick={() => setLangEdit(look.languages.join(", "))}>
-                  {t("hub.admin.card.spoken_languages")} <EditIcon size={11} />
-                </button>
-              </>
-            ) : (
-              <input
-                type="text"
-                autoFocus
-                className="hce-chip-input"
-                value={langEdit}
-                onChange={(e) => setLangEdit(e.target.value)}
-                onBlur={commitLanguages}
-                onKeyDown={(e) => { if (e.key === "Enter") commitLanguages(); if (e.key === "Escape") setLangEdit(null); }}
-                aria-label={t("hub.admin.landing.languages")}
-                placeholder={t("hub.admin.landing.languages_placeholder")}
-              />
-            )}
+            <LanguagePicker value={look.languages} onChange={(languages) => set({ languages })} />
           </div>
-          {tooManyLanguages && <p className="error-text">{t("hub.admin.landing.languages_max", { max: MAX_LANGUAGES })}</p>}
           <div className="hce-chips">
             {look.tags.map((tag) => (
               <button
