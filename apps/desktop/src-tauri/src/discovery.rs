@@ -22,16 +22,21 @@ pub(crate) async fn get_discovery_settings(
     let body: serde_json::Value = res.json().await.map_err(|e| e.to_string())?;
     let tags = body["tags"].clone();
     let nsfw = body["nsfw"].as_bool().unwrap_or(false);
-    Ok(serde_json::json!({ "self_tags": tags, "nsfw": nsfw }))
+    Ok(serde_json::json!({ "self_tags": tags, "nsfw": nsfw, "emoji": body["emoji"] }))
 }
 
 #[tauri::command]
 pub(crate) async fn set_discovery_tags(
     tags: Vec<String>,
     nsfw: bool,
+    emoji: Option<std::collections::HashMap<String, String>>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let (hub_url, token) = active_session(&state)?;
+    let mut body = serde_json::json!({ "tags": tags, "nsfw": nsfw });
+    if let Some(emoji) = emoji {
+        body["emoji"] = serde_json::json!(emoji);
+    }
     let res = state
         .http_client
         .patch(format!(
@@ -39,7 +44,7 @@ pub(crate) async fn set_discovery_tags(
             hub_url.trim_end_matches('/')
         ))
         .bearer_auth(&token)
-        .json(&serde_json::json!({ "tags": tags, "nsfw": nsfw }))
+        .json(&body)
         .send()
         .await
         .map_err(|e| e.to_string())?;

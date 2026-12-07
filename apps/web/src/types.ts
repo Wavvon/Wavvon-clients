@@ -213,6 +213,7 @@ export type {
 export interface HubSelfTagSettings {
   self_tags: string[];
   nsfw: boolean;
+  emoji?: Record<string, string>;
 }
 
 // ---- Hub Certifications ----

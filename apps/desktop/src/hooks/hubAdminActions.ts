@@ -122,7 +122,7 @@ export const memberRoleActions: MemberRoleManagerActions = {
 
 export const serverTagsActions: ServerTagsSectionActions = {
   getDiscoveryTags: () => invoke<HubSelfTagSettings>("get_discovery_settings"),
-  setDiscoveryTags: (tags, nsfw) => invoke("set_discovery_tags", { tags, nsfw }),
+  setDiscoveryTags: (tags, nsfw, emoji) => invoke("set_discovery_tags", { tags, nsfw, emoji }),
   listBadges: () => invoke<HubBadge[]>("list_badges"),
   listPendingBadges: () => invoke<PendingBadgeOffer[]>("list_pending_badges"),
   acceptBadge: (id) => invoke("accept_badge", { badgeId: id }),

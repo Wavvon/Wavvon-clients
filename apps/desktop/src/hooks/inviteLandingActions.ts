@@ -11,13 +11,14 @@ export function makeInviteLandingActions(hubUrl: string): InviteLandingActions {
         invoke("sticker_api", { method: "GET", path: "/hub/settings", body: null }),
         invoke("sticker_api", { method: "GET", path: "/info", body: null }),
         invoke("sticker_api", { method: "GET", path: "/crest", body: null }).catch(() => null),
-      ])) as [{ landing?: HubLanding }, { spoken_languages?: string[]; description?: string | null }, { member_count_approx?: number; online_count?: number } | null];
+      ])) as [{ landing?: HubLanding }, { spoken_languages?: string[]; description?: string | null; created_at?: number }, { member_count_approx?: number; online_count?: number } | null];
       return {
         // The path never changes, so a fresh query keeps a replaced image out of the cache.
         imageUrl: s.landing?.image ? `${base}${s.landing.image}?v=${Date.now()}` : null,
         colors: s.landing?.colors ?? null,
         languages: info.spoken_languages ?? [],
         description: info.description ?? null,
+        createdAt: info.created_at ?? null,
         memberCountApprox: crest?.member_count_approx ?? null,
         onlineCount: crest?.online_count ?? null,
         disclosures: readDisclosures(info),

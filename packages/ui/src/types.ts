@@ -912,6 +912,8 @@ export type NameColorMode = "user_over_role" | "role_over_user" | "role_only" | 
 export interface HubSelfTagSettings {
   self_tags: string[];
   nsfw: boolean;
+  /** Present on a hub with `hub.tagemoji`. */
+  emoji?: Record<string, string>;
 }
 
 export interface SoundboardClip {
