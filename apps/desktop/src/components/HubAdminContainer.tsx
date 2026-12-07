@@ -47,7 +47,7 @@ type PassthroughProps = Omit<
   | "allianceActions" | "hubIconActions" | "submitToDirectory"
   | "webhookActions"
   | "auditLogActions" | "entryActions" | "memberCertActions" | "badgeActions" | "surveyActions"
-  | "activeHubUrl" | "myPubkey"
+  | "activeHubUrl" | "myPubkey" | "clientVersion"
   | "canManageRoles" | "myMaxPriority" | "canManageSoundboard" | "canManageHubAlliances"
   | "canDo" | "moderationActions" | "hubSupports"
 >;
@@ -177,6 +177,7 @@ export function HubAdminContainer({
       hubThemeActions={hubCaps.includes("hub.theme") && can("hub.appearance") && hubThemeActions ? hubThemeActions : undefined}
       inviteLandingActions={hubCaps.includes("hub.landing") && can("hub.settings") && inviteLandingActions ? inviteLandingActions : undefined}
       hubLanguagesActions={hubCaps.includes("hub.languages") && isAdmin && hubLanguagesActions ? hubLanguagesActions : undefined}
+      clientVersion={import.meta.env.VITE_APP_VERSION}
       canManageHubAlliances={canManageHubAlliances}
       rolesActions={hubCaps.includes("roles.order.everyone") ? rolesActionsWithEveryoneOrder : hubCaps.includes("roles.order") ? rolesActionsWithOrder : rolesActions}
       memberRoleActions={memberRoleActions}

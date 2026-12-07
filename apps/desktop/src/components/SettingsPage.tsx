@@ -188,6 +188,7 @@ export function SettingsPage(props: SettingsPageProps) {
         {section === "appearance" && (
           <AppearanceSettings
             themes={props.themes}
+            clientVersion={import.meta.env.VITE_APP_VERSION}
             gallery={DISCOVERY_URL ? { fetchWithTimeout, discoveryUrl: DISCOVERY_URL } : undefined}
           />
         )}

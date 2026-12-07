@@ -4,7 +4,7 @@ import i18n, { initI18n, currentLanguageId, languageOptions, resolveLanguage, se
 import { isLockedKey, sanitizePackStrings } from "@wavvon/i18n";
 import { PackageError } from "../../themes/packageFormat";
 import { createMemoryPackageStore } from "../../themes/packageStore";
-import { exportLangPack, installLangPack, loadLangPack, removeLangPack, type LangManifest } from "../langPack";
+import { asLangPackBytes, exportLangPack, installLangPack, langPackJson, loadLangPack, removeLangPack, type LangManifest } from "../langPack";
 
 function pack(manifest: Record<string, unknown>, extra: Record<string, string> = {}): Uint8Array {
   const files: Record<string, Uint8Array> = { "lang.json": strToU8(JSON.stringify(manifest)) };
@@ -74,5 +74,36 @@ describe("what a pack may change", () => {
     await removeLangPack(registered.id, store);
     expect(languageOptions().some((o) => o.id === registered.id)).toBe(false);
     await setLanguage("en");
+  });
+});
+
+describe("a plain lang.json (#628)", () => {
+  const text = (o: unknown) => new TextEncoder().encode(JSON.stringify(o));
+  const plain = { ...base, strings: { "modal.cancel": "Lassa" } };
+
+  it("loads like the zip, wrapped before the envelope check", () => {
+    expect(loadLangPack(text(plain)).manifest).toEqual(loadLangPack(pack(plain)).manifest);
+  });
+
+  it("names a broken file with the same envelope check", () => {
+    expect(() => loadLangPack(text({ ...plain, format: "other" }))).toThrow(/Invalid format/);
+    expect(() => loadLangPack(text({ ...plain, strings: { "modal.cancel": 3 } }))).toThrow(/expected text/);
+    expect(() => loadLangPack(new TextEncoder().encode("not json at all"))).toThrow(PackageError);
+    expect(() => loadLangPack(new Uint8Array(600 * 1024).fill(32))).toThrow(/larger than 512 KB/);
+  });
+
+  it("installs, and the zip it hands to a hub is a normal package", async () => {
+    await initI18n("en");
+    const store = createMemoryPackageStore<LangManifest>();
+    const registered = await installLangPack(text(plain), store);
+    expect(registered.coverage).toBeGreaterThan(0);
+    const [stored] = await store.list();
+    expect(stored.manifest.name).toBe("Sardu");
+    expect(asLangPackBytes(text(plain))[0]).toBe(0x50);
+  });
+
+  it("writes the lang.json text an export would hand to another person", () => {
+    const { manifest } = loadLangPack(text(plain));
+    expect(JSON.parse(langPackJson(manifest))).toEqual(manifest);
   });
 });

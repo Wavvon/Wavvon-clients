@@ -32,6 +32,7 @@ import {
   uploadHubTheme,
   removeHubTheme,
   listHubLanguages,
+  fetchHubLanguage,
   uploadHubLanguage,
   removeHubLanguage,
 } from "@platform";
@@ -47,7 +48,7 @@ const soundboardActionsWithLimit = { ...soundboardActions, getSoundboardSettings
 const soundboardActionsWithEdit = { ...soundboardActions, updateSoundboardClipEmoji };
 const soundboardActionsWithBoth = { ...soundboardActionsWithLimit, updateSoundboardClipEmoji };
 const directoryListing = DISCOVERY_URL ? () => loadDirectoryListing(DISCOVERY_URL!) : undefined;
-const hubLanguagesActions = { list: listHubLanguages, upload: uploadHubLanguage, remove: removeHubLanguage };
+const hubLanguagesActions = { list: listHubLanguages, upload: uploadHubLanguage, fetch: fetchHubLanguage, remove: removeHubLanguage };
 const crestPolicyActions = { get: getCrestPolicy, save: saveCrestPolicy };
 const crestEditorActions = { get: getOwnCrest, save: saveOwnCrest };
 const contentReportActions = { listReports, reviewReport };
@@ -246,6 +247,7 @@ export function HubAdminContainer({
           ? (activeHubSupports("hub.theme.uploadedat") ? hubThemeActionsWithDate : hubThemeActions)
           : undefined}
         hubLanguagesActions={activeHubSupports("hub.languages") && isAdmin ? hubLanguagesActions : undefined}
+        clientVersion={import.meta.env.VITE_APP_VERSION}
         allianceActions={allianceActionsByCaps[(activeHubSupports("alliance.people") ? 1 : 0) + (activeHubSupports("alliance.roles") ? 2 : 0)]}
         hubIconActions={hubIconActions}
         emojiActions={(activeHubSupports("emojis.manage") ? canDo("emojis.manage") : isAdmin)

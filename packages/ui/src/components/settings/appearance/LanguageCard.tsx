@@ -1,7 +1,14 @@
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { LanguageOption } from "@wavvon/i18n";
-import { installLangPack, removeLangPack } from "../../../languages/langPack";
+import i18n, { currentLanguageId, setLanguage, type LanguageOption } from "@wavvon/i18n";
+import {
+  deviceLanguageStore, downloadLangPackJson, removeLangPack, saveLangPack,
+  type LangManifest, type LanguageStore, type StoredLangPack,
+} from "../../../languages/langPack";
+import { useConfirm } from "../../ConfirmDialog";
+import { LanguagePackRow } from "../../translations/LanguagePackRow";
+import { TranslationSessionView } from "../../translations/TranslationSessionView";
+import type { TranslationSession } from "../../translations/translationSession";
 import { SettingsCard, SettingsCardRow } from "../voice/SettingsCard";
 
 interface Props {
@@ -10,13 +17,25 @@ interface Props {
   onChange: (id: string) => void;
   onInstalled: (id: string) => void;
   onRemoved: (id: string) => void;
+  /** The client's own version, recorded on a translation made here. */
+  clientVersion: string;
+  store?: LanguageStore;
 }
 
-/** The Lingua card of Aspetto: the app language and the packs installed from file. */
-export function LanguageCard({ options, value, onChange, onInstalled, onRemoved }: Props) {
-  const { t } = useTranslation();
-  const [error, setError] = useState<string | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
+/** The Lingua card of Aspetto: the app language, the packs on this device, and where a translation starts. */
+export function LanguageCard({ options, value, onChange, onInstalled, onRemoved, clientVersion, store = deviceLanguageStore }: Props) {
+  const { t, i18n: i18nHook } = useTranslation();
+  const { confirm, dialog } = useConfirm();
+  const [stored, setStored] = useState<StoredLangPack[]>([]);
+  const [session, setSession] = useState<TranslationSession | null>(null);
+  const installed = options.filter((o) => o.source === "user");
+  const installedKey = installed.map((o) => o.id).join();
+
+  const reload = useCallback(() => {
+    store.list().then(setStored).catch(() => setStored([]));
+  }, [store]);
+  useEffect(reload, [reload, installedKey]);
+
   const label = (o: LanguageOption) =>
     o.coverage === undefined
       ? o.label
@@ -24,50 +43,83 @@ export function LanguageCard({ options, value, onChange, onInstalled, onRemoved 
           label: o.label,
           percent: Math.round(o.coverage * 100),
         });
-  const installed = options.filter((o) => o.source === "user");
 
-  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    try {
-      const pack = await installLangPack(new Uint8Array(await file.arrayBuffer()));
-      setError(null);
-      onInstalled(pack.id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t("settings.language.invalid"));
+  function describe(o: LanguageOption): string {
+    const pack = stored.find((p) => p.id === o.id);
+    const percent = Math.round((o.coverage ?? 0) * 100);
+    if (pack?.origin === "made" && pack.savedAt) {
+      const date = new Date(pack.savedAt).toLocaleDateString(i18nHook.language, { day: "numeric", month: "long" });
+      return t("translations.row.made", { percent, date });
     }
+    return t("translations.row.file", { percent });
   }
 
-  async function remove(id: string) {
-    await removeLangPack(id);
-    onRemoved(id);
+  async function manifestOf(id: string): Promise<LangManifest> {
+    const pack = (await store.list()).find((p) => p.id === id);
+    if (!pack) throw new Error(t("translations.missing_pack"));
+    return pack.manifest;
+  }
+
+  async function edit(id: string) {
+    setSession({ kind: "edit", seed: { id, manifest: await manifestOf(id) } });
+  }
+
+  async function remove(o: LanguageOption) {
+    const ok = await confirm({
+      title: t("translations.remove.title", { name: o.label }),
+      body: t("translations.remove.body"),
+      confirmLabel: t("translations.remove.confirm"),
+      danger: true,
+    });
+    if (!ok) return;
+    await removeLangPack(o.id, store);
+    onRemoved(o.id);
+    reload();
+  }
+
+  async function install(manifest: LangManifest, id: string | null) {
+    const pack = await saveLangPack(manifest, id, store);
+    if (currentLanguageId() === pack.id) await setLanguage(pack.id);
+    i18n.emit("wavvonLanguagesChanged");
+    if (id === null) onInstalled(pack.id);
+    reload();
   }
 
   return (
+    <>
     <SettingsCard>
       <SettingsCardRow title={t("settings.appearance.app_language")} htmlFor="settings-language">
         <select id="settings-language" value={value} onChange={(e) => onChange(e.target.value)}>
           {options.map((o) => <option key={o.id} value={o.id}>{label(o)}</option>)}
         </select>
       </SettingsCardRow>
-      <SettingsCardRow
-        title={t("settings.appearance.packs")}
-        description={installed.length === 0
-          ? t("settings.language.none")
-          : installed.map((o) => t("settings.appearance.pack_installed", { label: label(o) })).join(" · ")}
-        below={error ? <span role="alert" className="vs-row-desc vs-error">{error}</span> : undefined}
-      >
-        <div className="vs-inline">
-          {installed.map((o) => (
-            <button key={o.id} type="button" className="btn-small" onClick={() => void remove(o.id)}>
-              {t("settings.appearance.pack_remove", { label: o.label })}
-            </button>
-          ))}
-          <button type="button" className="btn-small" onClick={() => fileRef.current?.click()}>{t("settings.language.install")}</button>
-        </div>
-      </SettingsCardRow>
-      <input ref={fileRef} type="file" accept=".wavvonlang,application/zip" hidden onChange={onFile} aria-label={t("settings.language.install_aria")} />
+      {installed.map((o) => (
+        <LanguagePackRow
+          key={o.id}
+          name={o.label}
+          description={describe(o)}
+          onEdit={() => void edit(o.id)}
+          menu={[
+            { label: t("translations.export"), onSelect: () => void manifestOf(o.id).then(downloadLangPackJson) },
+            { label: t("translations.remove"), danger: true, onSelect: () => void remove(o) },
+          ]}
+        />
+      ))}
+      <div className="vs-row">
+        <button type="button" className="pc-link" onClick={() => setSession({ kind: "new" })}>+ {t("translations.new_link")}</button>
+      </div>
     </SettingsCard>
+    {dialog}
+      <TranslationSessionView
+        session={session}
+        onSession={setSession}
+        clientVersion={clientVersion}
+        packs={installed.map((o) => ({ id: o.id, label: o.label, percent: Math.round((o.coverage ?? 0) * 100) }))}
+        loadPack={manifestOf}
+        breadcrumb={[t("settings.title"), t("settings.menu.user.appearance"), t("settings.language.label")]}
+        mainLabel={t("translations.editor.install")}
+        onMain={install}
+      />
+    </>
   );
 }

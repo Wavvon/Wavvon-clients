@@ -24,6 +24,11 @@ export async function uploadHubLanguage(bytes: Uint8Array): Promise<void> {
   });
 }
 
+export async function fetchHubLanguage(sha256: string): Promise<Uint8Array> {
+  const res = await rawFetch(`${activeSession().hub_url}/hub/languages/${encodeURIComponent(sha256)}`);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
 export async function removeHubLanguage(sha256: string): Promise<void> {
   await hubFetch(`/hub/languages/${encodeURIComponent(sha256)}`, { method: "DELETE" });
 }
