@@ -28,8 +28,8 @@ describe("landingBackdrop", () => {
 
 describe("widgetEmbedCode", () => {
   it("frames the hub's /widget page whatever the trailing slash", () => {
-    expect(widgetEmbedCode("https://hub.example/")).toContain('src="https://hub.example/widget"');
-    expect(widgetEmbedCode("https://hub.example/hub/x")).toContain('src="https://hub.example/hub/x/widget"');
+    expect(widgetEmbedCode("https://hub.example/")).toContain('src="https://hub.example/widget?lang=en"');
+    expect(widgetEmbedCode("https://hub.example/hub/x", "it")).toContain('src="https://hub.example/hub/x/widget?lang=it"');
   });
 });
 

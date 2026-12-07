@@ -2422,6 +2422,8 @@
   "hub.admin.widget.mode_names": "Anzahl und Namen",
   "hub.admin.widget.mode_voice": "Namen und Sprachräume",
   "hub.admin.visibility.widget_invite": "Wer auf eurer Website «Beitreten» klickt, tritt mit dem Link bei",
+  "hub.admin.visibility.widget_lang": "Sprache des Widgets",
+  "hub.admin.visibility.widget_lang_hint": "Die Wörter des Widgets selbst, etwa „online“ und die Beitreten-Schaltfläche. Sie steht im Code unten.",
   "hub.admin.visibility.widget_code": "Code zum Einfügen in die Website",
   "hub.admin.people.add": "Hinzufügen",
   "hub.admin.people.edit": "Bearbeiten",
