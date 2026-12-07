@@ -74,7 +74,7 @@ const OTHER_EVENT_TYPES = [
 const FIELD_AREA: Record<string, string> = {
   name: "card", description: "card", icon: "card", landing_image: "card", landing_colors: "card", spoken_languages: "card",
   timezone: "behaviour", birthdays_enabled: "behaviour", name_color_mode: "behaviour", afk_channel_id: "behaviour",
-  afk_timeout_secs: "behaviour", max_channel_depth: "behaviour", farewell_label: "behaviour",
+  afk_timeout_secs: "behaviour", max_channel_depth: "behaviour",
   require_approval: "entry", min_security_level: "entry", lobby_enabled: "entry", lobby_message: "entry", challenge_difficulty: "entry",
   max_attachment_bytes: "attachments", max_upload_bytes: "attachments", max_preview_image_bytes: "attachments",
 };

@@ -10,7 +10,6 @@ interface Pending {
 }
 
 interface HubInfoPeek {
-  farewell_label?: string | null;
   invite_only?: boolean;
   capabilities?: string[];
 }
@@ -29,14 +28,12 @@ interface HubInfoPeek {
 export function useRemoveHubConfirm(removeHub: (hubId: string) => Promise<void>) {
   const [pending, setPending] = useState<Pending | null>(null);
   const [homeHub, setHomeHub] = useState<{ isHomeHub: boolean; isLast: boolean } | null>(null);
-  const [farewell, setFarewell] = useState<string | null>(null);
   const [canLeave, setCanLeave] = useState(false);
   const [leaveNeedsInvite, setLeaveNeedsInvite] = useState(false);
 
   const requestRemoveHub = useCallback((hubId: string, hubs: Hub[]) => {
     const hub = hubs.find((h) => h.hub_id === hubId);
     setHomeHub(null);
-    setFarewell(null);
     setCanLeave(false);
     setLeaveNeedsInvite(false);
     setPending({ hubId, hubName: hub?.hub_name ?? hub?.hub_url ?? hubId });
@@ -45,7 +42,6 @@ export function useRemoveHubConfirm(removeHub: (hubId: string) => Promise<void>)
       void fetchWithTimeout(`${hub.hub_url.replace(/\/+$/, "")}/info`)
         .then((r) => r.json() as Promise<HubInfoPeek>)
         .then((info) => {
-          setFarewell(info.farewell_label ?? null);
           // Leaving drops the roles and the invite gate is "has no roles", so
           // on an invite-only hub the return that is free today stops being.
           setLeaveNeedsInvite(info.invite_only === true);
@@ -67,7 +63,6 @@ export function useRemoveHubConfirm(removeHub: (hubId: string) => Promise<void>)
   const clear = () => {
     setPending(null);
     setHomeHub(null);
-    setFarewell(null);
   };
 
   /** Leave for real, where the hub offers it. Distinct from confirm(): that
@@ -89,5 +84,5 @@ export function useRemoveHubConfirm(removeHub: (hubId: string) => Promise<void>)
     await removeHub(hubId);
   }, [pending, removeHub]);
 
-  return { pending, homeHub, farewell, canLeave, leaveNeedsInvite, requestRemoveHub, cancel, confirm, leave };
+  return { pending, homeHub, canLeave, leaveNeedsInvite, requestRemoveHub, cancel, confirm, leave };
 }

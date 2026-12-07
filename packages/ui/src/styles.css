@@ -11418,7 +11418,6 @@ button.hce-chip:hover { text-decoration: line-through; }
 .hce-settings { max-width: 760px; margin-top: var(--space-5); }
 .hce-crest-note { margin: var(--space-4) 0 0; color: var(--text-muted); font-size: var(--text-sm); }
 .hb-number { width: 80px; }
-.settings-content input.hb-wide { flex: 1; width: 100%; max-width: none; box-sizing: border-box; }
 .htl-tile {
   display: block;
   width: 90px;

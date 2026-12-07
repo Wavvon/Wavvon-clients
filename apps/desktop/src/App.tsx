@@ -238,8 +238,6 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     setAdminHubDescription,
     adminHubIcon,
     setAdminHubIcon,
-    adminFarewellLabel,
-    setAdminFarewellLabel,
     adminMembers,
     adminBans,
     adminInvites,
@@ -1264,8 +1262,6 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
             maxAttachmentBytes={maxAttachmentBytes}
             onMaxAttachmentBytesChange={setMaxAttachmentBytes}
             onMaxChannelDepthChange={setMaxChannelDepth}
-            farewellLabel={adminFarewellLabel}
-            onFarewellLabelChange={setAdminFarewellLabel}
             timezone={hubTimezone}
             onTimezoneChange={setHubTimezone}
             birthdaysEnabled={birthdaysEnabled}

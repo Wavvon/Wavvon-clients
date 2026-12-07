@@ -195,7 +195,6 @@ pub(crate) async fn get_hub_branding(state: State<'_, AppState>) -> Result<HubBr
         name: info.name,
         description: info.description,
         icon: info.icon,
-        farewell_label: info.farewell_label,
         timezone: info.timezone,
     })
 }
@@ -209,7 +208,6 @@ pub(crate) async fn update_hub_branding(
     require_approval: Option<bool>,
     min_security_level: Option<u32>,
     max_channel_depth: Option<u32>,
-    farewell_label: Option<String>,
     default_invite_role_id: Option<String>,
     timezone: Option<String>,
     birthdays_enabled: Option<bool>,
@@ -231,7 +229,6 @@ pub(crate) async fn update_hub_branding(
             "require_approval": require_approval,
             "min_security_level": min_security_level,
             "max_channel_depth": max_channel_depth,
-            "farewell_label": farewell_label,
             "default_invite_role_id": default_invite_role_id,
             "timezone": timezone,
             "birthdays_enabled": birthdays_enabled,

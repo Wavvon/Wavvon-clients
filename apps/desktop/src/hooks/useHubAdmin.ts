@@ -39,7 +39,6 @@ export function useHubAdmin({
   const [adminHubName, setAdminHubName] = useState("");
   const [adminHubDescription, setAdminHubDescription] = useState("");
   const [adminHubIcon, setAdminHubIcon] = useState("");
-  const [adminFarewellLabel, setAdminFarewellLabel] = useState("");
   const [adminMembers, setAdminMembers] = useState<MemberAdminInfo[]>([]);
   const [adminBans, setAdminBans] = useState<BanInfo[]>([]);
   const [adminMutes, setAdminMutes] = useState<MuteInfo[]>([]);
@@ -70,12 +69,10 @@ export function useHubAdmin({
         name: string;
         description: string | null;
         icon: string | null;
-        farewell_label: string | null;
       }>("get_hub_branding");
       setAdminHubName(branding.name);
       setAdminHubDescription(branding.description ?? "");
       setAdminHubIcon(branding.icon ?? "");
-      setAdminFarewellLabel(branding.farewell_label ?? "");
     } catch {
       // A viewer without hub.settings is refused these reads; their page is greyed instead.
     }
@@ -128,7 +125,6 @@ export function useHubAdmin({
         requireApproval,
         minSecurityLevel,
         maxChannelDepth,
-        farewellLabel: adminFarewellLabel,
         timezone: hubTimezone,
         birthdaysEnabled,
         afkChannelId,
@@ -335,8 +331,6 @@ export function useHubAdmin({
     setAdminHubDescription,
     adminHubIcon,
     setAdminHubIcon,
-    adminFarewellLabel,
-    setAdminFarewellLabel,
     adminMembers,
     adminBans,
     adminInvites,

@@ -161,8 +161,6 @@ export function HubAdminContainer({
         maxAttachmentBytes={hubAdmin.hubAdminMaxAttachmentBytes}
         onMaxAttachmentBytesChange={hubAdmin.setHubAdminMaxAttachmentBytes}
         onMaxChannelDepthChange={hubAdmin.setMaxChannelDepth}
-        farewellLabel={hubAdmin.hubAdminFarewellLabel}
-        onFarewellLabelChange={hubAdmin.setHubAdminFarewellLabel}
         timezone={hubAdmin.hubAdminTimezone}
         onTimezoneChange={hubAdmin.setHubAdminTimezone}
         birthdaysEnabled={hubAdmin.hubAdminBirthdaysEnabled}

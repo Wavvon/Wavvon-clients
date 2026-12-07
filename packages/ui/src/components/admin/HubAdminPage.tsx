@@ -76,8 +76,6 @@ export interface HubAdminPageProps {
   maxAttachmentBytes: number;
   onMaxAttachmentBytesChange: (bytes: number) => void;
   onMaxChannelDepthChange: (v: number) => void;
-  farewellLabel: string;
-  onFarewellLabelChange: (v: string) => void;
   /** IANA name, or "" for unset — matches the empty-string-clears convention
    *  used across the rest of this page's PATCH-backed fields. */
   timezone: string;
@@ -297,7 +295,6 @@ export function HubAdminPage(props: HubAdminPageProps) {
     [props.afkChannelId, props.onAfkChannelIdChange],
     [props.afkTimeoutSecs, props.onAfkTimeoutSecsChange],
     [props.maxChannelDepth, props.onMaxChannelDepthChange],
-    [props.farewellLabel, props.onFarewellLabelChange],
     [props.maxAttachmentBytes, props.onMaxAttachmentBytesChange],
     [props.requireApproval, props.onRequireApprovalChange],
     [props.minSecurityLevel, props.onMinSecurityLevelChange],
@@ -520,7 +517,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
     { requests: props.pendingMembers.length + recoveryCount, reports: reportCount },
     {
       card: [t("hub.admin.overview.name"), t("hub.admin.overview.description"), t("hub.admin.overview.icon"), t("hub.admin.landing.background"), t("hub.admin.landing.languages"), t("hub.admin.landing.tags"), t("hub.admin.card.button"), t("hub.admin.card.adult")],
-      behaviour: [t("hub.admin.behaviour.timezone"), t("hub.admin.behaviour.birthdays"), t("hub.admin.behaviour.name_colors"), t("hub.admin.behaviour.afk_channel"), t("hub.admin.behaviour.max_depth"), t("hub.admin.behaviour.farewell")],
+      behaviour: [t("hub.admin.behaviour.timezone"), t("hub.admin.behaviour.birthdays"), t("hub.admin.behaviour.name_colors"), t("hub.admin.behaviour.afk_channel"), t("hub.admin.behaviour.max_depth")],
       theme: [t("hub.admin.look.theme"), t("hub.admin.look.default_language"), t("hub.admin.look.upload_pack")],
       visibility: [t("hub.admin.visibility.directory"), t("hub.admin.visibility.list"), t("hub.admin.visibility.share"), t("hub.admin.visibility.widget"), t("hub.admin.visibility.widget_code")],
       entry: [t("hub.admin.entry.min_level"), t("hub.admin.join.challenge"), t("hub.admin.join.lobby"), t("hub.admin.join.welcome"), t("hub.admin.entry.approval"), t("hub.admin.join.cert_hubs"), t("hub.admin.join.cert_types"), t("hub.admin.join.cert_invite"), t("hub.admin.join.others")],
@@ -608,8 +605,6 @@ export function HubAdminPage(props: HubAdminPageProps) {
             onAfkTimeoutSecsChange={edit(props.onAfkTimeoutSecsChange)}
             maxChannelDepth={props.maxChannelDepth}
             onMaxChannelDepthChange={edit(props.onMaxChannelDepthChange)}
-            farewellLabel={props.farewellLabel}
-            onFarewellLabelChange={edit(props.onFarewellLabelChange)}
           />
         )}
         {section === "admission" && (
