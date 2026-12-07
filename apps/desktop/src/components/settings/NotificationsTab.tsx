@@ -32,5 +32,5 @@ export function NotificationsTab(props: Props) {
     if (changed.birthdays !== undefined) props.onToggleHideBirthdays();
   }
 
-  return <NotificationsSettings saved={saved} onSave={save} />;
+  return <NotificationsSettings saved={saved} onSave={save} appShell />;
 }

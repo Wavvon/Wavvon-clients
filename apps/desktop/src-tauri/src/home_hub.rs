@@ -185,6 +185,94 @@ pub fn get_home_hub_list() -> Option<HomeHubList> {
     read_cached_designation()
 }
 
+fn own_master_pubkey() -> Option<String> {
+    match crate::pairing::load_paired_identity() {
+        Some(p) => Some(p.master_pubkey),
+        None => load_master().ok().map(|m| m.public_key_hex()),
+    }
+}
+
+/// The newest designation for `master_pubkey` that the hubs serve and that
+/// verifies, or None when none of them holds one.
+async fn fetch_published(
+    urls: &[String],
+    master_pubkey: &str,
+    client: &reqwest::Client,
+) -> Option<HomeHubList> {
+    let mut best: Option<HomeHubList> = None;
+    for url in urls {
+        let endpoint = format!(
+            "{}/identity/{}/designation",
+            url.trim_end_matches('/'),
+            master_pubkey
+        );
+        let Ok(resp) = client.get(&endpoint).send().await else {
+            continue;
+        };
+        if !resp.status().is_success() {
+            continue;
+        }
+        let Ok(list) = resp.json::<HomeHubList>().await else {
+            continue;
+        };
+        if list.master_pubkey != master_pubkey || list.verify().is_err() {
+            continue;
+        }
+        if best.as_ref().is_none_or(|b| list.sequence > b.sequence) {
+            best = Some(list);
+        }
+    }
+    best
+}
+
+#[derive(serde::Serialize)]
+pub struct HomeHubListView {
+    pub list: Option<HomeHubList>,
+    /// A paired device holds a subkey, which cannot sign a list.
+    pub read_only: bool,
+}
+
+/// The home hub list as the hubs know it. A restored or paired device has no
+/// cache, so reading only the cache showed it an empty list it would then
+/// overwrite. Asks the joined hubs plus every hub the cache names, keeps the
+/// newest verified list, and refreshes the cache with it.
+#[tauri::command]
+pub async fn fetch_home_hub_list(hub_urls: Vec<String>) -> Result<HomeHubListView, String> {
+    let read_only = crate::pairing::load_paired_identity().is_some();
+    let cached = read_cached_designation();
+    let Some(master_pubkey) = own_master_pubkey() else {
+        return Ok(HomeHubListView {
+            list: cached,
+            read_only,
+        });
+    };
+    let mut urls = hub_urls;
+    if let Some(c) = &cached {
+        urls.extend(c.hubs.iter().cloned());
+    }
+    urls.sort();
+    urls.dedup();
+
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+        .map_err(|e| format!("HTTP client: {e}"))?;
+    let fetched = fetch_published(&urls, &master_pubkey, &client).await;
+
+    let list = match (cached, fetched) {
+        (Some(c), Some(f)) if f.sequence > c.sequence => {
+            write_cached_designation(&f)?;
+            Some(f)
+        }
+        (None, Some(f)) => {
+            write_cached_designation(&f)?;
+            Some(f)
+        }
+        (c, f) => c.or(f),
+    };
+    Ok(HomeHubListView { list, read_only })
+}
+
 /// The first hub an identity signs in to becomes its home hub.
 ///
 /// Personal-axis state — the prefs blob, the DM inbox — needs a published list
