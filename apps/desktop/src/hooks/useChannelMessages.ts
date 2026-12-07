@@ -234,17 +234,16 @@ export function useChannelMessages({
     const totalCount = channelList.reduce((n, c) => n + c.count, 0);
     const hasMention = channelList.some((c) => c.isMention);
     let title: string;
-    let body: string;
+    let where: string;
     if (channelList.length === 1) {
-      const ch = channelList[0];
-      title = hasMention ? `Mentioned in #${ch.name}` : `New messages in #${ch.name}`;
-      body = `${totalCount} new message${totalCount > 1 ? "s" : ""} in ${entry.hubName}`;
+      const channel = channelList[0].name;
+      title = i18n.t(hasMention ? "notify.batch.mentioned_in" : "notify.batch.new_in_channel", { channel });
+      where = entry.hubName;
     } else {
-      const names = channelList.map((c) => `#${c.name}`).join(", ");
-      title = hasMention ? `Mentions in ${entry.hubName}` : `New messages in ${entry.hubName}`;
-      body = `${totalCount} new message${totalCount > 1 ? "s" : ""} in ${names}`;
+      title = i18n.t(hasMention ? "notify.batch.mentions_in_hub" : "notify.batch.new_in_hub", { hub: entry.hubName });
+      where = channelList.map((c) => `#${c.name}`).join(", ");
     }
-    try { new Notification(title, { body }); } catch {}
+    try { new Notification(title, { body: i18n.t("notify.batch.count", { count: totalCount, where }) }); } catch {}
   }
 
   function queueNotif(hubId: string, hubName: string, channelId: string, channelName: string, isMention: boolean) {

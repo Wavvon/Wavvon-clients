@@ -18,14 +18,16 @@ interface Props {
   onSave: (changed: Partial<NotificationValues>) => Promise<void>;
   /** Notifications while Wavvon is closed; absent where the app has no such channel. */
   closedApp?: { supported: boolean; denied: boolean };
+  /** Running inside an app shell: the permission is the app's, not a site's. */
+  appShell?: boolean;
 }
 
-function systemPermission(): NotificationPermission | null {
-  return typeof Notification !== "undefined" ? Notification.permission : null;
+function systemPermission(): NotificationPermission | "unsupported" {
+  return typeof Notification !== "undefined" ? Notification.permission : "unsupported";
 }
 
 /** U-Notifiche: sounds and alerts for this device. */
-export function NotificationsSettings({ saved, onSave, closedApp }: Props) {
+export function NotificationsSettings({ saved, onSave, closedApp, appShell }: Props) {
   const { t } = useTranslation();
   const [edits, setEdits] = useState<Partial<NotificationValues>>({});
   const [permission, setPermission] = useState(systemPermission);
@@ -52,8 +54,17 @@ export function NotificationsSettings({ saved, onSave, closedApp }: Props) {
     setPermission(systemPermission());
   }
 
-  const permissionKey = permission ?? "unsupported";
+  const systemDesc = appShell
+    ? t(`settings.notif.system_desc_app.${permission}`)
+    : t(`settings.notif.system_desc.${permission}`);
   const closedAppDisabled = !closedApp?.supported;
+  const closedDesc = !closedApp
+    ? t("settings.notif.closed_app_unavailable")
+    : closedApp.denied
+      ? t("settings.notifications.push.denied")
+      : !closedApp.supported
+        ? t("settings.notifications.push.unsupported")
+        : t("settings.notif.closed_desc");
 
   return (
     <section>
@@ -75,12 +86,12 @@ export function NotificationsSettings({ saved, onSave, closedApp }: Props) {
       <div className="vs-group">
         <h2 className="vs-group-title">{t("settings.notif.alerts")}</h2>
         <SettingsCard>
-          <SettingsCardRow title={t("settings.notif.system")} description={t(`settings.notif.system_desc.${permissionKey}`)}>
+          <SettingsCardRow title={t("settings.notif.system")} description={systemDesc}>
             <button type="button" className="btn-small btn-primary" disabled={permission !== "default"} onClick={() => void request()}>{t("settings.notif.allow")}</button>
           </SettingsCardRow>
           <SettingsCardRow
             title={t("settings.notif.closed")}
-            description={closedApp?.denied ? t("settings.notifications.push.denied") : closedApp && !closedApp.supported ? t("settings.notifications.push.unsupported") : t("settings.notif.closed_desc")}
+            description={closedDesc}
             htmlFor="notif-closed"
           >
             <Switch id="notif-closed" label={t("settings.notif.closed")} checked={values.closedApp && !closedAppDisabled} disabled={closedAppDisabled} onChange={(closedAppOn) => patch({ closedApp: closedAppOn })} />

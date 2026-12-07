@@ -3027,5 +3027,15 @@
   "hub.admin.join.requests.recovery_admin_only": "Solo un amministratore decide queste richieste.",
   "hub.admin.join.approval_by_application": "Acceso dalle domande prima di entrare.",
   "hub.admin.join.form.no_role": "Nessun ruolo",
-  "hub.admin.join.form.many_roles": "{count} ruoli"
+  "hub.admin.join.form.many_roles": "{count} ruoli",
+  "notify.batch.mentioned_in": "Ti hanno menzionato in #{channel}",
+  "notify.batch.new_in_channel": "Nuovi messaggi in #{channel}",
+  "notify.batch.mentions_in_hub": "Menzioni in {hub}",
+  "notify.batch.new_in_hub": "Nuovi messaggi in {hub}",
+  "notify.batch.count": "{count, plural, one {# nuovo messaggio} other {# nuovi messaggi}} in {where}",
+  "settings.notif.system_desc_app.default": "Il sistema non le ha ancora permesse.",
+  "settings.notif.system_desc_app.granted": "Il sistema le ha permesse.",
+  "settings.notif.system_desc_app.denied": "Le notifiche sono state rifiutate su questo dispositivo. Wavvon non può chiederle di nuovo da qui.",
+  "settings.notif.system_desc_app.unsupported": "Questo sistema non ha le notifiche.",
+  "settings.notif.closed_app_unavailable": "L'app desktop ti avvisa solo mentre è aperta."
 }

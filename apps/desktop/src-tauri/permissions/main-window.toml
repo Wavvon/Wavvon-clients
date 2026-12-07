@@ -350,6 +350,7 @@ commands.allow = [
   "get_pending_deep_link",
   "set_home_hub_list",
   "get_home_hub_list",
+  "fetch_home_hub_list",
   "start_pairing_offer",
   "poll_pairing_status",
   "complete_pairing",

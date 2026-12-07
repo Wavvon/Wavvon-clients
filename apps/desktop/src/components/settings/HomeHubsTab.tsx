@@ -4,8 +4,9 @@ import { useTranslation } from "react-i18next";
 import { HomeHubsPage } from "@wavvon/ui";
 import type { Hub } from "../../types";
 
-interface HomeHubList {
-  hubs: string[];
+interface HomeHubListView {
+  list: { hubs: string[] } | null;
+  read_only: boolean;
 }
 
 interface SetHomeHubListResult {
@@ -16,12 +17,21 @@ interface SetHomeHubListResult {
 export function HomeHubsTab({ hubs, activeHubUrl }: { hubs: Hub[]; activeHubUrl: string }) {
   const { t } = useTranslation();
   const [saved, setSaved] = useState<string[] | null>(null);
+  const [readOnly, setReadOnly] = useState(false);
+  // A string key, so a re-render with the same hubs does not ask again.
+  const hubUrls = hubs.map((h) => h.hub_url).join(" ");
 
   useEffect(() => {
-    invoke<HomeHubList | null>("get_home_hub_list")
-      .then((list) => setSaved(list?.hubs ?? []))
-      .catch(() => setSaved([]));
-  }, []);
+    let live = true;
+    invoke<HomeHubListView>("fetch_home_hub_list", { hubUrls: hubUrls ? hubUrls.split(" ") : [] })
+      .then((view) => {
+        if (!live) return;
+        setSaved(view.list?.hubs ?? []);
+        setReadOnly(view.read_only);
+      })
+      .catch(() => { if (live) setSaved([]); });
+    return () => { live = false; };
+  }, [hubUrls]);
 
   async function publish(urls: string[]) {
     const result = await invoke<SetHomeHubListResult>("set_home_hub_list", { urls });
@@ -36,6 +46,7 @@ export function HomeHubsTab({ hubs, activeHubUrl }: { hubs: Hub[]; activeHubUrl:
       saved={saved}
       known={hubs.map((h) => ({ url: h.hub_url, name: h.hub_name, icon: h.hub_icon }))}
       currentHubUrl={activeHubUrl}
+      readOnly={readOnly}
       onSave={publish}
     />
   );

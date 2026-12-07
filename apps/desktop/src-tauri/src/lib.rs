@@ -500,6 +500,7 @@ pub fn run() {
             // Pairing / home hub / devices
             home_hub::set_home_hub_list,
             home_hub::get_home_hub_list,
+            home_hub::fetch_home_hub_list,
             pairing::start_pairing_offer,
             pairing::poll_pairing_status,
             pairing::complete_pairing,
