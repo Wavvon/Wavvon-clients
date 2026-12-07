@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { passphraseStrength } from "../utils/passphraseStrength";
+import { passphraseStrength, PASSPHRASE_STRENGTH_KEY } from "../utils/passphraseStrength";
 import { useConfirm } from "./ConfirmDialog";
 import { SettingsListRow } from "./settings/SettingsListRow";
 import { totalRestored, totalSkipped, type RestoreSummary, type UnrestorableNote } from "../utils/fullArchive";
@@ -178,7 +178,7 @@ export function FullArchiveSection({ canExport, actions }: Props) {
           />
           {passphrase && (
             <span className={`passphrase-strength ${passphraseStrength(passphrase)}`}>
-              {t("settings.account.full_archive.strength", { strength: t(`settings.account.full_archive.strength_${passphraseStrength(passphrase)}`) })}
+              {t("settings.account.full_archive.strength", { strength: t(PASSPHRASE_STRENGTH_KEY[passphraseStrength(passphrase)]) })}
             </span>
           )}
           <input

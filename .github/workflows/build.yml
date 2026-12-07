@@ -84,6 +84,9 @@ jobs:
       - name: No unread translation keys
         run: pnpm --filter @wavvon/i18n run check-unused-keys
 
+      - name: No missing translation keys, no runtime-built keys
+        run: pnpm --filter @wavvon/i18n run check-missing-keys
+
       - name: No unused CSS classes
         run: pnpm --filter @wavvon/ui run check-unused-css
 
