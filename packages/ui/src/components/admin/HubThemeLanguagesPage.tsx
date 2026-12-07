@@ -7,6 +7,7 @@ import type { HubLanguagesInfo } from "../../languages/hubLanguages";
 import { SettingsCard } from "../settings/voice/SettingsCard";
 import { SettingsListRow } from "../settings/SettingsListRow";
 import { LockedGroup } from "../settings/LockedGroup";
+import { HubLanguagesCard } from "./HubLanguagesCard";
 
 /** The hub default theme (`hub.theme`, themes.md §4). */
 export interface HubThemeActions {
@@ -26,6 +27,8 @@ export interface HubLanguagesActions {
   list: () => Promise<HubLanguagesInfo>;
   /** Stores a package; a pack with the same code is replaced. */
   upload: (bytes: Uint8Array) => Promise<void>;
+  /** The package behind a hash (`GET /hub/languages/{sha256}`). */
+  fetch: (sha256: string) => Promise<Uint8Array>;
   remove: (sha256: string) => Promise<void>;
 }
 
@@ -116,73 +119,16 @@ function ThemeCard({ actions }: { actions: HubThemeActions }) {
   );
 }
 
-function LanguagesCard({ actions }: { actions: HubLanguagesActions }) {
-  const { t } = useTranslation();
-  const [info, setInfo] = useState<HubLanguagesInfo | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    actions.list().then(setInfo).catch((e) => setError(message(e)));
-  }, [actions]);
-
-  async function run(fn: () => Promise<void>) {
-    setBusy(true);
-    setError(null);
-    try {
-      await fn();
-      setInfo(await actions.list());
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function onFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    void run(async () => {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      // The client's own envelope check, so a broken pack is named here.
-      loadLangPack(bytes);
-      await actions.upload(bytes);
-    });
-  }
-
-  return (
-    <div className="vs-group">
-      <h2 className="vs-group-title">{t("hub.admin.look.language_section")}</h2>
-      <SettingsCard>
-        {info?.packs.map((p) => (
-          <SettingsListRow key={p.sha256} title={p.name} description={t("hub.admin.look.pack_uploaded")}>
-            <button type="button" className="btn-small" disabled={busy} onClick={() => void run(() => actions.remove(p.sha256))}>
-              {t("hub.admin.languages.remove")}
-            </button>
-          </SettingsListRow>
-        ))}
-        <div className="vs-row">
-          <button type="button" className="btn-small" disabled={busy || !info} onClick={() => fileRef.current?.click()}>
-            {t("hub.admin.look.upload_pack")}
-          </button>
-        </div>
-      </SettingsCard>
-      {error && <p role="alert" className="error-text">{error}</p>}
-      <input ref={fileRef} type="file" accept=".wavvonlang,application/zip" hidden onChange={onFile} aria-label={t("hub.admin.look.upload_pack")} />
-    </div>
-  );
-}
-
 /** H-TemaLingue: the theme and the language packs the hub offers whoever comes in. */
-export function HubThemeLanguagesPage({ theme, themeReason, languages, languagesReason }: {
+export function HubThemeLanguagesPage({ theme, themeReason, languages, languagesReason, clientVersion }: {
   theme?: HubThemeActions;
   /** Why there is no `theme`; the card is then shown greyed with it. */
   themeReason?: string;
   languages?: HubLanguagesActions;
   /** Why there is no `languages`; the card is then shown greyed with it. */
   languagesReason?: string;
+  /** The client's own version, recorded on the translations made here. */
+  clientVersion: string;
 }) {
   const { t } = useTranslation();
   return (
@@ -193,7 +139,7 @@ export function HubThemeLanguagesPage({ theme, themeReason, languages, languages
         ? <ThemeCard actions={theme} />
         : <LockedGroup title={t("hub.admin.look.theme_section")} reason={themeReason ?? ""} />}
       {languages
-        ? <LanguagesCard actions={languages} />
+        ? <HubLanguagesCard actions={languages} clientVersion={clientVersion} />
         : <LockedGroup title={t("hub.admin.look.language_section")} reason={languagesReason ?? ""} />}
     </section>
   );

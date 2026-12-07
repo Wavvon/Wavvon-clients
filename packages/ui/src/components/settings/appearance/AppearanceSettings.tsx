@@ -17,6 +17,8 @@ type Pkg = StoredPackage<ThemeManifest>;
 
 interface Props {
   themes: ThemesController;
+  /** The client's own version, recorded on the translations made here. */
+  clientVersion: string;
   /** The directory the theme gallery reads; without it "Sfoglia i temi" is inert. */
   gallery?: { fetchWithTimeout: (url: string) => Promise<Response>; discoveryUrl: string };
 }
@@ -33,7 +35,7 @@ function memberListOf(layout: ThemesController["userLayout"]): MemberListChoice 
 }
 
 /** Aspetto and its second levels (Modifica tema, Sfoglia i temi), edited as one draft. */
-export function AppearanceSettings({ themes, gallery }: Props) {
+export function AppearanceSettings({ themes, clientVersion, gallery }: Props) {
   const { t, i18n } = useTranslation();
   const [view, setView] = useState<View>({ kind: "list" });
   const [edits, setEdits] = useState<Partial<AppearanceValues>>({});
@@ -147,6 +149,7 @@ export function AppearanceSettings({ themes, gallery }: Props) {
       values={values}
       patch={patch}
       languages={languageOptions()}
+      clientVersion={clientVersion}
       onPackInstalled={(id) => patch({ language: id })}
       onPackRemoved={(id) => {
         if (values.language === id) patch({ language: resolveLanguage(null, navigator.language) });

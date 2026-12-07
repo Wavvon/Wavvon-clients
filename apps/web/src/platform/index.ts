@@ -176,7 +176,7 @@ export { getUserProfile } from "./commands/profiles";
 export { getMyProfileOnHub, updateMyProfileOnHub, patchMyProfileOnHub, getFindableByAllies, setFindableByAllies, getWidgetHidden, setWidgetHidden, NO_HUB_SESSION, type MyHubProfile } from "./commands/myProfile";
 export { listWidgets, createWidget, updateWidget, deleteWidget, previewWidget } from "./commands/widget";
 export { fetchCurrentHubTheme, fetchHubThemeUploadedAt, uploadHubTheme, removeHubTheme } from "./commands/hubTheme";
-export { listHubLanguages, uploadHubLanguage, removeHubLanguage } from "./commands/hubLanguages";
+export { listHubLanguages, uploadHubLanguage, fetchHubLanguage, removeHubLanguage } from "./commands/hubLanguages";
 
 export { createPoll, getPolls, votePoll, deletePoll } from "./commands/polls";
 

@@ -7,6 +7,7 @@ export function AppearanceTab({ themes }: { themes: ThemesController }) {
   return (
     <AppearanceSettings
       themes={themes}
+      clientVersion={import.meta.env.VITE_APP_VERSION}
       gallery={DISCOVERY_URL ? { fetchWithTimeout, discoveryUrl: DISCOVERY_URL } : undefined}
     />
   );

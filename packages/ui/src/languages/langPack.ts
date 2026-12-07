@@ -1,11 +1,11 @@
+import { strFromU8, zipSync } from "fflate";
 import { registerLanguagePack, unregisterLanguagePack } from "@wavvon/i18n";
-import { buildPackage, loadPackage, type LoadedPackage } from "../themes/packageFormat";
+import { buildPackage, loadPackage, PackageError, type LoadedPackage } from "../themes/packageFormat";
 import {
   base64ToBytes,
   bytesToBase64,
   createIdbPackageStore,
   newPackageId,
-  type PackageStore,
   type StoredPackage,
 } from "../themes/packageStore";
 
@@ -30,7 +30,15 @@ export interface LangManifest {
 }
 
 export type LangPackage = LoadedPackage<LangManifest>;
-export type StoredLangPack = StoredPackage<LangManifest>;
+/** Where an installed pack came from, for the row under its name. */
+export type LangOrigin = "made" | "file";
+
+export type StoredLangPack = StoredPackage<LangManifest> & {
+  /** Absent on packs stored before the editor existed: shown as from a file. */
+  origin?: LangOrigin;
+  /** Epoch ms of the last install or edit. */
+  savedAt?: number;
+};
 
 export function validateLangManifest(raw: unknown): LangManifest {
   if (typeof raw !== "object" || raw === null) throw new Error("lang.json is not an object");
@@ -64,9 +72,25 @@ export function validateLangManifest(raw: unknown): LangManifest {
   };
 }
 
-/** Throws PackageError naming the broken rule. */
+const ZIP_MAGIC = [0x50, 0x4b];
+
+/** A pack file as the zip the loader reads: a plain lang.json is wrapped in
+ *  one, so every later step (envelope check, install, upload) sees one format. */
+export function asLangPackBytes(bytes: Uint8Array): Uint8Array {
+  if (bytes[0] === ZIP_MAGIC[0] && bytes[1] === ZIP_MAGIC[1]) return bytes;
+  if (bytes.length > MAX_LANG_BYTES) throw new PackageError("lang.json is larger than 512 KB");
+  const text = strFromU8(bytes).replace(/^\uFEFF/, "");
+  try {
+    JSON.parse(text);
+  } catch {
+    throw new PackageError("This is neither a .wavvonlang package nor a lang.json file");
+  }
+  return zipSync({ [LANG_MANIFEST_FILE]: new TextEncoder().encode(text) });
+}
+
+/** Throws PackageError naming the broken rule. Takes a .wavvonlang or a plain lang.json. */
 export function loadLangPack(bytes: Uint8Array): LangPackage {
-  return loadPackage(bytes, {
+  return loadPackage(asLangPackBytes(bytes), {
     manifestFile: LANG_MANIFEST_FILE,
     allowedExtensions: [],
     maxManifestBytes: MAX_LANG_BYTES,
@@ -78,7 +102,28 @@ export function exportLangPack(pkg: LangPackage): Uint8Array {
   return buildPackage(LANG_MANIFEST_FILE, pkg.manifest, {});
 }
 
-export type LanguageStore = PackageStore<LangManifest>;
+/** The lang.json text of a pack, what "Esporta .json" writes. */
+export function langPackJson(manifest: LangManifest): string {
+  return `${JSON.stringify(manifest, null, 2)}
+`;
+}
+
+export function downloadLangPackJson(manifest: LangManifest): void {
+  const url = URL.createObjectURL(new Blob([langPackJson(manifest)], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${manifest.code}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+export interface LanguageStore {
+  list(): Promise<StoredLangPack[]>;
+  put(pkg: StoredLangPack): Promise<void>;
+  remove(id: string): Promise<void>;
+}
 
 export const deviceLanguageStore: LanguageStore = createIdbPackageStore<LangManifest>("wavvon-languages");
 
@@ -92,7 +137,26 @@ export async function registerInstalledLanguages(store: LanguageStore = deviceLa
 }
 
 export async function installLangPack(bytes: Uint8Array, store: LanguageStore = deviceLanguageStore) {
-  const stored = { id: newPackageId(), ...loadLangPack(bytes) };
+  const stored: StoredLangPack = { id: newPackageId(), ...loadLangPack(bytes), origin: "file", savedAt: Date.now() };
+  await store.put(stored);
+  return registerLangPack(stored);
+}
+
+/** Stores what the translation editor made: a new pack, or `id` replaced.
+ *  Strings the loader would drop are kept, so a draft survives. */
+export async function saveLangPack(
+  manifest: LangManifest,
+  id: string | null,
+  store: LanguageStore = deviceLanguageStore,
+) {
+  const previous = id ? (await store.list()).find((p) => p.id === id) : undefined;
+  const stored: StoredLangPack = {
+    id: id ?? newPackageId(),
+    manifest: loadLangPack(exportLangPack({ manifest, files: {} })).manifest,
+    files: {},
+    origin: previous?.origin ?? "made",
+    savedAt: Date.now(),
+  };
   await store.put(stored);
   return registerLangPack(stored);
 }

@@ -83,7 +83,8 @@ export function resolveLanguage(stored: string | null, browser: string): string 
   );
 }
 
-async function officialCatalogue(code: string): Promise<Record<string, string>> {
+/** The shipped catalogue of a language code, `{}` when the client ships none. */
+export async function officialCatalogue(code: string): Promise<Record<string, string>> {
   const primary = code.split('-')[0].toLowerCase();
   if (primary === 'en') return en as Record<string, string>;
   const load = loaders[primary];

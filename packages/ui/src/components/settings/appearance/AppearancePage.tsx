@@ -22,6 +22,7 @@ interface Props {
   languages: LanguageOption[];
   onPackInstalled: (id: string) => void;
   onPackRemoved: (id: string) => void;
+  clientVersion: string;
   customThemes: TileTheme[];
   onEditTheme: (id: string) => void;
   onCreateTheme: () => void;
@@ -34,7 +35,7 @@ const MEMBER_LISTS: MemberListChoice[] = ["", "left", "hidden"];
 
 /** U-Aspetto: language, themes as tiles, sounds and animations. */
 export function AppearancePage({
-  values, patch, languages, onPackInstalled, onPackRemoved, customThemes, onEditTheme, onCreateTheme, onInstallTheme, onBrowse,
+  values, patch, languages, onPackInstalled, onPackRemoved, clientVersion, customThemes, onEditTheme, onCreateTheme, onInstallTheme, onBrowse,
 }: Props) {
   const { t } = useTranslation();
   return (
@@ -50,6 +51,7 @@ export function AppearancePage({
           onChange={(language) => patch({ language })}
           onInstalled={onPackInstalled}
           onRemoved={onPackRemoved}
+          clientVersion={clientVersion}
         />
       </div>
 
