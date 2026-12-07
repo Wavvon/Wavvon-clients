@@ -1943,25 +1943,6 @@ button.crest-mark { cursor: pointer; }
   flex-direction: column;
 }
 
-/* ── Voice status row (shown only when in voice) ── */
-.voice-status-bar {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-3) var(--space-1);
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-  overflow: hidden;
-}
-
-.voice-status-bar .voice-status-label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .mic-gate-warning {
   display: flex;
   flex-direction: column;
