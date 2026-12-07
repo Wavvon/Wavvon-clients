@@ -38,15 +38,18 @@ fn write_cached_designation(designation: &HomeHubList) -> Result<(), String> {
     std::fs::write(&path, text).map_err(|e| format!("write: {e}"))
 }
 
-/// Build a new master-signed HomeHubList for the given URLs. Sequence
-/// is the cached sequence + 1, or 1 if there is no cached designation.
-pub fn build_designation(urls: Vec<String>) -> Result<HomeHubList, String> {
+/// Build a new master-signed HomeHubList for the given URLs. Sequence is one
+/// above the highest of the cached designation and `known_sequence` (what the
+/// hubs already hold), or 1 if neither exists.
+pub fn build_designation(urls: Vec<String>, known_sequence: u64) -> Result<HomeHubList, String> {
     let master = load_master()?;
     let master_pubkey = master.public_key_hex();
 
     let next_sequence = read_cached_designation()
-        .map(|d| d.sequence.saturating_add(1))
-        .unwrap_or(1);
+        .map(|d| d.sequence)
+        .unwrap_or(0)
+        .max(known_sequence)
+        .saturating_add(1);
 
     let issued_at = now_secs();
     let bytes = HomeHubList::signing_bytes(&master_pubkey, &urls, issued_at, next_sequence);
@@ -99,6 +102,34 @@ pub async fn publish_designation(
     (ok_count, errors)
 }
 
+/// The highest sequence any of these hubs already holds for this identity. A
+/// restored or second device has no cache, and a hub refuses a sequence that
+/// does not exceed its own (409), so signing blind with 1 never lands.
+async fn highest_published_sequence(
+    urls: &[String],
+    master_pubkey: &str,
+    client: &reqwest::Client,
+) -> u64 {
+    let mut highest = 0;
+    for url in urls {
+        let endpoint = format!(
+            "{}/identity/{}/designation",
+            url.trim_end_matches('/'),
+            master_pubkey
+        );
+        let Ok(resp) = client.get(&endpoint).send().await else {
+            continue;
+        };
+        if !resp.status().is_success() {
+            continue;
+        }
+        if let Ok(list) = resp.json::<HomeHubList>().await {
+            highest = highest.max(list.sequence);
+        }
+    }
+    highest
+}
+
 #[derive(serde::Serialize)]
 pub struct SetHomeHubListResult {
     pub designation: HomeHubList,
@@ -120,12 +151,12 @@ pub async fn set_home_hub_list(urls: Vec<String>) -> Result<SetHomeHubListResult
         return Err("Home hub list must contain at least one URL".to_string());
     }
 
-    let designation = build_designation(urls)?;
-
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(10))
         .build()
         .map_err(|e| format!("HTTP client: {e}"))?;
+    let known = highest_published_sequence(&urls, &load_master()?.public_key_hex(), &client).await;
+    let designation = build_designation(urls, known)?;
     let (posted_count, failures) = publish_designation(&designation, &client).await;
 
     if posted_count == 0 {
@@ -222,7 +253,7 @@ mod tests {
             "https://a.example".to_string(),
             "https://b.example".to_string(),
         ];
-        let designation = build_designation(urls).expect("build");
+        let designation = build_designation(urls, 0).expect("build");
         assert!(designation.verify().is_ok());
     }
 }

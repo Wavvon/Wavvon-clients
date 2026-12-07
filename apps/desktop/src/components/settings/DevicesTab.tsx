@@ -6,6 +6,8 @@ import { DevicesPage, desktopPlatformName, loadDeviceAliases, saveDeviceAlias, t
 import { PairingOfferFlow } from "../PairingOfferFlow";
 import type { Hub, PairedDevice } from "../../types";
 
+const THIS_DEVICE_ID = "this-device";
+
 interface Props {
   hubs: Hub[];
   accountId: string | null;
@@ -64,6 +66,18 @@ export function DevicesTab({ hubs, accountId }: Props) {
     isThis: d.is_this_device,
     canRevoke: !d.is_this_device,
   }));
+
+  // The master device holds no subkey cert, and without a published list there
+  // is nothing to ask a hub: the page would still have to show where you are.
+  if (!loading && !rows.some((r) => r.isThis)) {
+    rows.unshift({
+      id: THIS_DEVICE_ID,
+      name: aliases[THIS_DEVICE_ID] ?? t("settings.devices.page.this_device_name"),
+      meta: t("settings.devices.page.this_device", { platform: desktopPlatformName() }),
+      isThis: true,
+      canRevoke: false,
+    });
+  }
 
   return (
     <DevicesPage

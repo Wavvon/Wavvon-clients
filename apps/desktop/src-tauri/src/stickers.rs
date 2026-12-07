@@ -26,6 +26,8 @@ fn allowed(method: &str, path: &str) -> bool {
         ("PATCH", ["soundboard", id]) => !id.is_empty(),
         ("POST", ["channels", id, "stickers"]) => !id.is_empty(),
         ("GET", ["hub", "settings"]) | ("PATCH", ["hub"]) => true,
+        ("GET", ["info"]) | ("GET", ["crest"]) | ("PUT", ["admin", "crest"]) => true,
+        ("GET" | "PUT", ["admin", "crest", "policy"]) => true,
         ("GET" | "PUT", ["admin", "settings", "widget"]) => true,
         ("DELETE", ["hub", "theme"]) => true,
         ("PUT", ["hub", "languages", "default"]) => true,
@@ -181,6 +183,12 @@ mod tests {
         assert!(!allowed("GET", "/admin/emojis"));
         assert!(allowed("GET", "/soundboard/settings"));
         assert!(allowed("PATCH", "/soundboard/settings"));
+        assert!(allowed("GET", "/info"));
+        assert!(allowed("GET", "/crest"));
+        assert!(allowed("PUT", "/admin/crest"));
+        assert!(allowed("GET", "/admin/crest/policy"));
+        assert!(allowed("PUT", "/admin/crest/policy"));
+        assert!(!allowed("DELETE", "/admin/crest"));
         assert!(allowed("PATCH", "/soundboard/c1"));
         assert!(!allowed("DELETE", "/soundboard/c1"));
         assert!(!allowed("POST", "/soundboard"));
