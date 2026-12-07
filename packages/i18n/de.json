@@ -698,6 +698,8 @@
   "hub.refused.title": "Dieser Hub hat dich nicht zugelassen",
   "hub.refused.body": "{hub} hat deine Sitzung abgelehnt, deshalb gibt es hier nichts anzuzeigen.",
   "hub.refused.reason": "Der Hub sagt: {reason}",
+  "hub.refused.reason_invite_required": "Dieser Hub lässt nur mit einer Einladung herein.",
+  "hub.refused.reason_banned": "Dieser Hub hat diese Identität gebannt.",
   "hub.refused.invite_placeholder": "Einladungscode",
   "hub.refused.invite_submit": "Mit Einladung beitreten",
   "hub.refused.remove": "Diesen Hub entfernen",
