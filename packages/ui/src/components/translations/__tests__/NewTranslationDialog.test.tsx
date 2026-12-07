@@ -13,6 +13,8 @@ afterEach(m.teardown);
 
 const packManifest: LangManifest = { format: "wavvon.lang", version: 1, code: "fur", name: "Furlan", client_version: "0.9.0", strings: { "modal.cancel": "Mole" } };
 
+const OTHER = TRANSLATABLE_KEYS.find((k) => k !== "modal.cancel")!;
+
 async function mount(over: Partial<React.ComponentProps<typeof NewTranslationDialog>> = {}) {
   const onOpen = vi.fn();
   const onCancel = vi.fn();
@@ -74,7 +76,7 @@ describe("Nuova traduzione", () => {
     expect(manifest.strings["modal.cancel"]).toBe("Annulla");
     expect(Object.keys(manifest.strings).some((k) => k.startsWith("recovery."))).toBe(false);
     expect(manifest.client_version).toBe("0.10.0");
-    expect(manifest.source_keys).toEqual(TRANSLATABLE_KEYS);
+    expect(manifest.source_keys).toEqual(TRANSLATABLE_KEYS.filter((k) => !manifest.strings[k]));
   });
 
   it("starts from a pack you have: its strings and the version it was made for", async () => {
@@ -88,14 +90,14 @@ describe("Nuova traduzione", () => {
     expect(seedOf(onOpen).manifest).toMatchObject({ name: "Furlan 2", client_version: "0.9.0", strings: { "modal.cancel": "Mole" } });
   });
 
-  it("a pack you have hands on its own source keys", async () => {
-    const { onOpen } = await mount({ loadPack: async () => ({ ...packManifest, source_keys: ["modal.cancel"] }) });
+  it("a pack you have hands on its untranslated source keys", async () => {
+    const { onOpen } = await mount({ loadPack: async () => ({ ...packManifest, source_keys: ["modal.cancel", OTHER] }) });
     await type(nameField(), "Furlan 2");
     await type(codeField(), "fur");
     await choose(labelled("A pack you have") as HTMLSelectElement, "p1");
     await click(open());
     await until(() => onOpen.mock.calls.length > 0);
-    expect(seedOf(onOpen).manifest.source_keys).toEqual(["modal.cancel"]);
+    expect(seedOf(onOpen).manifest.source_keys).toEqual([OTHER]);
   });
 
   it("a pack you have without source keys hands on none", async () => {

@@ -106,21 +106,30 @@ describe("TranslationEditor layout", () => {
     expect(button(/New since/).textContent).toBe("New since 0.100");
   });
 
-  it("saves source keys plus what was translated, so an untranslated new key stays new", async () => {
+  it("saves the known keys still untranslated: a translated one leaves the list, a new one is not added", async () => {
     const { onMain } = await mount();
     await openKey("modal.cancel");
     await type(field(), "Annulla");
     await click(button("Install"));
     const saved = (onMain.mock.calls[0] as unknown as [LangManifest])[0];
-    expect(saved.source_keys).toEqual(TRANSLATABLE_KEYS.slice(0, -1));
+    expect(saved.source_keys).toEqual(TRANSLATABLE_KEYS.slice(0, -1).filter((k) => k !== "modal.cancel"));
   });
 
-  it("records a new key once it is translated", async () => {
+  it("does not list a new key even once it is translated", async () => {
     const { onMain } = await mount();
     await openKey(NEW_KEY);
     await type(field(), "Lassa");
     await click(button("Install"));
-    expect((onMain.mock.calls[0] as unknown as [LangManifest])[0].source_keys).toEqual(TRANSLATABLE_KEYS);
+    expect((onMain.mock.calls[0] as unknown as [LangManifest])[0].source_keys).toEqual(TRANSLATABLE_KEYS.slice(0, -1));
+  });
+
+  it("puts a known key back in the list when it is taken back to English", async () => {
+    const seed = { id: null, manifest: { ...manifest({ "modal.cancel": "Annulla" }), source_keys: [] } };
+    const { onMain } = await mount({ seed });
+    await openKey("modal.cancel");
+    await click(button("Back to English"));
+    await click(button("Install"));
+    expect((onMain.mock.calls[0] as unknown as [LangManifest])[0].source_keys).toEqual(["modal.cancel"]);
   });
 
   it("disables the new-keys filter with the reason when the pack records no source keys", async () => {

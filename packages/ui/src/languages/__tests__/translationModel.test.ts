@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { argNames, checkTranslation, isLockedKey, sampleRender, sanitizePackStrings, TRANSLATABLE_KEYS, ENGLISH } from "@wavvon/i18n";
 import {
-  analyze, applyFix, areaOf, areaStats, filterCounts, insertAt, keysAddedSince, keysInView, keysOfArea, recordedSourceKeys, releaseLabel, segments, suggestFixes,
+  analyze, applyFix, areaOf, areaStats, filterCounts, insertAt, keysAddedSince, keysInView, keysOfArea, knownKeys, recordedSourceKeys, releaseLabel, segments, suggestFixes,
 } from "../translationModel";
 
 const CHANNEL_KEY = "alliance.voice.confirm.title";
@@ -127,19 +127,31 @@ describe("areas, filters and coverage", () => {
 
 describe("keys added since the pack was made", () => {
   const first = TRANSLATABLE_KEYS[0];
+  const second = TRANSLATABLE_KEYS[1];
   const last = TRANSLATABLE_KEYS[TRANSLATABLE_KEYS.length - 1];
   const older = TRANSLATABLE_KEYS.slice(0, -1);
 
-  it("is every catalogue key the pack does not record", () => {
-    expect([...keysAddedSince(older)]).toEqual([last]);
-    expect(keysAddedSince(TRANSLATABLE_KEYS).size).toBe(0);
+  it("is every catalogue key the pack neither lists nor translates", () => {
+    expect([...keysAddedSince(knownKeys(older, {}))]).toEqual([last]);
+    expect([...keysAddedSince(knownKeys([], { [first]: "x" }))].includes(first)).toBe(false);
+    expect(keysAddedSince(knownKeys(TRANSLATABLE_KEYS, {})).size).toBe(0);
   });
 
-  it("keeps a new key until it is translated, and records only what is translated", () => {
-    expect(recordedSourceKeys(older, { [first]: "x" })).toEqual(older);
-    expect(keysAddedSince(recordedSourceKeys(older, { [first]: "x" })).has(last)).toBe(true);
-    expect(keysAddedSince(recordedSourceKeys(older, { [last]: "x" })).size).toBe(0);
-    expect(recordedSourceKeys(older, { [last]: "" }).includes(last)).toBe(false);
+  it("lists only the known keys still untranslated, and a translated one leaves the list", () => {
+    const known = knownKeys([first, second], { [first]: "x" });
+    expect(recordedSourceKeys(known, { [first]: "x" })).toEqual([second]);
+  });
+
+  it("puts a known key back when its translation is cleared, and never adds an unknown one", () => {
+    const known = knownKeys([], { [first]: "x" });
+    expect(recordedSourceKeys(known, { [first]: "" })).toEqual([first]);
+    expect(recordedSourceKeys(known, { [first]: "x", [last]: "y" })).toEqual([]);
+    expect(recordedSourceKeys(known, {})).not.toContain(last);
+  });
+
+  it("is empty, not missing, for a fully translated pack", () => {
+    const all = Object.fromEntries(TRANSLATABLE_KEYS.map((k) => [k, "x"]));
+    expect(recordedSourceKeys(knownKeys([], all), all)).toEqual([]);
   });
 
   it("names a release by its major and minor", () => {

@@ -222,17 +222,23 @@ export function segments(text: string, only?: Set<string>): Segment[] {
   return out;
 }
 
-/** The translatable keys the pack was not made against. */
-export function keysAddedSince(sourceKeys: readonly string[]): Set<string> {
+const isTranslated = (strings: Record<string, string>, k: string) => typeof strings[k] === "string" && strings[k] !== "";
+
+/** The keys a pack knew when it was opened: the untranslated ones it lists plus every one it translates. */
+export function knownKeys(sourceKeys: readonly string[], strings: Record<string, string>): Set<string> {
   const known = new Set(sourceKeys);
+  for (const k of TRANSLATABLE_KEYS) if (isTranslated(strings, k)) known.add(k);
+  return known;
+}
+
+/** The translatable keys the pack did not know. */
+export function keysAddedSince(known: ReadonlySet<string>): Set<string> {
   return new Set(TRANSLATABLE_KEYS.filter((k) => !known.has(k)));
 }
 
-/** The keys a save records: what the pack was made against plus what it now translates. */
-export function recordedSourceKeys(sourceKeys: readonly string[], strings: Record<string, string>): string[] {
-  const out = new Set(sourceKeys);
-  for (const k of TRANSLATABLE_KEYS) if (typeof strings[k] === "string" && strings[k] !== "") out.add(k);
-  return [...out];
+/** What a save lists: the known keys still untranslated. A new key is never added. */
+export function recordedSourceKeys(known: ReadonlySet<string>, strings: Record<string, string>): string[] {
+  return TRANSLATABLE_KEYS.filter((k) => known.has(k) && !isTranslated(strings, k));
 }
 
 /** "0.10.0" as "0.10", the way the filter names it. */

@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 import { downloadLangPackJson, loadLangPack, type LangManifest } from "../../languages/langPack";
 import {
-  analyze, AREA_LABEL, areaStats, changedKeys, coveragePercent, FILTER_LABEL, filterCounts, keysAddedSince, keysInView, recordedSourceKeys, releaseLabel, withText, type View,
+  analyze, AREA_LABEL, areaStats, changedKeys, coveragePercent, FILTER_LABEL, filterCounts, keysAddedSince, keysInView, knownKeys, recordedSourceKeys, releaseLabel, withText, type View,
 } from "../../languages/translationModel";
 import { CloseIcon } from "../Icons";
 import { useConfirm } from "../ConfirmDialog";
@@ -45,9 +45,9 @@ export function TranslationEditor({ seed, breadcrumb, mainLabel, onMain, onClose
 
   const effective = useMemo(() => withText(strings, selected, text), [strings, selected, text]);
   const analysis = useMemo(() => analyze(strings, manifest.code), [strings, manifest.code]);
-  const sourceKeys = manifest.source_keys;
-  const since = sourceKeys && manifest.client_version ? releaseLabel(manifest.client_version) : null;
-  const added = useMemo(() => (since && sourceKeys ? keysAddedSince(sourceKeys) : null), [since, sourceKeys]);
+  const known = useMemo(() => (manifest.source_keys ? knownKeys(manifest.source_keys, manifest.strings) : null), [manifest]);
+  const since = known && manifest.client_version ? releaseLabel(manifest.client_version) : null;
+  const added = useMemo(() => (since && known ? keysAddedSince(known) : null), [since, known]);
   const counts = filterCounts(strings, analysis, added);
   const keys = useMemo(() => keysInView(view, { strings, analysis, added, query }), [view, strings, analysis, added, query]);
   const active = selected ?? keys[0] ?? null;
@@ -62,7 +62,7 @@ export function TranslationEditor({ seed, breadcrumb, mainLabel, onMain, onClose
 
   const build = (from: Record<string, string>): LangManifest => ({
     ...manifest,
-    ...(sourceKeys ? { source_keys: recordedSourceKeys(sourceKeys, from) } : {}),
+    ...(known ? { source_keys: recordedSourceKeys(known, from) } : {}),
     strings: from,
   });
 
