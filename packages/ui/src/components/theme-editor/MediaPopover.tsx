@@ -5,7 +5,9 @@ import { ICON_NAMES } from "../../themes/iconRegistry";
 import { extensionOf, isImagePath, isSoundPath, MAX_SOUND_BYTES } from "../../themes/packageFormat";
 import { MAX_ICON_BYTES, soundProblem, type ThemePackage } from "../../themes/theme";
 import { clearAsset, clearAssets, setAsset } from "../../themes/themeDraft";
+import { MediaSlotPreview } from "./MediaSlotPreview";
 import { PopoverShell } from "./PopoverShell";
+import { ICON_SLOT_LABEL, SOUND_SLOT_LABEL } from "./slotLabels";
 import { CHIP_LABEL, MEDIA_LABEL } from "./themeLabels";
 
 interface Props {
@@ -52,6 +54,11 @@ export function MediaPopover({ pkg, onChange, onClose }: Props) {
     onChange(setAsset(pkg, dest.kind, dest.name, ext, bytes));
   }
 
+  const slotName = (kind: Kind, id: string) => {
+    const key = (kind === "icons" ? ICON_SLOT_LABEL : SOUND_SLOT_LABEL)[id];
+    return key ? t(key) : id;
+  };
+
   const section = (kind: Kind, names: readonly string[]) => {
     const map = pkg.manifest[kind] ?? {};
     return (
@@ -61,14 +68,19 @@ export function MediaPopover({ pkg, onChange, onClose }: Props) {
           <button type="button" className="te-link" disabled={Object.keys(map).length === 0} onClick={() => onChange(clearAssets(pkg, kind))}>{t("themeeditor.media.clear_all")}</button>
         </div>
         <div className="te-media-list">
-          {names.map((name) => (
-            <div key={name} className="te-line">
-              <span className="te-mono">{name}</span>
-              <span className="te-hint">{name in map ? t("themeeditor.media.custom") : t("themeeditor.media.default")}</span>
-              <button type="button" className="btn-small" aria-label={t("themeeditor.media.set_for", { name })} onClick={() => choose(kind, name)}>{t("themeeditor.media.set")}</button>
-              <button type="button" className="btn-small btn-secondary" aria-label={t("themeeditor.media.clear_for", { name })} disabled={!(name in map)} onClick={() => onChange(clearAsset(pkg, kind, name))}>{t("themeeditor.media.clear")}</button>
+          {names.map((rawName) => {
+            const name = slotName(kind, rawName);
+            const path = map[rawName];
+            return (
+            <div key={rawName} className="te-line">
+              <span className="te-slot-name">{name}</span>
+              {path && <MediaSlotPreview kind={kind} path={path} bytes={pkg.files[path]} label={name} />}
+              <span className="te-hint te-slot-state">{path ? path.slice(path.lastIndexOf("/") + 1) : t("themeeditor.media.default")}</span>
+              <button type="button" className="btn-small" aria-label={t("themeeditor.media.set_for", { name })} onClick={() => choose(kind, rawName)}>{t("themeeditor.media.set")}</button>
+              <button type="button" className="btn-small btn-secondary" aria-label={t("themeeditor.media.clear_for", { name })} disabled={!path} onClick={() => onChange(clearAsset(pkg, kind, rawName))}>{t("themeeditor.media.clear")}</button>
             </div>
-          ))}
+            );
+          })}
         </div>
       </>
     );
