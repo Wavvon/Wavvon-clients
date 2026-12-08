@@ -273,11 +273,28 @@ describe("the chips", () => {
     withMedia.files["icons/mic.svg"] = new Uint8Array([1]);
     const { onMain } = await mount(withMedia);
     await click(button("Icons and sounds"));
-    await click(popover()!.querySelector('button[aria-label="Clear mic"]'));
+    await click(popover()!.querySelector('button[aria-label="Clear Microphone"]'));
     await click(button("Save and use"));
     const saved = (onMain.mock.calls[0] as unknown as [ThemePackage])[0];
     expect(saved.manifest.icons).toBeUndefined();
     expect(saved.files).toEqual({});
+  });
+});
+
+describe("the icons and sounds popover", () => {
+  it("names each slot in plain language and shows what is set", async () => {
+    const withMedia = pkg({ icons: { mic: "icons/mic.png" }, sounds: { voice_join: "sounds/voice_join.ogg" } });
+    withMedia.files["icons/mic.png"] = new Uint8Array([1]);
+    withMedia.files["sounds/voice_join.ogg"] = new Uint8Array([1]);
+    await mount(withMedia);
+    await click(button("Icons and sounds"));
+    const text = popover()!.textContent!;
+    expect(text).toContain("Someone joins voice");
+    expect(text).toContain("Hang up");
+    expect(text).not.toContain("phone-off");
+    expect(text).toContain("voice_join.ogg");
+    expect(popover()!.querySelector('button[aria-label="Play Someone joins voice"]')).not.toBeNull();
+    expect(popover()!.querySelectorAll(".te-slot-thumb")).toHaveLength(1);
   });
 });
 

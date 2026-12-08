@@ -2536,6 +2536,12 @@
       "count": "number of places in the preview that use it"
     }
   },
+  "themeeditor.media.play_for": {
+    "note": "Label of the button that plays the sound set for one slot of the theme.",
+    "placeholders": {
+      "name": "name of the slot, for example the sound played when a message arrives"
+    }
+  },
   "themeeditor.media.set_for": {
     "note": "Label of the button that picks an image or sound for one slot of the theme.",
     "placeholders": {
