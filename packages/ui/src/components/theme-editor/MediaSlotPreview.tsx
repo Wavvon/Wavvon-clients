@@ -39,7 +39,7 @@ export function MediaSlotPreview({ kind, path, bytes, label }: Props) {
         void audio.current.play().catch(() => {});
       }}
     >
-      ▶
+      {"▶"}
     </button>
   );
 }
