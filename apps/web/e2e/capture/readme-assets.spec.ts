@@ -9,8 +9,10 @@ import path from "node:path";
 //   # 1. fresh hub on :3100 (own working dir + own Postgres DB), then:
 //   #    UPDATE hub_settings SET value='false' WHERE key='invite_only';
 //   # 2. HUB_URL=http://localhost:3100 CREDS_OUT=<creds.json> demo-seed
-//   # 3. a second hub (own dir, own DB, port 3200) seeded the same way and
-//   #    renamed with PATCH /hub, for the tour's hub tabs
+//   # 3. a second hub (own dir, own DB, port 3200) seeded the same way, then
+//   #    given its own look so the tab switch reads: PATCH /hub (name "Pixel
+//   #    Garden", description, icon), renamed channels, and fresh messages
+//   #    in a "garden-chat" channel (the tour opens it)
 //   # 4. a vite on a free port: WAVVON_E2E_APP_URL=http://localhost:<port>
 //   # 5. an event in #general: POST /events as the admin
 //   # 6. from apps/web:
@@ -262,9 +264,12 @@ test("capture README tour video", async ({ browser }) => {
   const hub2Tab = page.locator('.hub-tab[title^="Pixel Garden"]');
   await hub1Tab.click();
   await expect(page.locator(".hub-header-name")).toHaveText("Wavvon HQ");
-  await channelButton(page, "welcome").click();
+  // Open #general and let its messages render before the trim point, so the
+  // video never opens on the empty "Welcome to #general" state.
+  await channelButton(page, "general").click();
+  await expect(page.locator(".message").first()).toBeVisible({ timeout: 15000 });
   await page.mouse.move(800, 500);
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(800);
 
   let pointer = { x: 800, y: 500 };
   const glide = async (target: ReturnType<Page["locator"]>) => {
@@ -285,64 +290,65 @@ test("capture README tour video", async ({ browser }) => {
   const trimStart = (Date.now() - recordingStart) / 1000;
 
   // 1. Chat: other members write, one reacts, the viewer RSVPs.
-  await press(channelButton(page, "general"));
-  await expect(page.locator(".message").first()).toBeVisible({ timeout: 15000 });
-  await page.waitForTimeout(900);
+  await page.waitForTimeout(500);
   const general = (await hubApi(patches, "GET", "/channels") as Array<{ id: string; name: string }>).find((c) => c.name === "general")!;
   const say = (who: string, content: string) =>
     hubApi(identityByName(creds, who), "POST", `/channels/${general.id}/messages`, { content }) as Promise<{ id: string }>;
   await say("kira.dev", "Heads up: hub 0.10 ships voice over WebRTC, no config needed.");
-  await page.waitForTimeout(900);
+  await page.waitForTimeout(600);
   const last = await say("Vex", "Nice, just tested it on my phone and it is crystal clear.");
-  await page.waitForTimeout(700);
+  await page.waitForTimeout(500);
   await hubApi(identityByName(creds, "Stonebeard"), "POST", `/channels/${general.id}/messages/${last.id}/reactions`, { emoji: "\u{1F389}" });
-  await page.waitForTimeout(800);
+  await page.waitForTimeout(500);
   await press(page.getByRole("button", { name: "Events" }).or(page.locator("button[aria-label*='vents']")).first());
-  await page.waitForTimeout(700);
+  await page.waitForTimeout(450);
   await press(page.getByRole("button", { name: "Going", exact: true }));
-  await page.waitForTimeout(700);
+  await page.waitForTimeout(500);
   await press(page.getByRole("button", { name: "Close" }).last());
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(150);
 
   // 2. Voice: join the room the other three members are already in.
   await press(channelButton(page, "Lounge"), true);
   await expect(page.locator(".hub-tab-voice")).toBeVisible({ timeout: 20000 });
   await page.mouse.move(800, 600, { steps: 10 });
-  await page.waitForTimeout(2800);
+  await page.waitForTimeout(1900);
 
   // 3. Hubs: over to the other hub and back.
   await press(hub2Tab);
   await expect(page.locator(".hub-header-name")).toHaveText("Pixel Garden");
+  await page.waitForTimeout(250);
+  await press(channelButton(page, "garden-chat"));
+  await expect(page.locator(".message").first()).toBeVisible({ timeout: 15000 });
   await page.waitForTimeout(1500);
   await press(hub1Tab);
   await expect(page.locator(".hub-header-name")).toHaveText("Wavvon HQ");
-  await page.waitForTimeout(800);
+  await page.waitForTimeout(400);
 
   await press(channelButton(page, "general"));
   // 4. Theme: new theme from Dark, retint the accent, the whole app follows.
   await press(page.locator(".top-bar").getByRole("button").last());
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(150);
   await press(page.getByText("Appearance", { exact: true }).first());
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(200);
   await press(page.getByRole("button", { name: /New theme/ }));
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(200);
   await press(page.getByRole("button", { name: "Open the editor" }));
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(300);
   await press(page.locator(".te-stage-wrap").getByRole("button", { name: "Going", exact: true }));
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(200);
   await press(page.locator(".te-popover, [role=dialog]").getByText("Accent", { exact: true }).first());
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(200);
   const hue = page.locator(".te-hue");
   const hb = (await hue.boundingBox())!;
   await page.mouse.move(hb.x + hb.width * 0.13, hb.y + hb.height / 2, { steps: 12 });
   await page.mouse.down();
   await page.mouse.move(hb.x + hb.width * 0.72, hb.y + hb.height / 2, { steps: 8 });
   await page.mouse.up();
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(250);
   await press(page.getByRole("button", { name: "Save and use" }));
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(300);
   await press(page.getByRole("button", { name: "Close" }).last());
-  await page.waitForTimeout(1600);
+  await page.waitForTimeout(1000);
 
   const video = page.video();
   await context.close();
