@@ -12,7 +12,13 @@ import path from "node:path";
 //   # 3. a second hub (own dir, own DB, port 3200) seeded the same way, then
 //   #    given its own look so the tab switch reads: PATCH /hub (name "Pixel
 //   #    Garden", description, icon), renamed channels, and fresh messages
-//   #    in a "garden-chat" channel (the tour opens it)
+//   #    in a "garden-chat" channel. A hub switch opens the first non-category
+//   #    channel in list order, so POST /channels/reorder puts garden-chat
+//   #    first there and #general first on the first hub. Kick the second
+//   #    hub's seeded "patches": the viewer joins it as a different key.
+//   #    CAPTURE_CREDS2=<second hub creds> keeps a few of its members online.
+//   #    Run the screenshots test before the tour: the tour's live messages
+//   #    stay in #general.
 //   # 4. a vite on a free port: WAVVON_E2E_APP_URL=http://localhost:<port>
 //   # 5. an event in #general: POST /events as the admin
 //   # 6. from apps/web:
@@ -33,6 +39,8 @@ const APP_URL = process.env.WAVVON_E2E_APP_URL ?? "http://localhost:1421";
 const HUB_URL = process.env.CAPTURE_HUB_URL ?? "http://localhost:3100";
 const CREDS_PATH = process.env.CAPTURE_CREDS ?? "";
 const OUT_DIR = process.env.CAPTURE_OUT ?? "";
+const HUB2_URL = process.env.CAPTURE_HUB2_URL ?? "http://localhost:3200";
+const CREDS2_PATH = process.env.CAPTURE_CREDS2 ?? "";
 
 interface DemoIdentity {
   display_name: string;
@@ -67,14 +75,14 @@ function identityByName(creds: DemoCreds, name: string): DemoIdentity {
 // "Set up your profile". The profile one is skipped — the demo hub already
 // knows each identity's display name, and typing it again would overwrite the
 // roster with the same string.
-async function onboard(page: Page, recoveryPhrase: string): Promise<void> {
+async function onboard(page: Page, recoveryPhrase: string, hubUrl = HUB_URL): Promise<void> {
   await page.goto("/");
   await page.getByRole("button", { name: /^Recover from/ }).click({ timeout: 20000 });
   await page.getByPlaceholder(/word1 word2/).fill(recoveryPhrase);
   await page.getByRole("button", { name: "Recover from phrase" }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: "Skip for now" }).click();
-  await page.getByPlaceholder(/hub\.example\.com/).fill(HUB_URL);
+  await page.getByPlaceholder(/hub\.example\.com/).fill(hubUrl);
   await page.getByRole("button", { name: "Join hub" }).click();
   await expect(page.getByRole("button", { name: "Join hub" })).toBeHidden({ timeout: 20000 });
   await expect(page.locator(".hub-header-name")).not.toHaveText("Hub", { timeout: 15000 });
@@ -197,7 +205,6 @@ test("capture join-flow video", async ({ browser }) => {
   }
 });
 
-const HUB2_URL = process.env.CAPTURE_HUB2_URL ?? "http://localhost:3200";
 
 async function hubApi(identity: DemoIdentity, method: string, route: string, body?: unknown): Promise<unknown> {
   const res = await fetch(`${HUB_URL}${route}`, {
@@ -233,6 +240,17 @@ test("capture README tour video", async ({ browser }) => {
     voiceContexts.push(context);
     await channelButton(page, "Lounge").dblclick();
     await expect(page.locator(".hub-tab-voice")).toBeVisible({ timeout: 20000 });
+  }
+
+  // A few members of the second hub stay signed in there so its member list
+  // shows people online.
+  if (CREDS2_PATH) {
+    const creds2 = JSON.parse(fs.readFileSync(CREDS2_PATH, "utf8")) as DemoCreds;
+    for (const name of ["Nova", "kira.dev", "MidnightOwl"]) {
+      const context2 = await browser.newContext({ baseURL: APP_URL, locale: "en-US", storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 800 } });
+      voiceContexts.push(context2);
+      await onboard(await context2.newPage(), identityByName(creds2, name).recovery_phrase, HUB2_URL);
+    }
   }
 
   const context = await browser.newContext({
@@ -316,10 +334,8 @@ test("capture README tour video", async ({ browser }) => {
   // 3. Hubs: over to the other hub and back.
   await press(hub2Tab);
   await expect(page.locator(".hub-header-name")).toHaveText("Pixel Garden");
-  await page.waitForTimeout(250);
-  await press(channelButton(page, "garden-chat"));
   await expect(page.locator(".message").first()).toBeVisible({ timeout: 15000 });
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(1900);
   await press(hub1Tab);
   await expect(page.locator(".hub-header-name")).toHaveText("Wavvon HQ");
   await page.waitForTimeout(400);
