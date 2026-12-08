@@ -4,12 +4,10 @@ import { MODE_LABEL } from "./theme-editor/themeLabels";
 import type { Scheme } from "../themes/theme";
 import { ThemeMiniature } from "./ThemeMiniature";
 
-function truncatePubkey(pk: string): string {
-  return pk.length <= 20 ? pk : `${pk.slice(0, 10)}…${pk.slice(-6)}`;
-}
-
 interface Props {
   listing: ThemeListing;
+  /** The author's name in the directory; absent when they have no identity listing. */
+  author?: string;
   /** The variant the user wears; the miniature falls back to the one the listing has. */
   scheme: Scheme;
   passes: boolean;
@@ -23,7 +21,7 @@ interface Props {
   onInstall: () => void;
 }
 
-export function ThemeListingCard({ listing, scheme, passes, installed, update, trying, busy, tryDisabled, onTry, onInstall }: Props) {
+export function ThemeListingCard({ listing, author, scheme, passes, installed, update, trying, busy, tryDisabled, onTry, onInstall }: Props) {
   const { t } = useTranslation();
   const pkg = listingPackage(listing);
   const variants = listingVariants(listing);
@@ -36,7 +34,7 @@ export function ThemeListingCard({ listing, scheme, passes, installed, update, t
         listing.preview_url && <img className="tg-mini" src={listing.preview_url} alt="" aria-hidden="true" loading="lazy" />
       )}
       <div className="tg-name">{listing.name}</div>
-      <div title={listing.author_pubkey} className="tg-author">{truncatePubkey(listing.author_pubkey)}</div>
+      {author && <div title={listing.author_pubkey} className="tg-author-name">{t("settings.theme.gallery.author", { author })}</div>}
       {listing.description && <p className="muted tg-desc">{listing.description}</p>}
       <div className="tg-meta">
         {variants.map((v) => (

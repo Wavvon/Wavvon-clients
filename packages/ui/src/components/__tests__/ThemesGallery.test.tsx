@@ -44,7 +44,11 @@ beforeEach(async () => {
     saveTheme: vi.fn(async () => {}),
   } as unknown as ThemesController;
   const fetchWithTimeout = async (url: string) =>
-    url.includes("/api/themes") ? Response.json({ themes: [listing], total: 1 }) : new Response(bytes as BodyInit);
+    url.includes("/api/themes")
+      ? Response.json({ themes: [listing], total: 1 })
+      : url.includes("/api/identities/")
+        ? Response.json({ name: "Hana" })
+        : new Response(bytes as BodyInit);
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
   await act(async () => {
@@ -66,6 +70,12 @@ const settled = (check: () => void) => act(async () => { await vi.waitFor(check,
 describe("the gallery", () => {
   it("draws a miniature from the listing's colours", () => {
     expect(host.querySelector(".tg-mini .te-stage")).not.toBeNull();
+  });
+
+  it("shows the author by name, never the raw key line, and no repeated title", async () => {
+    await settled(() => expect(host.querySelector(".tg-author-name")?.textContent).toBe("By Hana"));
+    expect(host.querySelector(".tg-author")).toBeNull();
+    expect(host.textContent).not.toContain("Browse themes");
   });
 
   it("Prova starts a trial without installing", async () => {

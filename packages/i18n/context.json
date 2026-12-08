@@ -1156,6 +1156,12 @@
       "version": "client version number, for example 0.12.0"
     }
   },
+  "settings.theme.gallery.author": {
+    "note": "Who published a listed theme; shown only when the author has a name.",
+    "placeholders": {
+      "author": "display name of the author"
+    }
+  },
   "settings.language.gallery.author": {
     "note": "Who published a listed language pack.",
     "placeholders": {

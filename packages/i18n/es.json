@@ -1236,6 +1236,7 @@
   "settings.theme.gallery.previous": "Anterior",
   "settings.theme.gallery.next": "Siguiente",
   "settings.theme.gallery.page": "Página {page} de {total}",
+  "settings.theme.gallery.author": "Por {author}",
   "settings.language.gallery.title": "Explorar idiomas",
   "settings.language.gallery.search": "Buscar por nombre o código…",
   "settings.language.gallery.loading": "Cargando…",
