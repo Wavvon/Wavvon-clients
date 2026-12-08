@@ -1131,6 +1131,58 @@
       "total": "number of pages"
     }
   },
+  "settings.language.gallery.previewing": {
+    "note": "Banner shown while a language pack from the directory is being tried. It is written in the language used before the trial, so the person can go back even if they cannot read the pack.",
+    "placeholders": {
+      "name": "name of the language being tried"
+    }
+  },
+  "settings.language.gallery.page": {
+    "note": "Page counter of the language gallery.",
+    "placeholders": {
+      "page": "current page",
+      "total": "number of pages"
+    }
+  },
+  "settings.language.gallery.coverage": {
+    "note": "Share of the interface strings a listed language pack translates.",
+    "placeholders": {
+      "percent": "whole number, 0 to 100"
+    }
+  },
+  "settings.language.gallery.made_for": {
+    "note": "The Wavvon client version a listed language pack was written for.",
+    "placeholders": {
+      "version": "client version number, for example 0.12.0"
+    }
+  },
+  "settings.language.gallery.author": {
+    "note": "Who published a listed language pack.",
+    "placeholders": {
+      "author": "display name of the author, or a shortened key when they have none"
+    }
+  },
+  "settings.language.gallery.try": {
+    "note": "Button on a language card: switches the whole app to the pack for now, without installing it."
+  },
+  "settings.language.gallery.trying": {
+    "note": "Replaces the Try button on the card of the language being tried."
+  },
+  "settings.language.gallery.keep": {
+    "note": "Button that installs the language being tried and keeps it as the app language. Written in the previous language."
+  },
+  "settings.language.gallery.discard": {
+    "note": "Button that drops the language being tried and goes back to the previous one. Written in the previous language."
+  },
+  "settings.language.gallery.install": {
+    "note": "Button that installs a language pack from the directory."
+  },
+  "settings.language.gallery.update": {
+    "note": "Button that replaces an installed language pack with its newer version."
+  },
+  "settings.appearance.others_languages": {
+    "note": "Row title in Appearance under the language section, linking to language packs published by other people."
+  },
   "settings.voice.bitrate.label": {
     "note": "Label of the setting for how much data per second the microphone audio uses."
   },
