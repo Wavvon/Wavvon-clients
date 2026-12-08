@@ -19,11 +19,13 @@ interface Props {
   onRemoved: (id: string) => void;
   /** The client's own version, recorded on a translation made here. */
   clientVersion: string;
+  /** Absent where the directory is not configured; the link is then inert. */
+  onBrowse?: () => void;
   store?: LanguageStore;
 }
 
 /** The Lingua card of Aspetto: the app language, the packs on this device, and where a translation starts. */
-export function LanguageCard({ options, value, onChange, onInstalled, onRemoved, clientVersion, store = deviceLanguageStore }: Props) {
+export function LanguageCard({ options, value, onChange, onInstalled, onRemoved, clientVersion, onBrowse, store = deviceLanguageStore }: Props) {
   const { t, i18n: i18nHook } = useTranslation();
   const { confirm, dialog } = useConfirm();
   const [stored, setStored] = useState<StoredLangPack[]>([]);
@@ -108,6 +110,9 @@ export function LanguageCard({ options, value, onChange, onInstalled, onRemoved,
       <div className="vs-row">
         <button type="button" className="pc-link" onClick={() => setSession({ kind: "new" })}>+ {t("translations.new_link")}</button>
       </div>
+      <SettingsCardRow title={t("settings.appearance.others_languages")} description={onBrowse ? undefined : t("directory.unavailable")}>
+        <button type="button" className="pc-link" disabled={!onBrowse} onClick={onBrowse}>{t("settings.appearance.browse_languages")}</button>
+      </SettingsCardRow>
     </SettingsCard>
     {dialog}
       <TranslationSessionView

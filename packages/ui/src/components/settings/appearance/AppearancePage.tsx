@@ -30,13 +30,14 @@ interface Props {
   onNewTheme: () => void;
   /** Absent where the directory is not configured; the link is then inert. */
   onBrowse?: () => void;
+  onBrowseLanguages?: () => void;
 }
 
 const MEMBER_LISTS: MemberListChoice[] = ["", "left", "hidden"];
 
 /** U-Aspetto: language, themes as tiles, sounds and animations. */
 export function AppearancePage({
-  values, patch, languages, onPackInstalled, onPackRemoved, clientVersion, tiles, onEditTheme, themeMenu, onNewTheme, onBrowse,
+  values, patch, languages, onPackInstalled, onPackRemoved, clientVersion, tiles, onEditTheme, themeMenu, onNewTheme, onBrowse, onBrowseLanguages,
 }: Props) {
   const { t } = useTranslation();
   return (
@@ -53,6 +54,7 @@ export function AppearancePage({
           onInstalled={onPackInstalled}
           onRemoved={onPackRemoved}
           clientVersion={clientVersion}
+          onBrowse={onBrowseLanguages}
         />
       </div>
 

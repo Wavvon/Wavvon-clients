@@ -8,6 +8,7 @@ export {
   languageOptions,
   currentLanguageId,
   officialCatalogue,
+  frozenTranslator,
   default,
 } from './i18n';
 export type { LanguageOption, RegisteredPack } from './i18n';

@@ -7,6 +7,7 @@ import { downloadTheme, resolveScheme, type ThemePackage } from "../../../themes
 import type { SeedSource } from "../../../themes/themeSeed";
 import { useConfirm } from "../../ConfirmDialog";
 import { burstsEnabled, setBurstsEnabled } from "../../SoundboardBurst";
+import { LanguagesGallery } from "../../LanguagesGallery";
 import { ThemesGallery } from "../../ThemesGallery";
 import { NewThemeDialog } from "../../theme-editor/NewThemeDialog";
 import { ThemeEditor, type ThemeSeed } from "../../theme-editor/ThemeEditor";
@@ -21,11 +22,11 @@ interface Props {
   themes: ThemesController;
   /** The client's own version, recorded on the translations made here. */
   clientVersion: string;
-  /** The directory the theme gallery reads; without it "Sfoglia i temi" is inert. */
+  /** The directory the galleries read; without it "Sfoglia i temi" and "Sfoglia le lingue" are inert. */
   gallery?: { fetchWithTimeout: (url: string) => Promise<Response>; discoveryUrl: string };
 }
 
-type View = { kind: "list" } | { kind: "gallery" };
+type View = { kind: "list" } | { kind: "gallery" } | { kind: "languages" };
 type Session = { kind: "new" } | { kind: "edit"; seed: ThemeSeed };
 
 type Edits = Partial<AppearanceValues>;
@@ -93,7 +94,15 @@ export function AppearanceSettings({ themes, clientVersion, gallery }: Props) {
   useDraftSection("appearance", valueKeys.length, save, reset);
 
   const toList = useCallback(() => setView({ kind: "list" }), []);
-  useSettingsSubpage(view.kind === "gallery" ? { title: t("settings.theme.gallery.title"), onBack: toList } : null);
+  useSettingsSubpage(
+    view.kind === "gallery"
+      ? { title: t("settings.theme.gallery.title"), onBack: toList }
+      : view.kind === "languages"
+        ? { title: t("settings.language.gallery.title"), onBack: toList }
+        : null,
+  );
+
+  const dropLanguage = useCallback(() => setEdits(({ language: _language, ...rest }) => rest), []);
 
   const scheme = resolveScheme(null, themes.mode, themes.systemDark);
   const own = themes.themes;
@@ -142,6 +151,14 @@ export function AppearanceSettings({ themes, clientVersion, gallery }: Props) {
     );
   }
 
+  if (view.kind === "languages" && gallery) {
+    return (
+      <section>
+        <LanguagesGallery fetchWithTimeout={gallery.fetchWithTimeout} discoveryUrl={gallery.discoveryUrl} onLanguageChanged={dropLanguage} />
+      </section>
+    );
+  }
+
   const tiles: TileTheme[] = [
     ...(["dark", "light"] as const).map((s) => ({ id: s, name: t(MODE_LABEL[s]), colors: builtinColors(s) })),
     ...own.map((p) => ({ id: p.id, name: p.manifest.name, colors: manifestColors(p.manifest, scheme), editable: true })),
@@ -170,6 +187,7 @@ export function AppearanceSettings({ themes, clientVersion, gallery }: Props) {
         ]}
         onNewTheme={() => setSession({ kind: "new" })}
         onBrowse={gallery ? () => setView({ kind: "gallery" }) : undefined}
+        onBrowseLanguages={gallery ? () => setView({ kind: "languages" }) : undefined}
       />
       {dialog}
       {session?.kind === "new" && (

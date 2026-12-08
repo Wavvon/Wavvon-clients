@@ -42,6 +42,8 @@ export type StoredLangPack = StoredPackage<LangManifest> & {
   origin?: LangOrigin;
   /** Epoch ms of the last install or edit. */
   savedAt?: number;
+  /** The directory listing it was installed from, so a pack whose file names no author is still found again. */
+  listingId?: string;
 };
 
 export function validateLangManifest(raw: unknown): LangManifest {
@@ -145,6 +147,27 @@ export async function registerInstalledLanguages(store: LanguageStore = deviceLa
 
 export async function installLangPack(bytes: Uint8Array, store: LanguageStore = deviceLanguageStore) {
   const stored: StoredLangPack = { id: newPackageId(), ...loadLangPack(bytes), origin: "file", savedAt: Date.now() };
+  await store.put(stored);
+  return registerLangPack(stored);
+}
+
+/** A pack taken from the directory: stored with the hash it was published under,
+ *  which is how a later listing is told to be an update. `replaceId` keeps the id
+ *  of the earlier install, so an app language chosen by id survives it. */
+export async function installDirectoryLangPack(
+  bytes: Uint8Array,
+  listing: { id: string; sha256: string },
+  replaceId?: string,
+  store: LanguageStore = deviceLanguageStore,
+) {
+  const stored: StoredLangPack = {
+    id: replaceId ?? newPackageId(),
+    sha256: listing.sha256,
+    listingId: listing.id,
+    ...loadLangPack(bytes),
+    origin: "file",
+    savedAt: Date.now(),
+  };
   await store.put(stored);
   return registerLangPack(stored);
 }

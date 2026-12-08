@@ -1,4 +1,4 @@
-import i18n from 'i18next';
+import i18n, { type TFunction } from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import ICU from 'i18next-icu';
 import { setFormatLocale } from '@wavvon/core';
@@ -109,6 +109,24 @@ export async function setLanguage(id: string) {
   // changeLanguage to the same code does not re-render; emitting it does.
   if (i18n.language === code) i18n.emit('languageChanged', code);
   else await i18n.changeLanguage(code);
+}
+
+/** A translator fixed to the language in use now. A pack for the same code
+ *  replaces that language's bundle when tried, so what must stay readable
+ *  while it is (the bar that offers to go back) is read from a copy. */
+export async function frozenTranslator(): Promise<TFunction> {
+  const code = i18n.language;
+  const copy = i18n.createInstance();
+  await copy.use(ICU).init({
+    lng: code,
+    fallbackLng: 'en',
+    resources: {
+      en: { translation: { ...(i18n.getResourceBundle('en', 'translation') as Record<string, string>) } },
+      [code]: { translation: { ...(i18n.getResourceBundle(code, 'translation') as Record<string, string>) } },
+    },
+    interpolation: { escapeValue: false },
+  });
+  return copy.t.bind(copy);
 }
 
 export async function initI18n(lng: string = 'en') {

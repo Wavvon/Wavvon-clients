@@ -50,7 +50,7 @@ describe("Settings > Aspetto > Lingua", () => {
 
   it("lists each installed pack with its coverage and origin, Modifica and the menu, then + Nuova traduzione", async () => {
     await mountCard(await packs());
-    expect(rowNames()).toEqual(["App language", "Sardu", "Lingua sarda logudorese"]);
+    expect(rowNames()).toEqual(["App language", "Sardu", "Lingua sarda logudorese", "Languages by others"]);
     const desc = qa(".vs-row-desc").map((n) => n.textContent);
     expect(desc[0]).toMatch(/^50% · made by you, on (3 December|December 3)$/);
     expect(desc[1]).toBe("50% · installed from file");
@@ -59,9 +59,17 @@ describe("Settings > Aspetto > Lingua", () => {
     expect(button("+ New translation")).toBeTruthy();
   });
 
-  it("does not offer another people's languages here", async () => {
+  it("the entry to other people's languages is disabled with the reason when there is no directory", async () => {
     await mountCard(await packs());
-    expect(document.body.textContent).not.toContain("Browse");
+    expect((button("Browse languages ›") as HTMLButtonElement).disabled).toBe(true);
+    expect(document.body.textContent).toContain("The public directory is not available yet");
+  });
+
+  it("the entry opens the gallery when a directory is configured", async () => {
+    const onBrowse = vi.fn();
+    await mountCard(await packs(), { onBrowse });
+    await click(button("Browse languages ›"));
+    expect(onBrowse).toHaveBeenCalledTimes(1);
   });
 
   it("the menu exports and removes, and removing asks first", async () => {

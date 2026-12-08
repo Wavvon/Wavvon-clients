@@ -12301,3 +12301,4 @@ button.ct-sticker-name:hover { text-decoration: underline dotted; }
 .tg-contrast.ok { color: var(--success); }
 .tg-contrast.low { color: var(--warning); }
 .tg-actions { display: flex; gap: 8px; margin-top: auto; }
+.tg-author-name { font-size: var(--text-xs); color: var(--text-faint); }
