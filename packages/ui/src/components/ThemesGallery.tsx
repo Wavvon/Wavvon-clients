@@ -14,6 +14,7 @@ import {
 import { newPackageId } from "../themes/packageStore";
 import { loadTheme, resolveScheme } from "../themes/theme";
 import { ThemeListingCard } from "./ThemeListingCard";
+import { bareKey, useAuthorNames } from "./useAuthorNames";
 
 interface Props {
   controller: ThemesController;
@@ -105,6 +106,7 @@ export function ThemesGallery({ controller, fetchWithTimeout, discoveryUrl }: Pr
       await controller.saveTheme({ id: findInstalled(l, controller.themes)?.id ?? newPackageId(), sha256: l.sha256, ...pkg });
     });
 
+  const authors = useAuthorNames(listings.map((l) => l.author_pubkey), discoveryUrl.replace(/\/+$/, ""), fetchWithTimeout);
   const scheme = resolveScheme(null, controller.mode, controller.systemDark);
   const visible = listings.filter((l) => matchesFilters(l, variant, contrast));
 
@@ -121,7 +123,6 @@ export function ThemesGallery({ controller, fetchWithTimeout, discoveryUrl }: Pr
   return (
     <div style={{ marginTop: 24 }}>
       {bar}
-      <label className="settings-label">{t("settings.theme.gallery.title")}</label>
       <input
         type="search"
         placeholder={t("settings.theme.gallery.search")}
@@ -154,6 +155,7 @@ export function ThemesGallery({ controller, fetchWithTimeout, discoveryUrl }: Pr
             <ThemeListingCard
               key={l.id}
               listing={l}
+              author={authors[bareKey(l.author_pubkey)]}
               scheme={scheme}
               passes={listingPassesContrast(l)}
               installed={!!installed}

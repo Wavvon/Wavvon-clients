@@ -12,6 +12,7 @@ import {
 import { deviceLanguageStore, installDirectoryLangPack, type LanguageStore, type StoredLangPack } from "../languages/langPack";
 import { EmptyPackError, endLangTrial, startLangTrial, type LangTrial } from "../languages/trial";
 import { LanguageListingCard } from "./LanguageListingCard";
+import { bareKey, useAuthorNames } from "./useAuthorNames";
 import { chooseLanguage } from "./settings/appearance/languageChoice";
 
 interface Props {
@@ -26,10 +27,6 @@ interface Props {
 
 const PAGE_SIZE = 20;
 
-function bareKey(pubkey: string): string {
-  return pubkey.replace(/^ed25519:/, "").toLowerCase();
-}
-
 export function LanguagesGallery({ fetchWithTimeout, discoveryUrl, onLanguageChanged, store = deviceLanguageStore }: Props) {
   const { t } = useTranslation();
   const [q, setQ] = useState("");
@@ -40,15 +37,14 @@ export function LanguagesGallery({ fetchWithTimeout, discoveryUrl, onLanguageCha
   const [unreachable, setUnreachable] = useState(false);
   const [coverage, setCoverage] = useState<CoverageFilter>("all");
   const [installed, setInstalled] = useState<StoredLangPack[]>([]);
-  const [authors, setAuthors] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [trial, setTrial] = useState<(LangTrial & { listing: LanguageListing }) | null>(null);
   const [error, setError] = useState<string | null>(null);
   const debounce = useRef<ReturnType<typeof setTimeout>>(undefined);
   const trialRef = useRef(trial);
   trialRef.current = trial;
-  const asked = useRef(new Set<string>());
   const base = discoveryUrl.replace(/\/+$/, "");
+  const authors = useAuthorNames(listings.map((l) => l.author_pubkey), base, fetchWithTimeout);
 
   const reload = useCallback(() => {
     store.list().then(setInstalled).catch(() => setInstalled([]));
@@ -77,20 +73,6 @@ export function LanguagesGallery({ fetchWithTimeout, discoveryUrl, onLanguageCha
     load(q, page);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page]);
-
-  // Authors are shown by the name on their directory listing; the key stays in the tooltip.
-  useEffect(() => {
-    for (const key of new Set(listings.map((l) => bareKey(l.author_pubkey)))) {
-      if (asked.current.has(key)) continue;
-      asked.current.add(key);
-      fetchWithTimeout(`${base}/api/identities/${key}`)
-        .then((res) => (res.ok ? (res.json() as Promise<{ name?: string }>) : null))
-        .then((doc) => {
-          if (doc && typeof doc.name === "string" && doc.name) setAuthors((a) => ({ ...a, [key]: doc.name as string }));
-        })
-        .catch(() => {});
-    }
-  }, [listings, base, fetchWithTimeout]);
 
   function onSearch(value: string) {
     setQ(value);
@@ -186,7 +168,6 @@ export function LanguagesGallery({ fetchWithTimeout, discoveryUrl, onLanguageCha
   return (
     <div style={{ marginTop: 24 }}>
       {bar}
-      <label className="settings-label">{t("settings.language.gallery.title")}</label>
       <input
         type="search"
         placeholder={t("settings.language.gallery.search")}
