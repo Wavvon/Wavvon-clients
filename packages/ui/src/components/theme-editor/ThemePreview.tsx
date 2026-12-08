@@ -19,6 +19,19 @@ const LAYOUT: HubLayout = { pinned: SAMPLE_HUBS.map((h) => h.hub_id), folders: [
 const NOTIFY: Record<string, NotifyMode> = {};
 const IDS = SAMPLE_CHANNELS.map((c) => c.id);
 
+// Literal keys (not built from ids) so the unused-keys check can see them.
+const CHANNEL_NAME_KEY: Record<string, string> = {
+  general: "themeeditor.sample.channel_general",
+  weather: "themeeditor.sample.channel_weather",
+  events: "themeeditor.sample.channel_events",
+};
+const HUB_NAME_KEY: Record<string, string> = {
+  "hub-orbit": "themeeditor.sample.hub_orbit",
+  "hub-green": "themeeditor.sample.hub_green",
+  "hub-red": "themeeditor.sample.hub_red",
+  "hub-violet": "themeeditor.sample.hub_violet",
+};
+
 function Part({ id, label, className, children }: { id: PartId; label: string; className?: string; children: ReactNode }) {
   return (
     <div className={`te-part${className ? ` ${className}` : ""}`} data-part={id} data-label={label} role="button" tabIndex={0} aria-label={label}>
@@ -40,13 +53,21 @@ export function ThemePreview({ vars, scheme, background, chips }: Props) {
   const { t } = useTranslation();
   const event = useMemo(() => ({ ...SAMPLE_EVENT, title: t("themeeditor.sample.event_title"), description: t("themeeditor.sample.event_body") }), [t]);
   const known = useMemo(() => new Set(SAMPLE_PEOPLE.map((u) => u.display_name ?? "")), []);
+  // The sample content follows the app language, like the rest of the editor.
+  const channels = useMemo(() => SAMPLE_CHANNELS.map((c) => {
+    const key = CHANNEL_NAME_KEY[c.id];
+    if (!key) return c;
+    return { ...c, name: t(key), description: c.id === "general" ? t("themeeditor.sample.topic") : c.description };
+  }), [t]);
+  const hubs = useMemo(() => SAMPLE_HUBS.map((h) => ({ ...h, hub_name: t(HUB_NAME_KEY[h.hub_id]) })), [t]);
+  const general = channels.find((c) => c.id === "general")!;
   const category = (id: string, name: string) => (
-    <SortableCategoryItem key={id} channel={{ ...SAMPLE_CHANNELS.find((c) => c.id === id)!, name }} collapsed={false} childCount={0} onToggleCollapsed={noop} onContextMenu={noop} onAdd={noop} />
+    <SortableCategoryItem key={id} channel={{ ...channels.find((c) => c.id === id)!, name }} collapsed={false} childCount={0} onToggleCollapsed={noop} onContextMenu={noop} onAdd={noop} />
   );
   const item = (id: string, over: { selected?: boolean; unread?: boolean } = {}) => (
     <SortableChannelItem
       key={id}
-      channel={SAMPLE_CHANNELS.find((c) => c.id === id)!}
+      channel={channels.find((c) => c.id === id)!}
       selected={!!over.selected}
       unread={!!over.unread}
       muted={false}
@@ -63,7 +84,7 @@ export function ThemePreview({ vars, scheme, background, chips }: Props) {
     <div className="te-stage" data-theme-scope={scheme} style={{ ...vars, ...background }}>
       <Part id="topbar" label={t(PART_LABEL.topbar)}>
         <HubTopBar
-          hubs={SAMPLE_HUBS}
+          hubs={hubs}
           activeHubId="hub-orbit"
           view="channels"
           multiHub
@@ -80,7 +101,7 @@ export function ThemePreview({ vars, scheme, background, chips }: Props) {
           onSwitchHub={noop}
           onRemoveHub={noop}
           onOpenSearch={noop}
-          userMenu={{ name: "lunaverde", publicKey: "pk-luna", status: "online", customStatus: null, onSetStatus: noop, onSetCustomStatus: noop, onOpenSettings: noop }}
+          userMenu={{ name: "luna", publicKey: "pk-luna", status: "online", customStatus: null, onSetStatus: noop, onSetCustomStatus: noop, onOpenSettings: noop }}
         />
       </Part>
       <div className="te-body">
@@ -102,16 +123,16 @@ export function ThemePreview({ vars, scheme, background, chips }: Props) {
           <Part id="header" label={t(PART_LABEL.header)}>
             <div className="channel-header">
               <div className="channel-header-info">
-                <h1 className="channel-header-title">{"# "}{SAMPLE_CHANNELS[1].name}</h1>
-                <p className="channel-description">{SAMPLE_CHANNELS[1].description}</p>
+                <h1 className="channel-header-title">{"# "}{general.name}</h1>
+                <p className="channel-description">{general.description}</p>
               </div>
             </div>
           </Part>
           <Part id="messages" label={t(PART_LABEL.messages)} className="te-messages">
             <ol className="messages">
               <li className="message message-row">
-                <span className="message-avatar"><Avatar name="lunaverde" pubkey="pk-luna" size={40} /></span>
-                <span className="message-meta"><span className="message-sender">lunaverde</span><span className="message-time">21:02</span></span>
+                <span className="message-avatar"><Avatar name="luna" pubkey="pk-luna" size={40} /></span>
+                <span className="message-meta"><span className="message-sender">luna</span><span className="message-time">21:02</span></span>
                 <span className="message-main"><span className="message-content">{t("themeeditor.sample.message_one")}</span></span>
               </li>
               <li className="message message-row message-mentioned">
@@ -128,7 +149,7 @@ export function ThemePreview({ vars, scheme, background, chips }: Props) {
             <div className="input-area">
               <div className="composer-shell">
                 <div className="composer-more"><span className="composer-btn">+</span></div>
-                <input type="text" readOnly placeholder={t("composer.placeholder", { channel: "generale" })} />
+                <input type="text" readOnly placeholder={t("composer.placeholder", { channel: general.name })} />
                 <div className="composer-actions"><span className="composer-send">{">"}</span></div>
               </div>
             </div>
