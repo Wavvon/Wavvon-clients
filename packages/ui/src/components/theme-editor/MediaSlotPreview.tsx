@@ -17,7 +17,7 @@ export function MediaSlotPreview({ kind, path, bytes, label }: Props) {
 
   useEffect(() => {
     if (!bytes) return setUrl(null);
-    const next = URL.createObjectURL(new Blob([bytes as BlobPart], { type: kind === "icons" ? mimeOf(path) : "audio/*" }));
+    const next = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mimeOf(path) }));
     setUrl(next);
     return () => {
       audio.current?.pause();
