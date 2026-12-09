@@ -178,7 +178,7 @@ function emptyDrSession(): DRSession {
 // the sender's plaintext is stashed locally at send time and read back when
 // rendering history. Desktop keeps DM history in its per-account local
 // store; this is web's minimal equivalent.
-// ponytail: one localStorage key per sent encrypted DM, never pruned —
+// One localStorage key per sent encrypted DM, never pruned —
 // move into a bounded per-conversation blob if it ever matters.
 function saveOwnPlaintext(messageId: string, content: string): void {
   try { setScoped(`wavvon_dm_own_${messageId}`, content); } catch {}

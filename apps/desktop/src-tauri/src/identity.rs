@@ -192,7 +192,7 @@ impl Identity {
     /// error. Every DM and voice-key path routes through here so there is
     /// exactly one place that choice is made.
     ///
-    // ponytail: re-reads paired_identity.json per call, so decrypting a page
+    // Re-reads paired_identity.json per call, so decrypting a page
     // of DMs stats (primary device) or reads+parses (paired device) that file
     // once per message. It is a sub-KB file and the alternative is caching
     // keyed on the active account, which has to invalidate on account switch

@@ -337,9 +337,8 @@ export function ForumPostDetail({
     if (!post) return;
     try {
       if (allianceId) {
-        // ponytail: alliance forum federation only proxies adding a
-        // reaction, not removing one -- a repeat click on an already-active
-        // reaction here is a no-op until an unreact proxy exists.
+        // The hub proxies only adding a reaction in an alliance forum, so a
+        // click on your own reaction cannot remove it yet (#684).
         if (me) return;
         await actions.reactAlliancePost!(allianceId, channelId, post.id, emoji);
       } else if (me) {

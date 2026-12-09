@@ -13,7 +13,7 @@
 /// The hub clamps every one of these lists to 500.
 pub(crate) const LIST_PAGE_SIZE: usize = 500;
 
-// ponytail: bounded so a server that stops advancing the cursor cannot spin
+// Bounded so a server that stops advancing the cursor cannot spin
 // here. The keyset comparison is strict, so it cannot legitimately repeat a
 // row.
 pub(crate) const LIST_MAX_PAGES: usize = 40;

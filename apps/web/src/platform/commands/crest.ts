@@ -25,7 +25,7 @@ export function crestChoiceActions(memberKey: string): CrestChoiceActions {
   };
 }
 
-// ponytail: a PATCH per connect, since /me does not say what is worn. One
+// A PATCH per connect, since /me does not say what is worn. One
 // small request per hub; read it back first if hubs ever start counting.
 /** On connect: tell this hub the crest chosen in Settings, if one was. */
 export function applySavedCrest(hubUrl: string): void {

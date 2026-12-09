@@ -57,11 +57,6 @@ pub(crate) fn get_my_public_key(state: State<'_, AppState>) -> Result<String, St
     device_public_key()
 }
 
-#[tauri::command]
-pub(crate) fn get_my_pubkey(state: State<'_, AppState>) -> Result<String, String> {
-    get_my_public_key(state)
-}
-
 // ---------------------------------------------------------------------------
 // Public profile / directory
 // ---------------------------------------------------------------------------

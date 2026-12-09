@@ -6,7 +6,7 @@ import { absoluteCrest, type User } from "@wavvon/ui";
 /** The hub's `USERS_MAX_LIMIT`. Asking for more is clamped server-side. */
 const PAGE_SIZE = 500;
 
-// ponytail: bounded at 20k members so a server that stopped advancing the
+// Bounded at 20k members so a server that stopped advancing the
 // cursor can't spin here forever. The keyset uses a strict `>` so it cannot
 // legitimately repeat a row; raise this if a hub ever gets that big.
 const MAX_PAGES = 40;

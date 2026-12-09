@@ -32,7 +32,7 @@ const RESOLUTIONS = [
 ] as const;
 const FRAME_RATES = [15, 30, 60, 120, 144];
 
-// ponytail: a flat bits-per-pixel guess (1080p30 is about 2.5 Mbps); the
+// A flat bits-per-pixel guess (1080p30 is about 2.5 Mbps); the
 // encoder spends less on a still screen, which the live readout shows.
 const BITS_PER_PIXEL = 0.04;
 
