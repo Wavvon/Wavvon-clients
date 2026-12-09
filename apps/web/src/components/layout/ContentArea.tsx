@@ -23,7 +23,6 @@ import {
   type ForumActions,
   type MessageRowActions,
   type CreateEventPayload,
-  type Poll,
   type HubEvent,
   type RsvpStatus,
   type HubEmoji,
@@ -42,7 +41,7 @@ import {
   getAllianceChannelPosts, getAllianceChannelPost,
   createAllianceChannelPost, createAllianceChannelReply, reactAllianceChannelPost,
   getEvents, getEvent, createEvent, rsvpEvent, deleteEvent,
-  getEventRsvps, getEventAssignments, createEventSquadRooms, previewHubInfo,
+  getEventRsvps, getEventAssignments, createEventSquadRooms, reconnectHubWebSocket,
   uploadFile,
   getAllianceMembers, listAlliancePeople, activeHubSupports,
 } from "@platform";
@@ -136,8 +135,6 @@ function onComponentInteract(messageId: string, customId: string, values: string
     ws?.send({ type: "component_interaction", message_id: messageId, custom_id: customId, values });
   } catch { /* no active session to send over */ }
 }
-
-interface TypingEntry { name: string; ts: number }
 
 interface SlashCommandEntry {
   command: string;
@@ -342,7 +339,9 @@ export function ContentArea(props: Props) {
         messagesEndChannelRef={channelMessages.messagesEndChannelRef}
         messagesContainerRef={channelMessages.messagesContainerRef}
         messageInputRef={channelMessages.messageInputRef}
-        onReconnect={() => {}}
+        onReconnect={() => {
+          if (hubLifecycle.activeHubId) reconnectHubWebSocket(hubLifecycle.activeHubId);
+        }}
         onToggleReaction={channelMessages.handleToggleReaction}
         onSetReplyTarget={channelMessages.setReplyTarget}
         onSaveEdit={channelMessages.handleSaveEdit}

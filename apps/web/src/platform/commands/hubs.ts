@@ -544,6 +544,10 @@ export async function reauthorizeHub(
   setSession(hub_id, { ...s, token, ws, scope, canonical_pubkey: canonicalPubkey || s.canonical_pubkey });
 }
 
+export function reconnectHubWebSocket(hub_id: string): void {
+  getSession(hub_id)?.ws?.reconnectNow();
+}
+
 // Opens the hub's WebSocket for a session that was deliberately left
 // disconnected because it was lobby-scoped (see addHub/reauthorizeHub).
 // Called once /lobby/submit-pow reports promotion — the same token that was

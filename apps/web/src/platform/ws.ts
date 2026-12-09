@@ -479,6 +479,18 @@ export class HubWebSocket {
     this.send({ type: "voice_leave", channel_id: channelId });
   }
 
+  /** A manual retry: skip the backoff wait and try now. A socket that is
+   *  open or already opening is left alone. */
+  reconnectNow(): void {
+    if (this.closed) return;
+    const state = this.ws?.readyState;
+    if (state === WebSocket.OPEN || state === WebSocket.CONNECTING) return;
+    if (this.retryTimer !== null) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.backoff = BACKOFF_INITIAL;
+    this.connect();
+  }
+
   close(): void {
     this.closed = true;
     if (this.retryTimer !== null) clearTimeout(this.retryTimer);
