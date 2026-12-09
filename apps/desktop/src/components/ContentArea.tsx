@@ -45,7 +45,7 @@ import {
   type StickerActions,
   PinnedMessagesModal,
 } from "@wavvon/ui";
-import type { AllianceScrollback, PendingFilesState } from "@wavvon/ui";
+import type { AlliancePeopleActions, AllianceScrollback, PendingFilesState } from "@wavvon/ui";
 import { absoluteCrest, withProgramNames } from "@wavvon/ui";
 
 function domainOf(url: string): string {
@@ -206,7 +206,9 @@ interface Props {
   voicePartByChannel: Record<string, VoiceParticipant[]>;
   canMoveMembers: boolean;
   onMoveMember: (targetPubkey: string, targetChannelId: string, eventId?: string) => void;
-  onStartConversation?: (pubkey: string) => void;
+  onStartConversation?: (pubkey: string, via?: { hubUrl: string; masterPubkey: string; displayName?: string | null }) => void;
+  dmPeerNames?: Record<string, string>;
+  alliancePeopleActions?: AlliancePeopleActions;
   stickerActions?: StickerActions;
   onSendVoice?: (file: File) => Promise<void>;
   /** Absent on a hub without `channels.markunread`. */

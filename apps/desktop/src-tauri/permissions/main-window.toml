@@ -211,6 +211,7 @@ commands.allow = [
   "list_alliance_shared_channels",
   "get_alliance_channel_messages",
   "send_alliance_channel_message",
+  "list_alliance_people",
   "alliance_forum_list_posts",
   "alliance_forum_get_post",
   "alliance_forum_create_post",

@@ -354,6 +354,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   const selectedChannelIdRef = useRef<string | null>(null);
 
   const dms = useDms({
+    accountId,
     publicKeyRef,
     activeHubIdRef,
     selectedConversationForTypingRef,

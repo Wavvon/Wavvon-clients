@@ -1,5 +1,5 @@
 import { memberActivity } from "@wavvon/ui";
-import type { AllianceScrollback, MessageRowActions, SoundboardChip } from "@wavvon/ui";
+import type { AllianceMember, AlliancePeopleActions, AlliancePerson, AllianceScrollback, MessageRowActions, SoundboardChip } from "@wavvon/ui";
 import { HubStreamsPanel, liveScreenShares, typingForScope } from "@wavvon/ui";
 import { ContentArea } from "./ContentArea";
 import { useEffect } from "react";
@@ -61,6 +61,18 @@ interface Props {
   firstNotify: ReturnType<typeof useFirstNotify>;
   savedActions: Pick<MessageRowActions, "isSaved" | "toggleSaved" | "remind">;
 }
+
+const alliancePeopleActions: AlliancePeopleActions = {
+  getAllianceMembers: (allianceId) => invoke<AllianceMember[]>("get_alliance_members", { allianceId }),
+  listAlliancePeople: (allianceId, hubPublicKey, opts) =>
+    invoke<AlliancePerson[]>("list_alliance_people", {
+      allianceId,
+      hub: hubPublicKey,
+      q: opts.q,
+      cursor: opts.cursor,
+      limit: opts.limit,
+    }),
+};
 
 // Absorbs desktop's ContentArea call site (itself an app-local wrapper
 // around the shared ContentArea) the same way ChannelSidebarContainer
@@ -251,7 +263,9 @@ export function ContentAreaContainer({
         voicePartByChannel={voice.voicePartByChannel}
         canMoveMembers={canMoveMembers}
         onMoveMember={handleMoveMember}
-        onStartConversation={(pubkey) => void dms.startDmWith(pubkey)}
+        onStartConversation={(pubkey, via) => void dms.handleStartConversation(pubkey, via)}
+        dmPeerNames={dms.peerNames}
+        alliancePeopleActions={caps.includes("alliance.people") ? alliancePeopleActions : undefined}
         stickerActions={stickerActions}
         onSendVoice={channelMessages.handleSendVoice}
         savedActions={savedActions}

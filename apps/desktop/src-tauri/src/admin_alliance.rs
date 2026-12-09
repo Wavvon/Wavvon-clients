@@ -114,6 +114,34 @@ pub(crate) async fn get_alliance_members(
     Ok(detail.members)
 }
 
+/// `GET /alliances/{id}/people`: one partner hub's opted-in members, paged.
+#[tauri::command]
+pub(crate) async fn list_alliance_people(
+    alliance_id: String,
+    hub: String,
+    q: Option<String>,
+    cursor: Option<String>,
+    limit: u32,
+    state: State<'_, AppState>,
+) -> Result<serde_json::Value, String> {
+    let (hub_url, token) = active_session(&state)?;
+    let mut query = vec![("hub", hub), ("limit", limit.to_string())];
+    if let Some(q) = q.filter(|q| !q.is_empty()) {
+        query.push(("q", q));
+    }
+    if let Some(c) = cursor {
+        query.push(("cursor", c));
+    }
+    crate::http::send_json(
+        state
+            .http_client
+            .get(format!("{hub_url}/alliances/{alliance_id}/people"))
+            .query(&query)
+            .bearer_auth(&token),
+    )
+    .await
+}
+
 /// One alliance: its member hubs with the day each joined, and the people switch.
 #[tauri::command]
 pub(crate) async fn get_alliance(

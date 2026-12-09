@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-list-alliance-people"
+description = "Enables the list_alliance_people command without any pre-configured scope."
+commands.allow = ["list_alliance_people"]
+
+[[permission]]
+identifier = "deny-list-alliance-people"
+description = "Denies the list_alliance_people command without any pre-configured scope."
+commands.deny = ["list_alliance_people"]

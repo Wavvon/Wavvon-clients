@@ -1413,6 +1413,12 @@
           "markdownDescription": "Enables the list_admin_recovery_requests command without any pre-configured scope."
         },
         {
+          "description": "Enables the list_alliance_people command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-alliance-people",
+          "markdownDescription": "Enables the list_alliance_people command without any pre-configured scope."
+        },
+        {
           "description": "Enables the list_alliance_shared_channels command without any pre-configured scope.",
           "type": "string",
           "const": "allow-list-alliance-shared-channels",
@@ -3613,6 +3619,12 @@
           "type": "string",
           "const": "deny-list-admin-recovery-requests",
           "markdownDescription": "Denies the list_admin_recovery_requests command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the list_alliance_people command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-alliance-people",
+          "markdownDescription": "Denies the list_alliance_people command without any pre-configured scope."
         },
         {
           "description": "Denies the list_alliance_shared_channels command without any pre-configured scope.",
