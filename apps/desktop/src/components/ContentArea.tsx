@@ -65,11 +65,6 @@ const forumActions: ForumActions = {
   createReply: (channelId, postId, body, replyToId, attachmentIds) =>
     invoke<{ id: string }>("forum_create_reply", { channelId, postId, body, replyToId, attachmentIds }),
   uploadAttachment: (channelId, file) => uploadAttachment(channelId, file),
-  // ponytail: these 8 don't have a #[tauri::command] on the Rust side yet --
-  // wired against the hub's real channel/post-scoped routes so backend-engineer
-  // can add forum_edit_post/forum_delete_post/forum_edit_reply/forum_delete_reply/
-  // forum_add_post_reaction/forum_remove_post_reaction/forum_add_reply_reaction/
-  // forum_remove_reply_reaction by mirroring forum_pin_post's pattern.
   editPost: (channelId, postId, title, body, tagIds) =>
     invoke<void>("forum_edit_post", { channelId, postId, title, body, tagIds }),
   deletePost: (channelId, postId) => invoke<void>("forum_delete_post", { channelId, postId }),

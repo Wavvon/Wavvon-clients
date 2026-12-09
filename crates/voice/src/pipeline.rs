@@ -209,7 +209,7 @@ impl VoiceKeys {
     /// Returns `true` (and advances the watermark) when `ctr` is newer than
     /// anything seen for this key; `false` for at-or-below (drop).
     ///
-    /// ponytail: a single watermark, not a sliding-window bitmap -- the spec
+    /// A single watermark, not a sliding-window bitmap -- the spec
     /// explicitly accepts this ("small reorder window allowed"); upgrade to
     /// a bitmap if real-network reordering turns out to matter in practice.
     pub fn check_replay(&mut self, sender_id: u16, key_id: u32, ctr: u64) -> bool {

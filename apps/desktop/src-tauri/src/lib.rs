@@ -366,7 +366,6 @@ pub fn run() {
             identity_cmd::get_recovery_phrase,
             identity_cmd::recover_identity_from_phrase,
             identity_cmd::get_my_public_key,
-            identity_cmd::get_my_pubkey,
             identity_cmd::fetch_public_profile,
             identity_cmd::submit_to_directory,
             directory_identity::directory_identity_get,
@@ -438,7 +437,6 @@ pub fn run() {
             recovery::get_rotation_request_bundle,
             recovery::attest_rotation_request,
             // Events and polls
-            events_polls::create_event,
             events_polls::vote_poll,
             events_polls::create_poll,
             events_polls::get_channel_polls,

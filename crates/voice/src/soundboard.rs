@@ -84,7 +84,7 @@ fn decode_packets(packets: &[Vec<u8>], channel_count: u8) -> Result<Vec<f32>> {
         Channels::Mono
     };
     if channel_count > 2 {
-        // ponytail: mapping families beyond stereo (surround/ambisonics) are
+        // Mapping families beyond stereo (surround/ambisonics) are
         // not supported -- soundboard clips are short mono/stereo effects,
         // upgrade to a full channel-mapping table if that ever changes.
         bail!("Soundboard clips with more than 2 channels are not supported");
@@ -171,7 +171,7 @@ pub fn mix_clip_into_frame(frame: &mut [f32], clip: &mut ActiveClip) -> bool {
 
 /// Naive linear-interpolation resampler.
 ///
-/// ponytail: no anti-alias filter, just linear interpolation between
+/// No anti-alias filter, just linear interpolation between
 /// neighboring samples -- audible quality loss on a big rate change, but
 /// soundboard clips are short low-stakes sound effects, not music mastering.
 /// Upgrade to a proper sinc/windowed-filter resampler (e.g. the `rubato`

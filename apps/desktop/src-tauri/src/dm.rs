@@ -1563,7 +1563,7 @@ fn dr_sessions_path() -> Result<std::path::PathBuf, String> {
 // consumed at encrypt time, the receiving chain belongs to the peer), so the
 // sender's plaintext is stashed per message id at send time and read back
 // when rendering history. Mirrors web's scoped-localStorage stash.
-// ponytail: one flat JSON map, never pruned — split per conversation if a
+// One flat JSON map, never pruned — split per conversation if a
 // heavy DM user ever notices.
 fn load_own_plaintexts() -> std::collections::HashMap<String, DmPlaintext> {
     // Entries written before attachments were stashed are bare strings.

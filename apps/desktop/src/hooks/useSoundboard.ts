@@ -34,7 +34,7 @@ export function useSoundboard(voiceChannelId: string | null) {
     invoke("soundboard_play_clip", { clipId: clip.id, channelId: voiceChannelId }).catch(() => {
       setPlayingClipId((cur) => (cur === clip.id ? null : cur));
     });
-    // ponytail: the audio pipeline has no "clip finished" callback back to
+    // The audio pipeline has no "clip finished" callback back to
     // JS, so the playing-lock clears on a timer sized to the clip's own
     // duration rather than a real end-of-playback event. Upgrade: emit a
     // Tauri event from the send task when it drains the clip.

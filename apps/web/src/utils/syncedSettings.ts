@@ -18,11 +18,11 @@ interface SyncedKey {
   scoped: boolean;
 }
 
-// ponytail: the unscoped keys below are device-global, shared by every account
+// The unscoped keys below are device-global, shared by every account
 // on this machine — with two identities in one browser, whichever one syncs
 // last wins the theme. Scope them per-account if that ever bites; today they
 // already behave that way locally.
-// ponytail: the hub list rides here as last-writer-wins, like every other
+// The hub list rides here as last-writer-wins, like every other
 // synced value. Two browsers open at once, each adding a different hub, and one
 // addition is lost until it is re-added. A union merge would fix that and break
 // removal instead (a hub deleted on one device comes back from the other), so

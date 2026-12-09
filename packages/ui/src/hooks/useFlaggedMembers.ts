@@ -17,7 +17,7 @@ export function useFlaggedMembers(
   useEffect(() => {
     if (!list) return;
     let cancelled = false;
-    // ponytail: first page only (hub max 200); a hub with more pending flags
+    // First page only (hub max 200); a hub with more pending flags
     // leaves the rest unmarked here, still listed in the moderation tab.
     list("pending")
       .then((rows) => { if (!cancelled) setFlags(groupFlagsBySubject(rows)); })

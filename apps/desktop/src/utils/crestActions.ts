@@ -24,7 +24,7 @@ export function buildCrestChoiceActions(hubs: Hub[], memberKey: string): CrestCh
   };
 }
 
-// ponytail: a PATCH per hub per launch, since /me does not say what is worn.
+// A PATCH per hub per launch, since /me does not say what is worn.
 /** Tells each newly connected hub the crest chosen in Settings, if one was. */
 export function useApplySavedCrest(hubs: Hub[]): void {
   const applied = useRef(new Set<string>());

@@ -28,10 +28,9 @@ export function useSyncedHubLayout(accountId: string | null, hubIds: string[]) {
   const pushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (pushTimerRef.current) clearTimeout(pushTimerRef.current); }, []);
 
-  // ponytail: only the member's own edits are pushed, never a prune, but an
-  // edit still pushes a layout without the hubs this device lacks, so their
-  // pins and folder places on the other client are lost. Merge with the
-  // pulled layout if that bites.
+  // Only the member's own edits are pushed, never a prune, but an edit
+  // still pushes a layout without the hubs this device lacks, so their pins
+  // and folder places on the other client are lost (#685).
   const setLayout = useCallback((next: HubLayout) => {
     setLocal(next);
     if (pushTimerRef.current) clearTimeout(pushTimerRef.current);
