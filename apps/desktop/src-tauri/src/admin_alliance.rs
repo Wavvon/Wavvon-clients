@@ -357,6 +357,121 @@ pub(crate) async fn send_alliance_channel_message(
     Ok(())
 }
 
+/// `GET /alliances/{id}/channels/{cid}/posts`: an alliance-shared forum's
+/// posts, read through this hub's alliance proxy.
+#[tauri::command]
+pub(crate) async fn alliance_forum_list_posts(
+    alliance_id: String,
+    channel_id: String,
+    cursor: Option<String>,
+    tag_id: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<serde_json::Value, String> {
+    let (hub_url, token) = active_session(&state)?;
+    // Matches FORUM_PAGE_SIZE in packages/ui, as forum_list_posts does.
+    let mut query = vec![("limit", "50".to_string())];
+    if let Some(c) = cursor {
+        query.push(("cursor", c));
+    }
+    if let Some(t) = tag_id {
+        query.push(("tag", t));
+    }
+    crate::http::send_json(
+        state
+            .http_client
+            .get(format!(
+                "{hub_url}/alliances/{alliance_id}/channels/{channel_id}/posts"
+            ))
+            .query(&query)
+            .bearer_auth(&token),
+    )
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn alliance_forum_get_post(
+    alliance_id: String,
+    channel_id: String,
+    post_id: String,
+    after: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<serde_json::Value, String> {
+    let (hub_url, token) = active_session(&state)?;
+    let mut req = state.http_client.get(format!(
+        "{hub_url}/alliances/{alliance_id}/channels/{channel_id}/posts/{post_id}"
+    ));
+    if let Some(after) = after {
+        req = req.query(&[("after", after)]);
+    }
+    crate::http::send_json(req.bearer_auth(&token)).await
+}
+
+/// Remote writes carry no tags and no attachments (forum.md §10.4).
+#[tauri::command]
+pub(crate) async fn alliance_forum_create_post(
+    alliance_id: String,
+    channel_id: String,
+    title: String,
+    body: String,
+    state: State<'_, AppState>,
+) -> Result<serde_json::Value, String> {
+    let (hub_url, token) = active_session(&state)?;
+    crate::http::send_json(
+        state
+            .http_client
+            .post(format!(
+                "{hub_url}/alliances/{alliance_id}/channels/{channel_id}/posts"
+            ))
+            .bearer_auth(&token)
+            .json(&serde_json::json!({ "title": title, "body": body })),
+    )
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn alliance_forum_create_reply(
+    alliance_id: String,
+    channel_id: String,
+    post_id: String,
+    body: String,
+    reply_to_id: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<serde_json::Value, String> {
+    let (hub_url, token) = active_session(&state)?;
+    crate::http::send_json(
+        state
+            .http_client
+            .post(format!(
+                "{hub_url}/alliances/{alliance_id}/channels/{channel_id}/posts/{post_id}/replies"
+            ))
+            .bearer_auth(&token)
+            .json(&serde_json::json!({ "body": body, "reply_to_id": reply_to_id })),
+    )
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn alliance_forum_react_post(
+    alliance_id: String,
+    channel_id: String,
+    post_id: String,
+    emoji: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let (hub_url, token) = active_session(&state)?;
+    crate::http::send_ok(
+        state
+            .http_client
+            .post(format!(
+                "{hub_url}/alliances/{alliance_id}/channels/{channel_id}/posts/{post_id}/reactions"
+            ))
+            .bearer_auth(&token)
+            .json(&serde_json::json!({ "emoji": emoji })),
+    )
+    .await?;
+    Ok(())
+}
+
 #[tauri::command]
 pub(crate) async fn share_channel_with_alliance(
     alliance_id: String,

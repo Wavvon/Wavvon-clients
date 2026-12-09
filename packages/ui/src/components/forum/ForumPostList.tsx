@@ -56,7 +56,7 @@ export function ForumPostList({ channelId, channelName, channelDescription, canC
     setReadRefused(false);
     try {
       const res = allianceId
-        ? await actions.listAlliancePosts!(allianceId, channelId, cur, tagId)
+        ? await actions.listAlliancePosts(allianceId, channelId, cur, tagId)
         : await actions.listPosts(channelId, cur, tagId);
       setPosts((prev) => replace ? res.posts : [...prev, ...res.posts]);
       setCursor(res.cursor);

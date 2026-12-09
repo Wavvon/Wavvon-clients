@@ -83,7 +83,7 @@ export function ForumComposer({ channelId, actions, onCreated, onCancel, allianc
         ? (await Promise.all(pendingFiles.map((f) => actions.uploadAttachment!(channelId, f.file)))).map((a) => a.id)
         : undefined;
       const result = allianceId
-        ? await actions.createAlliancePost!(allianceId, channelId, title.trim(), body.trim())
+        ? await actions.createAlliancePost(allianceId, channelId, title.trim(), body.trim())
         : await actions.createPost(channelId, title.trim(), body.trim(), selectedTagIds, attachmentIds);
       pendingFiles.forEach((f) => URL.revokeObjectURL(f.objectUrl));
       onCreated(result.id);
