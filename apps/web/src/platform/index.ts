@@ -34,6 +34,7 @@ export {
   verifyLanFingerprint,
   restorePersistedHubs,
   connectHubWebSocket,
+  reconnectHubWebSocket,
   ChallengeRequiredError,
   fetchAdmissionChallenge,
   submitAdmissionChallenge,
