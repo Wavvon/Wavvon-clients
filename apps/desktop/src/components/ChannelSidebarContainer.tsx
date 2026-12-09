@@ -145,6 +145,7 @@ export function ChannelSidebarContainer({
       micBelowGate={voice.micBelowGate}
       onOpenVoiceSettings={openVoiceSettings}
       users={users}
+      dmPeerNames={dms.peerNames}
       publicKey={publicKey}
       pingByHub={hubLifecycle.pingByHub}
       hubBannerUrl={hubBannerUrl(activeHubUrl, caps.includes("hub.landing"), landing)}
