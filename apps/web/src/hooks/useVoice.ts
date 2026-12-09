@@ -4,7 +4,7 @@ import { activeSession, activeHubSupports, getMyChannelPermissions, fetchSoundbo
 import { raiseHand, lowerHand, grantTalk, listRaisedHands, listVoicePins, pinVoice, unpinVoice } from "../platform/commands/voice";
 import type { MyChannelPermissions } from "@platform";
 import { playSound, playVoiceTone, formatPubkey, createPositionCoalescer, isVoiceJoinNotGranted, type PositionCoalescer } from "@wavvon/core";
-import { useBatchedAnnouncement, ROOM_MAP_RADIUS, heardSpeakers } from "@wavvon/ui";
+import { useBatchedAnnouncement, ROOM_MAP_ATTENUATION, heardSpeakers } from "@wavvon/ui";
 import i18n from "@wavvon/i18n";
 import type { Channel, VoiceParticipant, MeInfo, SoundboardClip } from "@shared/types";
 import { getScoped, setScoped } from "../utils/accountScope";
@@ -107,6 +107,9 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
   const [selfDeafened, setSelfDeafened] = useState(false);
   const [micBelowGate, setMicBelowGate] = useState(false);
   const voiceSessionRef = useRef<VoiceSession | null>(null);
+  // The hub answers a voice join with `voice_zone_state` before the session
+  // exists; it waits here and the session takes it when created.
+  const earlyZonesRef = useRef<{ channelId: string; zones: VoiceZone[] } | null>(null);
   useEffect(() => { voiceSessionRef.current?.setSilenced(silencedUsers); }, [silencedUsers]);
   // A join in flight, waiting for the main WS to reply with `voice_joined`
   // (resolved from onVoiceState below — see the CRITICAL note on
@@ -382,6 +385,9 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     // set-after-start silently dropped every early key.
     voiceSessionRef.current = session;
     session.setSilenced(silencedRef.current);
+    const early = earlyZonesRef.current;
+    earlyZonesRef.current = null;
+    if (early?.channelId === joined.channel_id) session.handleZoneState(early.channelId, early.zones);
     try {
       await session.start();
     } catch (e) {
@@ -735,7 +741,8 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
   function onVoiceZoneState(raw: unknown) {
     const m = raw as { channel_id?: string; zones?: VoiceZone[] };
     if (!m.channel_id || !m.zones) return;
-    voiceSessionRef.current?.handleZoneState(m.channel_id, m.zones);
+    if (voiceSessionRef.current) voiceSessionRef.current.handleZoneState(m.channel_id, m.zones);
+    else earlyZonesRef.current = { channelId: m.channel_id, zones: m.zones };
     // Only sent on our own voice join, so it is the room we are in.
     const z = m.zones[0];
     const me = publicKeyRef.current;
@@ -800,7 +807,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
       zone_id: crypto.randomUUID(),
       name: "room",
       coordinate_system: "2d",
-      attenuation: { model: "linear", max_radius: ROOM_MAP_RADIUS },
+      attenuation: ROOM_MAP_ATTENUATION,
       auth_mode: "any_channel_member",
     });
   }
