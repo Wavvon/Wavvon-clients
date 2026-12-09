@@ -5,6 +5,8 @@ import type { Conversation, DmMessage, DmMessageFull, Attachment, Hub } from "..
 
 
 export interface DmsParams {
+  /** Scopes what this hook stores on the device to the account. */
+  accountId: string | null;
   publicKeyRef: RefObject<string | null>;
   activeHubIdRef: RefObject<string | null>;
   selectedConversationForTypingRef: RefObject<Conversation | null>;
@@ -38,6 +40,14 @@ export interface DmsReturn {
   loadConversations: () => Promise<void>;
   selectConversation: (conv: Conversation) => Promise<void>;
   startDmWith: (targetKey: string, targetHubUrl?: string | null) => Promise<void>;
+  /** Starts a DM with someone who may be a stranger to the active hub, such as
+   *  a person on an allied hub's People list: `via` says where they live. */
+  handleStartConversation: (
+    pubkey: string,
+    via?: { hubUrl: string; masterPubkey: string; displayName?: string | null },
+  ) => Promise<void>;
+  /** Names of DM peers who are not members of the hub being viewed. */
+  peerNames: Record<string, string>;
   /** In a group, adds the people; in a 1:1, starts a new group with the peer and them. */
   handleAddPeople: (pubkeys: string[]) => Promise<void>;
   handleLeaveGroup: () => Promise<void>;
@@ -56,6 +66,7 @@ export interface DmsReturn {
 }
 
 export function useDms({
+  accountId,
   publicKeyRef,
   activeHubIdRef,
   selectedConversationForTypingRef,
@@ -204,13 +215,45 @@ export function useDms({
     }
   }
 
-  async function startDmWith(targetKey: string, targetHubUrl?: string | null) {
+  const peerNamesKey = `wavvon.dmPeerNames.${accountId ?? ""}`;
+  const [peerNames, setPeerNames] = useState<Record<string, string>>(() => {
     try {
-      const memberHubs: Record<string, string> = {};
-      if (targetHubUrl) memberHubs[targetKey] = targetHubUrl;
+      return JSON.parse(localStorage.getItem(peerNamesKey) ?? "{}") as Record<string, string>;
+    } catch {
+      return {};
+    }
+  });
+
+  function rememberPeerName(pubkey: string, name: string) {
+    setPeerNames((prev) => {
+      const next = { ...prev, [pubkey]: name };
+      localStorage.setItem(peerNamesKey, JSON.stringify(next));
+      return next;
+    });
+  }
+
+  async function startDmWith(targetKey: string, targetHubUrl?: string | null) {
+    await openDm(targetKey, targetHubUrl ? { [targetKey]: targetHubUrl } : {}, {});
+  }
+
+  async function handleStartConversation(
+    pubkey: string,
+    via?: { hubUrl: string; masterPubkey: string; displayName?: string | null },
+  ) {
+    if (via?.displayName) rememberPeerName(pubkey, via.displayName);
+    await openDm(
+      pubkey,
+      via ? { [pubkey]: via.hubUrl } : {},
+      via ? { [pubkey]: via.masterPubkey } : {},
+    );
+  }
+
+  async function openDm(targetKey: string, memberHubs: Record<string, string>, memberMasters: Record<string, string>) {
+    try {
       const conv = await invoke<Conversation>("create_conversation", {
         members: [targetKey],
         memberHubs,
+        memberMasters,
       });
       setConversations((prev) => {
         if (prev.some((c) => c.id === conv.id)) return prev;
@@ -442,6 +485,8 @@ export function useDms({
     loadConversations,
     selectConversation,
     startDmWith,
+    handleStartConversation,
+    peerNames,
     handleAddPeople,
     handleLeaveGroup,
     handleSendDm,

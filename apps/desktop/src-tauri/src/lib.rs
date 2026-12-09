@@ -345,6 +345,7 @@ pub fn run() {
             admin_alliance::list_alliance_shared_channels,
             admin_alliance::get_alliance_channel_messages,
             admin_alliance::send_alliance_channel_message,
+            admin_alliance::list_alliance_people,
             admin_alliance::alliance_forum_list_posts,
             admin_alliance::alliance_forum_get_post,
             admin_alliance::alliance_forum_create_post,

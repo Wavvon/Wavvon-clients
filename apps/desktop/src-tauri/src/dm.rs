@@ -161,6 +161,7 @@ pub(crate) async fn list_conversations(
 pub(crate) async fn create_conversation(
     members: Vec<String>,
     member_hubs: Option<HashMap<String, String>>,
+    member_masters: Option<HashMap<String, String>>,
     state: State<'_, AppState>,
 ) -> Result<ConversationInfo, String> {
     let (hub_url, token) = active_session(&state)?;
@@ -172,6 +173,7 @@ pub(crate) async fn create_conversation(
             .json(&serde_json::json!({
                 "members": members,
                 "member_hubs": member_hubs.unwrap_or_default(),
+                "member_masters": member_masters.unwrap_or_default(),
             })),
     )
     .await
