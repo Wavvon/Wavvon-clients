@@ -174,7 +174,7 @@ export function ForumPostDetail({
 
   function fetchPage(after?: string) {
     return allianceId
-      ? actions.getAlliancePost!(allianceId, channelId, postId, after)
+      ? actions.getAlliancePost(allianceId, channelId, postId, after)
       : actions.getPost(channelId, postId, after);
   }
 
@@ -242,7 +242,7 @@ export function ForumPostDetail({
     setSubmitting(true);
     try {
       if (allianceId) {
-        await actions.createAllianceReply!(allianceId, channelId, post.id, replyBody.trim(), replyTo);
+        await actions.createAllianceReply(allianceId, channelId, post.id, replyBody.trim(), replyTo);
       } else {
         // Upload every pending file before creating the reply -- a partial
         // upload failure must not leave a reply with some attachments missing.
@@ -340,7 +340,7 @@ export function ForumPostDetail({
         // The hub proxies only adding a reaction in an alliance forum, so a
         // click on your own reaction cannot remove it yet (#684).
         if (me) return;
-        await actions.reactAlliancePost!(allianceId, channelId, post.id, emoji);
+        await actions.reactAlliancePost(allianceId, channelId, post.id, emoji);
       } else if (me) {
         await actions.removePostReaction(channelId, post.id, emoji);
       } else {

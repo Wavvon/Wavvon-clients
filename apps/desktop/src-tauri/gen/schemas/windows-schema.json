@@ -519,6 +519,36 @@
           "markdownDescription": "Enables the admin_update_outgoing_webhook command without any pre-configured scope."
         },
         {
+          "description": "Enables the alliance_forum_create_post command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-alliance-forum-create-post",
+          "markdownDescription": "Enables the alliance_forum_create_post command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the alliance_forum_create_reply command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-alliance-forum-create-reply",
+          "markdownDescription": "Enables the alliance_forum_create_reply command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the alliance_forum_get_post command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-alliance-forum-get-post",
+          "markdownDescription": "Enables the alliance_forum_get_post command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the alliance_forum_list_posts command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-alliance-forum-list-posts",
+          "markdownDescription": "Enables the alliance_forum_list_posts command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the alliance_forum_react_post command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-alliance-forum-react-post",
+          "markdownDescription": "Enables the alliance_forum_react_post command without any pre-configured scope."
+        },
+        {
           "description": "Enables the alliance_managers command without any pre-configured scope.",
           "type": "string",
           "const": "allow-alliance-managers",
@@ -2689,6 +2719,36 @@
           "type": "string",
           "const": "deny-admin-update-outgoing-webhook",
           "markdownDescription": "Denies the admin_update_outgoing_webhook command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the alliance_forum_create_post command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-alliance-forum-create-post",
+          "markdownDescription": "Denies the alliance_forum_create_post command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the alliance_forum_create_reply command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-alliance-forum-create-reply",
+          "markdownDescription": "Denies the alliance_forum_create_reply command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the alliance_forum_get_post command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-alliance-forum-get-post",
+          "markdownDescription": "Denies the alliance_forum_get_post command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the alliance_forum_list_posts command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-alliance-forum-list-posts",
+          "markdownDescription": "Denies the alliance_forum_list_posts command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the alliance_forum_react_post command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-alliance-forum-react-post",
+          "markdownDescription": "Denies the alliance_forum_react_post command without any pre-configured scope."
         },
         {
           "description": "Denies the alliance_managers command without any pre-configured scope.",

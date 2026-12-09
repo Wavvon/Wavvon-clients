@@ -20,6 +20,7 @@ import type {
   AppProfile,
   PostSummary,
   PostDetail,
+  ReplyView,
   ForumTagDef,
   UserProfile,
 } from "../types";
@@ -51,8 +52,6 @@ function domainOf(url: string): string {
   try { return new URL(url).hostname; } catch { return url; }
 }
 
-// Desktop has no alliance-forum access yet (federation write-proxy is a
-// web-only surface so far), so the alliance-prefixed actions stay unset.
 // Reply-thread pagination (the old desktop forum_get_post_replies command)
 // is dropped here -- the hub never registered a GET route for
 // /channels/:cid/posts/:pid/replies, so that command 404'd already.
@@ -93,6 +92,16 @@ const forumActions: ForumActions = {
       position: updates.position ?? null,
     }),
   deleteTag: (tagId) => invoke<void>("forum_delete_tag", { tagId }),
+  listAlliancePosts: async (allianceId, channelId, cursor, tagId) =>
+    forumPage(await invoke<PostSummary[]>("alliance_forum_list_posts", { allianceId, channelId, cursor, tagId })),
+  getAlliancePost: (allianceId, channelId, postId, after) =>
+    invoke<PostDetail>("alliance_forum_get_post", { allianceId, channelId, postId, after }),
+  createAlliancePost: (allianceId, channelId, title, body) =>
+    invoke<{ id: string }>("alliance_forum_create_post", { allianceId, channelId, title, body }),
+  createAllianceReply: (allianceId, channelId, postId, body, replyToId) =>
+    invoke<ReplyView>("alliance_forum_create_reply", { allianceId, channelId, postId, body, replyToId }),
+  reactAlliancePost: (allianceId, channelId, postId, emoji) =>
+    invoke<void>("alliance_forum_react_post", { allianceId, channelId, postId, emoji }),
 };
 
 interface SelectedAllianceChannel {

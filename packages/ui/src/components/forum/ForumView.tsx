@@ -20,14 +20,13 @@ export interface ForumAllianceContext {
  * them to its hubFetch-based platform layer. Every non-alliance op takes
  * channelId (the hub's REST routes are channel-scoped) even where the
  * caller already knows it locally, so a single consistent shape works for
- * both platforms. Alliance variants are optional -- desktop doesn't wire
- * alliance forum access. */
+ * both platforms. */
 export interface ForumActions {
   listPosts: (channelId: string, cursor?: string, tagId?: string) => Promise<PostListResponse>;
-  listAlliancePosts?: (allianceId: string, channelId: string, cursor?: string, tagId?: string) => Promise<PostListResponse>;
+  listAlliancePosts: (allianceId: string, channelId: string, cursor?: string, tagId?: string) => Promise<PostListResponse>;
   /** `after` is the previous page's `reply_cursor`. */
   getPost: (channelId: string, postId: string, after?: string) => Promise<PostDetail>;
-  getAlliancePost?: (allianceId: string, channelId: string, postId: string, after?: string) => Promise<PostDetail>;
+  getAlliancePost: (allianceId: string, channelId: string, postId: string, after?: string) => Promise<PostDetail>;
   createPost: (
     channelId: string,
     title: string,
@@ -35,7 +34,7 @@ export interface ForumActions {
     tagIds?: string[],
     attachmentIds?: string[],
   ) => Promise<{ id: string }>;
-  createAlliancePost?: (allianceId: string, channelId: string, title: string, body: string) => Promise<{ id: string }>;
+  createAlliancePost: (allianceId: string, channelId: string, title: string, body: string) => Promise<{ id: string }>;
   createReply: (
     channelId: string,
     postId: string,
@@ -44,11 +43,11 @@ export interface ForumActions {
     attachmentIds?: string[],
   ) => Promise<{ id: string }>;
   /** Uploads a single file to the channel's attachment storage before post
-   * creation; unset on platforms/contexts with no upload endpoint wired
-   * (desktop, and the alliance write-proxy) -- ForumComposer hides the
+   * creation; unset where no upload endpoint is wired
+   * (the alliance write-proxy) -- ForumComposer hides the
    * attach UI entirely when this is absent. */
   uploadAttachment?: (channelId: string, file: File) => Promise<AttachmentRef>;
-  createAllianceReply?: (
+  createAllianceReply: (
     allianceId: string,
     channelId: string,
     postId: string,
@@ -83,7 +82,7 @@ export interface ForumActions {
   removePostReaction: (channelId: string, postId: string, emoji: string) => Promise<void>;
   addReplyReaction: (channelId: string, postId: string, replyId: string, emoji: string) => Promise<void>;
   removeReplyReaction: (channelId: string, postId: string, replyId: string, emoji: string) => Promise<void>;
-  reactAlliancePost?: (allianceId: string, channelId: string, postId: string, emoji: string) => Promise<void>;
+  reactAlliancePost: (allianceId: string, channelId: string, postId: string, emoji: string) => Promise<void>;
 }
 
 interface Props {
