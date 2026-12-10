@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { collectSyncedSettings, applySyncedSettings, SYNCED_KEYS } from "../syncedSettings";
+import { collectSyncedSettings, applySyncedSettings, markSavedHubsSynced, SYNCED_KEYS } from "../syncedSettings";
 import { setActiveAccountId } from "../../identity/store";
 
 const store: Record<string, string> = {};
@@ -74,17 +74,41 @@ describe("the pulled hub list (#686)", () => {
   const a = { hub_id: "a", hub_url: "https://a.example" };
   const b = { hub_id: "b", hub_url: "https://b.example" };
   const c = { hub_id: "c", hub_url: "https://c.example" };
+  const HUBS = "wavvon:acct:acct-1:wavvon:saved_hubs";
+  const hubs = () => JSON.parse(collectSyncedSettings()["wavvon:saved_hubs"]);
+  const pull = (list: unknown[]) => applySyncedSettings({ "wavvon:saved_hubs": JSON.stringify(list) });
 
-  it("keeps a hub only this browser has, after the ones from other devices", () => {
-    applySyncedSettings({ "wavvon:saved_hubs": JSON.stringify([c]) });
-    applySyncedSettings({ "wavvon:saved_hubs": JSON.stringify([a, b]) });
-    expect(JSON.parse(collectSyncedSettings()["wavvon:saved_hubs"])).toEqual([a, b, c]);
+  it("keeps a hub joined in a browser that never synced, after the ones from other devices", () => {
+    localStorage.setItem(HUBS, JSON.stringify([c]));
+    pull([a, b]);
+    expect(hubs()).toEqual([a, b, c]);
+  });
+
+  it("drops a hub another device removed instead of bringing it back", () => {
+    localStorage.setItem(HUBS, JSON.stringify([a, b]));
+    pull([a, b]);
+    pull([a]);
+    expect(hubs()).toEqual([a]);
+  });
+
+  it("keeps a hub joined here since the last sync", () => {
+    pull([a]);
+    localStorage.setItem(HUBS, JSON.stringify([a, c]));
+    pull([a]);
+    expect(hubs()).toEqual([a, c]);
+  });
+
+  it("drops a hub this browser pushed once another device has removed it", () => {
+    localStorage.setItem(HUBS, JSON.stringify([a, c]));
+    markSavedHubsSynced(collectSyncedSettings());
+    pull([a]);
+    expect(hubs()).toEqual([a]);
   });
 
   it("takes the remote list as it is when it already holds every local hub", () => {
-    applySyncedSettings({ "wavvon:saved_hubs": JSON.stringify([a]) });
-    expect(applySyncedSettings({ "wavvon:saved_hubs": JSON.stringify([b, a]) })).toBe(true);
-    expect(JSON.parse(collectSyncedSettings()["wavvon:saved_hubs"])).toEqual([b, a]);
-    expect(applySyncedSettings({ "wavvon:saved_hubs": JSON.stringify([b, a]) })).toBe(false);
+    pull([a]);
+    expect(pull([b, a])).toBe(true);
+    expect(hubs()).toEqual([b, a]);
+    expect(pull([b, a])).toBe(false);
   });
 });
