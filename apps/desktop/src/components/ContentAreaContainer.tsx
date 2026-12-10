@@ -33,6 +33,7 @@ interface Props {
   channels: Channel[];
   users: User[];
   publicKey: string | null;
+  onBreadcrumbCategoryClick: (categoryId: string) => void;
   blockedUsers: Set<string>;
   knownDisplayNames: Set<string>;
   myDisplayName: string | null;
@@ -83,7 +84,7 @@ const alliancePeopleActions: AlliancePeopleActions = {
 export function ContentAreaContainer({
   cameras,
   soundboardChipsByChannel,
-  allianceScrollback, allianceReadRefused, view, channels, users, publicKey, blockedUsers,
+  allianceScrollback, allianceReadRefused, view, channels, users, publicKey, onBreadcrumbCategoryClick, blockedUsers,
   knownDisplayNames, myDisplayName, isAdmin, myRoles,
   memberSidebarHidden, setMemberSidebarHidden, hideBirthdays,
   openEditDescription, setUserContextMenu, slashCommands, openImage,
@@ -265,6 +266,7 @@ export function ContentAreaContainer({
         onMoveMember={handleMoveMember}
         onStartConversation={(pubkey, via) => void dms.handleStartConversation(pubkey, via)}
         dmPeerNames={dms.peerNames}
+        onBreadcrumbCategoryClick={onBreadcrumbCategoryClick}
         alliancePeopleActions={caps.includes("alliance.people") ? alliancePeopleActions : undefined}
         stickerActions={stickerActions}
         onSendVoice={channelMessages.handleSendVoice}

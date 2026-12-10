@@ -119,6 +119,7 @@ interface SlashCommandEntry {
 }
 
 interface Props {
+  onBreadcrumbCategoryClick: (categoryId: string) => void;
   view: "channels" | "dms";
   activeHubId: string | null;
   hubs: Hub[];
@@ -371,10 +372,6 @@ export function ContentArea(props: Props) {
             connected={!!activeHub}
           />
         }
-        // Desktop's sidebar doesn't track collapsed-category state the way
-        // web's does (ChannelSidebar collapse persistence), so the
-        // breadcrumb renders but a crumb click is a no-op here for now.
-        onBreadcrumbCategoryClick={() => {}}
         forumActions={forumActions}
         messageRowActions={messageRowActions}
         stickerActions={props.stickerActions}
