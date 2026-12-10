@@ -151,6 +151,10 @@ export function useWsHandlers({
                   payload: JSON.stringify({ type: "voice_whisper_optout", enabled: true }),
                 }).catch(() => { /* session raced away */ });
               }
+              // Presence changes during the gap arrived as events we never saw.
+              if (hub_id === activeHubIdRef.current) {
+                invoke<User[]>("list_users").then(setUsers).catch(() => {});
+              }
               onHubReconnected(hub_id);
             } else {
               scheduleReconnect(hub_id);
@@ -201,6 +205,35 @@ export function useWsHandlers({
                 : u,
             );
           });
+        })
+      );
+
+      scope.add(
+        listen<{ hub_id: string; public_key: string; online: boolean }>("member-presence", (event) => {
+          const p = event.payload;
+          if (p.hub_id !== activeHubIdRef.current) return;
+          setUsers((prev) => {
+            // A member who joined after our roster load is not in it yet:
+            // refetch, and stamp them online, since the snapshot can race
+            // their presence registration and no further event would fix it.
+            if (!prev.some((u) => u.public_key === p.public_key)) {
+              invoke<User[]>("list_users")
+                .then((list) => setUsers(list.map((u) => u.public_key === p.public_key ? { ...u, online: p.online } : u)))
+                .catch(() => {});
+              return prev;
+            }
+            return prev.map((u) => u.public_key === p.public_key ? { ...u, online: p.online } : u);
+          });
+        })
+      );
+
+      scope.add(
+        listen<{ hub_id: string }>("hub-lagged", (event) => {
+          if (event.payload.hub_id !== activeHubIdRef.current) return;
+          // Events of any kind were dropped: resync what only events keep
+          // current. Voice participants are polled already.
+          onChannelsChanged();
+          invoke<User[]>("list_users").then(setUsers).catch(() => {});
         })
       );
 
