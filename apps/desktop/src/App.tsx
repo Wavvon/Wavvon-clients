@@ -33,6 +33,7 @@ import type { GlobalSearchResult } from "@wavvon/ui";
 import { useWhisperReply } from "./hooks/useWhisperReply";
 import { useCollapsedCategories } from "./hooks/useCollapsedCategories";
 import { useIdentityBackup } from "./hooks/useIdentityBackup";
+import { useSyncedFlag } from "./hooks/useSyncedFlag";
 import { useBlockedUsers } from "./hooks/useBlockedUsers";
 import { useActiveApps } from "./hooks/useActiveApps";
 import { useMiniAppVoiceBridge } from "./hooks/useMiniAppVoiceBridge";
@@ -51,7 +52,7 @@ import {
   formatPubkey,
   buildChannelTree,
 } from "@wavvon/core";
-import { appSessionKey, classifyHubRefusal, type HubRefusal } from "@wavvon/core";
+import { appSessionKey, channelPath, classifyHubRefusal, type HubRefusal } from "@wavvon/core";
 import { useNotificationPrefs } from "./hooks/useNotificationPrefs";
 import { useUnreadCounts, useBatchedAnnouncement } from "@wavvon/ui";
 import { unreadPersistence } from "./unreadPersistence";
@@ -114,6 +115,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     bumpUnread,
     clearUnread,
     clearHubUnread,
+    seedUnreadFromServer,
   } = unreadCounts;
 
   const notifyPrefs = useNotificationPrefs();
@@ -196,7 +198,19 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     return hubNotifyMode[hubId] === "silent" ? muteDeadlines.hubs[hubId] : undefined;
   }
 
-  const { collapsedCategories, toggleCategoryCollapsed } = useCollapsedCategories();
+  const { collapsedCategories, toggleCategoryCollapsed, expandCategories } = useCollapsedCategories();
+
+  // A breadcrumb crumb unfolds the categories above it and scrolls the
+  // sidebar to it; two frames so the unfolded rows exist before scrolling.
+  function handleBreadcrumbCategoryClick(categoryId: string) {
+    if (!activeHubId) return;
+    expandCategories(activeHubId, channelPath(channels, categoryId).slice(0, -1).map((c) => c.id));
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        document.getElementById(`sidebar-node-${categoryId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    });
+  }
   const { blockedUsers, toggleBlockUser } = useBlockedUsers();
   const { notice, showNotice, dismissNotice } = useNoticeToast();
 
@@ -754,8 +768,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     handleUserAddFriend: handleUserAddFriendFromHook,
   } = useFriends({ setError, setToast });
 
-  const [hideSilenced, setHideSilenced] = useState(false);
-  const [hideBirthdays, setHideBirthdays] = useState(false);
+  const [hideSilenced, setHideSilenced] = useSyncedFlag(accountId, "wavvon.hideSilenced");
+  const [hideBirthdays, setHideBirthdays] = useSyncedFlag(accountId, "wavvon.hideBirthdays");
 
   // Auto-dismiss toast after 5 seconds
   useEffect(() => {
@@ -920,6 +934,12 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       setUsers(u);
       const c = await invoke<Conversation[]>("list_conversations");
       setConversations(c);
+      if (activeHub) {
+        const hubId = activeHub.hub_id;
+        invoke<{ channel_id: string; unread_count: number }[]>("get_unread_counts")
+          .then((counts) => seedUnreadFromServer(hubId, counts))
+          .catch(() => {});
+      }
       // Reset selection when switching hub
       channelMessages.setSelectedAllianceChannel(null);
       channelMessages.setAllianceMessages([]);
@@ -1055,18 +1075,6 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       clearSlashCommands();
     }
   }, [activeHubId]);
-
-  // Refresh users every 10 seconds for active hub
-  useEffect(() => {
-    if (!hasActiveHub) return;
-    const interval = setInterval(async () => {
-      try {
-        const u = await invoke<User[]>("list_users");
-        setUsers(u);
-      } catch {}
-    }, 10000);
-    return () => clearInterval(interval);
-  }, [hasActiveHub, activeHubId]);
 
   async function startDmWithAndClose(targetKey: string, targetHubUrl?: string | null) {
     await startDmWith(targetKey, targetHubUrl);
@@ -1601,6 +1609,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                   channels={channels}
                   users={users}
                   publicKey={publicKey}
+                  onBreadcrumbCategoryClick={handleBreadcrumbCategoryClick}
+                  selfInvisible={myPresence.status === "invisible"}
                   blockedUsers={blockedUsers}
                   knownDisplayNames={knownDisplayNames}
                   myDisplayName={myDisplayName}
