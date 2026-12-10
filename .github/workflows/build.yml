@@ -12,6 +12,8 @@ on:
       - 'eslint.config.mjs'
       - 'wire-vectors/**'
       - 'scripts/check-wire-vectors.mjs'
+      - 'scripts/check-parity-props.mjs'
+      - 'scripts/parity-baseline.json'
   pull_request:
     branches: [main, develop]
     paths:
@@ -23,6 +25,8 @@ on:
       - 'eslint.config.mjs'
       - 'wire-vectors/**'
       - 'scripts/check-wire-vectors.mjs'
+      - 'scripts/check-parity-props.mjs'
+      - 'scripts/parity-baseline.json'
 
 jobs:
   check-web:
