@@ -1,5 +1,6 @@
 import type { HomeHubList, RevocationEntry, SignedPrefsBlob, SubkeyCert } from "@shared/types";
 import type { PairingOffer, PairingClaim, PairingComplete, PairingStatus } from "@wavvon/core";
+import type { PublicHubProfile } from "@wavvon/ui";
 import { buildHomeHubList, buildSubkeyCert, masterSeedHex, masterPublicKeyHex, publicKeyHex } from "@wavvon/core";
 import i18n from "@wavvon/i18n";
 import { saveIdentity, holdsMasterSeed, type IdentityRecord } from "@identity/index";
@@ -15,6 +16,18 @@ export async function getHomeHubDesignation(pubkey: string): Promise<HomeHubList
   try {
     const res = await hubFetch(`/identity/${pubkey}/designation`);
     return (await res.json()) as HomeHubList;
+  } catch (e) {
+    if (e instanceof HubApiError && e.status === 404) return null;
+    throw e;
+  }
+}
+
+/** A member's signed public profile on the active hub (`GET /profile/{pk}`):
+ *  the hubs they chose to list. Null when they publish none. */
+export async function fetchPublicProfile(pubkey: string): Promise<PublicHubProfile | null> {
+  try {
+    const res = await hubFetch(`/profile/${encodeURIComponent(pubkey)}`);
+    return (await res.json()) as PublicHubProfile;
   } catch (e) {
     if (e instanceof HubApiError && e.status === 404) return null;
     throw e;

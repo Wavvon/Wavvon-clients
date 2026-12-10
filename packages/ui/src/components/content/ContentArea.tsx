@@ -97,6 +97,8 @@ interface Props {
   /** Live connection readout for the channel header, rendered by the app. */
   connectionStatus?: React.ReactNode;
   selfInvisible?: boolean;
+  /** Output device for screen-share audio; the system default when unset. */
+  mediaOutputDeviceId?: string;
   /** Viewer opt-out from the 🎂 badge (member list + message author rows). */
   hideBirthdays?: boolean;
   inputText: string;
@@ -205,6 +207,7 @@ export function ContentArea({
   pendingAttachments, channelFiles, stickToBottom, newWhileScrolledUp,
   hubConnected, reconnectingHubs, memberSidebarHidden, voiceActiveUsers, connectionStatus, voiceStage, memberActivity,
   selfInvisible,
+  mediaOutputDeviceId,
   hideBirthdays,
   inputText, typingByKey, dmTypingByKey,
   messagesEndRef, messagesEndChannelRef, messagesContainerRef, messageInputRef,
@@ -582,7 +585,7 @@ export function ContentArea({
               >
                 {activeScreenShares.length > 0 && screenShareViewerRef && (
                   <ErrorBoundary fallback={<p className="muted">{t("error.generic")}</p>}>
-                    <ScreenShareViewer ref={screenShareViewerRef} streams={activeScreenShares} onStopWatch={voiceStage.live?.onClose} />
+                    <ScreenShareViewer ref={screenShareViewerRef} streams={activeScreenShares} mediaOutputDeviceId={mediaOutputDeviceId} onStopWatch={voiceStage.live?.onClose} />
                   </ErrorBoundary>
                 )}
               </VoiceStage>
@@ -593,6 +596,7 @@ export function ContentArea({
                 <ScreenShareViewer
                   ref={screenShareViewerRef}
                   streams={activeScreenShares}
+                  mediaOutputDeviceId={mediaOutputDeviceId}
                 />
               </ErrorBoundary>
             )}

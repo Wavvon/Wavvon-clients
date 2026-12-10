@@ -109,11 +109,7 @@ export interface WsHubStreams {
 
 export type { ActiveStream } from "@wavvon/ui";
 
-export interface ScreenShareOpts {
-  quality: import("@wavvon/ui").ShareQuality;
-  includeWebcam: boolean;
-  webcamDeviceId: string;
-}
+export type { ScreenShareOpts } from "@wavvon/ui";
 
 // ---- Security Level Lobby ----
 

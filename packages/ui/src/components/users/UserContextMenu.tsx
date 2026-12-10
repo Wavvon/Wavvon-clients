@@ -5,11 +5,8 @@ import { formatPubkey, formatDateTime } from "@wavvon/core";
 import { safeRoleColor } from "../../utils/roleAppearance";
 import { askConfirm } from "../ConfirmDialog";
 
-/** Platform-calling operations the roster context menu needs. Role
- * management and moderation are wired on both clients; the social actions
- * (`dm`/`addFriend`/`toggleBlock`) and the "their hubs" lookup
- * are desktop-only today — web reaches the same actions from Friends/Block
- * settings instead, so the menu simply omits the buttons when unset. */
+/** Platform-calling operations the roster context menu needs. Both clients
+ * wire all of them; the optional ones hide their entry when unset. */
 export interface UserContextMenuActions {
   listRoles: () => Promise<RoleInfo[]>;
   listUserRoles: (pubkey: string) => Promise<RoleInfo[]>;

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { VoiceSettings, type StoredVoiceValues } from "@wavvon/ui";
 import { loadPttConfig, savePttConfig } from "../../../utils/pttConfig";
 import { useWebAudioDevices } from "../useWebAudioDevices";
+import { readMediaOutputDevice, writeMediaOutputDevice } from "../../../hooks/useMediaOutputDevice";
 import { useWebMicTest } from "../useWebMicTest";
 
 // The voice audio profile is persisted under this key; App reads it when
@@ -67,7 +68,7 @@ function loadValues(): StoredVoiceValues {
     customVad: p.customVad,
     customFrameMs: p.customFrameMs,
     customComplexity: p.customComplexity,
-    mediaOutputDevice: "",
+    mediaOutputDevice: readMediaOutputDevice(),
   };
 }
 
@@ -100,6 +101,7 @@ export function VoiceTab() {
     setOrRemove(INPUT_KEY, v.inputDevice);
     setOrRemove(OUTPUT_KEY, v.outputDevice);
     savePttConfig({ enabled: v.mode === "ptt", key: v.pttKey });
+    writeMediaOutputDevice(v.mediaOutputDevice);
     setSaved(loadValues());
   }
 
@@ -110,6 +112,7 @@ export function VoiceTab() {
       inputs={devices.inputs}
       outputs={devices.outputs}
       outputUnsupported={devices.outputUnsupported}
+      mediaOutputs={devices.mediaOutputs}
       micTest={micTest}
     />
   );

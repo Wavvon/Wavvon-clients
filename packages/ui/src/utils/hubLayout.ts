@@ -41,6 +41,37 @@ export function pruneLayout(layout: HubLayout, hubIds: string[]): HubLayout {
   return same ? layout : { folders, pinned };
 }
 
+/** Puts back what an edit made on the pruned view could not see: the hubs
+ *  in `full` this device does not have. The layout is synced, so another
+ *  device's pins and folder places must survive an edit here (#685). An
+ *  unknown pin keeps its place after the entry it followed; an unknown hub
+ *  goes back into its folder if the folder still exists. */
+export function mergeUnknownHubs(full: HubLayout, edited: HubLayout, hubIds: string[]): HubLayout {
+  const known = new Set(hubIds);
+  const fullFolderIds = new Set(full.folders.map((f) => f.id));
+  const isUnknownHub = (id: string) => !known.has(id) && !fullFolderIds.has(id);
+
+  const folders = edited.folders.map((f) => {
+    const before = full.folders.find((g) => g.id === f.id);
+    const lost = before ? before.hubs.filter((h) => isUnknownHub(h) && !f.hubs.includes(h)) : [];
+    return lost.length ? { ...f, hubs: [...f.hubs, ...lost] } : f;
+  });
+
+  const pinned = [...edited.pinned];
+  full.pinned.forEach((id, i) => {
+    if (!isUnknownHub(id) || pinned.includes(id)) return;
+    let at = 0;
+    for (let j = i - 1; j >= 0; j--) {
+      const k = pinned.indexOf(full.pinned[j]);
+      if (k >= 0) { at = k + 1; break; }
+    }
+    pinned.splice(at, 0, id);
+  });
+
+  const same = pinned.length === edited.pinned.length && folders.every((f, i) => f === edited.folders[i]);
+  return same ? edited : { folders, pinned };
+}
+
 export function folderOf(layout: HubLayout, hubId: string): HubFolder | undefined {
   return layout.folders.find((f) => f.hubs.includes(hubId));
 }

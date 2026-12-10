@@ -13,7 +13,7 @@ import {
 import { holdsMasterSeed, loadIdentity, type IdentityRecord } from "../identity/store";
 import { getHomeHubDesignation, getPrefsBlobFrom, putPrefsBlobTo } from "../platform/commands/identity";
 import { allSessions, getActiveHubId, getSession } from "../platform/session";
-import { collectSyncedSettings, applySyncedSettings } from "./syncedSettings";
+import { collectSyncedSettings, applySyncedSettings, markSavedHubsSynced } from "./syncedSettings";
 
 // Cross-device settings, riding the encrypted prefs blob the home-hub layer
 // already defines (docs/docs/home-hub.md "Prefs blob"). The hub stores
@@ -194,6 +194,7 @@ export async function startPrefsSync(onPulledChange: () => void): Promise<PrefsS
     }
     if (accepted) {
       base = contents;
+      markSavedHubsSynced(settings);
       return true;
     }
     // Every target refused: most likely a stale version counter (409). Re-read
