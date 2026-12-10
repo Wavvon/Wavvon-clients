@@ -80,7 +80,7 @@ import { publicJson } from "./platform/commands/crest";
 import { QuickInviteModal } from "@wavvon/ui";
 import { ChannelSettingsModal } from "@wavvon/ui";
 import { EditDescriptionModal } from "@wavvon/ui";
-import { AppLaunchCard, EventComposer, PollComposer, FocusTrap, GameModal, KeyboardShortcuts, ChannelContextMenu, VoiceMoveMenu, VoiceMoveToast, VoiceMovePromptModal, SearchBar, DiscoverPage, Lobby, HubSetupWizard, HubSuggestions, hubInterestsOrDefault } from "@wavvon/ui";
+import { AppLaunchCard, EventComposer, PollComposer, FocusTrap, GameModal, KeyboardShortcuts, ChannelPalette, ChannelContextMenu, VoiceMoveMenu, VoiceMoveToast, VoiceMovePromptModal, SearchBar, DiscoverPage, Lobby, HubSetupWizard, HubSuggestions, hubInterestsOrDefault } from "@wavvon/ui";
 import { createEvent, createPoll } from "@platform";
 import { moveChannelOptions } from "@wavvon/ui";
 import { useVoiceMoveUx, useVoiceKickedUx, usePresenceStatus, useHubSetupWizardGate } from "@wavvon/ui";
@@ -113,6 +113,7 @@ import { getActiveHubId, getSession, redeemInvite } from "@platform";
 import {
   getMessages,
   getUnreadCounts,
+  fetchPublicProfile,
   subscribeChannel,
 } from "@platform";
 import {
@@ -391,6 +392,7 @@ export default function App({ initialView }: AppProps = {}) {
   // === New web-only UI state ===
   const [showDiscover, setShowDiscover] = useState(false);
   const [showSearchBar, setShowSearchBar] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   // Full-screen image overlay, opened by clicking an image attachment. The
   // attachment renders inside a button either way, so without this the button
   // was there and did nothing.
@@ -981,6 +983,8 @@ export default function App({ initialView }: AppProps = {}) {
     },
     toggleBlock: toggleBlockUser,
     fetchMemberHistory,
+    fetchPublicProfile,
+    joinHub: (url) => hubCardActions.join(url.replace(/\/+$/, "")),
   };
 
   const knownDisplayNames = useMemo(
@@ -1003,6 +1007,12 @@ export default function App({ initialView }: AppProps = {}) {
     showQuickInvite, setShowQuickInvite,
     showSearchBar, setShowSearchBar,
     searchOpen, setSearchOpen,
+    paletteOpen, setPaletteOpen,
+    inVoice: voice.isInOrJoiningVoice,
+    toggleMute: voice.handleToggleMute,
+    toggleDeafen: voice.handleToggleDeafen,
+    joinVoice: (id) => void voice.handleVoiceJoin(id),
+    leaveVoice: voice.handleVoiceLeave,
   });
 
   // === Render ===
@@ -1106,6 +1116,13 @@ export default function App({ initialView }: AppProps = {}) {
 
       {showKeyboardShortcuts && (
         <KeyboardShortcuts onClose={() => setShowKeyboardShortcuts(false)} />
+      )}
+      {paletteOpen && (
+        <ChannelPalette
+          channels={channels.filter((c) => !c.is_category)}
+          onClose={() => setPaletteOpen(false)}
+          onSelect={(c) => { setPaletteOpen(false); void handleSelectChannel(c); }}
+        />
       )}
 
       {showDiscover && DISCOVERY_URL && (
