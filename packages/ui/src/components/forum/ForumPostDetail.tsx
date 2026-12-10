@@ -39,6 +39,8 @@ interface Props {
    * through the alliance proxy. `readOnly` always disables moderation and
    * edit/delete, which have no alliance write-proxy. */
   allianceId?: string;
+  /** The hub proxies removing a reaction and reacting to a reply. */
+  allianceFullReactions?: boolean;
   readOnly?: boolean;
   hubUrl?: string;
   canAttach?: boolean;
@@ -53,9 +55,12 @@ interface ReactionBarProps {
   reactions: ReactionCount[];
   onToggle: (emoji: string, me: boolean) => void;
   readOnly?: boolean;
+  /** Set when this hub cannot do it: the control shows disabled, saying why. */
+  addBlocked?: string;
+  removeBlocked?: string;
 }
 
-function ReactionBar({ reactions, onToggle, readOnly }: ReactionBarProps) {
+function ReactionBar({ reactions, onToggle, readOnly, addBlocked, removeBlocked }: ReactionBarProps) {
   const { t } = useTranslation();
   const [pickerOpen, setPickerOpen] = useState(false);
 
@@ -74,21 +79,26 @@ function ReactionBar({ reactions, onToggle, readOnly }: ReactionBarProps) {
 
   return (
     <div className="reaction-bar">
-      {shown.map((r) => (
-        <button
-          key={r.emoji}
-          className={`reaction-chip${r.me ? " active" : ""}`}
-          onClick={() => onToggle(r.emoji, r.me)}
-          title={r.me ? t("forum.reaction.remove") : t("forum.reaction.add")}
-        >
-          {r.emoji} {r.count}
-        </button>
-      ))}
+      {shown.map((r) => {
+        const blocked = r.me ? removeBlocked : addBlocked;
+        return (
+          <button
+            key={r.emoji}
+            className={`reaction-chip${r.me ? " active" : ""}`}
+            onClick={() => onToggle(r.emoji, r.me)}
+            disabled={!!blocked}
+            title={blocked ?? (r.me ? t("forum.reaction.remove") : t("forum.reaction.add"))}
+          >
+            {r.emoji} {r.count}
+          </button>
+        );
+      })}
       <div style={{ position: "relative", display: "inline-block" }}>
         <button
           className="btn-ghost reaction-add-btn"
           onClick={() => setPickerOpen((v) => !v)}
-          title={t("forum.reaction.add")}
+          disabled={!!addBlocked}
+          title={addBlocked ?? t("forum.reaction.add")}
         >
           +
         </button>
@@ -145,7 +155,7 @@ function AttachmentList({ attachments, hubUrl = "" }: { attachments: (Attachment
 }
 
 export function ForumPostDetail({
-  postId, channelId, publicKey, isAdmin, canManagePosts, actions, onBack, allianceId, readOnly,
+  postId, channelId, publicKey, isAdmin, canManagePosts, actions, onBack, allianceId, allianceFullReactions = false, readOnly,
   forumRequireTag, users, hubUrl, canAttach,
 }: Props) {
   const { t } = useTranslation();
@@ -337,10 +347,7 @@ export function ForumPostDetail({
     if (!post) return;
     try {
       if (allianceId) {
-        // The hub proxies only adding a reaction in an alliance forum, so a
-        // click on your own reaction cannot remove it yet (#684).
-        if (me) return;
-        await actions.reactAlliancePost(allianceId, channelId, post.id, emoji);
+        await actions.reactAlliance(allianceId, channelId, post.id, null, emoji, !me);
       } else if (me) {
         await actions.removePostReaction(channelId, post.id, emoji);
       } else {
@@ -355,18 +362,21 @@ export function ForumPostDetail({
   async function handleReplyReaction(replyId: string, emoji: string, me: boolean) {
     if (!post) return;
     try {
-      if (me) {
+      if (allianceId) {
+        await actions.reactAlliance(allianceId, channelId, post.id, replyId, emoji, !me);
+      } else if (me) {
         await actions.removeReplyReaction(channelId, post.id, replyId, emoji);
       } else {
         await actions.addReplyReaction(channelId, post.id, replyId, emoji);
       }
       await reload();
     } catch (e) {
-      setError(String(e));
+      setError(describeForumWriteError(e, t));
     }
   }
 
   const canModerate = !readOnly && (isAdmin || canManagePosts);
+  const hubCannotReact = allianceId && !allianceFullReactions ? t("forum.reaction.hub_cannot") : undefined;
 
   if (loading) return <div className="forum-detail"><p className="muted">{t("forum.detail.loading")}</p></div>;
   if (readRefused) {
@@ -475,6 +485,7 @@ export function ForumPostDetail({
           <ReactionBar
             reactions={post.reactions ?? []}
             onToggle={(emoji, me) => void handlePostReaction(emoji, me)}
+            removeBlocked={hubCannotReact}
           />
         </>
       )}
@@ -499,6 +510,7 @@ export function ForumPostDetail({
             onReplyTo={(id) => setReplyTo(replyTo === id ? undefined : id)}
             replyingTo={replyTo}
             onReaction={(emoji, me) => void handleReplyReaction(reply.id, emoji, me)}
+            reactionsBlocked={hubCannotReact}
             readOnly={readOnly}
             users={users}
           />
@@ -596,6 +608,8 @@ interface ReplyRowProps {
   onDelete: (id: string) => void;
   onReplyTo: (id: string) => void;
   onReaction: (emoji: string, me: boolean) => void;
+  /** Why this hub cannot react to replies here, if it cannot. */
+  reactionsBlocked?: string;
   readOnly?: boolean;
   users: User[];
 }
@@ -604,7 +618,7 @@ function ForumReplyRow({
   reply, replies, publicKey, canModerate,
   editingId, editingBody, replyingTo,
   onEditStart, onEditSave, onEditCancel, onEditBodyChange, onDelete, onReplyTo, onReaction,
-  readOnly, users, hubUrl,
+  reactionsBlocked, readOnly, users, hubUrl,
 }: ReplyRowProps) {
   const { t } = useTranslation();
   const quotedReply = reply.reply_to_id ? replies.find((r) => r.id === reply.reply_to_id) : null;
@@ -651,7 +665,8 @@ function ForumReplyRow({
           <ReactionBar
             reactions={reply.reactions ?? []}
             onToggle={onReaction}
-            readOnly={readOnly}
+            addBlocked={reactionsBlocked}
+            removeBlocked={reactionsBlocked}
           />
           <div className="forum-reply-actions">
             <button className="btn-ghost" onClick={() => onReplyTo(reply.id)}>

@@ -433,6 +433,7 @@
   "forum.list.title": "Post",
   "forum.no_tags_hint": "Nessun tag definito per questo forum — aggiungili nelle impostazioni del canale (sezione Tag) per poter taggare i post.",
   "forum.reaction.add": "Aggiungi reazione",
+  "forum.reaction.hub_cannot": "Questo hub non può ancora farlo in un forum di alleanza",
   "forum.reaction.remove": "Rimuovi reazione",
   "forum.tags.color": "Colore del tag",
   "forum.tags.create": "Crea il tag",

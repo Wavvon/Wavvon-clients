@@ -222,16 +222,24 @@ export async function createAllianceChannelReply(
   return r.json() as Promise<ReplyView>;
 }
 
-export async function reactAllianceChannelPost(
+/** Adds (`add`) or takes back a reaction on a post, or on one of its replies,
+ *  in an alliance-shared forum. Removal and replies need the hub's
+ *  `alliance.forumreactions`. */
+export async function reactAllianceForum(
   allianceId: string,
   channelId: string,
   postId: string,
+  replyId: string | null,
   emoji: string,
+  add: boolean,
 ): Promise<void> {
-  await hubFetch(`/alliances/${allianceId}/channels/${channelId}/posts/${postId}/reactions`, {
-    method: "POST",
-    body: JSON.stringify({ emoji }),
-  });
+  const base = `/alliances/${allianceId}/channels/${channelId}/posts/${postId}`
+    + (replyId ? `/replies/${replyId}` : "") + "/reactions";
+  if (add) {
+    await hubFetch(base, { method: "POST", body: JSON.stringify({ emoji }) });
+  } else {
+    await hubFetch(`${base}/${encodeURIComponent(emoji)}`, { method: "DELETE" });
+  }
 }
 
 const FORUM_WRITE_ERROR_CODES = [

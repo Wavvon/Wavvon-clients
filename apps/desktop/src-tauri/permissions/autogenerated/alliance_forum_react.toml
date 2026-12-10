@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-alliance-forum-react"
+description = "Enables the alliance_forum_react command without any pre-configured scope."
+commands.allow = ["alliance_forum_react"]
+
+[[permission]]
+identifier = "deny-alliance-forum-react"
+description = "Denies the alliance_forum_react command without any pre-configured scope."
+commands.deny = ["alliance_forum_react"]

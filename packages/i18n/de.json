@@ -433,6 +433,7 @@
   "forum.list.title": "Beiträge",
   "forum.no_tags_hint": "Für dieses Forum sind noch keine Tags definiert — lege sie in den Kanaleinstellungen (Abschnitt Tags) an, damit Beiträge getaggt werden können.",
   "forum.reaction.add": "Reaktion hinzufügen",
+  "forum.reaction.hub_cannot": "Dieser Hub kann das in einem Allianz-Forum noch nicht",
   "forum.reaction.remove": "Reaktion entfernen",
   "forum.tags.color": "Farbe des Tags",
   "forum.tags.create": "Tag erstellen",

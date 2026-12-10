@@ -270,6 +270,7 @@ export function ContentAreaContainer({
         mediaOutputDeviceId={voice.mediaOutputDeviceId || undefined}
         onBreadcrumbCategoryClick={onBreadcrumbCategoryClick}
         selfInvisible={selfInvisible}
+        allianceForumReactions={caps.includes("alliance.forumreactions")}
         alliancePeopleActions={caps.includes("alliance.people") ? alliancePeopleActions : undefined}
         stickerActions={stickerActions}
         onSendVoice={channelMessages.handleSendVoice}
