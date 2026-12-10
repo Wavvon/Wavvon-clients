@@ -747,6 +747,14 @@ pub(crate) enum WsServerMessage {
     /// The channel list changed; re-fetch /channels.
     #[serde(rename = "channels_updated")]
     ChannelsUpdated,
+    #[serde(rename = "member_online")]
+    MemberOnline { public_key: String },
+    #[serde(rename = "member_offline")]
+    MemberOffline { public_key: String },
+    /// The hub's broadcast buffer overflowed for this socket and dropped an
+    /// unknown number of events of any kind: the client must resync.
+    #[serde(rename = "lagged")]
+    Lagged,
     /// A member's profile changed. Only the fields mirrored elsewhere (member
     /// list, message authors) ride along; richer profile fields are fetched
     /// live when a card opens.

@@ -119,6 +119,7 @@ interface SlashCommandEntry {
 }
 
 interface Props {
+  onBreadcrumbCategoryClick: (categoryId: string) => void;
   view: "channels" | "dms";
   activeHubId: string | null;
   hubs: Hub[];
@@ -208,6 +209,8 @@ interface Props {
   onMoveMember: (targetPubkey: string, targetChannelId: string, eventId?: string) => void;
   onStartConversation?: (pubkey: string, via?: { hubUrl: string; masterPubkey: string; displayName?: string | null }) => void;
   dmPeerNames?: Record<string, string>;
+  /** Your own row reads Invisible rather than offline. */
+  selfInvisible?: boolean;
   alliancePeopleActions?: AlliancePeopleActions;
   stickerActions?: StickerActions;
   onSendVoice?: (file: File) => Promise<void>;
@@ -371,10 +374,6 @@ export function ContentArea(props: Props) {
             connected={!!activeHub}
           />
         }
-        // Desktop's sidebar doesn't track collapsed-category state the way
-        // web's does (ChannelSidebar collapse persistence), so the
-        // breadcrumb renders but a crumb click is a no-op here for now.
-        onBreadcrumbCategoryClick={() => {}}
         forumActions={forumActions}
         messageRowActions={messageRowActions}
         stickerActions={props.stickerActions}

@@ -613,6 +613,26 @@ pub(crate) async fn forum_remove_reply_reaction(
     Ok(())
 }
 
+/// Per-channel unread counts the active hub holds for us, so messages that
+/// arrived while the app was closed, or were read on another device, count.
+#[tauri::command]
+pub(crate) async fn get_unread_counts(
+    state: State<'_, AppState>,
+) -> Result<Vec<serde_json::Value>, String> {
+    let (hub_url, token) = active_session(&state)?;
+    let resp = state
+        .http_client
+        .get(format!("{hub_url}/channels/unread"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(resp.text().await.unwrap_or_default());
+    }
+    resp.json().await.map_err(|e| e.to_string())
+}
+
 /// Marks a channel read, or with `message_id` unread from that message.
 /// Answers the marker the hub held before the call (unix ms, 0 = never
 /// read), or `None` from a hub that predates returning it.
