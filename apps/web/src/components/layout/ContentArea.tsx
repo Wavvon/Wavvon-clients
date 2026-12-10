@@ -50,6 +50,7 @@ import { useStickers } from "../../hooks/useStickers";
 
 import { getScoped, setScoped } from "@shared/utils/accountScope";
 import { profileCardActions } from "../../platform/adminActions";
+import { useMediaOutputDevice } from "../../hooks/useMediaOutputDevice";
 
 const alliancePeopleActions = { getAllianceMembers, listAlliancePeople };
 
@@ -186,6 +187,7 @@ interface Props {
 export function ContentArea(props: Props) {
   const [showPinsModal, setShowPinsModal] = useState(false);
   const friendKeys = useFriendKeys(props.channelMessages.selectedChannel?.id);
+  const mediaOutputDeviceId = useMediaOutputDevice();
   const {
     channelMessages, dms, alliances, hubLifecycle, hubConnection, voice, screenShare,
     notifyPrefs, channelCrud, typing,
@@ -332,6 +334,7 @@ export function ContentArea(props: Props) {
         }
         selfInvisible={selfInvisible}
         allianceForumReactions={activeHubSupports("alliance.forumreactions")}
+        mediaOutputDeviceId={mediaOutputDeviceId || undefined}
         hideBirthdays={notifyPrefs.hideBirthdays}
         inputText={channelMessages.inputText}
         typingByKey={typingByKey}

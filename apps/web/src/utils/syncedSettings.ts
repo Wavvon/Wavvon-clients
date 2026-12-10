@@ -22,11 +22,10 @@ interface SyncedKey {
 // on this machine — with two identities in one browser, whichever one syncs
 // last wins the theme. Scope them per-account if that ever bites; today they
 // already behave that way locally.
-// The hub list rides here as last-writer-wins, like every other
-// synced value. Two browsers open at once, each adding a different hub, and one
-// addition is lost until it is re-added. A union merge would fix that and break
-// removal instead (a hub deleted on one device comes back from the other), so
-// LWW is the honest default — revisit with a tombstone if it bites.
+// The hub list is the one value not taken as last-writer-wins on a pull: see
+// mergeSavedHubs. A plain union would bring back a hub removed on another
+// device, so the merge remembers which hubs were already shared at the last
+// sync and keeps only the ones joined here since.
 export const SYNCED_KEYS: SyncedKey[] = [
   { key: "wavvon:saved_hubs", scoped: true },
   { key: "wavvon:appearance", scoped: false },
@@ -87,11 +86,75 @@ export function collectSyncedSettings(): Record<string, string> {
 export function applySyncedSettings(settings: Record<string, string>): boolean {
   let changed = false;
   for (const k of SYNCED_KEYS) {
-    const incoming = settings[k.key];
+    let incoming = settings[k.key];
     if (typeof incoming !== "string") continue;
+    if (k.key === SAVED_HUBS) {
+      const remoteRaw = incoming;
+      incoming = mergeSavedHubs(read(k), remoteRaw, readSyncedHubIds());
+      writeSyncedHubIds(hubIds(remoteRaw));
+    }
     if (read(k) === incoming) continue;
     write(k, incoming);
     changed = true;
   }
   return changed;
+}
+
+const SAVED_HUBS = "wavvon:saved_hubs";
+// The hub ids the shared list held at the last pull or successful push. Not
+// synced itself: it is this browser's memory of what the others have seen.
+const SYNCED_HUB_IDS = "wavvon:saved_hubs_synced";
+
+function hubIds(raw: string | null | undefined): string[] | null {
+  if (!raw) return null;
+  try {
+    const list = JSON.parse(raw) as { hub_id: string }[];
+    return Array.isArray(list) ? list.map((h) => h.hub_id) : null;
+  } catch {
+    return null;
+  }
+}
+
+function readSyncedHubIds(): string[] | null {
+  try {
+    const raw = getScoped(SYNCED_HUB_IDS);
+    return raw ? (JSON.parse(raw) as string[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSyncedHubIds(ids: string[] | null): void {
+  if (!ids) return;
+  try {
+    setScoped(SYNCED_HUB_IDS, JSON.stringify(ids));
+  } catch {
+    // storage unavailable — the next merge treats every local hub as new
+  }
+}
+
+/** Call after a push the hubs accepted: the list it carried is now what the
+ *  other devices will pull. */
+export function markSavedHubsSynced(settings: Record<string, string>): void {
+  writeSyncedHubIds(hubIds(settings[SAVED_HUBS]));
+}
+
+/** A three-way merge of the hub list. The pulled list wins, plus any hub this
+ *  browser joined since it last synced: a new device's first hub (#686) must
+ *  not vanish because the others never heard of it, and the next push carries
+ *  it. A local hub the shared list held at the last sync and no longer does was
+ *  removed on another device, so it is dropped rather than pushed back.
+ *  `syncedIds` null (this browser never synced) keeps every local-only hub. */
+export function mergeSavedHubs(localRaw: string | null, remoteRaw: string, syncedIds: string[] | null): string {
+  try {
+    const remote = JSON.parse(remoteRaw) as { hub_id: string }[];
+    const local = localRaw ? (JSON.parse(localRaw) as { hub_id: string }[]) : [];
+    if (!Array.isArray(remote) || !Array.isArray(local)) return remoteRaw;
+    const known = new Set(remote.map((h) => h.hub_id));
+    const seen = new Set(syncedIds ?? []);
+    const extra = local.filter((h) => !known.has(h.hub_id) && !seen.has(h.hub_id));
+    return extra.length ? JSON.stringify([...remote, ...extra]) : remoteRaw;
+  } catch {
+    return remoteRaw;
+  }
 }

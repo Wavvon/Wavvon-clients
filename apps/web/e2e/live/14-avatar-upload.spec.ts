@@ -42,7 +42,7 @@ test("upload an avatar image; it saves as a data URL", async ({ page }) => {
 
   // Save → hub stores a data-URL avatar.
   await page.locator(".settings-save-notice").getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText("Saved", { exact: false }).first()).toBeVisible({ timeout: 5000 });
+  await expect(page.locator(".settings-save-notice-text")).toHaveText("Saved", { timeout: 5000 });
   const me = await hubApi<{ avatar: string | null }>(page, "/me");
   expect(me.avatar ?? "").toMatch(/^data:image\/jpeg/);
 });

@@ -26,12 +26,14 @@ import { SavedMessagesModal, notifyReminder, type SavedMessage, HubCardContext, 
 import { useSavedList } from "./hooks/useSavedList";
 import { PendingApplication } from "./components/PendingApplication";
 import { AppLaunchCard, DiscoverPage, Lobby, type CreateEventPayload, type HubEvent, type Poll, ClockIcon, HubRefusedPanel, SettingsModal } from "@wavvon/ui";
-import { useConfirm, useNoticeToast, useVoiceKickedUx, NoticeToast, VoiceMoveMenu, VoiceMoveToast, VoiceMovePromptModal, SearchBar, moveChannelOptions } from "@wavvon/ui";
+import { useConfirm, useNoticeToast, useVoiceKickedUx, NoticeToast, VoiceMoveMenu, VoiceMoveToast, VoiceMovePromptModal, IdentityBackupPrompt, SearchBar, moveChannelOptions } from "@wavvon/ui";
 import { useVoiceMoveUx, usePresenceStatus, useHubSetupWizardGate, useSoundboardChips } from "@wavvon/ui";
 import { WhisperInbox } from "@wavvon/ui";
 import type { GlobalSearchResult } from "@wavvon/ui";
 import { useWhisperReply } from "./hooks/useWhisperReply";
 import { useCollapsedCategories } from "./hooks/useCollapsedCategories";
+import { useIdentityBackup } from "./hooks/useIdentityBackup";
+import { useSyncedFlag } from "./hooks/useSyncedFlag";
 import { useBlockedUsers } from "./hooks/useBlockedUsers";
 import { useActiveApps } from "./hooks/useActiveApps";
 import { useMiniAppVoiceBridge } from "./hooks/useMiniAppVoiceBridge";
@@ -50,7 +52,7 @@ import {
   formatPubkey,
   buildChannelTree,
 } from "@wavvon/core";
-import { appSessionKey, classifyHubRefusal, type HubRefusal } from "@wavvon/core";
+import { appSessionKey, channelPath, classifyHubRefusal, type HubRefusal } from "@wavvon/core";
 import { useNotificationPrefs } from "./hooks/useNotificationPrefs";
 import { useUnreadCounts, useBatchedAnnouncement } from "@wavvon/ui";
 import { unreadPersistence } from "./unreadPersistence";
@@ -196,7 +198,19 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     return hubNotifyMode[hubId] === "silent" ? muteDeadlines.hubs[hubId] : undefined;
   }
 
-  const { collapsedCategories, toggleCategoryCollapsed } = useCollapsedCategories();
+  const { collapsedCategories, toggleCategoryCollapsed, expandCategories } = useCollapsedCategories();
+
+  // A breadcrumb crumb unfolds the categories above it and scrolls the
+  // sidebar to it; two frames so the unfolded rows exist before scrolling.
+  function handleBreadcrumbCategoryClick(categoryId: string) {
+    if (!activeHubId) return;
+    expandCategories(activeHubId, channelPath(channels, categoryId).slice(0, -1).map((c) => c.id));
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        document.getElementById(`sidebar-node-${categoryId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    });
+  }
   const { blockedUsers, toggleBlockUser } = useBlockedUsers();
   const { notice, showNotice, dismissNotice } = useNoticeToast();
 
@@ -393,7 +407,11 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   // lives here, the way it always has on web.
   const alliances = useAlliances(setError);
 
+  // Set once useIdentityBackup exists below; it needs the settings state,
+  // which is created after the message hooks.
+  const ownMessageSentRef = useRef<() => void>(() => {});
   const channelMessages = useChannelMessages({
+    onMessageSent: () => ownMessageSentRef.current(),
     activeHubIdRef,
     publicKeyRef,
     myDisplayNameRef,
@@ -665,6 +683,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     setShowSettings,
     setRecoveryPhrase,
   } = settingsProfile;
+  const identityBackup = useIdentityBackup(accountId, showSettings);
+  ownMessageSentRef.current = identityBackup.handleOwnMessageSent;
   useActiveHubTheme(hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? null, settingsProfile.themes.setHubTheme);
   useActiveHubLanguages(hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? null);
 
@@ -748,8 +768,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     handleUserAddFriend: handleUserAddFriendFromHook,
   } = useFriends({ setError, setToast });
 
-  const [hideSilenced, setHideSilenced] = useState(false);
-  const [hideBirthdays, setHideBirthdays] = useState(false);
+  const [hideSilenced, setHideSilenced] = useSyncedFlag(accountId, "wavvon.hideSilenced");
+  const [hideBirthdays, setHideBirthdays] = useSyncedFlag(accountId, "wavvon.hideBirthdays");
 
   // Auto-dismiss toast after 5 seconds
   useEffect(() => {
@@ -1056,18 +1076,6 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     }
   }, [activeHubId]);
 
-  // Refresh users every 10 seconds for active hub
-  useEffect(() => {
-    if (!hasActiveHub) return;
-    const interval = setInterval(async () => {
-      try {
-        const u = await invoke<User[]>("list_users");
-        setUsers(u);
-      } catch {}
-    }, 10000);
-    return () => clearInterval(interval);
-  }, [hasActiveHub, activeHubId]);
-
   async function startDmWithAndClose(targetKey: string, targetHubUrl?: string | null) {
     await startDmWith(targetKey, targetHubUrl);
     setShowFriends(false);
@@ -1182,6 +1190,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     setContextMenu,
     paletteOpen,
     setPaletteOpen,
+    setShowSearchBar,
     setShowKeyboardShortcuts,
     handleSwitchHub,
     openSettings,
@@ -1196,6 +1205,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     onSetCustomStatus: handleSetCustomStatus,
     onOpenSettings: (tab) => { if (tab) settingsProfile.setSettingsTab(tab as SettingsTab); void openSettings(); },
     onOpenShortcuts: () => setShowKeyboardShortcuts(true),
+    settingsNeedsAttention: identityBackup.backupNeeded,
   });
 
   const hubCardActions: HubCardActions = {
@@ -1546,6 +1556,16 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                     onDismiss={dismissVoiceMoveToast}
                   />
                 )}
+                {identityBackup.showBackupPrompt && (
+                  <IdentityBackupPrompt
+                    onShowPhrase={() => {
+                      identityBackup.setShowBackupPrompt(false);
+                      settingsProfile.setSettingsTab("account");
+                      void openSettings();
+                    }}
+                    onLater={() => identityBackup.setShowBackupPrompt(false)}
+                  />
+                )}
                 {voiceMovePrompt && (
                   <VoiceMovePromptModal
                     channelName={voiceMovePrompt.targetChannelName}
@@ -1590,6 +1610,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                   channels={channels}
                   users={users}
                   publicKey={publicKey}
+                  onBreadcrumbCategoryClick={handleBreadcrumbCategoryClick}
                   selfInvisible={myPresence.status === "invisible"}
                   blockedUsers={blockedUsers}
                   knownDisplayNames={knownDisplayNames}

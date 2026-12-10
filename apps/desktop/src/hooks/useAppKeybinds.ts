@@ -18,6 +18,7 @@ interface AppKeybindsParams {
   setContextMenu: (v: { x: number; y: number; channel: Channel } | null) => void;
   paletteOpen: boolean;
   setPaletteOpen: (v: boolean) => void;
+  setShowSearchBar: (update: (v: boolean) => boolean) => void;
   setShowKeyboardShortcuts: (update: (v: boolean) => boolean) => void;
   handleSwitchHub: ReturnType<typeof useHubLifecycle>["handleSwitchHub"];
   openSettings: () => Promise<void>;
@@ -37,6 +38,7 @@ export function useAppKeybinds({
   setContextMenu,
   paletteOpen,
   setPaletteOpen,
+  setShowSearchBar,
   setShowKeyboardShortcuts,
   handleSwitchHub,
   openSettings,
@@ -53,7 +55,15 @@ export function useAppKeybinds({
       const meta = e.ctrlKey || e.metaKey;
       const inText = isTextInput(document.activeElement);
 
+      // Mod+K is "search everywhere", as the top bar's hint says; the
+      // channel palette is Mod+P.
       if (meta && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setShowSearchBar((v) => !v);
+        return;
+      }
+
+      if (meta && !e.shiftKey && e.key.toLowerCase() === "p") {
         e.preventDefault();
         setPaletteOpen(true);
         return;
@@ -83,7 +93,8 @@ export function useAppKeybinds({
         return;
       }
 
-      if (meta && e.shiftKey && e.key.toLowerCase() === "v") {
+      // Not from a text field, where Mod+Shift+V pastes as plain text.
+      if (meta && e.shiftKey && e.key.toLowerCase() === "v" && !inText) {
         e.preventDefault();
         if (voice.voiceChannelId) {
           leaveVoiceChannel();

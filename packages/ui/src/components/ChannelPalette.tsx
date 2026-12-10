@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Channel } from "../types";
-import { FocusTrap } from "@wavvon/ui";
+import type { Channel } from "@wavvon/core";
+import { FocusTrap } from "./FocusTrap";
+import { useCloseOnEscape } from "../hooks/useCloseOnEscape";
 
 export function ChannelPalette({
   channels,
@@ -13,6 +14,7 @@ export function ChannelPalette({
   onSelect: (c: Channel) => void;
 }) {
   const { t } = useTranslation();
+  useCloseOnEscape(onClose);
   const [query, setQuery] = useState("");
   const [highlighted, setHighlighted] = useState(0);
 
@@ -38,9 +40,6 @@ export function ChannelPalette({
       e.preventDefault();
       const c = filtered[highlighted];
       if (c) onSelect(c);
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      onClose();
     }
   }
 

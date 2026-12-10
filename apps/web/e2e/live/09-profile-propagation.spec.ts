@@ -27,9 +27,12 @@ async function renameSelf(page: import("@playwright/test").Page, name: string) {
   const input = page.locator("#profile-editor-name");
   await input.fill(name);
   await page.locator(".settings-save-notice").getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText("Saved", { exact: false }).first()).toBeVisible({ timeout: 5000 });
-  // Close settings overlay.
+  // The notice itself: a loose "Saved" also matches "Saved messages" in the
+  // settings menu, and closing while the edit is still unsaved is refused,
+  // which left the overlay over the channel list (#711).
+  await expect(page.locator(".settings-save-notice-text")).toHaveText("Saved", { timeout: 5000 });
   await page.locator(".settings-close-x").first().click();
+  await expect(page.locator(".settings-menu")).toBeHidden();
 }
 
 test("renaming self updates the member list and existing message authors (same client)", async ({ page }) => {

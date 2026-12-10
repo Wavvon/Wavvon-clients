@@ -84,6 +84,7 @@ export { rotateGroupSenderKey } from "./commands/groupDms";
 
 export {
   getHomeHubDesignation,
+  fetchPublicProfile,
   putHomeHubDesignation,
   listDeviceCerts,
   registerDeviceCert,
