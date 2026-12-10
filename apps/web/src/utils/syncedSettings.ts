@@ -87,11 +87,30 @@ export function collectSyncedSettings(): Record<string, string> {
 export function applySyncedSettings(settings: Record<string, string>): boolean {
   let changed = false;
   for (const k of SYNCED_KEYS) {
-    const incoming = settings[k.key];
+    let incoming = settings[k.key];
     if (typeof incoming !== "string") continue;
+    if (k.key === SAVED_HUBS) incoming = mergeSavedHubs(read(k), incoming);
     if (read(k) === incoming) continue;
     write(k, incoming);
     changed = true;
   }
   return changed;
+}
+
+const SAVED_HUBS = "wavvon:saved_hubs";
+
+/** The pulled hub list plus any hub only this browser has: a hub joined here
+ *  before the first pull (a new device's first hub, #686) must not vanish
+ *  because the other devices never heard of it. The next push carries it. */
+export function mergeSavedHubs(localRaw: string | null, remoteRaw: string): string {
+  try {
+    const remote = JSON.parse(remoteRaw) as { hub_id: string }[];
+    const local = localRaw ? (JSON.parse(localRaw) as { hub_id: string }[]) : [];
+    if (!Array.isArray(remote) || !Array.isArray(local)) return remoteRaw;
+    const known = new Set(remote.map((h) => h.hub_id));
+    const extra = local.filter((h) => !known.has(h.hub_id));
+    return extra.length ? JSON.stringify([...remote, ...extra]) : remoteRaw;
+  } catch {
+    return remoteRaw;
+  }
 }

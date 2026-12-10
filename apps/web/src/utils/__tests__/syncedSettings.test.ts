@@ -69,3 +69,22 @@ describe("applySyncedSettings", () => {
     expect(collectSyncedSettings()).toEqual(snapshot);
   });
 });
+
+describe("the pulled hub list (#686)", () => {
+  const a = { hub_id: "a", hub_url: "https://a.example" };
+  const b = { hub_id: "b", hub_url: "https://b.example" };
+  const c = { hub_id: "c", hub_url: "https://c.example" };
+
+  it("keeps a hub only this browser has, after the ones from other devices", () => {
+    applySyncedSettings({ "wavvon:saved_hubs": JSON.stringify([c]) });
+    applySyncedSettings({ "wavvon:saved_hubs": JSON.stringify([a, b]) });
+    expect(JSON.parse(collectSyncedSettings()["wavvon:saved_hubs"])).toEqual([a, b, c]);
+  });
+
+  it("takes the remote list as it is when it already holds every local hub", () => {
+    applySyncedSettings({ "wavvon:saved_hubs": JSON.stringify([a]) });
+    expect(applySyncedSettings({ "wavvon:saved_hubs": JSON.stringify([b, a]) })).toBe(true);
+    expect(JSON.parse(collectSyncedSettings()["wavvon:saved_hubs"])).toEqual([b, a]);
+    expect(applySyncedSettings({ "wavvon:saved_hubs": JSON.stringify([b, a]) })).toBe(false);
+  });
+});
