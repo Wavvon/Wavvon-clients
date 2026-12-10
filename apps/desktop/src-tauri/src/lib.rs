@@ -190,6 +190,7 @@ pub fn run() {
             messages::forum_edit_tag,
             messages::forum_delete_tag,
             messages::mark_post_read,
+            messages::get_unread_counts,
             messages::mark_channel_read,
             messages::upload_file,
             messages::upload_file_bytes,
