@@ -265,6 +265,7 @@ export function ContentAreaContainer({
         onMoveMember={handleMoveMember}
         onStartConversation={(pubkey, via) => void dms.handleStartConversation(pubkey, via)}
         dmPeerNames={dms.peerNames}
+        mediaOutputDeviceId={voice.mediaOutputDeviceId || undefined}
         alliancePeopleActions={caps.includes("alliance.people") ? alliancePeopleActions : undefined}
         stickerActions={stickerActions}
         onSendVoice={channelMessages.handleSendVoice}
