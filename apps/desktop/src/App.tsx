@@ -32,6 +32,7 @@ import { WhisperInbox } from "@wavvon/ui";
 import type { GlobalSearchResult } from "@wavvon/ui";
 import { useWhisperReply } from "./hooks/useWhisperReply";
 import { useCollapsedCategories } from "./hooks/useCollapsedCategories";
+import { useSyncedFlag } from "./hooks/useSyncedFlag";
 import { useBlockedUsers } from "./hooks/useBlockedUsers";
 import { useActiveApps } from "./hooks/useActiveApps";
 import { useMiniAppVoiceBridge } from "./hooks/useMiniAppVoiceBridge";
@@ -747,8 +748,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     handleUserAddFriend: handleUserAddFriendFromHook,
   } = useFriends({ setError, setToast });
 
-  const [hideSilenced, setHideSilenced] = useState(false);
-  const [hideBirthdays, setHideBirthdays] = useState(false);
+  const [hideSilenced, setHideSilenced] = useSyncedFlag(accountId, "wavvon.hideSilenced");
+  const [hideBirthdays, setHideBirthdays] = useSyncedFlag(accountId, "wavvon.hideBirthdays");
 
   // Auto-dismiss toast after 5 seconds
   useEffect(() => {
