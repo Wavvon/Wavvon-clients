@@ -630,7 +630,7 @@ export { BackgroundProcessor, loadBgMode, loadBgSource, saveBg } from "./utils/b
 export type { BackgroundMode } from "./utils/backgroundProcessor";
 export { HubTopBar } from "./components/layout/HubTopBar";
 export type { HubTopBarProps } from "./components/layout/HubTopBar";
-export { parseLayout, pruneLayout, EMPTY_LAYOUT } from "./utils/hubLayout";
+export { parseLayout, pruneLayout, mergeUnknownHubs, EMPTY_LAYOUT } from "./utils/hubLayout";
 export type { HubLayout, HubFolder } from "./utils/hubLayout";
 export type { HubNotice } from "./hooks/useUnreadCounts";
 export { UserMenu } from "./components/layout/UserMenu";
