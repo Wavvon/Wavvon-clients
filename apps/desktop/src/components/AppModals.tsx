@@ -23,8 +23,7 @@ import {
   type HubEvent,
   type HubIcon,
   type Poll,
-  EncryptionWarningModal,
-} from "@wavvon/ui";
+  EncryptionWarningModal, ScreenShareModal } from "@wavvon/ui";
 import type {
   Channel,
   ChallengePrompt,
@@ -45,7 +44,6 @@ import type { useAddHubFlow } from "../hooks/useAddHubFlow";
 import type { useChannelCrud } from "../hooks/useChannelCrud";
 import type { useVoice } from "../hooks/useVoice";
 import type { EncryptionWarning, MemberHistoryEntry } from "@wavvon/ui";
-import { ScreenShareModal } from "./ScreenShareModal";
 import { ScreenShareOverlay } from "./ScreenShareOverlay";
 import { ChannelPalette } from "./ChannelPalette";
 import { SurveyComponent } from "./Survey";

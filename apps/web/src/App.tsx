@@ -74,7 +74,7 @@ const applicationActions = {
 import { fetchAdmissionChallenge, submitAdmissionChallenge } from "@platform";
 import { fetchMemberHistory } from "@platform";
 import { SurveyModal } from "@components/polls/SurveyModal";
-import { HubStreamsPanel, ShareDialog } from "@wavvon/ui";
+import { HubStreamsPanel, ScreenShareModal } from "@wavvon/ui";
 import { AddHubModal, HubCardContext, type HubCardActions } from "@wavvon/ui";
 import { publicJson } from "./platform/commands/crest";
 import { QuickInviteModal } from "@wavvon/ui";
@@ -1155,10 +1155,10 @@ export default function App({ initialView }: AppProps = {}) {
       )}
 
       {screenShare.shareDialogFor && (
-        <ShareDialog
+        <ScreenShareModal
           loadLimits={screenShare.loadStreamLimits}
           audienceChoice={activeHubSupports("screenshare.audience")}
-          onStart={(q) => void screenShare.handleShareChosen(q)}
+          onStart={(opts) => void screenShare.handleShareChosen(opts)}
           onCancel={() => screenShare.setShareDialogFor(null)}
         />
       )}
