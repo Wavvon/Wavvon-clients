@@ -2202,7 +2202,6 @@
   "settings.voice.page.complexity_desc": "10 = calidad máxima, más trabajo para el procesador.",
   "settings.voice.page.screen_share": "Compartir pantalla",
   "settings.voice.page.media_out": "Dónde suena el audio de la pantalla compartida",
-  "settings.voice.page.desktop_only": "Solo app de escritorio.",
   "settings.voice.page.speakers_default": "Altavoces",
   "settings.voice.page.output_unsupported": "Tu navegador no permite elegir los altavoces; usa los del sistema.",
   "settings.voice.page.next_join": "Los cambios se aplican la próxima vez que entres en un canal de voz.",

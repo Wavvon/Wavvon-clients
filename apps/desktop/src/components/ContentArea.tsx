@@ -209,6 +209,7 @@ interface Props {
   onMoveMember: (targetPubkey: string, targetChannelId: string, eventId?: string) => void;
   onStartConversation?: (pubkey: string, via?: { hubUrl: string; masterPubkey: string; displayName?: string | null }) => void;
   dmPeerNames?: Record<string, string>;
+  mediaOutputDeviceId?: string;
   /** Your own row reads Invisible rather than offline. */
   selfInvisible?: boolean;
   alliancePeopleActions?: AlliancePeopleActions;

@@ -112,7 +112,7 @@ export function AudioAdvancedPage({ values, patch, mediaOutputs }: Props) {
       <div className="vs-group">
         <h2 className="vs-group-title">{t("settings.voice.page.screen_share")}</h2>
         <SettingsCard>
-          <SettingsCardRow title={t("settings.voice.page.media_out")} description={t("settings.voice.page.desktop_only")} htmlFor="adv-media-out">
+          <SettingsCardRow title={t("settings.voice.page.media_out")} description={mediaOutputs ? undefined : t("settings.voice.page.output_unsupported")} htmlFor="adv-media-out">
             <select id="adv-media-out" value={values.mediaOutputDevice} disabled={!mediaOutputs} onChange={(e) => patch({ mediaOutputDevice: e.target.value })}>
               <option value="">{t("settings.voice.page.speakers_default")}</option>
               {mediaOutputs?.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}

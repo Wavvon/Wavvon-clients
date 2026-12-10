@@ -267,6 +267,7 @@ export function ContentAreaContainer({
         onMoveMember={handleMoveMember}
         onStartConversation={(pubkey, via) => void dms.handleStartConversation(pubkey, via)}
         dmPeerNames={dms.peerNames}
+        mediaOutputDeviceId={voice.mediaOutputDeviceId || undefined}
         onBreadcrumbCategoryClick={onBreadcrumbCategoryClick}
         selfInvisible={selfInvisible}
         alliancePeopleActions={caps.includes("alliance.people") ? alliancePeopleActions : undefined}

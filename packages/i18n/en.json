@@ -2202,7 +2202,6 @@
   "settings.voice.page.complexity_desc": "10 = best quality, more work for the processor.",
   "settings.voice.page.screen_share": "Screen sharing",
   "settings.voice.page.media_out": "Where the shared screen's audio plays",
-  "settings.voice.page.desktop_only": "Desktop app only.",
   "settings.voice.page.speakers_default": "Speakers",
   "settings.voice.page.output_unsupported": "Your browser cannot choose the speakers; it uses the system default.",
   "settings.voice.page.next_join": "Changes apply the next time you join a voice channel.",
