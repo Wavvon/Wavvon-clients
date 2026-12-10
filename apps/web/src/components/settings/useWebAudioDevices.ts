@@ -5,6 +5,10 @@ import type { DeviceOption } from "@wavvon/ui";
 const supportsOutput = typeof AudioContext !== "undefined"
   && typeof (AudioContext.prototype as { setSinkId?: unknown }).setSinkId === "function";
 
+// Screen-share audio plays from a media element, which routes on its own.
+const supportsMediaOutput = typeof HTMLMediaElement !== "undefined"
+  && typeof (HTMLMediaElement.prototype as { setSinkId?: unknown }).setSinkId === "function";
+
 /** The browser's microphones and speakers. Names stay blank until the mic is allowed once, so `refresh` is called after a test. */
 export function useWebAudioDevices() {
   const { t } = useTranslation();
@@ -37,6 +41,7 @@ export function useWebAudioDevices() {
     inputs: inputs.map(option),
     outputs: outputs.map(option),
     outputUnsupported: !supportsOutput,
+    mediaOutputs: supportsMediaOutput ? outputs.map(option) : undefined,
     refresh,
   };
 }

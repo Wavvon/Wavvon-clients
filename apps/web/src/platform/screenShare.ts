@@ -61,9 +61,23 @@ export class WebScreenShareSession {
       video: shareVideoConstraints(quality),
       audio: quality.audio,
     });
+    const hasAudio = stream.getAudioTracks().length > 0;
+    this.relay(stream, "screen", pickMime(hasAudio), quality.kbps * 1000, declaredQuality(quality, stream.getVideoTracks()[0]));
+  }
+
+  // The camera as a second stream beside a screen (desktop's same option).
+  // Throws if there is no camera or it is refused.
+  async startCamera(deviceId: string): Promise<void> {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: deviceId ? { deviceId } : true,
+      audio: false,
+    });
+    this.relay(stream, "webcam", pickMime(false), 2_500_000, {});
+  }
+
+  private relay(stream: MediaStream, kind: "screen" | "webcam", mime: string, bitsPerSecond: number, declared: object): void {
     this.stream = stream;
     const hasAudio = stream.getAudioTracks().length > 0;
-    const mime = pickMime(hasAudio);
 
     // The hub relays start-before-first-chunk; subscribe so we also receive
     // our own stream events, matching the desktop path.
@@ -72,17 +86,17 @@ export class WebScreenShareSession {
       type: "screen_share_start",
       channel_id: this.channelId,
       stream_id: this.streamId,
-      kind: "screen",
+      kind,
       mime,
       has_audio: hasAudio,
       transport: "chunks",
-      ...declaredQuality(quality, stream.getVideoTracks()[0]),
+      ...declared,
     });
 
     // If the user stops sharing via the browser's native control, end cleanly.
     stream.getVideoTracks()[0]?.addEventListener("ended", () => this.stop());
 
-    const recorder = new MediaRecorder(stream, shareRecorderOptions(mime, quality.kbps * 1000));
+    const recorder = new MediaRecorder(stream, shareRecorderOptions(mime, bitsPerSecond));
     this.recorder = recorder;
     this.windowStart = performance.now();
     recorder.ondataavailable = async (e) => {

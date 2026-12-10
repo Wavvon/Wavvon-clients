@@ -1,7 +1,14 @@
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { ScreenShareOpts } from "../types";
-import { ShareDialog, type StreamLimits } from "@wavvon/ui";
+import { ShareDialog, type ShareQuality, type StreamLimits } from "./ShareDialog";
+
+/** What the share dialog was confirmed with. */
+export interface ScreenShareOpts {
+  quality: ShareQuality;
+  /** Send the camera too, as its own stream beside the screen. */
+  includeWebcam: boolean;
+  webcamDeviceId: string;
+}
 
 interface Props {
   loadLimits: () => Promise<StreamLimits | undefined>;
@@ -10,7 +17,7 @@ interface Props {
   onCancel: () => void;
 }
 
-// The shared dialog plus the webcam the desktop can send beside the screen.
+// The share dialog plus a camera to send beside the screen.
 export function ScreenShareModal({ loadLimits, audienceChoice, onStart, onCancel }: Props) {
   const { t } = useTranslation();
   const [includeWebcam, setIncludeWebcam] = useState(false);
