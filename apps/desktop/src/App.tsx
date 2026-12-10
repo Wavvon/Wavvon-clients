@@ -1069,18 +1069,6 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     }
   }, [activeHubId]);
 
-  // Refresh users every 10 seconds for active hub
-  useEffect(() => {
-    if (!hasActiveHub) return;
-    const interval = setInterval(async () => {
-      try {
-        const u = await invoke<User[]>("list_users");
-        setUsers(u);
-      } catch {}
-    }, 10000);
-    return () => clearInterval(interval);
-  }, [hasActiveHub, activeHubId]);
-
   async function startDmWithAndClose(targetKey: string, targetHubUrl?: string | null) {
     await startDmWith(targetKey, targetHubUrl);
     setShowFriends(false);
