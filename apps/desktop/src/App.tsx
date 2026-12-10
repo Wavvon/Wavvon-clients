@@ -113,6 +113,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     bumpUnread,
     clearUnread,
     clearHubUnread,
+    seedUnreadFromServer,
   } = unreadCounts;
 
   const notifyPrefs = useNotificationPrefs();
@@ -925,6 +926,12 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       setUsers(u);
       const c = await invoke<Conversation[]>("list_conversations");
       setConversations(c);
+      if (activeHub) {
+        const hubId = activeHub.hub_id;
+        invoke<{ channel_id: string; unread_count: number }[]>("get_unread_counts")
+          .then((counts) => seedUnreadFromServer(hubId, counts))
+          .catch(() => {});
+      }
       // Reset selection when switching hub
       channelMessages.setSelectedAllianceChannel(null);
       channelMessages.setAllianceMessages([]);
@@ -1596,6 +1603,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                   users={users}
                   publicKey={publicKey}
                   onBreadcrumbCategoryClick={handleBreadcrumbCategoryClick}
+                  selfInvisible={myPresence.status === "invisible"}
                   blockedUsers={blockedUsers}
                   knownDisplayNames={knownDisplayNames}
                   myDisplayName={myDisplayName}
