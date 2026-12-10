@@ -1583,6 +1583,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                   channels={channels}
                   users={users}
                   publicKey={publicKey}
+                  selfInvisible={myPresence.status === "invisible"}
                   blockedUsers={blockedUsers}
                   knownDisplayNames={knownDisplayNames}
                   myDisplayName={myDisplayName}
