@@ -1,9 +1,4 @@
 {
   "_comment": "Shared props that reach only one client, by component.prop, with the issue that ports each. check-parity-props.mjs fails on anything not listed here and on a listed gap that is closed. Delete a line when the feature is ported.",
-  "known": {
-    "AccountRowActions.switchBlockedReason": "#717 desktop",
-    "DevicesPage.showCodeDisabled": "#717 desktop",
-    "FriendsModal.onToast": "#717 desktop",
-    "FriendsModal.onMessage": "#718 web"
-  }
+  "known": {}
 }
