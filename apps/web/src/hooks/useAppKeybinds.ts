@@ -23,10 +23,19 @@ export interface UseAppKeybindsParams {
   setShowSearchBar: Dispatch<SetStateAction<boolean>>;
   searchOpen: boolean;
   setSearchOpen: Dispatch<SetStateAction<boolean>>;
+  paletteOpen: boolean;
+  setPaletteOpen: Dispatch<SetStateAction<boolean>>;
+  /** In a voice channel now (or joining one). */
+  inVoice: () => boolean;
+  toggleMute: () => void;
+  toggleDeafen: () => void;
+  joinVoice: (channelId: string) => void;
+  leaveVoice: () => void;
 }
 
 // Global keyboard shortcuts: mod+/ shortcuts help, mod+, settings, mod+K
-// search bar, mod+F in-channel search, mod+Up/Down hub switch, "/" focus the
+// search bar, mod+P channel palette, mod+shift+M/D/V mute, deafen, voice
+// join/leave, mod+F in-channel search, mod+Up/Down hub switch, "/" focus the
 // composer, alt+Up/Down unread channel nav, Escape closes whatever overlay is
 // topmost.
 export function useAppKeybinds({
@@ -38,6 +47,8 @@ export function useAppKeybinds({
   showQuickInvite, setShowQuickInvite,
   showSearchBar, setShowSearchBar,
   searchOpen, setSearchOpen,
+  paletteOpen, setPaletteOpen,
+  inVoice, toggleMute, toggleDeafen, joinVoice, leaveVoice,
 }: UseAppKeybindsParams) {
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -58,6 +69,28 @@ export function useAppKeybinds({
       if (mod && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setShowSearchBar((v) => !v);
+        return;
+      }
+      if (mod && !e.shiftKey && e.key.toLowerCase() === "p") {
+        e.preventDefault();
+        setPaletteOpen(true);
+        return;
+      }
+      if (mod && e.shiftKey && e.key.toLowerCase() === "m") {
+        e.preventDefault();
+        toggleMute();
+        return;
+      }
+      if (mod && e.shiftKey && e.key.toLowerCase() === "d") {
+        e.preventDefault();
+        toggleDeafen();
+        return;
+      }
+      // Not from a text field, where Mod+Shift+V pastes as plain text.
+      if (mod && e.shiftKey && e.key.toLowerCase() === "v" && !inInput) {
+        e.preventDefault();
+        if (inVoice()) leaveVoice();
+        else if (selectedChannel && !selectedChannel.is_category) joinVoice(selectedChannel.id);
         return;
       }
       if (mod && e.key.toLowerCase() === "f") {
@@ -100,6 +133,7 @@ export function useAppKeybinds({
       }
       if (e.key === "Escape" && !inInput) {
         if (showKeyboardShortcuts) { setShowKeyboardShortcuts(false); return; }
+        if (paletteOpen) { setPaletteOpen(false); return; }
         if (showAddHub) { setShowAddHub(false); return; }
         if (showQuickInvite) { setShowQuickInvite(false); return; }
         if (showSearchBar) { setShowSearchBar(false); return; }
@@ -108,5 +142,5 @@ export function useAppKeybinds({
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [hubs, channels, selectedChannel, messageInputRef, unreadByChannel, showKeyboardShortcuts, showAddHub, showQuickInvite, showSearchBar, searchOpen]);
+  }, [hubs, channels, selectedChannel, messageInputRef, unreadByChannel, showKeyboardShortcuts, showAddHub, showQuickInvite, showSearchBar, searchOpen, paletteOpen, inVoice, toggleMute, toggleDeafen, joinVoice, leaveVoice]);
 }

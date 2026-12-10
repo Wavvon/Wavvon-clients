@@ -1287,6 +1287,7 @@
   "shortcuts.action.mute": "Activar/desactivar tu micrófono",
   "shortcuts.action.newline": "Salto de línea en el campo de escritura",
   "shortcuts.action.palette": "Abrir la paleta de canales",
+  "shortcuts.action.search_everywhere": "Buscar en todas partes",
   "shortcuts.action.search": "Ir a la búsqueda del canal",
   "shortcuts.action.send": "Enviar el mensaje (con el campo activo)",
   "shortcuts.action.settings": "Abrir los ajustes",

@@ -1175,6 +1175,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     setContextMenu,
     paletteOpen,
     setPaletteOpen,
+    setShowSearchBar,
     setShowKeyboardShortcuts,
     handleSwitchHub,
     openSettings,

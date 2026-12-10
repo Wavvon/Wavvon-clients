@@ -101,6 +101,7 @@ export { HoverSubmenu } from "./components/HoverSubmenu";
 export { HubClock } from "./components/HubClock";
 export { ImagePicker } from "./components/ImagePicker";
 export { KeyboardShortcuts } from "./components/KeyboardShortcuts";
+export { ChannelPalette } from "./components/ChannelPalette";
 export { MessageContent } from "./components/MessageContent";
 export { TypingIndicator } from "./components/TypingIndicator";
 export { VoiceMoveMenu } from "./components/VoiceMoveMenu";

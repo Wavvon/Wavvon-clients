@@ -1287,6 +1287,7 @@
   "shortcuts.action.mute": "Toggle self-mute",
   "shortcuts.action.newline": "Newline in composer",
   "shortcuts.action.palette": "Open channel palette",
+  "shortcuts.action.search_everywhere": "Search everywhere",
   "shortcuts.action.search": "Focus channel search",
   "shortcuts.action.send": "Send message (composer focused)",
   "shortcuts.action.settings": "Open Settings",
