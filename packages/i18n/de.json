@@ -1287,6 +1287,7 @@
   "shortcuts.action.mute": "Eigenes Mikrofon stummschalten",
   "shortcuts.action.newline": "Neue Zeile im Eingabefeld",
   "shortcuts.action.palette": "Kanal-Palette öffnen",
+  "shortcuts.action.search_everywhere": "Überall suchen",
   "shortcuts.action.search": "Kanalsuche fokussieren",
   "shortcuts.action.send": "Nachricht senden (Eingabefeld aktiv)",
   "shortcuts.action.settings": "Einstellungen öffnen",
