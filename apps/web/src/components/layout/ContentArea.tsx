@@ -39,7 +39,7 @@ import {
   markPostRead, forumAddPostReaction, forumRemovePostReaction, forumAddReplyReaction,
   forumRemoveReplyReaction, forumListTags, forumCreateTag, forumEditTag, forumDeleteTag,
   getAllianceChannelPosts, getAllianceChannelPost,
-  createAllianceChannelPost, createAllianceChannelReply, reactAllianceChannelPost,
+  createAllianceChannelPost, createAllianceChannelReply, reactAllianceForum,
   getEvents, getEvent, createEvent, rsvpEvent, deleteEvent,
   getEventRsvps, getEventAssignments, createEventSquadRooms, reconnectHubWebSocket,
   uploadFile,
@@ -88,7 +88,7 @@ const forumActions: ForumActions = {
   addReplyReaction: (channelId, postId, replyId, emoji) => forumAddReplyReaction(channelId, postId, replyId, emoji),
   removeReplyReaction: (channelId, postId, replyId, emoji) =>
     forumRemoveReplyReaction(channelId, postId, replyId, emoji),
-  reactAlliancePost: reactAllianceChannelPost,
+  reactAlliance: reactAllianceForum,
   listTags: (channelId) => forumListTags(channelId),
   createTag: (channelId, label, color, position) => forumCreateTag(channelId, label, color, position),
   editTag: (tagId, updates) => forumEditTag(tagId, updates),
@@ -331,6 +331,7 @@ export function ContentArea(props: Props) {
           />
         }
         selfInvisible={selfInvisible}
+        allianceForumReactions={activeHubSupports("alliance.forumreactions")}
         hideBirthdays={notifyPrefs.hideBirthdays}
         inputText={channelMessages.inputText}
         typingByKey={typingByKey}

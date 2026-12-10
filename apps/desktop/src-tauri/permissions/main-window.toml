@@ -217,7 +217,7 @@ commands.allow = [
   "alliance_forum_get_post",
   "alliance_forum_create_post",
   "alliance_forum_create_reply",
-  "alliance_forum_react_post",
+  "alliance_forum_react",
   "share_channel_with_alliance",
   "unshare_channel_from_alliance",
   "alliance_managers",

@@ -479,24 +479,32 @@ pub(crate) async fn alliance_forum_create_reply(
 }
 
 #[tauri::command]
-pub(crate) async fn alliance_forum_react_post(
+pub(crate) async fn alliance_forum_react(
     alliance_id: String,
     channel_id: String,
     post_id: String,
+    reply_id: Option<String>,
     emoji: String,
+    add: bool,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let (hub_url, token) = active_session(&state)?;
-    crate::http::send_ok(
+    let mut url =
+        format!("{hub_url}/alliances/{alliance_id}/channels/{channel_id}/posts/{post_id}");
+    if let Some(reply_id) = reply_id {
+        url.push_str(&format!("/replies/{reply_id}"));
+    }
+    url.push_str("/reactions");
+    let request = if add {
         state
             .http_client
-            .post(format!(
-                "{hub_url}/alliances/{alliance_id}/channels/{channel_id}/posts/{post_id}/reactions"
-            ))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({ "emoji": emoji })),
-    )
-    .await?;
+            .post(url)
+            .json(&serde_json::json!({ "emoji": emoji }))
+    } else {
+        let encoded = crate::messages::urlencoding_emoji(&emoji);
+        state.http_client.delete(format!("{url}/{encoded}"))
+    };
+    crate::http::send_ok(request.bearer_auth(&token)).await?;
     Ok(())
 }
 

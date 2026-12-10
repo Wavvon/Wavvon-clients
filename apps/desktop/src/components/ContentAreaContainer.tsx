@@ -267,6 +267,7 @@ export function ContentAreaContainer({
         onStartConversation={(pubkey, via) => void dms.handleStartConversation(pubkey, via)}
         dmPeerNames={dms.peerNames}
         selfInvisible={selfInvisible}
+        allianceForumReactions={caps.includes("alliance.forumreactions")}
         alliancePeopleActions={caps.includes("alliance.people") ? alliancePeopleActions : undefined}
         stickerActions={stickerActions}
         onSendVoice={channelMessages.handleSendVoice}

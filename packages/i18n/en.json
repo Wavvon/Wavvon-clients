@@ -433,6 +433,7 @@
   "forum.list.title": "Posts",
   "forum.no_tags_hint": "No tags defined for this forum yet — add them in the channel settings (Tags section) so posts can be tagged.",
   "forum.reaction.add": "Add reaction",
+  "forum.reaction.hub_cannot": "This hub cannot do this in an alliance forum yet",
   "forum.reaction.remove": "Remove reaction",
   "forum.tags.color": "Tag color",
   "forum.tags.create": "Create tag",

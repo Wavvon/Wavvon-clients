@@ -161,7 +161,7 @@ export {
   getAllianceChannelPost,
   createAllianceChannelPost,
   createAllianceChannelReply,
-  reactAllianceChannelPost,
+  reactAllianceForum,
   allianceForumWriteErrorCode,
 } from "./commands/forum";
 export type { AllianceForumWriteErrorCode } from "./commands/forum";

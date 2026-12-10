@@ -100,8 +100,8 @@ const forumActions: ForumActions = {
     invoke<{ id: string }>("alliance_forum_create_post", { allianceId, channelId, title, body }),
   createAllianceReply: (allianceId, channelId, postId, body, replyToId) =>
     invoke<ReplyView>("alliance_forum_create_reply", { allianceId, channelId, postId, body, replyToId }),
-  reactAlliancePost: (allianceId, channelId, postId, emoji) =>
-    invoke<void>("alliance_forum_react_post", { allianceId, channelId, postId, emoji }),
+  reactAlliance: (allianceId, channelId, postId, replyId, emoji, add) =>
+    invoke<void>("alliance_forum_react", { allianceId, channelId, postId, replyId, emoji, add }),
 };
 
 interface SelectedAllianceChannel {
@@ -210,6 +210,7 @@ interface Props {
   dmPeerNames?: Record<string, string>;
   /** Your own row reads Invisible rather than offline. */
   selfInvisible?: boolean;
+  allianceForumReactions?: boolean;
   alliancePeopleActions?: AlliancePeopleActions;
   stickerActions?: StickerActions;
   onSendVoice?: (file: File) => Promise<void>;

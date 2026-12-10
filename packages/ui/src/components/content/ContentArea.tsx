@@ -97,6 +97,9 @@ interface Props {
   /** Live connection readout for the channel header, rendered by the app. */
   connectionStatus?: React.ReactNode;
   selfInvisible?: boolean;
+  /** The hub has `alliance.forumreactions`: in an alliance forum you can take
+   *  a reaction back and react to replies. */
+  allianceForumReactions?: boolean;
   /** Viewer opt-out from the 🎂 badge (member list + message author rows). */
   hideBirthdays?: boolean;
   inputText: string;
@@ -205,6 +208,7 @@ export function ContentArea({
   pendingAttachments, channelFiles, stickToBottom, newWhileScrolledUp,
   hubConnected, reconnectingHubs, memberSidebarHidden, voiceActiveUsers, connectionStatus, voiceStage, memberActivity,
   selfInvisible,
+  allianceForumReactions = false,
   hideBirthdays,
   inputText, typingByKey, dmTypingByKey,
   messagesEndRef, messagesEndChannelRef, messagesContainerRef, messageInputRef,
@@ -700,6 +704,7 @@ export function ContentArea({
               allianceId: selectedAllianceChannel.alliance_id,
               allianceName: selectedAllianceChannel.alliance_name,
               hubName: selectedAllianceChannel.channel.hub_name,
+              fullReactions: allianceForumReactions,
             }}
           />
         ) : selectedAllianceChannel ? (

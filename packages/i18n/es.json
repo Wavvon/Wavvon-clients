@@ -433,6 +433,7 @@
   "forum.list.title": "Publicaciones",
   "forum.no_tags_hint": "Este foro aún no tiene etiquetas — añádelas en la configuración del canal (sección Etiquetas) para poder etiquetar las publicaciones.",
   "forum.reaction.add": "Añadir reacción",
+  "forum.reaction.hub_cannot": "Este hub aún no puede hacer esto en un foro de alianza",
   "forum.reaction.remove": "Quitar reacción",
   "forum.tags.color": "Color de la etiqueta",
   "forum.tags.create": "Crear la etiqueta",
