@@ -26,12 +26,13 @@ import { SavedMessagesModal, notifyReminder, type SavedMessage, HubCardContext, 
 import { useSavedList } from "./hooks/useSavedList";
 import { PendingApplication } from "./components/PendingApplication";
 import { AppLaunchCard, DiscoverPage, Lobby, type CreateEventPayload, type HubEvent, type Poll, ClockIcon, HubRefusedPanel, SettingsModal } from "@wavvon/ui";
-import { useConfirm, useNoticeToast, useVoiceKickedUx, NoticeToast, VoiceMoveMenu, VoiceMoveToast, VoiceMovePromptModal, SearchBar, moveChannelOptions } from "@wavvon/ui";
+import { useConfirm, useNoticeToast, useVoiceKickedUx, NoticeToast, VoiceMoveMenu, VoiceMoveToast, VoiceMovePromptModal, IdentityBackupPrompt, SearchBar, moveChannelOptions } from "@wavvon/ui";
 import { useVoiceMoveUx, usePresenceStatus, useHubSetupWizardGate, useSoundboardChips } from "@wavvon/ui";
 import { WhisperInbox } from "@wavvon/ui";
 import type { GlobalSearchResult } from "@wavvon/ui";
 import { useWhisperReply } from "./hooks/useWhisperReply";
 import { useCollapsedCategories } from "./hooks/useCollapsedCategories";
+import { useIdentityBackup } from "./hooks/useIdentityBackup";
 import { useBlockedUsers } from "./hooks/useBlockedUsers";
 import { useActiveApps } from "./hooks/useActiveApps";
 import { useMiniAppVoiceBridge } from "./hooks/useMiniAppVoiceBridge";
@@ -392,7 +393,11 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   // lives here, the way it always has on web.
   const alliances = useAlliances(setError);
 
+  // Set once useIdentityBackup exists below; it needs the settings state,
+  // which is created after the message hooks.
+  const ownMessageSentRef = useRef<() => void>(() => {});
   const channelMessages = useChannelMessages({
+    onMessageSent: () => ownMessageSentRef.current(),
     activeHubIdRef,
     publicKeyRef,
     myDisplayNameRef,
@@ -664,6 +669,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     setShowSettings,
     setRecoveryPhrase,
   } = settingsProfile;
+  const identityBackup = useIdentityBackup(accountId, showSettings);
+  ownMessageSentRef.current = identityBackup.handleOwnMessageSent;
   useActiveHubTheme(hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? null, settingsProfile.themes.setHubTheme);
   useActiveHubLanguages(hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? null);
 
@@ -1189,6 +1196,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     onSetCustomStatus: handleSetCustomStatus,
     onOpenSettings: (tab) => { if (tab) settingsProfile.setSettingsTab(tab as SettingsTab); void openSettings(); },
     onOpenShortcuts: () => setShowKeyboardShortcuts(true),
+    settingsNeedsAttention: identityBackup.backupNeeded,
   });
 
   const hubCardActions: HubCardActions = {
@@ -1537,6 +1545,16 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                     canRejoin={voiceMoveToast.sourceChannelId !== null}
                     onRejoin={handleRejoinPreviousVoiceChannel}
                     onDismiss={dismissVoiceMoveToast}
+                  />
+                )}
+                {identityBackup.showBackupPrompt && (
+                  <IdentityBackupPrompt
+                    onShowPhrase={() => {
+                      identityBackup.setShowBackupPrompt(false);
+                      settingsProfile.setSettingsTab("account");
+                      void openSettings();
+                    }}
+                    onLater={() => identityBackup.setShowBackupPrompt(false)}
                   />
                 )}
                 {voiceMovePrompt && (
