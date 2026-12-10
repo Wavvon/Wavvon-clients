@@ -120,7 +120,9 @@ export async function listConversations(): Promise<Conversation[]> {
  *  their home hubs up by. */
 export async function createConversation(
   member_pubkeys: string[],
-  via?: { hubUrl: string; masterPubkey: string },
+  /** Where a member of another hub is reached; the master key when known
+   *  (the alliance People list has it, a friend record does not). */
+  via?: { hubUrl: string; masterPubkey?: string },
 ): Promise<Conversation> {
   // Server contract (hub routes/dms/conversations.rs CreateConversationRequest)
   // names the field `members`.
@@ -128,10 +130,8 @@ export async function createConversation(
     method: "POST",
     body: JSON.stringify({
       members: member_pubkeys,
-      ...(via && {
-        member_hubs: { [member_pubkeys[0]]: via.hubUrl },
-        member_masters: { [member_pubkeys[0]]: via.masterPubkey },
-      }),
+      ...(via && { member_hubs: { [member_pubkeys[0]]: via.hubUrl } }),
+      ...(via?.masterPubkey && { member_masters: { [member_pubkeys[0]]: via.masterPubkey } }),
     }),
   });
   return res.json() as Promise<Conversation>;
