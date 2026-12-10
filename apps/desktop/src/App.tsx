@@ -50,7 +50,7 @@ import {
   formatPubkey,
   buildChannelTree,
 } from "@wavvon/core";
-import { appSessionKey, classifyHubRefusal, type HubRefusal } from "@wavvon/core";
+import { appSessionKey, channelPath, classifyHubRefusal, type HubRefusal } from "@wavvon/core";
 import { useNotificationPrefs } from "./hooks/useNotificationPrefs";
 import { useUnreadCounts, useBatchedAnnouncement } from "@wavvon/ui";
 import { unreadPersistence } from "./unreadPersistence";
@@ -196,7 +196,19 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     return hubNotifyMode[hubId] === "silent" ? muteDeadlines.hubs[hubId] : undefined;
   }
 
-  const { collapsedCategories, toggleCategoryCollapsed } = useCollapsedCategories();
+  const { collapsedCategories, toggleCategoryCollapsed, expandCategories } = useCollapsedCategories();
+
+  // A breadcrumb crumb unfolds the categories above it and scrolls the
+  // sidebar to it; two frames so the unfolded rows exist before scrolling.
+  function handleBreadcrumbCategoryClick(categoryId: string) {
+    if (!activeHubId) return;
+    expandCategories(activeHubId, channelPath(channels, categoryId).slice(0, -1).map((c) => c.id));
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        document.getElementById(`sidebar-node-${categoryId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    });
+  }
   const { blockedUsers, toggleBlockUser } = useBlockedUsers();
   const { notice, showNotice, dismissNotice } = useNoticeToast();
 
@@ -1590,6 +1602,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                   channels={channels}
                   users={users}
                   publicKey={publicKey}
+                  onBreadcrumbCategoryClick={handleBreadcrumbCategoryClick}
                   selfInvisible={myPresence.status === "invisible"}
                   blockedUsers={blockedUsers}
                   knownDisplayNames={knownDisplayNames}
