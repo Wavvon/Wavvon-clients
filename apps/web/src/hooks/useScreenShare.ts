@@ -100,10 +100,19 @@ export function useScreenShare({ activeHubIdRef, showHubError }: UseScreenShareP
       });
       try {
         await camera.startCamera(webcamDeviceId);
-        cameraSessionRef.current = camera;
-      } catch {
-        // The camera is optional: the screen share goes on without it.
+      } catch (e) {
+        // The camera is optional: the screen share goes on without it, but
+        // the member asked for it and is told why it is missing.
+        const msg = e instanceof Error ? e.message : String(e);
+        showHubError("Camera: " + msg);
+        return;
       }
+      // The share may have stopped while the browser asked for the camera.
+      if (screenShareSessionRef.current !== session) {
+        camera.stop();
+        return;
+      }
+      cameraSessionRef.current = camera;
     }
   }
 
