@@ -113,6 +113,7 @@ import { getActiveHubId, getSession, redeemInvite } from "@platform";
 import {
   getMessages,
   getUnreadCounts,
+  fetchPublicProfile,
   subscribeChannel,
 } from "@platform";
 import {
@@ -982,6 +983,8 @@ export default function App({ initialView }: AppProps = {}) {
     },
     toggleBlock: toggleBlockUser,
     fetchMemberHistory,
+    fetchPublicProfile,
+    joinHub: (url) => hubCardActions.join(url.replace(/\/+$/, "")),
   };
 
   const knownDisplayNames = useMemo(

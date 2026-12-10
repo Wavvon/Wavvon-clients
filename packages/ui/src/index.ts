@@ -85,6 +85,7 @@ export { ErrorRetry } from "./components/ErrorRetry";
 export { HubRefusedPanel } from "./components/HubRefusedPanel";
 export { DisplayNamePrompt } from "./components/DisplayNamePrompt";
 export { FocusTrap } from "./components/FocusTrap";
+export { IdentityBackupPrompt } from "./components/identity/IdentityBackupPrompt";
 export { JoinForm } from "./components/JoinForm";
 export { ApplicationPanel } from "./components/ApplicationPanel";
 export { ApplicationPreview } from "./components/ApplicationPreview";

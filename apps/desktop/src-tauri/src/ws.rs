@@ -709,6 +709,25 @@ pub(crate) async fn spawn_ws_task(
                                             "hub_id": hub_id_for_task,
                                         }));
                                     }
+                                    WsServerMessage::MemberOnline { public_key } => {
+                                        let _ = app.emit("member-presence", serde_json::json!({
+                                            "hub_id": hub_id_for_task,
+                                            "public_key": public_key,
+                                            "online": true,
+                                        }));
+                                    }
+                                    WsServerMessage::MemberOffline { public_key } => {
+                                        let _ = app.emit("member-presence", serde_json::json!({
+                                            "hub_id": hub_id_for_task,
+                                            "public_key": public_key,
+                                            "online": false,
+                                        }));
+                                    }
+                                    WsServerMessage::Lagged => {
+                                        let _ = app.emit("hub-lagged", serde_json::json!({
+                                            "hub_id": hub_id_for_task,
+                                        }));
+                                    }
                                     WsServerMessage::MemberUpdated { public_key, display_name, avatar, name_color } => {
                                         let _ = app.emit("member-updated", serde_json::json!({
                                             "hub_id": hub_id_for_task,

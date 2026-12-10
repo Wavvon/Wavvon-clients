@@ -20,6 +20,20 @@ export function useCollapsedCategories() {
     });
   }
 
+  function expandCategories(hubId: string, categoryIds: string[]) {
+    setCollapsedCategories((prev) => {
+      const hubMap = { ...(prev[hubId] ?? {}) };
+      let changed = false;
+      for (const id of categoryIds) {
+        if (hubMap[id]) { delete hubMap[id]; changed = true; }
+      }
+      if (!changed) return prev;
+      const next = { ...prev, [hubId]: hubMap };
+      invoke("save_collapsed_categories", { state: next }).catch(() => {});
+      return next;
+    });
+  }
+
   // Hydrate collapsed-category state on launch.
   useEffect(() => {
     invoke<Record<string, Record<string, boolean>>>("load_collapsed_categories")
@@ -27,5 +41,5 @@ export function useCollapsedCategories() {
       .catch(console.error);
   }, []);
 
-  return { collapsedCategories, toggleCategoryCollapsed };
+  return { collapsedCategories, toggleCategoryCollapsed, expandCategories };
 }

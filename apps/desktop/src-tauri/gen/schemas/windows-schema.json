@@ -1287,6 +1287,12 @@
           "markdownDescription": "Enables the get_thread_replies command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_unread_counts command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-unread-counts",
+          "markdownDescription": "Enables the get_unread_counts command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_update_status command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-update-status",
@@ -3493,6 +3499,12 @@
           "type": "string",
           "const": "deny-get-thread-replies",
           "markdownDescription": "Denies the get_thread_replies command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_unread_counts command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-unread-counts",
+          "markdownDescription": "Denies the get_unread_counts command without any pre-configured scope."
         },
         {
           "description": "Denies the get_update_status command without any pre-configured scope.",
