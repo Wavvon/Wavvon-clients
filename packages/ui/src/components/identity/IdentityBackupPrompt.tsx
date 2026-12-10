@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
-import { FocusTrap } from "@wavvon/ui";
+import { FocusTrap } from "../FocusTrap";
+import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 
 interface Props {
   onShowPhrase: () => void;
@@ -16,6 +17,7 @@ interface Props {
 // a toast.
 export function IdentityBackupPrompt({ onShowPhrase, onLater }: Props) {
   const { t } = useTranslation();
+  useCloseOnEscape(onLater);
   return (
     <div className="modal-overlay" onClick={onLater}>
       <FocusTrap>

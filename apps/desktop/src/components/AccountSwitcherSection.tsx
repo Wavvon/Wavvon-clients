@@ -11,6 +11,7 @@ import {
   renameAccount,
   reorderAccounts,
   switchAccountGuarded,
+  currentSwitchBlock,
   SWITCH_BLOCKED_COOLDOWN,
   type AccountSummary,
 } from "../accounts/store";
@@ -124,6 +125,10 @@ export function AccountSwitcherSection({ onBackedUp, recoveryPhrase, onShowRecov
         active: a.is_active,
         exportable: a.kind === "owned",
       }))}
+      switchBlockedReason={(() => {
+        const block = currentSwitchBlock();
+        return block === SWITCH_BLOCKED_COOLDOWN ? t("settings.account.accounts.switch_cooldown") : block;
+      })()}
       onSwitch={(id) => void handleSwitch(id)}
       onExport={setExportingId}
       onRename={(id, label) => { const acc = accounts.find((x) => x.id === id); if (acc) void handleRename(acc, label); }}

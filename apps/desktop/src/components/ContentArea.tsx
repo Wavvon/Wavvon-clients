@@ -100,8 +100,8 @@ const forumActions: ForumActions = {
     invoke<{ id: string }>("alliance_forum_create_post", { allianceId, channelId, title, body }),
   createAllianceReply: (allianceId, channelId, postId, body, replyToId) =>
     invoke<ReplyView>("alliance_forum_create_reply", { allianceId, channelId, postId, body, replyToId }),
-  reactAlliancePost: (allianceId, channelId, postId, emoji) =>
-    invoke<void>("alliance_forum_react_post", { allianceId, channelId, postId, emoji }),
+  reactAlliance: (allianceId, channelId, postId, replyId, emoji, add) =>
+    invoke<void>("alliance_forum_react", { allianceId, channelId, postId, replyId, emoji, add }),
 };
 
 interface SelectedAllianceChannel {
@@ -119,6 +119,7 @@ interface SlashCommandEntry {
 }
 
 interface Props {
+  onBreadcrumbCategoryClick: (categoryId: string) => void;
   view: "channels" | "dms";
   activeHubId: string | null;
   hubs: Hub[];
@@ -208,6 +209,10 @@ interface Props {
   onMoveMember: (targetPubkey: string, targetChannelId: string, eventId?: string) => void;
   onStartConversation?: (pubkey: string, via?: { hubUrl: string; masterPubkey: string; displayName?: string | null }) => void;
   dmPeerNames?: Record<string, string>;
+  mediaOutputDeviceId?: string;
+  /** Your own row reads Invisible rather than offline. */
+  selfInvisible?: boolean;
+  allianceForumReactions?: boolean;
   alliancePeopleActions?: AlliancePeopleActions;
   stickerActions?: StickerActions;
   onSendVoice?: (file: File) => Promise<void>;
@@ -371,10 +376,6 @@ export function ContentArea(props: Props) {
             connected={!!activeHub}
           />
         }
-        // Desktop's sidebar doesn't track collapsed-category state the way
-        // web's does (ChannelSidebar collapse persistence), so the
-        // breadcrumb renders but a crumb click is a no-op here for now.
-        onBreadcrumbCategoryClick={() => {}}
         forumActions={forumActions}
         messageRowActions={messageRowActions}
         stickerActions={props.stickerActions}

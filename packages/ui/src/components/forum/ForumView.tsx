@@ -13,6 +13,9 @@ export interface ForumAllianceContext {
   allianceId: string;
   allianceName: string;
   hubName: string;
+  /** This hub proxies taking a reaction back and reacting to a reply
+   *  (`alliance.forumreactions`); without it only adding to a post works. */
+  fullReactions?: boolean;
 }
 
 /** Data-access surface for the forum area, supplied by the app so this
@@ -82,7 +85,11 @@ export interface ForumActions {
   removePostReaction: (channelId: string, postId: string, emoji: string) => Promise<void>;
   addReplyReaction: (channelId: string, postId: string, replyId: string, emoji: string) => Promise<void>;
   removeReplyReaction: (channelId: string, postId: string, replyId: string, emoji: string) => Promise<void>;
-  reactAlliancePost: (allianceId: string, channelId: string, postId: string, emoji: string) => Promise<void>;
+  /** Alliance forum reactions, through this hub's proxy. Adding to a post
+   *  works on every hub; removing and replies need `allianceForumReactions`. */
+  reactAlliance: (
+    allianceId: string, channelId: string, postId: string, replyId: string | null, emoji: string, add: boolean,
+  ) => Promise<void>;
 }
 
 interface Props {
@@ -146,6 +153,7 @@ export function ForumView({ channelId, channelName, channelDescription, myRoles,
           isAdmin={isAdmin}
           canManagePosts={canManagePosts}
           allianceId={allianceContext?.allianceId}
+          allianceFullReactions={allianceContext?.fullReactions ?? false}
           readOnly={alliance}
           forumRequireTag={forumRequireTag}
           actions={actions}

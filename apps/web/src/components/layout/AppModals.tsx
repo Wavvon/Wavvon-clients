@@ -14,6 +14,7 @@ import {
   EncryptionWarningModal,
   Lightbox,
   BannerEditModal,
+  IdentityBackupPrompt,
 } from "@wavvon/ui";
 import {
   createEvent,
@@ -31,7 +32,6 @@ import { allianceActions } from "../../platform/adminActions";
 import { DESKTOP_DOWNLOAD_URL, DISCOVERY_URL, MULTI_HUB } from "../../constants";
 import { HubAdminContainer } from "../admin/HubAdminContainer";
 import type { AppModalsProps } from "./appModalsProps";
-import { IdentityBackupPrompt } from "@components/identity/IdentityBackupPrompt";
 
 // Every modal and context menu the app can put over itself.
 //

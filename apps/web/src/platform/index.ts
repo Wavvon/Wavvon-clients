@@ -84,6 +84,7 @@ export { rotateGroupSenderKey } from "./commands/groupDms";
 
 export {
   getHomeHubDesignation,
+  fetchPublicProfile,
   putHomeHubDesignation,
   listDeviceCerts,
   registerDeviceCert,
@@ -161,7 +162,7 @@ export {
   getAllianceChannelPost,
   createAllianceChannelPost,
   createAllianceChannelReply,
-  reactAllianceChannelPost,
+  reactAllianceForum,
   allianceForumWriteErrorCode,
 } from "./commands/forum";
 export type { AllianceForumWriteErrorCode } from "./commands/forum";

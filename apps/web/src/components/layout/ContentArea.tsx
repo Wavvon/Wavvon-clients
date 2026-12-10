@@ -39,7 +39,7 @@ import {
   markPostRead, forumAddPostReaction, forumRemovePostReaction, forumAddReplyReaction,
   forumRemoveReplyReaction, forumListTags, forumCreateTag, forumEditTag, forumDeleteTag,
   getAllianceChannelPosts, getAllianceChannelPost,
-  createAllianceChannelPost, createAllianceChannelReply, reactAllianceChannelPost,
+  createAllianceChannelPost, createAllianceChannelReply, reactAllianceForum,
   getEvents, getEvent, createEvent, rsvpEvent, deleteEvent,
   getEventRsvps, getEventAssignments, createEventSquadRooms, reconnectHubWebSocket,
   uploadFile,
@@ -50,6 +50,7 @@ import { useStickers } from "../../hooks/useStickers";
 
 import { getScoped, setScoped } from "@shared/utils/accountScope";
 import { profileCardActions } from "../../platform/adminActions";
+import { useMediaOutputDevice } from "../../hooks/useMediaOutputDevice";
 
 const alliancePeopleActions = { getAllianceMembers, listAlliancePeople };
 
@@ -88,7 +89,7 @@ const forumActions: ForumActions = {
   addReplyReaction: (channelId, postId, replyId, emoji) => forumAddReplyReaction(channelId, postId, replyId, emoji),
   removeReplyReaction: (channelId, postId, replyId, emoji) =>
     forumRemoveReplyReaction(channelId, postId, replyId, emoji),
-  reactAlliancePost: reactAllianceChannelPost,
+  reactAlliance: reactAllianceForum,
   listTags: (channelId) => forumListTags(channelId),
   createTag: (channelId, label, color, position) => forumCreateTag(channelId, label, color, position),
   editTag: (tagId, updates) => forumEditTag(tagId, updates),
@@ -186,6 +187,7 @@ interface Props {
 export function ContentArea(props: Props) {
   const [showPinsModal, setShowPinsModal] = useState(false);
   const friendKeys = useFriendKeys(props.channelMessages.selectedChannel?.id);
+  const mediaOutputDeviceId = useMediaOutputDevice();
   const {
     channelMessages, dms, alliances, hubLifecycle, hubConnection, voice, screenShare,
     notifyPrefs, channelCrud, typing,
@@ -331,6 +333,8 @@ export function ContentArea(props: Props) {
           />
         }
         selfInvisible={selfInvisible}
+        allianceForumReactions={activeHubSupports("alliance.forumreactions")}
+        mediaOutputDeviceId={mediaOutputDeviceId || undefined}
         hideBirthdays={notifyPrefs.hideBirthdays}
         inputText={channelMessages.inputText}
         typingByKey={typingByKey}

@@ -351,7 +351,7 @@ pub fn run() {
             admin_alliance::alliance_forum_get_post,
             admin_alliance::alliance_forum_create_post,
             admin_alliance::alliance_forum_create_reply,
-            admin_alliance::alliance_forum_react_post,
+            admin_alliance::alliance_forum_react,
             admin_alliance::share_channel_with_alliance,
             admin_alliance::unshare_channel_from_alliance,
             admin_alliance::alliance_managers,

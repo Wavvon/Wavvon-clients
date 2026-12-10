@@ -13,9 +13,11 @@ const PREFS_RELOAD_FLAG = "wavvon.prefsReloaded";
  *  so the path-invite effect can tell "restored, and this is what we've got"
  *  apart from "not yet run". */
 export function useHubRestore({
-  ready, stableHandlers, setHubs, setActiveHubIdState, loadHubData, offerReinstalledHubs, setHomeHubUrl,
+  ready, stableHandlers, setHubs, setActiveHubIdState, loadHubData, offerReinstalledHubs, setHomeHubUrl, hubCount,
 }: {
   ready: "checking" | "setup" | "ok";
+  /** Saved hubs now; the first one added starts a sync that had none to use. */
+  hubCount: number;
   stableHandlers: WsHandlers;
   setHubs: (hubs: ReturnType<typeof listHubs>) => void;
   setActiveHubIdState: (id: string | null) => void;
@@ -25,10 +27,44 @@ export function useHubRestore({
 }) {
   const [hubsRestored, setHubsRestored] = useState(false);
   const prefsSyncRef = useRef<Awaited<ReturnType<typeof startPrefsSync>>>(null);
+  const prefsSyncStarting = useRef(false);
+  const unmounted = useRef(false);
+
+  // Cross-device settings (docs/docs/home-hub.md "Prefs blob"). It needs a
+  // hub to read and write through. Language and theme are read once at boot,
+  // so a pull that actually changed something only takes effect after a
+  // reload — done once per load, and the steady state reports no change, so
+  // it cannot loop.
+  function ensurePrefsSync() {
+    if (prefsSyncRef.current || prefsSyncStarting.current) return;
+    prefsSyncStarting.current = true;
+    startPrefsSync(() => {
+      if (!sessionStorage.getItem(PREFS_RELOAD_FLAG)) {
+        sessionStorage.setItem(PREFS_RELOAD_FLAG, "1");
+        window.location.reload();
+      }
+    })
+      .then((handle) => {
+        // An account switch can unmount before the pull resolves; without
+        // this the poll would outlive the App that started it.
+        if (unmounted.current) handle?.stop();
+        else prefsSyncRef.current = handle;
+      })
+      .catch(() => { /* offline, or nothing published yet */ })
+      .finally(() => { prefsSyncStarting.current = false; });
+  }
+
+  // A browser with no saved hub had nothing to sync through at startup: the
+  // first hub added in this session starts it (#686), so the hub list and
+  // settings from the other devices arrive without a reload.
+  useEffect(() => {
+    if (hubsRestored && hubCount > 0) ensurePrefsSync();
+  }, [hubsRestored, hubCount]);
 
   useEffect(() => {
     if (ready !== "ok") return;
     let cancelled = false;
+    unmounted.current = false;
     async function restore() {
       const list = await restorePersistedHubs(stableHandlers);
       setHubs(list);
@@ -46,31 +82,12 @@ export function useHubRestore({
       if (typeof globalHomeHub === "string" && globalHomeHub.trim() && loadSavedHubs().length === 0) {
         setHomeHubUrl(globalHomeHub.trim());
       }
-      // Cross-device settings (docs/docs/home-hub.md "Prefs blob"). Started
-      // here because it needs a hub to read and write through. Language and
-      // theme are read once at boot, so a pull that actually changed
-      // something only takes effect after a reload — done once per load, and
-      // the steady state reports no change, so it cannot loop.
-      // A browser with no saved hub has nothing to sync through, so this
-      // returns null and the first hub added in that session syncs nothing
-      // until the next page load (#686).
-      startPrefsSync(() => {
-        if (!sessionStorage.getItem(PREFS_RELOAD_FLAG)) {
-          sessionStorage.setItem(PREFS_RELOAD_FLAG, "1");
-          window.location.reload();
-        }
-      })
-        .then((handle) => {
-          // An account switch can unmount before the pull resolves; without
-          // this the poll would outlive the App that started it.
-          if (cancelled) handle?.stop();
-          else prefsSyncRef.current = handle;
-        })
-        .catch(() => { /* offline, or nothing published yet */ });
+      if (!cancelled) ensurePrefsSync();
     }
     void restore();
     return () => {
       cancelled = true;
+      unmounted.current = true;
       prefsSyncRef.current?.stop();
       prefsSyncRef.current = null;
     };
