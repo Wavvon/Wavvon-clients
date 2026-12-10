@@ -602,6 +602,7 @@ export default function App({ initialView }: AppProps = {}) {
 
   const hubsRestored = useHubRestore({
     ready, stableHandlers, setHubs, setActiveHubIdState, loadHubData, offerReinstalledHubs, setHomeHubUrl,
+    hubCount: hubs.length,
   });
 
   // === Hub data loading ===
