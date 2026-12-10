@@ -95,7 +95,7 @@ export function useDms({
   // even if a conversation with this member already exists locally.
   async function handleStartConversation(
     pubkey: string,
-    via?: { hubUrl: string; masterPubkey: string; displayName?: string | null },
+    via?: { hubUrl: string; masterPubkey?: string; displayName?: string | null },
   ) {
     try {
       const conv = await createConversation([pubkey], via);
