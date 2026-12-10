@@ -289,6 +289,7 @@ export function AppModals(p: AppModalsProps) {
             removeFriend: (targetPublicKey) => invoke("remove_friend", { targetPublicKey }),
           }}
           onMessage={startDmWithAndClose}
+          onToast={(msg) => showNotice(msg)}
           onClose={() => setShowFriends(false)}
         />
       )}

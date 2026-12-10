@@ -88,6 +88,7 @@ export function DevicesTab({ hubs, accountId }: Props) {
       onRename={(id, name) => { if (accountId) setAliases(saveDeviceAlias(accountId, id, name)); }}
       onRevoke={(id) => void revoke(id)}
       onShowCode={() => setOffering(true)}
+      showCodeDisabled={hubs.length === 0}
       pairingFlow={offering ? <PairingOfferFlow hubs={hubs} onClose={() => { setOffering(false); void refresh(); }} /> : undefined}
     />
   );

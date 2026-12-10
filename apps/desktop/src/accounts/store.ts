@@ -85,6 +85,13 @@ export const SWITCH_BLOCKED_COOLDOWN = "cooldown";
 // Rust-side registry and flipping it also tears down live hub sessions
 // there, so this awaits switch_account before handing off to the in-place
 // remount handler AccountRoot registered.
+/** Why a switch would be refused right now, before anyone clicks: the voice
+ *  guard's reason, the cooldown sentinel, or null. */
+export function currentSwitchBlock(now: number = Date.now()): string | null {
+  if (switchCooldownRemainingMs(now) > 0) return SWITCH_BLOCKED_COOLDOWN;
+  return switchGuard?.() ?? null;
+}
+
 export async function switchAccountGuarded(id: string, now: number = Date.now()): Promise<string | null> {
   if (switchCooldownRemainingMs(now) > 0) return SWITCH_BLOCKED_COOLDOWN;
   const guardReason = switchGuard?.();
