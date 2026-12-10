@@ -23,8 +23,7 @@ import {
   type HubEvent,
   type HubIcon,
   type Poll,
-  EncryptionWarningModal,
-} from "@wavvon/ui";
+  EncryptionWarningModal, ChannelPalette } from "@wavvon/ui";
 import type {
   Channel,
   ChallengePrompt,
@@ -47,7 +46,6 @@ import type { useVoice } from "../hooks/useVoice";
 import type { EncryptionWarning, MemberHistoryEntry } from "@wavvon/ui";
 import { ScreenShareModal } from "./ScreenShareModal";
 import { ScreenShareOverlay } from "./ScreenShareOverlay";
-import { ChannelPalette } from "./ChannelPalette";
 import { SurveyComponent } from "./Survey";
 
 // Every modal, overlay and context menu the app can put over itself.
