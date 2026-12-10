@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ScreenShareViewerRef, ShareQuality, StreamLimits } from "@wavvon/ui";
+import type { ScreenShareOpts, ScreenShareViewerRef, StreamLimits } from "@wavvon/ui";
 import { activeSession, get_hub_ws_info } from "@platform";
 import { WebScreenShareSession } from "../platform/screenShare";
 import type { ActiveStream, HubStreamInfo } from "../types";
@@ -38,6 +38,7 @@ export function useScreenShare({ activeHubIdRef, showHubError }: UseScreenShareP
   // Opened, by stream id, with the channel the subscribe names.
   const requested = useRef<Map<string, string>>(new Map());
   const screenShareSessionRef = useRef<WebScreenShareSession | null>(null);
+  const cameraSessionRef = useRef<WebScreenShareSession | null>(null);
   const [sharing, setSharing] = useState(false);
   const [shareKbps, setShareKbps] = useState(0);
   const [shareLocalStream, setShareLocalStream] = useState<MediaStream | null>(null);
@@ -64,7 +65,7 @@ export function useScreenShare({ activeHubIdRef, showHubError }: UseScreenShareP
     return ((await res.json()) as { stream_limits?: StreamLimits }).stream_limits;
   }, []);
 
-  async function handleShareChosen(quality: ShareQuality) {
+  async function handleShareChosen({ quality, includeWebcam, webcamDeviceId }: ScreenShareOpts) {
     const channelId = shareDialogFor;
     setShareDialogFor(null);
     if (sharing || !channelId) return;
@@ -73,6 +74,8 @@ export function useScreenShare({ activeHubIdRef, showHubError }: UseScreenShareP
     const session = new WebScreenShareSession(ws, channelId, {
       onBitrate: (kbps) => setShareKbps(kbps),
       onEnded: () => {
+        cameraSessionRef.current?.stop();
+        cameraSessionRef.current = null;
         screenShareSessionRef.current = null;
         setSharing(false);
         setShareKbps(0);
@@ -89,10 +92,33 @@ export function useScreenShare({ activeHubIdRef, showHubError }: UseScreenShareP
       // getDisplayMedia rejects when the user cancels the picker — not an error.
       const msg = e instanceof Error ? e.message : String(e);
       if (!/denied|cancel|aborted|not allowed/i.test(msg)) showHubError("Screen share: " + msg);
+      return;
+    }
+    if (includeWebcam) {
+      const camera = new WebScreenShareSession(ws, channelId, {
+        onError: (msg) => showHubError("Screen share: " + msg),
+      });
+      try {
+        await camera.startCamera(webcamDeviceId);
+      } catch (e) {
+        // The camera is optional: the screen share goes on without it, but
+        // the member asked for it and is told why it is missing.
+        const msg = e instanceof Error ? e.message : String(e);
+        showHubError("Camera: " + msg);
+        return;
+      }
+      // The share may have stopped while the browser asked for the camera.
+      if (screenShareSessionRef.current !== session) {
+        camera.stop();
+        return;
+      }
+      cameraSessionRef.current = camera;
     }
   }
 
   function handleStopShare() {
+    cameraSessionRef.current?.stop();
+    cameraSessionRef.current = null;
     screenShareSessionRef.current?.stop();
     screenShareSessionRef.current = null;
     setSharing(false);

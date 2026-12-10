@@ -8,7 +8,8 @@ const mod = isMac ? "Cmd" : "Ctrl";
 // Each action is the catalog key `shortcuts.action.<id>`. Two rows share the
 // same binding, so the id is what keeps them distinct as React keys too.
 const SHORTCUTS: { binding: string; id: string }[] = [
-  { binding: `${mod}+K`, id: "palette" },
+  { binding: `${mod}+K`, id: "search_everywhere" },
+  { binding: `${mod}+P`, id: "palette" },
   { binding: "Esc", id: "close" },
   { binding: "Enter", id: "send" },
   { binding: "Shift+Enter", id: "newline" },
