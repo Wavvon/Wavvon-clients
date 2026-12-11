@@ -615,6 +615,7 @@ export { useHubPing, applyProbeResult, PING_INTERVAL_MS, OFFLINE_AFTER_FAILURES 
 export type { PingByHub, HubPingState } from "./hooks/useHubPing";
 export { useWhisper } from "./hooks/useWhisper";
 export { useActivity, type ActivityDeps, type ActivityHub } from "./hooks/useActivity";
+export type { MentionRole } from "./utils/roleMentions";
 export { useTypingIndicators, typingKey, typingForScope } from "./hooks/useTypingIndicators";
 export type { TypingDeps, TypingMap } from "./hooks/useTypingIndicators";
 export type { WhisperDeps, WhisperParams } from "./hooks/useWhisper";

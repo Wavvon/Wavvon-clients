@@ -84,6 +84,8 @@ describe("addressedToMe", () => {
     expect(addressedToMe(msg("hi @Anna"), "Anna", ME)).toBe(true);
     expect(addressedToMe(msg(`ping ${ME}`), "Anna", ME)).toBe(true);
     expect(addressedToMe(msg("hi all"), "Anna", ME)).toBe(false);
+    expect(addressedToMe(msg("@Tournament Staff, who runs it?"), "Anna", ME, ["Tournament Staff"])).toBe(true);
+    expect(addressedToMe(msg("@Tournament Staffing"), "Anna", ME, ["Tournament Staff"])).toBe(false);
   });
 
   it("is a reply to one of my messages", () => {

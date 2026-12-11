@@ -1,16 +1,20 @@
 import { mentionsName } from "@wavvon/core";
+import { mentionsAnyRole } from "./roleMentions";
 import type { Message, NotifyMode } from "../types";
 
 /** Whether a channel message is addressed to this user: a mention by name or
- *  by key, or a reply to one of their messages. The same set the hub's
- *  closed-app push treats as personal. */
+ *  by key, a mention of a mentionable role they hold (`myRoleNames`, on the
+ *  message's own hub only), or a reply to one of their messages. The same set
+ *  the hub's closed-app push treats as personal. */
 export function addressedToMe(
   msg: Pick<Message, "sender" | "content" | "reply_to">,
   myName: string | null | undefined,
   myPubkey: string | null | undefined,
+  myRoleNames: string[] = [],
 ): boolean {
   if (myPubkey && msg.sender === myPubkey) return false;
   if (myName && mentionsName(msg.content, myName)) return true;
+  if (mentionsAnyRole(msg.content, myRoleNames)) return true;
   if (myPubkey && msg.content.includes(myPubkey)) return true;
   return !!myPubkey && msg.reply_to?.sender === myPubkey;
 }

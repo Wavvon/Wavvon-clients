@@ -101,7 +101,11 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
         const isActiveHub = msgHubId === activeHub;
         const isActiveChannel = isActiveHub && m.channel_id === selCh?.id;
         const myPk = publicKeyRef.current;
-        const addressed = addressedToMe(msg, meInfoRef.current?.display_name, myPk);
+        // Role names only for the open hub: the roles are that hub's.
+        const myRoleNames = isActiveHub
+          ? (meInfoRef.current?.roles ?? []).filter((r) => r.mentionable).map((r) => r.name)
+          : [];
+        const addressed = addressedToMe(msg, meInfoRef.current?.display_name, myPk, myRoleNames);
         const d = notifyDelivery({
           mode: msgHubId && typeof m.channel_id === "string"
             ? effectiveNotifyModeRef.current(msgHubId, m.channel_id)

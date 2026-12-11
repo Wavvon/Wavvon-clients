@@ -24,6 +24,9 @@ export interface RoleInfo {
   color: string | null;
   icon: string | null;
   category_id: string | null;
+  /** Whether anyone may notify its holders with `@name` (`mentions.roles`);
+   *  absent from a hub that predates it. */
+  mentionable?: boolean;
 }
 
 export interface RoleCategory {

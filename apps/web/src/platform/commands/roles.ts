@@ -33,6 +33,7 @@ export interface RoleUpdateInput {
   color?: string | null;
   icon?: string | null;
   category_id?: string | null;
+  mentionable?: boolean;
 }
 
 // Only keys actually present on `updates` (including explicit nulls) are sent —

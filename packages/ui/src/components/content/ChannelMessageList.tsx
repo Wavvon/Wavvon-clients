@@ -1,6 +1,7 @@
 import React, { createElement, useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import type { Message, User, RoleInfo, Hub, Poll } from "../../types";
+import type { MentionRole } from "../../utils/roleMentions";
 import { MessageRow, type MessageRowActions } from "./MessageRow";
 import type { StickerActions } from "../stickers/stickerActions";
 import { TypingIndicator } from "../TypingIndicator";
@@ -21,6 +22,8 @@ interface Props {
   myRoles: RoleInfo[];
   users: User[];
   knownDisplayNames: Set<string>;
+  /** Hub roles, for highlighting `@role` (`mentions.roles`). */
+  mentionRoles?: MentionRole[];
   editingMessageId: string | null;
   editingDraft: string;
   focusedMessageIndex: number;
@@ -95,6 +98,7 @@ export function ChannelMessageList({
   myRoles,
   users,
   knownDisplayNames,
+  mentionRoles,
   editingMessageId,
   editingDraft,
   focusedMessageIndex,
@@ -248,6 +252,7 @@ export function ChannelMessageList({
             myRoles={myRoles}
             users={users}
             knownDisplayNames={knownDisplayNames}
+            mentionRoles={mentionRoles}
             editingMessageId={editingMessageId}
             editingDraft={editingDraft}
             focusedMessageIndex={focusedMessageIndex}

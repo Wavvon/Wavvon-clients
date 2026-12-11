@@ -636,6 +636,12 @@
       "count": "number of other entries"
     }
   },
+  "hub.admin.people.role.mentionable_desc": {
+    "note": "Under the role editor's switch that lets anyone mention the role.",
+    "placeholders": {
+      "name": "the role's name"
+    }
+  },
   "hub.admin.roles.delete_confirm": {
     "note": "Confirmation for deleting a role.",
     "placeholders": {
