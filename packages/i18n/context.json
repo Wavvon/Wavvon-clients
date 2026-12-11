@@ -317,15 +317,6 @@
   "discover.join": {
     "note": "Button on a hub in the directory that opens the join flow for that hub."
   },
-  "dm.add_people.confirm": {
-    "note": "Button that adds the picked people to a group conversation.",
-    "placeholders": {
-      "count": "number of people picked"
-    }
-  },
-  "dm.leave_group.confirm": {
-    "note": "Confirm button of the dialog for leaving a group direct conversation. The person stops receiving its messages."
-  },
   "events.card.counts": {
     "note": "Line on an event card with the answers so far.",
     "placeholders": {

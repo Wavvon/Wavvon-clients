@@ -323,10 +323,10 @@ describe("the context note of a key", () => {
 
   it("adds nothing to a missing placeholder that has no note", async () => {
     await mount();
-    await openKey("dm.add_people.confirm");
+    await openKey("channel.search.count");
     await type(field(), "Agiunghe");
     const missing = [...document.body.querySelectorAll(".tr-check li")].find((li) => li.textContent?.includes("{count} is missing"))!;
-    expect(missing.querySelector(".tr-muted")?.textContent).toBe(" · number of people picked");
+    expect(missing.querySelector(".tr-muted")?.textContent).toBe(" · number of messages found");
     await openKey("modal.cancel");
     await type(field(), "Annulla {x}");
     expect([...document.body.querySelectorAll(".tr-check li")].every((li) => !li.querySelector(".tr-muted"))).toBe(true);

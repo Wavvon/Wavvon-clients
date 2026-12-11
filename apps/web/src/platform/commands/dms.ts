@@ -12,7 +12,6 @@ import { checkDmPeer } from "@wavvon/ui";
 
 const PLAINTEXT_SIGNER_CERT_CAP = "dms.plaintext.signercert";
 const PLAINTEXT_V2_CAP = "dms.plaintext.v2";
-const SIGNED_MEMBERS_CAP = "dms.group.signedmembers";
 import {
   dhKeypairFromSeed,
   encryptDm,
@@ -27,17 +26,13 @@ import {
   dhPinVerdict,
   federatedPlaintextDmSigningBytes,
   federatedPlaintextDmV2SigningBytes,
-  dmMemberChangeSigningBytes,
   verifyDmEnvelopeSigner,
-  verifyGroupEnvelopeSigner,
   type DmEnvelope,
-  type GroupEnvelope,
   type DRSession,
   type DrEnvelope,
   type SubkeyCert,
 } from "@wavvon/core";
 import type { Conversation, DmMessage, DmMessageFull, Attachment } from "@shared/types";
-import { decryptGroupDm, encryptGroupDm, fetchGroupSenderKeys, holdsGroupKey } from "./groupDms";
 
 // ---------------------------------------------------------------------------
 // Cert-chained DM attribution (decisions.md "Paired-device DMs attribute to
@@ -101,7 +96,7 @@ export async function listConversations(): Promise<Conversation[]> {
   // the user may not be looking at, so its capabilities come from the session
   // `dmFetch` routes to rather than from `activeHubCapabilities`.
   const caps = (await dmSession()).capabilities ?? null;
-  return fetchAllPages<Conversation>({
+  const all = await fetchAllPages<Conversation>({
     capabilities: caps,
     capability: LIST_CURSOR_CAP,
     pageSize: LIST_PAGE_SIZE,
@@ -113,6 +108,13 @@ export async function listConversations(): Promise<Conversation[]> {
       ).json()) as Conversation[],
     label: "listConversations",
   });
+  // Direct messages are 1:1 only (decisions.md, "Direct messages are 1:1
+  // only"): a group an older hub still holds is not shown.
+  return all.filter(isDirect);
+}
+
+function isDirect(c: Pick<Conversation, "conv_type" | "members">): boolean {
+  return c.conv_type === "dm" && c.members.length === 2;
 }
 
 /** `via` is for a person found through an alliance: they are a stranger to our
@@ -147,7 +149,6 @@ interface RawDmMessage {
   attachments?: Attachment[];
   is_encrypted?: boolean;
   encrypted_envelope?: DmEnvelope | DrEnvelope;
-  group_encrypted_envelope?: GroupEnvelope;
   delivery_failed?: boolean;
 }
 
@@ -206,16 +207,13 @@ export async function getDmMessages(
 
   const unreadable = (sender: string) => i18n.t(unreadableDmKey(sender, mySenderPubkey));
 
-  // Fetched once per page, and only when a message names a key we lack.
-  let fetchedGroupKeys = false;
-
   const results: DmMessageFull[] = [];
   for (const m of raw) {
     let content = m.content ?? "";
     // An encrypted message's attachments come from its plaintext only:
     // anything the hub lists beside an envelope is not covered by it.
-    let attachments = m.is_encrypted || m.group_encrypted_envelope ? undefined : m.attachments;
-    const ownPlaintext = m.is_encrypted || m.group_encrypted_envelope ? loadOwnPlaintext(m.id) : null;
+    let attachments = m.is_encrypted ? undefined : m.attachments;
+    const ownPlaintext = m.is_encrypted ? loadOwnPlaintext(m.id) : null;
     if (ownPlaintext !== null) {
       content = ownPlaintext;
       try {
@@ -267,24 +265,6 @@ export async function getDmMessages(
           content = unreadable(m.sender);
         }
       }
-    } else if (m.group_encrypted_envelope) {
-      const env = m.group_encrypted_envelope;
-      // Same rule as the 1:1 envelope above: the hub is not trusted with it.
-      if (env.sender_pubkey !== m.sender || env.conv_id !== m.conversation_id || !verifyGroupEnvelopeSigner(env)) {
-        content = i18n.t("dm.decryption_failed");
-      } else {
-        try {
-          if (!holdsGroupKey(env) && !fetchedGroupKeys) {
-            fetchedGroupKeys = true;
-            await fetchGroupSenderKeys(m.conversation_id);
-          }
-          const plain = decryptGroupDm(env);
-          content = plain.content;
-          attachments = plain.attachments;
-        } catch {
-          content = unreadable(m.sender);
-        }
-      }
     }
     results.push({
       id: m.id,
@@ -294,7 +274,7 @@ export async function getDmMessages(
       content,
       created_at: m.created_at,
       attachments,
-      is_encrypted: m.is_encrypted || !!m.group_encrypted_envelope,
+      is_encrypted: m.is_encrypted,
       delivery_failed: m.delivery_failed,
     });
   }
@@ -326,17 +306,8 @@ export async function sendDm(
   const { signingSeedHex, senderPubkey, signerCert, dhPriv } = resolveDmSendAttribution(identity);
   const conversation = await getConversation_(conversation_id);
 
-  // Never through the 1:1 path below: it would encrypt to whichever member
-  // came first, readable by one person in the group and by nobody else.
-  if (conversation.conv_type === "group") {
-    const groupEnvelope = await encryptGroupDm(conversation, content, attachments);
-    const res = await dmFetch(`/conversations/${conversation_id}/messages`, {
-      method: "POST",
-      body: JSON.stringify({ group_encrypted_envelope: groupEnvelope }),
-    });
-    await stashOwnCopy(res, content, attachments);
-    return "sent";
-  }
+  // A group an older hub still holds is never written to.
+  if (!isDirect(conversation)) throw new Error(i18n.t("dm.not_direct"));
 
   // Conversation membership is keyed to the canonical pubkey, not this
   // device's own signing key — a paired device's subkey never appears in
@@ -442,44 +413,6 @@ async function stashOwnCopy(res: Response, content: string, attachments?: Attach
   }
 }
 
-/** The actor's signature over a membership change, so the other members'
- *  hubs apply it too. Unsigned where the hub predates it: the change then
- *  holds on that hub only. */
-async function signedMemberChange(convId: string, added: string[], removed: string[]) {
-  const caps = (await dmSession()).capabilities ?? [];
-  if (!caps.includes(SIGNED_MEMBERS_CAP)) return undefined;
-  const identity = await loadIdentity();
-  if (!identity) throw new Error("No identity");
-  const { signingSeedHex, senderPubkey, signerCert } = resolveDmSendAttribution(identity);
-  const issued_at = Math.floor(Date.now() / 1000);
-  const signature = signBytes(dmMemberChangeSigningBytes(convId, senderPubkey, added, removed, issued_at), signingSeedHex);
-  const asSelf = publicKeyHex(signingSeedHex) === senderPubkey;
-  return { issued_at, signature, ...(asSelf ? {} : { signer_cert: signerCert }) };
-}
-
-/** One at a time: the hub takes a single member per request. */
-export async function addGroupMembers(convId: string, pubkeys: string[]): Promise<void> {
-  for (const public_key of pubkeys) {
-    const signed = await signedMemberChange(convId, [public_key], []);
-    await dmFetch(`/conversations/${convId}/members`, {
-      method: "POST",
-      body: JSON.stringify({ public_key, ...(signed ? { signed } : {}) }),
-    });
-  }
-}
-
-/** The hub lets a member remove only themselves. */
-export async function leaveGroup(convId: string): Promise<void> {
-  const identity = await loadIdentity();
-  if (!identity) throw new Error("No identity");
-  const me = resolveDmSendAttribution(identity).senderPubkey;
-  const signed = await signedMemberChange(convId, [], [me]);
-  await dmFetch(`/conversations/${convId}/members/${me}`, {
-    method: "DELETE",
-    ...(signed ? { body: JSON.stringify(signed) } : {}),
-  });
-}
-
 /** One conversation as the DM hub has it. Exported because the WS arm that
  *  reacts to membership changes needs the same hub the list came from. */
 export async function getConversation(conversation_id: string): Promise<Conversation> {
@@ -552,7 +485,6 @@ export async function acceptDhKey(pubkey: string): Promise<void> {
  *  on opening a conversation; null otherwise. A failed lookup is not a
  *  change: sending checks again and refuses then. */
 export async function dmPeerKeyChanged(conversation: Pick<Conversation, "conv_type" | "members">): Promise<string | null> {
-  if (conversation.conv_type === "group") return null;
   const identity = await loadIdentity();
   if (!identity) return null;
   const { senderPubkey } = resolveDmSendAttribution(identity);
