@@ -1,3 +1,4 @@
+import type { MentionRole } from "@wavvon/ui";
 import { liveScreenShares, memberActivity } from "@wavvon/ui";
 import { useMemo, useState } from "react";
 import { useConnectionStats } from "../../hooks/useConnectionStats";
@@ -165,6 +166,8 @@ interface Props {
   publicKey: string | null;
   blockedUsers: Set<string>;
   knownDisplayNames: Set<string>;
+  mentionRoles?: MentionRole[];
+  canMentionEveryone?: boolean;
   myDisplayName: string | null;
   isAdmin: boolean;
   myRoles: RoleInfo[];
@@ -192,7 +195,7 @@ export function ContentArea(props: Props) {
     channelMessages, dms, alliances, hubLifecycle, hubConnection, voice, screenShare,
     notifyPrefs, channelCrud, typing,
     view, channels, onBreadcrumbCategoryClick, users, publicKey, blockedUsers,
-    knownDisplayNames, myDisplayName, isAdmin, myRoles, memberSidebarHidden, onSetMemberSidebarHidden,
+    knownDisplayNames, mentionRoles, canMentionEveryone, myDisplayName, isAdmin, myRoles, memberSidebarHidden, onSetMemberSidebarHidden,
     selfInvisible, onSetUserContextMenu, onToast, onNotice, slashCommands, canMoveMembers, onMoveMember,
   } = props;
   const { selectedChannel } = channelMessages;
@@ -305,6 +308,8 @@ export function ContentArea(props: Props) {
         publicKey={publicKey}
         blockedUsers={blockedUsers}
         knownDisplayNames={knownDisplayNames}
+        mentionRoles={mentionRoles}
+        canMentionEveryone={canMentionEveryone}
         myDisplayName={myDisplayName}
         isAdmin={isAdmin}
         myRoles={myRoles}

@@ -1,3 +1,4 @@
+import type { MentionRole } from "@wavvon/ui";
 import { noteAppJoin } from "@wavvon/core";
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -139,6 +140,8 @@ interface Props {
   publicKey: string | null;
   blockedUsers: Set<string>;
   knownDisplayNames: Set<string>;
+  mentionRoles?: MentionRole[];
+  canMentionEveryone?: boolean;
   myDisplayName: string | null;
   isAdmin: boolean;
   myRoles: RoleInfo[];

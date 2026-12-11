@@ -30,6 +30,7 @@ import { PollComposer } from "../polls/PollComposer";
 import { EventsPanel } from "../events/EventsPanel";
 import type { CreateEventPayload } from "../events/EventComposer";
 import type { EventStagingCapability } from "../events/EventCard";
+import { mentionSuggestions as suggestMentions, type MentionRole } from "../../utils/roleMentions";
 import { ChannelHeader } from "./ChannelHeader";
 import { ChannelComposer } from "./ChannelComposer";
 import { ChannelMessageList } from "./ChannelMessageList";
@@ -79,6 +80,10 @@ interface Props {
   publicKey: string | null;
   blockedUsers: Set<string>;
   knownDisplayNames: Set<string>;
+  /** Hub roles (`mentions.roles`): offered after `@` and highlighted in messages. */
+  mentionRoles?: MentionRole[];
+  /** Holds `messages.mention_everyone`: every role and `@everyone` are offered. */
+  canMentionEveryone?: boolean;
   myDisplayName: string | null;
   isAdmin: boolean;
   myRoles: RoleInfo[];
@@ -205,7 +210,7 @@ export function ContentArea({
   selectedChannel, selectedConversation, selectedAllianceChannel,
   messages, searchResults, searchOpen, searchQuery,
   dmMessages, allianceMessages, allianceReadRefused, allianceScrollback,
-  users, publicKey, blockedUsers, knownDisplayNames, myDisplayName,
+  users, publicKey, blockedUsers, knownDisplayNames, mentionRoles, canMentionEveryone, myDisplayName,
   isAdmin, myRoles, editingMessageId, editingDraft, replyTarget,
   pendingAttachments, channelFiles, stickToBottom, newWhileScrolledUp,
   hubConnected, reconnectingHubs, memberSidebarHidden, voiceActiveUsers, connectionStatus, voiceStage, memberActivity,
@@ -396,15 +401,10 @@ export function ContentArea({
     }
   }
 
-  const mentionSuggestions = useMemo(() => {
-    if (mentionQuery === null) return [];
-    return users
-      .filter((u) => {
-        const name = (u.display_name ?? "").toLowerCase();
-        return name && name.startsWith(mentionQuery);
-      })
-      .slice(0, 8);
-  }, [mentionQuery, users]);
+  const mentionSuggestions = useMemo(
+    () => (mentionQuery === null ? [] : suggestMentions(mentionQuery, users, mentionRoles ?? [], !!canMentionEveryone)),
+    [mentionQuery, users, mentionRoles, canMentionEveryone],
+  );
 
   function fillMention(displayName: string) {
     const next = inputText.replace(/@([\w.]*)$/, `@${displayName} `);
@@ -432,8 +432,8 @@ export function ContentArea({
       }
       if (e.key === "Tab" || e.key === "Enter") {
         e.preventDefault();
-        const u = mentionSuggestions[mentionSelectedIdx];
-        if (u?.display_name) fillMention(u.display_name);
+        const s = mentionSuggestions[mentionSelectedIdx];
+        if (s) fillMention(s.name);
         return;
       }
       if (e.key === "Escape") {
@@ -617,6 +617,7 @@ export function ContentArea({
               myRoles={myRoles}
               users={users}
               knownDisplayNames={knownDisplayNames}
+              mentionRoles={mentionRoles}
               editingMessageId={editingMessageId}
               editingDraft={editingDraft}
               focusedMessageIndex={focusedMessageIndex}

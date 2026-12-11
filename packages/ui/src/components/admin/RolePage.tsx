@@ -102,6 +102,17 @@ export function RolePage({ role, memberCount, showAppearance, categories, onDraf
             <SettingsListRow title={t("hub.admin.people.role.apart")}>
               <Switch label={t("hub.admin.people.role.apart")} checked={!!role.display_separately} onChange={(v) => onDraft({ display_separately: v })} />
             </SettingsListRow>
+            <SettingsListRow
+              title={t("hub.admin.people.role.mentionable")}
+              description={role.mentionable === undefined ? t("hub.admin.people.role.mentionable_unsupported") : t("hub.admin.people.role.mentionable_desc", { name: role.name })}
+            >
+              <Switch
+                label={t("hub.admin.people.role.mentionable")}
+                checked={!!role.mentionable}
+                disabled={role.mentionable === undefined}
+                onChange={(v) => onDraft({ mentionable: v })}
+              />
+            </SettingsListRow>
           </SettingsCard>
         </div>
       )}

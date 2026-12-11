@@ -33,6 +33,7 @@ import { GameCard } from "../GameCard";
 import { PollCard } from "../polls/PollCard";
 import { nameColorStyle, safeRoleColor } from "../../utils/roleAppearance";
 import { LinkIcon, PinIcon, FlagIcon, ReplyIcon, EditIcon, TrashIcon, CakeIcon } from "../Icons";
+import type { MentionRole } from "../../utils/roleMentions";
 
 interface HubEmojiEntry { id: string; name: string; url: string; }
 
@@ -73,6 +74,8 @@ interface Props {
   myRoles: { permissions: string[] }[];
   users: User[];
   knownDisplayNames: Set<string>;
+  /** Hub roles, for highlighting `@role` (`mentions.roles`). */
+  mentionRoles?: MentionRole[];
   editingMessageId: string | null;
   editingDraft: string;
   focusedMessageIndex: number;
@@ -130,6 +133,7 @@ export function MessageRow({
   myRoles,
   users,
   knownDisplayNames,
+  mentionRoles,
   editingMessageId,
   editingDraft,
   focusedMessageIndex,
@@ -345,7 +349,7 @@ export function MessageRow({
           {m.masquerade && <span className="app-badge">{t("message.via", { name: senderLabel })}</span>}
           {showBirthdayBadge && <span className="birthday-badge" title={t("message.birthday")} aria-label={t("message.birthday")}><CakeIcon size={13} /></span>}
           <span className="action-text">
-            <MessageContent content={actionText} knownNames={knownDisplayNames} myName={myDisplayName} hubEmojiMap={hubEmojiMap} hubBaseUrl={hubBaseUrl ?? activeHub?.hub_url} />
+            <MessageContent content={actionText} knownNames={knownDisplayNames} myName={myDisplayName} hubEmojiMap={hubEmojiMap} hubBaseUrl={hubBaseUrl ?? activeHub?.hub_url} roles={mentionRoles} />
           </span>
           {contextMenu}{pickingRemind && <RemindAtModal onPick={remindAt} onClose={() => setPickingRemind(false)} />}
         </li>
@@ -424,7 +428,7 @@ export function MessageRow({
         ) : (
           <span className="message-main">
             <span className="message-content">
-              <MessageContent content={m.content} knownNames={knownDisplayNames} myName={myDisplayName} hubEmojiMap={hubEmojiMap} hubBaseUrl={hubBaseUrl ?? activeHub?.hub_url} />
+              <MessageContent content={m.content} knownNames={knownDisplayNames} myName={myDisplayName} hubEmojiMap={hubEmojiMap} hubBaseUrl={hubBaseUrl ?? activeHub?.hub_url} roles={mentionRoles} />
             </span>
             {matchedPoll && actions.votePoll && actions.deletePoll && (
               <PollCard
@@ -613,7 +617,7 @@ export function MessageRow({
                         {formatRelative(reply.created_at)}
                       </span>
                       <span className="message-content">
-                        <MessageContent content={reply.content} knownNames={knownDisplayNames} myName={myDisplayName} hubEmojiMap={hubEmojiMap} hubBaseUrl={hubBaseUrl ?? activeHub?.hub_url} />
+                        <MessageContent content={reply.content} knownNames={knownDisplayNames} myName={myDisplayName} hubEmojiMap={hubEmojiMap} hubBaseUrl={hubBaseUrl ?? activeHub?.hub_url} roles={mentionRoles} />
                       </span>
                     </div>
                   );

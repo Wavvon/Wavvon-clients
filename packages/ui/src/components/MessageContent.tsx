@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
+import { roleAt, type MentionRole } from "../utils/roleMentions";
 
 interface HubEmojiEntry { id: string; name: string; url: string; }
 
@@ -54,8 +55,11 @@ export function decorateMessageHtml(
     hubBaseUrl?: string;
     knownNames: Set<string>;
     myLower: string | null;
+    /** Hub roles: `@name` of one is highlighted, and marked as yours if you hold it. */
+    roles?: MentionRole[];
   },
 ): string {
+  const roleNames = (opts.roles ?? []).map((r) => r.name);
   const tpl = document.createElement("template");
   tpl.innerHTML = html;
   const walker = document.createTreeWalker(tpl.content, NodeFilter.SHOW_TEXT);
@@ -68,7 +72,9 @@ export function decorateMessageHtml(
     const out = document.createDocumentFragment();
     let last = 0;
     for (const m of data.matchAll(TOKEN)) {
+      if (m.index < last) continue;
       let node: Node | null = null;
+      let end = m.index + m[0].length;
       if (m[1] !== undefined) {
         const entry = opts.hubEmojiMap?.get(m[1]);
         const src = entry ? emojiSrc(entry, opts.hubBaseUrl ?? "") : null;
@@ -82,7 +88,21 @@ export function decorateMessageHtml(
         }
       } else {
         const lower = m[2].toLowerCase();
-        if (opts.knownNames.has(lower)) {
+        const role = roleAt(data, m.index, roleNames);
+        if (role) {
+          const mine = opts.roles!.some((r) => r.name === role && r.mine);
+          const span = document.createElement("span");
+          span.className = "mention mention-role";
+          if (mine) span.classList.add("mention-self");
+          end = m.index + 1 + role.length;
+          span.textContent = data.slice(m.index, end);
+          node = span;
+        } else if (lower === "everyone") {
+          const span = document.createElement("span");
+          span.className = "mention mention-role";
+          span.textContent = m[0];
+          node = span;
+        } else if (opts.knownNames.has(lower)) {
           const span = document.createElement("span");
           span.className = opts.myLower === lower ? "mention mention-self" : "mention";
           span.textContent = `@${m[2]}`;
@@ -91,7 +111,7 @@ export function decorateMessageHtml(
       }
       if (!node) continue;
       out.append(data.slice(last, m.index), node);
-      last = m.index + m[0].length;
+      last = end;
     }
     if (last === 0) continue;
     out.append(data.slice(last));
@@ -106,20 +126,22 @@ export function MessageContent({
   myName,
   hubEmojiMap,
   hubBaseUrl,
+  roles,
 }: {
   content: string;
   knownNames: Set<string>;
   myName: string | null;
   hubEmojiMap?: Map<string, HubEmojiEntry>;
   hubBaseUrl?: string;
+  roles?: MentionRole[];
 }) {
   const myLower = myName?.toLowerCase() ?? null;
 
   const html = useMemo(
     // marked ends its output with a newline, and .md-content keeps newlines
     // (pre-wrap): untrimmed, every message carried an empty last line.
-    () => decorateMessageHtml(renderMarkdown(content), { hubEmojiMap, hubBaseUrl, knownNames, myLower }).trim(),
-    [content, hubEmojiMap, hubBaseUrl, knownNames, myLower],
+    () => decorateMessageHtml(renderMarkdown(content), { hubEmojiMap, hubBaseUrl, knownNames, myLower, roles }).trim(),
+    [content, hubEmojiMap, hubBaseUrl, knownNames, myLower, roles],
   );
 
   return (

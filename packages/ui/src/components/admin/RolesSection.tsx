@@ -97,6 +97,7 @@ export interface RoleUpdateInput {
   color?: string | null;
   icon?: string | null;
   category_id?: string | null;
+  mentionable?: boolean;
 }
 
 export interface RoleCategoryUpdate {
@@ -296,6 +297,7 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
       icon: d.icon !== undefined ? d.icon : r.icon,
       category_id: d.category_id !== undefined ? d.category_id : r.category_id,
       display_separately: d.display_separately ?? r.display_separately,
+      mentionable: d.mentionable ?? r.mentionable,
       permissions: d.permissions ?? r.permissions,
     };
   });

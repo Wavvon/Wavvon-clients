@@ -9061,6 +9061,20 @@ a.embed-title:hover {
   font-weight: var(--weight-medium);
 }
 
+.mention-popup-role-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.mention-popup-hint {
+  margin-left: auto;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
 .slash-command-popup {
   position: absolute;
   bottom: 100%;

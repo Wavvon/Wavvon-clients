@@ -89,6 +89,7 @@ export const rolesActions: RolesSectionActions = {
       color: updates.color ?? null,
       icon: updates.icon ?? null,
       categoryId: updates.category_id ?? null,
+      mentionable: updates.mentionable ?? null,
     }),
   deleteRole: (roleId) => invoke("delete_role", { roleId }),
   assignRoleToUser: (pubkey, roleId) => invoke("assign_role", { targetPublicKey: pubkey, roleId }),

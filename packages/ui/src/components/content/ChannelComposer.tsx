@@ -8,6 +8,8 @@ import { PendingFiles } from "../PendingFiles";
 import { CloseIcon } from "../Icons";
 import { StickerPicker } from "../stickers/StickerPicker";
 import { VoiceRecordButton } from "./VoiceRecordButton";
+import { safeRoleColor } from "../../utils/roleAppearance";
+import type { MentionSuggestion } from "../../utils/roleMentions";
 import type { StickerActions } from "../stickers/stickerActions";
 
 interface SlashCommandEntry {
@@ -26,7 +28,7 @@ interface Props {
   users: User[];
   slashSuggestions: SlashCommandEntry[];
   slashSelectedIdx: number;
-  mentionSuggestions: User[];
+  mentionSuggestions: MentionSuggestion[];
   mentionSelectedIdx: number;
   mentionQuery: string | null;
   /** Tracks IME (CJK input method) composition so an in-progress composition
@@ -126,7 +128,7 @@ export function ChannelComposer({
               formatPubkey(replyTarget.sender)}
           </strong>
           <span className="reply-snippet">{replyTarget.content.slice(0, 80)}</span>
-          <button className="reply-banner-close" onClick={() => onSetReplyTarget(null)} title={t("composer.reply_banner.cancel")}>
+          <button className="reply-banner-close" onClick={() => onSetReplyTarget(null)} title={t("composer.reply_banner.cancel")}>
             <CloseIcon size={13} />
           </button>
         </div>
@@ -204,13 +206,16 @@ export function ChannelComposer({
           <div style={{ position: "relative", flex: 1 }}>
             {mentionSuggestions.length > 0 && mentionQuery !== null && (
               <div className="mention-popup">
-                {mentionSuggestions.map((u, i) => (
+                {mentionSuggestions.map((s, i) => (
                   <div
-                    key={u.public_key}
+                    key={s.key}
                     className={`mention-popup-item${i === mentionSelectedIdx ? " selected" : ""}`}
-                    onMouseDown={(e) => { e.preventDefault(); if (u.display_name) onFillMention(u.display_name); }}
+                    onMouseDown={(e) => { e.preventDefault(); onFillMention(s.name); }}
                   >
-                    <span className="mention-popup-name">{u.display_name}</span>
+                    {s.kind === "role" && <span className="mention-popup-role-dot" style={{ background: safeRoleColor(s.color) ?? undefined }} aria-hidden="true" />}
+                    <span className="mention-popup-name">{s.kind === "user" ? s.name : `@${s.name}`}</span>
+                    {s.kind === "role" && <span className="mention-popup-hint">{t("composer.mention.role")}</span>}
+                    {s.kind === "everyone" && <span className="mention-popup-hint">{t("composer.mention.everyone")}</span>}
                   </div>
                 ))}
               </div>

@@ -28,7 +28,7 @@ import { PendingApplication } from "./components/PendingApplication";
 import { AppLaunchCard, DiscoverPage, Lobby, type CreateEventPayload, type HubEvent, type Poll, ClockIcon, HubRefusedPanel, SettingsModal } from "@wavvon/ui";
 import { useConfirm, useNoticeToast, useVoiceKickedUx, NoticeToast, VoiceMoveMenu, VoiceMoveToast, VoiceMovePromptModal, IdentityBackupPrompt, SearchBar, moveChannelOptions } from "@wavvon/ui";
 import { useVoiceMoveUx, usePresenceStatus, useHubSetupWizardGate, useSoundboardChips } from "@wavvon/ui";
-import { WhisperToasts, ActivityPanel, useActivity, folderOf, whisperActivity, type HubNotification } from "@wavvon/ui";
+import { WhisperToasts, ActivityPanel, useActivity, folderOf, whisperActivity, type HubNotification, type MentionRole, type RoleInfo } from "@wavvon/ui";
 import type { GlobalSearchResult } from "@wavvon/ui";
 import { useWhisperReply } from "./hooks/useWhisperReply";
 import { useCollapsedCategories } from "./hooks/useCollapsedCategories";
@@ -424,11 +424,14 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   // Set once useIdentityBackup exists below; it needs the settings state,
   // which is created after the message hooks.
   const ownMessageSentRef = useRef<() => void>(() => {});
+  const myMentionRolesRef = useRef<string[]>([]);
+  myMentionRolesRef.current = myRoles.filter((r) => r.mentionable).map((r) => r.name);
   const channelMessages = useChannelMessages({
     onMessageSent: () => ownMessageSentRef.current(),
     activeHubIdRef,
     publicKeyRef,
     myDisplayNameRef,
+    myMentionRolesRef,
     channelsRef,
     hubsRef,
     selectedChannelIdRef,
@@ -663,6 +666,25 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
 
   const canMoveMembers = isAdmin || myRoles.some((r) => r.permissions?.includes("voice.move_members"));
   const activeHubCaps = useHubCapabilities(hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? null);
+
+  // Every role of the open hub, for `@role` in the composer and the messages
+  // (`mentions.roles`). Read again when the member's own roles change.
+  const mentionsRoles = activeHubCaps.includes("mentions.roles");
+  const [hubRoles, setHubRoles] = useState<RoleInfo[]>([]);
+  useEffect(() => {
+    setHubRoles([]);
+    if (!activeHubId || !mentionsRoles) return;
+    let cancelled = false;
+    invoke<RoleInfo[]>("list_roles").then((rs) => { if (!cancelled) setHubRoles(rs); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [activeHubId, mentionsRoles, myRoles]);
+  const mentionRoles = useMemo<MentionRole[]>(
+    () => hubRoles
+      .filter((r) => r.id !== "builtin-everyone")
+      .map((r) => ({ name: r.name, color: r.color, mentionable: !!r.mentionable, mine: myRoles.some((m) => m.id === r.id) })),
+    [hubRoles, myRoles],
+  );
+  const canMentionEveryone = isAdmin || myRoles.some((r) => r.permissions?.includes("messages.mention_everyone"));
   const canKickVoice = activeHubCaps.includes("voice.kick")
     && (isAdmin || myRoles.some((r) => r.permissions?.includes("voice.kick")));
 
@@ -1677,6 +1699,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                   selfInvisible={myPresence.status === "invisible"}
                   blockedUsers={blockedUsers}
                   knownDisplayNames={knownDisplayNames}
+                  mentionRoles={mentionRoles}
+                  canMentionEveryone={canMentionEveryone}
                   myDisplayName={myDisplayName}
                   isAdmin={isAdmin}
                   myRoles={myRoles}

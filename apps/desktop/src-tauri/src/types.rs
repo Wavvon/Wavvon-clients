@@ -139,6 +139,10 @@ pub(crate) struct RoleInfo {
     pub icon: Option<String>,
     #[serde(default)]
     pub category_id: Option<String>,
+    /// Absent from a hub that predates role mentions, and kept absent so the
+    /// client can tell that apart from "not mentionable".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mentionable: Option<bool>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]

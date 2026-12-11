@@ -336,6 +336,7 @@ pub(crate) async fn update_role(
     color: Option<String>,
     icon: Option<String>,
     category_id: Option<String>,
+    mentionable: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<RoleInfo, String> {
     let (hub_url, token) = active_session(&state)?;
@@ -345,6 +346,7 @@ pub(crate) async fn update_role(
         "permissions": permissions,
         "priority": priority,
         "display_separately": display_separately,
+        "mentionable": mentionable,
     });
     // See create_role: only send appearance keys the caller actually set —
     // Tauri collapses "omitted" and "explicit null" into the same `None`

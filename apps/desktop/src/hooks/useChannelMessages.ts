@@ -14,6 +14,8 @@ export interface ChannelMessagesParams {
   activeHubIdRef: RefObject<string | null>;
   publicKeyRef: RefObject<string | null>;
   myDisplayNameRef: RefObject<string | null>;
+  /** Names of the mentionable roles held on the active hub. */
+  myMentionRolesRef: RefObject<string[]>;
   channelsRef: RefObject<Channel[]>;
   hubsRef: RefObject<{ hub_id: string; hub_name: string }[]>;
   selectedChannelIdRef: RefObject<string | null>;
@@ -109,6 +111,7 @@ export function useChannelMessages({
   activeHubIdRef,
   publicKeyRef,
   myDisplayNameRef,
+  myMentionRolesRef,
   channelsRef,
   hubsRef,
   selectedChannelIdRef,
@@ -284,7 +287,12 @@ export function useChannelMessages({
             if (!channelsRef.current.some((c) => c.id === channel_id)) return;
             const isActiveHub = hub_id === activeHubIdRef.current;
             const isActiveChannel = isActiveHub && channel_id === selectedChannelIdRef.current;
-            const addressed = addressedToMe(message, myDisplayNameRef.current, publicKeyRef.current);
+            const addressed = addressedToMe(
+              message,
+              myDisplayNameRef.current,
+              publicKeyRef.current,
+              isActiveHub ? myMentionRolesRef.current : [],
+            );
             const d = notifyDelivery({
               mode: effectiveNotifyModeRef.current(hub_id, channel_id),
               own: message.sender === publicKeyRef.current,

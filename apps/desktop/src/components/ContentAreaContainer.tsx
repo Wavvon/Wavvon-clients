@@ -1,3 +1,4 @@
+import type { MentionRole } from "@wavvon/ui";
 import { memberActivity } from "@wavvon/ui";
 import type { AllianceMember, AlliancePeopleActions, AlliancePerson, AllianceScrollback, MessageRowActions, SoundboardChip } from "@wavvon/ui";
 import { HubStreamsPanel, liveScreenShares, typingForScope } from "@wavvon/ui";
@@ -37,6 +38,8 @@ interface Props {
   selfInvisible: boolean;
   blockedUsers: Set<string>;
   knownDisplayNames: Set<string>;
+  mentionRoles?: MentionRole[];
+  canMentionEveryone?: boolean;
   myDisplayName: string | null;
   isAdmin: boolean;
   myRoles: RoleInfo[];
@@ -86,7 +89,7 @@ export function ContentAreaContainer({
   cameras,
   soundboardChipsByChannel,
   allianceScrollback, allianceReadRefused, view, channels, users, publicKey, onBreadcrumbCategoryClick, selfInvisible, blockedUsers,
-  knownDisplayNames, myDisplayName, isAdmin, myRoles,
+  knownDisplayNames, mentionRoles, canMentionEveryone, myDisplayName, isAdmin, myRoles,
   memberSidebarHidden, setMemberSidebarHidden, hideBirthdays,
   openEditDescription, setUserContextMenu, slashCommands, openImage,
   showNotice, setError, showHubStreams, setShowHubStreams,
@@ -189,6 +192,8 @@ export function ContentAreaContainer({
         publicKey={publicKey}
         blockedUsers={blockedUsers}
         knownDisplayNames={knownDisplayNames}
+        mentionRoles={mentionRoles}
+        canMentionEveryone={canMentionEveryone}
         myDisplayName={myDisplayName}
         isAdmin={isAdmin}
         myRoles={myRoles}

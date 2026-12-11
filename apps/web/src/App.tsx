@@ -51,7 +51,7 @@ import type { AppLaunchEvent, AppOpenEvent } from "./types";
 import { HubTopBar, useHubLayout } from "@wavvon/ui";
 import { useUserMenu } from "./hooks/useUserMenu";
 import { useSoundboardChips } from "@wavvon/ui";
-import { WhisperToasts, ActivityPanel, useActivity, folderOf, whisperActivity } from "@wavvon/ui";
+import { WhisperToasts, ActivityPanel, useActivity, folderOf, whisperActivity, type MentionRole } from "@wavvon/ui";
 import { ContentArea } from "@components/layout/ContentArea";
 import { ChannelSidebarContainer } from "@components/layout/ChannelSidebarContainer";
 import { AppModals } from "@components/layout/AppModals";
@@ -1018,6 +1018,24 @@ export default function App({ initialView }: AppProps = {}) {
     [users],
   );
 
+  // Every role of the open hub, for `@role` in the composer and the messages
+  // (`mentions.roles`). Read again when the member's own roles change.
+  const [hubRoles, setHubRoles] = useState<Awaited<ReturnType<typeof listRoles>>>([]);
+  useEffect(() => {
+    setHubRoles([]);
+    if (!activeHubId || !activeHubSupports("mentions.roles")) return;
+    let cancelled = false;
+    listRoles().then((rs) => { if (!cancelled) setHubRoles(rs); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [activeHubId, myRoles]);
+  const mentionRoles = useMemo<MentionRole[]>(
+    () => hubRoles
+      .filter((r) => r.id !== "builtin-everyone")
+      .map((r) => ({ name: r.name, color: r.color, mentionable: !!r.mentionable, mine: myRoles.some((m) => m.id === r.id) })),
+    [hubRoles, myRoles],
+  );
+  const canMentionEveryone = isAdmin || myRoles.some((r) => r.permissions?.includes("messages.mention_everyone"));
+
   const channelTree = useMemo<TreeNode[]>(
     () => buildChannelTree(channels),
     [channels],
@@ -1507,6 +1525,8 @@ export default function App({ initialView }: AppProps = {}) {
           publicKey={publicKey}
           blockedUsers={blockedUsers}
           knownDisplayNames={knownDisplayNames}
+          mentionRoles={mentionRoles}
+          canMentionEveryone={canMentionEveryone}
           myDisplayName={meInfo?.display_name ?? null}
           isAdmin={isAdmin}
           myRoles={myRoles}
