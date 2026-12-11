@@ -242,7 +242,7 @@ export function HubTopBar(p: HubTopBarProps) {
       </button>
       <button
         type="button"
-        className={`top-bar-hubs top-bar-activity${p.activityOpen ? " open" : ""}`}
+        className={`top-bar-btn top-bar-activity${p.activityOpen ? " open" : ""}`}
         aria-haspopup="dialog"
         aria-expanded={p.activityOpen}
         onClick={p.onOpenActivity}
