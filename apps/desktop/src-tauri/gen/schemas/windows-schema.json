@@ -1551,6 +1551,12 @@
           "markdownDescription": "Enables the list_mutes command without any pre-configured scope."
         },
         {
+          "description": "Enables the list_notifications command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-notifications",
+          "markdownDescription": "Enables the list_notifications command without any pre-configured scope."
+        },
+        {
           "description": "Enables the list_pending_alliance_invites command without any pre-configured scope.",
           "type": "string",
           "const": "allow-list-pending-alliance-invites",
@@ -3763,6 +3769,12 @@
           "type": "string",
           "const": "deny-list-mutes",
           "markdownDescription": "Denies the list_mutes command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the list_notifications command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-notifications",
+          "markdownDescription": "Denies the list_notifications command without any pre-configured scope."
         },
         {
           "description": "Denies the list_pending_alliance_invites command without any pre-configured scope.",

@@ -28,7 +28,7 @@ import { PendingApplication } from "./components/PendingApplication";
 import { AppLaunchCard, DiscoverPage, Lobby, type CreateEventPayload, type HubEvent, type Poll, ClockIcon, HubRefusedPanel, SettingsModal } from "@wavvon/ui";
 import { useConfirm, useNoticeToast, useVoiceKickedUx, NoticeToast, VoiceMoveMenu, VoiceMoveToast, VoiceMovePromptModal, IdentityBackupPrompt, SearchBar, moveChannelOptions } from "@wavvon/ui";
 import { useVoiceMoveUx, usePresenceStatus, useHubSetupWizardGate, useSoundboardChips } from "@wavvon/ui";
-import { WhisperInbox } from "@wavvon/ui";
+import { WhisperToasts, ActivityPanel, useActivity, folderOf, whisperActivity, type HubNotification } from "@wavvon/ui";
 import type { GlobalSearchResult } from "@wavvon/ui";
 import { useWhisperReply } from "./hooks/useWhisperReply";
 import { useCollapsedCategories } from "./hooks/useCollapsedCategories";
@@ -775,6 +775,36 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   }
   openSavedRef.current = openSavedMessage;
 
+  // The shell keeps no hub's /info, so Activity asks each hub once whether it
+  // keeps notifications; one that does not lists nothing rather than failing.
+  const inboxByUrl = useRef(new Map<string, boolean>());
+  async function hubHasInbox(hubUrl: string): Promise<boolean> {
+    const known = inboxByUrl.current.get(hubUrl);
+    if (known !== undefined) return known;
+    const info = await fetchWithTimeout(`${hubUrl.replace(/\/+$/, "")}/info`).then((r) => r.json() as Promise<{ capabilities?: string[] }>);
+    const has = (info.capabilities ?? []).includes("notifications.inbox");
+    inboxByUrl.current.set(hubUrl, has);
+    return has;
+  }
+  const activity = useActivity({
+    hubs,
+    supports: () => true,
+    folderOf: (hubId) => folderOf(hubLayout, hubId)?.name,
+    fetchNotifications: async (hubId) => {
+      const hub = hubs.find((h) => h.hub_id === hubId);
+      if (!hub) return [];
+      if (!(await hubHasInbox(hub.hub_url))) return [];
+      return invoke<HubNotification[]>("list_notifications", { hubUrl: hub.hub_url });
+    },
+    markChannelRead: (hubId, channelId) => {
+      const hub = hubs.find((h) => h.hub_id === hubId);
+      return hub ? invoke("mark_channel_read", { channelId, hubUrl: hub.hub_url }) : Promise.resolve();
+    },
+    onChannelsRead: (hubId, channelIds) => channelIds.forEach((c) => clearUnread(hubId, c)),
+  });
+  const whisperName = (pk: string) => users.find((u) => u.public_key === pk)?.display_name || pk.slice(0, 8);
+  const voiceHub = hubs.find((h) => h.hub_id === voice.voiceHubId) ?? null;
+
   const {
     showFriends,
     setShowFriends,
@@ -1252,14 +1282,30 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       >
         {voicePoliteAnnouncement}
       </div>
-      <WhisperInbox
-        entries={whisper.inboundWhisperLog.map((e) => ({
-          ...e,
-          name: users.find((u) => u.public_key === e.pubkey)?.display_name || e.pubkey.slice(0, 8),
-        }))}
-        onDismiss={whisper.dismissInbound}
-        onClearAll={whisper.clearInbound}
-      />
+      <WhisperToasts log={whisper.inboundWhisperLog} nameOf={whisperName} />
+      {activity.open && (
+        <ActivityPanel
+          items={[
+            ...activity.items,
+            ...whisperActivity(
+              whisper.inboundWhisperLog,
+              voiceHub && { hubId: voiceHub.hub_id, hubName: voiceHub.hub_name, hubIcon: voiceHub.hub_icon },
+              whisperName,
+            ),
+          ]}
+          failures={activity.failures}
+          loading={activity.loading}
+          onOpen={(item) => {
+            if (!item.channelId || !item.messageId) return;
+            activity.markOpened(item);
+            activity.close();
+            openTarget({ hubId: item.hubId, channelId: item.channelId, messageId: item.messageId });
+          }}
+          onMarkAllRead={activity.markAllRead}
+          onRetry={activity.retry}
+          onClose={activity.close}
+        />
+      )}
       {notice && <NoticeToast notice={notice} onDismiss={dismissNotice} />}
       {toast && (
         <div className="toast" onClick={() => setToast(null)}>
@@ -1381,6 +1427,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
               lobbyHubIds={lobbyHubIds}
               voiceHubId={voice.voiceHubId}
               onSwitchToDms={() => { if (!hasActiveHub) return; setView("dms"); loadConversations(); }}
+              onOpenActivity={() => (activity.open ? activity.close() : activity.openPanel())}
+              activityOpen={activity.open}
               onBackToChannels={() => setView("channels")}
               onSwitchHub={(hubId) => { handleSwitchHub(hubId); setView("channels"); setShowDiscover(false); }}
               onRemoveHub={(hubId: string) => removeHubConfirm.requestRemoveHub(hubId, hubs)}

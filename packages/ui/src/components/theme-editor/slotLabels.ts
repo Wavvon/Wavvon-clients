@@ -35,6 +35,7 @@ export const ICON_SLOT_LABEL: Record<string, string> = {
   fullscreen: "themeeditor.slot.icon.fullscreen",
   reset: "themeeditor.slot.icon.reset",
   forum: "themeeditor.slot.icon.forum",
+  "bell": "themeeditor.slot.icon.bell",
   "bell-off": "themeeditor.slot.icon.bell_off",
   lock: "themeeditor.slot.icon.lock",
   paperclip: "themeeditor.slot.icon.paperclip",

@@ -51,7 +51,7 @@ import type { AppLaunchEvent, AppOpenEvent } from "./types";
 import { HubTopBar, useHubLayout } from "@wavvon/ui";
 import { useUserMenu } from "./hooks/useUserMenu";
 import { useSoundboardChips } from "@wavvon/ui";
-import { WhisperInbox } from "@wavvon/ui";
+import { WhisperToasts, ActivityPanel, useActivity, folderOf, whisperActivity } from "@wavvon/ui";
 import { ContentArea } from "@components/layout/ContentArea";
 import { ChannelSidebarContainer } from "@components/layout/ChannelSidebarContainer";
 import { AppModals } from "@components/layout/AppModals";
@@ -109,7 +109,7 @@ import {
   getLobbyWelcome,
   submitLobbyPow,
 } from "@platform";
-import { getActiveHubId, getSession, redeemInvite, getUnreadCountsFor } from "@platform";
+import { getActiveHubId, getSession, redeemInvite, getUnreadCountsFor, hubSupports, listNotificationsFor, markChannelReadOn } from "@platform";
 import {
   getMessages,
   getUnreadCounts,
@@ -860,6 +860,17 @@ export default function App({ initialView }: AppProps = {}) {
   }
   openSavedRef.current = openSavedMessage;
 
+  const activity = useActivity({
+    hubs,
+    supports: (hubId) => hubSupports(hubId, "notifications.inbox"),
+    folderOf: (hubId) => folderOf(hubLayout, hubId)?.name,
+    fetchNotifications: listNotificationsFor,
+    markChannelRead: markChannelReadOn,
+    onChannelsRead: (hubId, channelIds) => channelIds.forEach((c) => clearUnread(hubId, c)),
+  });
+  const whisperName = (pk: string) => users.find((u) => u.public_key === pk)?.display_name || pk.slice(0, 8);
+  const voiceHub = hubs.find((h) => h.hub_url === voice.voiceHubUrl) ?? null;
+
   // addHub only points the session's active hub at the new one when there was
   // none, so for a second hub the React state said "new hub" while every
   // hubFetch kept answering from the old one (the new header over the old
@@ -1083,14 +1094,31 @@ export default function App({ initialView }: AppProps = {}) {
       >
         {voice.voicePoliteAnnouncement}
       </div>
-      <WhisperInbox
-        entries={whisper.inboundWhisperLog.map((e) => ({
-          ...e,
-          name: users.find((u) => u.public_key === e.pubkey)?.display_name || e.pubkey.slice(0, 8),
-        }))}
-        onDismiss={whisper.dismissInbound}
-        onClearAll={whisper.clearInbound}
-      />
+      <WhisperToasts log={whisper.inboundWhisperLog} nameOf={whisperName} />
+      {activity.open && (
+        <ActivityPanel
+          items={[
+            ...activity.items,
+            ...whisperActivity(
+              whisper.inboundWhisperLog,
+              voiceHub && { hubId: voiceHub.hub_id, hubName: voiceHub.hub_name, hubIcon: voiceHub.hub_icon },
+              whisperName,
+            ),
+          ]}
+          failures={activity.failures}
+          loading={activity.loading}
+          onOpen={(item) => {
+            if (!item.channelId || !item.messageId) return;
+            activity.markOpened(item);
+            activity.close();
+            setView("channels");
+            void applyDeepLinkTarget(item.hubId, { kind: "message", channelId: item.channelId, messageId: item.messageId });
+          }}
+          onMarkAllRead={activity.markAllRead}
+          onRetry={activity.retry}
+          onClose={activity.close}
+        />
+      )}
 
       {hubErrorToast && (
         <div className="hub-error-toast" role="alert">{hubErrorToast}</div>
@@ -1278,8 +1306,10 @@ export default function App({ initialView }: AppProps = {}) {
         pingByHub={pingByHub}
         hubNotifyMode={hubNotifyMode}
         lobbyHubIds={lobbyHubs}
-        voiceHubId={hubs.find((h) => h.hub_url === voice.voiceHubUrl)?.hub_id ?? null}
+        voiceHubId={voiceHub?.hub_id ?? null}
         onSwitchToDms={() => { if (activeHubId) setView("dms"); }}
+        onOpenActivity={() => (activity.open ? activity.close() : activity.openPanel())}
+        activityOpen={activity.open}
         onBackToChannels={goToChannelsView}
         onSwitchHub={handleSwitchHub}
         onRemoveHub={(hubId: string) => removeHubConfirm.requestRemoveHub(hubId, hubs)}

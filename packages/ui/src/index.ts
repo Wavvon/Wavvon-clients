@@ -405,8 +405,12 @@ export {
 } from "./components/layout/channelSidebarLayout";
 export type { IndentInfo, DrillInScope, AllianceFlatNode, DragIntent, DragRect } from "./components/layout/channelSidebarLayout";
 export { WhisperPanel } from "./components/voice/WhisperPanel";
-export { WhisperInbox } from "./components/voice/WhisperInbox";
-export type { WhisperInboxEntry } from "./components/voice/WhisperInbox";
+export { WhisperToasts } from "./components/voice/WhisperToasts";
+export { ActivityPanel } from "./components/layout/ActivityPanel";
+export {
+  fromHubNotification, mergeHubActivity, markAllActivityRead, unreadChannelsByHub, whisperActivity,
+  type ActivityItem, type ActivityFailure, type HubNotification,
+} from "./utils/activity";
 export { SoundboardPopover } from "./components/voice/SoundboardPopover";
 export {
   isSpawnerChannel,
@@ -610,6 +614,7 @@ export type { ConfirmRequest } from "./components/ConfirmDialog";
 export { useHubPing, applyProbeResult, PING_INTERVAL_MS, OFFLINE_AFTER_FAILURES } from "./hooks/useHubPing";
 export type { PingByHub, HubPingState } from "./hooks/useHubPing";
 export { useWhisper } from "./hooks/useWhisper";
+export { useActivity, type ActivityDeps, type ActivityHub } from "./hooks/useActivity";
 export { useTypingIndicators, typingKey, typingForScope } from "./hooks/useTypingIndicators";
 export type { TypingDeps, TypingMap } from "./hooks/useTypingIndicators";
 export type { WhisperDeps, WhisperParams } from "./hooks/useWhisper";
@@ -631,7 +636,7 @@ export { BackgroundProcessor, loadBgMode, loadBgSource, saveBg } from "./utils/b
 export type { BackgroundMode } from "./utils/backgroundProcessor";
 export { HubTopBar } from "./components/layout/HubTopBar";
 export type { HubTopBarProps } from "./components/layout/HubTopBar";
-export { parseLayout, pruneLayout, mergeUnknownHubs, EMPTY_LAYOUT } from "./utils/hubLayout";
+export { parseLayout, pruneLayout, mergeUnknownHubs, folderOf, EMPTY_LAYOUT } from "./utils/hubLayout";
 export type { HubLayout, HubFolder } from "./utils/hubLayout";
 export type { HubNotice } from "./hooks/useUnreadCounts";
 export { UserMenu } from "./components/layout/UserMenu";

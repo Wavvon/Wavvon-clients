@@ -1,4 +1,28 @@
 {
+  "activity.heading_unread": {
+    "note": "Section heading in the Activity panel above the unread notifications.",
+    "placeholders": {
+      "count": "how many unread notifications"
+    }
+  },
+  "activity.hub_failed": {
+    "note": "Shown in the Activity panel when one hub did not answer.",
+    "placeholders": {
+      "hub": "the hub's name"
+    }
+  },
+  "activity.kind.everyone": {
+    "note": "Label on an Activity row for a message that mentioned @everyone. Keep @everyone as written: it is what people type."
+  },
+  "activity.kind.reply": {
+    "note": "Label on an Activity row: this message is a reply to one of yours. Shown uppercase."
+  },
+  "activity.more": {
+    "note": "Link at the end of the Activity list that shows the rest.",
+    "placeholders": {
+      "count": "how many more rows are hidden"
+    }
+  },
   "admin.members.ban": {
     "note": "Button that bans a member from the hub. The action, not the state."
   },
@@ -1404,9 +1428,6 @@
       "targets": "names of the people or lists being whispered to, separated by commas"
     }
   },
-  "voice.whisper.inbox.title": {
-    "note": "Heading of the list of people who whispered to you."
-  },
   "voice.whisper.key": {
     "note": "Label of the key bound to a whisper list.",
     "placeholders": {
@@ -1436,6 +1457,12 @@
   },
   "voice.whisper.stop": {
     "note": "Button that stops whispering."
+  },
+  "voice.whisper.toast": {
+    "note": "Toast shown while someone whispers to you in voice.",
+    "placeholders": {
+      "name": "the whisperer's display name"
+    }
   },
   "webhooks.channel.label": {
     "note": "Label of the picker choosing the channel an incoming webhook posts in."

@@ -9,7 +9,7 @@ import type { Hub, NotifyMode } from "../../types";
 import type { HubNotice } from "../../hooks/useUnreadCounts";
 import { Avatar } from "../Avatar";
 import { SortableHubIcon } from "../SortableItems";
-import { MessagesIcon, SearchIcon, ClockIcon, BellOffIcon, MenuIcon, ChevronIcon } from "../Icons";
+import { MessagesIcon, SearchIcon, ClockIcon, BellIcon, BellOffIcon, MenuIcon, ChevronIcon } from "../Icons";
 import { UserMenu, type UserMenuProps } from "./UserMenu";
 import { HubDrawer, FolderMosaic } from "./HubDrawer";
 import { HubContextMenu } from "./HubContextMenu";
@@ -39,6 +39,10 @@ export interface HubTopBarProps {
   /** The hub whose voice channel you are in, marked on its tab. */
   voiceHubId?: string | null;
   onSwitchToDms: () => void;
+  /** Opens the Activity panel: every hub's mentions and replies. The button
+   *  carries no count of its own; the hubs' tabs do. */
+  onOpenActivity: () => void;
+  activityOpen: boolean;
   /** Leaves the DM view for the active hub's channels, keeping the selected channel. */
   onBackToChannels: () => void;
   onSwitchHub: (hubId: string) => void;
@@ -235,6 +239,16 @@ export function HubTopBar(p: HubTopBarProps) {
       >
         <MessagesIcon size={16} />
         <UnreadMark mentions={p.unreadDmCount} unread={false} />
+      </button>
+      <button
+        type="button"
+        className={`top-bar-btn top-bar-activity${p.activityOpen ? " open" : ""}`}
+        aria-haspopup="dialog"
+        aria-expanded={p.activityOpen}
+        onClick={p.onOpenActivity}
+      >
+        <BellIcon size={15} />
+        {t("activity.button")}
       </button>
 
       {/* The hub build has no tabs, so its one hub gets a plain tab: without

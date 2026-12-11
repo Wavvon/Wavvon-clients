@@ -62,6 +62,7 @@ commands.allow = [
   "forum_delete_tag",
   "mark_post_read",
   "get_unread_counts",
+  "list_notifications",
   "mark_channel_read",
   "upload_file",
   "upload_file_bytes",
