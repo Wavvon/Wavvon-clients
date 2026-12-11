@@ -9,6 +9,7 @@
   "activity.heading_all": "Recenti",
   "activity.heading_unread": "Non lette · {count}",
   "activity.hub_failed": "{hub} non risponde: le sue notifiche mancano",
+  "activity.kind.everyone": "@everyone",
   "activity.kind.mention": "ti ha menzionato",
   "activity.kind.reply": "ha risposto a te",
   "activity.kind.role": "@ruolo",

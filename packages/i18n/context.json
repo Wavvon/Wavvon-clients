@@ -11,6 +11,9 @@
       "hub": "the hub's name"
     }
   },
+  "activity.kind.everyone": {
+    "note": "Label on an Activity row for a message that mentioned @everyone. Keep @everyone as written: it is what people type."
+  },
   "activity.kind.reply": {
     "note": "Label on an Activity row: this message is a reply to one of yours. Shown uppercase."
   },

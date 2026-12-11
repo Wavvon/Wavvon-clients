@@ -9,6 +9,7 @@
   "activity.heading_all": "Recientes",
   "activity.heading_unread": "No leídas · {count}",
   "activity.hub_failed": "{hub} no responde: faltan sus notificaciones",
+  "activity.kind.everyone": "@everyone",
   "activity.kind.mention": "te mencionó",
   "activity.kind.reply": "te respondió",
   "activity.kind.role": "@rol",

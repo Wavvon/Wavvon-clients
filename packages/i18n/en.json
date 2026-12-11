@@ -9,6 +9,7 @@
   "activity.heading_all": "Recent",
   "activity.heading_unread": "Unread · {count}",
   "activity.hub_failed": "{hub} is not answering: its notifications are missing",
+  "activity.kind.everyone": "@everyone",
   "activity.kind.mention": "mentioned you",
   "activity.kind.reply": "replied to you",
   "activity.kind.role": "@role",

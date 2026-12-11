@@ -9,6 +9,7 @@
   "activity.heading_all": "Neueste",
   "activity.heading_unread": "Ungelesen · {count}",
   "activity.hub_failed": "{hub} antwortet nicht: seine Benachrichtigungen fehlen",
+  "activity.kind.everyone": "@everyone",
   "activity.kind.mention": "hat dich erwähnt",
   "activity.kind.reply": "hat dir geantwortet",
   "activity.kind.role": "@Rolle",

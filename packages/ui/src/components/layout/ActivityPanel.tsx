@@ -45,7 +45,7 @@ export function ActivityPanel({
       case "mention": return t("activity.kind.mention");
       case "reply": return t("activity.kind.reply");
       case "role": return i.roleName ? `@${i.roleName}` : t("activity.kind.role");
-      case "everyone": return "@everyone";
+      case "everyone": return t("activity.kind.everyone");
       case "whisper": return i.live ? t("activity.kind.whisper_live") : t("activity.kind.whisper");
     }
   }
