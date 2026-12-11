@@ -92,6 +92,7 @@ export function ThemePreview({ vars, scheme, background, chips }: Props) {
           onLayoutChange={noop}
           unreadByHub={{ "hub-red": 3 }}
           noticeByHub={{ "hub-red": { mention: true, at: 0 } }}
+          mentionsByHub={{ "hub-red": 3 }}
           unreadDmCount={0}
           pingByHub={{}}
           hubNotifyMode={NOTIFY}

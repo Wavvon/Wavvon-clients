@@ -376,9 +376,13 @@ export function SortableChannelItem({
         {depthOverflow && (
           <span className="channel-depth-marker" aria-hidden="true">›</span>
         )}
-        {!isSpawner && unread && <span className="channel-unread-dot" aria-hidden="true" />}
         <ChannelIcon icon={channel.icon} customIconSvg={channel.custom_icon_svg} channelType={channel.channel_type} />
         <span className="channel-name">{channel.name}</span>
+        {!isSpawner && (mentionCount ?? 0) > 0 ? (
+          <span className="hub-unread-pill mention channel-mention-pill" aria-hidden="true">{mentionCount! > 99 ? "99+" : mentionCount}</span>
+        ) : !isSpawner && unread ? (
+          <span className="channel-unread-dot" aria-hidden="true" />
+        ) : null}
         {!isSpawner && participants.length > 0 && (
           <span className="channel-voice-count" title={t("channel.voice.count", { count: participants.length })}>
             {participants.length}

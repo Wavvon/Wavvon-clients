@@ -126,24 +126,23 @@ export function badgeHome(layout: HubLayout, hubId: string): string | null {
 }
 
 export interface Badge {
-  count: number;
-  mention: boolean;
+  /** Mentions and replies addressed to the member. */
+  mentions: number;
+  unread: boolean;
 }
 
 /** Each notification counted in exactly one place: a pinned tab or the rest. */
 type Counts = Record<string, number>;
-type Flags = Record<string, boolean>;
 
-export function tabBadges(layout: HubLayout, hubIds: string[], unreadByHub: Counts, mentionByHub: Flags): { tabs: Record<string, Badge>; rest: Badge } {
+export function tabBadges(layout: HubLayout, hubIds: string[], unreadByHub: Counts, mentionsByHub: Counts): { tabs: Record<string, Badge>; rest: Badge } {
   const tabs: Record<string, Badge> = {};
-  const rest: Badge = { count: 0, mention: false };
+  const rest: Badge = { mentions: 0, unread: false };
   for (const h of hubIds) {
-    const count = unreadByHub[h] ?? 0;
-    if (count === 0) continue;
+    if ((unreadByHub[h] ?? 0) === 0) continue;
     const home = badgeHome(layout, h);
-    const b = home ? (tabs[home] ??= { count: 0, mention: false }) : rest;
-    b.count += count;
-    b.mention ||= !!mentionByHub[h];
+    const b = home ? (tabs[home] ??= { mentions: 0, unread: false }) : rest;
+    b.mentions += mentionsByHub[h] ?? 0;
+    b.unread = true;
   }
   return { tabs, rest };
 }

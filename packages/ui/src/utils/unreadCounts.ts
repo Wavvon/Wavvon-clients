@@ -42,6 +42,52 @@ export function seedHubUnread(
   return { ...prev, [hubId]: map };
 }
 
+/** Mentions and replies addressed to the member, per hub and channel. Absent
+ *  means none: a zero is never stored, so a hub's sum is its keys' sum. */
+export type MentionMap = Record<string, Record<string, number>>;
+
+export function bumpChannelMention(prev: MentionMap, hubId: string, channelId: string): MentionMap {
+  const hubMap = prev[hubId] ?? {};
+  return { ...prev, [hubId]: { ...hubMap, [channelId]: (hubMap[channelId] ?? 0) + 1 } };
+}
+
+export function clearChannelMention(prev: MentionMap, hubId: string, channelId: string): MentionMap {
+  const hubMap = prev[hubId];
+  if (!hubMap?.[channelId]) return prev;
+  const { [channelId]: _removed, ...rest } = hubMap;
+  return { ...prev, [hubId]: rest };
+}
+
+export function clearHubMention(prev: MentionMap, hubId: string): MentionMap {
+  const hubMap = prev[hubId];
+  if (!hubMap || Object.keys(hubMap).length === 0) return prev;
+  return { ...prev, [hubId]: {} };
+}
+
+/** Replace one hub's mention counts from `mention_count`, but only when the hub
+ *  sends it (`notifications.inbox`): an older hub's answer says nothing about
+ *  mentions, so the counts gathered live from its socket are kept. */
+export function seedHubMentions(
+  prev: MentionMap,
+  hubId: string,
+  counts: { channel_id: string; mention_count?: number }[],
+): MentionMap {
+  if (!counts.some((c) => typeof c.mention_count === "number")) return prev;
+  const map: Record<string, number> = {};
+  for (const c of counts) {
+    if ((c.mention_count ?? 0) > 0) map[c.channel_id] = c.mention_count!;
+  }
+  return { ...prev, [hubId]: map };
+}
+
+export function mentionCountsByHub(map: MentionMap): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [hub, m] of Object.entries(map)) {
+    out[hub] = Object.values(m).reduce((n, v) => n + v, 0);
+  }
+  return out;
+}
+
 export function unreadCountsByHub(map: UnreadMap): Record<string, number> {
   const out: Record<string, number> = {};
   for (const [hub, m] of Object.entries(map)) {

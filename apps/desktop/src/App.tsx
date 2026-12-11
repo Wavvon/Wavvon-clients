@@ -238,6 +238,20 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   } = hubLifecycle;
   useApplySavedCrest(hubs);
 
+  // Every hub's counts come from that hub, not only the open one's, so each
+  // tab shows its mentions after a restart. A failure is tried again on the
+  // next change to the list.
+  const seededHubs = useRef(new Set<string>());
+  useEffect(() => {
+    for (const h of hubs) {
+      if (seededHubs.current.has(h.hub_id)) continue;
+      seededHubs.current.add(h.hub_id);
+      invoke<{ channel_id: string; unread_count: number; mention_count?: number }[]>("get_unread_counts", { hubUrl: h.hub_url })
+        .then((counts) => seedUnreadFromServer(h.hub_id, counts))
+        .catch(() => seededHubs.current.delete(h.hub_id));
+    }
+  }, [hubs, seedUnreadFromServer]);
+
   const {
     showHubAdmin,
     setShowHubAdmin,
@@ -936,7 +950,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       setConversations(c);
       if (activeHub) {
         const hubId = activeHub.hub_id;
-        invoke<{ channel_id: string; unread_count: number }[]>("get_unread_counts")
+        invoke<{ channel_id: string; unread_count: number; mention_count?: number }[]>("get_unread_counts")
           .then((counts) => seedUnreadFromServer(hubId, counts))
           .catch(() => {});
       }
@@ -1360,6 +1374,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
               onLayoutChange={setHubLayout}
               unreadByHub={unreadByHub}
               noticeByHub={noticeByHub}
+              mentionsByHub={unreadCounts.mentionsByHub}
               unreadDmCount={view === "dms" ? 0 : Object.keys(unreadDms).length}
               pingByHub={pingByHub}
               hubNotifyMode={hubNotifyMode}

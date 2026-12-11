@@ -1914,18 +1914,23 @@ button.crest-mark { cursor: pointer; }
 }
 
 
+/* Unread but not addressed to you: a dot in the text colour. Addressed to
+   you (mentions, replies): the red count, as on the hub tabs. */
 .channel-unread-dot {
   display: inline-block;
-  width: 6px;
-  height: 6px;
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: var(--accent);
-  margin-right: 6px;
-  vertical-align: middle;
+  background: var(--text);
 }
 
-.channel-item.selected .channel-unread-dot {
-  background: var(--accent-text);
+.channel-mention-pill {
+  flex-shrink: 0;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 10px;
 }
 
 .muted {
@@ -4168,6 +4173,26 @@ select:focus-visible {
 .hub-unread-pill.mention {
   background: var(--danger);
   color: var(--accent-text);
+}
+
+.hub-unread-dot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text);
+}
+
+.hub-tab .hub-unread-dot {
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  margin-left: -3px;
+}
+
+.hub-tab.active .hub-unread-dot {
+  position: static;
+  margin-left: 0;
 }
 
 .hub-folder {

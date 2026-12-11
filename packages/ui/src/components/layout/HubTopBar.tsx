@@ -13,6 +13,7 @@ import { MessagesIcon, SearchIcon, ClockIcon, BellOffIcon, MenuIcon, ChevronIcon
 import { UserMenu, type UserMenuProps } from "./UserMenu";
 import { HubDrawer, FolderMosaic } from "./HubDrawer";
 import { HubContextMenu } from "./HubContextMenu";
+import { UnreadMark } from "./UnreadMark";
 import { formatMuteEnd } from "./MuteForItems";
 import {
   type HubLayout, badgeHome, moveHubToFolder, movePinned, tabBadges,
@@ -28,6 +29,8 @@ export interface HubTopBarProps {
   onLayoutChange: (layout: HubLayout) => void;
   unreadByHub: Record<string, number>;
   noticeByHub: Record<string, HubNotice>;
+  /** Mentions and replies addressed to the member, per hub. */
+  mentionsByHub: Record<string, number>;
   unreadDmCount: number;
   pingByHub: Record<string, number | null>;
   hubNotifyMode: Record<string, NotifyMode>;
@@ -53,11 +56,6 @@ export interface HubTopBarProps {
   userMenu: UserMenuProps;
 }
 
-function Count({ count, mention }: { count: number; mention: boolean }) {
-  if (count === 0) return null;
-  return <span className={`hub-unread-pill${mention ? " mention" : ""}`} aria-hidden="true">{count > 99 ? "99+" : count}</span>;
-}
-
 /**
  * The app's top bar: direct messages, "Hubs · N", the pinned tabs, search and
  * the member's avatar. A notification is counted in exactly one place.
@@ -77,8 +75,7 @@ export function HubTopBar(p: HubTopBarProps) {
   );
 
   const hubIds = p.hubs.map((h) => h.hub_id);
-  const mentionByHub = Object.fromEntries(Object.entries(p.noticeByHub).map(([h, n]) => [h, n.mention]));
-  const badges = tabBadges(p.layout, hubIds, p.unreadByHub, mentionByHub);
+  const badges = tabBadges(p.layout, hubIds, p.unreadByHub, p.mentionsByHub);
   const hubById = new Map(p.hubs.map((h) => [h.hub_id, h]));
   const tabs = p.layout.pinned.filter((id) => hubById.has(id) || p.layout.folders.some((f) => f.id === id));
   const onChannels = p.view === "channels";
@@ -123,7 +120,7 @@ export function HubTopBar(p: HubTopBarProps) {
           {active && p.voiceHubId === h.hub_id && <span className="hub-tab-voice">{t("hubs.in_voice")}</span>}
           {p.lobbyHubIds?.has(h.hub_id) && <span className="hub-tab-mark" title={t("lobby.sidebar_hint")}><ClockIcon size={10} /></span>}
           {p.hubNotifyMode[h.hub_id] === "silent" && <span className="hub-tab-mark" title={p.hubMuteUntil?.[h.hub_id] ? t("hub.mute.until", { time: formatMuteEnd(p.hubMuteUntil[h.hub_id]) }) : t("channel.sidebar.muted")}><BellOffIcon size={10} /></span>}
-          {b && p.hubNotifyMode[h.hub_id] !== "silent" && <Count {...b} />}
+          {b && p.hubNotifyMode[h.hub_id] !== "silent" && <UnreadMark {...b} />}
         </button>
       </SortableHubIcon>
     );
@@ -163,7 +160,7 @@ export function HubTopBar(p: HubTopBarProps) {
               </span>
             )}
             {(current || isOpen) && <ChevronIcon size={12} dir={isOpen ? "up" : "down"} />}
-            {b && !(current || isOpen) && <Count {...b} />}
+            {b && !(current || isOpen) && <UnreadMark {...b} />}
           </button>
           {isOpen && <div className="hub-folder-backdrop" onClick={() => setFolderOpen(null)} />}
           {isOpen && (
@@ -213,7 +210,7 @@ export function HubTopBar(p: HubTopBarProps) {
                         )}
                       </span>
                       {p.voiceHubId === h.hub_id && <span className="hub-tab-voice">{t("hubs.in_voice")}</span>}
-                      <Count count={count} mention={!!n?.mention} />
+                      <UnreadMark mentions={count > 0 ? p.mentionsByHub[h.hub_id] ?? 0 : 0} unread={count > 0} />
                     </button>
                   );
                 })}
@@ -237,7 +234,7 @@ export function HubTopBar(p: HubTopBarProps) {
         aria-label={t("dm.header.title")}
       >
         <MessagesIcon size={16} />
-        <Count count={p.unreadDmCount} mention={false} />
+        <UnreadMark mentions={p.unreadDmCount} unread={false} />
       </button>
 
       {/* The hub build has no tabs, so its one hub gets a plain tab: without
@@ -264,7 +261,7 @@ export function HubTopBar(p: HubTopBarProps) {
           <button type="button" className={`top-bar-hubs${drawer ? " open" : ""}`} aria-haspopup="dialog" aria-expanded={drawer} onClick={() => setDrawer(true)}>
             <MenuIcon size={14} />
             {t("hubs.button", { count: p.hubs.length })}
-            <Count {...badges.rest} />
+            <UnreadMark {...badges.rest} />
           </button>
           <DndContext sensors={sensors} onDragEnd={onDragEnd}>
             <SortableContext items={tabs} strategy={horizontalListSortingStrategy}>
@@ -292,6 +289,7 @@ export function HubTopBar(p: HubTopBarProps) {
           onLayoutChange={p.onLayoutChange}
           unreadByHub={p.unreadByHub}
           noticeByHub={p.noticeByHub}
+          mentionsByHub={p.mentionsByHub}
           activeHubId={onChannels ? p.activeHubId : null}
           voiceHubId={p.voiceHubId}
           onSwitchHub={p.onSwitchHub}
