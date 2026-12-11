@@ -22,9 +22,10 @@ describe("hubLayout", () => {
     expect(badgeHome(layout, "a")).toBe("f1");
     expect(badgeHome(layout, "b")).toBe("b");
     expect(badgeHome(layout, "c")).toBeNull();
-    const { tabs, rest } = tabBadges(layout, ["a", "b", "c"], { a: 2, b: 1, c: 4 }, { a: true });
-    expect(tabs).toEqual({ f1: { count: 2, mention: true }, b: { count: 1, mention: false } });
-    expect(rest).toEqual({ count: 4, mention: false });
+    const { tabs, rest } = tabBadges(layout, ["a", "b", "c", "d"], { a: 2, b: 1, c: 4, d: 0 }, { a: 3, d: 5 });
+    expect(tabs).toEqual({ f1: { mentions: 3, unread: true }, b: { mentions: 0, unread: true } });
+    // A hub read to zero counts nothing, whatever stale mentions say.
+    expect(rest).toEqual({ mentions: 0, unread: true });
   });
 
   it("a hub moved into a folder loses its own tab", () => {

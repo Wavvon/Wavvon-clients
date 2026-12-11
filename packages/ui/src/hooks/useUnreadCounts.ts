@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  bumpChannelMention,
   bumpChannelUnread,
+  clearChannelMention,
   clearChannelUnread,
   clearHubChannelUnread,
+  clearHubMention,
+  mentionCountsByHub,
+  seedHubMentions,
   seedHubUnread,
+  type MentionMap,
   totalUnread,
   unreadCountsByHub,
   unreadDocumentTitle,
@@ -31,6 +37,12 @@ export interface HubNotice {
 export interface UnreadCounts {
   unreadByChannel: Record<string, Record<string, boolean>>;
   unreadByHub: Record<string, number>;
+  /** Mentions and replies addressed to the member, per hub and channel: the
+   *  red numbers. From the hub's `mention_count` where it sends one, plus the
+   *  ones heard live since. */
+  mentionsByChannel: MentionMap;
+  /** Their sum per hub; a hub with none is absent or zero. */
+  mentionsByHub: Record<string, number>;
   /** Only hubs that still have unread channels. */
   noticeByHub: Record<string, HubNotice>;
   unreadDms: Record<string, boolean>;
@@ -40,7 +52,7 @@ export interface UnreadCounts {
   clearHubUnread: (hubId: string) => void;
   seedUnreadFromServer: (
     hubId: string,
-    counts: { channel_id: string; unread_count: number }[],
+    counts: { channel_id: string; unread_count: number; mention_count?: number }[],
   ) => void;
 }
 
@@ -103,13 +115,21 @@ export function useUnreadCounts({
 
   const total = useMemo(() => totalUnread(unreadByHub), [unreadByHub]);
 
+  // Not persisted: a hub with `notifications.inbox` gives them back on the
+  // next seed, and an older hub never had them across a restart.
+  const [mentionsByChannel, setMentionsByChannel] = useState<MentionMap>({});
+  const mentionsByHub = useMemo(() => mentionCountsByHub(mentionsByChannel), [mentionsByChannel]);
+
   // In memory only: after a reload the counts come back and the times do not.
   const [hubNotice, setHubNotice] = useState<Record<string, HubNotice>>({});
-  const unreadByHubRef = useRef(unreadByHub);
-  unreadByHubRef.current = unreadByHub;
   const noticeByHub = useMemo(
-    () => Object.fromEntries(Object.entries(hubNotice).filter(([h]) => (unreadByHub[h] ?? 0) > 0)),
-    [hubNotice, unreadByHub],
+    () =>
+      Object.fromEntries(
+        Object.entries(hubNotice)
+          .filter(([h]) => (unreadByHub[h] ?? 0) > 0)
+          .map(([h, n]) => [h, { ...n, mention: (mentionsByHub[h] ?? 0) > 0 }]),
+      ),
+    [hubNotice, unreadByHub, mentionsByHub],
   );
 
   useEffect(() => {
@@ -119,25 +139,25 @@ export function useUnreadCounts({
 
   const bumpUnread = useCallback((hubId: string, channelId: string, mention = false) => {
     setUnreadByChannel((prev) => bumpChannelUnread(prev, hubId, channelId));
-    // A hub read to zero starts over: an old mention does not colour a new message.
-    const fresh = (unreadByHubRef.current[hubId] ?? 0) === 0;
-    setHubNotice((prev) => ({
-      ...prev,
-      [hubId]: { at: Date.now(), mention: mention || (!fresh && !!prev[hubId]?.mention) },
-    }));
+    if (mention) setMentionsByChannel((prev) => bumpChannelMention(prev, hubId, channelId));
+    // `mention` here is overwritten by the counts in noticeByHub.
+    setHubNotice((prev) => ({ ...prev, [hubId]: { at: Date.now(), mention } }));
   }, []);
 
   const clearUnread = useCallback((hubId: string, channelId: string) => {
     setUnreadByChannel((prev) => clearChannelUnread(prev, hubId, channelId));
+    setMentionsByChannel((prev) => clearChannelMention(prev, hubId, channelId));
   }, []);
 
   const clearHubUnread = useCallback((hubId: string) => {
     setUnreadByChannel((prev) => clearHubChannelUnread(prev, hubId));
+    setMentionsByChannel((prev) => clearHubMention(prev, hubId));
   }, []);
 
   const seedUnreadFromServer = useCallback(
-    (hubId: string, counts: { channel_id: string; unread_count: number }[]) => {
+    (hubId: string, counts: { channel_id: string; unread_count: number; mention_count?: number }[]) => {
       setUnreadByChannel((prev) => seedHubUnread(prev, hubId, counts));
+      setMentionsByChannel((prev) => seedHubMentions(prev, hubId, counts));
     },
     [],
   );
@@ -145,6 +165,8 @@ export function useUnreadCounts({
   return {
     unreadByChannel,
     unreadByHub,
+    mentionsByChannel,
+    mentionsByHub,
     noticeByHub,
     unreadDms,
     setUnreadDms,

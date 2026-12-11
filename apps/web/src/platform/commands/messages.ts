@@ -1,4 +1,4 @@
-import { hubFetch } from "../http";
+import { hubFetch, hubFetchWithToken } from "../http";
 import { activeSession, allSessions, getSession } from "../session";
 import type { Message } from "@shared/types";
 
@@ -97,10 +97,20 @@ export async function unsubscribeChannel(channel_id: string): Promise<void> {
 export interface UnreadCount {
   channel_id: string;
   unread_count: number;
+  /** Present on hubs with `notifications.inbox`. */
+  mention_count?: number;
 }
 
 export async function getUnreadCounts(): Promise<UnreadCount[]> {
   const r = await hubFetch("/channels/unread");
+  return r.json() as Promise<UnreadCount[]>;
+}
+
+/** The same, from a hub that need not be the active one. */
+export async function getUnreadCountsFor(hubId: string): Promise<UnreadCount[]> {
+  const s = getSession(hubId);
+  if (!s) throw new Error(`No session for hub ${hubId}`);
+  const r = await hubFetchWithToken(s.hub_url, s.token, "/channels/unread");
   return r.json() as Promise<UnreadCount[]>;
 }
 

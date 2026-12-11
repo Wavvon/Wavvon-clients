@@ -93,6 +93,8 @@ interface Props {
   channels: Channel[];
   selectedChannel: Channel | null;
   unreadByChannel: Record<string, Record<string, boolean>>;
+  /** Mentions and replies addressed to the member, per hub and channel. */
+  mentionsByChannel: Record<string, Record<string, number>>;
   collapsedCategories: Record<string, Record<string, boolean>>;
   voicePartByChannel: Record<string, VoiceParticipant[]>;
   voiceChannelId: string | null;
@@ -215,7 +217,7 @@ interface Props {
 
 export function ChannelSidebar({
   view, activeHubId, hubs, channels, selectedChannel,
-  unreadByChannel, collapsedCategories,
+  unreadByChannel, mentionsByChannel, collapsedCategories,
   voicePartByChannel, voiceChannelId, voiceChannelNameHint, selfMuted, selfDeafened, micBelowGate, onOpenVoiceSettings,
   users, dmPeerNames, publicKey, pingByHub, hubBannerUrl, isAdmin, canOpenHubAdmin, canOpenHubAdminInvites, canCreateInvites, canOpenChannelSettings, hubNotifyMode, hubMuteUntil, hubDropdownOpen,
   hubTimezone,
@@ -613,6 +615,7 @@ export function ChannelSidebar({
                         selected={selectedChannel?.id === n.node.id}
                         unread={!!activeHubId && !!unreadByChannel[activeHubId]?.[n.node.id]}
                         unreadCount={activeHubId ? Object.keys(unreadByChannel[activeHubId] ?? {}).filter(id => id === n.node.id).length : 0}
+                        mentionCount={activeHubId ? mentionsByChannel[activeHubId]?.[n.node.id] ?? 0 : 0}
                         muted={!!activeHubId && effectiveNotifyMode(activeHubId, n.node.id) === "silent"}
                         // Full roster for every voice channel INCLUDING the one
                         // we're in — blanking our own channel (f3ee45e's

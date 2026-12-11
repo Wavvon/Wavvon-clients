@@ -109,7 +109,7 @@ import {
   getLobbyWelcome,
   submitLobbyPow,
 } from "@platform";
-import { getActiveHubId, getSession, redeemInvite } from "@platform";
+import { getActiveHubId, getSession, redeemInvite, getUnreadCountsFor } from "@platform";
 import {
   getMessages,
   getUnreadCounts,
@@ -555,6 +555,20 @@ export default function App({ initialView }: AppProps = {}) {
   const channelsRef = useRef<Channel[]>([]);
   useEffect(() => { channelsRef.current = channels; }, [channels]);
   useEffect(() => { hubsRef.current = hubs; }, [hubs]);
+
+  // Every hub's counts come from that hub, not only the open one's, so each
+  // tab shows what it owes after a reload. A hub not yet connected is tried
+  // again on the next change to the list.
+  const seededHubs = useRef(new Set<string>());
+  useEffect(() => {
+    for (const h of hubs) {
+      if (seededHubs.current.has(h.hub_id) || !getSession(h.hub_id)) continue;
+      seededHubs.current.add(h.hub_id);
+      getUnreadCountsFor(h.hub_id)
+        .then((counts) => seedUnreadFromServer(h.hub_id, counts))
+        .catch(() => seededHubs.current.delete(h.hub_id));
+    }
+  }, [hubs, seedUnreadFromServer]);
 
   useEffect(() => {
     selectedConvIdRef.current = selectedConversation?.id;
@@ -1259,6 +1273,7 @@ export default function App({ initialView }: AppProps = {}) {
         onLayoutChange={setHubLayout}
         unreadByHub={unreadByHub}
         noticeByHub={noticeByHub}
+        mentionsByHub={unreadCounts.mentionsByHub}
         unreadDmCount={view === "dms" ? 0 : Object.keys(unreadDms).length}
         pingByHub={pingByHub}
         hubNotifyMode={hubNotifyMode}

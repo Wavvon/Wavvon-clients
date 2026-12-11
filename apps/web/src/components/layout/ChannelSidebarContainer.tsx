@@ -120,6 +120,7 @@ export function ChannelSidebarContainer({
       channels={channels}
       selectedChannel={selectedChannel}
       unreadByChannel={unreadCounts.unreadByChannel}
+      mentionsByChannel={unreadCounts.mentionsByChannel}
       collapsedCategories={notifyPrefs.collapsedCategories}
       voicePartByChannel={voice.voicePartByChannel}
       voiceChannelId={voice.voiceChannelId}

@@ -5,6 +5,7 @@ import type { Hub } from "../../types";
 import type { HubNotice } from "../../hooks/useUnreadCounts";
 import { Avatar } from "../Avatar";
 import { FocusTrap } from "../FocusTrap";
+import { UnreadMark } from "./UnreadMark";
 import { PinIcon, PlusIcon, DiscoverIcon, TrashIcon, SearchIcon, ChevronIcon } from "../Icons";
 import {
   DndContext, type DragEndEvent, PointerSensor, useDraggable, useDroppable, useSensor, useSensors,
@@ -52,7 +53,7 @@ export function FolderMosaic({ hubs }: { hubs: Hub[] }) {
  * hubs are filed into folders by dragging them onto one.
  */
 export function HubDrawer({
-  hubs, layout, onLayoutChange, unreadByHub, noticeByHub, activeHubId, voiceHubId,
+  hubs, layout, onLayoutChange, unreadByHub, noticeByHub, mentionsByHub, activeHubId, voiceHubId,
   onSwitchHub, onHubContextMenu, onAddHub, onDiscover, directoryUnavailable, onClose,
 }: {
   hubs: Hub[];
@@ -60,6 +61,7 @@ export function HubDrawer({
   onLayoutChange: (layout: HubLayout) => void;
   unreadByHub: Record<string, number>;
   noticeByHub: Record<string, HubNotice>;
+  mentionsByHub: Record<string, number>;
   activeHubId: string | null;
   voiceHubId?: string | null;
   onSwitchHub: (hubId: string) => void;
@@ -98,6 +100,7 @@ export function HubDrawer({
   const q = query.trim().toLowerCase();
   const count = (id: string) => unreadByHub[id] ?? 0;
   const notified = (h: Hub) => count(h.hub_id) > 0;
+  const mentions = (id: string) => (count(id) > 0 ? mentionsByHub[id] ?? 0 : 0);
   const matches = (h: Hub) => !q || h.hub_name.toLowerCase().includes(q);
   const keep = (h: Hub) => matches(h) &&
     (filter === "all" || (filter === "notified" ? notified(h) : isPinned(layout, h.hub_id) || !!folderOf(layout, h.hub_id)));
@@ -172,9 +175,7 @@ export function HubDrawer({
             {m && <span className={`hub-drawer-meta${m.mention ? " mention" : ""}`}>{m.text}</span>}
           </span>
           {voiceHubId === h.hub_id && <span className="hub-tab-voice">{t("hubs.in_voice")}</span>}
-          {c > 0 && (
-            <span className={`hub-unread-pill${noticeByHub[h.hub_id]?.mention ? " mention" : ""}`}>{c > 99 ? "99+" : c}</span>
-          )}
+          <UnreadMark mentions={mentions(h.hub_id)} unread={c > 0} />
         </button>
         {pinButton(h.hub_id, h.hub_name)}
       </DraggableRow>
@@ -238,7 +239,7 @@ export function HubDrawer({
                   <ul className="hub-drawer-list">
                     {folders.map(({ f, members, shown }) => {
                       const c = members.reduce((n, h) => n + count(h.hub_id), 0);
-                      const mention = members.some((h) => noticeByHub[h.hub_id]?.mention && count(h.hub_id) > 0);
+                      const m = members.reduce((n, h) => n + mentions(h.hub_id), 0);
                       const isOpen = expanded === f.id || !!q;
                       return (
                         <li key={f.id}>
@@ -254,7 +255,7 @@ export function HubDrawer({
                                 <span className={`hub-drawer-name${c > 0 ? " strong" : ""}`}>{f.name}</span>
                                 <span className="hub-drawer-meta">{t("hubs.drawer.folder_count", { count: members.length })}</span>
                               </span>
-                              {c > 0 && <span className={`hub-unread-pill${mention ? " mention" : ""}`}>{c > 99 ? "99+" : c}</span>}
+                              <UnreadMark mentions={m} unread={c > 0} />
                               <ChevronIcon size={12} dir={isOpen ? "up" : "down"} />
                             </button>
                             <button
