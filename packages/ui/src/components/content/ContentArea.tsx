@@ -134,6 +134,9 @@ interface Props {
   onSetPendingAttachments: (items: Attachment[]) => void;
   onAttachFiles: (files: FileList | null) => void;
   onOpenEditDescription: (channel: Channel) => void;
+  /** Shows a channel the member hid (`channels.browse`), offered in its header
+   *  when they reach it from a link, a search result or a notification. */
+  onShowChannel?: (channel: Channel) => void;
   firstNotifyingMessageId: string | null;
   onClearFirstNotify: () => void;
   /** Where the new-messages divider goes; fixed while the channel is open. */
@@ -223,7 +226,7 @@ export function ContentArea({
   onSend, onSendDm, dmKeyChangedPeer, onAcceptDmKeyChange, onSendAllianceMessage,
   onPingTyping, onPingDmTyping,
   onSetPendingAttachments, onAttachFiles,
-  onOpenEditDescription, firstNotifyingMessageId, onClearFirstNotify, firstUnreadId, onMarkRead, onScrollToMessage,
+  onOpenEditDescription, onShowChannel, firstNotifyingMessageId, onClearFirstNotify, firstUnreadId, onMarkRead, onScrollToMessage,
   onSetMemberSidebarHidden, onSetSearchOpen, onSetSearchQuery, onCloseSearch,
   onJumpToBottom, onMessagesScroll,
   onSetUserContextMenu, onSetEditingDraft, onInputTextChange, onKeyDown,
@@ -565,6 +568,9 @@ export function ContentArea({
               onSetSearchQuery={onSetSearchQuery}
               onToggleMemberSidebar={() => onSetMemberSidebarHidden(!memberSidebarHidden)}
               onOpenEditDescription={onOpenEditDescription}
+              onShowChannel={onShowChannel && selectedChannel.shown === false
+                ? () => onShowChannel(selectedChannel)
+                : undefined}
               onOpenHubStreams={onOpenHubStreams}
               liveShareCount={liveShareCount}
               onBreadcrumbCategoryClick={onBreadcrumbCategoryClick}

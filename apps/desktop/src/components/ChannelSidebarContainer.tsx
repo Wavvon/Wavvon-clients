@@ -61,6 +61,8 @@ interface Props {
   openFriends: () => void;
   openVoiceSettings: () => void;
   onDragEnd: (event: DragEndEvent) => void;
+  onSetChannelShown?: (channelIds: string[], shown: boolean) => Promise<void>;
+  onChangeSurveyAnswers?: () => void;
   showWhisperPanel: boolean;
   setShowWhisperPanel: Dispatch<SetStateAction<boolean>>;
   soundboardChipsByChannel: Record<string, SoundboardChip[]>;
@@ -97,6 +99,7 @@ export function ChannelSidebarContainer({
   openCreateChannelUnder, onChannelContextMenu,
   setShowCreateChannel, setChannelSettingsModal,
   leaveVoiceChannel, canMoveMembers, openFriends, openVoiceSettings, onDragEnd,
+  onSetChannelShown, onChangeSurveyAnswers,
   showWhisperPanel, setShowWhisperPanel, soundboardChipsByChannel,
   whisperReplyBind, onSetWhisperReplyBind,
   onRequestRemoveHub,
@@ -210,6 +213,8 @@ export function ChannelSidebarContainer({
       onToggleSelfMute={voice.toggleSelfMute}
       onToggleSelfDeafen={voice.toggleSelfDeafen}
       onDragEnd={onDragEnd}
+      onSetChannelShown={onSetChannelShown}
+      onChangeSurveyAnswers={onChangeSurveyAnswers}
       onToggleHideSilenced={() => setHideSilenced((v) => !v)}
       sharing={voice.sharing}
       onScreenShare={canScreenShare || voice.sharing ? voice.handleScreenShare : undefined}

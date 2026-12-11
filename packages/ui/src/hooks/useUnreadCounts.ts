@@ -7,8 +7,11 @@ import {
   clearHubChannelUnread,
   clearHubMention,
   mentionCountsByHub,
+  seedHubHidden,
   seedHubMentions,
   seedHubUnread,
+  setChannelHidden,
+  type HiddenMap,
   type MentionMap,
   totalUnread,
   unreadCountsByHub,
@@ -52,8 +55,12 @@ export interface UnreadCounts {
   clearHubUnread: (hubId: string) => void;
   seedUnreadFromServer: (
     hubId: string,
-    counts: { channel_id: string; unread_count: number; mention_count?: number }[],
+    counts: { channel_id: string; unread_count: number; mention_count?: number; shown?: boolean }[],
   ) => void;
+  /** Channels the member hid, per hub: unread but out of the hub's count. */
+  hiddenByChannel: HiddenMap;
+  /** After the member shows or hides a channel, until the next seed says so. */
+  setChannelShown: (hubId: string, channelId: string, shown: boolean) => void;
 }
 
 // Unread state for channels and DMs, plus the derived per-hub counts and the
@@ -111,7 +118,11 @@ export function useUnreadCounts({
     persist(unreadByChannel);
   }, [persist, unreadByChannel]);
 
-  const unreadByHub = useMemo(() => unreadCountsByHub(unreadByChannel), [unreadByChannel]);
+  const [hiddenByChannel, setHiddenByChannel] = useState<HiddenMap>({});
+  const unreadByHub = useMemo(
+    () => unreadCountsByHub(unreadByChannel, hiddenByChannel),
+    [unreadByChannel, hiddenByChannel],
+  );
 
   const total = useMemo(() => totalUnread(unreadByHub), [unreadByHub]);
 
@@ -155,12 +166,20 @@ export function useUnreadCounts({
   }, []);
 
   const seedUnreadFromServer = useCallback(
-    (hubId: string, counts: { channel_id: string; unread_count: number; mention_count?: number }[]) => {
+    (
+      hubId: string,
+      counts: { channel_id: string; unread_count: number; mention_count?: number; shown?: boolean }[],
+    ) => {
       setUnreadByChannel((prev) => seedHubUnread(prev, hubId, counts));
       setMentionsByChannel((prev) => seedHubMentions(prev, hubId, counts));
+      setHiddenByChannel((prev) => seedHubHidden(prev, hubId, counts));
     },
     [],
   );
+
+  const setChannelShown = useCallback((hubId: string, channelId: string, shown: boolean) => {
+    setHiddenByChannel((prev) => setChannelHidden(prev, hubId, channelId, !shown));
+  }, []);
 
   return {
     unreadByChannel,
@@ -174,5 +193,7 @@ export function useUnreadCounts({
     clearUnread,
     clearHubUnread,
     seedUnreadFromServer,
+    hiddenByChannel,
+    setChannelShown,
   };
 }

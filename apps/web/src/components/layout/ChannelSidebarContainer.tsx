@@ -79,6 +79,8 @@ export interface ChannelSidebarContainerProps {
   onOpenFriends: () => void;
   onOpenVoiceSettings: () => void;
   onDragEnd: (event: DragEndEvent) => void;
+  onSetChannelShown?: (channelIds: string[], shown: boolean) => Promise<void>;
+  onChangeSurveyAnswers?: () => void;
 }
 
 // Wraps the shared ChannelSidebar (~90 flat props) so App.tsx threads whole
@@ -93,7 +95,7 @@ export function ChannelSidebarContainer({
   canManageRoles, canEditChannelPermissions, canMoveMembers, canUseSoundboard, canScreenShare, canUseCamera, silencedChannelIds,
   soundboardChipsByChannel, whisperReplyBind, onSetWhisperReplyBind,
   onOpenQuickInvite, onOpenSetupTemplates, onChannelContextMenu, onOpenFriends, onOpenVoiceSettings,
-  onDragEnd,
+  onDragEnd, onSetChannelShown, onChangeSurveyAnswers,
 }: ChannelSidebarContainerProps) {
   const { t } = useTranslation();
   const [hubDropdownOpen, setHubDropdownOpen] = useState(false);
@@ -212,6 +214,8 @@ export function ChannelSidebarContainer({
       onToggleSelfMute={voice.handleToggleMute}
       onToggleSelfDeafen={voice.handleToggleDeafen}
       onDragEnd={onDragEnd}
+      onSetChannelShown={onSetChannelShown}
+      onChangeSurveyAnswers={onChangeSurveyAnswers}
       voiceGains={voice.voiceGains}
       onSetVoiceGain={voice.handleSetVoiceGain}
       inboundWhispers={whisper.inboundWhispers}

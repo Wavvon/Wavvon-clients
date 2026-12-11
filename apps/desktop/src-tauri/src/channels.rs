@@ -199,6 +199,48 @@ pub(crate) async fn set_channel_nsfw(
     Ok(())
 }
 
+/// Shown on arrival (channel-browse.md): `None` makes a channel inherit its
+/// category's.
+#[tauri::command]
+pub(crate) async fn set_channel_default_shown(
+    channel_id: String,
+    default_shown: Option<bool>,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let (hub_url, token) = active_session(&state)?;
+    crate::http::send_ok(
+        state
+            .http_client
+            .patch(format!("{hub_url}/channels/{channel_id}"))
+            .bearer_auth(&token)
+            .json(&serde_json::json!({ "default_shown": default_shown })),
+    )
+    .await?;
+    Ok(())
+}
+
+/// The member's own choice for one channel; `None` goes back to what the hub
+/// shows on arrival.
+#[tauri::command]
+pub(crate) async fn set_channel_visibility(
+    channel_id: String,
+    shown: Option<bool>,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let (hub_url, token) = active_session(&state)?;
+    let url = format!("{hub_url}/channels/{channel_id}/visibility");
+    let req = match shown {
+        Some(shown) => state
+            .http_client
+            .put(url)
+            .bearer_auth(&token)
+            .json(&serde_json::json!({ "shown": shown })),
+        None => state.http_client.delete(url).bearer_auth(&token),
+    };
+    crate::http::send_ok(req).await?;
+    Ok(())
+}
+
 /// Switch a channel between text and voice; both keep their chat.
 #[tauri::command]
 pub(crate) async fn set_channel_type(

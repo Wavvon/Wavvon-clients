@@ -2121,6 +2121,12 @@
           "markdownDescription": "Enables the set_challenge_settings command without any pre-configured scope."
         },
         {
+          "description": "Enables the set_channel_default_shown command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-channel-default-shown",
+          "markdownDescription": "Enables the set_channel_default_shown command without any pre-configured scope."
+        },
+        {
           "description": "Enables the set_channel_nsfw command without any pre-configured scope.",
           "type": "string",
           "const": "allow-set-channel-nsfw",
@@ -2143,6 +2149,12 @@
           "type": "string",
           "const": "allow-set-channel-type",
           "markdownDescription": "Enables the set_channel_type command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_channel_visibility command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-channel-visibility",
+          "markdownDescription": "Enables the set_channel_visibility command without any pre-configured scope."
         },
         {
           "description": "Enables the set_discovery_tags command without any pre-configured scope.",
@@ -4293,6 +4305,12 @@
           "markdownDescription": "Denies the set_challenge_settings command without any pre-configured scope."
         },
         {
+          "description": "Denies the set_channel_default_shown command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-channel-default-shown",
+          "markdownDescription": "Denies the set_channel_default_shown command without any pre-configured scope."
+        },
+        {
           "description": "Denies the set_channel_nsfw command without any pre-configured scope.",
           "type": "string",
           "const": "deny-set-channel-nsfw",
@@ -4315,6 +4333,12 @@
           "type": "string",
           "const": "deny-set-channel-type",
           "markdownDescription": "Denies the set_channel_type command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_channel_visibility command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-channel-visibility",
+          "markdownDescription": "Denies the set_channel_visibility command without any pre-configured scope."
         },
         {
           "description": "Denies the set_discovery_tags command without any pre-configured scope.",

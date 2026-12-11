@@ -91,7 +91,8 @@ export function HubAdminContainer({
       }
     : undefined), [isAdmin, activeHubUrl]);
   const badgeActions = useMemo(() => makeBadgeActions(() => activeHubUrl), [activeHubUrl]);
-  const surveyActions = useMemo(() => makeSurveyActions(getActiveHubUrl), [activeHubUrl]);
+  const surveyBrowse = hubCaps.includes("channels.browse");
+  const surveyActions = useMemo(() => makeSurveyActions(getActiveHubUrl, surveyBrowse), [activeHubUrl, surveyBrowse]);
   const applicationActions = useMemo(() => makeApplicationActions(() => activeHubUrl), [activeHubUrl]);
 
   const hubLanguagesActions = useMemo(() => (activeHubUrl ? makeHubLanguagesActions(activeHubUrl) : null), [activeHubUrl]);

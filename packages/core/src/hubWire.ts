@@ -302,6 +302,8 @@ export interface SurveySubmitResult {
 
 export interface SurveyChoiceAdmin extends SurveyChoice {
   role_ids: string[];
+  /** Channels the choice shows to whoever picks it (`channels.browse`). */
+  channel_ids?: string[];
 }
 
 export interface SurveyQuestionAdmin extends SurveyQuestion {

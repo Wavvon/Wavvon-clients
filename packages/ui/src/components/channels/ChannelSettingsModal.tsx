@@ -26,6 +26,7 @@ export interface BannerSource {
 }
 
 type ChannelKind = "text" | "voice" | "forum" | "banner" | "spawner" | "category";
+type Arrival = "inherit" | "shown" | "hidden";
 
 export interface ChannelSettingsModalChannel {
   id: string;
@@ -42,6 +43,10 @@ export interface ChannelSettingsModalChannel {
   forum_require_tag?: boolean;
   nsfw?: boolean;
   slowmode_secs?: number;
+  parent_id?: string | null;
+  /** Shown on arrival (channel-browse.md): null on a channel that follows
+   *  its category. */
+  default_shown?: boolean | null;
 }
 
 export interface ChannelSettingsSaveFields {
@@ -63,6 +68,9 @@ export interface ChannelSettingsSaveFields {
   /** Edit mode, hubs with slowmode: seconds between one member's messages.
    *  Absent when unchanged. */
   slowmodeSecs?: number;
+  /** Edit mode, hubs with `channels.browse`: shown on arrival, null to follow
+   *  the category. Absent when unchanged. */
+  defaultShown?: boolean | null;
 }
 
 interface Props {
@@ -101,6 +109,9 @@ interface Props {
   voiceChannels?: boolean;
   /** The hub has per-channel slowmode (`channels.slowmode`). */
   slowmode?: boolean;
+  /** The hub has Browse channels (`channels.browse`): shown on arrival is
+   *  edited here. */
+  browse?: boolean;
   onDelete: () => void;
   onClose: () => void;
   permissionsActions?: ChannelPermissionsTabActions;
@@ -131,7 +142,7 @@ export function ChannelSettingsModal({
   onSave, onDelete, onClose,
   permissionsActions, bansActions, bansUsers, bansSupportReason, talkPowerActions, allianceActions, listHubIcons,
   bannerUploadSupported = true,
-  forumTagsActions, listForumTags, voiceChannels = false, slowmode = false,
+  forumTagsActions, listForumTags, voiceChannels = false, slowmode = false, browse = false,
 }: Props) {
   useCloseOnEscape(onClose);
   const { t } = useTranslation();
@@ -144,6 +155,13 @@ export function ChannelSettingsModal({
   const [customIconSvg, setCustomIconSvg] = useState<string | null>(channel?.custom_icon_svg ?? null);
   const [nsfw, setNsfw] = useState(channel?.nsfw ?? false);
   const [slowmodeSecs, setSlowmodeSecs] = useState(channel?.slowmode_secs ?? 0);
+  // A channel at the root has no category to follow, so its null reads as the
+  // hub's default, shown.
+  const canInherit = !!channel && !channel.is_category && !!channel.parent_id;
+  const initialArrival: Arrival = channel?.default_shown === true || (channel?.default_shown == null && !canInherit)
+    ? "shown"
+    : channel?.default_shown === false ? "hidden" : "inherit";
+  const [arrival, setArrival] = useState<Arrival>(initialArrival);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [hubIcons, setHubIcons] = useState<HubIcon[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -244,6 +262,7 @@ export function ChannelSettingsModal({
       bannerDirty ||
       nsfw !== (channel.nsfw ?? false) ||
       slowmodeSecs !== (channel.slowmode_secs ?? 0) ||
+      arrival !== initialArrival ||
       requireTag !== (channel.forum_require_tag ?? false));
 
   const canSubmit = isCreate ? name.trim().length > 0 : name.trim().length > 0 && dirty;
@@ -268,6 +287,9 @@ export function ChannelSettingsModal({
     }
     if (slowmode && !isCreate && slowmodeSecs !== (channel.slowmode_secs ?? 0)) {
       fields.slowmodeSecs = slowmodeSecs;
+    }
+    if (browse && !isCreate && arrival !== initialArrival) {
+      fields.defaultShown = arrival === "inherit" ? null : arrival === "shown";
     }
     if (canSwitchType && roomType !== channel?.channel_type) {
       fields.switchType = roomType as "text" | "voice";
@@ -465,6 +487,26 @@ export function ChannelSettingsModal({
                     {t("channel.settings.nsfw")}
                   </label>
                 </div>
+              )}
+
+              {browse && !isCreate && (
+                <label className="settings-section">
+                  {t("channel.settings.default_shown")}
+                  <select
+                    value={arrival}
+                    onChange={(e) => setArrival(e.target.value as Arrival)}
+                    style={{ display: "block", marginTop: 4 }}
+                  >
+                    {canInherit && (
+                      <option value="inherit">{t("channel.settings.default_shown_inherit")}</option>
+                    )}
+                    <option value="shown">{t("channel.settings.default_shown_on")}</option>
+                    <option value="hidden">{t("channel.settings.default_shown_off")}</option>
+                  </select>
+                  <span className="muted" style={{ display: "block", fontSize: "var(--text-xs)", marginTop: 4 }}>
+                    {t("channel.settings.default_shown_not_private")}
+                  </span>
+                </label>
               )}
 
               {slowmode && !isCreate && !isCategory && (

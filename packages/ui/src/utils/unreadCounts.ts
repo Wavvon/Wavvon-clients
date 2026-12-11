@@ -88,10 +88,44 @@ export function mentionCountsByHub(map: MentionMap): Record<string, number> {
   return out;
 }
 
-export function unreadCountsByHub(map: UnreadMap): Record<string, number> {
+/** Channels a member hid (channel-browse.md), per hub, as the hub reports
+ *  them. A hidden channel keeps its unread mark for Browse channels but adds
+ *  nothing to the hub's count. */
+export type HiddenMap = Record<string, Record<string, true>>;
+
+/** Replace one hub's hidden set from `GET /channels/unread`, but only when the
+ *  hub says (`channels.browse`): an older hub hides nothing. */
+export function seedHubHidden(
+  prev: HiddenMap,
+  hubId: string,
+  counts: { channel_id: string; shown?: boolean }[],
+): HiddenMap {
+  if (!counts.some((c) => typeof c.shown === "boolean")) return prev;
+  const map: Record<string, true> = {};
+  for (const c of counts) {
+    if (c.shown === false) map[c.channel_id] = true;
+  }
+  return { ...prev, [hubId]: map };
+}
+
+export function setChannelHidden(
+  prev: HiddenMap,
+  hubId: string,
+  channelId: string,
+  hidden: boolean,
+): HiddenMap {
+  const hubMap = prev[hubId] ?? {};
+  if (!!hubMap[channelId] === hidden) return prev;
+  if (hidden) return { ...prev, [hubId]: { ...hubMap, [channelId]: true } };
+  const { [channelId]: _removed, ...rest } = hubMap;
+  return { ...prev, [hubId]: rest };
+}
+
+export function unreadCountsByHub(map: UnreadMap, hidden: HiddenMap = {}): Record<string, number> {
   const out: Record<string, number> = {};
   for (const [hub, m] of Object.entries(map)) {
-    out[hub] = Object.keys(m).length;
+    const off = hidden[hub] ?? {};
+    out[hub] = Object.keys(m).filter((id) => !off[id]).length;
   }
   return out;
 }

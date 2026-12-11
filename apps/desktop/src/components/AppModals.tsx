@@ -393,6 +393,7 @@ export function AppModals(p: AppModalsProps) {
           hubUrl={hubs.find((h) => h.hub_id === activeHubId)?.hub_url}
           voiceChannels={hubCaps.includes("channels.voice")}
           slowmode={hubCaps.includes("channels.slowmode")}
+          browse={hubCaps.includes("channels.browse")}
           onSave={channelCrud.channelSettingsModal ? channelCrud.handleSaveChannelSettings : channelCrud.handleCreateChannel}
           onDelete={channelCrud.handleDeleteChannelSettings}
           onClose={() => {

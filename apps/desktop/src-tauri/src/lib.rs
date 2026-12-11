@@ -153,6 +153,8 @@ pub fn run() {
             channels::set_channel_nsfw,
             channels::set_channel_slowmode,
             channels::set_channel_type,
+            channels::set_channel_default_shown,
+            channels::set_channel_visibility,
             channels::delete_channel,
             channels::reorder_channels,
             channels::subscribe_channel,

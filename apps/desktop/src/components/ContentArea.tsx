@@ -186,6 +186,8 @@ interface Props {
   onSetPendingAttachments: (items: Attachment[]) => void;
   onAttachFiles: (files: FileList | null) => void;
   onOpenEditDescription: (channel: Channel) => void;
+  /** Shows a channel the member hid; present on hubs with `channels.browse`. */
+  onShowChannel?: (channel: Channel) => void;
   firstNotifyingMessageId: string | null;
   onClearFirstNotify: () => void;
   firstUnreadId: string | null;

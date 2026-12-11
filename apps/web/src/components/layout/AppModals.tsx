@@ -208,6 +208,7 @@ export function AppModals(p: AppModalsProps) {
           channel={channelSettingsCtx}
           voiceChannels={activeHubSupports("channels.voice")}
           slowmode={activeHubSupports("channels.slowmode")}
+          browse={activeHubSupports("channels.browse")}
           createParentId={createChannelCtx?.parentId ?? null}
           createParentName={createChannelCtx?.parentId ? (channels.find((c) => c.id === createChannelCtx.parentId)?.name ?? null) : null}
           createInitialIsCategory={createChannelCtx?.isCategory}
