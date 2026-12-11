@@ -91,7 +91,7 @@ export function ActivityPanel({
             <div className="hub-drawer-filters" role="group" aria-label={t("activity.filter")}>
               {(["all", "mentions", "replies"] as ActivityFilter[]).map((f) => (
                 <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>
-                  {t(`activity.filter_${f}`)}
+                  {f === "all" ? t("activity.filter_all") : f === "mentions" ? t("activity.filter_mentions") : t("activity.filter_replies")}
                 </button>
               ))}
             </div>
