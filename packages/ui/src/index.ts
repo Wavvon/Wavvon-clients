@@ -409,7 +409,7 @@ export { WhisperToasts } from "./components/voice/WhisperToasts";
 export { ActivityPanel } from "./components/layout/ActivityPanel";
 export {
   fromHubNotification, mergeHubActivity, markAllActivityRead, unreadChannelsByHub, whisperActivity,
-  type ActivityItem, type ActivityFailure, type HubNotification,
+  type ActivityItem, type ActivityFailure, type HubNotification, type AwaySummary,
 } from "./utils/activity";
 export { SoundboardPopover } from "./components/voice/SoundboardPopover";
 export {
@@ -616,6 +616,8 @@ export type { PingByHub, HubPingState } from "./hooks/useHubPing";
 export { useWhisper } from "./hooks/useWhisper";
 export { useActivity, type ActivityDeps, type ActivityHub } from "./hooks/useActivity";
 export type { MentionRole } from "./utils/roleMentions";
+export { useAwaySummary, type AwaySummaryDeps } from "./hooks/useAwaySummary";
+export { AwaySummaryNotice } from "./components/layout/AwaySummaryNotice";
 export { useTypingIndicators, typingKey, typingForScope } from "./hooks/useTypingIndicators";
 export type { TypingDeps, TypingMap } from "./hooks/useTypingIndicators";
 export type { WhisperDeps, WhisperParams } from "./hooks/useWhisper";

@@ -1,5 +1,9 @@
 {
   "_dir": "ltr",
+  "activity.away.body": "{mentions, plural, one {# Erwähnung} other {# Erwähnungen}} und {replies, plural, one {# Antwort} other {# Antworten}} in {hubs, plural, one {# Hub} other {# Hubs}}",
+  "activity.away.dismiss": "Schließen",
+  "activity.away.open": "Aktivität öffnen",
+  "activity.away.title": "Während du weg warst",
   "activity.button": "Aktivität",
   "activity.empty": "Hier ist nichts.",
   "activity.filter": "Anzeigen",
@@ -907,6 +911,7 @@
   "message.jump.first_notification": "↑ Zur ersten Benachrichtigung",
   "message.unread.divider": "Neu",
   "message.unread.bar": "{count, plural, one {# neue Nachricht} other {# neue Nachrichten}}",
+  "message.unread.divider_away": "Neu, seit du weg warst",
   "message.unread.jump": "Springen",
   "message.unread.mark_read": "Als gelesen markieren",
   "message.pinned.by": "Angepinnt von {name}",

@@ -1,5 +1,9 @@
 {
   "_dir": "ltr",
+  "activity.away.body": "{mentions, plural, one {# mención} other {# menciones}} y {replies, plural, one {# respuesta} other {# respuestas}} en {hubs, plural, one {# hub} other {# hubs}}",
+  "activity.away.dismiss": "Descartar",
+  "activity.away.open": "Abrir Actividad",
+  "activity.away.title": "Mientras no estabas",
   "activity.button": "Actividad",
   "activity.empty": "Nada por aquí.",
   "activity.filter": "Mostrar",
@@ -907,6 +911,7 @@
   "message.jump.first_notification": "↑ Ir a la primera notificación",
   "message.unread.divider": "Nuevos",
   "message.unread.bar": "{count, plural, one {# mensaje nuevo} other {# mensajes nuevos}}",
+  "message.unread.divider_away": "Nuevos desde que no estabas",
   "message.unread.jump": "Ir",
   "message.unread.mark_read": "Marcar como leído",
   "message.pinned.by": "Fijado por {name}",

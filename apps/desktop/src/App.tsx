@@ -28,7 +28,7 @@ import { PendingApplication } from "./components/PendingApplication";
 import { AppLaunchCard, DiscoverPage, Lobby, type CreateEventPayload, type HubEvent, type Poll, ClockIcon, HubRefusedPanel, SettingsModal } from "@wavvon/ui";
 import { useConfirm, useNoticeToast, useVoiceKickedUx, NoticeToast, VoiceMoveMenu, VoiceMoveToast, VoiceMovePromptModal, IdentityBackupPrompt, SearchBar, moveChannelOptions } from "@wavvon/ui";
 import { useVoiceMoveUx, usePresenceStatus, useHubSetupWizardGate, useSoundboardChips } from "@wavvon/ui";
-import { WhisperToasts, ActivityPanel, useActivity, folderOf, whisperActivity, type HubNotification, type MentionRole, type RoleInfo } from "@wavvon/ui";
+import { WhisperToasts, ActivityPanel, useActivity, useAwaySummary, AwaySummaryNotice, folderOf, whisperActivity, type HubNotification, type MentionRole, type RoleInfo } from "@wavvon/ui";
 import type { GlobalSearchResult } from "@wavvon/ui";
 import { useWhisperReply } from "./hooks/useWhisperReply";
 import { useCollapsedCategories } from "./hooks/useCollapsedCategories";
@@ -808,21 +808,30 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     inboxByUrl.current.set(hubUrl, has);
     return has;
   }
+  const fetchHubNotifications = async (hubId: string) => {
+    const hub = hubs.find((h) => h.hub_id === hubId);
+    if (!hub) return [];
+    if (!(await hubHasInbox(hub.hub_url))) return [];
+    return invoke<HubNotification[]>("list_notifications", { hubUrl: hub.hub_url });
+  };
   const activity = useActivity({
     hubs,
     supports: () => true,
     folderOf: (hubId) => folderOf(hubLayout, hubId)?.name,
-    fetchNotifications: async (hubId) => {
-      const hub = hubs.find((h) => h.hub_id === hubId);
-      if (!hub) return [];
-      if (!(await hubHasInbox(hub.hub_url))) return [];
-      return invoke<HubNotification[]>("list_notifications", { hubUrl: hub.hub_url });
-    },
+    fetchNotifications: fetchHubNotifications,
     markChannelRead: (hubId, channelId) => {
       const hub = hubs.find((h) => h.hub_id === hubId);
       return hub ? invoke("mark_channel_read", { channelId, hubUrl: hub.hub_url }) : Promise.resolve();
     },
     onChannelsRead: (hubId, channelIds) => channelIds.forEach((c) => clearUnread(hubId, c)),
+  });
+  const away = useAwaySummary({
+    hubs,
+    supports: () => true,
+    fetchNotifications: fetchHubNotifications,
+    storageKey: accountId ? `wavvon:acct:${accountId}:last_run` : null,
+    describe: (s) => ({ title: t("activity.away.title"), body: t("activity.away.body", { ...s }) }),
+    onOpenActivity: activity.openPanel,
   });
   const whisperName = (pk: string) => users.find((u) => u.public_key === pk)?.display_name || pk.slice(0, 8);
   const voiceHub = hubs.find((h) => h.hub_id === voice.voiceHubId) ?? null;
@@ -1305,6 +1314,9 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
         {voicePoliteAnnouncement}
       </div>
       <WhisperToasts log={whisper.inboundWhisperLog} nameOf={whisperName} />
+      {away.notice && (
+        <AwaySummaryNotice summary={away.notice} onOpenActivity={activity.openPanel} onDismiss={away.dismiss} />
+      )}
       {activity.open && (
         <ActivityPanel
           items={[

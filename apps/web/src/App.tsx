@@ -51,7 +51,7 @@ import type { AppLaunchEvent, AppOpenEvent } from "./types";
 import { HubTopBar, useHubLayout } from "@wavvon/ui";
 import { useUserMenu } from "./hooks/useUserMenu";
 import { useSoundboardChips } from "@wavvon/ui";
-import { WhisperToasts, ActivityPanel, useActivity, folderOf, whisperActivity, type MentionRole } from "@wavvon/ui";
+import { WhisperToasts, ActivityPanel, useActivity, useAwaySummary, AwaySummaryNotice, folderOf, whisperActivity, type MentionRole } from "@wavvon/ui";
 import { ContentArea } from "@components/layout/ContentArea";
 import { ChannelSidebarContainer } from "@components/layout/ChannelSidebarContainer";
 import { AppModals } from "@components/layout/AppModals";
@@ -868,6 +868,14 @@ export default function App({ initialView }: AppProps = {}) {
     markChannelRead: markChannelReadOn,
     onChannelsRead: (hubId, channelIds) => channelIds.forEach((c) => clearUnread(hubId, c)),
   });
+  const away = useAwaySummary({
+    hubs,
+    supports: (hubId) => hubSupports(hubId, "notifications.inbox"),
+    fetchNotifications: listNotificationsFor,
+    storageKey: publicKey ? `wavvon:acct:${publicKey}:last_run` : null,
+    describe: (s) => ({ title: t("activity.away.title"), body: t("activity.away.body", { ...s }) }),
+    onOpenActivity: activity.openPanel,
+  });
   const whisperName = (pk: string) => users.find((u) => u.public_key === pk)?.display_name || pk.slice(0, 8);
   const voiceHub = hubs.find((h) => h.hub_url === voice.voiceHubUrl) ?? null;
 
@@ -1113,6 +1121,9 @@ export default function App({ initialView }: AppProps = {}) {
         {voice.voicePoliteAnnouncement}
       </div>
       <WhisperToasts log={whisper.inboundWhisperLog} nameOf={whisperName} />
+      {away.notice && (
+        <AwaySummaryNotice summary={away.notice} onOpenActivity={activity.openPanel} onDismiss={away.dismiss} />
+      )}
       {activity.open && (
         <ActivityPanel
           items={[

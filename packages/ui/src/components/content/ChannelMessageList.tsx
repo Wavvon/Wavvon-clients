@@ -6,6 +6,7 @@ import { MessageRow, type MessageRowActions } from "./MessageRow";
 import type { StickerActions } from "../stickers/stickerActions";
 import { TypingIndicator } from "../TypingIndicator";
 import { WaveIcon } from "../Icons";
+import { SESSION_STARTED_AT } from "../../utils/activity";
 
 type HubEmojiEntry = { id: string; name: string; url: string };
 
@@ -156,6 +157,7 @@ export function ChannelMessageList({
   const dividerRef = useRef<HTMLLIElement | null>(null);
   const [dividerAbove, setDividerAbove] = useState(false);
   const hasDivider = dividerIndex >= 0;
+  const dividerAway = hasDivider && displayedMessages[dividerIndex].created_at * 1000 < SESSION_STARTED_AT;
 
   // Open at the divider, not the bottom. A frame later, so it lands after the
   // app's own scroll-to-newest for the same load.
@@ -240,7 +242,7 @@ export function ChannelMessageList({
           <React.Fragment key={m.id}>
           {i === dividerIndex && (
             <li ref={dividerRef} className="day-separator new-messages-divider" role="separator">
-              <span className="day-separator-label">{t("message.unread.divider")}</span>
+              <span className="day-separator-label">{dividerAway ? t("message.unread.divider_away") : t("message.unread.divider")}</span>
             </li>
           )}
           <MessageRow
