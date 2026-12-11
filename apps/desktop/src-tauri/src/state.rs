@@ -229,6 +229,21 @@ pub(crate) fn canonical_for_url(state: &AppState, hub_url: &str) -> Option<Strin
         .map(|s| s.canonical_pubkey.clone())
 }
 
+/// The session for `hub_url` when given, else the active one: for commands
+/// that usually act on the open hub but may reach another (Activity, counts).
+pub(crate) fn session_or_active(
+    state: &AppState,
+    hub_url: Option<String>,
+) -> Result<(String, String), String> {
+    match hub_url {
+        Some(url) => {
+            let token = session_for_url(state, &url)?;
+            Ok((url.trim_end_matches('/').to_string(), token))
+        }
+        None => active_session(state),
+    }
+}
+
 /// Look up a session by hub_url (for commands that receive an explicit hub_url parameter).
 pub(crate) fn session_for_url(state: &AppState, hub_url: &str) -> Result<String, String> {
     let normalized = hub_url.trim_end_matches('/').to_string();

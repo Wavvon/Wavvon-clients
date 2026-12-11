@@ -55,6 +55,8 @@ export {
   unsubscribeChannel,
   getUnreadCounts,
   getUnreadCountsFor,
+  listNotificationsFor,
+  markChannelReadOn,
   markChannelRead,
   sendTypingEvent,
   sendDmTypingEvent,

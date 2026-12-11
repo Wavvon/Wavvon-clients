@@ -4032,6 +4032,15 @@ select:focus-visible {
   border-color: var(--accent);
 }
 
+.top-bar-activity {
+  margin-right: 6px;
+}
+
+.top-bar-activity.open {
+  background: var(--accent-wash);
+  color: var(--accent);
+}
+
 /* Direct messages: a square, its count pinned to the corner. */
 .top-bar-dms {
   width: 34px;
@@ -8629,19 +8638,15 @@ a.embed-title:hover {
 .whisper-save-form button { padding: 4px 8px; border-radius: 3px; font-size: 12px; cursor: pointer; border: none; background: var(--accent); color: #fff; }
 .btn-icon-gear.whisper-active { background: var(--accent-wash); color: var(--accent); }
 
-.whisper-inbox { position: fixed; top: 12px; right: 12px; width: 260px; max-height: 60vh; overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.4); z-index: 1200; }
-.whisper-inbox-header { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--border); }
-.whisper-inbox-title { font-size: 12px; font-weight: 700; }
-.whisper-inbox-clear { background: none; border: none; cursor: pointer; color: var(--text-muted); font-size: 11px; }
-.whisper-inbox-clear:hover { color: var(--text); }
-.whisper-inbox-list { display: flex; flex-direction: column; }
-.whisper-inbox-row { display: flex; align-items: center; gap: 6px; padding: 6px 10px; font-size: 12px; border-bottom: 1px solid var(--border); }
-.whisper-inbox-row:last-child { border-bottom: none; }
-.whisper-inbox-name { font-weight: 600; }
-.whisper-inbox-status { flex: 1; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.whisper-inbox-time { font-size: 11px; white-space: nowrap; }
-.whisper-inbox-dismiss { background: none; border: none; cursor: pointer; color: var(--text-muted); font-size: 12px; }
-.whisper-inbox-dismiss:hover { color: var(--text); }.participant-whisper-badge { font-size: 10px; font-weight: 600; color: var(--warning); margin-left: 4px; }
+/* Whispers to you: a toast per whisperer, top right, that drains when the
+   whisper stops. The history is in Activity. */
+.whisper-toasts { position: fixed; top: 56px; right: 12px; display: flex; flex-direction: column; gap: 8px; z-index: 1200; pointer-events: none; }
+.whisper-toast { position: relative; overflow: hidden; min-width: 220px; max-width: 320px; padding: 10px 12px; background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: var(--r-md); box-shadow: var(--shadow-md); font-size: var(--text-sm); }
+.whisper-toast-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.whisper-toast-bar { position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: var(--warning); transform-origin: left; animation-name: whisper-toast-drain; animation-timing-function: linear; animation-fill-mode: forwards; }
+@keyframes whisper-toast-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .whisper-toast-bar { animation-name: none; } }
+.participant-whisper-badge { font-size: 10px; font-weight: 600; color: var(--warning); margin-left: 4px; }
 
 /* A visitor from an allied hub. Muted and never badge-styled: the name beside
    it is hub-asserted, not proven, so it must not read as a verified marker. */
@@ -12335,3 +12340,33 @@ button.ct-sticker-name:hover { text-decoration: underline dotted; }
 .tg-contrast.low { color: var(--warning); }
 .tg-actions { display: flex; gap: 8px; margin-top: auto; }
 .tg-author-name { font-size: var(--text-xs); color: var(--text-faint); }
+
+/* Activity: every hub's mentions and replies, dropped from under the top bar
+   beside the button that opens it. */
+.activity-panel { position: absolute; top: 8px; left: 52px; width: min(440px, calc(100vw - 24px)); max-height: calc(100vh - 72px); display: flex; flex-direction: column; background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: var(--r-lg); box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55); overflow: hidden; }
+.activity-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; }
+.activity-mark-all { margin-left: auto; background: none; border: none; color: var(--accent); font-size: 12px; font-weight: var(--weight-semi); cursor: pointer; }
+.activity-mark-all:disabled { color: var(--text-faint); cursor: default; }
+.activity-controls { display: flex; align-items: center; gap: 10px; padding: 0 16px 10px; }
+.activity-unread-only { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
+.activity-body { border-top: 1px solid var(--border); padding: 6px 6px 8px; overflow-y: auto; display: flex; flex-direction: column; }
+.activity-item { position: relative; display: flex; gap: 10px; width: 100%; padding: 10px 12px; border: none; border-radius: var(--r-md); background: none; color: var(--text); font: inherit; text-align: left; }
+button.activity-item { cursor: pointer; }
+button.activity-item:hover, button.activity-item:focus-visible { background: var(--surface-hover); }
+.activity-item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.activity-item-ctx { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--text-muted); }
+.activity-item-where { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.activity-item-time { margin-left: auto; flex-shrink: 0; }
+.activity-item-who { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.activity-kind { font-size: 10.5px; font-weight: var(--weight-bold); letter-spacing: 0.03em; text-transform: uppercase; padding: 1px 6px; border-radius: var(--r-sm); }
+.activity-kind.mention { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); }
+.activity-kind.reply { background: color-mix(in srgb, var(--info) 16%, transparent); color: var(--info); }
+.activity-kind.role { background: var(--accent-wash); color: var(--accent); }
+.activity-kind.everyone, .activity-kind.whisper { background: var(--surface-hover); color: var(--text-muted); }
+.activity-item-quote { font-size: 12px; color: var(--text-muted); border-left: 2px solid var(--border-strong); padding-left: 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.activity-item-excerpt { font-size: 13px; color: color-mix(in srgb, var(--text) 85%, var(--text-muted)); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.activity-item-dot { position: absolute; right: 12px; bottom: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.activity-failure { display: flex; align-items: center; gap: 8px; margin: 6px 12px 2px; padding: 9px 11px; border: 1px dashed var(--border-strong); border-radius: var(--r-md); font-size: 12px; color: var(--text-muted); }
+.activity-failure .btn-small { margin-left: auto; }
+.activity-more { align-self: flex-start; background: none; border: none; padding: 10px 12px 2px; color: var(--accent); font-size: 12px; cursor: pointer; }
+.activity-empty { padding: 12px; margin: 0; }

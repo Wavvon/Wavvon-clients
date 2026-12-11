@@ -1,14 +1,17 @@
-// Pure state helpers behind WhisperInbox. Shared because both apps keep the
-// same inbox log; only the transport that feeds it differs (web: the hub
-// WebSocket, desktop: the `voice-whisper-receiving` Tauri event).
+// Pure state helpers behind the whisper log (its toasts, and its rows in
+// Activity). Shared because both apps keep the same log; only the transport
+// that feeds it differs (web: the hub WebSocket, desktop: the
+// `voice-whisper-receiving` Tauri event).
 
-/** One row of the whisper inbox log. The log only knows senders by pubkey —
- *  `WhisperInboxEntry.name` is resolved by the caller (App has the member /
- *  participant list) at render time. */
+/** One row of the whisper log. The log only knows senders by pubkey — names
+ *  are resolved by the caller (App has the member / participant list) at
+ *  render time. */
 export interface InboundWhisperEntry {
   pubkey: string;
   startedAt: number;
   live: boolean;
+  /** When it stopped: the toast drains for a moment after it. */
+  endedAt?: number;
 }
 
 /** Reducer for the inbox log: a "started" event either reopens the existing
@@ -30,7 +33,7 @@ export function applyWhisperLogEvent(
   return log.map((e) => {
     if (!done && e.pubkey === pubkey && e.live) {
       done = true;
-      return { ...e, live: false };
+      return { ...e, live: false, endedAt: now };
     }
     return e;
   });

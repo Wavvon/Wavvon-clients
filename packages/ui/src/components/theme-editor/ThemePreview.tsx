@@ -98,6 +98,8 @@ export function ThemePreview({ vars, scheme, background, chips }: Props) {
           hubNotifyMode={NOTIFY}
           voiceHubId="hub-orbit"
           onSwitchToDms={noop}
+          onOpenActivity={noop}
+          activityOpen={false}
           onBackToChannels={noop}
           onSwitchHub={noop}
           onRemoveHub={noop}

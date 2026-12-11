@@ -113,25 +113,19 @@ export function useWhisper({
 
   // Leaving voice ends everything whisper-related. Desktop cleared only the
   // inbound half and kept `isWhispering` true after leaving the channel it was
-  // whispering in, which lit the button with nothing behind it.
+  // whispering in, which lit the button with nothing behind it. The log is
+  // kept, ended: it is this session's history in Activity.
   useEffect(() => {
     if (!voiceChannelId) {
       setInboundWhispers(new Set());
-      setInboundWhisperLog([]);
+      setInboundWhisperLog((prev) => {
+        const now = Date.now();
+        return prev.some((e) => e.live) ? prev.map((e) => (e.live ? { ...e, live: false, endedAt: now } : e)) : prev;
+      });
       setIsWhispering(false);
       setWhisperTargets([]);
     }
   }, [voiceChannelId]);
-
-  function dismissInbound(pubkey: string, startedAt: number) {
-    setInboundWhisperLog((prev) =>
-      prev.filter((e) => !(e.pubkey === pubkey && e.startedAt === startedAt)),
-    );
-  }
-
-  function clearInbound() {
-    setInboundWhisperLog([]);
-  }
 
   /** Hub-enforced receive opt-out. The hub holds this per *connection*, so it
    *  is re-sent on every (re)connect by each app's WS status handler. */
@@ -194,8 +188,6 @@ export function useWhisper({
     saveWhisperList,
     deleteWhisperList,
     receiveWhisperEvent,
-    dismissInbound,
-    clearInbound,
     setWhisperOptout,
   };
 }

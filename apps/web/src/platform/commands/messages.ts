@@ -1,6 +1,7 @@
 import { hubFetch, hubFetchWithToken } from "../http";
 import { activeSession, allSessions, getSession } from "../session";
 import type { Message } from "@shared/types";
+import type { HubNotification } from "@wavvon/ui";
 
 export async function getMessages(
   channel_id: string,
@@ -106,12 +107,28 @@ export async function getUnreadCounts(): Promise<UnreadCount[]> {
   return r.json() as Promise<UnreadCount[]>;
 }
 
-/** The same, from a hub that need not be the active one. */
-export async function getUnreadCountsFor(hubId: string): Promise<UnreadCount[]> {
+/** Fetch on a hub that need not be the active one. */
+async function fetchOn(hubId: string, path: string, init?: RequestInit): Promise<Response> {
   const s = getSession(hubId);
   if (!s) throw new Error(`No session for hub ${hubId}`);
-  const r = await hubFetchWithToken(s.hub_url, s.token, "/channels/unread");
+  return hubFetchWithToken(s.hub_url, s.token, path, init);
+}
+
+/** The same, from a hub that need not be the active one. */
+export async function getUnreadCountsFor(hubId: string): Promise<UnreadCount[]> {
+  const r = await fetchOn(hubId, "/channels/unread");
   return r.json() as Promise<UnreadCount[]>;
+}
+
+/** One hub's mentions and replies for Activity (`notifications.inbox`). */
+export async function listNotificationsFor(hubId: string): Promise<HubNotification[]> {
+  const r = await fetchOn(hubId, "/notifications?limit=100");
+  return r.json() as Promise<HubNotification[]>;
+}
+
+/** Marks a channel read on a hub that need not be the active one. */
+export async function markChannelReadOn(hubId: string, channelId: string): Promise<void> {
+  await fetchOn(hubId, `/channels/${channelId}/read`, { method: "POST" });
 }
 
 /** Marks a channel read, or with `message_id` unread from that message.
