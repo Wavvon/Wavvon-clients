@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { DmMessage, Attachment, User, Conversation } from "../../types";
 import { formatPubkey, meAction, colorForKey, formatFullTimestamp, formatRelative } from "@wavvon/core";
@@ -7,8 +7,6 @@ import { MessageContent } from "../MessageContent";
 import { TypingIndicator } from "../TypingIndicator";
 import { dmPeerLabel } from "../../utils/dmPeerLabel";
 import { PaperclipIcon, LockIcon } from "../Icons";
-import { useConfirm } from "../ConfirmDialog";
-import { DmAddPeopleModal } from "./DmAddPeopleModal";
 
 interface TypingEntry { name: string; ts: number }
 
@@ -37,10 +35,6 @@ interface Props {
    *  stays off until the user accepts the new key. */
   keyChangedPeer?: string | null;
   onAcceptKeyChange?: () => void;
-  /** Bring hub members in: a new group from a 1:1, more members in a group. */
-  onAddPeople?: (pubkeys: string[]) => void;
-  /** Leave a group conversation. The hub lets a member remove only themselves. */
-  onLeaveGroup?: () => void;
 }
 
 export function DmView({
@@ -64,24 +58,8 @@ export function DmView({
   onOpenImage,
   keyChangedPeer,
   onAcceptKeyChange,
-  onAddPeople,
-  onLeaveGroup,
 }: Props) {
   const { t } = useTranslation();
-  const { confirm, dialog } = useConfirm();
-  const [addingPeople, setAddingPeople] = useState(false);
-  const isGroup = selectedConversation.conv_type === "group";
-
-  async function handleLeave() {
-    if (!onLeaveGroup) return;
-    const ok = await confirm({
-      title: t("dm.leave_group.title"),
-      body: t("dm.leave_group.body"),
-      confirmLabel: t("dm.leave_group.confirm"),
-      danger: true,
-    });
-    if (ok) onLeaveGroup();
-  }
   const inputRef = useRef<HTMLInputElement>(null);
   const isComposing = useRef(false);
 
@@ -101,26 +79,7 @@ export function DmView({
             .map((k) => dmPeerLabel(k, users, peerNames))
             .join(", ")}
         </h3>
-        {onAddPeople && (
-          <button className="btn-small btn-secondary" onClick={() => setAddingPeople(true)}>
-            {t("dm.add_people.open")}
-          </button>
-        )}
-        {isGroup && onLeaveGroup && (
-          <button className="btn-small btn-secondary danger" onClick={() => void handleLeave()}>
-            {t("dm.leave_group.open")}
-          </button>
-        )}
       </div>
-      {addingPeople && onAddPeople && (
-        <DmAddPeopleModal
-          users={users}
-          exclude={[...selectedConversation.members, ...(publicKey ? [publicKey] : [])]}
-          onConfirm={(keys) => { setAddingPeople(false); onAddPeople(keys); }}
-          onCancel={() => setAddingPeople(false)}
-        />
-      )}
-      {dialog}
       {keyChangedPeer && (
         <div className="dm-group-banner error-text" role="alert">
           <p>{t("dm.key_changed.body", { name: dmPeerLabel(keyChangedPeer, users, peerNames) })}</p>

@@ -147,14 +147,20 @@ pub(crate) async fn list_conversations(
 ) -> Result<Vec<ConversationInfo>, String> {
     let (hub_url, token) = active_session(&state)?;
     let client = state.http_client.clone();
-    crate::paging::fetch_all_pages_as(
+    let all: Vec<ConversationInfo> = crate::paging::fetch_all_pages_as(
         &client,
         &token,
         &format!("{hub_url}/conversations"),
         "id",
         "list_conversations",
     )
-    .await
+    .await?;
+    // Direct messages are 1:1 only: a group an older hub still holds is not
+    // shown.
+    Ok(all
+        .into_iter()
+        .filter(|c| c.conv_type == "dm" && c.members.len() == 2)
+        .collect())
 }
 
 #[tauri::command]
@@ -228,21 +234,14 @@ pub(crate) async fn get_dm_messages(
         };
         // An encrypted message's attachments come from its plaintext only:
         // anything the hub lists beside an envelope is not covered by it.
-        let shown = if (msg.is_encrypted || msg.is_group_encrypted)
-            && own_plaintexts.contains_key(&msg.id)
-        {
+        let shown = if msg.is_encrypted && own_plaintexts.contains_key(&msg.id) {
             // Our own encrypted send — the ratchet can't decrypt its own
-            // outbound envelopes (and the group path only had a "[sent]"
-            // placeholder); render the plaintext stashed at send time.
+            // outbound envelopes; render the plaintext stashed at send time.
             own_plaintexts[&msg.id].clone()
-        } else if [
-            &msg.encrypted_envelope,
-            &msg.dr_envelope,
-            &msg.group_encrypted_envelope,
-        ]
-        .into_iter()
-        .flatten()
-        .any(|env| !envelope_signed_by(&conversation_id, env, &msg.sender))
+        } else if [&msg.encrypted_envelope, &msg.dr_envelope]
+            .into_iter()
+            .flatten()
+            .any(|env| !envelope_signed_by(&conversation_id, env, &msg.sender))
         {
             // The hub relays envelopes and is not trusted with them: one its
             // sender did not sign is not shown, whatever it decrypts to.
@@ -265,17 +264,6 @@ pub(crate) async fn get_dm_messages(
             } else {
                 text("[encrypted]")
             }
-        } else if msg.is_group_encrypted {
-            if let (Some(env), Some(ref id)) = (&msg.group_encrypted_envelope, &identity) {
-                if env["sender_pubkey"].as_str() == Some(&id.public_key_hex()) {
-                    text("[sent]")
-                } else {
-                    decrypt_group_dm_inner(&conversation_id, env, id)
-                        .unwrap_or_else(|_| text("[encrypted]"))
-                }
-            } else {
-                text("[encrypted]")
-            }
         } else {
             DmPlaintext {
                 content: msg.content.unwrap_or_default(),
@@ -290,8 +278,7 @@ pub(crate) async fn get_dm_messages(
             content: shown.content,
             created_at: msg.created_at,
             attachments: shown.attachments,
-            is_encrypted: msg.is_encrypted || msg.is_group_encrypted,
-            is_group_encrypted: msg.is_group_encrypted,
+            is_encrypted: msg.is_encrypted,
             delivery_failed: msg.delivery_failed,
         });
     }
@@ -388,7 +375,6 @@ pub(crate) async fn send_dm(
     content: Option<String>,
     attachments: Option<Vec<AttachmentInfo>>,
     encrypted_envelope: Option<serde_json::Value>,
-    group_encrypted_envelope: Option<serde_json::Value>,
     // Plaintext of an encrypted send, stashed locally per message id with
     // `attachments` so history reloads can render our own messages (see
     // load_own_plaintexts). Never sent to the hub.
@@ -397,11 +383,7 @@ pub(crate) async fn send_dm(
 ) -> Result<(), String> {
     let (hub_url, token) = active_session(&state)?;
     let client = state.http_client.clone();
-    let body = if let Some(env) = group_encrypted_envelope {
-        // Attachments travel inside the ciphertext; the copy passed here is
-        // only for our own stash below.
-        serde_json::json!({ "group_encrypted_envelope": env })
-    } else if let Some(env) = encrypted_envelope {
+    let body = if let Some(env) = encrypted_envelope {
         serde_json::json!({ "encrypted_envelope": env })
     } else {
         let content = content.unwrap_or_default();
@@ -747,762 +729,6 @@ async fn fetch_verified_dh_key(
 }
 
 // ---------------------------------------------------------------------------
-// Group E2E sender-key commands
-// ---------------------------------------------------------------------------
-
-fn group_sender_keys_path() -> Result<std::path::PathBuf, String> {
-    crate::accounts::active_group_sender_keys_path()
-}
-
-fn load_sender_key_state() -> Result<serde_json::Value, String> {
-    let path = group_sender_keys_path()?;
-    if !path.exists() {
-        return Ok(serde_json::json!({ "my_keys": {}, "peer_keys": {} }));
-    }
-    let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-    serde_json::from_str(&text).map_err(|e| e.to_string())
-}
-
-fn save_sender_key_state(state: &serde_json::Value) -> Result<(), String> {
-    let path = group_sender_keys_path()?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    let text = serde_json::to_string_pretty(state).map_err(|e| e.to_string())?;
-    std::fs::write(&path, text).map_err(|e| e.to_string())
-}
-
-/// One member's copy of a sender key: the wrapped key and the nonce that
-/// wrapped it, kept apart.
-///
-/// They used to be packed into one `"wrapped:nonce"` string and passed as the
-/// `wrapped_hex` half of the signing pairs, so this side signed over the pair
-/// *including* the nonce while the hub signs over the wrapped key alone
-/// (identity crate, `sender_key_dist_signing_bytes`). Every distribution was
-/// rejected, which is every group conversation: nobody can send under a
-/// sender key nobody could be given.
-pub(crate) struct WrappedForRecipient {
-    pub pubkey: String,
-    pub wrapped_hex: String,
-    pub nonce_hex: String,
-}
-
-/// Wrap the chain key for every member but ourselves.
-///
-/// One function for both the first distribution and the leave-triggered
-/// rotation: they were copies, and the copies had already drifted — the
-/// rotation signed with this device's own `Identity` instead of routing
-/// through `auth_creds::hub_identity`, so it claimed the canonical pubkey and
-/// signed with a key that is not it.
-///
-/// A member whose DH key cannot be fetched is skipped, deliberately: they get
-/// no copy of this key and cannot read the messages under it, which is the
-/// same outcome as any absent key and is repaired by the next rotation.
-#[allow(clippy::too_many_arguments)]
-async fn wrap_for_members(
-    client: &reqwest::Client,
-    hub_url: &str,
-    token: &str,
-    members: &[String],
-    my_pubkey: &str,
-    my_dh_sec: &x25519_dalek::StaticSecret,
-    conv_id: &str,
-    chain_key: &[u8; 32],
-    iteration: u32,
-) -> Vec<WrappedForRecipient> {
-    let mut out = Vec::new();
-    for member in members {
-        if member == my_pubkey {
-            continue;
-        }
-        let dh_resp: serde_json::Value = match client
-            .get(format!("{hub_url}/identity/{member}/dh-key"))
-            .bearer_auth(token)
-            .send()
-            .await
-        {
-            Ok(r) if r.status().is_success() => r.json().await.unwrap_or(serde_json::Value::Null),
-            _ => continue,
-        };
-        let Some(dh_hex) = verified_dh_key(&dh_resp, member) else {
-            continue;
-        };
-        // A member whose key changed gets no sender key until it is accepted.
-        if check_dh_pin(member, &dh_hex).is_err() {
-            continue;
-        }
-        let dh_hex = dh_hex.as_str();
-        let Ok(dh_bytes) = hex::decode(dh_hex) else {
-            continue;
-        };
-        let Ok(dh_arr) = <[u8; 32]>::try_from(dh_bytes) else {
-            continue;
-        };
-        let rec_pub = x25519_dalek::PublicKey::from(dh_arr);
-        let Ok((wrapped_hex, nonce_hex)) =
-            wrap_chain_key(my_dh_sec, &rec_pub, conv_id, chain_key, iteration)
-        else {
-            continue;
-        };
-        out.push(WrappedForRecipient {
-            pubkey: member.clone(),
-            wrapped_hex,
-            nonce_hex,
-        });
-    }
-    out
-}
-
-/// The `(pubkey, wrapped_hex)` pairs the signature covers — the nonce is not
-/// among them, which is the whole point of keeping the two apart.
-fn dist_signing_pairs(recipients: &[WrappedForRecipient]) -> Vec<(String, String)> {
-    recipients
-        .iter()
-        .map(|r| (r.pubkey.clone(), r.wrapped_hex.clone()))
-        .collect()
-}
-
-/// The request blobs. `iteration` is required by the hub and was missing, so
-/// the body failed to deserialize before any signature was even looked at.
-fn dist_recipients_json(
-    recipients: &[WrappedForRecipient],
-    iteration: u32,
-) -> Vec<serde_json::Value> {
-    recipients
-        .iter()
-        .map(|r| {
-            serde_json::json!({
-                "recipient_pubkey": r.pubkey,
-                "wrapped_key_hex": r.wrapped_hex,
-                "wrap_nonce_hex": r.nonce_hex,
-                "iteration": iteration,
-            })
-        })
-        .collect()
-}
-
-pub(crate) fn sender_key_dist_signing_bytes(
-    conv_id: &str,
-    version: u32,
-    recipients: &[(String, String)],
-) -> Vec<u8> {
-    fn len_prefixed(out: &mut Vec<u8>, s: &str) {
-        let b = s.as_bytes();
-        out.extend_from_slice(&(b.len() as u32).to_le_bytes());
-        out.extend_from_slice(b);
-    }
-    let mut out = b"wavvon/group-key-dist/v1\0".to_vec();
-    len_prefixed(&mut out, conv_id);
-    len_prefixed(&mut out, &version.to_string());
-    let mut sorted = recipients.to_vec();
-    sorted.sort_by(|a, b| a.0.cmp(&b.0));
-    for (pubkey, wrapped_hex) in &sorted {
-        len_prefixed(&mut out, pubkey);
-        len_prefixed(&mut out, wrapped_hex);
-    }
-    out
-}
-
-pub(crate) fn group_envelope_signing_bytes(
-    conv_id: &str,
-    version: u32,
-    iteration: u32,
-    ciphertext_hex: &str,
-    nonce_hex: &str,
-) -> Vec<u8> {
-    fn len_prefixed(out: &mut Vec<u8>, s: &str) {
-        let b = s.as_bytes();
-        out.extend_from_slice(&(b.len() as u32).to_le_bytes());
-        out.extend_from_slice(b);
-    }
-    let mut out = b"wavvon/group-dm-ciphertext/v1\0".to_vec();
-    len_prefixed(&mut out, conv_id);
-    len_prefixed(&mut out, &version.to_string());
-    len_prefixed(&mut out, &iteration.to_string());
-    len_prefixed(&mut out, ciphertext_hex);
-    len_prefixed(&mut out, nonce_hex);
-    out
-}
-
-// The group ratchet's three derivations (e2e-encryption.md "Group DMs — v2").
-// packages/core crypto.ts mirrors them; the tests below pin both to one vector.
-fn group_hkdf(ikm: &[u8], salt: &[u8], info: &[u8]) -> [u8; 32] {
-    let hk = hkdf::Hkdf::<sha2::Sha256>::new(Some(salt), ikm);
-    let mut out = [0u8; 32];
-    hk.expand(info, &mut out)
-        .expect("32 bytes is a valid HKDF-SHA256 output length");
-    out
-}
-
-fn group_msg_key(chain_key: &[u8; 32], iteration: u32) -> [u8; 32] {
-    group_hkdf(chain_key, &iteration.to_be_bytes(), b"wavvon/group-msg/v1")
-}
-
-fn group_next_chain_key(chain_key: &[u8; 32], iteration: u32) -> [u8; 32] {
-    group_hkdf(
-        chain_key,
-        &iteration.to_be_bytes(),
-        b"wavvon/group-chain/v1",
-    )
-}
-
-fn group_wrap_key(
-    my_dh_sec: &x25519_dalek::StaticSecret,
-    peer_dh_pub: &x25519_dalek::PublicKey,
-    conv_id: &str,
-) -> [u8; 32] {
-    let shared = my_dh_sec.diffie_hellman(peer_dh_pub);
-    group_hkdf(
-        shared.as_bytes(),
-        conv_id.as_bytes(),
-        b"wavvon/group-key-dist/v1",
-    )
-}
-
-fn wrap_chain_key(
-    my_dh_sec: &x25519_dalek::StaticSecret,
-    recipient_dh_pub: &x25519_dalek::PublicKey,
-    conv_id: &str,
-    chain_key: &[u8; 32],
-    iteration: u32,
-) -> Result<(String, String), String> {
-    use rand::RngCore;
-    let mut nonce_bytes = [0u8; 12];
-    rand::thread_rng().fill_bytes(&mut nonce_bytes);
-    wrap_chain_key_with_nonce(
-        my_dh_sec,
-        recipient_dh_pub,
-        conv_id,
-        chain_key,
-        iteration,
-        nonce_bytes,
-    )
-}
-
-fn wrap_chain_key_with_nonce(
-    my_dh_sec: &x25519_dalek::StaticSecret,
-    recipient_dh_pub: &x25519_dalek::PublicKey,
-    conv_id: &str,
-    chain_key: &[u8; 32],
-    iteration: u32,
-    nonce_bytes: [u8; 12],
-) -> Result<(String, String), String> {
-    use aes_gcm::aead::{Aead, KeyInit};
-    use aes_gcm::{Aes256Gcm, Key, Nonce};
-
-    let wrap_key = group_wrap_key(my_dh_sec, recipient_dh_pub, conv_id);
-    let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&wrap_key));
-    let nonce = Nonce::from_slice(&nonce_bytes);
-
-    let mut plaintext = [0u8; 36];
-    plaintext[..32].copy_from_slice(chain_key);
-    plaintext[32..36].copy_from_slice(&iteration.to_be_bytes());
-
-    let ciphertext = cipher
-        .encrypt(nonce, plaintext.as_slice())
-        .map_err(|e| e.to_string())?;
-    Ok((hex::encode(ciphertext), hex::encode(nonce_bytes)))
-}
-
-#[tauri::command]
-pub(crate) async fn push_group_sender_key(
-    conv_id: String,
-    state: State<'_, AppState>,
-) -> Result<(), String> {
-    use rand::RngCore;
-
-    let identity_path = crate::identity::Identity::default_path().map_err(|e| e.to_string())?;
-    let identity = crate::identity::Identity::load(&identity_path).map_err(|e| e.to_string())?;
-    let my_dh_sec = identity.e2e_dh_secret();
-
-    let mut key_state = load_sender_key_state()?;
-
-    let (chain_key, version, iteration) =
-        if let Some(existing) = key_state["my_keys"][&conv_id].as_object() {
-            let ck_hex = existing
-                .get("chain_key_hex")
-                .and_then(|v| v.as_str())
-                .ok_or("bad state")?;
-            let ck_bytes = hex::decode(ck_hex).map_err(|e| e.to_string())?;
-            let ck_arr: [u8; 32] = ck_bytes
-                .try_into()
-                .map_err(|_| "bad chain key length".to_string())?;
-            let ver = existing
-                .get("version")
-                .and_then(|v| v.as_u64())
-                .unwrap_or(1) as u32;
-            let iter = existing
-                .get("iteration")
-                .and_then(|v| v.as_u64())
-                .unwrap_or(0) as u32;
-            (ck_arr, ver, iter)
-        } else {
-            let mut ck = [0u8; 32];
-            rand::thread_rng().fill_bytes(&mut ck);
-            (ck, 1u32, 0u32)
-        };
-
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-
-    // Walked to exhaustion: this looks a conversation up by id, and a single
-    // page would silently miss it for anyone with more DM partners than fit.
-    let convs = crate::paging::fetch_all_pages(
-        &client,
-        &token,
-        &format!("{hub_url}/conversations"),
-        "id",
-        "conversation lookup",
-    )
-    .await?;
-
-    let members: Vec<String> = convs
-        .iter()
-        .find(|c| c["id"].as_str() == Some(&conv_id))
-        .and_then(|c| c["members"].as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|v| v.as_str().map(|s| s.to_string()))
-                .collect()
-        })
-        .unwrap_or_default();
-
-    let me = crate::auth_creds::hub_identity(
-        crate::state::canonical_for_url(&state, &hub_url).as_deref(),
-    )?;
-    let my_pubkey = me.pubkey();
-    let recipients = wrap_for_members(
-        &client, &hub_url, &token, &members, &my_pubkey, &my_dh_sec, &conv_id, &chain_key,
-        iteration,
-    )
-    .await;
-
-    let signing_bytes =
-        sender_key_dist_signing_bytes(&conv_id, version, &dist_signing_pairs(&recipients));
-    let signature_hex = hex::encode(me.sign(&signing_bytes));
-
-    let resp = client
-        .put(format!("{hub_url}/conversations/{conv_id}/sender-keys"))
-        .bearer_auth(&token)
-        .json(&serde_json::json!({
-            "sender_pubkey": my_pubkey,
-            "sender_key_version": version,
-            "iteration": iteration,
-            "recipients": dist_recipients_json(&recipients, iteration),
-            "signature_hex": signature_hex,
-            // A paired device signs with its subkey; the cert is what ties
-            // that signature to the canonical pubkey claimed above.
-            "signer_cert": me.signer_cert(),
-        }))
-        .send()
-        .await
-        .map_err(|e| format!("Failed: {e}"))?;
-
-    if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
-    }
-
-    if key_state["my_keys"].is_null() || !key_state["my_keys"].is_object() {
-        key_state["my_keys"] = serde_json::json!({});
-    }
-    key_state["my_keys"][&conv_id] = serde_json::json!({
-        "version": version,
-        "chain_key_hex": hex::encode(chain_key),
-        "iteration": iteration,
-    });
-    save_sender_key_state(&key_state)
-}
-
-#[tauri::command]
-pub(crate) async fn rotate_group_sender_key(
-    conv_id: String,
-    state: State<'_, AppState>,
-) -> Result<(), String> {
-    use rand::RngCore;
-
-    let identity_path = crate::identity::Identity::default_path().map_err(|e| e.to_string())?;
-    let identity = crate::identity::Identity::load(&identity_path).map_err(|e| e.to_string())?;
-    let my_dh_sec = identity.e2e_dh_secret();
-
-    let mut key_state = load_sender_key_state()?;
-
-    let old_version = key_state["my_keys"][&conv_id]
-        .as_object()
-        .and_then(|o| o.get("version"))
-        .and_then(|v| v.as_u64())
-        .unwrap_or(0) as u32;
-    let mut new_chain_key = [0u8; 32];
-    rand::rngs::OsRng.fill_bytes(&mut new_chain_key);
-    let new_version = old_version + 1;
-    let iteration = 0u32;
-
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-
-    // Walked to exhaustion: this looks a conversation up by id, and a single
-    // page would silently miss it for anyone with more DM partners than fit.
-    let convs = crate::paging::fetch_all_pages(
-        &client,
-        &token,
-        &format!("{hub_url}/conversations"),
-        "id",
-        "conversation lookup",
-    )
-    .await?;
-
-    let members: Vec<String> = convs
-        .iter()
-        .find(|c| c["id"].as_str() == Some(&conv_id))
-        .and_then(|c| c["members"].as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|v| v.as_str().map(|s| s.to_string()))
-                .collect()
-        })
-        .unwrap_or_default();
-
-    let me = crate::auth_creds::hub_identity(
-        crate::state::canonical_for_url(&state, &hub_url).as_deref(),
-    )?;
-    let my_pubkey = me.pubkey();
-    let recipients = wrap_for_members(
-        &client,
-        &hub_url,
-        &token,
-        &members,
-        &my_pubkey,
-        &my_dh_sec,
-        &conv_id,
-        &new_chain_key,
-        iteration,
-    )
-    .await;
-
-    let signing_bytes =
-        sender_key_dist_signing_bytes(&conv_id, new_version, &dist_signing_pairs(&recipients));
-    let signature_hex = hex::encode(me.sign(&signing_bytes));
-
-    crate::http::send_ok(
-        client
-            .put(format!("{hub_url}/conversations/{conv_id}/sender-keys"))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({
-                "sender_pubkey": my_pubkey,
-                "sender_key_version": new_version,
-                "iteration": iteration,
-                "recipients": dist_recipients_json(&recipients, iteration),
-                "signature_hex": signature_hex,
-                "signer_cert": me.signer_cert(),
-            })),
-    )
-    .await?;
-
-    if key_state["my_keys"].is_null() || !key_state["my_keys"].is_object() {
-        key_state["my_keys"] = serde_json::json!({});
-    }
-    key_state["my_keys"][&conv_id] = serde_json::json!({
-        "version": new_version,
-        "chain_key_hex": hex::encode(new_chain_key),
-        "iteration": iteration,
-    });
-    save_sender_key_state(&key_state)
-}
-
-#[tauri::command]
-pub(crate) async fn fetch_group_sender_keys(
-    conv_id: String,
-    state: State<'_, AppState>,
-) -> Result<(), String> {
-    let identity_path = crate::identity::Identity::default_path().map_err(|e| e.to_string())?;
-    let identity = crate::identity::Identity::load(&identity_path).map_err(|e| e.to_string())?;
-    let my_dh_sec = identity.e2e_dh_secret();
-
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-
-    let entries: Vec<serde_json::Value> = client
-        .get(format!("{hub_url}/conversations/{conv_id}/sender-keys"))
-        .bearer_auth(&token)
-        .send()
-        .await
-        .map_err(|e| format!("Failed: {e}"))?
-        .json()
-        .await
-        .map_err(|e| format!("Invalid: {e}"))?;
-
-    let mut key_state = load_sender_key_state()?;
-
-    for entry in &entries {
-        let sender_pubkey = match entry["sender_pubkey"].as_str() {
-            Some(s) => s.to_string(),
-            None => continue,
-        };
-        let sender_key_version = entry["sender_key_version"].as_u64().unwrap_or(1) as u32;
-        let wrapped_key_hex = match entry["wrapped_key_hex"].as_str() {
-            Some(s) => s,
-            None => continue,
-        };
-        let wrap_nonce_hex = match entry["wrap_nonce_hex"].as_str() {
-            Some(s) => s,
-            None => continue,
-        };
-
-        let dh_resp: serde_json::Value = match client
-            .get(format!("{hub_url}/identity/{sender_pubkey}/dh-key"))
-            .bearer_auth(&token)
-            .send()
-            .await
-        {
-            Ok(r) if r.status().is_success() => r.json().await.unwrap_or(serde_json::Value::Null),
-            _ => continue,
-        };
-        let Some(sender_dh_hex) = verified_dh_key(&dh_resp, &sender_pubkey) else {
-            continue;
-        };
-        if check_dh_pin(&sender_pubkey, &sender_dh_hex).is_err() {
-            continue;
-        }
-        let sender_dh_hex = sender_dh_hex.as_str();
-        let sender_dh_bytes = match hex::decode(sender_dh_hex) {
-            Ok(b) => b,
-            Err(_) => continue,
-        };
-        let sender_dh_arr: [u8; 32] = match sender_dh_bytes.try_into() {
-            Ok(a) => a,
-            Err(_) => continue,
-        };
-        let sender_dh_pub = x25519_dalek::PublicKey::from(sender_dh_arr);
-
-        use aes_gcm::aead::{Aead, KeyInit};
-        use aes_gcm::{Aes256Gcm, Key, Nonce};
-
-        let wrap_key = group_wrap_key(&my_dh_sec, &sender_dh_pub, &conv_id);
-        let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&wrap_key));
-        let nonce_bytes = match hex::decode(wrap_nonce_hex) {
-            Ok(b) => b,
-            Err(_) => continue,
-        };
-        let wrapped_bytes = match hex::decode(wrapped_key_hex) {
-            Ok(b) => b,
-            Err(_) => continue,
-        };
-        let nonce = Nonce::from_slice(&nonce_bytes);
-        let plaintext = match cipher.decrypt(nonce, wrapped_bytes.as_slice()) {
-            Ok(p) => p,
-            Err(_) => continue,
-        };
-        if plaintext.len() < 36 {
-            continue;
-        }
-        let chain_key_hex = hex::encode(&plaintext[..32]);
-        let unwrapped_iteration =
-            u32::from_be_bytes(plaintext[32..36].try_into().unwrap_or([0; 4]));
-
-        let existing_version = key_state["peer_keys"][&conv_id][&sender_pubkey]["version"]
-            .as_u64()
-            .unwrap_or(0) as u32;
-        if sender_key_version <= existing_version {
-            continue;
-        }
-
-        if key_state["peer_keys"].is_null() || !key_state["peer_keys"].is_object() {
-            key_state["peer_keys"] = serde_json::json!({});
-        }
-        if key_state["peer_keys"][&conv_id].is_null()
-            || !key_state["peer_keys"][&conv_id].is_object()
-        {
-            key_state["peer_keys"][&conv_id] = serde_json::json!({});
-        }
-        key_state["peer_keys"][&conv_id][&sender_pubkey] = serde_json::json!({
-            "version": sender_key_version,
-            "chain_key_hex": chain_key_hex,
-            "iteration": unwrapped_iteration,
-        });
-    }
-
-    save_sender_key_state(&key_state)
-}
-
-#[tauri::command]
-pub(crate) async fn encrypt_group_dm(
-    conv_id: String,
-    content: String,
-    attachments: Option<Vec<AttachmentInfo>>,
-    state: State<'_, AppState>,
-) -> Result<serde_json::Value, String> {
-    use aes_gcm::aead::{Aead, KeyInit};
-    use aes_gcm::{Aes256Gcm, Key, Nonce};
-
-    let mut key_state = load_sender_key_state()?;
-
-    let (chain_key, version, iteration) = {
-        let entry = key_state["my_keys"]
-            .get(&conv_id)
-            .filter(|v| v.is_object())
-            .cloned()
-            .ok_or_else(|| "no_sender_key".to_string())?;
-        let ck_hex = entry["chain_key_hex"].as_str().ok_or("bad state")?;
-        let ck_bytes = hex::decode(ck_hex).map_err(|e| e.to_string())?;
-        let ck_arr: [u8; 32] = ck_bytes
-            .try_into()
-            .map_err(|_| "bad chain key length".to_string())?;
-        let ver = entry["version"].as_u64().unwrap_or(1) as u32;
-        let iter = entry["iteration"].as_u64().unwrap_or(0) as u32;
-        (ck_arr, ver, iter)
-    };
-
-    let msg_key = group_msg_key(&chain_key, iteration);
-
-    let mut nonce_bytes = [0u8; 12];
-    nonce_bytes[8..12].copy_from_slice(&iteration.to_be_bytes());
-    let nonce = Nonce::from_slice(&nonce_bytes);
-
-    let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&msg_key));
-    let plaintext = encode_dm_plaintext(content, attachments);
-    let ciphertext = cipher
-        .encrypt(nonce, plaintext.as_bytes())
-        .map_err(|e| e.to_string())?;
-
-    let new_chain_key = group_next_chain_key(&chain_key, iteration);
-    let new_iteration = iteration + 1;
-
-    key_state["my_keys"][&conv_id] = serde_json::json!({
-        "version": version,
-        "chain_key_hex": hex::encode(new_chain_key),
-        "iteration": new_iteration,
-    });
-    save_sender_key_state(&key_state)?;
-
-    let ciphertext_hex = hex::encode(&ciphertext);
-    let nonce_hex = hex::encode(nonce_bytes);
-    let signing_bytes =
-        group_envelope_signing_bytes(&conv_id, version, iteration, &ciphertext_hex, &nonce_hex);
-    let me =
-        crate::auth_creds::hub_identity(crate::state::active_canonical_pubkey(&state).as_deref())?;
-    let signature_hex = hex::encode(me.sign(&signing_bytes));
-
-    Ok(serde_json::json!({
-        "sender_pubkey": me.pubkey(),
-        "conv_id": conv_id,
-        "sender_key_version": version,
-        "iteration": iteration,
-        "ciphertext_hex": ciphertext_hex,
-        "nonce_hex": nonce_hex,
-        "signature_hex": signature_hex,
-        // Same as the 1:1 envelope: on a paired device `me.sign` is the
-        // subkey, and this is what ties it to the canonical pubkey claimed
-        // above. `None` on a device that signs as itself.
-        "signer_cert": me.signer_cert(),
-    }))
-}
-
-// ---------------------------------------------------------------------------
-// Group membership: add people, leave
-// ---------------------------------------------------------------------------
-
-/// The actor's signature over a membership change (the hub's
-/// `SignedMemberChange`), so the other members' hubs apply it too. None on a
-/// hub that predates `dms.group.signedmembers`: the change then holds there only.
-async fn signed_member_change(
-    state: &AppState,
-    client: &reqwest::Client,
-    hub_url: &str,
-    conv_id: &str,
-    added: &[String],
-    removed: &[String],
-) -> Result<Option<serde_json::Value>, String> {
-    let caps = hub_capabilities(client, hub_url).await;
-    if !caps.iter().any(|c| c == "dms.group.signedmembers") {
-        return Ok(None);
-    }
-    let me =
-        crate::auth_creds::hub_identity(crate::state::active_canonical_pubkey(state).as_deref())?;
-    let issued_at = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or_default();
-    let sb = crate::identity::dm_member_change_signing_bytes(
-        conv_id,
-        &me.pubkey(),
-        added,
-        removed,
-        issued_at,
-    );
-    let mut signed = serde_json::json!({
-        "issued_at": issued_at,
-        "signature": hex::encode(me.sign(&sb)),
-    });
-    if let Some(cert) = me.signer_cert() {
-        signed["signer_cert"] = serde_json::json!(cert);
-    }
-    Ok(Some(signed))
-}
-
-/// One member per request, as the hub takes them.
-#[tauri::command]
-pub(crate) async fn add_group_members(
-    conv_id: String,
-    pubkeys: Vec<String>,
-    state: State<'_, AppState>,
-) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    for public_key in pubkeys {
-        let signed = signed_member_change(
-            &state,
-            &client,
-            &hub_url,
-            &conv_id,
-            std::slice::from_ref(&public_key),
-            &[],
-        )
-        .await?;
-        let mut body = serde_json::json!({ "public_key": public_key });
-        if let Some(signed) = signed {
-            body["signed"] = signed;
-        }
-        crate::http::send_ok(
-            client
-                .post(format!("{hub_url}/conversations/{conv_id}/members"))
-                .bearer_auth(&token)
-                .json(&body),
-        )
-        .await?;
-    }
-    Ok(())
-}
-
-/// The hub lets a member remove only themselves.
-#[tauri::command]
-pub(crate) async fn leave_group(conv_id: String, state: State<'_, AppState>) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    let me =
-        crate::auth_creds::hub_identity(crate::state::active_canonical_pubkey(&state).as_deref())?
-            .pubkey();
-    let signed = signed_member_change(
-        &state,
-        &client,
-        &hub_url,
-        &conv_id,
-        &[],
-        std::slice::from_ref(&me),
-    )
-    .await?;
-    let mut req = client
-        .delete(format!("{hub_url}/conversations/{conv_id}/members/{me}"))
-        .bearer_auth(&token);
-    if let Some(signed) = signed {
-        req = req.json(&signed);
-    }
-    let resp = req.send().await.map_err(|e| format!("Failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
-    }
-    Ok(())
-}
-
-// ---------------------------------------------------------------------------
 // Double Ratchet v2 — session state, KDF helpers, Tauri commands
 // ---------------------------------------------------------------------------
 
@@ -1692,7 +918,7 @@ pub(crate) fn dm_envelope_signing_bytes(
 
 /// Whether `sender` (the conversation member the hub names as the message's
 /// sender) signed this envelope: directly, or through a device whose cert
-/// `sender` issued. 1:1 v1, double-ratchet v2 and group envelopes each sign
+/// `sender` issued. 1:1 v1 and double-ratchet v2 envelopes each sign
 /// their own bytes.
 pub(crate) fn envelope_signed_by(conv_id: &str, env: &serde_json::Value, sender: &str) -> bool {
     let str_of = |k: &str| env[k].as_str().unwrap_or_default();
@@ -1700,19 +926,7 @@ pub(crate) fn envelope_signed_by(conv_id: &str, env: &serde_json::Value, sender:
     if str_of("sender_pubkey") != sender {
         return false;
     }
-    let signed = if env.get("sender_key_version").is_some() {
-        let (Some(version), Some(iteration)) = (u32_of("sender_key_version"), u32_of("iteration"))
-        else {
-            return false;
-        };
-        group_envelope_signing_bytes(
-            conv_id,
-            version,
-            iteration,
-            str_of("ciphertext_hex"),
-            str_of("nonce_hex"),
-        )
-    } else if env["v"].as_u64() == Some(2) {
+    let signed = if env["v"].as_u64() == Some(2) {
         let (Some(index), Some(prev)) = (u32_of("message_index"), u32_of("prev_count")) else {
             return false;
         };
@@ -2138,136 +1352,8 @@ fn decrypt_dm_dr_inner(
     parse_dm_plaintext(&plaintext_bytes)
 }
 
-fn decrypt_group_dm_inner(
-    conv_id: &str,
-    envelope: &serde_json::Value,
-    identity: &crate::identity::Identity,
-) -> Result<DmPlaintext, String> {
-    use aes_gcm::aead::{Aead, KeyInit};
-    use aes_gcm::{Aes256Gcm, Key, Nonce};
-
-    let sender_pubkey = envelope["sender_pubkey"]
-        .as_str()
-        .ok_or("missing sender_pubkey")?;
-    let sender_key_version = envelope["sender_key_version"].as_u64().unwrap_or(1) as u32;
-    let iteration = envelope["iteration"].as_u64().ok_or("missing iteration")? as u32;
-    let ciphertext_hex = envelope["ciphertext_hex"]
-        .as_str()
-        .ok_or("missing ciphertext_hex")?;
-    let nonce_hex = envelope["nonce_hex"].as_str().ok_or("missing nonce_hex")?;
-
-    if sender_pubkey == identity.public_key_hex() {
-        return Err("own_message".to_string());
-    }
-
-    let key_state = load_sender_key_state()?;
-
-    let peer_entry = key_state["peer_keys"][conv_id][sender_pubkey]
-        .as_object()
-        .ok_or_else(|| "key_not_found".to_string())?;
-
-    let stored_version = peer_entry
-        .get("version")
-        .and_then(|v| v.as_u64())
-        .unwrap_or(1) as u32;
-    if stored_version != sender_key_version {
-        return Err("version_mismatch".to_string());
-    }
-
-    let stored_ck_hex = peer_entry
-        .get("chain_key_hex")
-        .and_then(|v| v.as_str())
-        .ok_or("bad state")?;
-    let stored_ck_bytes = hex::decode(stored_ck_hex).map_err(|e| e.to_string())?;
-    let mut chain_key: [u8; 32] = stored_ck_bytes
-        .try_into()
-        .map_err(|_| "bad chain key length".to_string())?;
-    let stored_iteration = peer_entry
-        .get("iteration")
-        .and_then(|v| v.as_u64())
-        .unwrap_or(0) as u32;
-
-    if stored_iteration > iteration {
-        return Err("chain_advanced_past_message".to_string());
-    }
-
-    for i in stored_iteration..iteration {
-        chain_key = group_next_chain_key(&chain_key, i);
-    }
-
-    let msg_key = group_msg_key(&chain_key, iteration);
-
-    let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&msg_key));
-    let nonce_bytes = hex::decode(nonce_hex).map_err(|e| e.to_string())?;
-    let nonce = Nonce::from_slice(&nonce_bytes);
-    let ct = hex::decode(ciphertext_hex).map_err(|e| e.to_string())?;
-    let plaintext_bytes = cipher
-        .decrypt(nonce, ct.as_slice())
-        .map_err(|_| "decryption failed".to_string())?;
-    parse_dm_plaintext(&plaintext_bytes)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{dist_recipients_json, dist_signing_pairs, WrappedForRecipient};
-
-    fn wrapped() -> Vec<WrappedForRecipient> {
-        vec![
-            WrappedForRecipient {
-                pubkey: "bb".repeat(32),
-                wrapped_hex: "11".repeat(48),
-                nonce_hex: "0102030405060708090a0b0c".to_string(),
-            },
-            WrappedForRecipient {
-                pubkey: "cc".repeat(32),
-                wrapped_hex: "22".repeat(48),
-                nonce_hex: "0c0b0a090807060504030201".to_string(),
-            },
-        ]
-    }
-
-    /// The signature covers the wrapped key, and not the nonce beside it.
-    ///
-    /// The two used to be packed into one `"wrapped:nonce"` string that was
-    /// passed as the `wrapped_hex` half of the pairs, so this side signed over
-    /// something the hub — which signs over `wrapped_key_hex` alone — could
-    /// never reproduce. Every sender-key distribution was refused, and with it
-    /// every group conversation, since nobody can send under a key nobody
-    /// could be handed. The mirror of the signing function was correct all
-    /// along; the caller was not, which is why no wire vector caught it.
-    #[test]
-    fn the_signed_pairs_carry_the_wrapped_key_and_not_the_nonce() {
-        let pairs = dist_signing_pairs(&wrapped());
-        assert_eq!(pairs.len(), 2);
-        for (_, wrapped_hex) in &pairs {
-            assert!(
-                !wrapped_hex.contains(':'),
-                "the nonce must not be packed into the signed value: {wrapped_hex}"
-            );
-        }
-        assert_eq!(pairs[0].1, "11".repeat(48));
-        assert_eq!(pairs[1].1, "22".repeat(48));
-    }
-
-    /// Every blob carries its iteration.
-    ///
-    /// The hub's `SenderKeyRecipientBlob` requires it and has no default, so a
-    /// body without it was refused as unprocessable before any signature was
-    /// looked at — a second, independent reason the same request could never
-    /// succeed.
-    #[test]
-    fn every_recipient_blob_carries_its_iteration() {
-        let blobs = dist_recipients_json(&wrapped(), 7);
-        assert_eq!(blobs.len(), 2);
-        for blob in &blobs {
-            assert_eq!(blob["iteration"], 7);
-            assert!(blob["recipient_pubkey"].is_string());
-            assert!(blob["wrapped_key_hex"].is_string());
-            assert!(blob["wrap_nonce_hex"].is_string());
-        }
-        assert_eq!(blobs[0]["wrap_nonce_hex"], "0102030405060708090a0b0c");
-    }
-
     use super::*;
 
     fn static_keypair(seed_byte: u8) -> (x25519_dalek::StaticSecret, String) {
@@ -2439,10 +1525,7 @@ mod tests {
 
 #[cfg(test)]
 mod envelope_vector_tests {
-    use super::{
-        dm_envelope_signing_bytes, dr_envelope_signing_bytes, envelope_signed_by,
-        group_envelope_signing_bytes,
-    };
+    use super::{dm_envelope_signing_bytes, dr_envelope_signing_bytes, envelope_signed_by};
     use crate::wire_vectors::{n, out, s, vector};
     use ed25519_dalek::{Signer, SigningKey};
 
@@ -2466,17 +1549,6 @@ mod envelope_vector_tests {
                 n(v, "prev_count") as u32,
                 &s(v, "ciphertext"),
                 &s(v, "dh_pubkey")
-            )),
-            out(v, "signing_bytes")
-        );
-        let v = vector("group_dm_envelope");
-        assert_eq!(
-            hex::encode(group_envelope_signing_bytes(
-                &s(v, "conversation_id"),
-                n(v, "sender_key_version") as u32,
-                n(v, "iteration") as u32,
-                &s(v, "ciphertext"),
-                &s(v, "nonce")
             )),
             out(v, "signing_bytes")
         );
@@ -2566,7 +1638,7 @@ mod dh_pin_tests {
 #[cfg(test)]
 mod dm_crypto_vector_tests {
     use super::*;
-    use crate::wire_vectors::{n, out, s, vector};
+    use crate::wire_vectors::{out, s, vector};
     use aes_gcm::aead::{Aead, KeyInit};
     use aes_gcm::{Aes256Gcm, Key, Nonce};
     use x25519_dalek::{PublicKey, StaticSecret};
@@ -2664,43 +1736,5 @@ mod dm_crypto_vector_tests {
         let (step_rk, step_ckr) = kdf_rk(&rk, a_eph.diffie_hellman(&b_eph_pub).as_bytes());
         assert_eq!(hex::encode(step_rk), out(v, "reply_step_rk"));
         assert_eq!(hex::encode(step_ckr), out(v, "reply_step_ckr"));
-    }
-
-    #[test]
-    fn group_ratchet_matches_the_shared_vector() {
-        let v = vector("group_ratchet");
-        let ck = b32(&s(v, "chain_key"));
-        let it = n(v, "iteration") as u32;
-        assert_eq!(hex::encode(group_msg_key(&ck, it)), out(v, "message_key"));
-        assert_eq!(
-            hex::encode(group_next_chain_key(&ck, it)),
-            out(v, "next_chain_key")
-        );
-        let mut nonce = [0u8; 12];
-        nonce[8..].copy_from_slice(&it.to_be_bytes());
-        assert_eq!(hex::encode(nonce), out(v, "nonce"));
-        assert_eq!(
-            seal(&group_msg_key(&ck, it), &nonce, &s(v, "plaintext")),
-            out(v, "ciphertext")
-        );
-    }
-
-    #[test]
-    fn group_key_wrap_matches_the_shared_vector() {
-        let v = vector("group_key_wrap");
-        let (a_sec, _) = dh(&s(v, "sender_seed"));
-        let (_, b_pub) = dh(&s(v, "recipient_seed"));
-        let nonce: [u8; 12] = hex::decode(s(v, "nonce")).unwrap().try_into().unwrap();
-        let (wrapped, nonce_hex) = wrap_chain_key_with_nonce(
-            &a_sec,
-            &b_pub,
-            &s(v, "conversation_id"),
-            &b32(&s(v, "chain_key")),
-            n(v, "iteration") as u32,
-            nonce,
-        )
-        .unwrap();
-        assert_eq!(wrapped, out(v, "ciphertext"));
-        assert_eq!(nonce_hex, s(v, "nonce"));
     }
 }

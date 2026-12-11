@@ -220,15 +220,6 @@ pub(crate) fn active_canonical_pubkey(state: &AppState) -> Option<String> {
     hubs.get(&active_id).map(|s| s.canonical_pubkey.clone())
 }
 
-/// The canonical pubkey for one hub URL, if a session for it exists.
-pub(crate) fn canonical_for_url(state: &AppState, hub_url: &str) -> Option<String> {
-    let normalized = hub_url.trim_end_matches('/').to_string();
-    let hubs = state.hubs.lock().unwrap();
-    hubs.values()
-        .find(|s| s.hub_url.trim_end_matches('/') == normalized)
-        .map(|s| s.canonical_pubkey.clone())
-}
-
 /// The session for `hub_url` when given, else the active one: for commands
 /// that usually act on the open hub but may reach another (Activity, counts).
 pub(crate) fn session_or_active(

@@ -48,9 +48,6 @@ export interface DmsReturn {
   ) => Promise<void>;
   /** Names of DM peers who are not members of the hub being viewed. */
   peerNames: Record<string, string>;
-  /** In a group, adds the people; in a 1:1, starts a new group with the peer and them. */
-  handleAddPeople: (pubkeys: string[]) => Promise<void>;
-  handleLeaveGroup: () => Promise<void>;
   handleSendDm: () => Promise<void>;
   /** The 1:1 peer whose DH key changed since it was pinned; sending is
    *  refused until the user accepts the new key. */
@@ -116,7 +113,7 @@ export function useDms({
 
   async function checkPeerKey(conv: Conversation) {
     setKeyChangedPeer(null);
-    const peer = conv.conv_type === "group" ? null : conv.members.find((k) => k !== publicKeyRef.current);
+    const peer = conv.members.find((k) => k !== publicKeyRef.current);
     const hub = getActiveHub();
     if (!peer || !hub) return;
     try {
@@ -142,44 +139,6 @@ export function useDms({
     try {
       const c = await invoke<Conversation[]>("list_conversations");
       setConversations(c);
-    } catch (e) {
-      setError(String(e));
-    }
-  }
-
-  async function handleAddPeople(pubkeys: string[]) {
-    const conv = selectedConversation;
-    if (!conv || pubkeys.length === 0) return;
-    try {
-      if (conv.conv_type === "group") {
-        await invoke("add_group_members", { convId: conv.id, pubkeys });
-        const list = await invoke<Conversation[]>("list_conversations");
-        setConversations(list);
-        const updated = list.find((c) => c.id === conv.id);
-        if (updated) setSelectedConversation(updated);
-        // Our own key, now for the new members too; the hub's member event
-        // may not reach the device that made the change.
-        await invoke("rotate_group_sender_key", { convId: conv.id });
-      } else {
-        const group = await invoke<Conversation>("create_conversation", {
-          members: [...conv.members.filter((m) => m !== publicKeyRef.current), ...pubkeys],
-          memberHubs: {},
-        });
-        setConversations((prev) => [group, ...prev.filter((c) => c.id !== group.id)]);
-        await selectConversation(group);
-      }
-    } catch (e) {
-      setError(String(e));
-    }
-  }
-
-  async function handleLeaveGroup() {
-    const conv = selectedConversation;
-    if (!conv) return;
-    try {
-      await invoke("leave_group", { convId: conv.id });
-      setConversations((prev) => prev.filter((c) => c.id !== conv.id));
-      setSelectedConversation(null);
     } catch (e) {
       setError(String(e));
     }
@@ -277,22 +236,21 @@ export function useDms({
 
     const publicKey = publicKeyRef.current;
 
-    const doSend = async (encryptedEnvelope?: object, groupEncryptedEnvelope?: object) => {
+    const doSend = async (encryptedEnvelope?: object) => {
       clearInput();
       clearPendingAttachments();
       try {
         await invoke("send_dm", {
           conversationId: conv.id,
-          content: (encryptedEnvelope || groupEncryptedEnvelope) ? undefined : content,
+          content: encryptedEnvelope ? undefined : content,
           attachments: attachments.length > 0 ? attachments : undefined,
           encryptedEnvelope,
-          groupEncryptedEnvelope,
           // Stashed Rust-side per message id so history reloads can render
           // our own encrypted sends (a ratchet can't decrypt its own
           // envelopes). Never sent to the hub. With an envelope, send_dm
           // stashes `attachments` too and leaves them out of the body: they
           // are already inside the ciphertext.
-          plaintext: (encryptedEnvelope || groupEncryptedEnvelope) ? content : undefined,
+          plaintext: encryptedEnvelope ? content : undefined,
         });
         setDmMessages((prev) => {
           const list = prev[conv.id] || [];
@@ -315,40 +273,6 @@ export function useDms({
         setError(String(e));
       }
     };
-
-    if (conv.conv_type === "group") {
-      try {
-        const groupEnv = await invoke<object>("encrypt_group_dm", {
-          convId: conv.id,
-          content,
-          attachments,
-        });
-        await doSend(undefined, groupEnv);
-      } catch (e) {
-        if (String(e).includes("no_sender_key")) {
-          try {
-            await invoke("push_group_sender_key", { convId: conv.id });
-            const groupEnv = await invoke<object>("encrypt_group_dm", {
-              convId: conv.id,
-              content,
-              attachments,
-            });
-            await doSend(undefined, groupEnv);
-          } catch {
-            setEncryptionWarning({
-              messageKey: "dm.encryption_warning.failed",
-              onCancel: () => setEncryptionWarning(null),
-            });
-          }
-        } else {
-          setEncryptionWarning({
-            messageKey: "dm.encryption_warning.failed",
-            onCancel: () => setEncryptionWarning(null),
-          });
-        }
-      }
-      return;
-    }
 
     // Neither a list naming nobody else nor a missing hub is a reason to
     // send in the clear: both used to, without asking (Wavvon-clients#546).
@@ -423,26 +347,6 @@ export function useDms({
       if (!lookingHere && msg.sender !== publicKeyRef.current) {
         setUnreadDms((prev) => ({ ...prev, [conversationId]: true }));
       }
-      const conv = conversationsRef.current.find((c) => c.id === conversationId);
-      if (conv?.conv_type === "group" && msg.sender !== publicKeyRef.current) {
-        invoke("fetch_group_sender_keys", { convId: conversationId })
-          .then(() => invoke<DmMessageFull[]>("get_dm_messages", { conversationId }))
-          .then((history) => {
-            setDmMessages((prev) => ({
-              ...prev,
-              [conversationId]: history.map((m) => ({
-                id: m.id,
-                sender: m.sender,
-                sender_name: m.sender_name,
-                content: m.content,
-                timestamp: m.created_at,
-                attachments: m.attachments,
-                is_encrypted: m.is_encrypted,
-              })),
-            }));
-          })
-          .catch(() => {});
-      }
     },
     [activeHubIdRef, publicKeyRef]
   );
@@ -462,9 +366,6 @@ export function useDms({
         }
       }
       void loadConversations();
-      void invoke("rotate_group_sender_key", {
-        convId: payload.conversation_id,
-      }).catch(() => {});
     },
     [activeHubIdRef, publicKeyRef]
   );
@@ -487,8 +388,6 @@ export function useDms({
     startDmWith,
     handleStartConversation,
     peerNames,
-    handleAddPeople,
-    handleLeaveGroup,
     handleSendDm,
     keyChangedPeer,
     handleAcceptKeyChange,

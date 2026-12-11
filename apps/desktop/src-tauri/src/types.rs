@@ -316,8 +316,6 @@ pub(crate) struct DmMessageInfo {
     #[serde(default)]
     pub is_encrypted: bool,
     #[serde(default)]
-    pub is_group_encrypted: bool,
-    #[serde(default)]
     pub delivery_failed: bool,
 }
 
@@ -336,11 +334,8 @@ pub(crate) struct RawDmMessageResponse {
     #[serde(default)]
     pub is_encrypted: bool,
     #[serde(default)]
-    pub is_group_encrypted: bool,
-    #[serde(default)]
     pub delivery_failed: bool,
     pub encrypted_envelope: Option<serde_json::Value>,
-    pub group_encrypted_envelope: Option<serde_json::Value>,
     /// DR v2 envelope — present when `encrypted_envelope.v == 2`.
     #[serde(default)]
     pub dr_envelope: Option<serde_json::Value>,

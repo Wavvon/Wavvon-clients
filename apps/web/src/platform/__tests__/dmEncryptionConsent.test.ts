@@ -9,11 +9,7 @@ import {
   federatedPlaintextDmV2SigningBytes,
   hexToBytes,
   publicKeyHex,
-  decryptGroupMessage,
-  unwrapGroupChainKey,
-  verifyGroupEnvelopeSigner,
   type DrEnvelope,
-  type GroupEnvelope,
 } from "@wavvon/core";
 
 // The one path where a wrong answer is not a bug but a disclosure: sendDm
@@ -232,40 +228,19 @@ describe("sendDm and attachments", () => {
   });
 });
 
-describe("sendDm and group conversations", () => {
-  it("sends one sender-key envelope a member can open, never the plaintext", async () => {
-    // Never the 1:1 path: it would encrypt to whichever member came first.
-    const recipientDh = dhKeypairFromSeed(RECIPIENT_SEED);
-    dmFetch.mockImplementation(async (_path: string, init?: RequestInit) => {
-      if (init?.method === "POST") return new Response(JSON.stringify({ id: "m1" }), { status: 201 });
-      if (init?.method === "PUT") return new Response("{}", { status: 200 });
-      return new Response(
+describe("sendDm and a group an older hub still holds", () => {
+  it("refuses to send, in the clear or otherwise", async () => {
+    // Direct messages are 1:1 only: a group is never written to, so the 1:1
+    // path cannot pick whichever member came first.
+    dmFetch.mockImplementation(async () =>
+      new Response(
         JSON.stringify({ id: "c1", members: [SENDER_PUB, RECIPIENT_PUB, "cc".repeat(32)], conv_type: "group" }),
         { status: 200 },
-      );
-    });
-    // Only the recipient's record verifies: the third member gets no key.
-    vi.stubGlobal("fetch", vi.fn(dhKeyResponse(200, bytesToHex(recipientDh.dhPub))));
-
-    expect(await sendDm("c1", "hello group")).toBe("sent");
-
-    const [body] = postedBodies();
-    expect(body.content).toBeUndefined();
-    const env = body.group_encrypted_envelope as GroupEnvelope;
-    expect(verifyGroupEnvelopeSigner(env)).toBe(true);
-
-    const put = dmFetch.mock.calls.find(([, init]) => init?.method === "PUT")!;
-    const dist = JSON.parse(put[1].body as string) as {
-      recipients: { recipient_pubkey: string; wrapped_key_hex: string; wrap_nonce_hex: string }[];
-    };
-    expect(dist.recipients.map((r) => r.recipient_pubkey)).toEqual([RECIPIENT_PUB]);
-    const { chainKey, iteration } = unwrapGroupChainKey(
-      recipientDh.dhPriv,
-      dhKeypairFromSeed(SENDER_SEED).dhPub,
-      "c1",
-      dist.recipients[0].wrapped_key_hex,
-      dist.recipients[0].wrap_nonce_hex,
+      ),
     );
-    expect(decryptGroupMessage(chainKey, iteration, env.iteration, env.ciphertext_hex, env.nonce_hex).content).toBe("hello group");
+    vi.stubGlobal("fetch", vi.fn(dhKeyResponse(404)));
+
+    await expect(sendDm("c1", "hello group", undefined, { confirmUnencrypted: async () => true })).rejects.toThrow();
+    expect(postedBodies()).toEqual([]);
   });
 });

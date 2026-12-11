@@ -241,8 +241,6 @@ pub fn run() {
             stickers::hub_language_upload,
             prefs_blob::sticker_collection_get,
             prefs_blob::sticker_collection_update,
-            dm::add_group_members,
-            dm::leave_group,
             prefs_blob::synced_setting_get,
             prefs_blob::synced_setting_set,
             // Local store
@@ -393,10 +391,6 @@ pub fn run() {
             dm::publish_dh_key,
             dm::fetch_dh_key,
             dm::accept_dh_key,
-            dm::push_group_sender_key,
-            dm::rotate_group_sender_key,
-            dm::fetch_group_sender_keys,
-            dm::encrypt_group_dm,
             dm::init_dr_session,
             dm::encrypt_dm_dr,
             // Apps / webhooks

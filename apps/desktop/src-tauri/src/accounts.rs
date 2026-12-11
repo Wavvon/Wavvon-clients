@@ -12,7 +12,6 @@
 //     paired_identity.json — paired-device identity (PairingComplete), if any
 //     home_hub_list.json   — cached master-signed HomeHubList
 //     dr_sessions.json     — DM double-ratchet session state
-//     group_sender_keys.json — DM group sender-key state
 //     hubs.json             — saved/joined hub list
 //     active_hub             — pointer to the last-selected hub
 //     voice_gains.json      — per-peer voice volume overrides
@@ -31,7 +30,7 @@
 //
 // Every existing per-identity path helper (Identity::default_path(),
 // pairing.rs/auth_creds.rs's paired_identity_path(), home_hub.rs's
-// home_hub_list_path(), dm.rs's dr_sessions_path()/group_sender_keys_path(),
+// home_hub_list_path(), dm.rs's dr_sessions_path(),
 // local_store.rs's per-user path helpers) now delegates to the *_path()
 // functions below, so every existing call site (devices.rs, dm.rs, recovery.rs,
 // identity_cmd.rs, pairing.rs, home_hub.rs, local_store.rs) keeps working
@@ -415,10 +414,6 @@ pub(crate) fn active_home_hub_list_path() -> Result<PathBuf, String> {
 
 pub(crate) fn active_dr_sessions_path() -> Result<PathBuf, String> {
     Ok(active_account_dir()?.join("dr_sessions.json"))
-}
-
-pub(crate) fn active_group_sender_keys_path() -> Result<PathBuf, String> {
-    Ok(active_account_dir()?.join("group_sender_keys.json"))
 }
 
 pub(crate) fn active_dh_pins_path() -> Result<PathBuf, String> {

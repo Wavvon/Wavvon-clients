@@ -417,12 +417,6 @@
           "markdownDescription": "Enables the add_banlist_source command without any pre-configured scope."
         },
         {
-          "description": "Enables the add_group_members command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-add-group-members",
-          "markdownDescription": "Enables the add_group_members command without any pre-configured scope."
-        },
-        {
           "description": "Enables the add_hub command without any pre-configured scope.",
           "type": "string",
           "const": "allow-add-hub",
@@ -903,12 +897,6 @@
           "markdownDescription": "Enables the encrypt_dm_dr command without any pre-configured scope."
         },
         {
-          "description": "Enables the encrypt_group_dm command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-encrypt-group-dm",
-          "markdownDescription": "Enables the encrypt_group_dm command without any pre-configured scope."
-        },
-        {
           "description": "Enables the export_account_backup command without any pre-configured scope.",
           "type": "string",
           "const": "allow-export-account-backup",
@@ -925,12 +913,6 @@
           "type": "string",
           "const": "allow-fetch-dh-key",
           "markdownDescription": "Enables the fetch_dh_key command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the fetch_group_sender_keys command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-fetch-group-sender-keys",
-          "markdownDescription": "Enables the fetch_group_sender_keys command without any pre-configured scope."
         },
         {
           "description": "Enables the fetch_home_hub_list command without any pre-configured scope.",
@@ -1395,12 +1377,6 @@
           "markdownDescription": "Enables the leave_alliance command without any pre-configured scope."
         },
         {
-          "description": "Enables the leave_group command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-leave-group",
-          "markdownDescription": "Enables the leave_group command without any pre-configured scope."
-        },
-        {
           "description": "Enables the leave_hub command without any pre-configured scope.",
           "type": "string",
           "const": "allow-leave-hub",
@@ -1827,12 +1803,6 @@
           "markdownDescription": "Enables the publish_dh_key command without any pre-configured scope."
         },
         {
-          "description": "Enables the push_group_sender_key command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-push-group-sender-key",
-          "markdownDescription": "Enables the push_group_sender_key command without any pre-configured scope."
-        },
-        {
           "description": "Enables the put_lockdown command without any pre-configured scope.",
           "type": "string",
           "const": "allow-put-lockdown",
@@ -1981,12 +1951,6 @@
           "type": "string",
           "const": "allow-revoke-invite",
           "markdownDescription": "Enables the revoke_invite command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the rotate_group_sender_key command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-rotate-group-sender-key",
-          "markdownDescription": "Enables the rotate_group_sender_key command without any pre-configured scope."
         },
         {
           "description": "Enables the rsvp_event_hub command without any pre-configured scope.",
@@ -2637,12 +2601,6 @@
           "markdownDescription": "Denies the add_banlist_source command without any pre-configured scope."
         },
         {
-          "description": "Denies the add_group_members command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-add-group-members",
-          "markdownDescription": "Denies the add_group_members command without any pre-configured scope."
-        },
-        {
           "description": "Denies the add_hub command without any pre-configured scope.",
           "type": "string",
           "const": "deny-add-hub",
@@ -3123,12 +3081,6 @@
           "markdownDescription": "Denies the encrypt_dm_dr command without any pre-configured scope."
         },
         {
-          "description": "Denies the encrypt_group_dm command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-encrypt-group-dm",
-          "markdownDescription": "Denies the encrypt_group_dm command without any pre-configured scope."
-        },
-        {
           "description": "Denies the export_account_backup command without any pre-configured scope.",
           "type": "string",
           "const": "deny-export-account-backup",
@@ -3145,12 +3097,6 @@
           "type": "string",
           "const": "deny-fetch-dh-key",
           "markdownDescription": "Denies the fetch_dh_key command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the fetch_group_sender_keys command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-fetch-group-sender-keys",
-          "markdownDescription": "Denies the fetch_group_sender_keys command without any pre-configured scope."
         },
         {
           "description": "Denies the fetch_home_hub_list command without any pre-configured scope.",
@@ -3615,12 +3561,6 @@
           "markdownDescription": "Denies the leave_alliance command without any pre-configured scope."
         },
         {
-          "description": "Denies the leave_group command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-leave-group",
-          "markdownDescription": "Denies the leave_group command without any pre-configured scope."
-        },
-        {
           "description": "Denies the leave_hub command without any pre-configured scope.",
           "type": "string",
           "const": "deny-leave-hub",
@@ -4035,12 +3975,6 @@
           "markdownDescription": "Denies the publish_dh_key command without any pre-configured scope."
         },
         {
-          "description": "Denies the push_group_sender_key command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-push-group-sender-key",
-          "markdownDescription": "Denies the push_group_sender_key command without any pre-configured scope."
-        },
-        {
           "description": "Denies the put_lockdown command without any pre-configured scope.",
           "type": "string",
           "const": "deny-put-lockdown",
@@ -4189,12 +4123,6 @@
           "type": "string",
           "const": "deny-revoke-invite",
           "markdownDescription": "Denies the revoke_invite command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the rotate_group_sender_key command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-rotate-group-sender-key",
-          "markdownDescription": "Denies the rotate_group_sender_key command without any pre-configured scope."
         },
         {
           "description": "Denies the rsvp_event_hub command without any pre-configured scope.",
