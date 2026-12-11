@@ -1,4 +1,15 @@
 {
+  "activity.away.body": {
+    "note": "Body of the start summary (system notification or in-app card): what arrived while the app was closed.",
+    "placeholders": {
+      "mentions": "unread mentions",
+      "replies": "unread replies",
+      "hubs": "how many hubs they came from"
+    }
+  },
+  "activity.away.dismiss": {
+    "note": "Button that closes the start summary card."
+  },
   "activity.heading_unread": {
     "note": "Section heading in the Activity panel above the unread notifications.",
     "placeholders": {
@@ -811,6 +822,9 @@
     "placeholders": {
       "count": "number of unread messages"
     }
+  },
+  "message.unread.divider_away": {
+    "note": "Divider above the first unread message when it arrived while the app was closed."
   },
   "message.unread.jump": {
     "note": "Button next to the unread divider that scrolls to the first unread message."

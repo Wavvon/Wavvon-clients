@@ -12384,3 +12384,35 @@ button.activity-item:hover, button.activity-item:focus-visible { background: var
 .activity-failure .btn-small { margin-left: auto; }
 .activity-more { align-self: flex-start; background: none; border: none; padding: 10px 12px 2px; color: var(--accent); font-size: 12px; cursor: pointer; }
 .activity-empty { padding: 12px; margin: 0; }
+
+/* Start summary card: "While you were away", when system notifications are off. */
+.away-notice {
+  position: fixed;
+  right: var(--space-5);
+  bottom: var(--space-5);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: 420px;
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-lg);
+  font-size: var(--text-sm);
+}
+
+.away-notice-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.away-notice-actions {
+  display: flex;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}

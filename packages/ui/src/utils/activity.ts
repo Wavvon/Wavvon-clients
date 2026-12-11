@@ -128,3 +128,33 @@ export function whisperActivity(
     live: e.live,
   }));
 }
+
+/** What arrived while the client was closed: unread notifications newer than
+ *  the last run, across every hub that answered. */
+export interface AwaySummary {
+  mentions: number;
+  replies: number;
+  hubs: number;
+}
+
+/** Counts the unread rows created after `since` (ms). Role and `@everyone`
+ *  mentions count as mentions. Null when nothing arrived. */
+export function awaySummary(rowsByHub: HubNotification[][], since: number): AwaySummary | null {
+  let mentions = 0;
+  let replies = 0;
+  let hubs = 0;
+  for (const rows of rowsByHub) {
+    const fresh = rows.filter((r) => !r.read && r.created_at > since);
+    if (fresh.length === 0) continue;
+    hubs += 1;
+    for (const r of fresh) {
+      if (r.kind === "reply") replies += 1;
+      else mentions += 1;
+    }
+  }
+  return hubs === 0 ? null : { mentions, replies, hubs };
+}
+
+/** When this client started (ms): a message older than this arrived while it
+ *  was closed. */
+export const SESSION_STARTED_AT = Date.now();
