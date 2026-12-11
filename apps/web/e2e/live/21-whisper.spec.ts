@@ -76,7 +76,7 @@ async function stopWhisper(page: Page) {
   await page.locator(".whisper-panel .whisper-panel-close").click();
 }
 
-test("whisper inbox: entry persists after the whisper ends, until dismissed", async ({ page, browser }) => {
+test("whisper toast: shown while whispering, drains after it ends; the whisper stays in Activity", async ({ page, browser }) => {
   test.setTimeout(120000);
   await page.goto("/");
   await expectInHub(page);
@@ -91,19 +91,19 @@ test("whisper inbox: entry persists after the whisper ends, until dismissed", as
     await expect(channelButton(page, channel)).toHaveAccessibleName(/2 (people|persons) in voice/, { timeout: 15000 });
     await startWhisperAtFirstUser(page);
 
-    // Live entry while the whisper is running…
-    const row = member.locator(".whisper-inbox-row").first();
-    await expect(row).toBeVisible({ timeout: 15000 });
-    await expect(row.locator(".whisper-inbox-status")).toHaveText("is whispering");
+    // A toast for as long as the whisper lasts…
+    const toast = member.locator(".whisper-toast").first();
+    await expect(toast).toBeVisible({ timeout: 15000 });
+    await expect(toast).toContainText("whispering");
 
-    // …flips to ended when the owner stops, but STAYS until dismissed.
+    // …a draining bar once it stops, then gone (2 s drain).
     await stopWhisper(page);
-    await expect(row.locator(".whisper-inbox-status")).toHaveText("whispered you", { timeout: 15000 });
-    await member.waitForTimeout(2000);
-    await expect(row).toBeVisible();
+    await expect(toast.locator(".whisper-toast-bar")).toBeVisible({ timeout: 15000 });
+    await expect(member.locator(".whisper-toast")).toHaveCount(0, { timeout: 15000 });
 
-    await row.getByRole("button", { name: "Dismiss" }).click();
-    await expect(member.locator(".whisper-inbox")).toBeHidden();
+    // The whisper stays in Activity for the session.
+    await member.getByRole("button", { name: "Activity", exact: true }).click();
+    await expect(member.locator(".activity-panel .activity-kind.whisper").first()).toHaveText("whispered to you", { timeout: 15000 });
   } finally {
     await context.close();
   }
@@ -135,7 +135,7 @@ test("receive opt-out blocks a whisper; opting back in mid-session restores it",
     await startWhisperAtFirstUser(page);
     await member.waitForTimeout(3000);
     await expect(member.locator(".participant-whisper-badge")).toBeHidden();
-    await expect(member.locator(".whisper-inbox")).toBeHidden();
+    await expect(member.locator(".whisper-toast")).toHaveCount(0);
 
     // Member opts back in WHILE the whisper is still running: re-resolution
     // must push voice_whisper_started to them (the 2026-07-26 diffing fix).
@@ -219,10 +219,10 @@ test("reply key (hold mode): whispers back at the last whisperer", async ({ page
     await expect(memberPanel.locator(".whisper-reply-row").getByText("Reply key: F10")).toBeVisible();
     await memberPanel.locator(".whisper-panel-close").click();
 
-    // Owner whispers the member, then stops — the inbox entry persists, so
-    // the reply key still knows who to answer.
+    // Owner whispers the member, then stops — the whisper log outlives the
+    // toast, so the reply key still knows who to answer.
     await startWhisperAtFirstUser(page);
-    await expect(member.locator(".whisper-inbox-row").first()).toBeVisible({ timeout: 15000 });
+    await expect(member.locator(".whisper-toast").first()).toBeVisible({ timeout: 15000 });
     await stopWhisper(page);
     await expect(member.locator(".participant-whisper-badge")).toBeHidden({ timeout: 15000 });
 
