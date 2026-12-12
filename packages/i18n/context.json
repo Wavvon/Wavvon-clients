@@ -3709,5 +3709,11 @@
   },
   "settings.keybinds.reset": {
     "note": "Settings → Keybinds: button that puts back the keys this action comes with."
+  },
+  "keybinds.owner.whisper_list": {
+    "note": "Names a whisper list whose key is already in use, inside \"Already used by …\".",
+    "placeholders": {
+      "name": "the whisper list name"
+    }
   }
 }

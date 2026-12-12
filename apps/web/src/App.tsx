@@ -48,6 +48,7 @@ import type {
 import { SavedMessagesModal, notifyReminder, type SavedMessage } from "@wavvon/ui";
 import { useSavedList } from "./hooks/useSavedList";
 import type { AppLaunchEvent, AppOpenEvent } from "./types";
+import { TakenKeysProvider, useKeysInUse } from "@wavvon/ui";
 import { HubTopBar, useHubLayout, useKeybindings, formatBinding, KEYBINDS_SETTING, type KeybindStorage } from "@wavvon/ui";
 import { useUserMenu } from "./hooks/useUserMenu";
 import { useSoundboardChips } from "@wavvon/ui";
@@ -491,6 +492,12 @@ export default function App({ initialView }: AppProps = {}) {
   const whisperOptoutRef = useRef(whisper.whisperOptout);
   whisperOptoutRef.current = whisper.whisperOptout;
   const { whisperReplyBind, setWhisperReplyBind } = useWhisperReply(whisper, voice.voiceChannelId, users);
+  const keysInUse = useKeysInUse({
+    bindings: keybindings.bindings,
+    pttKey: voice.pttConfig.enabled ? voice.pttConfig.key : null,
+    whisperLists: whisper.whisperLists,
+    whisperReply: whisperReplyBind,
+  });
   const [surveyToShow, setSurveyToShow] = useState<import("@platform").SurveyAdmin | null>(null);
   const surveyDismissedRef = useRef<Set<string>>(new Set());
   // The active hub's onboarding survey, kept so Browse channels can offer
@@ -1124,6 +1131,7 @@ export default function App({ initialView }: AppProps = {}) {
   };
 
   return (
+    <TakenKeysProvider value={keysInUse}>
     <HubCardContext.Provider value={hubCardActions}>
     <div className="main-layout">
       {reinstalledDialog}
@@ -1709,5 +1717,6 @@ export default function App({ initialView }: AppProps = {}) {
       )}
     </div>
     </HubCardContext.Provider>
+    </TakenKeysProvider>
   );
 }

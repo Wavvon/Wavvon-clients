@@ -11,6 +11,7 @@ import {
   type KeybindAction,
 } from "../../../keybinds/keybinds";
 import { KeyRecorder } from "../../../keybinds/recorder";
+import { appOwner, takenBy, useTakenKeys } from "../../../keybinds/takenKeys";
 import type { KeybindingsState } from "../../../keybinds/useKeybindings";
 
 interface Props {
@@ -25,6 +26,7 @@ export function KeybindsPage({ keybindings }: Props) {
   const [recording, setRecording] = useState<KeybindAction | null>(null);
   const [error, setError] = useState<{ action: KeybindAction; text: string } | null>(null);
   const recorder = useRef<KeyRecorder | null>(null);
+  const inUse = useTakenKeys();
 
   useEffect(() => {
     if (!recording) return;
@@ -45,6 +47,11 @@ export function KeybindsPage({ keybindings }: Props) {
       const taken = conflictOf(bindings, outcome.binding, action);
       if (taken) {
         setError({ action, text: t("settings.keybinds.error.taken", { action: t(KEYBIND_LABEL[taken]) }) });
+        return;
+      }
+      const voice = takenBy(inUse, outcome.binding, appOwner(action));
+      if (voice) {
+        setError({ action, text: t("settings.keybinds.error.taken", { action: voice.label }) });
         return;
       }
       setError(null);
@@ -68,7 +75,7 @@ export function KeybindsPage({ keybindings }: Props) {
       window.removeEventListener("keydown", onDown, true);
       window.removeEventListener("keyup", onUp, true);
     };
-  }, [recording, bindings, setBinding, t]);
+  }, [recording, bindings, setBinding, inUse, t]);
 
   return (
     <section>

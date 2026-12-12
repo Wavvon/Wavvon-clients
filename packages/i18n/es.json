@@ -3461,5 +3461,8 @@
   "shortcuts.action.channel_prev": "Canal anterior",
   "shortcuts.action.channel_next": "Canal siguiente",
   "shortcuts.action.hub_prev": "Hub anterior",
-  "shortcuts.action.hub_next": "Hub siguiente"
+  "shortcuts.action.hub_next": "Hub siguiente",
+  "keybinds.owner.ptt": "Pulsar para hablar",
+  "keybinds.owner.whisper_list": "Susurrar a {name}",
+  "keybinds.owner.whisper_reply": "Responder al susurro"
 }

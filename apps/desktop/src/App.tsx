@@ -23,6 +23,7 @@ import type {
   Message,
 } from "./types";
 import { SavedMessagesModal, notifyReminder, type SavedMessage, HubCardContext, type HubCardActions } from "@wavvon/ui";
+import { TakenKeysProvider, useKeysInUse } from "@wavvon/ui";
 import { useKeybindings, formatBinding, KEYBINDS_SETTING, type KeybindStorage } from "@wavvon/ui";
 import { useSavedList } from "./hooks/useSavedList";
 import { PendingApplication } from "./components/PendingApplication";
@@ -1295,6 +1296,12 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   }
 
   const keybindings = useKeybindings(KEYBIND_STORAGE);
+  const keysInUse = useKeysInUse({
+    bindings: keybindings.bindings,
+    pttKey: voice.voiceMode === "ptt" ? voice.pttKey : null,
+    whisperLists: whisper.whisperLists,
+    whisperReply: whisperReplyBind,
+  });
   useAppKeybinds({
     bindings: keybindings.bindings,
     hubs,
@@ -1339,6 +1346,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   };
 
   return (
+    <TakenKeysProvider value={keysInUse}>
     <HubCardContext.Provider value={hubCardActions}>
     <div className="app">
       {reinstalledDialog}
@@ -1872,6 +1880,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       </>
     </div>
     </HubCardContext.Provider>
+    </TakenKeysProvider>
   );
 }
 

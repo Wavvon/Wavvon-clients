@@ -107,6 +107,7 @@ export { useShortcuts, type ShortcutHandlers, type ShortcutContext } from "./key
 export { useKeybindings, type KeybindStorage, type KeybindingsState } from "./keybinds/useKeybindings";
 export { requestComposerEmoji } from "./keybinds/composerEmoji";
 export { KeybindsPage } from "./components/settings/keybinds/KeybindsPage";
+export { TakenKeysProvider, useKeysInUse, takenBy, type TakenKey } from "./keybinds/takenKeys";
 export { ChannelPalette } from "./components/ChannelPalette";
 export { MessageContent } from "./components/MessageContent";
 export { TypingIndicator } from "./components/TypingIndicator";

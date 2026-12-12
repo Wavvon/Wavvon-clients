@@ -3461,5 +3461,8 @@
   "shortcuts.action.channel_prev": "Voriger Kanal",
   "shortcuts.action.channel_next": "Nächster Kanal",
   "shortcuts.action.hub_prev": "Voriger Hub",
-  "shortcuts.action.hub_next": "Nächster Hub"
+  "shortcuts.action.hub_next": "Nächster Hub",
+  "keybinds.owner.ptt": "Push-to-Talk",
+  "keybinds.owner.whisper_list": "An {name} flüstern",
+  "keybinds.owner.whisper_reply": "Flüster-Antwort"
 }
