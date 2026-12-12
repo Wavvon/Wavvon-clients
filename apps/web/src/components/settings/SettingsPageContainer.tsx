@@ -1,5 +1,5 @@
 import type { Hub } from "@shared/types";
-import { SettingsModal } from "@wavvon/ui";
+import { SettingsModal, type KeybindingsState } from "@wavvon/ui";
 import { SettingsPage } from "./SettingsPage";
 import type { useSettingsProfile } from "../../hooks/useSettingsProfile";
 import type { useNotificationPrefs } from "../../hooks/useNotificationPrefs";
@@ -20,6 +20,7 @@ export interface SettingsPageContainerProps {
   onHubProfileSaved: (hubId: string) => void;
   onUnblock: (pubkey: string) => void;
   webPush: WebPush;
+  keybindings: KeybindingsState;
 }
 
 // Wraps App's Settings overlay + the useSettingsProfile/useNotificationPrefs
@@ -27,7 +28,7 @@ export interface SettingsPageContainerProps {
 // gate App used to own inline.
 export function SettingsPageContainer({
   settingsProfile, notifyPrefs, hubs, publicKey, blockedUsers,
-  knownNames, inVoice, onHubProfileSaved, onUnblock, webPush,
+  knownNames, inVoice, onHubProfileSaved, onUnblock, webPush, keybindings,
 }: SettingsPageContainerProps) {
   if (!settingsProfile.showSettings) return null;
   const close = () => settingsProfile.setShowSettings(false);
@@ -56,6 +57,7 @@ export function SettingsPageContainer({
         hideBirthdays={notifyPrefs.hideBirthdays}
         onToggleHideBirthdays={notifyPrefs.toggleHideBirthdays}
         inVoice={inVoice}
+        keybindings={keybindings}
       />
     </SettingsModal>
   );

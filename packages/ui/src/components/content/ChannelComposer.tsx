@@ -265,6 +265,7 @@ export function ChannelComposer({
             <EmojiPicker
               hubUrl={activeHubUrl}
               buttonClassName="composer-btn"
+              shortcut
               loadHubEmojis={loadHubEmojis}
               onPick={(emoji) => {
                 onInputTextChange(inputText + emoji);

@@ -8,6 +8,7 @@ const USER_ENTRY: Record<string, string> = {
   Voice: "Voice and video",
   Camera: "Voice and video",
   Appearance: "Appearance",
+  Keybinds: "Keybinds",
   Notifications: "Notifications",
   "About & credits": "Help and information",
   "Help & FAQ": "Help and information",

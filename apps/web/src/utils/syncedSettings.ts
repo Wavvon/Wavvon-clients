@@ -32,6 +32,7 @@ export const SYNCED_KEYS: SyncedKey[] = [
   { key: "wavvon_language", scoped: false },
   { key: "wavvon.audio_profile", scoped: false },
   { key: "wavvon.ptt", scoped: false },
+  { key: "wavvon.keybinds", scoped: false },
   { key: "wavvon.mentionPing", scoped: true },
   { key: "wavvon.voiceSounds", scoped: true },
   { key: "wavvon.presence", scoped: true },

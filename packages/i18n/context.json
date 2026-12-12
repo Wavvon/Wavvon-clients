@@ -3691,5 +3691,23 @@
       "code": "language code",
       "name": "name of the existing pack"
     }
+  },
+  "settings.keybinds.error.reserved": {
+    "note": "Settings → Keybinds: the keys just recorded are a browser shortcut (close tab, new tab, new window) that a page never receives.",
+    "placeholders": {
+      "keys": "the keys, e.g. Ctrl+W"
+    }
+  },
+  "settings.keybinds.error.taken": {
+    "note": "Settings → Keybinds: the keys just recorded already belong to another shortcut, which keeps them.",
+    "placeholders": {
+      "action": "the name of the shortcut that has them, e.g. Open Settings"
+    }
+  },
+  "settings.keybinds.clear": {
+    "note": "Settings → Keybinds: button that leaves this action with no keys at all."
+  },
+  "settings.keybinds.reset": {
+    "note": "Settings → Keybinds: button that puts back the keys this action comes with."
   }
 }

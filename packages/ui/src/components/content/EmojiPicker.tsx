@@ -5,6 +5,7 @@ import { EMOJI_CATALOG } from "../../emojiCatalog";
 import { FocusTrap } from "../FocusTrap";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 import type { HubEmoji } from "../../types";
+import { useComposerEmojiShortcut } from "../../keybinds/composerEmoji";
 
 const POPUP_HEIGHT = 320;
 
@@ -25,9 +26,11 @@ interface Props {
   /** Drawn inside the trigger instead of the words or the icon, which
    *  `triggerLabel` then only names (a soundboard sound's current icon). */
   triggerContent?: ReactNode;
+  /** The composer's picker: the emoji shortcut opens it. */
+  shortcut?: boolean;
 }
 
-export function EmojiPicker({ onPick, hubUrl, buttonClassName, unicodeOnly, loadHubEmojis, triggerLabel, triggerContent }: Props) {
+export function EmojiPicker({ onPick, hubUrl, buttonClassName, unicodeOnly, loadHubEmojis, triggerLabel, triggerContent, shortcut = false }: Props) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [popupStyle, setPopupStyle] = useState<CSSProperties>({});
@@ -99,6 +102,8 @@ export function EmojiPicker({ onPick, hubUrl, buttonClassName, unicodeOnly, load
     }
     setOpen((v) => !v);
   }
+
+  useComposerEmojiShortcut(() => { if (!open) handleOpen(); }, shortcut);
 
   return (
     <div className="reaction-picker">

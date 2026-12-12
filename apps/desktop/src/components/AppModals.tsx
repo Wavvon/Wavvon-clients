@@ -43,7 +43,7 @@ import { DISCOVERY_URL } from "../constants";
 import type { useAddHubFlow } from "../hooks/useAddHubFlow";
 import type { useChannelCrud } from "../hooks/useChannelCrud";
 import type { useVoice } from "../hooks/useVoice";
-import type { EncryptionWarning, MemberHistoryEntry } from "@wavvon/ui";
+import type { EncryptionWarning, Keybindings, MemberHistoryEntry } from "@wavvon/ui";
 import { ScreenShareOverlay } from "./ScreenShareOverlay";
 import { SurveyComponent } from "./Survey";
 
@@ -137,6 +137,7 @@ export interface AppModalsProps {
   // Keyboard shortcuts
   showKeyboardShortcuts: boolean;
   setShowKeyboardShortcuts: (v: boolean) => void;
+  keybindings: Keybindings;
 }
 
 export function AppModals(p: AppModalsProps) {
@@ -193,6 +194,7 @@ export function AppModals(p: AppModalsProps) {
     encryptionWarning,
     showKeyboardShortcuts,
     setShowKeyboardShortcuts,
+    keybindings,
   } = p;
   const { t } = useTranslation();
   const hubCaps = useHubCapabilities(hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? null);
@@ -514,7 +516,7 @@ export function AppModals(p: AppModalsProps) {
       {encryptionWarning && <EncryptionWarningModal {...encryptionWarning} />}
 
       {showKeyboardShortcuts && (
-        <KeyboardShortcuts onClose={() => setShowKeyboardShortcuts(false)} />
+        <KeyboardShortcuts bindings={keybindings} onClose={() => setShowKeyboardShortcuts(false)} />
       )}
     </>
   );

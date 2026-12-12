@@ -1,3 +1,4 @@
+import type { KeybindingsState } from "@wavvon/ui";
 import { SettingsPage } from "./SettingsPage";
 import type { Hub } from "../types";
 import type { useVoice } from "../hooks/useVoice";
@@ -19,6 +20,7 @@ interface Props {
   voice: ReturnType<typeof useVoice>;
   channelMessages: ReturnType<typeof useChannelMessages>;
   settingsProfile: ReturnType<typeof useSettingsProfile>;
+  keybindings: KeybindingsState;
 }
 
 // Absorbs the SettingsPage call site the same way the sidebar/content-area
@@ -28,7 +30,7 @@ export function SettingsPageContainer({
   onClose, onHubProfileSaved, hubs, activeHubId, publicKey,
   blockedUsers, onUnblock, knownNames,
   hideBirthdays, onToggleHideBirthdays,
-  voice, channelMessages, settingsProfile,
+  voice, channelMessages, settingsProfile, keybindings,
 }: Props) {
   return (
     <SettingsPage
@@ -52,6 +54,7 @@ export function SettingsPageContainer({
       knownNames={knownNames}
       hideBirthdays={hideBirthdays}
       onToggleHideBirthdays={onToggleHideBirthdays}
+      keybindings={keybindings}
     />
   );
 }
