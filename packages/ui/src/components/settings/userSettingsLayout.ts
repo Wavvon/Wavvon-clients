@@ -4,6 +4,7 @@ export type UserSettingsSection =
   | "profile"
   | "voice"
   | "appearance"
+  | "keybinds"
   | "notifications"
   | "account"
   | "recovery"
@@ -31,6 +32,7 @@ export function userSettingsLayout(t: (key: string) => string, accountAttention?
       { id: "device", label: t("settings.menu.group.device"), items: [
         item("voice", [t("settings.voice.microphone"), t("settings.voice.page.speakers"), t("settings.voice.page.vad_title"), t("settings.voice.page.ptt_title"), t("settings.camera.device_label"), t("settings.camera.background_label"), t("settings.voice.page.advanced_title"), t("settings.voice.bitrate.label"), t("settings.voice.noise.label")]),
         item("appearance", [t("settings.theme.label"), t("settings.language.label")]),
+        item("keybinds", [t("shortcuts.title")]),
         item("notifications", [t("settings.notifications.desktop.label"), t("settings.notifications.push.label"), t("settings.notifications.mention.label"), t("settings.notifications.voice_sounds.label"), t("settings.notifications.per_hub.label")]),
       ] },
       { id: "account", label: t("settings.menu.group.account"), items: [
@@ -42,6 +44,6 @@ export function userSettingsLayout(t: (key: string) => string, accountAttention?
       ] },
     ],
     pinned: item("help", [t("settings.tabs.about")]),
-    deviceWide: ["voice", "appearance", "notifications", "help"],
+    deviceWide: ["voice", "appearance", "keybinds", "notifications", "help"],
   };
 }

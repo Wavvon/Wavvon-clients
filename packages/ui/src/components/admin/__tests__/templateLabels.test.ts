@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ALL_PERMISSIONS } from "../RolesSection";
 import { CHANNEL_ICONS } from "../../Icons";
+import { KEYBIND_ACTIONS } from "../../../keybinds/keybinds";
 
 // These labels are looked up as `<prefix>.${id}`, built from the id at render
 // time. check-i18n compares catalog against catalog and find-hardcoded scans
@@ -12,10 +13,10 @@ import { CHANNEL_ICONS } from "../../Icons";
 const catalogs = join(dirname(fileURLToPath(import.meta.url)), "../../../../../i18n");
 const LANGS = ["en", "it", "es", "de"];
 
+// The rebindable ones from the table, then the fixed rows of the cheat sheet.
 const SHORTCUT_IDS = [
-  "palette", "close", "send", "newline", "channel_prev_next", "hub_prev_next",
-  "settings", "mute", "deafen", "voice", "cheatsheet", "search", "emoji",
-  "composer", "messages", "lists", "collapse", "expand", "home_end",
+  ...KEYBIND_ACTIONS,
+  "close", "send", "newline", "messages", "lists", "collapse", "expand", "home_end",
 ];
 
 

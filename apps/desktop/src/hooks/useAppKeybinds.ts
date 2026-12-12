@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { requestComposerEmoji, useShortcuts, type Keybindings } from "@wavvon/ui";
 import type { Channel, Hub } from "../types";
 import type { useChannelMessages } from "./useChannelMessages";
 import type { useDms } from "./useDms";
@@ -6,6 +7,7 @@ import type { useHubLifecycle } from "./useHubLifecycle";
 import type { useVoice } from "./useVoice";
 
 interface AppKeybindsParams {
+  bindings: Keybindings;
   hubs: Hub[];
   activeHubId: string | null;
   channels: Channel[];
@@ -25,7 +27,11 @@ interface AppKeybindsParams {
   leaveVoiceChannel: () => void;
 }
 
+// What each app shortcut does here; which keys fire it is the user's, from
+// the shared table (packages/ui keybinds). Escape is not rebindable: it closes
+// the context menu, the palette or the reply, in that order.
 export function useAppKeybinds({
+  bindings,
   hubs,
   activeHubId,
   channels,
@@ -44,134 +50,54 @@ export function useAppKeybinds({
   openSettings,
   leaveVoiceChannel,
 }: AppKeybindsParams) {
-  useEffect(() => {
-    function isTextInput(el: Element | null): boolean {
-      if (!el) return false;
-      const tag = (el as HTMLElement).tagName;
-      return tag === "INPUT" || tag === "TEXTAREA" || (el as HTMLElement).isContentEditable;
+  function stepHub(dir: 1 | -1) {
+    const idx = hubs.findIndex((h) => h.hub_id === activeHubId);
+    if (idx < 0) return;
+    const next = hubs[idx + dir];
+    if (next) {
+      handleSwitchHub(next.hub_id);
+      setView("channels");
     }
+  }
 
+  function stepChannel(dir: 1 | -1) {
+    if (view !== "channels" || !activeHubId) return;
+    const unreadSet = unreadByChannel[activeHubId] ?? {};
+    const unreadChannels = channels.filter((c) => !c.is_category && unreadSet[c.id]);
+    if (unreadChannels.length === 0) return;
+    const selected = channelMessages.selectedChannel;
+    const idx = selected ? unreadChannels.findIndex((c) => c.id === selected.id) : -1;
+    const next = dir === 1
+      ? (idx >= 0 && idx < unreadChannels.length - 1 ? unreadChannels[idx + 1] : unreadChannels[0])
+      : (idx > 0 ? unreadChannels[idx - 1] : unreadChannels[unreadChannels.length - 1]);
+    channelMessages.selectChannel(next);
+  }
+
+  useShortcuts(bindings, {
+    search_everywhere: () => setShowSearchBar((v) => !v),
+    palette: () => setPaletteOpen(true),
+    cheatsheet: () => setShowKeyboardShortcuts((v) => !v),
+    settings: () => { void openSettings(); },
+    mute: () => { void voice.toggleSelfMute(); },
+    deafen: () => { void voice.toggleSelfDeafen(); },
+    voice: () => {
+      if (voice.voiceChannelId) {
+        leaveVoiceChannel();
+      } else if (channelMessages.selectedChannel && !channelMessages.selectedChannel.is_category) {
+        voice.handleVoiceJoin(channelMessages.selectedChannel);
+      }
+    },
+    hub_prev: () => stepHub(-1),
+    hub_next: () => stepHub(1),
+    channel_prev: () => stepChannel(-1),
+    channel_next: () => stepChannel(1),
+    search: () => channelMessages.setSearchOpen(true),
+    emoji: () => requestComposerEmoji(),
+    composer: () => channelMessages.messageInputRef.current?.focus(),
+  });
+
+  useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      const meta = e.ctrlKey || e.metaKey;
-      const inText = isTextInput(document.activeElement);
-
-      // Mod+K is "search everywhere", as the top bar's hint says; the
-      // channel palette is Mod+P.
-      if (meta && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setShowSearchBar((v) => !v);
-        return;
-      }
-
-      if (meta && !e.shiftKey && e.key.toLowerCase() === "p") {
-        e.preventDefault();
-        setPaletteOpen(true);
-        return;
-      }
-
-      if (meta && e.key === "/") {
-        e.preventDefault();
-        setShowKeyboardShortcuts((v) => !v);
-        return;
-      }
-
-      if (meta && e.key === ",") {
-        e.preventDefault();
-        openSettings();
-        return;
-      }
-
-      if (meta && e.shiftKey && e.key.toLowerCase() === "m") {
-        e.preventDefault();
-        voice.toggleSelfMute();
-        return;
-      }
-
-      if (meta && e.shiftKey && e.key.toLowerCase() === "d") {
-        e.preventDefault();
-        voice.toggleSelfDeafen();
-        return;
-      }
-
-      // Not from a text field, where Mod+Shift+V pastes as plain text.
-      if (meta && e.shiftKey && e.key.toLowerCase() === "v" && !inText) {
-        e.preventDefault();
-        if (voice.voiceChannelId) {
-          leaveVoiceChannel();
-        } else if (channelMessages.selectedChannel && !channelMessages.selectedChannel.is_category) {
-          voice.handleVoiceJoin(channelMessages.selectedChannel);
-        }
-        return;
-      }
-
-      if (meta && e.key === "ArrowUp") {
-        e.preventDefault();
-        const idx = hubs.findIndex((h) => h.hub_id === activeHubId);
-        if (idx > 0) {
-          const prev = hubs[idx - 1];
-          handleSwitchHub(prev.hub_id);
-          setView("channels");
-        }
-        return;
-      }
-
-      if (meta && e.key === "ArrowDown") {
-        e.preventDefault();
-        const idx = hubs.findIndex((h) => h.hub_id === activeHubId);
-        if (idx >= 0 && idx < hubs.length - 1) {
-          const next = hubs[idx + 1];
-          handleSwitchHub(next.hub_id);
-          setView("channels");
-        }
-        return;
-      }
-
-      if (e.altKey && e.key === "ArrowUp") {
-        e.preventDefault();
-        if (view === "channels" && activeHubId) {
-          const unreadSet = unreadByChannel[activeHubId] ?? {};
-          const unreadChannels = channels.filter((c) => !c.is_category && unreadSet[c.id]);
-          if (unreadChannels.length > 0) {
-            const idx = channelMessages.selectedChannel
-              ? unreadChannels.findIndex((c) => c.id === channelMessages.selectedChannel!.id)
-              : -1;
-            const prev = idx > 0 ? unreadChannels[idx - 1] : unreadChannels[unreadChannels.length - 1];
-            channelMessages.selectChannel(prev);
-          }
-        }
-        return;
-      }
-
-      if (e.altKey && e.key === "ArrowDown") {
-        e.preventDefault();
-        if (view === "channels" && activeHubId) {
-          const unreadSet = unreadByChannel[activeHubId] ?? {};
-          const unreadChannels = channels.filter((c) => !c.is_category && unreadSet[c.id]);
-          if (unreadChannels.length > 0) {
-            const idx = channelMessages.selectedChannel
-              ? unreadChannels.findIndex((c) => c.id === channelMessages.selectedChannel!.id)
-              : -1;
-            const next = idx >= 0 && idx < unreadChannels.length - 1
-              ? unreadChannels[idx + 1]
-              : unreadChannels[0];
-            channelMessages.selectChannel(next);
-          }
-        }
-        return;
-      }
-
-      if (meta && e.key.toLowerCase() === "f" && !inText) {
-        e.preventDefault();
-        channelMessages.setSearchOpen(true);
-        return;
-      }
-
-      if (e.key === "/" && !inText && !meta) {
-        e.preventDefault();
-        channelMessages.messageInputRef.current?.focus();
-        return;
-      }
-
       if (e.key === "Escape") {
         if (contextMenu) { setContextMenu(null); return; }
         if (paletteOpen) { setPaletteOpen(false); return; }
@@ -180,5 +106,5 @@ export function useAppKeybinds({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [hubs, activeHubId, channelMessages.selectedChannel, channels, view, voice, unreadByChannel, contextMenu, paletteOpen, channelMessages.replyTarget]);
+  }, [contextMenu, paletteOpen, channelMessages.replyTarget]);
 }

@@ -14,6 +14,8 @@ import {
   ActiveAccountOnlyNotice,
   resolveManagingAccount,
   type ThemesController,
+  type KeybindingsState,
+  KeybindsPage,
   userSettingsLayout,
   type UserSettingsSection,
   type PerAccountProps,
@@ -60,6 +62,7 @@ export interface SettingsPageProps {
   knownNames: Record<string, string | null>;
   hideBirthdays: boolean;
   onToggleHideBirthdays: () => void;
+  keybindings: KeybindingsState;
 }
 
 function toProfileAccountRef(a: AccountSummary): ProfileAccountRef {
@@ -194,6 +197,8 @@ export function SettingsPage(props: SettingsPageProps) {
         )}
 
         {section === "voice" && <VoiceTab voice={props.voice} />}
+
+        {section === "keybinds" && <KeybindsPage keybindings={props.keybindings} />}
 
         {section === "help" && <HelpPage version={import.meta.env.VITE_APP_VERSION} extraCredits={["Tauri", "Opus", "RNNoise (nnnoiseless)", "cpal", "wtransport"]} />}
       </>

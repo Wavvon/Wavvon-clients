@@ -1,28 +1,17 @@
 import React, { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { FocusTrap } from "./FocusTrap";
-
-const isMac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
-const mod = isMac ? "Cmd" : "Ctrl";
+import { KEYBIND_ACTIONS, formatBinding, type Keybindings } from "../keybinds/keybinds";
 
 // Each action is the catalog key `shortcuts.action.<id>`. Two rows share the
 // same binding, so the id is what keeps them distinct as React keys too.
-const SHORTCUTS: { binding: string; id: string }[] = [
-  { binding: `${mod}+K`, id: "search_everywhere" },
-  { binding: `${mod}+P`, id: "palette" },
+// These are the keys of lists, menus and the composer, which belong to the
+// element that has focus and are not rebound; the app shortcuts come from the
+// user's own bindings, so the sheet shows what the keys do.
+const FIXED: { binding: string; id: string }[] = [
   { binding: "Esc", id: "close" },
   { binding: "Enter", id: "send" },
   { binding: "Shift+Enter", id: "newline" },
-  { binding: "Alt+↑ / Alt+↓", id: "channel_prev_next" },
-  { binding: `${mod}+↑ / ${mod}+↓`, id: "hub_prev_next" },
-  { binding: `${mod}+,`, id: "settings" },
-  { binding: `${mod}+Shift+M`, id: "mute" },
-  { binding: `${mod}+Shift+D`, id: "deafen" },
-  { binding: `${mod}+Shift+V`, id: "voice" },
-  { binding: `${mod}+/`, id: "cheatsheet" },
-  { binding: `${mod}+F`, id: "search" },
-  { binding: `${mod}+E`, id: "emoji" },
-  { binding: "/", id: "composer" },
   { binding: "↑ / ↓", id: "messages" },
   { binding: "↑ / ↓", id: "lists" },
   { binding: "←", id: "collapse" },
@@ -30,8 +19,14 @@ const SHORTCUTS: { binding: string; id: string }[] = [
   { binding: "Home / End", id: "home_end" },
 ];
 
-export function KeyboardShortcuts({ onClose }: { onClose: () => void }) {
+export function KeyboardShortcuts({ bindings, onClose }: { bindings: Keybindings; onClose: () => void }) {
   const { t } = useTranslation();
+  const rows = [
+    ...KEYBIND_ACTIONS
+      .filter((id) => bindings[id])
+      .map((id) => ({ id, binding: formatBinding(bindings[id]) })),
+    ...FIXED,
+  ];
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
@@ -53,7 +48,7 @@ export function KeyboardShortcuts({ onClose }: { onClose: () => void }) {
               </tr>
             </thead>
             <tbody>
-              {SHORTCUTS.map((s) => (
+              {rows.map((s) => (
                 <tr key={`${s.binding}-${s.id}`}>
                   <td><kbd className="kbd">{s.binding}</kbd></td>
                   <td>{t(`shortcuts.action.${s.id}`)}</td>

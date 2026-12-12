@@ -37,7 +37,7 @@ test("user settings shows every menu entry, and every page is reachable", async 
 
   await page.getByRole("menu").getByRole("menuitem", { name: "Profile", exact: true }).click();
   const menu = page.locator(".settings-menu");
-  for (const name of ["Profile", "Voice and video", "Appearance", "Notifications", "Account and backup", "Recovery", "Devices", "Home hubs", "Privacy and blocks", "Help and information"]) {
+  for (const name of ["Profile", "Voice and video", "Appearance", "Keybinds", "Notifications", "Account and backup", "Recovery", "Devices", "Home hubs", "Privacy and blocks", "Help and information"]) {
     await expect(menu.getByRole("button", { name, exact: true })).toBeVisible();
     await menu.getByRole("button", { name, exact: true }).click();
     await expect(page.getByRole("heading", { name, exact: true }).first()).toBeVisible();

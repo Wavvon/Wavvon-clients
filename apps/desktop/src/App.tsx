@@ -23,6 +23,7 @@ import type {
   Message,
 } from "./types";
 import { SavedMessagesModal, notifyReminder, type SavedMessage, HubCardContext, type HubCardActions } from "@wavvon/ui";
+import { useKeybindings, formatBinding, KEYBINDS_SETTING, type KeybindStorage } from "@wavvon/ui";
 import { useSavedList } from "./hooks/useSavedList";
 import { PendingApplication } from "./components/PendingApplication";
 import { AppLaunchCard, DiscoverPage, Lobby, type CreateEventPayload, type HubEvent, type Poll, ClockIcon, HubRefusedPanel, SettingsModal } from "@wavvon/ui";
@@ -93,6 +94,22 @@ export interface OnboardingExit {
   join?: { hubUrl: string; inviteCode: string };
   openDirectory?: boolean;
 }
+
+// Device-wide like the push-to-talk key: kept locally and in the prefs blob's
+// settings map under the key web syncs it by (apps/web syncedSettings.ts).
+const KEYBIND_STORAGE: KeybindStorage = {
+  read: () => localStorage.getItem(KEYBINDS_SETTING),
+  write: (raw) => {
+    localStorage.setItem(KEYBINDS_SETTING, raw);
+    invoke("synced_setting_set", { key: KEYBINDS_SETTING, value: raw })
+      .catch(() => { /* kept locally; the next change tries again */ });
+  },
+  pull: async () => {
+    const raw = await invoke<string | null>("synced_setting_get", { key: KEYBINDS_SETTING });
+    if (raw !== null) localStorage.setItem(KEYBINDS_SETTING, raw);
+    return raw;
+  },
+};
 
 function App({ accountId, onboardingExit }: { accountId: string | null; onboardingExit?: OnboardingExit }) {
   const { t, i18n } = useTranslation();
@@ -1277,7 +1294,9 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     };
   }
 
+  const keybindings = useKeybindings(KEYBIND_STORAGE);
   useAppKeybinds({
+    bindings: keybindings.bindings,
     hubs,
     activeHubId,
     channels,
@@ -1305,6 +1324,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     onSetCustomStatus: handleSetCustomStatus,
     onOpenSettings: (tab) => { if (tab) settingsProfile.setSettingsTab(tab as SettingsTab); void openSettings(); },
     onOpenShortcuts: () => setShowKeyboardShortcuts(true),
+    shortcutsBinding: formatBinding(keybindings.bindings.cheatsheet),
     settingsNeedsAttention: identityBackup.backupNeeded,
   });
 
@@ -1448,6 +1468,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
           <SettingsModal onClose={closeSettings}>
           <SettingsPageContainer
             onClose={closeSettings}
+            keybindings={keybindings}
             onHubProfileSaved={(hubId) => {
               // The hub keeps its own copy of the profile, so what it reports
               // about me and about the member list both go stale on save.
@@ -1844,6 +1865,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
           setLightbox={setLightbox}
           encryptionWarning={encryptionWarning}
           showKeyboardShortcuts={showKeyboardShortcuts}
+          keybindings={keybindings.bindings}
           setShowKeyboardShortcuts={setShowKeyboardShortcuts}
         />
 

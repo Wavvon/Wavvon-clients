@@ -28,6 +28,8 @@ export interface UserMenuProps {
   onSwitchAccount?: (id: string) => void;
   onAddAccount?: () => void;
   onOpenShortcuts?: () => void;
+  /** The cheat sheet's own binding as the user set it, shown beside the entry; empty when cleared. */
+  shortcutsBinding?: string;
   /** Opens the personal Saved list. */
   onOpenSaved?: () => void;
   /** Reminders that came due and wait in the Saved list. */
@@ -225,7 +227,7 @@ export function UserMenu(p: UserMenuProps) {
             <button type="button" role="menuitem" className="user-menu-link" onClick={() => act(() => p.onOpenSettings("help"))}>{t("settings.menu.user.help")}</button>
             {p.onOpenShortcuts && (
               <button type="button" role="menuitem" className="user-menu-link end" onClick={() => act(p.onOpenShortcuts!)}>
-                {t("user_menu.shortcuts")} <kbd>Ctrl /</kbd>
+                {t("user_menu.shortcuts")}{p.shortcutsBinding && <> <kbd>{p.shortcutsBinding}</kbd></>}
               </button>
             )}
           </div>

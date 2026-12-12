@@ -11154,6 +11154,11 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
 }
 .vs-mode-card .mic-meter-fill { border-radius: 5px; }
 .vs-ptt-key { display: flex; align-items: center; gap: var(--space-3); }
+
+/* Settings → Keybinds */
+.kb-row-controls { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; justify-content: flex-end; }
+.kb-keys { min-width: 8ch; text-align: center; }
+.kb-error { color: var(--danger); }
 .vs-keycap {
   min-width: 88px;
   padding: var(--space-2) var(--space-4);

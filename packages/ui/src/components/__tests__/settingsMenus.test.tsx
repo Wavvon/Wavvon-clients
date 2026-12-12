@@ -15,7 +15,7 @@ describe("user settings menu", () => {
     const { groups, pinned } = userSettingsLayout(t);
     expect(groups.map((g) => [g.id, g.items.map((i) => i.id)])).toEqual([
       ["me", ["profile"]],
-      ["device", ["voice", "appearance", "notifications"]],
+      ["device", ["voice", "appearance", "keybinds", "notifications"]],
       ["account", ["account", "recovery", "devices", "homehubs", "privacy"]],
     ]);
     expect(pinned.id).toBe("help");

@@ -48,7 +48,7 @@ import type {
 import { SavedMessagesModal, notifyReminder, type SavedMessage } from "@wavvon/ui";
 import { useSavedList } from "./hooks/useSavedList";
 import type { AppLaunchEvent, AppOpenEvent } from "./types";
-import { HubTopBar, useHubLayout } from "@wavvon/ui";
+import { HubTopBar, useHubLayout, useKeybindings, formatBinding, KEYBINDS_SETTING, type KeybindStorage } from "@wavvon/ui";
 import { useUserMenu } from "./hooks/useUserMenu";
 import { useSoundboardChips } from "@wavvon/ui";
 import { WhisperToasts, ActivityPanel, useActivity, useAwaySummary, AwaySummaryNotice, folderOf, whisperActivity, type MentionRole } from "@wavvon/ui";
@@ -135,6 +135,12 @@ export interface AppProps {
   // instead of the main view.
   initialView?: "settings-account";
 }
+
+// Device-wide like the push-to-talk key, and synced (utils/syncedSettings.ts).
+const KEYBIND_STORAGE: KeybindStorage = {
+  read: () => { try { return localStorage.getItem(KEYBINDS_SETTING); } catch { return null; } },
+  write: (raw) => { try { localStorage.setItem(KEYBINDS_SETTING, raw); } catch { /* storage unavailable */ } },
+};
 
 export default function App({ initialView }: AppProps = {}) {
   const { t, i18n } = useTranslation();
@@ -430,12 +436,14 @@ export default function App({ initialView }: AppProps = {}) {
     },
   });
   const { myPresence, myPresenceRef, handleSetStatus } = presence;
+  const keybindings = useKeybindings(KEYBIND_STORAGE);
   const userMenu = useUserMenu({
     users,
     publicKey,
     presence,
     onOpenSettings: (tab) => { if (tab) settingsProfile.setSettingsTab(tab as SettingsTab); setShowSettings(true); },
     onOpenShortcuts: () => setShowKeyboardShortcuts(true),
+    shortcutsBinding: formatBinding(keybindings.bindings.cheatsheet),
     settingsNeedsAttention: backupNeeded,
   });
 
@@ -1065,6 +1073,7 @@ export default function App({ initialView }: AppProps = {}) {
   const handleChannelDragEnd = useChannelDragEnd(channels, channelTree, maxChannelDepth, setChannels);
 
   useAppKeybinds({
+    bindings: keybindings.bindings,
     hubs, channels, selectedChannel, messageInputRef, unreadByChannel, activeHubIdRef,
     switchHub: handleSwitchHub, handleSelectChannel,
     showKeyboardShortcuts, setShowKeyboardShortcuts,
@@ -1201,7 +1210,7 @@ export default function App({ initialView }: AppProps = {}) {
       )}
 
       {showKeyboardShortcuts && (
-        <KeyboardShortcuts onClose={() => setShowKeyboardShortcuts(false)} />
+        <KeyboardShortcuts bindings={keybindings.bindings} onClose={() => setShowKeyboardShortcuts(false)} />
       )}
       {paletteOpen && (
         <ChannelPalette
@@ -1293,6 +1302,7 @@ export default function App({ initialView }: AppProps = {}) {
 
       <SettingsPageContainer
         webPush={webPush}
+        keybindings={keybindings}
         settingsProfile={settingsProfile}
         notifyPrefs={notifyPrefs}
         hubs={hubs}

@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Hub, BlockEntry } from "@shared/types";
 import type { WebPush } from "../../hooks/useWebPush";
-import type { ThemesController, TrustRoot, UserSettingsSection } from "@wavvon/ui";
-import { DraftProvider, HelpPage, ProfileTab, resolveManagingAccount, SettingsAccountPicker, SettingsShell, useDraftRegistry, userSettingsLayout } from "@wavvon/ui";
+import type { KeybindingsState, ThemesController, TrustRoot, UserSettingsSection } from "@wavvon/ui";
+import { DraftProvider, HelpPage, KeybindsPage, ProfileTab, resolveManagingAccount, SettingsAccountPicker, SettingsShell, useDraftRegistry, userSettingsLayout } from "@wavvon/ui";
 import { listAccountsOrdered, getActiveAccountId, onAccountsChanged, type IdentityRecord } from "@identity/index";
 import { profileEditorActions } from "../../utils/profileEditorActions";
 import { crestChoiceActions } from "../../platform/commands/crest";
@@ -39,6 +39,7 @@ interface SettingsPageProps {
   hideBirthdays: boolean;
   onToggleHideBirthdays: () => void;
   inVoice: boolean;
+  keybindings: KeybindingsState;
 }
 
 export function SettingsPage(props: SettingsPageProps) {
@@ -161,6 +162,8 @@ export function SettingsPage(props: SettingsPageProps) {
         {section === "voice" && (
           <VoiceTab />
         )}
+
+        {section === "keybinds" && <KeybindsPage keybindings={props.keybindings} />}
 
         {section === "help" && <HelpPage version={import.meta.env.VITE_APP_VERSION} />}
       </>

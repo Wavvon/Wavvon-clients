@@ -5,12 +5,13 @@ import { listAccountsOrdered, getActiveAccountId, switchAccount } from "@identit
 import type { User } from "@shared/types";
 
 /** The props of the avatar menu: who this is, presence, settings, accounts. */
-export function useUserMenu({ users, publicKey, presence, onOpenSettings, onOpenShortcuts, settingsNeedsAttention }: {
+export function useUserMenu({ users, publicKey, presence, onOpenSettings, onOpenShortcuts, shortcutsBinding, settingsNeedsAttention }: {
   users: User[];
   publicKey: string | null;
   presence: ReturnType<typeof usePresenceStatus>;
   onOpenSettings: (tab?: string) => void;
   onOpenShortcuts: () => void;
+  shortcutsBinding?: string;
   settingsNeedsAttention?: boolean;
 }): UserMenuProps {
   const [accounts, setAccounts] = useState<MenuAccount[]>([]);
@@ -40,5 +41,6 @@ export function useUserMenu({ users, publicKey, presence, onOpenSettings, onOpen
     onSwitchAccount: (id) => { if (switchAccount(id, "settings-account")) onOpenSettings("account"); },
     onAddAccount: () => onOpenSettings("account"),
     onOpenShortcuts,
+    shortcutsBinding,
   };
 }
