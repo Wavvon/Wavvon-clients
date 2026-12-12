@@ -338,8 +338,12 @@ export function makeEntryActions(getHubUrl: () => string, readback = false): Ent
   };
 }
 
-export function makeSurveyActions(getHubUrl: () => string): SurveyAdminSectionActions {
+export function makeSurveyActions(getHubUrl: () => string, browse = false): SurveyAdminSectionActions {
   return {
+    // On a hub with `channels.browse`, a survey choice can also show channels.
+    loadChannels: browse
+      ? () => invoke<{ id: string; name: string; is_category: boolean }[]>("list_channels")
+      : undefined,
     getSurveyAdmin: () => invoke<SurveyAdmin | null>("survey_admin_get", { hubUrl: getHubUrl() }),
     setSurveyAdmin: (survey) => invoke("survey_admin_put", { hubUrl: getHubUrl() , survey }),
     getSurveyResponses: () =>

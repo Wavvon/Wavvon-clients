@@ -256,6 +256,10 @@ pub(crate) struct SurveyChoiceAdminTs {
     pub label: String,
     pub display_order: i64,
     pub role_ids: Vec<String>,
+    /// Channels the choice shows (channel-browse.md); carried through so an
+    /// admin save from this client keeps them.
+    #[serde(default)]
+    pub channel_ids: Vec<String>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]

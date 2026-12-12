@@ -391,6 +391,8 @@ export type { ChannelSettingsModalChannel, ChannelSettingsSaveFields, BannerSour
 // ChannelSidebar (parity hoist, 2026-07-20)
 // ---------------------------------------------------------------------------
 export { ChannelSidebar, categoryHasVisibleChannel } from "./components/layout/ChannelSidebar";
+export { browseGroups, inSidebar, isShown, withShown } from "./components/channels/browseChannels";
+export type { BrowseGroup } from "./components/channels/browseChannels";
 export {
   INDENT_CAP,
   STEP,

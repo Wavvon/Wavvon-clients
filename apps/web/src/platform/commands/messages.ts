@@ -100,11 +100,21 @@ export interface UnreadCount {
   unread_count: number;
   /** Present on hubs with `notifications.inbox`. */
   mention_count?: number;
+  /** False for a channel the member hid (`channels.browse`). */
+  shown?: boolean;
 }
 
 export async function getUnreadCounts(): Promise<UnreadCount[]> {
   const r = await hubFetch("/channels/unread");
   return r.json() as Promise<UnreadCount[]>;
+}
+
+/** The member's own choice for a channel (`channels.browse`); null goes back
+ *  to what the hub shows on arrival. */
+export async function setChannelVisibility(channelId: string, shown: boolean | null): Promise<void> {
+  const path = `/channels/${encodeURIComponent(channelId)}/visibility`;
+  if (shown === null) await hubFetch(path, { method: "DELETE" });
+  else await hubFetch(path, { method: "PUT", body: JSON.stringify({ shown }) });
 }
 
 /** Fetch on a hub that need not be the active one. */

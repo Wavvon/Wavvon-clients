@@ -6,7 +6,7 @@ import {
   getUserProfile, listRoleCategories, patchMyProfileOnHub,
   activeHubSupports, listPermissionCatalogue,
 } from "@platform";
-import { getHubSettings, saveHubSettings } from "@platform";
+import { getHubSettings, saveHubSettings, hubFetch } from "@platform";
 import {
   getChannelPermissions, setChannelRolePermissions, clearChannelRolePermissions,
   listChannelBans, banFromChannel, unbanFromChannel,
@@ -240,5 +240,12 @@ export const surveyActions = {
   getSurveyAdmin, setSurveyAdmin, getSurveyResponses,
   loadAssignableRoles: () =>
     listRoles().then((roles) => roles.filter((r) => r.id !== "builtin-owner").map((r) => ({ id: r.id, name: r.name }))),
+};
+
+/** On a hub with `channels.browse`, a survey choice can also show channels. */
+export const surveyActionsWithChannels = {
+  ...surveyActions,
+  loadChannels: () =>
+    hubFetch("/channels").then((r) => r.json() as Promise<{ id: string; name: string; is_category: boolean }[]>),
 };
 

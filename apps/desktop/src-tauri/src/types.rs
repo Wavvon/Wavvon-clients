@@ -250,6 +250,14 @@ pub(crate) struct ChannelInfo {
     /// Per-channel NSFW flag (distinct from the hub-wide discovery `nsfw` tag).
     #[serde(default)]
     pub nsfw: bool,
+    /// Shown on arrival as set on this row (channel-browse.md); null on a
+    /// channel that inherits its category's.
+    #[serde(default)]
+    pub default_shown: Option<bool>,
+    /// Whether the member shows this channel; absent on older hubs, where
+    /// every channel is shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown: Option<bool>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]

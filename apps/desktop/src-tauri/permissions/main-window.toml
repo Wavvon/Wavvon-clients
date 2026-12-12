@@ -25,6 +25,8 @@ commands.allow = [
   "set_channel_nsfw",
   "set_channel_slowmode",
   "set_channel_type",
+  "set_channel_default_shown",
+  "set_channel_visibility",
   "delete_channel",
   "reorder_channels",
   "subscribe_channel",

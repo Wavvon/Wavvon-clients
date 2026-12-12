@@ -1,7 +1,7 @@
 import type { SettingsTab } from "@components/settings/SettingsPage";
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { canOpenHubAdmin, useConfirm, useUnreadCounts, useNoticeToast, NoticeToast, ClockIcon, HubRefusedPanel, AdmissionChallenge, ApplicationPanel, ApplicationPreview } from "@wavvon/ui";
+import { canOpenHubAdmin, withShown, useConfirm, useUnreadCounts, useNoticeToast, NoticeToast, ClockIcon, HubRefusedPanel, AdmissionChallenge, ApplicationPanel, ApplicationPreview } from "@wavvon/ui";
 import { useNotificationPrefs } from "./hooks/useNotificationPrefs";
 import { useRemoveHubConfirm } from "./hooks/useRemoveHubConfirm";
 import { useTypingIndicators } from "./hooks/useTypingIndicators";
@@ -61,7 +61,7 @@ import {
   forumListTags, forumCreateTag, forumEditTag, forumDeleteTag,
 } from "@platform";
 import type { UserContextMenuActions } from "@wavvon/ui";
-import { getCurrentSurvey, isLobbyScopeConfined, connectHubWebSocket, fetchAllUsers, setActiveHub } from "@platform";
+import { getCurrentSurvey, setChannelVisibility, isLobbyScopeConfined, connectHubWebSocket, fetchAllUsers, setActiveHub } from "@platform";
 import { getApplicationForm, getApplicationStatus, submitApplication, activeHubSupports } from "@platform";
 
 // Module-level so the panel's load effect sees one object for the app's life;
@@ -442,6 +442,15 @@ export default function App({ initialView }: AppProps = {}) {
   // === Voice / video / whisper / voice-move UX ===
   // The hubFetch("/channels") -> setChannels resync used when a spawner join
   // lands in a sibling room not yet in the local channel list.
+  // Browse channels (channel-browse.md): saved on the hub one channel at a
+  // time, then applied locally so the sidebar and the hub's count follow.
+  async function handleSetChannelShown(ids: string[], shown: boolean) {
+    const hubId = getActiveHubId();
+    for (const id of ids) await setChannelVisibility(id, shown);
+    setChannels((cs) => withShown(cs, ids, shown));
+    if (hubId) for (const id of ids) unreadCounts.setChannelShown(hubId, id, shown);
+  }
+
   function refetchChannels() {
     hubFetch("/channels").then((r) => r.json() as Promise<Channel[]>).then(setChannels).catch(() => {});
   }
@@ -476,6 +485,9 @@ export default function App({ initialView }: AppProps = {}) {
   const { whisperReplyBind, setWhisperReplyBind } = useWhisperReply(whisper, voice.voiceChannelId, users);
   const [surveyToShow, setSurveyToShow] = useState<import("@platform").SurveyAdmin | null>(null);
   const surveyDismissedRef = useRef<Set<string>>(new Set());
+  // The active hub's onboarding survey, kept so Browse channels can offer
+  // "Change my answers" after the first prompt is dismissed.
+  const [activeSurvey, setActiveSurvey] = useState<import("@platform").SurveyAdmin | null>(null);
   // Registered so switchAccount can refuse a mid-voice switch at the source
   // (defense in depth alongside the disabled Switch button in Settings →
   // Account) — switching accounts while joined to a voice channel is blocked
@@ -772,7 +784,9 @@ export default function App({ initialView }: AppProps = {}) {
       // handled this session.
       // GET /survey/current only returns a survey when one is enabled (no
       // `enabled` field on the public shape), so its presence is the signal.
+      setActiveSurvey(null);
       getCurrentSurvey().then((s) => {
+        setActiveSurvey(s && s.questions.length > 0 ? s : null);
         if (s && s.questions.length > 0 && !surveyDismissedRef.current.has(s.id)) {
           setSurveyToShow(s);
         }
@@ -1394,6 +1408,8 @@ export default function App({ initialView }: AppProps = {}) {
         onOpenFriends={() => setShowFriends(true)}
         onOpenVoiceSettings={() => { settingsProfile.setSettingsTab("voice"); setShowSettings(true); }}
         onDragEnd={handleChannelDragEnd}
+        onSetChannelShown={activeHubSupports("channels.browse") ? handleSetChannelShown : undefined}
+        onChangeSurveyAnswers={activeSurvey ? () => setSurveyToShow(activeSurvey) : undefined}
       />
 
       {activeOpenApp && (
@@ -1511,6 +1527,9 @@ export default function App({ initialView }: AppProps = {}) {
           );
         })()}
         <ContentArea
+          onShowChannel={activeHubSupports("channels.browse")
+            ? (ch) => void handleSetChannelShown([ch.id], true).catch((e) => showNotice(String(e)))
+            : undefined}
           cameras={cameras}
           soundboardChipsByChannel={soundboardChipsByChannel}
           savedActions={{

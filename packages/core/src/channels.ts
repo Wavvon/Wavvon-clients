@@ -25,6 +25,12 @@ export interface Channel {
   forum_require_tag?: boolean;
   /** Per-channel NSFW flag, distinct from the hub-wide discovery `nsfw` tag. */
   nsfw?: boolean;
+  /** Shown on arrival as set on this row (channel-browse.md, `channels.browse`):
+   *  null on a channel that inherits its category's. Absent on older hubs. */
+  default_shown?: boolean | null;
+  /** Whether the member shows this channel in the sidebar. Absent on hubs
+   *  without `channels.browse`, where every channel is shown. */
+  shown?: boolean;
 }
 
 export interface TreeNode {

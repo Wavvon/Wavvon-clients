@@ -10,6 +10,9 @@ export interface JoinFormActions {
   getSurveyAdmin: () => Promise<SurveyAdmin | null>;
   setSurveyAdmin: (survey: SurveyAdmin) => Promise<void>;
   loadAssignableRoles: () => Promise<{ id: string; name: string }[]>;
+  /** The hub's channels, for a choice that shows channels (`channels.browse`).
+   *  Absent where the hub has no Browse channels: no mapping is offered. */
+  loadChannels?: () => Promise<{ id: string; name: string; is_category: boolean }[]>;
 }
 
 type Kind = SurveyQuestionAdmin["kind"];
@@ -43,6 +46,7 @@ export function JoinFormBox({ actions, purpose, extendedKinds, unavailable, togg
   const [form, setForm] = useState<SurveyAdmin>(emptyForm);
   const [saved, setSaved] = useState<SurveyAdmin | null>(null);
   const [roles, setRoles] = useState<{ id: string; name: string }[]>([]);
+  const [channels, setChannels] = useState<{ id: string; name: string }[] | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const off = !actions || !!unavailable;
@@ -54,6 +58,11 @@ export function JoinFormBox({ actions, purpose, extendedKinds, unavailable, togg
       .then((s) => { if (!cancelled) { const f = s ?? emptyForm(); setForm(f); setSaved(f); } })
       .catch((e) => { if (!cancelled) { setError(e instanceof Error ? e.message : String(e)); setSaved(form); } });
     actions.loadAssignableRoles().then((r) => { if (!cancelled) setRoles(r.filter((x) => x.id !== "builtin-everyone")); }).catch(() => {});
+    if (survey && actions.loadChannels) {
+      actions.loadChannels()
+        .then((cs) => { if (!cancelled) setChannels(cs.filter((c) => !c.is_category)); })
+        .catch(() => {});
+    }
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [actions]);
@@ -86,13 +95,20 @@ export function JoinFormBox({ actions, purpose, extendedKinds, unavailable, togg
   }
 
   const roleName = (id: string) => roles.find((r) => r.id === id)?.name ?? id;
+  const channelName = (id: string) => channels?.find((c) => c.id === id)?.name ?? id;
+  function choiceSummary(c: SurveyChoiceAdmin): string {
+    let s = c.label;
+    if (survey && c.role_ids.length > 0) s += ` → ${t("hub.admin.join.form.role_of", { roles: c.role_ids.map(roleName).join(", ") })}`;
+    if (survey && (c.channel_ids?.length ?? 0) > 0) s += ` → ${t("hub.admin.join.form.shows_channels", { channels: c.channel_ids!.map(channelName).join(", ") })}`;
+    return s;
+  }
   function summary(q: SurveyQuestionAdmin): string {
     const parts = [t(`hub.admin.join.form.kind.${q.kind}`)];
     if (q.kind === "choice" || q.kind === "multi") {
       const choices = q.choices ?? [];
       parts.push(choices.length === 0
         ? t("hub.admin.join.form.no_choices")
-        : choices.map((c) => c.label + (survey && c.role_ids.length > 0 ? ` → ${t("hub.admin.join.form.role_of", { roles: c.role_ids.map(roleName).join(", ") })}` : "")).join(", "));
+        : choices.map(choiceSummary).join(", "));
     }
     if (q.kind === "consent") { if (q.required) parts.push(t("hub.admin.join.form.consent_required")); }
     else if (q.required) parts.push(t("hub.admin.join.form.required"));
@@ -168,6 +184,31 @@ export function JoinFormBox({ actions, purpose, extendedKinds, unavailable, togg
                       {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
                     </select>
                   </label>
+                )}
+                {survey && channels && (
+                  <details className="jn-channels">
+                    <summary className="muted">
+                      {t("hub.admin.join.form.choice_channels", { count: c.channel_ids?.length ?? 0 })}
+                    </summary>
+                    {channels.length === 0 && <p className="muted">{t("hub.admin.join.form.no_channels")}</p>}
+                    {channels.map((ch) => {
+                      const on = c.channel_ids?.includes(ch.id) ?? false;
+                      return (
+                        <label key={ch.id} className="checkbox-label">
+                          <input
+                            type="checkbox"
+                            checked={on}
+                            onChange={() => patchChoices(q, (cs) => cs.map((x) => {
+                              if (x.id !== c.id) return x;
+                              const ids = x.channel_ids ?? [];
+                              return { ...x, channel_ids: on ? ids.filter((i) => i !== ch.id) : [...ids, ch.id] };
+                            }))}
+                          />
+                          {ch.name}
+                        </label>
+                      );
+                    })}
+                  </details>
                 )}
                 <button type="button" className="btn-small danger" onClick={() => patchChoices(q, (cs) => cs.filter((x) => x.id !== c.id))}>
                   {t("hub.admin.join.form.remove")}

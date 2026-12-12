@@ -30,6 +30,8 @@ interface Props {
   onBreadcrumbCategoryClick: (categoryId: string) => void;
   /** Opens the channel's events. */
   onOpenEvents?: () => void;
+  /** Present when the member hid this channel: puts it back in the sidebar. */
+  onShowChannel?: () => void;
 }
 
 export function ChannelHeader({
@@ -51,6 +53,7 @@ export function ChannelHeader({
   liveShareCount = 0,
   onBreadcrumbCategoryClick,
   onOpenEvents,
+  onShowChannel,
 }: Props) {
   const { t } = useTranslation();
   const breadcrumb = channelPath(channels, selectedChannel.id);
@@ -102,6 +105,11 @@ export function ChannelHeader({
           ) : null}
         </div>
         {connectionStatus}
+        {onShowChannel && (
+          <button type="button" className="btn-small btn-secondary" onClick={onShowChannel}>
+            {t("channel.browse.show_this")}
+          </button>
+        )}
         {onOpenHubStreams && liveShareCount > 0 && (
           <button
             onClick={onOpenHubStreams}

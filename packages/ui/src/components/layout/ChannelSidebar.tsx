@@ -16,6 +16,8 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import type { Channel, TreeNode, FlatNode } from "@wavvon/core";
+import { BrowseChannelsModal } from "../channels/BrowseChannelsModal";
+import { inSidebar } from "../channels/browseChannels";
 import { channelPath, findTreeNode, formatPubkey, displayHubAddress } from "@wavvon/core";
 import type {
   Hub,
@@ -57,12 +59,23 @@ interface SidebarFlatNode extends FlatNode {
 // for READ_MESSAGES (nested-channels-ux.md §3.5). The two are
 // indistinguishable client-side, so suppression is scoped to non-admins
 // only — admins always need to see the categories they're building.
-export function categoryHasVisibleChannel(node: TreeNode): boolean {
+//
+// Channels the member hid (channel-browse.md) count as absent, except the one
+// they have open. A category whose every channel is hidden goes for admins
+// too; one with no channel at all is still being built and stays for them.
+export function categoryHasVisibleChannel(node: TreeNode, selectedId: string | null = null): boolean {
   for (const child of node.children) {
-    if (!child.node.is_category) return true;
-    if (categoryHasVisibleChannel(child)) return true;
+    if (!child.node.is_category) {
+      if (inSidebar(child.node, selectedId)) return true;
+      continue;
+    }
+    if (categoryHasVisibleChannel(child, selectedId)) return true;
   }
   return false;
+}
+
+export function categoryHasAnyChannel(node: TreeNode): boolean {
+  return node.children.some((c) => !c.node.is_category || categoryHasAnyChannel(c));
 }
 
 // Drag-resize bounds for the channel sidebar. The lower bound keeps the
@@ -213,6 +226,13 @@ interface Props {
   onTriggerSoundboardClip?: (clip: SoundboardClip) => void;
   soundboardPlayingClipId?: string | null;
   soundboardChips?: SoundboardChip[];
+  /** Show or hide channels for the member (`channels.browse`). Present only on
+   *  a hub that has it: without it nothing is hidden and Browse channels is
+   *  not offered. */
+  onSetChannelShown?: (channelIds: string[], shown: boolean) => Promise<void>;
+  /** Answer the onboarding survey again, from Browse channels. Present when
+   *  the hub has a survey. */
+  onChangeSurveyAnswers?: () => void;
 }
 
 export function ChannelSidebar({
@@ -228,6 +248,7 @@ export function ChannelSidebar({
   onHubDropdownOpenChange, onSetHubMode, onMuteHubUntil, onClearHubUnread, onRemoveHub,
   onOpenHubAdmin, onOpenSetupTemplates, onOpenHubAdminInvites, onOpenQuickInvite, onOpenCreateChannel,
   onSelectChannel, onChannelContextMenu, onOpenChannelSettings,
+  onSetChannelShown, onChangeSurveyAnswers,
   onVoiceJoin, onVoiceLeave, onParticipantContextMenu, voiceChannelsOnly,
   onSelectAllianceChannel, onJoinAllianceVoice, onSelectConversation,
   onOpenFriends, onToggleSelfMute, onToggleSelfDeafen,
@@ -323,11 +344,19 @@ export function ChannelSidebar({
 
   const focusedRoot = focusedSubtreeId ? findTreeNode(channelTree, focusedSubtreeId) : null;
 
+  const selectedId = selectedChannel?.id ?? null;
+  const [browseOpen, setBrowseOpen] = useState(false);
+
   const flatVisible = useMemo((): SidebarFlatNode[] => {
     const result: SidebarFlatNode[] = [];
     function walk(nodes: TreeNode[]) {
       for (const n of nodes) {
-        if (n.node.is_category && !isAdmin && !categoryHasVisibleChannel(n)) continue;
+        if (!n.node.is_category && !inSidebar(n.node, selectedId)) continue;
+        if (
+          n.node.is_category &&
+          !categoryHasVisibleChannel(n, selectedId) &&
+          !(isAdmin && !categoryHasAnyChannel(n))
+        ) continue;
         result.push({
           node: n.node,
           depth: n.depth,
@@ -343,7 +372,7 @@ export function ChannelSidebar({
     if (!hideSilenced) return result;
     const silenced = silencedChannelIds ?? new Set<string>();
     return result.filter((n) => n.node.is_category || !silenced.has(n.node.id));
-  }, [drillScope, activeHubId, collapsedCategories, silencedChannelIds, hideSilenced, isAdmin]);
+  }, [drillScope, activeHubId, collapsedCategories, silencedChannelIds, hideSilenced, isAdmin, selectedId]);
 
   const activeNode = activeId ? flatVisible.find((n) => n.node.id === activeId) : null;
 
@@ -548,6 +577,27 @@ export function ChannelSidebar({
             <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
               {drillAnnouncement}
             </div>
+            {onSetChannelShown && (
+              <button
+                type="button"
+                className="sidebar-browse-channels"
+                onClick={() => setBrowseOpen(true)}
+              >
+                {t("channel.browse.button")}
+              </button>
+            )}
+            {browseOpen && onSetChannelShown && (
+              <BrowseChannelsModal
+                channels={channels}
+                unread={(activeHubId && unreadByChannel[activeHubId]) || {}}
+                onSetShown={onSetChannelShown}
+                onChangeAnswers={onChangeSurveyAnswers ? () => {
+                  setBrowseOpen(false);
+                  onChangeSurveyAnswers();
+                } : undefined}
+                onClose={() => setBrowseOpen(false)}
+              />
+            )}
             {focusedSubtreeId && focusedRoot && (
               <nav className="sidebar-drill-crumb" aria-label={t("channel.sidebar.drill_back.aria")}>
                 <button

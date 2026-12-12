@@ -65,6 +65,8 @@ interface Props {
   dms: ReturnType<typeof useDms>;
   firstNotify: ReturnType<typeof useFirstNotify>;
   savedActions: Pick<MessageRowActions, "isSaved" | "toggleSaved" | "remind">;
+  /** Shows a channel the member hid; present on hubs with `channels.browse`. */
+  onShowChannel?: (channel: Channel) => void;
 }
 
 const alliancePeopleActions: AlliancePeopleActions = {
@@ -95,6 +97,7 @@ export function ContentAreaContainer({
   showNotice, setError, showHubStreams, setShowHubStreams,
   canMoveMembers, handleMoveMember,
   voice, hubLifecycle, hubConnections, typing, channelMessages, dms, firstNotify, savedActions,
+  onShowChannel,
 }: Props) {
   const { activeHubId } = hubLifecycle;
   const caps = useHubCapabilities(hubLifecycle.hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? null);
@@ -235,6 +238,7 @@ export function ContentAreaContainer({
         onSetPendingAttachments={channelMessages.setPendingAttachments}
         onAttachFiles={channelMessages.attachFiles}
         onOpenEditDescription={openEditDescription}
+        onShowChannel={onShowChannel}
         firstNotifyingMessageId={
           activeHubId && selectedChannel
             ? (firstNotify.firstNotifyId[activeHubId]?.[selectedChannel.id] ?? null)

@@ -185,6 +185,8 @@ interface Props {
   /** Cameras on in the call, by pubkey, yours included. */
   cameras: Map<string, MediaStream>;
   soundboardChipsByChannel: Record<string, SoundboardChip[]>;
+  /** Shows a channel the member hid; present on hubs with `channels.browse`. */
+  onShowChannel?: (channel: Channel) => void;
 }
 
 export function ContentArea(props: Props) {
@@ -367,6 +369,7 @@ export function ContentArea(props: Props) {
         channelFiles={activeHubSupports("attachments.stored") ? channelMessages.pendingFiles : undefined}
         onSetPendingAttachments={channelMessages.setPendingAttachments}
         onAttachFiles={(files) => void dms.attachFiles(files)}
+        onShowChannel={props.onShowChannel}
         onOpenEditDescription={(ch) => { channelCrud.setEditDescChannel(ch); channelCrud.setEditDescValue(ch.description ?? ""); }}
         firstNotifyingMessageId={channelMessages.firstNotifyingMessageId}
         onClearFirstNotify={() => channelMessages.setFirstNotifyingMessageId(null)}

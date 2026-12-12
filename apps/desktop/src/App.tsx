@@ -7,7 +7,7 @@
 // - Event handlers use camelCase: onClick, onChange, onSubmit
 
 import type { SettingsTab } from "./components/SettingsPage";
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { DISCOVERY_URL } from "./constants";
 import { invoke } from "@tauri-apps/api/core";
@@ -54,7 +54,7 @@ import {
 } from "@wavvon/core";
 import { appSessionKey, channelPath, classifyHubRefusal, type HubRefusal } from "@wavvon/core";
 import { useNotificationPrefs } from "./hooks/useNotificationPrefs";
-import { useUnreadCounts, useBatchedAnnouncement } from "@wavvon/ui";
+import { useUnreadCounts, useBatchedAnnouncement, withShown } from "@wavvon/ui";
 import { unreadPersistence } from "./unreadPersistence";
 import { useTypingIndicators } from "./hooks/useTypingIndicators";
 import { useHubConnections } from "./hooks/useHubConnections";
@@ -246,7 +246,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     for (const h of hubs) {
       if (seededHubs.current.has(h.hub_id)) continue;
       seededHubs.current.add(h.hub_id);
-      invoke<{ channel_id: string; unread_count: number; mention_count?: number }[]>("get_unread_counts", { hubUrl: h.hub_url })
+      invoke<{ channel_id: string; unread_count: number; mention_count?: number; shown?: boolean }[]>("get_unread_counts", { hubUrl: h.hub_url })
         .then((counts) => seedUnreadFromServer(h.hub_id, counts))
         .catch(() => seededHubs.current.delete(h.hub_id));
     }
@@ -667,6 +667,31 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   const canMoveMembers = isAdmin || myRoles.some((r) => r.permissions?.includes("voice.move_members"));
   const activeHubCaps = useHubCapabilities(hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? null);
 
+  // Browse channels (channel-browse.md): saved on the hub one channel at a
+  // time, then applied locally so the sidebar and the hub's count follow.
+  const channelBrowse = activeHubCaps.includes("channels.browse");
+  const { setChannelShown: setUnreadChannelShown } = unreadCounts;
+  const handleSetChannelShown = useCallback(async (ids: string[], shown: boolean) => {
+    const hubId = activeHubId;
+    for (const id of ids) await invoke("set_channel_visibility", { channelId: id, shown });
+    setChannels((cs) => withShown(cs, ids, shown));
+    if (hubId) for (const id of ids) setUnreadChannelShown(hubId, id, shown);
+  }, [activeHubId, setUnreadChannelShown]);
+
+  // Whether the open hub has an onboarding survey, so Browse channels can
+  // offer "Change my answers".
+  const activeHubUrlForSurvey = hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? null;
+  const [activeHubHasSurvey, setActiveHubHasSurvey] = useState(false);
+  useEffect(() => {
+    setActiveHubHasSurvey(false);
+    if (!activeHubUrlForSurvey || !channelBrowse) return;
+    let cancelled = false;
+    invoke<{ questions: unknown[] } | null>("survey_current", { hubUrl: activeHubUrlForSurvey })
+      .then((s) => { if (!cancelled) setActiveHubHasSurvey(!!s && s.questions.length > 0); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [activeHubUrlForSurvey, channelBrowse]);
+
   // Every role of the open hub, for `@role` in the composer and the messages
   // (`mentions.roles`). Read again when the member's own roles change.
   const mentionsRoles = activeHubCaps.includes("mentions.roles");
@@ -1011,7 +1036,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       setConversations(c);
       if (activeHub) {
         const hubId = activeHub.hub_id;
-        invoke<{ channel_id: string; unread_count: number; mention_count?: number }[]>("get_unread_counts")
+        invoke<{ channel_id: string; unread_count: number; mention_count?: number; shown?: boolean }[]>("get_unread_counts")
           .then((counts) => seedUnreadFromServer(hubId, counts))
           .catch(() => {});
       }
@@ -1613,6 +1638,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                   openFriends={openFriends}
                   openVoiceSettings={() => { settingsProfile.setSettingsTab("voice"); void openSettings(); }}
                   onDragEnd={handleDragEnd}
+                  onSetChannelShown={channelBrowse ? handleSetChannelShown : undefined}
+                  onChangeSurveyAnswers={activeHubHasSurvey && activeHubId ? () => setPendingSurveyHubId(activeHubId) : undefined}
                   showWhisperPanel={showWhisperPanel}
                   setShowWhisperPanel={setShowWhisperPanel}
                   voice={voice}
@@ -1736,6 +1763,9 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                   channelMessages={channelMessages}
                   dms={dms}
                   firstNotify={firstNotify}
+                  onShowChannel={channelBrowse
+                    ? (ch) => void handleSetChannelShown([ch.id], true).catch((e) => showNotice(String(e)))
+                    : undefined}
                   savedActions={{
                     isSaved: (messageId) => !!activeHubId && saved.isSaved(activeHubId, messageId),
                     toggleSaved: toggleSaveMessage,

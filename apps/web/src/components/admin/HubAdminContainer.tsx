@@ -12,7 +12,7 @@ import {
   rolesActions, rolesActionsWithOrder, rolesActionsWithEveryoneOrder, memberRoleActions, serverTagsActions, inviteActions,
   webhookActions, auditLogActions,
   memberCertActions, entryActions, badgeActions, soundboardActions, allianceActions, allianceRoleActions,
-  hubIconActions, surveyActions, applicationActions,
+  hubIconActions, surveyActions, surveyActionsWithChannels, applicationActions,
   stickerPacksActions, stickerStorageActions, stickerSettingsActions, banlistActions,
 } from "../../platform/adminActions";
 import { getEntrySettings } from "../../platform/commands/onboardingAdmin";
@@ -252,7 +252,7 @@ export function HubAdminContainer({
         emojiActions={(activeHubSupports("emojis.manage") ? canDo("emojis.manage") : isAdmin)
           ? (activeHubSupports("content.edit") ? emojiActionsWithRename : emojiActions)
           : undefined}
-        surveyActions={surveyActions}
+        surveyActions={activeHubSupports("channels.browse") ? surveyActionsWithChannels : surveyActions}
         applicationActions={applicationActions}
         joinFormsCapable={activeHubSupports("admission.application")}
         emojisPermission={activeHubSupports("emojis.manage")}
