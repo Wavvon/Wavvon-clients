@@ -58,6 +58,12 @@ test("hub-wide event bypasses read-gating; a plain event on the same anchor stay
   await openPermissionSection(dialog, "Voice");
   const readRow = dialog.locator(".settings-row").filter({ hasText: "Read messages" });
   await readRow.getByRole("button", { name: "Deny", exact: true }).click();
+  // Join voice too: a channel a member may join for voice is listed even when
+  // they cannot read it (permissions.md §3). This test used to deny read
+  // only and passed because the hub leaked an unread count for the channel,
+  // which changed the button's name.
+  const joinRow = dialog.locator(".settings-row").filter({ hasText: "Join voice" });
+  await joinRow.getByRole("button", { name: "Deny", exact: true }).click();
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog.getByRole("button", { name: "Saved" })).toBeVisible();
   await page.locator(".modal-overlay").click({ position: { x: 5, y: 5 } });
