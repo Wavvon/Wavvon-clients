@@ -620,6 +620,7 @@ export default function App({ initialView }: AppProps = {}) {
     myPresenceRef, effectiveNotifyModeRef, mentionPingEnabledRef, whisperOptoutRef,
     setMessages, setStickToBottom, setNewWhileScrolledUp, bumpUnread,
     setUsers, setChannels, setHubs, setActiveHubTimezone,
+    onRolesChanged: () => { hubFetch("/me").then((r) => r.json() as Promise<MeInfo>).then(setMeInfo).catch(() => {}); },
     setVoicePartByChannel: voice.setVoicePartByChannel,
     onDm, onDmMemberChanged, receiveTyping,
     onScreenShare, onScreenShareChunk, resubscribeStreams, receiveSoundboardPlayed,
