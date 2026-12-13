@@ -162,9 +162,17 @@ const ScreenShareViewer = forwardRef<ScreenShareViewerRef, Props>(
         if (isInit) initChunks.current.set(streamId, data);
         if (osPipOpenRef.current.has(streamId)) osPip.current.onOsPipChunk?.(streamId, data);
 
-        if (isInit && s.sourceBuffer) {
+        if (isInit) {
+          // A header is a replay starting over (a stream opened again, a
+          // second subscribe, a viewer remount): what is queued and what the
+          // parser holds belong to the replay before it. Queued behind it
+          // instead, before the source buffer existed, two replays ran into
+          // each other and the picture froze for good.
           s.queue = [data];
-          s.busy = false;
+          if (s.sourceBuffer) {
+            try { if (s.sourceBuffer.updating) s.sourceBuffer.abort(); } catch { /* source buffer gone */ }
+            s.busy = false;
+          }
           drainQueue(streamId);
           return;
         }
@@ -242,6 +250,7 @@ const ScreenShareViewer = forwardRef<ScreenShareViewerRef, Props>(
               catchUpToLive(videoRefs.current.get(stream.stream_id));
               drainQueue(stream.stream_id);
             });
+            drainQueue(stream.stream_id);
           } catch {}
         });
 
@@ -314,7 +323,10 @@ const ScreenShareViewer = forwardRef<ScreenShareViewerRef, Props>(
     return (
       <div className="screen-share-panel">
         {sharers.map(([sharerPubkey, { screen: screenStream, webcam: webcamStream }]) => {
-          const mainStream = screenStream ?? null;
+          // A camera opened without the screen it came with (small rooms
+          // open cameras by themselves) is the picture, not an overlay.
+          const mainStream = screenStream ?? webcamStream;
+          const overlayStream = screenStream ? webcamStream : null;
           if (!mainStream) return null;
           const audioStream = streams.find(
             (s) => s.sharer_pubkey === sharerPubkey && s.has_audio
@@ -333,14 +345,14 @@ const ScreenShareViewer = forwardRef<ScreenShareViewerRef, Props>(
                   <button
                     type="button"
                     className="btn-small btn-secondary"
-                    onClick={() => { onStopWatch(mainStream.stream_id); if (webcamStream) onStopWatch(webcamStream.stream_id); }}
+                    onClick={() => { onStopWatch(mainStream.stream_id); if (overlayStream) onStopWatch(overlayStream.stream_id); }}
                   >
                     {t("voice.share.stop_watching")}
                   </button>
                 )}
               </div>
               {renderVideo(mainStream, "main-stream")}
-              {webcamStream && renderVideo(webcamStream, "webcam-overlay")}
+              {overlayStream && renderVideo(overlayStream, "webcam-overlay")}
               {osPipSupported && (
                 <button
                   className="pip-btn pip-btn--os"
