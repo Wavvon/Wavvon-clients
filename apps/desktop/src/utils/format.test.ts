@@ -91,6 +91,13 @@ describe("mentionsName", () => {
   it("detects mention among multiple mentions", () => {
     expect(mentionsName("@bob and @alice are here", "alice")).toBe(true);
   });
+
+  it("reads a whole name with a space, and lets a longer name win (#750)", () => {
+    expect(mentionsName("@Owner E2E hello", "Owner E2E")).toBe(true);
+    expect(mentionsName("@owner e2e.", "Owner E2E")).toBe(true);
+    expect(mentionsName("@Owner E2E hello", "Owner", ["Owner E2E"])).toBe(false);
+    expect(mentionsName("@Owner, hello", "Owner", ["Owner E2E"])).toBe(true);
+  });
 });
 
 describe("colorForKey", () => {

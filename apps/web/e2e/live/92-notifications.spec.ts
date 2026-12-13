@@ -138,7 +138,9 @@ test("mentions, replies and role mentions count in red, survive a reload and lis
     await items.nth(1).click();
     await expect(panel).toBeHidden();
     await expect(member.locator(".message-row", { hasText: replyText }).first()).toBeVisible({ timeout: 15000 });
-    // The role mention reads as the member's own.
+    // Both mentions read as the member's own (#750: a name with capitals was
+    // never highlighted on web).
+    await expect(member.locator(".message-row", { hasText: "ping" }).locator(".mention-self")).toHaveText(`@${memberName}`);
     await expect(member.locator(".message-row", { hasText: "raid" }).locator(".mention-self")).toHaveText(`@${roleName}`);
 
     // Opening the channel read everything in it.
@@ -204,6 +206,39 @@ test("the start summary counts what arrived while the client was closed, and the
 
     await openChannel(again, channel);
     await expect(again.locator(".day-separator-label", { hasText: "New since you were away" })).toBeVisible({ timeout: 15000 });
+  } finally {
+    await context.close();
+  }
+});
+
+test("a display name with a space is mentioned whole: counted, listed and highlighted (#750)", async ({ page, browser }) => {
+  test.setTimeout(180000);
+  await page.goto("/");
+  await expectInHub(page);
+  const busy = await createChannel(page, uniqueName("spaced"));
+  const parking = await createChannel(page, uniqueName("rest"));
+
+  // The first word is unique, since the composer's @query stops at the space.
+  const first = plainName("Sky");
+  const memberName = `${first} Walker`;
+  const { context, page: member } = await newMemberPage(browser, memberName);
+  try {
+    await openChannel(member, parking);
+    await openChannel(page, busy);
+    // The owner's page learns the new member's name from the roster.
+    await claimPrefsReload(page);
+    await page.reload();
+    await expectInHub(page);
+    await openChannel(page, busy);
+    await sendMention(page, first, memberName, `hello ${uniqueName("h")}`);
+    await expect(page.locator(".message-row", { hasText: "hello" }).locator(".mention")).toHaveText(`@${memberName}`);
+
+    await expect(mentionPill(member, busy)).toHaveText("1", { timeout: 15000 });
+    await member.getByRole("button", { name: "Activity", exact: true }).click();
+    const panel = member.getByRole("dialog", { name: "Activity" });
+    await expect(panel.locator(".activity-item").first().locator(".activity-kind")).toHaveText("mentioned you", { timeout: 15000 });
+    await panel.locator(".activity-item").first().click();
+    await expect(member.locator(".message-row", { hasText: "hello" }).locator(".mention-self")).toHaveText(`@${memberName}`, { timeout: 15000 });
   } finally {
     await context.close();
   }

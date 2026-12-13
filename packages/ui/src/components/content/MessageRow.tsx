@@ -204,7 +204,7 @@ export function MessageRow({
   const senderNameStyle = senderNameColor ? nameColorStyle(senderNameColor) : undefined;
   const senderNameClass = `message-sender${senderNameColor ? " name-colored" : ""}${m.sender === publicKey && !senderNameColor ? " self" : ""}`;
   const showBirthdayBadge = !hideBirthdays && isBirthdayToday(senderUser?.birthday);
-  const isMentioned = m.sender !== publicKey && mentionsName(m.content, myDisplayName);
+  const isMentioned = m.sender !== publicKey && mentionsName(m.content, myDisplayName, knownDisplayNames);
   const isEphemeral = !!m.visible_to_pubkey && m.visible_to_pubkey === publicKey;
   const actionText = meAction(m.content);
   const activeHub = hubs.find((h) => h.hub_id === activeHubId);
