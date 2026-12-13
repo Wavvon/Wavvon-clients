@@ -52,6 +52,8 @@ interface StreamState {
   queue: ArrayBuffer[];
   busy: boolean;
   objectUrl: string;
+  /** A header has arrived for this media source. */
+  started: boolean;
 }
 
 const ScreenShareViewer = forwardRef<ScreenShareViewerRef, Props>(
@@ -162,7 +164,15 @@ const ScreenShareViewer = forwardRef<ScreenShareViewerRef, Props>(
         if (isInit) initChunks.current.set(streamId, data);
         if (osPipOpenRef.current.has(streamId)) osPip.current.onOsPipChunk?.(streamId, data);
 
+        if (!isInit && !s.started) {
+          // Every live chunk of the channel reaches us, opened or not, and a
+          // fresh media source can see some before the replay's header.
+          // Appended without it they fail, and the media source ends: the
+          // picture never came back (#761).
+          return;
+        }
         if (isInit) {
+          s.started = true;
           // A header is a replay starting over (a stream opened again, a
           // second subscribe, a viewer remount): what is queued and what the
           // parser holds belong to the replay before it. Queued behind it
@@ -235,6 +245,7 @@ const ScreenShareViewer = forwardRef<ScreenShareViewerRef, Props>(
           queue: [],
           busy: false,
           objectUrl,
+          started: false,
         };
         streamStates.current.set(stream.stream_id, state);
 
