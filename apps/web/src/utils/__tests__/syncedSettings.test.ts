@@ -60,6 +60,12 @@ describe("applySyncedSettings", () => {
     expect(store["wavvon.audioInputDevice"]).toBeUndefined();
   });
 
+  it("does not call a pulled value a change when it is what unset already means (#751)", () => {
+    expect(applySyncedSettings({ "wavvon.hideBirthdays": "false" })).toBe(false);
+    expect(applySyncedSettings({ "wavvon.hideBirthdays": "true" })).toBe(true);
+    expect(applySyncedSettings({ "wavvon.hideBirthdays": "false" })).toBe(true);
+  });
+
   it("round-trips a full snapshot", () => {
     localStorage.setItem("wavvon:appearance", '{"slot":"midnight","skin":null}');
     localStorage.setItem("wavvon:acct:acct-1:wavvon.hideBirthdays", "true");
