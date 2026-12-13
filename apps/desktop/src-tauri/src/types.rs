@@ -754,6 +754,9 @@ pub(crate) enum WsServerMessage {
     /// The channel list changed; re-fetch /channels.
     #[serde(rename = "channels_updated")]
     ChannelsUpdated,
+    /// Roles changed (the list, or who holds one); re-fetch /me and /roles.
+    #[serde(rename = "roles_updated")]
+    RolesUpdated,
     #[serde(rename = "member_online")]
     MemberOnline { public_key: String },
     #[serde(rename = "member_offline")]

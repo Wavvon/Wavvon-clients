@@ -31,6 +31,8 @@ export interface WsHandlers {
   onLagged?: (hubId: string) => void;
   /** Hub name/icon/settings changed (e.g. a rename via hub admin). */
   onHubUpdated?: (hubId: string) => void;
+  /** Roles changed on the hub (the list, or who holds one). */
+  onRolesUpdated?: (hubId: string) => void;
   onMemberOnline?: (publicKey: string, hubId: string) => void;
   onMemberOffline?: (publicKey: string, hubId: string) => void;
   onMemberUpdated?: (
@@ -236,6 +238,8 @@ export class HubWebSocket {
       this.handlers.onChannelsUpdated?.(this.hub_id);
     } else if (type === "hub_updated") {
       this.handlers.onHubUpdated?.(this.hub_id);
+    } else if (type === "roles_updated") {
+      this.handlers.onRolesUpdated?.(this.hub_id);
     } else if (type === "member_online") {
       this.handlers.onMemberOnline?.(tagged.public_key as string, this.hub_id);
     } else if (type === "member_offline") {

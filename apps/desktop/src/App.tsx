@@ -950,6 +950,9 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     onChannelsChanged: () => {
       invoke<Channel[]>("list_channels").then(setChannels).catch(() => {});
     },
+    onRolesChanged: () => {
+      void invoke<MeInfo>("get_me").then((me) => setMyRoles(me.roles)).catch(() => {});
+    },
     onHubBrandingChanged: () => {
       invoke<{ timezone?: string | null }>("get_hub_branding")
         .then((b) => setActiveHubTimezone(b.timezone ?? null))

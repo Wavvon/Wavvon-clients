@@ -709,6 +709,11 @@ pub(crate) async fn spawn_ws_task(
                                             "hub_id": hub_id_for_task,
                                         }));
                                     }
+                                    WsServerMessage::RolesUpdated => {
+                                        let _ = app.emit("roles-updated", serde_json::json!({
+                                            "hub_id": hub_id_for_task,
+                                        }));
+                                    }
                                     WsServerMessage::MemberOnline { public_key } => {
                                         let _ = app.emit("member-presence", serde_json::json!({
                                             "hub_id": hub_id_for_task,

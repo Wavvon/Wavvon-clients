@@ -54,6 +54,8 @@ export interface WsHandlersParams {
   onChannelsChanged: () => void;
   /// Hub branding/settings changed (`hub_updated`) — name, icon, timezone.
   onHubBrandingChanged: () => void;
+  /// Roles changed (`roles_updated`): the list, or who holds one.
+  onRolesChanged: () => void;
   /// A `soundboard_played` payload, forwarded raw to the shared chip hook.
   onSoundboardPlayed: (raw: unknown) => void;
 }
@@ -96,6 +98,7 @@ export function useWsHandlers({
   onVoiceKicked,
   onChannelsChanged,
   onHubBrandingChanged,
+  onRolesChanged,
   onSoundboardPlayed,
 }: WsHandlersParams) {
   useEffect(() => {
@@ -178,6 +181,13 @@ export function useWsHandlers({
         listen<{ hub_id: string }>("channels-updated", (event) => {
           if (event.payload.hub_id !== activeHubIdRef.current) return;
           onChannelsChanged();
+        })
+      );
+
+      scope.add(
+        listen<{ hub_id: string }>("roles-updated", (event) => {
+          if (event.payload.hub_id !== activeHubIdRef.current) return;
+          onRolesChanged();
         })
       );
 

@@ -29,6 +29,9 @@ export interface UseWsHandlersParams {
   setChannels: React.Dispatch<React.SetStateAction<Channel[]>>;
   setHubs: React.Dispatch<React.SetStateAction<Hub[]>>;
   setActiveHubTimezone: React.Dispatch<React.SetStateAction<string | null>>;
+  /** Roles changed on the open hub: read `/me` again (own roles, and through
+   *  them the composer's role list). */
+  onRolesChanged: () => void;
   setVoicePartByChannel: React.Dispatch<React.SetStateAction<Record<string, VoiceParticipant[]>>>;
   onDm: (raw: unknown) => void;
   onDmMemberChanged: (raw: unknown) => void;
@@ -76,7 +79,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
     activeHubIdRef, hubsRef, selectedChannelRef, meInfoRef, publicKeyRef,
     myPresenceRef, effectiveNotifyModeRef, mentionPingEnabledRef, whisperOptoutRef,
     setMessages, setStickToBottom, setNewWhileScrolledUp, bumpUnread,
-    setUsers, setChannels, setHubs, setActiveHubTimezone, setVoicePartByChannel,
+    setUsers, setChannels, setHubs, setActiveHubTimezone, onRolesChanged, setVoicePartByChannel,
     onDm, onDmMemberChanged, receiveTyping, onScreenShare, onScreenShareChunk, resubscribeStreams,
     receiveSoundboardPlayed, handleStatusChange, setAssertiveAnnouncement, showHubError, onAnyMessageDeleted,
     loadHubDataRef, voiceOnVoiceState, voiceOnVoiceZoneState, voiceOnVoiceZoneCreated,
@@ -279,6 +282,9 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       hubFetch("/channels").then((r) => r.json() as Promise<Channel[]>).then(setChannels).catch(() => {});
       fetchAllUsers().then(setUsers).catch(() => {});
       fetchVoiceRoster().then(setVoicePartByChannel).catch(() => {});
+    },
+    onRolesUpdated: (hubId) => {
+      if (hubId === activeHubIdRef.current) onRolesChanged();
     },
     onHubUpdated: (hubId) => {
       refreshHubInfo(hubId).then((info) => {

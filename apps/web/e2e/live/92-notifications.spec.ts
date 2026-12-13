@@ -64,20 +64,13 @@ test("mentions, replies and role mentions count in red, survive a reload and lis
     method: "POST",
     body: { name: roleName, permissions: ["messages.send"], priority: 4, mentionable: true },
   });
-  // The composer reads the hub's roles once per hub open: a role created
-  // after that is offered from the next load on.
-  await claimPrefsReload(page);
-  await page.reload();
-  await expectInHub(page);
 
   const memberName = plainName("Reader");
   const { context, page: member } = await newMemberPage(browser, memberName);
   try {
     await hubApi(page, `/users/${await pubkeyOf(page, memberName)}/roles/${role.id}`, { method: "PUT" });
-    // The member's client learns its roles at load; nothing pushes an assignment.
-    await claimPrefsReload(member);
-    await member.reload();
-    await expect(member.locator(".hub-header-button")).toBeVisible({ timeout: 30000 });
+    // No reload: roles_updated tells both clients (#586), so the owner's
+    // composer offers the new role and the member's live count knows it holds it.
     await openChannel(member, busy);
     const anchor = `anchor ${uniqueName("a")}`;
     await send(member, anchor);
