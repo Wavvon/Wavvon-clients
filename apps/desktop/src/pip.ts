@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
+import { StreamRtc } from "@wavvon/core";
 import "./pip.css";
 
 (async () => {
@@ -99,12 +100,38 @@ import "./pip.css";
     drainQueue();
   });
 
+  // On a hub that carries streams over WebRTC this window opens its own
+  // receive-only connection; the main window relays its signalling over a
+  // socket it opened for this window (ScreenShareOverlay, startPipRelay).
+  let rtc: StreamRtc | null = null;
+  await listen<Record<string, unknown>>(`pip-rtc-in-${key}`, (event) => { rtc?.handle(event.payload); });
+  await listen<{ hasAudio: boolean }>(`pip-rtc-${key}`, (event) => {
+    rtc?.closeAll();
+    const current = new StreamRtc((m) => { void emit(`pip-rtc-out-${key}`, m).catch(() => {}); }, {
+      onFailed: () => showPlaceholder(true),
+    });
+    rtc = current;
+    current.view(key, event.payload.hasAudio).then((media) => {
+      if (rtc !== current) return;
+      resetMse();
+      video.srcObject = media;
+      video.play().catch(() => {});
+      showPlaceholder(false);
+    }).catch(() => showPlaceholder(true));
+  });
+
   await listen(`pip-stream-stop-${key}`, () => {
+    rtc?.closeAll();
+    rtc = null;
+    video.srcObject = null;
     resetMse();
     video.src = "";
     video.load();
     showPlaceholder(true);
   });
+
+  // Told last, once every listener above is in place.
+  await emit(`pip-ready-${key}`, null);
 
   closeBtn.addEventListener("click", async () => {
     await emit(`pip-close-${key}`, null);

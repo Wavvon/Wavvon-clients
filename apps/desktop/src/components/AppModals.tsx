@@ -489,6 +489,8 @@ export function AppModals(p: AppModalsProps) {
         streams={voice.openedStreams}
         mediaOutputDeviceId={voice.mediaOutputDeviceId || undefined}
         onLiveBroken={voice.resubscribeStream}
+        transport={voice.streamTransport}
+        hubId={activeHubId}
       />
 
       {voice.showSharePicker && (

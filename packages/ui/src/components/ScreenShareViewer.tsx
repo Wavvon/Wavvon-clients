@@ -37,6 +37,9 @@ interface Props {
   /** Asks the hub to replay a stream from its last keyframe: the viewer has
    *  started a broken stream over and needs a header to play again. */
   onLiveBroken?: (streamId: string) => void;
+  /** "rtc" on a hub that carries streams over WebRTC: the app hands each
+   *  stream over with `attachStream` and no chunk player is set up. */
+  transport?: "chunks" | "rtc";
 }
 
 type MediaSourceCtor = typeof MediaSource;
@@ -80,6 +83,7 @@ const ScreenShareViewer = forwardRef<ScreenShareViewerRef, Props>(
       onOsPipRestoreCursor,
       onStopWatch,
       onLiveBroken,
+      transport = "chunks",
     },
     ref,
   ) => {
@@ -325,12 +329,12 @@ const ScreenShareViewer = forwardRef<ScreenShareViewerRef, Props>(
 
       for (const stream of streams) {
         if (streamStates.current.has(stream.stream_id)) continue;
-        if (!MediaSourceImpl) continue;
+        if (!MediaSourceImpl || transport === "rtc") continue;
 
         openSource(stream.stream_id, stream.mime);
       }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- openSource reads refs only
-    }, [streams, MediaSourceImpl]);
+    }, [streams, MediaSourceImpl, transport]);
 
     // Apply the selected audio output device to all video elements whenever it changes.
     useEffect(() => {
@@ -357,7 +361,7 @@ const ScreenShareViewer = forwardRef<ScreenShareViewerRef, Props>(
     const sharers = [...sharerMap.entries()];
 
     function renderVideo(stream: ActiveStream, className: string) {
-      if (!MediaSourceImpl && !webrtcStreams.current.has(stream.stream_id)) {
+      if (transport !== "rtc" && !MediaSourceImpl && !webrtcStreams.current.has(stream.stream_id)) {
         return (
           <p key={stream.stream_id} className={`muted ${className}`}>
             {t("voice.share.unsupported")}

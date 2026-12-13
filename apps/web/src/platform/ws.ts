@@ -205,7 +205,8 @@ export class HubWebSocket {
       this.pendingChunkEnvelope = { stream_id: env.stream_id, is_init: env.is_init };
     } else if (
       type === "screen_share_started" || type === "screen_share_stopped" ||
-      type === "stream_subscribed" || type === "stream_subscription_ended" || type === "hub_streams"
+      type === "stream_subscribed" || type === "stream_subscription_ended" || type === "hub_streams" ||
+      type === "stream_publish_answer" || type === "stream_view_answer" || type === "stream_rtc_error"
     ) {
       this.handlers.onScreenShare?.(tagged);
     } else if (type === "pong") {
