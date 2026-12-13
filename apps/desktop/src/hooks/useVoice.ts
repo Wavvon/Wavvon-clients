@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useCallback, useState, useEffect, useMemo, useRef } from "react";
 import type { Channel, VoiceParticipant, VoiceMuteInfo, ScreenShareOpts } from "../types";
 import { useScreenShare } from "./useScreenShare";
 import { useHubStreams } from "./useHubStreams";
@@ -120,8 +120,14 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
 
   const { sharing, startShare, stopShare, kbps: shareKbps, error: shareError, loadStreamLimits, audienceChoice: shareAudienceChoice, localStream: shareLocalStream } = useScreenShare(activeHubId, voiceChannelId);
   const screenShareViewerRef = useRef<ScreenShareViewerRef | null>(null);
-  const { hubStreams, openedStreams, openedIds, openStream, closeStream, resubscribeStream, transport: streamTransport } =
+  const { hubStreams, openedStreams, openedIds, openStream, closeStream, streamsWebrtc } =
     useHubStreams(activeHubId, screenShareViewerRef);
+  // A hub without WebRTC streams cannot show its lives: say so rather than
+  // let the click do nothing.
+  const openStreamOrSay = useCallback((channelId: string, streamId: string) => {
+    if (streamsWebrtc === false) setToast(i18n.t("voice.share.hub_too_old"));
+    else openStream(channelId, streamId);
+  }, [streamsWebrtc, openStream, setToast]);
 
   useEffect(() => {
     if (!activeHubId) {
@@ -696,10 +702,9 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     hubStreams,
     openedStreams,
     openedIds,
-    openStream,
+    openStream: openStreamOrSay,
     closeStream,
-    resubscribeStream,
-    streamTransport,
+    streamsWebrtc,
     audioProfile,
     setAudioProfile,
     customBitrate,

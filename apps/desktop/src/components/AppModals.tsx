@@ -488,8 +488,6 @@ export function AppModals(p: AppModalsProps) {
         ref={voice.screenShareViewerRef}
         streams={voice.openedStreams}
         mediaOutputDeviceId={voice.mediaOutputDeviceId || undefined}
-        onLiveBroken={voice.resubscribeStream}
-        transport={voice.streamTransport}
         hubId={activeHubId}
       />
 

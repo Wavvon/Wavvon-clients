@@ -8,9 +8,8 @@ import { createDesktopIdentity, joinHub } from "./helpers/onboardDesktop";
 //
 // Desktop's share hooks asked the shell for the hub socket without naming the
 // hub, so the call was refused and the share never started; and the shell
-// would not have handed back a token anyway (Wavvon-clients#193). Web viewers
-// only read chunks, so the assertion is the same decoded frame P64 asks of a
-// web sharer.
+// would not have handed back a token anyway (Wavvon-clients#193). The
+// assertion is the same decoded frame P64 asks of a web sharer.
 
 test.describe("desktop screen share", () => {
   let desktop: DesktopApp;

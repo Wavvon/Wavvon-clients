@@ -1442,7 +1442,7 @@
   "voice.screen_share.picker.share_webcam": "Condividi la webcam",
   "voice.screen_share.picker.title": "Condividi schermo",
   "voice.screen_share.stop": "Interrompi condivisione",
-  "voice.share.unsupported": "Questo browser non riesce a riprodurre le condivisioni schermo.",
+  "voice.share.hub_too_old": "Questo hub è troppo vecchio per la condivisione schermo.",
   "voice.share.volume": "Volume",
   "voice.share.window_enter": "Apri in una finestra",
   "voice.share.window_exit": "Rimetti dentro",

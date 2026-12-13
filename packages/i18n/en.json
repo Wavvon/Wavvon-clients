@@ -1442,7 +1442,7 @@
   "voice.screen_share.picker.share_webcam": "Share webcam",
   "voice.screen_share.picker.title": "Share screen",
   "voice.screen_share.stop": "Stop sharing",
-  "voice.share.unsupported": "This browser can't play screen shares.",
+  "voice.share.hub_too_old": "This hub is too old for screen sharing.",
   "voice.share.volume": "Volume",
   "voice.share.window_enter": "Pop out (window)",
   "voice.share.window_exit": "Pop in",

@@ -26,11 +26,6 @@ import "./pip.css";
     void invoke("set_pip_click_through", { key, on: true });
   });
 
-  let mediaSource: MediaSource | null = null;
-  let sourceBuffer: SourceBuffer | null = null;
-  const queue: ArrayBuffer[] = [];
-  let busy = false;
-
   function showPlaceholder(visible: boolean) {
     placeholder.style.display = visible ? "flex" : "none";
     video.style.display = visible ? "none" : "block";
@@ -38,70 +33,7 @@ import "./pip.css";
 
   showPlaceholder(true);
 
-  function drainQueue() {
-    if (!sourceBuffer || busy || queue.length === 0) return;
-    const chunk = queue.shift()!;
-    busy = true;
-    try {
-      sourceBuffer.appendBuffer(chunk);
-    } catch {
-      busy = false;
-      drainQueue();
-    }
-  }
-
-  function resetMse() {
-    if (mediaSource && mediaSource.readyState === "open") {
-      try { mediaSource.endOfStream(); } catch { /* already ending: nothing to close */ }
-    }
-    if (video.src && video.src.startsWith("blob:")) {
-      URL.revokeObjectURL(video.src);
-    }
-    mediaSource = null;
-    sourceBuffer = null;
-    queue.length = 0;
-    busy = false;
-  }
-
-  function initMse() {
-    resetMse();
-    const ms = new MediaSource();
-    mediaSource = ms;
-    const objectUrl = URL.createObjectURL(ms);
-    video.src = objectUrl;
-
-    ms.addEventListener("sourceopen", () => {
-      try {
-        const mimeType = MediaSource.isTypeSupported("video/webm; codecs=vp9,opus")
-          ? "video/webm; codecs=vp9,opus"
-          : "video/webm";
-        sourceBuffer = ms.addSourceBuffer(mimeType);
-        sourceBuffer.addEventListener("updateend", () => {
-          busy = false;
-          drainQueue();
-        });
-      } catch {
-        // No playable codec: sourceBuffer stays null, so chunks queue and never play.
-      }
-    }, { once: true });
-
-    video.play().catch(() => {});
-    showPlaceholder(false);
-  }
-
-  await listen<{ data: number[] }>(`pip-stream-chunk-${key}`, (event) => {
-    const bytes = new Uint8Array(event.payload.data);
-    if (!mediaSource || mediaSource.readyState !== "open") {
-      initMse();
-      queue.push(bytes.buffer);
-      return;
-    }
-    queue.push(bytes.buffer);
-    drainQueue();
-  });
-
-  // On a hub that carries streams over WebRTC this window opens its own
-  // receive-only connection; the main window relays its signalling over a
+  // This window opens its own receive-only connection; the main window relays its signalling over a
   // socket it opened for this window (ScreenShareOverlay, startPipRelay).
   let rtc: StreamRtc | null = null;
   await listen<Record<string, unknown>>(`pip-rtc-in-${key}`, (event) => { rtc?.handle(event.payload); });
@@ -113,7 +45,6 @@ import "./pip.css";
     rtc = current;
     current.view(key, event.payload.hasAudio).then((media) => {
       if (rtc !== current) return;
-      resetMse();
       video.srcObject = media;
       video.play().catch(() => {});
       showPlaceholder(false);
@@ -124,8 +55,6 @@ import "./pip.css";
     rtc?.closeAll();
     rtc = null;
     video.srcObject = null;
-    resetMse();
-    video.src = "";
     video.load();
     showPlaceholder(true);
   });

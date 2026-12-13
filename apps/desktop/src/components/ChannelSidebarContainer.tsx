@@ -218,6 +218,7 @@ export function ChannelSidebarContainer({
       onToggleHideSilenced={() => setHideSilenced((v) => !v)}
       sharing={voice.sharing}
       onScreenShare={canScreenShare || voice.sharing ? voice.handleScreenShare : undefined}
+      screenShareUnavailableReason={voice.streamsWebrtc === false ? t("voice.share.hub_too_old") : undefined}
       voiceGains={voice.voiceGains}
       onSetVoiceGain={voice.setVoiceGain}
       inboundWhispers={whisper.inboundWhispers}

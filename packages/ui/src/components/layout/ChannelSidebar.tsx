@@ -189,6 +189,8 @@ interface Props {
   onToggleHideSilenced?: () => void;
   sharing?: boolean;
   onScreenShare?: () => void;
+  /** Set when the hub cannot take a share: the control stays, disabled, with this as its reason. */
+  screenShareUnavailableReason?: string;
   /** Present = video toggle enumerates cameras and picks the first available
    *  device when turning video on (the callee decides what to do with it). */
   videoEnabled?: boolean;
@@ -252,7 +254,7 @@ export function ChannelSidebar({
   onVoiceJoin, onVoiceLeave, onParticipantContextMenu, voiceChannelsOnly,
   onSelectAllianceChannel, onJoinAllianceVoice, onSelectConversation,
   onOpenFriends, onToggleSelfMute, onToggleSelfDeafen,
-  onDragEnd, onToggleHideSilenced, sharing, onScreenShare,
+  onDragEnd, onToggleHideSilenced, sharing, onScreenShare, screenShareUnavailableReason,
   videoEnabled, onToggleVideo,
   voiceGains, onSetVoiceGain, inboundWhispers, speaking, cameraOn, hasDraft,
   isWhispering, whisperTargets, whisperLists, showWhisperPanel,
@@ -946,7 +948,8 @@ export function ChannelSidebar({
                       <button
                         onClick={onScreenShare}
                         className={`btn-icon-gear ${sharing ? "active" : ""}`}
-                        title={sharing ? t("voice.screen_share.stop") : t("voice.screen_share")}
+                        disabled={!sharing && !!screenShareUnavailableReason}
+                        title={sharing ? t("voice.screen_share.stop") : screenShareUnavailableReason ?? t("voice.screen_share")}
                       >
                         <ScreenShareIcon />
                       </button>

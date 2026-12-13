@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { channelButton, createChannel, expectInHub, newMemberPage, uniqueName, reportLiveRestarts } from "./helpers/live";
+import { channelButton, createChannel, expectInHub, newMemberPage, uniqueName } from "./helpers/live";
 
 // P93 — the camera that rides along a screen share can be watched on its own (#753).
 //
@@ -25,7 +25,6 @@ test("the camera of a screen share shows on its own and its chip says so", async
   await joinVoice(page, channel);
 
   const { context, page: viewer } = await newMemberPage(browser, uniqueName("Viewer"));
-  const report = reportLiveRestarts(viewer);
   try {
     await joinVoice(viewer, channel);
     await page.getByRole("button", { name: "Share screen" }).click();
@@ -63,7 +62,6 @@ test("the camera of a screen share shows on its own and its chip says so", async
     const camAt = await time("webcam-overlay");
     await expect.poll(() => time("webcam-overlay"), { timeout: 15000 }).toBeGreaterThan(camAt + 1);
   } finally {
-    report();
     await context.close();
   }
 });

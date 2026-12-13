@@ -445,15 +445,3 @@ export async function deleteSelectedRole(page: Page): Promise<void> {
   await confirmInApp(page);
   await expect(page.getByRole("button", { name: "+ New role", exact: true })).toBeVisible({ timeout: 10000 });
 }
-
-/** Collects the viewer's "[live] … starting over" warnings and reports them
- *  on the test, so a run shows whether a live had to restart and why (#761). */
-export function reportLiveRestarts(page: Page): () => void {
-  const seen: string[] = [];
-  page.on("console", (m) => { if (m.text().startsWith("[live]")) seen.push(m.text()); });
-  return () => {
-    if (seen.length === 0) return;
-    test.info().annotations.push({ type: "live restarts", description: seen.join(" | ") });
-    console.log(`live restarts: ${seen.join(" | ")}`);
-  };
-}

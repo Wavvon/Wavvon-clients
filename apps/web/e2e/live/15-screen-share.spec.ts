@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { channelButton, createChannel, expectInHub, newMemberPage, uniqueName } from "./helpers/live";
 
 // P15 — outbound screen share (web could previously only VIEW shares). The
-// sharer captures via getDisplayMedia + MediaRecorder and relays chunks over
+// sharer captures via getDisplayMedia and publishes over WebRTC through
 // the hub; a second client in the channel receives screen_share_started and
 // renders the viewer panel. Runs on fake media (see playwright.config args).
 

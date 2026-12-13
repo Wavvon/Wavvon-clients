@@ -232,6 +232,7 @@ export function ChannelSidebarContainer({
         if (screenShare.sharing) screenShare.handleStopShare();
         else if (selectedChannel) void screenShare.handleStartShare(selectedChannel.id);
       } : undefined}
+      screenShareUnavailableReason={activeHubSupports("streams.webrtc") ? undefined : t("voice.share.hub_too_old")}
       videoEnabled={video.videoEnabled}
       onToggleVideo={canUseCamera || video.videoEnabled ? video.handleToggleVideo : undefined}
       isWhispering={whisper.isWhispering}

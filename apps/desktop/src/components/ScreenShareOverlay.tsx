@@ -14,9 +14,6 @@ function openOsPipWindow(key: string) {
 function closeOsPipWindow(key: string) {
   return invoke<void>("close_pip_window", { key });
 }
-function sendOsPipChunk(key: string, data: ArrayBuffer) {
-  emit(`pip-stream-chunk-${key}`, { data: Array.from(new Uint8Array(data)) }).catch(() => {});
-}
 function stopOsPipStream(key: string) {
   emit(`pip-stream-stop-${key}`, null).catch(() => {});
 }
@@ -36,15 +33,14 @@ function listenOsPipClose(key: string, onClosed: () => void) {
   };
 }
 
-/** On a hub that carries streams over WebRTC a pop-out plays its own
- *  receive-only connection: a MediaStream cannot cross windows. Its
+/** A pop-out plays its own receive-only connection: a MediaStream cannot cross windows. Its
  *  signalling travels through this window over a socket opened for it alone,
  *  so the pop-out holds no session token and the hub sees a session of its
  *  own (one viewer per stream per session: sharing this window's socket
  *  would replace the in-app viewer). Returns the teardown. */
 async function startPipRelay(hubId: string, key: string, hasAudio: boolean): Promise<() => void> {
   const info = await invoke<{ hub_url: string; token: string }>("get_hub_ws_info", { hubId });
-  const ws = new WebSocket(`${info.hub_url.replace(/^http/, "ws")}/ws?token=${encodeURIComponent(info.token)}&streams=on_request`);
+  const ws = new WebSocket(`${info.hub_url.replace(/^http/, "ws")}/ws?token=${encodeURIComponent(info.token)}`);
   let open = false;
   let ready = false;
   const start = () => {
@@ -74,8 +70,6 @@ async function startPipRelay(hubId: string, key: string, hasAudio: boolean): Pro
 interface Props {
   streams: ActiveStream[];
   mediaOutputDeviceId?: string;
-  onLiveBroken?: (streamId: string) => void;
-  transport?: "chunks" | "rtc";
   hubId?: string | null;
 }
 
@@ -85,15 +79,11 @@ function SharerWindow({
   mediaOutputDeviceId,
   viewerRef,
   defaultIndex,
-  onLiveBroken,
-  transport,
   hubId,
 }: {
   sharerPubkey: string;
   streams: ActiveStream[];
   mediaOutputDeviceId?: string;
-  onLiveBroken?: (streamId: string) => void;
-  transport?: "chunks" | "rtc";
   hubId?: string | null;
   viewerRef: React.RefObject<ScreenShareViewerRef | null>;
   defaultIndex: number;
@@ -121,13 +111,13 @@ function SharerWindow({
     return () => { for (const stop of open.values()) stop(); open.clear(); };
   }, []);
   const openPip = useCallback(async (key: string) => {
-    if (transport === "rtc" && hubId) {
+    if (hubId) {
       stopRelay(key);
       const hasAudio = streams.find((s) => s.stream_id === key)?.has_audio ?? false;
       relays.current.set(key, await startPipRelay(hubId, key, hasAudio));
     }
     await openOsPipWindow(key);
-  }, [transport, hubId, streams, stopRelay]);
+  }, [hubId, streams, stopRelay]);
   const closePip = useCallback((key: string) => {
     stopRelay(key);
     return closeOsPipWindow(key);
@@ -200,12 +190,9 @@ function SharerWindow({
           mediaOutputDeviceId={mediaOutputDeviceId}
           onOpenOsPipWindow={openPip}
           onCloseOsPipWindow={closePip}
-          onOsPipChunk={sendOsPipChunk}
           onOsPipStop={stopOsPipStream}
           onListenOsPipClose={listenPipClose}
           onOsPipRestoreCursor={restoreOsPipCursor}
-          onLiveBroken={onLiveBroken}
-          transport={transport}
         />
       </div>
       {!minimized && (
@@ -221,7 +208,7 @@ function SharerWindow({
 }
 
 export const ScreenShareOverlay = forwardRef<ScreenShareViewerRef, Props>(
-  ({ streams, mediaOutputDeviceId, onLiveBroken, transport, hubId }, ref) => {
+  ({ streams, mediaOutputDeviceId, hubId }, ref) => {
     const viewerRefsMap = useRef<Map<string, React.RefObject<ScreenShareViewerRef | null>>>(new Map());
 
     // Group streams by sharer.
@@ -245,10 +232,6 @@ export const ScreenShareOverlay = forwardRef<ScreenShareViewerRef, Props>(
 
     // Composite ref: route each call to the viewer that owns that stream_id.
     useImperativeHandle(ref, () => ({
-      appendChunk(streamId, isInit, data) {
-        const sharer = streams.find((s) => s.stream_id === streamId)?.sharer_pubkey;
-        if (sharer) viewerRefsMap.current.get(sharer)?.current?.appendChunk(streamId, isInit, data);
-      },
       stopStream(streamId) {
         const sharer = streams.find((s) => s.stream_id === streamId)?.sharer_pubkey;
         if (sharer) viewerRefsMap.current.get(sharer)?.current?.stopStream(streamId);
@@ -274,8 +257,6 @@ export const ScreenShareOverlay = forwardRef<ScreenShareViewerRef, Props>(
               mediaOutputDeviceId={mediaOutputDeviceId}
               viewerRef={viewerRef}
               defaultIndex={i}
-              onLiveBroken={onLiveBroken}
-              transport={transport}
               hubId={hubId}
             />
           );

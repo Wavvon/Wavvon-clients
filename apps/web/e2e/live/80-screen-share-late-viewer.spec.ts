@@ -3,11 +3,8 @@ import { channelButton, createChannel, expectInHub, newMemberPage, uniqueName } 
 
 // P80 — a live opened late still plays (Wavvon-clients#486).
 //
-// P64 opens the live a moment after it starts, so the viewer receives the
-// recorder's byte stream from its first chunk on. A viewer who opens it later
-// used to receive the first chunk and then slices from the middle of the
-// stream, which cannot decode: one frame, then nothing. The hub now replays the
-// header and the bytes since the newest keyframe, and the viewer jumps to them.
+// P64 opens the live a moment after it starts. A viewer who opens it later
+// joins a stream already running, and must still get a keyframe and decode.
 // Same assertions as P64, after a 20 s wait before opening the live.
 
 async function joinVoice(page: Page, channel: string) {
@@ -69,9 +66,8 @@ test("a live opened 20 s after it started still plays", async ({ page, browser }
     expect(selfDecoded, "the sharer must be capturing something").not.toBeNull();
 
     // The claim: pixels crossed the hub and decoded on the other side. The
-    // sharer's MediaRecorder emits on an interval, and MSE needs the init
-    // segment plus a media segment before the first frame, so this is given
-    // room.
+    // connection needs its ICE and DTLS handshake and a keyframe before the
+    // first frame, so this is given room.
     // When this goes red, say what the viewer had: buffered ranges, ready
     // state and any media error separate "nothing arrived" from "arrived and
     // did not decode".

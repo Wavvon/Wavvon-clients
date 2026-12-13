@@ -37,7 +37,6 @@ export interface UseWsHandlersParams {
   onDmMemberChanged: (raw: unknown) => void;
   receiveTyping: (raw: Record<string, unknown>) => void;
   onScreenShare: (raw: unknown) => void;
-  onScreenShareChunk: (streamId: string, isInit: boolean, data: ArrayBuffer) => void;
   resubscribeStreams: () => void;
   receiveSoundboardPlayed: (raw: unknown) => void;
   handleStatusChange: (hubId: string, hubName: string, connected: boolean, setAssertive: (msg: string) => void) => void;
@@ -80,7 +79,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
     myPresenceRef, effectiveNotifyModeRef, mentionPingEnabledRef, whisperOptoutRef,
     setMessages, setStickToBottom, setNewWhileScrolledUp, bumpUnread,
     setUsers, setChannels, setHubs, setActiveHubTimezone, onRolesChanged, setVoicePartByChannel,
-    onDm, onDmMemberChanged, receiveTyping, onScreenShare, onScreenShareChunk, resubscribeStreams,
+    onDm, onDmMemberChanged, receiveTyping, onScreenShare, resubscribeStreams,
     receiveSoundboardPlayed, handleStatusChange, setAssertiveAnnouncement, showHubError, onAnyMessageDeleted,
     loadHubDataRef, voiceOnVoiceState, voiceOnVoiceZoneState, voiceOnVoiceZoneCreated,
     voiceOnVoiceZoneDestroyed, voiceOnVoicePositionUpdated, voiceOnVoicePositionRefused, voiceOnVoiceKeyReceived,
@@ -202,7 +201,6 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       receiveTyping(raw as Record<string, unknown>);
     },
     onScreenShare,
-    onScreenShareChunk,
     onStatusChange: (connected, hubId) => {
       const hubName = hubsRef.current.find((h) => h.hub_id === hubId)?.hub_name ?? "hub";
       handleStatusChange(hubId, hubName, connected, setAssertiveAnnouncement);

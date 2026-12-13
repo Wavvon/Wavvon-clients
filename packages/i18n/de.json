@@ -1442,7 +1442,7 @@
   "voice.screen_share.picker.share_webcam": "Webcam teilen",
   "voice.screen_share.picker.title": "Bildschirm teilen",
   "voice.screen_share.stop": "Übertragung beenden",
-  "voice.share.unsupported": "Dieser Browser kann keine Bildschirmfreigabe abspielen.",
+  "voice.share.hub_too_old": "Dieser Hub ist zu alt für Bildschirmfreigabe.",
   "voice.share.volume": "Lautstärke",
   "voice.share.window_enter": "In ein Fenster lösen",
   "voice.share.window_exit": "Wieder einfügen",
