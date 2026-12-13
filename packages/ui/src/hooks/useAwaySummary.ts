@@ -34,14 +34,21 @@ export function useAwaySummary(deps: AwaySummaryDeps) {
   const { storageKey } = deps;
   useEffect(() => {
     if (!storageKey || sinceRef.current !== undefined) return;
-    const raw = Number(localStorage.getItem(storageKey));
+    // The web client may reload itself once at startup, after the heartbeat
+    // below has already moved the last run to now; the page session keeps the
+    // value read before that reload until the summary has been worked out.
+    const pendingKey = `${storageKey}:pending`;
+    const pending = sessionStorage.getItem(pendingKey);
+    const raw = Number(pending ?? localStorage.getItem(storageKey));
     sinceRef.current = Number.isFinite(raw) && raw > 0 ? raw : null;
+    sessionStorage.setItem(pendingKey, String(sinceRef.current ?? 0));
     const beat = () => localStorage.setItem(storageKey, String(Date.now()));
     beat();
     const id = window.setInterval(beat, HEARTBEAT_MS);
     window.addEventListener("pagehide", beat);
     const settle = window.setTimeout(() => {
       doneRef.current = true;
+      sessionStorage.removeItem(pendingKey);
       const since = sinceRef.current;
       if (since == null) return;
       const s = awaySummary(rowsRef.current, since);
