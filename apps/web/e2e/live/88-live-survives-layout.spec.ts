@@ -4,9 +4,8 @@ import { channelButton, createChannel, expectInHub, newMemberPage, uniqueName } 
 // P88 — an open live keeps playing when the stage changes layout.
 //
 // Switching the stage to the free layout mounts the lives viewer again, and a
-// new MediaSource without the stream's init segment decodes nothing: the live
-// went black for good. The viewer now subscribes again on remount and the hub
-// replays the init segment with the last keyframe.
+// new video element holds no MediaStream: the live went black for good. The
+// app now hands the open streams to the new viewer on remount.
 
 async function joinVoice(page: Page, channel: string) {
   await channelButton(page, channel).dblclick();

@@ -27,7 +27,6 @@ export type {
   AllianceDetail,
   AllianceInvite,
   WsScreenShareStarted,
-  WsScreenShareChunkOut,
   WsScreenShareStopped,
   SyncResult,
   PendingAllianceInvite,

@@ -19,7 +19,6 @@ export interface WsHandlers {
   onVoicePositionUpdated?: (e: object) => void;
   onVoiceZoneState?: (e: object) => void;
   onScreenShare?: (e: object) => void;
-  onScreenShareChunk?: (streamId: string, isInit: boolean, data: ArrayBuffer) => void;
   onStatusChange?: (connected: boolean, hubId: string) => void;
   onPin?: (e: object) => void;
   onPoll?: (e: object) => void;
@@ -78,7 +77,6 @@ export class HubWebSocket {
    *  window: the hub already accumulates over the session. */
   private outboundLossPct: number | null = null;
   private pingTimer: number | null = null;
-  private pendingChunkEnvelope: { stream_id: string; is_init: boolean } | null = null;
 
   constructor(
     private hub_url: string,
@@ -93,10 +91,7 @@ export class HubWebSocket {
     const base = this.hub_url
       .replace(/^http:\/\//, "ws://")
       .replace(/^https:\/\//, "wss://");
-    // A live reaches us only once opened (#259); read at every connect, so a
-    // reconnect after capabilities arrive picks it up.
-    const onRequest = hubSupports(this.hub_id, "screenshare.onrequest") ? "&streams=on_request" : "";
-    return `${base}/ws?${credential}${onRequest}`;
+    return `${base}/ws?${credential}`;
   }
 
   /** What goes in the socket URL: a single-use ticket where the hub offers
@@ -132,7 +127,6 @@ export class HubWebSocket {
 
   private open(credential: string): void {
     this.ws = new WebSocket(this.wsUrl(credential));
-    this.ws.binaryType = "arraybuffer";
 
     this.ws.onopen = () => {
       this.backoff = BACKOFF_INITIAL;
@@ -142,20 +136,10 @@ export class HubWebSocket {
     };
 
     this.ws.onmessage = (ev) => {
-      if (ev.data instanceof ArrayBuffer) {
-        if (this.pendingChunkEnvelope) {
-          this.handlers.onScreenShareChunk?.(
-            this.pendingChunkEnvelope.stream_id,
-            this.pendingChunkEnvelope.is_init,
-            ev.data,
-          );
-          this.pendingChunkEnvelope = null;
-        }
-        return;
-      }
+      if (typeof ev.data !== "string") return;
       let msg: Record<string, unknown>;
       try {
-        msg = JSON.parse(ev.data as string) as Record<string, unknown>;
+        msg = JSON.parse(ev.data) as Record<string, unknown>;
       } catch {
         return;
       }
@@ -164,13 +148,11 @@ export class HubWebSocket {
 
     this.ws.onclose = () => {
       this.stopProbing();
-      this.pendingChunkEnvelope = null;
       this.handlers.onStatusChange?.(false, this.hub_id);
       if (!this.closed) this.scheduleReconnect();
     };
 
     this.ws.onerror = () => {
-      this.pendingChunkEnvelope = null;
       this.ws?.close();
     };
   }
@@ -200,12 +182,9 @@ export class HubWebSocket {
       type === "voice_hands" || type === "voice_pins" || type === "voice_talk_granted" || type === "voice_rtc_answer"
     ) {
       this.handlers.onVoiceState?.(tagged);
-    } else if (type === "screen_share_chunk") {
-      const env = tagged as unknown as { stream_id: string; is_init: boolean };
-      this.pendingChunkEnvelope = { stream_id: env.stream_id, is_init: env.is_init };
     } else if (
       type === "screen_share_started" || type === "screen_share_stopped" ||
-      type === "stream_subscribed" || type === "stream_subscription_ended" || type === "hub_streams" ||
+      type === "hub_streams" ||
       type === "stream_publish_answer" || type === "stream_view_answer" || type === "stream_rtc_error"
     ) {
       this.handlers.onScreenShare?.(tagged);
@@ -341,15 +320,6 @@ export class HubWebSocket {
     }
   }
 
-  // Send a raw binary frame (screen-share chunk payload). The hub pairs it
-  // with the immediately-preceding `screen_share_chunk` JSON envelope, so
-  // callers must send() the envelope first, then sendBinary() the bytes.
-  sendBinary(data: ArrayBuffer): void {
-    if (this.ws?.readyState === WebSocket.OPEN) {
-      this.ws.send(data);
-    }
-  }
-
   subscribeChannel(channelId: string): void {
     this.send({ type: "subscribe", channel_id: channelId });
   }
@@ -466,15 +436,9 @@ export class HubWebSocket {
     });
   }
 
-  // --- Hub-streams (cross-channel screen-share discovery/subscribe) ---
+  // --- Hub-streams (cross-channel screen-share discovery) ---
   requestStreamList(): void {
     this.send({ type: "stream_list" });
-  }
-  subscribeStream(sourceChannelId: string, streamId: string): void {
-    this.send({ type: "stream_subscribe", source_channel_id: sourceChannelId, stream_id: streamId });
-  }
-  unsubscribeStream(sourceChannelId: string, streamId: string): void {
-    this.send({ type: "stream_unsubscribe", source_channel_id: sourceChannelId, stream_id: streamId });
   }
 
   /** Roster removal is WS-authoritative (voice-transport-v2.md): closing the

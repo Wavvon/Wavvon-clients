@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { channelButton, createChannel, expectInHub, newMemberPage, uniqueName, reportLiveRestarts } from "./helpers/live";
+import { channelButton, createChannel, expectInHub, newMemberPage, uniqueName } from "./helpers/live";
 
 // P89 — a viewer who moves around keeps the live (clients#514).
 //
@@ -37,7 +37,6 @@ test("the live decodes again after the viewer visits a text channel", async ({ p
   await joinVoice(page, voice);
 
   const { context, page: viewer } = await newMemberPage(browser, uniqueName("Roamer"));
-  const report = reportLiveRestarts(viewer);
   try {
     await joinVoice(viewer, voice);
     await startShare(page, "room");
@@ -57,7 +56,6 @@ test("the live decodes again after the viewer visits a text channel", async ({ p
       message: "the live must decode again after the viewer comes back",
     }).toBeGreaterThan(0);
   } finally {
-    report();
     await context.close();
   }
 });
@@ -73,7 +71,6 @@ test("a hub-wide live survives the viewer joining another voice room", async ({ 
   await joinVoice(page, stage);
 
   const { context, page: viewer } = await newMemberPage(browser, uniqueName("Hopper"));
-  const report = reportLiveRestarts(viewer);
   try {
     await joinVoice(viewer, stage);
     await startShare(page, "hub");
@@ -95,7 +92,6 @@ test("a hub-wide live survives the viewer joining another voice room", async ({ 
       message: "the hub-wide live must decode from another voice room",
     }).toBeGreaterThan(0);
   } finally {
-    report();
     await context.close();
   }
 });

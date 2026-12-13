@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ScreenShareOpts, ScreenShareViewerRef, StreamLimits } from "@wavvon/ui";
 import { StreamRtc } from "@wavvon/core";
+import i18n from "@wavvon/i18n";
 import { activeHubSupports, activeSession, get_hub_ws_info } from "@platform";
 import { WebScreenShareSession } from "../platform/screenShare";
 import type { ActiveStream, HubStreamInfo } from "../types";
@@ -11,17 +12,13 @@ interface UseScreenShareParams {
 }
 
 // Outbound screen share, the lives announced to us, and which of them we
-// opened. On a hub with `streams.webrtc` a stream travels over WebRTC through
-// the hub (screen-share-sfu.md): opening one is a receive-only connection and
-// the viewer plays its MediaStream. Otherwise it is the chunk relay. Nothing opens by itself (#259): opening sends
-// `stream_subscribe`, closing `stream_unsubscribe`, and the viewer only
-// renders opened streams, so on a hub without `screenshare.onrequest` the
-// chunks of a closed live are dropped here instead of at the hub.
+// opened. A stream travels over WebRTC through the hub (screen-share-sfu.md):
+// opening one is a receive-only connection and the viewer plays its
+// MediaStream. Nothing opens by itself (#259). A hub without `streams.webrtc`
+// can be neither shared to nor watched.
 export function useScreenShare({ activeHubIdRef, showHubError }: UseScreenShareParams) {
   // A viewer that mounts again (the stage switching layout, the member coming
-  // back to the room) starts new MediaSources that have not seen the stream's
-  // init segment, and shows black. Subscribing again makes the hub replay it
-  // with the last keyframe, as it does for a late viewer.
+  // back to the room) holds no MediaStream and shows black: hand it the open ones.
   const screenShareViewerRef = useMemo(() => {
     let current: ScreenShareViewerRef | null = null;
     let mountedBefore = false;
@@ -69,7 +66,6 @@ export function useScreenShare({ activeHubIdRef, showHubError }: UseScreenShareP
     }
     return rtcRef.current.rtc;
   }
-  const screenShareTransport: "rtc" | "chunks" = activeHubSupports("streams.webrtc") ? "rtc" : "chunks";
 
   function openRtc(streamId: string) {
     const rtc = streamRtc();
@@ -112,6 +108,7 @@ export function useScreenShare({ activeHubIdRef, showHubError }: UseScreenShareP
     const ws = activeSession().ws;
     if (!ws) { showHubError("Not connected"); return; }
     const rtc = streamRtc();
+    if (!rtc) { showHubError("Screen share: " + i18n.t("voice.share.hub_too_old")); return; }
     const session = new WebScreenShareSession(ws, channelId, {
       onBitrate: (kbps) => setShareKbps(kbps),
       onEnded: () => {
@@ -172,46 +169,36 @@ export function useScreenShare({ activeHubIdRef, showHubError }: UseScreenShareP
     setShowHubStreams(true);
   }
   function handleWatchStream(channelId: string, streamId: string) {
+    if (!streamRtc()) { showHubError("Live: " + i18n.t("voice.share.hub_too_old")); return; }
     requested.current.set(streamId, channelId);
-    // A live from another channel may not have been announced here; over the
-    // chunk relay `stream_subscribed` adds it, over WebRTC nothing does.
+    // A live from another channel may not have been announced here.
     const listed = hubStreams.find((s) => s.stream_id === streamId);
-    if (listed && screenShareTransport === "rtc") {
+    if (listed) {
       setLiveStreams((prev) => prev.some((s) => s.stream_id === streamId) ? prev : [...prev, { ...listed, channel_id: channelId }]);
     }
     setOpenedIds((prev) => new Set(prev).add(streamId));
   }
   function handleStopWatchStream(_channelId: string, streamId: string) {
-    const channelId = requested.current.get(streamId);
     requested.current.delete(streamId);
     rtcMedia.current.delete(streamId);
     rtcRef.current?.rtc.closeView(streamId);
-    if (channelId && screenShareTransport === "chunks") {
-      try { activeSession().ws?.unsubscribeStream(channelId, streamId); } catch { /* ws not ready */ }
-    }
     setOpenedIds((prev) => { const next = new Set(prev); next.delete(streamId); return next; });
     screenShareViewerRef.current?.stopStream(streamId);
   }
 
   const openRtcRef = useRef(openRtc);
   openRtcRef.current = openRtc;
-  // Subscribe after the commit that rendered the opened stream, so the viewer
-  // already holds a MediaSource when the replayed init segment arrives.
   const sent = useRef<Set<string>>(new Set());
   useEffect(() => {
     for (const id of openedIds) {
       if (sent.current.has(id)) continue;
-      const channelId = requested.current.get(id);
-      if (!channelId) continue;
+      if (!requested.current.has(id)) continue;
       sent.current.add(id);
-      if (streamRtc()) { openRtcRef.current(id); continue; }
-      try { activeSession().ws?.subscribeStream(channelId, id); } catch { /* ws not ready */ }
+      openRtcRef.current(id);
     }
     for (const id of sent.current) if (!openedIds.has(id)) sent.current.delete(id);
   }, [openedIds]);
 
-  // Only streams already subscribed: one opened just now is subscribed by the
-  // effect above, and a second subscribe would replay it twice.
   onRtcFailed.current = (streamId, role) => {
     if (role === "publish") {
       showHubError("Screen share: the connection to the hub was lost");
@@ -225,29 +212,10 @@ export function useScreenShare({ activeHubIdRef, showHubError }: UseScreenShareP
   resyncRef.current = () => {
     // A viewer mounted again holds no MediaStream: hand it the ones open.
     for (const [id, media] of rtcMedia.current) screenShareViewerRef.current?.attachStream(id, media);
-    if (rtcRef.current) return;
-    for (const id of sent.current) {
-      const channelId = requested.current.get(id);
-      if (!channelId) continue;
-      try { activeSession().ws?.subscribeStream(channelId, id); } catch { /* ws not ready */ }
-    }
   };
 
   function resubscribeStreams() {
-    if (streamRtc()) {
-      for (const id of requested.current.keys()) openRtc(id);
-      return;
-    }
-    for (const [id, channelId] of requested.current) {
-      try { activeSession().ws?.subscribeStream(channelId, id); } catch { /* ws not ready */ }
-    }
-  }
-
-  function resubscribeStream(streamId: string) {
-    if (streamRtc()) { openRtc(streamId); return; }
-    const channelId = requested.current.get(streamId);
-    if (!channelId) return;
-    try { activeSession().ws?.subscribeStream(channelId, streamId); } catch { /* ws not ready */ }
+    for (const id of requested.current.keys()) openRtc(id);
   }
 
   function forget(streamId: string) {
@@ -285,29 +253,11 @@ export function useScreenShare({ activeHubIdRef, showHubError }: UseScreenShareP
       setHubStreams((prev) => prev.filter((s) => s.stream_id !== streamId));
     } else if (m.type === "hub_streams") {
       setHubStreams((m.streams as HubStreamInfo[]) ?? []);
-    } else if (m.type === "stream_subscribed") {
-      // A cross-channel stream may not have been announced to us.
-      const streamId = m.stream_id as string;
-      setLiveStreams((prev) => prev.some((s) => s.stream_id === streamId) ? prev : [...prev, {
-        channel_id: m.source_channel_id as string,
-        stream_id: streamId,
-        sharer_pubkey: m.sharer_pubkey as string,
-        kind: (m.kind as "screen" | "webcam") ?? "screen",
-        mime: m.mime as string,
-        has_audio: !!m.has_audio,
-      }]);
-    } else if (m.type === "stream_subscription_ended") {
-      forget(m.stream_id as string);
     }
-  }
-
-  function onScreenShareChunk(streamId: string, isInit: boolean, data: ArrayBuffer) {
-    screenShareViewerRef.current?.appendChunk(streamId, isInit, data);
   }
 
   return {
     screenShareViewerRef,
-    screenShareTransport,
     activeScreenShares,
     liveStreams,
     openedIds,
@@ -327,8 +277,6 @@ export function useScreenShare({ activeHubIdRef, showHubError }: UseScreenShareP
     handleWatchStream,
     handleStopWatchStream,
     onScreenShare,
-    onScreenShareChunk,
     resubscribeStreams,
-    resubscribeStream,
   };
 }

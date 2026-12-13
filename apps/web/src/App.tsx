@@ -575,7 +575,7 @@ export default function App({ initialView }: AppProps = {}) {
     screenShareViewerRef, activeScreenShares,
     hubStreams, showHubStreams, setShowHubStreams, openedIds,
     handleStartShare, handleOpenHubStreams, handleWatchStream,
-    handleStopWatchStream, onScreenShare, onScreenShareChunk, resubscribeStreams,
+    handleStopWatchStream, onScreenShare, resubscribeStreams,
   } = screenShare;
 
   const hubsRef = useRef<Hub[]>([]);
@@ -623,7 +623,7 @@ export default function App({ initialView }: AppProps = {}) {
     onRolesChanged: () => { hubFetch("/me").then((r) => r.json() as Promise<MeInfo>).then(setMeInfo).catch(() => {}); },
     setVoicePartByChannel: voice.setVoicePartByChannel,
     onDm, onDmMemberChanged, receiveTyping,
-    onScreenShare, onScreenShareChunk, resubscribeStreams, receiveSoundboardPlayed,
+    onScreenShare, resubscribeStreams, receiveSoundboardPlayed,
     handleStatusChange, setAssertiveAnnouncement, showHubError,
     onAnyMessageDeleted: saved.markDeleted,
     loadHubDataRef,

@@ -191,15 +191,6 @@ export interface WsScreenShareStarted {
   has_audio: boolean;
 }
 
-export interface WsScreenShareChunkOut {
-  type: "screen_share_chunk";
-  channel_id: string;
-  stream_id: string;
-  sharer_pubkey: string;
-  seq: number;
-  is_init: boolean;
-}
-
 export interface WsScreenShareStopped {
   type: "screen_share_stopped";
   channel_id: string;

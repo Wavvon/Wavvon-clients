@@ -27,8 +27,8 @@ function StreamVideo({ stream, mirrored }: { stream: MediaStream; mirrored?: boo
   return <video ref={ref} className={`voice-tile-camera${mirrored ? " mirrored" : ""}`} autoPlay muted playsInline />;
 }
 
-/** The lives open in the room, captured from their players on the page: a
- *  MediaSource feeds one element only, so the window shows copies. */
+/** The lives open in the room, captured from their players on the page, so the
+ *  window shows copies. */
 function useCapturedLives(key: string): MediaStream[] {
   const [streams, setStreams] = useState<MediaStream[]>([]);
   useEffect(() => {
