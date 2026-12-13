@@ -103,7 +103,7 @@ export class StreamRtc {
     if (msg.type === "stream_rtc_error") {
       // The error names the stream, not the offer: it fails whichever is
       // waiting, and an offer that was not waiting has nothing to fail.
-      const err = new Error(typeof msg.message === "string" ? msg.message : "stream refused");
+      const err = new Error(String(msg.message ?? msg.type));
       for (const role of ["publish", "view"] as const) {
         this.settle(key(role, streamId), (p) => p.reject(err));
       }
