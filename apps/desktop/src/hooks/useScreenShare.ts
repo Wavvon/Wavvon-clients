@@ -4,6 +4,7 @@ import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { invoke } from "@tauri-apps/api/core";
 import type { ScreenShareOpts } from "../types";
 import i18n from "@wavvon/i18n";
+import { StreamRtc } from "@wavvon/core";
 
 interface WsInfo {
   hub_url: string;
@@ -27,8 +28,8 @@ function buildWsUrl(hubUrl: string, token: string): string {
   return `${hubUrl.replace(/^http/, "ws")}/ws?token=${encodeURIComponent(token)}`;
 }
 
-// Chunks only, like web: a WebRTC sharer would be invisible to every web
-// viewer, which cannot negotiate a peer connection.
+// On a hub with `streams.webrtc` each stream goes to the hub over WebRTC
+// (screen-share-sfu.md), as web sends it; otherwise over the chunk relay.
 export function useScreenShare(hubId: string | null, channelId: string | null) {
   const [sharing, setSharing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,6 +42,7 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
   const streamIdsRef = useRef<string[]>([]);
   const bytesInWindowRef = useRef(0);
   const kbpsIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const rtcRef = useRef<StreamRtc | null>(null);
 
   // Stable per hub, so the dialog fetches once per opening.
   // Read with the limits from the same /info: whether the hub takes an
@@ -67,8 +69,39 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
       return;
     }
 
+    const caps = await fetchWithTimeout(`${wsInfo.hub_url.replace(/\/+$/, "")}/info`)
+      .then((r) => r.json() as Promise<{ capabilities?: string[] }>)
+      .then((i) => i.capabilities ?? [])
+      .catch(() => [] as string[]);
     const ws = new WebSocket(buildWsUrl(wsInfo.hub_url, wsInfo.token));
     wsRef.current = ws;
+    const rtc = caps.includes("streams.webrtc")
+      ? new StreamRtc((m) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); }, {
+        onFailed: () => {
+          setError(i18n.t("errors.screen_share_connection"));
+          stopShare();
+        },
+      })
+      : null;
+    rtcRef.current = rtc;
+    ws.onmessage = (event) => {
+      if (!rtc || typeof event.data !== "string") return;
+      try { rtc.handle(JSON.parse(event.data)); } catch { /* not JSON */ }
+    };
+    const opened = new Promise<void>((resolve) => {
+      if (ws.readyState === WebSocket.OPEN) resolve();
+      else ws.addEventListener("open", () => resolve(), { once: true });
+    });
+    const publish = (stream: MediaStream, streamId: string, kbps: number) => {
+      const video = stream.getVideoTracks()[0];
+      if (video) video.contentHint = streamId === streamIdsRef.current[0] ? "detail" : "motion";
+      void opened
+        .then(() => rtc!.publish(streamId, stream, kbps))
+        .catch((e: unknown) => {
+          setError(String(e instanceof Error ? e.message : e));
+          stopShare();
+        });
+    };
 
     ws.onerror = () => setError(i18n.t("errors.screen_share_connection"));
 
@@ -98,16 +131,17 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
         channel_id: channelId,
         stream_id: screenStreamId,
         kind: "screen",
-        mime,
+        mime: rtc ? "video/vp8" : mime,
         has_audio: hasAudio,
-        transport: "chunks",
+        ...(rtc ? {} : { transport: "chunks" }),
         ...declared,
       }));
     };
     ws.onopen = announce;
     if (ws.readyState === WebSocket.OPEN) announce();
 
-    startRecorder(ws, displayStream, channelId, screenStreamId, mime, opts.quality.kbps * 1000);
+    if (rtc) publish(displayStream, screenStreamId, opts.quality.kbps);
+    else startRecorder(ws, displayStream, channelId, screenStreamId, mime, opts.quality.kbps * 1000);
 
     if (opts.includeWebcam) {
       try {
@@ -125,13 +159,14 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
             channel_id: channelId,
             stream_id: webcamStreamId,
             kind: "webcam",
-            mime: pickMime(false),
+            mime: rtc ? "video/vp8" : pickMime(false),
             has_audio: false,
-            transport: "chunks",
+            ...(rtc ? {} : { transport: "chunks" }),
           }));
         }
 
-        startRecorder(ws, webcamStream, channelId, webcamStreamId, pickMime(false), 2_500_000);
+        if (rtc) publish(webcamStream, webcamStreamId, 2500);
+        else startRecorder(ws, webcamStream, channelId, webcamStreamId, pickMime(false), 2_500_000);
       } catch {
         // webcam optional — screen share continues without it
       }
@@ -142,7 +177,16 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
     });
 
     bytesInWindowRef.current = 0;
+    let sentBefore = 0;
     kbpsIntervalRef.current = setInterval(() => {
+      if (rtc) {
+        void Promise.all(streamIdsRef.current.map((id) => rtc.bytesSent(id))).then((all) => {
+          const total = all.reduce((a, b) => a + b, 0);
+          setKbps(Math.max(0, Math.round(((total - sentBefore) * 8) / 1000)));
+          sentBefore = total;
+        });
+        return;
+      }
       const bytes = bytesInWindowRef.current;
       bytesInWindowRef.current = 0;
       setKbps(Math.round((bytes * 8) / 1000));
@@ -189,6 +233,8 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
     const ids = streamIdsRef.current;
     const channel = channelId;
 
+    rtcRef.current?.closeAll();
+    rtcRef.current = null;
     for (const recorder of recordersRef.current) {
       try { recorder.stop(); } catch {}
     }

@@ -34,6 +34,7 @@ const PLATFORM_BOUND = new Map([
   ["activeScreenShares", "desktop shows shares in its own overlay window, so it omits the in-channel viewer (ContentArea)"],
   ["screenShareViewerRef", "same: the in-channel viewer's handle"],
   ["onLiveBroken", "same: the in-channel viewer's replay request (desktop passes it to its overlay's viewer)"],
+  ["screenShareTransport", "same: how the in-channel viewer receives a live (desktop passes it to its overlay's viewer)"],
   ["sessionToken", "web authenticates media URLs with the session token; desktop fetches through the shell"],
   ["outputUnsupported", "a browser that cannot pick the speakers; desktop always can"],
   ["homeHubHint", "the hub build's welcome screen"],

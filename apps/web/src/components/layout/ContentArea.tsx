@@ -393,6 +393,7 @@ export function ContentArea(props: Props) {
         activeScreenShares={screenShare.activeScreenShares}
         screenShareViewerRef={screenShare.screenShareViewerRef}
         onLiveBroken={screenShare.resubscribeStream}
+        screenShareTransport={screenShare.screenShareTransport}
         onOpenHubStreams={screenShare.handleOpenHubStreams}
         liveShareCount={liveScreenShares(screenShare.hubStreams).length}
         onStartConversation={dms.handleStartConversation}

@@ -1,11 +1,13 @@
 import type { HubWebSocket } from "./ws";
+import type { StreamRtc } from "@wavvon/core";
 import { shareVideoConstraints, shareRecorderOptions, declaredQuality, type ShareQuality } from "@wavvon/ui";
 
-// Outbound screen share over the hub's chunk-relay protocol — the same wire
-// messages the desktop client sends (useScreenShare.ts) and the existing web
-// viewer (ScreenShareViewer) consumes: a `screen_share_start`, then per
-// MediaRecorder blob a `screen_share_chunk` JSON envelope immediately
-// followed by a raw binary frame, then `screen_share_stop`.
+// Outbound screen share. On a hub with `streams.webrtc` the stream goes to the
+// hub over WebRTC (screen-share-sfu.md): `screen_share_start`, then the media
+// through `StreamRtc`, then `screen_share_stop`. On an older hub it goes over
+// the chunk relay — the same wire messages the desktop client sends and the
+// MSE viewer consumes: per MediaRecorder blob a `screen_share_chunk` JSON
+// envelope immediately followed by a raw binary frame.
 
 // The viewer opens its SourceBuffer with this exact type, and Chrome waits
 // forever for a track the codecs list names but the stream lacks: a
@@ -48,10 +50,14 @@ export class WebScreenShareSession {
   private windowStart = 0;
   readonly streamId = randomId();
 
+  private bitrateTimer: ReturnType<typeof setInterval> | null = null;
+
   constructor(
     private ws: HubWebSocket,
     private channelId: string,
     private handlers: ScreenShareHandlers = {},
+    /** Set on a hub with `streams.webrtc`. */
+    private rtc: StreamRtc | null = null,
   ) {}
 
   // Prompts the browser's screen picker, then starts recording + relaying.
@@ -62,7 +68,9 @@ export class WebScreenShareSession {
       audio: quality.audio,
     });
     const hasAudio = stream.getAudioTracks().length > 0;
-    this.relay(stream, "screen", pickMime(hasAudio), quality.kbps * 1000, declaredQuality(quality, stream.getVideoTracks()[0]));
+    const declared = declaredQuality(quality, stream.getVideoTracks()[0]);
+    if (this.rtc) await this.publish(stream, "screen", quality.kbps, declared);
+    else this.relay(stream, "screen", pickMime(hasAudio), quality.kbps * 1000, declared);
   }
 
   // The camera as a second stream beside a screen (desktop's same option).
@@ -72,7 +80,46 @@ export class WebScreenShareSession {
       video: deviceId ? { deviceId } : true,
       audio: false,
     });
-    this.relay(stream, "webcam", pickMime(false), 2_500_000, {});
+    if (this.rtc) await this.publish(stream, "webcam", 2500, {});
+    else this.relay(stream, "webcam", pickMime(false), 2_500_000, {});
+  }
+
+  private async publish(stream: MediaStream, kind: "screen" | "webcam", kbps: number, declared: object): Promise<void> {
+    this.stream = stream;
+    const video = stream.getVideoTracks()[0];
+    // A screen keeps its sharpness and gives up frames under pressure; a
+    // camera the other way round.
+    if (video) video.contentHint = kind === "screen" ? "detail" : "motion";
+    this.ws.subscribeChannel(this.channelId);
+    this.ws.send({
+      type: "screen_share_start",
+      channel_id: this.channelId,
+      stream_id: this.streamId,
+      kind,
+      mime: "video/vp8",
+      has_audio: stream.getAudioTracks().length > 0,
+      ...declared,
+    });
+    video?.addEventListener("ended", () => this.stop());
+    const rtc = this.rtc!;
+    try {
+      await rtc.publish(this.streamId, stream, kbps);
+    } catch (err) {
+      if (this.stopped) return;
+      this.handlers.onError?.(err instanceof Error ? err.message : String(err));
+      this.stop();
+      return;
+    }
+    let last = 0;
+    let lastAt = performance.now();
+    this.bitrateTimer = setInterval(() => {
+      void rtc.bytesSent(this.streamId).then((bytes) => {
+        const now = performance.now();
+        if (bytes >= last && now > lastAt) this.handlers.onBitrate?.(Math.round(((bytes - last) * 8) / (now - lastAt)));
+        last = bytes;
+        lastAt = now;
+      });
+    }, 1000);
   }
 
   private relay(stream: MediaStream, kind: "screen" | "webcam", mime: string, bitsPerSecond: number, declared: object): void {
@@ -139,6 +186,8 @@ export class WebScreenShareSession {
   stop(): void {
     if (this.stopped) return;
     this.stopped = true;
+    if (this.bitrateTimer) clearInterval(this.bitrateTimer);
+    this.rtc?.closePublish(this.streamId);
     try {
       if (this.recorder && this.recorder.state !== "inactive") this.recorder.stop();
     } catch { /* already stopped */ }
