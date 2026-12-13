@@ -174,6 +174,12 @@ export function useScreenShare({ activeHubIdRef, showHubError }: UseScreenShareP
     }
   }
 
+  function resubscribeStream(streamId: string) {
+    const channelId = requested.current.get(streamId);
+    if (!channelId) return;
+    try { activeSession().ws?.subscribeStream(channelId, streamId); } catch { /* ws not ready */ }
+  }
+
   function forget(streamId: string) {
     requested.current.delete(streamId);
     setOpenedIds((prev) => { if (!prev.has(streamId)) return prev; const next = new Set(prev); next.delete(streamId); return next; });
@@ -249,5 +255,6 @@ export function useScreenShare({ activeHubIdRef, showHubError }: UseScreenShareP
     onScreenShare,
     onScreenShareChunk,
     resubscribeStreams,
+    resubscribeStream,
   };
 }

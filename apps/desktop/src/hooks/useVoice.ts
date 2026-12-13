@@ -120,7 +120,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
 
   const { sharing, startShare, stopShare, kbps: shareKbps, error: shareError, loadStreamLimits, audienceChoice: shareAudienceChoice, localStream: shareLocalStream } = useScreenShare(activeHubId, voiceChannelId);
   const screenShareViewerRef = useRef<ScreenShareViewerRef | null>(null);
-  const { hubStreams, openedStreams, openedIds, openStream, closeStream } =
+  const { hubStreams, openedStreams, openedIds, openStream, closeStream, resubscribeStream } =
     useHubStreams(activeHubId, screenShareViewerRef);
 
   useEffect(() => {
@@ -698,6 +698,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     openedIds,
     openStream,
     closeStream,
+    resubscribeStream,
     audioProfile,
     setAudioProfile,
     customBitrate,

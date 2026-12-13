@@ -155,8 +155,13 @@ export function useHubStreams(
     send({ type: "stream_unsubscribe", source_channel_id: channelId, stream_id: streamId });
   }, [viewerRef]);
 
+  const resubscribeStream = useCallback((streamId: string) => {
+    const s = opened.find((o) => o.stream_id === streamId);
+    if (s) send({ type: "stream_subscribe", source_channel_id: s.channel_id, stream_id: s.stream_id });
+  }, [opened]);
+
   const openedStreams: ActiveStream[] = opened;
   const openedIds = useMemo(() => new Set(opened.map((s) => s.stream_id)), [opened]);
 
-  return { hubStreams, openedStreams, openedIds, openStream, closeStream };
+  return { hubStreams, openedStreams, openedIds, openStream, closeStream, resubscribeStream };
 }

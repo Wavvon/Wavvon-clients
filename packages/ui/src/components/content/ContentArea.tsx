@@ -163,6 +163,8 @@ interface Props {
    *  instead, so it omits both. */
   activeScreenShares?: ActiveStream[];
   screenShareViewerRef?: React.RefObject<ScreenShareViewerRef | null>;
+  /** Asks the hub to replay a stream the viewer had to start over. */
+  onLiveBroken?: (streamId: string) => void;
   onOpenHubStreams: () => void;
   /** Screen shares live on the hub, for the count on the header icon. */
   liveShareCount?: number;
@@ -232,7 +234,7 @@ export function ContentArea({
   onSetUserContextMenu, onSetEditingDraft, onInputTextChange, onKeyDown,
   onOpenImage, onToast, onError,
   slashCommands = [],
-  activeScreenShares = [], screenShareViewerRef,
+  activeScreenShares = [], screenShareViewerRef, onLiveBroken,
   onOpenHubStreams,
   liveShareCount,
   pinnedMessageIds = new Set<string>(),
@@ -591,7 +593,7 @@ export function ContentArea({
               >
                 {activeScreenShares.length > 0 && screenShareViewerRef && (
                   <ErrorBoundary fallback={<p className="muted">{t("error.generic")}</p>}>
-                    <ScreenShareViewer ref={screenShareViewerRef} streams={activeScreenShares} mediaOutputDeviceId={mediaOutputDeviceId} onStopWatch={voiceStage.live?.onClose} />
+                    <ScreenShareViewer ref={screenShareViewerRef} streams={activeScreenShares} mediaOutputDeviceId={mediaOutputDeviceId} onStopWatch={voiceStage.live?.onClose} onLiveBroken={onLiveBroken} />
                   </ErrorBoundary>
                 )}
               </VoiceStage>
@@ -603,6 +605,7 @@ export function ContentArea({
                   ref={screenShareViewerRef}
                   streams={activeScreenShares}
                   mediaOutputDeviceId={mediaOutputDeviceId}
+                  onLiveBroken={onLiveBroken}
                 />
               </ErrorBoundary>
             )}

@@ -1,4 +1,4 @@
-import { expect, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
 // Live-hub test constants. The owner seed is deterministic: its pubkey is
 // passed to the hub as WAVVON_OWNER_PUBKEY so the recovered identity lands
@@ -444,4 +444,16 @@ export async function deleteSelectedRole(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Delete role", exact: true }).click();
   await confirmInApp(page);
   await expect(page.getByRole("button", { name: "+ New role", exact: true })).toBeVisible({ timeout: 10000 });
+}
+
+/** Collects the viewer's "[live] … starting over" warnings and reports them
+ *  on the test, so a run shows whether a live had to restart and why (#761). */
+export function reportLiveRestarts(page: Page): () => void {
+  const seen: string[] = [];
+  page.on("console", (m) => { if (m.text().startsWith("[live]")) seen.push(m.text()); });
+  return () => {
+    if (seen.length === 0) return;
+    test.info().annotations.push({ type: "live restarts", description: seen.join(" | ") });
+    console.log(`live restarts: ${seen.join(" | ")}`);
+  };
 }

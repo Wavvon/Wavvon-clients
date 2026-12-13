@@ -39,6 +39,7 @@ function listenOsPipClose(key: string, onClosed: () => void) {
 interface Props {
   streams: ActiveStream[];
   mediaOutputDeviceId?: string;
+  onLiveBroken?: (streamId: string) => void;
 }
 
 function SharerWindow({
@@ -47,10 +48,12 @@ function SharerWindow({
   mediaOutputDeviceId,
   viewerRef,
   defaultIndex,
+  onLiveBroken,
 }: {
   sharerPubkey: string;
   streams: ActiveStream[];
   mediaOutputDeviceId?: string;
+  onLiveBroken?: (streamId: string) => void;
   viewerRef: React.RefObject<ScreenShareViewerRef | null>;
   defaultIndex: number;
 }) {
@@ -136,6 +139,7 @@ function SharerWindow({
           onOsPipStop={stopOsPipStream}
           onListenOsPipClose={listenOsPipClose}
           onOsPipRestoreCursor={restoreOsPipCursor}
+          onLiveBroken={onLiveBroken}
         />
       </div>
       {!minimized && (
@@ -151,7 +155,7 @@ function SharerWindow({
 }
 
 export const ScreenShareOverlay = forwardRef<ScreenShareViewerRef, Props>(
-  ({ streams, mediaOutputDeviceId }, ref) => {
+  ({ streams, mediaOutputDeviceId, onLiveBroken }, ref) => {
     const viewerRefsMap = useRef<Map<string, React.RefObject<ScreenShareViewerRef | null>>>(new Map());
 
     // Group streams by sharer.
@@ -204,6 +208,7 @@ export const ScreenShareOverlay = forwardRef<ScreenShareViewerRef, Props>(
               mediaOutputDeviceId={mediaOutputDeviceId}
               viewerRef={viewerRef}
               defaultIndex={i}
+              onLiveBroken={onLiveBroken}
             />
           );
         })}
