@@ -16,6 +16,9 @@ interface SyncedKey {
   key: string;
   /** Namespaced under the active account by accountScope (most settings are). */
   scoped: boolean;
+  /** What an unset key means. A pull that brings exactly this value is not a
+   *  change: a change reloads the page at startup. */
+  unset?: string;
 }
 
 // The unscoped keys below are device-global, shared by every account
@@ -43,7 +46,7 @@ export const SYNCED_KEYS: SyncedKey[] = [
   { key: "wavvon.pinnedChannels", scoped: true },
   { key: "wavvon.collapsedCategories", scoped: true },
   { key: "wavvon.hideSilenced", scoped: true },
-  { key: "wavvon.hideBirthdays", scoped: true },
+  { key: "wavvon.hideBirthdays", scoped: true, unset: "false" },
   { key: "wavvon.crest", scoped: true },
   { key: "wavvon.trustedIssuers", scoped: true },
   { key: "wavvon.hubLayout", scoped: true },
@@ -94,7 +97,7 @@ export function applySyncedSettings(settings: Record<string, string>): boolean {
       incoming = mergeSavedHubs(read(k), remoteRaw, readSyncedHubIds());
       writeSyncedHubIds(hubIds(remoteRaw));
     }
-    if (read(k) === incoming) continue;
+    if ((read(k) ?? k.unset ?? null) === incoming) continue;
     write(k, incoming);
     changed = true;
   }

@@ -84,7 +84,7 @@ export function colorForKey(pubkey: string | null | undefined): string {
 /// `created_at` in MILLISECONDS (ordering precision), everything else in
 /// seconds. Normalize to seconds — a value with 13+ digits is unambiguously
 /// ms until the year 33658.
-function toUnixSec(v: number): number {
+export function toUnixSec(v: number): number {
   return v > 1e12 ? Math.floor(v / 1000) : v;
 }
 
