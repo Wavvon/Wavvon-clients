@@ -1,29 +1,12 @@
-// Role mentions read the way the hub reads them (Wavvon-server push.rs,
-// `mentioned_roles`): the whole name right after an `@`, spaces included,
-// case-insensitive, longest name first. `.` and `-` continue a word only
-// before another word character, so `@Staff.` ends a sentence while
-// `@Staff-room` names something else. Kept in step so the highlight and the
-// live count agree with what the hub notified.
+import { nameAt } from "@wavvon/core";
 
-const WORD = /[\p{L}\p{N}_]/u;
-
-function continues(after: string): boolean {
-  const c = after[0];
-  if (c === undefined) return false;
-  if (WORD.test(c)) return true;
-  return (c === "." || c === "-") && after.length > 1 && WORD.test(after[1]);
-}
+// Role mentions read the way the hub reads them (`nameAt` in @wavvon/core,
+// the same rule as member names). Kept in step so the highlight and the live
+// count agree with what the hub notified.
 
 /** The role name (as given) matched at `text[at]`, which must be an `@`. */
 export function roleAt(text: string, at: number, names: string[]): string | null {
-  const rest = text.slice(at + 1).toLowerCase();
-  let best: string | null = null;
-  for (const name of names) {
-    const lower = name.trim().toLowerCase();
-    if (!lower || (best && best.length >= name.length)) continue;
-    if (rest.startsWith(lower) && !continues(rest.slice(lower.length))) best = name;
-  }
-  return best;
+  return nameAt(text, at, names);
 }
 
 /** Whether `content` mentions any of `names`. */

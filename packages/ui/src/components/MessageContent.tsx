@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
+import { nameAt } from "@wavvon/core";
 import { roleAt, type MentionRole } from "../utils/roleMentions";
 
 interface HubEmojiEntry { id: string; name: string; url: string; }
@@ -88,7 +89,10 @@ export function decorateMessageHtml(
         }
       } else {
         const lower = m[2].toLowerCase();
-        const role = roleAt(data, m.index, roleNames);
+        // A member and a role may both fit: the longer name wins, as on the hub.
+        const user = nameAt(data, m.index, opts.knownNames);
+        const found = roleAt(data, m.index, roleNames);
+        const role = found && (!user || found.length >= user.length) ? found : null;
         if (role) {
           const mine = opts.roles!.some((r) => r.name === role && r.mine);
           const span = document.createElement("span");
@@ -102,10 +106,11 @@ export function decorateMessageHtml(
           span.className = "mention mention-role";
           span.textContent = m[0];
           node = span;
-        } else if (opts.knownNames.has(lower)) {
+        } else if (user) {
           const span = document.createElement("span");
-          span.className = opts.myLower === lower ? "mention mention-self" : "mention";
-          span.textContent = `@${m[2]}`;
+          span.className = opts.myLower === user.trim().toLowerCase() ? "mention mention-self" : "mention";
+          end = m.index + 1 + user.length;
+          span.textContent = data.slice(m.index, end);
           node = span;
         }
       }
