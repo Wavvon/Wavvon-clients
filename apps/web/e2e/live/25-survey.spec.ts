@@ -56,6 +56,16 @@ test("build a survey, a member submits it, admin sees the response", async ({ pa
     // Admin sees the response.
     await expect.poll(async () => (await hubApi<unknown[]>(page, "/admin/survey/responses")).length, { timeout: 10000 })
       .toBeGreaterThan(0);
+
+    // Answered once is answered: a reload does not ask again (#745). The
+    // prompt is decided from GET /survey/current, so wait for that answer.
+    const current = member.waitForResponse((r) => r.url().endsWith("/survey/current"), { timeout: 20000 });
+    await member.reload();
+    const body = await (await current).json() as { answered?: boolean } | null;
+    expect(body?.answered).toBe(true);
+    await expectInHub(member);
+    await member.waitForTimeout(1500);
+    await expect(modal).toBeHidden();
   } finally {
     await context.close();
     // Cleanup: disable the survey so later tests' members aren't gated.
