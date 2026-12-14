@@ -36,6 +36,17 @@ jobs:
 
       - uses: LABSN/sound-ci-helpers@8d23f568d34e481a2ce2bc94445795476d29b53a # v1.0.5
 
+      - name: Allow microphone access
+        shell: pwsh
+        run: |
+          foreach ($root in "HKLM:", "HKCU:") {
+            foreach ($key in "microphone", "microphone\NonPackaged") {
+              $path = "$root\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$key"
+              New-Item -Path $path -Force | Out-Null
+              Set-ItemProperty -Path $path -Name Value -Value Allow
+            }
+          }
+
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
 
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
