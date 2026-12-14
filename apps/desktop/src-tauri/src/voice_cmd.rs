@@ -125,6 +125,11 @@ pub(crate) async fn alliance_voice_join(
     Ok(visit_id)
 }
 
+/// How long a join waits for the capture and playback devices. Opening them
+/// is a synchronous driver call; one that never answers left `voice_join`
+/// pending forever, with nothing on screen and the hub never told (#783).
+const AUDIO_START_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
+
 fn start_voice(
     channel_id: String,
     hub_id: String,
@@ -195,14 +200,17 @@ fn start_voice(
                 custom_complexity: saved.custom_complexity,
                 silenced,
             };
+            eprintln!("voice: opening audio devices");
             let mut pipeline =
                 match wavvon_voice::AudioPipeline::start_p2p_with_settings(vsettings).await {
                     Ok(p) => p,
                     Err(e) => {
+                        eprintln!("voice: audio devices failed: {e}");
                         let _ = ready_tx.send(Err(format!("Audio: {e}")));
                         return;
                     }
                 };
+            eprintln!("voice: audio devices open");
 
             // Generate our own voice sender key (key_id = 1) now, before the
             // WT session even exists -- the WS layer's voice_joined handler
@@ -313,9 +321,20 @@ fn start_voice(
         voice_keys,
         active_clip,
         opus_rate,
-    ) = ready_rx
-        .recv()
-        .map_err(|_| "Voice thread died".to_string())??;
+    ) = match ready_rx.recv_timeout(AUDIO_START_TIMEOUT) {
+        Ok(ready) => ready?,
+        // Dropping stop_tx on the way out stops a pipeline that opens late.
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+            eprintln!("voice: audio devices did not open within {AUDIO_START_TIMEOUT:?}");
+            return Err(format!(
+                "Audio: the audio devices did not start within {} seconds",
+                AUDIO_START_TIMEOUT.as_secs()
+            ));
+        }
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+            return Err("Voice thread died".to_string())
+        }
+    };
 
     ws_tx
         .send(WsCommand::VoiceJoin {
