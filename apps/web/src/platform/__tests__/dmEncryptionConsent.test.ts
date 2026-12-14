@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
 import { ed25519 } from "@noble/curves/ed25519";
 import {
   bytesToHex,
@@ -80,6 +80,14 @@ function dhKeyResponse(status: number, hex?: string) {
     throw new Error(`unexpected fetch ${url}`);
   };
 }
+
+// Transform the module graph once, outside any test: a cold transform inside
+// the first test overran its 5 s budget in a full parallel run (#777).
+// vi.resetModules still gives each test a fresh evaluation; only the
+// transform is cached.
+beforeAll(async () => {
+  await import("../commands/dms");
+}, 60_000);
 
 beforeEach(() => {
   vi.resetModules();

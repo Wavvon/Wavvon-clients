@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
 import { setActiveAccountId } from "../../identity/store";
 import { resetHubSessions, getSession } from "../session";
 
@@ -86,6 +86,14 @@ function fetchFailingChallenge(failures: number, status: number) {
     throw new Error(`unexpected fetch ${url}`);
   });
 }
+
+// Transform the module graph once, outside any test: a cold transform inside
+// the first test overran its 5 s budget in a full parallel run (#777).
+// vi.resetModules still gives each test a fresh evaluation; only the
+// transform is cached.
+beforeAll(async () => {
+  await import("../commands/hubs");
+}, 60_000);
 
 beforeEach(() => {
   for (const k of Object.keys(localStorageData)) delete localStorageData[k];
