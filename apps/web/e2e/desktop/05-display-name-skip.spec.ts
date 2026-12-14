@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { inviteLink } from "./helpers/hubLinks";
 import { expectInHub, hubApi, HUB_URL } from "../live/helpers/live";
 import { launchDesktopApp, type DesktopApp } from "./helpers/desktopApp";
-import { createDesktopIdentity } from "./helpers/onboardDesktop";
+import { createDesktopIdentity, submitHubAddress } from "./helpers/onboardDesktop";
 
 // D05 — "Skip for now" on the display-name prompt is an answer. It was not
 // remembered, so the prompt came back on every launch (Wavvon-clients#136).
@@ -26,9 +26,7 @@ test.describe("desktop display-name prompt", () => {
 
     const d = desktop.page;
     await createDesktopIdentity(d);
-    await d.getByRole("button", { name: "Add hub" }).click({ timeout: 60_000 });
-    await d.getByPlaceholder(/hub\.example\.com/).fill(inviteLink(HUB_URL, invite.code));
-    await d.locator(".modal-actions").getByRole("button", { name: /^(Join hub|Connect)$/ }).click();
+    await submitHubAddress(d, inviteLink(HUB_URL, invite.code));
 
     const prompt = d.getByRole("heading", { name: "What should we call you?" });
     await expect(prompt).toBeVisible({ timeout: 60_000 });

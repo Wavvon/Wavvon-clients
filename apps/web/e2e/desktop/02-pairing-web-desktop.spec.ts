@@ -34,9 +34,9 @@ test.describe("web → desktop pairing", () => {
     await page.goto("/");
     await expectInHub(page);
 
-    // The desktop side needs an identity and a hub of its own before it can
-    // reach Settings at all; pairing then replaces that identity with the
-    // web client's.
+    // The desktop side already has an identity and a hub of its own: this is
+    // the path for a device that is in use, as opposed to D07's fresh install.
+    // Pairing adds the web identity as a second account beside it.
     const invite = await hubApi<{ code: string }>(page, "/invites", { method: "POST", body: {} });
     const desktopName = uniqueName("Desktop");
     await createDesktopIdentity(desktop.page, desktopName);
@@ -66,12 +66,14 @@ test.describe("web → desktop pairing", () => {
     expect(offer.signature).toMatch(/^[0-9a-f]{128}$/);
     expect(offer.home_hubs.length).toBeGreaterThan(0);
 
-    // Desktop: Settings → the pairing section → paste it.
+    // Desktop: Settings → Account → add an account by pairing, and paste it.
+    // Since the settings redesign, claiming a code is part of adding an
+    // identity on both clients; Devices only offers codes.
     await desktop.page.locator(".user-menu-trigger:visible").click();
-
     await desktop.page.getByRole("menu").getByRole("menuitem", { name: "Profile", exact: true }).click();
-    await desktop.page.getByRole("button", { name: "Devices", exact: true }).click();
-    await desktop.page.getByRole("button", { name: "Pair this device with another…" }).click();
+    await desktop.page.getByRole("button", { name: /^Account and backup/ }).click();
+    await desktop.page.getByRole("button", { name: "+ Add an account" }).click();
+    await desktop.page.getByRole("button", { name: "Pair with an existing device" }).click();
     await desktop.page.getByPlaceholder("Paste pairing code here…").fill(code);
     await desktop.page.getByPlaceholder("e.g. My Laptop").fill("Paired desktop");
     await desktop.page.getByRole("button", { name: "Pair this device", exact: true }).click();
@@ -93,5 +95,14 @@ test.describe("web → desktop pairing", () => {
       );
       expect(certs.map((c) => c.device_label)).toContain("Paired desktop");
     }).toPass({ timeout: 30_000 });
+
+    // The paired identity sits beside the one the desktop already had.
+    await expect(async () => {
+      const accounts = await desktop.page.evaluate(() =>
+        (window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string) => Promise<{ kind: string }[]> } })
+          .__TAURI_INTERNALS__.invoke("list_accounts"),
+      );
+      expect(accounts.map((a) => a.kind).sort()).toEqual(["owned", "paired"]);
+    }).toPass({ timeout: 15_000 });
   });
 });

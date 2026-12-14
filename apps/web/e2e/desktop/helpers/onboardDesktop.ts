@@ -41,22 +41,7 @@ export async function joinHub(
   displayName: string,
   address: string = HUB_URL,
 ): Promise<void> {
-  // With no hub yet, desktop shows the shared WelcomeScreen, whose own field
-  // joins; once a hub exists, joining goes through AddHubModal.
-  const url = page.getByPlaceholder(/hub\.example\.com/);
-  const addHub = page.getByRole("button", { name: "Add hub" });
-  await url.or(addHub).first().waitFor({ state: "visible", timeout: 60_000 });
-  const welcome = await url.isVisible().catch(() => false);
-  if (!welcome) {
-    await addHub.click();
-    await expect(url).toBeVisible({ timeout: 30_000 });
-  }
-  // An invite link rather than a bare address, because a fresh hub is
-  // invite_only and desktop's AddHubModal has no separate invite-code field —
-  // the code travels in the address, which is what `buildInviteLink` builds.
-  await url.fill(address);
-  if (welcome) await page.getByRole("button", { name: "Join hub", exact: true }).click();
-  else await page.locator(".modal-actions").getByRole("button", { name: "Join hub" }).click();
+  await submitHubAddress(page, address);
 
   // The display-name prompt is optional — an identity that already carries a
   // profile (a paired or imported one) never sees it.
@@ -101,4 +86,26 @@ async function dismissSetupSteps(page: Page, displayName?: string): Promise<void
       await page.getByRole("button", { name: "Skip for now" }).click();
     }
   }
+}
+
+/**
+ * Type a hub address and press join. With no hub yet, desktop shows the shared
+ * WelcomeScreen, whose own field joins; once a hub exists, joining goes
+ * through AddHubModal.
+ */
+export async function submitHubAddress(page: Page, address: string): Promise<void> {
+  const url = page.getByPlaceholder(/hub\.example\.com/);
+  const addHub = page.getByRole("button", { name: "Add hub" });
+  await url.or(addHub).first().waitFor({ state: "visible", timeout: 60_000 });
+  const welcome = await url.isVisible().catch(() => false);
+  if (!welcome) {
+    await addHub.click();
+    await expect(url).toBeVisible({ timeout: 30_000 });
+  }
+  // An invite link rather than a bare address, because a fresh hub is
+  // invite_only and desktop's AddHubModal has no separate invite-code field —
+  // the code travels in the address, which is what `buildInviteLink` builds.
+  await url.fill(address);
+  if (welcome) await page.getByRole("button", { name: "Join hub", exact: true }).click();
+  else await page.locator(".modal-actions").getByRole("button", { name: "Join hub" }).click();
 }
