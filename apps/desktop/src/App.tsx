@@ -797,6 +797,17 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     handleAddHub,
   } = addHubFlow;
 
+  // The welcome screen and the add-hub modal render `error` in place. Inside a
+  // hub nothing did, so every failure the hooks report through setError (a
+  // voice join, a send, an admin action) vanished without a word. There it is
+  // the hub error toast, as on web, and it clears itself.
+  const errorShownInPlace = showWelcome || addHubFlow.showAddHub;
+  useEffect(() => {
+    if (!error || errorShownInPlace) return;
+    const timer = setTimeout(() => setError(null), 5000);
+    return () => clearTimeout(timer);
+  }, [error, errorShownInPlace]);
+
   const { routeDeepLinkRef, openTarget } = useDeepLink({
     hubsRef,
     activeHubId,
@@ -1397,6 +1408,9 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
         />
       )}
       {notice && <NoticeToast notice={notice} onDismiss={dismissNotice} />}
+      {error && !errorShownInPlace && (
+        <div className="hub-error-toast" role="alert" onClick={() => setError(null)}>{error}</div>
+      )}
       {toast && (
         <div className="toast" onClick={() => setToast(null)}>
           {toast}
