@@ -57,13 +57,22 @@ export function AttachmentSettingsSection({ actions, maxAttachmentBytes, onMaxAt
   const [draft, setDraft] = useState<Record<Key, string> | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  async function load() {
+  /** `sent` is the draft a save just sent: a field changed since then is an
+   *  edit made while saving, and the read-back must not overwrite it
+   *  (Wavvon-clients#769). */
+  async function load(sent?: Record<Key, string>) {
     if (!actions) return;
     setLoadError(null);
     try {
       const s = await actions.getSettings();
       setSettings(s);
-      setDraft(draftOf(s));
+      const fresh = draftOf(s);
+      setDraft((d) => {
+        if (!sent || !d) return fresh;
+        const next = { ...fresh };
+        for (const key of Object.keys(d) as Key[]) if (d[key] !== sent[key]) next[key] = d[key];
+        return next;
+      });
     } catch (e) {
       setLoadError(String(e));
     }
@@ -90,7 +99,7 @@ export function AttachmentSettingsSection({ actions, maxAttachmentBytes, onMaxAt
       } catch {
         throw new Error(t("hub.admin.attachment_settings.save_failed"));
       }
-      await load();
+      await load(draft ?? undefined);
     },
     () => { if (settings) setDraft(draftOf(settings)); },
   );

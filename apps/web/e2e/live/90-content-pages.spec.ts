@@ -21,8 +21,10 @@ async function openSection(page: Page, section: string) {
 
 async function save(page: Page) {
   const dock = page.locator(".settings-save-dock");
-  await dock.getByRole("button", { name: "Save" }).click();
-  await expect(dock.getByRole("button", { name: "Save" })).toBeHidden({ timeout: 10000 });
+  await dock.getByRole("button", { name: "Save", exact: true }).click();
+  // The button turns into "Saving…" while the save is in flight, so its going
+  // away proves nothing; "Saved" shows only once every section has finished.
+  await expect(dock).toContainText("Saved", { timeout: 10000 });
 }
 
 test("emoji: added from a file, renamed on Save, removed", async ({ page }) => {
