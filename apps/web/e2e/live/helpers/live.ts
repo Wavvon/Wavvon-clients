@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { createPrivateKey, createPublicKey, randomBytes } from "node:crypto";
 
 // Live-hub test constants. The owner seed is deterministic: its pubkey is
 // passed to the hub as WAVVON_OWNER_PUBKEY so the recovered identity lands
@@ -163,6 +164,21 @@ export function randomSeedHex(): string {
   ).join("");
 }
 
+// A raw Ed25519 seed is the identity, and its public key is what peers sort
+// on: in a camera mesh the lower key makes the offer. The owner's key is
+// fixed and low, so a random member almost never sorts first and that half of
+// the mesh went untested (clients#771). This finds a seed whose key sorts
+// below `bound`; about one try in 70 for the owner's key, all local.
+export function seedWithKeyBelow(bound: string): string {
+  const pkcs8Prefix = Buffer.from("302e020100300506032b657004220420", "hex");
+  for (;;) {
+    const seed = randomBytes(32);
+    const key = createPrivateKey({ key: Buffer.concat([pkcs8Prefix, seed]), format: "der", type: "pkcs8" });
+    const pubkey = createPublicKey(key).export({ format: "der", type: "spki" }).subarray(-32).toString("hex");
+    if (pubkey < bound) return seed.toString("hex");
+  }
+}
+
 // Onboard a brand-new random identity in a fresh context (a plain member,
 // not the owner). Caller is responsible for context.close().
 //
@@ -173,8 +189,8 @@ export async function newMemberPage(
   browser: Browser,
   displayName: string,
   hub?: { url: string; inviteCode: string },
+  seed: string = randomSeedHex(),
 ): Promise<{ context: BrowserContext; page: Page }> {
-  const seed = randomSeedHex();
   // @playwright/test applies the project's use{} options (including the
   // owner storageState!) to browser.newContext — override with a blank
   // state so this really is a first-run identity.

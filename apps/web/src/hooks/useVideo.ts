@@ -4,6 +4,10 @@ import { activeSession } from "@platform";
 import { WebVideoSession } from "../platform/video";
 import { BackgroundProcessor, loadBgMode, loadBgSource } from "@wavvon/ui";
 
+// Bounds the messages held before the session exists: a roster, a few
+// enables and one offer's ICE candidates fit with room to spare.
+const MAX_EARLY_MESSAGES = 64;
+
 export interface UseVideoParams {
   voiceChannelId: string | null;
   showHubError: (msg: string) => void;
@@ -16,6 +20,12 @@ export interface UseVideoParams {
 // camera on/off toggle, the local/remote streams, and background-effect wiring.
 export function useVideo({ voiceChannelId, showHubError, publicKeyRef }: UseVideoParams) {
   const videoSessionRef = useRef<WebVideoSession | null>(null);
+  // The hub pushes `video_participants` right after `voice_joined`, while the
+  // session is only created once the voice transport is up. That roster was
+  // dropped on every join, so a newcomer whose key sorts first, and is
+  // therefore the one to offer, never offered to anyone already on camera
+  // (Wavvon-clients#771). Messages wait here until the session exists.
+  const earlyMessagesRef = useRef<Record<string, unknown>[]>([]);
   const backgroundProcessorRef = useRef<BackgroundProcessor | null>(null);
   const [videoEnabled, setVideoEnabled] = useState(false);
   const videoEnabledRef = useRef(videoEnabled);
@@ -42,12 +52,16 @@ export function useVideo({ voiceChannelId, showHubError, publicKeyRef }: UseVide
         onRemoteStream: (pk, s) => setRemoteVideoStreams((prev) => new Map(prev).set(pk, s)),
         onPeerGone: (pk) => setRemoteVideoStreams((prev) => { const n = new Map(prev); n.delete(pk); return n; }),
       });
+      const early = earlyMessagesRef.current;
+      earlyMessagesRef.current = [];
+      for (const m of early) if (m.channel_id === channelId) void videoSessionRef.current.handle(m);
     }
   }
 
   // Ref-only teardown (no React state reset) — used when switching voice
   // channels, where the state gets set fresh by the new session anyway.
   function stopVideoSessionOnly() {
+    earlyMessagesRef.current = [];
     videoSessionRef.current?.dispose();
     videoSessionRef.current = null;
     backgroundProcessorRef.current?.stop();
@@ -63,7 +77,11 @@ export function useVideo({ voiceChannelId, showHubError, publicKeyRef }: UseVide
   }
 
   function handleVideoMessage(raw: Record<string, unknown>) {
-    void videoSessionRef.current?.handle(raw);
+    const session = videoSessionRef.current;
+    if (session) { void session.handle(raw); return; }
+    const held = earlyMessagesRef.current;
+    held.push(raw);
+    if (held.length > MAX_EARLY_MESSAGES) held.splice(0, held.length - MAX_EARLY_MESSAGES);
   }
 
   async function handleToggleVideo(deviceId?: string) {
