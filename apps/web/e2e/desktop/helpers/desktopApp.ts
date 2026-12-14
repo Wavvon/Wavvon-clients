@@ -1,5 +1,5 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Browser, type Page, type TestInfo } from "@playwright/test";
@@ -252,15 +252,16 @@ async function waitForPortFree(port: number, timeoutMs: number): Promise<boolean
  */
 export async function attachDesktopOnFailure(desktop: DesktopApp | undefined, testInfo: TestInfo): Promise<void> {
   if (!desktop || testInfo.status === testInfo.expectedStatus) return;
+  // Written as files under the test's output directory as well as attached:
+  // CI keeps test-results, and an attachment with a body lives only in the
+  // HTML report, which the CI reporter does not write.
   try {
-    await testInfo.attach("desktop-screenshot", {
-      body: await desktop.page.screenshot(),
-      contentType: "image/png",
-    });
-    await testInfo.attach("desktop-text", {
-      body: await desktop.page.locator("body").innerText(),
-      contentType: "text/plain",
-    });
+    const shot = testInfo.outputPath("desktop-window.png");
+    await desktop.page.screenshot({ path: shot });
+    await testInfo.attach("desktop-screenshot", { path: shot, contentType: "image/png" });
+    const textPath = testInfo.outputPath("desktop-window.txt");
+    writeFileSync(textPath, await desktop.page.locator("body").innerText());
+    await testInfo.attach("desktop-text", { path: textPath, contentType: "text/plain" });
   } catch {
     /* the window may already be gone */
   }
