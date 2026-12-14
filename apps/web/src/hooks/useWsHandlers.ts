@@ -10,6 +10,7 @@ import { addressedToMe, notifyDelivery } from "@wavvon/ui";
 import type { Channel, Message, User, Hub, MeInfo, VoiceParticipant, NotifyMode } from "@shared/types";
 import type { AppCloseEvent, AppLaunchEvent, AppOpenEvent, PresenceStatus } from "../types";
 import i18n from "@wavvon/i18n";
+import { PINS_CHANGED } from "../utils/pinsChanged";
 
 export interface UseWsHandlersParams {
   activeHubIdRef: RefObject<string | null>;
@@ -239,6 +240,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
     onPin: (raw) => {
       const m = raw as Record<string, unknown>;
       if (m._hub_id !== activeHubIdRef.current) return;
+      window.dispatchEvent(new CustomEvent(PINS_CHANGED, { detail: m.channel_id }));
     },
     onPoll: (raw) => {
       const m = raw as Record<string, unknown>;

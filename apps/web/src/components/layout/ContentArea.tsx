@@ -1,6 +1,7 @@
 import type { MentionRole } from "@wavvon/ui";
 import { liveScreenShares, memberActivity } from "@wavvon/ui";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { PINS_CHANGED } from "../../utils/pinsChanged";
 import { useConnectionStats } from "../../hooks/useConnectionStats";
 import { useFriendKeys } from "../../hooks/useFriendKeys";
 import type {
@@ -191,6 +192,16 @@ interface Props {
 
 export function ContentArea(props: Props) {
   const [showPinsModal, setShowPinsModal] = useState(false);
+  const [pinsVersion, setPinsVersion] = useState(0);
+  const pinsChannelId = showPinsModal ? props.channelMessages.selectedChannel?.id : undefined;
+  useEffect(() => {
+    if (!pinsChannelId) return;
+    const onChanged = (e: Event) => {
+      if ((e as CustomEvent<unknown>).detail === pinsChannelId) setPinsVersion((v) => v + 1);
+    };
+    window.addEventListener(PINS_CHANGED, onChanged);
+    return () => window.removeEventListener(PINS_CHANGED, onChanged);
+  }, [pinsChannelId]);
   const friendKeys = useFriendKeys(props.channelMessages.selectedChannel?.id);
   const mediaOutputDeviceId = useMediaOutputDevice();
   const {
@@ -438,6 +449,7 @@ export function ContentArea(props: Props) {
           unpinMessage={(messageId) => unpinMessage(selectedChannel.id, messageId)}
           onClose={() => setShowPinsModal(false)}
           onScrollToMessage={channelMessages.handleScrollToMessage}
+          pinsVersion={pinsVersion}
         />
       )}
     </>
