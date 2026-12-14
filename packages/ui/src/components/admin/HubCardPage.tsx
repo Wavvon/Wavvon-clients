@@ -78,6 +78,8 @@ export function HubCardPage({ name, description, icon, onNameChange, onDescripti
   const { t, i18n } = useTranslation();
   const [look, setLook] = useState<Look>(EMPTY);
   const [saved, setSaved] = useState<Look>(EMPTY);
+  // Until the hub answers, the look controls are disabled: an edit made
+  // earlier would be overwritten by the load (Wavvon-clients#769).
   const [loaded, setLoaded] = useState(false);
   const [counts, setCounts] = useState<{ members: number | null; online: number | null }>({ members: null, online: null });
   const [disclosures, setDisclosures] = useState<MessageDisclosure[]>([]);
@@ -88,7 +90,7 @@ export function HubCardPage({ name, description, icon, onNameChange, onDescripti
   const [createdAt, setCreatedAt] = useState<number | null>(null);
   const bgRef = useRef<HTMLDivElement>(null);
   const iconInput = useRef<HTMLInputElement>(null);
-  const languagesRow = useRef<HTMLDivElement>(null);
+  const languagesRow = useRef<HTMLFieldSetElement>(null);
 
   useEffect(() => {
     let live = true;
@@ -224,7 +226,7 @@ export function HubCardPage({ name, description, icon, onNameChange, onDescripti
 
       <div className="hce-card" role="group" aria-label={t("hub.admin.landing.preview_aria")}>
         <div className="hce-banner" style={backdrop} ref={bgRef}>
-          <button type="button" className="hce-pen" aria-label={t("hub.admin.card.change_background")} title={t("hub.admin.card.change_background")} aria-expanded={bgOpen} onClick={() => setBgOpen((v) => !v)}>
+          <button type="button" className="hce-pen" aria-label={t("hub.admin.card.change_background")} title={t("hub.admin.card.change_background")} aria-expanded={bgOpen} disabled={!loaded} onClick={() => setBgOpen((v) => !v)}>
             <EditIcon size={14} />
           </button>
           {bgOpen && (
@@ -278,13 +280,13 @@ export function HubCardPage({ name, description, icon, onNameChange, onDescripti
           <div className="hce-desc">
             <InlineField value={description} onChange={onDescriptionChange} placeholder={t("hub.admin.overview.description")} ariaLabel={t("hub.admin.overview.description")} multiline />
           </div>
-          <div className="hce-chips" ref={languagesRow}>
+          <fieldset className="hce-chips vs-fieldset" ref={languagesRow} disabled={!loaded}>
             <LanguagePicker value={look.languages} onChange={(languages) => set({ languages })} />
             <button type="button" className="pc-pen" aria-label={t("hub.admin.card.edit_languages")} title={t("hub.admin.card.edit_languages")} onClick={() => languagesRow.current?.querySelector("input")?.focus()}>
               <EditIcon size={12} />
             </button>
-          </div>
-          <div className="hce-chips">
+          </fieldset>
+          <fieldset className="hce-chips vs-fieldset" disabled={!loaded}>
             {look.tags.map((tag) => {
               const emoji = look.tagEmoji[tag];
               return (
@@ -328,7 +330,7 @@ export function HubCardPage({ name, description, icon, onNameChange, onDescripti
             <button type="button" className="pc-pen" aria-label={t("hub.admin.card.edit_tags")} title={t("hub.admin.card.edit_tags")} onClick={() => setTagEdit("")}>
               <EditIcon size={12} />
             </button>
-          </div>
+          </fieldset>
           {disclosures.map((d, i) => <MessageDisclosureLine key={`${i}-${d.host}`} disclosure={d} />)}
           {look.showJoin && <span className="hce-join" aria-hidden="true">{t("hub.admin.card.join")}</span>}
         </div>
@@ -340,6 +342,7 @@ export function HubCardPage({ name, description, icon, onNameChange, onDescripti
             <select
               aria-label={t("hub.admin.card.button")}
               value={look.showJoin ? "join" : "none"}
+              disabled={!loaded}
               onChange={(e) => set({ showJoin: e.target.value === "join" })}
             >
               <option value="join">{t("hub.admin.card.join")}</option>
@@ -348,7 +351,7 @@ export function HubCardPage({ name, description, icon, onNameChange, onDescripti
           </SettingsListRow>
         )}
         <SettingsListRow title={t("hub.admin.card.adult")} description={t("hub.admin.card.adult_hint")}>
-          <Switch label={t("hub.admin.card.adult")} checked={look.nsfw} onChange={(v) => set({ nsfw: v })} />
+          <Switch label={t("hub.admin.card.adult")} checked={look.nsfw} disabled={!loaded} onChange={(v) => set({ nsfw: v })} />
         </SettingsListRow>
       </SettingsCard>
 

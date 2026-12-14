@@ -35,6 +35,9 @@ export function EntryBaseRules({ actions, hubName, requireApproval, approvalByAp
   const [mode, setMode] = useState<ChallengeMode>("off");
   const [difficulty, setDifficulty] = useState<ChallengeDifficulty>("easy");
   const [previewOpen, setPreviewOpen] = useState(false);
+  // The controls wait for the hub's values: an edit made before they land
+  // would be overwritten by them (Wavvon-clients#769).
+  const [loaded, setLoaded] = useState(false);
   const [saved, setSaved] = useState({ lobby: true, welcome: "", mode: "off" as ChallengeMode, difficulty: "easy" as ChallengeDifficulty });
 
   useEffect(() => {
@@ -56,6 +59,7 @@ export function EntryBaseRules({ actions, hubName, requireApproval, approvalByAp
       setWelcome(next.welcome);
       setMode(next.mode);
       setDifficulty(next.difficulty);
+      setLoaded(true);
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -85,27 +89,27 @@ export function EntryBaseRules({ actions, hubName, requireApproval, approvalByAp
         <input type="number" className="hb-number" aria-label={t("hub.admin.entry.min_level")} min={0} max={9999} value={minSecurityLevel} onChange={(e) => onMinSecurityLevelChange(Number(e.target.value))} />
       </SettingsListRow>
       <SettingsListRow className="jn-spam" title={t("hub.admin.join.challenge")} description={t("hub.admin.join.challenge_hint")}>
-        <select aria-label={t("hub.admin.onboarding.mode")} value={mode} onChange={(e) => setMode(e.target.value as ChallengeMode)}>
+        <select aria-label={t("hub.admin.onboarding.mode")} value={mode} disabled={!loaded} onChange={(e) => setMode(e.target.value as ChallengeMode)}>
           <option value="off">{t("hub.admin.onboarding.mode.off")}</option>
           <option value="click">{t("hub.admin.onboarding.mode.click")}</option>
           <option value="puzzle">{t("hub.admin.onboarding.mode.puzzle")}</option>
           <option value="both">{t("hub.admin.onboarding.mode.both")}</option>
         </select>
-        <select aria-label={t("hub.admin.onboarding.difficulty")} value={difficulty} disabled={mode === "off"} onChange={(e) => setDifficulty(e.target.value as ChallengeDifficulty)}>
+        <select aria-label={t("hub.admin.onboarding.difficulty")} value={difficulty} disabled={!loaded || mode === "off"} onChange={(e) => setDifficulty(e.target.value as ChallengeDifficulty)}>
           <option value="easy">{t("hub.admin.onboarding.difficulty.easy")}</option>
           <option value="medium">{t("hub.admin.onboarding.difficulty.medium")}</option>
         </select>
-        <button type="button" className="btn-secondary btn-small" disabled={mode === "off"} onClick={() => setPreviewOpen(true)}>{t("hub.admin.join.try")}</button>
+        <button type="button" className="btn-secondary btn-small" disabled={!loaded || mode === "off"} onClick={() => setPreviewOpen(true)}>{t("hub.admin.join.try")}</button>
       </SettingsListRow>
       <SettingsListRow title={t("hub.admin.join.lobby")} description={t("hub.admin.join.lobby_hint")}>
-        <Switch label={t("hub.admin.join.lobby")} checked={lobby} onChange={setLobby} />
+        <Switch label={t("hub.admin.join.lobby")} checked={lobby} disabled={!loaded} onChange={setLobby} />
       </SettingsListRow>
       <SettingsListRow title={t("hub.admin.join.welcome")} description={t("hub.admin.join.welcome_hint")} />
       <div className="vs-row jn-welcome">
         <textarea
           className="jn-welcome-text"
           value={welcome}
-          disabled={!lobby}
+          disabled={!loaded || !lobby}
           onChange={(e) => setWelcome(e.target.value)}
           placeholder={t("hub.admin.join.welcome_placeholder")}
           aria-label={t("hub.admin.join.welcome")}

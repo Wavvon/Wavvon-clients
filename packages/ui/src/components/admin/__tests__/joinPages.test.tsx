@@ -112,6 +112,21 @@ describe("Chi può entrare: the waiting-room text", () => {
     expect((host.querySelector("textarea") as HTMLTextAreaElement).disabled).toBe(true);
     unmount();
   });
+
+  it("keeps the controls disabled until the hub's values arrive, so they cannot overwrite an edit", async () => {
+    let answer: (s: { challenge_mode: "click" }) => void = () => {};
+    const slow: EntryBaseRulesActions = { ...actions, getEntrySettings: () => new Promise((r) => { answer = r; }) };
+    const { host, unmount } = await mount(
+      <EntryBaseRules actions={slow} hubName="Orbita 9" requireApproval={false} approvalByApplication={false} onRequireApprovalChange={() => {}} minSecurityLevel={0} onMinSecurityLevelChange={() => {}} />,
+    );
+    const mode = host.querySelector("select") as HTMLSelectElement;
+    expect(mode.disabled).toBe(true);
+    expect((host.querySelector("textarea") as HTMLTextAreaElement).disabled).toBe(true);
+    await act(async () => answer({ challenge_mode: "click" }));
+    expect(mode.disabled).toBe(false);
+    expect(mode.value).toBe("click");
+    unmount();
+  });
 });
 
 describe("Questionario", () => {
