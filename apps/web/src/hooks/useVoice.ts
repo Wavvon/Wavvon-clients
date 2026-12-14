@@ -132,6 +132,10 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
   // the first join is still waiting cancels it: thirteen clicks after a slow
   // join meant thirteen refused sessions and no voice at all (#257).
   const joiningVoiceRef = useRef<string | null>(null);
+  // The join in flight, so the next one waits for it (#773): two joins share
+  // the single-slot pendingVoiceJoinRef/pendingRtcAnswerRef, and a queued
+  // event move arrives right after voice_joined, mid-join.
+  const joinChainRef = useRef<Promise<void>>(Promise.resolve());
   const [voiceGains, setVoiceGains] = useState<Record<string, number>>(() => {
     try { return JSON.parse(getScoped("wavvon.voice_gains") || "{}") as Record<string, number>; }
     catch { return {}; }
@@ -472,6 +476,15 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     if (!voiceTransportAvailable()) { showHubError(i18n.t("voice.error.unsupported_browser")); return; }
     if (joiningVoiceRef.current === targetChannelId) return;
     joiningVoiceRef.current = targetChannelId;
+    const run = joinChainRef.current.then(() => joinVoiceNow(targetChannelId));
+    joinChainRef.current = run;
+    await run;
+  }
+
+  // Never rejects: a failed join must not block the ones queued behind it.
+  async function joinVoiceNow(targetChannelId: string) {
+    // A join that was superseded while it waited has nothing left to do.
+    if (joiningVoiceRef.current !== targetChannelId) return;
     teardownCurrentVoice();
     try {
       // voice-transport-v2.md "Join flow": voice_join travels over the main

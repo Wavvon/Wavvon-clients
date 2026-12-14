@@ -92,6 +92,9 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
   // The channel a join is under way for: a repeated click must not send a
   // second `voice_join`, which makes the hub drop the first join's token.
   const joiningVoiceRef = useRef<string | null>(null);
+  // The join in flight, so the next one waits for it (#773): a queued event
+  // move is pushed right after the hub accepts a join, while it is still running.
+  const joinChainRef = useRef<Promise<void>>(Promise.resolve());
   // Current on every render, for handlers that outlive the render they came from.
   const voiceChannelIdRef = useRef(voiceChannelId);
   voiceChannelIdRef.current = voiceChannelId;
@@ -471,13 +474,23 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
   async function handleVoiceJoin(channel?: Channel | string) {
     const target = typeof channel === "string" ? { id: channel, is_category: false } : (channel ?? selectedChannel);
     if (!target || target.is_category) return;
-    if (voiceChannelId === target.id || joiningVoiceRef.current === target.id) return;
+    if (voiceChannelIdRef.current === target.id || joiningVoiceRef.current === target.id) return;
     joiningVoiceRef.current = target.id;
+    const run = joinChainRef.current.then(() => joinVoiceNow(target.id));
+    joinChainRef.current = run;
+    await run;
+  }
+
+  // Never rejects: a failed join must not block the ones queued behind it.
+  async function joinVoiceNow(channelId: string) {
+    // A join that was superseded while it waited has nothing left to do.
+    if (joiningVoiceRef.current !== channelId) return;
     try {
-      if (voiceChannelId && voiceChannelId !== target.id) {
-        await invoke("voice_leave");
-      }
-      await invoke("voice_join", { channelId: target.id });
+      // Unconditional: the shell refuses a second join while in voice, and
+      // voiceChannelIdRef lags a join that has only just landed. Leaving when
+      // not in voice is a no-op.
+      await invoke("voice_leave");
+      await invoke("voice_join", { channelId });
       if (voiceSoundsOn()) playVoiceTone("up");
       // The pipeline reads the saved threshold itself; the sub-threshold warning
       // needs the same value here, and nothing else loads it before Settings opens.
@@ -485,7 +498,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     } catch (e) {
       setError(String(e));
     } finally {
-      if (joiningVoiceRef.current === target.id) joiningVoiceRef.current = null;
+      if (joiningVoiceRef.current === channelId) joiningVoiceRef.current = null;
     }
   }
 
