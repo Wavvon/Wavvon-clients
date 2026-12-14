@@ -797,13 +797,14 @@ export default function App({ initialView }: AppProps = {}) {
         Notification.requestPermission().catch(() => {});
       }
       // Show the onboarding survey if this hub has an active one we haven't
-      // handled this session.
+      // answered (hubs with `survey.answered` say so; an older hub cannot, and
+      // is asked once a session) and haven't dismissed this session.
       // GET /survey/current only returns a survey when one is enabled (no
       // `enabled` field on the public shape), so its presence is the signal.
       setActiveSurvey(null);
       getCurrentSurvey().then((s) => {
         setActiveSurvey(s && s.questions.length > 0 ? s : null);
-        if (s && s.questions.length > 0 && !surveyDismissedRef.current.has(s.id)) {
+        if (s && s.questions.length > 0 && s.answered !== true && !surveyDismissedRef.current.has(s.id)) {
           setSurveyToShow(s);
         }
       }).catch(() => {});
