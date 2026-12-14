@@ -650,6 +650,13 @@ pub(crate) async fn spawn_ws_task(
                                             "candidate": candidate,
                                         }));
                                     }
+                                    WsServerMessage::MessagePinned { channel_id }
+                                    | WsServerMessage::MessageUnpinned { channel_id } => {
+                                        let _ = app.emit("pins-changed", serde_json::json!({
+                                            "hub_id": hub_id_for_task,
+                                            "channel_id": channel_id,
+                                        }));
+                                    }
                                     WsServerMessage::PollVoteUpdated { channel_id, poll_id, totals } => {
                                         let _ = app.emit("poll-vote-updated", serde_json::json!({
                                             "hub_id": hub_id_for_task,

@@ -1,7 +1,8 @@
 import type { MentionRole } from "@wavvon/ui";
 import { noteAppJoin } from "@wavvon/core";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { useConnectionStats } from "../hooks/useConnectionStats";
 import { uploadAttachment } from "../utils/uploadAttachment";
 import type React from "react";
@@ -232,6 +233,20 @@ export function ContentArea(props: Props) {
     voicePartByChannel, canMoveMembers, onMoveMember, onScrollToMessage,
   } = props;
   const [showPinned, setShowPinned] = useState(false);
+  const [pinsVersion, setPinsVersion] = useState(0);
+  const pinsChannelId = showPinned ? selectedChannel?.id : undefined;
+  // An open pins modal reloads on every pin or unpin in its channel (#775).
+  useEffect(() => {
+    if (!pinsChannelId) return;
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    void listen<{ hub_id: string; channel_id: string }>("pins-changed", (event) => {
+      if (event.payload.hub_id === activeHubId && event.payload.channel_id === pinsChannelId) {
+        setPinsVersion((v) => v + 1);
+      }
+    }).then((fn) => { if (cancelled) fn(); else unlisten = fn; });
+    return () => { cancelled = true; unlisten?.(); };
+  }, [pinsChannelId, activeHubId]);
   const activeHub = hubs.find((h) => h.hub_id === activeHubId);
   const conn = useConnectionStats();
 
@@ -418,6 +433,7 @@ export function ContentArea(props: Props) {
             })
           }
           onClose={() => setShowPinned(false)}
+          pinsVersion={pinsVersion}
           onScrollToMessage={onScrollToMessage}
         />
       )}

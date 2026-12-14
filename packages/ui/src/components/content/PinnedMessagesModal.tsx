@@ -26,6 +26,9 @@ interface Props {
   unpinMessage: (messageId: string) => Promise<void>;
   onClose: () => void;
   onScrollToMessage: (id: string) => void;
+  /** Moves on every pin or unpin the hub reports for this channel; the list
+   *  reloads when it does. */
+  pinsVersion: number;
 }
 
 export function PinnedMessagesModal({
@@ -35,6 +38,7 @@ export function PinnedMessagesModal({
   unpinMessage,
   onClose,
   onScrollToMessage,
+  pinsVersion,
 }: Props) {
   const { t } = useTranslation();
   const [pins, setPins] = useState<PinnedMessageEntry[]>([]);
@@ -42,12 +46,14 @@ export function PinnedMessagesModal({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let stale = false;
     getPins()
-      .then(setPins)
-      .catch((e) => setError(String(e)))
-      .finally(() => setLoading(false));
+      .then((next) => { if (!stale) { setPins(next); setError(null); } })
+      .catch((e) => { if (!stale) setError(String(e)); })
+      .finally(() => { if (!stale) setLoading(false); });
+    return () => { stale = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [pinsVersion]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {

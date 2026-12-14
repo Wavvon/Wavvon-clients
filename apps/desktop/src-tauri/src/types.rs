@@ -703,6 +703,10 @@ pub(crate) enum WsServerMessage {
         to_pubkey: String,
         candidate: String,
     },
+    #[serde(rename = "message_pinned")]
+    MessagePinned { channel_id: String },
+    #[serde(rename = "message_unpinned")]
+    MessageUnpinned { channel_id: String },
     #[serde(rename = "poll_vote_updated")]
     PollVoteUpdated {
         channel_id: String,
@@ -826,6 +830,26 @@ mod message_info_tests {
         assert_eq!(ui["reply_count"], 2);
         assert_eq!(ui["embeds"][0]["title"], "t");
         assert_eq!(ui["masquerade"]["name"], "Ada");
+    }
+}
+
+#[cfg(test)]
+mod pin_event_tests {
+    use super::WsServerMessage;
+
+    // Both used to fall into `Other`, so an open pins modal never refreshed (#775).
+    #[test]
+    fn pin_events_are_modelled() {
+        for kind in ["message_pinned", "message_unpinned"] {
+            let frame = serde_json::json!({ "type": kind, "channel_id": "c1", "message_id": "m1" });
+            match serde_json::from_value::<WsServerMessage>(frame).unwrap() {
+                WsServerMessage::MessagePinned { channel_id }
+                | WsServerMessage::MessageUnpinned { channel_id } => {
+                    assert_eq!(channel_id, "c1")
+                }
+                _ => panic!("{kind} not modelled"),
+            }
+        }
     }
 }
 

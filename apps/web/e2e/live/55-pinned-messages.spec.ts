@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { expectInHub } from "./helpers/live";
+import { channelButton, expectInHub, hubApi, uniqueName } from "./helpers/live";
 
 // P55 — pin a message, open the pins modal (shared PinnedMessagesModal),
 // see the pin rendered from the hub's real wire shape, unpin from the modal.
@@ -37,4 +37,35 @@ test("pin a message, view it in the pins modal, unpin from the modal", async ({ 
 
   await modal.getByRole("button", { name: "Close" }).click();
   await expect(modal).not.toBeVisible();
+});
+
+// An open modal follows pins made elsewhere: it used to read the list once,
+// on open, and drop every pin event (#775). That is also why the test above
+// flaked when the modal opened before its own pin had landed.
+test("an open pins modal shows a pin made while it is open", async ({ page }) => {
+  await page.goto("/");
+  await expectInHub(page);
+
+  const name = uniqueName("pinlive");
+  const channel = await hubApi<{ id: string }>(page, "/channels", { method: "POST", body: { name } });
+  const body = `pin-later ${Date.now()}`;
+  const message = await hubApi<{ id: string }>(page, `/channels/${channel.id}/messages`, {
+    method: "POST",
+    body: { content: body },
+  });
+
+  await page.reload();
+  await expectInHub(page);
+  await channelButton(page, name).click();
+  await expect(page.getByText(body).first()).toBeVisible({ timeout: 10000 });
+
+  await page.getByTitle("Pinned messages").click();
+  const modal = page.getByRole("dialog", { name: /Pinned messages/ });
+  await expect(modal.getByText("No pinned messages.")).toBeVisible({ timeout: 10000 });
+
+  await hubApi(page, `/channels/${channel.id}/pins/${message.id}`, { method: "POST" });
+  await expect(modal.getByText(body)).toBeVisible({ timeout: 10000 });
+
+  await hubApi(page, `/channels/${channel.id}/pins/${message.id}`, { method: "DELETE" });
+  await expect(modal.getByText("No pinned messages.")).toBeVisible({ timeout: 10000 });
 });
