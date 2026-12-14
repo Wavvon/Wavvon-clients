@@ -60,10 +60,9 @@ export default defineConfig({
       },
     },
     // Web ↔ desktop tests. Same live hub, but one side is the real Tauri app
-    // driven over CDP (e2e/desktop/README.md). Never in CI: it builds and
-    // opens a desktop window, and the desktop client is not the delivery
-    // target — this is the harness for verifying by hand what only breaks
-    // between two different clients.
+    // driven over CDP (e2e/desktop/README.md). Kept out of `live` because it
+    // builds and opens a desktop window, which only a Windows runner (WebView2
+    // speaks CDP) can do: CI runs it in its own workflow, e2e-desktop.yml.
     {
       name: "desktop",
       testMatch: "**/desktop/**/*.spec.ts",

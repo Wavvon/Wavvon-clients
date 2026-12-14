@@ -54,7 +54,7 @@ fn now_secs() -> u64 {
         .unwrap_or(0)
 }
 
-fn wavvon_dir() -> Result<PathBuf, String> {
+pub(crate) fn wavvon_dir() -> Result<PathBuf, String> {
     // An e2e harness drives the real app, so without a way to move this root
     // it would read and write the developer's own ~/.wavvon — its accounts,
     // its DM ratchet state, its home hub list. Empty means unset, matching how

@@ -105,8 +105,7 @@ pub(crate) struct LocalProfile {
 // tuning aren't tied to which account is active, matching web's unscoped
 // `wavvon.audio_profile` / PTT-key / audio-device-id localStorage keys.
 pub(crate) fn voice_settings_path() -> Result<std::path::PathBuf, String> {
-    let home = dirs::home_dir().ok_or("No home directory")?;
-    Ok(home.join(".wavvon").join("voice.json"))
+    Ok(crate::accounts::wavvon_dir()?.join("voice.json"))
 }
 
 // Device-global: the `theme` field only (a legacy duplicate of
@@ -115,8 +114,7 @@ pub(crate) fn voice_settings_path() -> Result<std::path::PathBuf, String> {
 // load_profile/save_profile_to_disk below, which merge this file with
 // accounts::active_default_profile_path().
 pub(crate) fn profile_path() -> Result<std::path::PathBuf, String> {
-    let home = dirs::home_dir().ok_or("No home directory")?;
-    Ok(home.join(".wavvon").join("profile.json"))
+    Ok(crate::accounts::wavvon_dir()?.join("profile.json"))
 }
 
 // Per-account (settings-ia.md §7 fix): every one of these mirrors a web

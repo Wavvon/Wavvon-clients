@@ -680,10 +680,7 @@ pub(crate) async fn voice_pins(
 // ---------------------------------------------------------------------------
 
 fn whisper_lists_path(hub_id: &str) -> Result<std::path::PathBuf, String> {
-    let home = dirs::home_dir().ok_or("No home directory")?;
-    Ok(home
-        .join(".wavvon")
-        .join(format!("whisper_lists_{hub_id}.json")))
+    Ok(crate::accounts::wavvon_dir()?.join(format!("whisper_lists_{hub_id}.json")))
 }
 
 #[derive(serde::Deserialize)]
