@@ -6,8 +6,11 @@ Playwright browser and the real desktop app in its own window.
 They live here rather than under `apps/desktop/` because half of each test is
 the web client, and this is where Playwright and the live-hub helpers already
 are. They are a separate Playwright project (`desktop`), never part of
-`test:e2e` or `test:e2e:live`, and never run in CI — they build a Tauri binary
-and open a window.
+`test:e2e` or `test:e2e:live`. CI runs them in their own workflow,
+`.github/workflows/e2e-desktop.yml`, on a Windows runner: WebView2 is the only
+Tauri webview that speaks CDP. People install the desktop app (unsigned) and use
+it, so it is held to the same bar as the web client even though web is the
+delivery target.
 
 ## Why this harness exists
 
@@ -33,8 +36,10 @@ WebView2 is Chromium, so the app speaks CDP when it is started with
 
 It also sets `WAVVON_DESKTOP_HOME` to a throwaway directory. Without it the
 harness drives the developer's real install: their accounts, their DM ratchet
-state, their home hub list. `accounts.rs` reads that variable for this reason
-and for no other.
+state, their home hub list, their voice settings. Every path the shell writes
+goes through `accounts::wavvon_dir()`, which reads that variable; until #779,
+`voice.json`, `profile.json` and the whisper lists did not, and a local run
+wrote into the real `~/.wavvon`.
 
 ## Running them
 
@@ -54,25 +59,27 @@ timeout.
 `WAVVON_DESKTOP_CDP_PORT` moves the debug port (default 9333) if something else
 is already on it.
 
-## What the first run found
+## What it has found
 
-The harness paid for itself before it was green.
+The harness paid for itself before it was green, and again when it reached CI.
 
-- **A DM sent from desktop never reaches the hub.** `01-dm-web-desktop` passes
-  the web→desktop leg — the Rust side decrypts what TypeScript encrypted — and
-  fails the return one. The composer takes the text, Enter clears it, and
-  `dm_messages` gains no row. No error, no encryption warning, nothing in the
-  UI. The spec is left failing on purpose: it is the reproduction.
-- **Web and desktop cannot pair with each other.** Web's pairing code is
-  `base64({hub, token})`; desktop's claim expects a full signed `PairingOffer`
-  JSON (`parse_pairing_offer`). Neither client can read the other's code in
-  either direction, so there is no web↔desktop pairing spec to write yet.
-- **Desktop has no way to set a display name while onboarding.** The nickname
-  step (`ProfileSetupStep`) and the post-join prompt (`showDisplayNamePrompt`)
-  are both web-only, so a fresh desktop identity joins with an empty
-  `display_name` and shows in the member list as `public_key.slice(0, 16)` —
-  which is why the spec finds its own member by roster difference rather than
-  by name.
+- **First run (2026-09).** A DM sent from desktop never reached the hub; web
+  and desktop could not read each other's pairing codes; desktop had no way to
+  set a display name while onboarding. All three are fixed, and D01, D02/D03
+  and D05 are their specs.
+- **Going to CI (2026-12, #779).** Three specs had drifted behind the settings
+  redesign and failed on selectors. Rewriting D02 for the current UI found that
+  pairing from "Add another account" wrote the paired identity *over* the
+  account in use instead of beside it (#780). D09 and D10 cover the two desktop
+  fixes of the same week: the pins modal following pin events (#775) and a
+  queued event move landing during a join (#773).
+- **First voice runs (2026-12).** Desktop voice had never run in CI. Getting
+  there found that the desktop showed no error at all inside a hub, and that
+  its audio streams refused any device whose format is not f32 (#783). The
+  runner needs a virtual sound card and microphone consent for desktop apps,
+  both set in the workflow. With voice up, D10 showed the desktop ignoring a
+  queued event move (#784) and D06 a desktop share no web viewer sees (#785);
+  both specs are `fixme` until their fix re-enables them.
 
 ## Known limits
 

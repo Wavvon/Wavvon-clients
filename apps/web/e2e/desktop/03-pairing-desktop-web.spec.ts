@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { inviteLink } from "./helpers/hubLinks";
 import { expectInHub, hubApi, HUB_URL, APP_URL, uniqueName } from "../live/helpers/live";
-import { launchDesktopApp, type DesktopApp } from "./helpers/desktopApp";
+import { attachDesktopOnFailure, launchDesktopApp, type DesktopApp } from "./helpers/desktopApp";
 import { createDesktopIdentity, joinHub } from "./helpers/onboardDesktop";
 
 // D03 — the same pairing protocol from the other end: the desktop app issues
@@ -19,6 +19,11 @@ test.describe("desktop → web pairing", () => {
 
   test.beforeAll(async () => {
     desktop = await launchDesktopApp();
+  });
+
+  // eslint-disable-next-line no-empty-pattern
+  test.afterEach(async ({}, testInfo) => {
+    await attachDesktopOnFailure(desktop, testInfo);
   });
 
   test.afterAll(async () => {
@@ -45,15 +50,20 @@ test.describe("desktop → web pairing", () => {
     await desktop.page.getByRole("menu").getByRole("menuitem", { name: "Profile", exact: true }).click();
     await desktop.page.getByRole("button", { name: "Devices", exact: true }).click();
     await desktop.page.getByRole("button", { name: "Show the code" }).click();
-    // The hub list re-renders as the app settles, and a click that lands mid
-    // re-render is swallowed by the controlled input — so click until it takes.
-    const hubBox = desktop.page.locator(".pairing-hub-list input[type=checkbox]").first();
-    await expect(async () => {
-      await hubBox.click();
-      await expect(hubBox).toBeChecked({ timeout: 2_000 });
-    }).toPass({ timeout: 30_000 });
-    await desktop.page.getByRole("button", { name: "Generate pairing code" }).click();
+    // With one hub the app generates the code straight away; with more it
+    // asks which hubs the code is for first.
     const codeArea = desktop.page.locator("textarea.pairing-code-area");
+    const hubBox = desktop.page.locator(".pairing-hub-list input[type=checkbox]").first();
+    await codeArea.or(hubBox).first().waitFor({ state: "visible", timeout: 30_000 });
+    if (!(await codeArea.isVisible())) {
+      // The hub list re-renders as the app settles, and a click that lands mid
+      // re-render is swallowed by the controlled input — so click until it takes.
+      await expect(async () => {
+        await hubBox.click();
+        await expect(hubBox).toBeChecked({ timeout: 2_000 });
+      }).toPass({ timeout: 30_000 });
+      await desktop.page.getByRole("button", { name: "Generate pairing code" }).click();
+    }
     await expect(codeArea).toBeVisible({ timeout: 30_000 });
     const code = await codeArea.inputValue();
     const offer = JSON.parse(code) as { master_pubkey: string; signature: string };

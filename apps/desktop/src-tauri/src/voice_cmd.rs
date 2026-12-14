@@ -195,14 +195,17 @@ fn start_voice(
                 custom_complexity: saved.custom_complexity,
                 silenced,
             };
+            eprintln!("voice: opening audio devices");
             let mut pipeline =
                 match wavvon_voice::AudioPipeline::start_p2p_with_settings(vsettings).await {
                     Ok(p) => p,
                     Err(e) => {
+                        eprintln!("voice: audio devices failed: {e:#}");
                         let _ = ready_tx.send(Err(format!("Audio: {e}")));
                         return;
                     }
                 };
+            eprintln!("voice: audio devices open");
 
             // Generate our own voice sender key (key_id = 1) now, before the
             // WT session even exists -- the WS layer's voice_joined handler
@@ -680,10 +683,7 @@ pub(crate) async fn voice_pins(
 // ---------------------------------------------------------------------------
 
 fn whisper_lists_path(hub_id: &str) -> Result<std::path::PathBuf, String> {
-    let home = dirs::home_dir().ok_or("No home directory")?;
-    Ok(home
-        .join(".wavvon")
-        .join(format!("whisper_lists_{hub_id}.json")))
+    Ok(crate::accounts::wavvon_dir()?.join(format!("whisper_lists_{hub_id}.json")))
 }
 
 #[derive(serde::Deserialize)]

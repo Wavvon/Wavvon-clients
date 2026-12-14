@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { inviteLink } from "./helpers/hubLinks";
 import { channelButton, confirmInApp, expectInHub, hubApi, HUB_URL, newMemberPage, uniqueName } from "../live/helpers/live";
-import { launchDesktopApp, type DesktopApp } from "./helpers/desktopApp";
+import { attachDesktopOnFailure, launchDesktopApp, type DesktopApp } from "./helpers/desktopApp";
 import { createDesktopIdentity, joinHub } from "./helpers/onboardDesktop";
 
 // D04 — the desktop app hears an allied hub's voice room.
@@ -50,6 +50,11 @@ test.describe("desktop in an alliance voice room", () => {
       "no alliance set up — run e2e-topology's alliancebrowser stage, which sets WAVVON_E2E_ALLIANCE_*",
     );
     desktop = await launchDesktopApp();
+  });
+
+  // eslint-disable-next-line no-empty-pattern
+  test.afterEach(async ({}, testInfo) => {
+    await attachDesktopOnFailure(desktop, testInfo);
   });
 
   test.afterAll(async () => {

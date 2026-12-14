@@ -1,0 +1,86 @@
+import { test, expect, type Page } from "@playwright/test";
+import { inviteLink } from "./helpers/hubLinks";
+import { channelButton, createChannel, expectInHub, hubApi, HUB_URL, uniqueName } from "../live/helpers/live";
+import { attachDesktopOnFailure, launchDesktopApp, type DesktopApp } from "./helpers/desktopApp";
+import { createDesktopIdentity, joinHub } from "./helpers/onboardDesktop";
+
+// D10 — a queued event assignment applies when the desktop joins voice. The
+// hub pushes the move right after accepting the join, while it is still under
+// way: desktop then joined a second time without leaving the first, and the
+// shell refused with "Already in a voice channel" (Wavvon-clients#773). The
+// web half is live P49.
+
+async function openEventsTab(page: Page, channel: string) {
+  await channelButton(page, channel).click({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Events", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Upcoming events" })).toBeVisible({ timeout: 30_000 });
+}
+
+test.describe("desktop queued voice move", () => {
+  let desktop: DesktopApp;
+
+  test.beforeAll(async () => {
+    desktop = await launchDesktopApp();
+  });
+
+  // eslint-disable-next-line no-empty-pattern
+  test.afterEach(async ({}, testInfo) => {
+    await attachDesktopOnFailure(desktop, testInfo);
+  });
+
+  test.afterAll(async () => {
+    await desktop?.close();
+  });
+
+  // Fails: desktop does not follow the queued move (Wavvon-clients#784).
+  test.fixme("joining any channel lands the desktop in its assigned one", async ({ page }) => {
+    test.setTimeout(600_000);
+    await page.goto("/");
+    await expectInHub(page);
+
+    const anchor = uniqueName("draid");
+    const dest = uniqueName("dsquad");
+    await createChannel(page, anchor, "Voice channel");
+    await createChannel(page, dest, "Voice channel");
+    const invite = await hubApi<{ code: string }>(page, "/invites", { method: "POST", body: {} });
+
+    await openEventsTab(page, anchor);
+    await page.getByRole("button", { name: "+ Create event" }).click();
+    const composer = page.getByRole("dialog", { name: "Create event" });
+    const title = uniqueName("draid-event");
+    await composer.getByPlaceholder("Event title").fill(title);
+    await composer.locator("#event-start").fill("2030-01-01T18:00");
+    await composer.getByRole("button", { name: "+ Add slot" }).click();
+    await composer.getByPlaceholder("Slot name (e.g. Tank)").fill("DPS");
+    await composer.getByRole("button", { name: "Create event", exact: true }).click();
+    await expect(composer).not.toBeVisible();
+    const card = page.locator(".event-card").filter({ hasText: title });
+    await expect(card).toBeVisible();
+
+    const d = desktop.page;
+    const who = uniqueName("Dpsdesk");
+    await createDesktopIdentity(d, who);
+    await joinHub(d, who, inviteLink(HUB_URL, invite.code));
+
+    // The desktop claims the slot and stays out of voice: the assignment queues.
+    await openEventsTab(d, anchor);
+    const dCard = d.locator(".event-card").filter({ hasText: title });
+    await dCard.getByRole("button", { name: "Claim", exact: true }).first().click({ timeout: 30_000 });
+    await expect(dCard.getByText("You")).toBeVisible({ timeout: 15_000 });
+
+    await card.getByRole("button", { name: "Staging", exact: true }).click();
+    const staging = page.getByRole("dialog", { name: new RegExp(`^Staging: ${title}`) });
+    const dps = staging.getByRole("group", { name: "DPS" });
+    await expect(dps).toContainText(who, { timeout: 15_000 });
+    await dps.getByRole("combobox", { name: "Move to…" }).selectOption({ label: dest });
+    await dps.getByRole("button", { name: "Move to…", exact: true }).click();
+    await expect(dps).toContainText(`${dest}, not in voice yet`, { timeout: 15_000 });
+
+    // Joining the anchor applies the assignment: the desktop ends up in dest.
+    await channelButton(d, anchor).dblclick();
+    await expect(d.locator(".voice-status-room").first()).toHaveText(dest, { timeout: 30_000 });
+    // Desktop plays through its own audio stack, which no browser switch mutes.
+    await d.getByRole("button", { name: "Mute all audio" }).first().click();
+    await expect(d.getByText(/Already in a voice channel/)).toHaveCount(0);
+  });
+});

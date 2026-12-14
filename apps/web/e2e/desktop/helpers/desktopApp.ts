@@ -1,8 +1,8 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium, type Browser, type Page } from "@playwright/test";
+import { chromium, type Browser, type Page, type TestInfo } from "@playwright/test";
 
 // Driving the real desktop app.
 //
@@ -82,9 +82,18 @@ export async function launchDesktopApp(opts?: {
     },
   });
 
+  // Everything the shell prints, kept in test-results so CI uploads it: a
+  // Rust command that fails returns its error to the UI only, and the shell's
+  // own eprintln! lines are the one other trace of what went wrong.
+  mkdirSync(join(process.cwd(), "test-results"), { recursive: true });
+  const logFile = join(process.cwd(), "test-results", `desktop-app-${Date.now()}.log`);
   let log = "";
-  child.stdout?.on("data", (d) => { log += String(d); });
-  child.stderr?.on("data", (d) => { log += String(d); });
+  const onOutput = (d: unknown) => {
+    log += String(d);
+    try { appendFileSync(logFile, String(d)); } catch { /* best effort */ }
+  };
+  child.stdout?.on("data", onOutput);
+  child.stderr?.on("data", onOutput);
 
   const kill = () => {
     // tauri dev spawns cargo, which spawns the app: killing the shell alone
@@ -206,7 +215,7 @@ function appPids(): Set<number> {
       { encoding: "utf8" },
     );
     return new Set(
-      [...out.matchAll(/"wavvon-desktop.exe","(d+)"/g)].map((m) => Number(m[1])),
+      [...out.matchAll(/"wavvon-desktop.exe","(\d+)"/g)].map((m) => Number(m[1])),
     );
   } catch {
     return new Set();
@@ -233,4 +242,27 @@ async function waitForPortFree(port: number, timeoutMs: number): Promise<boolean
     await new Promise((r) => setTimeout(r, 500));
   }
   return !(await cdpPortAnswers(port));
+}
+
+/**
+ * On a failed test, attach what the desktop window showed: a screenshot and
+ * its visible text. The webview is attached over CDP, so Playwright's own
+ * trace and failure snapshot cover only the browser side; an error the app
+ * put on screen (a refused voice join, say) was otherwise lost.
+ */
+export async function attachDesktopOnFailure(desktop: DesktopApp | undefined, testInfo: TestInfo): Promise<void> {
+  if (!desktop || testInfo.status === testInfo.expectedStatus) return;
+  // Written as files under the test's output directory as well as attached:
+  // CI keeps test-results, and an attachment with a body lives only in the
+  // HTML report, which the CI reporter does not write.
+  try {
+    const shot = testInfo.outputPath("desktop-window.png");
+    await desktop.page.screenshot({ path: shot });
+    await testInfo.attach("desktop-screenshot", { path: shot, contentType: "image/png" });
+    const textPath = testInfo.outputPath("desktop-window.txt");
+    writeFileSync(textPath, await desktop.page.locator("body").innerText());
+    await testInfo.attach("desktop-text", { path: textPath, contentType: "text/plain" });
+  } catch {
+    /* the window may already be gone */
+  }
 }
