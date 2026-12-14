@@ -357,6 +357,21 @@ use those. **When you write a spec for anything carrying media, ask what in it
 would still pass with the transport unplugged** — and if the answer is "all of
 it", the spec is about admission and the feature has no coverage.
 
+**The owner's fixed key sorts below almost every random one.** In the camera
+mesh the lower key makes the offer, so every two-party spec drove the owner
+offering and the other half never ran: a newcomer that sorts first offered to
+nobody, on every join, for months, behind green specs (clients#771). A spec
+that depends on key order picks it on purpose (`seedWithKeyBelow`).
+
+**A message that arrives before its session exists is the voice-side form of
+the silent fallthrough.** The hub pushes the video roster and asks peers for
+their voice keys right after `voice_joined`, while the sessions are created
+after an IndexedDB read and after the transport opens. Both were dropped on
+`ref.current?.`; the keys only when a cached peer answered inside a ~20 ms
+window, which is why it showed up as a CI flake on rejoin and never locally.
+Anything routed to a session that is created asynchronously waits in a buffer
+until it exists (`earlyKeysRef`, `earlyMessagesRef`, `earlyZonesRef`).
+
 ---
 
 ## Conventions

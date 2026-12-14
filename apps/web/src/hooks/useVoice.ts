@@ -32,6 +32,9 @@ interface VoiceJoinedMsg {
 }
 
 const VOICE_JOIN_TIMEOUT_MS = 10_000;
+// Keys and key requests held while no session exists; a room's worth, and a
+// bound so a socket that keeps sending them cannot grow it without end.
+const MAX_EARLY_KEYS = 64;
 
 // Tell the hub we are out of the room. The hub treats the WS message as the
 // sole authority for roster membership -- a closed voice data channel only
@@ -110,6 +113,13 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
   // The hub answers a voice join with `voice_zone_state` before the session
   // exists; it waits here and the session takes it when created.
   const earlyZonesRef = useRef<{ channelId: string; zones: VoiceZone[] } | null>(null);
+  // The same for the peers' keys and key requests: the hub asks the others
+  // for their keys right after `voice_joined`, and a peer whose DH key for us
+  // is cached answers before the session exists. Dropping that key left the
+  // sender silent for the whole session (Wavvon-clients#771).
+  const earlyKeysRef = useRef<Array<
+    { kind: "key"; from: string; ciphertext: string; nonce: string } | { kind: "request"; pubkey: string }
+  >>([]);
   useEffect(() => { voiceSessionRef.current?.setSilenced(silencedUsers); }, [silencedUsers]);
   // A join in flight, waiting for the main WS to reply with `voice_joined`
   // (resolved from onVoiceState below — see the CRITICAL note on
@@ -263,6 +273,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
   // closed=true before closing the transport, so the old session's onClose
   // does not fire and cannot clobber the new session's state.
   function teardownCurrentVoice() {
+    earlyKeysRef.current = [];
     if (voiceSessionRef.current) {
       extRef.current.stopVideoSessionOnly();
       voiceSessionRef.current.stop();
@@ -388,6 +399,14 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     const early = earlyZonesRef.current;
     earlyZonesRef.current = null;
     if (early?.channelId === joined.channel_id) session.handleZoneState(early.channelId, early.zones);
+    // A key meant for another room fails to unwrap (the channel is bound into
+    // the wrap), so handing over everything that waited is safe.
+    const earlyKeys = earlyKeysRef.current;
+    earlyKeysRef.current = [];
+    for (const k of earlyKeys) {
+      if (k.kind === "key") session.handleKeyReceived(k.from, k.ciphertext, k.nonce);
+      else session.handleKeyRequest(k.pubkey);
+    }
     try {
       await session.start();
     } catch (e) {
@@ -530,6 +549,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     extRef.current.stopWhisperIfActive();
     voiceSessionRef.current?.stop();
     voiceSessionRef.current = null;
+    earlyKeysRef.current = [];
     setVoiceChannelId(null);
     setVoiceHubUrl(null);
     setMaySpeak(true);
@@ -844,14 +864,24 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
   function onVoiceKeyReceived(raw: unknown) {
     const m = raw as { from_pubkey?: string; ciphertext_hex?: string; nonce_hex?: string };
     if (!m.from_pubkey || !m.ciphertext_hex || !m.nonce_hex) return;
-    voiceSessionRef.current?.handleKeyReceived(m.from_pubkey, m.ciphertext_hex, m.nonce_hex);
+    const session = voiceSessionRef.current;
+    if (session) session.handleKeyReceived(m.from_pubkey, m.ciphertext_hex, m.nonce_hex);
+    else holdEarlyKey({ kind: "key", from: m.from_pubkey, ciphertext: m.ciphertext_hex, nonce: m.nonce_hex });
+  }
+
+  function holdEarlyKey(entry: (typeof earlyKeysRef.current)[number]) {
+    const held = earlyKeysRef.current;
+    held.push(entry);
+    if (held.length > MAX_EARLY_KEYS) held.splice(0, held.length - MAX_EARLY_KEYS);
   }
 
   // A newcomer needs our current key — reply with a one-bundle offer.
   function onVoiceKeyRequest(raw: unknown) {
     const m = raw as { new_pubkey?: string };
     if (!m.new_pubkey) return;
-    voiceSessionRef.current?.handleKeyRequest(m.new_pubkey);
+    const session = voiceSessionRef.current;
+    if (session) session.handleKeyRequest(m.new_pubkey);
+    else holdEarlyKey({ kind: "request", pubkey: m.new_pubkey });
   }
 
   // Errors surface as a toast and change nothing locally: the hub's next

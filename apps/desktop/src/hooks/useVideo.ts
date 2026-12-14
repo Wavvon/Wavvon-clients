@@ -24,6 +24,8 @@ export function useVideo({ activeHubId, voiceChannelId, publicKey }: UseVideoPar
   const [processedStream, setProcessedStream] = useState<MediaStream | null>(null);
   const [remoteStreams, setRemoteStreams] = useState<Map<string, MediaStream>>(new Map());
   const [videoPubkeys, setVideoPubkeys] = useState<Set<string>>(new Set());
+  const videoPubkeysRef = useRef(videoPubkeys);
+  videoPubkeysRef.current = videoPubkeys;
   const peers = useRef<Map<string, PeerEntry>>(new Map());
   const bgProcessor = useRef<BackgroundProcessor | null>(null);
 
@@ -182,6 +184,16 @@ export function useVideo({ activeHubId, voiceChannelId, publicKey }: UseVideoPar
       setProcessedStream(out);
       setVideoEnabled(true);
       sendWs({ type: "video_enable", channel_id: voiceChannelIdRef.current });
+      // The lower key offers. Whoever had a camera on before us only learns of
+      // ours, and when our key sorts first it waits for an offer that nobody
+      // sent, so neither side saw the other (Wavvon-clients#771). The ref is
+      // set by hand: the render that would update it has not happened yet.
+      processedStreamRef.current = out;
+      if (publicKey) {
+        for (const pk of videoPubkeysRef.current) {
+          if (pk !== publicKey && publicKey < pk) await initiateOffer(pk);
+        }
+      }
     } catch (e) {
       console.error("Camera access denied:", e);
     }

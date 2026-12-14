@@ -23,6 +23,7 @@ export class WebVideoSession {
   private roster = new Set<string>(); // other camera-enabled pubkeys
   private localStream: MediaStream | null = null;
   private disposed = false;
+  private queue: Promise<void> = Promise.resolve();
 
   constructor(
     private ws: HubWebSocket,
@@ -70,8 +71,11 @@ export class WebVideoSession {
       const stream = e.streams[0] ?? new MediaStream([e.track]);
       this.handlers.onRemoteStream(remotePubkey, stream);
     };
+    // "disconnected" is transient and ICE usually recovers from it; closing
+    // there tore down a working call on one side after a hiccup under load.
+    // A peer that really leaves is announced by `video_participant_disabled`.
     pc.onconnectionstatechange = () => {
-      if (["failed", "closed", "disconnected"].includes(pc.connectionState)) {
+      if (["failed", "closed"].includes(pc.connectionState)) {
         this.closePeer(remotePubkey);
       }
     };
@@ -96,7 +100,15 @@ export class WebVideoSession {
   }
 
   // Dispatch an inbound video_* event (already filtered to the active hub).
-  async handle(msg: Record<string, unknown>): Promise<void> {
+  /** Messages are applied one at a time, in arrival order: an ICE candidate
+   *  handled while the offer it belongs to was still being applied found no
+   *  remote description and was discarded (Wavvon-clients#771). */
+  handle(msg: Record<string, unknown>): Promise<void> {
+    this.queue = this.queue.then(() => this.apply(msg)).catch(() => { /* one bad message must not stall the rest */ });
+    return this.queue;
+  }
+
+  private async apply(msg: Record<string, unknown>): Promise<void> {
     if (this.disposed) return;
     const type = msg.type as string;
     if (type === "video_participants") {
