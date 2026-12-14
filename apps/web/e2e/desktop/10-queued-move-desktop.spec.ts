@@ -77,6 +77,14 @@ test.describe("desktop queued voice move", () => {
     await dps.getByRole("button", { name: "Move to…", exact: true }).click();
     await expect(dps).toContainText(`${dest}, not in voice yet`, { timeout: 15_000 });
 
+    // A narrow window (the CI runner's) shows the events as a dialog over the
+    // channel list; close it so the double-click reaches the channel.
+    const eventsDialog = d.getByRole("dialog", { name: "Upcoming events" });
+    if (await eventsDialog.isVisible()) {
+      await d.keyboard.press("Escape");
+      await expect(eventsDialog).toBeHidden();
+    }
+
     // Joining the anchor applies the assignment: the desktop ends up in dest.
     await channelButton(d, anchor).dblclick();
     await expect(d.getByText(`Moved to ${dest}`)).toBeVisible({ timeout: 30_000 });
