@@ -96,6 +96,9 @@ test.describe("desktop queued voice move", () => {
         .locator(".channel-participant").filter({ hasText: who });
     await expect(inRoom(dest)).toBeVisible({ timeout: 30_000 });
     await expect(inRoom(anchor)).toHaveCount(0);
+    // And the organizer sees it land: an invisible desktop (a presence left in
+    // a shared WebView profile) was announced to nobody.
+    await expect(dps).toContainText(`in ${dest}`, { timeout: 15_000 });
     await expect(d.locator(".voice-status-room").first()).toHaveText(dest);
     // Desktop plays through its own audio stack, which no browser switch mutes.
     await d.getByRole("button", { name: "Mute all audio" }).first().click();

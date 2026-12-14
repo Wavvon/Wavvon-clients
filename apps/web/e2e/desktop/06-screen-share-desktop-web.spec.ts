@@ -34,8 +34,7 @@ test.describe("desktop screen share", () => {
     await desktop?.close();
   });
 
-  // Fails: the web viewer never shows the desktop's share (Wavvon-clients#785).
-  test.fixme("a web viewer decodes frames shared from desktop", async ({ page }) => {
+  test("a web viewer decodes frames shared from desktop", async ({ page }) => {
     test.setTimeout(600_000);
     await page.goto("/");
     await expectInHub(page);
@@ -60,6 +59,10 @@ test.describe("desktop screen share", () => {
     await d.getByTitle("Share screen").click();
     await d.getByRole("button", { name: "Share", exact: true }).click({ timeout: 30_000 });
 
+    // A live never opens by itself (#259): the viewer opens it from the tray.
+    const chip = page.locator(".live-chip").first();
+    await expect(chip).toBeVisible({ timeout: 30_000 });
+    await chip.click();
     await expect(page.locator(".screen-share-panel")).toBeVisible({ timeout: 30_000 });
     await expect
       .poll(

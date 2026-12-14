@@ -74,6 +74,11 @@ export async function launchDesktopApp(opts?: {
     env: {
       ...process.env,
       WAVVON_DESKTOP_HOME: home,
+      // The webview's own storage (localStorage, IndexedDB) lives in the
+      // WebView2 profile, which WAVVON_DESKTOP_HOME does not cover. Shared, a
+      // presence of "invisible" left by any earlier session made every test
+      // desktop invisible, and the hub announces none of its voice joins.
+      WEBVIEW2_USER_DATA_FOLDER: join(home, "webview2"),
       // The one hook that makes the webview debuggable. It has to be set
       // before the window is created, so it belongs on the process, not on a
       // later IPC call.
