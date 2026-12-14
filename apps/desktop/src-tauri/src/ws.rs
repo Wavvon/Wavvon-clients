@@ -120,8 +120,17 @@ pub(crate) async fn spawn_ws_task(
                 maybe_msg = ws_rx.next() => {
                     match maybe_msg {
                         Some(Ok(WsMessage::Text(text))) => {
-                            if let Ok(server_msg) = serde_json::from_str::<WsServerMessage>(&text) {
-                                match server_msg {
+                            match serde_json::from_str::<WsServerMessage>(&text) {
+                                Err(e) => {
+                                    // A known type whose payload does not parse lands
+                                    // here, not in Other: say so, or the event is just gone.
+                                    let kind = serde_json::from_str::<serde_json::Value>(&text)
+                                        .ok()
+                                        .and_then(|v| v.get("type").and_then(|t| t.as_str()).map(str::to_string))
+                                        .unwrap_or_else(|| "<untyped>".to_string());
+                                    eprintln!("WS: could not parse hub event {kind:?}: {e}");
+                                }
+                                Ok(server_msg) => match server_msg {
                                     WsServerMessage::ChatMessage { channel_id, message } => {
                                         let _ = app.emit("chat-message", serde_json::json!({
                                             "hub_id": hub_id_for_task,
@@ -773,7 +782,7 @@ pub(crate) async fn spawn_ws_task(
                                             .unwrap_or_else(|| "<untyped>".to_string());
                                         eprintln!("WS: unhandled hub event type {kind:?} — no desktop handler");
                                     }
-                                }
+                                },
                             }
                         }
                         Some(Ok(WsMessage::Close(_))) | None => break,

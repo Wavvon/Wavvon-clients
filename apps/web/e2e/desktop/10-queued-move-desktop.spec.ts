@@ -8,7 +8,9 @@ import { createDesktopIdentity, joinHub } from "./helpers/onboardDesktop";
 // hub pushes the move right after accepting the join, while it is still under
 // way: desktop then joined a second time without leaving the first, and the
 // shell refused with "Already in a voice channel" (Wavvon-clients#773). The
-// web half is live P49.
+// web half is live P49. Desktop then read the move as arriving out of voice
+// and prompted instead: voice_join returns before the hub answers, and the
+// push lands in between (Wavvon-clients#784).
 
 async function openEventsTab(page: Page, channel: string) {
   await channelButton(page, channel).click({ timeout: 60_000 });
@@ -32,8 +34,7 @@ test.describe("desktop queued voice move", () => {
     await desktop?.close();
   });
 
-  // Fails: desktop does not follow the queued move (Wavvon-clients#784).
-  test.fixme("joining any channel lands the desktop in its assigned one", async ({ page }) => {
+  test("joining any channel lands the desktop in its assigned one", async ({ page }) => {
     test.setTimeout(600_000);
     await page.goto("/");
     await expectInHub(page);
@@ -76,9 +77,26 @@ test.describe("desktop queued voice move", () => {
     await dps.getByRole("button", { name: "Move to…", exact: true }).click();
     await expect(dps).toContainText(`${dest}, not in voice yet`, { timeout: 15_000 });
 
+    // A narrow window (the CI runner's) shows the events as a dialog over the
+    // channel list; close it so the double-click reaches the channel.
+    const eventsDialog = d.getByRole("dialog", { name: "Upcoming events" });
+    if (await eventsDialog.isVisible()) {
+      await d.keyboard.press("Escape");
+      await expect(eventsDialog).toBeHidden();
+    }
+
     // Joining the anchor applies the assignment: the desktop ends up in dest.
     await channelButton(d, anchor).dblclick();
-    await expect(d.locator(".voice-status-room").first()).toHaveText(dest, { timeout: 30_000 });
+    await expect(d.getByText(`Moved to ${dest}`)).toBeVisible({ timeout: 30_000 });
+    // The label alone proves nothing: the move sets it from the push before
+    // the join is made. The desktop lists itself under a room only once the
+    // hub has answered voice_joined for it.
+    const inRoom = (channel: string) =>
+      d.locator("li.channel-item-wrap").filter({ has: channelButton(d, channel) })
+        .locator(".channel-participant").filter({ hasText: who });
+    await expect(inRoom(dest)).toBeVisible({ timeout: 30_000 });
+    await expect(inRoom(anchor)).toHaveCount(0);
+    await expect(d.locator(".voice-status-room").first()).toHaveText(dest);
     // Desktop plays through its own audio stack, which no browser switch mutes.
     await d.getByRole("button", { name: "Mute all audio" }).first().click();
     await expect(d.getByText(/Already in a voice channel/)).toHaveCount(0);

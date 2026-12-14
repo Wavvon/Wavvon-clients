@@ -92,6 +92,8 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
   // The channel a join is under way for: a repeated click must not send a
   // second `voice_join`, which makes the hub drop the first join's token.
   const joiningVoiceRef = useRef<string | null>(null);
+  // Sent to the hub, not yet answered (see joinVoiceNow).
+  const awaitingJoinRef = useRef<string | null>(null);
   // The join in flight, so the next one waits for it (#773): a queued event
   // move is pushed right after the hub accepts a join, while it is still running.
   const joinChainRef = useRef<Promise<void>>(Promise.resolve());
@@ -455,6 +457,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
   }
 
   async function handleVoiceLeave() {
+    awaitingJoinRef.current = null;
     try {
       await invoke("voice_leave");
       voiceVisitIdRef.current = null;
@@ -495,6 +498,11 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
       // The pipeline reads the saved threshold itself; the sub-threshold warning
       // needs the same value here, and nothing else loads it before Settings opens.
       void loadVoiceSettings();
+      // voice_join returns once the shell has sent the join, before the hub
+      // answers. A queued event move is pushed right after the hub accepts,
+      // ahead of voice_joined: read as "not in voice" it became a prompt
+      // instead of the move (#784). voice_joined or a refusal clears this.
+      awaitingJoinRef.current = channelId;
     } catch (e) {
       setError(String(e));
     } finally {
@@ -575,6 +583,9 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
   }
 
   function onVoiceJoined(channelId: string, participants: VoiceParticipant[], maySpeak: boolean) {
+    // Now, not on the next render: a push handled before it must see us in voice.
+    voiceChannelIdRef.current = channelId;
+    awaitingJoinRef.current = null;
     setVoiceChannelId(channelId);
     setVoiceHubId(voiceVisitIdRef.current ? null : activeHubId);
     setVoicePartByChannel((prev) => ({ ...prev, [channelId]: participants }));
@@ -633,6 +644,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
   }
 
   async function onHubErrorVoiceJoin() {
+    awaitingJoinRef.current = null;
     try {
       await invoke("voice_leave");
     } catch {}
@@ -676,7 +688,8 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     clearRoomMover: () => setRoomMover(null),
     positionRefused,
     positionRefusals,
-    isInOrJoiningVoice: () => !!voiceChannelIdRef.current || !!joiningVoiceRef.current,
+    isInOrJoiningVoice: () =>
+      !!voiceChannelIdRef.current || !!joiningVoiceRef.current || !!awaitingJoinRef.current,
     getVoiceChannelId: () => voiceChannelIdRef.current,
     floor,
     stagePins,
