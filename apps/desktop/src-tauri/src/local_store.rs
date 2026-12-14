@@ -303,8 +303,13 @@ pub(crate) fn save_profile_to_disk(profile: &LocalProfile) -> Result<(), String>
     Ok(())
 }
 
-pub(crate) fn save_blocked_users_raw(users: &[String]) -> Result<(), String> {
-    let path = blocked_users_path()?;
+/// Into a given account's directory: a pairing syncs the list for the
+/// account it adds, which need not be the active one.
+pub(crate) fn save_blocked_users_raw(
+    account_dir: &std::path::Path,
+    users: &[String],
+) -> Result<(), String> {
+    let path = crate::accounts::blocked_users_path_in(account_dir);
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| format!("mkdir: {e}"))?;
     }

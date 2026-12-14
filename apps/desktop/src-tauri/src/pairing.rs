@@ -482,7 +482,7 @@ pub async fn save_paired_identity(
     };
 
     let text = serde_json::to_string_pretty(&identity).map_err(|e| e.to_string())?;
-    crate::accounts::save_paired_identity_file(
+    let account_dir = crate::accounts::save_paired_identity_file(
         &identity.subkey_pubkey,
         &identity.device_label,
         &text,
@@ -504,7 +504,10 @@ pub async fn save_paired_identity(
                 .await
                 {
                     Ok(prefs) => {
-                        let _ = crate::local_store::save_blocked_users_raw(&prefs.blocked_users);
+                        let _ = crate::local_store::save_blocked_users_raw(
+                            &account_dir,
+                            &prefs.blocked_users,
+                        );
                         let _ =
                             crate::local_store::save_voice_settings_to_disk(&prefs.voice_settings);
                         SyncResult {
