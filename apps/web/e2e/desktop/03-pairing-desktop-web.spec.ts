@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { inviteLink } from "./helpers/hubLinks";
 import { expectInHub, hubApi, HUB_URL, APP_URL, uniqueName } from "../live/helpers/live";
-import { launchDesktopApp, type DesktopApp } from "./helpers/desktopApp";
+import { attachDesktopOnFailure, launchDesktopApp, type DesktopApp } from "./helpers/desktopApp";
 import { createDesktopIdentity, joinHub } from "./helpers/onboardDesktop";
 
 // D03 — the same pairing protocol from the other end: the desktop app issues
@@ -19,6 +19,11 @@ test.describe("desktop → web pairing", () => {
 
   test.beforeAll(async () => {
     desktop = await launchDesktopApp();
+  });
+
+  // eslint-disable-next-line no-empty-pattern
+  test.afterEach(async ({}, testInfo) => {
+    await attachDesktopOnFailure(desktop, testInfo);
   });
 
   test.afterAll(async () => {

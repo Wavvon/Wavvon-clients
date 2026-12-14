@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { inviteLink } from "./helpers/hubLinks";
 import { channelButton, createChannel, expectInHub, hubApi, HUB_URL, uniqueName } from "../live/helpers/live";
-import { launchDesktopApp, type DesktopApp } from "./helpers/desktopApp";
+import { attachDesktopOnFailure, launchDesktopApp, type DesktopApp } from "./helpers/desktopApp";
 import { createDesktopIdentity, joinHub } from "./helpers/onboardDesktop";
 
 // D06 — a screen shared from desktop decodes on a web viewer.
@@ -23,6 +23,11 @@ test.describe("desktop screen share", () => {
         '--auto-select-desktop-capture-source="Entire screen"',
       ],
     });
+  });
+
+  // eslint-disable-next-line no-empty-pattern
+  test.afterEach(async ({}, testInfo) => {
+    await attachDesktopOnFailure(desktop, testInfo);
   });
 
   test.afterAll(async () => {

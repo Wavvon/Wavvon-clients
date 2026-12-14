@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { inviteLink } from "./helpers/hubLinks";
 import { expectInHub, hubApi, HUB_URL } from "../live/helpers/live";
-import { launchDesktopApp, type DesktopApp } from "./helpers/desktopApp";
+import { attachDesktopOnFailure, launchDesktopApp, type DesktopApp } from "./helpers/desktopApp";
 import { createDesktopIdentity, submitHubAddress } from "./helpers/onboardDesktop";
 
 // D05 — "Skip for now" on the display-name prompt is an answer. It was not
@@ -12,6 +12,11 @@ test.describe("desktop display-name prompt", () => {
 
   test.beforeAll(async () => {
     desktop = await launchDesktopApp();
+  });
+
+  // eslint-disable-next-line no-empty-pattern
+  test.afterEach(async ({}, testInfo) => {
+    await attachDesktopOnFailure(desktop, testInfo);
   });
 
   test.afterAll(async () => {

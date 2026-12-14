@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { inviteLink } from "./helpers/hubLinks";
 import { channelButton, createChannel, expectInHub, hubApi, HUB_URL, uniqueName } from "../live/helpers/live";
-import { launchDesktopApp, type DesktopApp } from "./helpers/desktopApp";
+import { attachDesktopOnFailure, launchDesktopApp, type DesktopApp } from "./helpers/desktopApp";
 import { createDesktopIdentity, joinHub } from "./helpers/onboardDesktop";
 
 // D10 — a queued event assignment applies when the desktop joins voice. The
@@ -21,6 +21,11 @@ test.describe("desktop queued voice move", () => {
 
   test.beforeAll(async () => {
     desktop = await launchDesktopApp();
+  });
+
+  // eslint-disable-next-line no-empty-pattern
+  test.afterEach(async ({}, testInfo) => {
+    await attachDesktopOnFailure(desktop, testInfo);
   });
 
   test.afterAll(async () => {
