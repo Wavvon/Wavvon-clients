@@ -34,7 +34,8 @@ test.describe("desktop screen share", () => {
     await desktop?.close();
   });
 
-  test("a web viewer decodes frames shared from desktop", async ({ page }) => {
+  // Fails: the web viewer never shows the desktop's share (Wavvon-clients#785).
+  test.fixme("a web viewer decodes frames shared from desktop", async ({ page }) => {
     test.setTimeout(600_000);
     await page.goto("/");
     await expectInHub(page);

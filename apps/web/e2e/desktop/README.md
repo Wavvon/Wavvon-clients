@@ -73,6 +73,13 @@ The harness paid for itself before it was green, and again when it reached CI.
   account in use instead of beside it (#780). D09 and D10 cover the two desktop
   fixes of the same week: the pins modal following pin events (#775) and a
   queued event move landing during a join (#773).
+- **First voice runs (2026-12).** Desktop voice had never run in CI. Getting
+  there found that the desktop showed no error at all inside a hub, and that
+  its audio streams refused any device whose format is not f32 (#783). The
+  runner needs a virtual sound card and microphone consent for desktop apps,
+  both set in the workflow. With voice up, D10 showed the desktop ignoring a
+  queued event move (#784) and D06 a desktop share no web viewer sees (#785);
+  both specs are `fixme` until their fix re-enables them.
 
 ## Known limits
 
