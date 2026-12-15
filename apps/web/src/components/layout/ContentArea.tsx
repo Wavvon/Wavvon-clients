@@ -52,6 +52,7 @@ import { useStickers } from "../../hooks/useStickers";
 
 import { getScoped, setScoped } from "@shared/utils/accountScope";
 import { profileCardActions } from "../../platform/adminActions";
+import { useHubTrust } from "../../utils/hubTrust";
 import { useMediaOutputDevice } from "../../hooks/useMediaOutputDevice";
 
 const alliancePeopleActions = { getAllianceMembers, listAlliancePeople };
@@ -191,6 +192,7 @@ interface Props {
 }
 
 export function ContentArea(props: Props) {
+  const hubTrust = useHubTrust();
   const [showPinsModal, setShowPinsModal] = useState(false);
   const [pinsVersion, setPinsVersion] = useState(0);
   const pinsChannelId = showPinsModal ? props.channelMessages.selectedChannel?.id : undefined;
@@ -410,6 +412,11 @@ export function ContentArea(props: Props) {
         alliancePeopleActions={activeHubSupports("alliance.people") ? alliancePeopleActions : undefined}
         profileCardActions={{
           ...profileCardActions,
+          hubTrust: {
+            trust: hubTrust.trust,
+            mark: hubTrust.mark,
+            hubName: (pk) => hubLifecycle.hubs.find((h) => h.hub_id === pk)?.hub_name ?? null,
+          },
           unbanUser: hasPerm("moderation.ban")
             ? async (pk) => { await hubFetch(`/moderation/bans/${pk}`, { method: "DELETE" }); }
             : undefined,

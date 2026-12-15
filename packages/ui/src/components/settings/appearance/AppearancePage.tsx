@@ -5,6 +5,8 @@ import { Switch } from "../Switch";
 import { LanguageCard } from "./LanguageCard";
 import type { RowMenuItem } from "../../translations/RowMenu";
 import { ThemeTiles, type TileTheme } from "./ThemeTiles";
+import { StatusColoursCard } from "./StatusColoursCard";
+import type { StatusColours } from "../../../themes/statusColours";
 
 export type MemberListChoice = "" | "left" | "hidden";
 
@@ -15,6 +17,8 @@ export interface AppearanceValues {
   volume: number;
   bursts: boolean;
   language: string;
+  /** Synced, unlike the rest of the page: it follows the identity. */
+  statusColours: StatusColours;
 }
 
 interface Props {
@@ -81,6 +85,8 @@ export function AppearancePage({
           </SettingsCardRow>
         </SettingsCard>
       </div>
+
+      <StatusColoursCard value={values.statusColours} onChange={(statusColours) => patch({ statusColours })} />
 
       <div className="vs-group">
         <h2 className="vs-group-title">{t("settings.appearance.sounds_group")}</h2>

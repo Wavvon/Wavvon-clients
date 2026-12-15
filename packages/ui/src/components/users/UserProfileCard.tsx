@@ -14,6 +14,8 @@ import { CloseIcon } from "../Icons";
 import { FormerMemberCard } from "./FormerMemberCard";
 import { CrestMark } from "./CrestMark";
 import { MemberBadgeChip } from "./MemberBadgeChip";
+import { hubMark, hubStanding } from "../../utils/hubTrust";
+import type { HubStanding, HubTrustControl } from "../../utils/hubTrust";
 
 const ACTIVITIES_MAX = 500;
 
@@ -34,6 +36,32 @@ export interface UserProfileCardActions {
     hubId: string,
     fields: { status_message: string | null; bio: string | null; activities: string | null },
   ) => Promise<void>;
+  /** The viewer's trusted and distrusted hubs, to mark each badge by the hub
+   *  that signed it. Omit and badges show unmarked. */
+  hubTrust?: ProfileHubTrust;
+}
+
+export interface ProfileHubTrust extends HubTrustControl {
+  /** The name the viewer knows a hub by, from its key. */
+  hubName: (pubkey: string) => string | null;
+}
+
+/** "You trust: A, B" and "You distrust: C" under the badges, for the hubs
+ *  among `issuers` on each list; nothing for a hub on neither. */
+function TrustLines({ issuers, control }: { issuers: string[]; control: ProfileHubTrust }) {
+  const { t } = useTranslation();
+  const names = (standing: HubStanding) => [...new Set(issuers)]
+    .filter((k) => hubStanding(control.trust, k) === standing)
+    .map((k) => hubMark(control.trust, k)?.label || control.hubName(k) || k.slice(0, 8));
+  const trusted = names("trusted");
+  const distrusted = names("distrusted");
+  if (trusted.length === 0 && distrusted.length === 0) return null;
+  return (
+    <div className="badge-trust-lines">
+      {trusted.length > 0 && <p>{t("user.profile.you_trust", { hubs: trusted.join(", ") })}</p>}
+      {distrusted.length > 0 && <p>{t("user.profile.you_distrust", { hubs: distrusted.join(", ") })}</p>}
+    </div>
+  );
 }
 
 interface Props {
@@ -163,7 +191,7 @@ export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClos
           onClick={onClose}
           aria-label={t("user.profile.close")}
           style={{ position: "absolute", top: 10, right: 12, zIndex: 2, background: "rgba(0,0,0,0.3)", border: "none", cursor: "pointer", fontSize: 18, lineHeight: 1, color: "#fff", borderRadius: "var(--r-pill)", width: 26, height: 26 }}
-        >
+        >
           <CloseIcon size={13} />
         </button>
 
@@ -300,8 +328,22 @@ export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClos
                     <div>
                       <div className="profile-section-label">{t("user.profile.badges")}</div>
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-                        {profile.badges.map((b) => <MemberBadgeChip key={b.id} badge={b} />)}
+                        {profile.badges.map((b) => {
+                          const trust = myPubkey !== pubkey && activeHubId ? actions.hubTrust : undefined;
+                          const issuer = activeHubId ?? "";
+                          const hubName = trust?.hubName(issuer) ?? undefined;
+                          return (
+                            <MemberBadgeChip
+                              key={b.id}
+                              badge={b}
+                              hubName={hubName}
+                              standing={trust ? hubStanding(trust.trust, issuer) : null}
+                              onMark={trust ? (s) => trust.mark({ pubkey: issuer, label: hubMark(trust.trust, issuer)?.label ?? hubName }, s) : undefined}
+                            />
+                          );
+                        })}
                       </div>
+                      {myPubkey !== pubkey && activeHubId && actions.hubTrust && <TrustLines issuers={[activeHubId]} control={actions.hubTrust} />}
                     </div>
                   )}
                 </>

@@ -35,6 +35,7 @@ import { useWhisperReply } from "./hooks/useWhisperReply";
 import { useChannelDragEnd } from "./hooks/useChannelDragEnd";
 import { appSessionKey, channelPath, classifyHubRefusal } from "@wavvon/core";
 import { getScoped, setScoped } from "./utils/accountScope";
+import { useStatusColours } from "./utils/statusColours";
 import { DISCOVERY_URL, MULTI_HUB } from "./constants";
 import type {
   Channel,
@@ -148,6 +149,7 @@ export default function App({ initialView }: AppProps = {}) {
   const { confirm: confirmReinstalled, dialog: reinstalledDialog } = useConfirm();
   const { hubErrorToast, showHubError } = useHubErrorToast();
   const { notice, showNotice, dismissNotice } = useNoticeToast();
+  useStatusColours();
 
   // A saved hub that came back under a key its old one never endorsed was
   // reinstalled: the platform layer forgot it without signing in. Say so once,

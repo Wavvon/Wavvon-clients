@@ -48,7 +48,8 @@ export const SYNCED_KEYS: SyncedKey[] = [
   { key: "wavvon.hideSilenced", scoped: true },
   { key: "wavvon.hideBirthdays", scoped: true, unset: "false" },
   { key: "wavvon.crest", scoped: true },
-  { key: "wavvon.trustedIssuers", scoped: true },
+  { key: "wavvon.hubTrust", scoped: true },
+  { key: "wavvon.statusColours", scoped: true },
   { key: "wavvon.hubLayout", scoped: true },
   { key: "wavvon.savedMessages", scoped: true },
 ];

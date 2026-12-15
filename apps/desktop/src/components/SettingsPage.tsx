@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useStatusColours } from "../hooks/useStatusColours";
 import { useTranslation } from "react-i18next";
 import type { Hub } from "../types";
 import { DISCOVERY_URL } from "../constants";
@@ -28,8 +29,6 @@ import { ManageAccountsTab } from "./settings/ManageAccountsTab";
 import { RecoveryTab } from "./settings/RecoveryTab";
 import { HomeHubsTab } from "./settings/HomeHubsTab";
 import { identityNeedsBackup } from "../utils/identityBackup";
-import { loadTrustRoots, saveTrustRoots } from "../utils/trustRoots";
-import type { TrustRoot } from "@wavvon/ui";
 import { DevicesTab } from "./settings/DevicesTab";
 import { VoiceTab } from "./settings/VoiceTab";
 import type { useVoice } from "../hooks/useVoice";
@@ -71,6 +70,7 @@ function toProfileAccountRef(a: AccountSummary): ProfileAccountRef {
 
 export function SettingsPage(props: SettingsPageProps) {
   const { t } = useTranslation();
+  const statusColours = useStatusColours();
 
   // Desktop's own multi-account list, for the shared ProfileTab's account
   // scope line — Devices/Privacy stay active-account-only for now (see
@@ -112,12 +112,6 @@ export function SettingsPage(props: SettingsPageProps) {
   );
 
   // Loaded per account, so switching identity switches whom you believe.
-  const [trustRoots, setTrustRoots] = useState<TrustRoot[]>([]);
-  useEffect(() => setTrustRoots(loadTrustRoots(activeId)), [activeId]);
-  function updateTrustRoots(roots: TrustRoot[]) {
-    setTrustRoots(roots);
-    saveTrustRoots(activeId, roots);
-  }
 
   const { groups, pinned, deviceWide } = userSettingsLayout(t, accountsAttention);
   const drafts = useDraftRegistry();
@@ -174,8 +168,6 @@ export function SettingsPage(props: SettingsPageProps) {
             onUnblock={props.onUnblock}
             knownNames={props.knownNames}
             visibility={profileEditorActions}
-            trustRoots={trustRoots}
-            onTrustChange={updateTrustRoots}
           />
         )}
 
@@ -193,6 +185,7 @@ export function SettingsPage(props: SettingsPageProps) {
             themes={props.themes}
             clientVersion={import.meta.env.VITE_APP_VERSION}
             gallery={DISCOVERY_URL ? { fetchWithTimeout, discoveryUrl: DISCOVERY_URL } : undefined}
+            statusColours={statusColours}
           />
         )}
 

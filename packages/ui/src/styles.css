@@ -133,6 +133,15 @@
   --danger:        #e05a52;
   --danger-hover:  #ee6c63;
   --danger-bg:     rgba(224, 90, 82, 0.12);
+  /* Status colours of their own (themes.md, "Status colours and colour
+     vision"), defaulting to the three above so a theme that sets only those
+     still works. */
+  --status-online: var(--success);
+  --status-away:   var(--warning);
+  --status-dnd:    var(--danger);
+  --trusted:       var(--success);
+  --distrusted:    var(--danger);
+  --distrusted-bg: color-mix(in srgb, var(--distrusted) 12%, transparent);
   --ring:          rgba(232, 179, 60, 0.5);
   --overlay:       rgba(8, 9, 12, 0.72);
   --shadow-sm:     0 1px 2px rgba(0, 0, 0, 0.3);
@@ -168,6 +177,15 @@
   --danger:        #b8352c;
   --danger-hover:  #9c2a22;
   --danger-bg:     rgba(184, 53, 44, 0.10);
+  /* Status colours of their own (themes.md, "Status colours and colour
+     vision"), defaulting to the three above so a theme that sets only those
+     still works. */
+  --status-online: var(--success);
+  --status-away:   var(--warning);
+  --status-dnd:    var(--danger);
+  --trusted:       var(--success);
+  --distrusted:    var(--danger);
+  --distrusted-bg: color-mix(in srgb, var(--distrusted) 10%, transparent);
   --ring:          rgba(169, 116, 26, 0.45);
   --overlay:       rgba(30, 28, 22, 0.35);
   --shadow-sm:     0 1px 2px rgba(40, 36, 28, 0.08);
@@ -1582,6 +1600,33 @@ body:has(.channel-banner) #root {
   border: 1px solid transparent;
 }
 
+/* A badge marked by how the viewer regards the hub that signed it
+   (decisions.md, trusted and distrusted hubs). Outlined against filled keeps
+   the two apart without colour; the words under the badges say it too. */
+.role-badge.badge-trusted { border-color: var(--trusted); }
+.role-badge.badge-distrusted { border-color: var(--distrusted); background: var(--distrusted-bg); }
+button.role-badge { font: inherit; font-size: var(--text-xs); cursor: pointer; }
+button.role-badge:hover { background: var(--surface-hover); }
+button.role-badge.badge-distrusted:hover { background: var(--distrusted-bg); filter: brightness(1.1); }
+.badge-mark-wrap { position: relative; display: inline-flex; }
+.badge-mark-menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; display: flex; flex-direction: column; min-width: 180px; padding: var(--space-1); background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: var(--r-md); box-shadow: var(--shadow-lg); }
+.badge-mark-menu button { padding: 6px var(--space-2); border: 0; border-radius: var(--r-sm); background: none; color: var(--text); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; }
+.badge-mark-menu button:hover:not(:disabled) { background: var(--surface-hover); }
+.badge-mark-menu button[aria-checked="true"] { font-weight: var(--weight-semi); }
+.badge-mark-menu button:disabled { color: var(--text-faint); cursor: not-allowed; }
+.badge-trust-lines { margin-top: var(--space-2); font-size: var(--text-sm); color: var(--text-muted); }
+.badge-trust-lines p { margin: 2px 0 0; }
+.vs-row.sc-sample { flex-wrap: wrap; justify-content: flex-start; gap: var(--space-4); border-top: 1px solid var(--border); }
+.sc-sample-item { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
+.sc-sample-item > .user-status-dot { position: static; }
+.sc-warnings { margin: 0; padding: 0 0 var(--space-3) var(--space-4); color: var(--warning); font-size: var(--text-sm); }
+.sc-pick { display: inline-flex; align-items: center; gap: var(--space-2); }
+.sc-pick input[type="color"] { width: 40px; height: 28px; padding: 0; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: none; cursor: pointer; }
+.hub-trust-empty { margin: 0; padding: 0 0 var(--space-4); }
+.hub-trust-add-row { padding: var(--space-3) 0 var(--space-4); border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: var(--space-2); }
+.hub-trust-add-row > .btn-small { align-self: flex-start; }
+.vs-group > .st-lead + .vs-card + .vs-card { margin-top: var(--space-3); }
+
 /* Blends the role's hex color into the theme's own text/border colors
    (not the raw hex) so contrast stays readable across light and dark
    themes — see docs/docs/role-categories.md §4. */
@@ -1634,7 +1679,7 @@ button.crest-mark { cursor: pointer; }
 .hubcard-counts { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); font-size: var(--text-sm); }
 .hubcard-count { display: inline-flex; align-items: center; gap: var(--space-1); }
 .hubcard-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-faint); }
-.hubcard-dot.online { background: var(--success); }
+.hubcard-dot.online { background: var(--status-online); }
 .hubcard-unverified { margin: 0; color: var(--warning); font-size: var(--text-sm); }
 .hubcard-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .hubcard-chip {
@@ -2056,9 +2101,9 @@ button.crest-mark { cursor: pointer; }
   right: -1px;
   flex-shrink: 0;
 }
-.user-status-dot.status-online  { background: var(--success); }
-.user-status-dot.status-away    { background: var(--warning); }
-.user-status-dot.status-dnd     { background: var(--danger); }
+.user-status-dot.status-online  { background: var(--status-online); }
+.user-status-dot.status-away    { background: var(--status-away); }
+.user-status-dot.status-dnd     { background: var(--status-dnd); }
 .user-status-dot.status-offline { background: var(--text-faint); }
 /* Invisible: a hollow ring — you know you're hidden; others just see offline. */
 .user-status-dot.status-invisible { background: transparent; box-shadow: inset 0 0 0 2px var(--text-muted); }
@@ -6898,15 +6943,15 @@ select:focus-visible {
 }
 
 .status-dot.online {
-  background: var(--success);
+  background: var(--status-online);
 }
 
 .status-dot.away {
-  background: var(--warning);
+  background: var(--status-away);
 }
 
 .status-dot.dnd {
-  background: var(--danger);
+  background: var(--status-dnd);
 }
 
 .status-dot.offline {
@@ -10833,7 +10878,7 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
 
 /* Hub settings › People (hub-settings design, board D3). */
 .member-admin-avatar { position: relative; flex-shrink: 0; display: inline-flex; }
-.member-admin-presence { position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 50%; background: var(--success); border: 2px solid var(--surface); }
+.member-admin-presence { position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 50%; background: var(--status-online); border: 2px solid var(--surface); }
 
 /* Hub settings › Members: the automatic-issuance strip and the issuance types. */
 .certs-table { width: 100%; border-collapse: collapse; font-size: var(--text-md); }
@@ -11355,6 +11400,18 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
   min-height: 0;
 }
 .te-stage-wrap { display: flex; flex: 1; min-width: 0; }
+/* A custom property resolves its var() where it is declared, so the status
+   defaults set on :root would keep the root's colours inside the editor's
+   stage, which carries the theme being edited as inline variables. Declared
+   again here, they follow it; a theme that sets them inline still wins. */
+.te-stage {
+  --status-online: var(--success);
+  --status-away:   var(--warning);
+  --status-dnd:    var(--danger);
+  --trusted:       var(--success);
+  --distrusted:    var(--danger);
+  --distrusted-bg: color-mix(in srgb, var(--distrusted) 12%, transparent);
+}
 .te-stage {
   position: relative;
   display: flex;
