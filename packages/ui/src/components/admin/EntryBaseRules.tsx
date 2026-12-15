@@ -6,6 +6,15 @@ import { useDraftSection } from "../settings/SettingsDraft";
 import { Switch } from "../settings/Switch";
 import { SettingsListRow } from "../settings/SettingsListRow";
 
+/** Named steps of the proof-of-work level (leading zero bits: each step doubles
+ *  the work), worded by the time a new device spends on it, as the join screen does. */
+const LEVEL_PRESETS = [
+  { level: 0, label: "hub.admin.entry.min_level.none" },
+  { level: 10, label: "welcome.pow_low" },
+  { level: 15, label: "welcome.pow_medium" },
+  { level: 20, label: "welcome.pow_high" },
+] as const;
+
 export interface EntryBaseRulesActions {
   setLobbySettings: (lobbyEnabled: boolean, welcomeText: string) => Promise<void>;
   setChallengeSettings: (mode: ChallengeMode, difficulty: ChallengeDifficulty) => Promise<void>;
@@ -86,11 +95,22 @@ export function EntryBaseRules({ actions, hubName, requireApproval, approvalByAp
   return (
     <>
       <SettingsListRow title={t("hub.admin.entry.min_level")} description={t("hub.admin.join.min_level_hint")}>
-        <input type="number" className="hb-number" aria-label={t("hub.admin.entry.min_level")} min={0} max={9999} value={minSecurityLevel} onChange={(e) => onMinSecurityLevelChange(Number(e.target.value))} />
+        <select aria-label={t("hub.admin.entry.min_level")} value={minSecurityLevel} onChange={(e) => onMinSecurityLevelChange(Number(e.target.value))}>
+          {!LEVEL_PRESETS.some((p) => p.level === minSecurityLevel) && (
+            <option value={minSecurityLevel}>{t("hub.admin.entry.min_level.custom", { level: minSecurityLevel })}</option>
+          )}
+          {LEVEL_PRESETS.map((p) => <option key={p.level} value={p.level}>{t(p.label)}</option>)}
+        </select>
       </SettingsListRow>
-      <SettingsListRow className="jn-spam" title={t("hub.admin.join.challenge")} description={t("hub.admin.join.challenge_hint")}>
+      <SettingsListRow
+        className="jn-spam"
+        title={t("hub.admin.join.challenge")}
+        description={mode === "off"
+          ? <>{t("hub.admin.join.challenge_hint")}<br />{t("hub.admin.join.challenge_pick_first")}</>
+          : t("hub.admin.join.challenge_hint")}
+      >
         <select aria-label={t("hub.admin.onboarding.mode")} value={mode} disabled={!loaded} onChange={(e) => setMode(e.target.value as ChallengeMode)}>
-          <option value="off">{t("hub.admin.onboarding.mode.off")}</option>
+          <option value="off">{t("hub.admin.join.challenge_off")}</option>
           <option value="click">{t("hub.admin.onboarding.mode.click")}</option>
           <option value="puzzle">{t("hub.admin.onboarding.mode.puzzle")}</option>
           <option value="both">{t("hub.admin.onboarding.mode.both")}</option>
@@ -104,8 +124,10 @@ export function EntryBaseRules({ actions, hubName, requireApproval, approvalByAp
       <SettingsListRow title={t("hub.admin.join.lobby")} description={t("hub.admin.join.lobby_hint")}>
         <Switch label={t("hub.admin.join.lobby")} checked={lobby} disabled={!loaded} onChange={setLobby} />
       </SettingsListRow>
-      <SettingsListRow title={t("hub.admin.join.welcome")} description={t("hub.admin.join.welcome_hint")} />
-      <div className="vs-row jn-welcome">
+      <SettingsListRow
+        title={t("hub.admin.join.welcome")}
+        description={t("hub.admin.join.welcome_hint")}
+        extra={<div className="jn-welcome">
         <textarea
           className="jn-welcome-text"
           value={welcome}
@@ -122,7 +144,8 @@ export function EntryBaseRules({ actions, hubName, requireApproval, approvalByAp
             {welcome && <pre className="jn-preview-text">{welcome}</pre>}
           </div>
         </div>
-      </div>
+      </div>}
+      />
       <SettingsListRow title={t("hub.admin.entry.approval")} description={approvalByApplication ? t("hub.admin.join.approval_by_application") : t("hub.admin.join.approval_hint")}>
         <Switch label={t("hub.admin.entry.approval")} checked={requireApproval || approvalByApplication} disabled={approvalByApplication} onChange={onRequireApprovalChange} />
       </SettingsListRow>

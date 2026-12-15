@@ -3715,5 +3715,17 @@
     "placeholders": {
       "name": "the whisper list name"
     }
+  },
+  "hub.admin.widgets.voice_rooms_reason": {
+    "note": "Under Voice rooms in the widget editor, while the widget shows something else.",
+    "placeholders": {
+      "mode": "the name of the widget mode that lists voice rooms"
+    }
+  },
+  "hub.admin.entry.min_level.custom": {
+    "note": "Option in the minimum security level select when the hub holds a level that is none of the named steps.",
+    "placeholders": {
+      "level": "the raw proof-of-work level number"
+    }
   }
 }

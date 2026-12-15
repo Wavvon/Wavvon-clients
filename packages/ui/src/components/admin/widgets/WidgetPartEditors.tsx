@@ -58,6 +58,7 @@ export function WhoEditor({ draft, onChange, rooms }: EditorProps & { rooms: Voi
       </label>
       <fieldset className="wg-field wg-rooms" disabled={draft.mode !== "voice"}>
         <legend>{t("hub.admin.widgets.voice_rooms")}</legend>
+        {draft.mode !== "voice" && <p className="wg-note wg-reason">{t("hub.admin.widgets.voice_rooms_reason", { mode: t(MODE_LABEL.voice) })}</p>}
         <label className="wg-check">
           <input type="radio" name="wg-rooms" checked={chosen === null} onChange={() => onChange({ voice_rooms: null })} />
           {t("hub.admin.widgets.rooms_all")}

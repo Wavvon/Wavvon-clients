@@ -113,7 +113,7 @@ export function HubThemesCard({ actions, store = deviceThemeStore }: Props) {
   return (
     <div className="vs-group">
       <h2 className="vs-group-title">{t("hub.admin.look.theme_section")}</h2>
-      <p className="st-lead">{t("hub.admin.look.themes_hint")}</p>
+      {entries !== null && <p className="st-lead">{t(entries.length === 0 ? "hub.admin.look.themes_none" : "hub.admin.look.themes_hint")}</p>}
       {entries === null && !error && <p className="muted">{t("hub.admin.theme.loading")}</p>}
       {entries !== null && (
         <ThemeTiles
