@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useStatusColours } from "../hooks/useStatusColours";
 import { useTranslation } from "react-i18next";
 import type { Hub } from "../types";
 import { DISCOVERY_URL } from "../constants";
@@ -69,6 +70,7 @@ function toProfileAccountRef(a: AccountSummary): ProfileAccountRef {
 
 export function SettingsPage(props: SettingsPageProps) {
   const { t } = useTranslation();
+  const statusColours = useStatusColours();
 
   // Desktop's own multi-account list, for the shared ProfileTab's account
   // scope line — Devices/Privacy stay active-account-only for now (see
@@ -183,6 +185,7 @@ export function SettingsPage(props: SettingsPageProps) {
             themes={props.themes}
             clientVersion={import.meta.env.VITE_APP_VERSION}
             gallery={DISCOVERY_URL ? { fetchWithTimeout, discoveryUrl: DISCOVERY_URL } : undefined}
+            statusColours={statusColours}
           />
         )}
 

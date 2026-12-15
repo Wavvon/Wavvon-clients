@@ -665,3 +665,10 @@ export { loadHubCard, type HubCardData } from "./utils/hubCard";
 export { readDisclosures, type MessageDisclosure } from "./utils/messageDisclosure";
 export { SettingsModal } from "./components/settings/SettingsModal";
 export { voiceTransportFailure, VOICE_UNREACHABLE_AFTER_MS } from "./utils/voiceFailure";
+export {
+  applyStatusColours,
+  DEFAULT_STATUS_COLOURS,
+  parseStatusColours,
+  serializeStatusColours,
+} from "./themes/statusColours";
+export type { StatusColours } from "./themes/statusColours";

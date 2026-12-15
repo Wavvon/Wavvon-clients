@@ -3757,5 +3757,19 @@
   },
   "user.profile.badge_clear": {
     "note": "Badge menu on a profile: take the badge's hub off both of the viewer's lists."
+  },
+  "settings.status_colours.merge_warning": {
+    "note": "Appearance › Colour vision: two status colours that a colour-vision deficiency would make look the same.",
+    "placeholders": {
+      "a": "a state's name, e.g. Online",
+      "b": "another state's name, e.g. Do not disturb",
+      "who": "the deficiency, e.g. deuteranopia (lowercase noun)"
+    }
+  },
+  "settings.status_colours.palette": {
+    "note": "Appearance › Colour vision: the choice of a ready-made set of status colours."
+  },
+  "settings.status_colours.customize_close": {
+    "note": "Button that closes the list of status colours being customized."
   }
 }
