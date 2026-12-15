@@ -130,7 +130,7 @@ export function RequestsPage({ pending, onApprove, onReject, rejectAny, loadAppl
       <div className="vs-group">
         <h2 className="vs-group-title">{t("hub.admin.join.requests.want_in", { count: pending.length })}</h2>
         <SettingsCard>
-          {pending.length === 0 && <p className="vs-row-desc jn-reason">{t("hub.admin.onboarding.queue_empty")}</p>}
+          {pending.length === 0 && <p className="md-empty">{t("hub.admin.onboarding.queue_empty")}</p>}
           {pending.map((p) => {
             const name = p.display_name || t("hub.admin.members.pending.no_name");
             const canReject = !!onReject && (p.has_application || rejectAny);
@@ -168,7 +168,7 @@ export function RequestsPage({ pending, onApprove, onReject, rejectAny, loadAppl
         <SettingsCard>
           {!recovery && <p className="vs-row-desc jn-reason">{t("hub.admin.join.requests.recovery_admin_only")}</p>}
           {error && <p className="vs-row-desc jn-reason error-text">{error}</p>}
-          {recovery && requests.length === 0 && !error && <p className="vs-row-desc jn-reason">{t("recovery.queue.empty")}</p>}
+          {recovery && requests.length === 0 && !error && <p className="md-empty">{t("recovery.queue.empty")}</p>}
           {requests.map((r) => {
             const name = nameOf(r.new_pubkey);
             return (

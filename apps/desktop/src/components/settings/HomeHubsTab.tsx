@@ -44,7 +44,7 @@ export function HomeHubsTab({ hubs, activeHubUrl }: { hubs: Hub[]; activeHubUrl:
   return (
     <HomeHubsPage
       saved={saved}
-      known={hubs.map((h) => ({ url: h.hub_url, name: h.hub_name, icon: h.hub_icon }))}
+      known={hubs.map((h) => ({ url: h.hub_url, name: h.hub_name, icon: h.hub_icon, id: h.hub_id }))}
       currentHubUrl={activeHubUrl}
       readOnly={readOnly}
       onSave={publish}

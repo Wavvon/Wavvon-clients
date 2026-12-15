@@ -156,6 +156,7 @@ export function HubAdminContainer({
         hubDescription={hubAdmin.hubAdminDescription}
         onHubDescriptionChange={hubAdmin.setHubAdminDescription}
         hubIcon={hubAdmin.hubAdminIcon}
+        hubId={activeHubId}
         onHubIconChange={hubAdmin.setHubAdminIcon}
         inviteLandingActions={activeHubSupports("hub.landing") && canDo("hub.settings") ? inviteLandingActions : undefined}
         requireApproval={hubAdmin.hubAdminRequireApproval}

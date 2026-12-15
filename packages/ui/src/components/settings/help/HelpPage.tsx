@@ -58,7 +58,7 @@ export function HelpPage({ version, extraCredits = [] }: Props) {
       <div className="vs-group">
         <h2 className="vs-group-title">{t("settings.help.page.faq")}</h2>
         <SettingsCard>
-          {shown.length === 0 && <p className="muted vs-row">{t("settings.help.page.none")}</p>}
+          {shown.length === 0 && <p className="md-empty">{t("settings.help.page.none")}</p>}
           {shown.map((k) => (
             <details key={k} className="st-faq">
               <summary>{t(`settings.help.faq.${k}.q`)}</summary>

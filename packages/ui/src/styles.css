@@ -10324,16 +10324,6 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
   font-weight: var(--weight-bold);
   color: var(--text);
 }
-.settings-menu-hub-icon {
-  width: 26px;
-  height: 26px;
-  flex: none;
-  border-radius: var(--r-md);
-  object-fit: cover;
-}
-.settings-menu-hub-icon.placeholder {
-  background: var(--accent);
-}
 .settings-search {
   position: relative;
   flex: none;
@@ -11715,7 +11705,7 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
 .pp-group-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); }
 .pp-head-link { font-size: var(--text-sm); color: var(--accent); }
 .pp-member .vs-row-main { gap: var(--space-4); }
-.pp-member-text { width: 150px; flex: none; }
+.pp-member-text { flex: 0 1 auto; min-width: 0; max-width: 240px; }
 .pp-member-text .vs-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pp-warn { color: var(--warning); }
 .pp-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
@@ -11830,7 +11820,7 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
 .sc-foot { display: flex; justify-content: flex-end; gap: var(--space-2); max-width: 760px; margin-top: var(--space-5); }
 
 /* H-Segnalazioni, H-Ban, H-Raid, H-Registro (Wavvon-clients#588). */
-.md-empty { margin: 0; padding: var(--space-4) 0; }
+.md-empty { margin: 0; padding: var(--space-4) 0; color: var(--text-muted); font-size: var(--text-sm); }
 .md-table-head, .md-table-row { display: grid; align-items: center; gap: var(--space-4); }
 .md-table-head { padding: var(--space-4) 0 var(--space-2); font-size: var(--text-sm); color: var(--text-muted); }
 .md-table-row { min-height: 28px; padding: var(--space-3) 0; border-top: 1px solid var(--border); }
@@ -12215,7 +12205,6 @@ button.ct-sticker-name:hover { text-decoration: underline dotted; }
 }
 .jn-links-head { color: var(--text-muted); font-size: var(--text-sm); }
 .jn-link-row { border-top: 1px solid var(--border); }
-.jn-links-empty { margin: 0; padding: var(--space-3) 0; }
 .jn-link-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
 .jn-link-name code { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--text-muted); }
 .jn-link-actions { display: flex; gap: var(--space-2); justify-content: flex-end; }

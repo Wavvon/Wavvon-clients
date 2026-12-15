@@ -18,7 +18,6 @@ interface Props {
   onRename: (w: SavedWidget, name: string) => void;
   onStopRename: () => void;
   onDelete: (w: SavedWidget) => void;
-  onNew?: () => void;
 }
 
 const MODE_LABEL = {
@@ -73,18 +72,17 @@ export function WidgetList(p: Props) {
   const today = t("hub.admin.widgets.today");
   return (
     <div className="wg-list">
-      <div className="wg-list-head" aria-hidden="true">
+      {p.widgets.length > 0 && <div className="wg-list-head" aria-hidden="true">
         <span className="wg-th-spacer" />
         <span className="wg-col-name">{t("hub.admin.widgets.col_name")}</span>
         <span className="wg-col-content">{t("hub.admin.widgets.col_content")}</span>
         <span className="wg-col-changed">{t("hub.admin.widgets.col_changed")}</span>
         <span className="wg-col-actions" />
-      </div>
+      </div>}
       <div className="wg-list-body">
         {p.widgets.length === 0 && (
           <div className="wg-empty">
             <p>{p.emptyText}</p>
-            {p.onNew && <button type="button" className="btn-primary btn-small" onClick={p.onNew}>{t("hub.admin.widgets.new")}</button>}
           </div>
         )}
         {p.widgets.map((w) => {

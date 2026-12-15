@@ -1,3 +1,4 @@
+import { Avatar } from "../Avatar";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Channel } from "@wavvon/core";
@@ -65,6 +66,8 @@ export interface HubAdminPageProps {
   onHubDescriptionChange: (v: string) => void;
   hubIcon: string;
   onHubIconChange: (v: string) => void;
+  /** The hub's key: a hub without an image gets the same tile everywhere, seeded by it. */
+  hubId: string;
   /** Present when the hub serves `hub.landing` and the viewer may change its
    *  settings: identity is then edited on a preview of the invite landing. */
   inviteLandingActions?: InviteLandingActions;
@@ -830,9 +833,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
     );
   }
 
-  const iconNode = props.hubIcon
-    ? <img className="settings-menu-hub-icon" src={props.hubIcon} alt="" />
-    : <span className="settings-menu-hub-icon placeholder" aria-hidden="true" />;
+  const iconNode = <Avatar src={props.hubIcon || null} name={props.hubName} pubkey={props.hubId} size={26} />;
   return (
     <DraftProvider value={drafts.register}>
     <DraftFlashContext.Provider value={drafts.state.flash}>

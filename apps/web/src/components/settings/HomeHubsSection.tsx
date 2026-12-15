@@ -60,7 +60,7 @@ export function HomeHubsSection({ hubs, activeHubUrl, account, extra }: Props) {
     <HomeHubsPage
       className="home-hubs-section"
       saved={saved}
-      known={hubs.map((h) => ({ url: h.hub_url, name: h.hub_name, icon: h.hub_icon }))}
+      known={hubs.map((h) => ({ url: h.hub_url, name: h.hub_name, icon: h.hub_icon, id: h.hub_id }))}
       currentHubUrl={activeHubUrl}
       readOnly={isPairedDevice}
       onSave={publish}
