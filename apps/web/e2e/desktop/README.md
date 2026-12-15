@@ -77,9 +77,16 @@ The harness paid for itself before it was green, and again when it reached CI.
   there found that the desktop showed no error at all inside a hub, and that
   its audio streams refused any device whose format is not f32 (#783). The
   runner needs a virtual sound card and microphone consent for desktop apps,
-  both set in the workflow. With voice up, D10 showed the desktop ignoring a
-  queued event move (#784) and D06 a desktop share no web viewer sees (#785);
-  both specs are `fixme` until their fix re-enables them.
+  both set in the workflow. With voice up, D10 found the desktop prompting
+  instead of following a queued event move, a push landing between sending
+  the join and the hub's answer (#784). D06 only trailed the UI: a live is
+  opened from its chip (#785).
+- **The webview has a profile of its own.** `WAVVON_DESKTOP_HOME` covers the
+  shell's files, not the webview's storage, which lived in the shared
+  WebView2 profile under `%LOCALAPPDATA%\com.wavvon.desktop`. A presence of
+  "invisible" saved there by an earlier session made every test desktop
+  invisible, so no observer saw its voice joins (#788). The harness now sets
+  `WEBVIEW2_USER_DATA_FOLDER` under the throwaway home.
 
 ## Known limits
 
