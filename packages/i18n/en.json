@@ -572,7 +572,6 @@
   "hub.admin.onboarding.mode": "Mode",
   "hub.admin.onboarding.mode.both": "Both",
   "hub.admin.onboarding.mode.click": "Click",
-  "hub.admin.onboarding.mode.off": "Off",
   "hub.admin.onboarding.mode.puzzle": "Puzzle",
   "hub.admin.onboarding.queue_empty": "No one is waiting for approval.",
   "hub.admin.overview.afk_timeout": "AFK timeout",

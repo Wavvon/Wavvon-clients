@@ -572,7 +572,6 @@
   "hub.admin.onboarding.mode": "Modus",
   "hub.admin.onboarding.mode.both": "Beides",
   "hub.admin.onboarding.mode.click": "Klick",
-  "hub.admin.onboarding.mode.off": "Aus",
   "hub.admin.onboarding.mode.puzzle": "Rätsel",
   "hub.admin.onboarding.queue_empty": "Niemand wartet auf Freigabe.",
   "hub.admin.overview.afk_timeout": "AFK-Zeitlimit",
