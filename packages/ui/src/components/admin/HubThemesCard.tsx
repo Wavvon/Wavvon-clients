@@ -7,7 +7,6 @@ import { useConfirm } from "../ConfirmDialog";
 import { NewThemeDialog, type OwnTheme } from "../theme-editor/NewThemeDialog";
 import { ThemeEditor, type ThemeSeed } from "../theme-editor/ThemeEditor";
 import { builtinColors, manifestColors, ThemeTiles, type TileTheme } from "../settings/appearance/ThemeTiles";
-import type { SeedSource } from "../../themes/themeSeed";
 
 interface Props {
   actions: HubThemeActions;
@@ -101,7 +100,6 @@ export function HubThemesCard({ actions, store = deviceThemeStore }: Props) {
 
   const inUse = entries?.find((e) => e.in_use);
   const inUsePackage = inUse ? packages[inUse.id] : undefined;
-  const fallback: SeedSource = { builtin: "dark" };
   const tiles: TileTheme[] = (entries ?? []).map((e) => ({
     id: e.id,
     name: e.name,
@@ -135,7 +133,9 @@ export function HubThemesCard({ actions, store = deviceThemeStore }: Props) {
       {dialog}
       {session?.kind === "new" && (
         <NewThemeDialog
-          inUse={inUsePackage ? { name: inUse!.name, source: { pkg: inUsePackage } } : { name: t("settings.theme.mode.dark"), source: fallback }}
+          inUse={inUsePackage ? { name: inUse!.name, source: { pkg: inUsePackage } } : null}
+          currentLabel={t("themeeditor.new.hub_current")}
+          currentNone={t("themeeditor.new.hub_current_none")}
           own={own}
           onCancel={() => setSession(null)}
           onOpen={(pkg) => setSession({ kind: "edit", seed: { id: null, pkg } })}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorRetry } from "../ErrorRetry";
 import type { HubIcon } from "../../types";
@@ -75,6 +75,7 @@ export function HubIconsSection({ actions }: Props) {
   const [renames, setRenames] = useState<Record<string, string>>({});
   const [icons, setIcons] = useState<HubIcon[] | null>(null);
   const [name, setName] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
   const [svg, setSvg] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -144,9 +145,13 @@ export function HubIconsSection({ actions }: Props) {
           style={{ width: "100%", maxWidth: 280 }}
         />
         <div className="settings-row" style={{ marginTop: "var(--space-2)", alignItems: "center" }}>
-          <label className="btn-secondary">
+          {/* A real button: a <label> styled .btn-secondary gets only the
+              background, and read as plain text. */}
+          <button type="button" className="btn-secondary" onClick={() => fileInput.current?.click()}>
             {t("hub.admin.icons.choose_image")}
-            <input
+          </button>
+          <input
+              ref={fileInput}
               type="file"
               accept=".svg,.png,.jpg,.jpeg,.gif,image/svg+xml,image/png,image/jpeg,image/gif"
               style={{ display: "none" }}
@@ -156,7 +161,6 @@ export function HubIconsSection({ actions }: Props) {
                 e.target.value = "";
               }}
             />
-          </label>
           {svg.trim() && (
             <div
               aria-hidden="true"
@@ -184,6 +188,11 @@ export function HubIconsSection({ actions }: Props) {
 
         <div className="settings-row" style={{ marginTop: "var(--space-2)" }}>
           <button className="btn-primary" onClick={handleCreate} disabled={busy || !name.trim() || !svg.trim()}>{t("hub.admin.icons.add")}</button>
+          {!busy && (!name.trim() || !svg.trim()) && (
+            <span className="muted" style={{ fontSize: "var(--text-sm)", alignSelf: "center" }}>
+              {t("hub.admin.icons.add_needs")}
+            </span>
+          )}
         </div>
       </div>
       </SettingRow>

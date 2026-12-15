@@ -8,6 +8,7 @@ import { Avatar } from "../Avatar";
 import { FormerAvatar } from "../users/FormerAvatar";
 import { FormerMemberPill } from "../users/FormerMemberPill";
 import { useFormerMember } from "../../hooks/useFormerMembers";
+import { markdownToPlain } from "../../utils/plainText";
 
 type ForumLayout = "list" | "grid";
 // A member's choice for every forum, kept on this device.
@@ -209,7 +210,7 @@ function ForumPostRow({ post, users, layout, self, onClick }: { post: PostSummar
             {!post.is_deleted && avatar(36)}
             <span className="forum-post-row-main">
               <span className="forum-post-title">{title}{marks}</span>
-              {!post.is_deleted && post.excerpt && <span className="forum-post-excerpt">{post.excerpt}</span>}
+              {!post.is_deleted && post.excerpt && <span className="forum-post-excerpt">{markdownToPlain(post.excerpt)}</span>}
               <span className="forum-post-meta">
                 {tags}
                 {!post.is_deleted && authorName}
@@ -227,7 +228,7 @@ function ForumPostRow({ post, users, layout, self, onClick }: { post: PostSummar
           <>
             <span className="forum-post-meta">{tags}{marks}</span>
             <span className="forum-post-title">{title}</span>
-            {!post.is_deleted && post.excerpt && <span className="forum-post-excerpt">{post.excerpt}</span>}
+            {!post.is_deleted && post.excerpt && <span className="forum-post-excerpt">{markdownToPlain(post.excerpt)}</span>}
             <span className="forum-post-meta foot">
               {!post.is_deleted && avatar(22)}
               {!post.is_deleted && authorName}

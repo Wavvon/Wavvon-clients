@@ -16,8 +16,13 @@ export interface OwnTheme {
 }
 
 interface Props {
-  /** "Il tema che stai usando": the theme worn, or the hub's theme in use on the hub side. */
-  inUse: { name: string; source: SeedSource };
+  /** "Il tema che stai usando": the theme worn, or the hub's theme in use on
+   *  the hub side. Null when there is none: the option shows disabled. */
+  inUse: { name: string; source: SeedSource } | null;
+  /** Hub side: "the hub's theme" and why it is unavailable, in place of the
+   *  user's own wording. */
+  currentLabel?: string;
+  currentNone?: string;
   /** "Un tuo tema": the user's own themes. */
   own: OwnTheme[];
   onCancel: () => void;
@@ -27,12 +32,12 @@ interface Props {
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** "Nuovo tema": a name, what to start from and which variants, then the editor. */
-export function NewThemeDialog({ inUse, own, onCancel, onOpen }: Props) {
+export function NewThemeDialog({ inUse, currentLabel, currentNone, own, onCancel, onOpen }: Props) {
   const { t } = useTranslation();
   const defaultName = t("settings.theme.new_name");
   const [name, setName] = useState(defaultName);
   const [named, setNamed] = useState(false);
-  const [start, setStart] = useState<Start>("current");
+  const [start, setStart] = useState<Start>(inUse ? "current" : "builtin");
   const [builtin, setBuiltin] = useState<Scheme>("dark");
   const [ownId, setOwnId] = useState(own[0]?.id ?? "");
   const [file, setFile] = useState<{ fileName: string; pkg: ThemePackage } | null>(null);
@@ -63,7 +68,7 @@ export function NewThemeDialog({ inUse, own, onCancel, onOpen }: Props) {
   function open() {
     if (!ready) return;
     const from: SeedSource =
-      start === "current" ? inUse.source
+      start === "current" && inUse ? inUse.source
       : start === "builtin" ? { builtin }
       : start === "own" ? { pkg: own.find((o) => o.id === ownId)!.pkg }
       : { pkg: file!.pkg };
@@ -88,7 +93,7 @@ export function NewThemeDialog({ inUse, own, onCancel, onOpen }: Props) {
             <input value={name} maxLength={48} onChange={(e) => { setName(e.target.value); setNamed(true); }} />
           </label>
           <span className="tr-label">{t("themeeditor.new.start")}</span>
-          {radio("current", t("themeeditor.new.current"), inUse.name, null)}
+          {radio("current", currentLabel ?? t("themeeditor.new.current"), inUse ? inUse.name : currentNone, null, !inUse)}
           {radio("builtin", t("themeeditor.new.builtin"), t("themeeditor.new.builtin_hint"), (
             <select aria-label={t("themeeditor.new.builtin")} value={builtin} onChange={(e) => { setBuiltin(e.target.value as Scheme); setStart("builtin"); }}>
               <option value="dark">{t(MODE_LABEL.dark)}</option>
