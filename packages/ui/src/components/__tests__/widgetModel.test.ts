@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { changeCount, clampInt, copyName, matchesQuery, newWidgetInput, previewDocument, toInput, widgetEmbedCode } from "../admin/widgets/widgetModel";
+import { changeCount, clampInt, copyName, dropPart, forHub, matchesQuery, movePart, newWidgetInput, previewDocument, toInput, widgetEmbedCode } from "../admin/widgets/widgetModel";
 import type { SavedWidget } from "../admin/widgets/widgetModel";
 
-const saved: SavedWidget = { ...newWidgetInput("Site", "it"), id: "w7Kq2", width: 320, height: 400, created_at: 1, updated_at: 2 };
+const saved: SavedWidget = { ...newWidgetInput("Site"), id: "w7Kq2", width: 320, height: 400, created_at: 1, updated_at: 2 };
 
 describe("widgetEmbedCode", () => {
   it("frames the saved widget's page at its saved size, whatever the trailing slash", () => {
@@ -15,7 +15,7 @@ describe("widgetEmbedCode", () => {
 
 describe("changeCount", () => {
   it("counts the fields that differ from the saved widget", () => {
-    const draft = { ...toInput(saved), theme: "dark" as const, lang: "de" as const };
+    const draft = { ...toInput(saved), theme: "dark" as const, density: "roomy" as const };
     expect(changeCount(draft, saved)).toBe(2);
     expect(changeCount(toInput(saved), saved)).toBe(0);
   });
@@ -30,9 +30,46 @@ describe("changeCount", () => {
 
 describe("toInput", () => {
   it("sends only the fields the hub accepts", () => {
-    expect(Object.keys(toInput(saved)).sort()).toEqual(
-      ["accent", "avatars", "button_label", "height", "invite_code", "lang", "max_names", "mode", "name", "show_banner", "theme", "voice_rooms", "width"],
-    );
+    expect(Object.keys(toInput(saved)).sort()).toEqual([
+      "accent", "align", "avatars", "button_label", "button_place", "density", "height", "invite_code", "max_names",
+      "mode", "more_label", "name", "note", "online_label", "order", "show_banner", "theme", "voice_rooms", "width",
+    ]);
+  });
+
+  it("drops what an older hub sends and fills in what it never had", () => {
+    const old = { ...saved, lang: "it" } as SavedWidget & { lang: string };
+    for (const k of ["order", "align", "button_place", "density", "note", "online_label", "more_label"] as const) delete (old as Partial<SavedWidget>)[k];
+    const input = toInput(old);
+    expect("lang" in input).toBe(false);
+    expect(input.order).toEqual(["header", "who", "button"]);
+    expect(input.density).toBe("normal");
+    expect(input.note).toBeNull();
+  });
+});
+
+describe("forHub", () => {
+  it("leaves the labels, layout and note out for a hub without hub.widgets.layout", () => {
+    const input = toInput(saved);
+    expect(forHub(input, true)).toBe(input);
+    const old = forHub(input, false);
+    expect(Object.keys(old)).not.toContain("order");
+    expect(Object.keys(old)).not.toContain("note");
+    expect(Object.keys(old)).not.toContain("online_label");
+    expect(old.name).toBe("Site");
+  });
+});
+
+describe("reordering", () => {
+  it("moves a part one place and stops at the ends", () => {
+    expect(movePart(["header", "who", "button"], "button", -1)).toEqual(["header", "button", "who"]);
+    expect(movePart(["header", "who", "button"], "header", -1)).toEqual(["header", "who", "button"]);
+    expect(movePart(["header", "who", "button"], "button", 1)).toEqual(["header", "who", "button"]);
+  });
+
+  it("puts a dropped part where the target was", () => {
+    expect(dropPart(["header", "who", "button"], "button", "header")).toEqual(["button", "header", "who"]);
+    expect(dropPart(["header", "who", "button"], "header", "button")).toEqual(["who", "button", "header"]);
+    expect(dropPart(["header", "who", "button"], "who", "who")).toEqual(["header", "who", "button"]);
   });
 });
 
@@ -49,10 +86,11 @@ describe("helpers", () => {
     expect(copyName("x".repeat(64), "(copy)").length).toBeLessThanOrEqual(64);
   });
 
-  it("matches names case-insensitively and everything on an empty query", () => {
-    expect(matchesQuery({ name: "Siti Italiani" }, "ITAL")).toBe(true);
-    expect(matchesQuery({ name: "Blog" }, "ital")).toBe(false);
-    expect(matchesQuery({ name: "Blog" }, "  ")).toBe(true);
+  it("matches names and notes case-insensitively and everything on an empty query", () => {
+    expect(matchesQuery({ name: "Siti Italiani", note: null }, "ITAL")).toBe(true);
+    expect(matchesQuery({ name: "Blog", note: null }, "ital")).toBe(false);
+    expect(matchesQuery({ name: "Blog", note: "For the Italian forum" }, "ital")).toBe(true);
+    expect(matchesQuery({ name: "Blog", note: null }, "  ")).toBe(true);
   });
 
   it("clamps a number into range and keeps the old value for nonsense", () => {
