@@ -2710,7 +2710,6 @@
   "hub.admin.widgets.search_placeholder": "Buscar por nombre",
   "hub.admin.widgets.empty": "Aún no hay widgets. Un widget es un recuadro que muestra quién está en línea, para poner en vuestro sitio.",
   "hub.admin.widgets.no_match": "Ningún widget tiene ese nombre.",
-  "hub.admin.widgets.preview_caption": "Vista previa: «{name}», tal como la servirá el hub",
   "hub.admin.widgets.preview_frame": "Vista previa del widget",
   "hub.admin.widgets.edit_header": "Editar la cabecera",
   "hub.admin.widgets.edit_who": "Editar a quién se muestra",

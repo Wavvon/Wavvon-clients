@@ -2710,7 +2710,6 @@
   "hub.admin.widgets.search_placeholder": "Cerca per nome",
   "hub.admin.widgets.empty": "Nessun widget per ora. Un widget è un riquadro che mostra chi è online, da mettere nel vostro sito.",
   "hub.admin.widgets.no_match": "Nessun widget ha questo nome.",
-  "hub.admin.widgets.preview_caption": "Anteprima: «{name}», come la servirà l'hub",
   "hub.admin.widgets.preview_frame": "Anteprima del widget",
   "hub.admin.widgets.edit_header": "Modifica l'intestazione",
   "hub.admin.widgets.edit_who": "Modifica chi si vede",

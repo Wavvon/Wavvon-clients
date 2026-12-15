@@ -2722,12 +2722,6 @@
       "count": "number of widgets"
     }
   },
-  "hub.admin.widgets.preview_caption": {
-    "note": "Caption under the preview of a widget.",
-    "placeholders": {
-      "name": "name of the widget"
-    }
-  },
   "hub.admin.widgets.changes": {
     "note": "Summary of the unsaved changes of a widget.",
     "placeholders": {

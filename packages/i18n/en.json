@@ -2710,7 +2710,6 @@
   "hub.admin.widgets.search_placeholder": "Search by name",
   "hub.admin.widgets.empty": "No widgets yet. A widget is a box showing who is online, for your own site.",
   "hub.admin.widgets.no_match": "No widget has that name.",
-  "hub.admin.widgets.preview_caption": "Preview: «{name}», as the hub will serve it",
   "hub.admin.widgets.preview_frame": "Widget preview",
   "hub.admin.widgets.edit_header": "Edit the header",
   "hub.admin.widgets.edit_who": "Edit who is shown",

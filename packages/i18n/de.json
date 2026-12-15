@@ -2710,7 +2710,6 @@
   "hub.admin.widgets.search_placeholder": "Nach Name suchen",
   "hub.admin.widgets.empty": "Noch keine Widgets. Ein Widget ist ein Kasten, der zeigt, wer online ist, für eure eigene Website.",
   "hub.admin.widgets.no_match": "Kein Widget hat diesen Namen.",
-  "hub.admin.widgets.preview_caption": "Vorschau: «{name}», so liefert der Hub es aus",
   "hub.admin.widgets.preview_frame": "Widget-Vorschau",
   "hub.admin.widgets.edit_header": "Kopfbereich bearbeiten",
   "hub.admin.widgets.edit_who": "Bearbeiten, wer angezeigt wird",
