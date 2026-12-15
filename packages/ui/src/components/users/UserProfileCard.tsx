@@ -190,7 +190,7 @@ export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClos
         <button
           onClick={onClose}
           aria-label={t("user.profile.close")}
-          style={{ position: "absolute", top: 10, right: 12, zIndex: 2, background: "rgba(0,0,0,0.3)", border: "none", cursor: "pointer", fontSize: 18, lineHeight: 1, color: "#fff", borderRadius: "var(--r-pill)", width: 26, height: 26 }}
+          style={{ position: "absolute", top: 10, right: 12, zIndex: 2, background: "rgba(0,0,0,0.3)", border: "none", cursor: "pointer", fontSize: 18, lineHeight: 1, color: "#fff", borderRadius: "var(--r-pill)", width: 26, height: 26, minWidth: 0, padding: 0, display: "inline-flex", alignItems: "center", justifyContent: "center" }}
         >
           <CloseIcon size={13} />
         </button>
