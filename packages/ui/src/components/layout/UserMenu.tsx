@@ -43,12 +43,12 @@ const STATUS_HINT: Partial<Record<PresenceStatus, string>> = {
 };
 
 const SECTIONS = [
-  { tab: "account", key: "user_menu.account_backup", device: false },
+  { tab: "account", key: "settings.menu.user.account", device: false },
   { tab: "devices", key: "settings.tabs.devices", device: false },
-  { tab: "privacy", key: "user_menu.privacy", device: false },
+  { tab: "privacy", key: "settings.menu.user.privacy", device: false },
   { tab: "notifications", key: "settings.tabs.notifications", device: true },
   { tab: "appearance", key: "settings.tabs.appearance", device: true },
-  { tab: "voice", key: "user_menu.voice_camera", device: true },
+  { tab: "voice", key: "settings.menu.user.voice", device: true },
 ] as const;
 
 function Glyph({ d, size = 18, className }: { d: string; size?: number; className?: string }) {

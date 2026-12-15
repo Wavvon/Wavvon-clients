@@ -16,6 +16,11 @@ async function openEventsTab(page: Page, channel: string) {
 // Web has no "Join Voice" header button (desktop-only) — a normal channel
 // row is joined by double-click.
 async function joinVoice(page: Page, channel: string) {
+  // The events dialog is modal: close it before reaching the sidebar behind
+  // it, as a person would. A 44px strip it left uncovered used to let the
+  // double-click through.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Upcoming events" })).toHaveCount(0);
   await channelButton(page, channel).dblclick();
   await expect(page.locator(".voice-status-room").first()).toHaveText(`${channel}`, { timeout: 15000 });
 }

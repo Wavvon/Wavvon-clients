@@ -54,7 +54,7 @@ export function RemoveHubModal({
       aria-label={t("hub.remove.title", { hub: hubName })}
     >
       <FocusTrap>
-        <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal remove-hub-modal" onClick={(e) => e.stopPropagation()}>
           <h3>{t("hub.remove.title", { hub: hubName })}</h3>
           <p>{t("hub.remove.body")}</p>
 

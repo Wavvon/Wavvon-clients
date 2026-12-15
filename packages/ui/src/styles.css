@@ -3764,6 +3764,16 @@ button.crest-mark { cursor: pointer; }
   height: min(680px, 90vh);
   overflow-y: auto;
 }
+/* Fixed height and long tabs: Save stays in view instead of scrolling away. */
+.modal.modal-tabbed .modal-actions {
+  position: sticky;
+  bottom: calc(-1 * var(--space-5));
+  z-index: 1;
+  margin: var(--space-4) calc(-1 * var(--space-5)) calc(-1 * var(--space-5));
+  padding: var(--space-3) var(--space-5) var(--space-5);
+  background: var(--bg-elevated);
+  border-top: 1px solid var(--border);
+}
 
 .modal h3 {
   color: var(--text);
@@ -3771,7 +3781,9 @@ button.crest-mark { cursor: pointer; }
   margin: 0 0 var(--space-4) 0;
 }
 
-.modal input,
+/* Text fields only: a checkbox, a switch, a slider or a colour well
+   stretched to the full width is what this used to do to every modal. */
+.modal input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
 .modal textarea {
   width: 100%;
   padding: var(--space-3) var(--space-4);
@@ -4121,8 +4133,11 @@ select:focus-visible {
 }
 
 /* Fixed toasts are children too; stretched to this height they become tall empty panels. */
-.main-layout > :not(.top-bar):not(.sr-only):not(.mobile-shell-mobile):not(.notice-toast):not(.voice-move-toast):not(.hub-error-toast),
-.main-layout > .mobile-shell-desktop > :not(.top-bar) {
+/* The panes under the top bar. A modal mounted at this level is fixed to
+   the viewport and must keep its full height, or its backdrop stops 44px
+   short of the bottom. */
+.main-layout > :not(.top-bar):not(.sr-only):not(.mobile-shell-mobile):not(.notice-toast):not(.voice-move-toast):not(.hub-error-toast):not(.modal-overlay),
+.main-layout > .mobile-shell-desktop > :not(.top-bar):not(.modal-overlay) {
   height: calc(100% - 44px);
 }
 
@@ -5389,7 +5404,9 @@ select:focus-visible {
   border-radius: 0 var(--r-md) var(--r-md) 0;
 }
 
-.message-action {
+/* A /me message. Its own name: it was .message-action, which is also the
+   hover toolbar's buttons, and its flex layout squeezed their icons to 0. */
+.message-me {
   font-style: italic;
   color: var(--text-muted);
   display: flex;
@@ -5397,7 +5414,7 @@ select:focus-visible {
   gap: var(--space-2);
 }
 
-.message-action .message-sender {
+.message-me .message-sender {
   font-style: italic;
 }
 
@@ -7928,7 +7945,9 @@ select:focus-visible {
   color: var(--text-muted);
   text-align: center;
   width: 100%;
-  overflow-wrap: anywhere;
+  /* "Headphon / es": hyphenate in the page's language before breaking a word anywhere. */
+  hyphens: auto;
+  overflow-wrap: break-word;
 }
 
 .icon-picker-emoji-tile {
@@ -9692,6 +9711,11 @@ a.embed-title:hover {
    ============================================================ */
 .confirm-modal {
   max-width: 420px;
+}
+
+/* Long explanations: without a width the dialog grew to the whole screen. */
+.remove-hub-modal {
+  width: min(560px, 92vw);
 }
 
 .confirm-modal h3 {
