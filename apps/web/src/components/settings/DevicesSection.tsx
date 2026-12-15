@@ -126,10 +126,8 @@ export function DevicesSection({ activeHubUrl, account }: Props) {
     });
   }
 
-  // An unnamed device still needs *a* name; the generic one is the fallback,
-  // not the imposed default.
   function chosenDeviceName(): string {
-    return deviceName.trim() || t("settings.account.devices.default_label");
+    return deviceName.trim();
   }
 
   // Re-auth now so the hub records the master on our row — required for a
@@ -264,17 +262,17 @@ export function DevicesSection({ activeHubUrl, account }: Props) {
 
   const thisDevice: DeviceRowData = {
     id: d.devicePubkey,
-    name: aliases[d.devicePubkey] ?? (deviceName.trim() || t("settings.account.devices.default_label")),
-    meta: t("settings.devices.page.this_device", { platform: "web" }),
+    name: aliases[d.devicePubkey] ?? (deviceName.trim() || t("settings.devices.page.this_device_name")),
+    meta: aliases[d.devicePubkey] ?? deviceName.trim() ? t("settings.devices.page.this_device", { platform: "web" }) : "web",
     isThis: true,
     canRevoke: false,
   };
   const rows: DeviceRowData[] = d.enabled && certs.length > 0
     ? certs.map((c) => (c.subkey_pubkey === d.devicePubkey
-      ? { ...thisDevice, name: aliases[c.subkey_pubkey] ?? c.device_label }
+      ? { ...thisDevice, name: aliases[c.subkey_pubkey] ?? (c.device_label.trim() || thisDevice.name) }
       : {
           id: c.subkey_pubkey,
-          name: aliases[c.subkey_pubkey] ?? c.device_label,
+          name: aliases[c.subkey_pubkey] ?? (c.device_label.trim() || t("settings.devices.page.unnamed")),
           meta: t("settings.pairing.device_added", { when: formatRelative(c.issued_at) }),
           isThis: false,
           canRevoke: true,

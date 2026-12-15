@@ -38,10 +38,9 @@ impl AuthCredentials {
         let master = identity.master().map_err(|e| e.to_string())?;
         let master_pubkey = master.public_key_hex();
         let subkey_pubkey = identity.public_key_hex();
-        // `Identity` carries no label — only a paired `DeviceSubkey` does, and
-        // desktop has no rename UI yet. Same default string web issues its own
-        // self-cert with, so a user with both sees one convention.
-        let device_label = "This device".to_string();
+        // Unnamed is empty, as on web: the device list words it at render time
+        // in the reader's language, rather than signing one language in.
+        let device_label = String::new();
         let issued_at = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs())

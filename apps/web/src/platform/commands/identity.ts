@@ -2,7 +2,6 @@ import type { HomeHubList, RevocationEntry, SignedPrefsBlob, SubkeyCert } from "
 import type { PairingOffer, PairingClaim, PairingComplete, PairingStatus } from "@wavvon/core";
 import type { PublicHubProfile } from "@wavvon/ui";
 import { buildHomeHubList, buildSubkeyCert, masterSeedHex, masterPublicKeyHex, publicKeyHex } from "@wavvon/core";
-import i18n from "@wavvon/i18n";
 import { saveIdentity, holdsMasterSeed, type IdentityRecord } from "@identity/index";
 import { hubFetch, rawFetch, HubApiError } from "../http";
 
@@ -87,7 +86,9 @@ export async function ensureSelfDeviceCert(identity: IdentityRecord, hubUrl: str
     masterSeedHex(identity.seed_hex),
     masterPubkey,
     publicKeyHex(identity.seed_hex),
-    identity.device_label?.trim() || i18n.t("settings.account.devices.default_label"),
+    // Unnamed stays empty: the list words it at render time, in the reader's
+    // language, instead of signing the first-run language into the cert.
+    identity.device_label?.trim() ?? "",
     Math.floor(Date.now() / 1000),
     null,
     [hubUrl.replace(/\/+$/, "")],

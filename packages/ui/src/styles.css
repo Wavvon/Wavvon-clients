@@ -11197,7 +11197,7 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
    ============================================================ */
 .vs-error { color: var(--danger); font-size: var(--text-sm); margin: var(--space-2) 0 0; }
 .vs-card-spaced { margin-top: var(--space-3); }
-.settings-content .vs-note { max-width: 760px; width: 100%; box-sizing: border-box; margin-top: var(--space-6); padding: var(--space-4) var(--space-5); font-size: var(--text-sm); }
+.settings-content .vs-note { max-width: 760px; width: 100%; box-sizing: border-box; margin-top: var(--space-6); padding: var(--space-4) var(--space-5); font-size: var(--text-sm); color: var(--text-muted); }
 .theme-tiles {
   display: flex;
   flex-wrap: wrap;
@@ -11674,7 +11674,11 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
 }
 .hce-settings { max-width: 760px; margin-top: var(--space-5); }
 .hce-crest-note { margin: var(--space-4) 0 0; color: var(--text-muted); font-size: var(--text-sm); }
-.hb-number { width: 80px; }
+.hb-number { width: 112px; text-align: right; }
+/* Numbers are typed: the browser spinner matches nothing else here. */
+input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .hv-mono { font-family: var(--font-mono); font-size: var(--text-sm); }
 .invite-picker-button {
   display: inline-flex;
@@ -11776,16 +11780,21 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
   white-space: nowrap;
 }
 .pp-hidden .vs-row-title, .pp-hidden .pp-badge-chip { opacity: 0.6; }
+/* A number with its unit: one box the width of a plain number field, the unit
+   right after the digits. */
 .pp-unit-field {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  width: 112px;
+  box-sizing: border-box;
   padding: 0 var(--space-3);
   border: 1px solid var(--border-strong);
   border-radius: var(--r-md);
   background: var(--bg-sunken);
 }
-.pp-unit-field input { width: 56px; padding-left: 0; padding-right: 0; border: 0; background: none; }
+.pp-unit-field input { flex: 1; min-width: 0; width: auto; padding-left: 0; padding-right: 0; border: 0; background: none; text-align: right; }
+.pp-unit-field span { flex: none; color: var(--text-muted); }
 .pp-foot { margin: var(--space-4) 0 0; font-size: var(--text-sm); color: var(--text-muted); }
 
 /* H-Suono: cutting a soundboard clip out of an audio file. */

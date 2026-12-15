@@ -115,15 +115,17 @@ export function CertificatesPage({ actions, issuances, types, onTypesChanged, on
               <Switch label={t("hub.admin.people.certs.auto_on")} checked={rule.cert_auto_issue} onChange={(v) => setRule({ ...rule, cert_auto_issue: v })} />
             </SettingsListRow>
             <SettingsListRow title={t("hub.admin.people.certs.after")}>
-              <input
-                type="number"
-                className="hb-number"
-                aria-label={t("hub.admin.people.certs.after")}
-                min={1}
-                max={3650}
-                value={rule.cert_min_age_days}
-                onChange={(e) => setRule({ ...rule, cert_min_age_days: num(e.target.value) })}
-              />
+              <label className="pp-unit-field">
+                <input
+                  type="number"
+                  aria-label={t("hub.admin.people.certs.after")}
+                  min={1}
+                  max={3650}
+                  value={rule.cert_min_age_days}
+                  onChange={(e) => setRule({ ...rule, cert_min_age_days: num(e.target.value) })}
+                />
+                <span>{t("hub.admin.people.certs.days_unit", { count: rule.cert_min_age_days })}</span>
+              </label>
             </SettingsListRow>
             <SettingsListRow title={t("hub.admin.people.certs.validity")} description={t("hub.admin.people.certs.validity_desc")}>
               <label className="pp-unit-field">
