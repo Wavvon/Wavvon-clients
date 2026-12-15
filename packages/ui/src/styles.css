@@ -390,6 +390,9 @@ button, a, input, textarea, select, .channel-item, .hub-tab, .user-list-item, .h
 }
 
 .welcome {
+  /* Centred by auto margins in a column, it shrank to its content and
+     squeezed the address field below its own placeholder. */
+  width: 100%;
   max-width: 500px;
   margin: 0 auto;
   text-align: center;

@@ -73,7 +73,7 @@ export function WelcomeScreen({
               style={{ flex: 1 }}
             />
           )}
-          <button onClick={onJoin} disabled={loading} className="btn-primary">
+          <button onClick={onJoin} disabled={loading || (!hubUrlLocked && hubUrl.trim() === "")} className="btn-primary">
             {loading ? t("hub.connecting") : t("welcome.join")}
           </button>
         </div>
@@ -144,6 +144,11 @@ export function WelcomeScreen({
           </button>
         )}
       </div>
+      {!onBrowse && directoryUnavailable && (
+        <p className="muted welcome-browse-reason" style={{ fontSize: "var(--text-sm)", marginTop: -16, marginBottom: 24 }}>
+          {t("directory.unavailable")}
+        </p>
+      )}
 
       {suggestions && (
         <section style={{ width: "100%", maxWidth: 880, marginBottom: 24 }}>
