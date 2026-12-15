@@ -76,12 +76,12 @@ test("a muted player's soundboard clip still reaches the room", async ({ page, b
     await shutTheMicGate(listener);
     await joinVoice(listener, channel);
 
+    // Claim one: muted, the microphone does not cross. The listener mutes too,
+    // so nothing reaches the player either. It mutes before opening the
+    // readout: a click elsewhere closes that popover.
+    await listener.getByRole("button", { name: "Mute microphone", exact: true }).first().click();
     await listener.locator(".conn-chip").click({ timeout: 15000 });
     await expect(listener.locator(".conn-panel")).toBeVisible();
-
-    // Claim one: muted, the microphone does not cross. The listener mutes too,
-    // so nothing reaches the player either.
-    await listener.getByRole("button", { name: "Mute microphone", exact: true }).first().click();
     await page.bringToFront();
     await page.getByRole("button", { name: "Mute microphone", exact: true }).first().click();
     await page.waitForTimeout(3000);
