@@ -102,19 +102,26 @@ export function AllianceView({
         {allianceMessages.map((m) => {
           const senderLabel = m.sender_name || formatPubkey(m.sender);
           return (
+            // The channel row's anatomy: avatar column, then who/when above
+            // the body. A flat row in .message's grid put the text in the
+            // 54px avatar column, one word per line.
             <div key={m.id} className="message">
-              <Avatar src={null} name={senderLabel} size={28} />
-              <span className="message-sender">
-                {senderLabel}
+              <span className="message-avatar">
+                <Avatar src={null} name={senderLabel} pubkey={m.sender} size={40} />
               </span>
-              <span className="message-content">
-                <MessageContent content={m.content} knownNames={knownDisplayNames} myName={myDisplayName} />
+              <span className="message-meta">
+                <span className="message-sender">{senderLabel}</span>
+                <span className="message-time" title={formatFullTimestamp(m.created_at)}>
+                  {formatRelative(m.created_at)}
+                </span>
               </span>
-              {m.attachments && m.attachments.length > 0 && (
-                <MessageAttachments items={m.attachments} hubUrl={hubUrl} onImageClick={onOpenImage} />
-              )}
-              <span className="message-time" title={formatFullTimestamp(m.created_at)}>
-                {formatRelative(m.created_at)}
+              <span className="message-main">
+                <span className="message-content">
+                  <MessageContent content={m.content} knownNames={knownDisplayNames} myName={myDisplayName} />
+                </span>
+                {m.attachments && m.attachments.length > 0 && (
+                  <MessageAttachments items={m.attachments} hubUrl={hubUrl} onImageClick={onOpenImage} />
+                )}
               </span>
             </div>
           );
