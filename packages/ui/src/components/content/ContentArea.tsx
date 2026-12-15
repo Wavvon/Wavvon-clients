@@ -43,6 +43,7 @@ import { FocusTrap } from "../FocusTrap";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 import { useFormerMembersState, FormerMembersContext } from "../../hooks/useFormerMembers";
 import type { AllianceScrollback } from "../../hooks/useAlliances";
+import { markdownToPlain } from "../../utils/plainText";
 
 interface SelectedAllianceChannel {
   alliance_id: string;
@@ -328,7 +329,9 @@ export function ContentArea({
     if (document.hidden) return;
     const latestMsg = messages[messages.length - 1];
     if (!latestMsg) return;
-    pendingAnnouncementsRef.current.push(`${latestMsg.sender_name ?? 'Unknown'}: ${latestMsg.content}`);
+    pendingAnnouncementsRef.current.push(
+      t("message.announce", { name: latestMsg.sender_name ?? t("message.unknown_sender"), text: markdownToPlain(latestMsg.content) }),
+    );
     if (announceTimerRef.current) return;
     announceTimerRef.current = setTimeout(() => {
       const batch = pendingAnnouncementsRef.current.splice(0);

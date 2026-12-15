@@ -34,6 +34,7 @@ import { PollCard } from "../polls/PollCard";
 import { nameColorStyle, safeRoleColor } from "../../utils/roleAppearance";
 import { LinkIcon, PinIcon, FlagIcon, ReplyIcon, EditIcon, TrashIcon, CakeIcon } from "../Icons";
 import type { MentionRole } from "../../utils/roleMentions";
+import { markdownToPlain } from "../../utils/plainText";
 
 interface HubEmojiEntry { id: string; name: string; url: string; }
 
@@ -379,7 +380,7 @@ export function MessageRow({
             <span className="reply-author">
               {m.reply_to.sender_name || formatPubkey(m.reply_to.sender)}
             </span>
-            <span className="reply-snippet">{m.reply_to.content_preview}</span>
+            <span className="reply-snippet">{markdownToPlain(m.reply_to.content_preview)}</span>
           </div>
         )}
         <span className="message-avatar" onContextMenu={(e) => onAuthorContextMenu(e, m.sender, senderLabel)}>
@@ -462,7 +463,7 @@ export function MessageRow({
             {m.edited_at && (
               <span
                 className="message-edited-tag"
-                title={`Edited ${formatFullTimestamp(m.edited_at)}`}
+                title={t("message.edited_at", { time: formatFullTimestamp(m.edited_at) })}
               >
                 {t("message.edited")}
               </span>
@@ -593,7 +594,7 @@ export function MessageRow({
                   onClick={() => onToggleThread(m.id)}
                   aria-expanded={expandedThreads.has(m.id)}
                 >
-                  {expandedThreads.has(m.id) ? "▾" : "▸"} {m.reply_count} {m.reply_count === 1 ? "reply" : "replies"}
+                  {expandedThreads.has(m.id) ? "▾" : "▸"} {t("message.thread.replies", { count: m.reply_count })}
                 </button>
               </div>
             )}

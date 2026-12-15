@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import type { GlobalSearchResult } from "../../types";
+import { markdownToPlain } from "../../utils/plainText";
 
 interface Props {
   onSearch: (query: string) => Promise<GlobalSearchResult[]>;
@@ -123,7 +124,7 @@ export function SearchBar({ onSearch, onClose, onNavigate }: Props) {
                   {r.sender_name ?? r.sender.slice(0, 8)}
                 </div>
                 <div className="global-search-result-preview" style={{ fontSize: "var(--text-sm)", color: "var(--text-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                  {r.content_preview}
+                  {markdownToPlain(r.content_preview)}
                 </div>
               </div>
             ))}

@@ -81,7 +81,8 @@ export function ChannelHeader({
           )}
           <h1 className="channel-header-title">
             {/* The sidebar's icon for this channel's type, not a "#" for every kind. */}
-            <ChannelIcon icon={selectedChannel.icon ?? null} customIconSvg={selectedChannel.custom_icon_svg ?? null} channelType={selectedChannel.channel_type} /> {selectedChannel.name}
+            <ChannelIcon icon={selectedChannel.icon ?? null} customIconSvg={selectedChannel.custom_icon_svg ?? null} channelType={selectedChannel.channel_type} />
+            <span className="channel-header-name">{selectedChannel.name}</span>
             {selectedChannel.nsfw && (
               <span className="channel-temp-badge" style={{ marginLeft: 8 }} title={t("channel.sidebar.nsfw_badge")}>NSFW</span>
             )}
