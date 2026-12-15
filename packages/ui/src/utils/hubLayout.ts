@@ -41,6 +41,37 @@ export function pruneLayout(layout: HubLayout, hubIds: string[]): HubLayout {
   return same ? layout : { folders, pinned };
 }
 
+/** Puts back what an edit made on the pruned view could not see: the hubs
+ *  in `full` this device does not have. The layout is synced, so another
+ *  device's pins and folder places must survive an edit here (#685). An
+ *  unknown pin keeps its place after the entry it followed; an unknown hub
+ *  goes back into its folder if the folder still exists. */
+export function mergeUnknownHubs(full: HubLayout, edited: HubLayout, hubIds: string[]): HubLayout {
+  const known = new Set(hubIds);
+  const fullFolderIds = new Set(full.folders.map((f) => f.id));
+  const isUnknownHub = (id: string) => !known.has(id) && !fullFolderIds.has(id);
+
+  const folders = edited.folders.map((f) => {
+    const before = full.folders.find((g) => g.id === f.id);
+    const lost = before ? before.hubs.filter((h) => isUnknownHub(h) && !f.hubs.includes(h)) : [];
+    return lost.length ? { ...f, hubs: [...f.hubs, ...lost] } : f;
+  });
+
+  const pinned = [...edited.pinned];
+  full.pinned.forEach((id, i) => {
+    if (!isUnknownHub(id) || pinned.includes(id)) return;
+    let at = 0;
+    for (let j = i - 1; j >= 0; j--) {
+      const k = pinned.indexOf(full.pinned[j]);
+      if (k >= 0) { at = k + 1; break; }
+    }
+    pinned.splice(at, 0, id);
+  });
+
+  const same = pinned.length === edited.pinned.length && folders.every((f, i) => f === edited.folders[i]);
+  return same ? edited : { folders, pinned };
+}
+
 export function folderOf(layout: HubLayout, hubId: string): HubFolder | undefined {
   return layout.folders.find((f) => f.hubs.includes(hubId));
 }
@@ -95,24 +126,23 @@ export function badgeHome(layout: HubLayout, hubId: string): string | null {
 }
 
 export interface Badge {
-  count: number;
-  mention: boolean;
+  /** Mentions and replies addressed to the member. */
+  mentions: number;
+  unread: boolean;
 }
 
 /** Each notification counted in exactly one place: a pinned tab or the rest. */
 type Counts = Record<string, number>;
-type Flags = Record<string, boolean>;
 
-export function tabBadges(layout: HubLayout, hubIds: string[], unreadByHub: Counts, mentionByHub: Flags): { tabs: Record<string, Badge>; rest: Badge } {
+export function tabBadges(layout: HubLayout, hubIds: string[], unreadByHub: Counts, mentionsByHub: Counts): { tabs: Record<string, Badge>; rest: Badge } {
   const tabs: Record<string, Badge> = {};
-  const rest: Badge = { count: 0, mention: false };
+  const rest: Badge = { mentions: 0, unread: false };
   for (const h of hubIds) {
-    const count = unreadByHub[h] ?? 0;
-    if (count === 0) continue;
+    if ((unreadByHub[h] ?? 0) === 0) continue;
     const home = badgeHome(layout, h);
-    const b = home ? (tabs[home] ??= { count: 0, mention: false }) : rest;
-    b.count += count;
-    b.mention ||= !!mentionByHub[h];
+    const b = home ? (tabs[home] ??= { mentions: 0, unread: false }) : rest;
+    b.mentions += mentionsByHub[h] ?? 0;
+    b.unread = true;
   }
   return { tabs, rest };
 }

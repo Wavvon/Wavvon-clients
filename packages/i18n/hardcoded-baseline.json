@@ -1,17 +1,12 @@
 {
-  "total": 18,
+  "total": 13,
   "files": {
     "apps/web/src/components/identity/IdentitySetupScreen.tsx": 1,
-    "apps/web/src/components/settings/tabs/ManageAccountsTab.tsx": 1,
-    "apps/web/src/components/voice/MicLevelMeter.tsx": 1,
-    "apps/web/src/components/voice/VideoPipWindow.tsx": 1,
     "packages/ui/src/components/admin/ColorSwatchPicker.tsx": 1,
-    "packages/ui/src/components/admin/SoundboardAdminSection.tsx": 1,
     "packages/ui/src/components/channels/ChannelContextMenu.tsx": 1,
     "packages/ui/src/components/channels/ChannelSettingsModal.tsx": 4,
     "packages/ui/src/components/MessageContent.tsx": 1,
     "packages/ui/src/components/polls/PollCard.tsx": 2,
-    "packages/ui/src/components/ScreenShareViewer.tsx": 1,
     "packages/ui/src/components/users/UserContextMenu.tsx": 2,
     "packages/ui/src/components/users/UserProfileCard.tsx": 1
   }

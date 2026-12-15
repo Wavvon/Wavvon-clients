@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-fetch-member-history"
+description = "Enables the fetch_member_history command without any pre-configured scope."
+commands.allow = ["fetch_member_history"]
+
+[[permission]]
+identifier = "deny-fetch-member-history"
+description = "Denies the fetch_member_history command without any pre-configured scope."
+commands.deny = ["fetch_member_history"]

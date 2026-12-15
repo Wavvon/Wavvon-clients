@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -77,6 +77,9 @@ impl ConnStats {
 }
 
 pub(crate) struct AppState {
+    /// Blocked public keys: the voice pipeline drops their
+    /// audio. Outlives voice sessions, so a call joined later starts silenced.
+    pub voice_silenced: std::sync::Arc<std::sync::RwLock<HashSet<String>>>,
     /// Live hub sessions keyed by hub_id (the hub's public_key).
     pub hubs: Mutex<HashMap<String, HubSession>>,
     /// Connection figures per hub_id, written by that hub's socket task.
@@ -217,13 +220,19 @@ pub(crate) fn active_canonical_pubkey(state: &AppState) -> Option<String> {
     hubs.get(&active_id).map(|s| s.canonical_pubkey.clone())
 }
 
-/// The canonical pubkey for one hub URL, if a session for it exists.
-pub(crate) fn canonical_for_url(state: &AppState, hub_url: &str) -> Option<String> {
-    let normalized = hub_url.trim_end_matches('/').to_string();
-    let hubs = state.hubs.lock().unwrap();
-    hubs.values()
-        .find(|s| s.hub_url.trim_end_matches('/') == normalized)
-        .map(|s| s.canonical_pubkey.clone())
+/// The session for `hub_url` when given, else the active one: for commands
+/// that usually act on the open hub but may reach another (Activity, counts).
+pub(crate) fn session_or_active(
+    state: &AppState,
+    hub_url: Option<String>,
+) -> Result<(String, String), String> {
+    match hub_url {
+        Some(url) => {
+            let token = session_for_url(state, &url)?;
+            Ok((url.trim_end_matches('/').to_string(), token))
+        }
+        None => active_session(state),
+    }
 }
 
 /// Look up a session by hub_url (for commands that receive an explicit hub_url parameter).

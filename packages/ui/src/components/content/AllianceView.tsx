@@ -7,6 +7,7 @@ import { Avatar } from "../Avatar";
 import { MessageContent } from "../MessageContent";
 import { MessageAttachments } from "../Attachments";
 import { AlliancePeoplePanel, type AlliancePeopleActions } from "./AlliancePeoplePanel";
+import { allianceChannelIcon } from "../layout/channelSidebarLayout";
 
 interface SelectedAllianceChannel {
   alliance_id: string;
@@ -18,6 +19,9 @@ interface Props {
   selectedAllianceChannel: SelectedAllianceChannel;
   hubUrl?: string;
   allianceMessages: Message[];
+  /** The owning hub does not let this hub's visitors read the channel. The
+   *  composer stays: sending is a separate permission. */
+  readRefused?: boolean;
   inputText: string;
   knownDisplayNames: Set<string>;
   myDisplayName: string | null;
@@ -43,6 +47,7 @@ export function AllianceView({
   selectedAllianceChannel,
   hubUrl,
   allianceMessages,
+  readRefused,
   inputText,
   knownDisplayNames,
   myDisplayName,
@@ -68,7 +73,7 @@ export function AllianceView({
     <>
       <div className="channel-header">
         <div className="channel-header-info">
-          <h3># {selectedAllianceChannel.channel.channel_name}</h3>
+          <h3>{allianceChannelIcon(selectedAllianceChannel.channel)} {selectedAllianceChannel.channel.channel_name}</h3>
           <p className="channel-description">
             🤝 {selectedAllianceChannel.alliance_name} · hosted on{" "}
             {selectedAllianceChannel.channel.hub_name}
@@ -116,7 +121,7 @@ export function AllianceView({
         })}
         {allianceMessages.length === 0 && (
           <p className="muted" style={{ padding: "1rem" }}>
-            {t("alliance.view.empty")}
+            {readRefused ? t("alliance.view.read_not_granted") : t("alliance.view.empty")}
           </p>
         )}
       </div>

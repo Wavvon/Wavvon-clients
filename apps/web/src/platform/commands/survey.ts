@@ -69,11 +69,12 @@ export async function getSurveyResponses(): Promise<SurveyResponseView[]> {
 }
 
 // --- Member ---
-export async function getCurrentSurvey(): Promise<SurveyAdmin | null> {
+export async function getCurrentSurvey(): Promise<(SurveyAdmin & { answered?: boolean }) | null> {
   // GET /survey/current returns the public survey (no role_ids); shape is
-  // otherwise compatible with SurveyAdmin for our purposes.
+  // otherwise compatible with SurveyAdmin for our purposes. `answered` comes
+  // from hubs with `survey.answered`; an older hub leaves it out.
   const r = await hubFetch("/survey/current");
-  return r.json() as Promise<SurveyAdmin | null>;
+  return r.json() as Promise<(SurveyAdmin & { answered?: boolean }) | null>;
 }
 export async function submitSurvey(surveyId: string, answers: SurveyAnswerInput[]): Promise<void> {
   await hubFetch("/survey/submit", {

@@ -14,7 +14,9 @@
     "check-hardcoded": "node find-hardcoded.mjs",
     "baseline-hardcoded": "node find-hardcoded.mjs --baseline",
     "check-unused-keys": "node find-unused-keys.mjs",
-    "baseline-unused-keys": "node find-unused-keys.mjs --baseline"
+    "baseline-unused-keys": "node find-unused-keys.mjs --baseline",
+    "check-missing-keys": "node find-missing-keys.mjs",
+    "baseline-missing-keys": "node find-missing-keys.mjs --baseline"
   },
   "dependencies": {
     "intl-messageformat": "^11.2.15"

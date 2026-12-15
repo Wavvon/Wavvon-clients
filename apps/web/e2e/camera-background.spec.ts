@@ -51,15 +51,16 @@ test("blur background engages segmentation and reports active", async ({ page })
   await page.getByRole("menu").getByRole("menuitem", { name: "Profile", exact: true }).click();
   await openSettingsSection(page, "Camera");
 
-  // The camera permission is granted here, so the preview starts with the tab.
-  await page.getByRole("radiogroup", { name: "Background effect" }).getByRole("radio", { name: "Blur" }).click();
+  // The camera permission is granted here, so the preview starts with the page.
+  await page.locator("#camera-background").selectOption("blur");
 
-  // WASM + model load takes a moment on first run; "active" only renders if
+  // WASM + model load takes a moment on first run; "true" only appears if
   // SelfieSegmentation constructed AND initialize() resolved.
-  await expect(page.getByText("Background effect active")).toBeVisible({ timeout: 30000 });
-  await expect(page.locator(".settings-content video")).toBeVisible();
+  const swatch = page.locator(".vs-cam-swatch");
+  await expect(swatch).toHaveAttribute("data-bg-active", "true", { timeout: 30000 });
+  await expect(swatch.locator("video")).toBeVisible();
 
   // Screenshot for human inspection of the actual composited output.
   await page.waitForTimeout(1500);
-  await page.locator(".settings-content video").screenshot({ path: "test-results/camera-blur-preview.png" });
+  await swatch.locator("video").screenshot({ path: "test-results/camera-blur-preview.png" });
 });

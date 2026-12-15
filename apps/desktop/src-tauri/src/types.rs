@@ -79,12 +79,6 @@ pub(crate) struct InfoResponse {
     #[serde(default)]
     pub farm_url: Option<String>,
     #[serde(default)]
-    pub welcome_label: Option<String>,
-    #[serde(default)]
-    pub farewell_label: Option<String>,
-    #[serde(default)]
-    pub welcome_invite_url: Option<String>,
-    #[serde(default)]
     pub timezone: Option<String>,
     #[serde(default = "default_birthdays_enabled")]
     pub birthdays_enabled: bool,
@@ -145,6 +139,10 @@ pub(crate) struct RoleInfo {
     pub icon: Option<String>,
     #[serde(default)]
     pub category_id: Option<String>,
+    /// Absent from a hub that predates role mentions, and kept absent so the
+    /// client can tell that apart from "not mentionable".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mentionable: Option<bool>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -181,12 +179,6 @@ pub(crate) struct HubBranding {
     pub name: String,
     pub description: Option<String>,
     pub icon: Option<String>,
-    #[serde(default)]
-    pub welcome_label: Option<String>,
-    #[serde(default)]
-    pub farewell_label: Option<String>,
-    #[serde(default)]
-    pub welcome_invite_url: Option<String>,
     /// Member-facing (unlike the rest of this admin-overview struct): read by
     /// every joined member for the ambient hub-local clock, not just admins.
     #[serde(default)]
@@ -211,6 +203,11 @@ pub(crate) struct HubSettings {
     pub afk_timeout_secs: u32,
     #[serde(default = "default_name_color_mode")]
     pub name_color_mode: String,
+    /// On a hub with `settings.readback`.
+    #[serde(default)]
+    pub lobby_enabled: Option<bool>,
+    #[serde(default)]
+    pub challenge_difficulty: Option<String>,
 }
 
 pub(crate) fn default_afk_timeout_secs() -> u32 {
@@ -253,6 +250,14 @@ pub(crate) struct ChannelInfo {
     /// Per-channel NSFW flag (distinct from the hub-wide discovery `nsfw` tag).
     #[serde(default)]
     pub nsfw: bool,
+    /// Shown on arrival as set on this row (channel-browse.md); null on a
+    /// channel that inherits its category's.
+    #[serde(default)]
+    pub default_shown: Option<bool>,
+    /// Whether the member shows this channel; absent on older hubs, where
+    /// every channel is shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown: Option<bool>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
@@ -285,6 +290,10 @@ pub(crate) struct UserInfo {
     /// rendered as-is, no client-side priority logic.
     #[serde(default)]
     pub name_color: Option<String>,
+    /// A crest worn from another hub; `image_url` is made absolute in
+    /// `list_users`, since a webview `<img>` cannot resolve the hub's path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crest: Option<serde_json::Value>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -315,8 +324,6 @@ pub(crate) struct DmMessageInfo {
     #[serde(default)]
     pub is_encrypted: bool,
     #[serde(default)]
-    pub is_group_encrypted: bool,
-    #[serde(default)]
     pub delivery_failed: bool,
 }
 
@@ -335,11 +342,8 @@ pub(crate) struct RawDmMessageResponse {
     #[serde(default)]
     pub is_encrypted: bool,
     #[serde(default)]
-    pub is_group_encrypted: bool,
-    #[serde(default)]
     pub delivery_failed: bool,
     pub encrypted_envelope: Option<serde_json::Value>,
-    pub group_encrypted_envelope: Option<serde_json::Value>,
     /// DR v2 envelope — present when `encrypted_envelope.v == 2`.
     #[serde(default)]
     pub dr_envelope: Option<serde_json::Value>,
@@ -443,6 +447,10 @@ pub(crate) struct VoiceZoneSnapshotInfo {
 pub(crate) struct VoiceParticipantInfo {
     pub public_key: String,
     pub display_name: Option<String>,
+    #[serde(default)]
+    pub muted: bool,
+    #[serde(default)]
+    pub deafened: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -566,6 +574,9 @@ pub(crate) enum WsServerMessage {
         #[serde(default)]
         auto: Option<bool>,
     },
+    /// The hub already dropped us from this voice room (`voice.kick`).
+    #[serde(rename = "voice_kicked")]
+    VoiceKicked { channel_id: String },
     #[serde(rename = "voice_joined")]
     VoiceJoined {
         channel_id: String,
@@ -593,6 +604,13 @@ pub(crate) enum WsServerMessage {
         channel_id: String,
         public_key: String,
         speaking: bool,
+    },
+    #[serde(rename = "voice_participant_self_state")]
+    VoiceParticipantSelfState {
+        channel_id: String,
+        public_key: String,
+        muted: bool,
+        deafened: bool,
     },
     #[serde(rename = "error")]
     Error { context: String, message: String },
@@ -622,6 +640,11 @@ pub(crate) enum WsServerMessage {
     },
     #[serde(rename = "voice_hands")]
     VoiceHands {
+        channel_id: String,
+        public_keys: Vec<String>,
+    },
+    #[serde(rename = "voice_pins")]
+    VoicePins {
         channel_id: String,
         public_keys: Vec<String>,
     },
@@ -680,6 +703,10 @@ pub(crate) enum WsServerMessage {
         to_pubkey: String,
         candidate: String,
     },
+    #[serde(rename = "message_pinned")]
+    MessagePinned { channel_id: String },
+    #[serde(rename = "message_unpinned")]
+    MessageUnpinned { channel_id: String },
     #[serde(rename = "poll_vote_updated")]
     PollVoteUpdated {
         channel_id: String,
@@ -731,6 +758,17 @@ pub(crate) enum WsServerMessage {
     /// The channel list changed; re-fetch /channels.
     #[serde(rename = "channels_updated")]
     ChannelsUpdated,
+    /// Roles changed (the list, or who holds one); re-fetch /me and /roles.
+    #[serde(rename = "roles_updated")]
+    RolesUpdated,
+    #[serde(rename = "member_online")]
+    MemberOnline { public_key: String },
+    #[serde(rename = "member_offline")]
+    MemberOffline { public_key: String },
+    /// The hub's broadcast buffer overflowed for this socket and dropped an
+    /// unknown number of events of any kind: the client must resync.
+    #[serde(rename = "lagged")]
+    Lagged,
     /// A member's profile changed. Only the fields mirrored elsewhere (member
     /// list, message authors) ride along; richer profile fields are fetched
     /// live when a card opens.
@@ -749,6 +787,8 @@ pub(crate) enum WsServerMessage {
         channel_id: String,
         clip_id: String,
         clip_name: String,
+        #[serde(default)]
+        emoji: Option<String>,
         public_key: String,
     },
     /// Echo of our own `ping`. The nonce is the millisecond we sent it, so
@@ -790,6 +830,26 @@ mod message_info_tests {
         assert_eq!(ui["reply_count"], 2);
         assert_eq!(ui["embeds"][0]["title"], "t");
         assert_eq!(ui["masquerade"]["name"], "Ada");
+    }
+}
+
+#[cfg(test)]
+mod pin_event_tests {
+    use super::WsServerMessage;
+
+    // Both used to fall into `Other`, so an open pins modal never refreshed (#775).
+    #[test]
+    fn pin_events_are_modelled() {
+        for kind in ["message_pinned", "message_unpinned"] {
+            let frame = serde_json::json!({ "type": kind, "channel_id": "c1", "message_id": "m1" });
+            match serde_json::from_value::<WsServerMessage>(frame).unwrap() {
+                WsServerMessage::MessagePinned { channel_id }
+                | WsServerMessage::MessageUnpinned { channel_id } => {
+                    assert_eq!(channel_id, "c1")
+                }
+                _ => panic!("{kind} not modelled"),
+            }
+        }
     }
 }
 

@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { openSettingsSection } from "../helpers/settings";
-import { expectInHub, HUB_URL, OWNER_PUBKEY, hubApi, APP_URL, openSettingRow } from "./helpers/live";
+import { expectInHub, HUB_URL, OWNER_PUBKEY, hubApi, APP_URL } from "./helpers/live";
 
 // P28 — multi-device pairing. The owner (existing device) enables multi-device,
 // creates a pairing offer, and approves the new device's claim. A brand-new
@@ -19,21 +19,11 @@ test("pair a new device and resolve it to the owner's identity", async ({ page, 
 
   await page.getByRole("menu").getByRole("menuitem", { name: "Profile", exact: true }).click();
   await openSettingsSection(page, "Devices");
-  // Devices is one settings row, and everything below — the master key, the
-  // pairing code, the claim to approve — is in the form it opens to. It has
-  // to stay open for the rest of this spec, which is also what keeps the
-  // section polling for the claim.
-  const devices = await openSettingRow(page, "Devices");
-  // Opting in is a precondition here, not the subject, and an identity can
-  // arrive already opted in — a self-cert is stored during setup now, so the
-  // button is simply absent and the master key is already on screen.
-  const enable = devices.getByRole("button", { name: "Enable multi-device" });
-  if (await enable.isVisible().catch(() => false)) await enable.click();
-  await expect(devices.getByText(/Master key:/)).toBeVisible({ timeout: 15000 });
-
-  // Owner: start pairing and grab the code. Keep settings open so the
-  // section keeps polling for the claim.
-  await devices.getByRole("button", { name: "Start pairing" }).click();
+  // The code, the claim to approve and its fingerprint all appear under
+  // "Link a new device" and stay there while the page polls for the claim.
+  // Showing the code also turns multi-device on for an identity that is not.
+  const devices = page.locator(".settings-content");
+  await devices.getByRole("button", { name: "Show the code" }).click();
   const codeBox = devices.getByLabel("Pairing code");
   await expect(codeBox).toBeVisible({ timeout: 10000 });
   await expect(async () => {

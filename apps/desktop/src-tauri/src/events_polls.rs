@@ -16,49 +16,6 @@ pub(crate) struct EventSlotInput {
 }
 
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
-pub(crate) async fn create_event(
-    channel_id: String,
-    title: String,
-    description: String,
-    starts_at: i64,
-    ends_at: Option<i64>,
-    location: Option<String>,
-    reminder_minutes: Option<i64>,
-    slots: Option<Vec<EventSlotInput>>,
-    hub_wide: Option<bool>,
-    propagate_to_children: Option<bool>,
-    state: State<'_, AppState>,
-) -> Result<serde_json::Value, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let slots_json: Vec<serde_json::Value> = slots
-        .unwrap_or_default()
-        .into_iter()
-        .map(|s| serde_json::json!({ "name": s.name, "capacity": s.capacity }))
-        .collect();
-    let res = state
-        .http_client
-        .post(format!("{hub_url}/events"))
-        .bearer_auth(&token)
-        .json(&serde_json::json!({
-            "channel_id": channel_id,
-            "title": title,
-            "description": description,
-            "starts_at": starts_at,
-            "ends_at": ends_at,
-            "location": location,
-            "reminder_minutes": reminder_minutes,
-            "slots": slots_json,
-            "hub_wide": hub_wide.unwrap_or(false),
-            "propagate_to_children": propagate_to_children.unwrap_or(false),
-        }))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    res.json().await.map_err(|e| e.to_string())
-}
-
-#[tauri::command]
 pub(crate) async fn delete_event(
     hub_url: String,
     event_id: String,

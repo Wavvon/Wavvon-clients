@@ -25,29 +25,22 @@ interface Pending {
 export function useRemoveHubConfirm(removeHub: (hubId: string) => Promise<void>) {
   const [pending, setPending] = useState<Pending | null>(null);
   const [homeHub, setHomeHub] = useState<{ isHomeHub: boolean; isLast: boolean } | null>(null);
-  const [farewell, setFarewell] = useState<string | null>(null);
   const [canLeave, setCanLeave] = useState(false);
   const [leaveNeedsInvite, setLeaveNeedsInvite] = useState(false);
 
   const requestRemoveHub = useCallback((hubId: string, hubs: Hub[]) => {
     const hub = hubs.find((h) => h.hub_id === hubId);
     setHomeHub(null);
-    setFarewell(null);
     // A hub that does not advertise hub.leave answers 404, and offering the
     // action there would leave someone believing they left.
     setCanLeave(hubSupports(hubId, "hub.leave"));
     setLeaveNeedsInvite(false);
     setPending({ hubId, hubName: hub?.hub_name ?? hub?.hub_url ?? hubId });
 
-    // Read the farewell now rather than from the cached SavedHub: the operator
-    // may have changed it since this client last looked, and this is the one
-    // moment it is shown. A hub that is unreachable or predates the field
-    // simply has none.
     if (hub?.hub_url) {
       void rawFetch(`${hub.hub_url.replace(/\/+$/, "")}/info`)
-        .then((r) => r.json() as Promise<{ farewell_label?: string | null; invite_only?: boolean }>)
+        .then((r) => r.json() as Promise<{ invite_only?: boolean }>)
         .then((info) => {
-          setFarewell(info.farewell_label ?? null);
           // Leaving drops the roles and the invite gate is "has no roles", so
           // on an invite-only hub the return that is free today stops being.
           setLeaveNeedsInvite(info.invite_only === true);
@@ -76,14 +69,12 @@ export function useRemoveHubConfirm(removeHub: (hubId: string) => Promise<void>)
     const { hubId } = pending;
     setPending(null);
     setHomeHub(null);
-    setFarewell(null);
     await leaveHub(hubId);
   }, [pending]);
 
   const cancel = useCallback(() => {
     setPending(null);
     setHomeHub(null);
-    setFarewell(null);
   }, []);
 
   const confirm = useCallback(async () => {
@@ -91,9 +82,8 @@ export function useRemoveHubConfirm(removeHub: (hubId: string) => Promise<void>)
     const { hubId } = pending;
     setPending(null);
     setHomeHub(null);
-    setFarewell(null);
     await removeHub(hubId);
   }, [pending, removeHub]);
 
-  return { pending, homeHub, farewell, canLeave, leaveNeedsInvite, requestRemoveHub, cancel, confirm, leave };
+  return { pending, homeHub, canLeave, leaveNeedsInvite, requestRemoveHub, cancel, confirm, leave };
 }

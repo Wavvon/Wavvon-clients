@@ -34,6 +34,7 @@ export {
   verifyLanFingerprint,
   restorePersistedHubs,
   connectHubWebSocket,
+  reconnectHubWebSocket,
   ChallengeRequiredError,
   fetchAdmissionChallenge,
   submitAdmissionChallenge,
@@ -53,6 +54,10 @@ export {
   subscribeChannel,
   unsubscribeChannel,
   getUnreadCounts,
+  getUnreadCountsFor,
+  setChannelVisibility,
+  listNotificationsFor,
+  markChannelReadOn,
   markChannelRead,
   sendTypingEvent,
   sendDmTypingEvent,
@@ -76,13 +81,11 @@ export {
   DhKeyChangedError,
   fetchDhKey,
   publishDhKey,
-  addGroupMembers,
-  leaveGroup,
 } from "./commands/dms";
-export { rotateGroupSenderKey } from "./commands/groupDms";
 
 export {
   getHomeHubDesignation,
+  fetchPublicProfile,
   putHomeHubDesignation,
   listDeviceCerts,
   registerDeviceCert,
@@ -99,6 +102,7 @@ export {
   getDiscoveryTags,
   setDiscoveryTags,
   submitToDirectory,
+  loadDirectoryListing,
   listBadges,
   listPendingBadges,
   acceptBadge,
@@ -110,6 +114,9 @@ export {
   getCertSettings,
   saveCertSettings,
   issueCertManual,
+  listCertTypes,
+  createCertType,
+  deleteCertType,
   revokeCert,
   getRecoveryContacts,
   setRecoveryContacts,
@@ -156,7 +163,7 @@ export {
   getAllianceChannelPost,
   createAllianceChannelPost,
   createAllianceChannelReply,
-  reactAllianceChannelPost,
+  reactAllianceForum,
   allianceForumWriteErrorCode,
 } from "./commands/forum";
 export type { AllianceForumWriteErrorCode } from "./commands/forum";
@@ -170,9 +177,9 @@ export { pinMessage, unpinMessage, getPins } from "./commands/pins";
 export { getUserProfile } from "./commands/profiles";
 
 export { getMyProfileOnHub, updateMyProfileOnHub, patchMyProfileOnHub, getFindableByAllies, setFindableByAllies, getWidgetHidden, setWidgetHidden, NO_HUB_SESSION, type MyHubProfile } from "./commands/myProfile";
-export { getWidget, putWidget } from "./commands/widget";
-export { fetchCurrentHubTheme, uploadHubTheme, removeHubTheme } from "./commands/hubTheme";
-export { listHubLanguages, uploadHubLanguage, removeHubLanguage, setHubDefaultLanguage } from "./commands/hubLanguages";
+export { listWidgets, createWidget, updateWidget, deleteWidget, previewWidget } from "./commands/widget";
+export { listHubThemes, fetchHubThemePackage, createHubTheme, publishHubTheme, setHubThemeInUse, removeHubTheme } from "./commands/hubThemes";
+export { listHubLanguages, uploadHubLanguage, fetchHubLanguage, removeHubLanguage } from "./commands/hubLanguages";
 
 export { createPoll, getPolls, votePoll, deletePoll } from "./commands/polls";
 
@@ -188,11 +195,10 @@ export {
 } from "./commands/events";
 export type { CreateEventSlotInput } from "./commands/events";
 
-export { getNotifPref, setNotifPref } from "./notifPrefs";
 export { pushSupported, enablePush, disablePush, disableAllPush } from "./push";
 export type { PushNotifyMode, PushPrefs, PushTexts } from "./push";
 
-export { fetchVoiceRoster } from "./commands/voice";
+export { fetchVoiceRoster, kickFromVoice } from "./commands/voice";
 
 export {
   listSoundboardClips,
@@ -205,11 +211,11 @@ export {
 
 export {
   fetchMemberHistory,
+  listBanlistFlags,
+  dismissBanlistFlag,
   reportMessage,
   listReports,
   reviewReport,
-  getModerationSettings,
-  patchModerationSettings,
   getBanlistSettings,
   addBanlistSource,
   removeBanlistSource,
@@ -239,7 +245,7 @@ export {
 } from "./commands/channelPermissions";
 export type { MyChannelPermissions } from "./commands/channelPermissions";
 
-export { fetchAllUsers } from "./commands/users";
+export { fetchAllUsers, searchMemberKeys } from "./commands/users";
 export { listRoles, createRole, updateRole, deleteRole, reorderRoles, listUserRoles, assignRoleToUser, removeRoleFromUser } from "./commands/roles";
 export type { RoleCreateInput, RoleUpdateInput } from "./commands/roles";
 
@@ -262,10 +268,11 @@ export {
   listAlliances, createAlliance, leaveAlliance,
   listPendingAllianceInvites, acceptAllianceInvite, declineAllianceInvite,
   listAllianceSharedChannels, shareChannelWithAlliance, unshareChannelFromAlliance,
-  setAllianceVoiceRemoteJoin,
   createAllianceInvite, sendAlliancePushInvite, joinAllianceByCode,
-  getAllianceMembers, getAlliancePeopleVisible, setAlliancePeopleVisible, listAlliancePeople,
+  getAllianceMembers, getAlliance, getOwnHubKey, setAlliancePeopleVisible, listAlliancePeople,
   listAllianceManagers, grantAllianceManager, revokeAllianceManager,
+  listAllianceRoles, createAllianceRole, updateAllianceRole, deleteAllianceRole,
+  listAllianceRoleHolders, addAllianceRoleHolder, removeAllianceRoleHolder,
 } from "./commands/alliances";
 export type { Alliance, AllianceDetail, AllianceMember, AllianceInvite, PendingAllianceInvite, SharedChannel } from "./commands/alliances";
 export {
@@ -273,6 +280,7 @@ export {
 } from "./commands/onboardingAdmin";
 export type { PendingUser, ChallengeMode, ChallengeDifficulty } from "./commands/onboardingAdmin";
 export { listMyCertifications, grantUserBadge } from "./commands/certifications";
+export { badgeCatalogueActions } from "./commands/badgeCatalogue";
 export type { Certification } from "./commands/certifications";
 export { getSurveyAdmin, setSurveyAdmin, getSurveyResponses, getCurrentSurvey, submitSurvey, getApplicationAdmin, setApplicationAdmin, getApplicationForm, getApplicationStatus, submitApplication, getApplicationResponse, rejectApplication } from "./commands/survey";
 export type { SurveyAdmin, SurveyQuestion, SurveyChoice, SurveyResponseView, SurveyAnswerInput } from "./commands/survey";

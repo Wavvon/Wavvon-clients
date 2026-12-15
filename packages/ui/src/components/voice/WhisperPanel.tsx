@@ -2,6 +2,8 @@ import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WhisperTarget, WhisperList, WhisperReplyBind } from "../../types";
 import { CloseIcon, TrashIcon } from "../Icons";
+import { canonical } from "../../keybinds/keybinds";
+import { WHISPER_REPLY_OWNER, takenBy, useTakenKeys, whisperListOwner } from "../../keybinds/takenKeys";
 
 interface Props {
   voiceParticipants: Array<{ public_key: string; display_name: string | null }>;
@@ -54,17 +56,28 @@ export function WhisperPanel({
   const [bindingListId, setBindingListId] = useState<string | null>(null);
   const [bindingReply, setBindingReply] = useState(false);
   const [roles, setRoles] = useState<Array<{ id: string; name: string }> | null>(null);
+  // Which key row refused the last key, and why (Wavvon-clients#748).
+  const [keyError, setKeyError] = useState<{ owner: string; text: string } | null>(null);
+  const inUse = useTakenKeys();
+
+  /** True, and the refusal shown, when another action holds the key. */
+  function refuse(code: string, owner: string): boolean {
+    const taken = takenBy(inUse, canonical([code]), owner);
+    setKeyError(taken ? { owner, text: t("settings.keybinds.error.taken", { action: taken.label }) } : null);
+    return taken !== null;
+  }
 
   useEffect(() => {
     if (!bindingReply || !onSetWhisperReplyBind) return;
     function onKey(e: KeyboardEvent) {
       e.preventDefault();
-      onSetWhisperReplyBind!({ key: e.code, mode: whisperReplyBind?.mode ?? "hold" });
       setBindingReply(false);
+      if (refuse(e.code, WHISPER_REPLY_OWNER)) return;
+      onSetWhisperReplyBind!({ key: e.code, mode: whisperReplyBind?.mode ?? "hold" });
     }
     window.addEventListener("keydown", onKey, { once: true });
     return () => window.removeEventListener("keydown", onKey);
-  }, [bindingReply, onSetWhisperReplyBind, whisperReplyBind]);
+  }, [bindingReply, onSetWhisperReplyBind, whisperReplyBind, inUse]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (tab !== "roles" || roles !== null || !onListWhisperRoles) return;
@@ -88,12 +101,13 @@ export function WhisperPanel({
     function onKey(e: KeyboardEvent) {
       e.preventDefault();
       const list = whisperLists.find(l => l.id === bindingListId);
-      if (list) onSaveList({ ...list, keybind: e.code });
       setBindingListId(null);
+      if (!list || refuse(e.code, whisperListOwner(list.id))) return;
+      onSaveList({ ...list, keybind: e.code });
     }
     window.addEventListener("keydown", onKey, { once: true });
     return () => window.removeEventListener("keydown", onKey);
-  }, [bindingListId, whisperLists, onSaveList]);
+  }, [bindingListId, whisperLists, onSaveList, inUse]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="whisper-panel">
@@ -181,6 +195,7 @@ export function WhisperPanel({
                 </>
               )}
             </div>
+            {keyError?.owner === whisperListOwner(list.id) && <p className="kb-error" role="alert">{keyError.text}</p>}
           </div>
         ))}
         {tab === "lists" && whisperLists.length === 0 && (
@@ -231,6 +246,7 @@ export function WhisperPanel({
               </select>
             </>
           )}
+          {keyError?.owner === WHISPER_REPLY_OWNER && <p className="kb-error" role="alert">{keyError.text}</p>}
         </div>
       )}
 

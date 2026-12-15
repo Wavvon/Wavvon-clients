@@ -1,7 +1,7 @@
 import { noteAppJoin } from "@wavvon/core";
 import { hubFetch } from "../http";
 import { activeSession } from "../session";
-import type { WebhookInfo, WebhookCreatedResult } from "@wavvon/ui";
+import type { WebhookInfo, WebhookCreatedResult, AdminApp, AppNeed } from "@wavvon/ui";
 import type { GameLaunchCard } from "@wavvon/core";
 
 export async function adminListWebhooks(): Promise<WebhookInfo[]> {
@@ -31,6 +31,22 @@ export async function adminRegenerateWebhook(webhookId: string): Promise<Webhook
 
 export async function adminDeleteWebhook(webhookId: string): Promise<void> {
   await hubFetch(`/admin/webhooks/${webhookId}`, { method: "DELETE" });
+}
+
+/** Every program with what it needs (`apps.needs`, roles.manage). */
+export async function adminListApps(): Promise<AdminApp[]> {
+  const res = await hubFetch("/admin/apps");
+  return res.json() as Promise<AdminApp[]>;
+}
+
+export async function adminGrantAppNeed(pubkey: string, need: AppNeed): Promise<AdminApp> {
+  const res = await hubFetch(`/admin/apps/${pubkey}/needs/grant`, { method: "POST", body: JSON.stringify(need) });
+  return res.json() as Promise<AdminApp>;
+}
+
+export async function adminGrantAllAppNeeds(pubkey: string): Promise<AdminApp> {
+  const res = await hubFetch(`/admin/apps/${pubkey}/needs/grant-all`, { method: "POST" });
+  return res.json() as Promise<AdminApp>;
 }
 
 export interface AppCommandSummary {

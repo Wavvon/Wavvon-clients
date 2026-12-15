@@ -2,11 +2,14 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { HoverSubmenu } from "../HoverSubmenu";
 import { REMIND_IN, remindDeadline } from "../../utils/savedMessages";
+import { askConfirm } from "../ConfirmDialog";
 
 interface Props {
   position: { x: number; y: number };
   senderLabel: string;
   senderPubkey: string;
+  /** The hub reports the author as no longer a member: only Ban stays. */
+  senderFormer?: boolean;
   isMine: boolean;
   canDelete: boolean;
   isAdmin: boolean;
@@ -35,7 +38,7 @@ interface Props {
  * top, then actions for its author. Author moderation mirrors
  * UserContextMenu (the menu the author's name/avatar opens). */
 export function MessageContextMenu({
-  position, senderLabel, senderPubkey, isMine, canDelete, isAdmin, isPinned,
+  position, senderLabel, senderPubkey, senderFormer, isMine, canDelete, isAdmin, isPinned,
   onClose, onReply, onCopyText, onCopyLink, onMarkUnread, isSaved, onToggleSave, onRemind, onRemindCustom, onPinToggle, onEdit, onDelete,
   onReport, onViewProfile, onToast, onMute, onKick, onBan,
 }: Props) {
@@ -81,7 +84,7 @@ export function MessageContextMenu({
 
   async function moderate(kind: "mute" | "kick" | "ban") {
     onClose();
-    if (kind !== "mute" && !confirm(t(kind === "kick" ? "message.ctx.kick_confirm" : "message.ctx.ban_confirm", { name: senderLabel }))) return;
+    if (kind !== "mute" && !(await askConfirm({ title: t(kind === "kick" ? "message.ctx.kick_confirm" : "message.ctx.ban_confirm", { name: senderLabel }), confirmLabel: t(kind === "kick" ? "message.ctx.kick" : "message.ctx.ban"), danger: true }))) return;
     try {
       if (kind === "mute") await onMute(senderPubkey);
       else if (kind === "kick") await onKick(senderPubkey);
@@ -176,12 +179,16 @@ export function MessageContextMenu({
         </button>
         {isAdmin && !isMine && (
           <>
-            <button className="context-menu-item" onClick={() => void moderate("mute")}>
-              {t("message.ctx.mute")}
-            </button>
-            <button className="context-menu-item danger" onClick={() => void moderate("kick")}>
-              {t("message.ctx.kick")}
-            </button>
+            {!senderFormer && (
+              <>
+                <button className="context-menu-item" onClick={() => void moderate("mute")}>
+                  {t("message.ctx.mute")}
+                </button>
+                <button className="context-menu-item danger" onClick={() => void moderate("kick")}>
+                  {t("message.ctx.kick")}
+                </button>
+              </>
+            )}
             <button className="context-menu-item danger" onClick={() => void moderate("ban")}>
               {t("message.ctx.ban")}
             </button>

@@ -16,7 +16,7 @@ test("full archive export downloads an encrypted file", async ({ page }) => {
 
   await page.getByRole("menu").getByRole("menuitem", { name: "Profile", exact: true }).click();
   await openSettingsSection(page, "Manage accounts");
-  await page.getByRole("button", { name: "Export full archive…" }).click();
+  await page.getByRole("button", { name: "Export", exact: true }).click();
 
   const passphrase = page.getByPlaceholder("Passphrase", { exact: true });
   const confirm = page.getByPlaceholder("Confirm passphrase");

@@ -24,12 +24,15 @@ pub(crate) struct SoundboardClipInfo {
 pub(crate) async fn soundboard_list_clips(
     state: State<'_, AppState>,
 ) -> Result<Vec<SoundboardClipInfo>, String> {
+    // No cap on clips, so the library pages (Wavvon-server#448); a hub from
+    // before that answers with all of them in one short page.
     let (hub_url, token) = crate::state::active_session(&state)?;
-    crate::http::send_json(
-        state
-            .http_client
-            .get(format!("{hub_url}/soundboard"))
-            .bearer_auth(&token),
+    crate::paging::fetch_all_pages_as(
+        &state.http_client,
+        &token,
+        &format!("{hub_url}/soundboard"),
+        "id",
+        "soundboard_list_clips",
     )
     .await
 }
@@ -79,6 +82,27 @@ pub(crate) async fn soundboard_upload_clip(
     .await
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct SoundboardSettings {
+    pub max_clip_secs: i64,
+    pub max_clip_bytes: i64,
+}
+
+/// The limits an upload is held to, on hubs with `soundboard.cliplimit`.
+#[tauri::command]
+pub(crate) async fn soundboard_get_settings(
+    state: State<'_, AppState>,
+) -> Result<SoundboardSettings, String> {
+    let (hub_url, token) = crate::state::active_session(&state)?;
+    crate::http::send_json(
+        state
+            .http_client
+            .get(format!("{hub_url}/soundboard/settings"))
+            .bearer_auth(&token),
+    )
+    .await
+}
+
 #[tauri::command]
 pub(crate) async fn soundboard_delete_clip(
     state: State<'_, AppState>,
@@ -119,10 +143,14 @@ pub(crate) async fn soundboard_play_clip(
     clip_id: String,
     channel_id: String,
 ) -> Result<(), String> {
-    let (active_clip_slot, opus_rate) = {
+    let (active_clip_slot, opus_rate, deafened) = {
         let voice = state.voice.lock().unwrap();
         let session = voice.as_ref().ok_or("Not in a voice channel")?;
-        (session.active_clip.clone(), session.opus_rate)
+        (
+            session.active_clip.clone(),
+            session.opus_rate,
+            session.deafened.clone(),
+        )
     };
 
     let bytes = fetch_clip_bytes(&state, &clip_id).await?;
@@ -136,6 +164,8 @@ pub(crate) async fn soundboard_play_clip(
     *active_clip_slot.lock().unwrap() = Some(wavvon_voice::soundboard::ActiveClip {
         samples: resampled,
         pos: 0,
+        monitor: !deafened.load(std::sync::atomic::Ordering::Relaxed),
+        monitor_pos: 0,
     });
 
     // Attribution event only (soundboard.md §1) -- best-effort, mirrors the

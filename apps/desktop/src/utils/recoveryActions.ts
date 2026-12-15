@@ -14,13 +14,7 @@ interface RecoveryContactsResponse {
   threshold: number;
 }
 
-/** The Tauri side of `RecoveryContactsSection`, in one place because two
- *  screens render that section — settings (your own contacts) and the hub
- *  admin page (the operator's view) — and a second copy is how they drift.
- *
- *  The admin queue is not wired on desktop: no Rust proxy for
- *  `admin/recovery/pending` exists, so those actions stay undefined and the
- *  shared component omits that part rather than showing a dead list. */
+/** The Tauri side of the Recupero page: your own contacts, asking and vouching. */
 export function buildRecoveryActions(hubUrl: string): RecoveryContactsSectionActions {
   return {
     async getContacts() {
@@ -35,7 +29,7 @@ export function buildRecoveryActions(hubUrl: string): RecoveryContactsSectionAct
     },
     async listPeople() {
       const [members, friends] = await Promise.all([
-        invoke<User[]>("list_users"),
+        invoke<User[]>("list_users_on_hub", { hubUrl }),
         invoke<Friend[]>("list_friends").catch(() => [] as Friend[]),
       ]);
       const byKey = new Map<string, RecoveryPerson>();

@@ -27,15 +27,12 @@ interface UseHubAdminParams {
 
 export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdminParams) {
   const [showHubAdmin, setShowHubAdmin] = useState(false);
-  const [hubAdminTab, setHubAdminTab] = useState<HubAdminTab>("overview");
+  const [hubAdminTab, setHubAdminTab] = useState<HubAdminTab>("card");
   const [hubAdminName, setHubAdminName] = useState("");
   const [hubAdminDescription, setHubAdminDescription] = useState("");
   const [hubAdminIcon, setHubAdminIcon] = useState("");
   const [hubAdminRequireApproval, setHubAdminRequireApproval] = useState(false);
   const [hubAdminMinLevel, setHubAdminMinLevel] = useState(0);
-  const [hubAdminWelcomeLabel, setHubAdminWelcomeLabel] = useState("");
-  const [hubAdminFarewellLabel, setHubAdminFarewellLabel] = useState("");
-  const [hubAdminWelcomeInviteUrl, setHubAdminWelcomeInviteUrl] = useState("");
   const [hubAdminTimezone, setHubAdminTimezone] = useState("");
   const [hubAdminBirthdaysEnabled, setHubAdminBirthdaysEnabled] = useState(true);
   const [hubAdminNameColorMode, setHubAdminNameColorMode] = useState<NameColorMode>("role_over_user");
@@ -43,7 +40,6 @@ export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdm
   const [hubAdminAfkTimeoutSecs, setHubAdminAfkTimeoutSecs] = useState(300);
   // Seeded with the hub default; the real value arrives from GET /hub/settings.
   const [hubAdminMaxAttachmentBytes, setHubAdminMaxAttachmentBytes] = useState(3 * 1024 * 1024);
-  const [hubAdminSaveError, setHubAdminSaveError] = useState<string | null>(null);
   const [hubAdminMembers, setHubAdminMembers] = useState<MemberAdminInfo[]>([]);
   const [hubAdminBans, setHubAdminBans] = useState<BanInfo[]>([]);
   const [hubAdminInvites, setHubAdminInvites] = useState<InviteInfo[]>([]);
@@ -55,8 +51,7 @@ export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdm
 
   async function openHubAdmin() {
     setShowHubAdmin(true);
-    setHubAdminTab("overview");
-    setHubAdminSaveError(null);
+    setHubAdminTab("card");
     try {
       const s = await getHubSettings();
       setHubAdminName(s.hub_name);
@@ -65,9 +60,6 @@ export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdm
       setHubAdminRequireApproval(s.require_approval ?? false);
       setHubAdminMinLevel(s.min_security_level ?? 0);
       setMaxChannelDepth(s.max_channel_depth ?? 0);
-      setHubAdminWelcomeLabel(s.welcome_label ?? "");
-      setHubAdminFarewellLabel(s.farewell_label ?? "");
-      setHubAdminWelcomeInviteUrl(s.welcome_invite_url ?? "");
       setHubAdminTimezone(s.timezone ?? "");
       setHubAdminBirthdaysEnabled(s.birthdays_enabled ?? true);
       setHubAdminNameColorMode(s.name_color_mode ?? "role_over_user");
@@ -109,11 +101,10 @@ export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdm
     } catch { /* ignore */ }
   }
 
+  // Throws on failure: the settings draft keeps the change and says why.
   async function handleHubListedChange(next: boolean) {
-    try {
-      await setHubListedRemote(next);
-      setHubListedState(next);
-    } catch { /* leave state unchanged on error */ }
+    await setHubListedRemote(next);
+    setHubListedState(next);
   }
 
   // Member actions throw on failure: HubAdminPage shows the hub's message.
@@ -131,6 +122,12 @@ export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdm
     await hubFetch("/moderation/bans", { method: "POST", body: JSON.stringify({ target_public_key: publicKey }) });
     await removeMember(publicKey);
     listBans().then(setHubAdminBans).catch(() => {});
+  }
+
+  // Throws on failure: the Ban page shows the hub's message.
+  async function handleUnban(publicKey: string) {
+    await hubFetch(`/moderation/bans/${publicKey}`, { method: "DELETE" });
+    setHubAdminBans(await listBans());
   }
 
   async function handleMuteMember(publicKey: string) {
@@ -167,7 +164,6 @@ export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdm
   }
 
   async function saveHubAdminSettings() {
-    setHubAdminSaveError(null);
     try {
       await saveHubSettings({
         name: hubAdminName,
@@ -176,9 +172,6 @@ export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdm
         require_approval: hubAdminRequireApproval,
         min_security_level: hubAdminMinLevel,
         max_channel_depth: maxChannelDepth,
-        welcome_label: hubAdminWelcomeLabel,
-        farewell_label: hubAdminFarewellLabel,
-        welcome_invite_url: hubAdminWelcomeInviteUrl,
         timezone: hubAdminTimezone,
         birthdays_enabled: hubAdminBirthdaysEnabled,
         afk_channel_id: hubAdminAfkChannelId,
@@ -188,7 +181,7 @@ export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdm
       });
       onSaved?.();
     } catch (e) {
-      setHubAdminSaveError(e instanceof HubApiError ? e.message : String(e));
+      throw new Error(e instanceof HubApiError ? e.message : String(e));
     }
   }
 
@@ -219,12 +212,6 @@ export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdm
     setHubAdminRequireApproval,
     hubAdminMinLevel,
     setHubAdminMinLevel,
-    hubAdminWelcomeLabel,
-    hubAdminFarewellLabel,
-    setHubAdminFarewellLabel,
-    setHubAdminWelcomeLabel,
-    hubAdminWelcomeInviteUrl,
-    setHubAdminWelcomeInviteUrl,
     hubAdminTimezone,
     setHubAdminTimezone,
     hubAdminBirthdaysEnabled,
@@ -237,7 +224,6 @@ export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdm
     hubAdminMaxAttachmentBytes,
     setHubAdminMaxAttachmentBytes,
     setHubAdminAfkTimeoutSecs,
-    hubAdminSaveError,
     hubAdminMembers,
     hubAdminBans,
     hubAdminInvites,
@@ -252,6 +238,7 @@ export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdm
     voiceMutedKeys,
     onKickMember: handleKickMember,
     onBanMember: handleBanMember,
+    onUnban: handleUnban,
     onMuteMember: handleMuteMember,
     onUnmuteMember: handleUnmuteMember,
     mutes,

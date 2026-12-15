@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { openHubAdminSection } from "../helpers/settings";
-import { channelButton, createChannel, expectInHub, hubApi, newMemberPage, openSettingRow, settingRow, uniqueName } from "./helpers/live";
+import { channelButton, confirmInApp, createChannel, expectInHub, hubApi, newMemberPage, uniqueName } from "./helpers/live";
 
 // P33 — ban a member from the right-click menu. The client used to POST to
 // /admin/bans (and DELETE /admin/members/... for kick, /admin/members/../mute
@@ -25,10 +25,10 @@ test("owner bans a member via the right-click menu", async ({ page, browser }) =
     const row = page.locator("li.user-list-item", { hasText: memberName }).first();
     await expect(row).toBeVisible({ timeout: 15000 });
 
-    // Right-click → context menu → Ban (accept the confirm()).
-    page.on("dialog", (d) => d.accept());
+    // Right-click → context menu → Ban, then the app's confirmation.
     await row.click({ button: "right" });
     await page.getByRole("button", { name: "Ban", exact: true }).click();
+    await confirmInApp(page);
 
     // The ban landed server-side (previously the wrong endpoint 404/405'd).
     await expect
@@ -62,16 +62,24 @@ test("hub admin says what a mute and a kick did", async ({ page, browser }) => {
   const { context } = await newMemberPage(browser, memberName);
   try {
     await openAdminTab(page, "Members");
-    const row = await openSettingRow(page, memberName);
-
-    await row.getByRole("button", { name: "Mute", exact: true }).click();
+    // A member row says who they are; its Actions menu holds what can be done
+    // to them, and offers only what applies now.
+    const row = page.locator(".pp-member", { hasText: memberName });
+    const actions = row.getByRole("button", { name: "Actions" });
+    await actions.click();
+    await row.getByRole("menuitem", { name: "Mute", exact: true }).click();
     await expect(page.getByText(`${memberName} is muted.`)).toBeVisible({ timeout: 10000 });
-    await expect(row.locator(".setting-row-state")).toContainText("muted");
-    await expect(row.getByRole("button", { name: "Unmute", exact: true })).toBeVisible();
+    await expect(row.locator(".vs-row-desc")).toContainText("muted");
+    await actions.click();
+    await expect(row.getByRole("menuitem", { name: "Unmute", exact: true })).toBeVisible();
+    await expect(row.getByRole("menuitem", { name: "Mute", exact: true })).toHaveCount(0);
 
-    await row.getByRole("button", { name: "Kick", exact: true }).click();
+    // A hub kick asks first and says what it ends.
+    await row.getByRole("menuitem", { name: "Kick…", exact: true }).click();
+    await expect(page.locator(".confirm-modal")).toContainText("Certificates and conditional badges");
+    await confirmInApp(page);
     await expect(page.getByText(`${memberName} was kicked.`)).toBeVisible({ timeout: 10000 });
-    await expect(settingRow(page, memberName)).toHaveCount(0);
+    await expect(row).toHaveCount(0);
   } finally {
     await context.close();
   }

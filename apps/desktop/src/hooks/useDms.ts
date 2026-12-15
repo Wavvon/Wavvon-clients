@@ -1,10 +1,12 @@
 import { useState, useRef, useCallback, type RefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type { EncryptionWarning } from "@wavvon/ui";
+import { checkDmPeer, type EncryptionWarning } from "@wavvon/ui";
 import type { Conversation, DmMessage, DmMessageFull, Attachment, Hub } from "../types";
 
 
 export interface DmsParams {
+  /** Scopes what this hook stores on the device to the account. */
+  accountId: string | null;
   publicKeyRef: RefObject<string | null>;
   activeHubIdRef: RefObject<string | null>;
   selectedConversationForTypingRef: RefObject<Conversation | null>;
@@ -38,9 +40,14 @@ export interface DmsReturn {
   loadConversations: () => Promise<void>;
   selectConversation: (conv: Conversation) => Promise<void>;
   startDmWith: (targetKey: string, targetHubUrl?: string | null) => Promise<void>;
-  /** In a group, adds the people; in a 1:1, starts a new group with the peer and them. */
-  handleAddPeople: (pubkeys: string[]) => Promise<void>;
-  handleLeaveGroup: () => Promise<void>;
+  /** Starts a DM with someone who may be a stranger to the active hub, such as
+   *  a person on an allied hub's People list: `via` says where they live. */
+  handleStartConversation: (
+    pubkey: string,
+    via?: { hubUrl: string; masterPubkey: string; displayName?: string | null },
+  ) => Promise<void>;
+  /** Names of DM peers who are not members of the hub being viewed. */
+  peerNames: Record<string, string>;
   handleSendDm: () => Promise<void>;
   /** The 1:1 peer whose DH key changed since it was pinned; sending is
    *  refused until the user accepts the new key. */
@@ -56,6 +63,7 @@ export interface DmsReturn {
 }
 
 export function useDms({
+  accountId,
   publicKeyRef,
   activeHubIdRef,
   selectedConversationForTypingRef,
@@ -105,7 +113,7 @@ export function useDms({
 
   async function checkPeerKey(conv: Conversation) {
     setKeyChangedPeer(null);
-    const peer = conv.conv_type === "group" ? null : conv.members.find((k) => k !== publicKeyRef.current);
+    const peer = conv.members.find((k) => k !== publicKeyRef.current);
     const hub = getActiveHub();
     if (!peer || !hub) return;
     try {
@@ -131,44 +139,6 @@ export function useDms({
     try {
       const c = await invoke<Conversation[]>("list_conversations");
       setConversations(c);
-    } catch (e) {
-      setError(String(e));
-    }
-  }
-
-  async function handleAddPeople(pubkeys: string[]) {
-    const conv = selectedConversation;
-    if (!conv || pubkeys.length === 0) return;
-    try {
-      if (conv.conv_type === "group") {
-        await invoke("add_group_members", { convId: conv.id, pubkeys });
-        const list = await invoke<Conversation[]>("list_conversations");
-        setConversations(list);
-        const updated = list.find((c) => c.id === conv.id);
-        if (updated) setSelectedConversation(updated);
-        // Our own key, now for the new members too; the hub's member event
-        // may not reach the device that made the change.
-        await invoke("rotate_group_sender_key", { convId: conv.id });
-      } else {
-        const group = await invoke<Conversation>("create_conversation", {
-          members: [...conv.members.filter((m) => m !== publicKeyRef.current), ...pubkeys],
-          memberHubs: {},
-        });
-        setConversations((prev) => [group, ...prev.filter((c) => c.id !== group.id)]);
-        await selectConversation(group);
-      }
-    } catch (e) {
-      setError(String(e));
-    }
-  }
-
-  async function handleLeaveGroup() {
-    const conv = selectedConversation;
-    if (!conv) return;
-    try {
-      await invoke("leave_group", { convId: conv.id });
-      setConversations((prev) => prev.filter((c) => c.id !== conv.id));
-      setSelectedConversation(null);
     } catch (e) {
       setError(String(e));
     }
@@ -204,13 +174,45 @@ export function useDms({
     }
   }
 
-  async function startDmWith(targetKey: string, targetHubUrl?: string | null) {
+  const peerNamesKey = `wavvon.dmPeerNames.${accountId ?? ""}`;
+  const [peerNames, setPeerNames] = useState<Record<string, string>>(() => {
     try {
-      const memberHubs: Record<string, string> = {};
-      if (targetHubUrl) memberHubs[targetKey] = targetHubUrl;
+      return JSON.parse(localStorage.getItem(peerNamesKey) ?? "{}") as Record<string, string>;
+    } catch {
+      return {};
+    }
+  });
+
+  function rememberPeerName(pubkey: string, name: string) {
+    setPeerNames((prev) => {
+      const next = { ...prev, [pubkey]: name };
+      localStorage.setItem(peerNamesKey, JSON.stringify(next));
+      return next;
+    });
+  }
+
+  async function startDmWith(targetKey: string, targetHubUrl?: string | null) {
+    await openDm(targetKey, targetHubUrl ? { [targetKey]: targetHubUrl } : {}, {});
+  }
+
+  async function handleStartConversation(
+    pubkey: string,
+    via?: { hubUrl: string; masterPubkey: string; displayName?: string | null },
+  ) {
+    if (via?.displayName) rememberPeerName(pubkey, via.displayName);
+    await openDm(
+      pubkey,
+      via ? { [pubkey]: via.hubUrl } : {},
+      via ? { [pubkey]: via.masterPubkey } : {},
+    );
+  }
+
+  async function openDm(targetKey: string, memberHubs: Record<string, string>, memberMasters: Record<string, string>) {
+    try {
       const conv = await invoke<Conversation>("create_conversation", {
         members: [targetKey],
         memberHubs,
+        memberMasters,
       });
       setConversations((prev) => {
         if (prev.some((c) => c.id === conv.id)) return prev;
@@ -234,22 +236,21 @@ export function useDms({
 
     const publicKey = publicKeyRef.current;
 
-    const doSend = async (encryptedEnvelope?: object, groupEncryptedEnvelope?: object) => {
+    const doSend = async (encryptedEnvelope?: object) => {
       clearInput();
       clearPendingAttachments();
       try {
         await invoke("send_dm", {
           conversationId: conv.id,
-          content: (encryptedEnvelope || groupEncryptedEnvelope) ? undefined : content,
+          content: encryptedEnvelope ? undefined : content,
           attachments: attachments.length > 0 ? attachments : undefined,
           encryptedEnvelope,
-          groupEncryptedEnvelope,
           // Stashed Rust-side per message id so history reloads can render
           // our own encrypted sends (a ratchet can't decrypt its own
           // envelopes). Never sent to the hub. With an envelope, send_dm
           // stashes `attachments` too and leaves them out of the body: they
           // are already inside the ciphertext.
-          plaintext: (encryptedEnvelope || groupEncryptedEnvelope) ? content : undefined,
+          plaintext: encryptedEnvelope ? content : undefined,
         });
         setDmMessages((prev) => {
           const list = prev[conv.id] || [];
@@ -273,45 +274,22 @@ export function useDms({
       }
     };
 
-    if (conv.conv_type === "group") {
-      try {
-        const groupEnv = await invoke<object>("encrypt_group_dm", {
-          convId: conv.id,
-          content,
-          attachments,
-        });
-        await doSend(undefined, groupEnv);
-      } catch (e) {
-        if (String(e).includes("no_sender_key")) {
-          try {
-            await invoke("push_group_sender_key", { convId: conv.id });
-            const groupEnv = await invoke<object>("encrypt_group_dm", {
-              convId: conv.id,
-              content,
-              attachments,
-            });
-            await doSend(undefined, groupEnv);
-          } catch {
-            setEncryptionWarning({
-              messageKey: "dm.encryption_warning.failed",
-              onCancel: () => setEncryptionWarning(null),
-            });
-          }
-        } else {
-          setEncryptionWarning({
-            messageKey: "dm.encryption_warning.failed",
-            onCancel: () => setEncryptionWarning(null),
-          });
-        }
-      }
+    // Neither a list naming nobody else nor a missing hub is a reason to
+    // send in the clear: both used to, without asking (Wavvon-clients#546).
+    const notSent = (messageKey: string) =>
+      setEncryptionWarning({ messageKey, onCancel: () => setEncryptionWarning(null) });
+    // localStorage is device-wide here, so the pin carries the account.
+    const pinKey = `wavvon:dm-peer:${publicKey}:${conv.id}`;
+    const check = checkDmPeer(conv.members, publicKey ?? "", publicKey ? localStorage.getItem(pinKey) : null);
+    if (!publicKey || "refused" in check) {
+      notSent(`dm.encryption_warning.${"refused" in check ? check.refused : "failed"}`);
       return;
     }
-
-    const otherKey = conv.members.find((k) => k !== publicKey);
-    if (!otherKey) { await doSend(); return; }
+    localStorage.setItem(pinKey, check.peer);
+    const otherKey = check.peer;
 
     const activeHub = getActiveHub();
-    if (!activeHub) { await doSend(); return; }
+    if (!activeHub) { notSent("dm.encryption_warning.failed"); return; }
 
     try {
       const dhPubkey = await invoke<string | null>("fetch_dh_key", {
@@ -369,26 +347,6 @@ export function useDms({
       if (!lookingHere && msg.sender !== publicKeyRef.current) {
         setUnreadDms((prev) => ({ ...prev, [conversationId]: true }));
       }
-      const conv = conversationsRef.current.find((c) => c.id === conversationId);
-      if (conv?.conv_type === "group" && msg.sender !== publicKeyRef.current) {
-        invoke("fetch_group_sender_keys", { convId: conversationId })
-          .then(() => invoke<DmMessageFull[]>("get_dm_messages", { conversationId }))
-          .then((history) => {
-            setDmMessages((prev) => ({
-              ...prev,
-              [conversationId]: history.map((m) => ({
-                id: m.id,
-                sender: m.sender,
-                sender_name: m.sender_name,
-                content: m.content,
-                timestamp: m.created_at,
-                attachments: m.attachments,
-                is_encrypted: m.is_encrypted,
-              })),
-            }));
-          })
-          .catch(() => {});
-      }
     },
     [activeHubIdRef, publicKeyRef]
   );
@@ -408,9 +366,6 @@ export function useDms({
         }
       }
       void loadConversations();
-      void invoke("rotate_group_sender_key", {
-        convId: payload.conversation_id,
-      }).catch(() => {});
     },
     [activeHubIdRef, publicKeyRef]
   );
@@ -431,8 +386,8 @@ export function useDms({
     loadConversations,
     selectConversation,
     startDmWith,
-    handleAddPeople,
-    handleLeaveGroup,
+    handleStartConversation,
+    peerNames,
     handleSendDm,
     keyChangedPeer,
     handleAcceptKeyChange,

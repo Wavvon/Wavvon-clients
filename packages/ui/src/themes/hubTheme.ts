@@ -8,6 +8,32 @@ export interface HubThemeRef {
   has_preview: boolean;
 }
 
+/** One saved theme of the hub's collection (`hub.themes`); at most one is in use. */
+export interface HubThemeEntry {
+  id: string;
+  name: string;
+  sha256: string;
+  has_preview: boolean;
+  in_use: boolean;
+  /** RFC 3339. */
+  uploaded_at: string;
+  updated_at: string;
+}
+
+/** The hub's theme collection, each call one route of `HUB_APPEARANCE`. */
+export interface HubThemeActions {
+  /** Oldest first, at most 50. */
+  list: () => Promise<HubThemeEntry[]>;
+  /** Any saved theme's package, in use or not: for the editor, export and duplicate. */
+  fetchPackage: (id: string) => Promise<Uint8Array>;
+  /** Saves a new theme, not in use; the hub validates again and refuses what the client would. */
+  create: (bytes: Uint8Array) => Promise<HubThemeEntry>;
+  /** Replaces one theme's package, whether or not it is in use. */
+  publish: (id: string, bytes: Uint8Array) => Promise<HubThemeEntry>;
+  use: (id: string) => Promise<void>;
+  remove: (id: string) => Promise<void>;
+}
+
 export type HubTheme = StoredPackage<ThemeManifest>;
 
 export function hubThemeUrl(hubUrl: string, sha256: string): string {

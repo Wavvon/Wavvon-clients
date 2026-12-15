@@ -613,16 +613,40 @@ pub(crate) async fn forum_remove_reply_reaction(
     Ok(())
 }
 
-/// Marks a channel read, or with `message_id` unread from that message.
-/// Answers the marker the hub held before the call (unix ms, 0 = never
-/// read), or `None` from a hub that predates returning it.
+/// Per-channel unread counts a hub holds for us (the active one unless
+/// `hub_url` names another), so messages that arrived while the app was
+/// closed, or were read on another device, count.
+#[tauri::command]
+pub(crate) async fn get_unread_counts(
+    hub_url: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<serde_json::Value>, String> {
+    let (hub_url, token) = crate::state::session_or_active(&state, hub_url)?;
+    let resp = state
+        .http_client
+        .get(format!("{hub_url}/channels/unread"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(resp.text().await.unwrap_or_default());
+    }
+    resp.json().await.map_err(|e| e.to_string())
+}
+
+/// Marks a channel read, or with `message_id` unread from that message, on
+/// the active hub unless `hub_url` names another. Answers the marker the hub
+/// held before the call (unix ms, 0 = never read), or `None` from a hub that
+/// predates returning it.
 #[tauri::command]
 pub(crate) async fn mark_channel_read(
     channel_id: String,
     message_id: Option<String>,
+    hub_url: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Option<i64>, String> {
-    let (hub_url, token) = active_session(&state)?;
+    let (hub_url, token) = crate::state::session_or_active(&state, hub_url)?;
     let body = match message_id {
         Some(id) => serde_json::json!({ "message_id": id }),
         None => serde_json::json!({}),
@@ -640,6 +664,27 @@ pub(crate) async fn mark_channel_read(
     }
     let json: Option<serde_json::Value> = resp.json().await.ok();
     Ok(json.and_then(|v| v["previous_last_read_at"].as_i64()))
+}
+
+/// One hub's mentions and replies for the Activity panel, newest first
+/// (capability `notifications.inbox`).
+#[tauri::command]
+pub(crate) async fn list_notifications(
+    hub_url: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<serde_json::Value>, String> {
+    let (hub_url, token) = crate::state::session_or_active(&state, Some(hub_url))?;
+    let resp = state
+        .http_client
+        .get(format!("{hub_url}/notifications?limit=100"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(resp.text().await.unwrap_or_default());
+    }
+    resp.json().await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]

@@ -23,7 +23,7 @@ interface Props {
 }
 
 /** Tag definitions editor for a forum channel's admin settings tab
- * (forum.md §10.3) — mirrors RoleCategoryManager's label/color/reorder/delete
+ * (forum.md §10.3) — mirrors the role groups' label/color/reorder/delete
  * pattern one-for-one. */
 export function ForumTagManager({ channelId, tags, onChange, actions }: Props) {
   const { t } = useTranslation();
@@ -111,7 +111,7 @@ export function ForumTagManager({ channelId, tags, onChange, actions }: Props) {
             disabled={index === 0}
             aria-label={t("forum.tags.move_up")}
             title={t("forum.tags.move_up")}
-          >
+          >
             <ChevronIcon size={12} dir="up" />
           </button>
           <button
@@ -121,7 +121,7 @@ export function ForumTagManager({ channelId, tags, onChange, actions }: Props) {
             disabled={index === sorted.length - 1}
             aria-label={t("forum.tags.move_down")}
             title={t("forum.tags.move_down")}
-          >
+          >
             <ChevronIcon size={12} dir="down" />
           </button>
           <input

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-alliance-forum-create-reply"
+description = "Enables the alliance_forum_create_reply command without any pre-configured scope."
+commands.allow = ["alliance_forum_create_reply"]
+
+[[permission]]
+identifier = "deny-alliance-forum-create-reply"
+description = "Denies the alliance_forum_create_reply command without any pre-configured scope."
+commands.deny = ["alliance_forum_create_reply"]

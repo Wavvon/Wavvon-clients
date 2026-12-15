@@ -101,7 +101,7 @@ export function ChannelAlliancesTab({ channelId, isCategory, actions }: Props) {
   }
 
   if (error && !rows) return <p className="error-text">{error}</p>;
-  if (!rows) return <p className="muted">{t("common.loading")}</p>;
+  if (!rows) return <p className="muted">{t("channel.alliances.loading")}</p>;
   if (rows.length === 0) return <p className="muted">{t("channel.alliances.none")}</p>;
 
   return (

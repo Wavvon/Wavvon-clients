@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { expectInHub, hubApi, uniqueName } from "../live/helpers/live";
-import { launchDesktopApp, type DesktopApp } from "./helpers/desktopApp";
+import { attachDesktopOnFailure, launchDesktopApp, type DesktopApp } from "./helpers/desktopApp";
 
 // D07 — a fresh desktop install pairs to a web identity from its first-run
 // gate (issue #378). D02 pairs from Settings, which a desktop only reaches
@@ -13,6 +13,11 @@ test.describe("web → fresh desktop pairing", () => {
 
   test.beforeAll(async () => {
     desktop = await launchDesktopApp();
+  });
+
+  // eslint-disable-next-line no-empty-pattern
+  test.afterEach(async ({}, testInfo) => {
+    await attachDesktopOnFailure(desktop, testInfo);
   });
 
   test.afterAll(async () => {
@@ -28,13 +33,9 @@ test.describe("web → fresh desktop pairing", () => {
     await page.locator(".user-menu-trigger:visible").click();
     await page.getByRole("menu").getByRole("menuitem", { name: "Profile", exact: true }).click();
     await page.getByRole("button", { name: "Devices", exact: true }).click();
-    // The Devices tab shows a collapsed row since the settings redesign.
-    await page.getByRole("button", { name: "Open", exact: true }).first().click();
     const devices = page;
-    await expect(page.getByText("Pair a new device")).toBeVisible({ timeout: 15_000 });
-    const enable = devices.getByRole("button", { name: "Enable multi-device" });
-    if (await enable.isVisible().catch(() => false)) await enable.click();
-    await devices.getByRole("button", { name: "Start pairing" }).click();
+    await expect(page.getByText("Link a new device")).toBeVisible({ timeout: 15_000 });
+    await devices.getByRole("button", { name: "Show the code" }).click();
     const codeBox = devices.getByLabel("Pairing code");
     let code = "";
     await expect(async () => {

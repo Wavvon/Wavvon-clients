@@ -68,7 +68,7 @@ test("switching accounts happens in place — no overlay, no reload, lands back 
   await expect(page.locator("#account-switch-overlay")).toHaveCount(0);
 
   // Settings → Account for the new account, account 2 now shows as active.
-  await expect(page.locator(".settings-areas")).toBeVisible({ timeout: 15000 });
+  await expect(page.locator(".settings-menu")).toBeVisible({ timeout: 15000 });
   const tableAfter = page.locator(".members-table");
   await expect(tableAfter).toBeVisible();
   const row2After = tableAfter.locator("tr", { hasText: ACCOUNT2.label });

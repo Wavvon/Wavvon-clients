@@ -1,5 +1,7 @@
+import type { MentionRole } from "@wavvon/ui";
 import { liveScreenShares, memberActivity } from "@wavvon/ui";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { PINS_CHANGED } from "../../utils/pinsChanged";
 import { useConnectionStats } from "../../hooks/useConnectionStats";
 import { useFriendKeys } from "../../hooks/useFriendKeys";
 import type {
@@ -23,10 +25,10 @@ import {
   type ForumActions,
   type MessageRowActions,
   type CreateEventPayload,
-  type Poll,
   type HubEvent,
   type RsvpStatus,
   type HubEmoji,
+  type SoundboardChip,
   PinnedMessagesModal,
   ConnectionStatus,
   typingForScope,
@@ -39,9 +41,9 @@ import {
   markPostRead, forumAddPostReaction, forumRemovePostReaction, forumAddReplyReaction,
   forumRemoveReplyReaction, forumListTags, forumCreateTag, forumEditTag, forumDeleteTag,
   getAllianceChannelPosts, getAllianceChannelPost,
-  createAllianceChannelPost, createAllianceChannelReply, reactAllianceChannelPost,
+  createAllianceChannelPost, createAllianceChannelReply, reactAllianceForum,
   getEvents, getEvent, createEvent, rsvpEvent, deleteEvent,
-  getEventRsvps, getEventAssignments, createEventSquadRooms, previewHubInfo,
+  getEventRsvps, getEventAssignments, createEventSquadRooms, reconnectHubWebSocket,
   uploadFile,
   getAllianceMembers, listAlliancePeople, activeHubSupports,
 } from "@platform";
@@ -50,6 +52,7 @@ import { useStickers } from "../../hooks/useStickers";
 
 import { getScoped, setScoped } from "@shared/utils/accountScope";
 import { profileCardActions } from "../../platform/adminActions";
+import { useMediaOutputDevice } from "../../hooks/useMediaOutputDevice";
 
 const alliancePeopleActions = { getAllianceMembers, listAlliancePeople };
 
@@ -88,7 +91,7 @@ const forumActions: ForumActions = {
   addReplyReaction: (channelId, postId, replyId, emoji) => forumAddReplyReaction(channelId, postId, replyId, emoji),
   removeReplyReaction: (channelId, postId, replyId, emoji) =>
     forumRemoveReplyReaction(channelId, postId, replyId, emoji),
-  reactAlliancePost: reactAllianceChannelPost,
+  reactAlliance: reactAllianceForum,
   listTags: (channelId) => forumListTags(channelId),
   createTag: (channelId, label, color, position) => forumCreateTag(channelId, label, color, position),
   editTag: (tagId, updates) => forumEditTag(tagId, updates),
@@ -136,20 +139,6 @@ function onComponentInteract(messageId: string, customId: string, values: string
   } catch { /* no active session to send over */ }
 }
 
-function dismissKey(hubId: string): string {
-  return `wavvon.welcomeBannerDismissed.${hubId}`;
-}
-
-function isWelcomeDismissed(hubId: string): boolean {
-  try { return getScoped(dismissKey(hubId)) === "1"; } catch { return false; }
-}
-
-function dismissWelcome(hubId: string): void {
-  try { setScoped(dismissKey(hubId), "1"); } catch { /* ignore */ }
-}
-
-interface TypingEntry { name: string; ts: number }
-
 interface SlashCommandEntry {
   command: string;
   description: string;
@@ -177,8 +166,9 @@ interface Props {
   users: User[];
   publicKey: string | null;
   blockedUsers: Set<string>;
-  ignoredUsers: Set<string>;
   knownDisplayNames: Set<string>;
+  mentionRoles?: MentionRole[];
+  canMentionEveryone?: boolean;
   myDisplayName: string | null;
   isAdmin: boolean;
   myRoles: RoleInfo[];
@@ -188,21 +178,38 @@ interface Props {
   onSetUserContextMenu: (menu: { x: number; y: number; user: User } | null) => void;
   onOpenImage: (src: string, alt: string) => void;
   onToast: (msg: string) => void;
+  onNotice: (msg: string) => void;
   slashCommands?: SlashCommandEntry[];
   canMoveMembers: boolean;
   onMoveMember: (targetPubkey: string, targetChannelId: string, eventId?: string) => void;
   savedActions: Pick<MessageRowActions, "isSaved" | "toggleSaved" | "remind">;
+  /** Cameras on in the call, by pubkey, yours included. */
+  cameras: Map<string, MediaStream>;
+  soundboardChipsByChannel: Record<string, SoundboardChip[]>;
+  /** Shows a channel the member hid; present on hubs with `channels.browse`. */
+  onShowChannel?: (channel: Channel) => void;
 }
 
 export function ContentArea(props: Props) {
   const [showPinsModal, setShowPinsModal] = useState(false);
+  const [pinsVersion, setPinsVersion] = useState(0);
+  const pinsChannelId = showPinsModal ? props.channelMessages.selectedChannel?.id : undefined;
+  useEffect(() => {
+    if (!pinsChannelId) return;
+    const onChanged = (e: Event) => {
+      if ((e as CustomEvent<unknown>).detail === pinsChannelId) setPinsVersion((v) => v + 1);
+    };
+    window.addEventListener(PINS_CHANGED, onChanged);
+    return () => window.removeEventListener(PINS_CHANGED, onChanged);
+  }, [pinsChannelId]);
   const friendKeys = useFriendKeys(props.channelMessages.selectedChannel?.id);
+  const mediaOutputDeviceId = useMediaOutputDevice();
   const {
     channelMessages, dms, alliances, hubLifecycle, hubConnection, voice, screenShare,
     notifyPrefs, channelCrud, typing,
-    view, channels, onBreadcrumbCategoryClick, users, publicKey, blockedUsers, ignoredUsers,
-    knownDisplayNames, myDisplayName, isAdmin, myRoles, memberSidebarHidden, onSetMemberSidebarHidden,
-    selfInvisible, onSetUserContextMenu, onToast, slashCommands, canMoveMembers, onMoveMember,
+    view, channels, onBreadcrumbCategoryClick, users, publicKey, blockedUsers,
+    knownDisplayNames, mentionRoles, canMentionEveryone, myDisplayName, isAdmin, myRoles, memberSidebarHidden, onSetMemberSidebarHidden,
+    selfInvisible, onSetUserContextMenu, onToast, onNotice, slashCommands, canMoveMembers, onMoveMember,
   } = props;
   const { selectedChannel } = channelMessages;
 
@@ -271,6 +278,11 @@ export function ContentArea(props: Props) {
           floor: voice.floor && voice.voiceChannelId === selectedChannel.id && activeHubSupports("voice.hands")
             ? { ...voice.floor, canGrant: isAdmin || myRoles.some((r) => r.permissions.includes("moderation.mute")) }
             : undefined,
+          stagePins: activeHubSupports("voice.pins")
+            ? voice.stagePins && voice.voiceChannelId === selectedChannel.id
+              ? voice.stagePins
+              : { pins: [], canPin: false, onPin: () => {}, onUnpin: () => {} }
+            : undefined,
           room: voice.voiceChannelId === selectedChannel.id
             ? {
                 zone: voice.roomZone,
@@ -292,6 +304,8 @@ export function ContentArea(props: Props) {
           selfShare: screenShare.sharing && screenShare.shareLocalStream && voice.voiceChannelId === selectedChannel.id
             ? { stream: screenShare.shareLocalStream, kbps: screenShare.shareKbps, onStop: screenShare.handleStopShare }
             : undefined,
+          cameras: voice.voiceChannelId === selectedChannel.id ? props.cameras : undefined,
+          soundboardChips: props.soundboardChipsByChannel[selectedChannel.id],
         } : undefined}
         selectedConversation={selectedConversation}
         selectedAllianceChannel={alliances.selectedAllianceChannel}
@@ -301,12 +315,14 @@ export function ContentArea(props: Props) {
         searchQuery={channelMessages.searchQuery}
         dmMessages={dms.dmMessages}
         allianceMessages={alliances.allianceMessages}
+        allianceReadRefused={alliances.allianceReadRefused}
         allianceScrollback={alliances.allianceScrollback}
         users={users}
         publicKey={publicKey}
         blockedUsers={blockedUsers}
-        ignoredUsers={ignoredUsers}
         knownDisplayNames={knownDisplayNames}
+        mentionRoles={mentionRoles}
+        canMentionEveryone={canMentionEveryone}
         myDisplayName={myDisplayName}
         isAdmin={isAdmin}
         myRoles={myRoles}
@@ -335,6 +351,8 @@ export function ContentArea(props: Props) {
           />
         }
         selfInvisible={selfInvisible}
+        allianceForumReactions={activeHubSupports("alliance.forumreactions")}
+        mediaOutputDeviceId={mediaOutputDeviceId || undefined}
         hideBirthdays={notifyPrefs.hideBirthdays}
         inputText={channelMessages.inputText}
         typingByKey={typingByKey}
@@ -343,7 +361,9 @@ export function ContentArea(props: Props) {
         messagesEndChannelRef={channelMessages.messagesEndChannelRef}
         messagesContainerRef={channelMessages.messagesContainerRef}
         messageInputRef={channelMessages.messageInputRef}
-        onReconnect={() => {}}
+        onReconnect={() => {
+          if (hubLifecycle.activeHubId) reconnectHubWebSocket(hubLifecycle.activeHubId);
+        }}
         onToggleReaction={channelMessages.handleToggleReaction}
         onSetReplyTarget={channelMessages.setReplyTarget}
         onSaveEdit={channelMessages.handleSaveEdit}
@@ -354,14 +374,13 @@ export function ContentArea(props: Props) {
         onSendDm={dms.handleSendDm}
         dmKeyChangedPeer={dms.keyChangedPeer}
         onAcceptDmKeyChange={dms.handleAcceptKeyChange}
-        onDmAddPeople={(keys) => void dms.handleAddPeople(keys, publicKey)}
-        onDmLeaveGroup={() => void dms.handleLeaveGroup()}
         onSendAllianceMessage={() => void channelMessages.handleSendAllianceMessage()}
         onPingTyping={typing.pingTyping}
         onPingDmTyping={typing.pingDmTyping}
         channelFiles={activeHubSupports("attachments.stored") ? channelMessages.pendingFiles : undefined}
         onSetPendingAttachments={channelMessages.setPendingAttachments}
         onAttachFiles={(files) => void dms.attachFiles(files)}
+        onShowChannel={props.onShowChannel}
         onOpenEditDescription={(ch) => { channelCrud.setEditDescChannel(ch); channelCrud.setEditDescValue(ch.description ?? ""); }}
         firstNotifyingMessageId={channelMessages.firstNotifyingMessageId}
         onClearFirstNotify={() => channelMessages.setFirstNotifyingMessageId(null)}
@@ -379,7 +398,7 @@ export function ContentArea(props: Props) {
         onInputTextChange={channelMessages.handleInputTextChange}
         onKeyDown={channelMessages.handleKeyDown}
         onOpenImage={props.onOpenImage}
-        onToast={onToast}
+        onToast={onNotice}
         onError={(msg) => onToast(typeof msg === "string" ? msg : String((msg as Record<string, unknown>).message ?? msg))}
         slashCommands={slashCommands}
         activeScreenShares={screenShare.activeScreenShares}
@@ -389,7 +408,13 @@ export function ContentArea(props: Props) {
         onStartConversation={dms.handleStartConversation}
         dmPeerNames={dms.peerNames}
         alliancePeopleActions={activeHubSupports("alliance.people") ? alliancePeopleActions : undefined}
-        profileCardActions={profileCardActions}
+        profileCardActions={{
+          ...profileCardActions,
+          unbanUser: hasPerm("moderation.ban")
+            ? async (pk) => { await hubFetch(`/moderation/bans/${pk}`, { method: "DELETE" }); }
+            : undefined,
+        }}
+        formerMembersEnabled={activeHubSupports("members.former")}
         forumActions={forumActions}
         messageRowActions={{
           ...messageRowActions,
@@ -405,10 +430,6 @@ export function ContentArea(props: Props) {
         saveExpandedThreads={saveExpandedThreads}
         onComponentInteract={onComponentInteract}
         onCreatePoll={createPoll}
-        loadWelcomeInfo={previewHubInfo}
-        isWelcomeDismissed={isWelcomeDismissed}
-        dismissWelcome={dismissWelcome}
-        eventsPresentation="tabs"
         getEvents={getEventsAction}
         deleteEvent={deleteEvent}
         rsvpEvent={rsvpEventAction}
@@ -428,6 +449,7 @@ export function ContentArea(props: Props) {
           unpinMessage={(messageId) => unpinMessage(selectedChannel.id, messageId)}
           onClose={() => setShowPinsModal(false)}
           onScrollToMessage={channelMessages.handleScrollToMessage}
+          pinsVersion={pinsVersion}
         />
       )}
     </>

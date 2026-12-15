@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Hub } from "../types";
-import type { HubProfileSnapshot, MyCertification, ProfileDraftFields, ProfileEditorActions } from "@wavvon/ui";
+import { BADGES_EARNED_CAP, BADGES_HIDE_CAP, readHubBadges, withProgramNames, type HubProfileSnapshot, type MyCertification, type ProfileDraftFields, type ProfileEditorActions } from "@wavvon/ui";
+import { fetchWithTimeout } from "./fetchWithTimeout";
 
 // Desktop's platform wiring for the shared ProfileEditorSection
 // (packages/ui). Mirrors web's @platform/commands/myProfile.ts + the /me
@@ -86,12 +87,11 @@ interface RawHubProfile {
   cover?: string | null;
   favorite_hubs?: ProfileDraftFields["favorite_hubs"];
   show_hubs?: boolean;
-  badges?: { id: string; label: string }[] | string[];
+  badges?: { id: string; label: string; hidden?: boolean; icon?: string | null; program_pubkey?: string | null }[] | string[];
   birthday?: string | null;
 }
 
-function shapeHubProfile(raw: RawHubProfile): HubProfileSnapshot {
-  const badges = (raw.badges ?? []).map((b) => (typeof b === "string" ? b : b.label));
+export function shapeHubProfile(raw: RawHubProfile, hidesBadges: boolean, listsEarned = false): HubProfileSnapshot {
   return {
     display_name: raw.display_name ?? "",
     avatar: raw.avatar ?? null,
@@ -104,9 +104,21 @@ function shapeHubProfile(raw: RawHubProfile): HubProfileSnapshot {
     cover: raw.cover ?? null,
     favorite_hubs: raw.favorite_hubs ?? [],
     show_hubs: raw.show_hubs ?? false,
-    badges,
+    ...readHubBadges(raw.badges, hidesBadges),
+    hides_badges: hidesBadges,
+    lists_earned_badges: listsEarned,
     birthday: raw.birthday ?? null,
   };
+}
+
+// Unknown reads as unsupported: the card then keeps the older behaviour.
+async function hubCapabilities(hubUrl: string): Promise<string[]> {
+  try {
+    const info = (await (await fetchWithTimeout(`${hubUrl.replace(/\/+$/, "")}/info`)).json()) as { capabilities?: string[] };
+    return info.capabilities ?? [];
+  } catch {
+    return [];
+  }
 }
 
 export function buildProfileEditorActions(hubs: Hub[]): ProfileEditorActions {
@@ -116,8 +128,21 @@ export function buildProfileEditorActions(hubs: Hub[]): ProfileEditorActions {
 
   return {
     async getMyProfileOnHub(hubId, pubkey) {
-      const raw = await invoke<RawHubProfile>("get_user_profile", { hubUrl: hubUrlFor(hubId), pubkey });
-      return shapeHubProfile(raw);
+      const hubUrl = hubUrlFor(hubId);
+      // The profile's name color is the one others see (a colored role
+      // overrides it); the card edits the member's own, which only /me holds.
+      const [raw, own, caps] = await Promise.all([
+        invoke<RawHubProfile>("get_user_profile", { hubUrl, pubkey }),
+        invoke<{ name_color?: string | null }>("get_me_on_hub", { hubUrl }),
+        hubCapabilities(hubUrl),
+      ]);
+      const p = shapeHubProfile(
+        { ...raw, name_color: own.name_color ?? null },
+        caps.includes(BADGES_HIDE_CAP),
+        caps.includes(BADGES_EARNED_CAP),
+      );
+      const badges = await withProgramNames(p.badges, () => invoke<{ pubkey: string; name: string }[]>("list_apps", { hubUrl }));
+      return { ...p, badges };
     },
     async updateMyProfileOnHub(hubId, profile) {
       await invoke("update_my_profile_on_hub", {
@@ -135,6 +160,7 @@ export function buildProfileEditorActions(hubs: Hub[]): ProfileEditorActions {
           favorite_hubs: profile.favorite_hubs,
           show_hubs: profile.show_hubs,
           birthday: profile.birthday ?? "",
+          ...(profile.hidden_badges ? { hidden_badges: profile.hidden_badges } : {}),
         },
       });
     },
@@ -144,6 +170,21 @@ export function buildProfileEditorActions(hubs: Hub[]): ProfileEditorActions {
     loadFollowsDefault: (accountId) => loadFollowsDefault(accountId),
     saveFollowsDefault: (hubIds, accountId) => saveFollowsDefault(hubIds, accountId),
     listMyCertifications: () => invoke<MyCertification[]>("fetch_my_certs"),
+    // A hub that predates alliance discovery never sends the field, which
+    // hides the switch.
+    async loadFindableByAllies(hubId) {
+      const me = await invoke<{ findable_by_allies?: boolean }>("get_me_on_hub", { hubUrl: hubUrlFor(hubId) });
+      return me.findable_by_allies ?? null;
+    },
+    // Turning it on also hands the hubs the signed home-hub list an ally looks
+    // this member up by; a paired device cannot sign one, and the switch still goes.
+    async saveFindableByAllies(hubId, value) {
+      if (value) {
+        const list = await invoke<{ hubs: string[] } | null>("get_home_hub_list").catch(() => null);
+        if (list) await invoke("set_home_hub_list", { urls: list.hubs }).catch(() => {});
+      }
+      await invoke("update_my_profile_on_hub", { hubUrl: hubUrlFor(hubId), profile: { findable_by_allies: value } });
+    },
     // A hub without the widget never sends the field, which hides the switch.
     async loadWidgetHidden(hubId) {
       const me = await invoke<{ widget_hidden?: boolean }>("get_me_on_hub", { hubUrl: hubUrlFor(hubId) });

@@ -1,25 +1,31 @@
 import { invoke } from "@tauri-apps/api/core";
-import { knownIssuerHubs, normalizeAuditPage, type IssuerHub } from "@wavvon/ui";
+import { knownIssuerHubs, normalizeAuditPage, readDisclosures, type ChallengeDifficulty, type ChallengeMode, type IssuerHub } from "@wavvon/ui";
+import { getJson } from "../utils/crestActions";
 import type {
   RoleInfo,
   RoleCategory,
   InviteInfo,
-  PendingUser,
   Hub,
 } from "../types";
 import type {
+  MemberHistoryEntry,
+  BanlistFlag,
   PermissionCatalogueEntry,
   RolesSectionActions,
   MemberRoleManagerActions,
   ServerTagsSectionActions,
   InviteManagerActions,
   AuditLogSectionActions,
-  CertificationsSectionActions,
+  MemberCertActions,
+  EntryRequirementsActions,
+  BadgesSectionActions,
   AllianceMember,
   AllianceManager,
-  OnboardingAdminSectionActions,
   WebhooksSectionActions,
   AlliancesSectionActions,
+  AllianceDetail,
+  AdminApp,
+  ProgramsActions,
   HubIconsSectionActions,
   SurveyAdminSectionActions,
   HubIcon,
@@ -32,24 +38,29 @@ import type {
   PendingBadgeOffer,
   CertIssuance,
   CertAdmissionSettings,
+  CertType,
+  BadgeDef,
+  BadgeAward,
   Alliance,
   AllianceInvite,
   PendingAllianceInvite,
   SharedChannel,
   ContentReportsActions,
-  AutomodWebhookActions,
   LockdownActions,
   FederatedBanlistActions,
   BanlistSource,
   FederatedBanEntry,
   BanlistOverride,
-  ModerationSettings,
   Report,
   OutgoingWebhookActions,
   OutgoingWebhookSummary,
   OutgoingWebhookCreatedResult,
   OutgoingWebhookDelivery,
   EventSubscription,
+  AllianceRoleActions,
+  AllianceRole,
+  AllianceRoleHolder,
+  ChannelPermissionsResponse,
 } from "@wavvon/ui";
 
 // Pure invoke wrappers for HubAdminPage's sections that take no hub-url
@@ -78,8 +89,11 @@ export const rolesActions: RolesSectionActions = {
       color: updates.color ?? null,
       icon: updates.icon ?? null,
       categoryId: updates.category_id ?? null,
+      mentionable: updates.mentionable ?? null,
     }),
   deleteRole: (roleId) => invoke("delete_role", { roleId }),
+  assignRoleToUser: (pubkey, roleId) => invoke("assign_role", { targetPublicKey: pubkey, roleId }),
+  removeRoleFromUser: (pubkey, roleId) => invoke("unassign_role", { targetPublicKey: pubkey, roleId }),
   // What this screen offers to tick is the hub's catalogue, not a list this
   // build carries — same command the channel overwrite tab uses.
   listPermissionCatalogue: () => invoke<PermissionCatalogueEntry[]>("list_permission_catalogue"),
@@ -98,6 +112,7 @@ export const rolesActions: RolesSectionActions = {
 };
 
 export const rolesActionsWithOrder: RolesSectionActions = { ...rolesActions, reorderRoles };
+export const rolesActionsWithEveryoneOrder: RolesSectionActions = { ...rolesActionsWithOrder, everyoneMovable: true };
 
 export const memberRoleActions: MemberRoleManagerActions = {
   listRoles: () => invoke<RoleInfo[]>("list_roles"),
@@ -108,7 +123,7 @@ export const memberRoleActions: MemberRoleManagerActions = {
 
 export const serverTagsActions: ServerTagsSectionActions = {
   getDiscoveryTags: () => invoke<HubSelfTagSettings>("get_discovery_settings"),
-  setDiscoveryTags: (tags, nsfw) => invoke("set_discovery_tags", { tags, nsfw }),
+  setDiscoveryTags: (tags, nsfw, emoji) => invoke("set_discovery_tags", { tags, nsfw, emoji }),
   listBadges: () => invoke<HubBadge[]>("list_badges"),
   listPendingBadges: () => invoke<PendingBadgeOffer[]>("list_pending_badges"),
   acceptBadge: (id) => invoke("accept_badge", { badgeId: id }),
@@ -127,8 +142,11 @@ export const inviteActions: InviteManagerActions = {
     invoke("update_hub_branding", { defaultInviteRoleId: settings.default_invite_role_id }),
 };
 
-export const allianceActions: AlliancesSectionActions = {
+/** Everything but this hub's own key, which needs the hub's URL: see `makeAllianceActions`. */
+export const allianceActions: Omit<AlliancesSectionActions, "ownHubKey"> = {
   listAlliances: () => invoke<Alliance[]>("list_alliances"),
+  getAlliance: (allianceId) => invoke<AllianceDetail>("get_alliance", { allianceId }),
+  setAlliancePeopleVisible: (allianceId, visible) => invoke("set_alliance_people_visible", { allianceId, visible }),
   createAlliance: (name) => invoke<Alliance>("create_alliance", { name }),
   leaveAlliance: (allianceId) => invoke("leave_alliance", { allianceId }),
   listPendingAllianceInvites: () => invoke<PendingAllianceInvite[]>("list_pending_alliance_invites"),
@@ -157,13 +175,54 @@ export const allianceActions: AlliancesSectionActions = {
     }).then(() => {}),
 };
 
+const allianceRoles = (allianceId: string, action: string, args: Record<string, string | undefined> = {}) =>
+  invoke("alliance_roles", { allianceId, action, ...args });
+
+export const allianceRoleActions: AllianceRoleActions = {
+  list: (allianceId, opts) => allianceRoles(allianceId, opts?.localOnly ? "list_local" : "list") as Promise<AllianceRole[]>,
+  create: (allianceId, { name, colour }) => allianceRoles(allianceId, "create", { name, colour: colour ?? undefined }).then(() => {}),
+  // The shell sends only the fields it is given; "" is how the hub clears a colour.
+  update: (allianceId, roleId, patch) =>
+    allianceRoles(allianceId, "update", {
+      roleId,
+      name: patch.name,
+      colour: patch.colour === undefined ? undefined : patch.colour ?? "",
+    }).then(() => {}),
+  remove: (allianceId, roleId) => allianceRoles(allianceId, "delete", { roleId }).then(() => {}),
+  holders: (allianceId, roleId) => allianceRoles(allianceId, "holders", { roleId }) as Promise<AllianceRoleHolder[]>,
+  addHolder: (allianceId, roleId, pubkey) => allianceRoles(allianceId, "add_holder", { roleId, pubkey }).then(() => {}),
+  removeHolder: (allianceId, roleId, pubkey) => allianceRoles(allianceId, "remove_holder", { roleId, pubkey }).then(() => {}),
+  channelPermissions: (channelId) => invoke<ChannelPermissionsResponse>("get_channel_permissions", { channelId }),
+};
+
+/** The alliance actions for one hub; `people` is the hub's `alliance.people`,
+ *  `roles` its `alliance.roles`. */
+export function makeAllianceActions(hubUrl: string, people: boolean, roles: boolean): AlliancesSectionActions {
+  return {
+    ...allianceActions,
+    setAlliancePeopleVisible: people ? allianceActions.setAlliancePeopleVisible : undefined,
+    roles: roles ? allianceRoleActions : undefined,
+    ownHubKey: async () => {
+      const info = (await getJson(`${hubUrl.replace(/\/+$/, "")}/info`)) as { public_key?: string } | null;
+      if (!info?.public_key) throw new Error("no /info");
+      return info.public_key;
+    },
+  };
+}
+
+export const programsActions: ProgramsActions = {
+  listApps: () => invoke<AdminApp[]>("admin_apps", { action: "list" }),
+  grantNeed: (pubkey, need) => invoke<AdminApp>("admin_apps", { action: "grant", pubkey, need }),
+  grantAllNeeds: (pubkey) => invoke<AdminApp>("admin_apps", { action: "grant_all", pubkey }),
+};
+
 export const submitToDirectory = (
   directoryUrl: string,
   tags: string[],
-  language: string,
+  languages: string[],
   bio: string,
   inviteCode: string | null,
-) => invoke<void>("submit_to_directory", { directoryUrl, tags, language, bio, inviteCode });
+) => invoke<void>("submit_to_directory", { directoryUrl, tags, languages, bio, inviteCode });
 
 export const hubIconActions: HubIconsSectionActions = {
   listHubIcons: () => invoke<HubIcon[]>("list_hub_icons"),
@@ -197,6 +256,7 @@ export function makeAuditLogActions(getHubUrl: () => string): AuditLogSectionAct
           limit: opts.limit,
           eventType: opts.eventType ?? null,
           actor: opts.actor ?? null,
+          staffOnly: opts.staffOnly ?? null,
         }),
         opts.limit,
       ),
@@ -210,15 +270,54 @@ export async function lookupIssuerHub(url: string): Promise<IssuerHub> {
   return { pubkey: info.public_key, name: info.name, url: base, icon: info.icon ?? null };
 }
 
-export function makeCertActions(getHubUrl: () => string): CertificationsSectionActions {
+export function makeMemberCertActions(getHubUrl: () => string): MemberCertActions {
   return {
     listCertIssuances: () => invoke<CertIssuance[]>("list_issued_certs", { hubUrl: getHubUrl() }),
     getCertSettings: () => invoke<CertAdmissionSettings>("get_cert_settings", { hubUrl: getHubUrl() }),
     saveCertSettings: (settings) => invoke("save_cert_settings", { hubUrl: getHubUrl(), settings }),
-    issueCertManual: (subjectPubkey) => invoke("issue_cert", { hubUrl: getHubUrl(), subjectPubkey }),
+    issueCertManual: (subjectPubkey, certType) => invoke("issue_cert", { hubUrl: getHubUrl(), subjectPubkey, certType: certType ?? null }),
+    listCertTypes: (hubUrl) => invoke<CertType[]>("list_cert_types", { hubUrl: hubUrl ?? getHubUrl() }),
+    createCertType: (name, description) => invoke("create_cert_type", { hubUrl: getHubUrl(), name, description: description ?? null }),
+    deleteCertType: (id) => invoke("delete_cert_type", { hubUrl: getHubUrl(), id }),
     revokeCert: (subjectPubkey) => invoke("revoke_cert", { hubUrl: getHubUrl(), subjectPubkey }),
+  };
+}
+
+export function makeBadgeActions(getHubUrl: () => string): BadgesSectionActions {
+  return {
     grantUserBadge: (subjectPubkey, label) =>
       invoke("grant_user_badge", { hubUrl: getHubUrl(), subjectPubkey, label }),
+    badgeCatalogue: {
+      listBadgeDefs: () => invoke<BadgeDef[]>("list_badge_defs", { hubUrl: getHubUrl() }),
+      previewBadgeDef: (request) => invoke<Record<string, number>>("preview_badge_def", { hubUrl: getHubUrl(), request }),
+      createBadgeDef: (request) => invoke<BadgeDef>("create_badge_def", { hubUrl: getHubUrl(), request }),
+      setBadgeDefHidden: (id, hidden) => invoke("set_badge_def_hidden", { hubUrl: getHubUrl(), id, hidden }),
+      deleteBadgeDef: (id) => invoke("delete_badge_def", { hubUrl: getHubUrl(), id }),
+      listBadgeAwards: (id) => invoke<BadgeAward[]>("list_badge_awards", { hubUrl: getHubUrl(), id }),
+      grantBadgeDef: (id, subjects, level) => invoke("grant_badge_def", { hubUrl: getHubUrl(), id, subjects, level: level ?? null }),
+      revokeBadgeAward: (id, pubkey) => invoke("revoke_badge_award", { hubUrl: getHubUrl(), id, pubkey }),
+    },
+  };
+}
+
+export function makeEntryActions(getHubUrl: () => string, readback = false): EntryRequirementsActions {
+  return {
+    getEntrySettings: readback
+      ? async () => {
+          const [settings, info] = await Promise.all([
+            invoke<{ lobby_enabled?: boolean | null; challenge_difficulty?: string | null }>("get_hub_settings"),
+            invoke<{ challenge_mode?: string | null }>("preview_hub_info", { url: getHubUrl() }),
+          ]);
+          return {
+            lobby_enabled: settings.lobby_enabled ?? undefined,
+            challenge_difficulty: (settings.challenge_difficulty ?? undefined) as ChallengeDifficulty | undefined,
+            challenge_mode: (info.challenge_mode ?? undefined) as ChallengeMode | undefined,
+          };
+        }
+      : undefined,
+    getCertSettings: () => invoke<CertAdmissionSettings>("get_cert_settings", { hubUrl: getHubUrl() }),
+    saveCertSettings: (settings) => invoke("save_cert_settings", { hubUrl: getHubUrl(), settings }),
+    listCertTypes: (hubUrl) => invoke<CertType[]>("list_cert_types", { hubUrl: hubUrl ?? getHubUrl() }),
     listKnownHubs: async () => {
       const hubs = await invoke<Hub[]>("list_hubs");
       const alliances = await invoke<Alliance[]>("list_alliances").catch(() => [] as Alliance[]);
@@ -230,15 +329,8 @@ export function makeCertActions(getHubUrl: () => string): CertificationsSectionA
       return knownIssuerHubs(hubs, partners, getHubUrl());
     },
     lookupHub: lookupIssuerHub,
-  };
-}
-
-export function makeOnboardingActions(getHubUrl: () => string): OnboardingAdminSectionActions {
-  return {
-    listPendingUsers: () => invoke<PendingUser[]>("list_pending_members"),
-    approvePendingUser: (pk) => invoke("approve_member", { targetPublicKey: pk }),
     setLobbySettings: (lobbyEnabled, welcomeMd) =>
-      invoke("set_lobby_settings", { hubUrl: getHubUrl(), lobbyEnabled, welcomeMd: welcomeMd ?? null }),
+      invoke("set_lobby_settings", { hubUrl: getHubUrl(), lobbyEnabled, welcomeMd }),
     setChallengeSettings: (mode, difficulty) =>
       invoke("set_challenge_settings", { hubUrl: getHubUrl(), challengeMode: mode, challengeDifficulty: difficulty }),
     getLobbyWelcome: () =>
@@ -246,8 +338,12 @@ export function makeOnboardingActions(getHubUrl: () => string): OnboardingAdminS
   };
 }
 
-export function makeSurveyActions(getHubUrl: () => string): SurveyAdminSectionActions {
+export function makeSurveyActions(getHubUrl: () => string, browse = false): SurveyAdminSectionActions {
   return {
+    // On a hub with `channels.browse`, a survey choice can also show channels.
+    loadChannels: browse
+      ? () => invoke<{ id: string; name: string; is_category: boolean }[]>("list_channels")
+      : undefined,
     getSurveyAdmin: () => invoke<SurveyAdmin | null>("survey_admin_get", { hubUrl: getHubUrl() }),
     setSurveyAdmin: (survey) => invoke("survey_admin_put", { hubUrl: getHubUrl() , survey }),
     getSurveyResponses: () =>
@@ -277,21 +373,15 @@ export function makeApplicationActions(getHubUrl: () => string): SurveyAdminSect
 // sections above these commands take no hub URL — `list_reports` /
 // `review_report` act on the active session, the way the rest of the
 // moderation surface will when it follows (parity pass, 2026-09-08).
+export const fetchMemberHistory = (pubkey: string) =>
+  invoke<MemberHistoryEntry[]>("fetch_member_history", { pubkey });
+export const listBanlistFlags = (status: "pending", cursor?: string) =>
+  invoke<BanlistFlag[]>("list_banlist_flags", { status, cursor: cursor ?? null, limit: 200 });
+export const dismissBanlistFlag = (id: string) => invoke<void>("dismiss_banlist_flag", { id });
+
 export const contentReportActions: ContentReportsActions = {
   listReports: (status) => invoke<Report[]>("list_reports", { status }),
   reviewReport: (reportId, action) => invoke("review_report", { reportId, action, note: null }),
-};
-
-// Automod webhook. `undefined` leaves a field alone and `""` clears it — the
-// Rust command builds its body from the fields that are Some, because Tauri
-// cannot tell an omitted argument from an explicit null.
-export const automodActions: AutomodWebhookActions = {
-  getModerationSettings: () => invoke<ModerationSettings>("get_moderation_settings"),
-  patchModerationSettings: (webhookUrl, webhookSecret) =>
-    invoke("set_moderation_settings", {
-      webhookUrl: webhookUrl ?? null,
-      webhookSecret: webhookSecret ?? null,
-    }),
 };
 
 // Raid lockdown (`hub.lockdown`), on the active session.
@@ -320,14 +410,16 @@ export const banlistActions: FederatedBanlistActions = {
 };
 
 // Outgoing webhooks. Active-session calls like the rest of the moderation
-// surface, so this is a module-level const: the section loads on mount, and a
-// fresh object every render would reload it every render.
+// surface; only the disclosure read needs the hub's address, since /info is
+// public. Memoize the result per hub: the section loads on mount, and a fresh
+// object every render would reload it every render.
 //
 // `update` passes only the fields it was given — the Rust side builds the
 // PATCH body from the ones that are Some, because the hub reads an absent
 // field as "leave it alone" and Tauri cannot tell an omitted argument from an
 // explicit null.
-export const outgoingWebhookActions: OutgoingWebhookActions = {
+export const makeOutgoingWebhookActions = (hubUrl: string): OutgoingWebhookActions => ({
+  disclosures: () => getJson(`${hubUrl.replace(/\/+$/, "")}/info`).then(readDisclosures),
   list: () => invoke<OutgoingWebhookSummary[]>("admin_list_outgoing_webhooks"),
   create: (url, displayName) =>
     invoke<OutgoingWebhookCreatedResult>("admin_create_outgoing_webhook", {
@@ -356,4 +448,4 @@ export const outgoingWebhookActions: OutgoingWebhookActions = {
       eventType: params.eventType ?? null,
       success: params.success ?? null,
     }),
-};
+});

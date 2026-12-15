@@ -62,11 +62,12 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         // The main window shows the app and nothing else. Without this, a link
         // a hub put in a message could turn the whole window into the hub's own
-        // page, with no address bar to tell the user they left Wavvon. Other
-        // windows (mini-apps, the stream pop-out) keep their own rules.
+        // page, with no address bar to tell the user they left Wavvon. The
+        // stream pop-outs load only pip.html and are held to the same rule
+        // (Wavvon-clients#550). Mini-apps keep their own.
         .plugin(
             tauri::plugin::Builder::<tauri::Wry>::new("main-window-navigation")
-                .on_navigation(|webview, url| webview.label() != "main" || is_app_url(url))
+                .on_navigation(|webview, url| !is_app_window(webview.label()) || is_app_url(url))
                 .build(),
         )
         .setup(|app| {
@@ -75,6 +76,7 @@ pub fn run() {
                 conn_stats: Default::default(),
                 active_hub: Default::default(),
                 voice: Default::default(),
+                voice_silenced: Default::default(),
                 http_client: reqwest::Client::new(),
             });
             app.manage(updater::UpdaterState::default());
@@ -151,6 +153,8 @@ pub fn run() {
             channels::set_channel_nsfw,
             channels::set_channel_slowmode,
             channels::set_channel_type,
+            channels::set_channel_default_shown,
+            channels::set_channel_visibility,
             channels::delete_channel,
             channels::reorder_channels,
             channels::subscribe_channel,
@@ -188,6 +192,8 @@ pub fn run() {
             messages::forum_edit_tag,
             messages::forum_delete_tag,
             messages::mark_post_read,
+            messages::get_unread_counts,
+            messages::list_notifications,
             messages::mark_channel_read,
             messages::upload_file,
             messages::upload_file_bytes,
@@ -198,6 +204,7 @@ pub fn run() {
             // Voice
             voice_cmd::voice_channel_participants,
             voice_cmd::voice_floor,
+            voice_cmd::voice_pins,
             voice_cmd::voice_join,
             voice_cmd::mint_alliance_voice_grant,
             voice_cmd::alliance_voice_join,
@@ -208,6 +215,7 @@ pub fn run() {
             voice_cmd::voice_room_map_restore,
             voice_cmd::voice_set_muted,
             voice_cmd::voice_set_deafened,
+            voice_cmd::voice_set_silenced,
             voice_cmd::list_audio_devices,
             local_store::get_voice_settings,
             local_store::save_voice_settings,
@@ -226,15 +234,15 @@ pub fn run() {
             soundboard::soundboard_fetch_audio,
             soundboard::soundboard_upload_clip,
             soundboard::soundboard_delete_clip,
+            soundboard::soundboard_get_settings,
             soundboard::soundboard_play_clip,
             stickers::sticker_api,
             stickers::sticker_upload,
-            stickers::hub_theme_upload,
+            stickers::hub_theme_save,
+            stickers::hub_theme_package,
             stickers::hub_language_upload,
             prefs_blob::sticker_collection_get,
             prefs_blob::sticker_collection_update,
-            dm::add_group_members,
-            dm::leave_group,
             prefs_blob::synced_setting_get,
             prefs_blob::synced_setting_set,
             // Local store
@@ -247,8 +255,6 @@ pub fn run() {
             local_store::save_collapsed_categories,
             local_store::load_blocked_users,
             local_store::save_blocked_users,
-            local_store::load_ignored_users,
-            local_store::save_ignored_users,
             local_store::load_whisper_optout,
             local_store::save_whisper_optout,
             local_store::get_profile,
@@ -264,12 +270,14 @@ pub fn run() {
             admin::remove_banlist_override,
             admin::set_banlist_publish,
             admin::list_reports,
-            admin::get_moderation_settings,
             admin::get_lockdown,
             admin::put_lockdown,
-            admin::set_moderation_settings,
             admin::review_report,
+            admin::fetch_member_history,
+            admin::list_banlist_flags,
+            admin::dismiss_banlist_flag,
             admin::list_users,
+            admin::list_users_on_hub,
             admin::get_me,
             admin::get_hub_branding,
             admin::update_hub_branding,
@@ -295,7 +303,9 @@ pub fn run() {
             admin::rename_hub_icon,
             admin::delete_hub_icon,
             admin::list_hub_members,
+            admin::search_member_keys,
             admin::kick_user_cmd,
+            admin::voice_kick_cmd,
             admin::ban_user_cmd,
             admin::report_message,
             admin::mute_user_cmd,
@@ -325,6 +335,8 @@ pub fn run() {
             // Alliance / federation
             admin_alliance::list_alliances,
             admin_alliance::get_alliance_members,
+            admin_alliance::get_alliance,
+            admin_alliance::set_alliance_people_visible,
             admin_alliance::create_alliance,
             admin_alliance::create_alliance_invite,
             admin_alliance::join_alliance,
@@ -335,9 +347,16 @@ pub fn run() {
             admin_alliance::list_alliance_shared_channels,
             admin_alliance::get_alliance_channel_messages,
             admin_alliance::send_alliance_channel_message,
+            admin_alliance::list_alliance_people,
+            admin_alliance::alliance_forum_list_posts,
+            admin_alliance::alliance_forum_get_post,
+            admin_alliance::alliance_forum_create_post,
+            admin_alliance::alliance_forum_create_reply,
+            admin_alliance::alliance_forum_react,
             admin_alliance::share_channel_with_alliance,
             admin_alliance::unshare_channel_from_alliance,
             admin_alliance::alliance_managers,
+            admin_alliance::alliance_roles,
             // Accounts (multi-account switcher)
             accounts::list_accounts,
             accounts::create_account,
@@ -355,7 +374,6 @@ pub fn run() {
             identity_cmd::get_recovery_phrase,
             identity_cmd::recover_identity_from_phrase,
             identity_cmd::get_my_public_key,
-            identity_cmd::get_my_pubkey,
             identity_cmd::fetch_public_profile,
             identity_cmd::submit_to_directory,
             directory_identity::directory_identity_get,
@@ -375,14 +393,11 @@ pub fn run() {
             dm::publish_dh_key,
             dm::fetch_dh_key,
             dm::accept_dh_key,
-            dm::push_group_sender_key,
-            dm::rotate_group_sender_key,
-            dm::fetch_group_sender_keys,
-            dm::encrypt_group_dm,
             dm::init_dr_session,
             dm::encrypt_dm_dr,
             // Apps / webhooks
             apps::list_apps,
+            apps::admin_apps,
             apps::send_component_interaction,
             hub_session::connection_stats,
             admin::admin_list_outgoing_webhooks,
@@ -420,11 +435,12 @@ pub fn run() {
             recovery::list_recovery_requests_to_attest,
             recovery::set_recovery_contacts,
             recovery::remove_recovery_contact,
+            recovery::list_admin_recovery_requests,
+            recovery::decide_recovery_request,
             recovery::submit_rotation_request,
             recovery::get_rotation_request_bundle,
             recovery::attest_rotation_request,
             // Events and polls
-            events_polls::create_event,
             events_polls::vote_poll,
             events_polls::create_poll,
             events_polls::get_channel_polls,
@@ -452,8 +468,19 @@ pub fn run() {
             certs::list_issued_certs,
             certs::save_cert_settings,
             certs::issue_cert,
+            certs::list_cert_types,
+            certs::create_cert_type,
+            certs::delete_cert_type,
             certs::revoke_cert,
             certs::grant_user_badge,
+            certs::list_badge_defs,
+            certs::preview_badge_def,
+            certs::create_badge_def,
+            certs::set_badge_def_hidden,
+            certs::delete_badge_def,
+            certs::list_badge_awards,
+            certs::grant_badge_def,
+            certs::revoke_badge_award,
             certs::fetch_my_certs,
             // Discovery / badges
             discovery::get_discovery_settings,
@@ -476,6 +503,7 @@ pub fn run() {
             // Pairing / home hub / devices
             home_hub::set_home_hub_list,
             home_hub::get_home_hub_list,
+            home_hub::fetch_home_hub_list,
             pairing::start_pairing_offer,
             pairing::poll_pairing_status,
             pairing::complete_pairing,
@@ -541,13 +569,16 @@ mod tests {
                 display_name: "Alice".to_string(),
                 avatar: Some("data:image/png;base64,xx".to_string()),
                 bio: Some("hi".to_string()),
+                hidden_badges: vec!["b1".to_string()],
                 ..Default::default()
             }),
             theme: Some("calm".to_string()),
         };
         let json = serde_json::to_string(&p).unwrap();
         let back: LocalProfile = serde_json::from_str(&json).unwrap();
-        assert_eq!(back.default_profile.unwrap().display_name, "Alice");
+        let dp = back.default_profile.unwrap();
+        assert_eq!(dp.display_name, "Alice");
+        assert_eq!(dp.hidden_badges, vec!["b1".to_string()]);
         assert_eq!(back.theme.as_deref(), Some("calm"));
     }
 
@@ -613,6 +644,11 @@ mod tests {
 
 /// The app's own pages: the bundled frontend, or the Vite dev server in a
 /// debug build.
+/// Windows that only ever show the app's own pages.
+fn is_app_window(label: &str) -> bool {
+    label == "main" || label.starts_with("screen-share-pip-")
+}
+
 fn is_app_url(url: &tauri::Url) -> bool {
     match (url.scheme(), url.host_str()) {
         ("tauri", _) => true,
@@ -634,5 +670,12 @@ mod navigation_tests {
         assert!(ok("http://tauri.localhost/"));
         assert!(!ok("https://evil.example/recover"));
         assert!(!ok("https://hub.example/attachments/x"));
+    }
+
+    #[test]
+    fn stream_pop_outs_are_held_to_the_app_pages_too() {
+        assert!(super::is_app_window("main"));
+        assert!(super::is_app_window("screen-share-pip-ab_1"));
+        assert!(!super::is_app_window("mini-app-x"));
     }
 }

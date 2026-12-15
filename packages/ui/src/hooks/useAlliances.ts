@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { isAllianceReadNotGranted } from "@wavvon/core";
 import { useOlderPages } from "./useOlderPages";
 import type { AllianceInfo, AllianceSharedChannel, Message } from "../types";
 import { sendToAllianceChannel, errorText } from "../utils/allianceSend";
@@ -45,6 +46,9 @@ export interface AlliancesReturn {
   setSelectedAllianceChannel: React.Dispatch<React.SetStateAction<SelectedAllianceChannel | null>>;
   allianceMessages: Message[];
   setAllianceMessages: React.Dispatch<React.SetStateAction<Message[]>>;
+  /** The owning hub refused to let this hub's visitors read the selected
+   *  channel (`alliance_read_not_granted`): a closed channel, not an error. */
+  allianceReadRefused: boolean;
   loadAlliances: () => Promise<void>;
   selectAllianceChannel: (alliance: AllianceInfo, channel: AllianceSharedChannel) => Promise<void>;
   clearSelectedAllianceChannel: () => void;
@@ -67,6 +71,7 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
   const [allianceChannels, setAllianceChannels] = useState<Record<string, AllianceSharedChannel[]>>({});
   const [selectedAllianceChannel, setSelectedAllianceChannel] = useState<SelectedAllianceChannel | null>(null);
   const [allianceMessages, setAllianceMessages] = useState<Message[]>([]);
+  const [allianceReadRefused, setAllianceReadRefused] = useState(false);
   const allianceListRef = useRef<HTMLDivElement | null>(null);
   const loadOlder = useOlderPages({
     containerRef: allianceListRef,
@@ -116,6 +121,7 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
   function clearSelectedAllianceChannel() {
     setSelectedAllianceChannel(null);
     setAllianceMessages([]);
+    setAllianceReadRefused(false);
   }
 
   async function selectAllianceChannel(alliance: AllianceInfo, channel: AllianceSharedChannel) {
@@ -125,10 +131,12 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
       channel,
     });
     setAllianceMessages([]);
+    setAllianceReadRefused(false);
     try {
       setAllianceMessages(await deps.getChannelMessages(alliance.id, channel.channel_id));
     } catch (e) {
-      deps.onError(errorText(e));
+      if (isAllianceReadNotGranted(e)) setAllianceReadRefused(true);
+      else deps.onError(errorText(e));
     }
   }
 
@@ -156,6 +164,7 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
     setSelectedAllianceChannel,
     allianceMessages,
     setAllianceMessages,
+    allianceReadRefused,
     loadAlliances,
     selectAllianceChannel,
     clearSelectedAllianceChannel,

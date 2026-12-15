@@ -1,14 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type {
-  ActiveStream,
-  HubStreamInfo,
-  WsScreenShareChunkOut,
-  WsStreamSubscribed,
-  WsStreamSubscriptionEnded,
-  WsHubStreams,
-} from "../types";
+import type { ActiveStream, HubStreamInfo, WsHubStreams } from "../types";
 import type { ScreenShareViewerRef } from "@wavvon/ui";
+import { StreamRtc } from "@wavvon/core";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 
 interface WsInfo {
@@ -18,11 +12,11 @@ interface WsInfo {
 
 /**
  * Every live on the active hub, and the ones this viewer opened. Nothing opens
- * by itself (#259): opening sends `stream_subscribe`, closing
- * `stream_unsubscribe`, in the room we are in as much as anywhere else. On a
- * hub advertising `screenshare.onrequest` the socket asks for exactly that;
- * on an older one the hub pushes every stream and the chunks of a closed live
- * are dropped here.
+ * by itself (#259): opening a live is a receive-only WebRTC connection through
+ * the hub (screen-share-sfu.md), and the viewer plays its MediaStream. A hub
+ * without `streams.webrtc` cannot be watched: `streamsWebrtc` is false (null
+ * until the hub answered) and
+ * `openStream` does nothing (useVoice says why).
  */
 export function useHubStreams(
   activeHubId: string | null,
@@ -30,18 +24,28 @@ export function useHubStreams(
 ) {
   const [hubStreams, setHubStreams] = useState<HubStreamInfo[]>([]);
   const [opened, setOpened] = useState<HubStreamInfo[]>([]);
-  const wsRef = useRef<WebSocket | null>(null);
   const sent = useRef<Set<string>>(new Set());
+  const rtcRef = useRef<StreamRtc | null>(null);
+  const rtcMedia = useRef<Map<string, MediaStream>>(new Map());
+  const [streamsWebrtc, setStreamsWebrtc] = useState<boolean | null>(null);
+  const openedRef = useRef<HubStreamInfo[]>([]);
 
-  const send = (msg: object) => {
-    const ws = wsRef.current;
-    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
-  };
+  const openRtc = useCallback((s: HubStreamInfo) => {
+    const rtc = rtcRef.current;
+    if (!rtc) return;
+    rtc.view(s.stream_id, s.has_audio).then((media) => {
+      if (!openedRef.current.some((o) => o.stream_id === s.stream_id)) return;
+      rtcMedia.current.set(s.stream_id, media);
+      viewerRef.current?.attachStream(s.stream_id, media);
+    }).catch(() => { /* closed, or refused: the live stays dark until opened again */ });
+  }, [viewerRef]);
 
   useEffect(() => {
     setHubStreams([]);
     setOpened([]);
+    setStreamsWebrtc(null);
     sent.current.clear();
+    rtcMedia.current.clear();
     if (!activeHubId) return;
 
     let cancelled = false;
@@ -54,12 +58,19 @@ export function useHubStreams(
         .then((i) => i.capabilities ?? [])
         .catch(() => [] as string[]);
       if (cancelled) return;
-      const onRequest = caps.includes("screenshare.onrequest") ? "&streams=on_request" : "";
-      ws = new WebSocket(`${info.hub_url.replace(/^http/, "ws")}/ws?token=${encodeURIComponent(info.token)}${onRequest}`);
-      wsRef.current = ws;
-      ws.binaryType = "arraybuffer";
-
-      let pendingEnvelope: WsScreenShareChunkOut | null = null;
+      const socket = new WebSocket(`${info.hub_url.replace(/^http/, "ws")}/ws?token=${encodeURIComponent(info.token)}`);
+      ws = socket;
+      const rtc = caps.includes("streams.webrtc")
+        ? new StreamRtc((m) => { if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(m)); }, {
+          onFailed: (id) => {
+            rtcMedia.current.delete(id);
+            const s = openedRef.current.find((o) => o.stream_id === id);
+            if (s) setTimeout(() => { if (openedRef.current.includes(s)) openRtc(s); }, 1000);
+          },
+        })
+        : null;
+      rtcRef.current = rtc;
+      setStreamsWebrtc(!!rtc);
 
       ws.onopen = () => {
         ws!.send(JSON.stringify({ type: "stream_list" }));
@@ -69,14 +80,7 @@ export function useHubStreams(
       };
 
       ws.onmessage = (event) => {
-        if (event.data instanceof ArrayBuffer) {
-          if (pendingEnvelope) {
-            viewerRef.current?.appendChunk(pendingEnvelope.stream_id, pendingEnvelope.is_init, event.data);
-          }
-          pendingEnvelope = null;
-          return;
-        }
-
+        if (typeof event.data !== "string") return;
         let msg: { type: string; [k: string]: unknown };
         try {
           msg = JSON.parse(event.data as string);
@@ -84,6 +88,7 @@ export function useHubStreams(
           return;
         }
 
+        if (rtc?.handle(msg)) return;
         if (msg.type === "hub_streams") {
           setHubStreams((msg as unknown as WsHubStreams).streams);
         } else if (msg.type === "screen_share_started") {
@@ -96,67 +101,55 @@ export function useHubStreams(
             mime: ev.mime,
             has_audio: ev.has_audio,
           }]);
-        } else if (msg.type === "screen_share_stopped" || msg.type === "stream_subscription_ended") {
-          const id = (msg as unknown as WsStreamSubscriptionEnded).stream_id;
-          if (msg.type === "screen_share_stopped") setHubStreams((prev) => prev.filter((s) => s.stream_id !== id));
+        } else if (msg.type === "screen_share_stopped") {
+          const id = msg.stream_id as string;
+          setHubStreams((prev) => prev.filter((s) => s.stream_id !== id));
           setOpened((prev) => prev.filter((s) => s.stream_id !== id));
+          rtcMedia.current.delete(id);
+          rtc?.closeView(id);
           viewerRef.current?.stopStream(id);
-        } else if (msg.type === "stream_subscribed") {
-          // A live in another channel may not have been announced to us.
-          const ev = msg as unknown as WsStreamSubscribed;
-          setHubStreams((prev) => prev.some((s) => s.stream_id === ev.stream_id) ? prev : [...prev, {
-            channel_id: ev.source_channel_id,
-            stream_id: ev.stream_id,
-            sharer_pubkey: ev.sharer_pubkey,
-            kind: ev.kind === "webcam" ? "webcam" : "screen",
-            mime: ev.mime,
-            has_audio: ev.has_audio,
-          }]);
-        } else if (msg.type === "screen_share_chunk") {
-          // The viewer ignores a stream it does not render, so a chunk of a
-          // closed live goes nowhere.
-          pendingEnvelope = msg as unknown as WsScreenShareChunkOut;
         }
       };
 
-      ws.onclose = () => { wsRef.current = null; };
     })().catch(() => {});
 
     return () => {
       cancelled = true;
+      rtcRef.current?.closeAll();
+      rtcRef.current = null;
       ws?.close();
-      wsRef.current = null;
     };
-  }, [activeHubId, viewerRef]);
+  }, [activeHubId, viewerRef, openRtc]);
 
-  // Subscribe after the commit that rendered the opened stream, so the viewer
-  // already holds a MediaSource when the replayed init segment arrives.
   useEffect(() => {
+    openedRef.current = opened;
     for (const s of opened) {
       if (sent.current.has(s.stream_id)) continue;
       sent.current.add(s.stream_id);
-      send({ type: "stream_subscribe", source_channel_id: s.channel_id, stream_id: s.stream_id });
+      openRtc(s);
     }
     const ids = new Set(opened.map((s) => s.stream_id));
     for (const id of sent.current) if (!ids.has(id)) sent.current.delete(id);
-  }, [opened]);
+  }, [opened, openRtc]);
 
   const openStream = useCallback((channelId: string, streamId: string) => {
+    if (!streamsWebrtc) return;
     setOpened((prev) => {
       if (prev.some((s) => s.stream_id === streamId)) return prev;
       const info = hubStreams.find((s) => s.stream_id === streamId);
       return info ? [...prev, { ...info, channel_id: channelId }] : prev;
     });
-  }, [hubStreams]);
+  }, [hubStreams, streamsWebrtc]);
 
-  const closeStream = useCallback((channelId: string, streamId: string) => {
+  const closeStream = useCallback((_channelId: string, streamId: string) => {
     setOpened((prev) => prev.filter((s) => s.stream_id !== streamId));
     viewerRef.current?.stopStream(streamId);
-    send({ type: "stream_unsubscribe", source_channel_id: channelId, stream_id: streamId });
+    rtcMedia.current.delete(streamId);
+    rtcRef.current?.closeView(streamId);
   }, [viewerRef]);
 
   const openedStreams: ActiveStream[] = opened;
   const openedIds = useMemo(() => new Set(opened.map((s) => s.stream_id)), [opened]);
 
-  return { hubStreams, openedStreams, openedIds, openStream, closeStream };
+  return { hubStreams, openedStreams, openedIds, openStream, closeStream, streamsWebrtc };
 }

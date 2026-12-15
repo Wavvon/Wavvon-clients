@@ -4,31 +4,18 @@ import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { invoke } from "@tauri-apps/api/core";
 import type { ScreenShareOpts } from "../types";
 import i18n from "@wavvon/i18n";
+import { StreamRtc } from "@wavvon/core";
 
 interface WsInfo {
   hub_url: string;
   token: string;
 }
 
-// The viewer opens its SourceBuffer with this exact type, and Chrome waits
-// forever for a track the codecs list names but the stream lacks: a
-// video-only share advertised as vp8,opus never decodes a frame.
-function pickMime(hasAudio: boolean): string {
-  const candidates = hasAudio
-    ? ["video/webm;codecs=vp8,opus", "video/webm;codecs=vp9,opus"]
-    : ["video/webm;codecs=vp8", "video/webm;codecs=vp9"];
-  for (const m of candidates) {
-    if (MediaRecorder.isTypeSupported(m)) return m;
-  }
-  return "video/webm";
-}
-
 function buildWsUrl(hubUrl: string, token: string): string {
   return `${hubUrl.replace(/^http/, "ws")}/ws?token=${encodeURIComponent(token)}`;
 }
 
-// Chunks only, like web: a WebRTC sharer would be invisible to every web
-// viewer, which cannot negotiate a peer connection.
+// Each stream goes to the hub over WebRTC (screen-share-sfu.md), as web sends it.
 export function useScreenShare(hubId: string | null, channelId: string | null) {
   const [sharing, setSharing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,18 +23,22 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
-  const recordersRef = useRef<MediaRecorder[]>([]);
   const streamsRef = useRef<MediaStream[]>([]);
   const streamIdsRef = useRef<string[]>([]);
-  const bytesInWindowRef = useRef(0);
   const kbpsIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const rtcRef = useRef<StreamRtc | null>(null);
 
   // Stable per hub, so the dialog fetches once per opening.
+  // Read with the limits from the same /info: whether the hub takes an
+  // audience for a share (`screenshare.audience`).
+  const [audienceChoice, setAudienceChoice] = useState(false);
   const loadStreamLimits = useCallback(async (): Promise<StreamLimits | undefined> => {
     if (!hubId) return undefined;
     const info = await invoke<WsInfo>("get_hub_ws_info", { hubId });
     const res = await fetchWithTimeout(`${info.hub_url.replace(/\/+$/, "")}/info`);
-    return ((await res.json()) as { stream_limits?: StreamLimits }).stream_limits;
+    const body = (await res.json()) as { stream_limits?: StreamLimits; capabilities?: string[] };
+    setAudienceChoice(!!body.capabilities?.includes("screenshare.audience"));
+    return body.stream_limits;
   }, [hubId]);
 
   async function startShare(opts: ScreenShareOpts) {
@@ -62,8 +53,41 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
       return;
     }
 
+    const caps = await fetchWithTimeout(`${wsInfo.hub_url.replace(/\/+$/, "")}/info`)
+      .then((r) => r.json() as Promise<{ capabilities?: string[] }>)
+      .then((i) => i.capabilities ?? [])
+      .catch(() => [] as string[]);
+    if (!caps.includes("streams.webrtc")) {
+      setError(i18n.t("voice.share.hub_too_old"));
+      return;
+    }
     const ws = new WebSocket(buildWsUrl(wsInfo.hub_url, wsInfo.token));
     wsRef.current = ws;
+    const rtc = new StreamRtc((m) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); }, {
+      onFailed: () => {
+        setError(i18n.t("errors.screen_share_connection"));
+        stopShare();
+      },
+    });
+    rtcRef.current = rtc;
+    ws.onmessage = (event) => {
+      if (typeof event.data !== "string") return;
+      try { rtc.handle(JSON.parse(event.data)); } catch { /* not JSON */ }
+    };
+    const opened = new Promise<void>((resolve) => {
+      if (ws.readyState === WebSocket.OPEN) resolve();
+      else ws.addEventListener("open", () => resolve(), { once: true });
+    });
+    const publish = (stream: MediaStream, streamId: string, kbps: number) => {
+      const video = stream.getVideoTracks()[0];
+      if (video) video.contentHint = streamId === streamIdsRef.current[0] ? "detail" : "motion";
+      void opened
+        .then(() => rtc.publish(streamId, stream, kbps))
+        .catch((e: unknown) => {
+          setError(String(e instanceof Error ? e.message : e));
+          stopShare();
+        });
+    };
 
     ws.onerror = () => setError(i18n.t("errors.screen_share_connection"));
 
@@ -81,7 +105,6 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
     }
 
     const hasAudio = displayStream.getAudioTracks().length > 0;
-    const mime = pickMime(hasAudio);
     const screenStreamId = crypto.randomUUID();
     streamIdsRef.current = [screenStreamId];
     streamsRef.current = [displayStream];
@@ -93,16 +116,15 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
         channel_id: channelId,
         stream_id: screenStreamId,
         kind: "screen",
-        mime,
+        mime: "video/vp8",
         has_audio: hasAudio,
-        transport: "chunks",
         ...declared,
       }));
     };
     ws.onopen = announce;
     if (ws.readyState === WebSocket.OPEN) announce();
 
-    startRecorder(ws, displayStream, channelId, screenStreamId, mime, opts.quality.kbps * 1000);
+    publish(displayStream, screenStreamId, opts.quality.kbps);
 
     if (opts.includeWebcam) {
       try {
@@ -120,13 +142,12 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
             channel_id: channelId,
             stream_id: webcamStreamId,
             kind: "webcam",
-            mime: pickMime(false),
+            mime: "video/vp8",
             has_audio: false,
-            transport: "chunks",
           }));
         }
 
-        startRecorder(ws, webcamStream, channelId, webcamStreamId, pickMime(false), 2_500_000);
+        publish(webcamStream, webcamStreamId, 2500);
       } catch {
         // webcam optional — screen share continues without it
       }
@@ -136,50 +157,17 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
       stopShare();
     });
 
-    bytesInWindowRef.current = 0;
+    let sentBefore = 0;
     kbpsIntervalRef.current = setInterval(() => {
-      const bytes = bytesInWindowRef.current;
-      bytesInWindowRef.current = 0;
-      setKbps(Math.round((bytes * 8) / 1000));
+      void Promise.all(streamIdsRef.current.map((id) => rtc.bytesSent(id))).then((all) => {
+        const total = all.reduce((a, b) => a + b, 0);
+        setKbps(Math.max(0, Math.round(((total - sentBefore) * 8) / 1000)));
+        sentBefore = total;
+      });
     }, 1000);
 
     setLocalStream(displayStream);
     setSharing(true);
-  }
-
-  function startRecorder(
-    ws: WebSocket,
-    stream: MediaStream,
-    cid: string,
-    streamId: string,
-    mime: string,
-    bitsPerSecond: number
-  ) {
-    const recorder = new MediaRecorder(stream, {
-      mimeType: mime,
-      videoBitsPerSecond: bitsPerSecond,
-    });
-
-    let seq = 0;
-    let isFirstChunk = true;
-
-    recorder.ondataavailable = async (e) => {
-      if (e.data.size === 0 || ws.readyState !== WebSocket.OPEN) return;
-      const buf = await e.data.arrayBuffer();
-      bytesInWindowRef.current += buf.byteLength;
-      ws.send(JSON.stringify({
-        type: "screen_share_chunk",
-        channel_id: cid,
-        stream_id: streamId,
-        seq: seq++,
-        is_init: isFirstChunk,
-      }));
-      ws.send(buf);
-      isFirstChunk = false;
-    };
-
-    recorder.start(250);
-    recordersRef.current.push(recorder);
   }
 
   function stopShare() {
@@ -187,9 +175,8 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
     const ids = streamIdsRef.current;
     const channel = channelId;
 
-    for (const recorder of recordersRef.current) {
-      try { recorder.stop(); } catch {}
-    }
+    rtcRef.current?.closeAll();
+    rtcRef.current = null;
     for (const stream of streamsRef.current) {
       for (const track of stream.getTracks()) track.stop();
     }
@@ -209,9 +196,7 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
       clearInterval(kbpsIntervalRef.current);
       kbpsIntervalRef.current = null;
     }
-    bytesInWindowRef.current = 0;
     wsRef.current = null;
-    recordersRef.current = [];
     streamsRef.current = [];
     setLocalStream(null);
     streamIdsRef.current = [];
@@ -219,5 +204,5 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
     setKbps(0);
   }
 
-  return { sharing, startShare, stopShare, error, kbps, loadStreamLimits, localStream };
+  return { sharing, startShare, stopShare, error, kbps, loadStreamLimits, audienceChoice, localStream };
 }

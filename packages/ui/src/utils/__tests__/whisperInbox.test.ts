@@ -16,7 +16,7 @@ describe("applyWhisperLogEvent", () => {
   it("marks the live entry ended on whisper stop, keeping startedAt", () => {
     const started = applyWhisperLogEvent([], "pk1", true, 1000);
     const stopped = applyWhisperLogEvent(started, "pk1", false, 5000);
-    expect(stopped).toEqual([{ pubkey: "pk1", startedAt: 1000, live: false }]);
+    expect(stopped).toEqual([{ pubkey: "pk1", startedAt: 1000, live: false, endedAt: 5000 }]);
   });
 
   it("reopens a new entry once a prior one has ended", () => {
@@ -24,7 +24,7 @@ describe("applyWhisperLogEvent", () => {
     const stopped = applyWhisperLogEvent(started, "pk1", false, 2000);
     const restarted = applyWhisperLogEvent(stopped, "pk1", true, 3000);
     expect(restarted).toEqual([
-      { pubkey: "pk1", startedAt: 1000, live: false },
+      { pubkey: "pk1", startedAt: 1000, live: false, endedAt: 2000 },
       { pubkey: "pk1", startedAt: 3000, live: true },
     ]);
   });

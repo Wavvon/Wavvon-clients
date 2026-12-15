@@ -5,7 +5,7 @@ import { listAccounts, switchAccountGuarded } from "../accounts/store";
 import type { User } from "../types";
 
 /** The props of the avatar menu: who this is, presence, settings, accounts. */
-export function useUserMenu({ users, publicKey, presence, onSetStatus, onSetCustomStatus, onOpenSettings, onOpenShortcuts }: {
+export function useUserMenu({ users, publicKey, presence, onSetStatus, onSetCustomStatus, onOpenSettings, onOpenShortcuts, shortcutsBinding, settingsNeedsAttention }: {
   users: User[];
   publicKey: string | null;
   presence: { status: PresenceStatus; custom: string | null };
@@ -13,6 +13,8 @@ export function useUserMenu({ users, publicKey, presence, onSetStatus, onSetCust
   onSetCustomStatus: (text: string) => void;
   onOpenSettings: (tab?: string) => void;
   onOpenShortcuts: () => void;
+  shortcutsBinding?: string;
+  settingsNeedsAttention?: boolean;
 }): UserMenuProps {
   const [accounts, setAccounts] = useState<MenuAccount[]>([]);
   useEffect(() => {
@@ -32,8 +34,10 @@ export function useUserMenu({ users, publicKey, presence, onSetStatus, onSetCust
     onOpenSettings,
     accounts,
     // A refusal (in voice, too soon) is explained on the accounts tab.
-    onSwitchAccount: (id) => { void switchAccountGuarded(id).then((refused) => { if (refused) onOpenSettings("accounts"); }); },
-    onAddAccount: () => onOpenSettings("accounts"),
+    onSwitchAccount: (id) => { void switchAccountGuarded(id).then((refused) => { if (refused) onOpenSettings("account"); }); },
+    onAddAccount: () => onOpenSettings("account"),
     onOpenShortcuts,
+    shortcutsBinding,
+    settingsNeedsAttention,
   };
 }

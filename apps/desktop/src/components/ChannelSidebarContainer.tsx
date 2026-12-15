@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Dispatch, SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import type { DragEndEvent } from "@dnd-kit/core";
-import { ChannelSidebar, camerasOn, useConfirm } from "@wavvon/ui";
+import { ChannelSidebar, camerasOn, canOpenHubAdmin, useConfirm } from "@wavvon/ui";
 import type { VoiceMoveMenuState, SoundboardChip, WhisperReplyBind, UnreadCounts } from "@wavvon/ui";
 import { formatPubkey, hubBannerUrl, type TreeNode } from "@wavvon/core";
 import { hasDraft } from "../utils/drafts";
@@ -61,6 +61,8 @@ interface Props {
   openFriends: () => void;
   openVoiceSettings: () => void;
   onDragEnd: (event: DragEndEvent) => void;
+  onSetChannelShown?: (channelIds: string[], shown: boolean) => Promise<void>;
+  onChangeSurveyAnswers?: () => void;
   showWhisperPanel: boolean;
   setShowWhisperPanel: Dispatch<SetStateAction<boolean>>;
   soundboardChipsByChannel: Record<string, SoundboardChip[]>;
@@ -97,6 +99,7 @@ export function ChannelSidebarContainer({
   openCreateChannelUnder, onChannelContextMenu,
   setShowCreateChannel, setChannelSettingsModal,
   leaveVoiceChannel, canMoveMembers, openFriends, openVoiceSettings, onDragEnd,
+  onSetChannelShown, onChangeSurveyAnswers,
   showWhisperPanel, setShowWhisperPanel, soundboardChipsByChannel,
   whisperReplyBind, onSetWhisperReplyBind,
   onRequestRemoveHub,
@@ -109,6 +112,7 @@ export function ChannelSidebarContainer({
       (r) => r.permissions?.includes("roles.manage") || r.permissions?.includes("channels.permissions"),
     );
   const canCreateInvites = isAdmin || myRoles.some((r) => r.permissions?.includes("channels.manage"));
+  const canDo = (p: string) => isAdmin || myRoles.some((r) => r.permissions?.includes(p));
   const canUseSoundboard = isAdmin || myRoles.some((r) => r.permissions?.includes("voice.soundboard.use"));
   const { t } = useTranslation();
   const { confirm, dialog } = useConfirm();
@@ -135,6 +139,7 @@ export function ChannelSidebarContainer({
       channels={channels}
       selectedChannel={channelMessages.selectedChannel}
       unreadByChannel={unreadCounts.unreadByChannel}
+      mentionsByChannel={unreadCounts.mentionsByChannel}
       collapsedCategories={collapsedCategories}
       voicePartByChannel={voice.voicePartByChannel}
       voiceChannelId={voice.voiceChannelId}
@@ -144,12 +149,15 @@ export function ChannelSidebarContainer({
       micBelowGate={voice.micBelowGate}
       onOpenVoiceSettings={openVoiceSettings}
       users={users}
+      dmPeerNames={dms.peerNames}
       publicKey={publicKey}
       pingByHub={hubLifecycle.pingByHub}
       hubBannerUrl={hubBannerUrl(activeHubUrl, caps.includes("hub.landing"), landing)}
       isAdmin={isAdmin}
       canOpenChannelSettings={canOpenChannelSettings}
       canCreateInvites={canCreateInvites}
+      canOpenHubAdmin={canOpenHubAdmin(canDo)}
+      canOpenHubAdminInvites={canDo("invites.manage")}
       hasDraft={hasDraft}
       hubNotifyMode={notifyPrefs.hubNotifyMode}
       hubDropdownOpen={hubDropdownOpen}
@@ -205,9 +213,12 @@ export function ChannelSidebarContainer({
       onToggleSelfMute={voice.toggleSelfMute}
       onToggleSelfDeafen={voice.toggleSelfDeafen}
       onDragEnd={onDragEnd}
+      onSetChannelShown={onSetChannelShown}
+      onChangeSurveyAnswers={onChangeSurveyAnswers}
       onToggleHideSilenced={() => setHideSilenced((v) => !v)}
       sharing={voice.sharing}
       onScreenShare={canScreenShare || voice.sharing ? voice.handleScreenShare : undefined}
+      screenShareUnavailableReason={voice.streamsWebrtc === false ? t("voice.share.hub_too_old") : undefined}
       voiceGains={voice.voiceGains}
       onSetVoiceGain={voice.setVoiceGain}
       inboundWhispers={whisper.inboundWhispers}

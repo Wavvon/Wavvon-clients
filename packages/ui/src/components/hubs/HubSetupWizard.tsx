@@ -117,21 +117,21 @@ export function HubSetupWizard({ actions, voiceChannels, onDismiss, onComplete }
           {!run && (
             <>
               <p className="muted">{t("hub_setup.subtitle")}</p>
-              <div className="theme-cards">
+              <div>
                 {HUB_TEMPLATES.map((template) => (
                   <button
                     key={template.id}
                     type="button"
-                    className="theme-card"
+                    className="choice"
                     onClick={() => pickTemplate(template.id)}
                   >
-                    <div className="theme-card-name">{t(`hub_setup.template.${template.id}.title`)}</div>
-                    <p className="theme-card-tagline">{t(`hub_setup.template.${template.id}.description`)}</p>
+                    <span className="choice-title">{t(`hub_setup.template.${template.id}.title`)}</span>
+                    <span className="choice-hint">{t(`hub_setup.template.${template.id}.description`)}</span>
                   </button>
                 ))}
-                <button type="button" className="theme-card" onClick={onDismiss}>
-                  <div className="theme-card-name">{t("hub_setup.blank.title")}</div>
-                  <p className="theme-card-tagline">{t("hub_setup.blank.description")}</p>
+                <button type="button" className="choice" onClick={onDismiss}>
+                  <span className="choice-title">{t("hub_setup.blank.title")}</span>
+                  <span className="choice-hint">{t("hub_setup.blank.description")}</span>
                 </button>
               </div>
             </>

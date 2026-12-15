@@ -21,6 +21,8 @@ export interface DefaultProfile {
   favorite_hubs: FavoriteHub[];
   show_hubs: boolean;
   birthday: string | null;
+  // The shared card's hidden hub badges, across every hub (badges.hide).
+  hidden_badges?: string[];
 }
 
 const DEFAULT_PROFILE_KEY = "wavvon.defaultProfile";
@@ -44,6 +46,7 @@ export function loadDefaultProfile(accountId?: string | null): DefaultProfile | 
           favorite_hubs: Array.isArray(p.favorite_hubs) ? p.favorite_hubs : [],
           show_hubs: p.show_hubs ?? false,
           birthday: p.birthday ?? null,
+          hidden_badges: Array.isArray(p.hidden_badges) ? p.hidden_badges.filter((x): x is string => typeof x === "string") : [],
         };
       }
     }

@@ -14,6 +14,7 @@ import {
   EncryptionWarningModal,
   Lightbox,
   BannerEditModal,
+  IdentityBackupPrompt,
 } from "@wavvon/ui";
 import {
   createEvent,
@@ -31,7 +32,6 @@ import { allianceActions } from "../../platform/adminActions";
 import { DESKTOP_DOWNLOAD_URL, DISCOVERY_URL, MULTI_HUB } from "../../constants";
 import { HubAdminContainer } from "../admin/HubAdminContainer";
 import type { AppModalsProps } from "./appModalsProps";
-import { IdentityBackupPrompt } from "@components/identity/IdentityBackupPrompt";
 
 // Every modal and context menu the app can put over itself.
 //
@@ -134,6 +134,7 @@ export function AppModals(p: AppModalsProps) {
         <HubAdminContainer
           hubAdmin={hubAdminState}
           channels={channels}
+          users={users}
           hubs={hubs}
           activeHubId={activeHubId}
           publicKey={publicKey}
@@ -161,6 +162,7 @@ export function AppModals(p: AppModalsProps) {
             setAddHubError(null);
           }}
           onBrowse={DISCOVERY_URL ? () => { setShowAddHub(false); setShowDiscover(true); } : undefined}
+          directoryUnavailable={MULTI_HUB && !DISCOVERY_URL}
         />
       )}
 
@@ -206,6 +208,7 @@ export function AppModals(p: AppModalsProps) {
           channel={channelSettingsCtx}
           voiceChannels={activeHubSupports("channels.voice")}
           slowmode={activeHubSupports("channels.slowmode")}
+          browse={activeHubSupports("channels.browse")}
           createParentId={createChannelCtx?.parentId ?? null}
           createParentName={createChannelCtx?.parentId ? (channels.find((c) => c.id === createChannelCtx.parentId)?.name ?? null) : null}
           createInitialIsCategory={createChannelCtx?.isCategory}
@@ -350,7 +353,6 @@ export function AppModals(p: AppModalsProps) {
         <RemoveHubModal
           hubName={removeHub.pending.hubName}
           homeHub={removeHub.homeHub}
-          hubFarewell={removeHub.farewell}
           onLeaveHub={removeHub.canLeave ? () => void removeHub.leave() : undefined}
           leaveNeedsInvite={removeHub.leaveNeedsInvite}
           onOpenHomeHubSettings={onOpenHomeHubSettings}

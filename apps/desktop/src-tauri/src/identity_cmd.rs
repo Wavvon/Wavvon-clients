@@ -57,11 +57,6 @@ pub(crate) fn get_my_public_key(state: State<'_, AppState>) -> Result<String, St
     device_public_key()
 }
 
-#[tauri::command]
-pub(crate) fn get_my_pubkey(state: State<'_, AppState>) -> Result<String, String> {
-    get_my_public_key(state)
-}
-
 // ---------------------------------------------------------------------------
 // Public profile / directory
 // ---------------------------------------------------------------------------
@@ -101,7 +96,7 @@ pub(crate) async fn fetch_public_profile(
 pub(crate) async fn submit_to_directory(
     directory_url: String,
     tags: Vec<String>,
-    language: String,
+    languages: Vec<String>,
     bio: String,
     invite_code: Option<String>,
     state: State<'_, AppState>,
@@ -115,7 +110,7 @@ pub(crate) async fn submit_to_directory(
         .json(&serde_json::json!({
             "hub_url": hub_url,
             "tags": tags,
-            "language": language,
+            "languages": languages,
             "bio": bio,
             "invite_code": invite_code,
         }))
@@ -141,7 +136,7 @@ pub(crate) async fn submit_to_directory(
         .json(&serde_json::json!({
             "hub_url": hub_url,
             "tags": tags,
-            "language": language,
+            "languages": languages,
             "bio": bio,
             "invite_code": invite_code,
             "canonical_payload": signed["canonical_payload"],

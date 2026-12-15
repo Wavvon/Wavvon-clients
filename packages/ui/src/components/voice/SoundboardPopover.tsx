@@ -2,7 +2,7 @@ import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { SoundboardClip } from "../../types";
 import { FocusTrap } from "../FocusTrap";
-import { SpeakerIcon } from "../Icons";
+import { SoundboardIcon } from "../Icons";
 
 const POPUP_HEIGHT = 260;
 
@@ -10,9 +10,11 @@ interface Props {
   onListClips: () => Promise<SoundboardClip[]>;
   onTrigger: (clip: SoundboardClip) => void;
   playingClipId: string | null;
+  /** Why the soundboard cannot be used right now; the button is disabled and says so. */
+  disabledReason?: string | null;
 }
 
-export function SoundboardPopover({ onListClips, onTrigger, playingClipId }: Props) {
+export function SoundboardPopover({ onListClips, onTrigger, playingClipId, disabledReason }: Props) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [popupStyle, setPopupStyle] = useState<CSSProperties>({});
@@ -80,10 +82,11 @@ export function SoundboardPopover({ onListClips, onTrigger, playingClipId }: Pro
         ref={btnRef}
         className="btn-icon-gear"
         onClick={handleOpen}
-        title={t("voice.soundboard")}
-        aria-label={t("voice.soundboard")}
+        disabled={!!disabledReason}
+        title={disabledReason ?? t("voice.soundboard")}
+        aria-label={disabledReason ?? t("voice.soundboard")}
       >
-        <SpeakerIcon size={14} />
+        <SoundboardIcon size={14} />
       </button>
       {open && (
         <>

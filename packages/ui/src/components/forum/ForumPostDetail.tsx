@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { StoredAttachment } from "../StoredAttachment";
 import { isAttachmentRef } from "../../utils/attachments";
 import type { PostDetail, ReplyView, ReactionCount, ForumAttachment, AttachmentRef, ForumTagDef, User } from "../../types";
-import { formatRelative, formatPubkey } from "@wavvon/core";
+import { formatRelative, formatPubkey, isAllianceReadNotGranted } from "@wavvon/core";
 import { describeForumWriteError } from "./forumErrors";
 import { ForumTagPicker } from "./ForumTagPicker";
 import { toggleTagSelection } from "../../utils/forumTags";
@@ -13,6 +13,8 @@ import { AutoGrowTextarea } from "../profile/AutoGrowTextarea";
 import { EmojiPicker } from "../content/EmojiPicker";
 import type { ForumActions } from "./ForumView";
 import { PinIcon, LockIcon, CloseIcon } from "../Icons";
+import { FormerMemberPillFor } from "../users/FormerMemberPill";
+import { askConfirm } from "../ConfirmDialog";
 
 const NO_MENTIONS = new Set<string>();
 // 5 text rows at the --leading-normal line-height (1.5 * 14px).
@@ -33,16 +35,13 @@ interface Props {
   actions: ForumActions;
   onBack: () => void;
   /** Set when this post lives in a read-through alliance-shared forum, not a
-   * locally-owned channel -- routes the detail fetch (and, when `canWrite`
-   * allows it, replies/reactions) through the alliance proxy. `readOnly`
-   * always disables moderation and edit/delete, which have no alliance
-   * write-proxy regardless of policy. */
+   * locally-owned channel -- routes the detail fetch, replies and reactions
+   * through the alliance proxy. `readOnly` always disables moderation and
+   * edit/delete, which have no alliance write-proxy. */
   allianceId?: string;
+  /** The hub proxies removing a reaction and reacting to a reply. */
+  allianceFullReactions?: boolean;
   readOnly?: boolean;
-  /** Whether replying and reacting to posts is allowed in this alliance
-   * context (forum_remote_write !== "none"). Ignored when `allianceId` is
-   * unset -- local channels are always writable per the caller's roles. */
-  canWrite?: boolean;
   hubUrl?: string;
   canAttach?: boolean;
   /** Channel setting (forum.md §10.1) -- block a retag-to-zero edit. */
@@ -56,9 +55,12 @@ interface ReactionBarProps {
   reactions: ReactionCount[];
   onToggle: (emoji: string, me: boolean) => void;
   readOnly?: boolean;
+  /** Set when this hub cannot do it: the control shows disabled, saying why. */
+  addBlocked?: string;
+  removeBlocked?: string;
 }
 
-function ReactionBar({ reactions, onToggle, readOnly }: ReactionBarProps) {
+function ReactionBar({ reactions, onToggle, readOnly, addBlocked, removeBlocked }: ReactionBarProps) {
   const { t } = useTranslation();
   const [pickerOpen, setPickerOpen] = useState(false);
 
@@ -77,21 +79,26 @@ function ReactionBar({ reactions, onToggle, readOnly }: ReactionBarProps) {
 
   return (
     <div className="reaction-bar">
-      {shown.map((r) => (
-        <button
-          key={r.emoji}
-          className={`reaction-chip${r.me ? " active" : ""}`}
-          onClick={() => onToggle(r.emoji, r.me)}
-          title={r.me ? t("forum.reaction.remove") : t("forum.reaction.add")}
-        >
-          {r.emoji} {r.count}
-        </button>
-      ))}
+      {shown.map((r) => {
+        const blocked = r.me ? removeBlocked : addBlocked;
+        return (
+          <button
+            key={r.emoji}
+            className={`reaction-chip${r.me ? " active" : ""}`}
+            onClick={() => onToggle(r.emoji, r.me)}
+            disabled={!!blocked}
+            title={blocked ?? (r.me ? t("forum.reaction.remove") : t("forum.reaction.add"))}
+          >
+            {r.emoji} {r.count}
+          </button>
+        );
+      })}
       <div style={{ position: "relative", display: "inline-block" }}>
         <button
           className="btn-ghost reaction-add-btn"
           onClick={() => setPickerOpen((v) => !v)}
-          title={t("forum.reaction.add")}
+          disabled={!!addBlocked}
+          title={addBlocked ?? t("forum.reaction.add")}
         >
           +
         </button>
@@ -148,13 +155,14 @@ function AttachmentList({ attachments, hubUrl = "" }: { attachments: (Attachment
 }
 
 export function ForumPostDetail({
-  postId, channelId, publicKey, isAdmin, canManagePosts, actions, onBack, allianceId, readOnly, canWrite = true,
+  postId, channelId, publicKey, isAdmin, canManagePosts, actions, onBack, allianceId, allianceFullReactions = false, readOnly,
   forumRequireTag, users, hubUrl, canAttach,
 }: Props) {
   const { t } = useTranslation();
   const [post, setPost] = useState<PostDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [readRefused, setReadRefused] = useState(false);
   const [replyBody, setReplyBody] = useState("");
   const [replyTo, setReplyTo] = useState<string | undefined>(undefined);
   const [submitting, setSubmitting] = useState(false);
@@ -176,7 +184,7 @@ export function ForumPostDetail({
 
   function fetchPage(after?: string) {
     return allianceId
-      ? actions.getAlliancePost!(allianceId, channelId, postId, after)
+      ? actions.getAlliancePost(allianceId, channelId, postId, after)
       : actions.getPost(channelId, postId, after);
   }
 
@@ -192,8 +200,10 @@ export function ForumPostDetail({
         p.reply_cursor = next.reply_cursor;
       }
       setPost(p);
+      setReadRefused(false);
     } catch (e) {
-      setError(String(e));
+      if (allianceId && isAllianceReadNotGranted(e)) setReadRefused(true);
+      else setError(String(e));
     }
   }
 
@@ -242,7 +252,7 @@ export function ForumPostDetail({
     setSubmitting(true);
     try {
       if (allianceId) {
-        await actions.createAllianceReply!(allianceId, channelId, post.id, replyBody.trim(), replyTo);
+        await actions.createAllianceReply(allianceId, channelId, post.id, replyBody.trim(), replyTo);
       } else {
         // Upload every pending file before creating the reply -- a partial
         // upload failure must not leave a reply with some attachments missing.
@@ -281,7 +291,7 @@ export function ForumPostDetail({
 
   async function handleDeletePost() {
     if (!post) return;
-    if (!confirm(t("forum.detail.delete_post_confirm"))) return;
+    if (!(await askConfirm({ title: t("forum.detail.delete_post_confirm"), confirmLabel: t("forum.detail.delete"), danger: true }))) return;
     try {
       await actions.deletePost(channelId, post.id);
       onBack();
@@ -304,7 +314,7 @@ export function ForumPostDetail({
 
   async function handleDeleteReply(replyId: string) {
     if (!post) return;
-    if (!confirm(t("forum.detail.delete_reply_confirm"))) return;
+    if (!(await askConfirm({ title: t("forum.detail.delete_reply_confirm"), confirmLabel: t("forum.detail.delete"), danger: true }))) return;
     try {
       await actions.deleteReply(channelId, post.id, replyId);
       await reload();
@@ -337,11 +347,7 @@ export function ForumPostDetail({
     if (!post) return;
     try {
       if (allianceId) {
-        // ponytail: alliance forum federation only proxies adding a
-        // reaction, not removing one -- a repeat click on an already-active
-        // reaction here is a no-op until an unreact proxy exists.
-        if (me) return;
-        await actions.reactAlliancePost!(allianceId, channelId, post.id, emoji);
+        await actions.reactAlliance(allianceId, channelId, post.id, null, emoji, !me);
       } else if (me) {
         await actions.removePostReaction(channelId, post.id, emoji);
       } else {
@@ -356,20 +362,33 @@ export function ForumPostDetail({
   async function handleReplyReaction(replyId: string, emoji: string, me: boolean) {
     if (!post) return;
     try {
-      if (me) {
+      if (allianceId) {
+        await actions.reactAlliance(allianceId, channelId, post.id, replyId, emoji, !me);
+      } else if (me) {
         await actions.removeReplyReaction(channelId, post.id, replyId, emoji);
       } else {
         await actions.addReplyReaction(channelId, post.id, replyId, emoji);
       }
       await reload();
     } catch (e) {
-      setError(String(e));
+      setError(describeForumWriteError(e, t));
     }
   }
 
   const canModerate = !readOnly && (isAdmin || canManagePosts);
+  const hubCannotReact = allianceId && !allianceFullReactions ? t("forum.reaction.hub_cannot") : undefined;
 
   if (loading) return <div className="forum-detail"><p className="muted">{t("forum.detail.loading")}</p></div>;
+  if (readRefused) {
+    return (
+      <div className="forum-detail">
+        <div className="forum-detail-nav">
+          <button className="btn-secondary" onClick={onBack}>{t("forum.detail.back")}</button>
+        </div>
+        <p className="muted">{t("forum.errors.read_not_granted")}</p>
+      </div>
+    );
+  }
   if (error) return <div className="forum-detail"><p className="error-text">{error}</p></div>;
   if (!post) return null;
 
@@ -386,7 +405,7 @@ export function ForumPostDetail({
           {post.is_locked && <span className="forum-badge lock" title={t("forum.detail.locked")}><LockIcon size={12} /></span>}
         </h1>
         <div className="forum-post-submeta muted">
-          {!post.is_deleted && <span className="forum-post-author">{authorLabel(users, post.author_pubkey)} · </span>}
+          {!post.is_deleted && <span className="forum-post-author">{authorLabel(users, post.author_pubkey)} {!post.author_hub && <FormerMemberPillFor pubkey={post.author_pubkey} />} · </span>}
           {formatRelative(post.created_at)}
           {post.edited_at && ` ${t("forum.detail.edited_at", { when: formatRelative(post.edited_at) })}`}
           {post.author_hub && <span title={post.author_hub}> {t("forum.detail.via", { hub: formatPubkey(post.author_hub) })}</span>}
@@ -466,7 +485,7 @@ export function ForumPostDetail({
           <ReactionBar
             reactions={post.reactions ?? []}
             onToggle={(emoji, me) => void handlePostReaction(emoji, me)}
-            readOnly={!canWrite}
+            removeBlocked={hubCannotReact}
           />
         </>
       )}
@@ -491,8 +510,8 @@ export function ForumPostDetail({
             onReplyTo={(id) => setReplyTo(replyTo === id ? undefined : id)}
             replyingTo={replyTo}
             onReaction={(emoji, me) => void handleReplyReaction(reply.id, emoji, me)}
+            reactionsBlocked={hubCannotReact}
             readOnly={readOnly}
-            canWrite={canWrite}
             users={users}
           />
         ))}
@@ -503,11 +522,7 @@ export function ForumPostDetail({
         )}
       </div>
 
-      {!canWrite ? (
-        <div className="forum-locked-banner">
-          <span>{t("forum.detail.read_only_banner")}</span>
-        </div>
-      ) : post.is_locked && !canModerate ? (
+      {post.is_locked && !canModerate ? (
         <div className="forum-locked-banner">
           <span>{t("forum.detail.locked_banner")}</span>
         </div>
@@ -593,8 +608,9 @@ interface ReplyRowProps {
   onDelete: (id: string) => void;
   onReplyTo: (id: string) => void;
   onReaction: (emoji: string, me: boolean) => void;
+  /** Why this hub cannot react to replies here, if it cannot. */
+  reactionsBlocked?: string;
   readOnly?: boolean;
-  canWrite?: boolean;
   users: User[];
 }
 
@@ -602,7 +618,7 @@ function ForumReplyRow({
   reply, replies, publicKey, canModerate,
   editingId, editingBody, replyingTo,
   onEditStart, onEditSave, onEditCancel, onEditBodyChange, onDelete, onReplyTo, onReaction,
-  readOnly, canWrite = true, users, hubUrl,
+  reactionsBlocked, readOnly, users, hubUrl,
 }: ReplyRowProps) {
   const { t } = useTranslation();
   const quotedReply = reply.reply_to_id ? replies.find((r) => r.id === reply.reply_to_id) : null;
@@ -616,7 +632,7 @@ function ForumReplyRow({
         </div>
       )}
       <div className="forum-reply-meta muted">
-        {!reply.is_deleted && <span className="forum-post-author">{authorLabel(users, reply.author_pubkey)} · </span>}
+        {!reply.is_deleted && <span className="forum-post-author">{authorLabel(users, reply.author_pubkey)} {!reply.author_hub && <FormerMemberPillFor pubkey={reply.author_pubkey} />} · </span>}
         {formatRelative(reply.created_at)}
         {reply.edited_at && ` ${t("forum.detail.edited")}`}
         {reply.author_hub && <span title={reply.author_hub}> {t("forum.detail.via", { hub: formatPubkey(reply.author_hub) })}</span>}
@@ -649,23 +665,20 @@ function ForumReplyRow({
           <ReactionBar
             reactions={reply.reactions ?? []}
             onToggle={onReaction}
-            readOnly={readOnly}
+            addBlocked={reactionsBlocked}
+            removeBlocked={reactionsBlocked}
           />
-          {(canWrite || !readOnly) && (
-            <div className="forum-reply-actions">
-              {canWrite && (
-                <button className="btn-ghost" onClick={() => onReplyTo(reply.id)}>
-                  {replyingTo === reply.id ? t("forum.detail.cancel_reply") : t("forum.detail.reply")}
-                </button>
-              )}
-              {!readOnly && (canModerate || reply.author_pubkey === publicKey) && (
-                <>
-                  <button className="btn-ghost" onClick={() => onEditStart(reply)}>{t("forum.detail.edit")}</button>
-                  <button className="btn-ghost danger" onClick={() => onDelete(reply.id)}>{t("forum.detail.delete")}</button>
-                </>
-              )}
-            </div>
-          )}
+          <div className="forum-reply-actions">
+            <button className="btn-ghost" onClick={() => onReplyTo(reply.id)}>
+              {replyingTo === reply.id ? t("forum.detail.cancel_reply") : t("forum.detail.reply")}
+            </button>
+            {!readOnly && (canModerate || reply.author_pubkey === publicKey) && (
+              <>
+                <button className="btn-ghost" onClick={() => onEditStart(reply)}>{t("forum.detail.edit")}</button>
+                <button className="btn-ghost danger" onClick={() => onDelete(reply.id)}>{t("forum.detail.delete")}</button>
+              </>
+            )}
+          </div>
         </>
       )}
     </div>

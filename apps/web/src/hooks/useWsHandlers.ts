@@ -5,10 +5,12 @@ import {
   refreshHubInfo, listHubs, fetchVoiceRoster, fetchAllUsers,
 } from "@platform";
 import type { WsHandlers } from "@platform";
-import { mentionsName, playMentionPing, playSound, takeAppJoin, appSessionKey } from "@wavvon/core";
+import { playMentionPing, playSound, takeAppJoin, appSessionKey } from "@wavvon/core";
+import { addressedToMe, notifyDelivery } from "@wavvon/ui";
 import type { Channel, Message, User, Hub, MeInfo, VoiceParticipant, NotifyMode } from "@shared/types";
 import type { AppCloseEvent, AppLaunchEvent, AppOpenEvent, PresenceStatus } from "../types";
 import i18n from "@wavvon/i18n";
+import { PINS_CHANGED } from "../utils/pinsChanged";
 
 export interface UseWsHandlersParams {
   activeHubIdRef: RefObject<string | null>;
@@ -28,12 +30,14 @@ export interface UseWsHandlersParams {
   setChannels: React.Dispatch<React.SetStateAction<Channel[]>>;
   setHubs: React.Dispatch<React.SetStateAction<Hub[]>>;
   setActiveHubTimezone: React.Dispatch<React.SetStateAction<string | null>>;
+  /** Roles changed on the open hub: read `/me` again (own roles, and through
+   *  them the composer's role list). */
+  onRolesChanged: () => void;
   setVoicePartByChannel: React.Dispatch<React.SetStateAction<Record<string, VoiceParticipant[]>>>;
   onDm: (raw: unknown) => void;
   onDmMemberChanged: (raw: unknown) => void;
   receiveTyping: (raw: Record<string, unknown>) => void;
   onScreenShare: (raw: unknown) => void;
-  onScreenShareChunk: (streamId: string, isInit: boolean, data: ArrayBuffer) => void;
   resubscribeStreams: () => void;
   receiveSoundboardPlayed: (raw: unknown) => void;
   handleStatusChange: (hubId: string, hubName: string, connected: boolean, setAssertive: (msg: string) => void) => void;
@@ -59,6 +63,7 @@ export interface UseWsHandlersParams {
   handleVideoMessage: (raw: Record<string, unknown>) => void;
   receiveWhisperEvent: (senderPubkey: string, isWhisper: boolean) => void;
   onVoiceMovePush: (raw: unknown) => void;
+  onVoiceKickedPush: (raw: unknown) => void;
   setActiveApps: React.Dispatch<React.SetStateAction<Map<string, AppLaunchEvent>>>;
   setActiveOpenApp: React.Dispatch<React.SetStateAction<{ event: AppOpenEvent; hubUrl: string } | null>>;
 }
@@ -74,13 +79,13 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
     activeHubIdRef, hubsRef, selectedChannelRef, meInfoRef, publicKeyRef,
     myPresenceRef, effectiveNotifyModeRef, mentionPingEnabledRef, whisperOptoutRef,
     setMessages, setStickToBottom, setNewWhileScrolledUp, bumpUnread,
-    setUsers, setChannels, setHubs, setActiveHubTimezone, setVoicePartByChannel,
-    onDm, onDmMemberChanged, receiveTyping, onScreenShare, onScreenShareChunk, resubscribeStreams,
+    setUsers, setChannels, setHubs, setActiveHubTimezone, onRolesChanged, setVoicePartByChannel,
+    onDm, onDmMemberChanged, receiveTyping, onScreenShare, resubscribeStreams,
     receiveSoundboardPlayed, handleStatusChange, setAssertiveAnnouncement, showHubError, onAnyMessageDeleted,
     loadHubDataRef, voiceOnVoiceState, voiceOnVoiceZoneState, voiceOnVoiceZoneCreated,
     voiceOnVoiceZoneDestroyed, voiceOnVoicePositionUpdated, voiceOnVoicePositionRefused, voiceOnVoiceKeyReceived,
     voiceOnVoiceKeyRequest, handleVideoMessage,
-    receiveWhisperEvent, onVoiceMovePush, setActiveApps, setActiveOpenApp,
+    receiveWhisperEvent, onVoiceMovePush, onVoiceKickedPush, setActiveApps, setActiveOpenApp,
   } = deps;
 
   const stableHandlersRef = useRef<WsHandlers>({});
@@ -98,34 +103,44 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
         const selCh = selectedChannelRef.current;
         const isActiveHub = msgHubId === activeHub;
         const isActiveChannel = isActiveHub && m.channel_id === selCh?.id;
+        const myPk = publicKeyRef.current;
+        // Role names only for the open hub: the roles are that hub's.
+        const myRoleNames = isActiveHub
+          ? (meInfoRef.current?.roles ?? []).filter((r) => r.mentionable).map((r) => r.name)
+          : [];
+        const addressed = addressedToMe(msg, meInfoRef.current?.display_name, myPk, myRoleNames);
+        const d = notifyDelivery({
+          mode: msgHubId && typeof m.channel_id === "string"
+            ? effectiveNotifyModeRef.current(msgHubId, m.channel_id)
+            : "all",
+          own: msg.sender === myPk,
+          addressed,
+          inActiveChannel: isActiveChannel,
+          dnd: myPresenceRef.current.status === "dnd",
+          focused: typeof document !== "undefined" && document.hasFocus(),
+        });
         if (isActiveChannel) {
-          if (msg.sender !== publicKeyRef.current) playSound("message");
+          if (d.messageSound) playSound("message");
           setMessages((prev) => prev.some((x) => x.id === msg.id) ? prev : [...prev, msg]);
           setStickToBottom((stick) => { if (stick) setNewWhileScrolledUp(0); else setNewWhileScrolledUp((n) => n + 1); return stick; });
         }
-        const myName = meInfoRef.current?.display_name ?? null;
-        const myPk = publicKeyRef.current;
-        const isMention = (myName && mentionsName(msg.content, myName)) ||
-          (myPk && msg.content.includes(myPk));
-        if (!isActiveChannel && msgHubId && m.channel_id) {
-          bumpUnread(msgHubId, m.channel_id as string, !!isMention && msg.sender !== myPk);
+        if (d.unread && msgHubId && m.channel_id) {
+          bumpUnread(msgHubId, m.channel_id as string, d.unreadMention);
         }
-        // Read-time notification gate, two independent quiets: "dnd"
-        // presence (global) and a "silent" notify mode on this hub or
-        // channel (hub mute). Either way unreads still accumulate.
-        const silenced = myPresenceRef.current.status === "dnd" ||
-          (!!msgHubId && typeof m.channel_id === "string" &&
-            effectiveNotifyModeRef.current(msgHubId, m.channel_id) === "silent");
-        if (isMention && msg.sender !== myPk && !silenced) {
-          if (mentionPingEnabledRef.current) {
-            try { playMentionPing(); } catch { /* audio context may not be ready */ }
-          }
-          if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-            new Notification(i18n.t("notify.mentioned_you", { name: msg.sender_name ?? i18n.t("notify.someone") }), {
-              body: msg.content.slice(0, 100),
-              tag: msg.id,
-            });
-          }
+        if (d.mentionPing && mentionPingEnabledRef.current) {
+          try { playMentionPing(); } catch { /* audio context may not be ready */ }
+        }
+        if (d.systemNotification && typeof Notification !== "undefined" && Notification.permission === "granted") {
+          const name = msg.sender_name ?? i18n.t("notify.someone");
+          const hubName = hubsRef.current.find((h) => h.hub_id === msgHubId)?.hub_name ?? "";
+          new Notification(
+            !addressed
+              ? i18n.t("notify.new_message", { name, hub: hubName })
+              : msg.reply_to?.sender === myPk
+                ? i18n.t("notify.replied_you", { name })
+                : i18n.t("notify.mentioned_you", { name }),
+            { body: msg.content.slice(0, 100), tag: msg.id },
+          );
         }
       } else if (type === "message_edited") {
         if (msgHubId !== activeHub) return;
@@ -173,6 +188,11 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       if (m._hub_id !== activeHubIdRef.current) return;
       onVoiceMovePush(raw);
     },
+    onVoiceKicked: (raw) => {
+      const m = raw as { _hub_id?: string };
+      if (m._hub_id !== activeHubIdRef.current) return;
+      onVoiceKickedPush(raw);
+    },
     onVoiceState: (raw) => {
       const m = raw as { _hub_id?: string };
       if (m._hub_id !== activeHubIdRef.current) return;
@@ -182,7 +202,6 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       receiveTyping(raw as Record<string, unknown>);
     },
     onScreenShare,
-    onScreenShareChunk,
     onStatusChange: (connected, hubId) => {
       const hubName = hubsRef.current.find((h) => h.hub_id === hubId)?.hub_name ?? "hub";
       handleStatusChange(hubId, hubName, connected, setAssertiveAnnouncement);
@@ -221,6 +240,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
     onPin: (raw) => {
       const m = raw as Record<string, unknown>;
       if (m._hub_id !== activeHubIdRef.current) return;
+      window.dispatchEvent(new CustomEvent(PINS_CHANGED, { detail: m.channel_id }));
     },
     onPoll: (raw) => {
       const m = raw as Record<string, unknown>;
@@ -262,6 +282,9 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       hubFetch("/channels").then((r) => r.json() as Promise<Channel[]>).then(setChannels).catch(() => {});
       fetchAllUsers().then(setUsers).catch(() => {});
       fetchVoiceRoster().then(setVoicePartByChannel).catch(() => {});
+    },
+    onRolesUpdated: (hubId) => {
+      if (hubId === activeHubIdRef.current) onRolesChanged();
     },
     onHubUpdated: (hubId) => {
       refreshHubInfo(hubId).then((info) => {

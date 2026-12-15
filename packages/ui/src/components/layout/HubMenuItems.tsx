@@ -18,6 +18,10 @@ export interface HubMenuItemsProps {
   /** The address a member pastes into "join a hub". */
   hubUrl?: string;
   isAdmin: boolean;
+  /** Holds a permission behind some hub settings page. Falls back to isAdmin. */
+  canOpenHubAdmin?: boolean;
+  /** Holds invites.manage: Invite people opens the admin Invites page. Falls back to isAdmin. */
+  canOpenHubAdminInvites?: boolean;
   canCreateInvites?: boolean;
   hideSilenced?: boolean;
   hubNotifyMode: Record<string, NotifyMode>;
@@ -52,6 +56,8 @@ export function HubMenuItems({
   activeHubId,
   hubUrl,
   isAdmin,
+  canOpenHubAdmin,
+  canOpenHubAdminInvites,
   canCreateInvites,
   hideSilenced,
   hubNotifyMode,
@@ -77,14 +83,16 @@ export function HubMenuItems({
   const hasUnread =
     !!activeHubId && Object.keys(unreadByChannel[activeHubId] ?? {}).length > 0;
 
+  const invitesPage = canOpenHubAdminInvites ?? isAdmin;
+
   return (
     <>
-      {(canCreateInvites ?? isAdmin) && (
+      {((canCreateInvites ?? isAdmin) || invitesPage) && (
         <button
           className={item}
           onClick={() => {
             onDone();
-            if (isAdmin) onOpenHubAdminInvites();
+            if (invitesPage) onOpenHubAdminInvites();
             else onOpenQuickInvite?.();
           }}
         >
@@ -92,7 +100,7 @@ export function HubMenuItems({
         </button>
       )}
 
-      {isAdmin && (
+      {(canOpenHubAdmin ?? isAdmin) && (
         <button className={item} onClick={() => { onDone(); onOpenHubAdmin(); }}>
           {t("hub.settings")}
         </button>

@@ -27,7 +27,6 @@ export type {
   AllianceDetail,
   AllianceInvite,
   WsScreenShareStarted,
-  WsScreenShareChunkOut,
   WsScreenShareStopped,
   SyncResult,
   PendingAllianceInvite,
@@ -45,7 +44,6 @@ export type {
   SurveyResponseAdmin,
   HubCertification,
   BlockEntry,
-  IgnoreEntry,
   AppOpenEvent,
   AppCloseEvent,
   CertPayload,
@@ -82,6 +80,12 @@ export interface Channel {
   event_id?: string | null;
   /** Forum channels only (forum.md §10.1): require at least one tag on new posts. */
   forum_require_tag?: boolean;
+  /** Shown on arrival as set on this row (channel-browse.md, `channels.browse`):
+   *  null on a channel that inherits its category's. Absent on older hubs. */
+  default_shown?: boolean | null;
+  /** Whether the member shows this channel in the sidebar. Absent on hubs
+   *  without `channels.browse`, where every channel is shown. */
+  shown?: boolean;
 }
 
 export type { PinnedMessageEntry as PinnedMessage } from "@wavvon/ui";
@@ -99,8 +103,6 @@ export type {
   EventMoveAssignment,
   VoiceParticipant,
 } from "@wavvon/ui";
-
-export type NotifLevel = "all" | "mentions" | "none";
 
 export type { ReplyContext, Message, User } from "@wavvon/ui";
 
@@ -216,6 +218,7 @@ export type {
 export interface HubSelfTagSettings {
   self_tags: string[];
   nsfw: boolean;
+  emoji?: Record<string, string>;
 }
 
 // ---- Hub Certifications ----
@@ -256,13 +259,6 @@ export interface Report {
   reason: string;
   reported_at: number;
   status: string;
-}
-
-export interface ModerationSettings {
-  webhook_url?: string;
-  webhook_secret_set: boolean;
-  circuit_open: boolean;
-  circuit_open_until: number | null;
 }
 
 export interface BanlistSource {

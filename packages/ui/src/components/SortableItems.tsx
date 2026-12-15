@@ -3,9 +3,10 @@ import { useTranslation } from "react-i18next";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { Channel } from "@wavvon/core";
-import type { VoiceParticipant } from "../types";
-import { ChannelIcon, VolumeIcon, GearIcon, PlusIcon, CloseIcon, ChevronIcon, ExpandIcon, BellOffIcon, CameraOnIcon } from "./Icons";
+import type { SoundboardChip, VoiceParticipant } from "../types";
+import { ChannelIcon, VolumeIcon, GearIcon, PlusIcon, CloseIcon, ChevronIcon, ExpandIcon, BellOffIcon, CameraOnIcon, MicOffIcon, DeafenIcon } from "./Icons";
 import { Avatar } from "./Avatar";
+import { SoundboardBurst } from "./SoundboardBurst";
 import { safeRoleColor } from "../utils/roleAppearance";
 
 /** Hub icon wrapped in dnd-kit's useSortable so the user can drag-reorder
@@ -37,6 +38,26 @@ export function SortableHubIcon({
 /** A single voice-roster row. Right-click opens the caller's move-to-channel
  *  menu when provided (desktop has none — it never grew that feature);
  *  otherwise it falls back to desktop's own per-participant gain popover. */
+/** A participant's own mute or deafen, as they reported it. */
+export function SelfStateIcon({ participant }: { participant: VoiceParticipant }) {
+  const { t } = useTranslation();
+  if (participant.deafened) {
+    return (
+      <span className="voice-self-state" title={t("voice.participant.deafened")} aria-label={t("voice.participant.deafened")}>
+        <DeafenIcon size={13} muted />
+      </span>
+    );
+  }
+  if (participant.muted) {
+    return (
+      <span className="voice-self-state" title={t("voice.participant.muted")} aria-label={t("voice.participant.muted")}>
+        <MicOffIcon size={13} />
+      </span>
+    );
+  }
+  return null;
+}
+
 function VoiceParticipantRow({
   participant,
   avatar,
@@ -44,10 +65,12 @@ function VoiceParticipantRow({
   cameraOn,
   gain,
   isWhisperingToMe,
+  soundboardChips,
   onSetGain,
   onContextMenu,
 }: {
   participant: VoiceParticipant;
+  soundboardChips?: SoundboardChip[];
   avatar?: string | null;
   speaking?: boolean;
   cameraOn?: boolean;
@@ -63,7 +86,7 @@ function VoiceParticipantRow({
   return (
     <li
       className={`channel-participant${speaking ? " speaking" : ""}`}
-      title={participant.public_key}
+      data-pubkey={participant.public_key}
       onContextMenu={
         onContextMenu || onSetGain
           ? (e) => {
@@ -78,12 +101,14 @@ function VoiceParticipantRow({
       {/* A face, at the same size as a channel name. Who is in a room is the
           reason anyone walks into it, so the roster is not a footnote. */}
       <Avatar src={avatar} name={label} pubkey={participant.public_key} size={22} />
+      <SoundboardBurst chips={soundboardChips} pubkey={participant.public_key} />
       <span className="channel-participant-name">{label}</span>
       {cameraOn && (
         <span className="muted" title={t("voice.participant.camera_on")} aria-label={t("voice.participant.camera_on")}>
           <CameraOnIcon />
         </span>
       )}
+      <SelfStateIcon participant={participant} />
       {participant.visiting_from && (
         <span className="participant-visiting-from" title={t("voice.participant.visiting_from", { hub: participant.visiting_from })}>
           {participant.visiting_from}
@@ -129,7 +154,6 @@ function VoiceParticipantRow({
   );
 }
 
-const SUMMARY_AFTER = 3;
 
 /** "banana, you and 40 others": the first two names, self as "you", then a count. */
 export function voiceSummary(
@@ -143,6 +167,10 @@ export function voiceSummary(
   const names = self ? [...named, t("channel.voice.you")] : named;
   return t("channel.voice.summary", { names: names.join(", "), count: participants.length - names.length });
 }
+
+// Up to this many people a room lists them in full; past it, a face stack
+// and one line sum it up and the roster opens on demand.
+const SUMMARY_AFTER = 3;
 
 export function SortableChannelItem({
   channel,
@@ -167,6 +195,7 @@ export function SortableChannelItem({
   avatars,
   speaking,
   cameraOn,
+  soundboardChips,
   hasDraft,
   joinable = true,
   onClick,
@@ -209,6 +238,8 @@ export function SortableChannelItem({
   /** Pubkeys with their camera on; a camera is seen only inside its room,
    *  so this is how the sidebar says who has one on. */
   cameraOn?: Set<string>;
+  /** Recent soundboard plays in this room, for the burst on the player. */
+  soundboardChips?: SoundboardChip[];
   /** Unsent-draft lookup, keyed by `${hubId}/${channelId}`. Omit to hide the badge. */
   hasDraft?: (draftKey: string) => boolean;
   /** A double click joins voice here; false on a hub where only voice
@@ -282,7 +313,7 @@ export function SortableChannelItem({
               onClick={(e) => { e.stopPropagation(); onSettings(e); }}
               title={t("channel.sidebar.channel_settings")}
               aria-label={t("channel.sidebar.channel_settings")}
-            >
+            >
               <GearIcon size={14} />
             </button>
           </div>
@@ -345,9 +376,13 @@ export function SortableChannelItem({
         {depthOverflow && (
           <span className="channel-depth-marker" aria-hidden="true">›</span>
         )}
-        {!isSpawner && unread && <span className="channel-unread-dot" aria-hidden="true" />}
         <ChannelIcon icon={channel.icon} customIconSvg={channel.custom_icon_svg} channelType={channel.channel_type} />
         <span className="channel-name">{channel.name}</span>
+        {!isSpawner && (mentionCount ?? 0) > 0 ? (
+          <span className="hub-unread-pill mention channel-mention-pill" aria-hidden="true">{mentionCount! > 99 ? "99+" : mentionCount}</span>
+        ) : !isSpawner && unread ? (
+          <span className="channel-unread-dot" aria-hidden="true" />
+        ) : null}
         {!isSpawner && participants.length > 0 && (
           <span className="channel-voice-count" title={t("channel.voice.count", { count: participants.length })}>
             {participants.length}
@@ -373,7 +408,7 @@ export function SortableChannelItem({
             onClick={(e) => { e.stopPropagation(); onSettings(e); }}
             title={t("channel.sidebar.channel_settings")}
             aria-label={t("channel.sidebar.channel_settings")}
-          >
+          >
             <GearIcon size={14} />
           </button>
         )}
@@ -385,7 +420,14 @@ export function SortableChannelItem({
           aria-expanded={rosterOpen}
           onClick={() => setRosterOpen((v) => !v)}
         >
-          {voiceSummary(participants, selfPubkey, t)}
+          <span className="channel-voice-stack" aria-hidden="true">
+            {participants.slice(0, 3).map((p) => (
+              <span key={p.public_key} className={`channel-voice-face${speaking?.has(p.public_key) ? " speaking" : ""}`}>
+                <Avatar src={avatars?.get(p.public_key)} name={p.display_name || p.public_key} pubkey={p.public_key} size={20} self={p.public_key === selfPubkey} />
+              </span>
+            ))}
+          </span>
+          <span className="channel-voice-names">{voiceSummary(participants, selfPubkey, t)}</span>
         </button>
       )}
       {!isSpawner && participants.length > 0 && (!busy || rosterOpen) && (
@@ -399,6 +441,7 @@ export function SortableChannelItem({
               cameraOn={cameraOn?.has(p.public_key)}
               gain={voiceGains?.[p.public_key] ?? 100}
               isWhisperingToMe={inboundWhispers?.has(p.public_key)}
+              soundboardChips={soundboardChips}
               onSetGain={onSetVoiceGain}
               onContextMenu={onParticipantContextMenu ? (e) => onParticipantContextMenu(e, p) : undefined}
             />
@@ -514,7 +557,7 @@ export function SortableCategoryItem({
             onClick={(e) => { e.stopPropagation(); onFocusSubtree(); }}
             title={focusSubtreeLabel}
             aria-label={focusSubtreeLabel}
-          >
+          >
             <ExpandIcon size={13} />
           </button>
         )}
@@ -522,7 +565,7 @@ export function SortableCategoryItem({
           className="btn-icon-small"
           onClick={(e) => { e.stopPropagation(); onAdd(); }}
           title={t("channel.sidebar.add")}
-        >
+        >
           <PlusIcon size={13} />
         </button>
         {onSettings && (
@@ -530,7 +573,7 @@ export function SortableCategoryItem({
             className="btn-icon-small category-settings-btn"
             onClick={(e) => { e.stopPropagation(); onSettings(e); }}
             title={t("channel.sidebar.category_settings")}
-          >
+          >
             <GearIcon size={14} />
           </button>
         )}

@@ -145,6 +145,7 @@ export function useChannelCrud({
           nsfw: fields.nsfw,
           channel_type: fields.switchType,
           slowmode_secs: fields.slowmodeSecs,
+          default_shown: fields.defaultShown,
         }),
       });
       setChannelSettingsCtx(null);

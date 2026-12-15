@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-alliance-people-visible"
+description = "Enables the set_alliance_people_visible command without any pre-configured scope."
+commands.allow = ["set_alliance_people_visible"]
+
+[[permission]]
+identifier = "deny-set-alliance-people-visible"
+description = "Denies the set_alliance_people_visible command without any pre-configured scope."
+commands.deny = ["set_alliance_people_visible"]

@@ -1,7 +1,7 @@
 import type { SettingsTab } from "@components/settings/SettingsPage";
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { useConfirm, useUnreadCounts, ClockIcon, HubRefusedPanel, AdmissionChallenge, ApplicationPanel, ApplicationPreview } from "@wavvon/ui";
+import { canOpenHubAdmin, withShown, useConfirm, useUnreadCounts, useNoticeToast, NoticeToast, ClockIcon, HubRefusedPanel, AdmissionChallenge, ApplicationPanel, ApplicationPreview } from "@wavvon/ui";
 import { useNotificationPrefs } from "./hooks/useNotificationPrefs";
 import { useRemoveHubConfirm } from "./hooks/useRemoveHubConfirm";
 import { useTypingIndicators } from "./hooks/useTypingIndicators";
@@ -25,7 +25,7 @@ import { useHubLifecycle } from "./hooks/useHubLifecycle";
 import { useChannelMessages } from "./hooks/useChannelMessages";
 import { useAppKeybinds } from "./hooks/useAppKeybinds";
 import { useIdentityBackup } from "./hooks/useIdentityBackup";
-import { useBlockIgnore } from "./hooks/useBlockIgnore";
+import { useBlockedUsers } from "./hooks/useBlockedUsers";
 import { useHubErrorToast } from "./hooks/useHubErrorToast";
 import { useMeProfile } from "./hooks/useMeProfile";
 import { useHubRestore } from "./hooks/useHubRestore";
@@ -48,10 +48,11 @@ import type {
 import { SavedMessagesModal, notifyReminder, type SavedMessage } from "@wavvon/ui";
 import { useSavedList } from "./hooks/useSavedList";
 import type { AppLaunchEvent, AppOpenEvent } from "./types";
-import { HubTopBar, useHubLayout } from "@wavvon/ui";
+import { TakenKeysProvider, useKeysInUse } from "@wavvon/ui";
+import { HubTopBar, useHubLayout, useKeybindings, formatBinding, KEYBINDS_SETTING, type KeybindStorage } from "@wavvon/ui";
 import { useUserMenu } from "./hooks/useUserMenu";
 import { useSoundboardChips } from "@wavvon/ui";
-import { WhisperInbox } from "@wavvon/ui";
+import { WhisperToasts, ActivityPanel, useActivity, useAwaySummary, AwaySummaryNotice, folderOf, whisperActivity, type MentionRole } from "@wavvon/ui";
 import { ContentArea } from "@components/layout/ContentArea";
 import { ChannelSidebarContainer } from "@components/layout/ChannelSidebarContainer";
 import { AppModals } from "@components/layout/AppModals";
@@ -61,7 +62,7 @@ import {
   forumListTags, forumCreateTag, forumEditTag, forumDeleteTag,
 } from "@platform";
 import type { UserContextMenuActions } from "@wavvon/ui";
-import { getCurrentSurvey, isLobbyScopeConfined, connectHubWebSocket, fetchAllUsers, setActiveHub } from "@platform";
+import { getCurrentSurvey, setChannelVisibility, isLobbyScopeConfined, connectHubWebSocket, fetchAllUsers, setActiveHub } from "@platform";
 import { getApplicationForm, getApplicationStatus, submitApplication, activeHubSupports } from "@platform";
 
 // Module-level so the panel's load effect sees one object for the app's life;
@@ -74,15 +75,16 @@ const applicationActions = {
 import { fetchAdmissionChallenge, submitAdmissionChallenge } from "@platform";
 import { fetchMemberHistory } from "@platform";
 import { SurveyModal } from "@components/polls/SurveyModal";
-import { HubStreamsPanel, ShareDialog } from "@wavvon/ui";
-import { AddHubModal } from "@wavvon/ui";
+import { HubStreamsPanel, ScreenShareModal } from "@wavvon/ui";
+import { AddHubModal, HubCardContext, type HubCardActions } from "@wavvon/ui";
+import { publicJson } from "./platform/commands/crest";
 import { QuickInviteModal } from "@wavvon/ui";
 import { ChannelSettingsModal } from "@wavvon/ui";
 import { EditDescriptionModal } from "@wavvon/ui";
-import { AppLaunchCard, EventComposer, PollComposer, FocusTrap, GameModal, KeyboardShortcuts, ChannelContextMenu, VoiceMoveMenu, VoiceMoveToast, VoiceMovePromptModal, SearchBar, DiscoverPage, Lobby, HubSetupWizard, HubSuggestions, hubInterestsOrDefault } from "@wavvon/ui";
+import { AppLaunchCard, EventComposer, PollComposer, FocusTrap, GameModal, KeyboardShortcuts, ChannelPalette, ChannelContextMenu, VoiceMoveMenu, VoiceMoveToast, VoiceMovePromptModal, SearchBar, DiscoverPage, Lobby, HubSetupWizard, HubSuggestions, hubInterestsOrDefault } from "@wavvon/ui";
 import { createEvent, createPoll } from "@platform";
 import { moveChannelOptions } from "@wavvon/ui";
-import { useVoiceMoveUx, usePresenceStatus, useHubSetupWizardGate } from "@wavvon/ui";
+import { useVoiceMoveUx, useVoiceKickedUx, usePresenceStatus, useHubSetupWizardGate } from "@wavvon/ui";
 import { HubAdminContainer } from "@components/admin/HubAdminContainer";
 import {
   channelPermissionsTabActions, channelBansTabActions, channelTalkPowerTabActions,
@@ -90,13 +92,12 @@ import {
 import { WelcomeScreenContainer } from "@components/layout/WelcomeScreen";
 import { SettingsPageContainer } from "@components/settings/SettingsPageContainer";
 import { UserContextMenu } from "@wavvon/ui";
-import { VideoPipWindow } from "@components/voice/VideoPipWindow";
 import { FriendsModal } from "@wavvon/ui";
 import { listFriends, listPendingFriendRequests, sendFriendRequest, acceptFriendRequest, removeFriend } from "@platform";
 import { MobileShell } from "@wavvon/ui";
 import { buildChannelTree } from "@wavvon/core";
 import type { TreeNode } from "@wavvon/core";
-import { listAppCommands, getDmBlocks, fetchVoiceRoster, activeSession, sendAppJoin, listConversations } from "@platform";
+import { listAppCommands, getDmBlocks, fetchVoiceRoster, kickFromVoice, activeSession, sendAppJoin, listConversations } from "@platform";
 import { sendSetStatus } from "@platform";
 import {
   listHubs,
@@ -109,10 +110,11 @@ import {
   getLobbyWelcome,
   submitLobbyPow,
 } from "@platform";
-import { getActiveHubId, getSession, redeemInvite } from "@platform";
+import { getActiveHubId, getSession, redeemInvite, getUnreadCountsFor, hubSupports, listNotificationsFor, markChannelReadOn } from "@platform";
 import {
   getMessages,
   getUnreadCounts,
+  fetchPublicProfile,
   subscribeChannel,
 } from "@platform";
 import {
@@ -135,10 +137,17 @@ export interface AppProps {
   initialView?: "settings-account";
 }
 
+// Device-wide like the push-to-talk key, and synced (utils/syncedSettings.ts).
+const KEYBIND_STORAGE: KeybindStorage = {
+  read: () => { try { return localStorage.getItem(KEYBINDS_SETTING); } catch { return null; } },
+  write: (raw) => { try { localStorage.setItem(KEYBINDS_SETTING, raw); } catch { /* storage unavailable */ } },
+};
+
 export default function App({ initialView }: AppProps = {}) {
   const { t, i18n } = useTranslation();
   const { confirm: confirmReinstalled, dialog: reinstalledDialog } = useConfirm();
   const { hubErrorToast, showHubError } = useHubErrorToast();
+  const { notice, showNotice, dismissNotice } = useNoticeToast();
 
   // A saved hub that came back under a key its old one never endorsed was
   // reinstalled: the platform layer forgot it without signing in. Say so once,
@@ -319,7 +328,7 @@ export default function App({ initialView }: AppProps = {}) {
   const notifyPrefs = useNotificationPrefs();
   const saved = useSavedList((due) => {
     for (const s of due) {
-      showHubError(t("remind.toast", { excerpt: s.deleted ? t("saved.deleted") : s.excerpt.slice(0, 80) }));
+      showNotice(t("remind.toast", { excerpt: s.deleted ? t("saved.deleted") : s.excerpt.slice(0, 80) }));
       notifyReminder(s, t("remind.notification_title", { where: s.channel_name ? `#${s.channel_name}` : s.hub_name ?? "" }), (x) => openSavedRef.current(x));
     }
   });
@@ -359,7 +368,7 @@ export default function App({ initialView }: AppProps = {}) {
     for (const u of users) m[u.public_key] = u.display_name ?? null;
     return m;
   }, [users]);
-  const { blockedUsers, setBlockedUsers, ignoredUsers, toggleBlockUser, toggleIgnoreUser } = useBlockIgnore(showHubError);
+  const { blockedUsers, setBlockedUsers, toggleBlockUser } = useBlockedUsers(showHubError);
   // Applied while that hub is open: by default in the hub build, after the
   // user opts in on the user build and desktop (useThemes hubThemesDefault).
   useActiveHubTheme(activeHubId, settingsProfile.themes.setHubTheme);
@@ -390,6 +399,7 @@ export default function App({ initialView }: AppProps = {}) {
   // === New web-only UI state ===
   const [showDiscover, setShowDiscover] = useState(false);
   const [showSearchBar, setShowSearchBar] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   // Full-screen image overlay, opened by clicking an image attachment. The
   // attachment renders inside a button either way, so without this the button
   // was there and did nothing.
@@ -427,18 +437,29 @@ export default function App({ initialView }: AppProps = {}) {
     },
   });
   const { myPresence, myPresenceRef, handleSetStatus } = presence;
+  const keybindings = useKeybindings(KEYBIND_STORAGE);
   const userMenu = useUserMenu({
     users,
     publicKey,
     presence,
     onOpenSettings: (tab) => { if (tab) settingsProfile.setSettingsTab(tab as SettingsTab); setShowSettings(true); },
     onOpenShortcuts: () => setShowKeyboardShortcuts(true),
+    shortcutsBinding: formatBinding(keybindings.bindings.cheatsheet),
     settingsNeedsAttention: backupNeeded,
   });
 
   // === Voice / video / whisper / voice-move UX ===
   // The hubFetch("/channels") -> setChannels resync used when a spawner join
   // lands in a sibling room not yet in the local channel list.
+  // Browse channels (channel-browse.md): saved on the hub one channel at a
+  // time, then applied locally so the sidebar and the hub's count follow.
+  async function handleSetChannelShown(ids: string[], shown: boolean) {
+    const hubId = getActiveHubId();
+    for (const id of ids) await setChannelVisibility(id, shown);
+    setChannels((cs) => withShown(cs, ids, shown));
+    if (hubId) for (const id of ids) unreadCounts.setChannelShown(hubId, id, shown);
+  }
+
   function refetchChannels() {
     hubFetch("/channels").then((r) => r.json() as Promise<Channel[]>).then(setChannels).catch(() => {});
   }
@@ -454,10 +475,11 @@ export default function App({ initialView }: AppProps = {}) {
     clearVoiceChannelNameHint: () => {},
   });
   const voice = useVoice({
-    publicKey, publicKeyRef, meInfoRef, showHubError, refetchChannels, extRef: voiceExtRef,
+    publicKey, publicKeyRef, meInfoRef, showHubError, refetchChannels, extRef: voiceExtRef, silencedUsers: blockedUsers,
   });
   const video = useVideo({ voiceChannelId: voice.voiceChannelId, showHubError, publicKeyRef });
   const voiceMoveUx = useVoiceMoveUx({ joinVoice: voice.handleVoiceJoin, isInVoice: voice.isInOrJoiningVoice });
+  const voiceKickedUx = useVoiceKickedUx({ getVoiceChannelId: voice.getVoiceChannelId, leaveVoice: voice.handleVoiceLeave, onNotice: showNotice });
   const whisper = useWhisper({ activeHubId, voiceChannelId: voice.voiceChannelId });
   voiceExtRef.current = {
     createVideoSession: video.createVideoSession,
@@ -470,8 +492,17 @@ export default function App({ initialView }: AppProps = {}) {
   const whisperOptoutRef = useRef(whisper.whisperOptout);
   whisperOptoutRef.current = whisper.whisperOptout;
   const { whisperReplyBind, setWhisperReplyBind } = useWhisperReply(whisper, voice.voiceChannelId, users);
+  const keysInUse = useKeysInUse({
+    bindings: keybindings.bindings,
+    pttKey: voice.pttConfig.enabled ? voice.pttConfig.key : null,
+    whisperLists: whisper.whisperLists,
+    whisperReply: whisperReplyBind,
+  });
   const [surveyToShow, setSurveyToShow] = useState<import("@platform").SurveyAdmin | null>(null);
   const surveyDismissedRef = useRef<Set<string>>(new Set());
+  // The active hub's onboarding survey, kept so Browse channels can offer
+  // "Change my answers" after the first prompt is dismissed.
+  const [activeSurvey, setActiveSurvey] = useState<import("@platform").SurveyAdmin | null>(null);
   // Registered so switchAccount can refuse a mid-voice switch at the source
   // (defense in depth alongside the disabled Switch button in Settings →
   // Account) — switching accounts while joined to a voice channel is blocked
@@ -523,7 +554,12 @@ export default function App({ initialView }: AppProps = {}) {
     () => publicKeyRef.current,
   );
   const { receiveTyping, pingTyping, pingDmTyping } = typingIndicators;
-  const { chipsByChannel: soundboardChipsByChannel, receiveSoundboardPlayed } = useSoundboardChips();
+  const { chipsByChannel: soundboardChipsByChannel, receiveSoundboardPlayed } = useSoundboardChips(voice.selfDeafened, blockedUsers);
+  const cameras = useMemo(() => {
+    const m = new Map(video.remoteVideoStreams);
+    if (publicKey && video.localVideoStream) m.set(publicKey, video.localVideoStream);
+    return m;
+  }, [video.remoteVideoStreams, video.localVideoStream, publicKey]);
 
   // === Refs ===
   const [showFriends, setShowFriends] = useState(false);
@@ -539,13 +575,27 @@ export default function App({ initialView }: AppProps = {}) {
     screenShareViewerRef, activeScreenShares,
     hubStreams, showHubStreams, setShowHubStreams, openedIds,
     handleStartShare, handleOpenHubStreams, handleWatchStream,
-    handleStopWatchStream, onScreenShare, onScreenShareChunk, resubscribeStreams,
+    handleStopWatchStream, onScreenShare, resubscribeStreams,
   } = screenShare;
 
   const hubsRef = useRef<Hub[]>([]);
   const channelsRef = useRef<Channel[]>([]);
   useEffect(() => { channelsRef.current = channels; }, [channels]);
   useEffect(() => { hubsRef.current = hubs; }, [hubs]);
+
+  // Every hub's counts come from that hub, not only the open one's, so each
+  // tab shows what it owes after a reload. A hub not yet connected is tried
+  // again on the next change to the list.
+  const seededHubs = useRef(new Set<string>());
+  useEffect(() => {
+    for (const h of hubs) {
+      if (seededHubs.current.has(h.hub_id) || !getSession(h.hub_id)) continue;
+      seededHubs.current.add(h.hub_id);
+      getUnreadCountsFor(h.hub_id)
+        .then((counts) => seedUnreadFromServer(h.hub_id, counts))
+        .catch(() => seededHubs.current.delete(h.hub_id));
+    }
+  }, [hubs, seedUnreadFromServer]);
 
   useEffect(() => {
     selectedConvIdRef.current = selectedConversation?.id;
@@ -570,9 +620,10 @@ export default function App({ initialView }: AppProps = {}) {
     myPresenceRef, effectiveNotifyModeRef, mentionPingEnabledRef, whisperOptoutRef,
     setMessages, setStickToBottom, setNewWhileScrolledUp, bumpUnread,
     setUsers, setChannels, setHubs, setActiveHubTimezone,
+    onRolesChanged: () => { hubFetch("/me").then((r) => r.json() as Promise<MeInfo>).then(setMeInfo).catch(() => {}); },
     setVoicePartByChannel: voice.setVoicePartByChannel,
     onDm, onDmMemberChanged, receiveTyping,
-    onScreenShare, onScreenShareChunk, resubscribeStreams, receiveSoundboardPlayed,
+    onScreenShare, resubscribeStreams, receiveSoundboardPlayed,
     handleStatusChange, setAssertiveAnnouncement, showHubError,
     onAnyMessageDeleted: saved.markDeleted,
     loadHubDataRef,
@@ -587,11 +638,13 @@ export default function App({ initialView }: AppProps = {}) {
     handleVideoMessage: video.handleVideoMessage,
     receiveWhisperEvent: whisper.receiveWhisperEvent,
     onVoiceMovePush: voiceMoveUx.onVoiceMovePush,
+    onVoiceKickedPush: voiceKickedUx.onVoiceKickedPush,
     setActiveApps, setActiveOpenApp,
   });
 
   const hubsRestored = useHubRestore({
     ready, stableHandlers, setHubs, setActiveHubIdState, loadHubData, offerReinstalledHubs, setHomeHubUrl,
+    hubCount: hubs.length,
   });
 
   // === Hub data loading ===
@@ -744,11 +797,14 @@ export default function App({ initialView }: AppProps = {}) {
         Notification.requestPermission().catch(() => {});
       }
       // Show the onboarding survey if this hub has an active one we haven't
-      // handled this session.
+      // answered (hubs with `survey.answered` say so; an older hub cannot, and
+      // is asked once a session) and haven't dismissed this session.
       // GET /survey/current only returns a survey when one is enabled (no
       // `enabled` field on the public shape), so its presence is the signal.
+      setActiveSurvey(null);
       getCurrentSurvey().then((s) => {
-        if (s && s.questions.length > 0 && !surveyDismissedRef.current.has(s.id)) {
+        setActiveSurvey(s && s.questions.length > 0 ? s : null);
+        if (s && s.questions.length > 0 && s.answered !== true && !surveyDismissedRef.current.has(s.id)) {
           setSurveyToShow(s);
         }
       }).catch(() => {});
@@ -775,7 +831,7 @@ export default function App({ initialView }: AppProps = {}) {
       publishDhKey().catch(() => {});
     }
     const hubName = hubsRef.current.find((h) => h.hub_id === hubId)?.hub_name ?? t("app.the_hub");
-    showHubError(t("lobby.welcome", { hub: hubName }));
+    showNotice(t("lobby.welcome", { hub: hubName }));
   }
 
   // === Hub management ===
@@ -834,6 +890,25 @@ export default function App({ initialView }: AppProps = {}) {
     void applyDeepLinkTarget(s.hub_id, { kind: "message", channelId: s.channel_id, messageId: s.message_id });
   }
   openSavedRef.current = openSavedMessage;
+
+  const activity = useActivity({
+    hubs,
+    supports: (hubId) => hubSupports(hubId, "notifications.inbox"),
+    folderOf: (hubId) => folderOf(hubLayout, hubId)?.name,
+    fetchNotifications: listNotificationsFor,
+    markChannelRead: markChannelReadOn,
+    onChannelsRead: (hubId, channelIds) => channelIds.forEach((c) => clearUnread(hubId, c)),
+  });
+  const away = useAwaySummary({
+    hubs,
+    supports: (hubId) => hubSupports(hubId, "notifications.inbox"),
+    fetchNotifications: listNotificationsFor,
+    storageKey: publicKey ? `wavvon:acct:${publicKey}:last_run` : null,
+    describe: (s) => ({ title: t("activity.away.title"), body: t("activity.away.body", { ...s }) }),
+    onOpenActivity: activity.openPanel,
+  });
+  const whisperName = (pk: string) => users.find((u) => u.public_key === pk)?.display_name || pk.slice(0, 8);
+  const voiceHub = hubs.find((h) => h.hub_url === voice.voiceHubUrl) ?? null;
 
   // addHub only points the session's active hub at the new one when there was
   // none, so for a second hub the React state said "new hub" while every
@@ -910,6 +985,7 @@ export default function App({ initialView }: AppProps = {}) {
     canSendMessages, canUseSoundboard, canScreenShare, canUseCamera, canManageSoundboard,
     canManageHubAlliances, myRoles, myMaxPriority,
   } = usePermissions(meInfo, voice.myVoicePerms, voice.voiceChannelId);
+  const canKickVoice = can("voice.kick") && activeHubSupports("voice.kick");
 
   // First-run hub setup wizard (decisions.md 2026-07-25): shown once per hub
   // when an admin lands on an empty channel list. "Done" covers both
@@ -967,18 +1043,37 @@ export default function App({ initialView }: AppProps = {}) {
     dm: (user) => handleStartConversation(user.public_key),
     addFriend: (user) => {
       void sendFriendRequest(user.public_key)
-        .then(() => showHubError(`Friend request sent to ${user.display_name ?? user.public_key.slice(0, 8)}`))
+        .then(() => showNotice(`Friend request sent to ${user.display_name ?? user.public_key.slice(0, 8)}`))
         .catch((e) => showHubError(`Failed to send friend request: ${e}`));
     },
     toggleBlock: toggleBlockUser,
-    toggleIgnore: toggleIgnoreUser,
     fetchMemberHistory,
+    fetchPublicProfile,
+    joinHub: (url) => hubCardActions.join(url.replace(/\/+$/, "")),
   };
 
   const knownDisplayNames = useMemo(
     () => new Set(users.map((u) => u.display_name).filter(Boolean) as string[]),
     [users],
   );
+
+  // Every role of the open hub, for `@role` in the composer and the messages
+  // (`mentions.roles`). Read again when the member's own roles change.
+  const [hubRoles, setHubRoles] = useState<Awaited<ReturnType<typeof listRoles>>>([]);
+  useEffect(() => {
+    setHubRoles([]);
+    if (!activeHubId || !activeHubSupports("mentions.roles")) return;
+    let cancelled = false;
+    listRoles().then((rs) => { if (!cancelled) setHubRoles(rs); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [activeHubId, myRoles]);
+  const mentionRoles = useMemo<MentionRole[]>(
+    () => hubRoles
+      .filter((r) => r.id !== "builtin-everyone")
+      .map((r) => ({ name: r.name, color: r.color, mentionable: !!r.mentionable, mine: myRoles.some((m) => m.id === r.id) })),
+    [hubRoles, myRoles],
+  );
+  const canMentionEveryone = isAdmin || myRoles.some((r) => r.permissions?.includes("messages.mention_everyone"));
 
   const channelTree = useMemo<TreeNode[]>(
     () => buildChannelTree(channels),
@@ -987,15 +1082,21 @@ export default function App({ initialView }: AppProps = {}) {
   const handleChannelDragEnd = useChannelDragEnd(channels, channelTree, maxChannelDepth, setChannels);
 
   useAppKeybinds({
+    bindings: keybindings.bindings,
     hubs, channels, selectedChannel, messageInputRef, unreadByChannel, activeHubIdRef,
     switchHub: handleSwitchHub, handleSelectChannel,
     showKeyboardShortcuts, setShowKeyboardShortcuts,
-    showSettings, setShowSettings,
-    showHubAdmin, setShowHubAdmin,
+    setShowSettings,
     showAddHub, setShowAddHub,
     showQuickInvite, setShowQuickInvite,
     showSearchBar, setShowSearchBar,
     searchOpen, setSearchOpen,
+    paletteOpen, setPaletteOpen,
+    inVoice: voice.isInOrJoiningVoice,
+    toggleMute: voice.handleToggleMute,
+    toggleDeafen: voice.handleToggleDeafen,
+    joinVoice: (id) => void voice.handleVoiceJoin(id),
+    leaveVoice: voice.handleVoiceLeave,
   });
 
   // === Render ===
@@ -1015,8 +1116,25 @@ export default function App({ initialView }: AppProps = {}) {
   const hasNoHubs = hubs.length === 0;
   const sidebarView = hasNoHubs ? "dms" : view;
 
+  const hubCardActions: HubCardActions = {
+    getJson: publicJson,
+    isJoined: (url) => hubs.some((h) => h.hub_url.replace(/\/+$/, "") === url),
+    open: (url) => {
+      const hub = hubs.find((h) => h.hub_url.replace(/\/+$/, "") === url);
+      if (hub) handleSwitchHub(hub.hub_id);
+    },
+    // The hub build has no Add-hub flow: the other hub serves its own client.
+    join: (url) => {
+      if (!MULTI_HUB) return void window.open(url, "_blank", "noopener");
+      setHubUrl(url);
+      setInviteCode("");
+      setShowAddHub(true);
+    },
+  };
 
   return (
+    <TakenKeysProvider value={keysInUse}>
+    <HubCardContext.Provider value={hubCardActions}>
     <div className="main-layout">
       {reinstalledDialog}
       <div
@@ -1035,27 +1153,40 @@ export default function App({ initialView }: AppProps = {}) {
       >
         {voice.voicePoliteAnnouncement}
       </div>
-      <WhisperInbox
-        entries={whisper.inboundWhisperLog.map((e) => ({
-          ...e,
-          name: users.find((u) => u.public_key === e.pubkey)?.display_name || e.pubkey.slice(0, 8),
-        }))}
-        onDismiss={whisper.dismissInbound}
-        onClearAll={whisper.clearInbound}
-      />
+      <WhisperToasts log={whisper.inboundWhisperLog} nameOf={whisperName} />
+      {away.notice && (
+        <AwaySummaryNotice summary={away.notice} onOpenActivity={activity.openPanel} onDismiss={away.dismiss} />
+      )}
+      {activity.open && (
+        <ActivityPanel
+          items={[
+            ...activity.items,
+            ...whisperActivity(
+              whisper.inboundWhisperLog,
+              voiceHub && { hubId: voiceHub.hub_id, hubName: voiceHub.hub_name, hubIcon: voiceHub.hub_icon },
+              whisperName,
+            ),
+          ]}
+          failures={activity.failures}
+          loading={activity.loading}
+          onOpen={(item) => {
+            if (!item.channelId || !item.messageId) return;
+            activity.markOpened(item);
+            activity.close();
+            setView("channels");
+            void applyDeepLinkTarget(item.hubId, { kind: "message", channelId: item.channelId, messageId: item.messageId });
+          }}
+          onMarkAllRead={activity.markAllRead}
+          onRetry={activity.retry}
+          onClose={activity.close}
+        />
+      )}
 
       {hubErrorToast && (
-        <div
-          style={{
-            position: "fixed", top: 52, left: "50%", transform: "translateX(-50%)",
-            background: "var(--surface)", border: "1px solid var(--danger)",
-            borderRadius: "var(--r-md)", padding: "8px 16px", zIndex: 9999,
-            fontSize: "var(--text-sm)", color: "var(--danger)",
-          }}
-        >
-          {hubErrorToast}
-        </div>
+        <div className="hub-error-toast" role="alert">{hubErrorToast}</div>
       )}
+
+      {notice && <NoticeToast notice={notice} onDismiss={dismissNotice} />}
 
       {voiceMoveUx.voiceMoveToast && (
         <VoiceMoveToast
@@ -1079,13 +1210,24 @@ export default function App({ initialView }: AppProps = {}) {
           displayName={voiceMoveUx.voiceMoveMenu.displayName}
           position={voiceMoveUx.voiceMoveMenu.position}
           channels={voiceMoveChannelOptions}
-          onMove={(channelId) => { handleMoveMember(voiceMoveUx.voiceMoveMenu!.pubkey, channelId); voiceMoveUx.setVoiceMoveMenu(null); }}
+          onMove={canMoveMembers ? (channelId) => { handleMoveMember(voiceMoveUx.voiceMoveMenu!.pubkey, channelId); voiceMoveUx.setVoiceMoveMenu(null); } : undefined}
+          onKick={canKickVoice ? () => {
+            const { pubkey, currentChannelId } = voiceMoveUx.voiceMoveMenu!;
+            kickFromVoice(currentChannelId, pubkey).catch((e) => showHubError(e instanceof HubApiError && e.status === 409 ? t("voice.kick.not_in_room") : t("voice.kick.failed")));
+          } : undefined}
           onClose={() => voiceMoveUx.setVoiceMoveMenu(null)}
         />
       )}
 
       {showKeyboardShortcuts && (
-        <KeyboardShortcuts onClose={() => setShowKeyboardShortcuts(false)} />
+        <KeyboardShortcuts bindings={keybindings.bindings} onClose={() => setShowKeyboardShortcuts(false)} />
+      )}
+      {paletteOpen && (
+        <ChannelPalette
+          channels={channels.filter((c) => !c.is_category)}
+          onClose={() => setPaletteOpen(false)}
+          onSelect={(c) => { setPaletteOpen(false); void handleSelectChannel(c); }}
+        />
       )}
 
       {showDiscover && DISCOVERY_URL && (
@@ -1130,14 +1272,19 @@ export default function App({ initialView }: AppProps = {}) {
         <FriendsModal
           actions={{ listFriends, listPendingFriendRequests, sendFriendRequest, acceptFriendRequest, removeFriend }}
           onClose={() => setShowFriends(false)}
-          onToast={(msg) => showHubError(msg)}
+          onToast={(msg) => showNotice(msg)}
+          onMessage={(pubkey, hubUrl) => {
+            setShowFriends(false);
+            void handleStartConversation(pubkey, hubUrl ? { hubUrl } : undefined);
+          }}
         />
       )}
 
       {screenShare.shareDialogFor && (
-        <ShareDialog
+        <ScreenShareModal
           loadLimits={screenShare.loadStreamLimits}
-          onStart={(q) => void screenShare.handleShareChosen(q)}
+          audienceChoice={activeHubSupports("screenshare.audience")}
+          onStart={(opts) => void screenShare.handleShareChosen(opts)}
           onCancel={() => screenShare.setShareDialogFor(null)}
         />
       )}
@@ -1165,17 +1312,16 @@ export default function App({ initialView }: AppProps = {}) {
 
       <SettingsPageContainer
         webPush={webPush}
+        keybindings={keybindings}
         settingsProfile={settingsProfile}
         notifyPrefs={notifyPrefs}
         hubs={hubs}
         publicKey={publicKey}
         blockedUsers={blockedUsers}
-        ignoredUsers={ignoredUsers}
         knownNames={pubkeyToName}
         inVoice={voice.voiceChannelId !== null}
         onHubProfileSaved={handleHubProfileSaved}
         onUnblock={toggleBlockUser}
-        onUnignore={toggleIgnoreUser}
       />
 
       {userContextMenu && (
@@ -1186,23 +1332,14 @@ export default function App({ initialView }: AppProps = {}) {
           canManageRoles={canManageRoles}
           myMaxPriority={myMaxPriority}
           blockedUsers={blockedUsers}
-          ignoredUsers={ignoredUsers}
           position={userContextMenu.position}
           actions={userContextMenuActions}
           onClose={() => setUserContextMenu(null)}
-          onToast={(msg) => showHubError(msg)}
+          onToast={showNotice}
+          onError={showHubError}
           onRolesChanged={() => {
             fetchAllUsers().then(setUsers).catch(() => {});
           }}
-        />
-      )}
-
-      {voice.voiceChannelId && (video.videoEnabled || video.remoteVideoStreams.size > 0) && (
-        <VideoPipWindow
-          title={`#${channels.find((c) => c.id === voice.voiceChannelId)?.name ?? "voice"}`}
-          localStream={video.localVideoStream}
-          remoteStreams={video.remoteVideoStreams}
-          nameFor={(pk) => users.find((u) => u.public_key === pk)?.display_name || pk.slice(0, 8)}
         />
       )}
 
@@ -1227,11 +1364,15 @@ export default function App({ initialView }: AppProps = {}) {
         onLayoutChange={setHubLayout}
         unreadByHub={unreadByHub}
         noticeByHub={noticeByHub}
+        mentionsByHub={unreadCounts.mentionsByHub}
         unreadDmCount={view === "dms" ? 0 : Object.keys(unreadDms).length}
         pingByHub={pingByHub}
         hubNotifyMode={hubNotifyMode}
         lobbyHubIds={lobbyHubs}
+        voiceHubId={voiceHub?.hub_id ?? null}
         onSwitchToDms={() => { if (activeHubId) setView("dms"); }}
+        onOpenActivity={() => (activity.open ? activity.close() : activity.openPanel())}
+        activityOpen={activity.open}
         onBackToChannels={goToChannelsView}
         onSwitchHub={handleSwitchHub}
         onRemoveHub={(hubId: string) => removeHubConfirm.requestRemoveHub(hubId, hubs)}
@@ -1243,6 +1384,7 @@ export default function App({ initialView }: AppProps = {}) {
         savedDueCount={saved.dueCount}
         onAddHub={MULTI_HUB ? () => setShowAddHub(true) : undefined}
         onDiscover={DISCOVERY_URL ? () => setShowDiscover(true) : undefined}
+        directoryUnavailable={MULTI_HUB && !DISCOVERY_URL}
         userMenu={userMenu}
       />
 
@@ -1268,9 +1410,11 @@ export default function App({ initialView }: AppProps = {}) {
         publicKey={publicKey}
         isAdmin={isAdmin}
         canCreateInvites={canCreateInvites}
+        canOpenHubAdmin={canOpenHubAdmin(can)}
+        canOpenHubAdminInvites={can("invites.manage")}
         canEditChannelPermissions={canEditChannelPermissions}
         canManageRoles={canManageRoles}
-        canMoveMembers={canMoveMembers}
+        canMoveMembers={canMoveMembers || canKickVoice}
         canUseSoundboard={canUseSoundboard}
         canScreenShare={canScreenShare}
         canUseCamera={canUseCamera}
@@ -1284,6 +1428,8 @@ export default function App({ initialView }: AppProps = {}) {
         onOpenFriends={() => setShowFriends(true)}
         onOpenVoiceSettings={() => { settingsProfile.setSettingsTab("voice"); setShowSettings(true); }}
         onDragEnd={handleChannelDragEnd}
+        onSetChannelShown={activeHubSupports("channels.browse") ? handleSetChannelShown : undefined}
+        onChangeSurveyAnswers={activeSurvey ? () => setSurveyToShow(activeSurvey) : undefined}
       />
 
       {activeOpenApp && (
@@ -1329,6 +1475,7 @@ export default function App({ initialView }: AppProps = {}) {
             }}
             initialHubUrl={homeHubUrl}
             onBrowse={DISCOVERY_URL ? () => setShowDiscover(true) : undefined}
+            directoryUnavailable={MULTI_HUB && !DISCOVERY_URL}
             suggestions={DISCOVERY_URL ? (
               <HubSuggestions
                 directoryUrl={DISCOVERY_URL}
@@ -1400,6 +1547,11 @@ export default function App({ initialView }: AppProps = {}) {
           );
         })()}
         <ContentArea
+          onShowChannel={activeHubSupports("channels.browse")
+            ? (ch) => void handleSetChannelShown([ch.id], true).catch((e) => showNotice(String(e)))
+            : undefined}
+          cameras={cameras}
+          soundboardChipsByChannel={soundboardChipsByChannel}
           savedActions={{
             isSaved: (messageId) => !!activeHubId && saved.isSaved(activeHubId, messageId),
             toggleSaved: toggleSaveMessage,
@@ -1422,8 +1574,9 @@ export default function App({ initialView }: AppProps = {}) {
           users={users}
           publicKey={publicKey}
           blockedUsers={blockedUsers}
-          ignoredUsers={ignoredUsers}
           knownDisplayNames={knownDisplayNames}
+          mentionRoles={mentionRoles}
+          canMentionEveryone={canMentionEveryone}
           myDisplayName={meInfo?.display_name ?? null}
           isAdmin={isAdmin}
           myRoles={myRoles}
@@ -1435,6 +1588,7 @@ export default function App({ initialView }: AppProps = {}) {
             setUserContextMenu({ user: menu.user, position: { x: menu.x, y: menu.y } });
           }}
           onToast={showHubError}
+          onNotice={showNotice}
           slashCommands={slashCommands}
           canMoveMembers={canMoveMembers}
           onMoveMember={handleMoveMember}
@@ -1448,13 +1602,13 @@ export default function App({ initialView }: AppProps = {}) {
         encryptionWarning={dms.encryptionWarning}
         onOpenHomeHubSettings={() => {
           removeHubConfirm.cancel();
-          settingsProfile.setSettingsTab("accounts");
+          settingsProfile.setSettingsTab("homehubs");
           setShowSettings(true);
         }}
         showBackupPrompt={showBackupPrompt}
         onBackupPromptShowPhrase={() => {
           setShowBackupPrompt(false);
-          settingsProfile.setSettingsTab("accounts");
+          settingsProfile.setSettingsTab("account");
           setShowSettings(true);
         }}
         onBackupPromptLater={() => setShowBackupPrompt(false)}
@@ -1564,5 +1718,7 @@ export default function App({ initialView }: AppProps = {}) {
         />
       )}
     </div>
+    </HubCardContext.Provider>
+    </TakenKeysProvider>
   );
 }

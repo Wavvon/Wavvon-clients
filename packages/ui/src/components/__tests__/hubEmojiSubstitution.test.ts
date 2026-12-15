@@ -68,4 +68,15 @@ describe("decorateMessageHtml", () => {
     expect(spans.length).toBe(1);
     expect(spans[0].textContent).toBe("@alice");
   });
+
+  it("marks a whole name with a space or capitals, the longest that fits, and yours as yours (#750)", () => {
+    const out = parse(decorateMessageHtml("<p>@Owner E2E and @owner, hi</p>", {
+      knownNames: new Set(["Owner", "Owner E2E"]),
+      myLower: "owner e2e",
+    }));
+    const spans = out.querySelectorAll(".mention");
+    expect([...spans].map((s) => s.textContent)).toEqual(["@Owner E2E", "@owner"]);
+    expect(spans[0].classList.contains("mention-self")).toBe(true);
+    expect(spans[1].classList.contains("mention-self")).toBe(false);
+  });
 });

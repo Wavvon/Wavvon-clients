@@ -1,0 +1,198 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import {
+  DndContext,
+  closestCenter,
+  PointerSensor,
+  KeyboardSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import { SortableContext, verticalListSortingStrategy, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
+import type { RoleCategory, RoleInfo } from "../../types";
+import { groupRolesByCategory } from "../../utils/roleAppearance";
+import { SettingsCard } from "../settings/voice/SettingsCard";
+import { movableRoles, reorderWithinGroup } from "./RoleOrderEditor";
+import { RoleListItem } from "./RoleListItem";
+import { RoleGroupEditor } from "./RoleGroupEditor";
+import type { RoleCategoryUpdate } from "./RolesSection";
+
+interface Props {
+  /** With the draft applied. */
+  roles: RoleInfo[];
+  categories: RoleCategory[];
+  /** The draft order of the movable roles, highest first, or null. */
+  order: string[] | null;
+  memberCount: (role: RoleInfo) => number | null;
+  /** The permissions this hub offers, for "tutti i permessi". */
+  allPermissions: string[];
+  onOpen: (roleId: string) => void;
+  onNew: () => void;
+  reorder?: { myMaxPriority: number; everyoneMovable: boolean; onReorder: (idsHighestFirst: string[]) => void };
+  /** Present on a hub with role categories. */
+  groups?: {
+    onEdit: (id: string, patch: RoleCategoryUpdate) => void;
+    onCreate: (name: string) => Promise<void>;
+    onDelete: (category: RoleCategory) => void;
+  };
+}
+
+/** H-Ruoli: roles in their groups, highest first, dragged to reorder. */
+export function RoleList({ roles, categories, order, memberCount, allPermissions, onOpen, onNew, reorder, groups }: Props) {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState("");
+  const [editing, setEditing] = useState<string | null>(null);
+  const [newGroup, setNewGroup] = useState<string | null>(null);
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  const everyoneMovable = !!reorder?.everyoneMovable;
+  const movable = reorder ? movableRoles(roles, reorder.myMaxPriority, everyoneMovable) : [];
+  const orderIds = order ?? movable.map((r) => r.id);
+  const rank = new Map(orderIds.map((id, i) => [id, i]));
+  const byOrder = (a: RoleInfo, b: RoleInfo) => {
+    // A role the viewer cannot move sits above the ones they can, except
+    // @everyone, which is always the lowest when it cannot move.
+    const pos = (r: RoleInfo) => rank.get(r.id) ?? (r.id === "builtin-everyone" ? Infinity : undefined);
+    const ra = pos(a);
+    const rb = pos(b);
+    if (ra !== undefined && rb !== undefined) return ra - rb;
+    if (ra !== undefined) return 1;
+    if (rb !== undefined) return -1;
+    return b.priority - a.priority;
+  };
+  const sorted = roles.filter((r) => r.id !== "builtin-owner").sort(byOrder);
+  const needle = query.trim().toLowerCase();
+  const matches = (r: RoleInfo) => !needle || r.name.toLowerCase().includes(needle);
+  // @everyone has no group of its own (the hub refuses one): it closes the list.
+  const listed = sorted.filter((r) => matches(r) && r.id !== "builtin-everyone");
+  const grouped = groupRolesByCategory(listed, categories, { includeEmptyCategories: !needle && !!groups });
+  const movableIds = new Set(movable.map((r) => r.id));
+  const everyoneRow = roles.find((r) => r.id === "builtin-everyone");
+  if (everyoneRow && matches(everyoneRow)) {
+    if (grouped.length === 0) grouped.push({ category: null, roles: [] });
+    const last = grouped[grouped.length - 1];
+    last.roles = [...last.roles, everyoneRow].sort(byOrder);
+  }
+  const sortedCats = categories.slice().sort((a, b) => a.position - b.position);
+
+  function onDragEnd(e: DragEndEvent) {
+    if (!reorder || !e.over || e.active.id === e.over.id) return;
+    const group = grouped.find((g) => g.roles.some((r) => r.id === e.active.id));
+    const groupIds = orderIds.filter((id) => group?.roles.some((r) => r.id === id));
+    const next = reorderWithinGroup(orderIds, groupIds, String(e.active.id), String(e.over.id));
+    if (next) reorder.onReorder(next);
+  }
+
+  function move(c: RoleCategory, by: -1 | 1) {
+    const i = sortedCats.findIndex((x) => x.id === c.id);
+    const other = sortedCats[i + by];
+    if (!other || !groups) return;
+    groups.onEdit(c.id, { position: other.position });
+    groups.onEdit(other.id, { position: c.position });
+  }
+
+  async function addGroup() {
+    const name = newGroup?.trim();
+    if (!name || !groups) return;
+    await groups.onCreate(name);
+    setNewGroup(null);
+  }
+
+  return (
+    <>
+      <div className="vs-group">
+        <div className="pp-toolbar">
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t("hub.admin.people.roles.search")}
+            aria-label={t("hub.admin.people.roles.search")}
+          />
+          <button type="button" className="btn-primary btn-small" onClick={onNew}>{t("hub.admin.people.roles.new")}</button>
+        </div>
+        {grouped.length === 0 && <p className="muted">{t("hub.admin.roles.no_match")}</p>}
+      </div>
+
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+        {grouped.map((g) => {
+          const c = g.category;
+          const ids = g.roles.filter((r) => movableIds.has(r.id)).map((r) => r.id);
+          const index = c ? sortedCats.findIndex((x) => x.id === c.id) : -1;
+          return (
+            <div key={c?.id ?? "none"} className="vs-group">
+              <div className="pp-group-head">
+                <h2 className="vs-group-title">
+                  {c?.icon ? `${c.icon} ` : ""}{c?.name ?? t("hub.admin.people.roles.no_group")}
+                </h2>
+                {c && groups && (
+                  <button type="button" className="st-link" aria-expanded={editing === c.id} onClick={() => setEditing(editing === c.id ? null : c.id)}>
+                    {t("hub.admin.people.roles.rename_group")}
+                  </button>
+                )}
+              </div>
+              {c && groups && editing === c.id && (
+                <RoleGroupEditor
+                  category={c}
+                  canUp={index > 0}
+                  canDown={index < sortedCats.length - 1}
+                  onEdit={(patch) => groups.onEdit(c.id, patch)}
+                  onMove={(by) => move(c, by)}
+                  onDelete={() => groups.onDelete(c)}
+                  onDone={() => setEditing(null)}
+                />
+              )}
+              {g.roles.length > 0 ? (
+                <SettingsCard>
+                  <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+                    {g.roles.map((r) => (
+                      <RoleListItem
+                        key={r.id}
+                        role={r}
+                        sortable={movableIds.has(r.id)}
+                        members={memberCount(r)}
+                        allPermissions={allPermissions.length > 0 && allPermissions.every((p) => r.permissions.includes(p))}
+                        onOpen={() => onOpen(r.id)}
+                      />
+                    ))}
+                  </SortableContext>
+                </SettingsCard>
+              ) : (
+                <p className="muted">{t("hub.admin.people.roles.group_empty")}</p>
+              )}
+            </div>
+          );
+        })}
+      </DndContext>
+
+      {groups && (
+        <div className="vs-group">
+          {newGroup === null ? (
+            <button type="button" className="st-link" onClick={() => setNewGroup("")}>{t("hub.admin.people.roles.new_group")}</button>
+          ) : (
+            <div className="pp-toolbar">
+              <input
+                type="text"
+                autoFocus
+                value={newGroup}
+                onChange={(e) => setNewGroup(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void addGroup();
+                  if (e.key === "Escape") setNewGroup(null);
+                }}
+                placeholder={t("hub.admin.people.roles.new_group_name")}
+                aria-label={t("hub.admin.people.roles.new_group_name")}
+              />
+              <button type="button" className="btn-small" disabled={!newGroup.trim()} onClick={() => void addGroup()}>{t("hub.admin.people.add")}</button>
+              <button type="button" className="btn-small" onClick={() => setNewGroup(null)}>{t("hub.admin.crest.cancel")}</button>
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+}

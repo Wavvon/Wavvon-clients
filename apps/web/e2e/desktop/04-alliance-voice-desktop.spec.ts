@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { inviteLink } from "./helpers/hubLinks";
 import { channelButton, confirmInApp, expectInHub, hubApi, HUB_URL, newMemberPage, uniqueName } from "../live/helpers/live";
-import { launchDesktopApp, type DesktopApp } from "./helpers/desktopApp";
+import { attachDesktopOnFailure, launchDesktopApp, type DesktopApp } from "./helpers/desktopApp";
 import { createDesktopIdentity, joinHub } from "./helpers/onboardDesktop";
 
 // D04 — the desktop app hears an allied hub's voice room.
@@ -52,6 +52,11 @@ test.describe("desktop in an alliance voice room", () => {
     desktop = await launchDesktopApp();
   });
 
+  // eslint-disable-next-line no-empty-pattern
+  test.afterEach(async ({}, testInfo) => {
+    await attachDesktopOnFailure(desktop, testInfo);
+  });
+
   test.afterAll(async () => {
     await desktop?.close();
   });
@@ -73,7 +78,7 @@ test.describe("desktop in an alliance voice room", () => {
     try {
       await host.evaluate((cfg) => localStorage.setItem("wavvon.audio_profile", cfg), MUSIC_PROFILE);
       await channelButton(host, CHANNEL!).dblclick();
-      await expect(host.locator(".voice-status-label").first()).toHaveText(`#${CHANNEL}`, {
+      await expect(host.locator(".voice-status-room").first()).toHaveText(`${CHANNEL}`, {
         timeout: 30_000,
       });
 
@@ -84,7 +89,7 @@ test.describe("desktop in an alliance voice room", () => {
       await channel.click({ position: { x: 4, y: 4 } });
       await channel.getByRole("button", { name: /Join voice on/ }).click();
       await confirmInApp(d);
-      await expect(d.locator(".voice-status-label").first()).toHaveText(`#${CHANNEL}`, {
+      await expect(d.locator(".voice-status-room").first()).toHaveText(`${CHANNEL}`, {
         timeout: 60_000,
       });
 

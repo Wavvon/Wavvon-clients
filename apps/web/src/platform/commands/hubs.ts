@@ -29,6 +29,8 @@ import type { Hub } from "@shared/types";
 import type { Survey } from "@wavvon/ui";
 import { probeSessionScope } from "./lobby";
 import { acquireHubToken as authenticate, admitFarmToken } from "./hubAuth";
+import { forgetCertCopy, refreshCertCopy } from "./certifications";
+import { applySavedCrest } from "./crest";
 import { ensureHomeHubDesignation, ensureSelfDeviceCert } from "./identity";
 
 interface InfoResponse {
@@ -50,8 +52,6 @@ interface InfoResponse {
   languages?: HubLanguagesInfo;
   /** "off", "click", "puzzle" or "both": a join needs a solved challenge first. */
   challenge_mode?: string | null;
-  welcome_label?: string | null;
-  welcome_invite_url?: string | null;
   /** SHA-256 hex of the LAN self-signed cert, present when lan_tls === "self". */
   lan_fingerprint?: string | null;
   /** Present while a key rotation's transition window is open: the old key's
@@ -293,6 +293,9 @@ export async function addHub(
     hub_version: info.version,
   };
   upsertSavedHub(saved);
+  if (scope !== "lobby") applySavedCrest(url);
+  const pubkeyHex = publicKeyHex(identity.seed_hex);
+  void refreshCertCopy(url, identity.subkey_cert?.master_pubkey ?? pubkeyHex, pubkeyHex);
 
   const isActive = getActiveHubId() === info.public_key;
 
@@ -445,6 +448,8 @@ export function setActiveHub(hub_id: string): void {
 export async function removeHub(hub_id: string): Promise<void> {
   const s = getSession(hub_id);
   s?.ws?.close();
+  const hubUrl = s?.hub_url ?? loadSavedHubs().find((h) => h.hub_id === hub_id)?.hub_url;
+  if (hubUrl) forgetCertCopy(hubUrl);
   removeSession(hub_id);
   removeSavedHub(hub_id);
   clearToken(hub_id);
@@ -539,6 +544,10 @@ export async function reauthorizeHub(
   setSession(hub_id, { ...s, token, ws, scope, canonical_pubkey: canonicalPubkey || s.canonical_pubkey });
 }
 
+export function reconnectHubWebSocket(hub_id: string): void {
+  getSession(hub_id)?.ws?.reconnectNow();
+}
+
 // Opens the hub's WebSocket for a session that was deliberately left
 // disconnected because it was lobby-scoped (see addHub/reauthorizeHub).
 // Called once /lobby/submit-pow reports promotion — the same token that was
@@ -586,8 +595,6 @@ export async function previewHubInfo(hub_url: string): Promise<{
   name: string;
   public_key: string;
   icon: string | null;
-  welcome_label: string | null;
-  welcome_invite_url: string | null;
   lan_fingerprint: string | null;
 }> {
   const url = hub_url.replace(/\/$/, "");
@@ -596,8 +603,6 @@ export async function previewHubInfo(hub_url: string): Promise<{
     name: info.name,
     public_key: info.public_key,
     icon: info.icon,
-    welcome_label: info.welcome_label ?? null,
-    welcome_invite_url: info.welcome_invite_url ?? null,
     lan_fingerprint: info.lan_fingerprint ?? null,
   };
 }
@@ -666,6 +671,11 @@ export async function restorePersistedHubs(handlers: WsHandlers): Promise<Hub[]>
   const seedHex = identity.seed_hex;
   const pubkeyHex = publicKeyHex(seedHex);
   const savedActiveId = loadActiveHubId();
+  // Every saved hub, including one that no longer lets us in: the read is
+  // public, and a hub that removed us answers without its certificates, so
+  // the copy stops claiming them (Wavvon-clients#565).
+  const certSubject = identity.subkey_cert?.master_pubkey ?? pubkeyHex;
+  for (const hub of saved) void refreshCertCopy(hub.hub_url, certSubject, pubkeyHex);
 
   for (const hub of saved) {
     try {
@@ -731,6 +741,7 @@ export async function restorePersistedHubs(handlers: WsHandlers): Promise<Hub[]>
         hub_version: hub.hub_version,
         canonical_pubkey: canonical,
       });
+      if (scope !== "lobby") applySavedCrest(hub.hub_url);
 
       result.push({
         hub_id: hub.hub_id,

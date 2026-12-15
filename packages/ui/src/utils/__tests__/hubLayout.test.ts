@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   EMPTY_LAYOUT, parseLayout, pruneLayout, togglePin, createFolder, moveHubToFolder,
-  movePinned, badgeHome, tabBadges,
+  movePinned, badgeHome, tabBadges, deleteFolder, mergeUnknownHubs, type HubLayout,
 } from "../hubLayout";
 
 const withFolder = moveHubToFolder(
@@ -22,9 +22,10 @@ describe("hubLayout", () => {
     expect(badgeHome(layout, "a")).toBe("f1");
     expect(badgeHome(layout, "b")).toBe("b");
     expect(badgeHome(layout, "c")).toBeNull();
-    const { tabs, rest } = tabBadges(layout, ["a", "b", "c"], { a: 2, b: 1, c: 4 }, { a: true });
-    expect(tabs).toEqual({ f1: { count: 2, mention: true }, b: { count: 1, mention: false } });
-    expect(rest).toEqual({ count: 4, mention: false });
+    const { tabs, rest } = tabBadges(layout, ["a", "b", "c", "d"], { a: 2, b: 1, c: 4, d: 0 }, { a: 3, d: 5 });
+    expect(tabs).toEqual({ f1: { mentions: 3, unread: true }, b: { mentions: 0, unread: true } });
+    // A hub read to zero counts nothing, whatever stale mentions say.
+    expect(rest).toEqual({ mentions: 0, unread: true });
   });
 
   it("a hub moved into a folder loses its own tab", () => {
@@ -38,5 +39,32 @@ describe("hubLayout", () => {
     const pruned = pruneLayout(layout, ["a", "c"]);
     expect(pruned.pinned).toEqual(["f1", "c"]);
     expect(pruned.folders[0].hubs).toEqual(["a"]);
+  });
+});
+
+describe("an edit made where some hubs are unknown (#685)", () => {
+  // This device has a and b; another device also has c, pinned between them
+  // and filed in folder f with b.
+  const full: HubLayout = { folders: [{ id: "f", name: "Games", hubs: ["b", "c"] }], pinned: ["a", "c", "f"] };
+  const here = ["a", "b"];
+
+  it("keeps the unknown hub's pin and folder place through an unrelated edit", () => {
+    const view = pruneLayout(full, here);
+    expect(view).toEqual({ folders: [{ id: "f", name: "Games", hubs: ["b"] }], pinned: ["a", "f"] });
+    const edited = movePinned(view, "f", "a");
+    expect(mergeUnknownHubs(full, edited, here)).toEqual({
+      folders: [{ id: "f", name: "Games", hubs: ["b", "c"] }],
+      pinned: ["f", "a", "c"],
+    });
+  });
+
+  it("drops the unknown hub with its folder when the folder is deleted", () => {
+    const edited = deleteFolder(pruneLayout(full, here), "f");
+    expect(mergeUnknownHubs(full, edited, here)).toEqual({ folders: [], pinned: ["a", "c"] });
+  });
+
+  it("changes nothing when every hub is known", () => {
+    const edited = togglePin(full, "b");
+    expect(mergeUnknownHubs(full, edited, ["a", "b", "c"])).toBe(edited);
   });
 });

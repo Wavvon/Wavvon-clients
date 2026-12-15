@@ -5,16 +5,17 @@ import { ForumPostDetail } from "./ForumPostDetail";
 import { ForumPostList } from "./ForumPostList";
 
 /** Set when rendering an alliance-shared forum channel read through from
- * another hub (forum.md §9). `forumRemoteWrite` is this channel's
- * federated-write policy (SharedChannelResponse.forum_remote_write) and
- * drives which write affordances get un-gated -- see `canWrite` below.
- * Moderation (pin/lock/edit/delete) has no alliance write-proxy at all yet
- * and stays disabled regardless of policy. */
+ * another hub (forum.md §9). What a visitor may write there is the owning
+ * hub's channel permissions for its alliance roles, which this client cannot
+ * read: posting and replying are offered, and the owning hub's refusal is
+ * shown as such. Moderation (pin/lock/edit/delete) stays disabled. */
 export interface ForumAllianceContext {
   allianceId: string;
   allianceName: string;
   hubName: string;
-  forumRemoteWrite: "none" | "replies_only" | "posts_and_replies";
+  /** This hub proxies taking a reaction back and reacting to a reply
+   *  (`alliance.forumreactions`); without it only adding to a post works. */
+  fullReactions?: boolean;
 }
 
 /** Data-access surface for the forum area, supplied by the app so this
@@ -22,14 +23,13 @@ export interface ForumAllianceContext {
  * them to its hubFetch-based platform layer. Every non-alliance op takes
  * channelId (the hub's REST routes are channel-scoped) even where the
  * caller already knows it locally, so a single consistent shape works for
- * both platforms. Alliance variants are optional -- desktop doesn't wire
- * alliance forum access. */
+ * both platforms. */
 export interface ForumActions {
   listPosts: (channelId: string, cursor?: string, tagId?: string) => Promise<PostListResponse>;
-  listAlliancePosts?: (allianceId: string, channelId: string, cursor?: string, tagId?: string) => Promise<PostListResponse>;
+  listAlliancePosts: (allianceId: string, channelId: string, cursor?: string, tagId?: string) => Promise<PostListResponse>;
   /** `after` is the previous page's `reply_cursor`. */
   getPost: (channelId: string, postId: string, after?: string) => Promise<PostDetail>;
-  getAlliancePost?: (allianceId: string, channelId: string, postId: string, after?: string) => Promise<PostDetail>;
+  getAlliancePost: (allianceId: string, channelId: string, postId: string, after?: string) => Promise<PostDetail>;
   createPost: (
     channelId: string,
     title: string,
@@ -37,7 +37,7 @@ export interface ForumActions {
     tagIds?: string[],
     attachmentIds?: string[],
   ) => Promise<{ id: string }>;
-  createAlliancePost?: (allianceId: string, channelId: string, title: string, body: string) => Promise<{ id: string }>;
+  createAlliancePost: (allianceId: string, channelId: string, title: string, body: string) => Promise<{ id: string }>;
   createReply: (
     channelId: string,
     postId: string,
@@ -46,11 +46,11 @@ export interface ForumActions {
     attachmentIds?: string[],
   ) => Promise<{ id: string }>;
   /** Uploads a single file to the channel's attachment storage before post
-   * creation; unset on platforms/contexts with no upload endpoint wired
-   * (desktop, and the alliance write-proxy) -- ForumComposer hides the
+   * creation; unset where no upload endpoint is wired
+   * (the alliance write-proxy) -- ForumComposer hides the
    * attach UI entirely when this is absent. */
   uploadAttachment?: (channelId: string, file: File) => Promise<AttachmentRef>;
-  createAllianceReply?: (
+  createAllianceReply: (
     allianceId: string,
     channelId: string,
     postId: string,
@@ -85,11 +85,18 @@ export interface ForumActions {
   removePostReaction: (channelId: string, postId: string, emoji: string) => Promise<void>;
   addReplyReaction: (channelId: string, postId: string, replyId: string, emoji: string) => Promise<void>;
   removeReplyReaction: (channelId: string, postId: string, replyId: string, emoji: string) => Promise<void>;
-  reactAlliancePost?: (allianceId: string, channelId: string, postId: string, emoji: string) => Promise<void>;
+  /** Alliance forum reactions, through this hub's proxy. Adding to a post
+   *  works on every hub; removing and replies need `allianceForumReactions`. */
+  reactAlliance: (
+    allianceId: string, channelId: string, postId: string, replyId: string | null, emoji: string, add: boolean,
+  ) => Promise<void>;
 }
 
 interface Props {
   channelId: string;
+  /** Shown in the forum's header, as a text channel shows its own. */
+  channelName?: string;
+  channelDescription?: string | null;
   myRoles: Array<{ permissions: string[] }>;
   myPubkey: string | null;
   isAdmin: boolean;
@@ -110,16 +117,12 @@ interface Props {
   canAttach?: boolean;
 }
 
-export function ForumView({ channelId, myRoles, myPubkey, isAdmin, actions, allianceContext, forumRequireTag, users, hubUrl, canAttach }: Props) {
+export function ForumView({ channelId, channelName, channelDescription, myRoles, myPubkey, isAdmin, actions, allianceContext, forumRequireTag, users, hubUrl, canAttach }: Props) {
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
   const [composing, setComposing] = useState(false);
   // `alliance` gates moderation/edit/delete, which never have a write-proxy.
-  // `canWrite` gates reply + react, un-gated once the policy allows it.
   const alliance = !!allianceContext;
-  const canWrite = !alliance || allianceContext!.forumRemoteWrite !== "none";
-  const canCreatePost = alliance
-    ? allianceContext!.forumRemoteWrite === "posts_and_replies"
-    : myRoles.some((r) => r.permissions.some((p) => p === "forum.posts.create"));
+  const canCreatePost = alliance || myRoles.some((r) => r.permissions.some((p) => p === "forum.posts.create"));
   const canManagePosts = !alliance && myRoles.some((r) =>
     r.permissions.some((p) => p === "forum.posts.manage")
   );
@@ -150,8 +153,8 @@ export function ForumView({ channelId, myRoles, myPubkey, isAdmin, actions, alli
           isAdmin={isAdmin}
           canManagePosts={canManagePosts}
           allianceId={allianceContext?.allianceId}
+          allianceFullReactions={allianceContext?.fullReactions ?? false}
           readOnly={alliance}
-          canWrite={canWrite}
           forumRequireTag={forumRequireTag}
           actions={actions}
           users={users}
@@ -162,6 +165,8 @@ export function ForumView({ channelId, myRoles, myPubkey, isAdmin, actions, alli
       ) : (
         <ForumPostList
           channelId={channelId}
+          channelName={channelName}
+          channelDescription={channelDescription}
           canCreatePost={canCreatePost}
           publicKey={myPubkey}
           allianceId={allianceContext?.allianceId}

@@ -1,5 +1,5 @@
 import type { Hub } from "@shared/types";
-import { SettingsModal } from "@wavvon/ui";
+import { SettingsModal, type KeybindingsState } from "@wavvon/ui";
 import { SettingsPage } from "./SettingsPage";
 import type { useSettingsProfile } from "../../hooks/useSettingsProfile";
 import type { useNotificationPrefs } from "../../hooks/useNotificationPrefs";
@@ -15,21 +15,20 @@ export interface SettingsPageContainerProps {
   hubs: Hub[];
   publicKey: string | null;
   blockedUsers: Set<string>;
-  ignoredUsers: Set<string>;
   knownNames: Record<string, string | null>;
   inVoice: boolean;
   onHubProfileSaved: (hubId: string) => void;
   onUnblock: (pubkey: string) => void;
-  onUnignore: (pubkey: string) => void;
   webPush: WebPush;
+  keybindings: KeybindingsState;
 }
 
 // Wraps App's Settings overlay + the useSettingsProfile/useNotificationPrefs
 // grouped state (state-access-design.md Phase 1), including the show/hide
 // gate App used to own inline.
 export function SettingsPageContainer({
-  settingsProfile, notifyPrefs, hubs, publicKey, blockedUsers, ignoredUsers,
-  knownNames, inVoice, onHubProfileSaved, onUnblock, onUnignore, webPush,
+  settingsProfile, notifyPrefs, hubs, publicKey, blockedUsers,
+  knownNames, inVoice, onHubProfileSaved, onUnblock, webPush, keybindings,
 }: SettingsPageContainerProps) {
   if (!settingsProfile.showSettings) return null;
   const close = () => settingsProfile.setShowSettings(false);
@@ -53,13 +52,12 @@ export function SettingsPageContainer({
         recoveryPhrase={settingsProfile.recoveryPhrase}
         onShowRecovery={settingsProfile.handleShowRecovery}
         blocks={Array.from(blockedUsers).map((p) => ({ pubkey: p, since: 0 }))}
-        ignores={Array.from(ignoredUsers).map((p) => ({ pubkey: p, since: 0 }))}
         onUnblock={onUnblock}
-        onUnignore={onUnignore}
         knownNames={knownNames}
         hideBirthdays={notifyPrefs.hideBirthdays}
         onToggleHideBirthdays={notifyPrefs.toggleHideBirthdays}
         inVoice={inVoice}
+        keybindings={keybindings}
       />
     </SettingsModal>
   );

@@ -5,7 +5,6 @@ import {
   openAllianceVoiceVisit,
   OwnerHubUnsupportedError,
 } from "../commands/allianceVoice";
-import { setAllianceVoiceRemoteJoin } from "../commands/alliances";
 
 // The identity lives in IndexedDB, which this suite has no business standing
 // up: what matters here is the seed reaching the signature, not where it was
@@ -67,24 +66,6 @@ describe("mintAllianceVoiceGrant", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(mintAllianceVoiceGrant("all-1", "chan-1")).resolves.toEqual(MINTED);
-  });
-});
-
-describe("setAllianceVoiceRemoteJoin", () => {
-  it("re-shares the leaf with the policy, never recursively", async () => {
-    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-      expect(url).toBe(`${HUB_URL}/alliances/all-1/channels`);
-      expect(JSON.parse(init!.body as string)).toEqual({
-        channel_id: "chan-1",
-        include_descendants: false,
-        voice_remote_join: "none",
-      });
-      return new Response(null, { status: 200 });
-    });
-    vi.stubGlobal("fetch", fetchMock);
-
-    await setAllianceVoiceRemoteJoin("all-1", "chan-1", "none");
-    expect(fetchMock).toHaveBeenCalledOnce();
   });
 });
 

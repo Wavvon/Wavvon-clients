@@ -29,7 +29,7 @@ export function useSettingsProfile(setPublicKey: (key: string) => void, initialV
   const effectiveInitialView = initialView ?? (postSwitchReturn === "settings-account" ? "settings-account" : undefined);
   const [showSettings, setShowSettings] = useState(effectiveInitialView === "settings-account");
   const [settingsTab, setSettingsTab] = useState<SettingsTab>(
-    effectiveInitialView === "settings-account" ? "accounts" : "profile",
+    effectiveInitialView === "settings-account" ? "account" : "profile",
   );
   const themes = useThemes(deviceThemeStore, { hubThemesDefault: !MULTI_HUB });
 

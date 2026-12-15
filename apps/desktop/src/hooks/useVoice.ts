@@ -1,14 +1,18 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useCallback, useState, useEffect, useMemo, useRef } from "react";
 import type { Channel, VoiceParticipant, VoiceMuteInfo, ScreenShareOpts } from "../types";
 import { useScreenShare } from "./useScreenShare";
 import { useHubStreams } from "./useHubStreams";
 import { listenerScope } from "../utils/listenerScope";
-import { playSound, playVoiceTone, INITIAL_SUB_GATE_STATE, nextSubGateState, createPositionCoalescer, type PositionCoalescer } from "@wavvon/core";
+
+function voiceSoundsOn(): boolean {
+  try { return localStorage.getItem("wavvon.voiceSounds") !== "0"; } catch { return true; }
+}
+import { playSound, playVoiceTone, INITIAL_SUB_GATE_STATE, nextSubGateState, createPositionCoalescer, isVoiceJoinNotGranted, type PositionCoalescer } from "@wavvon/core";
 import i18n from "@wavvon/i18n";
-import type { ScreenShareViewerRef } from "@wavvon/ui";
-import { voiceTransportFailure, ROOM_MAP_RADIUS } from "@wavvon/ui";
+import type { ScreenShareViewerRef, StoredVoiceValues } from "@wavvon/ui";
+import { voiceTransportFailure, ROOM_MAP_ATTENUATION, heardSpeakers } from "@wavvon/ui";
 
 interface UseVoiceParams {
   activeHubId: string | null;
@@ -17,12 +21,20 @@ interface UseVoiceParams {
   setToast: (msg: string) => void;
   /** Our key in the room's positions, to find where the hub last placed us. */
   publicKey: string | null;
+  /** Blocked people: you hear nothing from them. */
+  silencedUsers: ReadonlySet<string>;
 }
 
-export function useVoice({ activeHubId, selectedChannel, setError, setToast, publicKey }: UseVoiceParams) {
+export function useVoice({ activeHubId, selectedChannel, setError, setToast, publicKey, silencedUsers }: UseVoiceParams) {
+  useEffect(() => {
+    invoke("voice_set_silenced", { pubkeys: [...silencedUsers] }).catch(() => {});
+  }, [silencedUsers]);
   const publicKeyRef = useRef(publicKey);
   publicKeyRef.current = publicKey;
   const [voiceChannelId, setVoiceChannelId] = useState<string | null>(null);
+  // The hub carrying the call; unknown here on an alliance visit, whose
+  // owning hub need not be one of ours.
+  const [voiceHubId, setVoiceHubId] = useState<string | null>(null);
   const [selfMuted, setSelfMuted] = useState(false);
   const [selfDeafened, setSelfDeafened] = useState(false);
   const [speakingPubkeys, setSpeakingPubkeys] = useState<Set<string>>(new Set());
@@ -32,10 +44,15 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
   // voice-hands can arrive before voice-joined.
   const [maySpeak, setMaySpeak] = useState(true);
   const [voiceHands, setVoiceHands] = useState<{ channelId: string; keys: string[] } | null>(null);
+  // The room's stage (`voice.pins`), held by the hub like the hands.
+  const [voicePins, setVoicePins] = useState<{ channelId: string; keys: string[] } | null>(null);
+  // Your own `voice.stage` in the room you are in, as the hub resolved it.
+  const [canPinIn, setCanPinIn] = useState<string | null>(null);
   useEffect(() => {
     if (voiceChannelId) return;
     setMaySpeak(true);
     setVoiceHands(null);
+    setVoicePins(null);
   }, [voiceChannelId]);
   const [voiceInputDevice, setVoiceInputDevice] = useState<string>("");
   const [voiceOutputDevice, setVoiceOutputDevice] = useState<string>("");
@@ -75,6 +92,11 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
   // The channel a join is under way for: a repeated click must not send a
   // second `voice_join`, which makes the hub drop the first join's token.
   const joiningVoiceRef = useRef<string | null>(null);
+  // Sent to the hub, not yet answered (see joinVoiceNow).
+  const awaitingJoinRef = useRef<string | null>(null);
+  // The join in flight, so the next one waits for it (#773): a queued event
+  // move is pushed right after the hub accepts a join, while it is still running.
+  const joinChainRef = useRef<Promise<void>>(Promise.resolve());
   // Current on every render, for handlers that outlive the render they came from.
   const voiceChannelIdRef = useRef(voiceChannelId);
   voiceChannelIdRef.current = voiceChannelId;
@@ -101,10 +123,16 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     }
   }
 
-  const { sharing, startShare, stopShare, kbps: shareKbps, error: shareError, loadStreamLimits, localStream: shareLocalStream } = useScreenShare(activeHubId, voiceChannelId);
+  const { sharing, startShare, stopShare, kbps: shareKbps, error: shareError, loadStreamLimits, audienceChoice: shareAudienceChoice, localStream: shareLocalStream } = useScreenShare(activeHubId, voiceChannelId);
   const screenShareViewerRef = useRef<ScreenShareViewerRef | null>(null);
-  const { hubStreams, openedStreams, openedIds, openStream, closeStream } =
+  const { hubStreams, openedStreams, openedIds, openStream, closeStream, streamsWebrtc } =
     useHubStreams(activeHubId, screenShareViewerRef);
+  // A hub without WebRTC streams cannot show its lives: say so rather than
+  // let the click do nothing.
+  const openStreamOrSay = useCallback((channelId: string, streamId: string) => {
+    if (streamsWebrtc === false) setToast(i18n.t("voice.share.hub_too_old"));
+    else openStream(channelId, streamId);
+  }, [streamsWebrtc, openStream, setToast]);
 
   useEffect(() => {
     if (!activeHubId) {
@@ -131,6 +159,9 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     scope.add(listen<{ channel_id: string; public_keys: string[] }>("voice-hands", (e) => {
       if (!cancelled) setVoiceHands({ channelId: e.payload.channel_id, keys: e.payload.public_keys });
     }));
+    scope.add(listen<{ channel_id: string; public_keys: string[] }>("voice-pins", (e) => {
+      if (!cancelled) setVoicePins({ channelId: e.payload.channel_id, keys: e.payload.public_keys });
+    }));
     scope.add(listen("voice-talk-granted", () => { if (!cancelled) setMaySpeak(true); }));
 
     const setSpeaking = (publicKey: string, speaking: boolean) => {
@@ -142,6 +173,15 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
         return next;
       });
     };
+    scope.add(listen<{ channel_id: string; public_key: string; muted: boolean; deafened: boolean }>("voice-participant-self-state", (e) => {
+      if (cancelled) return;
+      const { channel_id, public_key, muted, deafened } = e.payload;
+      setVoicePartByChannel((prev) => {
+        const list = prev[channel_id];
+        if (!list) return prev;
+        return { ...prev, [channel_id]: list.map((p) => (p.public_key === public_key ? { ...p, muted, deafened } : p)) };
+      });
+    }));
     scope.add(listen<{ public_key: string; speaking: boolean }>("voice-participant-speaking", (e) => {
       if (cancelled) return;
       setSpeaking(e.payload.public_key, e.payload.speaking);
@@ -213,7 +253,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
   }, []);
 
   function enableRoomMap() {
-    invoke("voice_room_map_enable", { maxRadius: ROOM_MAP_RADIUS }).catch((e) => setError(String(e)));
+    invoke("voice_room_map_enable", { attenuation: ROOM_MAP_ATTENUATION }).catch((e) => setError(String(e)));
   }
   function disableRoomMap() {
     if (roomZone) invoke("voice_room_map_disable", { zoneId: roomZone.zoneId }).catch((e) => setError(String(e)));
@@ -333,69 +373,47 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     localStorage.setItem("wavvon.mediaOutputDeviceId", id);
   }
 
-  async function persistVoiceSettings(
-    input: string,
-    output: string,
-    threshold: number,
-    mode: "vad" | "ptt" = voiceMode,
-    key: string = pttKey,
-  ) {
+  // Settings saves everything it edited at once. One write, from the values
+  // being saved: writing field by field from this render would put back the
+  // ones the previous call had just changed.
+  async function saveVoiceValues(v: StoredVoiceValues) {
+    setVoiceInputDevice(v.inputDevice);
+    setVoiceOutputDevice(v.outputDevice);
+    setVadThreshold(v.vadThreshold);
+    setVoiceMode(v.mode);
+    setPttKey(v.pttKey);
+    setAudioProfile(v.profile);
+    setCustomBitrate(v.customBitrate);
+    setCustomApp(v.customApp);
+    setCustomNoiseSuppress(v.customNoiseSuppress);
+    setCustomVad(v.customVad);
+    // The settings page has one sensitivity, so the custom profile uses it too.
+    setCustomVadThreshold(v.vadThreshold);
+    setCustomFrameMs(v.customFrameMs);
+    setCustomComplexity(v.customComplexity);
+    setMediaOutputDeviceId(v.mediaOutputDevice);
     try {
       await invoke("save_voice_settings", {
         settings: {
-          input_device: input || null,
-          output_device: output || null,
-          vad_threshold: threshold,
-          voice_mode: mode,
-          ptt_key: key,
-          audio_profile: audioProfile,
-          custom_bitrate: customBitrate,
-          custom_app: customApp,
-          custom_noise_suppress: customNoiseSuppress,
-          custom_vad: customVad,
-          custom_vad_threshold: customVadThreshold,
+          input_device: v.inputDevice || null,
+          output_device: v.outputDevice || null,
+          vad_threshold: v.vadThreshold,
+          voice_mode: v.mode,
+          ptt_key: v.pttKey,
+          audio_profile: v.profile,
+          custom_bitrate: v.customBitrate,
+          custom_app: v.customApp,
+          custom_noise_suppress: v.customNoiseSuppress,
+          custom_vad: v.customVad,
+          custom_vad_threshold: v.vadThreshold,
           custom_channels: customChannels,
-          custom_frame_ms: customFrameMs,
-          custom_complexity: customComplexity,
+          custom_frame_ms: v.customFrameMs,
+          custom_complexity: v.customComplexity,
         },
       });
     } catch (e) {
       setError(String(e));
-    }
-  }
-
-  async function persistAudioSettings(
-    profile: "standard" | "music" | "custom" = audioProfile,
-    bitrate: number | null = customBitrate,
-    app: "voip" | "audio" | "lowdelay" = customApp,
-    noiseSuppress: boolean = customNoiseSuppress,
-    vad: boolean = customVad,
-    vadThr: number = customVadThreshold,
-    channels: 1 | 2 = customChannels,
-    frameMs: 20 | 40 | 60 = customFrameMs,
-    complexity: number = customComplexity,
-  ) {
-    try {
-      await invoke("save_voice_settings", {
-        settings: {
-          input_device: voiceInputDevice || null,
-          output_device: voiceOutputDevice || null,
-          vad_threshold: vadThreshold,
-          voice_mode: voiceMode,
-          ptt_key: pttKey,
-          audio_profile: profile,
-          custom_bitrate: bitrate,
-          custom_app: app,
-          custom_noise_suppress: noiseSuppress,
-          custom_vad: vad,
-          custom_vad_threshold: vadThr,
-          custom_channels: channels,
-          custom_frame_ms: frameMs,
-          custom_complexity: complexity,
-        },
-      });
-    } catch (e) {
-      setError(String(e));
+      throw e;
     }
   }
 
@@ -439,13 +457,15 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
   }
 
   async function handleVoiceLeave() {
+    awaitingJoinRef.current = null;
     try {
       await invoke("voice_leave");
       voiceVisitIdRef.current = null;
       setVoiceChannelId(null);
+      setVoiceHubId(null);
       setSelfMuted(false);
       setSelfDeafened(false);
-      playVoiceTone("down");
+      if (voiceSoundsOn()) playVoiceTone("down");
     } catch (e) {
       setError(String(e));
     }
@@ -457,21 +477,36 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
   async function handleVoiceJoin(channel?: Channel | string) {
     const target = typeof channel === "string" ? { id: channel, is_category: false } : (channel ?? selectedChannel);
     if (!target || target.is_category) return;
-    if (voiceChannelId === target.id || joiningVoiceRef.current === target.id) return;
+    if (voiceChannelIdRef.current === target.id || joiningVoiceRef.current === target.id) return;
     joiningVoiceRef.current = target.id;
+    const run = joinChainRef.current.then(() => joinVoiceNow(target.id));
+    joinChainRef.current = run;
+    await run;
+  }
+
+  // Never rejects: a failed join must not block the ones queued behind it.
+  async function joinVoiceNow(channelId: string) {
+    // A join that was superseded while it waited has nothing left to do.
+    if (joiningVoiceRef.current !== channelId) return;
     try {
-      if (voiceChannelId && voiceChannelId !== target.id) {
-        await invoke("voice_leave");
-      }
-      await invoke("voice_join", { channelId: target.id });
-      playVoiceTone("up");
+      // Unconditional: the shell refuses a second join while in voice, and
+      // voiceChannelIdRef lags a join that has only just landed. Leaving when
+      // not in voice is a no-op.
+      await invoke("voice_leave");
+      await invoke("voice_join", { channelId });
+      if (voiceSoundsOn()) playVoiceTone("up");
       // The pipeline reads the saved threshold itself; the sub-threshold warning
       // needs the same value here, and nothing else loads it before Settings opens.
       void loadVoiceSettings();
+      // voice_join returns once the shell has sent the join, before the hub
+      // answers. A queued event move is pushed right after the hub accepts,
+      // ahead of voice_joined: read as "not in voice" it became a prompt
+      // instead of the move (#784). voice_joined or a refusal clears this.
+      awaitingJoinRef.current = channelId;
     } catch (e) {
       setError(String(e));
     } finally {
-      if (joiningVoiceRef.current === target.id) joiningVoiceRef.current = null;
+      if (joiningVoiceRef.current === channelId) joiningVoiceRef.current = null;
     }
   }
 
@@ -495,14 +530,16 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
       // One session per identity per hub: the old room goes down first.
       if (voiceChannelId) await handleVoiceLeave();
       voiceVisitIdRef.current = await invoke<string>("alliance_voice_join", { channelId, minted });
-      playVoiceTone("up");
+      if (voiceSoundsOn()) playVoiceTone("up");
       return minted.channel_name;
     } catch (e) {
       voiceVisitIdRef.current = null;
       setError(
         String(e) === "owner_hub_no_alliance_voice"
           ? i18n.t("voice.error.alliance_unsupported")
-          : i18n.t("voice.error.join_refused", { reason: String(e) }),
+          : isVoiceJoinNotGranted(e)
+            ? i18n.t("voice.error.alliance_not_granted")
+            : i18n.t("voice.error.join_refused", { reason: String(e) }),
       );
       return null;
     }
@@ -546,13 +583,24 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
   }
 
   function onVoiceJoined(channelId: string, participants: VoiceParticipant[], maySpeak: boolean) {
+    // Now, not on the next render: a push handled before it must see us in voice.
+    voiceChannelIdRef.current = channelId;
+    awaitingJoinRef.current = null;
     setVoiceChannelId(channelId);
+    setVoiceHubId(voiceVisitIdRef.current ? null : activeHubId);
     setVoicePartByChannel((prev) => ({ ...prev, [channelId]: participants }));
     setMaySpeak(maySpeak);
     // Hands raised before we arrived: the push only covers what changes.
     invoke<string[]>("voice_floor", { channelId, action: "list" })
       .then((keys) => setVoiceHands((prev) => prev?.channelId === channelId ? prev : { channelId, keys }))
       .catch(() => { /* the next voice-hands corrects it */ });
+    setVoicePins(null);
+    invoke<{ public_keys: string[]; can_pin: boolean }>("voice_pins", { channelId, action: "list" })
+      .then((r) => {
+        setVoicePins((prev) => prev?.channelId === channelId ? prev : { channelId, keys: r.public_keys });
+        setCanPinIn(r.can_pin ? channelId : null);
+      })
+      .catch(() => { /* an older hub has no stage; otherwise the next voice-pins corrects it */ });
   }
 
   function onParticipantJoined(channelId: string, participant: VoiceParticipant) {
@@ -596,10 +644,12 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
   }
 
   async function onHubErrorVoiceJoin() {
+    awaitingJoinRef.current = null;
     try {
       await invoke("voice_leave");
     } catch {}
     setVoiceChannelId(null);
+    setVoiceHubId(null);
   }
 
   // Errors surface and change nothing locally: the hub's next voice-hands is
@@ -615,9 +665,20 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     onGrant: (pk: string) => floorCall("grant", pk),
     onDismiss: (pk: string) => floorCall("lower", pk),
   } : null;
+  function pinCall(action: "pin" | "unpin", publicKey: string) {
+    if (!voiceChannelId) return;
+    invoke("voice_pins", { channelId: voiceChannelId, action, publicKey }).catch((e) => setError(String(e)));
+  }
+  const stagePins = voiceChannelId ? {
+    pins: voicePins?.channelId === voiceChannelId ? voicePins.keys : [],
+    canPin: canPinIn === voiceChannelId,
+    onPin: (pk: string) => pinCall("pin", pk),
+    onUnpin: (pk: string) => pinCall("unpin", pk),
+  } : null;
 
   return {
     voiceChannelId,
+    voiceHubId,
     roomZone,
     enableRoomMap,
     disableRoomMap,
@@ -627,11 +688,16 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     clearRoomMover: () => setRoomMover(null),
     positionRefused,
     positionRefusals,
-    isInOrJoiningVoice: () => !!voiceChannelIdRef.current || !!joiningVoiceRef.current,
+    isInOrJoiningVoice: () =>
+      !!voiceChannelIdRef.current || !!joiningVoiceRef.current || !!awaitingJoinRef.current,
+    getVoiceChannelId: () => voiceChannelIdRef.current,
     floor,
+    stagePins,
     selfMuted,
     selfDeafened,
-    speakingPubkeys,
+    // Deafened you hear nobody, and blocked you hear not them:
+    // whoever you cannot hear does not light up as speaking.
+    speakingPubkeys: heardSpeakers(speakingPubkeys, selfDeafened, silencedUsers),
     voicePartByChannel,
     voiceInputDevice,
     voiceOutputDevice,
@@ -655,14 +721,16 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     loadStreamLimits,
     stopShare,
     shareKbps,
+    shareAudienceChoice,
     shareLocalStream,
     shareError,
     screenShareViewerRef,
     hubStreams,
     openedStreams,
     openedIds,
-    openStream,
+    openStream: openStreamOrSay,
     closeStream,
+    streamsWebrtc,
     audioProfile,
     setAudioProfile,
     customBitrate,
@@ -682,8 +750,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     customComplexity,
     setCustomComplexity,
     loadVoiceSettings,
-    persistVoiceSettings,
-    persistAudioSettings,
+    saveVoiceValues,
     toggleMicTest,
     toggleSelfMute,
     toggleSelfDeafen,

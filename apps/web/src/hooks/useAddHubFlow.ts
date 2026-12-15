@@ -13,7 +13,7 @@ import type { Survey } from "@wavvon/ui";
 export type HubPreview =
   | { state: "idle" }
   | { state: "loading" }
-  | { state: "ok"; url: string; name: string; description?: string | null; icon?: string | null; invite_only?: boolean; min_security_level?: number; welcome_label?: string | null; welcome_invite_url?: string | null }
+  | { state: "ok"; url: string; name: string; description?: string | null; icon?: string | null; invite_only?: boolean; min_security_level?: number }
   | { state: "error"; message: string };
 
 export interface UseAddHubFlowParams {
@@ -92,7 +92,7 @@ export function useAddHubFlow({
     setAddHubError(null);
     try {
       const info = await previewHubInfo(hubUrl);
-      setHubPreview({ state: "ok", url: hubUrl, name: info.name, icon: info.icon, welcome_label: info.welcome_label, welcome_invite_url: info.welcome_invite_url });
+      setHubPreview({ state: "ok", url: hubUrl, name: info.name, icon: info.icon });
     } catch (e) {
       setHubPreview({ state: "error", message: String(e) });
     }

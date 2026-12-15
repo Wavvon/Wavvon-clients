@@ -22,6 +22,8 @@ export interface TrustRoot {
   /** Where the issuer lives, when it was picked by hub rather than by key,
    *  so a later key rotation can be noticed instead of silently distrusted. */
   url?: string;
+  /** When the viewer chose to trust it, in unix seconds. */
+  since?: number;
 }
 
 /**
@@ -58,7 +60,11 @@ export function parseTrustRoots(raw: string | null | undefined): TrustRoot[] {
       typeof entry === "object" && entry !== null && typeof (entry as TrustRoot).url === "string"
         ? (entry as TrustRoot).url
         : undefined;
-    roots.push({ pubkey, ...(label ? { label } : {}), ...(url ? { url } : {}) });
+    const since =
+      typeof entry === "object" && entry !== null && Number.isFinite((entry as TrustRoot).since)
+        ? (entry as TrustRoot).since
+        : undefined;
+    roots.push({ pubkey, ...(label ? { label } : {}), ...(url ? { url } : {}), ...(since ? { since } : {}) });
   }
   return roots;
 }
@@ -86,8 +92,10 @@ export function addTrustRoot(roots: TrustRoot[], pubkey: string, label?: string,
   const normalized = normalizePubkey(pubkey);
   if (!normalized) return roots;
   const clean = label?.trim().slice(0, 64) || undefined;
+  const earlier = roots.find((r) => r.pubkey === normalized);
   const without = roots.filter((r) => r.pubkey !== normalized);
-  return [...without, { pubkey: normalized, ...(clean ? { label: clean } : {}), ...(url ? { url } : {}) }];
+  const since = earlier?.since ?? Math.floor(Date.now() / 1000);
+  return [...without, { pubkey: normalized, ...(clean ? { label: clean } : {}), ...(url ? { url } : {}), since }];
 }
 
 export function removeTrustRoot(roots: TrustRoot[], pubkey: string): TrustRoot[] {

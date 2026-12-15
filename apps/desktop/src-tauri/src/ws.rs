@@ -120,8 +120,17 @@ pub(crate) async fn spawn_ws_task(
                 maybe_msg = ws_rx.next() => {
                     match maybe_msg {
                         Some(Ok(WsMessage::Text(text))) => {
-                            if let Ok(server_msg) = serde_json::from_str::<WsServerMessage>(&text) {
-                                match server_msg {
+                            match serde_json::from_str::<WsServerMessage>(&text) {
+                                Err(e) => {
+                                    // A known type whose payload does not parse lands
+                                    // here, not in Other: say so, or the event is just gone.
+                                    let kind = serde_json::from_str::<serde_json::Value>(&text)
+                                        .ok()
+                                        .and_then(|v| v.get("type").and_then(|t| t.as_str()).map(str::to_string))
+                                        .unwrap_or_else(|| "<untyped>".to_string());
+                                    eprintln!("WS: could not parse hub event {kind:?}: {e}");
+                                }
+                                Ok(server_msg) => match server_msg {
                                     WsServerMessage::ChatMessage { channel_id, message } => {
                                         let _ = app.emit("chat-message", serde_json::json!({
                                             "hub_id": hub_id_for_task,
@@ -197,6 +206,12 @@ pub(crate) async fn spawn_ws_task(
                                             "source_channel_id": source_channel_id,
                                             "event_id": event_id,
                                             "auto": auto,
+                                        }));
+                                    }
+                                    WsServerMessage::VoiceKicked { channel_id } => {
+                                        let _ = app.emit("voice-kicked", serde_json::json!({
+                                            "hub_id": hub_id_for_task,
+                                            "channel_id": channel_id,
                                         }));
                                     }
                                     WsServerMessage::VoiceJoined { channel_id, participants, voice_token, may_speak } => {
@@ -287,6 +302,13 @@ pub(crate) async fn spawn_ws_task(
                                             "public_keys": public_keys,
                                         }));
                                     }
+                                    WsServerMessage::VoicePins { channel_id, public_keys } => {
+                                        let _ = app.emit("voice-pins", serde_json::json!({
+                                            "hub_id": hub_id_for_task,
+                                            "channel_id": channel_id,
+                                            "public_keys": public_keys,
+                                        }));
+                                    }
                                     WsServerMessage::VoiceTalkGranted { channel_id, public_key } => {
                                         // Only our own floor changes anything here: the hub
                                         // knows us by the canonical key, not this device's.
@@ -356,6 +378,15 @@ pub(crate) async fn spawn_ws_task(
                                             "hub_id": hub_id_for_task,
                                             "channel_id": channel_id,
                                             "public_key": public_key,
+                                        }));
+                                    }
+                                    WsServerMessage::VoiceParticipantSelfState { channel_id, public_key, muted, deafened } => {
+                                        let _ = app.emit("voice-participant-self-state", serde_json::json!({
+                                            "hub_id": hub_id_for_task,
+                                            "channel_id": channel_id,
+                                            "public_key": public_key,
+                                            "muted": muted,
+                                            "deafened": deafened,
                                         }));
                                     }
                                     WsServerMessage::VoiceParticipantSpeaking { channel_id, public_key, speaking } => {
@@ -628,6 +659,13 @@ pub(crate) async fn spawn_ws_task(
                                             "candidate": candidate,
                                         }));
                                     }
+                                    WsServerMessage::MessagePinned { channel_id }
+                                    | WsServerMessage::MessageUnpinned { channel_id } => {
+                                        let _ = app.emit("pins-changed", serde_json::json!({
+                                            "hub_id": hub_id_for_task,
+                                            "channel_id": channel_id,
+                                        }));
+                                    }
                                     WsServerMessage::PollVoteUpdated { channel_id, poll_id, totals } => {
                                         let _ = app.emit("poll-vote-updated", serde_json::json!({
                                             "hub_id": hub_id_for_task,
@@ -687,6 +725,30 @@ pub(crate) async fn spawn_ws_task(
                                             "hub_id": hub_id_for_task,
                                         }));
                                     }
+                                    WsServerMessage::RolesUpdated => {
+                                        let _ = app.emit("roles-updated", serde_json::json!({
+                                            "hub_id": hub_id_for_task,
+                                        }));
+                                    }
+                                    WsServerMessage::MemberOnline { public_key } => {
+                                        let _ = app.emit("member-presence", serde_json::json!({
+                                            "hub_id": hub_id_for_task,
+                                            "public_key": public_key,
+                                            "online": true,
+                                        }));
+                                    }
+                                    WsServerMessage::MemberOffline { public_key } => {
+                                        let _ = app.emit("member-presence", serde_json::json!({
+                                            "hub_id": hub_id_for_task,
+                                            "public_key": public_key,
+                                            "online": false,
+                                        }));
+                                    }
+                                    WsServerMessage::Lagged => {
+                                        let _ = app.emit("hub-lagged", serde_json::json!({
+                                            "hub_id": hub_id_for_task,
+                                        }));
+                                    }
                                     WsServerMessage::MemberUpdated { public_key, display_name, avatar, name_color } => {
                                         let _ = app.emit("member-updated", serde_json::json!({
                                             "hub_id": hub_id_for_task,
@@ -696,12 +758,13 @@ pub(crate) async fn spawn_ws_task(
                                             "name_color": name_color,
                                         }));
                                     }
-                                    WsServerMessage::SoundboardPlayed { channel_id, clip_id, clip_name, public_key } => {
+                                    WsServerMessage::SoundboardPlayed { channel_id, clip_id, clip_name, emoji, public_key } => {
                                         let _ = app.emit("soundboard-played", serde_json::json!({
                                             "hub_id": hub_id_for_task,
                                             "channel_id": channel_id,
                                             "clip_id": clip_id,
                                             "clip_name": clip_name,
+                                            "emoji": emoji,
                                             "public_key": public_key,
                                         }));
                                     }
@@ -719,7 +782,7 @@ pub(crate) async fn spawn_ws_task(
                                             .unwrap_or_else(|| "<untyped>".to_string());
                                         eprintln!("WS: unhandled hub event type {kind:?} — no desktop handler");
                                     }
-                                }
+                                },
                             }
                         }
                         Some(Ok(WsMessage::Close(_))) | None => break,

@@ -12,12 +12,10 @@
 //     paired_identity.json — paired-device identity (PairingComplete), if any
 //     home_hub_list.json   — cached master-signed HomeHubList
 //     dr_sessions.json     — DM double-ratchet session state
-//     group_sender_keys.json — DM group sender-key state
 //     hubs.json             — saved/joined hub list
 //     active_hub             — pointer to the last-selected hub
 //     voice_gains.json      — per-peer voice volume overrides
 //     blocked_users.json    — local cache of the synced DM block list
-//     ignored_users.json    — locally-ignored pubkeys
 //     pinned_channels.json  — pinned-channel flags, keyed by hub/channel id
 //     collapsed_categories.json — collapsed-category flags
 //     notification_mutes.json  — per-hub/channel notify mode
@@ -32,7 +30,7 @@
 //
 // Every existing per-identity path helper (Identity::default_path(),
 // pairing.rs/auth_creds.rs's paired_identity_path(), home_hub.rs's
-// home_hub_list_path(), dm.rs's dr_sessions_path()/group_sender_keys_path(),
+// home_hub_list_path(), dm.rs's dr_sessions_path(),
 // local_store.rs's per-user path helpers) now delegates to the *_path()
 // functions below, so every existing call site (devices.rs, dm.rs, recovery.rs,
 // identity_cmd.rs, pairing.rs, home_hub.rs, local_store.rs) keeps working
@@ -56,7 +54,7 @@ fn now_secs() -> u64 {
         .unwrap_or(0)
 }
 
-fn wavvon_dir() -> Result<PathBuf, String> {
+pub(crate) fn wavvon_dir() -> Result<PathBuf, String> {
     // An e2e harness drives the real app, so without a way to move this root
     // it would read and write the developer's own ~/.wavvon — its accounts,
     // its DM ratchet state, its home hub list. Empty means unset, matching how
@@ -418,10 +416,6 @@ pub(crate) fn active_dr_sessions_path() -> Result<PathBuf, String> {
     Ok(active_account_dir()?.join("dr_sessions.json"))
 }
 
-pub(crate) fn active_group_sender_keys_path() -> Result<PathBuf, String> {
-    Ok(active_account_dir()?.join("group_sender_keys.json"))
-}
-
 pub(crate) fn active_dh_pins_path() -> Result<PathBuf, String> {
     Ok(active_account_dir()?.join("dh_pins.json"))
 }
@@ -440,7 +434,6 @@ pub(crate) fn active_own_dm_plaintexts_path() -> Result<PathBuf, String> {
 // not be the active one.
 pub(crate) const SAVED_HUBS_FILE: &str = "hubs.json";
 pub(crate) const VOICE_GAINS_FILE: &str = "voice_gains.json";
-pub(crate) const IGNORED_USERS_FILE: &str = "ignored_users.json";
 
 pub(crate) fn active_saved_hubs_path() -> Result<PathBuf, String> {
     Ok(active_account_dir()?.join(SAVED_HUBS_FILE))
@@ -455,11 +448,11 @@ pub(crate) fn active_voice_gains_path() -> Result<PathBuf, String> {
 }
 
 pub(crate) fn active_blocked_users_path() -> Result<PathBuf, String> {
-    Ok(active_account_dir()?.join("blocked_users.json"))
+    Ok(blocked_users_path_in(&active_account_dir()?))
 }
 
-pub(crate) fn active_ignored_users_path() -> Result<PathBuf, String> {
-    Ok(active_account_dir()?.join(IGNORED_USERS_FILE))
+pub(crate) fn blocked_users_path_in(account_dir: &Path) -> PathBuf {
+    account_dir.join("blocked_users.json")
 }
 
 pub(crate) fn active_pinned_channels_path() -> Result<PathBuf, String> {
@@ -512,11 +505,17 @@ pub(crate) fn account_label_for(id: &str) -> Result<Option<String>, String> {
         .and_then(|a| a.label.clone()))
 }
 
-/// Where a completed pairing is written. On a device with accounts it is the
-/// active one, as before. On a fresh device (pairing from the first-run gate,
-/// issue #378) there is no active account to write into, so the paired
-/// subkey becomes the first account and the active one.
-pub(crate) fn save_paired_identity_file(id: &str, label: &str, text: &str) -> Result<(), String> {
+/// Where a completed pairing is written: an account of its own, keyed by the
+/// paired subkey, the way a restored phrase adds one. It becomes the active
+/// account only on a device that has none (the first-run gate, #378); beside
+/// an existing account it is added, never written over it (#780). Pairing the
+/// same subkey again updates its slot. Returns the account directory, for the
+/// per-account state the pairing syncs.
+pub(crate) fn save_paired_identity_file(
+    id: &str,
+    label: &str,
+    text: &str,
+) -> Result<PathBuf, String> {
     save_paired_identity_file_in(&wavvon_dir()?, id, label, text)
 }
 
@@ -525,24 +524,25 @@ fn save_paired_identity_file_in(
     id: &str,
     label: &str,
     text: &str,
-) -> Result<(), String> {
+) -> Result<PathBuf, String> {
     let mut reg = load_registry_in(base);
-    if !reg.accounts.is_empty() {
-        let path = active_account_dir_in(base)?.join("paired_identity.json");
-        return std::fs::write(path, text).map_err(|e| format!("write: {e}"));
-    }
     let dir = account_dir_in(base, id);
     create_private_dir(&dir)?;
     std::fs::write(dir.join("paired_identity.json"), text).map_err(|e| format!("write: {e}"))?;
-    let order = next_order_in(&reg);
-    reg.accounts.push(AccountEntry {
-        id: id.to_string(),
-        label: Some(label.to_string()).filter(|l| !l.trim().is_empty()),
-        order: Some(order),
-        created_at: now_secs(),
-    });
-    reg.active_id = Some(id.to_string());
-    save_registry_in(base, &reg)
+    if !reg.accounts.iter().any(|a| a.id == id) {
+        let order = next_order_in(&reg);
+        reg.accounts.push(AccountEntry {
+            id: id.to_string(),
+            label: Some(label.to_string()).filter(|l| !l.trim().is_empty()),
+            order: Some(order),
+            created_at: now_secs(),
+        });
+    }
+    if reg.active_id.is_none() {
+        reg.active_id = Some(id.to_string());
+    }
+    save_registry_in(base, &reg)?;
+    Ok(dir)
 }
 
 pub(crate) fn create_account_from_secret_key_hex(
@@ -695,15 +695,33 @@ mod tests {
         assert!(listed[0].is_active);
     }
 
+    // #780: "Add another account" pairs beside the account in use. Writing
+    // into the active slot turned the user's own identity into the paired one.
     #[test]
-    fn pairing_with_an_account_present_writes_into_the_active_one() {
+    fn pairing_with_an_account_present_adds_one_and_leaves_the_active_alone() {
         let base = TempBase::new("paired-existing");
         let active = create_account_in(&base.0, None, None).expect("create active");
+        let active_identity =
+            std::fs::read(account_dir_in(&base.0, &active.id).join("identity.json")).unwrap();
+
         save_paired_identity_file_in(&base.0, "abcd", "Laptop", "{}").expect("save");
+
         let listed = list_accounts_in(&base.0);
-        assert_eq!(listed.len(), 1);
-        assert_eq!(listed[0].id, active.id);
-        assert_eq!(listed[0].kind, "paired");
+        assert_eq!(listed.len(), 2);
+        let own = listed.iter().find(|s| s.id == active.id).unwrap();
+        assert_eq!(own.kind, "owned");
+        assert!(own.is_active);
+        assert_eq!(
+            std::fs::read(account_dir_in(&base.0, &active.id).join("identity.json")).unwrap(),
+            active_identity
+        );
+        let paired = listed.iter().find(|s| s.id == "abcd").unwrap();
+        assert_eq!(paired.kind, "paired");
+        assert!(!paired.is_active);
+
+        // Pairing the same subkey again updates its slot rather than adding one.
+        save_paired_identity_file_in(&base.0, "abcd", "Laptop", "{\"v\":2}").expect("save again");
+        assert_eq!(list_accounts_in(&base.0).len(), 2);
     }
 
     #[test]

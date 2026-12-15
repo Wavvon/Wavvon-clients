@@ -58,13 +58,42 @@ export function meAction(content: string): string | null {
   return null;
 }
 
-export function mentionsName(content: string, name: string | null): boolean {
-  if (!name) return false;
-  const lower = name.toLowerCase();
-  const re = /@([\w.-]+)/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(content)) !== null) {
-    if (m[1].toLowerCase() === lower) return true;
+// Names after an `@` read the way the hub reads them (Wavvon-server push.rs,
+// `mentioned_names`): the whole name, spaces included, case-insensitive,
+// longest first. `.` and `-` continue a word only before another word
+// character, so `@Staff.` ends a sentence while `@Staff-room` names
+// something else. Member names and role names follow the same rule.
+const NAME_WORD = /[\p{L}\p{N}_]/u;
+
+function continuesName(after: string): boolean {
+  const c = after[0];
+  if (c === undefined) return false;
+  if (NAME_WORD.test(c)) return true;
+  return (c === "." || c === "-") && after.length > 1 && NAME_WORD.test(after[1]);
+}
+
+/** The name (as given) written whole right after `text[at]`, which must be an
+ *  `@`: the longest of `names` that fits, or null. */
+export function nameAt(text: string, at: number, names: Iterable<string>): string | null {
+  const rest = text.slice(at + 1).toLowerCase();
+  let best: string | null = null;
+  for (const name of names) {
+    const lower = name.trim().toLowerCase();
+    if (!lower || (best && best.length >= name.length)) continue;
+    if (rest.startsWith(lower) && !continuesName(rest.slice(lower.length))) best = name;
+  }
+  return best;
+}
+
+/** Whether `content` mentions `name`. With `others` (the other names in the
+ *  hub), a longer name that fits the same `@` wins, as on the hub: `@Owner E2E`
+ *  mentions Owner E2E, not Owner. */
+export function mentionsName(content: string, name: string | null, others: Iterable<string> = []): boolean {
+  const lower = name?.trim().toLowerCase();
+  if (!name || !lower) return false;
+  const names = [name, ...others];
+  for (let i = content.indexOf("@"); i !== -1; i = content.indexOf("@", i + 1)) {
+    if (nameAt(content, i, names)?.trim().toLowerCase() === lower) return true;
   }
   return false;
 }
@@ -84,7 +113,7 @@ export function colorForKey(pubkey: string | null | undefined): string {
 /// `created_at` in MILLISECONDS (ordering precision), everything else in
 /// seconds. Normalize to seconds — a value with 13+ digits is unambiguously
 /// ms until the year 33658.
-function toUnixSec(v: number): number {
+export function toUnixSec(v: number): number {
   return v > 1e12 ? Math.floor(v / 1000) : v;
 }
 

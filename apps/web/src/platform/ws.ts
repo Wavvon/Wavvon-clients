@@ -19,7 +19,6 @@ export interface WsHandlers {
   onVoicePositionUpdated?: (e: object) => void;
   onVoiceZoneState?: (e: object) => void;
   onScreenShare?: (e: object) => void;
-  onScreenShareChunk?: (streamId: string, isInit: boolean, data: ArrayBuffer) => void;
   onStatusChange?: (connected: boolean, hubId: string) => void;
   onPin?: (e: object) => void;
   onPoll?: (e: object) => void;
@@ -31,6 +30,8 @@ export interface WsHandlers {
   onLagged?: (hubId: string) => void;
   /** Hub name/icon/settings changed (e.g. a rename via hub admin). */
   onHubUpdated?: (hubId: string) => void;
+  /** Roles changed on the hub (the list, or who holds one). */
+  onRolesUpdated?: (hubId: string) => void;
   onMemberOnline?: (publicKey: string, hubId: string) => void;
   onMemberOffline?: (publicKey: string, hubId: string) => void;
   onMemberUpdated?: (
@@ -50,6 +51,8 @@ export interface WsHandlers {
   onAppEvent?: (e: object) => void;
   /** Hub-pushed voice_move (events.md §7.1) — targeted-by-pubkey, like whisper. */
   onVoiceMove?: (e: object) => void;
+  /** The hub dropped us from a voice room (`voice.kick`); it has already removed us. */
+  onVoiceKicked?: (e: object) => void;
   /** voice-transport-v2.md E2E key distribution — a peer's key offer for us. */
   onVoiceKeyReceived?: (e: object) => void;
   /** A newcomer needs our current voice key; reply with a one-bundle offer. */
@@ -74,7 +77,6 @@ export class HubWebSocket {
    *  window: the hub already accumulates over the session. */
   private outboundLossPct: number | null = null;
   private pingTimer: number | null = null;
-  private pendingChunkEnvelope: { stream_id: string; is_init: boolean } | null = null;
 
   constructor(
     private hub_url: string,
@@ -89,10 +91,7 @@ export class HubWebSocket {
     const base = this.hub_url
       .replace(/^http:\/\//, "ws://")
       .replace(/^https:\/\//, "wss://");
-    // A live reaches us only once opened (#259); read at every connect, so a
-    // reconnect after capabilities arrive picks it up.
-    const onRequest = hubSupports(this.hub_id, "screenshare.onrequest") ? "&streams=on_request" : "";
-    return `${base}/ws?${credential}${onRequest}`;
+    return `${base}/ws?${credential}`;
   }
 
   /** What goes in the socket URL: a single-use ticket where the hub offers
@@ -128,7 +127,6 @@ export class HubWebSocket {
 
   private open(credential: string): void {
     this.ws = new WebSocket(this.wsUrl(credential));
-    this.ws.binaryType = "arraybuffer";
 
     this.ws.onopen = () => {
       this.backoff = BACKOFF_INITIAL;
@@ -138,20 +136,10 @@ export class HubWebSocket {
     };
 
     this.ws.onmessage = (ev) => {
-      if (ev.data instanceof ArrayBuffer) {
-        if (this.pendingChunkEnvelope) {
-          this.handlers.onScreenShareChunk?.(
-            this.pendingChunkEnvelope.stream_id,
-            this.pendingChunkEnvelope.is_init,
-            ev.data,
-          );
-          this.pendingChunkEnvelope = null;
-        }
-        return;
-      }
+      if (typeof ev.data !== "string") return;
       let msg: Record<string, unknown>;
       try {
-        msg = JSON.parse(ev.data as string) as Record<string, unknown>;
+        msg = JSON.parse(ev.data) as Record<string, unknown>;
       } catch {
         return;
       }
@@ -160,13 +148,11 @@ export class HubWebSocket {
 
     this.ws.onclose = () => {
       this.stopProbing();
-      this.pendingChunkEnvelope = null;
       this.handlers.onStatusChange?.(false, this.hub_id);
       if (!this.closed) this.scheduleReconnect();
     };
 
     this.ws.onerror = () => {
-      this.pendingChunkEnvelope = null;
       this.ws?.close();
     };
   }
@@ -192,16 +178,14 @@ export class HubWebSocket {
       this.handlers.onVideo?.(tagged);
     } else if (
       type === "voice_joined" || type === "voice_participant_joined" || type === "voice_participant_left" ||
-      type === "voice_participant_speaking" || type === "voice_roster_update" ||
-      type === "voice_hands" || type === "voice_talk_granted" || type === "voice_rtc_answer"
+      type === "voice_participant_speaking" || type === "voice_participant_self_state" || type === "voice_roster_update" ||
+      type === "voice_hands" || type === "voice_pins" || type === "voice_talk_granted" || type === "voice_rtc_answer"
     ) {
       this.handlers.onVoiceState?.(tagged);
-    } else if (type === "screen_share_chunk") {
-      const env = tagged as unknown as { stream_id: string; is_init: boolean };
-      this.pendingChunkEnvelope = { stream_id: env.stream_id, is_init: env.is_init };
     } else if (
       type === "screen_share_started" || type === "screen_share_stopped" ||
-      type === "stream_subscribed" || type === "stream_subscription_ended" || type === "hub_streams"
+      type === "hub_streams" ||
+      type === "stream_publish_answer" || type === "stream_view_answer" || type === "stream_rtc_error"
     ) {
       this.handlers.onScreenShare?.(tagged);
     } else if (type === "pong") {
@@ -234,6 +218,8 @@ export class HubWebSocket {
       this.handlers.onChannelsUpdated?.(this.hub_id);
     } else if (type === "hub_updated") {
       this.handlers.onHubUpdated?.(this.hub_id);
+    } else if (type === "roles_updated") {
+      this.handlers.onRolesUpdated?.(this.hub_id);
     } else if (type === "member_online") {
       this.handlers.onMemberOnline?.(tagged.public_key as string, this.hub_id);
     } else if (type === "member_offline") {
@@ -265,6 +251,8 @@ export class HubWebSocket {
       this.handlers.onVoiceZoneState?.(tagged);
     } else if (type === "voice_move") {
       this.handlers.onVoiceMove?.(tagged);
+    } else if (type === "voice_kicked") {
+      this.handlers.onVoiceKicked?.(tagged);
     } else if (type === "voice_key_received") {
       this.handlers.onVoiceKeyReceived?.(tagged);
     } else if (type === "voice_key_request") {
@@ -332,15 +320,6 @@ export class HubWebSocket {
     }
   }
 
-  // Send a raw binary frame (screen-share chunk payload). The hub pairs it
-  // with the immediately-preceding `screen_share_chunk` JSON envelope, so
-  // callers must send() the envelope first, then sendBinary() the bytes.
-  sendBinary(data: ArrayBuffer): void {
-    if (this.ws?.readyState === WebSocket.OPEN) {
-      this.ws.send(data);
-    }
-  }
-
   subscribeChannel(channelId: string): void {
     this.send({ type: "subscribe", channel_id: channelId });
   }
@@ -375,6 +354,10 @@ export class HubWebSocket {
    *  what the AFK sweep reads — so this is not only the indicator. */
   sendVoiceSpeaking(channelId: string, speaking: boolean): void {
     this.send({ type: "voice_speaking", channel_id: channelId, speaking });
+  }
+
+  sendVoiceSelfState(channelId: string, muted: boolean, deafened: boolean): void {
+    this.send({ type: "voice_self_state", channel_id: channelId, muted, deafened });
   }
 
   /** Round-trip probe. The hub echoes `nonce` untouched, so the caller times
@@ -453,15 +436,9 @@ export class HubWebSocket {
     });
   }
 
-  // --- Hub-streams (cross-channel screen-share discovery/subscribe) ---
+  // --- Hub-streams (cross-channel screen-share discovery) ---
   requestStreamList(): void {
     this.send({ type: "stream_list" });
-  }
-  subscribeStream(sourceChannelId: string, streamId: string): void {
-    this.send({ type: "stream_subscribe", source_channel_id: sourceChannelId, stream_id: streamId });
-  }
-  unsubscribeStream(sourceChannelId: string, streamId: string): void {
-    this.send({ type: "stream_unsubscribe", source_channel_id: sourceChannelId, stream_id: streamId });
   }
 
   /** Roster removal is WS-authoritative (voice-transport-v2.md): closing the
@@ -469,6 +446,18 @@ export class HubWebSocket {
    *  actually takes us out of the channel participant list. */
   leaveVoice(channelId: string): void {
     this.send({ type: "voice_leave", channel_id: channelId });
+  }
+
+  /** A manual retry: skip the backoff wait and try now. A socket that is
+   *  open or already opening is left alone. */
+  reconnectNow(): void {
+    if (this.closed) return;
+    const state = this.ws?.readyState;
+    if (state === WebSocket.OPEN || state === WebSocket.CONNECTING) return;
+    if (this.retryTimer !== null) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.backoff = BACKOFF_INITIAL;
+    this.connect();
   }
 
   close(): void {

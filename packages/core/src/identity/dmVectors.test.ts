@@ -1,5 +1,5 @@
-// The E2E DM encryption vectors (dm_key_v1, dr_session, group_ratchet,
-// group_key_wrap) from the server's wire-vectors.json. They pin the key
+// The E2E DM encryption vectors (dm_key_v1, dr_session) from the server's
+// wire-vectors.json. They pin the key
 // derivations and AEAD, not just the signing bytes, so any SDK can assert them.
 import { describe, it, expect } from "vitest";
 import { gcm } from "@noble/ciphers/aes";
@@ -8,16 +8,10 @@ import { bytesToHex, hexToBytes } from "../hex";
 import {
   decryptDm,
   decryptDmDr,
-  decryptGroupMessage,
   deriveNonce,
   dhKeypairFromSeed,
-  groupMessageKey,
-  groupNextChainKey,
-  groupNonce,
   kdfCk,
   kdfRk,
-  unwrapGroupChainKey,
-  wrapGroupChainKey,
   type DrEnvelope,
 } from "./crypto";
 import { vector } from "./wireVectors";
@@ -98,37 +92,5 @@ describe("dr_session", () => {
     const [stepRk, stepCkr] = kdfRk(rk, x25519.scalarMult(aliceEph, x25519.scalarMultBase(bobEph)));
     expect(bytesToHex(stepRk)).toBe(v.out("reply_step_rk"));
     expect(bytesToHex(stepCkr)).toBe(v.out("reply_step_ckr"));
-  });
-});
-
-describe("group_ratchet", () => {
-  it("derives the vector's keys, nonce and ciphertext", () => {
-    const v = vector("group_ratchet");
-    const ck = hexToBytes(v.str("chain_key"));
-    const it_ = v.num("iteration");
-    expect(bytesToHex(groupMessageKey(ck, it_))).toBe(v.out("message_key"));
-    expect(bytesToHex(groupNextChainKey(ck, it_))).toBe(v.out("next_chain_key"));
-    expect(bytesToHex(groupNonce(it_))).toBe(v.out("nonce"));
-    expect(seal(groupMessageKey(ck, it_), groupNonce(it_), v.str("plaintext"))).toBe(v.out("ciphertext"));
-    expect(decryptGroupMessage(ck, it_, it_, v.out("ciphertext"), v.out("nonce")).content).toBe(
-      JSON.parse(v.str("plaintext")).content,
-    );
-  });
-});
-
-describe("group_key_wrap", () => {
-  it("wraps to the vector's ciphertext and unwraps from the other side", () => {
-    const v = vector("group_key_wrap");
-    const sender = dhKeypairFromSeed(v.str("sender_seed"));
-    const recipient = dhKeypairFromSeed(v.str("recipient_seed"));
-    const ck = hexToBytes(v.str("chain_key"));
-    const wrap = wrapGroupChainKey(
-      sender.dhPriv, recipient.dhPub, v.str("conversation_id"), ck, v.num("iteration"), hexToBytes(v.str("nonce")),
-    );
-    expect(wrap.wrappedHex).toBe(v.out("ciphertext"));
-    expect(wrap.nonceHex).toBe(v.str("nonce"));
-    const got = unwrapGroupChainKey(recipient.dhPriv, sender.dhPub, v.str("conversation_id"), wrap.wrappedHex, wrap.nonceHex);
-    expect(bytesToHex(got.chainKey)).toBe(bytesToHex(ck));
-    expect(got.iteration).toBe(v.num("iteration"));
   });
 });

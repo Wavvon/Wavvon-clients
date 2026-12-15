@@ -1,4 +1,5 @@
-import { expect, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { createPrivateKey, createPublicKey, randomBytes } from "node:crypto";
 
 // Live-hub test constants. The owner seed is deterministic: its pubkey is
 // passed to the hub as WAVVON_OWNER_PUBKEY so the recovered identity lands
@@ -163,6 +164,21 @@ export function randomSeedHex(): string {
   ).join("");
 }
 
+// A raw Ed25519 seed is the identity, and its public key is what peers sort
+// on: in a camera mesh the lower key makes the offer. The owner's key is
+// fixed and low, so a random member almost never sorts first and that half of
+// the mesh went untested (clients#771). This finds a seed whose key sorts
+// below `bound`; about one try in 70 for the owner's key, all local.
+export function seedWithKeyBelow(bound: string): string {
+  const pkcs8Prefix = Buffer.from("302e020100300506032b657004220420", "hex");
+  for (;;) {
+    const seed = randomBytes(32);
+    const key = createPrivateKey({ key: Buffer.concat([pkcs8Prefix, seed]), format: "der", type: "pkcs8" });
+    const pubkey = createPublicKey(key).export({ format: "der", type: "spki" }).subarray(-32).toString("hex");
+    if (pubkey < bound) return seed.toString("hex");
+  }
+}
+
 // Onboard a brand-new random identity in a fresh context (a plain member,
 // not the owner). Caller is responsible for context.close().
 //
@@ -173,8 +189,8 @@ export async function newMemberPage(
   browser: Browser,
   displayName: string,
   hub?: { url: string; inviteCode: string },
+  seed: string = randomSeedHex(),
 ): Promise<{ context: BrowserContext; page: Page }> {
-  const seed = randomSeedHex();
   // @playwright/test applies the project's use{} options (including the
   // owner storageState!) to browser.newContext — override with a blank
   // state so this really is a first-run identity.
@@ -337,9 +353,8 @@ export async function confirmInApp(page: Page): Promise<void> {
 }
 
 /**
- * One settings row, open or closed. Its head is always in the DOM, so this is
- * what to use for the title, the `.setting-row-state` line, and the `meta`
- * count — everything the row says about itself without being opened.
+ * One settings row. Every row is open on its page, so this is what to use for
+ * the title, the `.setting-row-state` line, the `meta` count and the form.
  */
 export function settingRow(page: Page, title: string | RegExp) {
   return page
@@ -349,32 +364,42 @@ export function settingRow(page: Page, title: string | RegExp) {
 }
 
 /**
- * Every settings tab is a list of rows that state what they are set to and
- * open to the form that changes it. A spec that reaches straight for the
- * control finds nothing: until the row is open, the form is not in the DOM.
- *
- * Several tabs are accordions — opening one closes the one before it — so
- * assert what an open row says before opening the next.
- *
- * Returns the row, so the caller can scope its queries to it.
+ * Waits for a settings row and returns it, so the caller can scope its queries
+ * to it. Rows are always open (Wavvon-clients#580); the name is kept so the
+ * specs that reach a control through its row read as before.
  */
+/** A row of a settings card (a sound, a sticker pack), found by its title. */
+export function listRow(page: Page, title: string | RegExp) {
+  return page
+    .locator(".vs-row-group")
+    .filter({ has: page.locator(".vs-row-title", { hasText: title }) })
+    .first();
+}
+
 export async function openSettingRow(page: Page, title: string | RegExp) {
   const row = settingRow(page, title);
   await expect(row).toBeVisible({ timeout: 15000 });
-  const alreadyOpen = await row.evaluate((el) => el.classList.contains("open"));
-  if (!alreadyOpen) {
-    // Closed, the head's disclosure is the row's only button.
-    await row.getByRole("button").first().click();
-    await expect(row).toHaveClass(/\bopen\b/, { timeout: 10000 });
-  }
   return row;
+}
+
+/**
+ * Adds a soundboard clip the way a person does (H-Suono): "+ Add a sound",
+ * pick a file, keep the piece the page starts with, name it, add it. The
+ * client decodes and re-encodes the file, so it has to be real audio.
+ */
+export async function addSoundboardClip(page: Page, name: string, file: { name: string; mimeType: string; buffer: Buffer }) {
+  await page.locator('input[type="file"][aria-label="+ Add a sound"]').setInputFiles(file);
+  await expect(page.locator(".sc-handle-end")).toBeVisible({ timeout: 15000 });
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByRole("button", { name: "Add to the soundboard" }).click();
+  await expect(listRow(page, name)).toBeVisible({ timeout: 20000 });
 }
 
 // Without a camera permission the preview area holds the button that asks
 // for it; with one, the preview starts by itself.
 export async function startCameraPreview(page: Page) {
   const allow = page.getByRole("button", { name: "Allow camera" });
-  const video = page.locator(".camera-preview video");
+  const video = page.locator(".vs-cam-swatch video");
   await expect(allow.or(video)).toBeVisible({ timeout: 10000 });
   if (await allow.isVisible()) await allow.click();
   await expect(video).toBeVisible({ timeout: 15000 });
@@ -393,4 +418,46 @@ export async function openPermissionSection(scope: Locator, name: string): Promi
   await expect(header).toHaveCount(1);
   if ((await header.getAttribute("aria-expanded")) !== "true") await header.click();
   await expect(header).toHaveAttribute("aria-expanded", "true");
+}
+
+/** Hub settings, Roles: the roles in their groups. */
+export async function openRolesAdmin(page: Page): Promise<void> {
+  await page.locator(".hub-header-button").click();
+  await page.getByRole("button", { name: "Hub settings" }).click();
+  await page.locator(".settings-menu").getByRole("button", { name: "Roles", exact: true }).click();
+  await expect(page.getByRole("button", { name: "+ New role", exact: true })).toBeVisible();
+}
+
+/** Opens `name`'s own page, the second level of Roles, and returns the page.
+ *  The built-in everyone role is listed as "@everyone". */
+export async function selectRole(page: Page, name: string): Promise<Locator> {
+  await page.getByRole("button", { name: `Edit ${name}`, exact: true }).click();
+  await expect(page.locator(".settings-page-title")).toHaveText(name);
+  return page.locator(".settings-content");
+}
+
+/** "+ New role" creates a role at once and opens its page; this renames it
+ *  and saves, then returns the page. */
+export async function createRoleInEditor(page: Page, name: string): Promise<Locator> {
+  await page.getByRole("button", { name: "+ New role", exact: true }).click();
+  const editor = page.locator(".settings-content");
+  await expect(page.locator(".settings-page-title")).toHaveText("New role");
+  await editor.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+  await saveRole(page);
+  await expect(page.locator(".settings-page-title")).toHaveText(name);
+  return editor;
+}
+
+/** Saves the page's draft through the shell's one Save. */
+export async function saveRole(page: Page): Promise<void> {
+  const notice = page.locator(".settings-save-notice");
+  await notice.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(notice).toContainText("Saved", { timeout: 10000 });
+}
+
+/** Deletes the role whose page is open, through the app's confirmation. */
+export async function deleteSelectedRole(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Delete role", exact: true }).click();
+  await confirmInApp(page);
+  await expect(page.getByRole("button", { name: "+ New role", exact: true })).toBeVisible({ timeout: 10000 });
 }

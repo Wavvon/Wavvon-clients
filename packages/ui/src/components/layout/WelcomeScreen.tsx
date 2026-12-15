@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 type HubPreview =
   | { state: "idle" }
   | { state: "loading" }
-  | { state: "ok"; url: string; name: string; description?: string | null; icon?: string | null; invite_only?: boolean; min_security_level?: number; challenge_mode?: string | null; welcome_label?: string | null; welcome_invite_url?: string | null }
+  | { state: "ok"; url: string; name: string; description?: string | null; icon?: string | null; invite_only?: boolean; min_security_level?: number; challenge_mode?: string | null }
   | { state: "error"; message: string };
 
 interface WelcomeScreenProps {
@@ -15,11 +15,11 @@ interface WelcomeScreenProps {
   error: string | null;
   onJoin: () => void;
   onBrowse?: () => void;
+  /** The client has no public directory yet: the browse button is shown greyed with the reason. */
+  directoryUnavailable?: boolean;
   /** Local/LAN hub discovery — a native-network capability desktop has and
    *  a browser tab doesn't, so this stays unset (button hidden) on web. */
   onCheckHubUrl?: () => void;
-  /** Lets the user proceed without joining a hub yet. */
-  onDismiss?: () => void;
   homeHubHint?: string;
   /** Hub build: there is one hub and it is the one serving this page, so the
    *  address is shown rather than typed. Without this the "one hub" promise
@@ -38,15 +38,14 @@ export function WelcomeScreen({
   error,
   onJoin,
   onBrowse,
+  directoryUnavailable,
   onCheckHubUrl,
-  onDismiss,
   homeHubHint,
   hubUrlLocked,
   suggestions,
 }: WelcomeScreenProps) {
   const { t } = useTranslation();
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [copiedInvite, setCopiedInvite] = useState(false);
 
   return (
     <div className="empty-state welcome" style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minHeight: "100vh", padding: "32px 16px" }}>
@@ -128,40 +127,14 @@ export function WelcomeScreen({
                     : t("welcome.pow_low")}
                 </p>
               )}
-              {hubPreview.welcome_label && (
-                <div style={{ marginTop: 6 }}>
-                  <p className="muted" style={{ margin: 0, fontSize: "var(--text-sm)" }}>
-                    {t("welcome.server_by", { label: hubPreview.welcome_label })}
-                  </p>
-                  {hubPreview.welcome_invite_url && (
-                    <p className="muted" style={{ margin: "4px 0 0", fontSize: "var(--text-sm)", display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                      <span>{t("welcome.invite_line")}</span>
-                      <a href={hubPreview.welcome_invite_url} target="_blank" rel="noreferrer" style={{ color: "var(--accent)", wordBreak: "break-all" }}>
-                        {hubPreview.welcome_invite_url}
-                      </a>
-                      <button
-                        type="button"
-                        className="btn-small btn-secondary"
-                        onClick={() => {
-                          navigator.clipboard.writeText(hubPreview.welcome_invite_url ?? "").catch(() => {});
-                          setCopiedInvite(true);
-                          setTimeout(() => setCopiedInvite(false), 2000);
-                        }}
-                      >
-                        {copiedInvite ? t("modal.copied") : t("modal.copy")}
-                      </button>
-                    </p>
-                  )}
-                </div>
-              )}
             </div>
           </div>
         )}
       </section>
 
       <div className="welcome-cta-row" style={{ display: "flex", gap: 8, marginBottom: 24 }}>
-        {onBrowse && (
-          <button className="btn-secondary" onClick={onBrowse}>
+        {(onBrowse || directoryUnavailable) && (
+          <button className="btn-secondary" onClick={onBrowse} disabled={!onBrowse} title={onBrowse ? undefined : t("directory.unavailable")}>
             {t("welcome.browse_hubs")}
           </button>
         )}
@@ -198,12 +171,6 @@ export function WelcomeScreen({
           </li>
         </ul>
       </details>
-
-      {onDismiss && (
-        <button className="welcome-settings-link muted" onClick={onDismiss}>
-          {t("onboarding.display_name.skip")}
-        </button>
-      )}
 
       {error && <div className="error" style={{ marginTop: 12, color: "var(--danger)" }}>{error}</div>}
     </div>

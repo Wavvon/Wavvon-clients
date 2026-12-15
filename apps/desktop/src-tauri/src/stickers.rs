@@ -1,7 +1,8 @@
-//! Sticker routes (stickers.md section 5). One pass-through command for the
-//! JSON routes instead of a command per route: the shared admin UI speaks the
-//! hub's own shapes, so the shell only adds the session's token and refuses
-//! anything that is not a sticker route.
+//! Sticker routes (stickers.md section 5), and the other content-settings
+//! routes the shared admin pages speak (custom emoji, soundboard edits). One
+//! pass-through command for the JSON routes instead of a command per route:
+//! the shared admin UI speaks the hub's own shapes, so the shell only adds the
+//! session's token and refuses anything that is not on the list.
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use tauri::State;
@@ -18,12 +19,20 @@ fn allowed(method: &str, path: &str) -> bool {
     let segs: Vec<&str> = path.trim_matches('/').split('/').collect();
     match (method, segs.as_slice()) {
         (_, ["stickers", "packs", ..]) | (_, ["admin", "stickers", ..]) => true,
+        ("GET", ["stickers", "limits"]) => true,
+        ("GET", ["emojis"]) | ("POST", ["admin", "emojis"]) => true,
+        ("PATCH" | "DELETE", ["admin", "emojis", id]) => !id.is_empty(),
+        ("GET", ["soundboard", "settings"]) => true,
+        ("PATCH", ["soundboard", id]) => !id.is_empty(),
         ("POST", ["channels", id, "stickers"]) => !id.is_empty(),
         ("GET", ["hub", "settings"]) | ("PATCH", ["hub"]) => true,
-        ("GET" | "PUT", ["admin", "settings", "widget"]) => true,
-        ("DELETE", ["hub", "theme"]) => true,
-        ("PUT", ["hub", "languages", "default"]) => true,
-        ("DELETE", ["hub", "languages", sha]) => !sha.is_empty() && *sha != "default",
+        ("GET", ["info"]) | ("GET", ["crest"]) | ("PUT", ["admin", "crest"]) => true,
+        ("GET" | "PUT", ["admin", "crest", "policy"]) => true,
+        ("GET" | "POST", ["admin", "widgets"]) | ("POST", ["admin", "widgets", "preview"]) => true,
+        ("PUT" | "DELETE", ["admin", "widgets", id]) => !id.is_empty(),
+        ("GET", ["hub", "themes"]) => true,
+        ("PUT", ["hub", "themes", id, "use"]) | ("DELETE", ["hub", "themes", id]) => !id.is_empty(),
+        ("DELETE", ["hub", "languages", sha]) => !sha.is_empty(),
         _ => false,
     }
 }
@@ -63,6 +72,9 @@ pub(crate) async fn sticker_api(
     if text.is_empty() {
         return Ok(serde_json::Value::Null);
     }
+    if path == "/admin/widgets/preview" {
+        return Ok(serde_json::Value::String(text));
+    }
     serde_json::from_str(&text).map_err(|e| format!("Invalid: {e}"))
 }
 
@@ -100,13 +112,52 @@ pub(crate) async fn sticker_upload(
     serde_json::from_str(&text).map_err(|e| format!("Invalid: {e}"))
 }
 
-/// `PUT /hub/theme`: the raw `.wavvontheme` package as the body.
+/// `POST /hub/themes` (a new theme) or `PUT /hub/themes/{id}` (publish over one): the
+/// raw `.wavvontheme` package as the body.
 #[tauri::command]
-pub(crate) async fn hub_theme_upload(
+pub(crate) async fn hub_theme_save(
+    id: Option<String>,
     file_b64: String,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    put_package(&state, "/hub/theme", file_b64).await
+    match id {
+        None => send_package(&state, reqwest::Method::POST, "/hub/themes", file_b64).await,
+        Some(id) if !id.is_empty() && !id.contains('/') => {
+            send_package(
+                &state,
+                reqwest::Method::PUT,
+                &format!("/hub/themes/{id}"),
+                file_b64,
+            )
+            .await
+        }
+        Some(_) => Err("bad theme id".to_string()),
+    }
+}
+
+/// `GET /hub/themes/{id}/package`: any saved theme's package, base64.
+#[tauri::command]
+pub(crate) async fn hub_theme_package(
+    id: String,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    if id.is_empty() || id.contains('/') {
+        return Err("bad theme id".to_string());
+    }
+    let (hub_url, token) = active_session(&state)?;
+    let resp = state
+        .http_client
+        .get(format!("{hub_url}/hub/themes/{id}/package"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .map_err(|e| format!("Failed: {e}"))?;
+    let status = resp.status();
+    if !status.is_success() {
+        return Err(status_error(status, resp.text().await.unwrap_or_default()));
+    }
+    let bytes = resp.bytes().await.map_err(|e| format!("Failed: {e}"))?;
+    Ok(B64.encode(bytes))
 }
 
 /// `PUT /hub/languages`: the raw `.wavvonlang` package as the body.
@@ -115,11 +166,12 @@ pub(crate) async fn hub_language_upload(
     file_b64: String,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    put_package(&state, "/hub/languages", file_b64).await
+    send_package(&state, reqwest::Method::PUT, "/hub/languages", file_b64).await
 }
 
-async fn put_package(
+async fn send_package(
     state: &State<'_, AppState>,
+    method: reqwest::Method,
     path: &str,
     file_b64: String,
 ) -> Result<serde_json::Value, String> {
@@ -129,7 +181,7 @@ async fn put_package(
         .map_err(|e| format!("Bad file data: {e}"))?;
     let resp = state
         .http_client
-        .put(format!("{hub_url}{path}"))
+        .request(method, format!("{hub_url}{path}"))
         .bearer_auth(&token)
         .header(reqwest::header::CONTENT_TYPE, "application/zip")
         .body(bytes)
@@ -157,16 +209,39 @@ mod tests {
         assert!(allowed("POST", "/channels/c1/stickers"));
         assert!(allowed("PATCH", "/hub"));
         assert!(!allowed("DELETE", "/hub"));
-        assert!(allowed("DELETE", "/hub/theme"));
-        assert!(!allowed("PUT", "/hub/theme"));
-        assert!(allowed("PUT", "/hub/languages/default"));
+        assert!(allowed("GET", "/hub/themes"));
+        assert!(!allowed("POST", "/hub/themes"));
+        assert!(allowed("PUT", "/hub/themes/t1/use"));
+        assert!(allowed("DELETE", "/hub/themes/t1"));
+        assert!(!allowed("PUT", "/hub/themes/t1"));
+        assert!(!allowed("DELETE", "/hub/theme"));
         assert!(allowed("DELETE", "/hub/languages/abc"));
         assert!(!allowed("PUT", "/hub/languages"));
-        assert!(!allowed("DELETE", "/hub/languages/default"));
         assert!(!allowed("GET", "/channels/c1/messages"));
         assert!(!allowed("DELETE", "/channels/c1/stickers"));
         assert!(!allowed("GET", "/stickers/packs/../../admin/users"));
         assert!(!allowed("GET", "stickers/packs"));
+        assert!(allowed("GET", "/stickers/limits"));
+        assert!(allowed("GET", "/emojis"));
+        assert!(allowed("POST", "/admin/emojis"));
+        assert!(allowed("PATCH", "/admin/emojis/e1"));
+        assert!(allowed("DELETE", "/admin/emojis/e1"));
+        assert!(!allowed("GET", "/admin/emojis"));
+        assert!(allowed("GET", "/soundboard/settings"));
+        assert!(allowed("PATCH", "/soundboard/settings"));
+        assert!(allowed("GET", "/info"));
+        assert!(allowed("GET", "/crest"));
+        assert!(allowed("GET", "/admin/widgets"));
+        assert!(allowed("POST", "/admin/widgets/preview"));
+        assert!(allowed("DELETE", "/admin/widgets/w1"));
+        assert!(!allowed("GET", "/admin/settings/widget"));
+        assert!(allowed("PUT", "/admin/crest"));
+        assert!(allowed("GET", "/admin/crest/policy"));
+        assert!(allowed("PUT", "/admin/crest/policy"));
+        assert!(!allowed("DELETE", "/admin/crest"));
+        assert!(allowed("PATCH", "/soundboard/c1"));
+        assert!(!allowed("DELETE", "/soundboard/c1"));
+        assert!(!allowed("POST", "/soundboard"));
     }
 
     #[test]

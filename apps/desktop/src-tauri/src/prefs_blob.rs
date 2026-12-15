@@ -13,10 +13,10 @@ use sha2::Sha256;
 pub struct LocalPrefs {
     pub blocked_users: Vec<String>,
     pub voice_settings: crate::local_store::StoredVoiceSettings,
-    /// Viewer opt-out from the 🎂 birthday badge. Not yet wired to a local
-    /// setting on this client (the in-app toggle is session-only, matching
-    /// the existing "hide silenced channels" precedent) — carried here so
-    /// the wire shape matches packages/core's PrefsBlobContents.
+    /// Viewer opt-out from the 🎂 birthday badge, the field older web
+    /// clients wrote. Both clients now keep it in `settings` under
+    /// "wavvon.hideBirthdays"; carried forward so the wire shape matches
+    /// packages/core's PrefsBlobContents.
     #[serde(default)]
     pub hide_birthdays: Option<bool>,
     /// Web's generic settings map (packages/core `PrefsBlobContents.settings`):

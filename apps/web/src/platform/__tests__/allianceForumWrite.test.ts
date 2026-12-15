@@ -3,7 +3,7 @@ import { setSession, setActiveHubId, resetHubSessions } from "../session";
 import {
   createAllianceChannelPost,
   createAllianceChannelReply,
-  reactAllianceChannelPost,
+  reactAllianceForum,
   allianceForumWriteErrorCode,
 } from "../commands/forum";
 import { HubApiError } from "../http";
@@ -74,16 +74,30 @@ describe("createAllianceChannelReply", () => {
   });
 });
 
-describe("reactAllianceChannelPost", () => {
+describe("reactAllianceForum", () => {
   it("posts an emoji to the alliance-scoped reactions route", async () => {
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       expect(url).toBe(`${HUB_URL}/alliances/all-1/channels/chan-1/posts/post-1/reactions`);
+      expect(init?.method).toBe("POST");
       expect(JSON.parse(init!.body as string)).toEqual({ emoji: "👍" });
       return new Response(null, { status: 201 });
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(reactAllianceChannelPost("all-1", "chan-1", "post-1", "👍")).resolves.toBeUndefined();
+    await expect(reactAllianceForum("all-1", "chan-1", "post-1", null, "👍", true)).resolves.toBeUndefined();
+  });
+
+  it("takes a reply reaction back with the emoji in the path", async () => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      expect(url).toBe(
+        `${HUB_URL}/alliances/all-1/channels/chan-1/posts/post-1/replies/r-1/reactions/${encodeURIComponent("👍")}`,
+      );
+      expect(init?.method).toBe("DELETE");
+      return new Response(null, { status: 204 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(reactAllianceForum("all-1", "chan-1", "post-1", "r-1", "👍", false)).resolves.toBeUndefined();
   });
 });
 

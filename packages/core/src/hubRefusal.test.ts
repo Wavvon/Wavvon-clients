@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyHubRefusal } from "./hubRefusal";
+import { classifyHubRefusal, isVoiceJoinNotGranted, isAllianceReadNotGranted } from "./hubRefusal";
 
 describe("classifyHubRefusal", () => {
   it("reads the invite gate", () => {
@@ -23,5 +23,22 @@ describe("classifyHubRefusal", () => {
     expect(classifyHubRefusal(500, "User is banned")).toBeNull();
     expect(classifyHubRefusal(401, "Key has been revoked")).toBeNull();
     expect(classifyHubRefusal(404, "")).toBeNull();
+  });
+});
+
+describe("isVoiceJoinNotGranted", () => {
+  it("reads the owning hub's refusal however it is wrapped", () => {
+    expect(isVoiceJoinNotGranted(new Error("voice_join_not_granted"))).toBe(true);
+    expect(isVoiceJoinNotGranted("Auth verify failed: voice_join_not_granted")).toBe(true);
+    expect(isVoiceJoinNotGranted(new Error("channel_not_shared"))).toBe(false);
+  });
+});
+
+describe("isAllianceReadNotGranted", () => {
+  it("reads the owning hub's read refusal however it is wrapped", () => {
+    expect(isAllianceReadNotGranted(new Error("403:alliance_read_not_granted"))).toBe(true);
+    expect(isAllianceReadNotGranted("Peer returned HTTP 403 Forbidden: alliance_read_not_granted")).toBe(true);
+    expect(isAllianceReadNotGranted(new Error("403:Missing permission: messages.read"))).toBe(false);
+    expect(isAllianceReadNotGranted(new Error("502:Failed to fetch messages from peer"))).toBe(false);
   });
 });

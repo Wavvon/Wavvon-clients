@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { openHubAdminSection } from "../helpers/settings";
-import { expectInHub, hubApi, HUB_URL, openSettingRow } from "./helpers/live";
+import { expectInHub, hubApi, HUB_URL } from "./helpers/live";
 
 // P42 — a created invite shows a link a human can actually open.
 //
@@ -27,8 +27,7 @@ test("a created invite shows a joinable link", async ({ page }) => {
   await expectInHub(page);
   await openInvites(page);
 
-  const create = await openSettingRow(page, "Create invite");
-  await create.getByRole("button", { name: "Create invite", exact: true }).click();
+  await page.getByRole("button", { name: "Create the link", exact: true }).click();
 
   // Host derived from HUB_URL rather than hardcoded to localhost:3000, so this
   // holds against whatever hub the suite was pointed at — including the one CI
@@ -40,11 +39,10 @@ test("a created invite shows a joinable link", async ({ page }) => {
   // for a code that exists rather than guessing a row's position in the list.
   const invites = await hubApi<Array<{ code: string }>>(page, "/invites");
   expect(invites.length).toBeGreaterThan(0);
-  const row = await openSettingRow(page, invites[0].code);
-  const link = row.locator("code.pubkey-display").first();
+  const link = page.locator(".jn-link-row code", { hasText: invites[0].code }).first();
   await expect(link).toBeVisible({ timeout: 10000 });
 
-  const text = (await link.textContent()) ?? "";
+  const text = (await link.getAttribute("title")) ?? "";
   expect(text).toContain(`${host}/join/`);
   expect(text).toMatch(/^https?:\/\//);
 });
@@ -58,9 +56,8 @@ test("a bound invite carries the key the admin named", async ({ page }) => {
   await openInvites(page);
 
   const named = "ab".repeat(32);
-  const create = await openSettingRow(page, "Create invite");
-  await create.getByLabel("Admit one specific key").fill(named);
-  await create.getByRole("button", { name: "Create invite", exact: true }).click();
+  await page.getByLabel("Only for one person", { exact: true }).fill(named);
+  await page.getByRole("button", { name: "Create the link", exact: true }).click();
 
   // `max_uses` is the server's own clamp rather than the form's, so reading
   // it back as 1 says the hub understood the field and not just that the
@@ -79,6 +76,6 @@ test("a bound invite carries the key the admin named", async ({ page }) => {
   // The row's *title* is the code; the key it admits rides on the state line
   // beside the uses and the expiry.
   await expect(
-    page.locator(".setting-row-state").filter({ hasText: named.slice(0, 12) }).first(),
+    page.locator(".jn-chip").filter({ hasText: "for " }).first(),
   ).toBeVisible({ timeout: 10000 });
 });

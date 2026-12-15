@@ -1,9 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
 import { openHubAdminSection } from "../helpers/settings";
-import { channelButton, confirmInApp, createChannel, expectInHub, hubApi, newMemberPage, openSettingRow, settingRow, uniqueName } from "./helpers/live";
+import { channelButton, confirmInApp, createChannel, expectInHub, hubApi, listRow, newMemberPage, openSettingRow, uniqueName } from "./helpers/live";
 
 // P18 — admin features ported from desktop: audit log, hub icon library,
-// alliances, onboarding (lobby/challenge), and per-channel bans. Each is
+// alliances, entry requirements (lobby/challenge/ban lists), and per-channel bans. Each is
 // gated on admin (the owner session is admin).
 
 async function openAdminTab(page: Page, tab: string) {
@@ -20,15 +20,15 @@ test("audit log opens on the newest event, written as a sentence", async ({ page
   const channel = uniqueName("audited");
   await createChannel(page, channel);
   await openAdminTab(page, "Audit log");
-  await expect(page.getByRole("heading", { name: "Audit log" })).toBeVisible();
-  await expect(page.locator(".audit-entry-what").first()).toContainText(`created #${channel}`, { timeout: 10000 });
+  await expect(page.getByRole("heading", { name: "Activity log" })).toBeVisible();
+  await expect(page.locator(".md-table-row").first()).toContainText(`created #${channel}`, { timeout: 10000 });
 });
 
 test("create and delete a hub SVG icon", async ({ page }) => {
   await page.goto("/");
   await expectInHub(page);
-  await openAdminTab(page, "Icons");
-  await expect(page.getByRole("heading", { name: "Icon library" })).toBeVisible();
+  await openAdminTab(page, "Channel icons");
+  await expect(page.getByRole("heading", { name: "Channel icons", exact: true })).toBeVisible();
 
   const iconName = uniqueName("star");
   const add = await openSettingRow(page, "Add an icon");
@@ -54,49 +54,107 @@ test("alliance: create, share a channel, unshare, leave", async ({ page }) => {
   await createChannel(page, chan);
 
   await openAdminTab(page, "Alliances");
-  await expect(page.getByRole("heading", { name: "Alliances" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Alliances", exact: true })).toBeVisible();
 
+  // H-Alleanze: "+ Add alliance" opens a menu, and its first item the name field.
   const name = uniqueName("Pact");
-  const create = await openSettingRow(page, "Create alliance");
-  await create.getByPlaceholder("Alliance name").fill(name);
-  await create.getByRole("button", { name: "Create alliance" }).click();
+  await page.getByRole("button", { name: "+ Add alliance" }).click();
+  await page.getByRole("menuitem", { name: /Create a new alliance/ }).click();
+  await page.getByPlaceholder("Alliance name").fill(name);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
 
-  // The alliances themselves are in the form the "Your alliances" row opens
-  // to; opening it closes the creator above.
-  const yours = await openSettingRow(page, "Your alliances");
-  const section = yours.locator(".alliance-row", { hasText: name });
-  await expect(section).toBeVisible({ timeout: 10000 });
+  // Creating opens the new alliance's own page (H-Alleanza).
+  await expect(page.locator(".settings-page-title")).toHaveText(name, { timeout: 10000 });
 
-  // Expand the alliance and share the channel. The select's option label
-  // carries the channel's "# " icon prefix (AlliancesSection.tsx), not the
-  // bare name.
-  await section.getByRole("button", { name: new RegExp(name) }).click();
-  await section.locator("select").selectOption({ label: `# ${chan}` });
-  await section.getByRole("button", { name: "Share", exact: true }).click();
-  // getByText also matches the (still-present) <option> with the same label
-  // in the share select — scope to the shared-channel row itself.
-  await expect(section.locator(".settings-row", { hasText: `# ${chan}` })).toBeVisible({ timeout: 10000 });
+  // Back on the list, the alliance is one of this hub's.
+  await page.locator(".settings-back").click();
+  const row = listRow(page, name);
+  await expect(row).toBeVisible({ timeout: 10000 });
+  await row.click();
+  await expect(page.locator(".settings-page-title")).toHaveText(name, { timeout: 10000 });
+
+  // Share the channel. The option label carries the channel's "# " prefix.
+  const channels = page.locator(".vs-group", { has: page.getByRole("heading", { name: /^Channels you share/ }) });
+  await expect(channels.getByText("No channels shared yet.")).toBeVisible({ timeout: 10000 });
+  await channels.getByRole("button", { name: "+ Add a channel" }).click();
+  await channels.getByLabel("+ Add a channel").selectOption({ label: `# ${chan}` });
+  await channels.getByRole("button", { name: "Share", exact: true }).click();
+  const shared = listRow(page, chan);
+  await expect(shared).toBeVisible({ timeout: 10000 });
+  await expect(page.getByRole("heading", { name: "Channels you share · 1", exact: true })).toBeVisible();
+
+  // The hub agrees it is shared.
+  const alliances = await hubApi<Array<{ id: string; name: string }>>(page, "/alliances");
+  const alliance = alliances.find((a) => a.name === name)!;
+  const sharedNow = await hubApi<Array<{ channel_name: string }>>(page, `/alliances/${alliance.id}/channels`);
+  expect(sharedNow.map((s) => s.channel_name)).toContain(chan);
 
   // Unshare it.
-  await section.getByRole("button", { name: "Unshare" }).click();
-  await expect(section.getByText("No channels shared yet.")).toBeVisible({ timeout: 10000 });
+  await shared.getByRole("button", { name: "Remove" }).click();
+  await expect(channels.getByText("No channels shared yet.")).toBeVisible({ timeout: 10000 });
 
-  // Leave the alliance.
-  await section.getByRole("button", { name: "Leave" }).click();
+  // Alliance roles (Wavvon-clients#591): Alleati first, a new role saved
+  // through the draft and pushed to the hub, then removed from its editor.
+  const info = await hubApi<{ capabilities?: string[] }>(page, "/info");
+  if (info.capabilities?.includes("alliance.roles")) {
+    const roles = page.locator(".vs-group", { has: page.getByRole("heading", { name: "Alliance roles", exact: true }) });
+    await expect(roles.getByText("Anyone arriving from an alliance hub")).toBeVisible({ timeout: 10000 });
+    const role = uniqueName("Pilot").slice(0, 40);
+    await roles.getByRole("button", { name: "+ New alliance role" }).click();
+    await roles.getByPlaceholder("New role").fill(role);
+    await saveDraft(page);
+    const roleRow = roles.locator(".lk-role-row", { hasText: role });
+    await expect(roleRow).toContainText("0 members here · 0 across the alliance", { timeout: 10000 });
+    const listed = await hubApi<Array<{ name: string }>>(page, `/alliances/${alliance.id}/roles`);
+    expect(listed.map((r) => r.name)).toContain(role);
+    await roleRow.getByRole("button", { name: "Edit" }).click();
+    await roleRow.getByRole("button", { name: "Remove" }).click();
+    await confirmInApp(page);
+    await expect(roleRow).toBeHidden({ timeout: 10000 });
+  }
+
+  // Leave the alliance: back to the list, and it is no longer there.
+  await page.getByRole("button", { name: "Leave", exact: true }).click();
   await confirmInApp(page);
-  await expect(page.locator(".alliance-row", { hasText: name })).toBeHidden({ timeout: 10000 });
+  await expect(page.getByRole("heading", { name: /^Your alliances/ })).toBeVisible({ timeout: 10000 });
+  await expect(listRow(page, name)).toBeHidden({ timeout: 10000 });
 });
 
-test("onboarding: save challenge settings", async ({ page }) => {
+// Hub settings are a draft until the page's one Save (Wavvon-clients#567).
+async function saveDraft(page: Page) {
+  const notice = page.locator(".settings-save-notice");
+  await notice.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(notice).toContainText("Saved", { timeout: 10000 });
+}
+
+test("entry requirements: the challenge mode reaches the hub", async ({ page }) => {
   await page.goto("/");
   await expectInHub(page);
-  await openAdminTab(page, "Onboarding");
-  await expect(page.getByRole("heading", { name: "Onboarding", exact: true })).toBeVisible();
+  await openAdminTab(page, "Entry requirements");
+  await expect(page.getByRole("heading", { name: "Who can join", exact: true })).toBeVisible();
 
-  // Challenge settings are write-only; saving should report success.
-  const challenge = await openSettingRow(page, "Anti-spam challenge");
-  await challenge.getByRole("button", { name: "Save challenge" }).click();
-  await expect(page.getByText("Challenge settings saved")).toBeVisible({ timeout: 10000 });
+  // The form cannot read the mode back, but /info publishes it.
+  const mode = page.getByLabel("Mode", { exact: true });
+  const published = async () => (await hubApi<{ challenge_mode: string }>(page, "/info")).challenge_mode;
+  await mode.selectOption("click");
+  await saveDraft(page);
+  await expect.poll(published, { timeout: 10000 }).toBe("click");
+  await mode.selectOption("off");
+  await saveDraft(page);
+  await expect.poll(published, { timeout: 10000 }).toBe("off");
+});
+
+test("the ban page holds the followed ban lists and the exceptions", async ({ page }) => {
+  await page.goto("/");
+  await expectInHub(page);
+  await openAdminTab(page, "Bans");
+  // Whether our own list is published comes from the hub, so a switch that
+  // renders says little; the sections and their add controls are what must
+  // be reachable.
+  await expect(page.getByRole("heading", { name: "Other hubs' ban lists", exact: true })).toBeVisible();
+  await expect(page.getByPlaceholder("A list's address")).toBeVisible({ timeout: 10000 });
+  await expect(page.getByRole("heading", { name: "Exceptions", exact: true })).toBeVisible();
+  await expect(page.getByPlaceholder("Public key")).toBeVisible();
 });
 
 test("channel bans: ban and unban a real member", async ({ page, browser }) => {
@@ -147,53 +205,32 @@ test("the moderation tab shows the content report queue", async ({ page }) => {
   await expectInHub(page);
   await openAdminTab(page, "Reports");
 
-  // Each of the three sections is one settings row, and a row's own line is
-  // computed from what the hub answered — so reading the line is what says
-  // the fetch landed. An error renders in the body instead, and none of these
-  // lines can be reached by a section that rendered its own defaults.
-  //
-  // Nobody has reported anything on this hub, and saying so is the section
-  // having loaded.
-  const reports = settingRow(page, "Content reports");
-  await expect(reports).toBeVisible({ timeout: 10000 });
-  await expect(reports.locator(".setting-row-state")).toHaveText("No pending reports.", {
-    timeout: 10000,
-  });
+  // The empty line is drawn only once the hub answered: an error renders
+  // instead, and loading says so. Nobody has reported anything on this hub.
+  await expect(page.getByRole("heading", { name: "Reported messages · 0", exact: true })).toBeVisible({ timeout: 10000 });
+  await expect(page.getByText("No pending reports.", { exact: true })).toBeVisible({ timeout: 10000 });
 
-  // The automod webhook sits in the same tab and was hoisted with it. Its
-  // circuit-breaker state is what says the section reached the hub.
-  const automod = settingRow(page, "Auto-moderation webhook");
-  await expect(automod.locator(".setting-row-state")).toContainText("Circuit closed", {
-    timeout: 10000,
-  });
-
-  // Federated ban lists, the third hoisted section. Whether our own list is
-  // published comes from the hub, so stating it at all means the fetch landed.
-  const banlist = settingRow(page, "Federated ban lists");
-  await expect(banlist.locator(".setting-row-state")).toContainText("our list is", {
-    timeout: 10000,
-  });
 });
 
-// Overview has no Save button any more (Wavvon-clients#163): a select saves
-// as soon as it changes. Read back from the hub, not from the page, so a save
-// that never left the client cannot pass.
-test("overview saves a change by itself", async ({ page }) => {
+// Overview waits for the page's Save (Wavvon-clients#567). Read back from the
+// hub, not from the page, so a save that never left the client cannot pass.
+test("overview saves a change on Save", async ({ page }) => {
   await page.goto("/");
   await expectInHub(page);
-  await openAdminTab(page, "Identity");
+  await openAdminTab(page, "Behaviour");
 
-  const select = page.getByLabel("Member name colors", { exact: true });
+  const select = page.getByLabel("Name colour", { exact: true });
   const before = await select.inputValue();
   const next = before === "none" ? "role_over_user" : "none";
   await select.selectOption(next);
-  await expect(page.getByText("All changes saved.")).toBeVisible({ timeout: 10000 });
+  await saveDraft(page);
   await expect
     .poll(async () => (await hubApi<{ name_color_mode: string }>(page, "/hub/settings")).name_color_mode)
     .toBe(next);
 
   // Put it back for the specs that follow.
   await select.selectOption(before);
+  await saveDraft(page);
   await expect
     .poll(async () => (await hubApi<{ name_color_mode: string }>(page, "/hub/settings")).name_color_mode)
     .toBe(before);

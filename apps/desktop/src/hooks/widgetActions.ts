@@ -1,8 +1,20 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { WidgetActions, WidgetSettings } from "@wavvon/ui";
+import type { SavedWidget, WidgetActions, WidgetInput } from "@wavvon/ui";
 
 // Through the shell's generic hub-settings pass-through, like attachments.
+// The shell reports a refusal as "<status>:<body>"; the section shows the body.
+async function call<T>(method: string, path: string, body: WidgetInput | null): Promise<T> {
+  try {
+    return await invoke<T>("sticker_api", { method, path, body });
+  } catch (e) {
+    throw new Error(String(e).replace(/^\d{3}:/, ""));
+  }
+}
+
 export const widgetActions: WidgetActions = {
-  getWidget: () => invoke<WidgetSettings>("sticker_api", { method: "GET", path: "/admin/settings/widget", body: null }),
-  putWidget: (settings) => invoke<WidgetSettings>("sticker_api", { method: "PUT", path: "/admin/settings/widget", body: settings }),
+  list: () => call<SavedWidget[]>("GET", "/admin/widgets", null),
+  create: (input) => call<SavedWidget>("POST", "/admin/widgets", input),
+  update: (id, input) => call<SavedWidget>("PUT", `/admin/widgets/${encodeURIComponent(id)}`, input),
+  remove: async (id) => { await call<null>("DELETE", `/admin/widgets/${encodeURIComponent(id)}`, null); },
+  preview: (input) => call<string>("POST", "/admin/widgets/preview", input),
 };

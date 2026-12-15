@@ -5,7 +5,6 @@ export type {
   Message,
   AllianceSharedChannel,
   BlockEntry,
-  IgnoreEntry,
   AppLaunchEvent,
   AppCommandDef,
   AppProfile,
@@ -37,8 +36,13 @@ export type {
   WhisperReplyBind,
   SoundboardChip,
 } from "./types";
-export { AudioProfileSection } from "./components/AudioProfileSection";
 export { Avatar } from "./components/Avatar";
+export { CrestMark } from "./components/users/CrestMark";
+export { absoluteCrest, applyCrestChoice, loadCrestOptions, CREST_CHOICE_KEY } from "./utils/crest";
+export type { CrestChoiceActions } from "./components/profile/useCrestDraft";
+export type { GetJson } from "./utils/crest";
+export type { CrestPolicy, CrestPolicyActions } from "./components/admin/OtherHubsPage";
+export type { CrestEditorActions, OwnCrest } from "./components/admin/CrestEditor";
 export { AvatarPicker } from "./components/AvatarPicker";
 export { generateAvatarDataUrl, randomAvatarSeed } from "./utils/avatarGenerator";
 export { MessageAttachments, PendingAttachments } from "./components/Attachments";
@@ -46,11 +50,10 @@ export { PendingFiles } from "./components/PendingFiles";
 export { usePendingFiles } from "./hooks/usePendingFiles";
 export type { PendingFile, PendingFilesState } from "./hooks/usePendingFiles";
 export { StoredAttachment } from "./components/StoredAttachment";
-export { BlockIgnoreSection } from "./components/BlockIgnoreSection";
-export { IdentityBackupSection } from "./components/IdentityBackupSection";
-export type { IdentityBackupAccount, IdentityBackupSectionActions } from "./components/IdentityBackupSection";
-export { passphraseStrength } from "./utils/passphraseStrength";
+export { passphraseStrength, PASSPHRASE_STRENGTH_KEY } from "./utils/passphraseStrength";
 export { firstUnreadId } from "./utils/unreadCounts";
+export { checkDmPeer, type DmPeerCheck } from "./utils/dmPeer";
+export { heardSpeakers } from "./utils/heardSpeakers";
 export { readFileAsB64 } from "./utils/attachments";
 export type { PassphraseStrength } from "./utils/passphraseStrength";
 export { FullArchiveSection } from "./components/FullArchiveSection";
@@ -82,6 +85,7 @@ export { ErrorRetry } from "./components/ErrorRetry";
 export { HubRefusedPanel } from "./components/HubRefusedPanel";
 export { DisplayNamePrompt } from "./components/DisplayNamePrompt";
 export { FocusTrap } from "./components/FocusTrap";
+export { IdentityBackupPrompt } from "./components/identity/IdentityBackupPrompt";
 export { JoinForm } from "./components/JoinForm";
 export { ApplicationPanel } from "./components/ApplicationPanel";
 export { ApplicationPreview } from "./components/ApplicationPreview";
@@ -98,18 +102,25 @@ export { HoverSubmenu } from "./components/HoverSubmenu";
 export { HubClock } from "./components/HubClock";
 export { ImagePicker } from "./components/ImagePicker";
 export { KeyboardShortcuts } from "./components/KeyboardShortcuts";
+export * from "./keybinds/keybinds";
+export { useShortcuts, type ShortcutHandlers, type ShortcutContext } from "./keybinds/useShortcuts";
+export { useKeybindings, type KeybindStorage, type KeybindingsState } from "./keybinds/useKeybindings";
+export { requestComposerEmoji } from "./keybinds/composerEmoji";
+export { KeybindsPage } from "./components/settings/keybinds/KeybindsPage";
+export { TakenKeysProvider, useKeysInUse, takenBy, type TakenKey } from "./keybinds/takenKeys";
+export { ChannelPalette } from "./components/ChannelPalette";
 export { MessageContent } from "./components/MessageContent";
 export { TypingIndicator } from "./components/TypingIndicator";
 export { VoiceMoveMenu } from "./components/VoiceMoveMenu";
 export type { VoiceMoveChannelOption } from "./components/VoiceMoveMenu";
 export { VoiceMoveToast } from "./components/VoiceMoveToast";
+export { NoticeToast } from "./components/NoticeToast";
 export { VoiceMovePromptModal } from "./components/VoiceMovePromptModal";
 export { StagingPanel } from "./components/StagingPanel";
 export { StagingSlotGroup } from "./components/StagingSlotGroup";
 export { AllianceView } from "./components/content/AllianceView";
 export { AlliancePeoplePanel } from "./components/content/AlliancePeoplePanel";
 export type { AlliancePeopleActions } from "./components/content/AlliancePeoplePanel";
-export { FindableByAlliesToggle } from "./components/settings/FindableByAlliesToggle";
 export { EmojiPicker } from "./components/content/EmojiPicker";
 export { ReconnectBanner } from "./components/content/ReconnectBanner";
 export { EMOJI_CATALOG, QUICK_REACTIONS } from "./emojiCatalog";
@@ -135,6 +146,8 @@ export type {
   AllianceInvite,
   PendingAllianceInvite,
   AllianceManager,
+  AllianceRole,
+  AllianceRoleHolder,
   SharedChannel,
   WebhookInfo,
   WebhookCreatedResult,
@@ -154,15 +167,17 @@ export type {
 } from "./types";
 export { AlliancesSection } from "./components/admin/AlliancesSection";
 export type { AlliancesSectionActions, AllianceManagerRoles } from "./components/admin/AlliancesSection";
+export type { AllianceRoleActions } from "./components/admin/allianceRoleActions";
 export { WebhooksSection } from "./components/admin/WebhooksSection";
 export type { WebhooksSectionActions } from "./components/admin/WebhooksSection";
 export { HubIconsSection } from "./components/admin/HubIconsSection";
 export type { HubIconsSectionActions } from "./components/admin/HubIconsSection";
-export { SurveyAdminSection } from "./components/admin/SurveyAdminSection";
-export type { SurveyAdminSectionActions } from "./components/admin/SurveyAdminSection";
+export type { SurveyAdminSectionActions } from "./components/admin/SurveyPage";
+export type { JoinFormActions } from "./components/admin/JoinFormBox";
+export type { RecoveryQueueActions } from "./components/admin/RequestsPage";
 export { SearchBar } from "./components/layout/SearchBar";
 export type { GlobalSearchResult } from "./types";
-export type { Report, ReportAction, ModerationSettings, BanlistSource, FederatedBanEntry, BanlistOverride } from "./types";
+export type { Report, ReportAction, BanlistSource, FederatedBanEntry, BanlistOverride } from "./types";
 export { DiscoverPage } from "./components/hubs/DiscoverPage";
 export { InterestsStep } from "./components/hubs/InterestsStep";
 export { HubSuggestions } from "./components/hubs/HubSuggestions";
@@ -190,7 +205,7 @@ export type {
 export { MessageEmbeds } from "./components/content/MessageEmbeds";
 export { MessageReactions } from "./components/content/MessageReactions";
 export { MessageComponents } from "./components/content/MessageComponents";
-export { IgnoredMessagePlaceholder, URL_RE } from "./components/content/MessageHelpers";
+export { URL_RE } from "./components/content/MessageHelpers";
 export { LinkPreviewCard } from "./components/content/LinkPreviewCard";
 export { LinkPreviewInMessage } from "./components/content/LinkPreviewInMessage";
 export { ReactionPicker } from "./components/content/ReactionPicker";
@@ -202,15 +217,12 @@ export { ConnectionStatus } from "./components/content/ConnectionStatus";
 export { ChannelComposer } from "./components/content/ChannelComposer";
 export { ChannelMessageList } from "./components/content/ChannelMessageList";
 export { DmView } from "./components/content/DmView";
-export { WelcomeInviteBanner } from "./components/content/WelcomeInviteBanner";
 export { ContentArea } from "./components/content/ContentArea";
-export type { VoiceStageInfo, VoiceFloor } from "./components/content/VoiceStage";
+export type { VoiceStageInfo, VoiceFloor, VoiceStagePins } from "./components/content/VoiceStage";
 export type { VoiceLive } from "./components/content/LiveTray";
 export { PinnedMessagesModal } from "./components/content/PinnedMessagesModal";
 export type { PinnedMessageEntry } from "./components/content/PinnedMessagesModal";
 export { SavedMessagesModal } from "./components/content/SavedMessagesModal";
-export { FindableSection } from "./components/settings/FindableSection";
-export type { FindableActions } from "./components/settings/FindableSection";
 export { useSavedMessages } from "./hooks/useSavedMessages";
 export type { SavedMessages } from "./hooks/useSavedMessages";
 export { parseSaved, savedKey, toggleSaved, markSavedDeleted, remindDeadline, REMIND_IN, notifyReminder } from "./utils/savedMessages";
@@ -264,6 +276,7 @@ export {
 export { HubStreamsPanel, liveScreenShares, camerasOn } from "./components/HubStreamsPanel";
 export { ShareDialog, shareVideoConstraints, declaredQuality, estimateKbps } from "./components/voice/ShareDialog";
 export type { ShareQuality, StreamLimits } from "./components/voice/ShareDialog";
+export { ScreenShareModal, type ScreenShareOpts } from "./components/voice/ScreenShareModal";
 export type { HubStreamInfo } from "./types";
 export { ScreenShareViewer } from "./components/ScreenShareViewer";
 export type { ScreenShareViewerRef } from "./components/ScreenShareViewer";
@@ -310,14 +323,12 @@ export {
 } from "./languages/langPack";
 export type { LangManifest, LangPackage, StoredLangPack, LanguageStore, ArchiveLanguage, RestoredLanguage } from "./languages/langPack";
 export { loadHubTheme, hubThemeUrl } from "./themes/hubTheme";
-export type { HubThemeRef, HubTheme } from "./themes/hubTheme";
-export { ThemeEditor } from "./components/ThemeEditor";
+export type { HubThemeRef, HubTheme, HubThemeActions, HubThemeEntry } from "./themes/hubTheme";
 export { LAYOUT_OPTIONS, LAYOUT_KEYS, LAYOUT_DEFAULTS, normalizeLayout, resolveLayout } from "./themes/layout";
 export type { LayoutKey, LayoutChoice } from "./themes/layout";
 export { ICON_NAMES, isIconName, OFF_STATE_ICONS } from "./themes/iconRegistry";
-export { ThemesSection } from "./components/ThemesSection";
 export { ThemesGallery } from "./components/ThemesGallery";
-export { ThemePreviewDemo } from "./components/ThemePreviewDemo";
+export { LanguagesGallery } from "./components/LanguagesGallery";
 export type { ThemeListing } from "./themes/gallery";
 export { AddHubModal } from "./components/hubs/AddHubModal";
 export { QuickInviteModal, type QuickInviteModalActions } from "./components/hubs/QuickInviteModal";
@@ -332,6 +343,7 @@ export type { FriendsModalActions } from "./components/users/FriendsModal";
 export { AutoGrowTextarea } from "./components/profile/AutoGrowTextarea";
 export { StatusBubble } from "./components/profile/StatusBubble";
 export { GameEmojiRow } from "./components/profile/GameEmojiRow";
+export { BADGES_EARNED_CAP, BADGES_HIDE_CAP, readHubBadges, withProgramNames } from "./components/profile/hubBadges";
 export {
   HEX_RE,
   safeRoleColor,
@@ -351,14 +363,18 @@ export type {
   FavoriteHub,
   BadgeSummary,
   UserProfile,
+  MemberExit,
   PublicHubEntry,
   PublicHubProfile,
   MemberHistoryEntry,
+  BanlistFlag,
+  MemberHistoryActions,
 } from "./types";
 export type {
   ChannelRoleOverwrites,
   ChannelRolePermissions,
   ChannelPermissionsResponse,
+  ChannelAllianceRolePermissions,
 } from "./types";
 export { sanitizeSvgMarkup } from "./utils/svgSanitize";
 export {
@@ -381,6 +397,8 @@ export type { ChannelSettingsModalChannel, ChannelSettingsSaveFields, BannerSour
 // ChannelSidebar (parity hoist, 2026-07-20)
 // ---------------------------------------------------------------------------
 export { ChannelSidebar, categoryHasVisibleChannel } from "./components/layout/ChannelSidebar";
+export { browseGroups, inSidebar, isShown, withShown } from "./components/channels/browseChannels";
+export type { BrowseGroup } from "./components/channels/browseChannels";
 export {
   INDENT_CAP,
   STEP,
@@ -389,12 +407,18 @@ export {
   resolveDrillInScope,
   flattenAllianceChannels,
   allianceChannelIcon,
+  allianceChannelSelectable,
+  allianceChannelOffersVoiceJoin,
   computeDragIntent,
 } from "./components/layout/channelSidebarLayout";
 export type { IndentInfo, DrillInScope, AllianceFlatNode, DragIntent, DragRect } from "./components/layout/channelSidebarLayout";
 export { WhisperPanel } from "./components/voice/WhisperPanel";
-export { WhisperInbox } from "./components/voice/WhisperInbox";
-export type { WhisperInboxEntry } from "./components/voice/WhisperInbox";
+export { WhisperToasts } from "./components/voice/WhisperToasts";
+export { ActivityPanel } from "./components/layout/ActivityPanel";
+export {
+  fromHubNotification, mergeHubActivity, markAllActivityRead, unreadChannelsByHub, whisperActivity,
+  type ActivityItem, type ActivityFailure, type HubNotification, type AwaySummary,
+} from "./utils/activity";
 export { SoundboardPopover } from "./components/voice/SoundboardPopover";
 export {
   isSpawnerChannel,
@@ -407,22 +431,25 @@ export type { VoiceMovePush, VoiceMoveDecision } from "./utils/voiceMove";
 // HubAdminPage (parity hoist, 2026-07-20)
 // ---------------------------------------------------------------------------
 export { HubAdminPage } from "./components/admin/HubAdminPage";
+export { canOpenHubAdmin, HUB_ADMIN_PERMISSIONS } from "./components/admin/hubAdminMenu";
 export type { HubAdminTab, HubAdminPageProps, MemberAction } from "./components/admin/HubAdminPage";
 export { RolesSection, ALL_PERMISSIONS } from "./components/admin/RolesSection";
 export type { RolesSectionActions, RoleUpdateInput } from "./components/admin/RolesSection";
-export { MemberRoleManager } from "./components/admin/MemberRoleManager";
-export type { MemberRoleManagerActions } from "./components/admin/MemberRoleManager";
-export { RoleCategoryManager } from "./components/admin/RoleCategoryManager";
-export type { RoleCategoryManagerActions } from "./components/admin/RoleCategoryManager";
+export type { MemberRoleManagerActions } from "./components/admin/memberRoleActions";
+export type { RoleCategoryManagerActions } from "./components/admin/RolesSection";
 export { ColorSwatchPicker } from "./components/admin/ColorSwatchPicker";
-export { ServerTagsSection } from "./components/admin/ServerTagsSection";
-export type { ServerTagsSectionActions } from "./components/admin/ServerTagsSection";
+export { OtherHubsPage } from "./components/admin/OtherHubsPage";
+export type { ServerTagsSectionActions } from "./components/admin/OtherHubsPage";
+export { ProgramsPage } from "./components/admin/ProgramsPage";
+export type { AdminApp, AppNeed, AppNeedStatus, ProgramsActions } from "./components/admin/ProgramsPage";
 export { InviteManager } from "./components/admin/InviteManager";
 export type { InviteManagerActions } from "./components/admin/InviteManager";
 export { AuditLogSection, normalizeAuditPage } from "./components/admin/AuditLogSection";
 export type { AuditLogSectionActions, AuditLogQuery } from "./components/admin/AuditLogSection";
-export { CertificationsSection } from "./components/admin/CertificationsSection";
-export type { CertificationsSectionActions } from "./components/admin/CertificationsSection";
+export type { BadgesSectionActions } from "./components/admin/BadgesSection";
+export type { EntryRequirementsActions } from "./components/admin/EntryRequirementsSection";
+export type { MemberCertActions } from "./components/admin/CertificatesPage";
+export type { BadgeCatalogueActions } from "./components/admin/BadgeCatalogueActions";
 
 // ---------------------------------------------------------------------------
 // Settings: ProfileTab / ProfileEditorSection + TABS skeleton (settings-ia.md
@@ -430,11 +457,8 @@ export type { CertificationsSectionActions } from "./components/admin/Certificat
 // ---------------------------------------------------------------------------
 export { ProfileTab } from "./components/settings/ProfileTab";
 export { ProfileEditorSection } from "./components/settings/ProfileEditorSection";
-export { MyCertificationsSection } from "./components/settings/MyCertificationsSection";
-export { TrustedIssuersSection } from "./components/settings/TrustedIssuersSection";
-export { TrustedIssuersTab } from "./components/settings/TrustedIssuersTab";
 export { userSettingsLayout } from "./components/settings/userSettingsLayout";
-export type { UserSettingsArea, UserSettingsSection } from "./components/settings/userSettingsLayout";
+export type { UserSettingsSection } from "./components/settings/userSettingsLayout";
 export { IssuerHubPicker, knownIssuerHubs, type IssuerHub } from "./components/settings/IssuerHubPicker";
 export {
   parseTrustRoots,
@@ -445,12 +469,12 @@ export {
   normalizePubkey,
 } from "./utils/trustRoots";
 export type { TrustRoot } from "./utils/trustRoots";
-export { FavoriteHubsEditor } from "./components/settings/FavoriteHubsEditor";
 export { AvatarChooser } from "./components/settings/AvatarChooser";
 export type {
   ProfileAccountRef,
   ProfileDraftFields,
   HubProfileSnapshot,
+  EarnedHubBadge,
   ProfileEditorActions,
   MyCertification,
   PerAccountProps,
@@ -458,25 +482,27 @@ export type {
 export { resolveManagingAccount } from "./utils/resolveManagingAccount";
 export { loadHiddenBadgeSet, saveHiddenBadgeSet } from "./utils/hiddenBadges";
 export { SettingsShell } from "./components/settings/SettingsShell";
-export type { SettingsAreaDef, SettingsSectionDef } from "./components/settings/SettingsShell";
-export { HelpTab } from "./components/settings/HelpTab";
-export { AboutTab } from "./components/settings/AboutTab";
+export type { SettingsMenuGroup, SettingsMenuItem } from "./components/settings/SettingsShell";
+export { useSettingsSubpage } from "./components/settings/SettingsSubpage";
+export { DraftProvider, useDraftRegistry, useDraftSection } from "./components/settings/SettingsDraft";
 export { SettingsAccountPicker } from "./components/settings/SettingsAccountPicker";
 export { ActiveAccountOnlyNotice } from "./components/settings/ActiveAccountOnlyNotice";
-export { StickerPacksSection } from "./components/admin/StickerPacksSection";
-export type { StickerPacksActions } from "./components/admin/StickerPacksSection";
+export { StickersPage } from "./components/admin/StickersPage";
+export type { StickerPacksActions, StickerSettingsActions } from "./components/admin/StickersPage";
+export { EmojiPage } from "./components/admin/EmojiPage";
+export type { HubEmojiActions } from "./components/admin/EmojiPage";
 export { StickerStorageSection } from "./components/admin/StickerStorageSection";
 export type { StickerStorageActions } from "./components/admin/StickerStorageSection";
 export { AttachmentSettingsSection } from "./components/admin/AttachmentSettingsSection";
 export type { AttachmentSettingsActions } from "./components/admin/AttachmentSettingsSection";
-export { WidgetSection, widgetEmbedCode } from "./components/admin/WidgetSection";
-export type { WidgetActions, WidgetSettings } from "./components/admin/WidgetSection";
-export { HubThemeSection } from "./components/admin/HubThemeSection";
-export type { HubThemeActions } from "./components/admin/HubThemeSection";
-export { InviteLandingSection } from "./components/admin/InviteLandingSection";
-export type { InviteLandingActions } from "./components/admin/InviteLandingSection";
-export { StickerSettingsSection } from "./components/admin/StickerSettingsSection";
-export type { StickerSettingsActions } from "./components/admin/StickerSettingsSection";
+export { HubVisibilityPage, directoryHubPage } from "./components/admin/HubVisibilityPage";
+export type { HubDirectoryActions, HubDirectoryListing } from "./components/admin/HubVisibilityPage";
+export { widgetEmbedCode } from "./components/admin/widgets/widgetModel";
+export type { SavedWidget, WidgetActions, WidgetInput } from "./components/admin/widgets/widgetModel";
+export { HubThemeLanguagesPage } from "./components/admin/HubThemeLanguagesPage";
+export type { HubLanguagesActions } from "./components/admin/HubThemeLanguagesPage";
+export { HubCardPage } from "./components/admin/HubCardPage";
+export type { InviteLandingActions } from "./components/admin/HubCardPage";
 export { StickerPicker } from "./components/stickers/StickerPicker";
 export { StickerMessage } from "./components/stickers/StickerMessage";
 export type { StickerActions, StickerCollectionState } from "./components/stickers/stickerActions";
@@ -485,8 +511,7 @@ export {
 } from "./utils/stickers";
 export { SoundboardAdminSection } from "./components/admin/SoundboardAdminSection";
 export type { SoundboardAdminSectionActions } from "./components/admin/SoundboardAdminSection";
-export { OnboardingAdminSection } from "./components/admin/OnboardingAdminSection";
-export type { OnboardingAdminSectionActions } from "./components/admin/OnboardingAdminSection";
+export type { EntryBaseRulesActions } from "./components/admin/EntryBaseRules";
 export { ChallengePreviewModal } from "./components/admin/ChallengePreviewModal";
 export type {
   PendingUser,
@@ -509,6 +534,13 @@ export type {
   AuditLogPage,
   CertIssuance,
   CertAdmissionSettings,
+  CertType,
+  BadgeDef,
+  BadgeDefRequest,
+  BadgeAward,
+  BadgeRule,
+  BadgeLevel,
+  TrustedCertType,
   ChallengeMode,
   ChallengeDifficulty,
   RecoveryContactItem,
@@ -517,20 +549,24 @@ export type {
   RecoveryRequestToAttest,
   RecoveryPerson,
 } from "./types";
-export { RecoveryContactsSection } from "./components/settings/RecoveryContactsSection";
 export type { RecoveryContactsSectionActions } from "./components/settings/RecoveryContactsSection";
 
 // Shared app-orchestration hooks (used by both web and desktop App.tsx).
+export { useNoticeToast } from "./hooks/useNoticeToast";
+export type { Notice } from "./hooks/useNoticeToast";
 export { useVoiceMoveUx } from "./hooks/useVoiceMoveUx";
 export type { VoiceMoveMenuState } from "./hooks/useVoiceMoveUx";
+export { useVoiceKickedUx } from "./hooks/useVoiceKickedUx";
+export { useFormerMembersState, FormerMembersContext } from "./hooks/useFormerMembers";
+
 export { RemoveHubModal } from "./components/RemoveHubModal";
 export { EncryptionWarningModal } from "./components/EncryptionWarningModal";
-export { ContentReportsSection } from "./components/admin/ContentReportsSection";
-export { AutomodWebhookSection } from "./components/admin/AutomodWebhookSection";
-export { LockdownSection } from "./components/admin/LockdownSection";
-export type { LockdownActions, LockdownSettings } from "./components/admin/LockdownSection";
-export { FederatedBanlistSection } from "./components/admin/FederatedBanlistSection";
-export type { FederatedBanlistActions } from "./components/admin/FederatedBanlistSection";
+export { ReportsPage, groupReports } from "./components/admin/ReportsPage";
+export type { BanlistFlagsActions, ContentReportsActions } from "./components/admin/ReportsPage";
+export { RaidPage, lockdownSpan } from "./components/admin/RaidPage";
+export type { LockdownActions, LockdownSettings } from "./components/admin/RaidPage";
+export { BansPage } from "./components/admin/BansPage";
+export type { FederatedBanlistActions } from "./components/admin/BansPage";
 export { OutgoingWebhooksSection } from "./components/admin/OutgoingWebhooksSection";
 export type { OutgoingWebhookActions } from "./components/admin/OutgoingWebhooksSection";
 export {
@@ -538,35 +574,58 @@ export {
   eventSubscriptionsAreValid,
 } from "./components/events/EventSubscriptionEditor";
 export type { EventSubscriptionEditorProps } from "./components/events/EventSubscriptionEditor";
-export type { AutomodWebhookActions } from "./components/admin/AutomodWebhookSection";
-export type { ContentReportsActions } from "./components/admin/ContentReportsSection";
 export type { EncryptionWarning } from "./components/EncryptionWarningModal";
 export { homeHubStatus } from "./utils/homeHubStatus";
 export { resolveStoredPresence, storedPresenceFor } from "./utils/presenceExpiry";
 export type { StoredPresence } from "./utils/presenceExpiry";
 export { MUTE_FOR, muteDeadline, expiredMutes, withoutDeadlines } from "./utils/muteExpiry";
 export type { MuteDeadlines, MuteFor, ExpiredMutes } from "./utils/muteExpiry";
+export { notifyDelivery, addressedToMe } from "./utils/notifyDelivery";
+export type { IncomingMessage, Delivery } from "./utils/notifyDelivery";
 export { useMuteExpiry } from "./hooks/useMuteExpiry";
 export type { HomeHubStatus } from "./utils/homeHubStatus";
 export { useUnreadCounts } from "./hooks/useUnreadCounts";
 export { useBatchedAnnouncement } from "./hooks/useBatchedAnnouncement";
-export { ROOM_MAP_RADIUS } from "./components/content/VoiceRoomMap";
+export { ROOM_MAP_ATTENUATION } from "./components/content/VoiceRoomMap";
 export type { VoiceRoomMapInfo } from "./components/content/VoiceRoomMap";
 export { useOlderPages, mergeOlderPage, MESSAGE_PAGE_SIZE } from "./hooks/useOlderPages";
 export type { AllianceScrollback } from "./hooks/useAlliances";
-export { useConfirm } from "./components/ConfirmDialog";
+export { askConfirm, useConfirm } from "./components/ConfirmDialog";
 export { SettingRow } from "./components/SettingRow";
-export { LanguageSetting } from "./components/LanguageSetting";
-export { HubLanguagesSection } from "./components/admin/HubLanguagesSection";
-export type { HubLanguagesActions } from "./components/admin/HubLanguagesSection";
+export { HoverTips } from "./components/HoverTips";
+export { SoundboardBurst } from "./components/SoundboardBurst";
 export { applyHubLanguages, registerHubLanguages, loadHubLangPack, hubLanguageUrl, LANGUAGE_CHOICE_KEY } from "./languages/hubLanguages";
 export type { HubLanguagesInfo } from "./languages/hubLanguages";
+export { shouldShowLanguageNotice } from "./languages/languageNotice";
+export type { OfferedLanguage } from "./languages/languageNotice";
+export { HubLanguageNotice } from "./components/HubLanguageNotice";
+export { chooseLanguage } from "./components/settings/appearance/languageChoice";
 export type { SettingRowProps } from "./components/SettingRow";
-export { CameraTab } from "./components/CameraTab";
+export { AppearanceSettings } from "./components/settings/appearance/AppearanceSettings";
+export { AccountPage } from "./components/settings/account/AccountPage";
+export type { AccountRowData } from "./components/settings/account/AccountRows";
+export { RecoveryPage } from "./components/settings/recovery/RecoveryPage";
+export { DevicesPage } from "./components/settings/devices/DevicesPage";
+export type { DeviceRowData } from "./components/settings/devices/DevicesPage";
+export { HomeHubsPage } from "./components/settings/homehubs/HomeHubsPage";
+export { PrivacyPage } from "./components/settings/privacy/PrivacyPage";
+export type { BlockedRow } from "./components/settings/privacy/BlockedCard";
+export type { DirectoryActions } from "./components/settings/privacy/DirectoryCard";
+export type { HubVisibilityActions } from "./components/settings/privacy/HubVisibilityCard";
+export { HelpPage } from "./components/settings/help/HelpPage";
+export { loadDeviceAliases, saveDeviceAlias, desktopPlatformName } from "./utils/deviceAliases";
+export { NotificationsSettings } from "./components/settings/notifications/NotificationsSettings";
+export type { NotificationValues } from "./components/settings/notifications/NotificationsSettings";
+export { VoiceSettings } from "./components/settings/voice/VoiceSettings";
+export type { DeviceOption, MicTestState, StoredVoiceValues, VoiceSettingsValues } from "./components/settings/voice/voiceSettingsTypes";
 export type { ConfirmRequest } from "./components/ConfirmDialog";
 export { useHubPing, applyProbeResult, PING_INTERVAL_MS, OFFLINE_AFTER_FAILURES } from "./hooks/useHubPing";
 export type { PingByHub, HubPingState } from "./hooks/useHubPing";
 export { useWhisper } from "./hooks/useWhisper";
+export { useActivity, type ActivityDeps, type ActivityHub } from "./hooks/useActivity";
+export type { MentionRole } from "./utils/roleMentions";
+export { useAwaySummary, type AwaySummaryDeps } from "./hooks/useAwaySummary";
+export { AwaySummaryNotice } from "./components/layout/AwaySummaryNotice";
 export { useTypingIndicators, typingKey, typingForScope } from "./hooks/useTypingIndicators";
 export type { TypingDeps, TypingMap } from "./hooks/useTypingIndicators";
 export type { WhisperDeps, WhisperParams } from "./hooks/useWhisper";
@@ -588,15 +647,20 @@ export { BackgroundProcessor, loadBgMode, loadBgSource, saveBg } from "./utils/b
 export type { BackgroundMode } from "./utils/backgroundProcessor";
 export { HubTopBar } from "./components/layout/HubTopBar";
 export type { HubTopBarProps } from "./components/layout/HubTopBar";
-export { parseLayout, pruneLayout, EMPTY_LAYOUT } from "./utils/hubLayout";
+export { parseLayout, pruneLayout, mergeUnknownHubs, folderOf, EMPTY_LAYOUT } from "./utils/hubLayout";
 export type { HubLayout, HubFolder } from "./utils/hubLayout";
 export type { HubNotice } from "./hooks/useUnreadCounts";
 export { UserMenu } from "./components/layout/UserMenu";
+export { IdentityModal } from "./components/settings/IdentityModal";
+export { ExportIdentityModal } from "./components/settings/ExportIdentityModal";
 export type { UserMenuProps, MenuAccount } from "./components/layout/UserMenu";
 export { useHubLayout } from "./hooks/useHubLayout";
 export { memberActivity } from "./utils/memberActivity";
 export type { MemberActivity } from "./utils/memberActivity";
 export { OnboardingFrame } from "./components/layout/OnboardingFrame";
-export type { InvitingHub } from "./components/layout/OnboardingFrame";
+export { HubCard } from "./components/HubCard";
+export { HubCardContext, type HubCardActions } from "./components/HubCardPopover";
+export { loadHubCard, type HubCardData } from "./utils/hubCard";
+export { readDisclosures, type MessageDisclosure } from "./utils/messageDisclosure";
 export { SettingsModal } from "./components/settings/SettingsModal";
 export { voiceTransportFailure, VOICE_UNREACHABLE_AFTER_MS } from "./utils/voiceFailure";

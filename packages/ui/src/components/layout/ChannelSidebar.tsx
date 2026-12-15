@@ -1,5 +1,5 @@
 import { useVoiceBarSlot } from "../../utils/voiceBarSlot";
-import { Avatar } from "../Avatar";
+import { Avatar, avatarTone } from "../Avatar";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -16,6 +16,8 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import type { Channel, TreeNode, FlatNode } from "@wavvon/core";
+import { BrowseChannelsModal } from "../channels/BrowseChannelsModal";
+import { inSidebar } from "../channels/browseChannels";
 import { channelPath, findTreeNode, formatPubkey, displayHubAddress } from "@wavvon/core";
 import type {
   Hub,
@@ -31,7 +33,7 @@ import type {
   WhisperList,
   WhisperReplyBind,
 } from "../../types";
-import { PhoneOffIcon, ChannelIcon, PingIcon, MicOnIcon, MicOffIcon, DeafenIcon, ScreenShareIcon, CameraOnIcon, CameraOffIcon, SpeakerIcon, WhisperIcon, ChevronIcon } from "../Icons";
+import { PhoneOffIcon, ChannelIcon, MicOnIcon, MicOffIcon, DeafenIcon, ScreenShareIcon, CameraOnIcon, CameraOffIcon, SpeakerIcon, WhisperIcon, ChevronIcon } from "../Icons";
 import { HubClock } from "../HubClock";
 import { SortableCategoryItem, SortableChannelItem } from "../SortableItems";
 import { HubMenuItems } from "./HubMenuItems";
@@ -40,7 +42,8 @@ import { WhisperPanel } from "../voice/WhisperPanel";
 import { MicBelowGateWarning } from "../voice/MicBelowGateWarning";
 import {
   DRILL_DEPTH, computeIndent, resolveDrillInScope,
-  flattenAllianceChannels, allianceChannelIcon, computeDragIntent,
+  flattenAllianceChannels, allianceChannelIcon, allianceChannelSelectable,
+  allianceChannelOffersVoiceJoin, computeDragIntent,
 } from "./channelSidebarLayout";
 import { isSpawnerChannel, resolveOwnerDisplayName } from "../../utils/spawnerChannels";
 import { dmPeerLabel } from "../../utils/dmPeerLabel";
@@ -56,19 +59,30 @@ interface SidebarFlatNode extends FlatNode {
 // for READ_MESSAGES (nested-channels-ux.md §3.5). The two are
 // indistinguishable client-side, so suppression is scoped to non-admins
 // only — admins always need to see the categories they're building.
-export function categoryHasVisibleChannel(node: TreeNode): boolean {
+//
+// Channels the member hid (channel-browse.md) count as absent, except the one
+// they have open. A category whose every channel is hidden goes for admins
+// too; one with no channel at all is still being built and stays for them.
+export function categoryHasVisibleChannel(node: TreeNode, selectedId: string | null = null): boolean {
   for (const child of node.children) {
-    if (!child.node.is_category) return true;
-    if (categoryHasVisibleChannel(child)) return true;
+    if (!child.node.is_category) {
+      if (inSidebar(child.node, selectedId)) return true;
+      continue;
+    }
+    if (categoryHasVisibleChannel(child, selectedId)) return true;
   }
   return false;
+}
+
+export function categoryHasAnyChannel(node: TreeNode): boolean {
+  return node.children.some((c) => !c.node.is_category || categoryHasAnyChannel(c));
 }
 
 // Drag-resize bounds for the channel sidebar. The lower bound keeps the
 // voice-controls footer usable; the upper bound protects the message pane.
 const SIDEBAR_MIN_W = 220;
 const SIDEBAR_MAX_W = 480;
-const SIDEBAR_DEFAULT_W = 260;
+const SIDEBAR_DEFAULT_W = 280;
 const SIDEBAR_WIDTH_KEY = "wavvon.sidebarWidth";
 
 function loadSidebarWidth(): number {
@@ -92,6 +106,8 @@ interface Props {
   channels: Channel[];
   selectedChannel: Channel | null;
   unreadByChannel: Record<string, Record<string, boolean>>;
+  /** Mentions and replies addressed to the member, per hub and channel. */
+  mentionsByChannel: Record<string, Record<string, number>>;
   collapsedCategories: Record<string, Record<string, boolean>>;
   voicePartByChannel: Record<string, VoiceParticipant[]>;
   voiceChannelId: string | null;
@@ -112,6 +128,8 @@ interface Props {
   /** The hub's landing image, shown behind its card; absent on older hubs. */
   hubBannerUrl?: string;
   isAdmin: boolean;
+  canOpenHubAdmin?: boolean;
+  canOpenHubAdminInvites?: boolean;
   /** Gate for the "Invite people" entry. Wider than isAdmin: a manage_channels
    *  member can create invites too, just via the compact quick-invite modal
    *  rather than the full admin panel. Falls back to isAdmin when omitted. */
@@ -171,6 +189,8 @@ interface Props {
   onToggleHideSilenced?: () => void;
   sharing?: boolean;
   onScreenShare?: () => void;
+  /** Set when the hub cannot take a share: the control stays, disabled, with this as its reason. */
+  screenShareUnavailableReason?: string;
   /** Present = video toggle enumerates cameras and picks the first available
    *  device when turning video on (the callee decides what to do with it). */
   videoEnabled?: boolean;
@@ -208,13 +228,20 @@ interface Props {
   onTriggerSoundboardClip?: (clip: SoundboardClip) => void;
   soundboardPlayingClipId?: string | null;
   soundboardChips?: SoundboardChip[];
+  /** Show or hide channels for the member (`channels.browse`). Present only on
+   *  a hub that has it: without it nothing is hidden and Browse channels is
+   *  not offered. */
+  onSetChannelShown?: (channelIds: string[], shown: boolean) => Promise<void>;
+  /** Answer the onboarding survey again, from Browse channels. Present when
+   *  the hub has a survey. */
+  onChangeSurveyAnswers?: () => void;
 }
 
 export function ChannelSidebar({
   view, activeHubId, hubs, channels, selectedChannel,
-  unreadByChannel, collapsedCategories,
+  unreadByChannel, mentionsByChannel, collapsedCategories,
   voicePartByChannel, voiceChannelId, voiceChannelNameHint, selfMuted, selfDeafened, micBelowGate, onOpenVoiceSettings,
-  users, dmPeerNames, publicKey, pingByHub, hubBannerUrl, isAdmin, canCreateInvites, canOpenChannelSettings, hubNotifyMode, hubMuteUntil, hubDropdownOpen,
+  users, dmPeerNames, publicKey, pingByHub, hubBannerUrl, isAdmin, canOpenHubAdmin, canOpenHubAdminInvites, canCreateInvites, canOpenChannelSettings, hubNotifyMode, hubMuteUntil, hubDropdownOpen,
   hubTimezone,
   hideSilenced, silencedChannelIds,
   userAlliances, allianceChannels, selectedAllianceChannel,
@@ -223,10 +250,11 @@ export function ChannelSidebar({
   onHubDropdownOpenChange, onSetHubMode, onMuteHubUntil, onClearHubUnread, onRemoveHub,
   onOpenHubAdmin, onOpenSetupTemplates, onOpenHubAdminInvites, onOpenQuickInvite, onOpenCreateChannel,
   onSelectChannel, onChannelContextMenu, onOpenChannelSettings,
+  onSetChannelShown, onChangeSurveyAnswers,
   onVoiceJoin, onVoiceLeave, onParticipantContextMenu, voiceChannelsOnly,
   onSelectAllianceChannel, onJoinAllianceVoice, onSelectConversation,
   onOpenFriends, onToggleSelfMute, onToggleSelfDeafen,
-  onDragEnd, onToggleHideSilenced, sharing, onScreenShare,
+  onDragEnd, onToggleHideSilenced, sharing, onScreenShare, screenShareUnavailableReason,
   videoEnabled, onToggleVideo,
   voiceGains, onSetVoiceGain, inboundWhispers, speaking, cameraOn, hasDraft,
   isWhispering, whisperTargets, whisperLists, showWhisperPanel,
@@ -266,7 +294,7 @@ export function ChannelSidebar({
   const [drillAnnouncement, setDrillAnnouncement] = useState("");
   const whisperBtnRef = useRef<HTMLButtonElement>(null);
   const voiceBarSlot = useVoiceBarSlot();
-  const [whisperPanelPos, setWhisperPanelPos] = useState<{ top: number; left: number } | null>(null);
+  const [whisperPanelPos, setWhisperPanelPos] = useState<{ top?: number; bottom?: number; left: number } | null>(null);
 
   // Drill-in focus is per-hub session state (not persisted): clear it when
   // the user switches hubs.
@@ -288,8 +316,12 @@ export function ChannelSidebar({
   useEffect(() => {
     if (!showWhisperPanel || !whisperBtnRef.current) return;
     const rect = whisperBtnRef.current.getBoundingClientRect();
-    // The button sits in the voice view's bar at the top: the panel opens below it.
-    setWhisperPanelPos({ top: rect.bottom + 4, left: Math.min(rect.left, window.innerWidth - 340) });
+    // The button sits in the voice room's dock at the foot of the room, so the
+    // panel opens toward whichever side has the room.
+    const left = Math.min(rect.left, window.innerWidth - 340);
+    setWhisperPanelPos(rect.top > window.innerHeight / 2
+      ? { bottom: window.innerHeight - rect.top + 4, left }
+      : { top: rect.bottom + 4, left });
   }, [showWhisperPanel]);
 
   const dndSensors = useSensors(
@@ -314,11 +346,19 @@ export function ChannelSidebar({
 
   const focusedRoot = focusedSubtreeId ? findTreeNode(channelTree, focusedSubtreeId) : null;
 
+  const selectedId = selectedChannel?.id ?? null;
+  const [browseOpen, setBrowseOpen] = useState(false);
+
   const flatVisible = useMemo((): SidebarFlatNode[] => {
     const result: SidebarFlatNode[] = [];
     function walk(nodes: TreeNode[]) {
       for (const n of nodes) {
-        if (n.node.is_category && !isAdmin && !categoryHasVisibleChannel(n)) continue;
+        if (!n.node.is_category && !inSidebar(n.node, selectedId)) continue;
+        if (
+          n.node.is_category &&
+          !categoryHasVisibleChannel(n, selectedId) &&
+          !(isAdmin && !categoryHasAnyChannel(n))
+        ) continue;
         result.push({
           node: n.node,
           depth: n.depth,
@@ -334,7 +374,7 @@ export function ChannelSidebar({
     if (!hideSilenced) return result;
     const silenced = silencedChannelIds ?? new Set<string>();
     return result.filter((n) => n.node.is_category || !silenced.has(n.node.id));
-  }, [drillScope, activeHubId, collapsedCategories, silencedChannelIds, hideSilenced, isAdmin]);
+  }, [drillScope, activeHubId, collapsedCategories, silencedChannelIds, hideSilenced, isAdmin, selectedId]);
 
   const activeNode = activeId ? flatVisible.find((n) => n.node.id === activeId) : null;
 
@@ -474,28 +514,27 @@ export function ChannelSidebar({
       {view === "channels" && (
         <div className="hub-header" ref={hubHeaderRef}>
           <button
-            className={`hub-header-button hub-card${hubBannerUrl ? " has-banner" : ""}`}
+            className={`hub-header-button hub-card tone-${activeHub ? avatarTone(activeHub.hub_id) : 0}${hubBannerUrl ? " has-banner" : ""}`}
             style={hubBannerUrl ? { ["--hub-banner" as string]: `url("${hubBannerUrl}")` } : undefined}
             aria-expanded={hubDropdownOpen}
+            title={activeHub?.hub_url ? displayHubAddress(activeHub.hub_url) : undefined}
             onClick={() => onHubDropdownOpenChange(!hubDropdownOpen)}
           >
-            {activeHub && <Avatar src={activeHub.hub_icon} name={activeHub.hub_name} pubkey={activeHub.hub_id} size={36} />}
-            {/* The address, not just the name. Self-hosted means whose machine
-                you are on is part of knowing where you are. */}
-            <span className="hub-header-id">
-              <span className="hub-header-name">{activeHub?.hub_name ?? t("hub.placeholder_name")}</span>
-              {activeHub?.hub_url && (
-                <span className="hub-header-address">{displayHubAddress(activeHub.hub_url)}</span>
-              )}
-            </span>
-            <span className="hub-card-counts">
-              {t("hub.card.members", { count: users.length })}
-              {" · "}
-              <span className="status-dot online" aria-hidden="true" />
-              {t("hub.card.online", { count: users.filter((u) => u.online).length })}
-            </span>
+            <span className="hub-card-blob one" aria-hidden="true" />
+            <span className="hub-card-blob two" aria-hidden="true" />
             <HubClock timezone={hubTimezone} />
-            <span className="hub-header-chevron"><ChevronIcon size={12} dir={hubDropdownOpen ? "up" : "down"} /></span>
+            <span className="hub-card-id">
+              {activeHub && <Avatar src={activeHub.hub_icon} name={activeHub.hub_name} pubkey={activeHub.hub_id} size={40} />}
+              <span className="hub-header-id">
+                <span className="hub-header-name">{activeHub?.hub_name ?? t("hub.placeholder_name")}</span>
+                <span className="hub-card-counts">
+                  {t("hub.card.members", { count: users.length })}
+                  {" · "}
+                  {t("hub.card.online", { count: users.filter((u) => u.online).length })}
+                </span>
+              </span>
+            </span>
+            <span className="hub-header-chevron"><ChevronIcon size={16} dir={hubDropdownOpen ? "up" : "down"} /></span>
           </button>
           {hubDropdownOpen && (
             <div className="hub-dropdown">
@@ -505,6 +544,8 @@ export function ChannelSidebar({
                 activeHubId={activeHubId}
                 hubUrl={activeHub?.hub_url}
                 isAdmin={isAdmin}
+                canOpenHubAdmin={canOpenHubAdmin}
+                canOpenHubAdminInvites={canOpenHubAdminInvites}
                 canCreateInvites={canCreateInvites}
                 hideSilenced={hideSilenced}
                 hubNotifyMode={hubNotifyMode}
@@ -538,6 +579,27 @@ export function ChannelSidebar({
             <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
               {drillAnnouncement}
             </div>
+            {onSetChannelShown && (
+              <button
+                type="button"
+                className="sidebar-browse-channels"
+                onClick={() => setBrowseOpen(true)}
+              >
+                {t("channel.browse.button")}
+              </button>
+            )}
+            {browseOpen && onSetChannelShown && (
+              <BrowseChannelsModal
+                channels={channels}
+                unread={(activeHubId && unreadByChannel[activeHubId]) || {}}
+                onSetShown={onSetChannelShown}
+                onChangeAnswers={onChangeSurveyAnswers ? () => {
+                  setBrowseOpen(false);
+                  onChangeSurveyAnswers();
+                } : undefined}
+                onClose={() => setBrowseOpen(false)}
+              />
+            )}
             {focusedSubtreeId && focusedRoot && (
               <nav className="sidebar-drill-crumb" aria-label={t("channel.sidebar.drill_back.aria")}>
                 <button
@@ -605,6 +667,7 @@ export function ChannelSidebar({
                         selected={selectedChannel?.id === n.node.id}
                         unread={!!activeHubId && !!unreadByChannel[activeHubId]?.[n.node.id]}
                         unreadCount={activeHubId ? Object.keys(unreadByChannel[activeHubId] ?? {}).filter(id => id === n.node.id).length : 0}
+                        mentionCount={activeHubId ? mentionsByChannel[activeHubId]?.[n.node.id] ?? 0 : 0}
                         muted={!!activeHubId && effectiveNotifyMode(activeHubId, n.node.id) === "silent"}
                         // Full roster for every voice channel INCLUDING the one
                         // we're in — blanking our own channel (f3ee45e's
@@ -628,6 +691,7 @@ export function ChannelSidebar({
                         avatars={avatarByKey}
                         speaking={speaking}
                         cameraOn={cameraOn}
+                        soundboardChips={voiceChannelId === n.node.id ? soundboardChips : undefined}
                         hasDraft={hasDraft}
                         onClick={() => {
                           setChannelFocusIndex(index);
@@ -703,7 +767,7 @@ export function ChannelSidebar({
                               </li>
                             );
                           }
-                          const clickable = c.channel_type === "text" || c.channel_type === "forum";
+                          const clickable = allianceChannelSelectable(c);
                           const isSelected =
                             selectedAllianceChannel?.alliance_id === a.id &&
                             selectedAllianceChannel.channel.channel_id === c.channel_id;
@@ -716,7 +780,7 @@ export function ChannelSidebar({
                               title={`Hosted on ${c.hub_name}`}
                             >
                               {allianceChannelIcon(c)} {c.channel_name}
-                              {onJoinAllianceVoice && c.channel_type === "text" && (
+                              {onJoinAllianceVoice && allianceChannelOffersVoiceJoin(c) && (
                                 <button
                                   className="btn-icon alliance-voice-join"
                                   title={t("alliance.voice.join_title", { hub: c.hub_name })}
@@ -796,6 +860,8 @@ export function ChannelSidebar({
               activeHubId={activeHubId}
               hubUrl={activeHub?.hub_url}
               isAdmin={isAdmin}
+              canOpenHubAdmin={canOpenHubAdmin}
+              canOpenHubAdminInvites={canOpenHubAdminInvites}
               canCreateInvites={canCreateInvites}
               hideSilenced={hideSilenced}
               hubNotifyMode={hubNotifyMode}
@@ -819,12 +885,13 @@ export function ChannelSidebar({
       <div className="user-info">
         {voiceChannelId && (
           <>
-            <div className="voice-status-bar">
-              {activePing !== undefined && <PingIcon ping={activePing} />}
-              <span className="voice-status-label">#{voiceChannelName}</span>
-            </div>
             {micBelowGate && onOpenVoiceSettings && <MicBelowGateWarning onOpenSensitivity={onOpenVoiceSettings} />}
             <div className="user-actions">
+              <span className="voice-footer-dot" aria-hidden="true" />
+              <span className="voice-status-label">
+                <strong className="voice-status-room">{voiceChannelName}</strong>
+                {typeof activePing === "number" && <span className="muted"> · {t("voice.footer.ping", { ms: activePing })}</span>}
+              </span>
               <div className="user-actions-icons">
                 <button
                   onClick={onToggleSelfMute}
@@ -854,34 +921,37 @@ export function ChannelSidebar({
                 </button>
                 {voiceBarSlot && createPortal(
                   <div className="voice-media-bar" role="toolbar" aria-label={t("voice.bar.label")}>
-                    {/* On a phone the sidebar footer is in another panel, so the stage
-                        carries mute, deafen and hang-up too (CSS shows these only there). */}
-                    <button onClick={onToggleSelfMute} className={`btn-icon-gear voice-media-bar-narrow ${selfMuted ? "active" : ""}`} aria-pressed={selfMuted} aria-label={selfMuted ? t("voice.unmute") : t("voice.mute")} title={selfMuted ? t("voice.unmute.short") : t("voice.mute.short")}>
-                      {selfMuted ? <MicOffIcon /> : <MicOnIcon />}
-                    </button>
-                    <button onClick={onToggleSelfDeafen} className={`btn-icon-gear voice-media-bar-narrow ${selfDeafened ? "active" : ""}`} aria-pressed={selfDeafened} aria-label={selfDeafened ? t("voice.undeafen") : t("voice.deafen")} title={selfDeafened ? t("voice.undeafen") : t("voice.deafen")}>
-                      <DeafenIcon muted={selfDeafened} />
-                    </button>
-                    <button onClick={onVoiceLeave} className="btn-icon-gear voice-call-btn end voice-media-bar-narrow" title={t("voice.leave")} aria-label={t("voice.leave")}>
-                      <PhoneOffIcon />
-                    </button>
+                    {/* The dock is the room's own controls: you (mic, sound, camera),
+                        what you put in the room, and leaving. Mic, sound and leave are
+                        also in the sidebar footer, which a phone keeps in another panel. */}
+                    <div className="voice-dock-group self">
+                      <button onClick={onToggleSelfMute} className={`btn-icon-gear${selfMuted ? " active" : ""}`} aria-pressed={selfMuted} aria-label={selfMuted ? t("voice.unmute") : t("voice.mute")} title={selfMuted ? t("voice.unmute.short") : t("voice.mute.short")}>
+                        {selfMuted ? <MicOffIcon /> : <MicOnIcon />}
+                      </button>
+                      <button onClick={onToggleSelfDeafen} className={`btn-icon-gear${selfDeafened ? " active" : ""}`} aria-pressed={selfDeafened} aria-label={selfDeafened ? t("voice.undeafen") : t("voice.deafen")} title={selfDeafened ? t("voice.undeafen") : t("voice.deafen")}>
+                        <DeafenIcon muted={selfDeafened} />
+                      </button>
+                      {onToggleVideo && (
+                        <button
+                          onClick={handleToggleVideo}
+                          className={`btn-icon-gear${videoEnabled ? " on" : ""}`}
+                          aria-pressed={videoEnabled}
+                          title={videoEnabled ? t("voice.camera.off") : t("voice.camera.on")}
+                          aria-label={videoEnabled ? t("voice.camera.off") : t("voice.camera.on")}
+                        >
+                          {videoEnabled ? <CameraOnIcon /> : <CameraOffIcon />}
+                        </button>
+                      )}
+                    </div>
+                    <div className="voice-dock-group media">
                     {onScreenShare && (
                       <button
                         onClick={onScreenShare}
                         className={`btn-icon-gear ${sharing ? "active" : ""}`}
-                        title={sharing ? t("voice.screen_share.stop") : t("voice.screen_share")}
+                        disabled={!sharing && !!screenShareUnavailableReason}
+                        title={sharing ? t("voice.screen_share.stop") : screenShareUnavailableReason ?? t("voice.screen_share")}
                       >
                         <ScreenShareIcon />
-                      </button>
-                    )}
-                    {onToggleVideo && (
-                      <button
-                        onClick={handleToggleVideo}
-                        className={`btn-icon-gear ${videoEnabled ? "active" : ""}`}
-                        title={videoEnabled ? t("voice.camera.off") : t("voice.camera.on")}
-                        aria-label={videoEnabled ? t("voice.camera.off") : t("voice.camera.on")}
-                      >
-                        {videoEnabled ? <CameraOnIcon /> : <CameraOffIcon />}
                       </button>
                     )}
                     {onToggleWhisperPanel && (
@@ -896,7 +966,7 @@ export function ChannelSidebar({
                       </button>
                     )}
                     {showWhisperPanel && whisperPanelPos && onCloseWhisperPanel && createPortal(
-                      <div style={{ position: "fixed", top: whisperPanelPos.top, left: Math.max(8, whisperPanelPos.left), zIndex: 9999 }}>
+                      <div style={{ position: "fixed", top: whisperPanelPos.top, bottom: whisperPanelPos.bottom, left: Math.max(8, whisperPanelPos.left), zIndex: 9999 }}>
                         <WhisperPanel
                           voiceParticipants={
                             voiceChannelId
@@ -928,8 +998,13 @@ export function ChannelSidebar({
                         onListClips={onListSoundboardClips}
                         onTrigger={onTriggerSoundboardClip}
                         playingClipId={soundboardPlayingClipId ?? null}
+                        disabledReason={selfDeafened ? t("voice.soundboard_deafened") : null}
                       />
                     )}
+                    </div>
+                    <button onClick={onVoiceLeave} className="voice-dock-leave" title={t("voice.leave")} aria-label={t("voice.leave")}>
+                      <PhoneOffIcon />
+                    </button>
                   </div>,
                   voiceBarSlot,
                 )}

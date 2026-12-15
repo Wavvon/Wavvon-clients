@@ -15,6 +15,7 @@ import {
   channelTalkPowerTabActions,
 } from "./channelSettingsTabActions";
 import i18n from "@wavvon/i18n";
+import { askConfirm } from "@wavvon/ui";
 
 interface UseChannelCrudParams {
   hubs: Hub[];
@@ -182,7 +183,7 @@ export function useChannelCrud({
   }
 
   async function handleDeleteChannel(channelId: string) {
-    if (!confirm(i18n.t("confirm.delete_channel"))) return;
+    if (!(await askConfirm({ title: i18n.t("confirm.delete_channel"), confirmLabel: i18n.t("confirm.yes_delete"), danger: true }))) return;
     try {
       await invoke("delete_channel", { channelId });
       setChannels((prev) => prev.filter((c) => c.id !== channelId));
@@ -213,7 +214,7 @@ export function useChannelCrud({
   async function handleSaveChannelSettings(fields: ChannelSettingsSaveFields) {
     if (!channelSettingsModal) return;
     const channel = channelSettingsModal;
-    const { name, description, color, icon, customIconSvg, banner, forumRequireTag, nsfw, switchType, slowmodeSecs } = fields;
+    const { name, description, color, icon, customIconSvg, banner, forumRequireTag, nsfw, switchType, slowmodeSecs, defaultShown } = fields;
     setChannelSettingsSaving(true);
     setChannelSettingsError(null);
     try {
@@ -228,6 +229,9 @@ export function useChannelCrud({
       }
       if (slowmodeSecs !== undefined) {
         await invoke("set_channel_slowmode", { channelId: channel.id, secs: slowmodeSecs });
+      }
+      if (defaultShown !== undefined) {
+        await invoke("set_channel_default_shown", { channelId: channel.id, defaultShown });
       }
       if (name !== channel.name) {
         await invoke("rename_channel", { channelId: channel.id, name });

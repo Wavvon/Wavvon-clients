@@ -11,6 +11,9 @@ import { GameEmojiRow } from "../profile/GameEmojiRow";
 import { StatusBubble } from "../profile/StatusBubble";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 import { CloseIcon } from "../Icons";
+import { FormerMemberCard } from "./FormerMemberCard";
+import { CrestMark } from "./CrestMark";
+import { MemberBadgeChip } from "./MemberBadgeChip";
 
 const ACTIVITIES_MAX = 500;
 
@@ -24,6 +27,8 @@ const trimToNull = (s: string) => {
  * no `saveMyProfile` → view-only own-profile fields. */
 export interface UserProfileCardActions {
   getUserProfile: (pubkey: string) => Promise<UserProfile>;
+  /** Moderator's Unban on a former member's card. Omit unless the viewer may unban. */
+  unbanUser?: (pubkey: string) => Promise<void>;
   listRoleCategories?: (hubId: string) => Promise<RoleCategory[]>;
   saveMyProfile?: (
     hubId: string,
@@ -38,6 +43,8 @@ interface Props {
   activeHubId?: string | null;
   actions: UserProfileCardActions;
   onClose: () => void;
+  /** Resolves a key to a member's name, for "by whom" on a former member's card. */
+  memberName?: (pubkey: string) => string | null;
   onStartConversation?: (pubkey: string) => void;
 }
 
@@ -58,7 +65,7 @@ function loadRoleCategories(hubId: string, listRoleCategories: (hubId: string) =
   return cached;
 }
 
-export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClose, onStartConversation }: Props) {
+export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClose, memberName, onStartConversation }: Props) {
   useCloseOnEscape(onClose);
   const { t } = useTranslation();
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -168,7 +175,17 @@ export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClos
           </p>
         )}
 
-        {profile && (
+        {profile?.former_member === true && (
+          <FormerMemberCard
+            pubkey={pubkey}
+            displayName={profile.display_name}
+            exit={profile.exit}
+            memberName={memberName}
+            onUnban={actions.unbanUser}
+          />
+        )}
+
+        {profile && profile.former_member !== true && (
           <>
             {/* Banner: the member's cover / accent / key-derived colors —
                 the payoff for the profile cosmetics. */}
@@ -209,6 +226,7 @@ export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClos
               >
                 {pubkey.slice(0, 16)}…{pubkey.slice(-8)}
               </div>
+              {profile.crest && <div className="profile-card-crest"><CrestMark crest={profile.crest} size={24} /></div>}
             </div>
 
             {onStartConversation && myPubkey !== pubkey && (
@@ -282,15 +300,7 @@ export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClos
                     <div>
                       <div className="profile-section-label">{t("user.profile.badges")}</div>
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-                        {profile.badges.map((b) => (
-                          <span
-                            key={b.id}
-                            className="role-badge"
-                            style={b.color ? { borderColor: b.color, color: b.color } : undefined}
-                          >
-                            {b.label}
-                          </span>
-                        ))}
+                        {profile.badges.map((b) => <MemberBadgeChip key={b.id} badge={b} />)}
                       </div>
                     </div>
                   )}

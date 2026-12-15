@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { ChannelRoleOverwrites, ChannelRolePermissions, ChannelPermissionsResponse, RoleInfo } from "../../types";
+import type { ChannelAllianceRolePermissions, ChannelRoleOverwrites, ChannelRolePermissions, ChannelPermissionsResponse, RoleInfo } from "../../types";
 import {
-  overwritableIds, deriveRowStates, buildOverwritePayload, permissionSections,
+  overwritableIds, allianceGrantableIds, deriveRowStates, buildOverwritePayload, permissionSections,
   type TriState, type PermissionCatalogueEntry,
 } from "../../utils/channelPermissions";
 import { PermissionSections } from "../admin/PermissionSections";
@@ -40,6 +40,7 @@ function errorMessage(e: unknown): string {
 export function ChannelPermissionsTab({ channelId, actions, myMaxPriority }: Props) {
   const { t } = useTranslation();
   const [roles, setRoles] = useState<ChannelRolePermissions[] | null>(null);
+  const [allianceRoles, setAllianceRoles] = useState<ChannelAllianceRolePermissions[]>([]);
   const [catalogue, setCatalogue] = useState<PermissionCatalogueEntry[]>([]);
   const [rolePriorities, setRolePriorities] = useState<Record<string, number> | null>(null);
   const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null);
@@ -86,6 +87,7 @@ export function ChannelPermissionsTab({ channelId, actions, myMaxPriority }: Pro
       .then((resp) => {
         if (cancelled) return;
         setRoles(resp.roles);
+        setAllianceRoles(resp.alliance_roles ?? []);
         setSelectedRoleId((prev) => prev ?? resp.roles[0]?.role_id ?? null);
       })
       .catch((e) => {
@@ -100,19 +102,24 @@ export function ChannelPermissionsTab({ channelId, actions, myMaxPriority }: Pro
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [channelId]);
 
-  const selectedRole = roles?.find((r) => r.role_id === selectedRoleId) ?? null;
+  const selectedAlliance = allianceRoles.find((r) => r.role_id === selectedRoleId) ?? null;
+  const selectedRole: ChannelRolePermissions | null = roles?.find((r) => r.role_id === selectedRoleId) ?? selectedAlliance;
+  // Alliance roles have no rank here; what they may be given is narrower instead.
+  const offeredIds = selectedAlliance ? allianceGrantableIds(catalogue) : overwritableIds(catalogue);
   const selectedLocked =
+    selectedAlliance === null &&
     selectedRole !== null &&
     myMaxPriority !== undefined &&
     rolePriorities !== null &&
     (rolePriorities[selectedRole.role_id] ?? 0) >= myMaxPriority;
 
   useEffect(() => {
-    if (selectedRole) setRows(deriveRowStates(selectedRole, overwritableIds(catalogue)));
+    if (selectedRole) setRows(deriveRowStates(selectedRole, offeredIds));
   }, [selectedRole?.role_id, selectedRole?.overwrites.allow.join(","), selectedRole?.overwrites.deny.join(","), catalogue.length]);
 
   function updateRoleInPlace(updated: ChannelRolePermissions) {
     setRoles((prev) => (prev ? prev.map((r) => (r.role_id === updated.role_id ? updated : r)) : prev));
+    setAllianceRoles((prev) => prev.map((r) => (r.role_id === updated.role_id ? { ...r, ...updated } : r)));
   }
 
   async function handleSave() {
@@ -140,6 +147,7 @@ export function ChannelPermissionsTab({ channelId, actions, myMaxPriority }: Pro
       await actions.clearChannelRolePermissions(channelId, selectedRole.role_id);
       const resp = await actions.getChannelPermissions(channelId);
       setRoles(resp.roles);
+      setAllianceRoles(resp.alliance_roles ?? []);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -164,12 +172,30 @@ export function ChannelPermissionsTab({ channelId, actions, myMaxPriority }: Pro
               <span className="role-list-name">{r.role_name}</span>
             </button>
           ))}
+          {allianceRoles.map((r, i) => (
+            <div key={`${r.alliance_id}:${r.role_id}`} className="role-list-alliance">
+              {(i === 0 || allianceRoles[i - 1].alliance_id !== r.alliance_id) && (
+                <p className="role-list-heading">{t("channel.permissions.alliance_group", { name: r.alliance_name })}</p>
+              )}
+              <button
+                className={`role-list-item${selectedRoleId === r.role_id ? " active" : ""}`}
+                onClick={() => setSelectedRoleId(r.role_id)}
+              >
+                <span className="role-list-name">{r.role_name}</span>
+              </button>
+            </div>
+          ))}
         </div>
         <div className="roles-panel">
           {selectedRole ? (
             <>
+              {selectedAlliance && (
+                <p className="muted" style={{ fontSize: "var(--text-sm)", marginTop: 0 }}>
+                  {t(selectedAlliance.builtin ? "channel.permissions.alliance_base_hint" : "channel.permissions.alliance_hint", { name: selectedAlliance.alliance_name })}
+                </p>
+              )}
               <PermissionSections
-                sections={permissionSections(overwritableIds(catalogue), catalogue)}
+                sections={permissionSections(offeredIds, catalogue)}
                 isSet={(permId) => (rows[permId] ?? "inherit") !== "inherit"}
                 layout="rows"
                 renderItem={(permId) => {

@@ -17,7 +17,7 @@ test("voice sounds default on and the toggle is present", async ({ page }) => {
   await page.goto("/");
   await expectInHub(page);
   await openNotifications(page);
-  const cb = page.getByRole("checkbox", { name: "Play voice join/leave sounds" }).first();
+  const cb = page.getByRole("switch", { name: "Voice sounds" });
   await expect(cb).toBeVisible({ timeout: 10000 });
   await expect(cb).toBeChecked();
 });
@@ -26,8 +26,9 @@ test("disabling voice sounds persists to localStorage", async ({ page }) => {
   await page.goto("/");
   await expectInHub(page);
   await openNotifications(page);
-  const cb = page.getByRole("checkbox", { name: "Play voice join/leave sounds" }).first();
+  const cb = page.getByRole("switch", { name: "Voice sounds" });
   await cb.uncheck();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect
     .poll(() => scopedLocalStorageItem(page, "wavvon.voiceSounds"))
     .toBe("0");

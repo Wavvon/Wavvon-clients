@@ -23,26 +23,25 @@ describe("hub languages", () => {
     await setLanguage("en");
   });
 
-  it("offers the hub's packs and follows its default only where asked and unchosen", async () => {
+  it("offers the hub's packs and never switches to a default an old hub still sends", async () => {
     const sha = await sha256Hex(bytes);
     const info = { default: "sc", packs: [{ code: "sc", name: "Sardu", sha256: sha }] };
 
-    await applyHubLanguages("https://hub.example", info, served(bytes), false);
+    await applyHubLanguages("https://hub.example", info, served(bytes));
     expect(languageOptions().some((o) => o.id === `hub:${sha}` && o.source === "hub")).toBe(true);
     expect(currentLanguageId()).not.toBe(`hub:${sha}`);
 
-    await applyHubLanguages("https://hub.example", info, served(bytes), true);
-    expect(currentLanguageId()).toBe(`hub:${sha}`);
+    await setLanguage(`hub:${sha}`);
     expect(i18n.t("modal.cancel")).toBe("Lassa");
 
     // Leaving the hub drops its packs and the language they set.
-    await applyHubLanguages(null, null, served(bytes), true);
+    await applyHubLanguages(null, null, served(bytes));
     expect(languageOptions().some((o) => o.source === "hub")).toBe(false);
     expect(currentLanguageId()).not.toBe(`hub:${sha}`);
 
     storage[LANGUAGE_CHOICE_KEY] = "it";
     await setLanguage("it");
-    await applyHubLanguages("https://hub.example", info, served(bytes), true);
+    await applyHubLanguages("https://hub.example", info, served(bytes));
     expect(currentLanguageId()).toBe("it");
   });
 

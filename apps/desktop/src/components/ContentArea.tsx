@@ -1,6 +1,8 @@
+import type { MentionRole } from "@wavvon/ui";
 import { noteAppJoin } from "@wavvon/core";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { useConnectionStats } from "../hooks/useConnectionStats";
 import { uploadAttachment } from "../utils/uploadAttachment";
 import type React from "react";
@@ -20,6 +22,7 @@ import type {
   AppProfile,
   PostSummary,
   PostDetail,
+  ReplyView,
   ForumTagDef,
   UserProfile,
 } from "../types";
@@ -44,35 +47,13 @@ import {
   type StickerActions,
   PinnedMessagesModal,
 } from "@wavvon/ui";
-import type { AllianceScrollback, PendingFilesState } from "@wavvon/ui";
+import type { AlliancePeopleActions, AllianceScrollback, PendingFilesState } from "@wavvon/ui";
+import { absoluteCrest, withProgramNames } from "@wavvon/ui";
 
 function domainOf(url: string): string {
   try { return new URL(url).hostname; } catch { return url; }
 }
 
-interface HubInfoResponse {
-  welcome_label: string | null;
-  welcome_invite_url: string | null;
-}
-
-function loadWelcomeInfo(hubUrl: string): Promise<HubInfoResponse> {
-  return invoke<HubInfoResponse>("preview_hub_info", { url: hubUrl });
-}
-
-function dismissKey(hubId: string): string {
-  return `wavvon.welcomeBannerDismissed.${hubId}`;
-}
-
-function isWelcomeDismissed(hubId: string): boolean {
-  try { return localStorage.getItem(dismissKey(hubId)) === "1"; } catch { return false; }
-}
-
-function dismissWelcome(hubId: string): void {
-  try { localStorage.setItem(dismissKey(hubId), "1"); } catch { /* ignore */ }
-}
-
-// Desktop has no alliance-forum access yet (federation write-proxy is a
-// web-only surface so far), so the alliance-prefixed actions stay unset.
 // Reply-thread pagination (the old desktop forum_get_post_replies command)
 // is dropped here -- the hub never registered a GET route for
 // /channels/:cid/posts/:pid/replies, so that command 404'd already.
@@ -85,11 +66,6 @@ const forumActions: ForumActions = {
   createReply: (channelId, postId, body, replyToId, attachmentIds) =>
     invoke<{ id: string }>("forum_create_reply", { channelId, postId, body, replyToId, attachmentIds }),
   uploadAttachment: (channelId, file) => uploadAttachment(channelId, file),
-  // ponytail: these 8 don't have a #[tauri::command] on the Rust side yet --
-  // wired against the hub's real channel/post-scoped routes so backend-engineer
-  // can add forum_edit_post/forum_delete_post/forum_edit_reply/forum_delete_reply/
-  // forum_add_post_reaction/forum_remove_post_reaction/forum_add_reply_reaction/
-  // forum_remove_reply_reaction by mirroring forum_pin_post's pattern.
   editPost: (channelId, postId, title, body, tagIds) =>
     invoke<void>("forum_edit_post", { channelId, postId, title, body, tagIds }),
   deletePost: (channelId, postId) => invoke<void>("forum_delete_post", { channelId, postId }),
@@ -118,6 +94,16 @@ const forumActions: ForumActions = {
       position: updates.position ?? null,
     }),
   deleteTag: (tagId) => invoke<void>("forum_delete_tag", { tagId }),
+  listAlliancePosts: async (allianceId, channelId, cursor, tagId) =>
+    forumPage(await invoke<PostSummary[]>("alliance_forum_list_posts", { allianceId, channelId, cursor, tagId })),
+  getAlliancePost: (allianceId, channelId, postId, after) =>
+    invoke<PostDetail>("alliance_forum_get_post", { allianceId, channelId, postId, after }),
+  createAlliancePost: (allianceId, channelId, title, body) =>
+    invoke<{ id: string }>("alliance_forum_create_post", { allianceId, channelId, title, body }),
+  createAllianceReply: (allianceId, channelId, postId, body, replyToId) =>
+    invoke<ReplyView>("alliance_forum_create_reply", { allianceId, channelId, postId, body, replyToId }),
+  reactAlliance: (allianceId, channelId, postId, replyId, emoji, add) =>
+    invoke<void>("alliance_forum_react", { allianceId, channelId, postId, replyId, emoji, add }),
 };
 
 interface SelectedAllianceChannel {
@@ -135,6 +121,7 @@ interface SlashCommandEntry {
 }
 
 interface Props {
+  onBreadcrumbCategoryClick: (categoryId: string) => void;
   view: "channels" | "dms";
   activeHubId: string | null;
   hubs: Hub[];
@@ -149,11 +136,13 @@ interface Props {
   dmMessages: Record<string, DmMessage[]>;
   allianceMessages: Message[];
   allianceScrollback: AllianceScrollback;
+  allianceReadRefused?: boolean;
   users: User[];
   publicKey: string | null;
   blockedUsers: Set<string>;
-  ignoredUsers: Set<string>;
   knownDisplayNames: Set<string>;
+  mentionRoles?: MentionRole[];
+  canMentionEveryone?: boolean;
   myDisplayName: string | null;
   isAdmin: boolean;
   myRoles: RoleInfo[];
@@ -171,6 +160,7 @@ interface Props {
   voiceStage?: VoiceStageInfo;
   memberActivity?: Map<string, MemberActivity>;
   hideBirthdays?: boolean;
+  formerMembersEnabled?: boolean;
   inputText: string;
   typingByKey: Record<string, TypingEntry>;
   dmTypingByKey: Record<string, TypingEntry>;
@@ -197,6 +187,8 @@ interface Props {
   onSetPendingAttachments: (items: Attachment[]) => void;
   onAttachFiles: (files: FileList | null) => void;
   onOpenEditDescription: (channel: Channel) => void;
+  /** Shows a channel the member hid; present on hubs with `channels.browse`. */
+  onShowChannel?: (channel: Channel) => void;
   firstNotifyingMessageId: string | null;
   onClearFirstNotify: () => void;
   firstUnreadId: string | null;
@@ -221,7 +213,13 @@ interface Props {
   voicePartByChannel: Record<string, VoiceParticipant[]>;
   canMoveMembers: boolean;
   onMoveMember: (targetPubkey: string, targetChannelId: string, eventId?: string) => void;
-  onStartConversation?: (pubkey: string) => void;
+  onStartConversation?: (pubkey: string, via?: { hubUrl: string; masterPubkey: string; displayName?: string | null }) => void;
+  dmPeerNames?: Record<string, string>;
+  mediaOutputDeviceId?: string;
+  /** Your own row reads Invisible rather than offline. */
+  selfInvisible?: boolean;
+  allianceForumReactions?: boolean;
+  alliancePeopleActions?: AlliancePeopleActions;
   stickerActions?: StickerActions;
   onSendVoice?: (file: File) => Promise<void>;
   /** Absent on a hub without `channels.markunread`. */
@@ -231,10 +229,24 @@ interface Props {
 
 export function ContentArea(props: Props) {
   const {
-    hubs, activeHubId, channels, users, selectedChannel, isAdmin,
+    hubs, activeHubId, channels, users, selectedChannel, isAdmin, myRoles,
     voicePartByChannel, canMoveMembers, onMoveMember, onScrollToMessage,
   } = props;
   const [showPinned, setShowPinned] = useState(false);
+  const [pinsVersion, setPinsVersion] = useState(0);
+  const pinsChannelId = showPinned ? selectedChannel?.id : undefined;
+  // An open pins modal reloads on every pin or unpin in its channel (#775).
+  useEffect(() => {
+    if (!pinsChannelId) return;
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    void listen<{ hub_id: string; channel_id: string }>("pins-changed", (event) => {
+      if (event.payload.hub_id === activeHubId && event.payload.channel_id === pinsChannelId) {
+        setPinsVersion((v) => v + 1);
+      }
+    }).then((fn) => { if (cancelled) fn(); else unlisten = fn; });
+    return () => { cancelled = true; unlisten?.(); };
+  }, [pinsChannelId, activeHubId]);
   const activeHub = hubs.find((h) => h.hub_id === activeHubId);
   const conn = useConnectionStats();
 
@@ -272,8 +284,16 @@ export function ContentArea(props: Props) {
   };
 
   const profileCardActions: UserProfileCardActions = {
-    getUserProfile: (pubkey) => invoke<UserProfile>("get_user_profile", { hubUrl: activeHub?.hub_url ?? "", pubkey }),
+    getUserProfile: async (pubkey) => {
+      const hubUrl = activeHub?.hub_url ?? "";
+      const profile = absoluteCrest(await invoke<UserProfile>("get_user_profile", { hubUrl, pubkey }), hubUrl);
+      if (!profile.badges) return profile;
+      return { ...profile, badges: await withProgramNames(profile.badges, () => invoke<{ pubkey: string; name: string }[]>("list_apps", { hubUrl })) };
+    },
     listRoleCategories: () => invoke<RoleCategory[]>("list_role_categories"),
+    unbanUser: isAdmin || myRoles.some((r) => r.permissions?.includes("moderation.ban"))
+      ? (pubkey) => invoke("unban_user", { targetPublicKey: pubkey })
+      : undefined,
     saveMyProfile: (_hubId, fields) =>
       invoke<void>("update_my_profile_on_hub", { hubUrl: activeHub?.hub_url ?? "", profile: fields }),
   };
@@ -376,10 +396,6 @@ export function ContentArea(props: Props) {
             connected={!!activeHub}
           />
         }
-        // Desktop's sidebar doesn't track collapsed-category state the way
-        // web's does (ChannelSidebar collapse persistence), so the
-        // breadcrumb renders but a crumb click is a no-op here for now.
-        onBreadcrumbCategoryClick={() => {}}
         forumActions={forumActions}
         messageRowActions={messageRowActions}
         stickerActions={props.stickerActions}
@@ -392,10 +408,6 @@ export function ContentArea(props: Props) {
         saveExpandedThreads={saveExpandedThreads}
         onComponentInteract={handleComponentInteract}
         onCreatePoll={onCreatePoll}
-        loadWelcomeInfo={loadWelcomeInfo}
-        isWelcomeDismissed={isWelcomeDismissed}
-        dismissWelcome={dismissWelcome}
-        eventsPresentation="modal"
         getEvents={getEvents}
         deleteEvent={deleteEvent}
         rsvpEvent={rsvpEvent}
@@ -421,6 +433,7 @@ export function ContentArea(props: Props) {
             })
           }
           onClose={() => setShowPinned(false)}
+          pinsVersion={pinsVersion}
           onScrollToMessage={onScrollToMessage}
         />
       )}

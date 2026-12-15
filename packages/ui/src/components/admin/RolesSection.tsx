@@ -1,20 +1,17 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { RoleCategory, RoleInfo } from "../../types";
-import { permissionSections, type PermissionCatalogueEntry } from "../../utils/channelPermissions";
-import { PermissionSections } from "./PermissionSections";
-import { RoleOrderEditor } from "./RoleOrderEditor";
-import { groupRolesByCategory, roleTintStyle, safeRoleColor } from "../../utils/roleAppearance";
-import { EmojiPicker } from "../content/EmojiPicker";
+import type { MemberAdminInfo, RoleCategory, RoleInfo } from "../../types";
+import type { PermissionCatalogueEntry } from "../../utils/channelPermissions";
 import { ErrorRetry } from "../ErrorRetry";
-import { ColorSwatchPicker } from "./ColorSwatchPicker";
-import { RoleCategoryManager, type RoleCategoryManagerActions } from "./RoleCategoryManager";
-import { useConfirm } from "../ConfirmDialog";
-import { SettingRow } from "../SettingRow";
+import { askConfirm } from "../ConfirmDialog";
+import { useDraftSection } from "../settings/SettingsDraft";
+import { useSettingsSubpage } from "../settings/SettingsSubpage";
+import { RoleList } from "./RoleList";
+import { RolePage } from "./RolePage";
+import { draftChangeCount, effectiveDraft, type RoleDraft } from "./roleDraft";
+import { movableRoles } from "./RoleOrderEditor";
+import { roleName } from "./peopleFormat";
 
-/** Permission ids, in display order. Each label is the catalog key
- *  `hub.admin.roles.perm.<id>`, so a new permission is one id here plus one
- *  key in the four catalogs. */
 /** Permission ids this build ships a label for.
  *
  * **Not the catalogue.** The hub owns that and serves it at `GET /permissions`
@@ -26,11 +23,6 @@ import { SettingRow } from "../SettingRow";
  * build can send an id with no label, and the screen shows the id rather than
  * hiding a permission that exists — being multi-hub, that is a normal state
  * and not an error.
- *
- * It is **not** the fallback either. A hub too old to serve a catalogue is on
- * the snake_case ids, which share no spelling with these, so offering them
- * would be checkboxes that hub refuses: the screen shows nothing to tick, plus
- * whatever each role already holds so an existing grant can still be removed.
  *
  * Nothing renders from this array. It exists so `templateLabels` can prove the
  * four catalogs name the same set.
@@ -50,6 +42,7 @@ export const ALL_PERMISSIONS: string[] = [
   "voice.soundboard.use",
   "voice.soundboard.manage",
   "voice.move_members",
+  "voice.stage",
   "moderation.kick",
   "moderation.mute",
   "moderation.timeout",
@@ -74,6 +67,7 @@ export const ALL_PERMISSIONS: string[] = [
   "certs.revoke",
   "certs.settings",
   "badges.manage",
+  "emojis.manage",
   "alliances.manage",
   "directory.publish",
   "webhooks.incoming.manage",
@@ -86,7 +80,6 @@ export const ALL_PERMISSIONS: string[] = [
   "stickers.external",
   "stickers.moderate",
 ];
-
 
 /** What the editor for one role offers: the hub's catalogue, plus whatever
  *  that role already holds. The second half matters on a hub that serves no
@@ -104,6 +97,20 @@ export interface RoleUpdateInput {
   color?: string | null;
   icon?: string | null;
   category_id?: string | null;
+  mentionable?: boolean;
+}
+
+export interface RoleCategoryUpdate {
+  name?: string;
+  color?: string | null;
+  icon?: string | null;
+  position?: number;
+}
+
+export interface RoleCategoryManagerActions {
+  createRoleCategory: (input: { name: string; position: number }) => Promise<RoleCategory>;
+  updateRoleCategory: (id: string, updates: RoleCategoryUpdate) => Promise<RoleCategory>;
+  deleteRoleCategory: (id: string) => Promise<void>;
 }
 
 export interface RolesSectionActions extends Partial<RoleCategoryManagerActions> {
@@ -116,56 +123,54 @@ export interface RolesSectionActions extends Partial<RoleCategoryManagerActions>
   }) => Promise<RoleInfo>;
   updateRole: (roleId: string, updates: RoleUpdateInput) => Promise<RoleInfo>;
   deleteRole: (roleId: string) => Promise<void>;
-  /** Category listing/CRUD and per-role color/icon/category are a known
-   *  desktop Tauri-command gap (docs/docs/client-parity.md) — omitted
-   *  entirely there until those commands exist. */
   listRoleCategories?: () => Promise<RoleCategory[]>;
   /** The hub's own permission catalogue, which is what this screen offers.
    *  Absent, or rejected, means the hub serves none — it is on the older
    *  snake_case ids, which share no spelling with the ones this build knows,
-   *  so there is nothing to offer and the list renders empty rather than
-   *  checkboxes the hub would refuse. Same shape as
-   *  `ChannelPermissionsTabActions`. */
+   *  so there is nothing to offer rather than switches the hub would refuse. */
   listPermissionCatalogue?: () => Promise<PermissionCatalogueEntry[]>;
   /** `PUT /roles/order`, highest first; present only on a hub advertising
    *  `roles.order`. Returns every role in its new place. */
   reorderRoles?: (roleIdsHighestFirst: string[]) => Promise<RoleInfo[]>;
+  /** The hub orders `everyone` like any other role (`roles.order.everyone`). */
+  everyoneMovable?: boolean;
+  /** A role's members. Both absent means the members of a role are not shown. */
+  assignRoleToUser?: (pubkey: string, roleId: string) => Promise<void>;
+  removeRoleFromUser?: (pubkey: string, roleId: string) => Promise<void>;
 }
 
 interface Props {
   actions: RolesSectionActions;
   /** The caller's highest role priority: roles at or above it cannot move. */
   myMaxPriority?: number;
+  /** The hub members with their roles: member counts and a role's members. */
+  members?: MemberAdminInfo[];
+  onMemberRolesChanged?: (publicKey: string, roles: RoleInfo[]) => void;
+  /** The hub has `emojis.manage`: offer that permission. */
+  emojisPermission?: boolean;
+  /** A role to open at once, e.g. a program's own role from Programmi. */
+  initialOpenId?: string | null;
 }
 
-const isBuiltin = (role: RoleInfo) => role.id.startsWith("builtin-");
+const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
-export function RolesSection({ actions, myMaxPriority }: Props) {
+/** H-Ruoli and, one level down, H-Ruolo. Every edit on either is part of the
+ *  page's draft; creating and deleting a role or a group are immediate. */
+export function RolesSection({ actions, myMaxPriority, members, onMemberRolesChanged, emojisPermission, initialOpenId }: Props) {
   const { t } = useTranslation();
-  const { confirm, dialog } = useConfirm();
-  const [open, setOpen] = useState<string | null>(null);
-  const row = (id: string) => ({
-    open: open === id,
-    onToggle: () => setOpen((cur) => (cur === id ? null : id)),
-  });
   const [roles, setRoles] = useState<RoleInfo[] | null>(null);
   const [categories, setCategories] = useState<RoleCategory[]>([]);
-  // What this screen offers to tick. It comes from the hub, not from
-  // ALL_PERMISSIONS above: a hub newer than this build enforces ids this
-  // build has never heard of, and a screen that cannot offer them is how a
-  // permission ends up enforced but ungrantable.
   const [catalogue, setCatalogue] = useState<PermissionCatalogueEntry[]>([]);
-  const permissionIds = catalogue.map((e) => e.id);
   const [error, setError] = useState<string | null>(null);
-  const [colorPickerFor, setColorPickerFor] = useState<string | null>(null);
-  const [permsOpenFor, setPermsOpenFor] = useState<string | null>(null);
-  const [newName, setNewName] = useState("");
-  const [newPriority, setNewPriority] = useState(1);
-  const [newPerms, setNewPerms] = useState<Set<string>>(new Set());
-  const [newHoist, setNewHoist] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(initialOpenId ?? null);
+  const [roleDrafts, setRoleDrafts] = useState<Record<string, RoleDraft>>({});
+  const [holderDrafts, setHolderDrafts] = useState<Record<string, string[]>>({});
+  const [order, setOrder] = useState<string[] | null>(null);
+  const [catDrafts, setCatDrafts] = useState<Record<string, RoleCategoryUpdate>>({});
 
-  const supportsAppearance = !!(actions.listRoleCategories && actions.createRoleCategory && actions.updateRoleCategory && actions.deleteRoleCategory);
+  const supportsCategories = !!(
+    actions.listRoleCategories && actions.createRoleCategory && actions.updateRoleCategory && actions.deleteRoleCategory
+  );
 
   async function load() {
     setError(null);
@@ -181,83 +186,89 @@ export function RolesSection({ actions, myMaxPriority }: Props) {
     }
   }
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Its own effect, not part of `load()`: a hub that cannot serve a catalogue
-  // must leave the roles themselves readable rather than turning the screen
-  // into an error.
+  // Its own effect: a hub that cannot serve a catalogue must leave the roles
+  // readable rather than turning the screen into an error.
   useEffect(() => {
     let cancelled = false;
     const pending = actions.listPermissionCatalogue?.();
     if (!pending) return;
     pending
       .then((entries) => { if (!cancelled) setCatalogue(entries); })
-      .catch(() => { /* hub too old to serve one — nothing to offer is the honest answer */ });
+      .catch(() => { /* hub too old to serve one: nothing to offer is the honest answer */ });
     return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** A label for `perm`, or the id itself when this build has no name for it.
-   *  A hub newer than this one is a normal state, not an error: showing the
-   *  raw id offers the permission instead of hiding that it exists. */
-  const permLabel = (perm: string) => t(`hub.admin.roles.perm.${perm}`, { defaultValue: perm });
+  const holdersOf = (roleId: string) => (members ?? []).filter((m) => m.roles.some((r) => r.id === roleId)).map((m) => m.public_key);
+  const savedOrder = roles && myMaxPriority !== undefined ? movableRoles(roles, myMaxPriority, !!actions.everyoneMovable).map((r) => r.id) : [];
+  const orderChanged = !!order && order.join() !== savedOrder.join();
+  const catChanges = Object.entries(catDrafts).reduce((n, [id, d]) => {
+    const c = categories.find((x) => x.id === id);
+    if (!c) return n;
+    return n + (Object.keys(d) as (keyof RoleCategoryUpdate)[]).filter((k) => (d[k] ?? null) !== (c[k] ?? null)).length;
+  }, 0);
+  const holderChanges = Object.entries(holderDrafts).reduce((n, [roleId, next]) => {
+    const saved = holdersOf(roleId);
+    return n + next.filter((p) => !saved.includes(p)).length + saved.filter((p) => !next.includes(p)).length;
+  }, 0);
+  const roleChanges = (roles ?? []).reduce((n, r) => n + draftChangeCount(r, roleDrafts[r.id]), 0);
 
-  const editableIdsFor = (role: RoleInfo) => roleEditorIds(permissionIds, role.permissions);
-
-  function replaceRole(updated: RoleInfo) {
-    setRoles((prev) => (prev ? prev.map((r) => (r.id === updated.id ? updated : r)) : prev));
+  function resetDrafts() {
+    setRoleDrafts({});
+    setHolderDrafts({});
+    setOrder(null);
+    setCatDrafts({});
   }
 
-  async function applyUpdate(roleId: string, updates: RoleUpdateInput) {
+  useDraftSection(
+    "roles",
+    roleChanges + holderChanges + catChanges + (orderChanged ? 1 : 0),
+    async () => {
+      if (!roles) return;
+      for (const [id, d] of Object.entries(catDrafts)) {
+        const c = categories.find((x) => x.id === id);
+        if (!c) continue;
+        const patch: RoleCategoryUpdate = {};
+        for (const k of Object.keys(d) as (keyof RoleCategoryUpdate)[]) {
+          if ((d[k] ?? null) !== (c[k] ?? null)) (patch as Record<string, unknown>)[k] = d[k];
+        }
+        if (Object.keys(patch).length) await actions.updateRoleCategory!(id, patch);
+      }
+      if (orderChanged && order) await actions.reorderRoles!(order);
+      for (const r of roles) {
+        const eff = effectiveDraft(r, roleDrafts[r.id]);
+        if (Object.keys(eff).length) await actions.updateRole(r.id, eff);
+      }
+      const roleById = new Map(roles.map((r) => [r.id, r]));
+      for (const [roleId, next] of Object.entries(holderDrafts)) {
+        const saved = holdersOf(roleId);
+        const role = roleById.get(roleId);
+        if (!role) continue;
+        for (const pk of next.filter((p) => !saved.includes(p))) {
+          await actions.assignRoleToUser!(pk, roleId);
+          const m = members?.find((x) => x.public_key === pk);
+          if (m) onMemberRolesChanged?.(pk, [...m.roles, role]);
+        }
+        for (const pk of saved.filter((p) => !next.includes(p))) {
+          await actions.removeRoleFromUser!(pk, roleId);
+          const m = members?.find((x) => x.public_key === pk);
+          if (m) onMemberRolesChanged?.(pk, m.roles.filter((x) => x.id !== roleId));
+        }
+      }
+      resetDrafts();
+      await load();
+    },
+    resetDrafts,
+  );
+
+  const open = roles?.find((r) => r.id === openId) ?? null;
+  useSettingsSubpage(open ? { title: roleName({ id: open.id, name: roleDrafts[open.id]?.name ?? open.name }), onBack: () => setOpenId(null) } : null);
+
+  async function guarded(fn: () => Promise<void>) {
     setError(null);
     try {
-      const updated = await actions.updateRole(roleId, updates);
-      replaceRole(updated);
-    } catch (e) {
-      setError(String(e));
-    }
-  }
-
-  function toggleRolePerm(role: RoleInfo, perm: string) {
-    const has = role.permissions.includes(perm);
-    const next = has ? role.permissions.filter((p) => p !== perm) : [...role.permissions, perm];
-    void applyUpdate(role.id, { permissions: next });
-  }
-
-  async function handleCreate() {
-    const name = newName.trim();
-    if (!name) return;
-    setCreating(true);
-    setError(null);
-    try {
-      const created = await actions.createRole({
-        name,
-        permissions: Array.from(newPerms),
-        priority: newPriority,
-        display_separately: newHoist,
-      });
-      setRoles((prev) => (prev ? [...prev, created] : [created]));
-      setNewName("");
-      setNewPriority(1);
-      setNewPerms(new Set());
-      setNewHoist(false);
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setCreating(false);
-    }
-  }
-
-  async function handleDelete(role: RoleInfo) {
-    if (!(await confirm({
-      title: t("hub.admin.roles.delete_confirm", { name: role.name }),
-      confirmLabel: t("hub.admin.roles.delete"),
-      danger: true,
-    }))) return;
-    setError(null);
-    try {
-      await actions.deleteRole(role.id);
-      setRoles((prev) => (prev ? prev.filter((r) => r.id !== role.id) : prev));
+      await fn();
     } catch (e) {
       setError(String(e));
     }
@@ -267,8 +278,7 @@ export function RolesSection({ actions, myMaxPriority }: Props) {
     if (error) {
       return (
         <section>
-          {dialog}
-          <h1>{t("hub.admin.roles.title")}</h1>
+          <h1>{t("settings.menu.hub.roles")}</h1>
           <ErrorRetry message={error} onRetry={load} />
         </section>
       );
@@ -276,202 +286,120 @@ export function RolesSection({ actions, myMaxPriority }: Props) {
     return <p className="muted">{t("hub.admin.roles.loading")}</p>;
   }
 
-  const groups = groupRolesByCategory(roles, categories, { includeEmptyCategories: true });
+  const effectiveCategories = categories.map((c) => ({ ...c, ...catDrafts[c.id] }) as RoleCategory);
+  const effectiveRoles = roles.map((r) => {
+    const d = roleDrafts[r.id];
+    if (!d) return r;
+    return {
+      ...r,
+      name: d.name ?? r.name,
+      color: d.color !== undefined ? d.color : r.color,
+      icon: d.icon !== undefined ? d.icon : r.icon,
+      category_id: d.category_id !== undefined ? d.category_id : r.category_id,
+      display_separately: d.display_separately ?? r.display_separately,
+      mentionable: d.mentionable ?? r.mentionable,
+      permissions: d.permissions ?? r.permissions,
+    };
+  });
+  const offered = catalogue.map((e) => e.id).filter((id) => emojisPermission || id !== "emojis.manage");
+  const canAssign = !!(members && actions.assignRoleToUser && actions.removeRoleFromUser);
+  const holderCount = (roleId: string) => (holderDrafts[roleId] ?? holdersOf(roleId)).length;
+
+  if (open) {
+    const role = effectiveRoles.find((r) => r.id === open.id)!;
+    const builtin = open.id.startsWith("builtin-");
+    return (
+      <section>
+        <h1>{roleName(role)}</h1>
+        {error && <p className="error-text" role="alert">{error}</p>}
+        <RolePage
+          role={role}
+          memberCount={open.id === "builtin-everyone" ? null : holderCount(open.id)}
+          showAppearance={!builtin}
+          categories={supportsCategories ? effectiveCategories : undefined}
+          onDraft={(patch) => setRoleDrafts((d) => ({ ...d, [open.id]: { ...d[open.id], ...patch } }))}
+          permissionIds={roleEditorIds(offered, open.permissions.filter((p) => emojisPermission || p !== "emojis.manage"))}
+          catalogue={catalogue}
+          membersPanel={
+            canAssign && open.id !== "builtin-everyone"
+              ? {
+                  members: members!,
+                  holders: holderDrafts[open.id] ?? holdersOf(open.id),
+                  canEdit: myMaxPriority !== undefined && open.priority < myMaxPriority,
+                  onChange: (next) =>
+                    setHolderDrafts((d) => {
+                      const { [open.id]: _drop, ...rest } = d;
+                      return sameSet(next, holdersOf(open.id)) ? rest : { ...d, [open.id]: next };
+                    }),
+                }
+              : undefined
+          }
+          onDelete={
+            builtin
+              ? undefined
+              : async () => {
+                  if (!(await askConfirm({ title: t("hub.admin.roles.delete_confirm", { name: open.name }), confirmLabel: t("hub.admin.roles.delete"), danger: true }))) return;
+                  await guarded(async () => {
+                    await actions.deleteRole(open.id);
+                    setRoleDrafts(({ [open.id]: _gone, ...rest }) => rest);
+                    setHolderDrafts(({ [open.id]: _gone, ...rest }) => rest);
+                    setOpenId(null);
+                    await load();
+                  });
+                }
+          }
+        />
+      </section>
+    );
+  }
 
   return (
     <section>
-      <h1>{t("hub.admin.roles.title")}</h1>
-      {dialog}
-      <p className="muted">{t("hub.admin.roles.hint")}</p>
-      {error && <p className="error-text">{error}</p>}
-
-      <SettingRow
-        title={t("hub.admin.roles.new")}
-        state={t("hub.admin.roles.state.new")}
-        {...row("new")}
-      >
-        <div className="settings-section">
-          <div className="settings-row" style={{ gap: "var(--space-2)" }}>
-            <input
-              type="text"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder={t("hub.admin.roles.name_placeholder")}
-              aria-label={t("hub.admin.roles.name_placeholder")}
-              autoFocus
-            />
-            <input
-              type="number"
-              value={newPriority}
-              onChange={(e) => setNewPriority(Number(e.target.value))}
-              style={{ maxWidth: 90 }}
-              title={t("hub.admin.roles.priority_title")}
-              aria-label={t("hub.admin.roles.priority_aria")}
-            />
-          </div>
-          <PermissionSections
-            sections={permissionSections(permissionIds, catalogue)}
-            isSet={(perm) => newPerms.has(perm)}
-            renderItem={(perm) => (
-              <label key={perm} className="checkbox-label" style={{ fontSize: "var(--text-sm)" }}>
-                <input
-                  type="checkbox"
-                  checked={newPerms.has(perm)}
-                  onChange={() => setNewPerms((prev) => {
-                    const n = new Set(prev);
-                    if (n.has(perm)) n.delete(perm); else n.add(perm);
-                    return n;
-                  })}
-                />
-                {permLabel(perm)}
-              </label>
-            )}
-          />
-          <label className="checkbox-label" style={{ fontSize: "var(--text-sm)" }}>
-            <input type="checkbox" checked={newHoist} onChange={(e) => setNewHoist(e.target.checked)} />
-            {t("hub.admin.roles.hoist")}
-          </label>
-          <div className="settings-row" style={{ marginTop: "var(--space-2)" }}>
-            <button type="button" className="btn-primary" onClick={handleCreate} disabled={creating || !newName.trim()}>
-              {creating ? t("hub.admin.roles.creating") : t("hub.admin.roles.create")}
-            </button>
-          </div>
-        </div>
-      </SettingRow>
-
-      {actions.reorderRoles && myMaxPriority !== undefined && (
-        <SettingRow
-          title={t("hub.admin.roles.order.title")}
-          state={t("hub.admin.roles.order.state")}
-          {...row("order")}
-        >
-          <RoleOrderEditor
-            roles={roles}
-            myMaxPriority={myMaxPriority}
-            onSave={async (ids) => setRoles(await actions.reorderRoles!(ids))}
-          />
-        </SettingRow>
-      )}
-
-      {groups.map((group) => (
-        <div key={group.category?.id ?? "uncategorized"} className="role-category-group">
-          <div
-            className={`role-category-header ${group.category?.color ? "role-category-header-tinted" : ""}`}
-            style={roleTintStyle(group.category?.color)}
-          >
-            {group.category?.icon && <span>{group.category.icon}</span>}
-            <span>{group.category?.name ?? t("hub.admin.roles.uncategorized")}</span>
-          </div>
-
-          {group.roles.length === 0 && (
-            <p className="muted" style={{ marginLeft: "var(--space-2)" }}>{t("hub.admin.role_categories.category_empty")}</p>
-          )}
-
-          {group.roles.map((role) => (
-            <SettingRow
-              key={role.id}
-              title={role.name}
-              state={t("hub.admin.roles.state", {
-                priority: role.priority,
-                count: role.permissions.length,
-              })}
-              meta={role.icon ?? undefined}
-              {...row(role.id)}
-            >
-              {!isBuiltin(role) && supportsAppearance && (
-                <div className="settings-row" style={{ alignItems: "center", flexWrap: "wrap", marginBottom: "var(--space-3)" }}>
-                  <select
-                    value={role.category_id ?? ""}
-                    onChange={(e) => applyUpdate(role.id, { category_id: e.target.value || null })}
-                    title={t("hub.admin.roles.category_label")}
-                  >
-                    <option value="">{t("hub.admin.roles.category_none")}</option>
-                    {categories
-                      .slice()
-                      .sort((a, b) => a.position - b.position)
-                      .map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                  </select>
-
-                  <EmojiPicker onPick={(icon) => applyUpdate(role.id, { icon })} unicodeOnly />
-                  {role.icon && (
-                    <button
-                      type="button"
-                      className="btn-small"
-                      onClick={() => applyUpdate(role.id, { icon: null })}
-                    >
-                      {t("hub.admin.roles.clear_icon")}
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    className="color-swatch"
-                    style={{
-                      background: safeRoleColor(role.color) ?? "transparent",
-                      border: safeRoleColor(role.color) ? undefined : "1px solid var(--border)",
-                    }}
-                    onClick={() => setColorPickerFor(colorPickerFor === role.id ? null : role.id)}
-                    title={t("hub.admin.roles.color_label")}
-                  />
-                </div>
-              )}
-
-              {colorPickerFor === role.id && (
-                <ColorSwatchPicker
-                  value={role.color}
-                  noColorLabel={t("hub.admin.roles.no_color")}
-                  onChange={(color) => applyUpdate(role.id, { color })}
-                />
-              )}
-
-              {role.id !== "builtin-owner" && (
-                <>
-                  <span className="settings-label">{t("hub.admin.roles.permissions")}</span>
-                  <PermissionSections
-                    sections={permissionSections(editableIdsFor(role), catalogue)}
-                    isSet={(perm) => role.permissions.includes(perm)}
-                    renderItem={(perm) => (
-                      <label key={perm} className="checkbox-label" style={{ fontSize: "var(--text-sm)" }}>
-                        <input
-                          type="checkbox"
-                          checked={role.permissions.includes(perm)}
-                          onChange={() => toggleRolePerm(role, perm)}
-                        />
-                        {permLabel(perm)}
-                      </label>
-                    )}
-                  />
-                </>
-              )}
-
-              {!isBuiltin(role) && (
-                <button
-                  type="button"
-                  className="btn-small danger"
-                  onClick={() => handleDelete(role)}
-                >
-                  {t("hub.admin.roles.delete")}
-                </button>
-              )}
-            </SettingRow>
-          ))}
-        </div>
-      ))}
-      {supportsAppearance && (
-        <RoleCategoryManager
-          categories={categories}
-          onChange={setCategories}
-          actions={{
-            createRoleCategory: actions.createRoleCategory!,
-            updateRoleCategory: actions.updateRoleCategory!,
-            deleteRoleCategory: actions.deleteRoleCategory!,
-          }}
-        />
-      )}
+      <h1>{t("settings.menu.hub.roles")}</h1>
+      <p className="st-lead">{t("hub.admin.people.roles.lead")}</p>
+      {error && <p className="error-text" role="alert">{error}</p>}
+      <RoleList
+        roles={effectiveRoles}
+        categories={effectiveCategories}
+        order={order}
+        memberCount={(r) => (r.id === "builtin-everyone" ? null : holderCount(r.id))}
+        allPermissions={offered}
+        onOpen={setOpenId}
+        onNew={() =>
+          void guarded(async () => {
+            const created = await actions.createRole({ name: t("hub.admin.roles.new_default"), permissions: [], priority: 1, display_separately: false });
+            await load();
+            setOpenId(created.id);
+          })
+        }
+        reorder={
+          actions.reorderRoles && myMaxPriority !== undefined
+            ? { myMaxPriority, everyoneMovable: !!actions.everyoneMovable, onReorder: (ids) => setOrder(ids) }
+            : undefined
+        }
+        groups={
+          supportsCategories
+            ? {
+                onEdit: (id, patch) => setCatDrafts((d) => ({ ...d, [id]: { ...d[id], ...patch } })),
+                onCreate: (name) =>
+                  guarded(async () => {
+                    const position = categories.length ? Math.max(...categories.map((c) => c.position)) + 1 : 0;
+                    await actions.createRoleCategory!({ name, position });
+                    await load();
+                  }),
+                onDelete: async (c) => {
+                  const count = roles.filter((r) => r.category_id === c.id).length;
+                  if (!(await askConfirm({ title: t("hub.admin.roles.cat.delete_confirm_n", { name: c.name, count }), confirmLabel: t("hub.admin.people.roles.delete_group"), danger: true }))) return;
+                  await guarded(async () => {
+                    await actions.deleteRoleCategory!(c.id);
+                    setCatDrafts(({ [c.id]: _gone, ...rest }) => rest);
+                    await load();
+                  });
+                },
+              }
+            : undefined
+        }
+      />
     </section>
   );
 }

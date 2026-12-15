@@ -59,7 +59,7 @@ export function useMeProfile({ meInfo, setMeInfo, setUsers, activeHubId, showHub
   // no avatar) for a user the hub knows perfectly well. Seed the default from
   // the hub member state the first time we see it; the guard means a real
   // default is never overwritten.
-  // ponytail: first hub to load wins if several are joined -- fine for a
+  // First hub to load wins if several are joined -- fine for a
   // restore, revisit if per-hub profiles ever diverge before the seed.
   useEffect(() => {
     if (!meInfo?.display_name) return;

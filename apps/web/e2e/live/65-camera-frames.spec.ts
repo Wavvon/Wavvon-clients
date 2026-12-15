@@ -1,9 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
-import { channelButton, createChannel, expectInHub, newMemberPage, uniqueName } from "./helpers/live";
+import { OWNER_PUBKEY, channelButton, createChannel, expectInHub, newMemberPage, seedWithKeyBelow, uniqueName } from "./helpers/live";
 
 // P65 — a camera anyone can actually see, the WebRTC half of P64's claim.
 //
-// P20 drives two cameras and asserts a tile that is not the local "You" tile
+// P20 drives two cameras and asserts a camera that is not your own (mirrored) one
 // appears on each side. That tile appears when the peer *track* arrives, and a
 // track can be negotiated, attached and produce no picture at all — ICE up and
 // no media, or a decode that fails silently. Same shape as the panel in P64
@@ -17,20 +17,20 @@ import { channelButton, createChannel, expectInHub, newMemberPage, uniqueName } 
 
 async function joinVoiceAndEnableCamera(page: Page, channel: string) {
   await channelButton(page, channel).dblclick();
-  await expect(page.locator(".voice-status-label").first()).toHaveText(`#${channel}`, {
+  await expect(page.locator(".voice-status-room").first()).toHaveText(`${channel}`, {
     timeout: 15000,
   });
   const cam = page.getByRole("button", { name: "Turn on camera" });
   await expect(cam).toBeVisible({ timeout: 15000 });
   await cam.click();
-  await expect(page.locator(".video-tile").filter({ hasText: "You" }).first()).toBeVisible({
+  await expect(page.locator(".voice-tile-camera.mirrored").first()).toBeVisible({
     timeout: 10000,
   });
 }
 
 /** The `<video>` inside the first tile that is not our own preview. */
 function remoteVideo(page: Page) {
-  return page.locator(".video-tile").filter({ hasNotText: "You" }).first().locator("video");
+  return page.locator(".voice-tile-camera:not(.mirrored)").first();
 }
 
 function decoded(page: Page) {
@@ -75,6 +75,38 @@ test("a remote camera decodes frames, not just a tile", async ({ page, browser }
         message: `playback must advance past ${before.currentTime}`,
       })
       .toBeGreaterThan(before.currentTime + 0.1);
+  } finally {
+    await context.close();
+  }
+});
+
+// The lower key makes the offer, and the owner's fixed key is almost always
+// the lower one, so the test above only ever drove the owner offering. Here
+// the newcomer sorts first: it has to offer to a camera that was on before it
+// came, which it can only know from the roster the hub pushes at voice-join.
+// That roster was dropped on every join (clients#771), so neither side ever
+// saw the other.
+test("a newcomer whose key sorts first sees a camera that was already on", async ({ page, browser }) => {
+  test.setTimeout(150000);
+  await page.goto("/");
+  await expectInHub(page);
+
+  const channel = uniqueName("camfirst");
+  await createChannel(page, channel, "Voice channel");
+  await joinVoiceAndEnableCamera(page, channel);
+
+  const seed = seedWithKeyBelow(OWNER_PUBKEY);
+  const { context, page: member } = await newMemberPage(browser, uniqueName("CamFirst"), undefined, seed);
+  try {
+    await joinVoiceAndEnableCamera(member, channel);
+    for (const [name, side] of [["owner", page], ["member", member]] as const) {
+      await expect
+        .poll(async () => ((await remoteVideo(side).count()) > 0 ? (await decoded(side)).videoWidth : 0), {
+          timeout: 60000,
+          message: `${name} must decode a frame from the peer's camera`,
+        })
+        .toBeGreaterThan(0);
+    }
   } finally {
     await context.close();
   }

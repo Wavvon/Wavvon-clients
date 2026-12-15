@@ -49,6 +49,13 @@ export const stickerPacksActions: StickerPacksActions = {
   removeSticker: (packId, stickerId) => api<void>("DELETE", `/stickers/packs/${packId}/stickers/${stickerId}`),
 };
 
+/** On hubs with `content.edit`: sticker names edit in place, and the size limit reads without hub.settings. */
+export const stickerPacksActionsWithEdit: StickerPacksActions = {
+  ...stickerPacksActions,
+  renameSticker: (packId, stickerId, name) => api<Sticker>("PATCH", `/stickers/packs/${packId}/stickers/${stickerId}`, { name }),
+  getLimits: () => api<{ stickers_max_file_bytes: number }>("GET", "/stickers/limits"),
+};
+
 export const stickerStorageActions: StickerStorageActions = {
   listStored: ({ sort, limit, cursor }) => {
     const p = new URLSearchParams({ sort, limit: String(limit) });

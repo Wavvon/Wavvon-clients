@@ -1,48 +1,85 @@
 import { useMemo } from "react";
-import { hubFetch, activeHubSupports, getApplicationResponse, rejectApplication, getAttachmentSettings, saveAttachmentSettings } from "@platform";
+import { hubFetch, searchMemberKeys, activeHubSupports, badgeCatalogueActions, getApplicationResponse, rejectApplication, getAttachmentSettings, saveAttachmentSettings } from "@platform";
 import {
-  submitToDirectory,
-  getRecoveryContacts, setRecoveryContacts, removeRecoveryContact,
+  submitToDirectory, loadDirectoryListing,
   listAdminRecoveryRequests, approveRecoveryRequest, denyRecoveryRequest,
-  openRotationRequest, getRotationRequestBundle, attestRotationRequest,
 } from "@platform";
-import { HubAdminPage, RecoveryContactsSection, OutgoingWebhooksSection, SettingsModal } from "@wavvon/ui";
-import type { InviteLandingActions, RecoveryContactsSectionActions } from "@wavvon/ui";
+import { HubAdminPage, SettingsModal, readDisclosures } from "@wavvon/ui";
+import { DISCOVERY_URL } from "../../constants";
+import type { InviteLandingActions, WidgetActions } from "@wavvon/ui";
 import type { HubLanding } from "@wavvon/core";
 import {
-  rolesActions, rolesActionsWithOrder, memberRoleActions, serverTagsActions, inviteActions,
+  rolesActions, rolesActionsWithOrder, rolesActionsWithEveryoneOrder, memberRoleActions, serverTagsActions, inviteActions,
   webhookActions, auditLogActions,
-  certActions, soundboardActions, onboardingActions, allianceActions,
-  hubIconActions, surveyActions, applicationActions,
-  stickerPacksActions, stickerStorageActions, stickerSettingsActions,
+  memberCertActions, entryActions, badgeActions, soundboardActions, allianceActions, allianceRoleActions,
+  hubIconActions, surveyActions, surveyActionsWithChannels, applicationActions,
+  stickerPacksActions, stickerStorageActions, stickerSettingsActions, banlistActions,
 } from "../../platform/adminActions";
-import { ModerationTab } from "./ModerationTab";
+import { getEntrySettings } from "../../platform/commands/onboardingAdmin";
+import { getUserProfile } from "../../platform/commands/profiles";
+import { getSoundboardSettings, saveSoundboardSettings, updateSoundboardClipEmoji } from "../../platform/commands/soundboard";
+import { renamePackSticker, getStickerLimits } from "../../platform/commands/stickers";
+import { listHubEmojis, uploadHubEmoji, renameHubEmoji, deleteHubEmoji } from "../../platform/commands/emojis";
+import { fetchMemberHistory, listBanlistFlags, dismissBanlistFlag, listReports, reviewReport, getLockdown, putLockdown } from "../../platform/commands/moderation";
 import {
-  getWidget,
-  putWidget,
-  fetchCurrentHubTheme,
-  uploadHubTheme,
+  listWidgets,
+  createWidget,
+  updateWidget,
+  deleteWidget,
+  previewWidget,
+  listHubThemes,
+  fetchHubThemePackage,
+  createHubTheme,
+  publishHubTheme,
+  setHubThemeInUse,
   removeHubTheme,
   listHubLanguages,
+  fetchHubLanguage,
   uploadHubLanguage,
   removeHubLanguage,
-  setHubDefaultLanguage,
 } from "@platform";
 
 // Module-level: the section reloads whenever its actions object changes.
-const widgetActions = { getWidget, putWidget };
-const hubThemeActions = { fetchCurrent: fetchCurrentHubTheme, upload: uploadHubTheme, remove: removeHubTheme };
-const hubLanguagesActions = { list: listHubLanguages, upload: uploadHubLanguage, remove: removeHubLanguage, setDefault: setHubDefaultLanguage };
-import { listRecoveryPeople, listRecoveryRequestsToAttest } from "../../platform/commands/recoveryPeople";
+const widgetActions: WidgetActions = { list: listWidgets, create: createWidget, update: updateWidget, remove: deleteWidget, preview: previewWidget };
+const hubThemeActions = { list: listHubThemes, fetchPackage: fetchHubThemePackage, create: createHubTheme, publish: publishHubTheme, use: setHubThemeInUse, remove: removeHubTheme };
+const emojiActions = { listEmojis: listHubEmojis, uploadEmoji: uploadHubEmoji, deleteEmoji: deleteHubEmoji };
+const emojiActionsWithRename = { ...emojiActions, renameEmoji: renameHubEmoji };
+const stickerPacksActionsWithEdit = { ...stickerPacksActions, renameSticker: renamePackSticker, getLimits: getStickerLimits };
+const soundboardActionsWithLimit = { ...soundboardActions, getSoundboardSettings, saveSoundboardSettings };
+const soundboardActionsWithEdit = { ...soundboardActions, updateSoundboardClipEmoji };
+const soundboardActionsWithBoth = { ...soundboardActionsWithLimit, updateSoundboardClipEmoji };
+const directoryListing = DISCOVERY_URL ? () => loadDirectoryListing(DISCOVERY_URL!) : undefined;
+const hubLanguagesActions = { list: listHubLanguages, upload: uploadHubLanguage, fetch: fetchHubLanguage, remove: removeHubLanguage };
+const crestPolicyActions = { get: getCrestPolicy, save: saveCrestPolicy };
+const crestEditorActions = { get: getOwnCrest, save: saveOwnCrest };
+const contentReportActions = { listReports, reviewReport };
+const recoveryQueue = { list: listAdminRecoveryRequests, approve: approveRecoveryRequest, deny: denyRecoveryRequest };
+const entryActionsWithReadback = { ...entryActions, getEntrySettings };
+const lockdownActions = { getLockdown, putLockdown };
+const banlistFlagActions = { listFlags: listBanlistFlags, dismissFlag: dismissBanlistFlag };
+const lookupName = (pk: string) => getUserProfile(pk).then((p) => p.display_name ?? null);
+const programsActions = { listApps: adminListApps, grantNeed: adminGrantAppNeed, grantAllNeeds: adminGrantAllAppNeeds };
+const allianceActionsFor = (people: boolean, roles: boolean) => ({
+  ...allianceActions,
+  setAlliancePeopleVisible: people ? allianceActions.setAlliancePeopleVisible : undefined,
+  roles: roles ? allianceRoleActions : undefined,
+});
+const allianceActionsByCaps = [
+  allianceActionsFor(false, false), allianceActionsFor(true, false),
+  allianceActionsFor(false, true), allianceActionsFor(true, true),
+];
+import { adminListApps, adminGrantAppNeed, adminGrantAllAppNeeds } from "../../platform/commands/apps";
 import { outgoingWebhookActions } from "./outgoingWebhookActions";
+import { getCrestPolicy, getOwnCrest, saveCrestPolicy, saveOwnCrest } from "../../platform/commands/crestPolicy";
 import type { useHubAdmin } from "../../hooks/useHubAdmin";
-import type { Channel, Hub, InviteInfo } from "@shared/types";
+import type { Channel, Hub, InviteInfo, User } from "@shared/types";
 
 type HubAdminState = ReturnType<typeof useHubAdmin>;
 
 export interface HubAdminContainerProps {
   hubAdmin: HubAdminState;
   channels: Channel[];
+  users: User[];
   hubs: Hub[];
   activeHubId: string;
   publicKey: string | null;
@@ -61,18 +98,23 @@ export interface HubAdminContainerProps {
 // admin state App/useHubAdmin own. Per-app action-wiring wrappers are
 // explicitly allowed to live outside packages/ui (decisions.md 2026-07-18/20).
 export function HubAdminContainer({
-  hubAdmin, channels, hubs, activeHubId, publicKey,
+  hubAdmin, channels, users, hubs, activeHubId, publicKey,
   isAdmin, canDo, canManageRoles, canManageSoundboard, canManageHubAlliances, myMaxPriority, onClose,
 }: HubAdminContainerProps) {
   const activeHubUrl = hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? "";
   const stickersAdmin = activeHubSupports("stickers")
     ? {
         hubUrl: activeHubUrl,
-        packs: canDo("stickers.packs.manage") ? stickerPacksActions : undefined,
+        packs: canDo("stickers.packs.manage")
+          ? (activeHubSupports("content.edit") ? stickerPacksActionsWithEdit : stickerPacksActions)
+          : undefined,
         storage: canDo("stickers.moderate") ? stickerStorageActions : undefined,
         settings: canDo("hub.settings") ? stickerSettingsActions : undefined,
       }
     : undefined;
+
+  const hubName = (pk: string) => hubs.find((h) => h.hub_id === pk)?.hub_name;
+  const canSeeHistory = canDo("moderation.ban.permanent");
 
   const inviteLandingActions = useMemo<InviteLandingActions | undefined>(() => {
     if (!activeHubUrl) return undefined;
@@ -80,15 +122,26 @@ export function HubAdminContainer({
     const patch = (body: object) => hubFetch("/hub", { method: "PATCH", body: JSON.stringify(body) }).then(() => {});
     return {
       load: async () => {
-        const s = (await (await hubFetch("/hub/settings")).json()) as { landing?: HubLanding };
+        const [s, info, crest] = (await Promise.all([
+          hubFetch("/hub/settings").then((r) => r.json()),
+          hubFetch("/info").then((r) => r.json()),
+          hubFetch("/crest").then((r) => r.json()).catch(() => null),
+        ])) as [{ landing?: HubLanding }, { spoken_languages?: string[]; description?: string | null; created_at?: number }, { member_count_approx?: number; online_count?: number } | null];
         return {
           // The path never changes, so a fresh query keeps a replaced image out of the cache.
           imageUrl: s.landing?.image ? `${base}${s.landing.image}?v=${Date.now()}` : null,
           colors: s.landing?.colors ?? null,
+          languages: info.spoken_languages ?? [],
+          description: info.description ?? null,
+          createdAt: info.created_at ?? null,
+          memberCountApprox: crest?.member_count_approx ?? null,
+          onlineCount: crest?.online_count ?? null,
+          disclosures: readDisclosures(info),
         };
       },
       saveImage: (dataUrl) => patch({ landing_image: dataUrl }),
       saveColors: (colors) => patch({ landing_colors: colors ?? [] }),
+      saveLanguages: (codes) => patch({ spoken_languages: codes }),
     };
   }, [activeHubUrl]);
 
@@ -113,12 +166,6 @@ export function HubAdminContainer({
         maxAttachmentBytes={hubAdmin.hubAdminMaxAttachmentBytes}
         onMaxAttachmentBytesChange={hubAdmin.setHubAdminMaxAttachmentBytes}
         onMaxChannelDepthChange={hubAdmin.setMaxChannelDepth}
-        welcomeLabel={hubAdmin.hubAdminWelcomeLabel}
-        onWelcomeLabelChange={hubAdmin.setHubAdminWelcomeLabel}
-        welcomeInviteUrl={hubAdmin.hubAdminWelcomeInviteUrl}
-        onWelcomeInviteUrlChange={hubAdmin.setHubAdminWelcomeInviteUrl}
-        farewellLabel={hubAdmin.hubAdminFarewellLabel}
-        onFarewellLabelChange={hubAdmin.setHubAdminFarewellLabel}
         timezone={hubAdmin.hubAdminTimezone}
         onTimezoneChange={hubAdmin.setHubAdminTimezone}
         birthdaysEnabled={hubAdmin.hubAdminBirthdaysEnabled}
@@ -129,17 +176,21 @@ export function HubAdminContainer({
         onAfkChannelIdChange={hubAdmin.setHubAdminAfkChannelId}
         afkTimeoutSecs={hubAdmin.hubAdminAfkTimeoutSecs}
         onAfkTimeoutSecsChange={hubAdmin.setHubAdminAfkTimeoutSecs}
-        saveError={hubAdmin.hubAdminSaveError}
         onSave={hubAdmin.saveHubAdminSettings}
         hubListed={hubAdmin.hubListed}
         onHubListedChange={hubAdmin.onHubListedChange}
         submitToDirectory={submitToDirectory}
+        discoveryUrl={DISCOVERY_URL ?? undefined}
+        loadDirectoryListing={directoryListing}
         pendingMembers={hubAdmin.hubAdminPending}
         onApproveMember={(pk) => hubFetch(`/hub/pending/${pk}/approve`, { method: "POST" })
           .then(() => hubAdmin.dropPending(pk)).catch(() => {})}
         loadApplication={getApplicationResponse}
+        rejectAny={activeHubSupports("admission.rejectany")}
         onRejectMember={async (pk, reason) => { await rejectApplication(pk, reason); hubAdmin.dropPending(pk); }}
         members={hubAdmin.hubAdminMembers}
+        memberProfiles={users}
+        onSearchMembers={searchMemberKeys}
         onKickMember={hubAdmin.onKickMember}
         onBanMember={hubAdmin.onBanMember}
         onMuteMember={hubAdmin.onMuteMember}
@@ -150,69 +201,77 @@ export function HubAdminContainer({
         onVoiceUnmuteMember={hubAdmin.onVoiceUnmuteMember}
         voiceMutedKeys={hubAdmin.voiceMutedKeys}
         bans={hubAdmin.hubAdminBans}
-        onUnban={(pk) => hubFetch(`/moderation/bans/${pk}`, { method: "DELETE" }).catch(() => {})}
+        onUnban={hubAdmin.onUnban}
         invites={hubAdmin.hubAdminInvites}
         activeHubUrl={activeHubUrl}
         myPubkey={publicKey ?? ""}
         isAdmin={isAdmin}
+        hubSupports={activeHubSupports}
         canManageSoundboard={canManageSoundboard}
         canManageHubAlliances={canManageHubAlliances}
         canManageRoles={canManageRoles}
         myMaxPriority={myMaxPriority}
         onMemberRolesChanged={hubAdmin.setMemberRoles}
         supportsBoundInvites={activeHubSupports("invites.bound")}
-        onCreateInvite={(maxUses, expiresIn, grantRoleId, boundPubkey) =>
-          hubFetch("/invites", { method: "POST", body: JSON.stringify({ max_uses: maxUses, expires_in_seconds: expiresIn, grant_role_id: grantRoleId, bound_pubkey: boundPubkey }) })
+        supportsCustomInviteCode={activeHubSupports("invites.customcode")}
+        onCreateInvite={(maxUses, expiresIn, grantRoleId, boundPubkey, code) =>
+          hubFetch("/invites", { method: "POST", body: JSON.stringify({ max_uses: maxUses, expires_in_seconds: expiresIn, grant_role_id: grantRoleId, bound_pubkey: boundPubkey, ...(code ? { code } : {}) }) })
             .then((r) => r.json() as Promise<InviteInfo>)
-            .then((inv) => hubAdmin.addInvite(inv))
-            .catch(() => {})
+            .then((inv) => { hubAdmin.addInvite(inv); return inv; })
         }
         onRevokeInvite={(code) => {
           hubFetch(`/invites/${code}`, { method: "DELETE" }).catch(() => {});
           hubAdmin.removeInvite(code);
         }}
         channels={channels}
-        rolesActions={activeHubSupports("roles.order") ? rolesActionsWithOrder : rolesActions}
+        rolesActions={activeHubSupports("roles.order.everyone") ? rolesActionsWithEveryoneOrder : activeHubSupports("roles.order") ? rolesActionsWithOrder : rolesActions}
         memberRoleActions={memberRoleActions}
         serverTagsActions={serverTagsActions}
         inviteActions={inviteActions}
         webhookActions={webhookActions}
         auditLogActions={auditLogActions}
-        certActions={certActions}
-        soundboardActions={soundboardActions}
+        entryActions={activeHubSupports("settings.readback") ? entryActionsWithReadback : entryActions}
+        memberCertActions={memberCertActions}
+        badgeActions={activeHubSupports("badges.catalogue")
+          ? { ...badgeActions, badgeCatalogue: badgeCatalogueActions, crest: activeHubSupports("hub.crest") && canDo("badges.manage") ? crestEditorActions : undefined }
+          : badgeActions}
+        soundboardActions={activeHubSupports("soundboard.cliplimit")
+          ? (activeHubSupports("content.edit") ? soundboardActionsWithBoth : soundboardActionsWithLimit)
+          : activeHubSupports("content.edit") ? soundboardActionsWithEdit : soundboardActions}
         stickersAdmin={stickersAdmin}
         attachmentSettingsActions={activeHubSupports("attachments.stored") && canDo("hub.settings")
           ? { getSettings: getAttachmentSettings, saveSettings: saveAttachmentSettings }
           : undefined}
-        widgetActions={activeHubSupports("hub.widget") && canDo("hub.settings") ? widgetActions : undefined}
-        hubThemeActions={activeHubSupports("hub.theme") && canDo("hub.appearance") ? hubThemeActions : undefined}
+        widgetActions={activeHubSupports("hub.widgets") && canDo("hub.settings") ? widgetActions : undefined}
+        crestPolicyActions={activeHubSupports("hub.crest") && canDo("hub.settings") ? crestPolicyActions : undefined}
+        hubThemeActions={activeHubSupports("hub.themes") && canDo("hub.appearance") ? hubThemeActions : undefined}
         hubLanguagesActions={activeHubSupports("hub.languages") && isAdmin ? hubLanguagesActions : undefined}
-        onboardingActions={onboardingActions}
-        allianceActions={allianceActions}
+        clientVersion={import.meta.env.VITE_APP_VERSION}
+        allianceActions={allianceActionsByCaps[(activeHubSupports("alliance.people") ? 1 : 0) + (activeHubSupports("alliance.roles") ? 2 : 0)]}
         hubIconActions={hubIconActions}
-        surveyActions={surveyActions}
+        emojiActions={(activeHubSupports("emojis.manage") ? canDo("emojis.manage") : isAdmin)
+          ? (activeHubSupports("content.edit") ? emojiActionsWithRename : emojiActions)
+          : undefined}
+        surveyActions={activeHubSupports("channels.browse") ? surveyActionsWithChannels : surveyActions}
         applicationActions={applicationActions}
         joinFormsCapable={activeHubSupports("admission.application")}
-        renderModerationTab={() => <ModerationTab />}
-        renderOutgoingWebhooks={() => (
-          <OutgoingWebhooksSection channels={channels} actions={outgoingWebhookActions} />
-        )}
-        renderRecoveryContacts={() => {
-          const recoveryActions: RecoveryContactsSectionActions = {
-            getContacts: getRecoveryContacts,
-            setContacts: setRecoveryContacts,
-            removeContact: removeRecoveryContact,
-            listPeople: listRecoveryPeople,
-            listRequestsToAttest: listRecoveryRequestsToAttest,
-            listAdminRequests: isAdmin ? listAdminRecoveryRequests : undefined,
-            approveRequest: isAdmin ? approveRecoveryRequest : undefined,
-            denyRequest: isAdmin ? denyRecoveryRequest : undefined,
-            openRotationRequest: (oldPubkey, reason) => openRotationRequest(activeHubUrl, oldPubkey, reason),
-            getRotationRequest: (id) => getRotationRequestBundle(activeHubUrl, id),
-            attestRotationRequest: (bundle) => attestRotationRequest(activeHubUrl, bundle),
-          };
-          return <RecoveryContactsSection isAdmin={isAdmin} actions={recoveryActions} showMemberCards={false} />;
+        emojisPermission={activeHubSupports("emojis.manage")}
+        memberHistory={canSeeHistory
+          ? { fetchMemberHistory, hubName, listBanlistFlags: activeHubSupports("moderation.banlistflags") ? listBanlistFlags : undefined }
+          : undefined}
+        canDo={canDo}
+        moderationActions={{
+          reports: contentReportActions,
+          banlistFlags: activeHubSupports("moderation.banlistflags") ? banlistFlagActions : undefined,
+          lockdown: activeHubSupports("hub.lockdown") ? lockdownActions : undefined,
+          banlist: banlistActions,
+          lookupName,
+          pages: activeHubSupports("moderation.pages"),
         }}
+        outgoingWebhookActions={outgoingWebhookActions}
+        programsActions={activeHubSupports("apps.needs") ? programsActions : undefined}
+        boundSeatsApproved={activeHubSupports("apps.boundinvite")}
+        recoveryQueue={isAdmin ? recoveryQueue : undefined}
       />
     </SettingsModal>
   );

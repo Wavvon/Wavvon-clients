@@ -12,6 +12,8 @@ on:
       - 'eslint.config.mjs'
       - 'wire-vectors/**'
       - 'scripts/check-wire-vectors.mjs'
+      - 'scripts/check-parity-props.mjs'
+      - 'scripts/parity-baseline.json'
   pull_request:
     branches: [main, develop]
     paths:
@@ -23,6 +25,8 @@ on:
       - 'eslint.config.mjs'
       - 'wire-vectors/**'
       - 'scripts/check-wire-vectors.mjs'
+      - 'scripts/check-parity-props.mjs'
+      - 'scripts/parity-baseline.json'
 
 jobs:
   check-web:
@@ -34,7 +38,7 @@ jobs:
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v4
         with:
           node-version: 22
           cache: pnpm
@@ -69,17 +73,26 @@ jobs:
       - name: Hub-target vite build
         run: pnpm --filter wavvon-web build:hub
 
+      - name: Desktop frontend build
+        run: pnpm --filter wavvon-desktop build
+
       - name: The two builds do not ship each other's screens
         run: pnpm --filter wavvon-web run check-hub-build
 
       - name: i18n coverage check
         run: pnpm --filter wavvon-web run check-i18n
 
+      - name: Translator notes match the English catalogue
+        run: pnpm --filter wavvon-web run check-context
+
       - name: No new hardcoded UI strings
         run: pnpm --filter wavvon-web run check-hardcoded
 
       - name: No unread translation keys
         run: pnpm --filter @wavvon/i18n run check-unused-keys
+
+      - name: No missing translation keys, no runtime-built keys
+        run: pnpm --filter @wavvon/i18n run check-missing-keys
 
       - name: No unused CSS classes
         run: pnpm --filter @wavvon/ui run check-unused-css

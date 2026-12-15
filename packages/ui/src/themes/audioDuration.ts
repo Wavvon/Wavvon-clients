@@ -50,7 +50,7 @@ function ogg(b: Uint8Array): number | null {
 const MP3_BITRATES = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
 
 // Constant-bitrate estimate from the first frame: a variable-bitrate file
-// can be longer than this says. ponytail: read the Xing/VBRI header when a
+// can be longer than this says. Read the Xing/VBRI header when a
 // real VBR theme sound turns up.
 function mp3(b: Uint8Array): number | null {
   let p = 0;

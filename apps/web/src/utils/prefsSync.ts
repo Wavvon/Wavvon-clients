@@ -13,7 +13,7 @@ import {
 import { holdsMasterSeed, loadIdentity, type IdentityRecord } from "../identity/store";
 import { getHomeHubDesignation, getPrefsBlobFrom, putPrefsBlobTo } from "../platform/commands/identity";
 import { allSessions, getActiveHubId, getSession } from "../platform/session";
-import { collectSyncedSettings, applySyncedSettings } from "./syncedSettings";
+import { collectSyncedSettings, applySyncedSettings, markSavedHubsSynced } from "./syncedSettings";
 
 // Cross-device settings, riding the encrypted prefs blob the home-hub layer
 // already defines (docs/docs/home-hub.md "Prefs blob"). The hub stores
@@ -29,13 +29,13 @@ import { collectSyncedSettings, applySyncedSettings } from "./syncedSettings";
 /** How often the local snapshot is compared against what was last pushed. */
 const PUSH_POLL_MS = 5_000;
 
-// ponytail: pull once per page load, push continuously. Settings follow you to
+// Pull once per page load, push continuously. Settings follow you to
 // a new device or a new session, but a change made on another device while
 // this one is open does not land until it reloads. Live propagation needs a
 // per-setting answer to "can this hot-apply?" (language and theme cannot),
 // which is a bigger design than this is worth today.
 
-// ponytail: a diff poll rather than a hook on every settings write. There are
+// A diff poll rather than a hook on every settings write. There are
 // a dozen write sites across hooks, tabs and components, and a poll catches
 // all of them plus every future one — the cost is ~16 localStorage reads and
 // a JSON.stringify every 5s, and the network is touched only on a real change.
@@ -194,6 +194,7 @@ export async function startPrefsSync(onPulledChange: () => void): Promise<PrefsS
     }
     if (accepted) {
       base = contents;
+      markSavedHubsSynced(settings);
       return true;
     }
     // Every target refused: most likely a stale version counter (409). Re-read

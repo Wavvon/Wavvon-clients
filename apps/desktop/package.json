@@ -1,6 +1,6 @@
 {
   "name": "wavvon-desktop",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -21,12 +21,11 @@
     "@tauri-apps/api": "~2.12.4",
     "@tauri-apps/plugin-dialog": "~2.8.4",
     "@tauri-apps/plugin-shell": "~2.6.0",
-    "@types/dompurify": "^3.2.0",
     "@wavvon/core": "workspace:*",
     "@wavvon/i18n": "workspace:*",
     "@wavvon/ui": "workspace:*",
-    "dompurify": "^3.4.17",
-    "i18next": "^24.2.3",
+    "dompurify": "^3.5.1",
+    "i18next": "^26.7.2",
     "i18next-icu": "^2.7.0",
     "intl-messageformat": "^11.2.15",
     "marked": "^18.1.3",

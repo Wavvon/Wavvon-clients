@@ -66,6 +66,21 @@ impl AuthCredentials {
         })
     }
 
+    /// Who this identity's certificates are issued to: the master its cert
+    /// names (or the one it self-certifies under), else this key alone.
+    pub fn cert_subject(&self) -> String {
+        if let Some(cert) = &self.cert {
+            return cert.master_pubkey.clone();
+        }
+        match &self.signing_source {
+            SigningSource::Legacy(identity) => identity
+                .master()
+                .map(|m| m.public_key_hex())
+                .unwrap_or_else(|_| self.public_key_hex.clone()),
+            SigningSource::Subkey(_) => self.public_key_hex.clone(),
+        }
+    }
+
     pub fn sign(&self, msg: &[u8]) -> [u8; 64] {
         match &self.signing_source {
             SigningSource::Legacy(id) => id.sign(msg).to_bytes(),
@@ -86,6 +101,17 @@ impl AuthCredentials {
         challenge_token: Option<&str>,
         alliance_voice_grant: Option<&serde_json::Value>,
     ) -> Result<AuthOutcome, String> {
+        let self_cert = match (&self.cert, &self.signing_source) {
+            (None, SigningSource::Legacy(identity)) => {
+                Some(self.self_signed_cert(identity, hub_url)?)
+            }
+            _ => None,
+        };
+        // Gathered before the challenge, whose clock is short. Certificates
+        // from issuers this hub trusts take the fast lane past the PoW floor,
+        // the lobby and approval (certified-admission.md). They are issued to
+        // the master, which the hub resolves the same way.
+        let certs = crate::certs::presentable_certs(client, hub_url, &self.cert_subject()).await;
         let challenge_raw = client
             .post(format!("{hub_url}/auth/challenge"))
             .json(&serde_json::json!({ "public_key": self.public_key_hex }))
@@ -154,15 +180,12 @@ impl AuthCredentials {
         // caller knows it. Nothing persists it: it is re-derivable from the
         // seed, the hub upserts by (master, subkey), and desktop reads device
         // certs from the hub rather than from disk.
-        let self_cert = match (&self.cert, &self.signing_source) {
-            (None, SigningSource::Legacy(identity)) => {
-                Some(self.self_signed_cert(identity, hub_url)?)
-            }
-            _ => None,
-        };
         if let Some(cert) = self.cert.as_ref().or(self_cert.as_ref()) {
             body["subkey_cert"] =
                 serde_json::to_value(cert).map_err(|e| format!("serialize cert: {e}"))?;
+        }
+        if !certs.is_empty() {
+            body["certifications"] = serde_json::Value::Array(certs);
         }
         if let Some(code) = invite_code {
             body["invite_code"] = serde_json::Value::String(code.to_string());

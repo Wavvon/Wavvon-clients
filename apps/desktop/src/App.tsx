@@ -7,7 +7,7 @@
 // - Event handlers use camelCase: onClick, onChange, onSubmit
 
 import type { SettingsTab } from "./components/SettingsPage";
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { DISCOVERY_URL } from "./constants";
 import { invoke } from "@tauri-apps/api/core";
@@ -22,17 +22,21 @@ import type {
   LobbyStatus,
   Message,
 } from "./types";
-import { SavedMessagesModal, notifyReminder, type SavedMessage } from "@wavvon/ui";
+import { SavedMessagesModal, notifyReminder, type SavedMessage, HubCardContext, type HubCardActions } from "@wavvon/ui";
+import { TakenKeysProvider, useKeysInUse } from "@wavvon/ui";
+import { useKeybindings, formatBinding, KEYBINDS_SETTING, type KeybindStorage } from "@wavvon/ui";
 import { useSavedList } from "./hooks/useSavedList";
 import { PendingApplication } from "./components/PendingApplication";
 import { AppLaunchCard, DiscoverPage, Lobby, type CreateEventPayload, type HubEvent, type Poll, ClockIcon, HubRefusedPanel, SettingsModal } from "@wavvon/ui";
-import { useConfirm, VoiceMoveMenu, VoiceMoveToast, VoiceMovePromptModal, SearchBar, moveChannelOptions } from "@wavvon/ui";
+import { useConfirm, useNoticeToast, useVoiceKickedUx, NoticeToast, VoiceMoveMenu, VoiceMoveToast, VoiceMovePromptModal, IdentityBackupPrompt, SearchBar, moveChannelOptions } from "@wavvon/ui";
 import { useVoiceMoveUx, usePresenceStatus, useHubSetupWizardGate, useSoundboardChips } from "@wavvon/ui";
-import { WhisperInbox } from "@wavvon/ui";
+import { WhisperToasts, ActivityPanel, useActivity, useAwaySummary, AwaySummaryNotice, folderOf, whisperActivity, type HubNotification, type MentionRole, type RoleInfo } from "@wavvon/ui";
 import type { GlobalSearchResult } from "@wavvon/ui";
 import { useWhisperReply } from "./hooks/useWhisperReply";
 import { useCollapsedCategories } from "./hooks/useCollapsedCategories";
-import { useBlockIgnore } from "./hooks/useBlockIgnore";
+import { useIdentityBackup } from "./hooks/useIdentityBackup";
+import { useSyncedFlag } from "./hooks/useSyncedFlag";
+import { useBlockedUsers } from "./hooks/useBlockedUsers";
 import { useActiveApps } from "./hooks/useActiveApps";
 import { useMiniAppVoiceBridge } from "./hooks/useMiniAppVoiceBridge";
 import { useDeepLink } from "./hooks/useDeepLink";
@@ -46,14 +50,13 @@ import { useVideo } from "./hooks/useVideo";
 import { useWhisper } from "./hooks/useWhisper";
 import { useAddHubFlow } from "./hooks/useAddHubFlow";
 import { useChannelCrud } from "./hooks/useChannelCrud";
-import { VideoGrid } from "./components/VideoGrid";
 import {
   formatPubkey,
   buildChannelTree,
 } from "@wavvon/core";
-import { appSessionKey, classifyHubRefusal, type HubRefusal } from "@wavvon/core";
+import { appSessionKey, channelPath, classifyHubRefusal, type HubRefusal } from "@wavvon/core";
 import { useNotificationPrefs } from "./hooks/useNotificationPrefs";
-import { useUnreadCounts, useBatchedAnnouncement } from "@wavvon/ui";
+import { useUnreadCounts, useBatchedAnnouncement, withShown } from "@wavvon/ui";
 import { unreadPersistence } from "./unreadPersistence";
 import { useTypingIndicators } from "./hooks/useTypingIndicators";
 import { useHubConnections } from "./hooks/useHubConnections";
@@ -62,6 +65,7 @@ import { useHubAdmin } from "./hooks/useHubAdmin";
 import { useFriends } from "./hooks/useFriends";
 import { useSettingsProfile } from "./hooks/useSettingsProfile";
 import { useActiveHubTheme } from "./hooks/useActiveHubTheme";
+import { useHubCapabilities } from "./hooks/useHubCapabilities";
 import { useActiveHubLanguages } from "./hooks/useActiveHubLanguages";
 import { useDms } from "./hooks/useDms";
 import { useChannelMessages } from "./hooks/useChannelMessages";
@@ -70,7 +74,6 @@ import { useWsHandlers } from "./hooks/useWsHandlers";
 import { useUpdateBanner } from "./hooks/useUpdateBanner";
 import { useFirstNotify } from "./hooks/useFirstNotify";
 import { useRemoveHubConfirm } from "./hooks/useRemoveHubConfirm";
-import { buildVideoTiles } from "./utils/buildVideoTiles";
 import { useSlashCommands } from "./hooks/useSlashCommands";
 import { SettingsPageContainer } from "./components/SettingsPageContainer";
 import { HubAdminContainer } from "./components/HubAdminContainer";
@@ -85,12 +88,29 @@ import { WelcomeScreen, HubSuggestions, hubInterestsOrDefault } from "@wavvon/ui
 import { UpdateBanner } from "./components/UpdateBanner";
 import { setSwitchGuard } from "./accounts/store";
 import { DisplayNamePrompt } from "@wavvon/ui";
+import { getJson, useApplySavedCrest } from "./utils/crestActions";
 
 /** Where first-run onboarding left off: a suggested hub to join, or the directory. */
 export interface OnboardingExit {
   join?: { hubUrl: string; inviteCode: string };
   openDirectory?: boolean;
 }
+
+// Device-wide like the push-to-talk key: kept locally and in the prefs blob's
+// settings map under the key web syncs it by (apps/web syncedSettings.ts).
+const KEYBIND_STORAGE: KeybindStorage = {
+  read: () => localStorage.getItem(KEYBINDS_SETTING),
+  write: (raw) => {
+    localStorage.setItem(KEYBINDS_SETTING, raw);
+    invoke("synced_setting_set", { key: KEYBINDS_SETTING, value: raw })
+      .catch(() => { /* kept locally; the next change tries again */ });
+  },
+  pull: async () => {
+    const raw = await invoke<string | null>("synced_setting_get", { key: KEYBINDS_SETTING });
+    if (raw !== null) localStorage.setItem(KEYBINDS_SETTING, raw);
+    return raw;
+  },
+};
 
 function App({ accountId, onboardingExit }: { accountId: string | null; onboardingExit?: OnboardingExit }) {
   const { t, i18n } = useTranslation();
@@ -113,12 +133,13 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     bumpUnread,
     clearUnread,
     clearHubUnread,
+    seedUnreadFromServer,
   } = unreadCounts;
 
   const notifyPrefs = useNotificationPrefs();
   const saved = useSavedList(accountId, (due) => {
     for (const s of due) {
-      setToast(t("remind.toast", { excerpt: s.deleted ? t("saved.deleted") : s.excerpt.slice(0, 80) }));
+      showNotice(t("remind.toast", { excerpt: s.deleted ? t("saved.deleted") : s.excerpt.slice(0, 80) }));
       notifyReminder(s, t("remind.notification_title", { where: s.channel_name ? `#${s.channel_name}` : s.hub_name ?? "" }), (x) => openSavedRef.current(x));
     }
   });
@@ -195,8 +216,21 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     return hubNotifyMode[hubId] === "silent" ? muteDeadlines.hubs[hubId] : undefined;
   }
 
-  const { collapsedCategories, toggleCategoryCollapsed } = useCollapsedCategories();
-  const { blockedUsers, ignoredUsers, toggleBlockUser, toggleIgnoreUser } = useBlockIgnore();
+  const { collapsedCategories, toggleCategoryCollapsed, expandCategories } = useCollapsedCategories();
+
+  // A breadcrumb crumb unfolds the categories above it and scrolls the
+  // sidebar to it; two frames so the unfolded rows exist before scrolling.
+  function handleBreadcrumbCategoryClick(categoryId: string) {
+    if (!activeHubId) return;
+    expandCategories(activeHubId, channelPath(channels, categoryId).slice(0, -1).map((c) => c.id));
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        document.getElementById(`sidebar-node-${categoryId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    });
+  }
+  const { blockedUsers, toggleBlockUser } = useBlockedUsers();
+  const { notice, showNotice, dismissNotice } = useNoticeToast();
 
   const [publicKey, setPublicKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -220,6 +254,21 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     handleSwitchHub,
     handleRemoveHub,
   } = hubLifecycle;
+  useApplySavedCrest(hubs);
+
+  // Every hub's counts come from that hub, not only the open one's, so each
+  // tab shows its mentions after a restart. A failure is tried again on the
+  // next change to the list.
+  const seededHubs = useRef(new Set<string>());
+  useEffect(() => {
+    for (const h of hubs) {
+      if (seededHubs.current.has(h.hub_id)) continue;
+      seededHubs.current.add(h.hub_id);
+      invoke<{ channel_id: string; unread_count: number; mention_count?: number; shown?: boolean }[]>("get_unread_counts", { hubUrl: h.hub_url })
+        .then((counts) => seedUnreadFromServer(h.hub_id, counts))
+        .catch(() => seededHubs.current.delete(h.hub_id));
+    }
+  }, [hubs, seedUnreadFromServer]);
 
   const {
     showHubAdmin,
@@ -236,12 +285,6 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     setAdminHubDescription,
     adminHubIcon,
     setAdminHubIcon,
-    adminWelcomeLabel,
-    adminFarewellLabel,
-    setAdminFarewellLabel,
-    setAdminWelcomeLabel,
-    adminWelcomeInviteUrl,
-    setAdminWelcomeInviteUrl,
     adminMembers,
     adminBans,
     adminInvites,
@@ -319,11 +362,11 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
 
   // First-run hub setup wizard (decisions.md 2026-07-25): shown once per hub
   // when an admin lands on an empty channel list. localStorage is fine here —
-  // purely cosmetic, same posture as wavvon.seenWelcome/memberSidebarHidden
+  // purely cosmetic, same posture as memberSidebarHidden
   // below, not worth a dedicated per-account local_store file+command. The
   // "isAdmin" gate matches the sidebar's own "create channel" entry;
-  // loadHubData sets myRoles then channels in the same call, so there's no
-  // stale-isAdmin window here.
+  // loadHubData sets myRoles and channels in one synchronous step, so there
+  // is no admin-with-no-channels-yet render.
   const { showHubSetupWizard, setShowHubSetupWizard, closeHubSetupWizard } = useHubSetupWizardGate({
     storageGet: () => localStorage.getItem("wavvon.hubSetupWizardDone"),
     storageSet: (raw) => { localStorage.setItem("wavvon.hubSetupWizardDone", raw); },
@@ -358,6 +401,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   const selectedChannelIdRef = useRef<string | null>(null);
 
   const dms = useDms({
+    accountId,
     publicKeyRef,
     activeHubIdRef,
     selectedConversationForTypingRef,
@@ -395,10 +439,17 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   // lives here, the way it always has on web.
   const alliances = useAlliances(setError);
 
+  // Set once useIdentityBackup exists below; it needs the settings state,
+  // which is created after the message hooks.
+  const ownMessageSentRef = useRef<() => void>(() => {});
+  const myMentionRolesRef = useRef<string[]>([]);
+  myMentionRolesRef.current = myRoles.filter((r) => r.mentionable).map((r) => r.name);
   const channelMessages = useChannelMessages({
+    onMessageSent: () => ownMessageSentRef.current(),
     activeHubIdRef,
     publicKeyRef,
     myDisplayNameRef,
+    myMentionRolesRef,
     channelsRef,
     hubsRef,
     selectedChannelIdRef,
@@ -558,7 +609,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     myDisplayNameRef.current = myDisplayName;
   }, [myDisplayName]);
 
-  const voice = useVoice({ activeHubId, selectedChannel: channelMessages.selectedChannel, setError, setToast, publicKey });
+  const voice = useVoice({ activeHubId, selectedChannel: channelMessages.selectedChannel, setError, setToast, publicKey, silencedUsers: blockedUsers });
 
   useMiniAppVoiceBridge({
     voiceChannelId: voice.voiceChannelId,
@@ -586,12 +637,17 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     activeHubId,
     voiceChannelId: voice.voiceChannelId,
     publicKey,
-    voiceSpeakingPubkeys: voice.speakingPubkeys,
   });
 
   const whisper = useWhisper({ activeHubId, voiceChannelId: voice.voiceChannelId });
   const soundboard = useSoundboard(voice.voiceChannelId);
-  const { chipsByChannel: soundboardChipsByChannel, receiveSoundboardPlayed } = useSoundboardChips();
+  const { chipsByChannel: soundboardChipsByChannel, receiveSoundboardPlayed } = useSoundboardChips(voice.selfDeafened, blockedUsers);
+  const cameras = useMemo(() => {
+    const m = new Map<string, MediaStream>();
+    for (const [pk, stream] of video.remoteStreams) if (video.videoPubkeys.has(pk)) m.set(pk, stream);
+    if (publicKey && video.processedStream) m.set(publicKey, video.processedStream);
+    return m;
+  }, [video.remoteStreams, video.videoPubkeys, video.processedStream, publicKey]);
   const whisperOptoutRef = useRef(whisper.whisperOptout);
   whisperOptoutRef.current = whisper.whisperOptout;
   const { whisperReplyBind, setWhisperReplyBind } = useWhisperReply(whisper, voice.voiceChannelId, users);
@@ -613,6 +669,12 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     onVoiceMovePush,
   } = useVoiceMoveUx({ joinVoice: (id) => void voice.handleVoiceJoin(id), isInVoice: voice.isInOrJoiningVoice });
 
+  const voiceKickedUx = useVoiceKickedUx({
+    getVoiceChannelId: voice.getVoiceChannelId,
+    leaveVoice: leaveVoiceChannel,
+    onNotice: showNotice,
+  });
+
   // Web's useVoice clears this on voice-leave (extRef.clearVoiceChannelNameHint);
   // desktop's hook has no ext-callback hook, so the call site clears it directly.
   function leaveVoiceChannel() {
@@ -621,6 +683,58 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   }
 
   const canMoveMembers = isAdmin || myRoles.some((r) => r.permissions?.includes("voice.move_members"));
+  const activeHubCaps = useHubCapabilities(hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? null);
+
+  // Browse channels (channel-browse.md): saved on the hub one channel at a
+  // time, then applied locally so the sidebar and the hub's count follow.
+  const channelBrowse = activeHubCaps.includes("channels.browse");
+  const { setChannelShown: setUnreadChannelShown } = unreadCounts;
+  const handleSetChannelShown = useCallback(async (ids: string[], shown: boolean) => {
+    const hubId = activeHubId;
+    for (const id of ids) await invoke("set_channel_visibility", { channelId: id, shown });
+    setChannels((cs) => withShown(cs, ids, shown));
+    if (hubId) for (const id of ids) setUnreadChannelShown(hubId, id, shown);
+  }, [activeHubId, setUnreadChannelShown]);
+
+  // Whether the open hub has an onboarding survey, so Browse channels can
+  // offer "Change my answers".
+  const activeHubUrlForSurvey = hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? null;
+  const [activeHubHasSurvey, setActiveHubHasSurvey] = useState(false);
+  useEffect(() => {
+    setActiveHubHasSurvey(false);
+    if (!activeHubUrlForSurvey || !channelBrowse) return;
+    let cancelled = false;
+    invoke<{ questions: unknown[] } | null>("survey_current", { hubUrl: activeHubUrlForSurvey })
+      .then((s) => { if (!cancelled) setActiveHubHasSurvey(!!s && s.questions.length > 0); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [activeHubUrlForSurvey, channelBrowse]);
+
+  // Every role of the open hub, for `@role` in the composer and the messages
+  // (`mentions.roles`). Read again when the member's own roles change.
+  const mentionsRoles = activeHubCaps.includes("mentions.roles");
+  const [hubRoles, setHubRoles] = useState<RoleInfo[]>([]);
+  useEffect(() => {
+    setHubRoles([]);
+    if (!activeHubId || !mentionsRoles) return;
+    let cancelled = false;
+    invoke<RoleInfo[]>("list_roles").then((rs) => { if (!cancelled) setHubRoles(rs); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [activeHubId, mentionsRoles, myRoles]);
+  const mentionRoles = useMemo<MentionRole[]>(
+    () => hubRoles
+      .filter((r) => r.id !== "builtin-everyone")
+      .map((r) => ({ name: r.name, color: r.color, mentionable: !!r.mentionable, mine: myRoles.some((m) => m.id === r.id) })),
+    [hubRoles, myRoles],
+  );
+  const canMentionEveryone = isAdmin || myRoles.some((r) => r.permissions?.includes("messages.mention_everyone"));
+  const canKickVoice = activeHubCaps.includes("voice.kick")
+    && (isAdmin || myRoles.some((r) => r.permissions?.includes("voice.kick")));
+
+  function handleKickFromVoice(channelId: string, targetPubkey: string) {
+    invoke("voice_kick_cmd", { channelId, targetPublicKey: targetPubkey })
+      .catch((e) => setToast(String(e).includes("409") ? t("voice.kick.not_in_room") : t("voice.kick.failed")));
+  }
   const voiceMoveChannelOptions = useMemo(
     () => moveChannelOptions(channels).filter((c) => c.id !== voiceMoveMenu?.currentChannelId),
     [channels, voiceMoveMenu],
@@ -648,17 +762,17 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     setShowSettings,
     setRecoveryPhrase,
   } = settingsProfile;
+  const identityBackup = useIdentityBackup(accountId, showSettings);
+  ownMessageSentRef.current = identityBackup.handleOwnMessageSent;
   useActiveHubTheme(hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? null, settingsProfile.themes.setHubTheme);
   useActiveHubLanguages(hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? null);
 
   const [showDiscover, setShowDiscover] = useState(false);
-  const [showWelcome, setShowWelcome] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem("wavvon.seenWelcome") !== "1";
-    } catch {
-      return true;
-    }
-  });
+  // No dismiss, as on web: with no hub there is nothing else to show. Not
+  // before the saved hubs are restored, and not when they were saved but
+  // unreachable: that is not "no hub".
+  const [startup, setStartup] = useState<"loading" | "done" | "unreachable">("loading");
+  const showWelcome = startup === "done" && hubs.length === 0;
 
   const addHubFlow = useAddHubFlow({
     showWelcome,
@@ -682,6 +796,17 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     handleHubUrlChange,
     handleAddHub,
   } = addHubFlow;
+
+  // The welcome screen and the add-hub modal render `error` in place. Inside a
+  // hub nothing did, so every failure the hooks report through setError (a
+  // voice join, a send, an admin action) vanished without a word. There it is
+  // the hub error toast, as on web, and it clears itself.
+  const errorShownInPlace = showWelcome || addHubFlow.showAddHub;
+  useEffect(() => {
+    if (!error || errorShownInPlace) return;
+    const timer = setTimeout(() => setError(null), 5000);
+    return () => clearTimeout(timer);
+  }, [error, errorShownInPlace]);
 
   const { routeDeepLinkRef, openTarget } = useDeepLink({
     hubsRef,
@@ -726,6 +851,45 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   }
   openSavedRef.current = openSavedMessage;
 
+  // The shell keeps no hub's /info, so Activity asks each hub once whether it
+  // keeps notifications; one that does not lists nothing rather than failing.
+  const inboxByUrl = useRef(new Map<string, boolean>());
+  async function hubHasInbox(hubUrl: string): Promise<boolean> {
+    const known = inboxByUrl.current.get(hubUrl);
+    if (known !== undefined) return known;
+    const info = await fetchWithTimeout(`${hubUrl.replace(/\/+$/, "")}/info`).then((r) => r.json() as Promise<{ capabilities?: string[] }>);
+    const has = (info.capabilities ?? []).includes("notifications.inbox");
+    inboxByUrl.current.set(hubUrl, has);
+    return has;
+  }
+  const fetchHubNotifications = async (hubId: string) => {
+    const hub = hubs.find((h) => h.hub_id === hubId);
+    if (!hub) return [];
+    if (!(await hubHasInbox(hub.hub_url))) return [];
+    return invoke<HubNotification[]>("list_notifications", { hubUrl: hub.hub_url });
+  };
+  const activity = useActivity({
+    hubs,
+    supports: () => true,
+    folderOf: (hubId) => folderOf(hubLayout, hubId)?.name,
+    fetchNotifications: fetchHubNotifications,
+    markChannelRead: (hubId, channelId) => {
+      const hub = hubs.find((h) => h.hub_id === hubId);
+      return hub ? invoke("mark_channel_read", { channelId, hubUrl: hub.hub_url }) : Promise.resolve();
+    },
+    onChannelsRead: (hubId, channelIds) => channelIds.forEach((c) => clearUnread(hubId, c)),
+  });
+  const away = useAwaySummary({
+    hubs,
+    supports: () => true,
+    fetchNotifications: fetchHubNotifications,
+    storageKey: accountId ? `wavvon:acct:${accountId}:last_run` : null,
+    describe: (s) => ({ title: t("activity.away.title"), body: t("activity.away.body", { ...s }) }),
+    onOpenActivity: activity.openPanel,
+  });
+  const whisperName = (pk: string) => users.find((u) => u.public_key === pk)?.display_name || pk.slice(0, 8);
+  const voiceHub = hubs.find((h) => h.hub_id === voice.voiceHubId) ?? null;
+
   const {
     showFriends,
     setShowFriends,
@@ -733,8 +897,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     handleUserAddFriend: handleUserAddFriendFromHook,
   } = useFriends({ setError, setToast });
 
-  const [hideSilenced, setHideSilenced] = useState(false);
-  const [hideBirthdays, setHideBirthdays] = useState(false);
+  const [hideSilenced, setHideSilenced] = useSyncedFlag(accountId, "wavvon.hideSilenced");
+  const [hideBirthdays, setHideBirthdays] = useSyncedFlag(accountId, "wavvon.hideBirthdays");
 
   // Auto-dismiss toast after 5 seconds
   useEffect(() => {
@@ -746,26 +910,6 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   useEffect(() => {
     if (voice.shareError) setToast(voice.shareError);
   }, [voice.shareError]);
-
-  // ESC closes the settings view (and stops the mic test if one is running)
-  useEffect(() => {
-    if (!showSettings) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeSettings();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [showSettings, voice.micTesting]);
-
-  // ESC closes the hub admin view
-  useEffect(() => {
-    if (!showHubAdmin) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setShowHubAdmin(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [showHubAdmin]);
 
   useEffect(() => {
     if (!showHubAdmin) return;
@@ -813,8 +957,12 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     onBotAppOpen,
     onBotAppClose,
     onVoiceMove: onVoiceMovePush,
+    onVoiceKicked: voiceKickedUx.onVoiceKickedPush,
     onChannelsChanged: () => {
       invoke<Channel[]>("list_channels").then(setChannels).catch(() => {});
+    },
+    onRolesChanged: () => {
+      void invoke<MeInfo>("get_me").then((me) => setMyRoles(me.roles)).catch(() => {});
     },
     onHubBrandingChanged: () => {
       invoke<{ timezone?: string | null }>("get_hub_branding")
@@ -868,7 +1016,9 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       let refusal: HubRefusal | null = null;
       try {
         me = await invoke<MeInfo>("get_me");
-        setMyRoles(me.roles);
+        // Roles are set with the channel list below, not here: in between,
+        // an admin with no channels yet read as an empty hub and the setup
+        // wizard opened over one already set up (Wavvon-clients#554).
         setMyApprovalStatus(me.approval_status);
       } catch (e) {
         setMyRoles([]);
@@ -894,6 +1044,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
 
       if (me?.approval_status === "pending") {
         // Reset everything else; show the landing screen.
+        setMyRoles(me.roles);
         setChannels([]);
         setUsers([]);
         setConversations([]);
@@ -910,10 +1061,17 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
 
       const ch = await invoke<Channel[]>("list_channels");
       setChannels(ch);
+      setMyRoles(me?.roles ?? []);
       const u = await invoke<User[]>("list_users");
       setUsers(u);
       const c = await invoke<Conversation[]>("list_conversations");
       setConversations(c);
+      if (activeHub) {
+        const hubId = activeHub.hub_id;
+        invoke<{ channel_id: string; unread_count: number; mention_count?: number; shown?: boolean }[]>("get_unread_counts")
+          .then((counts) => seedUnreadFromServer(hubId, counts))
+          .catch(() => {});
+      }
       // Reset selection when switching hub
       channelMessages.setSelectedAllianceChannel(null);
       channelMessages.setAllianceMessages([]);
@@ -971,16 +1129,16 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
         if (unreachable.length > 0) {
           for (const h of unreachable) console.warn("Saved hub unreachable at startup:", h.hub_url, h.error);
           setToast(t("app.hub_unreachable_at_start", { hub: unreachable.map((h) => h.hub_name || h.hub_url).join(", ") }));
-          setShowWelcome(false);
         }
+        setStartup(unreachable.length > 0 && allHubs.length === 0 ? "unreachable" : "done");
         if (allHubs.length > 0) {
           setHubs(allHubs);
           const active = allHubs.find((h) => h.is_active) ?? allHubs[0];
           setActiveHubId(active.hub_id);
-          setShowWelcome(false);
         }
       } catch (e) {
         console.error("Auto-connect failed:", e);
+        setStartup("done");
       }
       // Read after auto-connect, so a channel link that launched the app
       // can be matched against the hubs this account has joined.
@@ -993,10 +1151,6 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       );
     })();
   }, []);
-
-  useEffect(() => {
-    if (hubs.length > 0) setShowWelcome(false);
-  }, [hubs.length]);
 
   // Who we are is a per-hub answer, and the first read happens before any hub
   // is connected. A hub that met this identity through its self-signed cert
@@ -1054,18 +1208,6 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     }
   }, [activeHubId]);
 
-  // Refresh users every 10 seconds for active hub
-  useEffect(() => {
-    if (!hasActiveHub) return;
-    const interval = setInterval(async () => {
-      try {
-        const u = await invoke<User[]>("list_users");
-        setUsers(u);
-      } catch {}
-    }, 10000);
-    return () => clearInterval(interval);
-  }, [hasActiveHub, activeHubId]);
-
   async function startDmWithAndClose(targetKey: string, targetHubUrl?: string | null) {
     await startDmWith(targetKey, targetHubUrl);
     setShowFriends(false);
@@ -1094,13 +1236,6 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   async function closeSettings() {
     if (voice.micTesting) await voice.toggleMicTest();
     setShowSettings(false);
-  }
-
-  function dismissWelcome() {
-    try {
-      localStorage.setItem("wavvon.seenWelcome", "1");
-    } catch {}
-    setShowWelcome(false);
   }
 
   const channelTree = useMemo(() => {
@@ -1174,7 +1309,15 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     };
   }
 
+  const keybindings = useKeybindings(KEYBIND_STORAGE);
+  const keysInUse = useKeysInUse({
+    bindings: keybindings.bindings,
+    pttKey: voice.voiceMode === "ptt" ? voice.pttKey : null,
+    whisperLists: whisper.whisperLists,
+    whisperReply: whisperReplyBind,
+  });
   useAppKeybinds({
+    bindings: keybindings.bindings,
     hubs,
     activeHubId,
     channels,
@@ -1187,6 +1330,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     setContextMenu,
     paletteOpen,
     setPaletteOpen,
+    setShowSearchBar,
     setShowKeyboardShortcuts,
     handleSwitchHub,
     openSettings,
@@ -1201,9 +1345,23 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     onSetCustomStatus: handleSetCustomStatus,
     onOpenSettings: (tab) => { if (tab) settingsProfile.setSettingsTab(tab as SettingsTab); void openSettings(); },
     onOpenShortcuts: () => setShowKeyboardShortcuts(true),
+    shortcutsBinding: formatBinding(keybindings.bindings.cheatsheet),
+    settingsNeedsAttention: identityBackup.backupNeeded,
   });
 
+  const hubCardActions: HubCardActions = {
+    getJson,
+    isJoined: (url) => hubs.some((h) => h.hub_url.replace(/\/+$/, "") === url),
+    open: (url) => {
+      const hub = hubs.find((h) => h.hub_url.replace(/\/+$/, "") === url);
+      if (hub) { handleSwitchHub(hub.hub_id); setView("channels"); }
+    },
+    join: (url) => handleDiscoverJoin(url, ""),
+  };
+
   return (
+    <TakenKeysProvider value={keysInUse}>
+    <HubCardContext.Provider value={hubCardActions}>
     <div className="app">
       {reinstalledDialog}
       <div
@@ -1222,14 +1380,37 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       >
         {voicePoliteAnnouncement}
       </div>
-      <WhisperInbox
-        entries={whisper.inboundWhisperLog.map((e) => ({
-          ...e,
-          name: users.find((u) => u.public_key === e.pubkey)?.display_name || e.pubkey.slice(0, 8),
-        }))}
-        onDismiss={whisper.dismissInbound}
-        onClearAll={whisper.clearInbound}
-      />
+      <WhisperToasts log={whisper.inboundWhisperLog} nameOf={whisperName} />
+      {away.notice && (
+        <AwaySummaryNotice summary={away.notice} onOpenActivity={activity.openPanel} onDismiss={away.dismiss} />
+      )}
+      {activity.open && (
+        <ActivityPanel
+          items={[
+            ...activity.items,
+            ...whisperActivity(
+              whisper.inboundWhisperLog,
+              voiceHub && { hubId: voiceHub.hub_id, hubName: voiceHub.hub_name, hubIcon: voiceHub.hub_icon },
+              whisperName,
+            ),
+          ]}
+          failures={activity.failures}
+          loading={activity.loading}
+          onOpen={(item) => {
+            if (!item.channelId || !item.messageId) return;
+            activity.markOpened(item);
+            activity.close();
+            openTarget({ hubId: item.hubId, channelId: item.channelId, messageId: item.messageId });
+          }}
+          onMarkAllRead={activity.markAllRead}
+          onRetry={activity.retry}
+          onClose={activity.close}
+        />
+      )}
+      {notice && <NoticeToast notice={notice} onDismiss={dismissNotice} />}
+      {error && !errorShownInPlace && (
+        <div className="hub-error-toast" role="alert" onClick={() => setError(null)}>{error}</div>
+      )}
       {toast && (
         <div className="toast" onClick={() => setToast(null)}>
           {toast}
@@ -1263,12 +1444,6 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
             maxAttachmentBytes={maxAttachmentBytes}
             onMaxAttachmentBytesChange={setMaxAttachmentBytes}
             onMaxChannelDepthChange={setMaxChannelDepth}
-            welcomeLabel={adminWelcomeLabel}
-            onWelcomeLabelChange={setAdminWelcomeLabel}
-            farewellLabel={adminFarewellLabel}
-            onFarewellLabelChange={setAdminFarewellLabel}
-            welcomeInviteUrl={adminWelcomeInviteUrl}
-            onWelcomeInviteUrlChange={setAdminWelcomeInviteUrl}
             timezone={hubTimezone}
             onTimezoneChange={setHubTimezone}
             birthdaysEnabled={birthdaysEnabled}
@@ -1287,6 +1462,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
             loadApplication={loadApplication}
             onRejectMember={handleRejectMember}
             members={adminMembers}
+            memberProfiles={users}
+            onSearchMembers={(q) => invoke<string[]>("search_member_keys", { q })}
             onKickMember={handleKickMember}
             onBanMember={handleBanMember}
             onMuteMember={handleMuteMember}
@@ -1316,6 +1493,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
           <SettingsModal onClose={closeSettings}>
           <SettingsPageContainer
             onClose={closeSettings}
+            keybindings={keybindings}
             onHubProfileSaved={(hubId) => {
               // The hub keeps its own copy of the profile, so what it reports
               // about me and about the member list both go stale on save.
@@ -1325,12 +1503,9 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
             }}
             hubs={hubs}
             activeHubId={activeHubId}
-            isAdmin={isAdmin}
             publicKey={publicKey}
             blockedUsers={blockedUsers}
-            ignoredUsers={ignoredUsers}
             onUnblock={toggleBlockUser}
-            onUnignore={toggleIgnoreUser}
             knownNames={pubkeyToName}
             hideBirthdays={hideBirthdays}
             onToggleHideBirthdays={() => setHideBirthdays((v) => !v)}
@@ -1350,11 +1525,15 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
               onLayoutChange={setHubLayout}
               unreadByHub={unreadByHub}
               noticeByHub={noticeByHub}
+              mentionsByHub={unreadCounts.mentionsByHub}
               unreadDmCount={view === "dms" ? 0 : Object.keys(unreadDms).length}
               pingByHub={pingByHub}
               hubNotifyMode={hubNotifyMode}
               lobbyHubIds={lobbyHubIds}
+              voiceHubId={voice.voiceHubId}
               onSwitchToDms={() => { if (!hasActiveHub) return; setView("dms"); loadConversations(); }}
+              onOpenActivity={() => (activity.open ? activity.close() : activity.openPanel())}
+              activityOpen={activity.open}
               onBackToChannels={() => setView("channels")}
               onSwitchHub={(hubId) => { handleSwitchHub(hubId); setView("channels"); setShowDiscover(false); }}
               onRemoveHub={(hubId: string) => removeHubConfirm.requestRemoveHub(hubId, hubs)}
@@ -1366,6 +1545,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
               savedDueCount={saved.dueCount}
               onAddHub={() => setShowAddHub(true)}
               onDiscover={DISCOVERY_URL ? () => setShowDiscover((v) => !v) : undefined}
+              directoryUnavailable={!DISCOVERY_URL}
               userMenu={userMenu}
             />
             {showDiscover && DISCOVERY_URL ? (
@@ -1375,35 +1555,33 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                 fetchUrl={(url) => fetchWithTimeout(url)}
                 directoryUrl={DISCOVERY_URL}
               />
+            ) : showWelcome ? (
+              <WelcomeScreen
+                hubUrl={hubUrl}
+                onHubUrlChange={handleHubUrlChange}
+                hubPreview={hubPreview}
+                loading={loading}
+                error={error}
+                onJoin={() => handleAddHub()}
+                onBrowse={DISCOVERY_URL ? () => setShowDiscover(true) : undefined}
+                directoryUnavailable={!DISCOVERY_URL}
+                suggestions={DISCOVERY_URL ? (
+                  <HubSuggestions
+                    directoryUrl={DISCOVERY_URL}
+                    fetchUrl={fetchWithTimeout}
+                    interests={hubInterestsOrDefault(i18n.language)}
+                    onJoinHub={handleDiscoverJoin}
+                    onSeeAll={() => setShowDiscover(true)}
+                  />
+                ) : undefined}
+              />
             ) : !hasActiveHub ? (
-              showWelcome ? (
-                <WelcomeScreen
-                  hubUrl={hubUrl}
-                  onHubUrlChange={handleHubUrlChange}
-                  hubPreview={hubPreview}
-                  loading={loading}
-                  error={error}
-                  onJoin={() => handleAddHub()}
-                  onBrowse={DISCOVERY_URL ? () => setShowDiscover(true) : undefined}
-                  onDismiss={dismissWelcome}
-                  suggestions={DISCOVERY_URL ? (
-                    <HubSuggestions
-                      directoryUrl={DISCOVERY_URL}
-                      fetchUrl={fetchWithTimeout}
-                      interests={hubInterestsOrDefault(i18n.language)}
-                      onJoinHub={handleDiscoverJoin}
-                      onSeeAll={() => setShowDiscover(true)}
-                    />
-                  ) : undefined}
-                />
-              ) : (
-                <div className="empty-state">
-                  <p className="muted">{t("app.no_hubs")}</p>
-                  <button className="primary" onClick={() => setShowAddHub(true)}>
-                    {t("app.add_hub")}
-                  </button>
-                </div>
-              )
+              startup === "loading" ? null : <div className="empty-state">
+                <p className="muted">{t("app.no_hubs")}</p>
+                <button className="primary" onClick={() => setShowAddHub(true)}>
+                  {t("app.add_hub")}
+                </button>
+              </div>
             ) : activeHubId && hubScope[activeHubId] === "lobby" && publicKey ? (
               <Lobby
                 hubId={activeHubId}
@@ -1502,10 +1680,12 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                   setShowCreateChannel={setShowCreateChannel}
                   setChannelSettingsModal={setChannelSettingsModal}
                   leaveVoiceChannel={leaveVoiceChannel}
-                  canMoveMembers={canMoveMembers}
+                  canMoveMembers={canMoveMembers || canKickVoice}
                   openFriends={openFriends}
                   openVoiceSettings={() => { settingsProfile.setSettingsTab("voice"); void openSettings(); }}
                   onDragEnd={handleDragEnd}
+                  onSetChannelShown={channelBrowse ? handleSetChannelShown : undefined}
+                  onChangeSurveyAnswers={activeHubHasSurvey && activeHubId ? () => setPendingSurveyHubId(activeHubId) : undefined}
                   showWhisperPanel={showWhisperPanel}
                   setShowWhisperPanel={setShowWhisperPanel}
                   voice={voice}
@@ -1546,6 +1726,16 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                     onDismiss={dismissVoiceMoveToast}
                   />
                 )}
+                {identityBackup.showBackupPrompt && (
+                  <IdentityBackupPrompt
+                    onShowPhrase={() => {
+                      identityBackup.setShowBackupPrompt(false);
+                      settingsProfile.setSettingsTab("account");
+                      void openSettings();
+                    }}
+                    onLater={() => identityBackup.setShowBackupPrompt(false)}
+                  />
+                )}
                 {voiceMovePrompt && (
                   <VoiceMovePromptModal
                     channelName={voiceMovePrompt.targetChannelName}
@@ -1558,23 +1748,9 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                     displayName={voiceMoveMenu.displayName}
                     position={voiceMoveMenu.position}
                     channels={voiceMoveChannelOptions}
-                    onMove={(channelId) => { handleMoveMember(voiceMoveMenu.pubkey, channelId); setVoiceMoveMenu(null); }}
+                    onMove={canMoveMembers ? (channelId) => { handleMoveMember(voiceMoveMenu.pubkey, channelId); setVoiceMoveMenu(null); } : undefined}
+                    onKick={canKickVoice ? () => handleKickFromVoice(voiceMoveMenu.currentChannelId, voiceMoveMenu.pubkey) : undefined}
                     onClose={() => setVoiceMoveMenu(null)}
-                  />
-                )}
-                {(video.videoEnabled || video.remoteStreams.size > 0) && (
-                  <VideoGrid
-                    tiles={buildVideoTiles(
-                      video.remoteStreams,
-                      video.videoPubkeys,
-                      users,
-                      voice.speakingPubkeys,
-                      video.pinnedPubkey,
-                    )}
-                    selfStream={video.processedStream}
-                    selfName={myDisplayName ?? t("voice.pip.you")}
-                    onPin={video.setPinnedPubkey}
-                    onUnpin={() => video.setPinnedPubkey(null)}
                   />
                 )}
                 {channelMessages.selectedChannel && (() => {
@@ -1596,14 +1772,20 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                   );
                 })()}
                 <ContentAreaContainer
+                  cameras={cameras}
+                  soundboardChipsByChannel={soundboardChipsByChannel}
                   allianceScrollback={alliances.allianceScrollback}
+                  allianceReadRefused={alliances.allianceReadRefused}
                   view={view}
                   channels={channels}
                   users={users}
                   publicKey={publicKey}
+                  onBreadcrumbCategoryClick={handleBreadcrumbCategoryClick}
+                  selfInvisible={myPresence.status === "invisible"}
                   blockedUsers={blockedUsers}
-                  ignoredUsers={ignoredUsers}
                   knownDisplayNames={knownDisplayNames}
+                  mentionRoles={mentionRoles}
+                  canMentionEveryone={canMentionEveryone}
                   myDisplayName={myDisplayName}
                   isAdmin={isAdmin}
                   myRoles={myRoles}
@@ -1614,7 +1796,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                   setUserContextMenu={setUserContextMenu}
                   slashCommands={slashCommands}
                   openImage={openImage}
-                  setToast={setToast}
+                  showNotice={showNotice}
                   setError={setError}
                   showHubStreams={showHubStreams}
                   setShowHubStreams={setShowHubStreams}
@@ -1627,6 +1809,9 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                   channelMessages={channelMessages}
                   dms={dms}
                   firstNotify={firstNotify}
+                  onShowChannel={channelBrowse
+                    ? (ch) => void handleSetChannelShown([ch.id], true).catch((e) => showNotice(String(e)))
+                    : undefined}
                   savedActions={{
                     isSaved: (messageId) => !!activeHubId && saved.isSaved(activeHubId, messageId),
                     toggleSaved: toggleSaveMessage,
@@ -1651,7 +1836,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
           removeHubConfirm={removeHubConfirm}
           onOpenHomeHubSettings={() => {
             removeHubConfirm.cancel();
-            settingsProfile.setSettingsTab("accounts");
+            settingsProfile.setSettingsTab("homehubs");
             setShowSettings(true);
           }}
           addHub={addHubFlow}
@@ -1666,6 +1851,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
           myRoles={myRoles}
           error={error}
           setToast={setToast}
+          showNotice={showNotice}
           setShowDiscover={setShowDiscover}
           pendingSurveyHubId={pendingSurveyHubId}
           setPendingSurveyHubId={setPendingSurveyHubId}
@@ -1695,22 +1881,23 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
           userContextMenu={userContextMenu}
           setUserContextMenu={setUserContextMenu}
           blockedUsers={blockedUsers}
-          ignoredUsers={ignoredUsers}
           refreshMembers={refreshMembers}
           handleUserDm={handleUserDm}
           handleUserAddFriend={handleUserAddFriend}
           toggleBlockUser={toggleBlockUser}
-          toggleIgnoreUser={toggleIgnoreUser}
           handleDiscoverJoin={handleDiscoverJoin}
           lightbox={lightbox}
           setLightbox={setLightbox}
           encryptionWarning={encryptionWarning}
           showKeyboardShortcuts={showKeyboardShortcuts}
+          keybindings={keybindings.bindings}
           setShowKeyboardShortcuts={setShowKeyboardShortcuts}
         />
 
       </>
     </div>
+    </HubCardContext.Provider>
+    </TakenKeysProvider>
   );
 }
 

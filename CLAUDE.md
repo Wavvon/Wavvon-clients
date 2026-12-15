@@ -190,7 +190,7 @@ This is the part most likely to trip you up.
 
 - **Web is the source of truth.** New components ship straight into `packages/ui`.
 - **Desktop opens a mini-app in a native window** (`open_mini_app`) where web promotes it to `GameModal`. Same `app_open` event, different presentation, and not a parity gap — do not "fix" it by adding the modal to desktop.
-- **A shared component hides a control when its optional prop is absent**, which is how a feature goes missing on one client with nothing failing. `pnpm run check-parity` (`scripts/check-parity-props.mjs`) lists every optional `on*`/`render*` prop only one app supplies; `scripts/parity-baseline.json` holds the known gaps and CI fails on anything new. Porting a feature means deleting its line from the baseline.
+- **A shared component hides a control when its optional prop is absent**, which is how a feature goes missing on one client with nothing failing. `pnpm run check-parity` (`scripts/check-parity-props.mjs`) reads, per shared component, the attributes each app writes where it renders it, and lists every optional prop (and action-object member) only one app supplies, plus any callback one app passes as an empty arrow while the other does real work. `PLATFORM_BOUND` and `NOT_A_FEATURE` in the script hold the deliberate differences, each with its reason; `scripts/parity-baseline.json` holds the known gaps by `Component.prop` with their issue, and CI fails on anything new and on a listed gap that has closed. Porting a feature means deleting its line from the baseline.
 - Components in `packages/ui` are **prop-only**: no closures over App state, no app imports, no platform imports. Data access travels in through callback / actions-object props (`ForumActions`, `MessageRowActions`, ...). Platform-bound features are optional props an app may omit.
 - Parity work on an existing component means **hoisting the web copy into `packages/ui`** and adapting desktop — not hand-porting into desktop's own copy.
 - When the two clients diverge on a feature, converge on the **union**. No shipped capability gets dropped.
@@ -357,6 +357,21 @@ use those. **When you write a spec for anything carrying media, ask what in it
 would still pass with the transport unplugged** — and if the answer is "all of
 it", the spec is about admission and the feature has no coverage.
 
+**The owner's fixed key sorts below almost every random one.** In the camera
+mesh the lower key makes the offer, so every two-party spec drove the owner
+offering and the other half never ran: a newcomer that sorts first offered to
+nobody, on every join, for months, behind green specs (clients#771). A spec
+that depends on key order picks it on purpose (`seedWithKeyBelow`).
+
+**A message that arrives before its session exists is the voice-side form of
+the silent fallthrough.** The hub pushes the video roster and asks peers for
+their voice keys right after `voice_joined`, while the sessions are created
+after an IndexedDB read and after the transport opens. Both were dropped on
+`ref.current?.`; the keys only when a cached peer answered inside a ~20 ms
+window, which is why it showed up as a CI flake on rejoin and never locally.
+Anything routed to a session that is created asynchronously waits in a buffer
+until it exists (`earlyKeysRef`, `earlyMessagesRef`, `earlyZonesRef`).
+
 ---
 
 ## Conventions
@@ -389,6 +404,18 @@ it", the spec is about admission and the feature has no coverage.
   per-file baseline in `packages/i18n/hardcoded-baseline.json`: a file may not
   gain a literal, and the count only ratchets down. Translated a batch? Re-run
   `node packages/i18n/find-hardcoded.mjs --baseline` to bank it.
+- **`packages/i18n/context.json` is the translator notes, English only.** Beside
+  `en.json`: key -> `{ "note": "where it shows", "placeholders": { "name": "what it
+  stands for" } }`, both optional, written by hand from the call sites. The
+  translation editor shows `note` under the English source and the placeholder
+  note after a "missing placeholder" check. It is loaded lazily by the editor
+  only (`loadContext`), never put in a language pack and never translated.
+  `check-context` (`apps/web`, CI) fails on a note for a key that is gone from
+  `en.json` and on a placeholder note the English does not have; it does not
+  ask for a note on every key. Every key with a placeholder or a plural has one;
+  add a note when a key is a single word that means different things by place
+  (Join, Leave, Ban). Renaming or deleting a key in `en.json` means doing the
+  same in `context.json`.
 - **Messages are ICU: `{name}`, one brace.** The app initialises i18next with
   i18next-icu, so `{{name}}` — i18next's own interpolation — is a malformed ICU
   argument and renders as its own braces on screen. Two keys shipped that way

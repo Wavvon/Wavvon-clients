@@ -1,0 +1,137 @@
+name: Desktop e2e
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    runs-on: windows-2022
+    timeout-minutes: 150
+
+    env:
+      HUB_HTTP_PORT: "3010"
+      HUB_VOICE_UDP_PORT: "3011"
+      OWNER_PUBKEY: "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8"
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Wavvon/Wavvon-server
+          ref: develop
+          path: _server
+
+      - uses: LABSN/sound-ci-helpers@8d23f568d34e481a2ce2bc94445795476d29b53a # v1.0.5
+
+      - name: Allow microphone access
+        shell: pwsh
+        run: |
+          foreach ($root in "HKLM:", "HKCU:") {
+            foreach ($key in "microphone", "microphone\NonPackaged") {
+              $path = "$root\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$key"
+              New-Item -Path $path -Force | Out-Null
+              Set-ItemProperty -Path $path -Name Value -Value Allow
+            }
+          }
+
+      - name: Keep crash dumps of the desktop app
+        shell: pwsh
+        run: |
+          $path = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\wavvon-desktop.exe"
+          New-Item -Path $path -Force | Out-Null
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\crash-dumps" | Out-Null
+          Set-ItemProperty -Path $path -Name DumpFolder -Value "$env:RUNNER_TEMP\crash-dumps" -Type ExpandString
+          Set-ItemProperty -Path $path -Name DumpType -Value 2 -Type DWord
+          Set-ItemProperty -Path $path -Name DumpCount -Value 5 -Type DWord
+
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+
+      - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+        with:
+          workspaces: |
+            _server
+            .
+
+      - name: Build the hub
+        working-directory: _server
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: cargo build -p wavvon-hub
+
+      - name: Build the desktop shell
+        run: cargo build -p wavvon-desktop
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium
+        run: pnpm --filter wavvon-web exec playwright install chromium
+
+      - name: Start the hub
+        env:
+          WAVVON_OWNER_PUBKEY: ${{ env.OWNER_PUBKEY }}
+          WAVVON_HTTP_PORT: ${{ env.HUB_HTTP_PORT }}
+          WAVVON_VOICE_UDP_PORT: ${{ env.HUB_VOICE_UDP_PORT }}
+          WAVVON_PUBLIC_URL: http://localhost:${{ env.HUB_HTTP_PORT }}
+          WAVVON_WEB_CLIENT_DIR: ""
+          WAVVON_AUTH_RATE_BURST: "200"
+          WAVVON_AUTH_RATE_PER_SEC: "50"
+        run: |
+          mkdir -p "$RUNNER_TEMP/hub"
+          cd "$RUNNER_TEMP/hub"
+          "$GITHUB_WORKSPACE/_server/target/debug/wavvon-hub.exe" > "$RUNNER_TEMP/hub.log" 2>&1 &
+          for i in $(seq 1 180); do
+            if curl -fsS -m 2 "http://localhost:$HUB_HTTP_PORT/info" >/dev/null; then
+              echo "hub answered /info after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::hub never answered /info"
+          cat "$RUNNER_TEMP/hub.log"
+          exit 1
+
+      - name: Desktop e2e
+        working-directory: apps/web
+        env:
+          WAVVON_E2E_HUB_URL: http://localhost:${{ env.HUB_HTTP_PORT }}
+        run: pnpm run test:e2e:desktop
+
+      - name: Hub log
+        if: always()
+        run: cat "$RUNNER_TEMP/hub.log" || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: desktop-e2e-report
+          path: |
+            apps/web/playwright-report
+            apps/web/test-results
+          retention-days: 7
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: desktop-crash-dumps
+          path: ${{ runner.temp }}/crash-dumps
+          if-no-files-found: ignore
+          retention-days: 7

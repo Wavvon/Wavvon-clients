@@ -27,7 +27,8 @@ describe("acquireHubToken", () => {
     await expect(
       acquireHubToken("https://hub.example", "ab".repeat(32), "cd".repeat(32), 0, 0),
     ).rejects.toThrow(/32|36-byte/);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // Nothing was signed and sent: no /auth/verify.
+    expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith("/auth/verify"))).toBe(false);
   });
 });
 
@@ -65,7 +66,8 @@ describe("acquireHubToken with a server that names no scheme", () => {
     await expect(
       acquireHubToken("https://hub.example", "ab".repeat(32), "cd".repeat(32), 0, 0),
     ).rejects.toThrow(/scheme/);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // Nothing was signed and sent: no /auth/verify.
+    expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith("/auth/verify"))).toBe(false);
   });
 });
 

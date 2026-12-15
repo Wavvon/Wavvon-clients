@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import i18n from "@wavvon/i18n";
-import { listAccounts, switchAccountGuarded, SWITCH_BLOCKED_COOLDOWN } from "../accounts/store";
+import { listAccounts } from "../accounts/store";
 import { markIdentityBackedUp } from "../utils/identityBackup";
-import { deviceThemeStore, useThemes } from "@wavvon/ui";
+import { askConfirm, deviceThemeStore, useThemes } from "@wavvon/ui";
 import type { SettingsTab } from "../components/SettingsPage";
 
 interface UseSettingsProfileParams {
@@ -32,11 +32,13 @@ export function useSettingsProfile({ setError, setToast }: UseSettingsProfilePar
   }
 
   async function handleClearLocalData() {
-    const ok = confirm(
-      "Clear local preferences?\n\nThis wipes unread, mutes, pinned channels, collapsed categories, voice settings, and recently-used emojis.\n\nYour identity and saved hubs are kept.",
-    );
+    const ok = await askConfirm({
+      title: "Clear local preferences?\n\nThis wipes unread, mutes, pinned channels, collapsed categories, voice settings, and recently-used emojis.\n\nYour identity and saved hubs are kept.",
+      confirmLabel: i18n.t("confirm.yes_clear"),
+      danger: true,
+    });
     if (!ok) return;
-    const confirm2 = confirm(i18n.t("confirm.cannot_undo"));
+    const confirm2 = await askConfirm({ title: i18n.t("confirm.cannot_undo"), confirmLabel: i18n.t("confirm.yes_clear"), danger: true });
     if (!confirm2) return;
     try {
       await invoke("clear_local_data");
@@ -49,22 +51,6 @@ export function useSettingsProfile({ setError, setToast }: UseSettingsProfilePar
       setTimeout(() => window.location.reload(), 600);
     } catch (e) {
       setError(String(e));
-    }
-  }
-
-  async function handleRecoverIdentity(phrase: string) {
-    try {
-      // Brings the identity on as its own account (or finds it) and switches
-      // to it in place; the active account is never overwritten.
-      const id = await invoke<string>("recover_identity_from_phrase", { phrase });
-      setRecoveryPhrase(null);
-      const refused = await switchAccountGuarded(id);
-      if (refused) {
-        throw new Error(refused === SWITCH_BLOCKED_COOLDOWN ? i18n.t("settings.account.accounts.switch_cooldown") : refused);
-      }
-    } catch (e) {
-      setError(String(e));
-      throw e;
     }
   }
 
@@ -90,7 +76,6 @@ export function useSettingsProfile({ setError, setToast }: UseSettingsProfilePar
     copiedKey,
     handleShowRecovery,
     handleClearLocalData,
-    handleRecoverIdentity,
     copyPublicKey,
   };
 }

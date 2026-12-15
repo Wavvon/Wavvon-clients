@@ -32,9 +32,17 @@ struct SavedIdentity {
     security_level: Option<u32>,
 }
 
+/// A fresh Ed25519 key from the OS RNG. Mirrors wavvon_identity: ed25519-dalek 3
+/// takes a rand_core 0.10 RNG, so the seed is filled here instead.
+pub fn random_signing_key() -> SigningKey {
+    let mut seed = zeroize::Zeroizing::new([0u8; 32]);
+    OsRng.fill_bytes(&mut *seed);
+    SigningKey::from_bytes(&seed)
+}
+
 impl Identity {
     pub fn generate() -> Self {
-        let signing_key = SigningKey::generate(&mut OsRng);
+        let signing_key = random_signing_key();
         Self {
             signing_key,
             security_nonce: 0,
@@ -184,7 +192,7 @@ impl Identity {
     /// error. Every DM and voice-key path routes through here so there is
     /// exactly one place that choice is made.
     ///
-    // ponytail: re-reads paired_identity.json per call, so decrypting a page
+    // Re-reads paired_identity.json per call, so decrypting a page
     // of DMs stats (primary device) or reads+parses (paired device) that file
     // once per message. It is a sub-KB file and the alternative is caching
     // keyed on the active account, which has to invalidate on account switch
@@ -248,7 +256,7 @@ pub struct DeviceSubkey {
 impl DeviceSubkey {
     pub fn generate() -> Self {
         Self {
-            signing_key: SigningKey::generate(&mut OsRng),
+            signing_key: random_signing_key(),
         }
     }
 
@@ -869,24 +877,6 @@ pub fn federated_plaintext_dm_signing_bytes(
     buf
 }
 
-/// What a group member signs to add someone to a group DM or to leave it
-/// (`dm_member_change_signing_bytes` in the server identity crate).
-pub fn dm_member_change_signing_bytes(
-    conversation_id: &str,
-    actor: &str,
-    added: &[String],
-    removed: &[String],
-    issued_at: u64,
-) -> Vec<u8> {
-    let mut buf = b"wavvon/dm-member-change/v1 ".to_vec();
-    write_str(&mut buf, conversation_id);
-    write_str(&mut buf, actor);
-    write_str_vec(&mut buf, added);
-    write_str_vec(&mut buf, removed);
-    write_u64_le(&mut buf, issued_at);
-    buf
-}
-
 // ---------------------------------------------------------------------------
 // Wire-format test vectors
 // ---------------------------------------------------------------------------
@@ -1233,54 +1223,6 @@ mod wire_vector_tests {
         assert_eq!(hex::encode(unwrapped), s(v, "blob_key"));
     }
 
-    fn group_dm_envelope_sb() -> Vec<u8> {
-        let v = vector("group_dm_envelope");
-        crate::dm::group_envelope_signing_bytes(
-            &s(v, "conversation_id"),
-            n(v, "sender_key_version") as u32,
-            n(v, "iteration") as u32,
-            &s(v, "ciphertext"),
-            &s(v, "nonce"),
-        )
-    }
-
-    #[test]
-    fn group_dm_envelope_signing_bytes_vector() {
-        assert_signing_bytes("group_dm_envelope", &group_dm_envelope_sb());
-    }
-
-    #[test]
-    fn group_dm_envelope_signature_vector() {
-        assert_signed("group_dm_envelope", "signature", &group_dm_envelope_sb());
-    }
-
-    /// Recipients arrive unsorted in the vector, to exercise the canonical
-    /// sort by recipient_pubkey.
-    fn sender_key_dist_sb() -> Vec<u8> {
-        let v = vector("sender_key_dist");
-        let recipients: Vec<(String, String)> = inp(v, "recipients")
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|p| (crate::wire_vectors::r(&p[0]), crate::wire_vectors::r(&p[1])))
-            .collect();
-        crate::dm::sender_key_dist_signing_bytes(
-            &s(v, "conversation_id"),
-            n(v, "version") as u32,
-            &recipients,
-        )
-    }
-
-    #[test]
-    fn sender_key_dist_signing_bytes_vector() {
-        assert_signing_bytes("sender_key_dist", &sender_key_dist_sb());
-    }
-
-    #[test]
-    fn sender_key_dist_signature_vector() {
-        assert_signed("sender_key_dist", "signature", &sender_key_dist_sb());
-    }
-
     // -----------------------------------------------------------------------
     // Recovery-attestation bundle (docs/recovery-attestation.md §2, §4).
     // -----------------------------------------------------------------------
@@ -1464,20 +1406,6 @@ mod wire_vector_tests {
         );
         assert_signing_bytes("federated_plaintext_dm_v2", &sb);
         assert_signed("federated_plaintext_dm_v2", "signature", &sb);
-    }
-
-    #[test]
-    fn dm_member_change_matches_the_server_vector() {
-        let v = vector("dm_member_change");
-        let sb = dm_member_change_signing_bytes(
-            &s(v, "conversation_id"),
-            &s(v, "actor"),
-            &strings(v, "added"),
-            &strings(v, "removed"),
-            n(v, "timestamp"),
-        );
-        assert_signing_bytes("dm_member_change", &sb);
-        assert_signed("dm_member_change", "signature", &sb);
     }
 
     #[test]

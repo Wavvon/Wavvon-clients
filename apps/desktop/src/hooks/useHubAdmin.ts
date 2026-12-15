@@ -9,7 +9,7 @@ import type {
   InviteInfo,
   PendingUser,
 } from "../types";
-import type { HubAdminTab, NameColorMode, SurveyResponseAdmin } from "@wavvon/ui";
+import { askConfirm, type HubAdminTab, type NameColorMode, type SurveyResponseAdmin } from "@wavvon/ui";
 import i18n from "@wavvon/i18n";
 
 interface UseHubAdminParams {
@@ -31,7 +31,7 @@ export function useHubAdmin({
   onMemberRemoved,
 }: UseHubAdminParams) {
   const [showHubAdmin, setShowHubAdmin] = useState(false);
-  const [hubAdminTab, setHubAdminTab] = useState<HubAdminTab>("overview");
+  const [hubAdminTab, setHubAdminTab] = useState<HubAdminTab>("card");
   const [myRoles, setMyRoles] = useState<RoleInfo[]>([]);
   const [myApprovalStatus, setMyApprovalStatus] = useState<
     "approved" | "pending" | "unknown"
@@ -39,9 +39,6 @@ export function useHubAdmin({
   const [adminHubName, setAdminHubName] = useState("");
   const [adminHubDescription, setAdminHubDescription] = useState("");
   const [adminHubIcon, setAdminHubIcon] = useState("");
-  const [adminWelcomeLabel, setAdminWelcomeLabel] = useState("");
-  const [adminFarewellLabel, setAdminFarewellLabel] = useState("");
-  const [adminWelcomeInviteUrl, setAdminWelcomeInviteUrl] = useState("");
   const [adminMembers, setAdminMembers] = useState<MemberAdminInfo[]>([]);
   const [adminBans, setAdminBans] = useState<BanInfo[]>([]);
   const [adminMutes, setAdminMutes] = useState<MuteInfo[]>([]);
@@ -66,23 +63,20 @@ export function useHubAdmin({
 
   async function openHubAdmin() {
     setShowHubAdmin(true);
-    setHubAdminTab("overview");
+    setHubAdminTab("card");
     try {
       const branding = await invoke<{
         name: string;
         description: string | null;
         icon: string | null;
-        welcome_label: string | null;
-        farewell_label: string | null;
-        welcome_invite_url: string | null;
       }>("get_hub_branding");
       setAdminHubName(branding.name);
       setAdminHubDescription(branding.description ?? "");
       setAdminHubIcon(branding.icon ?? "");
-      setAdminWelcomeLabel(branding.welcome_label ?? "");
-      setAdminFarewellLabel(branding.farewell_label ?? "");
-      setAdminWelcomeInviteUrl(branding.welcome_invite_url ?? "");
-
+    } catch {
+      // A viewer without hub.settings is refused these reads; their page is greyed instead.
+    }
+    try {
       const settings = await invoke<{
         require_approval: boolean;
         invite_only: boolean;
@@ -104,8 +98,8 @@ export function useHubAdmin({
       setAfkTimeoutSecs(settings.afk_timeout_secs ?? 300);
       setNameColorMode(settings.name_color_mode ?? "role_over_user");
       setMaxAttachmentBytes(settings.max_attachment_bytes ?? 3 * 1024 * 1024);
-    } catch (e) {
-      setError(String(e));
+    } catch {
+      // Refused for a viewer without hub.settings; their page is greyed instead.
     }
     const hubUrl = activeHubUrl();
     if (hubUrl) {
@@ -131,9 +125,6 @@ export function useHubAdmin({
         requireApproval,
         minSecurityLevel,
         maxChannelDepth,
-        welcomeLabel: adminWelcomeLabel,
-        farewellLabel: adminFarewellLabel,
-        welcomeInviteUrl: adminWelcomeInviteUrl,
         timezone: hubTimezone,
         birthdaysEnabled,
         afkChannelId,
@@ -144,17 +135,14 @@ export function useHubAdmin({
       const refreshed = await invoke<Hub[]>("list_hubs");
       setHubs(() => refreshed);
     } catch (e) {
-      setError(String(e));
+      throw new Error(String(e));
     }
   }
 
+  // Throws on failure: the settings draft keeps the change and says why.
   async function handleHubListedChange(next: boolean) {
-    try {
-      await invoke("set_hub_listed", { hubUrl: activeHubUrl(), listed: next });
-      setHubListedState(next);
-    } catch (e) {
-      setError(String(e));
-    }
+    await invoke("set_hub_listed", { hubUrl: activeHubUrl(), listed: next });
+    setHubListedState(next);
   }
 
   async function refreshPending() {
@@ -206,7 +194,7 @@ export function useHubAdmin({
 
   async function handleBanMember(publicKey: string) {
     const reason = prompt("Reason for ban (optional)");
-    if (reason === null || !confirm(i18n.t("confirm.ban_user"))) return false;
+    if (reason === null || !(await askConfirm({ title: i18n.t("confirm.ban_user"), confirmLabel: i18n.t("hub.admin.members.ban"), danger: true }))) return false;
     await invoke("ban_user_cmd", { targetPublicKey: publicKey, reason: reason.trim() || null });
     removeMember(publicKey);
   }
@@ -262,7 +250,7 @@ export function useHubAdmin({
   }
 
   async function handleUnban(publicKey: string) {
-    if (!confirm(i18n.t("confirm.unban_user"))) return;
+    if (!(await askConfirm({ title: i18n.t("confirm.unban_user"), confirmLabel: i18n.t("hub.admin.bans.unban"), danger: true }))) return;
     try {
       await invoke("unban_user", { targetPublicKey: publicKey });
       setToast(i18n.t("toast.unbanned"));
@@ -285,18 +273,25 @@ export function useHubAdmin({
     maxUses: number | null,
     expiresInSeconds: number | null,
     grantRoleId: string | null,
+    boundPubkey?: string | null,
+    code?: string | null,
   ) {
-    try {
-      await invoke<InviteInfo>("create_invite", { maxUses, expiresInSeconds, grantRoleId });
-      await refreshInvites();
-      setToast(i18n.t("toast.invite_created"));
-    } catch (e) {
-      setError(String(e));
-    }
+    // A refusal (a taken code) goes back to the form, which shows it beside
+    // the field instead of in the error banner.
+    const invite = await invoke<InviteInfo>("create_invite", {
+      maxUses,
+      expiresInSeconds,
+      grantRoleId,
+      boundPubkey: boundPubkey ?? null,
+      code: code ?? null,
+    });
+    await refreshInvites();
+    setToast(i18n.t("toast.invite_created"));
+    return invite;
   }
 
   async function handleRevokeInvite(code: string) {
-    if (!confirm(i18n.t("confirm.revoke_invite", { code }))) return;
+    if (!(await askConfirm({ title: i18n.t("confirm.revoke_invite", { code }), confirmLabel: i18n.t("confirm.yes_revoke"), danger: true }))) return;
     try {
       await invoke("revoke_invite", { code });
       await refreshInvites();
@@ -312,6 +307,8 @@ export function useHubAdmin({
       refreshPending();
       refreshVoiceMutes();
       refreshMutes();
+    } else if (tab === "requests") {
+      refreshPending();
     } else if (tab === "bans") {
       refreshBans();
     } else if (tab === "invites") {
@@ -334,12 +331,6 @@ export function useHubAdmin({
     setAdminHubDescription,
     adminHubIcon,
     setAdminHubIcon,
-    adminWelcomeLabel,
-    adminFarewellLabel,
-    setAdminFarewellLabel,
-    setAdminWelcomeLabel,
-    adminWelcomeInviteUrl,
-    setAdminWelcomeInviteUrl,
     adminMembers,
     adminBans,
     adminInvites,

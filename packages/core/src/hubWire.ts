@@ -24,6 +24,9 @@ export interface RoleInfo {
   color: string | null;
   icon: string | null;
   category_id: string | null;
+  /** Whether anyone may notify its holders with `@name` (`mentions.roles`);
+   *  absent from a hub that predates it. */
+  mentionable?: boolean;
 }
 
 export interface RoleCategory {
@@ -188,15 +191,6 @@ export interface WsScreenShareStarted {
   has_audio: boolean;
 }
 
-export interface WsScreenShareChunkOut {
-  type: "screen_share_chunk";
-  channel_id: string;
-  stream_id: string;
-  sharer_pubkey: string;
-  seq: number;
-  is_init: boolean;
-}
-
 export interface WsScreenShareStopped {
   type: "screen_share_stopped";
   channel_id: string;
@@ -219,6 +213,9 @@ export interface PendingAllianceInvite {
   invite_token: string;
   message: string | null;
   created_at: number;
+  /** What the inviter stated about the alliance (`links.names`); null when it did not. */
+  member_hub_names?: string[] | null;
+  shared_channel_count?: number | null;
 }
 
 export interface LobbyStatus {
@@ -296,6 +293,8 @@ export interface SurveySubmitResult {
 
 export interface SurveyChoiceAdmin extends SurveyChoice {
   role_ids: string[];
+  /** Channels the choice shows to whoever picks it (`channels.browse`). */
+  channel_ids?: string[];
 }
 
 export interface SurveyQuestionAdmin extends SurveyQuestion {
@@ -328,11 +327,6 @@ export interface HubCertification {
 }
 
 export interface BlockEntry {
-  pubkey: string;
-  since: number;
-}
-
-export interface IgnoreEntry {
   pubkey: string;
   since: number;
 }
@@ -416,10 +410,6 @@ export interface AllianceSharedChannel {
   channel_type: "text" | "voice" | "forum" | "banner" | "spawner";
   parent_id: string | null;
   is_category: boolean;
-  /** Policy governing writes proxied from other alliance-member hubs into
-   * this channel (forum federation phase 2). Absent from peers that haven't
-   * upgraded yet; treat as "replies_only", the hub-side column default. */
-  forum_remote_write?: "none" | "replies_only" | "posts_and_replies";
 }
 
 // --- Badges: both copies were wrong ----------------------------------------
@@ -450,6 +440,8 @@ export interface HubBadge {
   label: string;
   payload: BadgePayload;
   accepted_at: number;
+  /** The issuer's name as it sent it (`links.names`). */
+  issuer_name?: string | null;
 }
 
 /// `GET /badges/pending` → `routes/badges.rs::PendingBadgeResponse`.
@@ -462,6 +454,8 @@ export interface PendingBadgeOffer {
   id: string;
   from_hub_pubkey: string;
   from_hub_url: string;
+  /** The issuer's name as it sent it (`links.names`). */
+  from_hub_name?: string | null;
   label: string;
   note: string | null;
   payload: BadgePayload;

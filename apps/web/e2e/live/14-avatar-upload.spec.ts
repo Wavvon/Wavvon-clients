@@ -36,13 +36,13 @@ test("upload an avatar image; it saves as a data URL", async ({ page }) => {
   });
 
   // The card's avatar renders the cropped data URL (JPEG).
-  const preview = page.locator(".profile-card-avatar-wrap img.avatar-img");
+  const preview = page.locator(".pc-avatar img.avatar-img");
   await expect(preview).toBeVisible({ timeout: 10000 });
   await expect(preview).toHaveAttribute("src", /^data:image\/jpeg/);
 
   // Save → hub stores a data-URL avatar.
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByText("Saved", { exact: false }).first()).toBeVisible({ timeout: 5000 });
+  await page.locator(".settings-save-notice").getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".settings-save-notice-text")).toHaveText("Saved", { timeout: 5000 });
   const me = await hubApi<{ avatar: string | null }>(page, "/me");
   expect(me.avatar ?? "").toMatch(/^data:image\/jpeg/);
 });

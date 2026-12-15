@@ -41,3 +41,30 @@ export function markIdentityBackedUp(accountId: string | null | undefined): void
     // Storage unavailable: the nudge reappears, which is the safe direction.
   }
 }
+
+// Separate from the flag above so "already asked" outlives "still unsaved":
+// the prompt fires once, at the first message, and after that the marker on
+// the avatar menu is the only reminder (same as web).
+const PROMPTED_KEY = "wavvon.identity_backup_prompted";
+
+function readPrompted(): Record<string, boolean> {
+  try {
+    return JSON.parse(localStorage.getItem(PROMPTED_KEY) ?? "{}") as Record<string, boolean>;
+  } catch {
+    return {};
+  }
+}
+
+export function wasBackupPrompted(accountId: string | null | undefined): boolean {
+  if (!accountId) return true;
+  return readPrompted()[accountId] === true;
+}
+
+export function markBackupPrompted(accountId: string | null | undefined): void {
+  if (!accountId) return;
+  try {
+    localStorage.setItem(PROMPTED_KEY, JSON.stringify({ ...readPrompted(), [accountId]: true }));
+  } catch {
+    // Storage unavailable: asking again is the safe direction.
+  }
+}

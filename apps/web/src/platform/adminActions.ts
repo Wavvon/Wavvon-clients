@@ -6,7 +6,7 @@ import {
   getUserProfile, listRoleCategories, patchMyProfileOnHub,
   activeHubSupports, listPermissionCatalogue,
 } from "@platform";
-import { getHubSettings, saveHubSettings } from "@platform";
+import { getHubSettings, saveHubSettings, hubFetch } from "@platform";
 import {
   getChannelPermissions, setChannelRolePermissions, clearChannelRolePermissions,
   listChannelBans, banFromChannel, unbanFromChannel,
@@ -21,20 +21,22 @@ import {
   createHubIcon, renameHubIcon, deleteHubIcon,
   getAuditLog,
   listCertIssuances, getCertSettings, saveCertSettings, issueCertManual, revokeCert, grantUserBadge,
+  listCertTypes, createCertType, deleteCertType,
   listSoundboardClips, uploadSoundboardClip, deleteSoundboardClip,
-  listPendingUsers, approvePendingUser, setLobbySettings, setChallengeSettings,
+  setLobbySettings, setChallengeSettings, getLobbyWelcome,
   getSurveyAdmin, setSurveyAdmin, getSurveyResponses,
   getApplicationAdmin, setApplicationAdmin,
   listAlliances, createAlliance, leaveAlliance,
   listPendingAllianceInvites, acceptAllianceInvite, declineAllianceInvite,
   listAllianceSharedChannels, shareChannelWithAlliance, unshareChannelFromAlliance,
-  setAllianceVoiceRemoteJoin,
   createAllianceInvite, sendAlliancePushInvite, joinAllianceByCode,
-  getAlliancePeopleVisible, setAlliancePeopleVisible,
+  getAlliance, getOwnHubKey, setAlliancePeopleVisible,
   listAllianceManagers, grantAllianceManager, revokeAllianceManager,
+  listAllianceRoles, createAllianceRole, updateAllianceRole, deleteAllianceRole,
+  listAllianceRoleHolders, addAllianceRoleHolder, removeAllianceRoleHolder,
   getAllianceMembers, listHubs, getActiveHubId, rawFetch,
 } from "@platform";
-import { knownIssuerHubs, type IssuerHub, type StickerPacksActions, type StickerStorageActions, type StickerSettingsActions } from "@wavvon/ui";
+import { knownIssuerHubs, type AllianceRoleActions, type IssuerHub, type StickerPacksActions, type StickerStorageActions, type StickerSettingsActions } from "@wavvon/ui";
 import {
   listStickerPacks, createStickerPack, renameStickerPack, deleteStickerPack,
   uploadStickerToPack, removeStickerFromPack,
@@ -46,14 +48,19 @@ import {
   adminListWebhooks, adminCreateWebhook, adminRegenerateWebhook, adminDeleteWebhook,
 } from "./commands/apps";
 import {
+  getBanlistSettings, getBanlistEntries, getBanlistOverrides,
+  addBanlistSource, removeBanlistSource, updateBanlistSourcePolicy,
+  addBanlistOverride, removeBanlistOverride, setBanlistPublish,
+} from "./commands/moderation";
+import {
 } from "@platform";
 import { loadDefaultProfile, saveDefaultProfile, loadFollowsDefault } from "../utils/profiles";
 import type {
   UserProfileCardActions,
   ChannelPermissionsTabActions, ChannelBansTabActions, ChannelTalkPowerTabActions,
   RolesSectionActions, MemberRoleManagerActions, ServerTagsSectionActions, InviteManagerActions,
-  AuditLogSectionActions, CertificationsSectionActions,
-  SoundboardAdminSectionActions, OnboardingAdminSectionActions,
+  AuditLogSectionActions, MemberCertActions, EntryRequirementsActions, BadgesSectionActions, FederatedBanlistActions,
+  SoundboardAdminSectionActions,
 } from "@wavvon/ui";
 
 // The member profile card's own-profile save also propagates to every other
@@ -100,7 +107,7 @@ export const channelTalkPowerTabActions: ChannelTalkPowerTabActions = {
 };
 
 export const rolesActions = {
-  listRoles, createRole, updateRole, deleteRole,
+  listRoles, createRole, updateRole, deleteRole, assignRoleToUser, removeRoleFromUser,
   listRoleCategories, createRoleCategory, updateRoleCategory, deleteRoleCategory,
   // What this screen offers to tick comes from the hub, exactly as it does on
   // the channel overwrite tab. Gated on the capability because an older hub
@@ -111,6 +118,7 @@ export const rolesActions = {
 
 /** `rolesActions` plus one-call reordering, for a hub advertising `roles.order`. */
 export const rolesActionsWithOrder: RolesSectionActions = { ...rolesActions, reorderRoles };
+export const rolesActionsWithEveryoneOrder: RolesSectionActions = { ...rolesActionsWithOrder, everyoneMovable: true };
 
 export const memberRoleActions = { listRoles, listUserRoles, assignRoleToUser, removeRoleFromUser } as MemberRoleManagerActions;
 
@@ -143,11 +151,25 @@ async function listKnownIssuerHubs(): Promise<IssuerHub[]> {
   return knownIssuerHubs(listHubs(), partners, listHubs().find((h) => h.hub_id === getActiveHubId())?.hub_url);
 }
 
-export const certActions = {
-  listCertIssuances, getCertSettings, saveCertSettings, issueCertManual, revokeCert, grantUserBadge,
+export const memberCertActions: MemberCertActions = {
+  listCertIssuances, getCertSettings, saveCertSettings, issueCertManual, revokeCert,
+  listCertTypes, createCertType, deleteCertType,
+};
+
+export const banlistActions: FederatedBanlistActions = {
+  getBanlistSettings, getBanlistEntries, getBanlistOverrides,
+  addBanlistSource, removeBanlistSource, updateBanlistSourcePolicy,
+  addBanlistOverride, removeBanlistOverride, setBanlistPublish,
+};
+
+export const entryActions: EntryRequirementsActions = {
+  getCertSettings, saveCertSettings, listCertTypes,
   listKnownHubs: listKnownIssuerHubs,
   lookupHub: lookupIssuerHub,
-} as CertificationsSectionActions;
+  setLobbySettings, setChallengeSettings, getLobbyWelcome,
+};
+
+export const badgeActions: BadgesSectionActions = { grantUserBadge };
 
 export const soundboardActions = {
   listSoundboardClips, uploadSoundboardClip, deleteSoundboardClip, fetchSoundboardAudioBytes,
@@ -175,20 +197,14 @@ export const stickerSettingsActions: StickerSettingsActions = {
   saveSettings: saveStickerSettings,
 };
 
-export const onboardingActions = {
-  listPendingUsers, approvePendingUser, setLobbySettings, setChallengeSettings,
-} as OnboardingAdminSectionActions;
-
 export const allianceActions = {
   listAlliances, createAlliance, leaveAlliance,
   listPendingAllianceInvites,
   acceptAllianceInvite: (inviteId: string, ownHubUrl: string) => acceptAllianceInvite(inviteId, ownHubUrl).then(() => {}),
   declineAllianceInvite,
   listAllianceSharedChannels, shareChannelWithAlliance, unshareChannelFromAlliance,
-  setAllianceVoiceRemoteJoin,
   createAllianceInvite, sendAlliancePushInvite,
-  getAlliancePeopleVisible: (allianceId: string) =>
-    activeHubSupports("alliance.people") ? getAlliancePeopleVisible(allianceId) : Promise.resolve(null),
+  getAlliance, ownHubKey: getOwnHubKey,
   setAlliancePeopleVisible,
   listAllianceManagers: (allianceId: string) =>
     activeHubSupports("alliance.permissions") ? listAllianceManagers(allianceId) : Promise.resolve(null),
@@ -196,6 +212,18 @@ export const allianceActions = {
   revokeAllianceManager,
   joinAllianceByCode: (inviterHubUrl: string, allianceId: string, inviteToken: string, ownHubUrl: string) =>
     joinAllianceByCode(inviterHubUrl, allianceId, inviteToken, ownHubUrl).then(() => {}),
+};
+
+/** Alliance roles, for a hub advertising `alliance.roles`. */
+export const allianceRoleActions: AllianceRoleActions = {
+  list: listAllianceRoles,
+  create: createAllianceRole,
+  update: updateAllianceRole,
+  remove: deleteAllianceRole,
+  holders: listAllianceRoleHolders,
+  addHolder: addAllianceRoleHolder,
+  removeHolder: removeAllianceRoleHolder,
+  channelPermissions: getChannelPermissions,
 };
 
 export const hubIconActions = { listHubIcons, createHubIcon, renameHubIcon, deleteHubIcon };
@@ -212,5 +240,12 @@ export const surveyActions = {
   getSurveyAdmin, setSurveyAdmin, getSurveyResponses,
   loadAssignableRoles: () =>
     listRoles().then((roles) => roles.filter((r) => r.id !== "builtin-owner").map((r) => ({ id: r.id, name: r.name }))),
+};
+
+/** On a hub with `channels.browse`, a survey choice can also show channels. */
+export const surveyActionsWithChannels = {
+  ...surveyActions,
+  loadChannels: () =>
+    hubFetch("/channels").then((r) => r.json() as Promise<{ id: string; name: string; is_category: boolean }[]>),
 };
 

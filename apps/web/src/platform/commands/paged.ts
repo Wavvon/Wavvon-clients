@@ -65,7 +65,7 @@ export async function fetchAllPages<T>(opts: {
 /** The hub clamps every one of these lists to 500. */
 export const LIST_PAGE_SIZE = 500;
 
-// ponytail: 20k rows is more than any of these lists is expected to hold, and
+// 20k rows is more than any of these lists is expected to hold, and
 // the cap only exists so a server that stops advancing the cursor cannot spin
 // here forever. Raise it if a real hub ever gets that far.
 export const LIST_MAX_PAGES = 40;

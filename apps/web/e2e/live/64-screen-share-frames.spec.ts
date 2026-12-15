@@ -7,8 +7,8 @@ import { channelButton, createChannel, expectInHub, newMemberPage, uniqueName } 
 // stopped before 2026-09-10: it asserts the viewer's `.screen-share-panel`
 // renders. That panel renders from `screen_share_started` — state the hub
 // pushes over the WebSocket — and the `<video>` inside it gets its source
-// separately, so the panel appears whether or not a single chunk ever
-// arrives, is appended to the SourceBuffer, or decodes. That is exactly the
+// separately, so the panel appears whether or not a single packet ever
+// arrives or decodes. That is exactly the
 // shape that hid two complete voice failures (shipped log, 2026-09-10): the
 // roster was right, the transport looked right, and nobody heard anything.
 //
@@ -19,7 +19,7 @@ import { channelButton, createChannel, expectInHub, newMemberPage, uniqueName } 
 
 async function joinVoice(page: Page, channel: string) {
   await channelButton(page, channel).dblclick();
-  await expect(page.locator(".voice-status-label").first()).toHaveText(`#${channel}`, {
+  await expect(page.locator(".voice-status-room").first()).toHaveText(`${channel}`, {
     timeout: 15000,
   });
 }
@@ -75,9 +75,8 @@ test("a screen share arrives as decoded frames, not just a panel", async ({ page
     expect(selfDecoded, "the sharer must be capturing something").not.toBeNull();
 
     // The claim: pixels crossed the hub and decoded on the other side. The
-    // sharer's MediaRecorder emits on an interval, and MSE needs the init
-    // segment plus a media segment before the first frame, so this is given
-    // room.
+    // connection needs its ICE and DTLS handshake and a keyframe before the
+    // first frame, so this is given room.
     await expect
       .poll(async () => (await decodedState(viewer))?.videoWidth ?? 0, {
         timeout: 60000,

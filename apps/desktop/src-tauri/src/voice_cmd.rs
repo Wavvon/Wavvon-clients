@@ -163,6 +163,7 @@ fn start_voice(
     let speaking_ws = ws_tx.clone();
     let speaking_channel_id = channel_id.clone();
     let speaking_app = app.clone();
+    let silenced = state.voice_silenced.clone();
 
     std::thread::spawn(move || {
         let rt = match tokio::runtime::Runtime::new() {
@@ -192,15 +193,19 @@ fn start_voice(
                 custom_channels: saved.custom_channels,
                 custom_frame_ms: saved.custom_frame_ms,
                 custom_complexity: saved.custom_complexity,
+                silenced,
             };
+            eprintln!("voice: opening audio devices");
             let mut pipeline =
                 match wavvon_voice::AudioPipeline::start_p2p_with_settings(vsettings).await {
                     Ok(p) => p,
                     Err(e) => {
+                        eprintln!("voice: audio devices failed: {e:#}");
                         let _ = ready_tx.send(Err(format!("Audio: {e}")));
                         return;
                     }
                 };
+            eprintln!("voice: audio devices open");
 
             // Generate our own voice sender key (key_id = 1) now, before the
             // WT session even exists -- the WS layer's voice_joined handler
@@ -349,6 +354,14 @@ pub(crate) fn voice_set_muted(muted: bool, state: State<'_, AppState>) -> Result
         s.muted.store(muted, Ordering::Relaxed);
     }
     Ok(())
+}
+
+/// Who you blocked: you hear nothing from them in voice.
+#[tauri::command]
+pub(crate) fn voice_set_silenced(pubkeys: Vec<String>, state: State<'_, AppState>) {
+    if let Ok(mut s) = state.voice_silenced.write() {
+        *s = pubkeys.into_iter().collect();
+    }
 }
 
 #[tauri::command]
@@ -513,6 +526,7 @@ pub(crate) fn mic_test_start(state: State<'_, AppState>, app: AppHandle) -> Resu
                 custom_channels: saved.custom_channels,
                 custom_frame_ms: saved.custom_frame_ms,
                 custom_complexity: saved.custom_complexity,
+                silenced: Default::default(),
             };
             let mut pipeline =
                 match wavvon_voice::AudioPipeline::start_loopback_with_settings(vsettings).await {
@@ -632,15 +646,44 @@ pub(crate) async fn voice_floor(
     Ok(hands.into_iter().map(|h| h.pubkey).collect())
 }
 
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+pub(crate) struct VoicePins {
+    public_keys: Vec<String>,
+    /// Your own `voice.stage` in this channel.
+    can_pin: bool,
+}
+
+/// The room's stage (`voice.pins`), the same for everyone in it: `pin` and
+/// `unpin` someone (`voice.stage`, or `unpin` yourself), `list` who is on it.
+#[tauri::command]
+pub(crate) async fn voice_pins(
+    channel_id: String,
+    action: String,
+    public_key: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<VoicePins, String> {
+    let (hub_url, token) = crate::state::active_session(&state)?;
+    let base = format!("{hub_url}/channels/{channel_id}/voice-pins");
+    let target = || public_key.clone().ok_or("public_key required".to_string());
+    let req = match action.as_str() {
+        "pin" => state.http_client.post(format!("{base}/{}", target()?)),
+        "unpin" => state.http_client.delete(format!("{base}/{}", target()?)),
+        "list" => state.http_client.get(base),
+        other => return Err(format!("unknown pin action: {other}")),
+    };
+    let resp = crate::http::send_ok(req.bearer_auth(&token)).await?;
+    if action != "list" {
+        return Ok(VoicePins::default());
+    }
+    resp.json().await.map_err(|e| format!("Invalid: {e}"))
+}
+
 // ---------------------------------------------------------------------------
 // Whisper lists
 // ---------------------------------------------------------------------------
 
 fn whisper_lists_path(hub_id: &str) -> Result<std::path::PathBuf, String> {
-    let home = dirs::home_dir().ok_or("No home directory")?;
-    Ok(home
-        .join(".wavvon")
-        .join(format!("whisper_lists_{hub_id}.json")))
+    Ok(crate::accounts::wavvon_dir()?.join(format!("whisper_lists_{hub_id}.json")))
 }
 
 #[derive(serde::Deserialize)]
@@ -718,7 +761,7 @@ fn send_on_voice_socket(state: &AppState, payload: serde_json::Value) -> Result<
 /// The hub checks `channels.manage` for both of these; the client only asks.
 #[tauri::command]
 pub(crate) fn voice_room_map_enable(
-    max_radius: f64,
+    attenuation: serde_json::Value,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     send_on_voice_socket(
@@ -728,7 +771,7 @@ pub(crate) fn voice_room_map_enable(
             "zone_id": crate::dm::random_uuid(),
             "name": "room",
             "coordinate_system": "2d",
-            "attenuation": { "model": "linear", "max_radius": max_radius },
+            "attenuation": attenuation,
             "auth_mode": "any_channel_member",
         }),
     )

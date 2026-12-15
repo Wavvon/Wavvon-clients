@@ -1,10 +1,22 @@
 import { hubFetch, HubApiError } from "../http";
-import { activeSession } from "../session";
+import { activeHubCapabilities, activeSession } from "../session";
+import { fetchAllPages } from "./paged";
 import type { SoundboardClip } from "../../types";
 
+/** The whole clip library. A hub has no cap on clips, so `/soundboard` pages
+ *  (Wavvon-server#448); a hub from before that answers with every clip, at
+ *  most 50, which is a short first page and ends the walk. */
 export async function listSoundboardClips(): Promise<SoundboardClip[]> {
-  const res = await hubFetch("/soundboard");
-  return res.json() as Promise<SoundboardClip[]>;
+  return fetchAllPages<SoundboardClip>({
+    capabilities: activeHubCapabilities(),
+    capability: "list.cursor",
+    pageSize: 100,
+    maxPages: 100,
+    cursorOf: (c) => c.id,
+    fetchPage: async (params) =>
+      (await (await hubFetch(params ? `/soundboard?${params}` : "/soundboard")).json()) as SoundboardClip[],
+    label: "listSoundboardClips",
+  });
 }
 
 export async function uploadSoundboardClip(
@@ -27,6 +39,21 @@ export async function uploadSoundboardClip(
     throw new HubApiError(res.status, text || res.statusText);
   }
   return res.json() as Promise<SoundboardClip>;
+}
+
+/** The limits an upload is held to (`soundboard.cliplimit`). */
+export async function getSoundboardSettings(): Promise<{ max_clip_secs: number; max_clip_bytes: number }> {
+  return (await hubFetch("/soundboard/settings")).json();
+}
+
+/** Sets the longest clip, 1 to 60 seconds; answers the settings now in force. */
+export async function saveSoundboardSettings(maxClipSecs: number): Promise<{ max_clip_secs: number; max_clip_bytes: number }> {
+  return (await hubFetch("/soundboard/settings", { method: "PATCH", body: JSON.stringify({ max_clip_secs: maxClipSecs }) })).json();
+}
+
+/** `content.edit`: a clip's icon; null clears it. */
+export async function updateSoundboardClipEmoji(id: string, emoji: string | null): Promise<SoundboardClip> {
+  return (await hubFetch(`/soundboard/${id}`, { method: "PATCH", body: JSON.stringify({ emoji }) })).json() as Promise<SoundboardClip>;
 }
 
 export async function deleteSoundboardClip(id: string): Promise<void> {

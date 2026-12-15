@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { openHubAdminSection } from "../helpers/settings";
-import { expectInHub, hubApi, newMemberPage, openSettingRow, uniqueName } from "./helpers/live";
+import { expectInHub, hubApi, newMemberPage, uniqueName } from "./helpers/live";
 
 // P25 — onboarding survey: admin builds + enables a survey, a new member
 // fills and submits it, and the admin sees the response. Disables the survey
@@ -10,7 +10,7 @@ async function openSurveyAdmin(page: Page) {
   await page.locator(".hub-header-button").click();
   await page.getByRole("button", { name: "Hub settings" }).click();
   await openHubAdminSection(page, "Survey");
-  await expect(page.getByRole("heading", { name: "Onboarding survey" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Questionnaire", exact: true })).toBeVisible();
 }
 
 test("build a survey, a member submits it, admin sees the response", async ({ page, browser }) => {
@@ -22,30 +22,26 @@ test("build a survey, a member submits it, admin sees the response", async ({ pa
   const prompt1 = uniqueName("Why join");
   const prompt2 = uniqueName("Favorite mode");
 
-  // Scope to the first rendered survey section (the responsive shell renders
-  // the admin twice). The tab is three settings rows — enable, questions,
-  // answers — and it is an accordion, so each is opened as it is needed.
-  const admin = page.locator("section", { has: page.getByRole("heading", { name: "Onboarding survey" }) }).first();
+  const box = page.locator(".vs-group").filter({ hasText: "After coming in" });
+  const saveDraft = async () => {
+    const notice = page.locator(".settings-save-notice");
+    await notice.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(notice).toContainText("Saved", { timeout: 10000 });
+  };
 
-  // A text question and a choice question with two choices.
-  const questions = await openSettingRow(page, "Questions");
-  await questions.getByRole("button", { name: "+ Text question" }).click();
-  await questions.getByRole("textbox", { name: "Question 1 prompt" }).fill(prompt1);
-  await questions.getByRole("button", { name: "+ Choice question" }).click();
-  await questions.getByRole("textbox", { name: "Question 2 prompt" }).fill(prompt2);
-  await questions.getByRole("button", { name: "+ Add choice" }).click();
-  await questions.getByRole("button", { name: "+ Add choice" }).click();
-  const choiceInputs = questions.getByRole("textbox", { name: "Choice label" });
+  await box.getByRole("button", { name: "Text", exact: true }).click();
+  await box.getByRole("textbox", { name: "Question text" }).fill(prompt1);
+  await box.getByRole("button", { name: "Done" }).click();
+  await box.getByRole("button", { name: "Choice", exact: true }).click();
+  await box.getByRole("textbox", { name: "Question text" }).fill(prompt2);
+  await box.getByRole("button", { name: "+ Add choice" }).click();
+  await box.getByRole("button", { name: "+ Add choice" }).click();
+  const choiceInputs = box.getByRole("textbox", { name: "Choice label" });
   await choiceInputs.nth(0).fill("PvP");
   await choiceInputs.nth(1).fill("PvE");
-  await questions.getByRole("button", { name: "Save survey" }).click();
-
-  // The switch lives in another row, so saving questions with it off says
-  // so and offers it right there (Wavvon-clients#137) — which is how this
-  // spec turns it on.
-  await expect(admin.getByText("Survey saved, but it is off")).toBeVisible({ timeout: 10000 });
-  await admin.getByRole("button", { name: "Enable this survey" }).click();
-  await expect(admin.getByText("Survey saved", { exact: true })).toBeVisible({ timeout: 10000 });
+  await box.getByRole("button", { name: "Done" }).click();
+  await box.getByRole("switch", { name: "Give whoever comes in the survey" }).click();
+  await saveDraft();
 
   // A fresh member is shown the survey on load and submits it.
   const { context, page: member } = await newMemberPage(browser, uniqueName("Recruit"));
@@ -60,12 +56,21 @@ test("build a survey, a member submits it, admin sees the response", async ({ pa
     // Admin sees the response.
     await expect.poll(async () => (await hubApi<unknown[]>(page, "/admin/survey/responses")).length, { timeout: 10000 })
       .toBeGreaterThan(0);
+
+    // Answered once is answered: a reload does not ask again (#745). The
+    // prompt is decided from GET /survey/current, so wait for that answer.
+    const current = member.waitForResponse((r) => r.url().endsWith("/survey/current"), { timeout: 20000 });
+    await member.reload();
+    const body = await (await current).json() as { answered?: boolean } | null;
+    expect(body?.answered).toBe(true);
+    await expectInHub(member);
+    await member.waitForTimeout(1500);
+    await expect(modal).toBeHidden();
   } finally {
     await context.close();
     // Cleanup: disable the survey so later tests' members aren't gated.
-    const off = await openSettingRow(page, "Enable this survey");
-    await off.getByRole("checkbox", { name: "Enable this survey" }).uncheck();
-    await off.getByRole("button", { name: "Save survey" }).click();
-    await expect(admin.getByText("Survey saved, but it is off")).toBeVisible({ timeout: 10000 });
+    const off = box.getByRole("switch", { name: "Give whoever comes in the survey" });
+    await off.click();
+    await saveDraft();
   }
 });

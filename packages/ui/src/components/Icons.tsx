@@ -31,27 +31,43 @@ export function MicOnIcon({ size = 16 }: { size?: number }) {
   if (themed) return themed;
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M12 2a4 4 0 0 1 4 4v6a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4zm-1 16.93A8 8 0 0 1 4.07 11H6a6 6 0 0 0 12 0h1.93A8 8 0 0 1 13 18.93V22h-2v-3.07z" />
+      <path d={MIC_PATH} />
     </svg>
   );
 }
 
+/** The same glyph struck through, with a gap cut around the stroke so it
+ *  reads on any background. */
+function Struck({ size, d }: { size: number; d: string }) {
+  const id = React.useId();
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <mask id={id}>
+        <rect width="24" height="24" fill="white" />
+        <line x1="3" y1="3" x2="21" y2="21" stroke="black" strokeWidth="5" strokeLinecap="round" />
+      </mask>
+      <path d={d} mask={`url(#${id})`} />
+      <line x1="3" y1="3" x2="21" y2="21" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+const MIC_PATH = "M12 2a4 4 0 0 1 4 4v6a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4zm-1 16.93A8 8 0 0 1 4.07 11H6a6 6 0 0 0 12 0h1.93A8 8 0 0 1 13 18.93V22h-2v-3.07z";
+const HEADPHONES_PATH = "M12 3a9 9 0 0 0-9 9v5a3 3 0 0 0 3 3h1a1 1 0 0 0 1-1v-4a1 1 0 0 0-1-1H5v-2a7 7 0 0 1 14 0v2h-2a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h1a3 3 0 0 0 3-3v-5a9 9 0 0 0-9-9z";
+
 export function MicOffIcon({ size = 16 }: { size?: number }) {
   const themed = useThemedIcon("mic-off", size, { off: true });
   if (themed) return themed;
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M2 2l20 20-1.4 1.4-3.07-3.07A8 8 0 0 1 4.07 11H6a6 6 0 0 0 8.93 5.52l-1.56-1.56A4 4 0 0 1 8 12V9.41L3.4 4.82 2 3.41 3.41 2zM13 5.17V6a4 4 0 0 1 .83 7.9L12 12.07V6a1.98 1.98 0 0 0-2.92-1.75L7.64 2.82A4 4 0 0 1 13 5.17zm-1 13.76V22h-2v-3.07A8 8 0 0 1 5.08 13h1.95A6 6 0 0 0 12 18.93z" />
-    </svg>
-  );
+  return <Struck size={size} d={MIC_PATH} />;
 }
 
 export function DeafenIcon({ size = 16, muted = false }: { size?: number; muted?: boolean }) {
   const themed = useThemedIcon("deafen", size, { off: muted });
   if (themed) return themed;
+  if (muted) return <Struck size={size} d={HEADPHONES_PATH} />;
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" style={muted ? { opacity: 0.4 } : undefined} aria-hidden="true">
-      <path d="M12 3a9 9 0 0 0-9 9v5a3 3 0 0 0 3 3h1a1 1 0 0 0 1-1v-4a1 1 0 0 0-1-1H5v-2a7 7 0 0 1 14 0v2h-2a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h1a3 3 0 0 0 3-3v-5a9 9 0 0 0-9-9z" />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d={HEADPHONES_PATH} />
     </svg>
   );
 }
@@ -427,6 +443,17 @@ export function ChevronIcon({ size = 16, dir = "down" }: { size?: number; dir?: 
   );
 }
 
+export function FullscreenIcon({ size = 16 }: { size?: number }) {
+  const themed = useThemedIcon("fullscreen", size);
+  if (themed) return themed;
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+    </svg>
+  );
+}
+
 export function ExpandIcon({ size = 16 }: { size?: number }) {
   const themed = useThemedIcon("expand", size);
   if (themed) return themed;
@@ -459,6 +486,18 @@ export function ForumIcon({ size = 14 }: { size?: number }) {
       strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M3.5 5.5h13v9h-8l-5 4z" />
       <path d="M8 5.5V4h12.5v9H19v3.5L16.5 14" />
+    </svg>
+  );
+}
+
+export function BellIcon({ size = 14 }: { size?: number }) {
+  const themed = useThemedIcon("bell", size);
+  if (themed) return themed;
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+      <path d="M13.7 21a2 2 0 0 1-3.4 0" />
     </svg>
   );
 }
@@ -512,6 +551,17 @@ export function SpeakerIcon({ size = 16 }: { size?: number }) {
   );
 }
 
+/** Soundboard: a note, so it does not read as the volume control. */
+export function SoundboardIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M9 18V5l12-2v13" />
+      <circle cx="6" cy="18" r="3" />
+      <circle cx="18" cy="16" r="3" />
+    </svg>
+  );
+}
+
 export function ClockIcon({ size = 14 }: { size?: number }) {
   const themed = useThemedIcon("clock", size);
   if (themed) return themed;
@@ -531,9 +581,10 @@ export function WhisperIcon({ size = 16 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
       strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="9" y="3" width="6" height="10" rx="3" />
-      <path d="M6 11.5a6 6 0 0 0 12 0M12 17.5V21" />
-      <path d="M19.5 4.5a3 3 0 0 1 0 4" />
+      {/* A head in profile speaking: talk to chosen people, not the room. */}
+      <path d="M8.8 20v-4.1l1.9.2a2.3 2.3 0 0 0 2.16-2.1V8.3A5.37 5.37 0 0 0 2 8.25c0 2.8.66 3.05 1 4.55a5.77 5.77 0 0 1 .03 2.76L2 20" />
+      <path d="M19.8 17.8a7.5 7.5 0 0 0 0-10.6" />
+      <path d="M17 15a3.5 3.5 0 0 0 0-5" />
     </svg>
   );
 }
@@ -640,47 +691,13 @@ export function MentionIcon({ size = 11 }: { size?: number }) {
   );
 }
 
-// What the theme editor shows next to an icon name before a theme replaces it.
-export function iconPreview(name: string, size: number): React.ReactElement | null {
-  switch (name) {
-    case "phone-off": return <PhoneOffIcon />;
-    case "mic": return <MicOnIcon size={size} />;
-    case "mic-off": return <MicOffIcon size={size} />;
-    case "deafen": return <DeafenIcon size={size} />;
-    case "screen-share": return <ScreenShareIcon size={size} />;
-    case "camera": return <CameraOnIcon size={size} />;
-    case "camera-off": return <CameraOffIcon size={size} />;
-    case "pin": return <PinIcon size={size} />;
-    case "search": return <SearchIcon size={size} />;
-    case "members": return <MembersIcon size={size} />;
-    case "link": return <LinkIcon size={size} />;
-    case "flag": return <FlagIcon size={size} />;
-    case "reply": return <ReplyIcon size={size} />;
-    case "edit": return <EditIcon size={size} />;
-    case "trash": return <TrashIcon size={size} />;
-    case "settings": return <GearIcon size={size} />;
-    case "plus": return <PlusIcon size={size} />;
-    case "close": return <CloseIcon size={size} />;
-    case "chevron": return <ChevronIcon size={size} />;
-    case "expand": return <ExpandIcon size={size} />;
-    case "reset": return <ResetIcon size={size} />;
-    case "forum": return <ForumIcon size={size} />;
-    case "bell-off": return <BellOffIcon size={size} />;
-    case "lock": return <LockIcon size={size} />;
-    case "paperclip": return <PaperclipIcon size={size} />;
-    case "speaker": return <SpeakerIcon size={size} />;
-    case "clock": return <ClockIcon size={size} />;
-    case "whisper": return <WhisperIcon size={size} />;
-    case "cake": return <CakeIcon size={size} />;
-    case "calendar": return <CalendarIcon size={size} />;
-    case "wave": return <WaveIcon size={size} />;
-    case "reaction-add": return <ReactionAddIcon size={size} />;
-    case "messages": return <MessagesIcon size={size} />;
-    case "discover": return <DiscoverIcon size={size} />;
-    case "mention": return <MentionIcon size={size} />;
-    case "channel-text": case "channel-voice": case "channel-forum": case "channel-spawner":
-      return <ChannelIcon icon={null} customIconSvg={null} channelType={name.slice(8)} size={size} />;
-  }
-  if (name.startsWith("channel-")) return <ChannelIconGlyph icon={name.slice(8)} size={size} />;
-  return null;
+export function MenuIcon({ size = 14 }: { size?: number }) {
+  const themed = useThemedIcon("menu", size);
+  if (themed) return themed;
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 6h16M4 12h16M4 18h16" />
+    </svg>
+  );
 }

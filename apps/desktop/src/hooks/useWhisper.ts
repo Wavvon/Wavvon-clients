@@ -50,16 +50,15 @@ export function useWhisper({ activeHubId, voiceChannelId }: UseWhisperParams) {
           /* session raced away */
         });
       },
+      // The shell runs one voice session, possibly an alliance visit keyed by
+      // a visit id rather than a hub, so every event belongs to the room the
+      // member is in whichever hub is active.
       subscribeInbound: (
-        hubId: string,
+        _hubId: string,
         onEvent: (senderPubkey: string, isWhisper: boolean) => void,
       ) =>
-        listen<{ hub_id: string; sender_pubkey: string; is_whisper: boolean }>(
-          "voice-whisper-receiving",
-          (e) => {
-            if (e.payload.hub_id !== hubId) return;
-            onEvent(e.payload.sender_pubkey, e.payload.is_whisper);
-          },
+        listen<{ sender_pubkey: string; is_whisper: boolean }>("voice-whisper-receiving", (e) =>
+          onEvent(e.payload.sender_pubkey, e.payload.is_whisper),
         ),
     }),
     [],

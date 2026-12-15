@@ -27,7 +27,6 @@ export type {
   AllianceDetail,
   AllianceInvite,
   WsScreenShareStarted,
-  WsScreenShareChunkOut,
   WsScreenShareStopped,
   SyncResult,
   PendingAllianceInvite,
@@ -46,7 +45,6 @@ export type {
   SurveyResponseAdmin,
   HubCertification,
   BlockEntry,
-  IgnoreEntry,
   AppOpenEvent,
   AppCloseEvent,
   CertPayload,
@@ -216,6 +214,23 @@ export interface SelectOption {
   description?: string;
 }
 
+/** A crest worn on this hub, drawn by another hub (hub-crest.md). The hub
+ *  omits it when nothing is worn or its crest policy hides it. */
+export interface WornCrest {
+  hub_url: string;
+  hub_name: string;
+  level: number;
+  level_name: string;
+  kind: "editor" | "image";
+  icon?: string;
+  text?: string;
+  colors: string[];
+  /** Made absolute by the client on arrival; the hub sends a path. */
+  image_url?: string;
+  alt?: string;
+  verified: boolean;
+}
+
 export interface User {
   public_key: string;
   display_name: string | null;
@@ -236,6 +251,10 @@ export interface User {
    *  `name_color_mode` — clients render it as-is, no priority logic. Null
    *  when nothing resolved (mode "none", or neither role nor user color set). */
   name_color: string | null;
+  crest?: WornCrest | null;
+  /** Set client-side on the context-menu stand-in for a sender the hub
+   *  reports as no longer a member. Never sent by the hub. */
+  former?: boolean;
 }
 
 export interface LinkPreview {
@@ -311,6 +330,10 @@ export interface VoiceParticipant {
    *  (alliances.md). Their name is hub-asserted, not proven, so it is
    *  rendered as mediated — never as a plain member name. */
   visiting_from?: string | null;
+  /** Self-mute and deafen as the participant reported them; only hubs with
+   *  `voice.mute.state` send these, and absent means unknown, not unmuted. */
+  muted?: boolean;
+  deafened?: boolean;
 }
 
 export interface WhisperTarget {
@@ -341,6 +364,7 @@ export interface SoundboardChip {
   id: string;
   public_key: string;
   clip_name: string;
+  emoji?: string | null;
 }
 
 export interface PollOption {
@@ -513,6 +537,8 @@ export interface Alliance {
   name: string;
   created_by: string;
   created_at: number;
+  /** The other member hubs, oldest first (`links.names`). */
+  member_hub_names?: string[];
 }
 
 export interface AllianceMember {
@@ -537,11 +563,24 @@ export interface SharedChannel {
   channel_type: "text" | "voice" | "forum" | "banner" | "spawner";
   parent_id: string | null;
   is_category: boolean;
-  forum_remote_write?: "none" | "replies_only" | "posts_and_replies";
-  /** Whether members of allied hubs may join voice here (alliances.md).
-   *  Absent from peers that have not upgraded; treat as "allowed", the
-   *  hub-side column default. */
-  voice_remote_join?: "allowed" | "none";
+}
+
+/** One role of an alliance's shared list (`alliance.roles`). The base role
+ *  "Alleati" is `builtin`: every visitor holds it and it is never assigned. */
+export interface AllianceRole {
+  id: string;
+  name: string;
+  colour: string | null;
+  builtin: boolean;
+  /** This hub's members holding it. */
+  holders_here: number;
+  /** Every member hub that answered, this one included. */
+  holders_total: number;
+}
+
+export interface AllianceRoleHolder {
+  public_key: string;
+  display_name: string | null;
 }
 
 export interface WebhookInfo {
@@ -636,6 +675,11 @@ export interface BadgeSummary {
   id: string;
   label: string;
   color?: string;
+  icon?: string | null;
+  /** Set on a badge a program created and gives out (`badges.earned`). */
+  program_pubkey?: string | null;
+  /** The program's declared name (`GET /apps`), resolved by the client. */
+  program_name?: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -680,15 +724,35 @@ export interface ProfileDraftFields {
   show_hubs: boolean;
   /** MM-DD, never a year. null = unset/cleared. */
   birthday: string | null;
+  /** Ids of the hub badges this card hides from other members (`badges.hide`).
+   *  The default profile keeps the shared card's list across every hub; a
+   *  hub's card holds only its own. Absent = leave the hub's list unchanged. */
+  hidden_badges?: string[];
+}
+
+/** A badge earned on one hub, as that hub's own profile read returns it. */
+export interface EarnedHubBadge {
+  id: string;
+  label: string;
+  /** Hidden from other members; only the holder's own read carries it. */
+  hidden?: boolean;
+  icon?: string | null;
+  program_pubkey?: string | null;
+  program_name?: string | null;
 }
 
 export interface HubProfileSnapshot extends Omit<ProfileDraftFields, "display_name"> {
   // Unlike ProfileDraftFields (a write payload, where display_name is
   // required), a hub's read response can have no display_name set yet.
   display_name: string | null;
-  /** Earned on that hub, read-only — shown in the editor card as members
-   *  would see them (labels only). */
-  badges: string[];
+  /** Earned on that hub, shown in the editor card as members see them. */
+  badges: EarnedHubBadge[];
+  /** The hub advertises `badges.hide`: its badges can be hidden from everyone,
+   *  and `hidden_badges` is what the hub holds. */
+  hides_badges: boolean;
+  /** The hub advertises `badges.earned`: `badges` are the member's own
+   *  catalogue awards, which the portfolio also holds as certificates. */
+  lists_earned_badges?: boolean;
 }
 
 // A member's own earned hub certifications + achievement badges, aggregated
@@ -757,6 +821,19 @@ export interface UserProfile {
   birthday: string | null;
   /** Final, server-resolved name color — see User.name_color. */
   name_color: string | null;
+  crest?: WornCrest | null;
+  /** Hubs with `members.former`: true when this key is no longer a member.
+   *  Everything else on the profile is then empty or absent. */
+  former_member?: boolean;
+  /** Only for a viewer holding moderation.kick or moderation.ban. */
+  exit?: MemberExit;
+}
+
+export interface MemberExit {
+  kind: "left" | "kicked" | "banned";
+  at: number;
+  by: string | null;
+  reason: string | null;
 }
 
 export interface PublicHubEntry {
@@ -808,9 +885,19 @@ export interface ChannelRolePermissions {
   effective: string[];
 }
 
+/** An alliance role as a channel's permissions list it (`alliance.roles`). */
+export interface ChannelAllianceRolePermissions extends ChannelRolePermissions {
+  alliance_id: string;
+  alliance_name: string;
+  builtin: boolean;
+}
+
 export interface ChannelPermissionsResponse {
   channel_id: string;
   roles: ChannelRolePermissions[];
+  /** For each alliance the channel is shared into: "Alleati" and the
+   *  alliance's roles. Absent on a hub without `alliance.roles`. */
+  alliance_roles?: ChannelAllianceRolePermissions[];
 }
 
 // ---------------------------------------------------------------------------
@@ -824,6 +911,8 @@ export type NameColorMode = "user_over_role" | "role_over_user" | "role_only" | 
 export interface HubSelfTagSettings {
   self_tags: string[];
   nsfw: boolean;
+  /** Present on a hub with `hub.tagemoji`. */
+  emoji?: Record<string, string>;
 }
 
 export interface SoundboardClip {
@@ -859,10 +948,28 @@ export interface CertIssuance {
   issued_at: number;
   expires_at: number;
   standing: "good" | "revoked";
+  revoked_at?: number | null;
+  /** What was signed: a type from the hub's catalogue, or a badge's label. */
+  payload?: { cert_type?: string | null; label?: string | null };
+}
+
+/** A type from a hub's certificate catalogue (`GET /certs/types`). */
+export interface CertType {
+  id: string;
+  name: string;
+  description?: string | null;
+}
+
+export interface TrustedCertType {
+  issuer: string;
+  cert_type: string;
 }
 
 export interface CertAdmissionSettings {
-  cert_mode: "none" | "any" | "trusted";
+  /** Certified admission: present on hubs that have it. */
+  cert_trusted_types?: TrustedCertType[];
+  cert_others?: "lobby" | "refuse";
+  cert_replaces_invite?: boolean;
   cert_auto_issue: boolean;
   cert_min_age_days: number;
   cert_validity_days: number;
@@ -912,6 +1019,8 @@ export interface RecoveryAdminRequest {
   reason: string | null;
   created_at: number;
   attestation_count: number;
+  /** Attestations the old key's contacts must give; 0 when it has no recovery settings. `settings.readback`. */
+  threshold?: number;
 }
 
 /** GET /recovery/rotation-request/:id — the bundle a reviewing contact signs,
@@ -955,6 +1064,8 @@ export interface Report {
   message_id: string;
   message_content: string | null;
   channel_id: string;
+  /** Who wrote the message; on a hub with `moderation.pages`. */
+  message_author_pubkey?: string;
   reporter_pubkey: string;
   reason: string;
   reported_at: number;
@@ -963,15 +1074,6 @@ export interface Report {
 
 export type ReportAction = "dismiss" | "delete_message" | "ban_user";
 
-/** The hub's automod webhook configuration, plus the state of the circuit
- *  breaker that trips when the operator's service stops answering. */
-export interface ModerationSettings {
-  webhook_url?: string;
-  webhook_secret_set: boolean;
-  circuit_open: boolean;
-  circuit_open_until: number | null;
-}
-
 /** Federated ban lists (`federated-bans.md`): a hub this one subscribes to,
  *  what it publishes, and the local overrides that win over both. */
 export interface BanlistSource {
@@ -979,6 +1081,10 @@ export interface BanlistSource {
   policy: "hard-reject" | "soft-flag";
   added_at: number;
   issuer_pubkey?: string;
+  /** The source hub's name, once a sync reached it (`moderation.pages`). */
+  name?: string | null;
+  /** Entries its last sync left (`moderation.pages`). */
+  entry_count?: number;
 }
 
 export interface FederatedBanEntry {
@@ -1035,4 +1141,69 @@ export interface OutgoingWebhookDelivery {
   status_code: number | null;
   success: boolean;
   error_msg: string | null;
+}
+
+export type BadgeRule = "manual" | "member_age" | "online" | "messages" | "active_days" | "voice" | "role_held";
+
+export interface BadgeLevel {
+  level: number;
+  name: string;
+  /** Seconds for member_age, online, voice and role_held; a count for messages and active_days. */
+  threshold: number;
+}
+
+export interface BadgeDef {
+  id: string;
+  name: string;
+  icon?: string | null;
+  description?: string | null;
+  rule: string;
+  role_id?: string | null;
+  keep_while: boolean;
+  program_pubkey?: string | null;
+  declared_rule?: string | null;
+  hidden: boolean;
+  levels: BadgeLevel[];
+  /** Members per level number. */
+  holders: Record<string, number>;
+}
+
+export interface BadgeDefRequest {
+  name: string;
+  icon?: string;
+  description?: string;
+  rule: BadgeRule;
+  role_id?: string;
+  keep_while?: boolean;
+  levels: BadgeLevel[];
+}
+
+export interface BadgeAward {
+  subject_pubkey: string;
+  level: number;
+  awarded_at: number;
+}
+
+/** A member a `soft-flag` ban-list source lists, as `GET /moderation/banlist-flags`
+ *  returns it. Advisory: the hub does nothing to the member. */
+export interface BanlistFlag {
+  id: string;
+  subject_pubkey: string;
+  source_hub_pubkey: string;
+  /** The followed source's name (`moderation.pages`). */
+  source_name?: string | null;
+  reason: string | null;
+  listed_at: number;
+  raised_at: number;
+  status: "pending" | "dismissed";
+}
+
+/** Moderation-history reads for the Members list and approval queue. Omitted
+ *  when the viewer lacks the permission; `listBanlistFlags` also when the hub
+ *  lacks `moderation.banlistflags`. */
+export interface MemberHistoryActions {
+  fetchMemberHistory: (pubkey: string) => Promise<MemberHistoryEntry[]>;
+  listBanlistFlags?: (status: "pending", cursor?: string) => Promise<BanlistFlag[]>;
+  /** Hub name by pubkey when the client knows that hub. */
+  hubName?: (pubkey: string) => string | undefined;
 }

@@ -17,6 +17,7 @@ export interface WsHandlersParams {
   /// Current whisper receive opt-out, re-pushed on every (re)connect.
   whisperOptoutRef: RefObject<boolean>;
   onVoiceMove: (raw: unknown) => void;
+  onVoiceKicked: (raw: unknown) => void;
   setHubConnected: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
   setAssertiveAnnouncement: (msg: string) => void;
   setToast: (msg: string) => void;
@@ -53,6 +54,8 @@ export interface WsHandlersParams {
   onChannelsChanged: () => void;
   /// Hub branding/settings changed (`hub_updated`) — name, icon, timezone.
   onHubBrandingChanged: () => void;
+  /// Roles changed (`roles_updated`): the list, or who holds one.
+  onRolesChanged: () => void;
   /// A `soundboard_played` payload, forwarded raw to the shared chip hook.
   onSoundboardPlayed: (raw: unknown) => void;
 }
@@ -92,8 +95,10 @@ export function useWsHandlers({
   onBotAppOpen,
   onBotAppClose,
   onVoiceMove,
+  onVoiceKicked,
   onChannelsChanged,
   onHubBrandingChanged,
+  onRolesChanged,
   onSoundboardPlayed,
 }: WsHandlersParams) {
   useEffect(() => {
@@ -149,6 +154,10 @@ export function useWsHandlers({
                   payload: JSON.stringify({ type: "voice_whisper_optout", enabled: true }),
                 }).catch(() => { /* session raced away */ });
               }
+              // Presence changes during the gap arrived as events we never saw.
+              if (hub_id === activeHubIdRef.current) {
+                invoke<User[]>("list_users").then(setUsers).catch(() => {});
+              }
               onHubReconnected(hub_id);
             } else {
               scheduleReconnect(hub_id);
@@ -172,6 +181,13 @@ export function useWsHandlers({
         listen<{ hub_id: string }>("channels-updated", (event) => {
           if (event.payload.hub_id !== activeHubIdRef.current) return;
           onChannelsChanged();
+        })
+      );
+
+      scope.add(
+        listen<{ hub_id: string }>("roles-updated", (event) => {
+          if (event.payload.hub_id !== activeHubIdRef.current) return;
+          onRolesChanged();
         })
       );
 
@@ -203,6 +219,35 @@ export function useWsHandlers({
       );
 
       scope.add(
+        listen<{ hub_id: string; public_key: string; online: boolean }>("member-presence", (event) => {
+          const p = event.payload;
+          if (p.hub_id !== activeHubIdRef.current) return;
+          setUsers((prev) => {
+            // A member who joined after our roster load is not in it yet:
+            // refetch, and stamp them online, since the snapshot can race
+            // their presence registration and no further event would fix it.
+            if (!prev.some((u) => u.public_key === p.public_key)) {
+              invoke<User[]>("list_users")
+                .then((list) => setUsers(list.map((u) => u.public_key === p.public_key ? { ...u, online: p.online } : u)))
+                .catch(() => {});
+              return prev;
+            }
+            return prev.map((u) => u.public_key === p.public_key ? { ...u, online: p.online } : u);
+          });
+        })
+      );
+
+      scope.add(
+        listen<{ hub_id: string }>("hub-lagged", (event) => {
+          if (event.payload.hub_id !== activeHubIdRef.current) return;
+          // Events of any kind were dropped: resync what only events keep
+          // current. Voice participants are polled already.
+          onChannelsChanged();
+          invoke<User[]>("list_users").then(setUsers).catch(() => {});
+        })
+      );
+
+      scope.add(
         listen<{ hub_id: string }>("soundboard-played", (event) => {
           if (event.payload.hub_id !== activeHubIdRef.current) return;
           onSoundboardPlayed(event.payload);
@@ -223,6 +268,13 @@ export function useWsHandlers({
             );
           }
         )
+      );
+
+      scope.add(
+        listen<{ hub_id: string; channel_id: string }>("voice-kicked", (event) => {
+          if (event.payload.hub_id !== activeHubIdRef.current) return;
+          onVoiceKicked(event.payload);
+        })
       );
 
       scope.add(

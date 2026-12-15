@@ -28,7 +28,6 @@ export type {
   AllianceDetail,
   AllianceInvite,
   WsScreenShareStarted,
-  WsScreenShareChunkOut,
   WsScreenShareStopped,
   SyncResult,
   PendingAllianceInvite,
@@ -46,7 +45,6 @@ export type {
   SurveyResponseAdmin,
   HubCertification,
   BlockEntry,
-  IgnoreEntry,
   AppOpenEvent,
   AppCloseEvent,
   CertPayload,
@@ -84,22 +82,6 @@ export type { Hub } from "@wavvon/ui";
 import type { Friend, UserProfile, BadgeSummary, PublicHubEntry, PublicHubProfile } from "@wavvon/ui";
 export type { Friend, UserProfile, BadgeSummary, PublicHubEntry, PublicHubProfile };
 
-export interface WsStreamSubscribed {
-  type: "stream_subscribed";
-  source_channel_id: string;
-  stream_id: string;
-  sharer_pubkey: string;
-  kind: string;
-  mime: string;
-  has_audio: boolean;
-}
-
-export interface WsStreamSubscriptionEnded {
-  type: "stream_subscription_ended";
-  source_channel_id: string;
-  stream_id: string;
-}
-
 import type { HubStreamInfo } from "@wavvon/ui";
 export type { HubStreamInfo };
 
@@ -110,11 +92,7 @@ export interface WsHubStreams {
 
 export type { ActiveStream } from "@wavvon/ui";
 
-export interface ScreenShareOpts {
-  quality: import("@wavvon/ui").ShareQuality;
-  includeWebcam: boolean;
-  webcamDeviceId: string;
-}
+export type { ScreenShareOpts } from "@wavvon/ui";
 
 // ---- Security Level Lobby ----
 

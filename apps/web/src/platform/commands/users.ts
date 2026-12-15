@@ -1,12 +1,12 @@
 import { hubFetch } from "../http";
-import { activeHubCapabilities } from "../session";
+import { activeHubCapabilities, activeSession } from "../session";
 import { fetchAllPages } from "./paged";
-import type { User } from "@wavvon/ui";
+import { absoluteCrest, type User } from "@wavvon/ui";
 
 /** The hub's `USERS_MAX_LIMIT`. Asking for more is clamped server-side. */
 const PAGE_SIZE = 500;
 
-// ponytail: bounded at 20k members so a server that stopped advancing the
+// Bounded at 20k members so a server that stopped advancing the
 // cursor can't spin here forever. The keyset uses a strict `>` so it cannot
 // legitimately repeat a row; raise this if a hub ever gets that big.
 const MAX_PAGES = 40;
@@ -37,7 +37,8 @@ export async function fetchAllUsers(): Promise<User[]> {
   // older than capability advertising reports "unknown", and guessing "old"
   // about a modern hub would send an unparameterised /users and silently keep
   // its first 200 members.
-  return fetchAllPages<User>({
+  const hubUrl = activeSession().hub_url;
+  const users = await fetchAllPages<User>({
     capabilities: activeHubCapabilities(),
     capability: "list.cursor",
     pageSize: PAGE_SIZE,
@@ -47,4 +48,12 @@ export async function fetchAllUsers(): Promise<User[]> {
       (await (await hubFetch(params ? `/users?${params}` : "/users")).json()) as User[],
     label: "fetchAllUsers",
   });
+  return users.map((u) => absoluteCrest(u, hubUrl));
+}
+
+/** Public keys matching `q` by display name or key; the hub caps the query length. */
+export async function searchMemberKeys(q: string): Promise<string[]> {
+  const params = new URLSearchParams({ q, limit: String(PAGE_SIZE) });
+  const users = (await (await hubFetch(`/users?${params}`)).json()) as User[];
+  return users.map((u) => u.public_key);
 }

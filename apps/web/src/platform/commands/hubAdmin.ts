@@ -1,7 +1,7 @@
 import { hubFetch, rawFetch } from "../http";
 import { activeHubCapabilities, activeSession, allSessions } from "../session";
 import { fetchAllPages, LIST_CURSOR_ADMIN_CAP, LIST_CURSOR_CAP, LIST_MAX_PAGES, LIST_PAGE_SIZE } from "./paged";
-import type { MemberAdminInfo } from "@wavvon/ui";
+import type { HubDirectoryListing, MemberAdminInfo } from "@wavvon/ui";
 import type {
   HubSelfTagSettings,
   HubBadge,
@@ -11,7 +11,7 @@ import type {
   RecoveryRequestBundle,
   InviteInfo,
 } from "../../types";
-import type { CertIssuance, CertAdmissionSettings, NameColorMode } from "@wavvon/ui";
+import type { CertIssuance, CertAdmissionSettings, CertType, NameColorMode } from "@wavvon/ui";
 import { signRecoveryRequest, signRecoveryAttestation, publicKeyHex } from "@wavvon/core";
 import { loadIdentity } from "../../identity/store";
 
@@ -19,28 +19,28 @@ import { loadIdentity } from "../../identity/store";
 
 export async function getDiscoveryTags(): Promise<HubSelfTagSettings> {
   const r = await hubFetch("/admin/settings/tags");
-  const body = (await r.json()) as { tags: string[]; nsfw: boolean };
-  return { self_tags: body.tags, nsfw: body.nsfw };
+  const body = (await r.json()) as { tags: string[]; nsfw: boolean; emoji?: Record<string, string> };
+  return { self_tags: body.tags, nsfw: body.nsfw, emoji: body.emoji };
 }
 
-export async function setDiscoveryTags(tags: string[], nsfw: boolean): Promise<void> {
+export async function setDiscoveryTags(tags: string[], nsfw: boolean, emoji?: Record<string, string>): Promise<void> {
   await hubFetch("/admin/settings/tags", {
     method: "PATCH",
-    body: JSON.stringify({ tags, nsfw }),
+    body: JSON.stringify({ tags, nsfw, emoji }),
   });
 }
 
 export async function submitToDirectory(
   directoryUrl: string,
   tags: string[],
-  language: string,
+  languages: string[],
   bio: string,
   inviteCode: string | null,
 ): Promise<void> {
   // The directory takes only a listing the hub itself signed, so the hub
   // signs first (`/admin/directory-sign`), as on desktop.
   const { hub_url } = activeSession();
-  const listing = { hub_url, tags, language, bio, invite_code: inviteCode };
+  const listing = { hub_url, tags, languages, bio, invite_code: inviteCode };
   const signed = (await (await hubFetch("/admin/directory-sign", {
     method: "POST",
     body: JSON.stringify(listing),
@@ -49,6 +49,22 @@ export async function submitToDirectory(
     method: "POST",
     body: JSON.stringify({ ...listing, ...signed }),
   });
+}
+
+/** This hub's key, and what the directory at `directoryUrl` holds for it;
+ *  `listing` is null when the directory has never heard of the hub. */
+export async function loadDirectoryListing(directoryUrl: string): Promise<{ hubPubkey: string; listing: HubDirectoryListing | null }> {
+  const { hub_url } = activeSession();
+  const info = (await rawFetch(`${hub_url.replace(/\/+$/, "")}/info`).then((r) => r.json())) as { public_key: string };
+  const res = await fetch(`${directoryUrl.replace(/\/+$/, "")}/api/hubs/${info.public_key}`);
+  // 404 is "not listed yet"; any other failure is not an answer.
+  if (res.status === 404) return { hubPubkey: info.public_key, listing: null };
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const l = (await res.json()) as Partial<HubDirectoryListing>;
+  return {
+    hubPubkey: info.public_key,
+    listing: { tags: l.tags ?? [], languages: l.languages ?? [], bio: l.bio ?? "", invite_code: l.invite_code ?? null },
+  };
 }
 
 // ---- Badges ----
@@ -123,8 +139,28 @@ export async function saveCertSettings(settings: Partial<CertAdmissionSettings>)
   });
 }
 
-export async function issueCertManual(subjectPubkey: string): Promise<void> {
-  await hubFetch(`/admin/certs/${subjectPubkey}`, { method: "POST" });
+export async function issueCertManual(subjectPubkey: string, certType?: string): Promise<void> {
+  await hubFetch(`/admin/certs/${subjectPubkey}`, {
+    method: "POST",
+    ...(certType ? { body: JSON.stringify({ cert_type: certType }) } : {}),
+  });
+}
+
+/** A hub's certificate catalogue: this hub's, or another's by base URL
+ *  (public, so a plain fetch reaches it). */
+export async function listCertTypes(hubUrl?: string): Promise<CertType[]> {
+  if (!hubUrl) return (await hubFetch("/certs/types")).json() as Promise<CertType[]>;
+  const r = await fetch(`${hubUrl.replace(/\/$/, "")}/certs/types`);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json() as Promise<CertType[]>;
+}
+
+export async function createCertType(name: string, description?: string): Promise<void> {
+  await hubFetch("/admin/cert-types", { method: "POST", body: JSON.stringify({ name, description }) });
+}
+
+export async function deleteCertType(id: string): Promise<void> {
+  await hubFetch(`/admin/cert-types/${id}`, { method: "DELETE" });
 }
 
 export async function revokeCert(subjectPubkey: string): Promise<void> {
@@ -290,9 +326,6 @@ export async function saveHubSettings(settings: {
   require_approval?: boolean;
   min_security_level?: number;
   max_channel_depth?: number;
-  welcome_label?: string;
-  farewell_label?: string;
-  welcome_invite_url?: string;
   /** Role auto-granted at invite redemption when the invite carries no
    *  explicit grant_role_id. null clears it (newcomers get only @everyone). */
   default_invite_role_id?: string | null;
@@ -322,9 +355,6 @@ export async function getHubSettings(): Promise<{
   require_approval: boolean;
   min_security_level: number;
   max_channel_depth: number;
-  welcome_label: string;
-  farewell_label: string;
-  welcome_invite_url: string;
   default_invite_role_id: string | null;
   timezone: string;
   birthdays_enabled: boolean;
@@ -351,9 +381,6 @@ export async function getHubSettings(): Promise<{
       name: string;
       description?: string | null;
       icon?: string | null;
-      welcome_label?: string | null;
-      farewell_label?: string | null;
-      welcome_invite_url?: string | null;
     }>),
   ]);
   return {
@@ -363,9 +390,6 @@ export async function getHubSettings(): Promise<{
     require_approval: settingsRes.require_approval,
     min_security_level: settingsRes.min_security_level,
     max_channel_depth: settingsRes.max_channel_depth,
-    welcome_label: infoRes.welcome_label ?? "",
-    farewell_label: infoRes.farewell_label ?? "",
-    welcome_invite_url: infoRes.welcome_invite_url ?? "",
     default_invite_role_id: settingsRes.default_invite_role_id ?? null,
     timezone: settingsRes.timezone ?? "",
     birthdays_enabled: settingsRes.birthdays_enabled ?? true,

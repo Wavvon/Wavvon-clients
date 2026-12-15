@@ -4,10 +4,17 @@ import {
   clearChannelUnread,
   clearHubChannelUnread,
   seedHubUnread,
+  seedHubHidden,
+  setChannelHidden,
   unreadCountsByHub,
   totalUnread,
   unreadDocumentTitle,
   firstUnreadId,
+  bumpChannelMention,
+  clearChannelMention,
+  clearHubMention,
+  seedHubMentions,
+  mentionCountsByHub,
   type UnreadMap,
 } from "../unreadCounts";
 
@@ -88,5 +95,50 @@ describe("firstUnreadId", () => {
     expect(firstUnreadId(msgs, 30, "me")).toBeNull();
     expect(firstUnreadId(msgs, 0, "me")).toBeNull();
     expect(firstUnreadId(msgs, null, "me")).toBeNull();
+  });
+});
+
+describe("mention counts", () => {
+  it("counts each mention and clears a channel or a whole hub", () => {
+    let m = bumpChannelMention({}, "h", "a");
+    m = bumpChannelMention(m, "h", "a");
+    m = bumpChannelMention(m, "h", "b");
+    expect(mentionCountsByHub(m)).toEqual({ h: 3 });
+    m = clearChannelMention(m, "h", "a");
+    expect(m).toEqual({ h: { b: 1 } });
+    expect(clearChannelMention(m, "h", "zzz")).toBe(m);
+    expect(clearHubMention(m, "h")).toEqual({ h: {} });
+    expect(clearHubMention({}, "h")).toEqual({});
+  });
+
+  it("seeds from mention_count, and keeps live counts when the hub sends none", () => {
+    const live = bumpChannelMention({}, "h", "a");
+    const seeded = seedHubMentions(live, "h", [
+      { channel_id: "a", mention_count: 0 },
+      { channel_id: "b", mention_count: 2 },
+    ]);
+    expect(seeded).toEqual({ h: { b: 2 } });
+    expect(seedHubMentions(live, "h", [{ channel_id: "a" }])).toBe(live);
+  });
+});
+
+describe("hidden channels", () => {
+  it("keep their unread mark but leave the hub's count", () => {
+    const unread = seedHubUnread({}, "h", [
+      { channel_id: "a", unread_count: 2 },
+      { channel_id: "b", unread_count: 1 },
+    ]);
+    const hidden = seedHubHidden({}, "h", [
+      { channel_id: "a", shown: true },
+      { channel_id: "b", shown: false },
+    ]);
+    expect(unread.h).toEqual({ a: true, b: true });
+    expect(unreadCountsByHub(unread, hidden)).toEqual({ h: 1 });
+    expect(unreadCountsByHub(unread, setChannelHidden(hidden, "h", "b", false))).toEqual({ h: 2 });
+  });
+
+  it("are left alone by a hub that does not say", () => {
+    const prev = { h: { b: true as const } };
+    expect(seedHubHidden(prev, "h", [{ channel_id: "b" }])).toBe(prev);
   });
 });

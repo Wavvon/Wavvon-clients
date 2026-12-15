@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { buildChannelTree, type Channel } from "@wavvon/core";
 import type { AllianceSharedChannel } from "../../../types";
-import { computeIndent, resolveDrillInScope, flattenAllianceChannels, allianceChannelIcon, computeDragIntent } from "../channelSidebarLayout";
+import { computeIndent, resolveDrillInScope, flattenAllianceChannels, allianceChannelIcon, allianceChannelSelectable, allianceChannelOffersVoiceJoin, computeDragIntent } from "../channelSidebarLayout";
 
 function makeChannel(id: string, parent_id: string | null, overrides: Partial<Channel> = {}): Channel {
   return {
@@ -138,5 +138,25 @@ describe("allianceChannelIcon (alliance space-sharing v2)", () => {
     expect(allianceChannelIcon(makeShared("c", null, { channel_type: "forum" }))).toBe("💬");
     expect(allianceChannelIcon(makeShared("c", null, { channel_type: "banner" }))).toBe("🖼️");
     expect(allianceChannelIcon(makeShared("c", null, { channel_type: "spawner" }))).toBe("🎙️");
+    expect(allianceChannelIcon(makeShared("c", null, { channel_type: "voice" }))).toBe("🔊");
+  });
+});
+
+describe("alliance row affordances (Wavvon-clients#602)", () => {
+  const types = ["text", "forum", "voice", "banner", "spawner"];
+
+  it("offers the voice join on voice rows only", () => {
+    const offering = types.filter((t) => allianceChannelOffersVoiceJoin(makeShared("c", null, { channel_type: t })));
+    expect(offering).toEqual(["voice"]);
+  });
+
+  it("never offers the voice join on a category", () => {
+    expect(allianceChannelOffersVoiceJoin(makeShared("c", null, { is_category: true, channel_type: "voice" }))).toBe(false);
+  });
+
+  it("makes text, forum and voice rows selectable, never a category", () => {
+    const selectable = types.filter((t) => allianceChannelSelectable(makeShared("c", null, { channel_type: t })));
+    expect(selectable).toEqual(["text", "forum", "voice"]);
+    expect(allianceChannelSelectable(makeShared("c", null, { is_category: true, channel_type: "text" }))).toBe(false);
   });
 });

@@ -108,6 +108,18 @@ export function allianceChannelIcon(c: AllianceSharedChannel): string {
     case "forum": return "💬";
     case "banner": return "🖼️";
     case "spawner": return "🎙️";
+    case "voice": return "🔊";
     default: return "#";
   }
+}
+
+export function allianceChannelSelectable(c: AllianceSharedChannel): boolean {
+  if (c.is_category) return false;
+  return c.channel_type === "text" || c.channel_type === "forum" || c.channel_type === "voice";
+}
+
+// The hub mints and redeems an alliance voice grant only for a voice channel
+// (not_a_voice_space), so the join belongs on voice rows and nowhere else.
+export function allianceChannelOffersVoiceJoin(c: AllianceSharedChannel): boolean {
+  return !c.is_category && c.channel_type === "voice";
 }

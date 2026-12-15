@@ -23,8 +23,7 @@ import {
   type HubEvent,
   type HubIcon,
   type Poll,
-  EncryptionWarningModal,
-} from "@wavvon/ui";
+  EncryptionWarningModal, ScreenShareModal, ChannelPalette } from "@wavvon/ui";
 import type {
   Channel,
   ChallengePrompt,
@@ -44,10 +43,8 @@ import { DISCOVERY_URL } from "../constants";
 import type { useAddHubFlow } from "../hooks/useAddHubFlow";
 import type { useChannelCrud } from "../hooks/useChannelCrud";
 import type { useVoice } from "../hooks/useVoice";
-import type { EncryptionWarning } from "@wavvon/ui";
-import { ScreenShareModal } from "./ScreenShareModal";
+import type { EncryptionWarning, Keybindings, MemberHistoryEntry } from "@wavvon/ui";
 import { ScreenShareOverlay } from "./ScreenShareOverlay";
-import { ChannelPalette } from "./ChannelPalette";
 import { SurveyComponent } from "./Survey";
 
 // Every modal, overlay and context menu the app can put over itself.
@@ -78,6 +75,7 @@ export interface AppModalsProps {
   myRoles: RoleInfo[];
   error: string | null;
   setToast: (v: string | null) => void;
+  showNotice: (msg: string, undo?: () => void) => void;
 
   // Add a hub / admission challenge / approval survey
   setShowDiscover: (v: boolean) => void;
@@ -121,12 +119,10 @@ export interface AppModalsProps {
   userContextMenu: { x: number; y: number; user: User } | null;
   setUserContextMenu: (v: null) => void;
   blockedUsers: Set<string>;
-  ignoredUsers: Set<string>;
   refreshMembers: () => void | Promise<void>;
   handleUserDm: (u: User) => void | Promise<void>;
   handleUserAddFriend: (u: User) => void | Promise<void>;
   toggleBlockUser: (pubkey: string) => void;
-  toggleIgnoreUser: (pubkey: string) => void;
   handleDiscoverJoin: (url: string, code: string) => void;
 
   // Image lightbox
@@ -141,6 +137,7 @@ export interface AppModalsProps {
   // Keyboard shortcuts
   showKeyboardShortcuts: boolean;
   setShowKeyboardShortcuts: (v: boolean) => void;
+  keybindings: Keybindings;
 }
 
 export function AppModals(p: AppModalsProps) {
@@ -157,6 +154,7 @@ export function AppModals(p: AppModalsProps) {
     myRoles,
     error,
     setToast,
+    showNotice,
     setShowDiscover,
     pendingSurveyHubId,
     setPendingSurveyHubId,
@@ -186,18 +184,17 @@ export function AppModals(p: AppModalsProps) {
     userContextMenu,
     setUserContextMenu,
     blockedUsers,
-    ignoredUsers,
     refreshMembers,
     handleUserDm,
     handleUserAddFriend,
     toggleBlockUser,
-    toggleIgnoreUser,
     handleDiscoverJoin,
     lightbox,
     setLightbox,
     encryptionWarning,
     showKeyboardShortcuts,
     setShowKeyboardShortcuts,
+    keybindings,
   } = p;
   const { t } = useTranslation();
   const hubCaps = useHubCapabilities(hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? null);
@@ -220,6 +217,7 @@ export function AppModals(p: AppModalsProps) {
           onAdd={() => addHub.handleAddHub()}
           onClose={() => { addHub.setShowAddHub(false); addHub.setHubUrl(""); addHub.setInviteCode(""); }}
           onBrowse={DISCOVERY_URL ? () => { addHub.setShowAddHub(false); setShowDiscover(true); } : undefined}
+          directoryUnavailable={!DISCOVERY_URL}
         />
       )}
 
@@ -290,6 +288,7 @@ export function AppModals(p: AppModalsProps) {
             removeFriend: (targetPublicKey) => invoke("remove_friend", { targetPublicKey }),
           }}
           onMessage={startDmWithAndClose}
+          onToast={(msg) => showNotice(msg)}
           onClose={() => setShowFriends(false)}
         />
       )}
@@ -330,7 +329,7 @@ export function AppModals(p: AppModalsProps) {
             const link = `wavvon://${hubUrl.replace(/^https?:\/\//, "")}/channel/${channel.id}`;
             try {
               await navigator.clipboard.writeText(link);
-              setToast(t("message.action.link_copied"));
+              showNotice(t("message.action.link_copied"));
             } catch (e) {
               setToast(String(e));
             }
@@ -396,6 +395,7 @@ export function AppModals(p: AppModalsProps) {
           hubUrl={hubs.find((h) => h.hub_id === activeHubId)?.hub_url}
           voiceChannels={hubCaps.includes("channels.voice")}
           slowmode={hubCaps.includes("channels.slowmode")}
+          browse={hubCaps.includes("channels.browse")}
           onSave={channelCrud.channelSettingsModal ? channelCrud.handleSaveChannelSettings : channelCrud.handleCreateChannel}
           onDelete={channelCrud.handleDeleteChannelSettings}
           onClose={() => {
@@ -451,10 +451,10 @@ export function AppModals(p: AppModalsProps) {
           canManageRoles={canManageRoles}
           myMaxPriority={myMaxPriority}
           blockedUsers={blockedUsers}
-          ignoredUsers={ignoredUsers}
           position={{ x: userContextMenu.x, y: userContextMenu.y }}
           onClose={() => setUserContextMenu(null)}
-          onToast={setToast}
+          onToast={showNotice}
+          onError={setToast}
           onRolesChanged={() => { void refreshMembers(); }}
           actions={{
             listRoles: () => invoke<RoleInfo[]>("list_roles"),
@@ -471,10 +471,10 @@ export function AppModals(p: AppModalsProps) {
             muteUser: (pubkey) => invoke("mute_user_cmd", { targetPublicKey: pubkey, reason: null }),
             kickUser: (pubkey) => invoke("kick_user_cmd", { targetPublicKey: pubkey, reason: null }),
             banUser: (pubkey) => invoke("ban_user_cmd", { targetPublicKey: pubkey, reason: null }),
+            fetchMemberHistory: (pubkey) => invoke<MemberHistoryEntry[]>("fetch_member_history", { pubkey }),
             dm: handleUserDm,
             addFriend: handleUserAddFriend,
             toggleBlock: toggleBlockUser,
-            toggleIgnore: toggleIgnoreUser,
             fetchPublicProfile: (pubkey) => invoke<PublicHubProfile | null>("fetch_public_profile", {
               hubUrl: hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? "",
               pubkey,
@@ -488,11 +488,13 @@ export function AppModals(p: AppModalsProps) {
         ref={voice.screenShareViewerRef}
         streams={voice.openedStreams}
         mediaOutputDeviceId={voice.mediaOutputDeviceId || undefined}
+        hubId={activeHubId}
       />
 
       {voice.showSharePicker && (
         <ScreenShareModal
           loadLimits={voice.loadStreamLimits}
+          audienceChoice={voice.shareAudienceChoice}
           onStart={voice.handleShareStart}
           onCancel={() => voice.setShowSharePicker(false)}
         />
@@ -502,7 +504,6 @@ export function AppModals(p: AppModalsProps) {
         <RemoveHubModal
           hubName={p.removeHubConfirm.pending.hubName}
           homeHub={p.removeHubConfirm.homeHub}
-          hubFarewell={p.removeHubConfirm.farewell}
           onLeaveHub={
             p.removeHubConfirm.canLeave ? () => void p.removeHubConfirm.leave() : undefined
           }
@@ -516,7 +517,7 @@ export function AppModals(p: AppModalsProps) {
       {encryptionWarning && <EncryptionWarningModal {...encryptionWarning} />}
 
       {showKeyboardShortcuts && (
-        <KeyboardShortcuts onClose={() => setShowKeyboardShortcuts(false)} />
+        <KeyboardShortcuts bindings={keybindings} onClose={() => setShowKeyboardShortcuts(false)} />
       )}
     </>
   );

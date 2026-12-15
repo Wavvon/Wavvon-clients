@@ -83,6 +83,10 @@ pub(crate) struct DefaultProfileFields {
     /// field existed still deserializes.
     #[serde(default)]
     pub birthday: Option<String>,
+    /// The shared card's hidden hub badge ids, sent to each hub following
+    /// the default as its own `hidden_badges`.
+    #[serde(default)]
+    pub hidden_badges: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -101,8 +105,7 @@ pub(crate) struct LocalProfile {
 // tuning aren't tied to which account is active, matching web's unscoped
 // `wavvon.audio_profile` / PTT-key / audio-device-id localStorage keys.
 pub(crate) fn voice_settings_path() -> Result<std::path::PathBuf, String> {
-    let home = dirs::home_dir().ok_or("No home directory")?;
-    Ok(home.join(".wavvon").join("voice.json"))
+    Ok(crate::accounts::wavvon_dir()?.join("voice.json"))
 }
 
 // Device-global: the `theme` field only (a legacy duplicate of
@@ -111,13 +114,12 @@ pub(crate) fn voice_settings_path() -> Result<std::path::PathBuf, String> {
 // load_profile/save_profile_to_disk below, which merge this file with
 // accounts::active_default_profile_path().
 pub(crate) fn profile_path() -> Result<std::path::PathBuf, String> {
-    let home = dirs::home_dir().ok_or("No home directory")?;
-    Ok(home.join(".wavvon").join("profile.json"))
+    Ok(crate::accounts::wavvon_dir()?.join("profile.json"))
 }
 
 // Per-account (settings-ia.md §7 fix): every one of these mirrors a web
 // localStorage key that's namespaced under `wavvon:acct:<pubkey>:*` (saved
-// hubs, active hub pointer, per-peer voice gains, ignored users, pinned
+// hubs, active hub pointer, per-peer voice gains, pinned
 // channels, collapsed categories, notify mode/mutes, per-hub notify level)
 // or, for unread state and the synced DM-block cache, data that's only
 // meaningful within one account's own hub membership.
@@ -151,10 +153,6 @@ pub(crate) fn collapsed_categories_path() -> Result<std::path::PathBuf, String> 
 
 pub(crate) fn blocked_users_path() -> Result<std::path::PathBuf, String> {
     crate::accounts::active_blocked_users_path()
-}
-
-pub(crate) fn ignored_users_path() -> Result<std::path::PathBuf, String> {
-    crate::accounts::active_ignored_users_path()
 }
 
 pub(crate) fn whisper_optout_path() -> Result<std::path::PathBuf, String> {
@@ -303,8 +301,13 @@ pub(crate) fn save_profile_to_disk(profile: &LocalProfile) -> Result<(), String>
     Ok(())
 }
 
-pub(crate) fn save_blocked_users_raw(users: &[String]) -> Result<(), String> {
-    let path = blocked_users_path()?;
+/// Into a given account's directory: a pairing syncs the list for the
+/// account it adds, which need not be the active one.
+pub(crate) fn save_blocked_users_raw(
+    account_dir: &std::path::Path,
+    users: &[String],
+) -> Result<(), String> {
+    let path = crate::accounts::blocked_users_path_in(account_dir);
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| format!("mkdir: {e}"))?;
     }
@@ -314,7 +317,7 @@ pub(crate) fn save_blocked_users_raw(users: &[String]) -> Result<(), String> {
 }
 
 // ---------------------------------------------------------------------------
-// Tauri commands: blocked/ignored users, collapsables, profile,
+// Tauri commands: blocked users, collapsables, profile,
 // voice settings, DnD, unread, notification mutes
 // ---------------------------------------------------------------------------
 
@@ -335,27 +338,6 @@ pub(crate) fn save_blocked_users(blocked: Vec<String>) -> Result<(), String> {
         std::fs::create_dir_all(parent).map_err(|e| format!("mkdir: {e}"))?;
     }
     let text = serde_json::to_string(&blocked).map_err(|e| e.to_string())?;
-    std::fs::write(&path, text).map_err(|e| format!("write: {e}"))?;
-    Ok(())
-}
-
-#[tauri::command]
-pub(crate) fn load_ignored_users() -> Result<Vec<String>, String> {
-    let path = ignored_users_path()?;
-    if !path.exists() {
-        return Ok(Vec::new());
-    }
-    let text = std::fs::read_to_string(&path).map_err(|e| format!("read: {e}"))?;
-    serde_json::from_str(&text).map_err(|e| format!("parse: {e}"))
-}
-
-#[tauri::command]
-pub(crate) fn save_ignored_users(ignored: Vec<String>) -> Result<(), String> {
-    let path = ignored_users_path()?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("mkdir: {e}"))?;
-    }
-    let text = serde_json::to_string(&ignored).map_err(|e| e.to_string())?;
     std::fs::write(&path, text).map_err(|e| format!("write: {e}"))?;
     Ok(())
 }

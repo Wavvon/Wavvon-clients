@@ -17,19 +17,23 @@ import { ReactionPicker } from "./ReactionPicker";
 import { MessageEmbeds } from "./MessageEmbeds";
 import { MessageComponents } from "./MessageComponents";
 import { LinkPreviewInMessage } from "./LinkPreviewInMessage";
-import { IgnoredMessagePlaceholder } from "./MessageHelpers";
 import { MessageContextMenu } from "./MessageContextMenu";
 import { RemindAtModal } from "./RemindAtModal";
 import { formatMuteEnd as formatRemindTime } from "../layout/MuteForItems";
 import { Avatar } from "../Avatar";
+import { FormerAvatar } from "../users/FormerAvatar";
+import { FormerMemberPill, FormerMemberPillFor } from "../users/FormerMemberPill";
+import { useFormerMember } from "../../hooks/useFormerMembers";
 import { MessageAttachments } from "../Attachments";
 import { StickerMessage } from "../stickers/StickerMessage";
+import { CrestMark } from "../users/CrestMark";
 import type { StickerActions } from "../stickers/stickerActions";
 import { MessageContent } from "../MessageContent";
 import { GameCard } from "../GameCard";
 import { PollCard } from "../polls/PollCard";
 import { nameColorStyle, safeRoleColor } from "../../utils/roleAppearance";
 import { LinkIcon, PinIcon, FlagIcon, ReplyIcon, EditIcon, TrashIcon, CakeIcon } from "../Icons";
+import type { MentionRole } from "../../utils/roleMentions";
 
 interface HubEmojiEntry { id: string; name: string; url: string; }
 
@@ -70,9 +74,8 @@ interface Props {
   myRoles: { permissions: string[] }[];
   users: User[];
   knownDisplayNames: Set<string>;
-  /** Client-local ignore list (desktop feature web lacked — messages from an
-   * ignored sender collapse to a reveal-on-click placeholder). */
-  ignoredUsers?: Set<string>;
+  /** Hub roles, for highlighting `@role` (`mentions.roles`). */
+  mentionRoles?: MentionRole[];
   editingMessageId: string | null;
   editingDraft: string;
   focusedMessageIndex: number;
@@ -130,7 +133,7 @@ export function MessageRow({
   myRoles,
   users,
   knownDisplayNames,
-  ignoredUsers,
+  mentionRoles,
   editingMessageId,
   editingDraft,
   focusedMessageIndex,
@@ -177,11 +180,6 @@ export function MessageRow({
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null);
   const [pickingRemind, setPickingRemind] = useState(false);
 
-  const isIgnored = !!ignoredUsers?.has(m.sender) && m.sender !== publicKey;
-  if (isIgnored) {
-    return <IgnoredMessagePlaceholder key={m.id} />;
-  }
-
   const showSeparator = !prevMessage || dayKey(m.created_at) !== dayKey(prevMessage.created_at);
   const isMine = m.sender === publicKey;
   const canDelete =
@@ -189,6 +187,7 @@ export function MessageRow({
     myRoles.some((r) => r.permissions.some((p) => p === "messages.manage"));
   const isEditing = editingMessageId === m.id;
   const senderUser = users.find((u) => u.public_key === m.sender);
+  const former = useFormerMember(m.masquerade ? null : m.sender);
   const senderLabel = senderUser?.display_name || m.sender_name || formatPubkey(m.sender);
   // A masquerade shows another name and, when the hub keeps its own copy, an
   // avatar. Only a hub path is loaded: a third-party URL (a hub that predates
@@ -203,9 +202,9 @@ export function MessageRow({
   // e.g. an alliance-proxied message).
   const senderNameColor = safeRoleColor(senderUser?.name_color);
   const senderNameStyle = senderNameColor ? nameColorStyle(senderNameColor) : undefined;
-  const senderNameClass = `message-sender${senderNameColor ? " name-colored" : ""}`;
+  const senderNameClass = `message-sender${senderNameColor ? " name-colored" : ""}${m.sender === publicKey && !senderNameColor ? " self" : ""}`;
   const showBirthdayBadge = !hideBirthdays && isBirthdayToday(senderUser?.birthday);
-  const isMentioned = m.sender !== publicKey && mentionsName(m.content, myDisplayName);
+  const isMentioned = m.sender !== publicKey && mentionsName(m.content, myDisplayName, knownDisplayNames);
   const isEphemeral = !!m.visible_to_pubkey && m.visible_to_pubkey === publicKey;
   const actionText = meAction(m.content);
   const activeHub = hubs.find((h) => h.hub_id === activeHubId);
@@ -271,6 +270,7 @@ export function MessageRow({
       position={ctxMenu}
       senderLabel={senderLabel}
       senderPubkey={m.sender}
+      senderFormer={former}
       isMine={isMine}
       canDelete={canDelete}
       isAdmin={isAdmin}
@@ -344,10 +344,12 @@ export function MessageRow({
           >
             {shownName}
           </span>
+          {former && <FormerMemberPill />}
+          {senderUser?.crest && <CrestMark crest={senderUser.crest} />}
           {m.masquerade && <span className="app-badge">{t("message.via", { name: senderLabel })}</span>}
           {showBirthdayBadge && <span className="birthday-badge" title={t("message.birthday")} aria-label={t("message.birthday")}><CakeIcon size={13} /></span>}
           <span className="action-text">
-            <MessageContent content={actionText} knownNames={knownDisplayNames} myName={myDisplayName} hubEmojiMap={hubEmojiMap} hubBaseUrl={hubBaseUrl ?? activeHub?.hub_url} />
+            <MessageContent content={actionText} knownNames={knownDisplayNames} myName={myDisplayName} hubEmojiMap={hubEmojiMap} hubBaseUrl={hubBaseUrl ?? activeHub?.hub_url} roles={mentionRoles} />
           </span>
           {contextMenu}{pickingRemind && <RemindAtModal onPick={remindAt} onClose={() => setPickingRemind(false)} />}
         </li>
@@ -381,7 +383,9 @@ export function MessageRow({
           </div>
         )}
         <span className="message-avatar" onContextMenu={(e) => onAuthorContextMenu(e, m.sender, senderLabel)}>
-          <Avatar src={m.masquerade ? masqueradeAvatar : senderUser?.avatar} name={shownName} pubkey={m.sender} size={36} />
+          {former
+            ? <FormerAvatar size={40} />
+            : <Avatar src={m.masquerade ? masqueradeAvatar : senderUser?.avatar} name={shownName} pubkey={m.sender} size={40} self={m.sender === publicKey && !m.masquerade} />}
         </span>
         {/* Who and when sit on their own line above the message, so the body
             can be the largest type in the stream. A flat row put the name at
@@ -395,6 +399,8 @@ export function MessageRow({
           >
             {shownName}
           </span>
+          {former && <FormerMemberPill />}
+          {senderUser?.crest && <CrestMark crest={senderUser.crest} />}
           {m.masquerade && <span className="app-badge">{t("message.via", { name: senderLabel })}</span>}
           {showBirthdayBadge && <span className="birthday-badge" title={t("message.birthday")} aria-label={t("message.birthday")}><CakeIcon size={13} /></span>}
           {senderUser?.is_webhook && (
@@ -422,7 +428,7 @@ export function MessageRow({
         ) : (
           <span className="message-main">
             <span className="message-content">
-              <MessageContent content={m.content} knownNames={knownDisplayNames} myName={myDisplayName} hubEmojiMap={hubEmojiMap} hubBaseUrl={hubBaseUrl ?? activeHub?.hub_url} />
+              <MessageContent content={m.content} knownNames={knownDisplayNames} myName={myDisplayName} hubEmojiMap={hubEmojiMap} hubBaseUrl={hubBaseUrl ?? activeHub?.hub_url} roles={mentionRoles} />
             </span>
             {matchedPoll && actions.votePoll && actions.deletePoll && (
               <PollCard
@@ -605,11 +611,13 @@ export function MessageRow({
                       >
                         {rLabel}
                       </span>
+                      <FormerMemberPillFor pubkey={reply.sender} />
+                      {rSenderUser?.crest && <CrestMark crest={rSenderUser.crest} />}
                       <span className="message-time" title={formatFullTimestamp(reply.created_at)}>
                         {formatRelative(reply.created_at)}
                       </span>
                       <span className="message-content">
-                        <MessageContent content={reply.content} knownNames={knownDisplayNames} myName={myDisplayName} hubEmojiMap={hubEmojiMap} hubBaseUrl={hubBaseUrl ?? activeHub?.hub_url} />
+                        <MessageContent content={reply.content} knownNames={knownDisplayNames} myName={myDisplayName} hubEmojiMap={hubEmojiMap} hubBaseUrl={hubBaseUrl ?? activeHub?.hub_url} roles={mentionRoles} />
                       </span>
                     </div>
                   );

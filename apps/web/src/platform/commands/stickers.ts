@@ -42,6 +42,16 @@ export async function uploadStickerToPack(packId: string, name: string, file: Fi
   return res.json() as Promise<Sticker>;
 }
 
+/** `content.edit`: renames in place, so messages that used it stay. */
+export async function renamePackSticker(packId: string, stickerId: string, name: string): Promise<Sticker> {
+  return (await hubFetch(`/stickers/packs/${packId}/stickers/${stickerId}`, { method: "PATCH", ...json({ name }) })).json() as Promise<Sticker>;
+}
+
+/** `content.edit`: the per-sticker size limit, for pack managers. */
+export async function getStickerLimits(): Promise<{ stickers_max_file_bytes: number }> {
+  return (await hubFetch("/stickers/limits")).json() as Promise<{ stickers_max_file_bytes: number }>;
+}
+
 export async function addCopyToStickerPack(packId: string, sha256: string): Promise<Sticker> {
   return (await hubFetch(`/stickers/packs/${packId}/stickers`, { method: "POST", ...json({ sha256 }) })).json() as Promise<Sticker>;
 }

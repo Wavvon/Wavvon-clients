@@ -74,7 +74,7 @@ pub(crate) async fn list_users(
         let page: Vec<UserInfo> = resp.json().await.map_err(|e| format!("Invalid: {e}"))?;
         let short = page.len() < crate::paging::LIST_PAGE_SIZE;
         cursor = page.last().map(|u| u.public_key.clone());
-        all.extend(page);
+        all.extend(page.into_iter().map(|u| with_absolute_crest(u, &hub_url)));
         if short || cursor.is_none() {
             return Ok(all);
         }
@@ -86,6 +86,69 @@ pub(crate) async fn list_users(
         all.len()
     );
     Ok(all)
+}
+
+/// The member roster of a joined hub identified by URL rather than "whichever
+/// is active", for settings pages that act on one chosen hub. No transparent
+/// reauth: a lapsed session reports its error and the caller shows no members.
+#[tauri::command]
+pub(crate) async fn list_users_on_hub(
+    hub_url: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<UserInfo>, String> {
+    let token = crate::state::session_for_url(&state, &hub_url)?;
+    let hub_url = hub_url.trim_end_matches('/').to_string();
+    let client = state.http_client.clone();
+
+    let mut all: Vec<UserInfo> = Vec::new();
+    let mut cursor: Option<String> = None;
+    for _ in 0..crate::paging::LIST_MAX_PAGES {
+        let resp = fetch_users_page(&client, &hub_url, &token, cursor.as_deref()).await?;
+        if !resp.status().is_success() {
+            return Err(format!("Failed: HTTP {}", resp.status()));
+        }
+        let page: Vec<UserInfo> = resp.json().await.map_err(|e| format!("Invalid: {e}"))?;
+        let short = page.len() < crate::paging::LIST_PAGE_SIZE;
+        cursor = page.last().map(|u| u.public_key.clone());
+        all.extend(page.into_iter().map(|u| with_absolute_crest(u, &hub_url)));
+        if short || cursor.is_none() {
+            break;
+        }
+    }
+    Ok(all)
+}
+
+/// The hub sends a cached crest image as a path on itself.
+fn with_absolute_crest(mut user: UserInfo, hub_url: &str) -> UserInfo {
+    if let Some(url) = user
+        .crest
+        .as_mut()
+        .and_then(|c| c.get_mut("image_url"))
+        .filter(|u| u.as_str().is_some_and(|s| s.starts_with('/')))
+    {
+        let path = url.as_str().unwrap_or_default().to_string();
+        *url = serde_json::Value::String(format!("{}{path}", hub_url.trim_end_matches('/')));
+    }
+    user
+}
+
+#[cfg(test)]
+mod crest_tests {
+    use super::*;
+
+    #[test]
+    fn a_crest_image_path_becomes_a_hub_url() {
+        let user: UserInfo = serde_json::from_value(serde_json::json!({
+            "public_key": "k", "display_name": null, "online": true,
+            "crest": { "kind": "image", "image_url": "/crests/image/ab" }
+        }))
+        .unwrap();
+        let user = with_absolute_crest(user, "https://hub.example/");
+        assert_eq!(
+            user.crest.unwrap()["image_url"],
+            "https://hub.example/crests/image/ab"
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -132,9 +195,6 @@ pub(crate) async fn get_hub_branding(state: State<'_, AppState>) -> Result<HubBr
         name: info.name,
         description: info.description,
         icon: info.icon,
-        welcome_label: info.welcome_label,
-        farewell_label: info.farewell_label,
-        welcome_invite_url: info.welcome_invite_url,
         timezone: info.timezone,
     })
 }
@@ -148,9 +208,6 @@ pub(crate) async fn update_hub_branding(
     require_approval: Option<bool>,
     min_security_level: Option<u32>,
     max_channel_depth: Option<u32>,
-    welcome_label: Option<String>,
-    farewell_label: Option<String>,
-    welcome_invite_url: Option<String>,
     default_invite_role_id: Option<String>,
     timezone: Option<String>,
     birthdays_enabled: Option<bool>,
@@ -172,9 +229,6 @@ pub(crate) async fn update_hub_branding(
             "require_approval": require_approval,
             "min_security_level": min_security_level,
             "max_channel_depth": max_channel_depth,
-            "welcome_label": welcome_label,
-            "farewell_label": farewell_label,
-            "welcome_invite_url": welcome_invite_url,
             "default_invite_role_id": default_invite_role_id,
             "timezone": timezone,
             "birthdays_enabled": birthdays_enabled,
@@ -282,6 +336,7 @@ pub(crate) async fn update_role(
     color: Option<String>,
     icon: Option<String>,
     category_id: Option<String>,
+    mentionable: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<RoleInfo, String> {
     let (hub_url, token) = active_session(&state)?;
@@ -291,6 +346,7 @@ pub(crate) async fn update_role(
         "permissions": permissions,
         "priority": priority,
         "display_separately": display_separately,
+        "mentionable": mentionable,
     });
     // See create_role: only send appearance keys the caller actually set —
     // Tauri collapses "omitted" and "explicit null" into the same `None`
@@ -660,6 +716,26 @@ pub(crate) struct MemberAdminInfo {
     pub roles: Vec<RoleInfo>,
 }
 
+/// Public keys of the members whose display name or key matches `q`
+/// (`GET /users?q=`); the hub caps the query, this only forwards it.
+#[tauri::command]
+pub(crate) async fn search_member_keys(
+    q: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<String>, String> {
+    let (hub_url, token) = active_session(&state)?;
+    let users: Vec<UserInfo> = crate::paging::walk_pages(
+        &state.http_client,
+        &token,
+        &format!("{hub_url}/users"),
+        &[("q", q)],
+        |u: &UserInfo| Some(u.public_key.clone()),
+        "search_member_keys",
+    )
+    .await?;
+    Ok(users.into_iter().map(|u| u.public_key).collect())
+}
+
 #[tauri::command]
 pub(crate) async fn list_hub_members(
     state: State<'_, AppState>,
@@ -706,6 +782,20 @@ pub(crate) async fn kick_user_cmd(
             "target_public_key": target_public_key,
             "reason": reason,
         }),
+    )
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn voice_kick_cmd(
+    channel_id: String,
+    target_public_key: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    post_moderation(
+        &state,
+        &format!("channels/{channel_id}/voice-kick/{target_public_key}"),
+        serde_json::json!({}),
     )
     .await
 }
@@ -908,10 +998,22 @@ pub(crate) struct ChannelRolePermissionsView {
     pub effective: Vec<String>,
 }
 
+/// An alliance role as a channel's permissions list it (`alliance.roles`).
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub(crate) struct ChannelAllianceRolePermissionsView {
+    pub alliance_id: String,
+    pub alliance_name: String,
+    pub builtin: bool,
+    #[serde(flatten)]
+    pub view: ChannelRolePermissionsView,
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub(crate) struct ChannelPermissionsResponse {
     pub channel_id: String,
     pub roles: Vec<ChannelRolePermissionsView>,
+    #[serde(default)]
+    pub alliance_roles: Vec<ChannelAllianceRolePermissionsView>,
 }
 
 #[tauri::command]
@@ -1184,19 +1286,26 @@ pub(crate) async fn create_invite(
     max_uses: Option<i64>,
     expires_in_seconds: Option<i64>,
     grant_role_id: Option<String>,
+    bound_pubkey: Option<String>,
+    code: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<InviteInfo, String> {
     let (hub_url, token) = active_session(&state)?;
     let client = state.http_client.clone();
+    let mut body = serde_json::json!({
+        "max_uses": max_uses,
+        "expires_in_seconds": expires_in_seconds,
+        "grant_role_id": grant_role_id,
+        "bound_pubkey": bound_pubkey,
+    });
+    if let Some(c) = code {
+        body["code"] = c.into();
+    }
     crate::http::send_json(
         client
             .post(format!("{hub_url}/invites"))
             .bearer_auth(&token)
-            .json(&serde_json::json!({
-                "max_uses": max_uses,
-                "expires_in_seconds": expires_in_seconds,
-                "grant_role_id": grant_role_id,
-            })),
+            .json(&body),
     )
     .await
 }
@@ -1281,7 +1390,7 @@ pub(crate) async fn update_my_profile_on_hub(
 // Web has had these since the moderation suite shipped; desktop had no surface
 // for them at all, so a moderator on desktop could not see what members had
 // flagged. Parity pass 2026-09-08 — the UI is the shared
-// `ContentReportsSection`, and this is the transport half.
+// `ReportsPage`, and this is the transport half.
 // ---------------------------------------------------------------------------
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -1290,6 +1399,9 @@ pub(crate) struct Report {
     pub message_id: String,
     pub message_content: Option<String>,
     pub channel_id: String,
+    /// Who wrote the message, on a hub with `moderation.pages`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_author_pubkey: Option<String>,
     pub reporter_pubkey: String,
     pub reason: String,
     pub reported_at: i64,
@@ -1352,70 +1464,91 @@ pub(crate) async fn review_report(
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
-pub(crate) struct ModerationSettings {
+pub(crate) struct MemberHistoryEntry {
+    pub source_hub_pubkey: String,
+    pub policy: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub webhook_url: Option<String>,
-    pub webhook_secret_set: bool,
-    pub circuit_open: bool,
-    pub circuit_open_until: Option<i64>,
+    pub reason: Option<String>,
+    pub added_at: i64,
+}
+
+#[derive(serde::Deserialize)]
+struct MemberHistoryResponse {
+    #[serde(default)]
+    entries: Vec<MemberHistoryEntry>,
 }
 
 #[tauri::command]
-pub(crate) async fn get_moderation_settings(
+pub(crate) async fn fetch_member_history(
+    pubkey: String,
     state: State<'_, AppState>,
-) -> Result<ModerationSettings, String> {
+) -> Result<Vec<MemberHistoryEntry>, String> {
     let (hub_url, token) = active_session(&state)?;
     let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .get(format!("{base}/admin/settings/moderation"))
-        .bearer_auth(&token)
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
-    }
-    resp.json()
-        .await
-        .map_err(|e| format!("Invalid response: {e}"))
+    let body: MemberHistoryResponse = crate::http::send_json(
+        state
+            .http_client
+            .get(format!("{base}/moderation/history/{pubkey}"))
+            .bearer_auth(&token),
+    )
+    .await?;
+    Ok(body.entries)
 }
 
-/// Tri-state PATCH, and the reason this builds its body by hand: Tauri gives
-/// the same `None` for an argument the caller omitted and one it passed as
-/// null, while this endpoint reads an **absent** field as "leave it alone" and
-/// an empty string as "clear it". Serializing the Options directly would send
-/// `webhook_url: null` for an untouched field, and saving a secret alone would
-/// wipe the URL. (clients CLAUDE.md, the omitted-vs-null trap — it has bitten
-/// role colour/icon and banner sources before.)
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct BanlistFlag {
+    pub id: String,
+    pub subject_pubkey: String,
+    pub source_hub_pubkey: String,
+    /// The followed source's name, on a hub with `moderation.pages`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_name: Option<String>,
+    pub reason: Option<String>,
+    pub listed_at: i64,
+    pub raised_at: i64,
+    pub status: String,
+}
+
 #[tauri::command]
-pub(crate) async fn set_moderation_settings(
-    webhook_url: Option<String>,
-    webhook_secret: Option<String>,
+pub(crate) async fn list_banlist_flags(
+    status: String,
+    cursor: Option<String>,
+    limit: Option<i64>,
+    state: State<'_, AppState>,
+) -> Result<Vec<BanlistFlag>, String> {
+    let (hub_url, token) = active_session(&state)?;
+    let base = hub_url.trim_end_matches('/');
+    let mut query = vec![("status", status)];
+    if let Some(c) = cursor {
+        query.push(("cursor", c));
+    }
+    if let Some(l) = limit {
+        query.push(("limit", l.to_string()));
+    }
+    crate::http::send_json(
+        state
+            .http_client
+            .get(format!("{base}/moderation/banlist-flags"))
+            .query(&query)
+            .bearer_auth(&token),
+    )
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn dismiss_banlist_flag(
+    id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let (hub_url, token) = active_session(&state)?;
     let base = hub_url.trim_end_matches('/');
-
-    let mut body = serde_json::Map::new();
-    if let Some(url) = webhook_url {
-        body.insert("webhook_url".into(), serde_json::Value::String(url));
-    }
-    if let Some(secret) = webhook_secret {
-        body.insert("webhook_secret".into(), serde_json::Value::String(secret));
-    }
-
-    let resp = state
-        .http_client
-        .patch(format!("{base}/admin/settings/moderation"))
-        .bearer_auth(&token)
-        .json(&serde_json::Value::Object(body))
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
-    }
+    crate::http::send_ok(
+        state
+            .http_client
+            .post(format!("{base}/moderation/banlist-flags/{id}/dismiss"))
+            .bearer_auth(&token),
+    )
+    .await?;
     Ok(())
 }
 
@@ -1434,6 +1567,12 @@ pub(crate) struct BanlistSource {
     pub added_at: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub issuer_pubkey: Option<String>,
+    /// The source hub's name and the entries its last sync left, on a hub
+    /// with `moderation.pages`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry_count: Option<i64>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -1761,8 +1900,7 @@ pub(crate) async fn admin_create_outgoing_webhook(
         .map_err(|e| format!("Invalid response: {e}"))
 }
 
-/// PATCH with a hand-built body, for the reason `set_moderation_settings` has
-/// one: Tauri gives the same `None` for an omitted argument and an explicit
+/// PATCH with a hand-built body: Tauri gives the same `None` for an omitted argument and an explicit
 /// null, and this endpoint reads an absent field as "leave it alone". Sending
 /// nulls for the two fields the caller did not touch would clear them.
 #[tauri::command]

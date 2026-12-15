@@ -7,6 +7,7 @@ import {
   signBytes,
 } from "@wavvon/core";
 import { rawFetch, hubFetchWithToken, HubApiError } from "../http";
+import { presentableCertifications } from "./certifications";
 import { resolveSessionScope } from "@wavvon/ui";
 
 // Token-acquisition core for the Ed25519 challenge-response auth flow
@@ -62,6 +63,13 @@ export async function acquireHubToken(
   alliance_voice_grant?: unknown,
   challenge_token?: string,
 ): Promise<HubTokenResult> {
+  // Gathered before the challenge, whose clock is short. Certificates from
+  // issuers this hub trusts take the fast lane past the lobby and approval
+  // (certified-admission.md). They are issued to the master, which the hub
+  // resolves the same way.
+  const master = (subkey_cert as { master_pubkey?: string } | undefined)?.master_pubkey;
+  // The account id is the device key, which is also what keys its copy.
+  const certifications = await presentableCertifications(auth_url, master ?? pubkeyHex, pubkeyHex);
   const challengeRes: ChallengeResponse = await rawFetch(
     `${auth_url}/auth/challenge`,
     { method: "POST", body: JSON.stringify({ public_key: pubkeyHex }) },
@@ -101,6 +109,7 @@ export async function acquireHubToken(
   // Multi-device: presenting the cert lets the hub resolve this subkey to the
   // shared canonical identity (see resolve_canonical_identity in the hub).
   if (subkey_cert) body["subkey_cert"] = subkey_cert;
+  if (certifications.length > 0) body["certifications"] = certifications;
   // Voice in an alliance channel: a grant our own hub signed, which this hub
   // redeems for a voice-only session (alliances.md). Ignored by a hub that
   // already has a users row for us — a member session is strictly better, and

@@ -51,7 +51,6 @@ export function StickerStorageSection({ actions, hubUrl }: Props) {
   const [sort, setSort] = useState<"created" | "used" | "size">("created");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
 
   async function loadAll(nextSort = sort) {
     setLoadError(null);
@@ -153,8 +152,6 @@ export function StickerStorageSection({ actions, hubUrl }: Props) {
               count: s.message_count,
             })}
             meta={s.state === "ok" ? undefined : t(s.state === "removed" ? "hub.admin.sticker_storage.state_removed" : "hub.admin.sticker_storage.state_evicted")}
-            open={open === s.id}
-            onToggle={() => setOpen((cur) => (cur === s.id ? null : s.id))}
           >
             {s.state === "ok" && <img src={stickerSrc(hubUrl, s.sha256)} alt={s.name} className="sticker-cell-img" />}
             <dl className="sticker-admin-facts">

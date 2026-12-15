@@ -38,15 +38,18 @@ fn write_cached_designation(designation: &HomeHubList) -> Result<(), String> {
     std::fs::write(&path, text).map_err(|e| format!("write: {e}"))
 }
 
-/// Build a new master-signed HomeHubList for the given URLs. Sequence
-/// is the cached sequence + 1, or 1 if there is no cached designation.
-pub fn build_designation(urls: Vec<String>) -> Result<HomeHubList, String> {
+/// Build a new master-signed HomeHubList for the given URLs. Sequence is one
+/// above the highest of the cached designation and `known_sequence` (what the
+/// hubs already hold), or 1 if neither exists.
+pub fn build_designation(urls: Vec<String>, known_sequence: u64) -> Result<HomeHubList, String> {
     let master = load_master()?;
     let master_pubkey = master.public_key_hex();
 
     let next_sequence = read_cached_designation()
-        .map(|d| d.sequence.saturating_add(1))
-        .unwrap_or(1);
+        .map(|d| d.sequence)
+        .unwrap_or(0)
+        .max(known_sequence)
+        .saturating_add(1);
 
     let issued_at = now_secs();
     let bytes = HomeHubList::signing_bytes(&master_pubkey, &urls, issued_at, next_sequence);
@@ -99,6 +102,34 @@ pub async fn publish_designation(
     (ok_count, errors)
 }
 
+/// The highest sequence any of these hubs already holds for this identity. A
+/// restored or second device has no cache, and a hub refuses a sequence that
+/// does not exceed its own (409), so signing blind with 1 never lands.
+async fn highest_published_sequence(
+    urls: &[String],
+    master_pubkey: &str,
+    client: &reqwest::Client,
+) -> u64 {
+    let mut highest = 0;
+    for url in urls {
+        let endpoint = format!(
+            "{}/identity/{}/designation",
+            url.trim_end_matches('/'),
+            master_pubkey
+        );
+        let Ok(resp) = client.get(&endpoint).send().await else {
+            continue;
+        };
+        if !resp.status().is_success() {
+            continue;
+        }
+        if let Ok(list) = resp.json::<HomeHubList>().await {
+            highest = highest.max(list.sequence);
+        }
+    }
+    highest
+}
+
 #[derive(serde::Serialize)]
 pub struct SetHomeHubListResult {
     pub designation: HomeHubList,
@@ -120,12 +151,12 @@ pub async fn set_home_hub_list(urls: Vec<String>) -> Result<SetHomeHubListResult
         return Err("Home hub list must contain at least one URL".to_string());
     }
 
-    let designation = build_designation(urls)?;
-
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(10))
         .build()
         .map_err(|e| format!("HTTP client: {e}"))?;
+    let known = highest_published_sequence(&urls, &load_master()?.public_key_hex(), &client).await;
+    let designation = build_designation(urls, known)?;
     let (posted_count, failures) = publish_designation(&designation, &client).await;
 
     if posted_count == 0 {
@@ -152,6 +183,94 @@ pub async fn set_home_hub_list(urls: Vec<String>) -> Result<SetHomeHubListResult
 #[tauri::command]
 pub fn get_home_hub_list() -> Option<HomeHubList> {
     read_cached_designation()
+}
+
+fn own_master_pubkey() -> Option<String> {
+    match crate::pairing::load_paired_identity() {
+        Some(p) => Some(p.master_pubkey),
+        None => load_master().ok().map(|m| m.public_key_hex()),
+    }
+}
+
+/// The newest designation for `master_pubkey` that the hubs serve and that
+/// verifies, or None when none of them holds one.
+async fn fetch_published(
+    urls: &[String],
+    master_pubkey: &str,
+    client: &reqwest::Client,
+) -> Option<HomeHubList> {
+    let mut best: Option<HomeHubList> = None;
+    for url in urls {
+        let endpoint = format!(
+            "{}/identity/{}/designation",
+            url.trim_end_matches('/'),
+            master_pubkey
+        );
+        let Ok(resp) = client.get(&endpoint).send().await else {
+            continue;
+        };
+        if !resp.status().is_success() {
+            continue;
+        }
+        let Ok(list) = resp.json::<HomeHubList>().await else {
+            continue;
+        };
+        if list.master_pubkey != master_pubkey || list.verify().is_err() {
+            continue;
+        }
+        if best.as_ref().is_none_or(|b| list.sequence > b.sequence) {
+            best = Some(list);
+        }
+    }
+    best
+}
+
+#[derive(serde::Serialize)]
+pub struct HomeHubListView {
+    pub list: Option<HomeHubList>,
+    /// A paired device holds a subkey, which cannot sign a list.
+    pub read_only: bool,
+}
+
+/// The home hub list as the hubs know it. A restored or paired device has no
+/// cache, so reading only the cache showed it an empty list it would then
+/// overwrite. Asks the joined hubs plus every hub the cache names, keeps the
+/// newest verified list, and refreshes the cache with it.
+#[tauri::command]
+pub async fn fetch_home_hub_list(hub_urls: Vec<String>) -> Result<HomeHubListView, String> {
+    let read_only = crate::pairing::load_paired_identity().is_some();
+    let cached = read_cached_designation();
+    let Some(master_pubkey) = own_master_pubkey() else {
+        return Ok(HomeHubListView {
+            list: cached,
+            read_only,
+        });
+    };
+    let mut urls = hub_urls;
+    if let Some(c) = &cached {
+        urls.extend(c.hubs.iter().cloned());
+    }
+    urls.sort();
+    urls.dedup();
+
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+        .map_err(|e| format!("HTTP client: {e}"))?;
+    let fetched = fetch_published(&urls, &master_pubkey, &client).await;
+
+    let list = match (cached, fetched) {
+        (Some(c), Some(f)) if f.sequence > c.sequence => {
+            write_cached_designation(&f)?;
+            Some(f)
+        }
+        (None, Some(f)) => {
+            write_cached_designation(&f)?;
+            Some(f)
+        }
+        (c, f) => c.or(f),
+    };
+    Ok(HomeHubListView { list, read_only })
 }
 
 /// The first hub an identity signs in to becomes its home hub.
@@ -222,7 +341,7 @@ mod tests {
             "https://a.example".to_string(),
             "https://b.example".to_string(),
         ];
-        let designation = build_designation(urls).expect("build");
+        let designation = build_designation(urls, 0).expect("build");
         assert!(designation.verify().is_ok());
     }
 }

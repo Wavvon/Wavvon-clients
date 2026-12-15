@@ -61,6 +61,8 @@ export interface ChannelSidebarContainerProps {
   publicKey: string | null;
   isAdmin: boolean;
   canCreateInvites: boolean;
+  canOpenHubAdmin: boolean;
+  canOpenHubAdminInvites: boolean;
   canManageRoles: boolean;
   canEditChannelPermissions: boolean;
   canMoveMembers: boolean;
@@ -77,6 +79,8 @@ export interface ChannelSidebarContainerProps {
   onOpenFriends: () => void;
   onOpenVoiceSettings: () => void;
   onDragEnd: (event: DragEndEvent) => void;
+  onSetChannelShown?: (channelIds: string[], shown: boolean) => Promise<void>;
+  onChangeSurveyAnswers?: () => void;
 }
 
 // Wraps the shared ChannelSidebar (~90 flat props) so App.tsx threads whole
@@ -87,11 +91,11 @@ export interface ChannelSidebarContainerProps {
 export function ChannelSidebarContainer({
   voice, video, whisper, voiceMoveUx, notifyPrefs, hubLifecycle, unreadCounts, onRequestRemoveHub,
   dms, alliances, screenShare, channelCrud, channelMessages, hubAdmin,
-  view, channels, channelTree, users, publicKey, isAdmin, canCreateInvites,
+  view, channels, channelTree, users, publicKey, isAdmin, canCreateInvites, canOpenHubAdmin, canOpenHubAdminInvites,
   canManageRoles, canEditChannelPermissions, canMoveMembers, canUseSoundboard, canScreenShare, canUseCamera, silencedChannelIds,
   soundboardChipsByChannel, whisperReplyBind, onSetWhisperReplyBind,
   onOpenQuickInvite, onOpenSetupTemplates, onChannelContextMenu, onOpenFriends, onOpenVoiceSettings,
-  onDragEnd,
+  onDragEnd, onSetChannelShown, onChangeSurveyAnswers,
 }: ChannelSidebarContainerProps) {
   const { t } = useTranslation();
   const [hubDropdownOpen, setHubDropdownOpen] = useState(false);
@@ -118,6 +122,7 @@ export function ChannelSidebarContainer({
       channels={channels}
       selectedChannel={selectedChannel}
       unreadByChannel={unreadCounts.unreadByChannel}
+      mentionsByChannel={unreadCounts.mentionsByChannel}
       collapsedCategories={notifyPrefs.collapsedCategories}
       voicePartByChannel={voice.voicePartByChannel}
       voiceChannelId={voice.voiceChannelId}
@@ -133,6 +138,8 @@ export function ChannelSidebarContainer({
       hubBannerUrl={hubBannerUrl(activeHubUrl, activeHubSupports("hub.landing"), activeHubLanding())}
       isAdmin={isAdmin}
       canCreateInvites={canCreateInvites}
+      canOpenHubAdmin={canOpenHubAdmin}
+      canOpenHubAdminInvites={canOpenHubAdminInvites}
       hubNotifyMode={notifyPrefs.hubNotifyMode}
       hubDropdownOpen={hubDropdownOpen}
       hubTimezone={activeHubTimezone}
@@ -207,6 +214,8 @@ export function ChannelSidebarContainer({
       onToggleSelfMute={voice.handleToggleMute}
       onToggleSelfDeafen={voice.handleToggleDeafen}
       onDragEnd={onDragEnd}
+      onSetChannelShown={onSetChannelShown}
+      onChangeSurveyAnswers={onChangeSurveyAnswers}
       voiceGains={voice.voiceGains}
       onSetVoiceGain={voice.handleSetVoiceGain}
       inboundWhispers={whisper.inboundWhispers}
@@ -223,6 +232,7 @@ export function ChannelSidebarContainer({
         if (screenShare.sharing) screenShare.handleStopShare();
         else if (selectedChannel) void screenShare.handleStartShare(selectedChannel.id);
       } : undefined}
+      screenShareUnavailableReason={activeHubSupports("streams.webrtc") ? undefined : t("voice.share.hub_too_old")}
       videoEnabled={video.videoEnabled}
       onToggleVideo={canUseCamera || video.videoEnabled ? video.handleToggleVideo : undefined}
       isWhispering={whisper.isWhispering}

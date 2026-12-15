@@ -30,6 +30,7 @@ import { PollComposer } from "../polls/PollComposer";
 import { EventsPanel } from "../events/EventsPanel";
 import type { CreateEventPayload } from "../events/EventComposer";
 import type { EventStagingCapability } from "../events/EventCard";
+import { mentionSuggestions as suggestMentions, type MentionRole } from "../../utils/roleMentions";
 import { ChannelHeader } from "./ChannelHeader";
 import { ChannelComposer } from "./ChannelComposer";
 import { ChannelMessageList } from "./ChannelMessageList";
@@ -37,10 +38,10 @@ import { VoiceStage, type VoiceStageInfo } from "./VoiceStage";
 import type { MessageRowActions } from "./MessageRow";
 import type { StickerActions } from "../stickers/stickerActions";
 import { DmView } from "./DmView";
-import { WelcomeInviteBanner } from "./WelcomeInviteBanner";
-import { CalendarIcon, CloseIcon } from "../Icons";
+import { CloseIcon } from "../Icons";
 import { FocusTrap } from "../FocusTrap";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
+import { useFormerMembersState, FormerMembersContext } from "../../hooks/useFormerMembers";
 import type { AllianceScrollback } from "../../hooks/useAlliances";
 
 interface SelectedAllianceChannel {
@@ -72,12 +73,17 @@ interface Props {
   searchQuery: string;
   dmMessages: Record<string, DmMessage[]>;
   allianceMessages: Message[];
+  /** See `AlliancesReturn.allianceReadRefused`. */
+  allianceReadRefused?: boolean;
   allianceScrollback: AllianceScrollback;
   users: User[];
   publicKey: string | null;
   blockedUsers: Set<string>;
-  ignoredUsers: Set<string>;
   knownDisplayNames: Set<string>;
+  /** Hub roles (`mentions.roles`): offered after `@` and highlighted in messages. */
+  mentionRoles?: MentionRole[];
+  /** Holds `messages.mention_everyone`: every role and `@everyone` are offered. */
+  canMentionEveryone?: boolean;
   myDisplayName: string | null;
   isAdmin: boolean;
   myRoles: RoleInfo[];
@@ -96,6 +102,11 @@ interface Props {
   /** Live connection readout for the channel header, rendered by the app. */
   connectionStatus?: React.ReactNode;
   selfInvisible?: boolean;
+  /** The hub has `alliance.forumreactions`: in an alliance forum you can take
+   *  a reaction back and react to replies. */
+  allianceForumReactions?: boolean;
+  /** Output device for screen-share audio; the system default when unset. */
+  mediaOutputDeviceId?: string;
   /** Viewer opt-out from the 🎂 badge (member list + message author rows). */
   hideBirthdays?: boolean;
   inputText: string;
@@ -117,14 +128,15 @@ interface Props {
   /** The DM peer whose encryption key changed; see DmView. */
   dmKeyChangedPeer?: string | null;
   onAcceptDmKeyChange?: () => void;
-  onDmAddPeople?: (pubkeys: string[]) => void;
-  onDmLeaveGroup?: () => void;
   onSendAllianceMessage: () => void;
   onPingTyping: () => void;
   onPingDmTyping: () => void;
   onSetPendingAttachments: (items: Attachment[]) => void;
   onAttachFiles: (files: FileList | null) => void;
   onOpenEditDescription: (channel: Channel) => void;
+  /** Shows a channel the member hid (`channels.browse`), offered in its header
+   *  when they reach it from a link, a search result or a notification. */
+  onShowChannel?: (channel: Channel) => void;
   firstNotifyingMessageId: string | null;
   onClearFirstNotify: () => void;
   /** Where the new-messages divider goes; fixed while the channel is open. */
@@ -162,6 +174,8 @@ interface Props {
   dmPeerNames?: Record<string, string>;
   onShowPinned: () => void;
   profileCardActions: UserProfileCardActions;
+  /** Hub advertises `members.former`: mark and handle senders who left. */
+  formerMembersEnabled?: boolean;
 
   // Per-app platform wiring (built by the caller; see forumActions/messageRowActions
   // precedent -- packages/ui never imports @platform or Tauri's invoke directly).
@@ -179,15 +193,7 @@ interface Props {
   saveExpandedThreads: (channelId: string, ids: Set<string>) => void;
   onComponentInteract: (messageId: string, customId: string, values: string[]) => void;
   onCreatePoll: (channelId: string, question: string, options: string[]) => Promise<Poll>;
-  loadWelcomeInfo: (hubUrl: string) => Promise<{ welcome_label: string | null; welcome_invite_url: string | null }>;
-  isWelcomeDismissed: (hubId: string) => boolean;
-  dismissWelcome: (hubId: string) => void;
 
-  // Events panel (events.md §7.5). `eventsPresentation` picks the chrome
-  // each app already shipped -- web's inline messages/events tab strip vs
-  // desktop's on-demand modal overlay -- rather than forcing either app to
-  // change its shipped UX for this hoist.
-  eventsPresentation: "tabs" | "modal";
   getEvents: (params?: { upcoming?: boolean; limit?: number; channelId?: string }) => Promise<HubEvent[]>;
   deleteEvent: (eventId: string) => Promise<void>;
   rsvpEvent: (eventId: string, status: RsvpStatus, slotId?: string) => Promise<void>;
@@ -204,21 +210,23 @@ export function ContentArea({
   view, activeHubId, hubs, channels, onBreadcrumbCategoryClick,
   selectedChannel, selectedConversation, selectedAllianceChannel,
   messages, searchResults, searchOpen, searchQuery,
-  dmMessages, allianceMessages, allianceScrollback,
-  users, publicKey, blockedUsers, ignoredUsers, knownDisplayNames, myDisplayName,
+  dmMessages, allianceMessages, allianceReadRefused, allianceScrollback,
+  users, publicKey, blockedUsers, knownDisplayNames, mentionRoles, canMentionEveryone, myDisplayName,
   isAdmin, myRoles, editingMessageId, editingDraft, replyTarget,
   pendingAttachments, channelFiles, stickToBottom, newWhileScrolledUp,
   hubConnected, reconnectingHubs, memberSidebarHidden, voiceActiveUsers, connectionStatus, voiceStage, memberActivity,
   selfInvisible,
+  allianceForumReactions = false,
+  mediaOutputDeviceId,
   hideBirthdays,
   inputText, typingByKey, dmTypingByKey,
   messagesEndRef, messagesEndChannelRef, messagesContainerRef, messageInputRef,
   onReconnect, onToggleReaction, onSetReplyTarget,
   onSaveEdit, onCancelEdit, onStartEdit, onDeleteMessage,
-  onSend, onSendDm, dmKeyChangedPeer, onAcceptDmKeyChange, onDmAddPeople, onDmLeaveGroup, onSendAllianceMessage,
+  onSend, onSendDm, dmKeyChangedPeer, onAcceptDmKeyChange, onSendAllianceMessage,
   onPingTyping, onPingDmTyping,
   onSetPendingAttachments, onAttachFiles,
-  onOpenEditDescription, firstNotifyingMessageId, onClearFirstNotify, firstUnreadId, onMarkRead, onScrollToMessage,
+  onOpenEditDescription, onShowChannel, firstNotifyingMessageId, onClearFirstNotify, firstUnreadId, onMarkRead, onScrollToMessage,
   onSetMemberSidebarHidden, onSetSearchOpen, onSetSearchQuery, onCloseSearch,
   onJumpToBottom, onMessagesScroll,
   onSetUserContextMenu, onSetEditingDraft, onInputTextChange, onKeyDown,
@@ -233,15 +241,20 @@ export function ContentArea({
   dmPeerNames,
   alliancePeopleActions,
   onShowPinned,
-  profileCardActions,
+  profileCardActions, formerMembersEnabled,
   forumActions, messageRowActions, stickerActions, onSendVoice,
   loadHubEmojis, loadChannelPolls, loadThreadReplies,
   loadExpandedThreads, saveExpandedThreads,
   onComponentInteract, onCreatePoll,
-  loadWelcomeInfo, isWelcomeDismissed, dismissWelcome,
-  eventsPresentation, getEvents, deleteEvent, rsvpEvent, createEvent, eventStaging,
+  getEvents, deleteEvent, rsvpEvent, createEvent, eventStaging,
 }: Props) {
   const { t } = useTranslation();
+  const formerMembers = useFormerMembersState({
+    enabled: !!formerMembersEnabled,
+    hubId: activeHubId,
+    users,
+    getProfile: profileCardActions.getUserProfile,
+  });
 
   const [slashSuggestions, setSlashSuggestions] = useState<SlashCommandEntry[]>([]);
   const [slashSelectedIdx, setSlashSelectedIdx] = useState(0);
@@ -257,9 +270,8 @@ export function ContentArea({
   const [profileCardPubkey, setProfileCardPubkey] = useState<string | null>(null);
   const [showPollComposer, setShowPollComposer] = useState(false);
   const [channelPolls, setChannelPolls] = useState<Poll[]>([]);
-  const [activeContentTab, setActiveContentTab] = useState<"messages" | "events">("messages");
   const [showEventsModal, setShowEventsModal] = useState(false);
-  useCloseOnEscape(() => setShowEventsModal(false), eventsPresentation === "modal" && showEventsModal);
+  useCloseOnEscape(() => setShowEventsModal(false), showEventsModal);
 
   const [expandedThreads, setExpandedThreads] = useState<Set<string>>(() =>
     selectedChannel ? loadExpandedThreads(selectedChannel.id) : new Set()
@@ -274,7 +286,6 @@ export function ContentArea({
 
   useEffect(() => {
     setChannelPolls([]);
-    setActiveContentTab("messages");
     if (selectedChannel) {
       loadChannelPolls(selectedChannel.id).then(setChannelPolls).catch(() => {});
     }
@@ -364,6 +375,7 @@ export function ContentArea({
       online: false,
       group_role: null,
       name_color: null,
+      former: formerMembers.isFormer(pubkey),
     };
     onSetUserContextMenu({ x: e.clientX, y: e.clientY, user });
   }
@@ -390,15 +402,10 @@ export function ContentArea({
     }
   }
 
-  const mentionSuggestions = useMemo(() => {
-    if (mentionQuery === null) return [];
-    return users
-      .filter((u) => {
-        const name = (u.display_name ?? "").toLowerCase();
-        return name && name.startsWith(mentionQuery);
-      })
-      .slice(0, 8);
-  }, [mentionQuery, users]);
+  const mentionSuggestions = useMemo(
+    () => (mentionQuery === null ? [] : suggestMentions(mentionQuery, users, mentionRoles ?? [], !!canMentionEveryone)),
+    [mentionQuery, users, mentionRoles, canMentionEveryone],
+  );
 
   function fillMention(displayName: string) {
     const next = inputText.replace(/@([\w.]*)$/, `@${displayName} `);
@@ -426,8 +433,8 @@ export function ContentArea({
       }
       if (e.key === "Tab" || e.key === "Enter") {
         e.preventDefault();
-        const u = mentionSuggestions[mentionSelectedIdx];
-        if (u?.display_name) fillMention(u.display_name);
+        const s = mentionSuggestions[mentionSelectedIdx];
+        if (s) fillMention(s.name);
         return;
       }
       if (e.key === "Escape") {
@@ -480,12 +487,12 @@ export function ContentArea({
       createEvent={createEvent}
       advancedFieldsSupported
       staging={eventStaging}
-      onClose={eventsPresentation === "modal" ? () => setShowEventsModal(false) : undefined}
+      onClose={() => setShowEventsModal(false)}
     />
   );
 
   return (
-    <>
+    <FormerMembersContext.Provider value={formerMembers}>
       <div
         role="status"
         aria-live="polite"
@@ -500,16 +507,6 @@ export function ContentArea({
           <ReconnectBanner
             reconnecting={!!reconnectingHubs[activeHubId]}
             onReconnect={onReconnect}
-          />
-        )}
-
-        {view === "channels" && activeHubId && activeHub && (
-          <WelcomeInviteBanner
-            hubId={activeHubId}
-            hubUrl={activeHub.hub_url}
-            loadHubInfo={loadWelcomeInfo}
-            isDismissed={isWelcomeDismissed}
-            dismiss={dismissWelcome}
           />
         )}
 
@@ -536,8 +533,6 @@ export function ContentArea({
               onOpenImage={onOpenImage}
               keyChangedPeer={dmKeyChangedPeer}
               onAcceptKeyChange={onAcceptDmKeyChange}
-              onAddPeople={onDmAddPeople}
-              onLeaveGroup={onDmLeaveGroup}
             />
           ) : (
             <div className="no-channel"><p>{t("dm.no_selection")}</p></div>
@@ -545,6 +540,8 @@ export function ContentArea({
         ) : selectedChannel && selectedChannel.channel_type === "forum" ? (
           <ForumView
             channelId={selectedChannel.id}
+            channelName={selectedChannel.name}
+            channelDescription={selectedChannel.description}
             myRoles={myRoles}
             myPubkey={publicKey}
             isAdmin={isAdmin}
@@ -555,8 +552,8 @@ export function ContentArea({
             canAttach={!!channelFiles}
           />
         ) : selectedChannel ? (
-          <div className="chat-column">
-            <ChannelHeader
+          <div className={`chat-column${selectedChannel.channel_type === "voice" && voiceStage ? " voice" : ""}`}>
+            {!(selectedChannel.channel_type === "voice" && voiceStage) && <ChannelHeader
               connectionStatus={connectionStatus}
               selectedChannel={selectedChannel}
               channels={channels}
@@ -571,28 +568,30 @@ export function ContentArea({
               onSetSearchQuery={onSetSearchQuery}
               onToggleMemberSidebar={() => onSetMemberSidebarHidden(!memberSidebarHidden)}
               onOpenEditDescription={onOpenEditDescription}
+              onShowChannel={onShowChannel && selectedChannel.shown === false
+                ? () => onShowChannel(selectedChannel)
+                : undefined}
               onOpenHubStreams={onOpenHubStreams}
               liveShareCount={liveShareCount}
               onBreadcrumbCategoryClick={onBreadcrumbCategoryClick}
-            />
+              onOpenEvents={() => setShowEventsModal(true)}
+            />}
             {selectedChannel.channel_type === "voice" && voiceStage ? (
-              // A voice room is people and media only: no messages or composer. Its
-              // events (raids anchor their squad rooms here) open in a dialog.
+              // A voice room is people and media only: no messages, composer or
+              // text-channel header. Its events (raids anchor their squad rooms
+              // here) open in a dialog from the room bar.
               <>
-              <div className="voice-room-events">
-                <button
-                  onClick={() => setShowEventsModal(true)}
-                  className="btn-icon-header"
-                  title={t("events.open_panel")}
-                  aria-label={t("events.open_panel")}
-                >
-                  <CalendarIcon size={14} />
-                </button>
-              </div>
-              <VoiceStage {...voiceStage}>
+              <VoiceStage
+                {...voiceStage}
+                roomName={selectedChannel.name}
+                connectionStatus={connectionStatus}
+                onOpenEvents={() => setShowEventsModal(true)}
+                onOpenHubStreams={onOpenHubStreams}
+                liveShareCount={liveShareCount}
+              >
                 {activeScreenShares.length > 0 && screenShareViewerRef && (
                   <ErrorBoundary fallback={<p className="muted">{t("error.generic")}</p>}>
-                    <ScreenShareViewer ref={screenShareViewerRef} streams={activeScreenShares} onStopWatch={voiceStage.live?.onClose} />
+                    <ScreenShareViewer ref={screenShareViewerRef} streams={activeScreenShares} mediaOutputDeviceId={mediaOutputDeviceId} onStopWatch={voiceStage.live?.onClose} />
                   </ErrorBoundary>
                 )}
               </VoiceStage>
@@ -603,51 +602,24 @@ export function ContentArea({
                 <ScreenShareViewer
                   ref={screenShareViewerRef}
                   streams={activeScreenShares}
+                  mediaOutputDeviceId={mediaOutputDeviceId}
                 />
               </ErrorBoundary>
             )}
 
-            {eventsPresentation === "tabs" ? (
-              <>
-                <div className="content-area-tabs">
-                  {(["messages", "events"] as const).map((tab) => (
-                    <button
-                      key={tab}
-                      onClick={() => setActiveContentTab(tab)}
-                      className={`content-area-tab${activeContentTab === tab ? " active" : ""}`}
-                    >
-                      {t(tab === "messages" ? "content.tab.messages" : "content.tab.events")}
-                    </button>
-                  ))}
-                </div>
-                {activeContentTab === "events" && eventsPanel}
-              </>
-            ) : (
-              <div style={{ display: "flex", justifyContent: "flex-end", padding: "0 12px" }}>
-                <button
-                  onClick={() => setShowEventsModal(true)}
-                  className="btn-icon-header"
-                  title={t("events.open_panel")}
-                  aria-label={t("events.open_panel")}
-                >
-                  <CalendarIcon size={14} />
-                </button>
-              </div>
-            )}
-
-            {(eventsPresentation === "modal" || activeContentTab === "messages") && <>
+            <>
             <ChannelMessageList
               selectedChannelName={selectedChannel.name}
               selectedChannelDescription={selectedChannel.description}
               messages={messages}
               searchResults={searchResults}
               blockedUsers={blockedUsers}
-              ignoredUsers={ignoredUsers}
               publicKey={publicKey}
               myDisplayName={myDisplayName}
               myRoles={myRoles}
               users={users}
               knownDisplayNames={knownDisplayNames}
+              mentionRoles={mentionRoles}
               editingMessageId={editingMessageId}
               editingDraft={editingDraft}
               focusedMessageIndex={focusedMessageIndex}
@@ -722,12 +694,13 @@ export function ContentArea({
               stickers={stickerActions ? { channelId: selectedChannel.id, actions: stickerActions, onError } : undefined}
               onSendVoice={onSendVoice}
               onVoiceError={onError}
-            /></>}
+            /></>
             </>)}
           </div>
         ) : selectedAllianceChannel && selectedAllianceChannel.channel.channel_type === "forum" ? (
           <ForumView
             channelId={selectedAllianceChannel.channel.channel_id}
+            channelName={selectedAllianceChannel.channel.channel_name}
             myRoles={myRoles}
             myPubkey={publicKey}
             isAdmin={isAdmin}
@@ -738,7 +711,7 @@ export function ContentArea({
               allianceId: selectedAllianceChannel.alliance_id,
               allianceName: selectedAllianceChannel.alliance_name,
               hubName: selectedAllianceChannel.channel.hub_name,
-              forumRemoteWrite: selectedAllianceChannel.channel.forum_remote_write ?? "replies_only",
+              fullReactions: allianceForumReactions,
             }}
           />
         ) : selectedAllianceChannel ? (
@@ -747,6 +720,7 @@ export function ContentArea({
             connectionStatus={connectionStatus}
             selectedAllianceChannel={selectedAllianceChannel}
             allianceMessages={allianceMessages}
+            readRefused={allianceReadRefused}
             scrollback={allianceScrollback}
             inputText={inputText}
             knownDisplayNames={knownDisplayNames}
@@ -795,6 +769,7 @@ export function ContentArea({
           myPubkey={publicKey}
           activeHubId={activeHubId}
           actions={profileCardActions}
+          memberName={(pk) => users.find((u) => u.public_key === pk)?.display_name ?? null}
           onClose={() => setProfileCardPubkey(null)}
           onStartConversation={onStartConversation ? (pubkey) => {
             setProfileCardPubkey(null);
@@ -815,7 +790,7 @@ export function ContentArea({
         />
       )}
 
-      {(eventsPresentation === "modal" || (selectedChannel?.channel_type === "voice" && !!voiceStage)) && showEventsModal && (
+      {showEventsModal && (
         <div
           className="modal-overlay"
           onClick={() => setShowEventsModal(false)}
@@ -830,6 +805,6 @@ export function ContentArea({
           </FocusTrap>
         </div>
       )}
-    </>
+    </FormerMembersContext.Provider>
   );
 }

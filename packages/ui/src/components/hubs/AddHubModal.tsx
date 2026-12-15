@@ -7,7 +7,7 @@ import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 type HubPreview =
   | { state: "idle" }
   | { state: "loading" }
-  | { state: "ok"; url: string; name: string; description?: string | null; icon?: string | null; invite_only?: boolean; min_security_level?: number; welcome_label?: string | null; welcome_invite_url?: string | null }
+  | { state: "ok"; url: string; name: string; description?: string | null; icon?: string | null; invite_only?: boolean; min_security_level?: number }
   | { state: "error"; message: string };
 
 interface Props {
@@ -21,12 +21,13 @@ interface Props {
   onClose: () => void;
   /** Opens the public hub directory instead of adding by URL. */
   onBrowse?: () => void;
+  /** The client has no public directory yet: the browse button is shown greyed with the reason. */
+  directoryUnavailable?: boolean;
 }
 
-export function AddHubModal({ hubUrl, onHubUrlChange, hubPreview, loading, error, onAdd, onClose, onBrowse }: Props) {
+export function AddHubModal({ hubUrl, onHubUrlChange, hubPreview, loading, error, onAdd, onClose, onBrowse, directoryUnavailable }: Props) {
   useCloseOnEscape(onClose);
   const { t } = useTranslation();
-  const [copiedInvite, setCopiedInvite] = useState(false);
   // The hint asks for an invite link, so it has nothing to say once the
   // address already carries one.
   const carriesInvite = !!parseHubInput(hubUrl)?.inviteCode;
@@ -73,32 +74,6 @@ export function AddHubModal({ hubUrl, onHubUrlChange, hubPreview, loading, error
                   : t("welcome.pow_low")}
               </p>
             )}
-            {hubPreview.welcome_label && (
-              <div style={{ marginTop: "var(--space-2)" }}>
-                <p className="muted" style={{ margin: 0 }}>
-                  {t("welcome.server_by", { label: hubPreview.welcome_label })}
-                </p>
-                {hubPreview.welcome_invite_url && (
-                  <p className="muted" style={{ margin: "4px 0 0", display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                    <span>{t("welcome.invite_line")}</span>
-                    <a href={hubPreview.welcome_invite_url} target="_blank" rel="noreferrer" style={{ color: "var(--accent)", wordBreak: "break-all" }}>
-                      {hubPreview.welcome_invite_url}
-                    </a>
-                    <button
-                      type="button"
-                      className="btn-small btn-secondary"
-                      onClick={() => {
-                        navigator.clipboard.writeText(hubPreview.welcome_invite_url ?? "").catch(() => {});
-                        setCopiedInvite(true);
-                        setTimeout(() => setCopiedInvite(false), 2000);
-                      }}
-                    >
-                      {copiedInvite ? t("modal.copied") : t("modal.copy")}
-                    </button>
-                  </p>
-                )}
-              </div>
-            )}
           </div>
         )}
         <div className="modal-actions">
@@ -108,9 +83,15 @@ export function AddHubModal({ hubUrl, onHubUrlChange, hubPreview, loading, error
           </button>
         </div>
         {error && <div className="error">{error}</div>}
-        {onBrowse && (
+        {(onBrowse || directoryUnavailable) && (
           <p style={{ marginTop: "var(--space-3)", textAlign: "center" }}>
-            <button className="btn-secondary" onClick={onBrowse} style={{ fontSize: "0.875em" }}>
+            <button
+              className="btn-secondary"
+              onClick={onBrowse}
+              disabled={!onBrowse}
+              title={onBrowse ? undefined : t("directory.unavailable")}
+              style={{ fontSize: "0.875em" }}
+            >
               {t("welcome.browse_hubs")}
             </button>
           </p>
