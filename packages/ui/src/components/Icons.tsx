@@ -429,6 +429,18 @@ export function CloseIcon({ size = 16 }: { size?: number }) {
   );
 }
 
+export function MoreIcon({ size = 16 }: { size?: number }) {
+  const themed = useThemedIcon("more", size);
+  if (themed) return themed;
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <circle cx="5" cy="12" r="1.8" />
+      <circle cx="12" cy="12" r="1.8" />
+      <circle cx="19" cy="12" r="1.8" />
+    </svg>
+  );
+}
+
 /** One shape, four rotations — a caret that points where it is going. */
 export function ChevronIcon({ size = 16, dir = "down" }: { size?: number; dir?: "up" | "down" | "left" | "right" }) {
   const deg = { up: 180, down: 0, left: 90, right: -90 }[dir];
