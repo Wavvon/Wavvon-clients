@@ -3733,5 +3733,26 @@
     "placeholders": {
       "hub": "the hub name"
     }
+  },
+  "hub.admin.widgets.edit_title": {
+    "note": "Title of the dialog that edits a saved widget.",
+    "placeholders": {
+      "name": "the widget's name"
+    }
+  },
+  "hub.admin.widgets.scale": {
+    "note": "Under the widget preview: how large it is drawn compared to its real size.",
+    "placeholders": {
+      "percent": "a whole number, e.g. 62"
+    }
+  },
+  "hub.admin.widgets.place": {
+    "note": "Look bar of the widget editor: label of the choice of where the Join button sits."
+  },
+  "hub.admin.widgets.more_label": {
+    "note": "Widget editor: the word the widget shows after “+N” when names are left out (“+3 more”). The widget itself stays English unless the admin types it."
+  },
+  "hub.admin.widgets.online_label": {
+    "note": "Widget editor: the word the widget shows after the online count (“12 online”)."
   }
 }

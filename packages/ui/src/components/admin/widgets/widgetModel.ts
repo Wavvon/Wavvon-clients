@@ -2,11 +2,22 @@ export const WIDGET_MODES = ["counts", "names", "voice"] as const;
 export type WidgetMode = (typeof WIDGET_MODES)[number];
 export const WIDGET_THEMES = ["light", "dark", "auto"] as const;
 export type WidgetTheme = (typeof WIDGET_THEMES)[number];
-export const WIDGET_LANGS = ["en", "it", "es", "de"] as const;
-export type WidgetLang = (typeof WIDGET_LANGS)[number];
+export const WIDGET_PARTS = ["header", "who", "button"] as const;
+export type PartId = (typeof WIDGET_PARTS)[number];
+export const WIDGET_ALIGNS = ["left", "center"] as const;
+export type WidgetAlign = (typeof WIDGET_ALIGNS)[number];
+export const WIDGET_BUTTON_PLACES = ["below_full", "below_compact", "header"] as const;
+export type WidgetButtonPlace = (typeof WIDGET_BUTTON_PLACES)[number];
+export const WIDGET_DENSITIES = ["compact", "normal", "roomy"] as const;
+export type WidgetDensity = (typeof WIDGET_DENSITIES)[number];
+
+/** What the hub's page says when a label is left empty. The page is English
+ *  whatever the admin's language, so these are shown as the placeholders. */
+export const WIDGET_DEFAULT_WORDS = { online: "online", more: "more", join: "Join" } as const;
 
 export const WIDGET_NAME_MAX = 64;
-export const BUTTON_LABEL_MAX = 32;
+export const LABEL_MAX = 32;
+export const NOTE_MAX = 200;
 export const WIDGET_SIZE_MIN = 160;
 export const WIDGET_SIZE_MAX = 1200;
 export const DEFAULT_ACCENT = "#d99a2b";
@@ -22,10 +33,20 @@ export interface WidgetInput {
   voice_rooms: string[] | null;
   invite_code: string | null;
   button_label: string | null;
+  /** The word after the online count; null is "online". */
+  online_label: string | null;
+  /** The word after "+N"; null is "more". */
+  more_label: string | null;
   /** `#rrggbb`; null is the default amber. */
   accent: string | null;
   theme: WidgetTheme;
-  lang: WidgetLang;
+  /** The three parts top to bottom. */
+  order: PartId[];
+  align: WidgetAlign;
+  button_place: WidgetButtonPlace;
+  density: WidgetDensity;
+  /** The admin's own note; never part of the widget. */
+  note: string | null;
   width: number;
   height: number;
 }
@@ -47,24 +68,66 @@ export interface WidgetActions {
   remove: (id: string) => Promise<void>;
   /** The exact page the hub would serve for this configuration, unsaved. */
   preview: (input: WidgetInput) => Promise<string>;
+  /** Whether the hub takes the labels, layout and note (`hub.widgets.layout`).
+   *  An older hub refuses those fields, so they are left out of what is sent. */
+  layout: boolean;
 }
+
+/** Fields only a hub with `hub.widgets.layout` knows. */
+const LAYOUT_KEYS: (keyof WidgetInput)[] = [
+  "online_label", "more_label", "order", "align", "button_place", "density", "note",
+];
 
 const INPUT_KEYS: (keyof WidgetInput)[] = [
   "name", "mode", "show_banner", "avatars", "max_names", "voice_rooms", "invite_code",
-  "button_label", "accent", "theme", "lang", "width", "height",
+  "button_label", "accent", "theme", "width", "height", ...LAYOUT_KEYS,
 ];
 
+const LAYOUT_DEFAULTS: Pick<WidgetInput, "online_label" | "more_label" | "order" | "align" | "button_place" | "density" | "note"> = {
+  online_label: null, more_label: null, order: [...WIDGET_PARTS], align: "left",
+  button_place: "below_compact", density: "normal", note: null,
+};
+
+/** The editable fields of a widget. One an older hub never sent takes its default. */
 export function toInput(w: WidgetInput): WidgetInput {
-  const input = {} as Record<string, unknown>;
-  for (const k of INPUT_KEYS) input[k] = w[k];
+  const input = { ...LAYOUT_DEFAULTS } as Record<string, unknown>;
+  for (const k of INPUT_KEYS) if (w[k] !== undefined) input[k] = w[k];
   return input as unknown as WidgetInput;
 }
 
-export function newWidgetInput(name: string, lang: WidgetLang): WidgetInput {
+/** What goes to the hub: without the fields an older hub would refuse. */
+export function forHub(input: WidgetInput, layout: boolean): WidgetInput {
+  if (layout) return input;
+  const out = { ...input } as Record<string, unknown>;
+  for (const k of LAYOUT_KEYS) delete out[k];
+  return out as unknown as WidgetInput;
+}
+
+export function newWidgetInput(name: string): WidgetInput {
   return {
     name, mode: "counts", show_banner: false, avatars: false, max_names: 10, voice_rooms: null,
-    invite_code: null, button_label: null, accent: null, theme: "light", lang, width: 320, height: 240,
+    invite_code: null, button_label: null, accent: null, theme: "light", width: 320, height: 240,
+    ...LAYOUT_DEFAULTS, order: [...WIDGET_PARTS],
   };
+}
+
+/** The order with one part moved one place up (-1) or down (+1). */
+export function movePart(order: PartId[], part: PartId, by: -1 | 1): PartId[] {
+  const i = order.indexOf(part);
+  const j = i + by;
+  if (i < 0 || j < 0 || j >= order.length) return order;
+  const next = [...order];
+  [next[i], next[j]] = [next[j], next[i]];
+  return next;
+}
+
+/** The order with one part put where another is. */
+export function dropPart(order: PartId[], part: PartId, onto: PartId): PartId[] {
+  if (part === onto) return order;
+  const rest = order.filter((p) => p !== part);
+  const at = order.indexOf(onto);
+  rest.splice(at, 0, part);
+  return rest;
 }
 
 function sameValue(a: unknown, b: unknown): boolean {
@@ -104,9 +167,9 @@ export function copyName(name: string, suffix: string): string {
   return `${name.slice(0, Math.max(1, room))} ${suffix}`;
 }
 
-export function matchesQuery(w: Pick<WidgetInput, "name">, query: string): boolean {
+export function matchesQuery(w: Pick<WidgetInput, "name" | "note">, query: string): boolean {
   const q = query.trim().toLocaleLowerCase();
-  return !q || w.name.toLocaleLowerCase().includes(q);
+  return !q || w.name.toLocaleLowerCase().includes(q) || (w.note ?? "").toLocaleLowerCase().includes(q);
 }
 
 export function clampInt(value: string, min: number, max: number, fallback: number): number {
@@ -115,4 +178,3 @@ export function clampInt(value: string, min: number, max: number, fallback: numb
   return Math.min(max, Math.max(min, n));
 }
 
-export type PartId = "header" | "who" | "button";

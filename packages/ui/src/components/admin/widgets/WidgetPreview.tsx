@@ -4,25 +4,49 @@ import { useTranslation } from "react-i18next";
 import type { PartId } from "./widgetModel";
 import { FALLBACK_STRIPS, measureParts } from "./measureParts";
 import type { PartStrips } from "./measureParts";
-import { splitStyles } from "./widgetModel";
+import { WIDGET_PARTS, splitStyles } from "./widgetModel";
 
 interface Props {
   /** The page the hub rendered for the draft; null until the first answer. */
   doc: string | null;
   width: number;
   height: number;
+  /** Drawn at this fraction of the real size (1 = real size). */
+  scale: number;
+  order: PartId[];
   open: PartId | null;
   onToggle: (part: PartId | null) => void;
   editor: (part: PartId) => ReactNode;
+  /** Absent where the hub cannot reorder the parts. */
+  onDrop?: (part: PartId, onto: PartId) => void;
 }
 
-const PARTS: PartId[] = ["header", "who", "button"];
-const PEN_LABEL = {
+export const PEN_LABEL = {
   header: "hub.admin.widgets.edit_header",
   who: "hub.admin.widgets.edit_who",
   button: "hub.admin.widgets.edit_button",
 } as const;
-const POPOVER_WIDTH = 260;
+const POPOVER_WIDTH = 280;
+/** A pen's height plus a gap: pens in the same corner never overlap, however
+ *  small the scaled parts are. */
+const PEN_STEP = 26;
+const PEN_INSET = 4;
+
+/** Each part's pen offset from the top of its strip, pushed down where the
+ *  pen above would cover it. A part beside another (a button on the header
+ *  row) has its own corner and is left alone. */
+function penOffsets(strips: PartStrips, scale: number): Record<PartId, number> {
+  const out = { header: PEN_INSET, who: PEN_INSET, button: PEN_INSET } as Record<PartId, number>;
+  const column = WIDGET_PARTS.filter((p) => strips[p].left === undefined)
+    .sort((a, b) => strips[a].top - strips[b].top);
+  let next = -Infinity;
+  for (const part of column) {
+    const top = Math.max(strips[part].top * scale + PEN_INSET, next);
+    out[part] = top - strips[part].top * scale;
+    next = top + PEN_STEP;
+  }
+  return out;
+}
 
 function PencilIcon() {
   return (
@@ -37,18 +61,22 @@ interface Spot {
   left: number;
 }
 
-export function WidgetPreview({ doc, width, height, open, onToggle, editor }: Props) {
+export function WidgetPreview({ doc, width, height, scale, order, open, onToggle, editor, onDrop }: Props) {
   const { t } = useTranslation();
   const frame = useRef<HTMLIFrameElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const popover = useRef<HTMLDivElement>(null);
   const [strips, setStrips] = useState<PartStrips>(FALLBACK_STRIPS);
   const [spot, setSpot] = useState<Spot | null>(null);
+  const [dragging, setDragging] = useState<PartId | null>(null);
+  const [over, setOver] = useState<PartId | null>(null);
   const page = useMemo(() => splitStyles(doc ?? ""), [doc]);
+  const orderRef = useRef(order);
+  orderRef.current = order;
 
   const measure = useCallback(() => {
     const d = frame.current?.contentDocument;
-    if (d?.body) setStrips(measureParts(d));
+    if (d?.body) setStrips(measureParts(d, orderRef.current));
   }, []);
 
   const sheet = useRef<CSSStyleSheet | null>(null);
@@ -86,7 +114,8 @@ export function WidgetPreview({ doc, width, height, open, onToggle, editor }: Pr
     if (!pen) return;
     const r = pen.getBoundingClientRect();
     const left = Math.min(Math.max(8, r.right - POPOVER_WIDTH), window.innerWidth - POPOVER_WIDTH - 8);
-    setSpot({ top: r.bottom + 8, left });
+    const top = Math.min(r.bottom + 8, Math.max(8, window.innerHeight - (popover.current?.offsetHeight ?? 0) - 8));
+    setSpot({ top, left });
   }, []);
 
   useEffect(() => {
@@ -98,7 +127,7 @@ export function WidgetPreview({ doc, width, height, open, onToggle, editor }: Pr
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);
     };
-  }, [open, place, strips]);
+  }, [open, place, strips, scale]);
 
   useEffect(() => {
     if (!open) return;
@@ -106,40 +135,72 @@ export function WidgetPreview({ doc, width, height, open, onToggle, editor }: Pr
       const target = e.target as Node;
       if (!stage.current?.contains(target) && !popover.current?.contains(target)) onToggle(null);
     };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onToggle(null); };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // The popover closes first; the dialog around it stays.
+      e.stopPropagation();
+      onToggle(null);
+    };
     document.addEventListener("mousedown", away);
-    document.addEventListener("keydown", esc);
+    document.addEventListener("keydown", esc, true);
     return () => {
       document.removeEventListener("mousedown", away);
-      document.removeEventListener("keydown", esc);
+      document.removeEventListener("keydown", esc, true);
     };
   }, [open, onToggle]);
 
+  const buttonBeside = strips.button.left !== undefined;
+  const pens = penOffsets(strips, scale);
+
   return (
-    <div className="wg-stage" ref={stage} style={{ width, height }}>
-      <iframe
-        ref={frame}
-        className="wg-frame"
-        title={t("hub.admin.widgets.preview_frame")}
-        sandbox="allow-same-origin"
-        srcDoc={page.html}
-        width={width}
-        height={height}
-        onLoad={onLoad}
-      />
+    <div className="wg-stage" ref={stage} style={{ width: width * scale, height: height * scale }}>
+      <div className="wg-scaled" style={{ width, height, transform: scale === 1 ? undefined : `scale(${scale})` }}>
+        <iframe
+          ref={frame}
+          className="wg-frame"
+          title={t("hub.admin.widgets.preview_frame")}
+          sandbox="allow-same-origin"
+          srcDoc={page.html}
+          width={width}
+          height={height}
+          onLoad={onLoad}
+        />
+      </div>
       <div className="wg-overlay">
-        {PARTS.map((part) => {
+        {WIDGET_PARTS.map((part) => {
           const s = strips[part];
           const edge = part === "header" ? 0 : 6;
+          const box = s.left !== undefined && s.width !== undefined
+            ? { top: s.top * scale, height: s.height * scale, left: s.left * scale, width: s.width * scale }
+            : { top: s.top * scale, height: s.height * scale, left: edge, right: edge };
+          const cls = [
+            "wg-part",
+            open === part ? "open" : "",
+            part === "header" && buttonBeside ? "pen-left" : "",
+            over === part && dragging && dragging !== part ? "drop" : "",
+            dragging === part ? "dragging" : "",
+          ].filter(Boolean).join(" ");
           return (
             <div
               key={part}
-              className={`wg-part${open === part ? " open" : ""}`}
-              style={{ top: s.top, height: s.height, left: edge, right: edge }}
+              className={cls}
+              style={box}
+              draggable={!!onDrop && !(part === "button" && buttonBeside)}
+              onDragStart={(e) => { setDragging(part); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", part); }}
+              onDragEnd={() => { setDragging(null); setOver(null); }}
+              onDragOver={(e) => { if (dragging && onDrop) { e.preventDefault(); setOver(part); } }}
+              onDragLeave={() => setOver((o) => (o === part ? null : o))}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (dragging && onDrop) onDrop(dragging, part);
+                setDragging(null);
+                setOver(null);
+              }}
             >
               <button
                 type="button"
                 className="wg-pen"
+                style={{ top: pens[part] }}
                 aria-label={t(PEN_LABEL[part])}
                 aria-expanded={open === part}
                 onClick={() => onToggle(open === part ? null : part)}
