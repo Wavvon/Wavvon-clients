@@ -7,6 +7,7 @@ import { MessageContent } from "../MessageContent";
 import { TypingIndicator } from "../TypingIndicator";
 import { dmPeerLabel } from "../../utils/dmPeerLabel";
 import { PaperclipIcon, LockIcon } from "../Icons";
+import { Avatar } from "../Avatar";
 
 interface TypingEntry { name: string; ts: number }
 
@@ -129,21 +130,34 @@ export function DmView({
               );
             }
             return (
+              // The channel row's anatomy: a flat row in .message's grid put
+              // the text in the 54px avatar column, one word per line.
               <div key={m.id ?? `${m.timestamp}-${m.sender}`} className="message">
-                <span className="message-sender">
-                  {senderLabel}
+                <span className="message-avatar">
+                  <Avatar
+                    src={users.find((u) => u.public_key === m.sender)?.avatar}
+                    name={senderLabel}
+                    pubkey={m.sender}
+                    size={40}
+                    self={m.sender === publicKey}
+                  />
                 </span>
-                <span className="message-time" title={formatFullTimestamp(m.timestamp)}>
-                  {formatRelative(m.timestamp)}
+                <span className="message-meta">
+                  <span className="message-sender">{senderLabel}</span>
+                  <span className="message-time" title={formatFullTimestamp(m.timestamp)}>
+                    {formatRelative(m.timestamp)}
+                  </span>
+                  {lockIcon}
                 </span>
-                {lockIcon}
-                <span className="message-content">
-                  <MessageContent content={m.content} knownNames={knownDisplayNames} myName={myDisplayName} />
+                <span className="message-main">
+                  <span className="message-content">
+                    <MessageContent content={m.content} knownNames={knownDisplayNames} myName={myDisplayName} />
+                  </span>
+                  {m.attachments && m.attachments.length > 0 && (
+                    <MessageAttachments items={m.attachments} onImageClick={onOpenImage} />
+                  )}
+                  {failedBadge}
                 </span>
-                {m.attachments && m.attachments.length > 0 && (
-                  <MessageAttachments items={m.attachments} onImageClick={onOpenImage} />
-                )}
-                {failedBadge}
               </div>
             );
           })}

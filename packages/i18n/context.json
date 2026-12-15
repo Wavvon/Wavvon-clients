@@ -3771,5 +3771,27 @@
   },
   "settings.status_colours.customize_close": {
     "note": "Button that closes the list of status colours being customized."
+  },
+  "message.announce": {
+    "note": "Read aloud by screen readers when a new message arrives; never shown.",
+    "placeholders": {
+      "name": "the sender's display name",
+      "text": "the message as plain text"
+    }
+  },
+  "message.unknown_sender": {
+    "note": "Screen-reader announcement: stands in for the name of a sender the client has no name for."
+  },
+  "message.edited_at": {
+    "note": "Tooltip on the \"(edited)\" tag of a message.",
+    "placeholders": {
+      "time": "the full date and time of the last edit"
+    }
+  },
+  "message.thread.replies": {
+    "note": "Button under a message that opens its replies, after a ▸/▾ arrow.",
+    "placeholders": {
+      "count": "how many replies"
+    }
   }
 }

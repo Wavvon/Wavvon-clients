@@ -291,9 +291,10 @@ export default function App({ initialView }: AppProps = {}) {
     handleInputTextChange,
     handleCloseSearch,
   } = channelMessages;
-  // On a phone the member list is a sheet over the chat: start it closed.
+  // On a phone the member list is a sheet over the chat, and on a tablet it
+  // would leave the chat a few words wide: start it closed below 1024px.
   const [memberSidebarHidden, setMemberSidebarHidden] = useState(
-    () => typeof window !== "undefined" && window.matchMedia?.("(max-width: 767px)").matches === true,
+    () => typeof window !== "undefined" && window.matchMedia?.("(max-width: 1023px)").matches === true,
   );
 
   // Reset shared by useHubLifecycle's handleSwitchHub (clearMessages=true) and

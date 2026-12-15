@@ -390,6 +390,9 @@ button, a, input, textarea, select, .channel-item, .hub-tab, .user-list-item, .h
 }
 
 .welcome {
+  /* Centred by auto margins in a column, it shrank to its content and
+     squeezed the address field below its own placeholder. */
+  width: 100%;
   max-width: 500px;
   margin: 0 auto;
   text-align: center;
@@ -2577,6 +2580,7 @@ button.crest-mark { cursor: pointer; }
 .channel-header {
   height: 56px;
   flex-shrink: 0;
+  container-type: inline-size;
   padding: 0 20px;
   border-bottom: 1px solid var(--border);
   display: flex;
@@ -2604,7 +2608,9 @@ button.crest-mark { cursor: pointer; }
   display: flex;
   align-items: center;
   gap: 10px;
-  flex-shrink: 0;
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
   margin: 0;
   color: var(--text);
   font-size: 16px;
@@ -2614,10 +2620,27 @@ button.crest-mark { cursor: pointer; }
 
 .channel-header-title > svg,
 .channel-header-title > .channel-type-hash {
+  flex-shrink: 0;
   color: var(--text-muted);
 }
 
+.channel-header-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Below this the breadcrumb and topic only fit as fragments ("Cc", "A…"):
+   leave the room to the channel name. */
+@container (max-width: 520px) {
+  .channel-header .channel-breadcrumb,
+  .channel-header .channel-description {
+    display: none;
+  }
+}
+
 .channel-description {
+  flex-shrink: 10;
   color: var(--text-muted);
   font-size: 13px;
   line-height: var(--leading-normal);
@@ -5144,7 +5167,6 @@ select:focus-visible {
   flex-wrap: wrap;
   gap: var(--space-2);
   margin-top: var(--space-2);
-  margin-left: var(--msg-gutter);
 }
 
 .message-attachment-img {
@@ -5736,10 +5758,8 @@ select:focus-visible {
   flex-wrap: wrap;
   gap: var(--space-1);
   margin-top: var(--space-1);
-  margin-left: var(--msg-gutter);
-  /* Own row aligned to content gutter */
-  width: calc(100% - var(--msg-gutter));
-  flex-basis: calc(100% - var(--msg-gutter));
+  /* Already in the grid's content column: no gutter of its own. */
+  width: 100%;
 }
 
 .reaction-chip {
@@ -11903,6 +11923,11 @@ input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; marg
 .pp-crest-fields .checkbox-label { flex-direction: row; align-items: center; }
 .pp-badge-chip {
   flex: none;
+  /* A column of its own, so the names beside chips of different lengths
+     start at one edge. */
+  box-sizing: border-box;
+  min-width: 128px;
+  text-align: center;
   padding: 2px 10px;
   border-radius: var(--r-pill);
   background: var(--accent-wash);

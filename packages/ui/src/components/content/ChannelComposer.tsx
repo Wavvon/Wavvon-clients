@@ -11,6 +11,7 @@ import { VoiceRecordButton } from "./VoiceRecordButton";
 import { safeRoleColor } from "../../utils/roleAppearance";
 import type { MentionSuggestion } from "../../utils/roleMentions";
 import type { StickerActions } from "../stickers/stickerActions";
+import { markdownToPlain } from "../../utils/plainText";
 
 interface SlashCommandEntry {
   command: string;
@@ -127,7 +128,7 @@ export function ChannelComposer({
               replyTarget.sender_name ||
               formatPubkey(replyTarget.sender)}
           </strong>
-          <span className="reply-snippet">{replyTarget.content.slice(0, 80)}</span>
+          <span className="reply-snippet">{markdownToPlain(replyTarget.content).slice(0, 80)}</span>
           <button className="reply-banner-close" onClick={() => onSetReplyTarget(null)} title={t("composer.reply_banner.cancel")}>
             <CloseIcon size={13} />
           </button>

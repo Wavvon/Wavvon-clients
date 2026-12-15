@@ -397,7 +397,12 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
           )}
           {onboarding && (
             <div className="settings-row" style={{ gap: "var(--space-2)", flexWrap: "wrap", alignItems: "center", marginTop: 14 }}>
-              <button className="btn-primary" onClick={() => void saveAll()} disabled={dirtyContexts.length === 0 || status === "saving"}>
+              {/* Nothing changed: Continue just moves on, so the primary button is never dead. */}
+              <button
+                className="btn-primary"
+                onClick={() => (dirtyContexts.length === 0 ? onboarding.onSkip() : void saveAll())}
+                disabled={status === "saving"}
+              >
                 {t("onboarding.profile.continue")}
               </button>
               <button className="btn-ghost" onClick={onboarding.onSkip}>
