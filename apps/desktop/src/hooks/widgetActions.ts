@@ -11,10 +11,15 @@ async function call<T>(method: string, path: string, body: WidgetInput | null): 
   }
 }
 
-export const widgetActions: WidgetActions = {
+const widgetCalls: Omit<WidgetActions, "layout"> = {
   list: () => call<SavedWidget[]>("GET", "/admin/widgets", null),
   create: (input) => call<SavedWidget>("POST", "/admin/widgets", input),
   update: (id, input) => call<SavedWidget>("PUT", `/admin/widgets/${encodeURIComponent(id)}`, input),
   remove: async (id) => { await call<null>("DELETE", `/admin/widgets/${encodeURIComponent(id)}`, null); },
   preview: (input) => call<string>("POST", "/admin/widgets/preview", input),
 };
+
+// Two fixed objects, not one built per render: the section reloads whenever
+// its actions object changes.
+export const widgetActions: WidgetActions = { ...widgetCalls, layout: true };
+export const widgetActionsOldHub: WidgetActions = { ...widgetCalls, layout: false };

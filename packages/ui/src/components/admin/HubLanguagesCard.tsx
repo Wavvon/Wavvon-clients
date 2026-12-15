@@ -83,7 +83,9 @@ export function HubLanguagesCard({ actions, clientVersion }: { actions: HubLangu
   return (
     <div className="vs-group">
       <h2 className="vs-group-title">{t("hub.admin.look.language_section")}</h2>
+      <p className="st-lead">{t("hub.admin.look.languages_hint")}</p>
       <SettingsCard>
+        {info?.packs.length === 0 && <p className="md-empty">{t("hub.admin.look.languages_none")}</p>}
         {info?.packs.map((p) => (
           <LanguagePackRow
             key={p.sha256}

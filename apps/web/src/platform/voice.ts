@@ -129,6 +129,10 @@ function sharedCaptureAudio(): Promise<{ ctx: AudioContext; capture: AudioWorkle
 
 export class VoiceSession {
   private audioCtx: AudioContext | null = null;
+  /** Where playback goes: the context's own output, or, where only a media
+   *  element can choose a device (Firefox), a stream into a hidden <audio>. */
+  private playbackOut: AudioNode | null = null;
+  private playbackElement: HTMLAudioElement | null = null;
   private mediaStream: MediaStream | null = null;
   private captureNode: AudioWorkletNode | null = null;
   private captureSource: MediaStreamAudioSourceNode | null = null;
@@ -212,14 +216,8 @@ export class VoiceSession {
     this.captureNode = capture;
     this.captureId = nextCaptureId++;
     if (audioCtx.state === 'suspended') await audioCtx.resume();
-    // Route playback to the chosen output device where supported (Chrome 110+).
-    try {
-      const outputId = localStorage.getItem("wavvon.audioOutputDevice");
-      const ctx = audioCtx as AudioContext & { setSinkId?: (id: string) => Promise<void> };
-      if (outputId && typeof ctx.setSinkId === "function") {
-        await ctx.setSinkId(outputId).catch(() => { /* device gone — fall back to default */ });
-      }
-    } catch { /* setSinkId unsupported */ }
+    this.playbackOut = audioCtx.destination;
+    await this.routePlayback(audioCtx);
     this.captureSource = audioCtx.createMediaStreamSource(this.mediaStream);
     this.captureSource.connect(capture);
 
@@ -442,6 +440,32 @@ export class VoiceSession {
     return this.captureStats;
   }
 
+  /** Sends playback to the chosen output device. The context routes itself
+   *  where it can (Chrome, Edge), which adds nothing to the path; elsewhere a
+   *  chosen device sends it through a media element, which can (Firefox). */
+  private async routePlayback(ctx: AudioContext): Promise<void> {
+    let outputId: string | null = null;
+    try { outputId = localStorage.getItem("wavvon.audioOutputDevice"); } catch { /* storage blocked */ }
+    if (!outputId) return;
+    const sinkCtx = ctx as AudioContext & { setSinkId?: (id: string) => Promise<void> };
+    if (typeof sinkCtx.setSinkId === "function") {
+      await sinkCtx.setSinkId(outputId).catch(() => { /* device gone: default output */ });
+      return;
+    }
+    const el = new Audio() as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> };
+    if (typeof el.setSinkId !== "function") return;
+    try {
+      await el.setSinkId(outputId);
+    } catch {
+      return; // device gone: default output
+    }
+    const dest = ctx.createMediaStreamDestination();
+    el.srcObject = dest.stream;
+    await el.play().catch(() => { /* resumes on the next user gesture */ });
+    this.playbackOut = dest;
+    this.playbackElement = el;
+  }
+
   private getOrCreateGainNode(senderId: number): GainNode {
     const existing = this.gainNodes.get(senderId);
     if (existing) return existing;
@@ -455,7 +479,7 @@ export class VoiceSession {
     } else {
       gainNode.gain.value = 1.0;
     }
-    gainNode.connect(this.audioCtx!.destination);
+    gainNode.connect(this.playbackOut ?? this.audioCtx!.destination);
     this.gainNodes.set(senderId, gainNode);
     return gainNode;
   }
@@ -635,7 +659,7 @@ export class VoiceSession {
       buffer.getChannelData(0).set(samples);
       const src = ctx.createBufferSource();
       src.buffer = buffer;
-      src.connect(ctx.destination);
+      src.connect(this.playbackOut ?? ctx.destination);
       src.start();
     } catch { /* local monitoring is best-effort; the clip still goes out */ }
   }
@@ -665,6 +689,13 @@ export class VoiceSession {
     this.captureNode = null;
     this.captureSource?.disconnect();
     this.captureSource = null;
+    if (this.playbackElement) {
+      this.playbackElement.pause();
+      this.playbackElement.srcObject = null;
+      this.playbackElement = null;
+      this.playbackOut?.disconnect();
+    }
+    this.playbackOut = null;
     this.audioCtx = null;
     if (ctx) {
       activeCaptureSessions = Math.max(0, activeCaptureSessions - 1);

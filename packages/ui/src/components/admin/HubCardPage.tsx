@@ -1,3 +1,4 @@
+import { Avatar } from "../Avatar";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { landingBackdrop } from "../layout/OnboardingFrame";
@@ -59,6 +60,8 @@ interface Props {
   name: string;
   description: string;
   icon: string;
+  /** Seeds the fallback tile, so it matches the hub's icon everywhere else. */
+  hubId?: string;
   onNameChange: (v: string) => void;
   onDescriptionChange: (v: string) => void;
   onIconChange: (dataUrl: string) => void;
@@ -74,7 +77,7 @@ interface Props {
 }
 
 /** H-Scheda: the hub card a stranger sees, edited in place. */
-export function HubCardPage({ name, description, icon, onNameChange, onDescriptionChange, onIconChange, actions, tagsActions, crest, onOpenCrest, tagEmoji = false, hubUrl }: Props) {
+export function HubCardPage({ name, description, icon, hubId, onNameChange, onDescriptionChange, onIconChange, actions, tagsActions, crest, onOpenCrest, tagEmoji = false, hubUrl }: Props) {
   const { t, i18n } = useTranslation();
   const [look, setLook] = useState<Look>(EMPTY);
   const [saved, setSaved] = useState<Look>(EMPTY);
@@ -85,12 +88,11 @@ export function HubCardPage({ name, description, icon, onNameChange, onDescripti
   const [disclosures, setDisclosures] = useState<MessageDisclosure[]>([]);
   const [ownCrest, setOwnCrest] = useState<OwnCrest | null>(null);
   const [bgOpen, setBgOpen] = useState(false);
-  const [tagEdit, setTagEdit] = useState<string | null>(null);
+  const [tagEdit, setTagEdit] = useState("");
   const [imageError, setImageError] = useState<string | null>(null);
   const [createdAt, setCreatedAt] = useState<number | null>(null);
   const bgRef = useRef<HTMLDivElement>(null);
   const iconInput = useRef<HTMLInputElement>(null);
-  const languagesRow = useRef<HTMLFieldSetElement>(null);
 
   useEffect(() => {
     let live = true;
@@ -165,7 +167,7 @@ export function HubCardPage({ name, description, icon, onNameChange, onDescripti
     },
     () => {
       setLook(saved);
-      setTagEdit(null);
+      setTagEdit("");
     },
   );
 
@@ -199,10 +201,15 @@ export function HubCardPage({ name, description, icon, onNameChange, onDescripti
     set({ tags: look.tags.filter((x) => x !== tag), tagEmoji: next });
   }
 
+  // A click on a row's free space, after its last chip, starts typing there.
+  function focusRowInput(e: React.MouseEvent<HTMLFieldSetElement>) {
+    if (e.target === e.currentTarget) e.currentTarget.querySelector<HTMLInputElement>("input.hce-chip-input")?.focus();
+  }
+
   function commitTag() {
-    const tag = (tagEdit ?? "").trim().replace(/^#+/, "");
+    const tag = tagEdit.trim().replace(/^#+/, "");
     if (tag && !look.tags.includes(tag)) set({ tags: [...look.tags, tag] });
-    setTagEdit(null);
+    setTagEdit("");
   }
 
   const backdrop = landingBackdrop(look.imageUrl, look.colors) ?? landingBackdrop(null, DEFAULT_COLORS);
@@ -246,7 +253,7 @@ export function HubCardPage({ name, description, icon, onNameChange, onDescripti
         <div className="hce-body">
           <div className="hce-iconrow">
             <span className="hce-icon">
-              {icon ? <img src={icon} alt="" /> : <span aria-hidden="true">{name.trim().slice(0, 2).toUpperCase()}</span>}
+              {icon ? <img src={icon} alt="" /> : <Avatar name={name} pubkey={hubId} size={64} />}
             </span>
             <button type="button" className="hce-pen hce-pen-corner" aria-label={t("hub.admin.card.change_icon")} title={t("hub.admin.card.change_icon")} onClick={() => iconInput.current?.click()}>
               <EditIcon size={14} />
@@ -280,13 +287,10 @@ export function HubCardPage({ name, description, icon, onNameChange, onDescripti
           <div className="hce-desc">
             <InlineField value={description} onChange={onDescriptionChange} placeholder={t("hub.admin.overview.description")} ariaLabel={t("hub.admin.overview.description")} multiline />
           </div>
-          <fieldset className="hce-chips vs-fieldset" ref={languagesRow} disabled={!loaded}>
+          <fieldset className="hce-chips vs-fieldset" disabled={!loaded} onClick={focusRowInput}>
             <LanguagePicker value={look.languages} onChange={(languages) => set({ languages })} />
-            <button type="button" className="pc-pen" aria-label={t("hub.admin.card.edit_languages")} title={t("hub.admin.card.edit_languages")} onClick={() => languagesRow.current?.querySelector("input")?.focus()}>
-              <EditIcon size={12} />
-            </button>
           </fieldset>
-          <fieldset className="hce-chips vs-fieldset" disabled={!loaded}>
+          <fieldset className="hce-chips vs-fieldset" disabled={!loaded} onClick={focusRowInput}>
             {look.tags.map((tag) => {
               const emoji = look.tagEmoji[tag];
               return (
@@ -314,22 +318,20 @@ export function HubCardPage({ name, description, icon, onNameChange, onDescripti
                 </span>
               );
             })}
-            {tagEdit !== null && (
-              <input
-                type="text"
-                autoFocus
-                className="hce-chip-input"
-                value={tagEdit}
-                maxLength={32}
-                onChange={(e) => setTagEdit(e.target.value)}
-                onBlur={commitTag}
-                onKeyDown={(e) => { if (e.key === "Enter") commitTag(); if (e.key === "Escape") setTagEdit(null); }}
-                aria-label={t("hub.admin.landing.tags")}
-              />
-            )}
-            <button type="button" className="pc-pen" aria-label={t("hub.admin.card.edit_tags")} title={t("hub.admin.card.edit_tags")} onClick={() => setTagEdit("")}>
-              <EditIcon size={12} />
-            </button>
+            <input
+              type="text"
+              className="hce-chip-input"
+              value={tagEdit}
+              maxLength={32}
+              placeholder={look.tags.length === 0 ? t("hub.admin.landing.tags") : ""}
+              onChange={(e) => setTagEdit(e.target.value)}
+              onBlur={commitTag}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") commitTag();
+                if (e.key === "Escape") { e.stopPropagation(); setTagEdit(""); e.currentTarget.blur(); }
+              }}
+              aria-label={t("hub.admin.landing.tags")}
+            />
           </fieldset>
           {disclosures.map((d, i) => <MessageDisclosureLine key={`${i}-${d.host}`} disclosure={d} />)}
           {look.showJoin && <span className="hce-join" aria-hidden="true">{t("hub.admin.card.join")}</span>}

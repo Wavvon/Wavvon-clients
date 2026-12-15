@@ -1,17 +1,15 @@
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import type { SavedWidget, WidgetLang } from "./widgetModel";
+import type { SavedWidget } from "./widgetModel";
 import { WIDGET_NAME_MAX } from "./widgetModel";
 import { WidgetRowMenu } from "./WidgetRowMenu";
 
 interface Props {
   widgets: SavedWidget[];
-  selectedId: string | null;
   renamingId: string | null;
   copiedId: string | null;
-  langName: (code: WidgetLang) => string;
   emptyText: string;
-  onSelect: (id: string) => void;
+  onEdit: (w: SavedWidget) => void;
   onCopy: (w: SavedWidget) => void;
   onDuplicate: (w: SavedWidget) => void;
   onStartRename: (id: string) => void;
@@ -30,15 +28,6 @@ const THEME_LABEL = {
   dark: "hub.admin.widgets.summary_dark",
   auto: "hub.admin.widgets.summary_auto",
 } as const;
-
-export function lastChangeText(updatedAt: number, language: string, today: string, now = new Date()): string {
-  const d = new Date(updatedAt * 1000);
-  if (d.toDateString() === now.toDateString()) return today;
-  const opts: Intl.DateTimeFormatOptions = d.getFullYear() === now.getFullYear()
-    ? { day: "numeric", month: "short" }
-    : { day: "numeric", month: "short", year: "numeric" };
-  return new Intl.DateTimeFormat(language, opts).format(d);
-}
 
 function RenameInput({ widget, onRename, onStop }: { widget: SavedWidget; onRename: (name: string) => void; onStop: () => void }) {
   const { t } = useTranslation();
@@ -68,15 +57,13 @@ function RenameInput({ widget, onRename, onStop }: { widget: SavedWidget; onRena
 }
 
 export function WidgetList(p: Props) {
-  const { t, i18n } = useTranslation();
-  const today = t("hub.admin.widgets.today");
+  const { t } = useTranslation();
   return (
     <div className="wg-list">
       {p.widgets.length > 0 && <div className="wg-list-head" aria-hidden="true">
         <span className="wg-th-spacer" />
         <span className="wg-col-name">{t("hub.admin.widgets.col_name")}</span>
         <span className="wg-col-content">{t("hub.admin.widgets.col_content")}</span>
-        <span className="wg-col-changed">{t("hub.admin.widgets.col_changed")}</span>
         <span className="wg-col-actions" />
       </div>}
       <div className="wg-list-body">
@@ -86,29 +73,23 @@ export function WidgetList(p: Props) {
           </div>
         )}
         {p.widgets.map((w) => {
-          const selected = w.id === p.selectedId;
-          const content = [t(MODE_LABEL[w.mode]), p.langName(w.lang), t(THEME_LABEL[w.theme])].join(" · ");
+          const content = [t(MODE_LABEL[w.mode]), t(THEME_LABEL[w.theme])].join(" · ");
           return (
-            <div
-              key={w.id}
-              className={`wg-row${selected ? " selected" : ""}`}
-              aria-current={selected ? "true" : undefined}
-              onClick={() => p.onSelect(w.id)}
-            >
+            <div key={w.id} className="wg-row" onClick={() => p.onEdit(w)}>
               <span className={`wg-th wg-th-${w.theme}`} aria-hidden="true" />
               <span className="wg-col-name wg-name">
                 {p.renamingId === w.id
                   ? <RenameInput widget={w} onRename={(n) => p.onRename(w, n)} onStop={p.onStopRename} />
-                  : <button type="button" className="wg-name-button" onClick={() => p.onSelect(w.id)}>{w.name}</button>}
+                  : <button type="button" className="wg-name-button" onClick={(e) => { e.stopPropagation(); p.onEdit(w); }}>{w.name}</button>}
+                {w.note && <span className="wg-row-note">{w.note}</span>}
               </span>
               <span className="wg-col-content wg-muted">{content}</span>
-              <span className="wg-col-changed wg-muted">{lastChangeText(w.updated_at, i18n.language, today)}</span>
               <span className="wg-col-actions" onClick={(e) => e.stopPropagation()}>
                 <button type="button" className="btn-small" onClick={() => p.onCopy(w)}>
                   {p.copiedId === w.id ? t("modal.copied") : t("hub.admin.widgets.copy_code")}
                 </button>
                 <WidgetRowMenu
-                  onEdit={() => p.onSelect(w.id)}
+                  onEdit={() => p.onEdit(w)}
                   onDuplicate={() => p.onDuplicate(w)}
                   onRename={() => p.onStartRename(w.id)}
                   onDelete={() => p.onDelete(w)}

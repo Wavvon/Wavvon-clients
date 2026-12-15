@@ -2,9 +2,9 @@ import { useTranslation } from "react-i18next";
 import type { InviteInfo } from "../../../types";
 import { Switch } from "../../settings/Switch";
 import { InvitePicker } from "../InvitePicker";
-import { BUTTON_LABEL_MAX, DEFAULT_ACCENT, WIDGET_MODES } from "./widgetModel";
+import { DEFAULT_ACCENT, LABEL_MAX, WIDGET_DEFAULT_WORDS, WIDGET_MODES, movePart } from "./widgetModel";
 import { WidgetNumberInput } from "./WidgetNumberInput";
-import type { WidgetInput } from "./widgetModel";
+import type { PartId, WidgetInput } from "./widgetModel";
 
 const MODE_LABEL = {
   counts: "hub.admin.widget.mode_counts",
@@ -20,19 +20,67 @@ export interface VoiceRoom {
 interface EditorProps {
   draft: WidgetInput;
   onChange: (patch: Partial<WidgetInput>) => void;
+  /** Why the labels and the order cannot be changed on this hub; absent when they can. */
+  layoutReason?: string;
 }
 
-export function HeaderEditor({ draft, onChange }: EditorProps) {
-  const { t } = useTranslation();
+/** A label the admin writes; empty shows the page's English word, given as the placeholder. */
+function LabelField({ label, value, fallback, reason, onChange }: { label: string; value: string | null; fallback: string; reason?: string; onChange: (v: string | null) => void }) {
   return (
-    <label className="wg-field wg-field-inline">
-      <span>{t("hub.admin.widgets.show_banner")}</span>
-      <Switch label={t("hub.admin.widgets.show_banner")} checked={draft.show_banner} onChange={(v) => onChange({ show_banner: v })} />
+    <label className="wg-field">
+      <span>{label}</span>
+      <input
+        type="text"
+        maxLength={LABEL_MAX}
+        value={value ?? ""}
+        placeholder={fallback}
+        disabled={!!reason}
+        title={reason}
+        onChange={(e) => onChange(e.target.value === "" ? null : e.target.value)}
+      />
     </label>
   );
 }
 
-export function WhoEditor({ draft, onChange, rooms }: EditorProps & { rooms: VoiceRoom[] }) {
+/** Up and down for one part: the keyboard's way to do what dragging in the preview does. */
+export function PartMove({ part, draft, onChange, layoutReason }: EditorProps & { part: PartId }) {
+  const { t } = useTranslation();
+  const i = draft.order.indexOf(part);
+  const beside = part === "button" && draft.button_place === "header";
+  const reason = layoutReason ?? (beside ? t("hub.admin.widgets.move_beside") : undefined);
+  return (
+    <div className="wg-move" role="group" aria-label={t("hub.admin.widgets.position")}>
+      <span className="wg-move-label">{t("hub.admin.widgets.position")}</span>
+      <button type="button" className="btn-small" disabled={!!reason || i <= 0} title={reason} onClick={() => onChange({ order: movePart(draft.order, part, -1) })}>
+        {t("hub.admin.widgets.move_up")}
+      </button>
+      <button type="button" className="btn-small" disabled={!!reason || i < 0 || i >= draft.order.length - 1} title={reason} onClick={() => onChange({ order: movePart(draft.order, part, 1) })}>
+        {t("hub.admin.widgets.move_down")}
+      </button>
+    </div>
+  );
+}
+
+export function HeaderEditor({ draft, onChange, layoutReason }: EditorProps) {
+  const { t } = useTranslation();
+  return (
+    <div className="wg-editor">
+      <label className="wg-field wg-field-inline">
+        <span>{t("hub.admin.widgets.show_banner")}</span>
+        <Switch label={t("hub.admin.widgets.show_banner")} checked={draft.show_banner} onChange={(v) => onChange({ show_banner: v })} />
+      </label>
+      <LabelField
+        label={t("hub.admin.widgets.online_label")}
+        value={draft.online_label}
+        fallback={WIDGET_DEFAULT_WORDS.online}
+        reason={layoutReason}
+        onChange={(v) => onChange({ online_label: v })}
+      />
+    </div>
+  );
+}
+
+export function WhoEditor({ draft, onChange, rooms, layoutReason }: EditorProps & { rooms: VoiceRoom[] }) {
   const { t } = useTranslation();
   const chosen = draft.voice_rooms;
   const toggle = (id: string, on: boolean) => {
@@ -56,8 +104,16 @@ export function WhoEditor({ draft, onChange, rooms }: EditorProps & { rooms: Voi
         <span>{t("hub.admin.widgets.max_names")}</span>
         <WidgetNumberInput label={t("hub.admin.widgets.max_names")} value={draft.max_names} min={1} max={100} onChange={(v) => onChange({ max_names: v })} />
       </label>
+      <LabelField
+        label={t("hub.admin.widgets.more_label")}
+        value={draft.more_label}
+        fallback={WIDGET_DEFAULT_WORDS.more}
+        reason={layoutReason}
+        onChange={(v) => onChange({ more_label: v })}
+      />
       <fieldset className="wg-field wg-rooms" disabled={draft.mode !== "voice"}>
         <legend>{t("hub.admin.widgets.voice_rooms")}</legend>
+        {draft.mode !== "voice" && <p className="wg-note wg-reason">{t("hub.admin.widgets.voice_rooms_reason", { mode: t(MODE_LABEL.voice) })}</p>}
         <label className="wg-check">
           <input type="radio" name="wg-rooms" checked={chosen === null} onChange={() => onChange({ voice_rooms: null })} />
           {t("hub.admin.widgets.rooms_all")}
@@ -102,9 +158,9 @@ export function ButtonEditor({ draft, onChange, invites, onCreateInvite }: Edito
         <span>{t("hub.admin.widgets.button_label")}</span>
         <input
           type="text"
-          maxLength={BUTTON_LABEL_MAX}
+          maxLength={LABEL_MAX}
           value={draft.button_label ?? ""}
-          placeholder={t("hub.admin.widgets.button_label_default")}
+          placeholder={WIDGET_DEFAULT_WORDS.join}
           onChange={(e) => onChange({ button_label: e.target.value === "" ? null : e.target.value })}
         />
       </label>

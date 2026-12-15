@@ -577,9 +577,6 @@
   "hub.admin.onboarding.mode.click": {
     "note": "Option of the entry check: a single button to press."
   },
-  "hub.admin.onboarding.mode.off": {
-    "note": "Option of the entry check: no check."
-  },
   "hub.admin.onboarding.mode.puzzle": {
     "note": "Option of the entry check: a short puzzle to solve."
   },
@@ -2716,12 +2713,6 @@
       "count": "number of widgets"
     }
   },
-  "hub.admin.widgets.preview_caption": {
-    "note": "Caption under the preview of a widget.",
-    "placeholders": {
-      "name": "name of the widget"
-    }
-  },
   "hub.admin.widgets.changes": {
     "note": "Summary of the unsaved changes of a widget.",
     "placeholders": {
@@ -3706,6 +3697,45 @@
     "placeholders": {
       "name": "the whisper list name"
     }
+  },
+  "hub.admin.widgets.voice_rooms_reason": {
+    "note": "Under Voice rooms in the widget editor, while the widget shows something else.",
+    "placeholders": {
+      "mode": "the name of the widget mode that lists voice rooms"
+    }
+  },
+  "hub.admin.entry.min_level.custom": {
+    "note": "Option in the minimum security level select when the hub holds a level that is none of the named steps.",
+    "placeholders": {
+      "level": "the raw proof-of-work level number"
+    }
+  },
+  "settings.privacy.page.on_hub": {
+    "note": "Title of the privacy group when the person is in exactly one hub (always so on a hub's own web client).",
+    "placeholders": {
+      "hub": "the hub name"
+    }
+  },
+  "hub.admin.widgets.edit_title": {
+    "note": "Title of the dialog that edits a saved widget.",
+    "placeholders": {
+      "name": "the widget's name"
+    }
+  },
+  "hub.admin.widgets.scale": {
+    "note": "Under the widget preview: how large it is drawn compared to its real size.",
+    "placeholders": {
+      "percent": "a whole number, e.g. 62"
+    }
+  },
+  "hub.admin.widgets.place": {
+    "note": "Look bar of the widget editor: label of the choice of where the Join button sits."
+  },
+  "hub.admin.widgets.more_label": {
+    "note": "Widget editor: the word the widget shows after “+N” when names are left out (“+3 more”). The widget itself stays English unless the admin types it."
+  },
+  "hub.admin.widgets.online_label": {
+    "note": "Widget editor: the word the widget shows after the online count (“12 online”)."
   },
   "user.profile.badge_hub_menu": {
     "note": "Accessible name of the small menu a badge on someone's profile opens.",

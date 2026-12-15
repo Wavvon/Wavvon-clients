@@ -62,6 +62,24 @@ export function HubVisibilityCard({ hubs, actions }: { hubs: { id: string; name:
 
   const patch = (id: string, p: Partial<Row>) => setEdits((e) => ({ ...e, [id]: { ...e[id], ...p } }));
 
+  // One hub (always so in the hub build): two plain rows about that hub, no table.
+  if (hubs.length === 1) {
+    const h = hubs[0];
+    return (
+      <div className="vs-group">
+        <h2 className="vs-group-title">{t("settings.privacy.page.on_hub", { hub: h.name })}</h2>
+        <SettingsCard>
+          <SettingsListRow title={t("settings.privacy.page.col_allies")} description={t("settings.privacy.page.allies_desc")}>
+            <Switch label={t("settings.privacy.page.col_allies")} checked={value(h.id, "findable")} disabled={saved[h.id]?.findable == null} onChange={(v) => patch(h.id, { findable: v })} />
+          </SettingsListRow>
+          <SettingsListRow title={t("settings.privacy.page.col_widget")} description={t("settings.privacy.page.widget_desc")}>
+            <Switch label={t("settings.privacy.page.col_widget")} checked={value(h.id, "widgetShown")} disabled={saved[h.id]?.widgetShown == null} onChange={(v) => patch(h.id, { widgetShown: v })} />
+          </SettingsListRow>
+        </SettingsCard>
+      </div>
+    );
+  }
+
   return (
     <div className="vs-group">
       <h2 className="vs-group-title">{t("settings.privacy.page.every_hub")}</h2>

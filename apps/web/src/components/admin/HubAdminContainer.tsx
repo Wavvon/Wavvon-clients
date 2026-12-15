@@ -40,7 +40,9 @@ import {
 } from "@platform";
 
 // Module-level: the section reloads whenever its actions object changes.
-const widgetActions: WidgetActions = { list: listWidgets, create: createWidget, update: updateWidget, remove: deleteWidget, preview: previewWidget };
+const widgetCalls: Omit<WidgetActions, "layout"> = { list: listWidgets, create: createWidget, update: updateWidget, remove: deleteWidget, preview: previewWidget };
+const widgetActions: WidgetActions = { ...widgetCalls, layout: true };
+const widgetActionsOldHub: WidgetActions = { ...widgetCalls, layout: false };
 const hubThemeActions = { list: listHubThemes, fetchPackage: fetchHubThemePackage, create: createHubTheme, publish: publishHubTheme, use: setHubThemeInUse, remove: removeHubTheme };
 const emojiActions = { listEmojis: listHubEmojis, uploadEmoji: uploadHubEmoji, deleteEmoji: deleteHubEmoji };
 const emojiActionsWithRename = { ...emojiActions, renameEmoji: renameHubEmoji };
@@ -243,7 +245,7 @@ export function HubAdminContainer({
         attachmentSettingsActions={activeHubSupports("attachments.stored") && canDo("hub.settings")
           ? { getSettings: getAttachmentSettings, saveSettings: saveAttachmentSettings }
           : undefined}
-        widgetActions={activeHubSupports("hub.widgets") && canDo("hub.settings") ? widgetActions : undefined}
+        widgetActions={activeHubSupports("hub.widgets") && canDo("hub.settings") ? (activeHubSupports("hub.widgets.layout") ? widgetActions : widgetActionsOldHub) : undefined}
         crestPolicyActions={activeHubSupports("hub.crest") && canDo("hub.settings") ? crestPolicyActions : undefined}
         hubThemeActions={activeHubSupports("hub.themes") && canDo("hub.appearance") ? hubThemeActions : undefined}
         hubLanguagesActions={activeHubSupports("hub.languages") && isAdmin ? hubLanguagesActions : undefined}
