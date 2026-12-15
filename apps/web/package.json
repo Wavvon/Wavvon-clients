@@ -32,6 +32,7 @@
     "@scure/bip39": "^1.6.0",
     "@wavvon/core": "workspace:*",
     "@wavvon/i18n": "workspace:*",
+    "@wavvon/sdk": "github:Wavvon/Wavvon-sdk-js#1cb4586135dcb79d814a1ed9ff47562213c13b0e",
     "@wavvon/ui": "workspace:*",
     "dompurify": "^3.5.1",
     "i18next": "^26.7.2",

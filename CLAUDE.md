@@ -142,6 +142,15 @@ Desktop Rust shell only:
 cd apps/desktop/src-tauri && cargo check && cargo test
 ```
 
+**The SDKs.** The clients are moving onto
+[Wavvon-sdk-js](https://github.com/Wavvon/Wavvon-sdk-js) and
+[Wavvon-sdk-rust](https://github.com/Wavvon/Wavvon-sdk-rust), area by area
+(the docs wiki's `clients-on-sdks.md`). While that runs, `@wavvon/sdk` comes
+from GitHub at a pinned commit, not npm. Move it with
+`node scripts/pin-sdk.mjs <sha> && pnpm install`: pnpm 11 builds a git
+dependency only if `pnpm-workspace.yaml`'s `allowBuilds` names the exact
+tarball, so the dependency and that line change together.
+
 To actually run and drive the web client, use the **`run-web`** skill in
 `.claude/skills/`; for two-client voice testing, **`voice-e2e`**. You need a hub:
 either point at one you run yourself (see the
