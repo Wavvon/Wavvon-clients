@@ -119,7 +119,7 @@ describe("Chi può entrare: the waiting-room text", () => {
     const { host, unmount } = await mount(
       <EntryBaseRules actions={slow} hubName="Orbita 9" requireApproval={false} approvalByApplication={false} onRequireApprovalChange={() => {}} minSecurityLevel={0} onMinSecurityLevelChange={() => {}} />,
     );
-    const mode = host.querySelector("select") as HTMLSelectElement;
+    const mode = host.querySelector(".jn-spam select") as HTMLSelectElement;
     expect(mode.disabled).toBe(true);
     expect((host.querySelector("textarea") as HTMLTextAreaElement).disabled).toBe(true);
     await act(async () => answer({ challenge_mode: "click" }));

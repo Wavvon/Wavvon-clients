@@ -139,7 +139,7 @@ describe("Settings > Aspetto > Lingua", () => {
   });
 });
 
-describe("Hub > Tema e lingue > Lingua dell'app", () => {
+describe("Hub > Tema e lingue > Traduzioni dell'hub", () => {
   const zip = (manifest: LangManifest) => zipSync({ "lang.json": strToU8(JSON.stringify(manifest)) });
 
   function fakeHub(initial: LangManifest[]) {
@@ -183,7 +183,7 @@ describe("Hub > Tema e lingue > Lingua dell'app", () => {
     await until(() => q("h1"));
     expect(hub.fetch).toHaveBeenCalledWith("sha0");
     expect(q("h1")!.textContent).toContain("Sardu");
-    expect(q(".tr-crumb")!.textContent).toBe("Theme and languages › App language");
+    expect(q(".tr-crumb")!.textContent).toBe("Theme and languages › Hub translations");
     await typeKey("modal.close", "Serra");
     await click(button("Publish to the hub"));
     await until(() => !q(".tr-editor"));

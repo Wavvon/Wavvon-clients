@@ -588,6 +588,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
             name={props.hubName}
             description={props.hubDescription}
             icon={props.hubIcon}
+            hubId={props.hubId}
             onNameChange={edit(props.onHubNameChange)}
             onDescriptionChange={edit(props.onHubDescriptionChange)}
             onIconChange={edit(props.onHubIconChange)}

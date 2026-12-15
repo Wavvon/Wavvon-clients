@@ -6868,9 +6868,10 @@ select:focus-visible {
   background: var(--surface);
 }
 
-.user-list-item.offline {
-  opacity: 0.55;
-}
+.user-list-item.offline .user-text { opacity: 0.6; }
+/* Dim the tile, not its letters: fading the whole avatar made the initials
+   unreadable on the light theme's pale tiles. */
+.user-list-item.offline .user-avatar-presence > :first-child { filter: saturate(0.25); }
 
 .status-dot {
   width: 8px;
@@ -10720,7 +10721,7 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
   width: 34px;
   height: 20px;
   border-radius: 10px;
-  background: var(--border);
+  background: var(--border-strong);
   position: relative;
   cursor: pointer;
   transition: background var(--transition-base);
@@ -10733,7 +10734,9 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--text);
+  /* Light in both themes: the track carries the state, not the knob. */
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
   transition: transform var(--transition-base);
 }
 .roles-switch:checked { background: var(--accent); }
@@ -10862,7 +10865,7 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
   font: inherit;
   cursor: pointer;
 }
-.pc-link:disabled { opacity: 0.45; cursor: not-allowed; }
+.pc-link:disabled { color: var(--text-muted); cursor: not-allowed; }
 .pc-card {
   width: 100%;
   max-width: 560px;
@@ -11458,6 +11461,8 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
    ACCOUNT, RECOVERY, DEVICES, HOME HUBS, PRIVACY, HELP (Wavvon-clients#584)
    ============================================================ */
 .st-lead { max-width: 760px; margin: 0; color: var(--text-muted); font-size: var(--text-sm); }
+/* A hint between a group title and its card keeps the card off its last line. */
+.vs-group > .st-lead + .vs-card { margin-top: var(--space-3); }
 .st-alert {
   display: flex;
   align-items: center;
@@ -11561,7 +11566,9 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
 .st-rows + .st-field-row { border-top: 1px solid var(--border); }
 .st-field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); padding: var(--space-4) 0; border-top: 1px solid var(--border); }
 .st-field-grid input { min-width: 0; width: 100%; box-sizing: border-box; }
-.st-table-head { display: flex; justify-content: flex-end; gap: var(--space-5); padding: var(--space-4) 0 var(--space-2); font-size: var(--text-sm); color: var(--text-muted); text-align: center; }
+.st-table-head { display: flex; justify-content: flex-end; gap: var(--space-5); padding: var(--space-4) 0 0; font-size: var(--text-xs); color: var(--text-muted); text-align: center; }
+/* Switch cells keep the header's spacing, so each header sits over its column. */
+.st-actions:has(> .st-switch-cell) { gap: var(--space-5); }
 .st-table-head span, .st-switch-cell { width: 120px; display: flex; justify-content: center; }
 .st-step { font-weight: var(--weight-semi); }
 .st-faq { border: 0; }
@@ -11656,6 +11663,8 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
   font-weight: var(--weight-semi);
 }
 .hce-icon img { width: 100%; height: 100%; object-fit: cover; }
+.hce-icon:has(> .avatar-fallback) { background: var(--bg-sunken); }
+.hce-icon > .avatar-fallback { width: 100% !important; height: 100% !important; border-radius: 12px !important; }
 .hce-name .profile-inline-input { font-size: 20px; font-weight: var(--weight-semi); }
 .hce-desc { font-size: var(--text-sm); line-height: 1.5; color: var(--text-muted); }
 .hce-desc .pc-inline { width: 100%; }
@@ -11685,6 +11694,16 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
 .hce-chip:hover .hce-chip-emoji:has(.hce-chip-emoji-empty), .hce-chip:focus-within .hce-chip-emoji:has(.hce-chip-emoji-empty), .hce-chip:hover .hce-chip-reveal, .hce-chip:focus-within .hce-chip-reveal { max-width: 2em; opacity: 1; }
 .hce-chip-emoji-empty { opacity: 0.6; }
 .hce-chip-input { font-size: var(--text-xs); padding: 2px var(--space-2); min-width: 160px; }
+/* On the hub card, languages and tags edit where they stand, like the
+   description: no box, a faint placeholder when empty, a caret after the chips. */
+.hce-chips { cursor: text; font-size: var(--text-sm); }
+.hce-chips .hce-chip-input,
+.hce-chips .hce-chip-input:hover,
+.hce-chips .hce-chip-input:focus { flex: 1 1 8ch; min-width: 8ch; padding: 2px 0; border: 0; background: none; box-shadow: none; outline: none; font-size: inherit; }
+.hce-chips .hce-chip-input::placeholder { color: var(--text-faint); opacity: 1; }
+.hce-chips .hce-lang { flex: 1 1 8ch; display: flex; }
+.hce-chips .hce-chip > .hce-chip-x:last-child { opacity: 0; }
+.hce-chips .hce-chip:hover > .hce-chip-x:last-child, .hce-chips .hce-chip:focus-within > .hce-chip-x:last-child { opacity: 1; }
 .hce-chip-x { margin-left: 4px; padding: 0 2px; border: 0; background: none; color: var(--text-muted); font: inherit; line-height: 1; cursor: pointer; }
 .hce-chip-x:hover { color: var(--danger); }
 .hce-lang { position: relative; display: inline-block; }
@@ -11794,7 +11813,8 @@ input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; marg
 .pp-member-add { position: relative; }
 .pp-suggest { left: 0; right: auto; top: calc(100% - var(--space-3)); max-height: 240px; overflow-y: auto; }
 .pp-crest-row .vs-row-main { gap: var(--space-4); }
-.pp-crest-empty { font-size: var(--text-xs); color: var(--text-faint); max-width: 120px; }
+.pp-crest-empty { width: 18px; height: 18px; flex: none; border: 1px dashed var(--border-strong); border-radius: 4px; }
+.pp-crest-off .vs-row-title { color: var(--text-muted); }
 .pp-crest-editor { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-sunken); }
 .pp-crest-editor .vs-seg { align-self: flex-start; }
 .pp-crest-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4); }
@@ -12199,13 +12219,14 @@ button.ct-sticker-name:hover { text-decoration: underline dotted; }
 }
 .jn-x:hover:not(:disabled) { color: var(--danger); }
 .jn-pick { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.vs-row.jn-welcome {
+.jn-welcome {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: start;
+  align-items: end;
   gap: var(--space-4);
 }
-.jn-welcome-text { font-size: var(--text-sm); width: 100%; height: 112px; box-sizing: border-box; resize: none; }
+/* The field and its preview share one surface, border and radius. */
+.jn-welcome .jn-welcome-text { font-size: var(--text-sm); width: 100%; height: 112px; box-sizing: border-box; resize: none; padding: var(--space-3) var(--space-4); border: 1px solid var(--border-strong); border-radius: var(--r-lg); background: var(--bg-sunken); }
 .jn-preview { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .jn-preview-label { font-size: var(--text-xs); color: var(--text-muted); }
 .jn-preview-box {
@@ -12333,6 +12354,11 @@ button.ct-sticker-name:hover { text-decoration: underline dotted; }
 .wg-code { padding: var(--space-3); background: var(--bg-sunken); border: 1px solid var(--border); border-radius: var(--r-lg); line-height: 1.5; word-break: break-all; color: var(--text-muted); }
 .wg-copy { align-self: flex-start; }
 .wg-note { font-size: var(--text-sm); color: var(--text-muted); }
+.wg-reason { margin: 0; }
+/* Dim the choices, not the reason; the radios keep full opacity inside so the
+   chosen one still reads as chosen. */
+.wg-rooms:disabled .wg-check { opacity: 0.5; cursor: not-allowed; }
+.wg-rooms:disabled .wg-check input { opacity: 1; }
 
 /* ============================================================
    TRANSLATION EDITOR (language packs, user and hub)

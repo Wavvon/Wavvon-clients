@@ -577,9 +577,6 @@
   "hub.admin.onboarding.mode.click": {
     "note": "Option of the entry check: a single button to press."
   },
-  "hub.admin.onboarding.mode.off": {
-    "note": "Option of the entry check: no check."
-  },
   "hub.admin.onboarding.mode.puzzle": {
     "note": "Option of the entry check: a short puzzle to solve."
   },
@@ -3714,6 +3711,24 @@
     "note": "Names a whisper list whose key is already in use, inside \"Already used by …\".",
     "placeholders": {
       "name": "the whisper list name"
+    }
+  },
+  "hub.admin.widgets.voice_rooms_reason": {
+    "note": "Under Voice rooms in the widget editor, while the widget shows something else.",
+    "placeholders": {
+      "mode": "the name of the widget mode that lists voice rooms"
+    }
+  },
+  "hub.admin.entry.min_level.custom": {
+    "note": "Option in the minimum security level select when the hub holds a level that is none of the named steps.",
+    "placeholders": {
+      "level": "the raw proof-of-work level number"
+    }
+  },
+  "settings.privacy.page.on_hub": {
+    "note": "Title of the privacy group when the person is in exactly one hub (always so on a hub's own web client).",
+    "placeholders": {
+      "hub": "the hub name"
     }
   }
 }
