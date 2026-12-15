@@ -2,12 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Hub, BlockEntry } from "@shared/types";
 import type { WebPush } from "../../hooks/useWebPush";
-import type { KeybindingsState, ThemesController, TrustRoot, UserSettingsSection } from "@wavvon/ui";
+import type { KeybindingsState, ThemesController, UserSettingsSection } from "@wavvon/ui";
 import { DraftProvider, HelpPage, KeybindsPage, ProfileTab, resolveManagingAccount, SettingsAccountPicker, SettingsShell, useDraftRegistry, userSettingsLayout } from "@wavvon/ui";
 import { listAccountsOrdered, getActiveAccountId, onAccountsChanged, type IdentityRecord } from "@identity/index";
 import { profileEditorActions } from "../../utils/profileEditorActions";
 import { crestChoiceActions } from "../../platform/commands/crest";
-import { loadTrustRoots, saveTrustRoots } from "@shared/utils/trustRoots";
 import { identityNeedsBackup } from "../../utils/identityBackup";
 import { NotificationsTab } from "./tabs/NotificationsTab";
 import { AppearanceTab } from "./tabs/AppearanceTab";
@@ -47,11 +46,6 @@ export function SettingsPage(props: SettingsPageProps) {
   // Trust roots are read in two tabs — Privacy edits the list, Profile marks
   // each badge with it — so the state is owned here rather than in either,
   // and an issuer trusted from a badge shows up in the list immediately.
-  const [trustRoots, setTrustRoots] = useState<TrustRoot[]>(() => loadTrustRoots());
-  function updateTrustRoots(next: TrustRoot[]) {
-    setTrustRoots(next);
-    saveTrustRoots(next);
-  }
   // Managing-account state is owned here, not per tab, so picking an account
   // in Profile carries over to Devices/Privacy instead of resetting on every
   // tab change. Ephemeral by design: remounts (and re-defaults to the active
@@ -139,8 +133,6 @@ export function SettingsPage(props: SettingsPageProps) {
             blocks={props.blocks}
             onUnblock={props.onUnblock}
             knownNames={props.knownNames}
-            trustRoots={trustRoots}
-            onTrustChange={updateTrustRoots}
             {...perAccount}
           />
         )}

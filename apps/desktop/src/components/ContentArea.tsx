@@ -1,4 +1,5 @@
 import type { MentionRole } from "@wavvon/ui";
+import { useHubTrust } from "../hooks/useHubTrust";
 import { noteAppJoin } from "@wavvon/core";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -248,6 +249,7 @@ export function ContentArea(props: Props) {
     return () => { cancelled = true; unlisten?.(); };
   }, [pinsChannelId, activeHubId]);
   const activeHub = hubs.find((h) => h.hub_id === activeHubId);
+  const hubTrust = useHubTrust();
   const conn = useConnectionStats();
 
   async function fetchLinkPreviewAction(hubUrl: string, url: string): Promise<LinkPreview> {
@@ -284,6 +286,11 @@ export function ContentArea(props: Props) {
   };
 
   const profileCardActions: UserProfileCardActions = {
+    hubTrust: {
+      trust: hubTrust.trust,
+      mark: hubTrust.mark,
+      hubName: (pk) => hubs.find((h) => h.hub_id === pk)?.hub_name ?? null,
+    },
     getUserProfile: async (pubkey) => {
       const hubUrl = activeHub?.hub_url ?? "";
       const profile = absoluteCrest(await invoke<UserProfile>("get_user_profile", { hubUrl, pubkey }), hubUrl);

@@ -461,14 +461,15 @@ export { userSettingsLayout } from "./components/settings/userSettingsLayout";
 export type { UserSettingsSection } from "./components/settings/userSettingsLayout";
 export { IssuerHubPicker, knownIssuerHubs, type IssuerHub } from "./components/settings/IssuerHubPicker";
 export {
-  parseTrustRoots,
-  serializeTrustRoots,
-  addTrustRoot,
-  removeTrustRoot,
-  isTrustedIssuer,
+  EMPTY_HUB_TRUST,
+  hubMark,
+  hubStanding,
+  markHub,
   normalizePubkey,
-} from "./utils/trustRoots";
-export type { TrustRoot } from "./utils/trustRoots";
+  parseHubTrust,
+  serializeHubTrust,
+} from "./utils/hubTrust";
+export type { HubMark, HubStanding, HubTrust, HubTrustControl } from "./utils/hubTrust";
 export { AvatarChooser } from "./components/settings/AvatarChooser";
 export type {
   ProfileAccountRef,

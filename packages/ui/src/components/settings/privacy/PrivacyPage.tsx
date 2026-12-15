@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import type { TrustRoot } from "../../../utils/trustRoots";
+import type { HubTrust } from "../../../utils/hubTrust";
 import type { IssuerHub } from "../IssuerHubPicker";
 import { BlockedCard, type BlockedRow } from "./BlockedCard";
 import { DirectoryCard, type DirectoryActions } from "./DirectoryCard";
@@ -12,10 +12,10 @@ interface Props {
   directory?: { actions: DirectoryActions; homeHub: string | null; disabledReason: string | null };
   hubs: { id: string; name: string }[];
   visibility: HubVisibilityActions;
-  trust: { roots: TrustRoot[]; onChange: (roots: TrustRoot[]) => void; lookupHub?: (url: string) => Promise<IssuerHub> };
+  trust: { trust: HubTrust; onChange: (trust: HubTrust) => void; lookupHub?: (url: string) => Promise<IssuerHub> };
 }
 
-/** U-Privacy: who you blocked, who can find you, and whose badges you believe. */
+/** U-Privacy: who you blocked, who can find you, and which hubs you trust or distrust. */
 export function PrivacyPage({ blocks, directory, hubs, visibility, trust }: Props) {
   const { t } = useTranslation();
   return (
