@@ -312,7 +312,7 @@ test("capture README tour video", async ({ browser }) => {
   const general = (await hubApi(patches, "GET", "/channels") as Array<{ id: string; name: string }>).find((c) => c.name === "general")!;
   const say = (who: string, content: string) =>
     hubApi(identityByName(creds, who), "POST", `/channels/${general.id}/messages`, { content }) as Promise<{ id: string }>;
-  await say("kira.dev", "Heads up: hub 0.10 ships voice over WebRTC, no config needed.");
+  await say("kira.dev", "Heads up: hub 0.11 sends screen share over WebRTC too, no config needed.");
   await page.waitForTimeout(600);
   const last = await say("Vex", "Nice, just tested it on my phone and it is crystal clear.");
   await page.waitForTimeout(500);
@@ -331,17 +331,30 @@ test("capture README tour video", async ({ browser }) => {
   await page.mouse.move(800, 600, { steps: 10 });
   await page.waitForTimeout(1900);
 
-  // 3. Hubs: over to the other hub and back.
+  // 3. Hubs: over to the other hub. While the viewer is there, two members of
+  // the first hub mention them, and its tab lights up with a red count.
   await press(hub2Tab);
   await expect(page.locator(".hub-header-name")).toHaveText("Pixel Garden");
   await expect(page.locator(".message").first()).toBeVisible({ timeout: 15000 });
-  await page.waitForTimeout(1900);
-  await press(hub1Tab);
+  await page.waitForTimeout(1200);
+  await say("Nova", "@patches the game night poll is up, which day works for you?");
+  await page.waitForTimeout(700);
+  await say("kira.dev", "@patches your screen share fix is in 0.11, thanks!");
+  await expect(hub1Tab.locator(".hub-unread-pill.mention")).toHaveText("2", { timeout: 15000 });
+  // The pointer stays clear of the tab: hovering it would cover the count.
+  await page.mouse.move(800, 500, { steps: 10 });
+  await page.waitForTimeout(1300);
+
+  // 4. Activity: every hub's mentions in one list; a click lands on the message.
+  await press(page.locator(".top-bar-activity"));
+  await expect(page.locator(".activity-item").first()).toBeVisible({ timeout: 15000 });
+  await page.waitForTimeout(1800);
+  await press(page.locator(".activity-item").first());
   await expect(page.locator(".hub-header-name")).toHaveText("Wavvon HQ");
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(1600);
 
   await press(channelButton(page, "general"));
-  // 4. Theme: new theme from Dark, retint the accent, the whole app follows.
+  // 5. Theme: new theme from Dark, retint the accent, the whole app follows.
   await press(page.locator(".top-bar").getByRole("button").last());
   await page.waitForTimeout(150);
   await press(page.getByText("Appearance", { exact: true }).first());
