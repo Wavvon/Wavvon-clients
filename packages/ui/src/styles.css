@@ -11663,6 +11663,8 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
   font-weight: var(--weight-semi);
 }
 .hce-icon img { width: 100%; height: 100%; object-fit: cover; }
+.hce-icon:has(> .avatar-fallback) { background: var(--bg-sunken); }
+.hce-icon > .avatar-fallback { width: 100% !important; height: 100% !important; border-radius: 12px !important; }
 .hce-name .profile-inline-input { font-size: 20px; font-weight: var(--weight-semi); }
 .hce-desc { font-size: var(--text-sm); line-height: 1.5; color: var(--text-muted); }
 .hce-desc .pc-inline { width: 100%; }
@@ -11692,6 +11694,16 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
 .hce-chip:hover .hce-chip-emoji:has(.hce-chip-emoji-empty), .hce-chip:focus-within .hce-chip-emoji:has(.hce-chip-emoji-empty), .hce-chip:hover .hce-chip-reveal, .hce-chip:focus-within .hce-chip-reveal { max-width: 2em; opacity: 1; }
 .hce-chip-emoji-empty { opacity: 0.6; }
 .hce-chip-input { font-size: var(--text-xs); padding: 2px var(--space-2); min-width: 160px; }
+/* On the hub card, languages and tags edit where they stand, like the
+   description: no box, a faint placeholder when empty, a caret after the chips. */
+.hce-chips { cursor: text; font-size: var(--text-sm); }
+.hce-chips .hce-chip-input,
+.hce-chips .hce-chip-input:hover,
+.hce-chips .hce-chip-input:focus { flex: 1 1 8ch; min-width: 8ch; padding: 2px 0; border: 0; background: none; box-shadow: none; outline: none; font-size: inherit; }
+.hce-chips .hce-chip-input::placeholder { color: var(--text-faint); opacity: 1; }
+.hce-chips .hce-lang { flex: 1 1 8ch; display: flex; }
+.hce-chips .hce-chip > .hce-chip-x:last-child { opacity: 0; }
+.hce-chips .hce-chip:hover > .hce-chip-x:last-child, .hce-chips .hce-chip:focus-within > .hce-chip-x:last-child { opacity: 1; }
 .hce-chip-x { margin-left: 4px; padding: 0 2px; border: 0; background: none; color: var(--text-muted); font: inherit; line-height: 1; cursor: pointer; }
 .hce-chip-x:hover { color: var(--danger); }
 .hce-lang { position: relative; display: inline-block; }
