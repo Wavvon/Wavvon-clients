@@ -572,7 +572,6 @@
   "hub.admin.onboarding.mode": "Modo",
   "hub.admin.onboarding.mode.both": "Ambos",
   "hub.admin.onboarding.mode.click": "Clic",
-  "hub.admin.onboarding.mode.off": "Desactivado",
   "hub.admin.onboarding.mode.puzzle": "Rompecabezas",
   "hub.admin.onboarding.queue_empty": "No hay nadie esperando aprobación.",
   "hub.admin.overview.afk_timeout": "Tiempo límite AFK",

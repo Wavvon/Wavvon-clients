@@ -572,7 +572,6 @@
   "hub.admin.onboarding.mode": "Modalità",
   "hub.admin.onboarding.mode.both": "Entrambe",
   "hub.admin.onboarding.mode.click": "Clic",
-  "hub.admin.onboarding.mode.off": "Disattivata",
   "hub.admin.onboarding.mode.puzzle": "Rompicapo",
   "hub.admin.onboarding.queue_empty": "Nessuno in attesa di approvazione.",
   "hub.admin.overview.afk_timeout": "Tempo limite AFK",

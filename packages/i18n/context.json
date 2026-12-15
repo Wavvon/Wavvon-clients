@@ -577,9 +577,6 @@
   "hub.admin.onboarding.mode.click": {
     "note": "Option of the entry check: a single button to press."
   },
-  "hub.admin.onboarding.mode.off": {
-    "note": "Option of the entry check: no check."
-  },
   "hub.admin.onboarding.mode.puzzle": {
     "note": "Option of the entry check: a short puzzle to solve."
   },
