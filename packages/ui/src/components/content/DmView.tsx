@@ -112,7 +112,7 @@ export function DmView({
             const actionText = meAction(m.content);
             if (actionText !== null) {
               return (
-                <div key={m.id ?? `${m.timestamp}-${m.sender}`} className="message message-action">
+                <div key={m.id ?? `${m.timestamp}-${m.sender}`} className="message message-me">
                   <span className="action-asterisk">*</span>
                   <span className="message-sender">
                     {senderLabel}

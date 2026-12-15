@@ -334,7 +334,7 @@ export function MessageRow({
           onKeyDown={(e) => onMessageKeyDown(e, i, displayedMessages)}
           onContextMenu={handleRowContextMenu}
           aria-label={msgAriaLabel}
-          className={`message message-action message-row ${isMentioned ? "message-mentioned" : ""}`}
+          className={`message message-me message-row ${isMentioned ? "message-mentioned" : ""}`}
         >
           <span className="action-asterisk" aria-hidden="true">*</span>
           <span
