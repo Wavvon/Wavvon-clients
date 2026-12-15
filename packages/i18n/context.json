@@ -3727,5 +3727,11 @@
     "placeholders": {
       "level": "the raw proof-of-work level number"
     }
+  },
+  "settings.privacy.page.on_hub": {
+    "note": "Title of the privacy group when the person is in exactly one hub (always so on a hub's own web client).",
+    "placeholders": {
+      "hub": "the hub name"
+    }
   }
 }
