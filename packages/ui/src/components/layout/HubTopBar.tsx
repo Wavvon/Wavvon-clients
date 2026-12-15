@@ -245,10 +245,11 @@ export function HubTopBar(p: HubTopBarProps) {
         className={`top-bar-btn top-bar-activity${p.activityOpen ? " open" : ""}`}
         aria-haspopup="dialog"
         aria-expanded={p.activityOpen}
+        aria-label={t("activity.button")}
         onClick={p.onOpenActivity}
       >
         <BellIcon size={15} />
-        {t("activity.button")}
+        <span className="top-bar-label">{t("activity.button")}</span>
       </button>
 
       {/* The hub build has no tabs, so its one hub gets a plain tab: without
@@ -272,9 +273,9 @@ export function HubTopBar(p: HubTopBarProps) {
 
       {p.multiHub && (
         <>
-          <button type="button" className={`top-bar-hubs${drawer ? " open" : ""}`} aria-haspopup="dialog" aria-expanded={drawer} onClick={() => setDrawer(true)}>
+          <button type="button" className={`top-bar-hubs${drawer ? " open" : ""}`} aria-haspopup="dialog" aria-expanded={drawer} aria-label={t("hubs.button", { count: p.hubs.length })} onClick={() => setDrawer(true)}>
             <MenuIcon size={14} />
-            {t("hubs.button", { count: p.hubs.length })}
+            <span className="top-bar-label">{t("hubs.button", { count: p.hubs.length })}</span>
             <UnreadMark {...badges.rest} />
           </button>
           <DndContext sensors={sensors} onDragEnd={onDragEnd}>
@@ -289,9 +290,9 @@ export function HubTopBar(p: HubTopBarProps) {
       )}
 
       <div className="top-bar-spacer" />
-      <button type="button" className="top-bar-search" onClick={p.onOpenSearch} aria-keyshortcuts="Control+K">
+      <button type="button" className="top-bar-search" onClick={p.onOpenSearch} aria-keyshortcuts="Control+K" aria-label={t("hubs.search_everywhere")}>
         <SearchIcon size={14} />
-        <span>{t("hubs.search_everywhere")}</span>
+        <span className="top-bar-label">{t("hubs.search_everywhere")}</span>
         <kbd className="hint-fine">Ctrl K</kbd>
       </button>
       <UserMenu {...p.userMenu} onOpenSaved={p.onOpenSaved} savedDueCount={p.savedDueCount} />

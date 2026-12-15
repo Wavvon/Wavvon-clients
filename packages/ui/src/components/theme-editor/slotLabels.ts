@@ -51,6 +51,8 @@ export const ICON_SLOT_LABEL: Record<string, string> = {
   mention: "themeeditor.slot.icon.mention",
   bookmark: "themeeditor.slot.icon.bookmark",
   menu: "themeeditor.slot.icon.menu",
+  more: "themeeditor.slot.icon.more",
+  send: "themeeditor.slot.icon.send",
   "channel-text": "themeeditor.slot.icon.channel_text",
   "channel-voice": "themeeditor.slot.icon.channel_voice",
   "channel-forum": "themeeditor.slot.icon.channel_forum",

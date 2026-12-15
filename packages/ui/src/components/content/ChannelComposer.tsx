@@ -5,7 +5,7 @@ import type { PendingFilesState } from "../../hooks/usePendingFiles";
 import { formatPubkey } from "@wavvon/core";
 import { EmojiPicker } from "./EmojiPicker";
 import { PendingFiles } from "../PendingFiles";
-import { CloseIcon } from "../Icons";
+import { CloseIcon, SendIcon } from "../Icons";
 import { StickerPicker } from "../stickers/StickerPicker";
 import { VoiceRecordButton } from "./VoiceRecordButton";
 import { safeRoleColor } from "../../utils/roleAppearance";
@@ -280,8 +280,9 @@ export function ChannelComposer({
           className="composer-send"
           disabled={!canSend}
           aria-label={t("composer.send.aria")}
+          title={t("composer.send")}
         >
-          {t("composer.send")}
+          <SendIcon size={18} />
         </button>
       </form>
     </>

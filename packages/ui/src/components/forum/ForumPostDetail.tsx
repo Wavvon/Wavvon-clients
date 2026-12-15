@@ -12,7 +12,7 @@ import { MessageContent } from "../MessageContent";
 import { AutoGrowTextarea } from "../profile/AutoGrowTextarea";
 import { EmojiPicker } from "../content/EmojiPicker";
 import type { ForumActions } from "./ForumView";
-import { PinIcon, LockIcon, CloseIcon } from "../Icons";
+import { PinIcon, LockIcon, CloseIcon, ReactionAddIcon, PaperclipIcon } from "../Icons";
 import { FormerMemberPillFor } from "../users/FormerMemberPill";
 import { askConfirm } from "../ConfirmDialog";
 
@@ -99,8 +99,9 @@ function ReactionBar({ reactions, onToggle, readOnly, addBlocked, removeBlocked 
           onClick={() => setPickerOpen((v) => !v)}
           disabled={!!addBlocked}
           title={addBlocked ?? t("forum.reaction.add")}
+          aria-label={t("forum.reaction.add")}
         >
-          +
+          <ReactionAddIcon size={15} />
         </button>
         {pickerOpen && (
           <div className="reaction-quick-picker">
@@ -541,9 +542,6 @@ export function ForumPostDetail({
             onChange={setReplyBody}
             minHeight={3 * 21}
           />
-          <div className="settings-row" style={{ marginTop: 4 }}>
-            <EmojiPicker buttonClassName="composer-btn" onPick={(emoji) => setReplyBody((prev) => prev + emoji)} />
-          </div>
           {!allianceId && canAttach && actions.uploadAttachment && (
             <>
               <input
@@ -553,13 +551,6 @@ export function ForumPostDetail({
                 style={{ display: "none" }}
                 onChange={handleReplyFileChange}
               />
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                {t("forum.detail.attach_file")}
-              </button>
               {pendingFiles.length > 0 && (
                 <ul className="forum-pending-attachments">
                   {pendingFiles.map((f) => (
@@ -579,13 +570,29 @@ export function ForumPostDetail({
               )}
             </>
           )}
-          <button
-            className="btn-primary"
-            onClick={handleSendReply}
-            disabled={!replyBody.trim() || submitting}
-          >
-            {submitting ? t("forum.detail.sending") : t("forum.detail.reply")}
-          </button>
+          {/* One toolbar under the box, like the channel composer: tools on the
+              left, the send action on the right. */}
+          <div className="forum-reply-toolbar">
+            <EmojiPicker buttonClassName="composer-btn" onPick={(emoji) => setReplyBody((prev) => prev + emoji)} />
+            {!allianceId && canAttach && actions.uploadAttachment && (
+              <button
+                type="button"
+                className="composer-btn"
+                onClick={() => fileInputRef.current?.click()}
+                aria-label={t("forum.detail.attach_file")}
+                title={t("forum.detail.attach_file")}
+              >
+                <PaperclipIcon size={18} />
+              </button>
+            )}
+            <button
+              className="btn-primary forum-reply-send"
+              onClick={handleSendReply}
+              disabled={!replyBody.trim() || submitting}
+            >
+              {submitting ? t("forum.detail.sending") : t("forum.detail.reply")}
+            </button>
+          </div>
         </div>
       )}
     </div>

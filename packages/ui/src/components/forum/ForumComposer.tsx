@@ -132,6 +132,7 @@ export function ForumComposer({ channelId, actions, onCreated, onCancel, allianc
       )}
       {!allianceId && showNoTagsHint && tags.length === 0 && (
         <div className="settings-section">
+          <span className="settings-label">{t("forum.tags.title")}</span>
           <p className="muted">{t("forum.no_tags_hint")}</p>
         </div>
       )}
@@ -162,7 +163,7 @@ export function ForumComposer({ channelId, actions, onCreated, onCancel, allianc
                     className="btn-ghost danger"
                     onClick={() => removeFile(f.objectUrl)}
                     aria-label={`Remove ${f.file.name}`}
-                  >
+                  >
                     <CloseIcon size={13} />
                   </button>
                 </li>

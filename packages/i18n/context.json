@@ -3793,5 +3793,14 @@
     "placeholders": {
       "count": "how many replies"
     }
+  },
+  "themeeditor.new.hub_current": {
+    "note": "Hub settings > Theme and languages > New theme: the option to start from the theme the hub currently offers its members."
+  },
+  "themeeditor.new.hub_current_none": {
+    "note": "Hint under that option, shown disabled, when the hub offers no theme."
+  },
+  "hub.admin.icons.add_needs": {
+    "note": "Hub settings > Channel icons: shown beside the disabled Add button until the icon has a name and an image."
   }
 }

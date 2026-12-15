@@ -653,6 +653,20 @@ export function ReactionAddIcon({ size = 16 }: { size?: number }) {
   );
 }
 
+/** Send a message: the composer's submit on narrow screens, where a word
+ *  took the room the message box needs. */
+export function SendIcon({ size = 18 }: { size?: number }) {
+  const themed = useThemedIcon("send", size);
+  if (themed) return themed;
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 12 20 4l-4 16-4-6.5L4 12z" />
+      <path d="M12 13.5 20 4" />
+    </svg>
+  );
+}
+
 /** Direct messages: the hub rail's first stop, which is not a hub. */
 export function MessagesIcon({ size = 18 }: { size?: number }) {
   const themed = useThemedIcon("messages", size);
