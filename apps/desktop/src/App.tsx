@@ -37,6 +37,7 @@ import { useCollapsedCategories } from "./hooks/useCollapsedCategories";
 import { useIdentityBackup } from "./hooks/useIdentityBackup";
 import { useSyncedFlag } from "./hooks/useSyncedFlag";
 import { useHubTrustSync } from "./hooks/useHubTrust";
+import { useStatusColoursSync } from "./hooks/useStatusColours";
 import { useBlockedUsers } from "./hooks/useBlockedUsers";
 import { useActiveApps } from "./hooks/useActiveApps";
 import { useMiniAppVoiceBridge } from "./hooks/useMiniAppVoiceBridge";
@@ -899,6 +900,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   } = useFriends({ setError, setToast });
 
   useHubTrustSync(accountId);
+  useStatusColoursSync(accountId);
   const [hideSilenced, setHideSilenced] = useSyncedFlag(accountId, "wavvon.hideSilenced");
   const [hideBirthdays, setHideBirthdays] = useSyncedFlag(accountId, "wavvon.hideBirthdays");
 

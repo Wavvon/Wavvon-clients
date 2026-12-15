@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { useState } from "react";
+import { DEFAULT_STATUS_COLOURS } from "../../../../themes/statusColours";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { initI18n } from "@wavvon/i18n";
 import type { StoredPackage } from "../../../../themes/packageStore";
@@ -39,7 +40,7 @@ function Harness({ initial, dirty }: { initial: Stored[]; dirty: (n: number) => 
   } as unknown as ThemesController;
   return (
     <DraftProvider value={(_id, section) => dirty(section?.changes ?? 0)}>
-      <AppearanceSettings themes={controller} clientVersion="0" />
+      <AppearanceSettings themes={controller} clientVersion="0" statusColours={{ value: DEFAULT_STATUS_COLOURS, onChange: () => {} }} />
     </DraftProvider>
   );
 }

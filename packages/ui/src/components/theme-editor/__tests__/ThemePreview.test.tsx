@@ -62,16 +62,16 @@ describe("role usage", () => {
     expect(usage.get("--text")!).toBeGreaterThan(usage.get("--warning")!);
   });
 
-  it("the roles drawn nowhere in the preview are the hover, popup and overlay ones", () => {
+  it("the roles drawn nowhere in the preview are the hover, popup, overlay and profile-only ones", () => {
     const usage = roleUsage(stage());
     const unused = COLOR_ROLES.filter((r) => !usage.get(r));
-    expect(unused.sort()).toEqual(["--accent-hover", "--bg-elevated", "--danger-bg", "--danger-hover", "--info", "--info-hover", "--overlay", "--ring"]);
+    expect(unused.sort()).toEqual(["--accent-hover", "--bg-elevated", "--danger-bg", "--danger-hover", "--distrusted", "--info", "--info-hover", "--overlay", "--ring", "--status-dnd", "--trusted"]);
   });
 
   it("lists a part's roles in the order they first appear, once each", () => {
     const roles = rolesOfPart(stage(), "event");
     expect(roles).toEqual(["--surface", "--border", "--accent", "--text-muted", "--accent-text", "--text"]);
-    expect(rolesOfPart(stage(), "members")).toContain("--success");
+    expect(rolesOfPart(stage(), "members")).toContain("--status-online");
   });
 
   it("dots every place of a role, and nothing for a role with none", () => {

@@ -40,6 +40,11 @@ export const THEME_TOKENS: {
       { name: "--danger", label: "Danger", type: "color" },
       { name: "--danger-hover", label: "Danger hover", type: "color" },
       { name: "--danger-bg", label: "Danger background", type: "color" },
+      { name: "--status-online", label: "Online", type: "color" },
+      { name: "--status-away", label: "Away", type: "color" },
+      { name: "--status-dnd", label: "Do not disturb", type: "color" },
+      { name: "--trusted", label: "Trusted hub", type: "color" },
+      { name: "--distrusted", label: "Distrusted hub", type: "color" },
     ],
   },
   {
