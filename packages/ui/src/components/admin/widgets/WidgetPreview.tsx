@@ -51,20 +51,35 @@ export function WidgetPreview({ doc, width, height, open, onToggle, editor }: Pr
     if (d?.body) setStrips(measureParts(d));
   }, []);
 
+  const sheet = useRef<CSSStyleSheet | null>(null);
+  // A change to the colours alone leaves the HTML, and so srcDoc, identical: the
+  // frame does not reload and onLoad does not run again. The stylesheet the
+  // loaded document adopted is replaced in place instead.
+  const applyCss = useCallback(() => {
+    const d = frame.current?.contentDocument;
+    const w = frame.current?.contentWindow;
+    if (!d?.body || !w) return;
+    let s = sheet.current;
+    if (!s || !d.adoptedStyleSheets.includes(s)) {
+      s = new (w as unknown as typeof globalThis).CSSStyleSheet();
+      sheet.current = s;
+      d.adoptedStyleSheets = [s];
+    }
+    s.replaceSync(page.css ?? "");
+    measure();
+  }, [measure, page.css]);
+
+  useEffect(applyCss, [applyCss]);
+
   const onLoad = useCallback(() => {
     const d = frame.current?.contentDocument;
     const w = frame.current?.contentWindow;
     if (!d?.body || !w) return;
-    if (page.css) {
-      const sheet = new (w as unknown as typeof globalThis).CSSStyleSheet();
-      sheet.replaceSync(page.css);
-      d.adoptedStyleSheets = [sheet];
-    }
-    measure();
+    applyCss();
     d.addEventListener("load", measure, true);
     w.addEventListener("scroll", measure);
     if (typeof ResizeObserver !== "undefined") new ResizeObserver(measure).observe(d.body);
-  }, [measure, page.css]);
+  }, [measure, applyCss]);
 
   const place = useCallback(() => {
     const pen = stage.current?.querySelector(".wg-part.open .wg-pen");
