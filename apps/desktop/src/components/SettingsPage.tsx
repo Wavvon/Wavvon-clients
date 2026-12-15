@@ -28,8 +28,6 @@ import { ManageAccountsTab } from "./settings/ManageAccountsTab";
 import { RecoveryTab } from "./settings/RecoveryTab";
 import { HomeHubsTab } from "./settings/HomeHubsTab";
 import { identityNeedsBackup } from "../utils/identityBackup";
-import { loadTrustRoots, saveTrustRoots } from "../utils/trustRoots";
-import type { TrustRoot } from "@wavvon/ui";
 import { DevicesTab } from "./settings/DevicesTab";
 import { VoiceTab } from "./settings/VoiceTab";
 import type { useVoice } from "../hooks/useVoice";
@@ -112,12 +110,6 @@ export function SettingsPage(props: SettingsPageProps) {
   );
 
   // Loaded per account, so switching identity switches whom you believe.
-  const [trustRoots, setTrustRoots] = useState<TrustRoot[]>([]);
-  useEffect(() => setTrustRoots(loadTrustRoots(activeId)), [activeId]);
-  function updateTrustRoots(roots: TrustRoot[]) {
-    setTrustRoots(roots);
-    saveTrustRoots(activeId, roots);
-  }
 
   const { groups, pinned, deviceWide } = userSettingsLayout(t, accountsAttention);
   const drafts = useDraftRegistry();
@@ -174,8 +166,6 @@ export function SettingsPage(props: SettingsPageProps) {
             onUnblock={props.onUnblock}
             knownNames={props.knownNames}
             visibility={profileEditorActions}
-            trustRoots={trustRoots}
-            onTrustChange={updateTrustRoots}
           />
         )}
 

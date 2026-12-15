@@ -1108,9 +1108,6 @@
       "reason": "why it was skipped"
     }
   },
-  "settings.privacy.trusted_issuers.add": {
-    "note": "Button that trusts the hub typed in the field as an issuer of certificates."
-  },
   "settings.profile.fields.activities_label": {
     "note": "Label of the profile field listing games and activities the person is into."
   },
@@ -2638,12 +2635,6 @@
       "date": "day and month the block started"
     }
   },
-  "settings.privacy.page.trusted_since": {
-    "note": "Line under a trusted hub.",
-    "placeholders": {
-      "date": "day and month the trust started"
-    }
-  },
   "hub.admin.card.members": {
     "note": "Member count on the hub card preview in the hub admin.",
     "placeholders": {
@@ -3745,5 +3736,26 @@
   },
   "hub.admin.widgets.online_label": {
     "note": "Widget editor: the word the widget shows after the online count (“12 online”)."
+  },
+  "user.profile.badge_hub_menu": {
+    "note": "Accessible name of the small menu a badge on someone's profile opens.",
+    "placeholders": {
+      "hub": "the name of the hub that gave the badge"
+    }
+  },
+  "user.profile.you_trust": {
+    "note": "Under the badges on someone's profile: the hubs among those badges that the viewer marked as trusted. Never \"is a member of\".",
+    "placeholders": {
+      "hubs": "one or more hub names, joined with commas"
+    }
+  },
+  "user.profile.you_distrust": {
+    "note": "Under the badges on someone's profile: the hubs among those badges that the viewer marked as distrusted.",
+    "placeholders": {
+      "hubs": "one or more hub names, joined with commas"
+    }
+  },
+  "user.profile.badge_clear": {
+    "note": "Badge menu on a profile: take the badge's hub off both of the viewer's lists."
   }
 }

@@ -10,7 +10,7 @@ const LICENSE_URL = "https://www.gnu.org/licenses/agpl-3.0.html";
 const FAQ_KEYS = [
   "home_hub",
   "other_device",
-  "unverified_cert",
+  "hub_trust",
   "no_voice",
   "identity_home",
   "browser_wipe",

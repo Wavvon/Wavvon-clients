@@ -1582,6 +1582,27 @@ body:has(.channel-banner) #root {
   border: 1px solid transparent;
 }
 
+/* A badge marked by how the viewer regards the hub that signed it
+   (decisions.md, trusted and distrusted hubs). Outlined against filled keeps
+   the two apart without colour; the words under the badges say it too. */
+.role-badge.badge-trusted { border-color: var(--success); }
+.role-badge.badge-distrusted { border-color: var(--danger); background: var(--danger-bg); }
+button.role-badge { font: inherit; font-size: var(--text-xs); cursor: pointer; }
+button.role-badge:hover { background: var(--surface-hover); }
+button.role-badge.badge-distrusted:hover { background: var(--danger-bg); filter: brightness(1.1); }
+.badge-mark-wrap { position: relative; display: inline-flex; }
+.badge-mark-menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; display: flex; flex-direction: column; min-width: 180px; padding: var(--space-1); background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: var(--r-md); box-shadow: var(--shadow-lg); }
+.badge-mark-menu button { padding: 6px var(--space-2); border: 0; border-radius: var(--r-sm); background: none; color: var(--text); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; }
+.badge-mark-menu button:hover:not(:disabled) { background: var(--surface-hover); }
+.badge-mark-menu button[aria-checked="true"] { font-weight: var(--weight-semi); }
+.badge-mark-menu button:disabled { color: var(--text-faint); cursor: not-allowed; }
+.badge-trust-lines { margin-top: var(--space-2); font-size: var(--text-sm); color: var(--text-muted); }
+.badge-trust-lines p { margin: 2px 0 0; }
+.hub-trust-empty { margin: 0; padding: 0 0 var(--space-4); }
+.hub-trust-add-row { padding: var(--space-3) 0 var(--space-4); border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: var(--space-2); }
+.hub-trust-add-row > .btn-small { align-self: flex-start; }
+.vs-group > .st-lead + .vs-card + .vs-card { margin-top: var(--space-3); }
+
 /* Blends the role's hex color into the theme's own text/border colors
    (not the raw hex) so contrast stays readable across light and dark
    themes — see docs/docs/role-categories.md §4. */

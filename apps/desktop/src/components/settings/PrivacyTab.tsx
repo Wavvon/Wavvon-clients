@@ -1,9 +1,10 @@
 import { formatPubkey } from "@wavvon/core";
-import { PrivacyPage, type HubVisibilityActions, type TrustRoot } from "@wavvon/ui";
+import { PrivacyPage, type HubVisibilityActions } from "@wavvon/ui";
 import type { BlockEntry, Hub } from "../../types";
 import { DISCOVERY_URL } from "../../constants";
 import { lookupIssuerHub } from "../../hooks/hubAdminActions";
 import { useDirectoryListing } from "./useDirectoryListing";
+import { useHubTrust } from "../../hooks/useHubTrust";
 
 interface Props {
   hubs: Hub[];
@@ -11,13 +12,12 @@ interface Props {
   onUnblock: (pubkey: string) => void;
   knownNames: Record<string, string | null>;
   visibility: HubVisibilityActions;
-  trustRoots: TrustRoot[];
-  onTrustChange: (roots: TrustRoot[]) => void;
 }
 
-// Who the active account has blocked, who can find it, and whose badges it believes.
-export function PrivacyTab({ hubs, blocks, onUnblock, knownNames, visibility, trustRoots, onTrustChange }: Props) {
+// Who the active account has blocked, who can find it, and which hubs it trusts or distrusts.
+export function PrivacyTab({ hubs, blocks, onUnblock, knownNames, visibility }: Props) {
   const directory = useDirectoryListing(DISCOVERY_URL ?? null);
+  const hubTrust = useHubTrust();
   return (
     <PrivacyPage
       blocks={{
@@ -27,7 +27,7 @@ export function PrivacyTab({ hubs, blocks, onUnblock, knownNames, visibility, tr
       directory={DISCOVERY_URL && directory ? directory : undefined}
       hubs={hubs.map((h) => ({ id: h.hub_id, name: h.hub_name }))}
       visibility={visibility}
-      trust={{ roots: trustRoots, onChange: onTrustChange, lookupHub: lookupIssuerHub }}
+      trust={{ trust: hubTrust.trust, onChange: hubTrust.setTrust, lookupHub: lookupIssuerHub }}
     />
   );
 }
