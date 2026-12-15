@@ -701,8 +701,8 @@ button, a, input, textarea, select, .channel-item, .hub-tab, .user-list-item, .h
 }
 
 .profile-inline-input::placeholder {
-  color: var(--text-muted);
-  opacity: 0.7;
+  color: var(--text-faint);
+  opacity: 1;
 }
 
 /* The member profile card renders inside .modal, whose `.modal input/
@@ -10351,16 +10351,6 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
   font-weight: var(--weight-bold);
   color: var(--text);
 }
-.settings-menu-hub-icon {
-  width: 26px;
-  height: 26px;
-  flex: none;
-  border-radius: var(--r-md);
-  object-fit: cover;
-}
-.settings-menu-hub-icon.placeholder {
-  background: var(--accent);
-}
 .settings-search {
   position: relative;
   flex: none;
@@ -10981,7 +10971,10 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
 .pc-label { font-size: var(--text-xs); font-weight: 700; letter-spacing: 0.06em; color: var(--text-muted); text-transform: uppercase; }
 .pc-inline { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
 .pc-inline .profile-inline-input { width: auto; min-width: 3ch; max-width: 100%; field-sizing: content; }
-.pc-multiline { align-items: flex-end; }
+.pc-multiline { align-items: flex-start; }
+/* The pen (and emoji button) sits right of the text on its first line, for every
+   field: centred on a 1.5 line box rather than on the whole block. */
+.pc-multiline > .pc-pen, .pc-multiline > .reaction-picker { margin-top: calc((1.5em - 16px) / 2); }
 .pc-multiline textarea { flex: 1 1 auto; min-width: 0; }
 @supports (field-sizing: content) {
   .pc-multiline textarea { flex: 0 1 auto; field-sizing: content; }
@@ -10997,7 +10990,7 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
 }
 .pc-pen:hover { color: var(--text); }
 .pc-text-btn { background: none; border: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
-.pc-empty { opacity: 0.7; }
+.pc-empty { color: var(--text-faint); }
 .pc-plain { color: inherit; }
 .pc-crest { position: relative; display: inline-flex; }
 .pc-crest-btn {
@@ -11234,7 +11227,7 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
    ============================================================ */
 .vs-error { color: var(--danger); font-size: var(--text-sm); margin: var(--space-2) 0 0; }
 .vs-card-spaced { margin-top: var(--space-3); }
-.settings-content .vs-note { max-width: 760px; width: 100%; box-sizing: border-box; margin-top: var(--space-6); padding: var(--space-4) var(--space-5); font-size: var(--text-sm); }
+.settings-content .vs-note { max-width: 760px; width: 100%; box-sizing: border-box; margin-top: var(--space-6); padding: var(--space-4) var(--space-5); font-size: var(--text-sm); color: var(--text-muted); }
 .theme-tiles {
   display: flex;
   flex-wrap: wrap;
@@ -11711,7 +11704,11 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
 }
 .hce-settings { max-width: 760px; margin-top: var(--space-5); }
 .hce-crest-note { margin: var(--space-4) 0 0; color: var(--text-muted); font-size: var(--text-sm); }
-.hb-number { width: 80px; }
+.hb-number { width: 112px; text-align: right; }
+/* Numbers are typed: the browser spinner matches nothing else here. */
+input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .hv-mono { font-family: var(--font-mono); font-size: var(--text-sm); }
 .invite-picker-button {
   display: inline-flex;
@@ -11742,7 +11739,7 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
 .pp-group-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); }
 .pp-head-link { font-size: var(--text-sm); color: var(--accent); }
 .pp-member .vs-row-main { gap: var(--space-4); }
-.pp-member-text { width: 150px; flex: none; }
+.pp-member-text { flex: 0 1 auto; min-width: 0; max-width: 240px; }
 .pp-member-text .vs-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pp-warn { color: var(--warning); }
 .pp-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
@@ -11813,16 +11810,21 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
   white-space: nowrap;
 }
 .pp-hidden .vs-row-title, .pp-hidden .pp-badge-chip { opacity: 0.6; }
+/* A number with its unit: one box the width of a plain number field, the unit
+   right after the digits. */
 .pp-unit-field {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  width: 112px;
+  box-sizing: border-box;
   padding: 0 var(--space-3);
   border: 1px solid var(--border-strong);
   border-radius: var(--r-md);
   background: var(--bg-sunken);
 }
-.pp-unit-field input { width: 56px; padding-left: 0; padding-right: 0; border: 0; background: none; }
+.pp-unit-field input { flex: 1; min-width: 0; width: auto; padding-left: 0; padding-right: 0; border: 0; background: none; text-align: right; }
+.pp-unit-field span { flex: none; color: var(--text-muted); }
 .pp-foot { margin: var(--space-4) 0 0; font-size: var(--text-sm); color: var(--text-muted); }
 
 /* H-Suono: cutting a soundboard clip out of an audio file. */
@@ -11857,7 +11859,7 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
 .sc-foot { display: flex; justify-content: flex-end; gap: var(--space-2); max-width: 760px; margin-top: var(--space-5); }
 
 /* H-Segnalazioni, H-Ban, H-Raid, H-Registro (Wavvon-clients#588). */
-.md-empty { margin: 0; padding: var(--space-4) 0; }
+.md-empty { margin: 0; padding: var(--space-4) 0; color: var(--text-muted); font-size: var(--text-sm); }
 .md-table-head, .md-table-row { display: grid; align-items: center; gap: var(--space-4); }
 .md-table-head { padding: var(--space-4) 0 var(--space-2); font-size: var(--text-sm); color: var(--text-muted); }
 .md-table-row { min-height: 28px; padding: var(--space-3) 0; border-top: 1px solid var(--border); }
@@ -12242,7 +12244,6 @@ button.ct-sticker-name:hover { text-decoration: underline dotted; }
 }
 .jn-links-head { color: var(--text-muted); font-size: var(--text-sm); }
 .jn-link-row { border-top: 1px solid var(--border); }
-.jn-links-empty { margin: 0; padding: var(--space-3) 0; }
 .jn-link-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
 .jn-link-name code { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--text-muted); }
 .jn-link-actions { display: flex; gap: var(--space-2); justify-content: flex-end; }

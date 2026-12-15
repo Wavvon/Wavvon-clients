@@ -213,7 +213,6 @@ export function WidgetsSection({ hubUrl, actions, invites, onCreateInvite, voice
         onRename={rename}
         onStopRename={() => setRenamingId(null)}
         onDelete={remove}
-        onNew={total === 0 ? () => void addGuarded(newWidgetInput(t("hub.admin.widgets.new_name"), defaultLang(i18n.language))) : undefined}
       />
       {draft && saved && (
         <>

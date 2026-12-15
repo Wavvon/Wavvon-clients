@@ -10,6 +10,8 @@ export interface HomeHubChoice {
   url: string;
   name: string;
   icon?: string | null;
+  /** The hub's key, which seeds its fallback tile the way every other hub icon is seeded. */
+  id?: string;
 }
 
 interface Props {
@@ -87,11 +89,11 @@ export function HomeHubsPage({ saved, known, currentHubUrl, readOnly, onSave, ex
         <h2 className="vs-group-title">{t("settings.homehubs.page.yours")}</h2>
         <SettingsCard>
           {saved === null && <p className="muted vs-row">{t("modal.loading")}</p>}
-          {saved !== null && list.length === 0 && <p className="muted vs-row">{t("settings.account.home_hubs.empty")}</p>}
+          {saved !== null && list.length === 0 && <p className="md-empty">{t("settings.account.home_hubs.empty")}</p>}
           {list.map((url, i) => (
             <SettingsListRow
               key={url}
-              lead={<Avatar src={find(url)?.icon} name={nameOf(url)} pubkey={url} size={36} />}
+              lead={<Avatar src={find(url)?.icon} name={nameOf(url)} pubkey={find(url)?.id ?? url} size={36} />}
               title={nameOf(url)}
               description={i === 0 ? `${hostOf(url)} · ${t("settings.homehubs.page.main")}` : hostOf(url)}
             >

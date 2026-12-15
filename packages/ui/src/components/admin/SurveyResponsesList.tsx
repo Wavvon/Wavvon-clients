@@ -10,7 +10,7 @@ export function SurveyResponsesList({ responses }: { responses: SurveyResponseVi
   const [open, setOpen] = useState<string | null>(null);
   return (
     <SettingsCard className="jn-responses">
-      {responses.length === 0 && <p className="vs-row-desc jn-reason">{t("hub.admin.survey.responses_empty")}</p>}
+      {responses.length === 0 && <p className="md-empty">{t("hub.admin.survey.responses_empty")}</p>}
       {responses.map((r) => (
         <div key={r.response_id} className="survey-response">
           <button

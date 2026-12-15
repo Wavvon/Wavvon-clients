@@ -236,13 +236,15 @@ export function InviteManager(props: Props) {
         <h2 className="vs-group-title">{t("hub.admin.join.invites.valid")}</h2>
         <SettingsCard>
           <div className="jn-links">
-            <div className="jn-links-head">
-              <span>{t("hub.admin.join.invites.col_link")}</span>
-              <span>{t("hub.admin.join.invites.col_used")}</span>
-              <span>{t("hub.admin.join.invites.col_expires")}</span>
-              <span />
-            </div>
-            {props.invites.length === 0 && <p className="vs-row-desc jn-links-empty">{t("hub.admin.join.invites.none")}</p>}
+            {props.invites.length > 0 && (
+              <div className="jn-links-head">
+                <span>{t("hub.admin.join.invites.col_link")}</span>
+                <span>{t("hub.admin.join.invites.col_used")}</span>
+                <span>{t("hub.admin.join.invites.col_expires")}</span>
+                <span />
+              </div>
+            )}
+            {props.invites.length === 0 && <p className="md-empty">{t("hub.admin.join.invites.none")}</p>}
             {props.invites.map((inv) => {
               const link = buildInviteLink(props.activeHubUrl, inv.code);
               const role = inv.grant_role_id ? rolesById.get(inv.grant_role_id)?.name : undefined;

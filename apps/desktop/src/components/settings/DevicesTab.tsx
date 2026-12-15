@@ -59,9 +59,12 @@ export function DevicesTab({ hubs, accountId }: Props) {
 
   const rows: DeviceRowData[] = devices.map((d) => ({
     id: d.subkey_pubkey,
-    name: aliases[d.subkey_pubkey] ?? d.device_label,
+    name: aliases[d.subkey_pubkey]
+      ?? (d.device_label.trim() || t(d.is_this_device ? "settings.devices.page.this_device_name" : "settings.devices.page.unnamed")),
     meta: d.is_this_device
-      ? t("settings.devices.page.this_device", { platform: desktopPlatformName() })
+      ? (aliases[d.subkey_pubkey] ?? d.device_label.trim()
+        ? t("settings.devices.page.this_device", { platform: desktopPlatformName() })
+        : desktopPlatformName())
       : t("settings.pairing.device_added", { when: formatRelative(d.issued_at) }),
     isThis: d.is_this_device,
     canRevoke: !d.is_this_device,
