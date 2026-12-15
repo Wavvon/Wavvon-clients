@@ -701,8 +701,8 @@ button, a, input, textarea, select, .channel-item, .hub-tab, .user-list-item, .h
 }
 
 .profile-inline-input::placeholder {
-  color: var(--text-muted);
-  opacity: 0.7;
+  color: var(--text-faint);
+  opacity: 1;
 }
 
 /* The member profile card renders inside .modal, whose `.modal input/
@@ -10971,7 +10971,10 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
 .pc-label { font-size: var(--text-xs); font-weight: 700; letter-spacing: 0.06em; color: var(--text-muted); text-transform: uppercase; }
 .pc-inline { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
 .pc-inline .profile-inline-input { width: auto; min-width: 3ch; max-width: 100%; field-sizing: content; }
-.pc-multiline { align-items: flex-end; }
+.pc-multiline { align-items: flex-start; }
+/* The pen (and emoji button) sits right of the text on its first line, for every
+   field: centred on a 1.5 line box rather than on the whole block. */
+.pc-multiline > .pc-pen, .pc-multiline > .reaction-picker { margin-top: calc((1.5em - 16px) / 2); }
 .pc-multiline textarea { flex: 1 1 auto; min-width: 0; }
 @supports (field-sizing: content) {
   .pc-multiline textarea { flex: 0 1 auto; field-sizing: content; }
@@ -10987,7 +10990,7 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
 }
 .pc-pen:hover { color: var(--text); }
 .pc-text-btn { background: none; border: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
-.pc-empty { opacity: 0.7; }
+.pc-empty { color: var(--text-faint); }
 .pc-plain { color: inherit; }
 .pc-crest { position: relative; display: inline-flex; }
 .pc-crest-btn {
