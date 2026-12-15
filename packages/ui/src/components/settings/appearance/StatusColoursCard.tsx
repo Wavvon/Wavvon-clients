@@ -6,8 +6,14 @@ import { rgbToHex } from "../../../themes/colorMath";
 import type { Scheme } from "../../../themes/theme";
 import {
   mergeWarnings, PALETTES, STATUS_TOKENS, withCustom,
-  type Palette, type StatusColours, type StatusToken,
+  type Deficiency, type Palette, type StatusColours, type StatusToken,
 } from "../../../themes/statusColours";
+
+const DEFICIENCY_LABEL: Record<Deficiency, string> = {
+  protan: "settings.status_colours.deficiency.protan",
+  deutan: "settings.status_colours.deficiency.deutan",
+  tritan: "settings.status_colours.deficiency.tritan",
+};
 
 interface Props {
   value: StatusColours;
@@ -75,7 +81,7 @@ export function StatusColoursCard({ value, onChange }: Props) {
                 {t("settings.status_colours.merge_warning", {
                   a: t(TOKEN_LABEL[w.a]),
                   b: t(TOKEN_LABEL[w.b]),
-                  who: t(`settings.status_colours.deficiency.${w.deficiency}`),
+                  who: t(DEFICIENCY_LABEL[w.deficiency]),
                 })}
               </li>
             ))}
