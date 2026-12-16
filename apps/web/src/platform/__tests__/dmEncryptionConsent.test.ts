@@ -32,10 +32,12 @@ const HUB = "https://hub.example";
 const dmFetch = vi.fn();
 let identity: Record<string, unknown> = {};
 let capabilities: string[] = [];
+/** Who the DM hub seated us as, when that is not what the identity record says. */
+let seat: string | undefined;
 
 vi.mock("../dmHub", () => ({
   resetDmHubCache: () => {},
-  dmSession: async () => ({ hub_url: HUB, token: "t", capabilities }),
+  dmSession: async () => ({ hub_url: HUB, token: "t", capabilities, canonical_pubkey: seat ?? identity.canonical_pubkey ?? SENDER_PUB }),
   dmClient: async () => (await import("../hubClients")).clientForToken(HUB, "t", { identity: identity as never }),
 }));
 
@@ -105,6 +107,7 @@ beforeEach(() => {
   dmFetch.mockReset();
   identity = { id: "acct", seed_hex: SENDER_SEED, security_nonce: 0, security_level: 0 };
   capabilities = [];
+  seat = undefined;
   // The conversation read, then the message POST.
   dmFetch.mockImplementation(async (path: string, init?: RequestInit) => {
     if (init?.method === "POST") return new Response(JSON.stringify({ id: "m1" }), { status: 201 });
@@ -121,6 +124,14 @@ async function sendDm(...args: Parameters<typeof import("../commands/dms")["send
 }
 
 describe("sendDm and the recipient's encryption key", () => {
+  it("sends on a hub that seated the device key, after another one answered with the master", async () => {
+    identity = { ...identity, canonical_pubkey: CANONICAL_PUB };
+    seat = SENDER_PUB;
+    serve(dhKeyResponse(404));
+    await expect(sendDm("c1", "hi", undefined, { confirmUnencrypted: async () => true })).resolves.toBe("sent");
+    expect(postedBodies()).toHaveLength(1);
+  });
+
   it("refuses rather than falling back to plaintext when the key lookup fails", async () => {
     serve(dhKeyResponse(429));
     const confirmUnencrypted = vi.fn(async () => true);

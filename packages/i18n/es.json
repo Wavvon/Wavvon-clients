@@ -1547,6 +1547,7 @@
   "errors.hub_error": "Se produjo un error en el hub.",
   "errors.timed_out_reaching": "Se agotó el tiempo para conectar con {host}: puede que esté desconectado o inaccesible.",
   "errors.could_not_reach": "No se pudo conectar con {host}: comprueba la dirección y tu conexión.",
+  "errors.not_a_hub_address": "Esto no es la dirección de un hub.",
   "settings.account.full_archive.error_unsupported": "Este no es un archivo de Wavvon.",
   "settings.account.full_archive.error_too_new": "Este archivo fue creado por una versión más reciente de Wavvon.",
   "settings.account.full_archive.error_malformed": "Este archivo está dañado o incompleto.",

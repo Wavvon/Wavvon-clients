@@ -31,7 +31,7 @@ vi.mock("@wavvon/i18n", () => ({ default: { t: (key: string) => key } }));
 
 vi.mock("../dmHub", () => ({
   resetDmHubCache: () => {},
-  dmSession: async () => ({ hub_url: HUB, token: "t", capabilities: [] }),
+  dmSession: async () => ({ hub_url: HUB, token: "t", capabilities: [], canonical_pubkey: B.publicKey }),
   dmClient: async () =>
     (await import("../hubClients")).clientForToken(HUB, "t", {
       identity: { seed_hex: SEED_B, security_nonce: 0, security_level: 0 },

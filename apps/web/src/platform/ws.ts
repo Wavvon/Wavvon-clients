@@ -29,6 +29,8 @@ export interface WsHandlers {
   onSoundboardPlayed?: (e: object) => void;
   onError?: (e: object) => void;
   onReauthNeeded?: (hubId: string) => void;
+  /** The hub turned this identity away (a ban, a kick, an invite needed). */
+  onRefused?: (hubId: string) => void;
   onChannelsUpdated?: (hubId: string) => void;
   /** The hub dropped events for this socket (broadcast lag) — resync. */
   onLagged?: (hubId: string) => void;
@@ -324,6 +326,10 @@ export class HubWebSocket {
    *  actually takes us out of the channel participant list. */
   leaveVoice(channelId: string): void {
     this.sendFrame({ type: "voice_leave", channel_id: channelId });
+  }
+
+  isOpen(): boolean {
+    return this.stream?.state === "open";
   }
 
   /** A manual retry: skip the backoff wait and try now. A socket that is
