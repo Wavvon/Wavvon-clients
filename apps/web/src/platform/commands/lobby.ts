@@ -1,23 +1,11 @@
+import type { components } from "@wavvon/sdk";
 import { hubFetch, rawFetch, HubApiError } from "../http";
 
-export interface LobbyStatus {
-  status: "member" | "lobby" | "none";
-  required_level: number;
-  current_level: number;
-  entered_at: number | null;
-  welcome_md: string | null;
-}
+export type LobbyStatus = components["schemas"]["LobbyStatus"];
 
-export interface LobbyWelcome {
-  welcome_md: string;
-  hub_name: string;
-  required_level: number;
-}
+export type LobbyWelcome = components["schemas"]["LobbyWelcome"];
 
-export interface SubmitPowResult {
-  promoted: boolean;
-  new_level: number;
-}
+export type SubmitPowResult = components["schemas"]["LobbyPowResult"];
 
 // Active-hub variants (used once the lobby screen is mounted for the
 // current session).

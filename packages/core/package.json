@@ -9,7 +9,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@noble/hashes": "^1.8.0"
+    "@noble/hashes": "^1.8.0",
+    "@wavvon/sdk": "github:Wavvon/Wavvon-sdk-js#27f31d8c5fa56c17059d01bbf90bc6fefecedf78"
   },
   "devDependencies": {
     "fast-check": "4.3.0",

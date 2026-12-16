@@ -373,7 +373,7 @@ export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClos
               {tab === "hubs" && (
                 // The hub gates this to empty when the member hides it, so a
                 // non-empty list means they chose to show it.
-                profile.favorite_hubs.length > 0 ? (
+                profile.favorite_hubs?.length ? (
                   <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                     {profile.favorite_hubs.map((h) => (
                       <div key={h.url} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "var(--text-sm)" }}>

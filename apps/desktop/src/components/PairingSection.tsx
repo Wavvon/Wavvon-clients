@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
+import type { SubkeyCert } from "@wavvon/sdk";
 import type { SyncResult } from "../types";
 
 interface PairingOffer {
@@ -9,16 +10,6 @@ interface PairingOffer {
   pairing_token: string;
   issued_at: number;
   expires_at: number;
-  signature: string;
-}
-
-interface SubkeyCert {
-  master_pubkey: string;
-  subkey_pubkey: string;
-  device_label: string;
-  issued_at: number;
-  not_after: number | null;
-  fallback_hubs: string[];
   signature: string;
 }
 

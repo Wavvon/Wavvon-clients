@@ -1,16 +1,10 @@
+import type { components } from "@wavvon/sdk";
 import type { ChannelRoleOverwrites, ChannelRolePermissions } from "../types";
 
 export type TriState = "inherit" | "allow" | "deny";
 
 /** One row of the hub's permission catalogue, as `GET /permissions` returns it. */
-export interface PermissionCatalogueEntry {
-  id: string;
-  scope: "hub" | "hub_and_channel";
-  group: string;
-  /** The section it is shown under; absent on a hub without
-   *  `permissions.categories`. */
-  category?: string;
-}
+export type PermissionCatalogueEntry = components["schemas"]["PermissionCatalogueEntry"];
 
 /** The hub's sections, in the order an admin reads them. */
 const SECTION_ORDER = ["messages", "voice", "moderation", "members", "channels", "events", "hub", "integrations", "federation"];

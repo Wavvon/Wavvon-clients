@@ -1,3 +1,4 @@
+import type { components } from "@wavvon/sdk";
 import { hubFetch } from "../http";
 import type {
   ChannelPermissionsResponse,
@@ -10,11 +11,7 @@ export async function getChannelPermissions(channelId: string): Promise<ChannelP
   return r.json() as Promise<ChannelPermissionsResponse>;
 }
 
-export interface MyChannelPermissions {
-  channel_id: string;
-  permissions: string[];
-  is_owner: boolean;
-}
+export type MyChannelPermissions = components["schemas"]["MyChannelPermissions"];
 
 /** The caller's own effective channel-scoped permissions — unlike
  * getChannelPermissions this needs no manage_roles, so plain members can
@@ -40,14 +37,7 @@ export async function clearChannelRolePermissions(channelId: string, roleId: str
   await hubFetch(`/channels/${channelId}/permissions/${roleId}`, { method: "DELETE" });
 }
 
-export interface PermissionCatalogueEntry {
-  id: string;
-  /** `hub_and_channel` may also be set as a channel overwrite; `hub` may not,
-   *  and the hub answers 400 for one that tries. */
-  scope: "hub" | "hub_and_channel";
-  /** Dotted prefix, so a screen groups without re-splitting the id. */
-  group: string;
-}
+export type PermissionCatalogueEntry = components["schemas"]["PermissionCatalogueEntry"];
 
 /** The permission catalogue this hub can express.
  *

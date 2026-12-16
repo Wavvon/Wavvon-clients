@@ -1,12 +1,7 @@
+import type { components } from "@wavvon/sdk";
 import { hubFetch } from "../http";
 
-export interface ChannelBan {
-  channel_id: string;
-  pubkey: string;
-  banned_by: string;
-  reason: string | null;
-  banned_at: number;
-}
+export type ChannelBan = components["schemas"]["ChannelBan"];
 
 // Per-channel bans (requires BAN_MEMBERS). The only channel-ban API — a
 // duplicate family under /moderation/channels/{id}/bans was folded in on the

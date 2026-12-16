@@ -18,7 +18,7 @@ if (!/^[0-9a-f]{40}$/.test(sha ?? "")) {
   process.exit(1);
 }
 
-const PACKAGES = ["apps/web/package.json", "apps/desktop/package.json", "packages/ui/package.json"];
+const PACKAGES = ["apps/web/package.json", "apps/desktop/package.json", "packages/ui/package.json", "packages/core/package.json"];
 const SPEC = `github:Wavvon/Wavvon-sdk-js#${sha}`;
 const ALLOW = `'@wavvon/sdk@https://codeload.github.com/Wavvon/Wavvon-sdk-js/tar.gz/${sha}': true`;
 

@@ -88,12 +88,13 @@ export function AdmissionChallenge({ fetchPrompt: fetchChallenge, submit, onPass
           setTimeout(() => onPassed(result.token!), 1000);
         }
       } else {
+        // The hub leaves it out; the desktop shell passes that on as null.
         const remaining = result.attempts_remaining;
-        if (remaining !== null && remaining <= 0) {
+        if (remaining != null && remaining <= 0) {
           fetchPrompt();
         } else {
           setWrongMsg(
-            remaining !== null
+            remaining != null
               ? t("challenge.wrong_remaining", { count: remaining })
               : t("challenge.wrong_retry")
           );

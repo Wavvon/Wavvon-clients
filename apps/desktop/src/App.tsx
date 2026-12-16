@@ -11,6 +11,7 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from "react"
 import { useTranslation } from "react-i18next";
 import { DISCOVERY_URL } from "./constants";
 import { invoke } from "@tauri-apps/api/core";
+import type { LobbyWelcomeInfo } from "@wavvon/ui";
 import type {
   Channel,
   Attachment,
@@ -1601,7 +1602,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                 pubkeyHex={publicKey}
                 actions={{
                   getStatus: () => invoke<LobbyStatus>("lobby_status", { hubUrl: hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? "" }),
-                  getWelcome: () => invoke<{ welcome_md: string }>("lobby_get_welcome", { hubUrl: hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? "" }),
+                  getWelcome: () => invoke<LobbyWelcomeInfo>("lobby_get_welcome", { hubUrl: hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? "" }),
                   submitProof: (powProof) => invoke<{ promoted: boolean; new_level: number }>("lobby_submit_proof", { hubUrl: hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? "", powProof }),
                 }}
                 onPromoted={() => {
