@@ -42,6 +42,20 @@ describe("what waits in a message box", () => {
     expect(resent("two")).toBe("one two");
   });
 
+  it.each(["Ciaone a tutti", "Ciao a tutti"])("leaves %j whole after an earlier refused text was sent", (typed) => {
+    const box = `sent-${typed}`;
+    expect(takeText(box, "Ciao")("Marco")).toBe("Ciao Marco");
+    takeText(box, "Ciao Marco");
+    expect(takeText(box, "domani?")(typed)).toBe(`domani? ${typed}`);
+  });
+
+  it("does not take a longer word for the refused text", () => {
+    const one = takeText("word", "Ciao");
+    const two = takeText("word", "domani?");
+    one("Marco");
+    expect(two("Ciaone a tutti")).toBe("domani? Ciaone a tutti");
+  });
+
   it("does not split a refused text the reader has gone on writing", () => {
     const one = takeText("continued", "one");
     const two = takeText("continued", "two");

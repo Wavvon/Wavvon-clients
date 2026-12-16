@@ -21,12 +21,14 @@ const join = (parts: string[]) => parts.filter((t) => t.trim()).join(" ");
  *  written since. */
 export function takeText(box: string, text: string): (writtenSince: string) => string {
   const order = nextOrder++;
+  // The box is empty now: what came back to it earlier is gone with this send.
+  boxes.delete(box);
   return (writtenSince) => {
     let { returned, followed } = boxes.get(box) ?? { returned: [], followed: false };
     let rest = writtenSince;
     const before = join(returned.map((r) => r.text));
-    if (!before || !writtenSince.startsWith(before)) {
-      // Sent again or rewritten: what came back earlier is the reader's own text now.
+    if (!before || !`${writtenSince} `.startsWith(`${before} `)) {
+      // Rewritten: what came back earlier is the reader's own text now.
       returned = [];
     } else if (followed || writtenSince === before) {
       rest = writtenSince.slice(before.length).trimStart();
