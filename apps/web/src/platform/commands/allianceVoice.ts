@@ -1,8 +1,6 @@
-import { farmAuthUrl } from "@wavvon/core";
-import { publicKeyHex } from "@wavvon/core";
 import { hubFetch, rawFetch, HubApiError } from "../http";
 import { HubWebSocket, type WsHandlers } from "../ws";
-import { acquireHubToken } from "./hubAuth";
+import { hubClient, loginToHub, readHubInfo } from "./hubAuth";
 import { publishDhKeyTo } from "./dms";
 import { loadIdentity } from "../../identity/store";
 
@@ -90,29 +88,16 @@ export async function openAllianceVoiceVisit(
 ): Promise<AllianceVoiceVisit> {
   // Ask the owner what it does before touching the identity: a hub that does
   // not do alliance voice gets no signature from us at all.
-  const info: InfoResponse = await rawFetch(`${minted.owner_hub_url}/info`).then(
-    (r) => r.json() as Promise<InfoResponse>,
-  );
+  const identity = await loadIdentity();
+  if (!identity) throw new Error("No identity");
+
+  const client = hubClient({ hubUrl: minted.owner_hub_url, identity, allianceVoiceGrant: minted.grant });
+  const info = await readHubInfo<InfoResponse>(client);
   if (!info.capabilities?.includes("voice.alliance")) {
     throw new OwnerHubUnsupportedError(minted.owner_hub_url);
   }
 
-  const identity = await loadIdentity();
-  if (!identity) throw new Error("No identity");
-
-  // Same rule as every other join: a farm-hosted hub authenticates through
-  // the farm, and the hub tells us so on /info.
-  const authUrl = farmAuthUrl(info.farm_url, minted.owner_hub_url);
-  const { token, canonicalPubkey } = await acquireHubToken(
-    authUrl,
-    publicKeyHex(identity.seed_hex),
-    identity.seed_hex,
-    identity.security_nonce,
-    identity.security_level,
-    undefined,
-    identity.subkey_cert,
-    minted.grant,
-  );
+  const { token, canonicalPubkey } = await loginToHub(client);
 
   // Before the socket, because a key offer can arrive the moment we join and
   // whoever sends it needs our DH key readable *here*. Not best-effort: a

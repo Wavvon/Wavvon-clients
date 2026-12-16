@@ -1,35 +1,21 @@
 import {
-  AUTH_CHALLENGE_SCHEME,
-  BOUND_AUTH_CHALLENGE_SCHEME,
-  authChallengeSigningBytes,
-  boundAuthChallengeSigningBytes,
-  hexToBytes,
-  signBytes,
-} from "@wavvon/core";
-import { rawFetch, hubFetchWithToken, HubApiError } from "../http";
-import { presentableCertifications } from "./certifications";
+  HubError,
+  HubUnavailableError,
+  WavvonClient,
+  deviceIdentity,
+  identityFromSeed,
+  type Identity,
+} from "@wavvon/sdk";
+import i18n from "@wavvon/i18n";
 import { resolveSessionScope } from "@wavvon/ui";
+import { HubApiError } from "../http";
+import { presentableCertifications } from "./certifications";
 
-// Token-acquisition core for the Ed25519 challenge-response auth flow
-// (hub/src/auth/handlers.rs). Factored out of commands/hubs.ts so
-// hubFetchAs.ts (background token acquisition for a non-active local
-// account) can reuse it without duplicating the challenge/sign/verify
-// dance.
-
-interface ChallengeResponse {
-  challenge: string;
-  /** "tagged-v2" from a current hub or farm, "tagged-v1" from an older one. */
-  scheme?: string;
-}
-
-interface VerifyResponse {
-  token: string;
-  canonical_pubkey?: string;
-  // "lobby" when the hub's lobby is enabled and this identity's PoW level
-  // is below min_security_level (lobby-survey.md Feature 1); "member"
-  // (or absent, for hubs predating the lobby) otherwise.
-  scope?: string;
-}
+// Login for every path that needs a hub token (add, restore, re-auth, a
+// non-active account, an alliance visit) is the SDK's WavvonClient: challenge,
+// the bound-scheme server key, farm auth, the invite redemption a farm token
+// needs, key-rotation checks. This file only gives it our identity record and
+// maps its errors back to HubApiError, which the rest of the app switches on.
 
 export interface HubTokenResult {
   token: string;
@@ -37,114 +23,84 @@ export interface HubTokenResult {
   scope: "member" | "lobby";
 }
 
-/** The public key of the server at `base`: a hub's /info, or a farm's
- *  /farm/info when `base` is a farm. */
-async function serverKeyAt(base: string): Promise<string> {
-  for (const path of ["/info", "/farm/info"]) {
-    try {
-      const res = await rawFetch(`${base}${path}`);
-      const key = ((await res.json()) as { public_key?: unknown }).public_key;
-      if (typeof key === "string" && key) return key;
-    } catch {
-      // Not this kind of server; try the other.
-    }
-  }
-  throw new Error(`Cannot learn the public key of ${base} to sign in`);
+export interface HubLoginIdentity {
+  seed_hex: string;
+  security_nonce: number;
+  security_level: number;
+  subkey_cert?: unknown;
 }
 
-export async function acquireHubToken(
-  auth_url: string,
-  pubkeyHex: string,
-  seedHex: string,
-  security_nonce: number,
-  security_level: number,
-  invite_code?: string,
-  subkey_cert?: unknown,
-  alliance_voice_grant?: unknown,
-  challenge_token?: string,
-): Promise<HubTokenResult> {
-  // Gathered before the challenge, whose clock is short. Certificates from
-  // issuers this hub trusts take the fast lane past the lobby and approval
-  // (certified-admission.md). They are issued to the master, which the hub
-  // resolves the same way.
-  const master = (subkey_cert as { master_pubkey?: string } | undefined)?.master_pubkey;
-  // The account id is the device key, which is also what keys its copy.
-  const certifications = await presentableCertifications(auth_url, master ?? pubkeyHex, pubkeyHex);
-  const challengeRes: ChallengeResponse = await rawFetch(
-    `${auth_url}/auth/challenge`,
-    { method: "POST", body: JSON.stringify({ public_key: pubkeyHex }) },
-  ).then((r) => r.json() as Promise<ChallengeResponse>);
-
-  const challengeBytes = hexToBytes(challengeRes.challenge);
-  // The same key signs envelopes, messages and certs. A Wavvon hub issues
-  // exactly 32 random bytes, and everything else this key signs is longer,
-  // so a hub asking for anything else is asking for a signature it could
-  // replay as one of those (Wavvon-server#111).
-  if (challengeBytes.length !== 32) {
-    throw new Error(`Refusing to sign a ${challengeBytes.length}-byte auth challenge`);
-  }
-  // Only a tagged answer: a raw signature over hub-chosen bytes is the
-  // oracle the tag exists to close. A current server wants it bound to its
-  // key, which comes from the server at auth_url itself, never from the
-  // challenge: a hub relaying another server's challenge then gets an answer
-  // naming itself.
-  let signed: Uint8Array;
-  if (challengeRes.scheme === BOUND_AUTH_CHALLENGE_SCHEME) {
-    signed = boundAuthChallengeSigningBytes(await serverKeyAt(auth_url), challengeBytes);
-  } else if (challengeRes.scheme === AUTH_CHALLENGE_SCHEME) {
-    signed = authChallengeSigningBytes(challengeBytes);
-  } else {
-    throw new Error(`Refusing to answer an auth challenge with scheme ${String(challengeRes.scheme)}`);
-  }
-  const signatureHex = signBytes(signed, seedHex);
-
-  const body: Record<string, unknown> = {
-    public_key: pubkeyHex,
-    challenge: challengeRes.challenge,
-    signature: signatureHex,
-    security_nonce,
-    security_level,
-  };
-  if (invite_code) body["invite_code"] = invite_code;
-  // Multi-device: presenting the cert lets the hub resolve this subkey to the
-  // shared canonical identity (see resolve_canonical_identity in the hub).
-  if (subkey_cert) body["subkey_cert"] = subkey_cert;
-  if (certifications.length > 0) body["certifications"] = certifications;
-  // Voice in an alliance channel: a grant our own hub signed, which this hub
-  // redeems for a voice-only session (alliances.md). Ignored by a hub that
-  // already has a users row for us — a member session is strictly better, and
-  // the hub says so by answering with scope "member".
-  if (alliance_voice_grant) body["alliance_voice_grant"] = alliance_voice_grant;
-  // The hub's anti-spam check (challenge_mode), passed just before joining.
-  if (challenge_token) body["challenge_token"] = challenge_token;
-
-  const verifyRes: VerifyResponse = await rawFetch(`${auth_url}/auth/verify`, {
-    method: "POST",
-    body: JSON.stringify(body),
-  }).then((r) => r.json() as Promise<VerifyResponse>);
-
-  return {
-    token: verifyRes.token,
-    canonicalPubkey: verifyRes.canonical_pubkey,
-    scope: resolveSessionScope(verifyRes.scope),
-  };
+export interface HubClientOptions {
+  hubUrl: string;
+  identity: HubLoginIdentity;
+  inviteCode?: string;
+  challengeToken?: string;
+  allianceVoiceGrant?: unknown;
+  /** The key this hub is saved under: an unendorsed change throws HubIdentityChangedError. */
+  hubPublicKey?: string;
+  onHubKeyRotation?: (oldPubkey: string, newPubkey: string) => void;
 }
 
-// A farm token carries no invite, and on an invite-only hub the hub refuses a
-// non-member holding one. Probe first rather than redeeming blindly: /join/{code}
-// spends an invite use even for a member. Without a code the 403 is rethrown,
-// the same error /auth/verify gives a hub reached directly. Any other probe
-// failure is left for the first real request to report, as before.
-export async function admitFarmToken(
-  hub_url: string,
-  token: string,
-  invite_code?: string,
-): Promise<void> {
+function sdkIdentity(id: HubLoginIdentity): Identity {
+  return id.subkey_cert
+    ? deviceIdentity({ seed: id.seed_hex, subkeyCert: id.subkey_cert as Parameters<typeof deviceIdentity>[0]["subkeyCert"] })
+    : identityFromSeed(id.seed_hex);
+}
+
+// One attempt per call: a retrying caller (restore) owns its own schedule, and
+// an interactive join must fail fast against a hub that is down.
+export function hubClient(opts: HubClientOptions): WavvonClient {
+  return new WavvonClient({
+    hubUrl: opts.hubUrl,
+    identity: sdkIdentity(opts.identity),
+    inviteCode: opts.inviteCode,
+    challengeToken: opts.challengeToken,
+    allianceVoiceGrant: opts.allianceVoiceGrant,
+    hubPublicKey: opts.hubPublicKey,
+    onHubKeyRotation: opts.onHubKeyRotation,
+    securityNonce: opts.identity.security_nonce,
+    securityLevel: opts.identity.security_level,
+    certifications: (ctx) => presentableCertifications(ctx.authUrl, ctx.masterPubkey, ctx.publicKey),
+    retry: { maxAttempts: 1 },
+  });
+}
+
+function hostOf(url: string): string {
   try {
-    await hubFetchWithToken(hub_url, token, "/me");
-  } catch (e) {
-    if (!(e instanceof HubApiError && e.status === 403 && /requires an invite code/i.test(e.message))) return;
-    if (!invite_code) throw e;
-    await hubFetchWithToken(hub_url, token, `/join/${encodeURIComponent(invite_code)}`, { method: "POST" });
+    return new URL(url).host;
+  } catch {
+    return url;
   }
+}
+
+// A 429 or 5xx that outlasted the client's budget stays a status the caller
+// can tell is "not now"; an unreachable hub keeps the message fetchWithTimeout
+// used to give.
+async function asHubApiError<T>(hubUrl: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    if (e instanceof HubError) throw new HubApiError(e.status, e.body);
+    if (e instanceof HubUnavailableError) {
+      if (e.lastStatus !== undefined) throw new HubApiError(e.lastStatus, e.message);
+      throw new Error(i18n.t("errors.could_not_reach", { host: hostOf(hubUrl) }));
+    }
+    throw e;
+  }
+}
+
+/** The hub's `/info`, read once per client. The cast is ours: the SDK types the documented fields only. */
+export function readHubInfo<T>(client: WavvonClient): Promise<T> {
+  return asHubApiError(client.hubUrl, async () => (await client.info()) as unknown as T);
+}
+
+export function loginToHub(client: WavvonClient): Promise<HubTokenResult> {
+  return asHubApiError(client.hubUrl, async () => {
+    const session = await client.login();
+    return {
+      token: session.token,
+      canonicalPubkey: session.canonicalPubkey,
+      scope: resolveSessionScope(session.scope),
+    };
+  });
 }

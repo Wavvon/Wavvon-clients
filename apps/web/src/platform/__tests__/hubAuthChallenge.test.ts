@@ -8,7 +8,17 @@ import {
   hexToBytes,
   publicKeyHex,
 } from "@wavvon/core";
-import { acquireHubToken } from "../commands/hubAuth";
+import { hubClient, loginToHub } from "../commands/hubAuth";
+
+const HUB = "https://hub.example";
+const infoReply = (url: string) =>
+  url === `${HUB}/info` ? new Response(JSON.stringify({ public_key: "ef".repeat(32) }), { status: 200 }) : null;
+
+function acquireHubToken(seed: string) {
+  return loginToHub(
+    hubClient({ hubUrl: HUB, identity: { seed_hex: seed, security_nonce: 0, security_level: 0 } }),
+  );
+}
 
 // The identity key signs envelopes, messages and certs as well. Signing
 // whatever a hub sends as a "challenge" would let a hostile hub collect a
@@ -18,15 +28,14 @@ describe("acquireHubToken", () => {
 
   it("refuses to sign a challenge that is not 32 bytes", async () => {
     const fetchMock = vi.fn(async (url: string) => {
+      if (infoReply(url)) return infoReply(url)!;
       if (url.endsWith("/auth/challenge")) {
-        return new Response(JSON.stringify({ challenge: "aa".repeat(36) }), { status: 200 });
+        return new Response(JSON.stringify({ challenge: "aa".repeat(36), scheme: "tagged-v1" }), { status: 200 });
       }
       throw new Error(`unexpected fetch: ${url}`);
     });
     vi.stubGlobal("fetch", fetchMock);
-    await expect(
-      acquireHubToken("https://hub.example", "ab".repeat(32), "cd".repeat(32), 0, 0),
-    ).rejects.toThrow(/32|36-byte/);
+    await expect(acquireHubToken("cd".repeat(32))).rejects.toThrow(/32|36-byte/);
     // Nothing was signed and sent: no /auth/verify.
     expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith("/auth/verify"))).toBe(false);
   });
@@ -40,13 +49,14 @@ describe("acquireHubToken with a server that names the tagged scheme", () => {
     const challenge = "ab".repeat(32);
     let verifyBody: Record<string, string> = {};
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (infoReply(url)) return infoReply(url)!;
       if (url.endsWith("/auth/challenge")) {
         return new Response(JSON.stringify({ challenge, scheme: AUTH_CHALLENGE_SCHEME }), { status: 200 });
       }
       verifyBody = JSON.parse(String(init?.body));
       return new Response(JSON.stringify({ token: "t", scope: "member" }), { status: 200 });
     }));
-    await acquireHubToken("https://hub.example", publicKeyHex(seed), seed, 0, 0);
+    await acquireHubToken(seed);
     const tagged = authChallengeSigningBytes(hexToBytes(challenge));
     expect(ed25519.verify(hexToBytes(verifyBody.signature), tagged, hexToBytes(publicKeyHex(seed)))).toBe(true);
   });
@@ -57,15 +67,14 @@ describe("acquireHubToken with a server that names no scheme", () => {
 
   it("refuses rather than signing the raw challenge", async () => {
     const fetchMock = vi.fn(async (url: string) => {
+      if (infoReply(url)) return infoReply(url)!;
       if (url.endsWith("/auth/challenge")) {
         return new Response(JSON.stringify({ challenge: "ab".repeat(32) }), { status: 200 });
       }
       throw new Error(`unexpected fetch: ${url}`);
     });
     vi.stubGlobal("fetch", fetchMock);
-    await expect(
-      acquireHubToken("https://hub.example", "ab".repeat(32), "cd".repeat(32), 0, 0),
-    ).rejects.toThrow(/scheme/);
+    await expect(acquireHubToken("cd".repeat(32))).rejects.toThrow(/scheme/);
     // Nothing was signed and sent: no /auth/verify.
     expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith("/auth/verify"))).toBe(false);
   });
@@ -91,7 +100,7 @@ describe("acquireHubToken with a server that names the bound scheme", () => {
       verifyBody = JSON.parse(String(init?.body));
       return new Response(JSON.stringify({ token: "t", scope: "member" }), { status: 200 });
     }));
-    await acquireHubToken("https://hub.example", publicKeyHex(seed), seed, 0, 0);
+    await acquireHubToken(seed);
     const bound = boundAuthChallengeSigningBytes(hubKey, hexToBytes(challenge));
     expect(ed25519.verify(hexToBytes(verifyBody.signature), bound, hexToBytes(publicKeyHex(seed)))).toBe(true);
   });

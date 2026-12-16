@@ -56,15 +56,22 @@ describe("joining a hub that runs an admission challenge", { timeout: 30_000 }, 
   it("carries the solved challenge's token to /auth/verify", async () => {
     let verifyBody: Record<string, unknown> = {};
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/info")) return new Response(JSON.stringify({ public_key: "hub-pk" }), { status: 200 });
       if (url.endsWith("/auth/challenge")) {
         return new Response(JSON.stringify({ challenge: "ab".repeat(32), scheme: "tagged-v1" }), { status: 200 });
       }
       verifyBody = JSON.parse(String(init?.body));
       return new Response(JSON.stringify({ token: "t", scope: "member" }), { status: 200 });
     }));
-    const { acquireHubToken } = await import("../commands/hubAuth");
+    const { hubClient, loginToHub } = await import("../commands/hubAuth");
 
-    await acquireHubToken("https://hub.example", publicKeyHex(SEED), SEED, 0, 0, undefined, undefined, undefined, "ch-tok");
+    await loginToHub(
+      hubClient({
+        hubUrl: "https://hub.example",
+        identity: { seed_hex: SEED, security_nonce: 0, security_level: 0 },
+        challengeToken: "ch-tok",
+      }),
+    );
     expect(verifyBody.challenge_token).toBe("ch-tok");
   });
 });
