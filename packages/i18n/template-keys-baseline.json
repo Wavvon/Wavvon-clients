@@ -1,7 +1,6 @@
 {
-  "total": 53,
+  "total": 52,
   "calls": [
-    "apps/web/src/platform/commands/dms.ts :: dm.encryption_warning.${check.refused}",
     "packages/ui/src/components/HubCardPopover.tsx :: hub_card.${way}",
     "packages/ui/src/components/KeyboardShortcuts.tsx :: shortcuts.action.${s.id}",
     "packages/ui/src/components/MobileShell.tsx :: mobile.panel.${panel}",

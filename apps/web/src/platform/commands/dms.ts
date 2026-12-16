@@ -37,7 +37,8 @@ async function onDmHub<T>(run: (d: Dms, me: string) => Promise<T>): Promise<T> {
 function presentable(e: unknown): unknown {
   if (e instanceof DmError) {
     if (e.kind === "not_direct") return new Error(i18n.t("dm.not_direct"));
-    if (e.kind === "no_peer" || e.kind === "peer_changed") return new Error(i18n.t(`dm.encryption_warning.${e.kind}`));
+    if (e.kind === "no_peer") return new Error(i18n.t("dm.encryption_warning.no_peer"));
+    if (e.kind === "peer_changed") return new Error(i18n.t("dm.encryption_warning.peer_changed"));
   }
   return e;
 }
