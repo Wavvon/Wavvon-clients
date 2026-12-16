@@ -13,7 +13,7 @@ import {
   subscribeChannel,
   uploadFile,
 } from "@platform";
-import { firstUnreadId as findFirstUnread, useOlderPages, usePendingFiles } from "@wavvon/ui";
+import { firstUnreadId as findFirstUnread, takeText, useOlderPages, usePendingFiles } from "@wavvon/ui";
 import { saveDraft, loadDraft, clearDraft } from "../utils/drafts";
 import type { SelectedAllianceChannel } from "./useAlliances";
 import type { Channel, Message, Attachment, AllianceInfo, AllianceSharedChannel } from "@shared/types";
@@ -62,8 +62,7 @@ export function useChannelMessages({
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editingDraft, setEditingDraft] = useState("");
   const [replyTarget, setReplyTarget] = useState<Message | null>(null);
-  const [pendingAttachments, setPendingAttachments] = useState<Attachment[]>([]);
-  const pendingFiles = usePendingFiles();
+  const pendingFiles = usePendingFiles(selectedChannel?.id ?? null);
   const [stickToBottom, setStickToBottom] = useState(true);
   const [newWhileScrolledUp, setNewWhileScrolledUp] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -177,8 +176,12 @@ export function useChannelMessages({
     subscribeChannel(ch.id).catch(() => {});
     try {
       const msgs = await getMessages(ch.id);
+      // Another channel was opened before this one answered.
+      if (selectedChannelIdRef.current !== ch.id) return;
       setMessages(msgs);
-      setFirstUnreadId(findFirstUnread(msgs, await marker, publicKey));
+      const readUpTo = await marker;
+      if (selectedChannelIdRef.current !== ch.id) return;
+      setFirstUnreadId(findFirstUnread(msgs, readUpTo, publicKey));
       setStickToBottom(true);
       setNewWhileScrolledUp(0);
     } catch {}
@@ -204,11 +207,14 @@ export function useChannelMessages({
   async function handleSend() {
     if (!selectedChannel || (!inputText.trim() && pendingFiles.files.length === 0)) return;
     const text = inputText.trim();
+    const taken = pendingFiles.take();
+    const draftKey = `${activeHubId}/${selectedChannel.id}`;
+    const putTextBack = takeText(draftKey, text);
     setInputText("");
-    if (activeHubId) clearDraft(`${activeHubId}/${selectedChannel.id}`);
+    clearDraft(draftKey);
     try {
       const uploaded = await Promise.all(
-        pendingFiles.files.map((f) => uploadFile(selectedChannel.id, f.file, f.asFile)),
+        taken.files.map((f) => uploadFile(selectedChannel.id, f.file, f.asFile)),
       );
       const sent = await sendMessage(selectedChannel.id, text, uploaded.length ? uploaded.map((a) => a.id) : undefined, replyTarget?.id);
       // Render what the hub stored instead of waiting for the socket to echo
@@ -219,17 +225,21 @@ export function useChannelMessages({
       if (sent && sent.channel_id === selectedChannelIdRef.current) {
         setMessages((prev) => prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]);
       }
-      pendingFiles.clear();
-      setReplyTarget(null);
+      taken.sent();
+      setReplyTarget((current) => (current?.id === replyTarget?.id ? null : current));
       onMessageSent?.();
     } catch (e) {
+      taken.putBack();
       const message = e instanceof Error ? e.message : String(e);
       const wait = slowmodeRetryAfter(message);
       onError(wait === null ? message : i18n.t("channel.slowmode_wait", { seconds: wait }));
       // Nothing here can raise a toast, so put the text back rather than
       // dropping it silently — a rejected send (rate limit, hub down) left
-      // the composer empty and the words gone.
-      setInputText((cur) => cur || text);
+      // the composer empty and the words gone. Back into the box it came from,
+      // which may no longer be the open one.
+      const unsent = putTextBack(loadDraft(draftKey));
+      saveDraft(draftKey, unsent);
+      if (selectedChannelIdRef.current === selectedChannel.id) setInputText(unsent);
     }
   }
 
@@ -343,7 +353,7 @@ export function useChannelMessages({
     editingMessageId, setEditingMessageId,
     editingDraft, setEditingDraft,
     replyTarget, setReplyTarget,
-    pendingAttachments, setPendingAttachments, pendingFiles,
+    pendingFiles,
     stickToBottom, setStickToBottom,
     newWhileScrolledUp, setNewWhileScrolledUp,
     searchOpen, setSearchOpen,

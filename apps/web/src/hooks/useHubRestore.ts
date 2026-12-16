@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { restorePersistedHubs, listHubs, getActiveHubId, loadSavedHubs, publishDhKey } from "@platform";
+import { restorePersistedHubs, listHubs, getActiveHubId, getSession, loadSavedHubs, publishDhKey } from "@platform";
 import { startPrefsSync } from "../utils/prefsSync";
 
 type WsHandlers = Parameters<typeof restorePersistedHubs>[0];
@@ -68,6 +68,7 @@ export function useHubRestore({
     async function restore() {
       const list = await restorePersistedHubs(stableHandlers);
       setHubs(list);
+      for (const h of list) if (getSession(h.hub_id)?.refusal) stableHandlers.onRefused?.(h.hub_id);
       void offerReinstalledHubs();
       const id = getActiveHubId();
       if (id) {

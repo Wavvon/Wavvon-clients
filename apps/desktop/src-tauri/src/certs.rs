@@ -6,23 +6,16 @@ pub(crate) async fn get_cert_settings(
     hub_url: String,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let res = state
-        .http_client
-        .get(format!(
-            "{}/admin/settings/certs",
-            hub_url.trim_end_matches('/')
-        ))
-        .bearer_auth(&token)
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let res = hub
+        .get("/admin/settings/certs")
         .send()
         .await
         .map_err(|e| e.to_string())?;
     if !res.status().is_success() {
         return Err(format!("HTTP {}", res.status()));
     }
-    res.json::<serde_json::Value>()
-        .await
-        .map_err(|e| e.to_string())
+    res.json::<serde_json::Value>().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -35,7 +28,7 @@ pub(crate) async fn get_audit_log(
     staff_only: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
+    let hub = crate::state::api_for(&state, &hub_url)?;
     let mut query = format!("limit={}", limit.unwrap_or(50));
     if let Some(c) = cursor {
         query.push_str(&format!("&cursor={c}"));
@@ -50,22 +43,15 @@ pub(crate) async fn get_audit_log(
     if staff_only == Some(true) {
         query.push_str("&staff_only=true");
     }
-    let res = state
-        .http_client
-        .get(format!(
-            "{}/admin/audit-log?{query}",
-            hub_url.trim_end_matches('/')
-        ))
-        .bearer_auth(&token)
+    let res = hub
+        .get(format!("/admin/audit-log?{query}"))
         .send()
         .await
         .map_err(|e| e.to_string())?;
     if !res.status().is_success() {
         return Err(format!("HTTP {}", res.status()));
     }
-    res.json::<serde_json::Value>()
-        .await
-        .map_err(|e| e.to_string())
+    res.json::<serde_json::Value>().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -73,11 +59,10 @@ pub(crate) async fn list_issued_certs(
     hub_url: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<serde_json::Value>, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
+    let hub = crate::state::api_for(&state, &hub_url)?;
     let rows: Vec<serde_json::Value> = crate::paging::walk_pages(
-        &state.http_client,
-        &token,
-        &format!("{}/admin/certs", hub_url.trim_end_matches('/')),
+        &hub,
+        "/admin/certs",
         &[],
         |r: &serde_json::Value| r["id"].as_str().map(str::to_string),
         "list_issued_certs",
@@ -106,17 +91,12 @@ pub(crate) async fn save_cert_settings(
     settings: serde_json::Value,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
+    let hub = crate::state::api_for(&state, &hub_url)?;
     // The settings go through whole, as the web client sends them: picking
     // fields one by one is how the issuer URLs were dropped here unseen.
     let body = settings;
-    let res = state
-        .http_client
-        .patch(format!(
-            "{}/admin/settings/certs",
-            hub_url.trim_end_matches('/')
-        ))
-        .bearer_auth(&token)
+    let res = hub
+        .patch("/admin/settings/certs")
         .json(&body)
         .send()
         .await
@@ -134,15 +114,8 @@ pub(crate) async fn issue_cert(
     cert_type: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let mut req = state
-        .http_client
-        .post(format!(
-            "{}/admin/certs/{}",
-            hub_url.trim_end_matches('/'),
-            subject_pubkey
-        ))
-        .bearer_auth(&token);
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let mut req = hub.post(format!("/admin/certs/{}", subject_pubkey));
     if let Some(t) = cert_type {
         req = req.json(&serde_json::json!({ "cert_type": t }));
     }
@@ -150,7 +123,7 @@ pub(crate) async fn issue_cert(
     if !res.status().is_success() {
         return Err(format!("HTTP {}", res.status()));
     }
-    let cert: serde_json::Value = res.json().await.map_err(|e| e.to_string())?;
+    let cert: serde_json::Value = res.json().map_err(|e| e.to_string())?;
     let p = &cert["payload"];
     Ok(serde_json::json!({
         "id": p["subject_pubkey"],
@@ -168,15 +141,9 @@ pub(crate) async fn revoke_cert(
     subject_pubkey: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let res = state
-        .http_client
-        .delete(format!(
-            "{}/admin/certs/{}",
-            hub_url.trim_end_matches('/'),
-            subject_pubkey
-        ))
-        .bearer_auth(&token)
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let res = hub
+        .delete(format!("/admin/certs/{}", subject_pubkey))
         .send()
         .await
         .map_err(|e| e.to_string())?;
@@ -193,15 +160,9 @@ pub(crate) async fn grant_user_badge(
     label: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let res = state
-        .http_client
-        .post(format!(
-            "{}/admin/certs/{}/badge",
-            hub_url.trim_end_matches('/'),
-            subject_pubkey
-        ))
-        .bearer_auth(&token)
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let res = hub
+        .post(format!("/admin/certs/{}/badge", subject_pubkey))
         .json(&serde_json::json!({ "label": label }))
         .send()
         .await
@@ -271,14 +232,9 @@ pub(crate) async fn create_cert_type(
     description: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let res = state
-        .http_client
-        .post(format!(
-            "{}/admin/cert-types",
-            hub_url.trim_end_matches('/')
-        ))
-        .bearer_auth(&token)
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let res = hub
+        .post("/admin/cert-types")
         .json(&serde_json::json!({ "name": name, "description": description }))
         .send()
         .await
@@ -295,14 +251,9 @@ pub(crate) async fn delete_cert_type(
     id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let res = state
-        .http_client
-        .delete(format!(
-            "{}/admin/cert-types/{id}",
-            hub_url.trim_end_matches('/')
-        ))
-        .bearer_auth(&token)
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let res = hub
+        .delete(format!("/admin/cert-types/{id}"))
         .send()
         .await
         .map_err(|e| e.to_string())?;
@@ -319,11 +270,8 @@ async fn badge_request(
     path: &str,
     body: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, String> {
-    let token = crate::state::session_for_url(state, hub_url)?;
-    let mut req = state
-        .http_client
-        .request(method, format!("{}{}", hub_url.trim_end_matches('/'), path))
-        .bearer_auth(&token);
+    let hub = crate::state::api_for(state, hub_url)?;
+    let mut req = hub.request(method, path);
     if let Some(b) = body {
         req = req.json(&b);
     }
@@ -331,7 +279,7 @@ async fn badge_request(
     if !res.status().is_success() {
         return Err(format!("HTTP {}", res.status()));
     }
-    let text = res.text().await.map_err(|e| e.to_string())?;
+    let text = res.text();
     if text.is_empty() {
         return Ok(serde_json::Value::Null);
     }

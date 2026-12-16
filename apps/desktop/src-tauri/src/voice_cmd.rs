@@ -51,16 +51,13 @@ pub(crate) async fn mint_alliance_voice_grant(
     channel_id: String,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let (hub_url, token) = crate::state::active_session(&state)?;
-    let resp = crate::http::send_ok(
-        state
-            .http_client
-            .post(format!("{hub_url}/alliances/{alliance_id}/voice-grant"))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({ "channel_id": channel_id })),
-    )
-    .await?;
-    resp.json().await.map_err(|e| format!("Invalid grant: {e}"))
+    let hub = crate::state::active_api(&state)?;
+    let resp = hub
+        .post(format!("/alliances/{alliance_id}/voice-grant"))
+        .json(&serde_json::json!({ "channel_id": channel_id }))
+        .send_ok()
+        .await?;
+    resp.json().map_err(|e| format!("Invalid grant: {e}"))
 }
 
 /// Join a voice channel owned by an allied hub (alliances.md, "Voice in
@@ -583,14 +580,8 @@ pub(crate) fn mic_test_stop(state: State<'_, AppState>) -> Result<(), String> {
 pub(crate) async fn voice_channel_participants(
     state: State<'_, AppState>,
 ) -> Result<std::collections::HashMap<String, Vec<crate::types::VoiceParticipantInfo>>, String> {
-    let (hub_url, token) = crate::state::active_session(&state)?;
-    crate::http::send_json(
-        state
-            .http_client
-            .get(format!("{hub_url}/voice/participants"))
-            .bearer_auth(&token),
-    )
-    .await
+    let hub = crate::state::active_api(&state)?;
+    hub.get("/voice/participants").send_json().await
 }
 
 /// The room the SDK carries, if the session has one by now.
@@ -622,8 +613,7 @@ pub(crate) async fn voice_floor(
             other => return Err(format!("unknown floor action: {other}")),
         }
     } else {
-        let (hub_url, _) = crate::state::active_session(&state)?;
-        let client = crate::hub_session::session_client(&state, &hub_url).await?;
+        let client = crate::state::active_api(&state)?.client().clone();
         match action.as_str() {
             "raise" => client.raise_hand(&channel_id).await.map(|()| Vec::new()),
             "lower" => client
@@ -667,8 +657,7 @@ pub(crate) async fn voice_pins(
             other => return Err(format!("unknown pin action: {other}")),
         }
     } else {
-        let (hub_url, _) = crate::state::active_session(&state)?;
-        let client = crate::hub_session::session_client(&state, &hub_url).await?;
+        let client = crate::state::active_api(&state)?.client().clone();
         match action.as_str() {
             "pin" => client
                 .pin_voice(&channel_id, &target()?)

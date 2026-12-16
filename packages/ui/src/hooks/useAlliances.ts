@@ -88,11 +88,17 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
       : null,
   });
 
+  // Only the latest load may write: one still running for the hub just left
+  // would put its alliances under the new one.
+  const loadSeqRef = useRef(0);
+
   async function loadAlliances() {
+    const seq = ++loadSeqRef.current;
     let list: AllianceInfo[];
     try {
       list = await deps.listAlliances();
     } catch (e) {
+      if (seq !== loadSeqRef.current) return;
       // Empty is the right thing to render — an alliance we cannot list is
       // one we cannot use — but it is also what "this hub has no alliances"
       // looks like, so the reason has to go somewhere. Not onError: this runs
@@ -103,6 +109,7 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
       return;
     }
 
+    if (seq !== loadSeqRef.current) return;
     setUserAlliances(list);
     const byId: Record<string, AllianceSharedChannel[]> = {};
     await Promise.all(
@@ -115,16 +122,22 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
         }
       }),
     );
-    setAllianceChannels(byId);
+    if (seq === loadSeqRef.current) setAllianceChannels(byId);
   }
 
+  // Bumped by every change of the open channel: an answer that arrives after
+  // the next change is another channel's.
+  const openSeqRef = useRef(0);
+
   function clearSelectedAllianceChannel() {
+    openSeqRef.current++;
     setSelectedAllianceChannel(null);
     setAllianceMessages([]);
     setAllianceReadRefused(false);
   }
 
   async function selectAllianceChannel(alliance: AllianceInfo, channel: AllianceSharedChannel) {
+    const seq = ++openSeqRef.current;
     setSelectedAllianceChannel({
       alliance_id: alliance.id,
       alliance_name: alliance.name,
@@ -133,8 +146,10 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
     setAllianceMessages([]);
     setAllianceReadRefused(false);
     try {
-      setAllianceMessages(await deps.getChannelMessages(alliance.id, channel.channel_id));
+      const messages = await deps.getChannelMessages(alliance.id, channel.channel_id);
+      if (seq === openSeqRef.current) setAllianceMessages(messages);
     } catch (e) {
+      if (seq !== openSeqRef.current) return;
       if (isAllianceReadNotGranted(e)) setAllianceReadRefused(true);
       else deps.onError(errorText(e));
     }
@@ -143,6 +158,7 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
   async function sendAllianceMessage(content: string): Promise<boolean> {
     if (!selectedAllianceChannel) return false;
     const { alliance_id, channel } = selectedAllianceChannel;
+    const seq = openSeqRef.current;
     const { ok, messages } = await sendToAllianceChannel(
       {
         send: (text) => deps.sendChannelMessage(alliance_id, channel.channel_id, text),
@@ -151,7 +167,7 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
       },
       content,
     );
-    if (messages) setAllianceMessages(messages);
+    if (messages && seq === openSeqRef.current) setAllianceMessages(messages);
     return ok;
   }
 

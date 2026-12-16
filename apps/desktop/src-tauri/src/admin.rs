@@ -1,124 +1,46 @@
-use crate::http::SendRetrying;
-use crate::state::{active_session, AppState};
+use crate::hub_api::HubApi;
+use crate::state::{active_api, AppState};
 use crate::types::{
     HubBranding, HubIcon, HubSettings, InfoResponse, MeInfo, PendingUser, RoleCategory, RoleInfo,
     UserInfo,
 };
-use tauri::{AppHandle, Emitter, State};
+use tauri::State;
 
 // ---------------------------------------------------------------------------
-// User list — with transparent reauth on 401
+// User list
 // ---------------------------------------------------------------------------
 
-async fn fetch_users_page(
-    client: &reqwest::Client,
-    hub_url: &str,
-    token: &str,
-    cursor: Option<&str>,
-) -> Result<reqwest::Response, String> {
-    let mut req = client
-        .get(format!("{hub_url}/users"))
-        .bearer_auth(token)
-        .query(&[("limit", crate::paging::LIST_PAGE_SIZE.to_string())]);
-    if let Some(c) = cursor {
-        req = req.query(&[("cursor", c)]);
-    }
-    req.send_retrying()
-        .await
-        .map_err(|e| format!("Failed: {e}"))
+/// The full member roster of one hub, walking every page: the member list
+/// wants everyone, and stopping at one page while saying nothing is the bug the
+/// endpoint's pagination was added to fix.
+async fn all_users(hub: &HubApi) -> Result<Vec<UserInfo>, String> {
+    let users = crate::paging::walk_pages(
+        hub,
+        "/users",
+        &[],
+        |u: &UserInfo| Some(u.public_key.clone()),
+        "list_users",
+    )
+    .await?;
+    Ok(users
+        .into_iter()
+        .map(|u| with_absolute_crest(u, hub.hub_url()))
+        .collect())
 }
 
-/// The full member roster. `GET /users` is paginated (keyset cursor on the
-/// previous page's last `public_key`), and the member list wants everyone —
-/// so this walks pages until a short one. Stopping at one page and saying
-/// nothing is the bug the endpoint's pagination was added to fix, just at a
-/// larger number.
 #[tauri::command]
-pub(crate) async fn list_users(
-    state: State<'_, AppState>,
-    app: AppHandle,
-) -> Result<Vec<UserInfo>, String> {
-    let (hub_url, mut token) = active_session(&state)?;
-    let client = state.http_client.clone();
-
-    let mut all: Vec<UserInfo> = Vec::new();
-    let mut cursor: Option<String> = None;
-
-    for _ in 0..crate::paging::LIST_MAX_PAGES {
-        let mut resp = fetch_users_page(&client, &hub_url, &token, cursor.as_deref()).await?;
-
-        if resp.status() == reqwest::StatusCode::UNAUTHORIZED {
-            let active_id = state.active_hub.lock().unwrap().clone();
-            let Some(hub_id) = active_id else {
-                return Err("Session lost".to_string());
-            };
-            match crate::ws::reauth_session(&state, &app, &hub_id).await {
-                Ok(new_token) => {
-                    resp =
-                        fetch_users_page(&client, &hub_url, &new_token, cursor.as_deref()).await?;
-                    token = new_token;
-                }
-                Err(e) => {
-                    let hubs = state.hubs.lock().unwrap();
-                    if let Some(session) = hubs.get(&hub_id) {
-                        let _ = app.emit(
-                            "hub-session-lost",
-                            serde_json::json!({
-                                "hub_id": session.hub_id,
-                                "hub_name": session.hub_name,
-                            }),
-                        );
-                    }
-                    return Err(format!("Session lost: {e}"));
-                }
-            }
-        }
-
-        let page: Vec<UserInfo> = resp.json().await.map_err(|e| format!("Invalid: {e}"))?;
-        let short = page.len() < crate::paging::LIST_PAGE_SIZE;
-        cursor = page.last().map(|u| u.public_key.clone());
-        all.extend(page.into_iter().map(|u| with_absolute_crest(u, &hub_url)));
-        if short || cursor.is_none() {
-            return Ok(all);
-        }
-    }
-
-    eprintln!(
-        "list_users: stopped at {} pages ({} members)",
-        crate::paging::LIST_MAX_PAGES,
-        all.len()
-    );
-    Ok(all)
+pub(crate) async fn list_users(state: State<'_, AppState>) -> Result<Vec<UserInfo>, String> {
+    all_users(&active_api(&state)?).await
 }
 
 /// The member roster of a joined hub identified by URL rather than "whichever
-/// is active", for settings pages that act on one chosen hub. No transparent
-/// reauth: a lapsed session reports its error and the caller shows no members.
+/// is active", for settings pages that act on one chosen hub.
 #[tauri::command]
 pub(crate) async fn list_users_on_hub(
     hub_url: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<UserInfo>, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let hub_url = hub_url.trim_end_matches('/').to_string();
-    let client = state.http_client.clone();
-
-    let mut all: Vec<UserInfo> = Vec::new();
-    let mut cursor: Option<String> = None;
-    for _ in 0..crate::paging::LIST_MAX_PAGES {
-        let resp = fetch_users_page(&client, &hub_url, &token, cursor.as_deref()).await?;
-        if !resp.status().is_success() {
-            return Err(format!("Failed: HTTP {}", resp.status()));
-        }
-        let page: Vec<UserInfo> = resp.json().await.map_err(|e| format!("Invalid: {e}"))?;
-        let short = page.len() < crate::paging::LIST_PAGE_SIZE;
-        cursor = page.last().map(|u| u.public_key.clone());
-        all.extend(page.into_iter().map(|u| with_absolute_crest(u, &hub_url)));
-        if short || cursor.is_none() {
-            break;
-        }
-    }
-    Ok(all)
+    all_users(&crate::state::api_for(&state, &hub_url)?).await
 }
 
 /// The hub sends a cached crest image as a path on itself.
@@ -160,22 +82,20 @@ mod crest_tests {
 
 #[tauri::command]
 pub(crate) async fn get_me(state: State<'_, AppState>) -> Result<MeInfo, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    let res = client
-        .get(format!("{hub_url}/me"))
-        .bearer_auth(&token)
-        .send_retrying()
+    let hub = active_api(&state)?;
+    let res = hub
+        .get("/me")
+        .send()
         .await
         .map_err(|e| format!("Failed: {e}"))?;
     // The status and the hub's own words, so the shell can tell a hub that
     // refuses this session (classifyHubRefusal) from one it failed to reach.
     if !res.status().is_success() {
         let status = res.status().as_u16();
-        let message = res.text().await.unwrap_or_default();
+        let message = res.text();
         return Err(serde_json::json!({ "status": status, "message": message }).to_string());
     }
-    res.json().await.map_err(|e| format!("Invalid: {e}"))
+    res.json().map_err(|e| format!("Invalid: {e}"))
 }
 
 // ---------------------------------------------------------------------------
@@ -184,15 +104,13 @@ pub(crate) async fn get_me(state: State<'_, AppState>) -> Result<MeInfo, String>
 
 #[tauri::command]
 pub(crate) async fn get_hub_branding(state: State<'_, AppState>) -> Result<HubBranding, String> {
-    let (hub_url, _) = active_session(&state)?;
-    let client = state.http_client.clone();
-    let info: InfoResponse = client
-        .get(format!("{hub_url}/info"))
-        .send_retrying()
+    let hub = active_api(&state)?;
+    let info: InfoResponse = hub
+        .get("/info")
+        .send()
         .await
         .map_err(|e| format!("Failed: {e}"))?
         .json()
-        .await
         .map_err(|e| format!("Invalid: {e}"))?;
     Ok(HubBranding {
         name: info.name,
@@ -220,11 +138,9 @@ pub(crate) async fn update_hub_branding(
     max_attachment_bytes: Option<u64>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    let resp = client
-        .patch(format!("{hub_url}/hub"))
-        .bearer_auth(&token)
+    let hub = active_api(&state)?;
+    let resp = hub
+        .patch("/hub")
         .json(&serde_json::json!({
             "name": name,
             "description": description,
@@ -240,11 +156,11 @@ pub(crate) async fn update_hub_branding(
             "name_color_mode": name_color_mode,
             "max_attachment_bytes": max_attachment_bytes,
         }))
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| format!("Failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
 
     if let Some(active_id) = state.active_hub.lock().unwrap().clone() {
@@ -271,16 +187,12 @@ pub(crate) async fn update_hub_branding(
 
 #[tauri::command]
 pub(crate) async fn list_roles(state: State<'_, AppState>) -> Result<Vec<RoleInfo>, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    client
-        .get(format!("{hub_url}/roles"))
-        .bearer_auth(&token)
-        .send_retrying()
+    let hub = active_api(&state)?;
+    hub.get("/roles")
+        .send()
         .await
         .map_err(|e| format!("Failed: {e}"))?
         .json()
-        .await
         .map_err(|e| format!("Invalid: {e}"))
 }
 
@@ -296,8 +208,7 @@ pub(crate) async fn create_role(
     category_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<RoleInfo, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
+    let hub = active_api(&state)?;
     let mut body = serde_json::json!({
         "name": name,
         "permissions": permissions,
@@ -319,13 +230,7 @@ pub(crate) async fn create_role(
     if let Some(c) = category_id {
         obj.insert("category_id".to_string(), serde_json::Value::String(c));
     }
-    crate::http::send_json(
-        client
-            .post(format!("{hub_url}/roles"))
-            .bearer_auth(&token)
-            .json(&body),
-    )
-    .await
+    hub.post("/roles").json(&body).send_json().await
 }
 
 #[tauri::command]
@@ -342,8 +247,7 @@ pub(crate) async fn update_role(
     mentionable: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<RoleInfo, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
+    let hub = active_api(&state)?;
     let mut body = serde_json::json!({
         "name": name,
         "permissions": permissions,
@@ -365,13 +269,10 @@ pub(crate) async fn update_role(
     if let Some(c) = category_id {
         obj.insert("category_id".to_string(), serde_json::Value::String(c));
     }
-    crate::http::send_json(
-        client
-            .patch(format!("{hub_url}/roles/{role_id}"))
-            .bearer_auth(&token)
-            .json(&body),
-    )
-    .await
+    hub.patch(format!("/roles/{role_id}"))
+        .json(&body)
+        .send_json()
+        .await
 }
 
 /// PUT /roles/order: every role the caller may move, highest first, in one
@@ -381,27 +282,17 @@ pub(crate) async fn reorder_roles(
     role_ids: Vec<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<RoleInfo>, String> {
-    let (hub_url, token) = active_session(&state)?;
-    crate::http::send_json(
-        state
-            .http_client
-            .put(format!("{hub_url}/roles/order"))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({ "role_ids": role_ids })),
-    )
-    .await
+    let hub = active_api(&state)?;
+    hub.put("/roles/order")
+        .json(&serde_json::json!({ "role_ids": role_ids }))
+        .send_json()
+        .await
 }
 
 #[tauri::command]
 pub(crate) async fn delete_role(role_id: String, state: State<'_, AppState>) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    crate::http::send_ok(
-        client
-            .delete(format!("{hub_url}/roles/{role_id}"))
-            .bearer_auth(&token),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    hub.delete(format!("/roles/{role_id}")).send_ok().await?;
     Ok(())
 }
 
@@ -410,14 +301,10 @@ pub(crate) async fn list_user_roles(
     target_public_key: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<RoleInfo>, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    crate::http::send_json(
-        client
-            .get(format!("{hub_url}/users/{target_public_key}/roles"))
-            .bearer_auth(&token),
-    )
-    .await
+    let hub = active_api(&state)?;
+    hub.get(format!("/users/{target_public_key}/roles"))
+        .send_json()
+        .await
 }
 
 #[tauri::command]
@@ -426,16 +313,10 @@ pub(crate) async fn assign_role(
     role_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    crate::http::send_ok(
-        client
-            .put(format!(
-                "{hub_url}/users/{target_public_key}/roles/{role_id}"
-            ))
-            .bearer_auth(&token),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    hub.put(format!("/users/{target_public_key}/roles/{role_id}"))
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -445,16 +326,10 @@ pub(crate) async fn unassign_role(
     role_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    crate::http::send_ok(
-        client
-            .delete(format!(
-                "{hub_url}/users/{target_public_key}/roles/{role_id}"
-            ))
-            .bearer_auth(&token),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    hub.delete(format!("/users/{target_public_key}/roles/{role_id}"))
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -466,16 +341,12 @@ pub(crate) async fn unassign_role(
 pub(crate) async fn list_role_categories(
     state: State<'_, AppState>,
 ) -> Result<Vec<RoleCategory>, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    client
-        .get(format!("{hub_url}/role-categories"))
-        .bearer_auth(&token)
-        .send_retrying()
+    let hub = active_api(&state)?;
+    hub.get("/role-categories")
+        .send()
         .await
         .map_err(|e| format!("Failed: {e}"))?
         .json()
-        .await
         .map_err(|e| format!("Invalid: {e}"))
 }
 
@@ -485,15 +356,11 @@ pub(crate) async fn create_role_category(
     position: i64,
     state: State<'_, AppState>,
 ) -> Result<RoleCategory, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    crate::http::send_json(
-        client
-            .post(format!("{hub_url}/role-categories"))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({ "name": name, "position": position })),
-    )
-    .await
+    let hub = active_api(&state)?;
+    hub.post("/role-categories")
+        .json(&serde_json::json!({ "name": name, "position": position }))
+        .send_json()
+        .await
 }
 
 #[tauri::command]
@@ -505,8 +372,7 @@ pub(crate) async fn update_role_category(
     position: Option<i64>,
     state: State<'_, AppState>,
 ) -> Result<RoleCategory, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
+    let hub = active_api(&state)?;
     // Tri-state fields on the hub side (`Some(None)` clears, absent leaves
     // untouched) — Tauri collapses "omitted" and "explicit null" into the
     // same `None`, so only send keys the caller actually set (same pattern
@@ -525,13 +391,10 @@ pub(crate) async fn update_role_category(
     if let Some(p) = position {
         obj.insert("position".to_string(), serde_json::json!(p));
     }
-    crate::http::send_json(
-        client
-            .patch(format!("{hub_url}/role-categories/{category_id}"))
-            .bearer_auth(&token)
-            .json(&body),
-    )
-    .await
+    hub.patch(format!("/role-categories/{category_id}"))
+        .json(&body)
+        .send_json()
+        .await
 }
 
 #[tauri::command]
@@ -539,14 +402,10 @@ pub(crate) async fn delete_role_category(
     category_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    crate::http::send_ok(
-        client
-            .delete(format!("{hub_url}/role-categories/{category_id}"))
-            .bearer_auth(&token),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    hub.delete(format!("/role-categories/{category_id}"))
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -556,30 +415,17 @@ pub(crate) async fn delete_role_category(
 
 #[tauri::command]
 pub(crate) async fn get_hub_settings(state: State<'_, AppState>) -> Result<HubSettings, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    crate::http::send_json(
-        client
-            .get(format!("{hub_url}/hub/settings"))
-            .bearer_auth(&token),
-    )
-    .await
+    let hub = active_api(&state)?;
+    hub.get("/hub/settings").send_json().await
 }
 
 #[tauri::command]
 pub(crate) async fn list_pending_members(
     state: State<'_, AppState>,
 ) -> Result<Vec<PendingUser>, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    crate::paging::fetch_all_pages_as(
-        &client,
-        &token,
-        &format!("{hub_url}/hub/pending"),
-        "public_key",
-        "list_pending_members",
-    )
-    .await
+    let hub = active_api(&state)?;
+    crate::paging::fetch_all_pages_as(&hub, "/hub/pending", "public_key", "list_pending_members")
+        .await
 }
 
 #[tauri::command]
@@ -587,14 +433,10 @@ pub(crate) async fn approve_member(
     target_public_key: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    crate::http::send_ok(
-        client
-            .post(format!("{hub_url}/hub/pending/{target_public_key}/approve"))
-            .bearer_auth(&token),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    hub.post(format!("/hub/pending/{target_public_key}/approve"))
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -605,16 +447,10 @@ pub(crate) async fn application_response(
     target_public_key: String,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let (hub_url, token) = active_session(&state)?;
-    crate::http::send_json(
-        state
-            .http_client
-            .get(format!(
-                "{hub_url}/admin/application/responses/{target_public_key}"
-            ))
-            .bearer_auth(&token),
-    )
-    .await
+    let hub = active_api(&state)?;
+    hub.get(format!("/admin/application/responses/{target_public_key}"))
+        .send_json()
+        .await
 }
 
 /// Reject a pending joiner's application, with a reason they will read.
@@ -624,30 +460,19 @@ pub(crate) async fn reject_member(
     reason: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    crate::http::send_ok(
-        state
-            .http_client
-            .post(format!("{hub_url}/hub/pending/{target_public_key}/reject"))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({ "reason": reason })),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    hub.post(format!("/hub/pending/{target_public_key}/reject"))
+        .json(&serde_json::json!({ "reason": reason }))
+        .send_ok()
+        .await?;
     Ok(())
 }
 
 #[tauri::command]
 pub(crate) async fn list_hub_icons(state: State<'_, AppState>) -> Result<Vec<HubIcon>, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    let resp = crate::http::send_ok(
-        client
-            .get(format!("{hub_url}/hub/icons"))
-            .bearer_auth(&token),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    let resp = hub.get("/hub/icons").send_ok().await?;
     resp.json::<Vec<HubIcon>>()
-        .await
         .map_err(|e| format!("Parse error: {e}"))
 }
 
@@ -657,17 +482,13 @@ pub(crate) async fn create_hub_icon(
     svg_content: String,
     state: State<'_, AppState>,
 ) -> Result<HubIcon, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    let resp = crate::http::send_ok(
-        client
-            .post(format!("{hub_url}/hub/icons"))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({ "name": name, "svg_content": svg_content })),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    let resp = hub
+        .post("/hub/icons")
+        .json(&serde_json::json!({ "name": name, "svg_content": svg_content }))
+        .send_ok()
+        .await?;
     resp.json::<HubIcon>()
-        .await
         .map_err(|e| format!("Parse error: {e}"))
 }
 
@@ -677,15 +498,11 @@ pub(crate) async fn rename_hub_icon(
     name: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    crate::http::send_ok(
-        client
-            .patch(format!("{hub_url}/hub/icons/{icon_id}"))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({ "name": name })),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    hub.patch(format!("/hub/icons/{icon_id}"))
+        .json(&serde_json::json!({ "name": name }))
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -694,14 +511,10 @@ pub(crate) async fn delete_hub_icon(
     icon_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    crate::http::send_ok(
-        client
-            .delete(format!("{hub_url}/hub/icons/{icon_id}"))
-            .bearer_auth(&token),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    hub.delete(format!("/hub/icons/{icon_id}"))
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -726,11 +539,10 @@ pub(crate) async fn search_member_keys(
     q: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<String>, String> {
-    let (hub_url, token) = active_session(&state)?;
+    let hub = active_api(&state)?;
     let users: Vec<UserInfo> = crate::paging::walk_pages(
-        &state.http_client,
-        &token,
-        &format!("{hub_url}/users"),
+        &hub,
+        "/users",
         &[("q", q)],
         |u: &UserInfo| Some(u.public_key.clone()),
         "search_member_keys",
@@ -743,11 +555,10 @@ pub(crate) async fn search_member_keys(
 pub(crate) async fn list_hub_members(
     state: State<'_, AppState>,
 ) -> Result<Vec<MemberAdminInfo>, String> {
-    let (hub_url, token) = active_session(&state)?;
+    let hub = active_api(&state)?;
     crate::paging::walk_pages(
-        &state.http_client,
-        &token,
-        &format!("{hub_url}/hub/members"),
+        &hub,
+        "/hub/members",
         &[],
         |m: &MemberAdminInfo| Some(m.public_key.clone()),
         "list_hub_members",
@@ -760,15 +571,8 @@ pub(crate) async fn post_moderation(
     path: &str,
     body: serde_json::Value,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(state)?;
-    let client = state.http_client.clone();
-    crate::http::send_ok(
-        client
-            .post(format!("{hub_url}/{path}"))
-            .bearer_auth(&token)
-            .json(&body),
-    )
-    .await?;
+    let hub = active_api(state)?;
+    hub.post(format!("/{path}")).json(&body).send_ok().await?;
     Ok(())
 }
 
@@ -797,9 +601,8 @@ pub(crate) async fn voice_kick_cmd(
 ) -> Result<(), String> {
     // Works without being in a room: a moderator removes someone from a room
     // they are only watching.
-    let (hub_url, _) = active_session(&state)?;
-    crate::hub_session::session_client(&state, &hub_url)
-        .await?
+    active_api(&state)?
+        .client()
         .kick_voice(&channel_id, &target_public_key)
         .await
         .map_err(|e| e.to_string())
@@ -858,14 +661,10 @@ pub(crate) async fn unmute_user_cmd(
     target_public_key: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    crate::http::send_ok(
-        state
-            .http_client
-            .delete(format!("{hub_url}/moderation/mutes/{target_public_key}"))
-            .bearer_auth(&token),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    hub.delete(format!("/moderation/mutes/{target_public_key}"))
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -882,16 +681,9 @@ pub(crate) struct MuteInfo {
 
 #[tauri::command]
 pub(crate) async fn list_mutes(state: State<'_, AppState>) -> Result<Vec<MuteInfo>, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    crate::paging::fetch_all_pages_as(
-        &client,
-        &token,
-        &format!("{hub_url}/moderation/mutes"),
-        "target_public_key",
-        "list_mutes",
-    )
-    .await
+    let hub = active_api(&state)?;
+    crate::paging::fetch_all_pages_as(&hub, "/moderation/mutes", "target_public_key", "list_mutes")
+        .await
 }
 
 #[tauri::command]
@@ -933,18 +725,14 @@ pub(crate) async fn channel_ban_user(
     reason: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    crate::http::send_ok(
-        client
-            .post(format!("{hub_url}/channels/{channel_id}/bans"))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({
-                "pubkey": target_public_key,
-                "reason": reason,
-            })),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    hub.post(format!("/channels/{channel_id}/bans"))
+        .json(&serde_json::json!({
+            "pubkey": target_public_key,
+            "reason": reason,
+        }))
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -954,16 +742,10 @@ pub(crate) async fn channel_unban_user(
     target_public_key: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    crate::http::send_ok(
-        client
-            .delete(format!(
-                "{hub_url}/channels/{channel_id}/bans/{target_public_key}"
-            ))
-            .bearer_auth(&token),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    hub.delete(format!("/channels/{channel_id}/bans/{target_public_key}"))
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -972,14 +754,10 @@ pub(crate) async fn list_channel_bans(
     channel_id: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<ChannelBanInfo>, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    crate::http::send_json(
-        client
-            .get(format!("{hub_url}/channels/{channel_id}/bans"))
-            .bearer_auth(&token),
-    )
-    .await
+    let hub = active_api(&state)?;
+    hub.get(format!("/channels/{channel_id}/bans"))
+        .send_json()
+        .await
 }
 
 // ---------------------------------------------------------------------------
@@ -1026,14 +804,10 @@ pub(crate) async fn get_channel_permissions(
     channel_id: String,
     state: State<'_, AppState>,
 ) -> Result<ChannelPermissionsResponse, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    crate::http::send_json(
-        client
-            .get(format!("{hub_url}/channels/{channel_id}/permissions"))
-            .bearer_auth(&token),
-    )
-    .await
+    let hub = active_api(&state)?;
+    hub.get(format!("/channels/{channel_id}/permissions"))
+        .send_json()
+        .await
 }
 
 #[tauri::command]
@@ -1044,17 +818,11 @@ pub(crate) async fn set_channel_role_permissions(
     deny: Vec<String>,
     state: State<'_, AppState>,
 ) -> Result<ChannelRolePermissionsView, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    crate::http::send_json(
-        client
-            .put(format!(
-                "{hub_url}/channels/{channel_id}/permissions/{role_id}"
-            ))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({ "allow": allow, "deny": deny })),
-    )
-    .await
+    let hub = active_api(&state)?;
+    hub.put(format!("/channels/{channel_id}/permissions/{role_id}"))
+        .json(&serde_json::json!({ "allow": allow, "deny": deny }))
+        .send_json()
+        .await
 }
 
 #[tauri::command]
@@ -1063,16 +831,10 @@ pub(crate) async fn clear_channel_role_permissions(
     role_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    crate::http::send_ok(
-        client
-            .delete(format!(
-                "{hub_url}/channels/{channel_id}/permissions/{role_id}"
-            ))
-            .bearer_auth(&token),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    hub.delete(format!("/channels/{channel_id}/permissions/{role_id}"))
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -1103,22 +865,19 @@ struct PermissionCatalogueResponse {
 pub(crate) async fn list_permission_catalogue(
     state: State<'_, AppState>,
 ) -> Result<Vec<PermissionCatalogueEntry>, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    let resp = client
-        .get(format!("{hub_url}/permissions"))
-        .bearer_auth(&token)
-        .send_retrying()
+    let hub = active_api(&state)?;
+    let resp = hub
+        .get("/permissions")
+        .send()
         .await
         .map_err(|e| format!("Failed: {e}"))?;
     if resp.status() == reqwest::StatusCode::NOT_FOUND {
         return Ok(Vec::new());
     }
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    let body: PermissionCatalogueResponse =
-        resp.json().await.map_err(|e| format!("Invalid: {e}"))?;
+    let body: PermissionCatalogueResponse = resp.json().map_err(|e| format!("Invalid: {e}"))?;
     Ok(body.permissions)
 }
 
@@ -1152,16 +911,10 @@ pub(crate) async fn voice_unmute_user_cmd(
     target_public_key: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    crate::http::send_ok(
-        client
-            .delete(format!(
-                "{hub_url}/moderation/voice-mutes/{target_public_key}"
-            ))
-            .bearer_auth(&token),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    hub.delete(format!("/moderation/voice-mutes/{target_public_key}"))
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -1169,14 +922,8 @@ pub(crate) async fn voice_unmute_user_cmd(
 pub(crate) async fn list_voice_mutes(
     state: State<'_, AppState>,
 ) -> Result<Vec<VoiceMuteInfo>, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    crate::http::send_json(
-        client
-            .get(format!("{hub_url}/moderation/voice-mutes"))
-            .bearer_auth(&token),
-    )
-    .await
+    let hub = active_api(&state)?;
+    hub.get("/moderation/voice-mutes").send_json().await
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
@@ -1190,14 +937,10 @@ pub(crate) async fn get_talk_power(
     channel_id: String,
     state: State<'_, AppState>,
 ) -> Result<TalkPowerInfo, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    crate::http::send_json(
-        client
-            .get(format!("{hub_url}/channels/{channel_id}/talk-power"))
-            .bearer_auth(&token),
-    )
-    .await
+    let hub = active_api(&state)?;
+    hub.get(format!("/channels/{channel_id}/talk-power"))
+        .send_json()
+        .await
 }
 
 #[tauri::command]
@@ -1206,15 +949,11 @@ pub(crate) async fn set_talk_power_cmd(
     min_talk_power: i64,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    crate::http::send_ok(
-        client
-            .post(format!("{hub_url}/channels/{channel_id}/talk-power"))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({ "min_talk_power": min_talk_power })),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    hub.post(format!("/channels/{channel_id}/talk-power"))
+        .json(&serde_json::json!({ "min_talk_power": min_talk_power }))
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -1232,16 +971,9 @@ pub(crate) struct BanInfo {
 
 #[tauri::command]
 pub(crate) async fn list_bans(state: State<'_, AppState>) -> Result<Vec<BanInfo>, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    crate::paging::fetch_all_pages_as(
-        &client,
-        &token,
-        &format!("{hub_url}/moderation/bans"),
-        "target_public_key",
-        "list_bans",
-    )
-    .await
+    let hub = active_api(&state)?;
+    crate::paging::fetch_all_pages_as(&hub, "/moderation/bans", "target_public_key", "list_bans")
+        .await
 }
 
 #[tauri::command]
@@ -1249,14 +981,10 @@ pub(crate) async fn unban_user(
     target_public_key: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    crate::http::send_ok(
-        client
-            .delete(format!("{hub_url}/moderation/bans/{target_public_key}"))
-            .bearer_auth(&token),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    hub.delete(format!("/moderation/bans/{target_public_key}"))
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -1274,16 +1002,8 @@ pub(crate) struct InviteInfo {
 
 #[tauri::command]
 pub(crate) async fn list_invites(state: State<'_, AppState>) -> Result<Vec<InviteInfo>, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    crate::paging::fetch_all_pages_as(
-        &client,
-        &token,
-        &format!("{hub_url}/invites"),
-        "code",
-        "list_invites",
-    )
-    .await
+    let hub = active_api(&state)?;
+    crate::paging::fetch_all_pages_as(&hub, "/invites", "code", "list_invites").await
 }
 
 #[tauri::command]
@@ -1295,8 +1015,7 @@ pub(crate) async fn create_invite(
     code: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<InviteInfo, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
+    let hub = active_api(&state)?;
     let mut body = serde_json::json!({
         "max_uses": max_uses,
         "expires_in_seconds": expires_in_seconds,
@@ -1306,25 +1025,13 @@ pub(crate) async fn create_invite(
     if let Some(c) = code {
         body["code"] = c.into();
     }
-    crate::http::send_json(
-        client
-            .post(format!("{hub_url}/invites"))
-            .bearer_auth(&token)
-            .json(&body),
-    )
-    .await
+    hub.post("/invites").json(&body).send_json().await
 }
 
 #[tauri::command]
 pub(crate) async fn revoke_invite(code: String, state: State<'_, AppState>) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    crate::http::send_ok(
-        client
-            .delete(format!("{hub_url}/invites/{code}"))
-            .bearer_auth(&token),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    hub.delete(format!("/invites/{code}")).send_ok().await?;
     Ok(())
 }
 
@@ -1338,16 +1045,10 @@ pub(crate) async fn get_user_profile(
     pubkey: String,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let url = format!("{}/users/{}/profile", hub_url.trim_end_matches('/'), pubkey);
-    let res = state
-        .http_client
-        .get(&url)
-        .bearer_auth(&token)
-        .send_retrying()
-        .await
-        .map_err(|e| e.to_string())?;
-    res.json().await.map_err(|e| e.to_string())
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let url = format!("/users/{}/profile", pubkey);
+    let res = hub.get(&url).send().await.map_err(|e| e.to_string())?;
+    res.json().map_err(|e| e.to_string())
 }
 
 /// GET /me on a hub identified by URL, for the per-hub switches the profile
@@ -1357,15 +1058,9 @@ pub(crate) async fn get_me_on_hub(
     hub_url: String,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let resp = crate::http::send_ok(
-        state
-            .http_client
-            .get(format!("{}/me", hub_url.trim_end_matches('/')))
-            .bearer_auth(&token),
-    )
-    .await?;
-    resp.json().await.map_err(|e| e.to_string())
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let resp = hub.get("/me").send_ok().await?;
+    resp.json().map_err(|e| e.to_string())
 }
 
 /// PATCH /me on a hub identified by URL rather than "whichever is active" —
@@ -1377,15 +1072,8 @@ pub(crate) async fn update_my_profile_on_hub(
     profile: serde_json::Value,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    crate::http::send_ok(
-        state
-            .http_client
-            .patch(format!("{}/me", hub_url.trim_end_matches('/')))
-            .bearer_auth(&token)
-            .json(&profile),
-    )
-    .await?;
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    hub.patch("/me").json(&profile).send_ok().await?;
     Ok(())
 }
 
@@ -1418,8 +1106,7 @@ pub(crate) async fn list_reports(
     status: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<Report>, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let base = hub_url.trim_end_matches('/');
+    let hub = active_api(&state)?;
     // The vocabulary is ours ("pending", "reviewed"), so this validates rather
     // than escapes: anything else is a caller bug, and silently encoding it
     // would send the hub a filter nobody meant.
@@ -1430,19 +1117,15 @@ pub(crate) async fn list_reports(
         }
         Some(other) => return Err(format!("unsupported report status: {other}")),
     };
-    let resp = state
-        .http_client
-        .get(format!("{base}/admin/reports{query}"))
-        .bearer_auth(&token)
-        .send_retrying()
+    let resp = hub
+        .get(format!("/admin/reports{query}"))
+        .send()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    resp.json()
-        .await
-        .map_err(|e| format!("Invalid response: {e}"))
+    resp.json().map_err(|e| format!("Invalid response: {e}"))
 }
 
 #[tauri::command]
@@ -1452,18 +1135,15 @@ pub(crate) async fn review_report(
     note: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .post(format!("{base}/admin/reports/{report_id}/review"))
-        .bearer_auth(&token)
+    let hub = active_api(&state)?;
+    let resp = hub
+        .post(format!("/admin/reports/{report_id}/review"))
         .json(&serde_json::json!({ "action": action, "note": note }))
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
     Ok(())
 }
@@ -1488,15 +1168,11 @@ pub(crate) async fn fetch_member_history(
     pubkey: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<MemberHistoryEntry>, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let base = hub_url.trim_end_matches('/');
-    let body: MemberHistoryResponse = crate::http::send_json(
-        state
-            .http_client
-            .get(format!("{base}/moderation/history/{pubkey}"))
-            .bearer_auth(&token),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    let body: MemberHistoryResponse = hub
+        .get(format!("/moderation/history/{pubkey}"))
+        .send_json()
+        .await?;
     Ok(body.entries)
 }
 
@@ -1521,8 +1197,7 @@ pub(crate) async fn list_banlist_flags(
     limit: Option<i64>,
     state: State<'_, AppState>,
 ) -> Result<Vec<BanlistFlag>, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let base = hub_url.trim_end_matches('/');
+    let hub = active_api(&state)?;
     let mut query = vec![("status", status)];
     if let Some(c) = cursor {
         query.push(("cursor", c));
@@ -1530,14 +1205,10 @@ pub(crate) async fn list_banlist_flags(
     if let Some(l) = limit {
         query.push(("limit", l.to_string()));
     }
-    crate::http::send_json(
-        state
-            .http_client
-            .get(format!("{base}/moderation/banlist-flags"))
-            .query(&query)
-            .bearer_auth(&token),
-    )
-    .await
+    hub.get("/moderation/banlist-flags")
+        .query(&query)
+        .send_json()
+        .await
 }
 
 #[tauri::command]
@@ -1545,15 +1216,10 @@ pub(crate) async fn dismiss_banlist_flag(
     id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let base = hub_url.trim_end_matches('/');
-    crate::http::send_ok(
-        state
-            .http_client
-            .post(format!("{base}/moderation/banlist-flags/{id}/dismiss"))
-            .bearer_auth(&token),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    hub.post(format!("/moderation/banlist-flags/{id}/dismiss"))
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -1613,30 +1279,38 @@ async fn banlist_request<T: serde::de::DeserializeOwned>(
     path: &str,
     body: Option<serde_json::Value>,
 ) -> Result<T, String> {
-    let (hub_url, token) = active_session(state)?;
-    let base = hub_url.trim_end_matches('/');
-    let mut req = state
-        .http_client
-        .request(method, format!("{base}{path}"))
-        .bearer_auth(&token);
+    let hub = active_api(state)?;
+    let mut req = hub.request(method, path);
     if let Some(b) = body {
         req = req.json(&b);
     }
     let resp = req
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    // A 204 has no body, and the routes that answer one are typed `()` here.
-    let text = resp.text().await.unwrap_or_default();
+    // A 204 has no body.
+    let text = resp.text();
     serde_json::from_str(if text.trim().is_empty() {
         "null"
     } else {
         &text
     })
     .map_err(|e| format!("Invalid response: {e}"))
+}
+
+/// A write whose answer nobody reads: some routes send back the row, some nothing.
+async fn banlist_send(
+    state: &AppState,
+    method: reqwest::Method,
+    path: &str,
+    body: Option<serde_json::Value>,
+) -> Result<(), String> {
+    banlist_request::<serde::de::IgnoredAny>(state, method, path, body)
+        .await
+        .map(drop)
 }
 
 #[tauri::command]
@@ -1657,16 +1331,15 @@ pub(crate) async fn get_banlist_entries(
     source: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<FederatedBanEntry>, String> {
-    let (hub_url, token) = active_session(&state)?;
+    let hub = active_api(&state)?;
     let query: Vec<(&str, String)> = source
         .filter(|s| !s.is_empty())
         .map(|s| ("source", s))
         .into_iter()
         .collect();
     crate::paging::walk_pages(
-        &state.http_client,
-        &token,
-        &format!("{}/admin/banlist/entries", hub_url.trim_end_matches('/')),
+        &hub,
+        "/admin/banlist/entries",
         &query,
         // An entry is keyed by the pair, so the cursor is too.
         |e: &FederatedBanEntry| {
@@ -1699,7 +1372,7 @@ pub(crate) async fn add_banlist_source(
     policy: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    banlist_request::<()>(
+    banlist_send(
         &state,
         reqwest::Method::POST,
         "/admin/banlist/sources",
@@ -1713,7 +1386,7 @@ pub(crate) async fn remove_banlist_source(
     url: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    banlist_request::<()>(
+    banlist_send(
         &state,
         reqwest::Method::DELETE,
         "/admin/banlist/sources",
@@ -1728,7 +1401,7 @@ pub(crate) async fn update_banlist_source_policy(
     policy: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    banlist_request::<()>(
+    banlist_send(
         &state,
         reqwest::Method::PATCH,
         "/admin/banlist/sources",
@@ -1744,7 +1417,7 @@ pub(crate) async fn add_banlist_override(
     reason: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    banlist_request::<()>(
+    banlist_send(
         &state,
         reqwest::Method::POST,
         "/admin/banlist/overrides",
@@ -1766,7 +1439,7 @@ pub(crate) async fn remove_banlist_override(
         "/admin/banlist/overrides/{}",
         percent_encode(&target_pubkey)
     );
-    banlist_request::<()>(&state, reqwest::Method::DELETE, &path, None).await
+    banlist_send(&state, reqwest::Method::DELETE, &path, None).await
 }
 
 #[tauri::command]
@@ -1774,7 +1447,7 @@ pub(crate) async fn set_banlist_publish(
     publish: bool,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    banlist_request::<()>(
+    banlist_send(
         &state,
         reqwest::Method::PATCH,
         "/admin/settings/banlist",
@@ -1864,21 +1537,16 @@ pub(crate) struct RotatedSecret {
 pub(crate) async fn admin_list_outgoing_webhooks(
     state: State<'_, AppState>,
 ) -> Result<Vec<OutgoingWebhookSummary>, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .get(format!("{base}/admin/outgoing-webhooks"))
-        .bearer_auth(&token)
-        .send_retrying()
+    let hub = active_api(&state)?;
+    let resp = hub
+        .get("/admin/outgoing-webhooks")
+        .send()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    resp.json()
-        .await
-        .map_err(|e| format!("Invalid response: {e}"))
+    resp.json().map_err(|e| format!("Invalid response: {e}"))
 }
 
 #[tauri::command]
@@ -1887,22 +1555,17 @@ pub(crate) async fn admin_create_outgoing_webhook(
     display_name: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<OutgoingWebhookCreatedResult, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .post(format!("{base}/admin/outgoing-webhooks"))
-        .bearer_auth(&token)
+    let hub = active_api(&state)?;
+    let resp = hub
+        .post("/admin/outgoing-webhooks")
         .json(&serde_json::json!({ "url": url, "display_name": display_name }))
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    resp.json()
-        .await
-        .map_err(|e| format!("Invalid response: {e}"))
+    resp.json().map_err(|e| format!("Invalid response: {e}"))
 }
 
 /// PATCH with a hand-built body: Tauri gives the same `None` for an omitted argument and an explicit
@@ -1916,8 +1579,7 @@ pub(crate) async fn admin_update_outgoing_webhook(
     active: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let base = hub_url.trim_end_matches('/');
+    let hub = active_api(&state)?;
     let mut body = serde_json::Map::new();
     if let Some(url) = url {
         body.insert("url".into(), serde_json::Value::String(url));
@@ -1928,16 +1590,14 @@ pub(crate) async fn admin_update_outgoing_webhook(
     if let Some(active) = active {
         body.insert("active".into(), serde_json::Value::Bool(active));
     }
-    let resp = state
-        .http_client
-        .patch(format!("{base}/admin/outgoing-webhooks/{id}"))
-        .bearer_auth(&token)
+    let resp = hub
+        .patch(format!("/admin/outgoing-webhooks/{id}"))
         .json(&serde_json::Value::Object(body))
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
     Ok(())
 }
@@ -1947,17 +1607,14 @@ pub(crate) async fn admin_delete_outgoing_webhook(
     id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .delete(format!("{base}/admin/outgoing-webhooks/{id}"))
-        .bearer_auth(&token)
-        .send_retrying()
+    let hub = active_api(&state)?;
+    let resp = hub
+        .delete(format!("/admin/outgoing-webhooks/{id}"))
+        .send()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
     Ok(())
 }
@@ -1967,21 +1624,16 @@ pub(crate) async fn admin_get_outgoing_webhook_subscriptions(
     id: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<EventSubscription>, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .get(format!("{base}/admin/outgoing-webhooks/{id}/subscriptions"))
-        .bearer_auth(&token)
-        .send_retrying()
+    let hub = active_api(&state)?;
+    let resp = hub
+        .get(format!("/admin/outgoing-webhooks/{id}/subscriptions"))
+        .send()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    resp.json()
-        .await
-        .map_err(|e| format!("Invalid response: {e}"))
+    resp.json().map_err(|e| format!("Invalid response: {e}"))
 }
 
 #[tauri::command]
@@ -1990,22 +1642,17 @@ pub(crate) async fn admin_set_outgoing_webhook_subscriptions(
     subscriptions: Vec<EventSubscription>,
     state: State<'_, AppState>,
 ) -> Result<SubscriptionCount, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .put(format!("{base}/admin/outgoing-webhooks/{id}/subscriptions"))
-        .bearer_auth(&token)
+    let hub = active_api(&state)?;
+    let resp = hub
+        .put(format!("/admin/outgoing-webhooks/{id}/subscriptions"))
         .json(&serde_json::json!({ "subscriptions": subscriptions }))
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    resp.json()
-        .await
-        .map_err(|e| format!("Invalid response: {e}"))
+    resp.json().map_err(|e| format!("Invalid response: {e}"))
 }
 
 #[tauri::command]
@@ -2013,22 +1660,17 @@ pub(crate) async fn admin_rotate_outgoing_webhook_secret(
     id: String,
     state: State<'_, AppState>,
 ) -> Result<RotatedSecret, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .post(format!("{base}/admin/outgoing-webhooks/{id}/rotate-secret"))
-        .bearer_auth(&token)
+    let hub = active_api(&state)?;
+    let resp = hub
+        .post(format!("/admin/outgoing-webhooks/{id}/rotate-secret"))
         .json(&serde_json::json!({}))
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    resp.json()
-        .await
-        .map_err(|e| format!("Invalid response: {e}"))
+    resp.json().map_err(|e| format!("Invalid response: {e}"))
 }
 
 #[tauri::command]
@@ -2036,18 +1678,15 @@ pub(crate) async fn admin_enable_outgoing_webhook(
     id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .post(format!("{base}/admin/outgoing-webhooks/{id}/enable"))
-        .bearer_auth(&token)
+    let hub = active_api(&state)?;
+    let resp = hub
+        .post(format!("/admin/outgoing-webhooks/{id}/enable"))
         .json(&serde_json::json!({}))
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
     Ok(())
 }
@@ -2061,8 +1700,7 @@ pub(crate) async fn admin_list_outgoing_webhook_deliveries(
     success: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<Vec<OutgoingWebhookDelivery>, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let base = hub_url.trim_end_matches('/');
+    let hub = active_api(&state)?;
     let mut query: Vec<(&str, String)> = Vec::new();
     if let Some(limit) = limit {
         query.push(("limit", limit.to_string()));
@@ -2076,36 +1714,24 @@ pub(crate) async fn admin_list_outgoing_webhook_deliveries(
     if let Some(success) = success {
         query.push(("success", success.to_string()));
     }
-    let resp = state
-        .http_client
-        .get(format!("{base}/admin/outgoing-webhooks/{id}/deliveries"))
+    let resp = hub
+        .get(format!("/admin/outgoing-webhooks/{id}/deliveries"))
         .query(&query)
-        .bearer_auth(&token)
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    resp.json()
-        .await
-        .map_err(|e| format!("Invalid response: {e}"))
+    resp.json().map_err(|e| format!("Invalid response: {e}"))
 }
 
 /// The hub's raid lockdown settings, as `/admin/settings/lockdown` returns them.
 #[tauri::command]
 pub(crate) async fn get_lockdown(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let resp = crate::http::send_ok(
-        state
-            .http_client
-            .get(format!("{hub_url}/admin/settings/lockdown"))
-            .bearer_auth(&token),
-    )
-    .await?;
-    resp.json()
-        .await
-        .map_err(|e| format!("Invalid response: {e}"))
+    let hub = active_api(&state)?;
+    let resp = hub.get("/admin/settings/lockdown").send_ok().await?;
+    resp.json().map_err(|e| format!("Invalid response: {e}"))
 }
 
 /// Replace the raid lockdown settings; answers with what is now in force.
@@ -2114,16 +1740,11 @@ pub(crate) async fn put_lockdown(
     settings: serde_json::Value,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let resp = crate::http::send_ok(
-        state
-            .http_client
-            .put(format!("{hub_url}/admin/settings/lockdown"))
-            .bearer_auth(&token)
-            .json(&settings),
-    )
-    .await?;
-    resp.json()
-        .await
-        .map_err(|e| format!("Invalid response: {e}"))
+    let hub = active_api(&state)?;
+    let resp = hub
+        .put("/admin/settings/lockdown")
+        .json(&settings)
+        .send_ok()
+        .await?;
+    resp.json().map_err(|e| format!("Invalid response: {e}"))
 }

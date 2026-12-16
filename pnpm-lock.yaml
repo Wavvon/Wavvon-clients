@@ -65,8 +65,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/i18n
       '@wavvon/sdk':
-        specifier: github:Wavvon/Wavvon-sdk-js#2dd1b9508782f9e7fad8775b827248050f9c1221
-        version: https://codeload.github.com/Wavvon/Wavvon-sdk-js/tar.gz/2dd1b9508782f9e7fad8775b827248050f9c1221
+        specifier: github:Wavvon/Wavvon-sdk-js#35dec1d8aced931f23d227fbed7e60d33c23edef
+        version: https://codeload.github.com/Wavvon/Wavvon-sdk-js/tar.gz/35dec1d8aced931f23d227fbed7e60d33c23edef
       '@wavvon/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -141,8 +141,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/i18n
       '@wavvon/sdk':
-        specifier: github:Wavvon/Wavvon-sdk-js#2dd1b9508782f9e7fad8775b827248050f9c1221
-        version: https://codeload.github.com/Wavvon/Wavvon-sdk-js/tar.gz/2dd1b9508782f9e7fad8775b827248050f9c1221
+        specifier: github:Wavvon/Wavvon-sdk-js#35dec1d8aced931f23d227fbed7e60d33c23edef
+        version: https://codeload.github.com/Wavvon/Wavvon-sdk-js/tar.gz/35dec1d8aced931f23d227fbed7e60d33c23edef
       '@wavvon/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -263,8 +263,8 @@ importers:
         specifier: workspace:*
         version: link:../i18n
       '@wavvon/sdk':
-        specifier: github:Wavvon/Wavvon-sdk-js#2dd1b9508782f9e7fad8775b827248050f9c1221
-        version: https://codeload.github.com/Wavvon/Wavvon-sdk-js/tar.gz/2dd1b9508782f9e7fad8775b827248050f9c1221
+        specifier: github:Wavvon/Wavvon-sdk-js#35dec1d8aced931f23d227fbed7e60d33c23edef
+        version: https://codeload.github.com/Wavvon/Wavvon-sdk-js/tar.gz/35dec1d8aced931f23d227fbed7e60d33c23edef
       dompurify:
         specifier: '>=3.5.1'
         version: 3.5.1
@@ -1352,8 +1352,8 @@ packages:
   '@vitest/utils@4.1.12':
     resolution: {integrity: sha512-Q3awXrwOfEV+qc3WmO5ONyE0yO7Q1gQ9/oyHxGLZ/pl7N3NO/ZztqQwKLuwMkV+CA1JYSIeO3gkHnRDIo4AVaA==}
 
-  '@wavvon/sdk@https://codeload.github.com/Wavvon/Wavvon-sdk-js/tar.gz/2dd1b9508782f9e7fad8775b827248050f9c1221':
-    resolution: {gitHosted: true, integrity: sha512-UjINnZZl2BhUkiDBQ6BmqOFKfGhS0AI3sZdkg/v0GTc8V8K5M3sttpPJBTxhdBYEmNiKdwuElgtVPhV5PoJWxg==, tarball: https://codeload.github.com/Wavvon/Wavvon-sdk-js/tar.gz/2dd1b9508782f9e7fad8775b827248050f9c1221}
+  '@wavvon/sdk@https://codeload.github.com/Wavvon/Wavvon-sdk-js/tar.gz/35dec1d8aced931f23d227fbed7e60d33c23edef':
+    resolution: {gitHosted: true, integrity: sha512-26ouOq+ziB9p6AfdfgdQfaaY9w6nf5wGFRaxVbj68vwDVUwauLRsNqiK7QqwWil6reGkds6VI0OXuEdvpnYhHg==, tarball: https://codeload.github.com/Wavvon/Wavvon-sdk-js/tar.gz/35dec1d8aced931f23d227fbed7e60d33c23edef}
     version: 0.3.0
     engines: {node: '>=20'}
     hasBin: true
@@ -3475,7 +3475,7 @@ snapshots:
       convert-source-map: 2.0.0
       tinyrainbow: 3.2.0
 
-  '@wavvon/sdk@https://codeload.github.com/Wavvon/Wavvon-sdk-js/tar.gz/2dd1b9508782f9e7fad8775b827248050f9c1221':
+  '@wavvon/sdk@https://codeload.github.com/Wavvon/Wavvon-sdk-js/tar.gz/35dec1d8aced931f23d227fbed7e60d33c23edef':
     dependencies:
       '@noble/ciphers': 2.5.0
       '@noble/curves': 2.5.0

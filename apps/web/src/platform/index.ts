@@ -23,6 +23,7 @@ export {
   removeHub,
   leaveHub,
   redeemInvite,
+  rejoinHub,
   pingHub,
   reauthorizeHub,
   upgradeActiveHubIdentity,

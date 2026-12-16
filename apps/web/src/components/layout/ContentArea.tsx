@@ -331,7 +331,7 @@ export function ContentArea(props: Props) {
         editingMessageId={channelMessages.editingMessageId}
         editingDraft={channelMessages.editingDraft}
         replyTarget={channelMessages.replyTarget}
-        pendingAttachments={channelMessages.pendingAttachments}
+        pendingAttachments={dms.pendingAttachments}
         stickToBottom={channelMessages.stickToBottom}
         newWhileScrolledUp={channelMessages.newWhileScrolledUp}
         hubConnected={hubConnection.hubConnected}
@@ -356,7 +356,7 @@ export function ContentArea(props: Props) {
         allianceForumReactions={activeHubSupports("alliance.forumreactions")}
         mediaOutputDeviceId={mediaOutputDeviceId || undefined}
         hideBirthdays={notifyPrefs.hideBirthdays}
-        inputText={channelMessages.inputText}
+        inputText={view === "dms" ? dms.inputText : channelMessages.inputText}
         typingByKey={typingByKey}
         dmTypingByKey={dmTypingByKey}
         messagesEndRef={channelMessages.messagesEndRef}
@@ -380,7 +380,7 @@ export function ContentArea(props: Props) {
         onPingTyping={typing.pingTyping}
         onPingDmTyping={typing.pingDmTyping}
         channelFiles={activeHubSupports("attachments.stored") ? channelMessages.pendingFiles : undefined}
-        onSetPendingAttachments={channelMessages.setPendingAttachments}
+        onSetPendingAttachments={dms.setPendingAttachments}
         onAttachFiles={(files) => void dms.attachFiles(files)}
         onShowChannel={props.onShowChannel}
         onOpenEditDescription={(ch) => { channelCrud.setEditDescChannel(ch); channelCrud.setEditDescValue(ch.description ?? ""); }}
@@ -397,7 +397,7 @@ export function ContentArea(props: Props) {
         onMessagesScroll={channelMessages.handleMessagesScroll}
         onSetUserContextMenu={onSetUserContextMenu}
         onSetEditingDraft={channelMessages.setEditingDraft}
-        onInputTextChange={channelMessages.handleInputTextChange}
+        onInputTextChange={view === "dms" ? dms.setInputText : channelMessages.handleInputTextChange}
         onKeyDown={channelMessages.handleKeyDown}
         onOpenImage={props.onOpenImage}
         onToast={onNotice}

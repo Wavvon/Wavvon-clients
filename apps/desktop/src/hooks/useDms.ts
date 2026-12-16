@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, type RefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { checkDmPeer, type EncryptionWarning } from "@wavvon/ui";
+import { checkDmPeer, useDmDrafts, type EncryptionWarning } from "@wavvon/ui";
+import { MAX_ATTACHMENT_BYTES } from "../constants";
 import type { Conversation, DmMessage, DmMessageFull, Attachment, Hub } from "../types";
 
 
@@ -11,10 +12,6 @@ export interface DmsParams {
   activeHubIdRef: RefObject<string | null>;
   selectedConversationForTypingRef: RefObject<Conversation | null>;
   getActiveHub: () => Hub | undefined;
-  getPendingAttachments: () => Attachment[];
-  getInputText: () => string;
-  clearInput: () => void;
-  clearPendingAttachments: () => void;
   setError: (msg: string) => void;
   clearAllDmTyping: () => void;
   // DM unread lives with channel unread in the shared useUnreadCounts, not
@@ -48,6 +45,12 @@ export interface DmsReturn {
   ) => Promise<void>;
   /** Names of DM peers who are not members of the hub being viewed. */
   peerNames: Record<string, string>;
+  /** The open conversation's box; every conversation keeps its own. */
+  inputText: string;
+  setInputText: (text: string) => void;
+  pendingAttachments: Attachment[];
+  setPendingAttachments: (attachments: Attachment[]) => void;
+  attachFiles: (files: FileList | null) => Promise<void>;
   handleSendDm: () => Promise<void>;
   /** The 1:1 peer whose DH key changed since it was pinned; sending is
    *  refused until the user accepts the new key. */
@@ -68,10 +71,6 @@ export function useDms({
   activeHubIdRef,
   selectedConversationForTypingRef,
   getActiveHub,
-  getPendingAttachments,
-  getInputText,
-  clearInput,
-  clearPendingAttachments,
   setError,
   clearAllDmTyping,
   unreadDms,
@@ -230,13 +229,15 @@ export function useDms({
     }
   }
 
+  const { draft, setText, setAttachments, attachFiles, clearDraft } =
+    useDmDrafts(selectedConversation?.id ?? null, MAX_ATTACHMENT_BYTES, setError);
+
   async function handleSendDm() {
     const convId = selectedConversationIdRef.current;
     const conv = convId ? conversationsRef.current.find((c) => c.id === convId) ?? null : null;
     if (!conv) return;
 
-    const content = getInputText();
-    const attachments = getPendingAttachments();
+    const { text: content, attachments } = draft;
     if (!content.trim() && attachments.length === 0) return;
 
     const publicKey = publicKeyRef.current;
@@ -252,8 +253,7 @@ export function useDms({
         attachments: attachments.length > 0 ? attachments : undefined,
         plaintext: encrypted ? content : undefined,
       });
-      clearInput();
-      clearPendingAttachments();
+      clearDraft(conv.id);
       setDmMessages((prev) => {
         const list = prev[conv.id] || [];
         return {
@@ -380,6 +380,11 @@ export function useDms({
     startDmWith,
     handleStartConversation,
     peerNames,
+    inputText: draft.text,
+    setInputText: setText,
+    pendingAttachments: draft.attachments,
+    setPendingAttachments: setAttachments,
+    attachFiles,
     handleSendDm,
     keyChangedPeer,
     handleAcceptKeyChange,

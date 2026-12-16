@@ -15,35 +15,6 @@ import { seatOf } from "../seat";
 import { holdsMasterSeed, loadIdentity } from "../../identity/store";
 import type { IdentityRecord } from "../../identity/store";
 
-export interface DmSendAttribution {
-  /** The seed this device actually signs with: always its own. */
-  signingSeedHex: string;
-  /** Always the canonical identity, what the envelope's sender_pubkey carries. */
-  senderPubkey: string;
-  /** Attached only when this device's signing key differs from the canonical
-   *  identity (a paired device signing with its own subkey). */
-  signerCert?: SubkeyCert;
-  /** The DH scalar to use for key agreement: the unwrapped canonical scalar
-   *  for a paired device, or derived from this device's own seed otherwise. */
-  dhPriv: Uint8Array;
-}
-
-export function resolveDmSendAttribution(
-  identity: Pick<IdentityRecord, "seed_hex" | "canonical_pubkey" | "subkey_cert" | "canonical_dh_priv_hex">,
-): DmSendAttribution {
-  const signingSeedHex = identity.seed_hex;
-  const senderPubkey = identity.canonical_pubkey ?? publicKeyHex(signingSeedHex);
-  const dhPriv = identity.canonical_dh_priv_hex
-    ? hexToBytes(identity.canonical_dh_priv_hex)
-    : dhScalarFromSeed(signingSeedHex);
-  return {
-    signingSeedHex,
-    senderPubkey,
-    signerCert: identity.subkey_cert,
-    dhPriv,
-  };
-}
-
 /** Publish guard: only a device holding the canonical signing seed may publish,
  *  i.e. its own pubkey IS the canonical identity the hub attributes it to. */
 export function canPublishDhKey(

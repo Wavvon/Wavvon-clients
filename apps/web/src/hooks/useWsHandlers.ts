@@ -2,15 +2,19 @@ import { useMemo, useRef } from "react";
 import type { RefObject } from "react";
 import {
   activeSession, getSession, sendSetStatusTo, hubFetch, reauthorizeHub,
-  refreshHubInfo, listHubs, fetchVoiceRoster, fetchAllUsers,
+  refreshHubInfo, listHubs, fetchVoiceRoster, fetchAllUsers, HubApiError,
 } from "@platform";
 import type { WsHandlers } from "@platform";
-import { playMentionPing, playSound, takeAppJoin, appSessionKey } from "@wavvon/core";
+import { classifyHubRefusal, playMentionPing, playSound, takeAppJoin, appSessionKey } from "@wavvon/core";
 import { addressedToMe, notifyDelivery } from "@wavvon/ui";
 import type { Channel, Message, User, Hub, MeInfo, VoiceParticipant, NotifyMode } from "@shared/types";
 import type { AppCloseEvent, AppLaunchEvent, AppOpenEvent, PresenceStatus } from "../types";
 import i18n from "@wavvon/i18n";
 import { PINS_CHANGED } from "../utils/pinsChanged";
+
+/** How long to leave a hub alone before signing in again when its socket no
+ *  longer retries by itself. */
+const REFUSED_RETRY_MS = 30_000;
 
 export interface UseWsHandlersParams {
   activeHubIdRef: RefObject<string | null>;
@@ -87,6 +91,9 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
 
   const stableHandlersRef = useRef<WsHandlers>({});
   const reauthInFlight = useRef<Set<string>>(new Set());
+  // Hubs that turned us away: asked again on this timer only, so an unban or
+  // an approval is noticed without knocking all the time.
+  const refusedRetry = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   const stableHandlers: WsHandlers = useMemo(() => ({
     onMessage: (raw) => {
@@ -253,17 +260,34 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       // backoff can be shorter than a handshake takes — without this guard a
       // flapping connection stacks re-auths, each one closing the socket the
       // one before it just opened.
-      if (reauthInFlight.current.has(hubId)) return;
+      if (reauthInFlight.current.has(hubId) || refusedRetry.current.has(hubId)) return;
       reauthInFlight.current.add(hubId);
       reauthorizeHub(hubId, stableHandlersRef.current).then(() => {
         if (hubId === activeHubIdRef.current) void loadHubDataRef.current();
       }).catch((e) => {
-        // Not fatal: the socket keeps its own retry armed (platform/ws.ts
-        // scheduleReconnect), so this is one attempt lost, not the session.
-        console.warn(`[ws] re-auth with ${hubId} failed, socket will retry:`, e);
+        if (e instanceof HubApiError && classifyHubRefusal(e.status, e.message)) {
+          stableHandlersRef.current.onRefused?.(hubId);
+          if (hubId === activeHubIdRef.current) void loadHubDataRef.current();
+          return;
+        }
+        // Not fatal: a reconnecting socket asks again by itself. One the hub
+        // ended never does, and this attempt can fail for a passing reason (a
+        // reload while banned signs in several times at once and meets 429).
+        console.warn(`[ws] re-auth with ${hubId} failed, will retry:`, e);
+        if (!getSession(hubId)?.ws?.isRetrying()) stableHandlersRef.current.onRefused?.(hubId);
       }).finally(() => {
         reauthInFlight.current.delete(hubId);
       });
+    },
+    onRefused: (hubId) => {
+      if (!getSession(hubId)) return;
+      clearTimeout(refusedRetry.current.get(hubId));
+      refusedRetry.current.set(hubId, setTimeout(() => {
+        refusedRetry.current.delete(hubId);
+        // Removed, or let back in by an invite, while this was waiting.
+        const s = getSession(hubId);
+        if (s && !s.ws?.isOpen()) stableHandlersRef.current.onReauthNeeded?.(hubId);
+      }, REFUSED_RETRY_MS));
     },
     onChannelsUpdated: (hubId) => {
       if (hubId !== activeHubIdRef.current) return;

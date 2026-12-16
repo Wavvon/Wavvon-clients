@@ -94,7 +94,7 @@ export function useAddHubFlow({
       const info = await previewHubInfo(hubUrl);
       setHubPreview({ state: "ok", url: hubUrl, name: info.name, icon: info.icon });
     } catch (e) {
-      setHubPreview({ state: "error", message: String(e) });
+      setHubPreview({ state: "error", message: e instanceof Error ? e.message : String(e) });
     }
   }
 
@@ -139,7 +139,7 @@ export function useAddHubFlow({
       }
     } catch (e) {
       if (e instanceof ChallengeRequiredError) setAdmissionChallenge({ hubUrl: e.hubUrl, pubkey: e.pubkey });
-      else setAddHubError(e instanceof HubApiError ? e.message : String(e));
+      else setAddHubError(e instanceof Error ? e.message : String(e));
     } finally {
       setAddingHub(false);
     }

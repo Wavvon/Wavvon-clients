@@ -4,10 +4,10 @@
 //! the hub's HTTP routes and hands decoded PCM to whatever voice session is
 //! currently running.
 
-use crate::http::SendRetrying;
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use tauri::State;
 
+use crate::hub_api::Multipart;
 use crate::state::AppState;
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
@@ -27,15 +27,8 @@ pub(crate) async fn soundboard_list_clips(
 ) -> Result<Vec<SoundboardClipInfo>, String> {
     // No cap on clips, so the library pages (Wavvon-server#448); a hub from
     // before that answers with all of them in one short page.
-    let (hub_url, token) = crate::state::active_session(&state)?;
-    crate::paging::fetch_all_pages_as(
-        &state.http_client,
-        &token,
-        &format!("{hub_url}/soundboard"),
-        "id",
-        "soundboard_list_clips",
-    )
-    .await
+    let hub = crate::state::active_api(&state)?;
+    crate::paging::fetch_all_pages_as(&hub, "/soundboard", "id", "soundboard_list_clips").await
 }
 
 /// Fetches a clip's raw audio bytes as base64 -- used only by the admin
@@ -58,29 +51,18 @@ pub(crate) async fn soundboard_upload_clip(
     emoji: Option<String>,
     audio_b64: String,
 ) -> Result<SoundboardClipInfo, String> {
-    let (hub_url, token) = crate::state::active_session(&state)?;
+    let hub = crate::state::active_api(&state)?;
     let bytes = B64
         .decode(audio_b64)
         .map_err(|e| format!("Bad audio data: {e}"))?;
 
-    let mut form = reqwest::multipart::Form::new().text("name", name);
+    let mut form = Multipart::new().text("name", &name);
     if let Some(e) = emoji {
-        form = form.text("emoji", e);
+        form = form.text("emoji", &e);
     }
-    let part = reqwest::multipart::Part::bytes(bytes)
-        .file_name("clip.ogg")
-        .mime_str("audio/ogg")
-        .map_err(|e| e.to_string())?;
-    form = form.part("audio", part);
+    let form = form.file("audio", "clip.ogg", Some("audio/ogg"), &bytes)?;
 
-    crate::http::send_json(
-        state
-            .http_client
-            .post(format!("{hub_url}/soundboard"))
-            .bearer_auth(&token)
-            .multipart(form),
-    )
-    .await
+    hub.post("/soundboard").multipart(form).send_json().await
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -94,14 +76,8 @@ pub(crate) struct SoundboardSettings {
 pub(crate) async fn soundboard_get_settings(
     state: State<'_, AppState>,
 ) -> Result<SoundboardSettings, String> {
-    let (hub_url, token) = crate::state::active_session(&state)?;
-    crate::http::send_json(
-        state
-            .http_client
-            .get(format!("{hub_url}/soundboard/settings"))
-            .bearer_auth(&token),
-    )
-    .await
+    let hub = crate::state::active_api(&state)?;
+    hub.get("/soundboard/settings").send_json().await
 }
 
 #[tauri::command]
@@ -109,28 +85,20 @@ pub(crate) async fn soundboard_delete_clip(
     state: State<'_, AppState>,
     clip_id: String,
 ) -> Result<(), String> {
-    let (hub_url, token) = crate::state::active_session(&state)?;
-    crate::http::send_ok(
-        state
-            .http_client
-            .delete(format!("{hub_url}/soundboard/{clip_id}"))
-            .bearer_auth(&token),
-    )
-    .await?;
+    let hub = crate::state::active_api(&state)?;
+    hub.delete(format!("/soundboard/{clip_id}"))
+        .send_ok()
+        .await?;
     Ok(())
 }
 
 async fn fetch_clip_bytes(state: &State<'_, AppState>, clip_id: &str) -> Result<Vec<u8>, String> {
-    let (hub_url, token) = crate::state::active_session(state)?;
-    let resp = crate::http::send_ok(
-        state
-            .http_client
-            .get(format!("{hub_url}/soundboard/{clip_id}/audio"))
-            .bearer_auth(&token),
-    )
-    .await?;
-    let bytes = resp.bytes().await.map_err(|e| format!("Read error: {e}"))?;
-    Ok(bytes.to_vec())
+    let hub = crate::state::active_api(state)?;
+    let resp = hub
+        .get(format!("/soundboard/{clip_id}/audio"))
+        .send_ok()
+        .await?;
+    Ok(resp.into_bytes())
 }
 
 /// Fetches, decodes, and mixes a clip into the active voice session's
@@ -171,13 +139,11 @@ pub(crate) async fn soundboard_play_clip(
 
     // Attribution event only (soundboard.md §1) -- best-effort, mirrors the
     // web client not blocking playback on it.
-    let (hub_url, token) = crate::state::active_session(&state)?;
-    let _ = state
-        .http_client
-        .post(format!("{hub_url}/soundboard/{clip_id}/played"))
-        .bearer_auth(&token)
+    let hub = crate::state::active_api(&state)?;
+    let _ = hub
+        .post(format!("/soundboard/{clip_id}/played"))
         .json(&serde_json::json!({ "channel_id": channel_id }))
-        .send_retrying()
+        .send()
         .await;
 
     Ok(())

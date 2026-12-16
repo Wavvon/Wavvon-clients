@@ -1,88 +1,25 @@
 use crate::auth_creds::HubIdentity;
-use crate::http::SendRetrying;
-use crate::state::{active_session, AppState};
+use crate::hub_api::HubApi;
+use crate::state::{active_api, AppState};
 use crate::types::{AttachmentInfo, ConversationInfo, DmMessageInfo, FriendInfo};
 use std::collections::HashMap;
 use tauri::State;
 use wavvon_sdk::dm::{MessagesPage, Via};
-use wavvon_sdk::{AuthSession, DmMessage, DmPlaintext, Dms, DmsOptions, Error, StateStore};
-
-// The hub the DM commands speak to, the way it knows us.
-struct DmHub {
-    hub_id: String,
-    hub_url: String,
-    token: String,
-    canonical: String,
-}
-
-fn active_dm_hub(state: &AppState) -> Result<DmHub, String> {
-    let active_id = state
-        .active_hub
-        .lock()
-        .unwrap()
-        .clone()
-        .ok_or("No active hub")?;
-    let hubs = state.hubs.lock().unwrap();
-    let s = hubs.get(&active_id).ok_or("Active hub not connected")?;
-    Ok(DmHub {
-        hub_id: s.hub_id.clone(),
-        hub_url: s.hub_url.clone(),
-        token: s.token.clone(),
-        canonical: s.canonical_pubkey.clone(),
-    })
-}
-
-fn dm_hub_for_url(state: &AppState, hub_url: &str) -> Result<DmHub, String> {
-    let wanted = hub_url.trim_end_matches('/');
-    let hubs = state.hubs.lock().unwrap();
-    hubs.values()
-        .find(|s| s.hub_url.trim_end_matches('/') == wanted)
-        .map(|s| DmHub {
-            hub_id: s.hub_id.clone(),
-            hub_url: s.hub_url.clone(),
-            token: s.token.clone(),
-            canonical: s.canonical_pubkey.clone(),
-        })
-        .ok_or_else(|| format!("No active session for hub: {hub_url}"))
-}
-
-async fn sdk_client(
-    http: &reqwest::Client,
-    hub: &DmHub,
-    store: std::sync::Arc<dyn StateStore>,
-) -> Result<wavvon_sdk::Client, String> {
-    let creds = crate::auth_creds::load_active_credentials()?;
-    creds
-        .adopt_session(
-            &hub.hub_url,
-            http,
-            AuthSession {
-                token: hub.token.clone(),
-                scope: "member".to_string(),
-                canonical_pubkey: hub.canonical.clone(),
-            },
-            Some(hub.hub_id.as_str())
-                .filter(|id| !id.is_empty() && !id.starts_with("alliance-visit:")),
-            Some(store),
-            |_| {},
-        )
-        .await
-}
+use wavvon_sdk::{DmMessage, DmPlaintext, Dms, DmsOptions, Error, StateStore};
 
 /// The active hub's DMs over the account's store.
 async fn active_dms(state: &AppState) -> Result<(Dms, wavvon_sdk::Client, String), String> {
-    let hub = active_dm_hub(state)?;
-    let store = crate::dm_store::active()?;
-    let client = sdk_client(&state.http_client, &hub, store.clone()).await?;
+    let client = active_api(state)?.client().clone();
+    let canonical = client.canonical_pubkey().ok_or("no session on this hub")?;
     let dms = Dms::new(
         &client,
         DmsOptions {
-            store: Some(store),
-            canonical_pubkey: Some(hub.canonical.clone()),
+            store: Some(crate::dm_store::active()?),
+            canonical_pubkey: Some(canonical.clone()),
             key_client: None,
         },
     );
-    Ok((dms, client, hub.canonical))
+    Ok((dms, client, canonical))
 }
 
 /// The error text the frontend matches on: a changed peer key is its own
@@ -90,7 +27,7 @@ async fn active_dms(state: &AppState) -> Result<(Dms, wavvon_sdk::Client, String
 fn dm_err(e: Error) -> String {
     match e {
         Error::DhKeyChanged { .. } => "dh_key_changed".to_string(),
-        other => other.to_string(),
+        other => crate::hub_api::sdk_error_text(&other),
     }
 }
 
@@ -118,30 +55,26 @@ fn dh_signer(me: &HubIdentity) -> Result<wavvon_sdk::Identity, String> {
 /// hub of the cached designation this client has a session with, else the
 /// active hub (Wavvon-clients#279). Reads and writes go to the same hub, so a
 /// friend added once is found again from any hub.
-fn friends_session(state: &AppState) -> Result<(String, String), String> {
+fn friends_api(state: &AppState) -> Result<HubApi, String> {
     let home = crate::home_hub::read_cached_designation()
         .map(|d| d.hubs)
         .unwrap_or_default();
     for url in &home {
-        if let Ok(token) = crate::state::session_for_url(state, url) {
-            return Ok((url.trim_end_matches('/').to_string(), token));
+        if let Ok(hub) = crate::state::api_for(state, url) {
+            return Ok(hub);
         }
     }
-    active_session(state)
+    active_api(state)
 }
 
 #[tauri::command]
 pub(crate) async fn list_friends(state: State<'_, AppState>) -> Result<Vec<FriendInfo>, String> {
-    let (hub_url, token) = friends_session(&state)?;
-    let client = state.http_client.clone();
-    client
-        .get(format!("{hub_url}/friends"))
-        .bearer_auth(&token)
-        .send_retrying()
+    let hub = friends_api(&state)?;
+    hub.get("/friends")
+        .send()
         .await
         .map_err(|e| format!("Failed: {e}"))?
         .json()
-        .await
         .map_err(|e| format!("Invalid: {e}"))
 }
 
@@ -149,16 +82,12 @@ pub(crate) async fn list_friends(state: State<'_, AppState>) -> Result<Vec<Frien
 pub(crate) async fn list_pending_friends(
     state: State<'_, AppState>,
 ) -> Result<Vec<FriendInfo>, String> {
-    let (hub_url, token) = friends_session(&state)?;
-    let client = state.http_client.clone();
-    client
-        .get(format!("{hub_url}/friends/pending"))
-        .bearer_auth(&token)
-        .send_retrying()
+    let hub = friends_api(&state)?;
+    hub.get("/friends/pending")
+        .send()
         .await
         .map_err(|e| format!("Failed: {e}"))?
         .json()
-        .await
         .map_err(|e| format!("Invalid: {e}"))
 }
 
@@ -169,19 +98,15 @@ pub(crate) async fn send_friend_request(
     display_name: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = friends_session(&state)?;
-    let client = state.http_client.clone();
-    crate::http::send_ok(
-        client
-            .post(format!("{hub_url}/friends"))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({
-                "target_public_key": target_public_key,
-                "hub_url": friend_hub_url,
-                "display_name": display_name,
-            })),
-    )
-    .await?;
+    let hub = friends_api(&state)?;
+    hub.post("/friends")
+        .json(&serde_json::json!({
+            "target_public_key": target_public_key,
+            "hub_url": friend_hub_url,
+            "display_name": display_name,
+        }))
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -190,14 +115,10 @@ pub(crate) async fn accept_friend(
     from_public_key: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = friends_session(&state)?;
-    let client = state.http_client.clone();
-    crate::http::send_ok(
-        client
-            .post(format!("{hub_url}/friends/{from_public_key}/accept"))
-            .bearer_auth(&token),
-    )
-    .await?;
+    let hub = friends_api(&state)?;
+    hub.post(format!("/friends/{from_public_key}/accept"))
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -206,14 +127,10 @@ pub(crate) async fn remove_friend(
     target_public_key: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = friends_session(&state)?;
-    let client = state.http_client.clone();
-    crate::http::send_ok(
-        client
-            .delete(format!("{hub_url}/friends/{target_public_key}"))
-            .bearer_auth(&token),
-    )
-    .await?;
+    let hub = friends_api(&state)?;
+    hub.delete(format!("/friends/{target_public_key}"))
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -417,22 +334,15 @@ pub(crate) async fn update_dm_blocks(
     blocked: Vec<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let base = hub_url.trim_end_matches('/');
+    let hub = active_api(&state)?;
     #[derive(serde::Serialize)]
     struct Payload {
-        blocked_pubkeys: Vec<String>,
+        pubkeys: Vec<String>,
     }
-    crate::http::send_ok(
-        state
-            .http_client
-            .put(format!("{base}/identity/dm-blocks"))
-            .bearer_auth(&token)
-            .json(&Payload {
-                blocked_pubkeys: blocked,
-            }),
-    )
-    .await?;
+    hub.put("/identity/dm-blocks")
+        .json(&Payload { pubkeys: blocked })
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -447,35 +357,21 @@ pub(crate) async fn publish_dh_key(state: State<'_, AppState>) -> Result<(), Str
     // which is not the same on every hub (see HubSession::canonical_pubkey).
     // Published under the wrong one the row fails its foreign key and nobody
     // can encrypt to this device at all.
-    let hub_sessions: Vec<(String, String, String)> = {
+    let clients: Vec<wavvon_sdk::Client> = {
         let sessions = state.hubs.lock().unwrap();
-        sessions
-            .values()
-            .map(|s| {
-                (
-                    s.hub_url.clone(),
-                    s.token.clone(),
-                    s.canonical_pubkey.clone(),
-                )
-            })
-            .collect()
+        sessions.values().map(|s| s.client.clone()).collect()
     };
-
-    for (hub_url, token, canonical) in hub_sessions {
-        let _ = publish_dh_key_to(&state.http_client, &hub_url, &token, &canonical).await;
+    for client in clients {
+        let _ = publish_dh_key_to(&client).await;
     }
     Ok(())
 }
 
 /// Publish this device's DH key on one hub, under the identity that hub
 /// seated us as. Fails only when the hub refused it or could not be asked.
-pub(crate) async fn publish_dh_key_to(
-    http: &reqwest::Client,
-    hub_url: &str,
-    token: &str,
-    canonical: &str,
-) -> Result<(), String> {
-    let me = crate::auth_creds::hub_identity(Some(canonical))?;
+pub(crate) async fn publish_dh_key_to(client: &wavvon_sdk::Client) -> Result<(), String> {
+    let canonical = client.canonical_pubkey().ok_or("no session on this hub")?;
+    let me = crate::auth_creds::hub_identity(Some(&canonical))?;
     // A paired device holds a subkey, and a DH record carries no cert to
     // chain it — only the device that holds the canonical seed can sign
     // one. The enrolling device already published it. (Web skips for the
@@ -483,13 +379,6 @@ pub(crate) async fn publish_dh_key_to(
     if matches!(me, HubIdentity::Paired { .. }) || me.pubkey() != canonical {
         return Ok(());
     }
-    let hub = DmHub {
-        hub_id: String::new(),
-        hub_url: hub_url.to_string(),
-        token: token.to_string(),
-        canonical: canonical.to_string(),
-    };
-    let client = sdk_client(http, &hub, crate::dm_store::active()?).await?;
     let signer = dh_signer(&me)?;
     client
         .publish_dh_key_as(&signer)
@@ -505,8 +394,7 @@ pub(crate) async fn accept_dh_key(
     hub_url: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let hub = dm_hub_for_url(&state, &hub_url)?;
-    let client = sdk_client(&state.http_client, &hub, crate::dm_store::active()?).await?;
+    let client = crate::state::api_for(&state, &hub_url)?.client().clone();
     match client.accept_dh_key(&pubkey).await {
         Ok(()) | Err(Error::RecipientHasNoKey { .. }) => Ok(()),
         Err(e) => Err(dm_err(e)),
@@ -522,8 +410,7 @@ pub(crate) async fn fetch_dh_key(
     hub_url: String,
     state: State<'_, AppState>,
 ) -> Result<Option<String>, String> {
-    let hub = dm_hub_for_url(&state, &hub_url)?;
-    let client = sdk_client(&state.http_client, &hub, crate::dm_store::active()?).await?;
+    let client = crate::state::api_for(&state, &hub_url)?.client().clone();
     match client.peer_dh_key(&pubkey).await {
         Ok(key) => Ok(Some(hex::encode(key))),
         Err(Error::RecipientHasNoKey { .. }) => Ok(None),
