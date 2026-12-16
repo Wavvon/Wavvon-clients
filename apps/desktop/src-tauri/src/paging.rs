@@ -20,13 +20,15 @@ use futures_util::StreamExt;
 use wavvon_sdk::pager::{pager_with, PagerOptions};
 use wavvon_sdk::Error;
 
+use crate::hub_api::HubApi;
+
 /// The hub clamps every one of these lists to 500.
 pub(crate) const LIST_PAGE_SIZE: usize = 500;
 
 /// Bounded so a server that stops advancing the cursor cannot spin here.
 pub(crate) const LIST_MAX_PAGES: usize = 40;
 
-/// GET `url` with `query`, following the cursor until a short page comes back.
+/// GET `path` with `query`, following the cursor until a short page comes back.
 ///
 /// `cursor_of` gives the keyset value a row carries — the last row's value is
 /// sent back as the next `cursor`. A row without one ends the walk.
@@ -44,9 +46,8 @@ pub(crate) const LIST_MAX_PAGES: usize = 40;
 /// Every other failure, a transient one included, still fails the call: a
 /// list that stopped for a reason nobody named is not passed off as complete.
 pub(crate) async fn walk_pages<T>(
-    client: &reqwest::Client,
-    token: &str,
-    url: &str,
+    hub: &HubApi,
+    path: &str,
     query: &[(&str, String)],
     cursor_of: impl Fn(&T) -> Option<String> + Send + 'static,
     label: &str,
@@ -54,9 +55,8 @@ pub(crate) async fn walk_pages<T>(
 where
     T: serde::de::DeserializeOwned + Send + 'static,
 {
-    let client = client.clone();
-    let token = token.to_string();
-    let url = url.to_string();
+    let hub = hub.clone();
+    let path = path.to_string();
     let query: Vec<(String, String)> = query
         .iter()
         .map(|(k, v)| ((*k).to_string(), v.clone()))
@@ -72,9 +72,8 @@ where
         },
         cursor_of,
         move |cursor, limit| {
-            let mut req = client
-                .get(&url)
-                .bearer_auth(&token)
+            let mut req = hub
+                .get(path.as_str())
                 .query(&query)
                 .query(&[("limit", limit.to_string())]);
             if let Some(c) = cursor {
@@ -82,7 +81,7 @@ where
             }
             let seen = seen.clone();
             async move {
-                let page: Vec<T> = crate::http::send_json(req).await.map_err(Error::Request)?;
+                let page: Vec<T> = req.send_json().await.map_err(Error::Request)?;
                 seen.store(page.len(), Ordering::Relaxed);
                 Ok(page)
             }
@@ -114,17 +113,15 @@ where
 
 /// `walk_pages` over raw JSON rows, keyed on the string field `cursor_field`.
 pub(crate) async fn fetch_all_pages(
-    client: &reqwest::Client,
-    token: &str,
-    url: &str,
+    hub: &HubApi,
+    path: &str,
     cursor_field: &str,
     label: &str,
 ) -> Result<Vec<serde_json::Value>, String> {
     let field = cursor_field.to_string();
     walk_pages(
-        client,
-        token,
-        url,
+        hub,
+        path,
         &[],
         move |row: &serde_json::Value| row.get(&field)?.as_str().map(str::to_string),
         label,
@@ -134,12 +131,11 @@ pub(crate) async fn fetch_all_pages(
 
 /// `fetch_all_pages`, deserialized into the caller's row type.
 pub(crate) async fn fetch_all_pages_as<T: serde::de::DeserializeOwned>(
-    client: &reqwest::Client,
-    token: &str,
-    url: &str,
+    hub: &HubApi,
+    path: &str,
     cursor_field: &str,
     label: &str,
 ) -> Result<Vec<T>, String> {
-    let rows = fetch_all_pages(client, token, url, cursor_field, label).await?;
+    let rows = fetch_all_pages(hub, path, cursor_field, label).await?;
     serde_json::from_value(serde_json::Value::Array(rows)).map_err(|e| format!("Invalid: {e}"))
 }

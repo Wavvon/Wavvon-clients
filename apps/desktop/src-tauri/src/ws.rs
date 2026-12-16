@@ -6,7 +6,10 @@ use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use wavvon_sdk::events::ChatMessage;
 use wavvon_sdk::voice::VoiceOptions;
-use wavvon_sdk::{AuthSession, ClientMessage, Event, EventSender, EventStream, EventsOptions};
+use wavvon_sdk::{
+    AuthSession, Client, ClientMessage, ConnectionState, Event, EventSender, EventStream,
+    EventsOptions, SocketState,
+};
 
 use crate::voice_room::{Emit, RoomRun};
 
@@ -61,37 +64,16 @@ fn frame_of(cmd: WsCommand) -> Option<serde_json::Value> {
 pub(crate) async fn spawn_ws_task(
     hub_id: String,
     hub_url: String,
-    token: String,
-    canonical_pubkey: String,
+    session: AuthSession,
     app: AppHandle,
-) -> Result<(mpsc::UnboundedSender<WsCommand>, JoinHandle<()>), String> {
-    let http = app.state::<AppState>().http_client.clone();
+) -> Result<(Client, mpsc::UnboundedSender<WsCommand>, JoinHandle<()>), String> {
     let creds = crate::auth_creds::load_active_credentials()?;
-    let renewed_app = app.clone();
-    let renewed_hub = hub_id.clone();
-    // A hub joined through an alliance visit has no saved key to hold it to.
-    let known_key = (!hub_id.starts_with("alliance-visit:")).then_some(hub_id.as_str());
     let client = creds
         .adopt_session(
             &hub_url,
-            &http,
-            AuthSession {
-                token,
-                scope: "member".to_string(),
-                canonical_pubkey,
-            },
-            known_key,
-            None,
-            move |session| {
-                // The SDK logged in again: REST calls read the token from the
-                // hub session.
-                if let Some(state) = renewed_app.try_state::<AppState>() {
-                    if let Some(hub) = state.hubs.lock().unwrap().get_mut(&renewed_hub) {
-                        hub.token = session.token.clone();
-                        hub.canonical_pubkey = session.canonical_pubkey.clone();
-                    }
-                }
-            },
+            session,
+            Some(hub_id.as_str()),
+            crate::dm_store::active()?,
         )
         .await
         .map_err(|e| format!("WebSocket connect failed: {e}"))?;
@@ -104,7 +86,9 @@ pub(crate) async fn spawn_ws_task(
 
     let (cmd_tx, mut cmd_rx) = mpsc::unbounded_channel::<WsCommand>();
     let mut sender = stream.sender();
-    let mut state_rx = client.state();
+    let mut session_rx = client.state();
+    let mut socket_rx = Some(stream.socket_states());
+    let held = client.clone();
     let dispatch = Dispatcher {
         app: app.clone(),
         hub_id: hub_id.clone(),
@@ -125,23 +109,17 @@ pub(crate) async fn spawn_ws_task(
         let mut room_rtt: Vec<f64> = Vec::new();
         // `hub-ws-status` fires on transitions, so the frontend's reconnect
         // banner does not flicker on every failed attempt.
-        let mut up = false;
+        let mut up = true;
+        // Said once per loss: every call of a lost session is refused again.
+        let mut lost = false;
+        dispatch.status(true);
         loop {
             tokio::select! {
                 item = next_item(&mut stream, &mut room) => match item {
                     Item::Stream(item) => match *item {
                     Some(Ok(event)) => {
-                        match &event {
-                            Event::Hello { .. } if !up => {
-                                up = true;
-                                dispatch.status(true);
-                            }
-                            Event::Pong { .. } => {
-                                if let Some(stream) = &stream {
-                                    dispatch.record_pong(stream);
-                                }
-                            }
-                            _ => {}
+                        if let (Event::Pong { .. }, Some(stream)) = (&event, &stream) {
+                            dispatch.record_pong(stream);
                         }
                         dispatch.handle(event);
                     }
@@ -171,22 +149,22 @@ pub(crate) async fn spawn_ws_task(
                         }
                     }
                 },
-                changed = state_rx.changed() => {
-                    if changed.is_err() {
-                        break;
+                open = socket_open(&mut socket_rx) => {
+                    if open != up {
+                        up = open;
+                        dispatch.status(up);
                     }
-                    let connected = matches!(
-                        *state_rx.borrow_and_update(),
-                        wavvon_sdk::ConnectionState::Connected
-                    );
-                    if !connected && up {
-                        up = false;
-                        dispatch.status(false);
-                    }
-                    // The room swallows the `hello` that says a socket is back.
-                    if connected && !up && room.is_some() {
-                        up = true;
-                        dispatch.status(true);
+                }
+                Ok(()) = session_rx.changed() => {
+                    // Signing in again was refused: nothing will retry it.
+                    let state = *session_rx.borrow_and_update();
+                    match state {
+                        ConnectionState::Closed if !lost => {
+                            lost = true;
+                            dispatch.session_lost();
+                        }
+                        ConnectionState::Connected => lost = false,
+                        _ => {}
                     }
                 }
                 Some(cmd) = cmd_rx.recv() => match cmd {
@@ -232,6 +210,7 @@ pub(crate) async fn spawn_ws_task(
                                 }
                                 // Frames go out on the new stream's channel.
                                 sender = reopened.sender();
+                                socket_rx = Some(states_of(&reopened));
                                 stream = Some(reopened);
                             }
                         }
@@ -241,6 +220,7 @@ pub(crate) async fn spawn_ws_task(
                         if room.is_none() && stream.is_none() {
                             let reopened = client.events(stream_options());
                             sender = reopened.sender();
+                            socket_rx = Some(states_of(&reopened));
                             stream = Some(reopened);
                         }
                     }
@@ -252,10 +232,36 @@ pub(crate) async fn spawn_ws_task(
                 },
             }
         }
+        if !lost && *session_rx.borrow() == ConnectionState::Closed {
+            dispatch.session_lost();
+        }
         dispatch.status(false);
     });
 
-    Ok((cmd_tx, task))
+    Ok((held, cmd_tx, task))
+}
+
+/// Whether the socket is open, each time that changes. Read from the socket
+/// and not from the session: a REST call that signs in again moves the
+/// session's state while the socket stays up.
+async fn socket_open(rx: &mut Option<tokio::sync::watch::Receiver<SocketState>>) -> bool {
+    if let Some(states) = rx.as_mut() {
+        if states.changed().await.is_ok() {
+            return *states.borrow_and_update() == SocketState::Open;
+        }
+        // The stream is gone. Its replacement brings a receiver of its own.
+        *rx = None;
+        return false;
+    }
+    std::future::pending().await
+}
+
+/// The states of a stream opened to replace another. Its current one counts as
+/// a change: it may have opened before anyone was listening.
+fn states_of(stream: &EventStream) -> tokio::sync::watch::Receiver<SocketState> {
+    let mut states = stream.socket_states();
+    states.mark_changed();
+    states
 }
 
 fn stream_options() -> EventsOptions {
@@ -345,6 +351,16 @@ impl Dispatcher {
             "hub-ws-status",
             serde_json::json!({ "hub_id": self.hub_id, "connected": connected }),
         );
+    }
+
+    fn session_lost(&self) {
+        let name = self.app.try_state::<AppState>().and_then(|state| {
+            let hubs = state.hubs.lock().ok()?;
+            hubs.get(&self.hub_id).map(|s| s.hub_name.clone())
+        });
+        if let Some(name) = name {
+            self.emit("hub-session-lost", serde_json::json!({ "hub_name": name }));
+        }
     }
 
     /// Emits `name` with `fields` and this hub's id.
@@ -521,7 +537,7 @@ impl Dispatcher {
                     .lock()
                     .unwrap()
                     .get(&self.hub_id)
-                    .is_some_and(|s| s.canonical_pubkey == public_key);
+                    .is_some_and(|s| s.canonical_pubkey() == public_key);
                 if mine {
                     self.emit(
                         "voice-talk-granted",
@@ -984,7 +1000,7 @@ pub(crate) async fn reauth_session(
     state: &State<'_, AppState>,
     app: &AppHandle,
     hub_id: &str,
-) -> Result<String, String> {
+) -> Result<(), String> {
     let hub_url = {
         let hubs = state.hubs.lock().unwrap();
         let s = hubs.get(hub_id).ok_or("Hub not connected")?;
@@ -1003,38 +1019,31 @@ pub(crate) async fn reauth_session(
             },
         )
         .await?;
-    let new_token = reauth.token;
 
     let (old_task, hub_id_clone) = {
         let mut hubs = state.hubs.lock().unwrap();
         let session = hubs.get_mut(hub_id).ok_or("Hub vanished mid-reauth")?;
-        session.token = new_token.clone();
-        session.canonical_pubkey = reauth.canonical_pubkey.clone();
         let old_task = std::mem::replace(&mut session.ws_task, tokio::spawn(async {}));
         (old_task, session.hub_id.clone())
     };
     old_task.abort();
 
-    let (new_cmd_tx, new_task) = spawn_ws_task(
-        hub_id_clone.clone(),
-        hub_url,
-        new_token.clone(),
-        reauth.canonical_pubkey,
-        app.clone(),
-    )
-    .await
-    .map_err(|e| format!("ws reconnect: {e}"))?;
+    let (new_client, new_cmd_tx, new_task) =
+        spawn_ws_task(hub_id_clone.clone(), hub_url, reauth, app.clone())
+            .await
+            .map_err(|e| format!("ws reconnect: {e}"))?;
 
     {
         let mut hubs = state.hubs.lock().unwrap();
         if let Some(session) = hubs.get_mut(hub_id) {
+            session.client = new_client;
             session.ws_tx = new_cmd_tx;
             session.ws_task = new_task;
         }
     }
 
     println!("Re-authenticated with hub {}", &hub_id_clone[..16]);
-    Ok(new_token)
+    Ok(())
 }
 
 pub(crate) fn recompute_proximity_gains(

@@ -19,6 +19,7 @@ mod dm_store;
 mod events_polls;
 mod home_hub;
 mod http;
+mod hub_api;
 mod hub_session;
 mod identity;
 mod identity_cmd;

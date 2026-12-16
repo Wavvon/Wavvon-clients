@@ -78,10 +78,23 @@ export function useHubLifecycle({
     }
   }
 
+  // The hub last asked for, ahead of `activeHubId` while the shell switches:
+  // a click back on the hub being left is a switch too.
+  const wantedHubIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    wantedHubIdRef.current = activeHubId;
+  }, [activeHubId]);
+  // Counts switches: there and back within one render leaves `activeHubId` as
+  // it was, though what loaded meanwhile may have come from the other hub.
+  const [hubSwitches, setHubSwitches] = useState(0);
+
   async function handleSwitchHub(hubId: string) {
-    if (hubId === activeHubId) return;
+    if (hubId === wantedHubIdRef.current) return;
+    wantedHubIdRef.current = hubId;
     try {
       await invoke("set_active_hub", { hubId });
+      if (wantedHubIdRef.current !== hubId) return;
+      setHubSwitches((n) => n + 1);
       setActiveHubId(hubId);
       setHubs((prev) =>
         prev.map((h) => ({ ...h, is_active: h.hub_id === hubId }))
@@ -89,6 +102,7 @@ export function useHubLifecycle({
       // Leave per-channel unread alone -- it'll clear when the user
       // actually opens the relevant channel.
     } catch (e) {
+      if (wantedHubIdRef.current === hubId) wantedHubIdRef.current = activeHubIdRef.current;
       setError(String(e));
     }
   }
@@ -97,14 +111,21 @@ export function useHubLifecycle({
   // question is not a yes/no — a removed *home* hub keeps receiving DMs the
   // client stops reading, and a `confirm("Leave...")` said the one word this
   // does not do (decisions.md, "Leave hub does not leave").
-  async function handleRemoveHub(hubId: string) {
+  // `leave` asks the hub to delete the membership first, then forgets it too.
+  async function handleRemoveHub(hubId: string, leave = false) {
     try {
-      await invoke("remove_hub", { hubId });
-      const remaining = await invoke<Hub[]>("list_hubs");
-      setHubs(remaining);
+      await invoke(leave ? "leave_hub" : "remove_hub", { hubId });
+      let remaining = await invoke<Hub[]>("list_hubs");
       if (activeHubId === hubId) {
-        setActiveHubId(remaining[0]?.hub_id ?? null);
+        const next = remaining[0]?.hub_id ?? null;
+        // The shell forgot its active hub with the one removed.
+        if (next) {
+          await invoke("set_active_hub", { hubId: next });
+          remaining = remaining.map((h) => ({ ...h, is_active: h.hub_id === next }));
+        }
+        setActiveHubId(next);
       }
+      setHubs(remaining);
       clearHubUnread(hubId);
       onHubRemovedReconnect(hubId);
     } catch (e) {
@@ -121,5 +142,6 @@ export function useHubLifecycle({
     handleReconnect,
     handleSwitchHub,
     handleRemoveHub,
+    hubSwitches,
   };
 }

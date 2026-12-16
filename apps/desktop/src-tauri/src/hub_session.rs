@@ -6,7 +6,6 @@ use crate::state::{AppState, HubSession};
 use crate::types::{HubInfo, InfoResponse, SavedHub};
 use crate::ws::spawn_ws_task;
 use tauri::{AppHandle, State};
-use wavvon_sdk::{AuthSession, Client};
 
 #[tauri::command]
 pub(crate) async fn add_hub(
@@ -38,7 +37,7 @@ async fn connect_hub(
         .get(format!("{hub_url}/info"))
         .send()
         .await
-        .map_err(|e| format!("Failed to reach hub: {e}"))?
+        .map_err(|e| unreachable_text(&e))?
         .json()
         .await
         .map_err(|e| format!("Invalid info response: {e}"))?;
@@ -68,7 +67,6 @@ async fn connect_hub(
             path,
         ));
     }
-    let token = auth.token;
 
     // Auth just told this hub which master we are (the cert rides on
     // /auth/verify), so the list is now findable — publish it if the identity
@@ -76,15 +74,24 @@ async fn connect_hub(
     // resolve is a list nobody looks up.
     crate::home_hub::ensure_designation(&hub_url, &client).await;
 
+    let (hub_client, cmd_tx, ws_task) =
+        spawn_ws_task(hub_id.clone(), hub_url.clone(), auth, app.clone()).await?;
+
+    let session = HubSession {
+        hub_id: hub_id.clone(),
+        hub_name: hub_name.clone(),
+        hub_url: hub_url.clone(),
+        hub_icon: hub_icon.clone(),
+        client: hub_client,
+        ws_tx: cmd_tx,
+        ws_task,
+    };
+
     let profile = load_profile();
     if let Some(default_profile) = profile.default_profile.clone() {
-        if let Ok(me_resp) = client
-            .get(format!("{hub_url}/me"))
-            .bearer_auth(&token)
-            .send()
-            .await
-        {
-            if let Ok(me) = me_resp.json::<serde_json::Value>().await {
+        let hub = session.api();
+        if let Ok(me_resp) = hub.get("/me").send().await {
+            if let Ok(me) = me_resp.json::<serde_json::Value>() {
                 let mut patch = serde_json::Map::new();
                 let has_name = me
                     .get("display_name")
@@ -113,9 +120,8 @@ async fn connect_hub(
                     }
                 }
                 if !patch.is_empty() {
-                    let _ = client
-                        .patch(format!("{hub_url}/me"))
-                        .bearer_auth(&token)
+                    let _ = hub
+                        .patch("/me")
                         .json(&serde_json::Value::Object(patch))
                         .send()
                         .await;
@@ -124,29 +130,12 @@ async fn connect_hub(
         }
     }
 
-    let (cmd_tx, ws_task) = spawn_ws_task(
-        hub_id.clone(),
-        hub_url.clone(),
-        token.clone(),
-        auth.canonical_pubkey.clone(),
-        app.clone(),
-    )
-    .await?;
-
-    let session = HubSession {
-        hub_id: hub_id.clone(),
-        hub_name: hub_name.clone(),
-        hub_url: hub_url.clone(),
-        hub_icon: hub_icon.clone(),
-        token,
-        canonical_pubkey: auth.canonical_pubkey,
-        ws_tx: cmd_tx,
-        ws_task,
-    };
-
     {
         let mut hubs = state.hubs.lock().unwrap();
-        hubs.insert(hub_id.clone(), session);
+        // The page connects again after a reload, and the hub counts sockets.
+        if let Some(previous) = hubs.insert(hub_id.clone(), session) {
+            previous.ws_task.abort();
+        }
     }
 
     {
@@ -236,18 +225,11 @@ pub(crate) fn set_active_hub(hub_id: String, state: State<'_, AppState>) -> Resu
 /// gets 409) leaves this client untouched rather than half-left.
 #[tauri::command]
 pub(crate) async fn leave_hub(hub_id: String, state: State<'_, AppState>) -> Result<(), String> {
-    let (hub_url, token) = {
+    let hub = {
         let hubs = state.hubs.lock().unwrap();
-        let s = hubs.get(&hub_id).ok_or("Hub not connected")?;
-        (s.hub_url.clone(), s.token.clone())
+        hubs.get(&hub_id).ok_or("Hub not connected")?.api()
     };
-    crate::http::send_ok(
-        state
-            .http_client
-            .delete(format!("{hub_url}/me"))
-            .bearer_auth(&token),
-    )
-    .await?;
+    hub.delete("/me").send_ok().await?;
     remove_hub(hub_id, state)
 }
 
@@ -381,6 +363,15 @@ pub(crate) async fn reconnect_hub(
     Ok(())
 }
 
+/// Why `/info` got no answer, in words for the person who typed the address.
+fn unreachable_text(e: &reqwest::Error) -> String {
+    if e.is_builder() {
+        return "This is not a hub address".to_string();
+    }
+    eprintln!("[hub] no answer: {e}");
+    "Cannot reach this hub: check the address and your connection".to_string()
+}
+
 #[tauri::command]
 pub(crate) async fn preview_hub_info(url: String) -> Result<InfoResponse, String> {
     let base = url.trim().trim_end_matches('/');
@@ -395,7 +386,7 @@ pub(crate) async fn preview_hub_info(url: String) -> Result<InfoResponse, String
         .get(format!("{base}/info"))
         .send()
         .await
-        .map_err(|e| format!("Cannot reach hub: {e}"))?;
+        .map_err(|e| unreachable_text(&e))?;
     if !resp.status().is_success() {
         return Err(format!("Hub returned {}", resp.status()));
     }
@@ -414,7 +405,7 @@ pub(crate) async fn get_hub_ws_info(
         "hub_name": s.hub_name,
         "hub_url": s.hub_url,
         "hub_icon": s.hub_icon,
-        "token": s.token,
+        "token": s.token(),
     }))
 }
 
@@ -496,38 +487,4 @@ pub(crate) async fn connection_stats(
         inbound_loss_percent,
         outbound_loss_percent,
     })
-}
-
-/// An SDK client on the session this shell already holds for `hub_url`, for
-/// the member-side routes the SDK exposes on `Client`.
-pub(crate) async fn session_client(state: &AppState, hub_url: &str) -> Result<Client, String> {
-    let wanted = hub_url.trim_end_matches('/');
-    let (token, canonical_pubkey, hub_id) = state
-        .hubs
-        .lock()
-        .map_err(|e| e.to_string())?
-        .values()
-        .find(|h| h.hub_url.trim_end_matches('/') == wanted)
-        .map(|h| {
-            (
-                h.token.clone(),
-                h.canonical_pubkey.clone(),
-                h.hub_id.clone(),
-            )
-        })
-        .ok_or_else(|| format!("No active session for hub: {hub_url}"))?;
-    crate::auth_creds::load_active_credentials()?
-        .adopt_session(
-            wanted,
-            &state.http_client,
-            AuthSession {
-                token,
-                scope: "member".to_string(),
-                canonical_pubkey,
-            },
-            Some(hub_id.as_str()).filter(|id| !id.is_empty() && !id.starts_with("alliance-visit:")),
-            None,
-            |_| {},
-        )
-        .await
 }

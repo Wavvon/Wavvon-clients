@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { parseHubInput } from "@wavvon/core";
 import type { Hub, LobbyStatus, Survey } from "../types";
@@ -54,8 +54,12 @@ export function useAddHubFlow({
   const [hubPreview, setHubPreview] = useState<HubPreviewState>({ state: "idle" });
   const [applicationPreview, setApplicationPreview] = useState<{ hubName: string; form: Survey } | null>(null);
 
+  const hubUrlRef = useRef(hubUrl);
+  hubUrlRef.current = hubUrl;
+
   function handleHubUrlChange(v: string) {
     setHubUrl(v);
+    setError(null);
     const parsed = parseHubInput(v);
     if (parsed?.inviteCode) setInviteCode(parsed.inviteCode);
   }
@@ -171,7 +175,8 @@ export function useAddHubFlow({
         else setError(i18n.t("errors.identity_not_loaded"));
         return;
       }
-      setError(String(e));
+      // An address typed meanwhile is not the one that failed.
+      if (hubUrlRef.current === hubUrl) setError(String(e));
     } finally {
       setLoading(false);
     }

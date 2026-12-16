@@ -1,20 +1,15 @@
-use crate::http::SendRetrying;
-use crate::state::{active_session, active_ws_tx, AppState, WsCommand};
+use crate::state::{active_api, active_ws_tx, AppState, WsCommand};
 use crate::types::ChannelInfo;
 use tauri::State;
 
 #[tauri::command]
 pub(crate) async fn list_channels(state: State<'_, AppState>) -> Result<Vec<ChannelInfo>, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    client
-        .get(format!("{hub_url}/channels"))
-        .bearer_auth(&token)
-        .send_retrying()
+    let hub = active_api(&state)?;
+    hub.get("/channels")
+        .send()
         .await
         .map_err(|e| format!("Failed: {e}"))?
         .json()
-        .await
         .map_err(|e| format!("Invalid: {e}"))
 }
 
@@ -22,16 +17,12 @@ pub(crate) async fn list_channels(state: State<'_, AppState>) -> Result<Vec<Chan
 pub(crate) async fn list_hub_emojis(
     state: State<'_, AppState>,
 ) -> Result<Vec<serde_json::Value>, String> {
-    let (hub_url, token) = active_session(&state)?;
-    state
-        .http_client
-        .get(format!("{hub_url}/emojis"))
-        .bearer_auth(&token)
-        .send_retrying()
+    let hub = active_api(&state)?;
+    hub.get("/emojis")
+        .send()
         .await
         .map_err(|e| e.to_string())?
         .json()
-        .await
         .map_err(|e| e.to_string())
 }
 
@@ -48,24 +39,20 @@ pub(crate) async fn create_channel(
     nsfw: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<ChannelInfo, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    crate::http::send_json(
-        client
-            .post(format!("{hub_url}/channels"))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({
-                "name": name,
-                "parent_id": parent_id,
-                "is_category": is_category,
-                "description": description,
-                "channel_type": channel_type,
-                "banner_url": banner_url,
-                "spawner_name_template": spawner_name_template,
-                "nsfw": nsfw.unwrap_or(false),
-            })),
-    )
-    .await
+    let hub = active_api(&state)?;
+    hub.post("/channels")
+        .json(&serde_json::json!({
+            "name": name,
+            "parent_id": parent_id,
+            "is_category": is_category,
+            "description": description,
+            "channel_type": channel_type,
+            "banner_url": banner_url,
+            "spawner_name_template": spawner_name_template,
+            "nsfw": nsfw.unwrap_or(false),
+        }))
+        .send_json()
+        .await
 }
 
 #[tauri::command]
@@ -74,15 +61,11 @@ pub(crate) async fn update_channel_description(
     description: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    crate::http::send_ok(
-        state
-            .http_client
-            .patch(format!("{hub_url}/channels/{channel_id}"))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({ "description": description })),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    hub.patch(format!("/channels/{channel_id}"))
+        .json(&serde_json::json!({ "description": description }))
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -92,15 +75,11 @@ pub(crate) async fn rename_channel(
     name: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    crate::http::send_ok(
-        state
-            .http_client
-            .patch(format!("{hub_url}/channels/{channel_id}"))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({ "name": name })),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    hub.patch(format!("/channels/{channel_id}"))
+        .json(&serde_json::json!({ "name": name }))
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -110,16 +89,12 @@ pub(crate) async fn move_channel(
     parent_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
+    let hub = active_api(&state)?;
     let body = serde_json::json!({ "parent_id": parent_id });
-    crate::http::send_ok(
-        state
-            .http_client
-            .patch(format!("{hub_url}/channels/{channel_id}"))
-            .bearer_auth(&token)
-            .json(&body),
-    )
-    .await?;
+    hub.patch(format!("/channels/{channel_id}"))
+        .json(&body)
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -131,17 +106,13 @@ pub(crate) async fn update_channel_appearance(
     custom_icon_svg: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
+    let hub = active_api(&state)?;
     let body =
         serde_json::json!({ "icon": icon, "color": color, "custom_icon_svg": custom_icon_svg });
-    crate::http::send_ok(
-        state
-            .http_client
-            .patch(format!("{hub_url}/channels/{channel_id}"))
-            .bearer_auth(&token)
-            .json(&body),
-    )
-    .await?;
+    hub.patch(format!("/channels/{channel_id}"))
+        .json(&body)
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -151,15 +122,11 @@ pub(crate) async fn set_forum_require_tag(
     require_tag: bool,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    crate::http::send_ok(
-        state
-            .http_client
-            .patch(format!("{hub_url}/channels/{channel_id}"))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({ "forum_require_tag": require_tag })),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    hub.patch(format!("/channels/{channel_id}"))
+        .json(&serde_json::json!({ "forum_require_tag": require_tag }))
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -170,15 +137,11 @@ pub(crate) async fn set_channel_slowmode(
     secs: i32,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    crate::http::send_ok(
-        state
-            .http_client
-            .patch(format!("{hub_url}/channels/{channel_id}"))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({ "slowmode_secs": secs })),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    hub.patch(format!("/channels/{channel_id}"))
+        .json(&serde_json::json!({ "slowmode_secs": secs }))
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -188,15 +151,11 @@ pub(crate) async fn set_channel_nsfw(
     nsfw: bool,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    crate::http::send_ok(
-        state
-            .http_client
-            .patch(format!("{hub_url}/channels/{channel_id}"))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({ "nsfw": nsfw })),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    hub.patch(format!("/channels/{channel_id}"))
+        .json(&serde_json::json!({ "nsfw": nsfw }))
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -208,15 +167,11 @@ pub(crate) async fn set_channel_default_shown(
     default_shown: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    crate::http::send_ok(
-        state
-            .http_client
-            .patch(format!("{hub_url}/channels/{channel_id}"))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({ "default_shown": default_shown })),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    hub.patch(format!("/channels/{channel_id}"))
+        .json(&serde_json::json!({ "default_shown": default_shown }))
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -228,17 +183,13 @@ pub(crate) async fn set_channel_visibility(
     shown: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let url = format!("{hub_url}/channels/{channel_id}/visibility");
+    let hub = active_api(&state)?;
+    let url = format!("/channels/{channel_id}/visibility");
     let req = match shown {
-        Some(shown) => state
-            .http_client
-            .put(url)
-            .bearer_auth(&token)
-            .json(&serde_json::json!({ "shown": shown })),
-        None => state.http_client.delete(url).bearer_auth(&token),
+        Some(shown) => hub.put(url).json(&serde_json::json!({ "shown": shown })),
+        None => hub.delete(url),
     };
-    crate::http::send_ok(req).await?;
+    req.send_ok().await?;
     Ok(())
 }
 
@@ -249,15 +200,11 @@ pub(crate) async fn set_channel_type(
     channel_type: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    crate::http::send_ok(
-        state
-            .http_client
-            .patch(format!("{hub_url}/channels/{channel_id}"))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({ "channel_type": channel_type })),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    hub.patch(format!("/channels/{channel_id}"))
+        .json(&serde_json::json!({ "channel_type": channel_type }))
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -266,15 +213,11 @@ pub(crate) async fn reorder_channels(
     channel_ids: Vec<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    crate::http::send_ok(
-        state
-            .http_client
-            .post(format!("{hub_url}/channels/reorder"))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({ "channel_ids": channel_ids })),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    hub.post("/channels/reorder")
+        .json(&serde_json::json!({ "channel_ids": channel_ids }))
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -283,14 +226,10 @@ pub(crate) async fn delete_channel(
     channel_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    crate::http::send_ok(
-        state
-            .http_client
-            .delete(format!("{hub_url}/channels/{channel_id}"))
-            .bearer_auth(&token),
-    )
-    .await?;
+    let hub = active_api(&state)?;
+    hub.delete(format!("/channels/{channel_id}"))
+        .send_ok()
+        .await?;
     Ok(())
 }
 
@@ -345,17 +284,15 @@ pub(crate) async fn patch_channel_banner_file(
     banner_file_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let resp = state
-        .http_client
-        .patch(format!("{hub_url}/channels/{channel_id}"))
-        .bearer_auth(&token)
+    let hub = active_api(&state)?;
+    let resp = hub
+        .patch(format!("/channels/{channel_id}"))
         .json(&serde_json::json!({ "banner_file_id": banner_file_id }))
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
     Ok(())
 }
@@ -367,7 +304,7 @@ pub(crate) async fn patch_channel_banner_url(
     banner_file_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
+    let hub = active_api(&state)?;
     // Only Some fields go in the body — the hub clears the other banner
     // source column when one is set, so sending an absent field as null
     // would wipe it (same omitted-vs-null trap as update_role).
@@ -378,16 +315,14 @@ pub(crate) async fn patch_channel_banner_url(
     if let Some(id) = banner_file_id {
         body.insert("banner_file_id".into(), serde_json::Value::String(id));
     }
-    let resp = state
-        .http_client
-        .patch(format!("{hub_url}/channels/{channel_id}"))
-        .bearer_auth(&token)
+    let resp = hub
+        .patch(format!("/channels/{channel_id}"))
         .json(&serde_json::Value::Object(body))
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
     Ok(())
 }

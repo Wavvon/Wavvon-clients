@@ -63,7 +63,7 @@ export function useChannelMessages({
   const [editingDraft, setEditingDraft] = useState("");
   const [replyTarget, setReplyTarget] = useState<Message | null>(null);
   const [pendingAttachments, setPendingAttachments] = useState<Attachment[]>([]);
-  const pendingFiles = usePendingFiles();
+  const pendingFiles = usePendingFiles(selectedChannel?.id ?? null);
   const [stickToBottom, setStickToBottom] = useState(true);
   const [newWhileScrolledUp, setNewWhileScrolledUp] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -204,11 +204,12 @@ export function useChannelMessages({
   async function handleSend() {
     if (!selectedChannel || (!inputText.trim() && pendingFiles.files.length === 0)) return;
     const text = inputText.trim();
+    const taken = pendingFiles.take();
     setInputText("");
     if (activeHubId) clearDraft(`${activeHubId}/${selectedChannel.id}`);
     try {
       const uploaded = await Promise.all(
-        pendingFiles.files.map((f) => uploadFile(selectedChannel.id, f.file, f.asFile)),
+        taken.files.map((f) => uploadFile(selectedChannel.id, f.file, f.asFile)),
       );
       const sent = await sendMessage(selectedChannel.id, text, uploaded.length ? uploaded.map((a) => a.id) : undefined, replyTarget?.id);
       // Render what the hub stored instead of waiting for the socket to echo
@@ -219,10 +220,11 @@ export function useChannelMessages({
       if (sent && sent.channel_id === selectedChannelIdRef.current) {
         setMessages((prev) => prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]);
       }
-      pendingFiles.clear();
+      taken.sent();
       setReplyTarget(null);
       onMessageSent?.();
     } catch (e) {
+      taken.putBack();
       const message = e instanceof Error ? e.message : String(e);
       const wait = slowmodeRetryAfter(message);
       onError(wait === null ? message : i18n.t("channel.slowmode_wait", { seconds: wait }));

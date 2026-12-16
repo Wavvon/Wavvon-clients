@@ -1,6 +1,6 @@
-use crate::http::SendRetrying;
-use crate::state::{active_session, AppState};
-use crate::types::{map_http_status, AppError, MessageInfo};
+use crate::hub_api::Multipart;
+use crate::state::{active_api, AppState};
+use crate::types::MessageInfo;
 use tauri::State;
 
 pub(crate) fn urlencoding_emoji(s: &str) -> String {
@@ -24,28 +24,21 @@ pub(crate) async fn get_messages(
     channel_id: String,
     cursor: Option<String>,
     state: State<'_, AppState>,
-) -> Result<Vec<MessageInfo>, AppError> {
-    let (hub_url, token) = active_session(&state).map_err(AppError::Internal)?;
-    let client = state.http_client.clone();
+) -> Result<Vec<MessageInfo>, String> {
+    let hub = active_api(&state)?;
     let mut query = vec![("limit", "50".to_string())];
     if let Some(cursor) = cursor {
         query.push(("cursor", cursor));
     }
-    let resp = client
-        .get(format!("{hub_url}/channels/{channel_id}/messages"))
+    let resp = hub
+        .get(format!("/channels/{channel_id}/messages"))
         .query(&query)
-        .bearer_auth(&token)
-        .send_retrying()
+        .send()
         .await?;
     if !resp.status().is_success() {
-        let status = resp.status();
-        let body = resp.text().await.unwrap_or_default();
-        return Err(map_http_status(status, body));
+        return Err(resp.text());
     }
-    let mut messages: Vec<MessageInfo> = resp
-        .json()
-        .await
-        .map_err(|e| AppError::Internal(e.to_string()))?;
+    let mut messages: Vec<MessageInfo> = resp.json().map_err(|e| e.to_string())?;
     messages.reverse();
     Ok(messages)
 }
@@ -56,17 +49,13 @@ pub(crate) async fn get_thread_replies(
     thread_root: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<serde_json::Value>, String> {
-    let (hub_url, token) = active_session(&state)?;
-    state
-        .http_client
-        .get(format!("{hub_url}/channels/{channel_id}/messages"))
+    let hub = active_api(&state)?;
+    hub.get(format!("/channels/{channel_id}/messages"))
         .query(&[("thread_root", &thread_root), ("limit", &"100".to_string())])
-        .bearer_auth(&token)
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| e.to_string())?
         .json()
-        .await
         .map_err(|e| e.to_string())
 }
 
@@ -76,21 +65,17 @@ pub(crate) async fn add_reaction(
     message_id: String,
     emoji: String,
     state: State<'_, AppState>,
-) -> Result<(), AppError> {
-    let (hub_url, token) = active_session(&state).map_err(AppError::Internal)?;
-    let client = state.http_client.clone();
-    let resp = client
+) -> Result<(), String> {
+    let hub = active_api(&state)?;
+    let resp = hub
         .post(format!(
-            "{hub_url}/channels/{channel_id}/messages/{message_id}/reactions"
+            "/channels/{channel_id}/messages/{message_id}/reactions"
         ))
-        .bearer_auth(&token)
         .json(&serde_json::json!({ "emoji": emoji }))
-        .send_retrying()
+        .send()
         .await?;
     if !resp.status().is_success() {
-        let status = resp.status();
-        let body = resp.text().await.unwrap_or_default();
-        return Err(map_http_status(status, body));
+        return Err(resp.text());
     }
     Ok(())
 }
@@ -101,21 +86,17 @@ pub(crate) async fn remove_reaction(
     message_id: String,
     emoji: String,
     state: State<'_, AppState>,
-) -> Result<(), AppError> {
-    let (hub_url, token) = active_session(&state).map_err(AppError::Internal)?;
+) -> Result<(), String> {
+    let hub = active_api(&state)?;
     let encoded = urlencoding_emoji(&emoji);
-    let resp = state
-        .http_client
+    let resp = hub
         .delete(format!(
-            "{hub_url}/channels/{channel_id}/messages/{message_id}/reactions/{encoded}"
+            "/channels/{channel_id}/messages/{message_id}/reactions/{encoded}"
         ))
-        .bearer_auth(&token)
-        .send_retrying()
+        .send()
         .await?;
     if !resp.status().is_success() {
-        let status = resp.status();
-        let body = resp.text().await.unwrap_or_default();
-        return Err(map_http_status(status, body));
+        return Err(resp.text());
     }
     Ok(())
 }
@@ -126,17 +107,14 @@ pub(crate) async fn search_messages(
     query: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<MessageInfo>, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let messages: Vec<MessageInfo> = state
-        .http_client
-        .get(format!("{hub_url}/channels/{channel_id}/messages"))
+    let hub = active_api(&state)?;
+    let messages: Vec<MessageInfo> = hub
+        .get(format!("/channels/{channel_id}/messages"))
         .query(&[("q", query.as_str())])
-        .bearer_auth(&token)
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| format!("Failed: {e}"))?
         .json()
-        .await
         .map_err(|e| format!("Invalid: {e}"))?;
     Ok(messages)
 }
@@ -146,20 +124,17 @@ pub(crate) async fn search_messages_global(
     q: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<serde_json::Value>, String> {
-    let (hub_url, token) = active_session(&state)?;
+    let hub = active_api(&state)?;
     let encoded_q = urlencoding_emoji(&q);
-    let res = state
-        .http_client
-        .get(format!("{hub_url}/search?q={encoded_q}&limit=20"))
-        .bearer_auth(&token)
-        .send_retrying()
+    let res = hub
+        .get(format!("/search?q={encoded_q}&limit=20"))
+        .send()
         .await
         .map_err(|e| e.to_string())?;
     if !res.status().is_success() {
         return Err(format!("HTTP {}", res.status()));
     }
     res.json::<Vec<serde_json::Value>>()
-        .await
         .map_err(|e| e.to_string())
 }
 
@@ -171,8 +146,8 @@ pub(crate) async fn send_message(
     reply_to: Option<String>,
     sticker_id: Option<String>,
     state: State<'_, AppState>,
-) -> Result<MessageInfo, AppError> {
-    let (hub_url, token) = active_session(&state).map_err(AppError::Internal)?;
+) -> Result<MessageInfo, String> {
+    let hub = active_api(&state)?;
     let mut body = serde_json::json!({
         "content": content,
         "attachment_ids": attachment_ids.unwrap_or_default(),
@@ -181,21 +156,15 @@ pub(crate) async fn send_message(
     if let Some(id) = sticker_id {
         body["sticker_id"] = serde_json::Value::String(id);
     }
-    let resp = state
-        .http_client
-        .post(format!("{hub_url}/channels/{channel_id}/messages"))
-        .bearer_auth(&token)
+    let resp = hub
+        .post(format!("/channels/{channel_id}/messages"))
         .json(&body)
-        .send_retrying()
+        .send()
         .await?;
     if !resp.status().is_success() {
-        let status = resp.status();
-        let body = resp.text().await.unwrap_or_default();
-        return Err(map_http_status(status, body));
+        return Err(resp.text());
     }
-    resp.json()
-        .await
-        .map_err(|e| AppError::Internal(e.to_string()))
+    resp.json().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -204,25 +173,17 @@ pub(crate) async fn edit_message(
     message_id: String,
     content: String,
     state: State<'_, AppState>,
-) -> Result<MessageInfo, AppError> {
-    let (hub_url, token) = active_session(&state).map_err(AppError::Internal)?;
-    let resp = state
-        .http_client
-        .patch(format!(
-            "{hub_url}/channels/{channel_id}/messages/{message_id}"
-        ))
-        .bearer_auth(&token)
+) -> Result<MessageInfo, String> {
+    let hub = active_api(&state)?;
+    let resp = hub
+        .patch(format!("/channels/{channel_id}/messages/{message_id}"))
         .json(&serde_json::json!({ "content": content }))
-        .send_retrying()
+        .send()
         .await?;
     if !resp.status().is_success() {
-        let status = resp.status();
-        let body = resp.text().await.unwrap_or_default();
-        return Err(map_http_status(status, body));
+        return Err(resp.text());
     }
-    resp.json()
-        .await
-        .map_err(|e| AppError::Internal(e.to_string()))
+    resp.json().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -230,20 +191,14 @@ pub(crate) async fn delete_message(
     channel_id: String,
     message_id: String,
     state: State<'_, AppState>,
-) -> Result<(), AppError> {
-    let (hub_url, token) = active_session(&state).map_err(AppError::Internal)?;
-    let resp = state
-        .http_client
-        .delete(format!(
-            "{hub_url}/channels/{channel_id}/messages/{message_id}"
-        ))
-        .bearer_auth(&token)
-        .send_retrying()
+) -> Result<(), String> {
+    let hub = active_api(&state)?;
+    let resp = hub
+        .delete(format!("/channels/{channel_id}/messages/{message_id}"))
+        .send()
         .await?;
     if !resp.status().is_success() {
-        let status = resp.status();
-        let body = resp.text().await.unwrap_or_default();
-        return Err(map_http_status(status, body));
+        return Err(resp.text());
     }
     Ok(())
 }
@@ -255,7 +210,7 @@ pub(crate) async fn forum_list_posts(
     tag_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let (hub_url, token) = active_session(&state)?;
+    let hub = active_api(&state)?;
     // Matches FORUM_PAGE_SIZE in packages/ui: a full page is how the UI
     // knows to offer more.
     let mut query = vec![("limit", "50".to_string())];
@@ -265,18 +220,16 @@ pub(crate) async fn forum_list_posts(
     if let Some(t) = tag_id {
         query.push(("tag", t));
     }
-    let resp = state
-        .http_client
-        .get(format!("{hub_url}/channels/{channel_id}/posts"))
-        .bearer_auth(&token)
+    let resp = hub
+        .get(format!("/channels/{channel_id}/posts"))
         .query(&query)
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    resp.json().await.map_err(|e| e.to_string())
+    resp.json().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -286,22 +239,16 @@ pub(crate) async fn forum_get_post(
     after: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let mut req = state
-        .http_client
-        .get(format!("{hub_url}/channels/{channel_id}/posts/{post_id}"));
+    let hub = active_api(&state)?;
+    let mut req = hub.get(format!("/channels/{channel_id}/posts/{post_id}"));
     if let Some(after) = after {
         req = req.query(&[("after", after)]);
     }
-    let resp = req
-        .bearer_auth(&token)
-        .send_retrying()
-        .await
-        .map_err(|e| e.to_string())?;
+    let resp = req.send().await.map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    resp.json().await.map_err(|e| e.to_string())
+    resp.json().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -313,19 +260,17 @@ pub(crate) async fn forum_create_post(
     attachment_ids: Option<Vec<String>>,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let resp = state
-        .http_client
-        .post(format!("{hub_url}/channels/{channel_id}/posts"))
-        .bearer_auth(&token)
-        .json(&serde_json::json!({ "title": title, "body": body, "tag_ids": tag_ids, "attachment_ids": attachment_ids }))
-        .send_retrying()
+    let hub = active_api(&state)?;
+    let resp = hub
+        .post(format!("/channels/{channel_id}/posts"))
+        .json(&serde_json::json!({ "title": title, "body": body, "tag_ids": tag_ids, "attachment_ids": attachment_ids.unwrap_or_default() }))
+        .send()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    resp.json().await.map_err(|e| e.to_string())
+    resp.json().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -337,21 +282,19 @@ pub(crate) async fn forum_create_reply(
     attachment_ids: Option<Vec<String>>,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let resp = state
-        .http_client
+    let hub = active_api(&state)?;
+    let resp = hub
         .post(format!(
-            "{hub_url}/channels/{channel_id}/posts/{post_id}/replies"
+            "/channels/{channel_id}/posts/{post_id}/replies"
         ))
-        .bearer_auth(&token)
-        .json(&serde_json::json!({ "body": body, "reply_to_id": reply_to_id, "attachment_ids": attachment_ids }))
-        .send_retrying()
+        .json(&serde_json::json!({ "body": body, "reply_to_id": reply_to_id, "attachment_ids": attachment_ids.unwrap_or_default() }))
+        .send()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    resp.json().await.map_err(|e| e.to_string())
+    resp.json().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -361,27 +304,16 @@ pub(crate) async fn forum_pin_post(
     pin: bool,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let url = format!("{hub_url}/channels/{channel_id}/posts/{post_id}/pin");
+    let hub = active_api(&state)?;
+    let url = format!("/channels/{channel_id}/posts/{post_id}/pin");
     let resp = if pin {
-        state
-            .http_client
-            .post(&url)
-            .bearer_auth(&token)
-            .body("")
-            .send_retrying()
-            .await
+        hub.post(&url).send().await
     } else {
-        state
-            .http_client
-            .delete(&url)
-            .bearer_auth(&token)
-            .send_retrying()
-            .await
+        hub.delete(&url).send().await
     }
     .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
     Ok(())
 }
@@ -393,27 +325,16 @@ pub(crate) async fn forum_lock_post(
     lock: bool,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let url = format!("{hub_url}/channels/{channel_id}/posts/{post_id}/lock");
+    let hub = active_api(&state)?;
+    let url = format!("/channels/{channel_id}/posts/{post_id}/lock");
     let resp = if lock {
-        state
-            .http_client
-            .post(&url)
-            .bearer_auth(&token)
-            .body("")
-            .send_retrying()
-            .await
+        hub.post(&url).send().await
     } else {
-        state
-            .http_client
-            .delete(&url)
-            .bearer_auth(&token)
-            .send_retrying()
-            .await
+        hub.delete(&url).send().await
     }
     .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
     Ok(())
 }
@@ -427,23 +348,21 @@ pub(crate) async fn forum_edit_post(
     tag_ids: Option<Vec<String>>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
+    let hub = active_api(&state)?;
     // tag_ids omitted means "unchanged" (forum.md §10.2 -- the omitted-vs-null
     // trap, CLAUDE.md); only include it in the body when the caller passed one.
     let mut json_body = serde_json::json!({ "title": title, "body": body });
     if let Some(ids) = tag_ids {
         json_body["tag_ids"] = serde_json::json!(ids);
     }
-    let resp = state
-        .http_client
-        .patch(format!("{hub_url}/channels/{channel_id}/posts/{post_id}"))
-        .bearer_auth(&token)
+    let resp = hub
+        .patch(format!("/channels/{channel_id}/posts/{post_id}"))
         .json(&json_body)
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
     Ok(())
 }
@@ -454,16 +373,14 @@ pub(crate) async fn forum_delete_post(
     post_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let resp = state
-        .http_client
-        .delete(format!("{hub_url}/channels/{channel_id}/posts/{post_id}"))
-        .bearer_auth(&token)
-        .send_retrying()
+    let hub = active_api(&state)?;
+    let resp = hub
+        .delete(format!("/channels/{channel_id}/posts/{post_id}"))
+        .send()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
     Ok(())
 }
@@ -476,19 +393,17 @@ pub(crate) async fn forum_edit_reply(
     body: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let resp = state
-        .http_client
+    let hub = active_api(&state)?;
+    let resp = hub
         .patch(format!(
-            "{hub_url}/channels/{channel_id}/posts/{post_id}/replies/{reply_id}"
+            "/channels/{channel_id}/posts/{post_id}/replies/{reply_id}"
         ))
-        .bearer_auth(&token)
         .json(&serde_json::json!({ "body": body }))
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
     Ok(())
 }
@@ -500,18 +415,16 @@ pub(crate) async fn forum_delete_reply(
     reply_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let resp = state
-        .http_client
+    let hub = active_api(&state)?;
+    let resp = hub
         .delete(format!(
-            "{hub_url}/channels/{channel_id}/posts/{post_id}/replies/{reply_id}"
+            "/channels/{channel_id}/posts/{post_id}/replies/{reply_id}"
         ))
-        .bearer_auth(&token)
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
     Ok(())
 }
@@ -523,19 +436,15 @@ pub(crate) async fn forum_add_post_reaction(
     emoji: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let resp = state
-        .http_client
-        .post(format!(
-            "{hub_url}/channels/{channel_id}/posts/{post_id}/reactions"
-        ))
-        .bearer_auth(&token)
+    let hub = active_api(&state)?;
+    let resp = hub
+        .post(format!("/channels/{channel_id}/posts/{post_id}/reactions"))
         .json(&serde_json::json!({ "emoji": emoji }))
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
     Ok(())
 }
@@ -547,19 +456,17 @@ pub(crate) async fn forum_remove_post_reaction(
     emoji: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
+    let hub = active_api(&state)?;
     let encoded = urlencoding_emoji(&emoji);
-    let resp = state
-        .http_client
+    let resp = hub
         .delete(format!(
-            "{hub_url}/channels/{channel_id}/posts/{post_id}/reactions/{encoded}"
+            "/channels/{channel_id}/posts/{post_id}/reactions/{encoded}"
         ))
-        .bearer_auth(&token)
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
     Ok(())
 }
@@ -572,19 +479,17 @@ pub(crate) async fn forum_add_reply_reaction(
     emoji: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let resp = state
-        .http_client
+    let hub = active_api(&state)?;
+    let resp = hub
         .post(format!(
-            "{hub_url}/channels/{channel_id}/posts/{post_id}/replies/{reply_id}/reactions"
+            "/channels/{channel_id}/posts/{post_id}/replies/{reply_id}/reactions"
         ))
-        .bearer_auth(&token)
         .json(&serde_json::json!({ "emoji": emoji }))
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
     Ok(())
 }
@@ -597,19 +502,17 @@ pub(crate) async fn forum_remove_reply_reaction(
     emoji: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
+    let hub = active_api(&state)?;
     let encoded = urlencoding_emoji(&emoji);
-    let resp = state
-        .http_client
+    let resp = hub
         .delete(format!(
-            "{hub_url}/channels/{channel_id}/posts/{post_id}/replies/{reply_id}/reactions/{encoded}"
+            "/channels/{channel_id}/posts/{post_id}/replies/{reply_id}/reactions/{encoded}"
         ))
-        .bearer_auth(&token)
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
     Ok(())
 }
@@ -622,18 +525,16 @@ pub(crate) async fn get_unread_counts(
     hub_url: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<serde_json::Value>, String> {
-    let (hub_url, token) = crate::state::session_or_active(&state, hub_url)?;
-    let resp = state
-        .http_client
-        .get(format!("{hub_url}/channels/unread"))
-        .bearer_auth(&token)
-        .send_retrying()
+    let hub = crate::state::api_or_active(&state, hub_url)?;
+    let resp = hub
+        .get("/channels/unread")
+        .send()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    resp.json().await.map_err(|e| e.to_string())
+    resp.json().map_err(|e| e.to_string())
 }
 
 /// Marks a channel read, or with `message_id` unread from that message, on
@@ -647,23 +548,21 @@ pub(crate) async fn mark_channel_read(
     hub_url: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Option<i64>, String> {
-    let (hub_url, token) = crate::state::session_or_active(&state, hub_url)?;
+    let hub = crate::state::api_or_active(&state, hub_url)?;
     let body = match message_id {
         Some(id) => serde_json::json!({ "message_id": id }),
         None => serde_json::json!({}),
     };
-    let resp = state
-        .http_client
-        .post(format!("{hub_url}/channels/{channel_id}/read"))
-        .bearer_auth(&token)
+    let resp = hub
+        .post(format!("/channels/{channel_id}/read"))
         .json(&body)
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    let json: Option<serde_json::Value> = resp.json().await.ok();
+    let json: Option<serde_json::Value> = resp.json().ok();
     Ok(json.and_then(|v| v["previous_last_read_at"].as_i64()))
 }
 
@@ -674,18 +573,16 @@ pub(crate) async fn list_notifications(
     hub_url: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<serde_json::Value>, String> {
-    let (hub_url, token) = crate::state::session_or_active(&state, Some(hub_url))?;
-    let resp = state
-        .http_client
-        .get(format!("{hub_url}/notifications?limit=100"))
-        .bearer_auth(&token)
-        .send_retrying()
+    let hub = crate::state::api_or_active(&state, Some(hub_url))?;
+    let resp = hub
+        .get("/notifications?limit=100")
+        .send()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    resp.json().await.map_err(|e| e.to_string())
+    resp.json().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -694,19 +591,15 @@ pub(crate) async fn mark_post_read(
     post_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let resp = state
-        .http_client
-        .post(format!(
-            "{hub_url}/channels/{channel_id}/posts/{post_id}/read"
-        ))
-        .bearer_auth(&token)
+    let hub = active_api(&state)?;
+    let resp = hub
+        .post(format!("/channels/{channel_id}/posts/{post_id}/read"))
         .json(&serde_json::json!({}))
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
     Ok(())
 }
@@ -716,18 +609,16 @@ pub(crate) async fn forum_list_tags(
     channel_id: String,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let resp = state
-        .http_client
-        .get(format!("{hub_url}/channels/{channel_id}/tags"))
-        .bearer_auth(&token)
-        .send_retrying()
+    let hub = active_api(&state)?;
+    let resp = hub
+        .get(format!("/channels/{channel_id}/tags"))
+        .send()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    resp.json().await.map_err(|e| e.to_string())
+    resp.json().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -738,19 +629,17 @@ pub(crate) async fn forum_create_tag(
     position: Option<i64>,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let resp = state
-        .http_client
-        .post(format!("{hub_url}/channels/{channel_id}/tags"))
-        .bearer_auth(&token)
+    let hub = active_api(&state)?;
+    let resp = hub
+        .post(format!("/channels/{channel_id}/tags"))
         .json(&serde_json::json!({ "label": label, "color": color, "position": position }))
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    resp.json().await.map_err(|e| e.to_string())
+    resp.json().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -761,7 +650,7 @@ pub(crate) async fn forum_edit_tag(
     position: Option<i64>,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let (hub_url, token) = active_session(&state)?;
+    let hub = active_api(&state)?;
     // Only Some fields ride the PATCH -- an omitted field must stay
     // unchanged (the tag editor calls this once per touched field), same
     // omitted-vs-null trap as update_role.
@@ -775,18 +664,16 @@ pub(crate) async fn forum_edit_tag(
     if let Some(p) = position {
         body.insert("position".into(), serde_json::json!(p));
     }
-    let resp = state
-        .http_client
-        .patch(format!("{hub_url}/tags/{tag_id}"))
-        .bearer_auth(&token)
+    let resp = hub
+        .patch(format!("/tags/{tag_id}"))
         .json(&serde_json::Value::Object(body))
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    resp.json().await.map_err(|e| e.to_string())
+    resp.json().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -794,16 +681,14 @@ pub(crate) async fn forum_delete_tag(
     tag_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let resp = state
-        .http_client
-        .delete(format!("{hub_url}/tags/{tag_id}"))
-        .bearer_auth(&token)
-        .send_retrying()
+    let hub = active_api(&state)?;
+    let resp = hub
+        .delete(format!("/tags/{tag_id}"))
+        .send()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
     Ok(())
 }
@@ -815,20 +700,9 @@ pub(crate) async fn pin_message(
     message_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let url = format!(
-        "{}/channels/{}/pins/{}",
-        hub_url.trim_end_matches('/'),
-        channel_id,
-        message_id
-    );
-    state
-        .http_client
-        .post(&url)
-        .bearer_auth(&token)
-        .send_retrying()
-        .await
-        .map_err(|e| e.to_string())?;
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let url = format!("/channels/{}/pins/{}", channel_id, message_id);
+    hub.post(&url).send().await.map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -839,20 +713,9 @@ pub(crate) async fn unpin_message(
     message_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let url = format!(
-        "{}/channels/{}/pins/{}",
-        hub_url.trim_end_matches('/'),
-        channel_id,
-        message_id
-    );
-    state
-        .http_client
-        .delete(&url)
-        .bearer_auth(&token)
-        .send_retrying()
-        .await
-        .map_err(|e| e.to_string())?;
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let url = format!("/channels/{}/pins/{}", channel_id, message_id);
+    hub.delete(&url).send().await.map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -862,20 +725,10 @@ pub(crate) async fn get_pinned_messages(
     channel_id: String,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let url = format!(
-        "{}/channels/{}/pins",
-        hub_url.trim_end_matches('/'),
-        channel_id
-    );
-    let rows = crate::paging::fetch_all_pages(
-        &state.http_client,
-        &token,
-        &url,
-        "message_id",
-        "get_pinned_messages",
-    )
-    .await?;
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let url = format!("/channels/{}/pins", channel_id);
+    let rows =
+        crate::paging::fetch_all_pages(&hub, &url, "message_id", "get_pinned_messages").await?;
     Ok(serde_json::Value::Array(rows))
 }
 
@@ -895,7 +748,7 @@ pub(crate) async fn upload_file(
     file_path: String,
     state: State<'_, AppState>,
 ) -> Result<UploadResult, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
+    let hub = crate::state::api_for(&state, &hub_url)?;
     let path = std::path::Path::new(&file_path);
     let filename = path
         .file_name()
@@ -907,28 +760,18 @@ pub(crate) async fn upload_file(
     let mime_type = mime_guess::from_path(path)
         .first_or_octet_stream()
         .to_string();
-    let part = reqwest::multipart::Part::bytes(bytes)
-        .file_name(filename.clone())
-        .mime_str(&mime_type)
-        .map_err(|e| e.to_string())?;
-    let form = reqwest::multipart::Form::new().part("file", part);
-    let url = format!(
-        "{}/channels/{}/upload",
-        hub_url.trim_end_matches('/'),
-        channel_id
-    );
-    let res = state
-        .http_client
+    let form = Multipart::new().file("file", &filename, Some(&mime_type), &bytes)?;
+    let url = format!("/channels/{}/upload", channel_id);
+    let res = hub
         .post(&url)
-        .bearer_auth(&token)
         .multipart(form)
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| e.to_string())?;
     if !res.status().is_success() {
         return Err(format!("Upload failed: HTTP {}", res.status()));
     }
-    let json: serde_json::Value = res.json().await.map_err(|e| e.to_string())?;
+    let json: serde_json::Value = res.json().map_err(|e| e.to_string())?;
     Ok(UploadResult {
         url: json["url"].as_str().unwrap_or("").to_string(),
         filename: json["name"].as_str().unwrap_or(&filename).to_string(),
@@ -951,31 +794,21 @@ pub(crate) async fn upload_file_bytes(
     state: State<'_, AppState>,
 ) -> Result<UploadResult, String> {
     use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
-    let token = crate::state::session_for_url(&state, &hub_url)?;
+    let hub = crate::state::api_for(&state, &hub_url)?;
     let bytes = B64.decode(&bytes_b64).map_err(|e| e.to_string())?;
     let size_bytes = bytes.len() as u64;
-    let part = reqwest::multipart::Part::bytes(bytes)
-        .file_name(filename.clone())
-        .mime_str(&mime_type)
-        .map_err(|e| e.to_string())?;
-    let form = reqwest::multipart::Form::new().part("file", part);
-    let url = format!(
-        "{}/channels/{}/upload",
-        hub_url.trim_end_matches('/'),
-        channel_id
-    );
-    let res = state
-        .http_client
+    let form = Multipart::new().file("file", &filename, Some(&mime_type), &bytes)?;
+    let url = format!("/channels/{}/upload", channel_id);
+    let res = hub
         .post(&url)
-        .bearer_auth(&token)
         .multipart(form)
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| e.to_string())?;
     if !res.status().is_success() {
         return Err(format!("Upload failed: HTTP {}", res.status()));
     }
-    let json: serde_json::Value = res.json().await.map_err(|e| e.to_string())?;
+    let json: serde_json::Value = res.json().map_err(|e| e.to_string())?;
     Ok(UploadResult {
         url: json["url"].as_str().unwrap_or("").to_string(),
         filename: json["name"].as_str().unwrap_or(&filename).to_string(),
@@ -997,28 +830,27 @@ pub(crate) async fn upload_attachment(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
-    let (hub_url, token) = active_session(&state)?;
+    let hub = active_api(&state)?;
     let bytes = B64.decode(&bytes_b64).map_err(|e| e.to_string())?;
-    let part = reqwest::multipart::Part::bytes(bytes)
-        .file_name(filename)
-        .mime_str(&mime_type)
-        .map_err(|e| e.to_string())?;
-    let mut form = reqwest::multipart::Form::new().part("file", part);
+    let mut form = Multipart::new().file("file", &filename, Some(&mime_type), &bytes)?;
     if as_file {
         form = form.text("as_file", "true");
     }
-    let res = state
-        .http_client
-        .post(format!("{hub_url}/channels/{channel_id}/upload"))
-        .bearer_auth(&token)
+    let res = hub
+        .post(format!("/channels/{channel_id}/upload"))
         .multipart(form)
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| e.to_string())?;
     if !res.status().is_success() {
         let status = res.status();
-        let body = res.text().await.unwrap_or_default();
-        return Err(format!("Upload failed: HTTP {status} {body}"));
+        let body = res.text();
+        // The hub's own words when it gave any.
+        return Err(if body.trim().is_empty() {
+            format!("Upload failed: HTTP {status}")
+        } else {
+            body
+        });
     }
-    res.json().await.map_err(|e| e.to_string())
+    res.json().map_err(|e| e.to_string())
 }

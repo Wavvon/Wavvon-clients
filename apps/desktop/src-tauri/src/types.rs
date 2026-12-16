@@ -4,49 +4,6 @@ use serde::{Deserialize, Serialize};
 // Typed command errors
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, serde::Serialize)]
-#[serde(tag = "code", content = "message")]
-pub(crate) enum AppError {
-    NotFound(String),
-    Forbidden(String),
-    RateLimit(String),
-    Network(String),
-    Internal(String),
-}
-
-impl std::fmt::Display for AppError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            AppError::NotFound(m) => write!(f, "NotFound: {m}"),
-            AppError::Forbidden(m) => write!(f, "Forbidden: {m}"),
-            AppError::RateLimit(m) => write!(f, "RateLimit: {m}"),
-            AppError::Network(m) => write!(f, "Network: {m}"),
-            AppError::Internal(m) => write!(f, "Internal: {m}"),
-        }
-    }
-}
-
-impl From<reqwest::Error> for AppError {
-    fn from(e: reqwest::Error) -> Self {
-        AppError::Network(e.to_string())
-    }
-}
-
-impl From<String> for AppError {
-    fn from(s: String) -> Self {
-        AppError::Internal(s)
-    }
-}
-
-pub(crate) fn map_http_status(status: reqwest::StatusCode, body: String) -> AppError {
-    match status.as_u16() {
-        404 => AppError::NotFound(body),
-        403 => AppError::Forbidden(body),
-        429 => AppError::RateLimit(body),
-        _ => AppError::Internal(body),
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Hub / session DTOs
 // ---------------------------------------------------------------------------

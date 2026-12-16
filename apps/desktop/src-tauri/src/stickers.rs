@@ -4,11 +4,11 @@
 //! the shared admin UI speaks the hub's own shapes, so the shell only adds the
 //! session's token and refuses anything that is not on the list.
 
-use crate::http::SendRetrying;
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use tauri::State;
 
-use crate::state::{active_session, AppState};
+use crate::hub_api::Multipart;
+use crate::state::{active_api, AppState};
 
 /// The only routes the pass-through will call. `/hub/settings` and `PATCH
 /// /hub` carry the `stickers_*` settings.
@@ -55,21 +55,15 @@ pub(crate) async fn sticker_api(
     if !allowed(&method, &path) {
         return Err(format!("not a sticker route: {method} {path}"));
     }
-    let (hub_url, token) = active_session(&state)?;
+    let hub = active_api(&state)?;
     let verb = reqwest::Method::from_bytes(method.as_bytes()).map_err(|e| e.to_string())?;
-    let mut req = state
-        .http_client
-        .request(verb, format!("{hub_url}{path}"))
-        .bearer_auth(&token);
+    let mut req = hub.request(verb, &path);
     if let Some(b) = body {
         req = req.json(&b);
     }
-    let resp = req
-        .send_retrying()
-        .await
-        .map_err(|e| format!("Failed: {e}"))?;
+    let resp = req.send().await.map_err(|e| format!("Failed: {e}"))?;
     let status = resp.status();
-    let text = resp.text().await.unwrap_or_default();
+    let text = resp.text();
     if !status.is_success() {
         return Err(status_error(status, text));
     }
@@ -92,24 +86,21 @@ pub(crate) async fn sticker_upload(
     if pack_id.is_empty() || pack_id.contains('/') {
         return Err("bad pack id".to_string());
     }
-    let (hub_url, token) = active_session(&state)?;
+    let hub = active_api(&state)?;
     let bytes = B64
         .decode(file_b64)
         .map_err(|e| format!("Bad file data: {e}"))?;
-    let part = reqwest::multipart::Part::bytes(bytes).file_name("sticker");
-    let form = reqwest::multipart::Form::new()
-        .text("name", name)
-        .part("file", part);
-    let resp = state
-        .http_client
-        .post(format!("{hub_url}/stickers/packs/{pack_id}/stickers"))
-        .bearer_auth(&token)
+    let form = Multipart::new()
+        .text("name", &name)
+        .file("file", "sticker", None, &bytes)?;
+    let resp = hub
+        .post(format!("/stickers/packs/{pack_id}/stickers"))
         .multipart(form)
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| format!("Failed: {e}"))?;
     let status = resp.status();
-    let text = resp.text().await.unwrap_or_default();
+    let text = resp.text();
     if !status.is_success() {
         return Err(status_error(status, text));
     }
@@ -148,20 +139,17 @@ pub(crate) async fn hub_theme_package(
     if id.is_empty() || id.contains('/') {
         return Err("bad theme id".to_string());
     }
-    let (hub_url, token) = active_session(&state)?;
-    let resp = state
-        .http_client
-        .get(format!("{hub_url}/hub/themes/{id}/package"))
-        .bearer_auth(&token)
-        .send_retrying()
+    let hub = active_api(&state)?;
+    let resp = hub
+        .get(format!("/hub/themes/{id}/package"))
+        .send()
         .await
         .map_err(|e| format!("Failed: {e}"))?;
     let status = resp.status();
     if !status.is_success() {
-        return Err(status_error(status, resp.text().await.unwrap_or_default()));
+        return Err(status_error(status, resp.text()));
     }
-    let bytes = resp.bytes().await.map_err(|e| format!("Failed: {e}"))?;
-    Ok(B64.encode(bytes))
+    Ok(B64.encode(resp.into_bytes()))
 }
 
 /// `PUT /hub/languages`: the raw `.wavvonlang` package as the body.
@@ -179,21 +167,18 @@ async fn send_package(
     path: &str,
     file_b64: String,
 ) -> Result<serde_json::Value, String> {
-    let (hub_url, token) = active_session(state)?;
+    let hub = active_api(state)?;
     let bytes = B64
         .decode(file_b64)
         .map_err(|e| format!("Bad file data: {e}"))?;
-    let resp = state
-        .http_client
-        .request(method, format!("{hub_url}{path}"))
-        .bearer_auth(&token)
-        .header(reqwest::header::CONTENT_TYPE, "application/zip")
-        .body(bytes)
-        .send_retrying()
+    let resp = hub
+        .request(method, path)
+        .bytes("application/zip", bytes)
+        .send()
         .await
         .map_err(|e| format!("Failed: {e}"))?;
     let status = resp.status();
-    let text = resp.text().await.unwrap_or_default();
+    let text = resp.text();
     if !status.is_success() {
         return Err(status_error(status, text));
     }
