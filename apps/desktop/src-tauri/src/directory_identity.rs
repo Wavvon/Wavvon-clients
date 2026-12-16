@@ -116,7 +116,10 @@ mod tests {
                 &signer(&master).public_key_hex(),
             ))
             .unwrap();
-        assert_eq!(doc["pubkey"], format!("ed25519:{}", master.public_key_hex()));
+        assert_eq!(
+            doc["pubkey"],
+            format!("ed25519:{}", master.public_key_hex())
+        );
         assert_eq!(doc["kind"], "person");
         assert_eq!(doc["name"], "Ada");
         assert_eq!(
