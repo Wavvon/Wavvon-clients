@@ -1,7 +1,15 @@
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::identity::{HomeHubList, Identity, MasterIdentity};
+use wavvon_sdk::home_hub::{
+    build_home_hub_list, ensure_home_hub_designation, get_home_hub_designation,
+    put_home_hub_designation,
+};
+use wavvon_sdk::master::{master_public_key, master_seed_from_entropy};
+use wavvon_sdk::HubCallOptions;
+
+use crate::http::hub_call_opts;
+use crate::identity::HomeHubList;
 
 fn home_hub_list_path() -> Result<PathBuf, String> {
     crate::accounts::active_home_hub_list_path()
@@ -12,12 +20,6 @@ fn now_secs() -> u64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0)
-}
-
-fn load_master() -> Result<MasterIdentity, String> {
-    let path = crate::identity::default_path().map_err(|e| e.to_string())?;
-    let identity = Identity::load(&path).map_err(|e| e.to_string())?;
-    identity.master().map_err(|e| e.to_string())
 }
 
 pub(crate) fn read_cached_designation() -> Option<HomeHubList> {
@@ -38,92 +40,19 @@ fn write_cached_designation(designation: &HomeHubList) -> Result<(), String> {
     std::fs::write(&path, text).map_err(|e| format!("write: {e}"))
 }
 
-/// Build a new master-signed HomeHubList for the given URLs. Sequence is one
-/// above the highest of the cached designation and `known_sequence` (what the
-/// hubs already hold), or 1 if neither exists.
-pub fn build_designation(urls: Vec<String>, known_sequence: u64) -> Result<HomeHubList, String> {
-    let master = load_master()?;
-    let master_pubkey = master.public_key_hex();
-
-    let next_sequence = read_cached_designation()
-        .map(|d| d.sequence)
-        .unwrap_or(0)
-        .max(known_sequence)
-        .saturating_add(1);
-
-    let issued_at = now_secs();
-    let bytes = HomeHubList::signing_bytes(&master_pubkey, &urls, issued_at, next_sequence);
-    let signature = hex::encode(master.sign(&bytes).to_bytes());
-
-    let designation = HomeHubList {
-        master_pubkey,
-        hubs: urls,
-        issued_at,
-        sequence: next_sequence,
-        signature,
-    };
-
-    // Sanity check: the bytes we signed and the bytes verify() will check
-    // must agree. If this ever fails we have a serializer mismatch.
-    designation
-        .verify()
-        .map_err(|e| format!("self-verify failed: {e}"))?;
-
-    Ok(designation)
-}
-
-/// POST a designation to every URL in its list. Succeeds if at least
-/// one hub accepts (200). Returns the count of successful posts and a
-/// vec of (url, error) for the ones that failed.
-pub async fn publish_designation(
-    designation: &HomeHubList,
-    client: &reqwest::Client,
-) -> (usize, Vec<(String, String)>) {
-    let mut ok_count = 0;
-    let mut errors = Vec::new();
-
-    for url in &designation.hubs {
-        let endpoint = format!(
-            "{}/identity/{}/designation",
-            url.trim_end_matches('/'),
-            designation.master_pubkey
-        );
-        match client.post(&endpoint).json(designation).send().await {
-            Ok(resp) if resp.status().is_success() => ok_count += 1,
-            Ok(resp) => {
-                let status = resp.status();
-                let body = resp.text().await.unwrap_or_default();
-                errors.push((url.clone(), format!("HTTP {status}: {body}")));
-            }
-            Err(e) => errors.push((url.clone(), e.to_string())),
-        }
-    }
-
-    (ok_count, errors)
-}
-
 /// The highest sequence any of these hubs already holds for this identity. A
 /// restored or second device has no cache, and a hub refuses a sequence that
-/// does not exceed its own (409), so signing blind with 1 never lands.
+/// does not exceed its own (409), so signing blind with 1 never lands. A hub
+/// that cannot be asked counts as 0: the worst outcome is a 409, never an
+/// overwrite.
 async fn highest_published_sequence(
     urls: &[String],
     master_pubkey: &str,
-    client: &reqwest::Client,
+    opts: &HubCallOptions,
 ) -> u64 {
     let mut highest = 0;
     for url in urls {
-        let endpoint = format!(
-            "{}/identity/{}/designation",
-            url.trim_end_matches('/'),
-            master_pubkey
-        );
-        let Ok(resp) = client.get(&endpoint).send().await else {
-            continue;
-        };
-        if !resp.status().is_success() {
-            continue;
-        }
-        if let Ok(list) = resp.json::<HomeHubList>().await {
+        if let Ok(Some(list)) = get_home_hub_designation(url, master_pubkey, opts).await {
             highest = highest.max(list.sequence);
         }
     }
@@ -150,19 +79,48 @@ pub async fn set_home_hub_list(urls: Vec<String>) -> Result<SetHomeHubListResult
     if urls.is_empty() {
         return Err("Home hub list must contain at least one URL".to_string());
     }
+    if crate::pairing::load_paired_identity().is_some() {
+        return Err("A paired device cannot sign a home hub list".to_string());
+    }
 
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(10))
         .build()
         .map_err(|e| format!("HTTP client: {e}"))?;
-    let known = highest_published_sequence(&urls, &load_master()?.public_key_hex(), &client).await;
-    let designation = build_designation(urls, known)?;
-    let (posted_count, failures) = publish_designation(&designation, &client).await;
+    let opts = hub_call_opts(&client);
+    let entropy = crate::identity::active_seed().map_err(|e| e.to_string())?;
+    let master_seed = master_seed_from_entropy(&entropy).map_err(|e| e.to_string())?;
+    let master_pubkey = master_public_key(&entropy).map_err(|e| e.to_string())?;
+
+    // One above the highest of the cached designation and what the hubs hold.
+    let known = highest_published_sequence(&urls, &master_pubkey, &opts).await;
+    let sequence = read_cached_designation()
+        .map(|d| d.sequence)
+        .unwrap_or(0)
+        .max(known)
+        .saturating_add(1);
+    let designation = build_home_hub_list(&master_seed, urls, now_secs(), sequence);
+
+    let mut posted_count = 0;
+    let mut failures = Vec::new();
+    for url in &designation.hubs {
+        match put_home_hub_designation(url, &designation, &opts).await {
+            Ok(()) => posted_count += 1,
+            Err(e) => failures.push(HomeHubFailure {
+                url: url.clone(),
+                error: e.to_string(),
+            }),
+        }
+    }
 
     if posted_count == 0 {
+        let detail: Vec<String> = failures
+            .iter()
+            .map(|f| format!("{}: {}", f.url, f.error))
+            .collect();
         return Err(format!(
-            "No home hub accepted the designation. Failures: {:?}",
-            failures
+            "No home hub accepted the designation. Failures: {}",
+            detail.join("; ")
         ));
     }
 
@@ -171,10 +129,7 @@ pub async fn set_home_hub_list(urls: Vec<String>) -> Result<SetHomeHubListResult
     Ok(SetHomeHubListResult {
         designation,
         posted_count,
-        failures: failures
-            .into_iter()
-            .map(|(url, error)| HomeHubFailure { url, error })
-            .collect(),
+        failures,
     })
 }
 
@@ -188,36 +143,26 @@ pub fn get_home_hub_list() -> Option<HomeHubList> {
 fn own_master_pubkey() -> Option<String> {
     match crate::pairing::load_paired_identity() {
         Some(p) => Some(p.master_pubkey),
-        None => load_master().ok().map(|m| m.public_key_hex()),
+        None => crate::identity::active_seed()
+            .ok()
+            .and_then(|seed| master_public_key(&seed).ok()),
     }
 }
 
 /// The newest designation for `master_pubkey` that the hubs serve and that
-/// verifies, or None when none of them holds one.
+/// verifies, or None when none of them holds a readable one. A hub that errors
+/// (unreachable, or a list that does not verify) is skipped, so the caller
+/// keeps its cache instead of reading the failure as "no designation".
 async fn fetch_published(
     urls: &[String],
     master_pubkey: &str,
-    client: &reqwest::Client,
+    opts: &HubCallOptions,
 ) -> Option<HomeHubList> {
     let mut best: Option<HomeHubList> = None;
     for url in urls {
-        let endpoint = format!(
-            "{}/identity/{}/designation",
-            url.trim_end_matches('/'),
-            master_pubkey
-        );
-        let Ok(resp) = client.get(&endpoint).send().await else {
+        let Ok(Some(list)) = get_home_hub_designation(url, master_pubkey, opts).await else {
             continue;
         };
-        if !resp.status().is_success() {
-            continue;
-        }
-        let Ok(list) = resp.json::<HomeHubList>().await else {
-            continue;
-        };
-        if list.master_pubkey != master_pubkey || list.verify().is_err() {
-            continue;
-        }
         if best.as_ref().is_none_or(|b| list.sequence > b.sequence) {
             best = Some(list);
         }
@@ -257,7 +202,7 @@ pub async fn fetch_home_hub_list(hub_urls: Vec<String>) -> Result<HomeHubListVie
         .timeout(std::time::Duration::from_secs(10))
         .build()
         .map_err(|e| format!("HTTP client: {e}"))?;
-    let fetched = fetch_published(&urls, &master_pubkey, &client).await;
+    let fetched = fetch_published(&urls, &master_pubkey, &hub_call_opts(&client)).await;
 
     let list = match (cached, fetched) {
         (Some(c), Some(f)) if f.sequence > c.sequence => {
@@ -289,8 +234,10 @@ pub async fn fetch_home_hub_list(hub_urls: Vec<String>) -> Result<HomeHubListVie
 /// with `cached sequence + 1`, and consumers take the highest sequence, so
 /// publishing a single-hub list from here would *win* against the user's real
 /// one everywhere — turning "I joined another hub" into "my home hub list was
-/// silently reset to that hub". The hub answering 404 means only that this hub
-/// has not seen the designation; it says nothing about whether one exists.
+/// silently reset to that hub". The SDK's `ensure_home_hub_designation`
+/// publishes only on a definite 404, which means only that this hub has not
+/// seen the designation; a 200, a transient failure or a list that does not
+/// verify all leave it alone.
 ///
 /// Best-effort by design — a hub too old to serve designations, or simply
 /// unreachable, must not fail a join.
@@ -301,47 +248,12 @@ pub(crate) async fn ensure_designation(hub_url: &str, client: &reqwest::Client) 
     if read_cached_designation().is_some() {
         return;
     }
-    let Ok(master) = load_master() else { return };
-    let hub_url = hub_url.trim_end_matches('/').to_string();
-
-    let endpoint = format!(
-        "{}/identity/{}/designation",
-        hub_url,
-        master.public_key_hex()
-    );
-    match client.get(&endpoint).send().await {
-        // Anything the hub answers with other than "nothing here" means we
-        // must not write: a 200 is the user's existing list, and a 5xx or a
-        // transport error is a hub we cannot conclude anything about.
-        Ok(resp) if resp.status() == reqwest::StatusCode::NOT_FOUND => {}
-        _ => return,
-    }
-
-    let _ = set_home_hub_list(vec![hub_url]).await;
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Designation we just signed must verify. If this breaks, the
-    /// signing-bytes encoding has drifted from wavvon-identity.
-    #[test]
-    fn build_designation_self_verifies_when_identity_exists() {
-        // Skipped at runtime if no identity file exists in the test env;
-        // CI usually starts with no ~/.wavvon/identity.json.
-        if crate::identity::default_path()
-            .ok()
-            .filter(|p| p.exists())
-            .is_none()
-        {
-            return;
-        }
-        let urls = vec![
-            "https://a.example".to_string(),
-            "https://b.example".to_string(),
-        ];
-        let designation = build_designation(urls, 0).expect("build");
-        assert!(designation.verify().is_ok());
+    let Ok(entropy) = crate::identity::active_seed() else {
+        return;
+    };
+    if let Ok(Some(list)) =
+        ensure_home_hub_designation(hub_url, &entropy, now_secs(), &hub_call_opts(client)).await
+    {
+        let _ = write_cached_designation(&list);
     }
 }

@@ -508,16 +508,11 @@ pub(crate) async fn publish_dh_key_to(
     };
     let client = sdk_client(http, &hub, crate::dm_store::active()?).await?;
     let signer = dh_signer(&me)?;
-    // The SDK takes the signer as a bare `&dyn DhSigner`, which is not `Sync`,
-    // so the call cannot sit in a command future that has to be `Send`: it
-    // runs to completion on a blocking thread instead.
-    tokio::task::spawn_blocking(move || {
-        tokio::runtime::Handle::current().block_on(client.publish_dh_key_as(&signer))
-    })
-    .await
-    .map_err(|e| format!("DH key publish: {e}"))?
-    .map(|_| ())
-    .map_err(|e| format!("DH key publish: {e}"))
+    client
+        .publish_dh_key_as(&signer)
+        .await
+        .map(|_| ())
+        .map_err(|e| format!("DH key publish: {e}"))
 }
 
 /// Fetch a user's published static DH key from a hub. Returns None on any
