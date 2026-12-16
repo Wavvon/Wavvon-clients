@@ -1,3 +1,4 @@
+use crate::http::SendRetrying;
 use crate::state::AppState;
 use tauri::State;
 
@@ -76,7 +77,7 @@ pub(crate) async fn list_recovery_requests_to_attest(
     let info: serde_json::Value = state
         .http_client
         .get(format!("{base}/info"))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Failed: {e}"))?
         .json()
@@ -195,7 +196,7 @@ async fn get_hub_pubkey(state: &AppState, base: &str) -> Result<String, String> 
     let resp = state
         .http_client
         .get(format!("{base}/info"))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
@@ -216,7 +217,7 @@ async fn fetch_rotation_bundle(
     let resp = state
         .http_client
         .get(format!("{base}/recovery/rotation-request/{id}"))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {

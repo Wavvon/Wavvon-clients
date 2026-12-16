@@ -1,3 +1,4 @@
+use crate::http::SendRetrying;
 use crate::state::AppState;
 use tauri::State;
 
@@ -38,7 +39,7 @@ pub(crate) async fn lobby_status(
         .http_client
         .get(format!("{base}/lobby/status"))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
@@ -62,7 +63,7 @@ pub(crate) async fn lobby_submit_proof(
         .post(format!("{base}/lobby/submit-pow"))
         .bearer_auth(&token)
         .json(&serde_json::json!({ "pow_proof": pow_proof }))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
@@ -84,7 +85,7 @@ pub(crate) async fn lobby_get_welcome(
         .http_client
         .get(format!("{base}/lobby/welcome"))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
@@ -109,7 +110,7 @@ pub(crate) async fn set_lobby_settings(
         .patch(format!("{base}/admin/settings/lobby"))
         .bearer_auth(&token)
         .json(&serde_json::json!({ "lobby_enabled": lobby_enabled, "welcome_md": welcome_md }))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
@@ -150,7 +151,7 @@ pub(crate) async fn challenge_fetch(
         .http_client
         .get(format!("{base}/challenge/new"))
         .query(&[("pubkey", &pubkey)])
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
@@ -174,7 +175,7 @@ pub(crate) async fn challenge_submit(
         .http_client
         .post(format!("{base}/challenge/verify"))
         .json(&serde_json::json!({ "id": id, "pubkey": pubkey, "answer": answer }))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
@@ -202,7 +203,7 @@ pub(crate) async fn set_challenge_settings(
             "challenge_mode": challenge_mode,
             "challenge_difficulty": challenge_difficulty,
         }))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
@@ -338,7 +339,7 @@ pub(crate) async fn survey_current(
         .http_client
         .get(format!("{base}/survey/current"))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
@@ -363,7 +364,7 @@ pub(crate) async fn survey_submit(
         .post(format!("{base}/survey/submit"))
         .bearer_auth(&token)
         .json(&serde_json::json!({ "survey_id": survey_id, "answers": answers }))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
@@ -396,7 +397,7 @@ pub(crate) async fn application_preview(
     let Ok(resp) = state
         .http_client
         .get(format!("{base}/application"))
-        .send()
+        .send_retrying()
         .await
     else {
         return Ok(None);
@@ -435,7 +436,7 @@ async fn application_get<T: serde::de::DeserializeOwned>(
         .http_client
         .get(format!("{base}/{path}"))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
@@ -460,7 +461,7 @@ pub(crate) async fn application_submit(
         .post(format!("{base}/application"))
         .bearer_auth(&token)
         .json(&serde_json::json!({ "survey_id": survey_id, "answers": answers }))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
@@ -494,7 +495,7 @@ pub(crate) async fn survey_admin_get(
             admin_form_path(form.as_deref())?
         ))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
@@ -522,7 +523,7 @@ pub(crate) async fn survey_admin_put(
         ))
         .bearer_auth(&token)
         .json(&survey)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {

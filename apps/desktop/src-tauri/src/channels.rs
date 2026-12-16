@@ -1,3 +1,4 @@
+use crate::http::SendRetrying;
 use crate::state::{active_session, active_ws_tx, AppState, WsCommand};
 use crate::types::ChannelInfo;
 use tauri::State;
@@ -9,7 +10,7 @@ pub(crate) async fn list_channels(state: State<'_, AppState>) -> Result<Vec<Chan
     client
         .get(format!("{hub_url}/channels"))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Failed: {e}"))?
         .json()
@@ -26,7 +27,7 @@ pub(crate) async fn list_hub_emojis(
         .http_client
         .get(format!("{hub_url}/emojis"))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?
         .json()
@@ -350,7 +351,7 @@ pub(crate) async fn patch_channel_banner_file(
         .patch(format!("{hub_url}/channels/{channel_id}"))
         .bearer_auth(&token)
         .json(&serde_json::json!({ "banner_file_id": banner_file_id }))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
@@ -382,7 +383,7 @@ pub(crate) async fn patch_channel_banner_url(
         .patch(format!("{hub_url}/channels/{channel_id}"))
         .bearer_auth(&token)
         .json(&serde_json::Value::Object(body))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {

@@ -1,3 +1,4 @@
+use crate::http::SendRetrying;
 use crate::state::{active_session, AppState};
 use crate::types::{
     AttachmentInfo, ConversationInfo, DmMessageInfo, FriendInfo, RawDmMessageResponse,
@@ -57,7 +58,7 @@ pub(crate) async fn list_friends(state: State<'_, AppState>) -> Result<Vec<Frien
     client
         .get(format!("{hub_url}/friends"))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Failed: {e}"))?
         .json()
@@ -74,7 +75,7 @@ pub(crate) async fn list_pending_friends(
     client
         .get(format!("{hub_url}/friends/pending"))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Failed: {e}"))?
         .json()
@@ -197,7 +198,7 @@ pub(crate) async fn get_dm_messages(
             "{hub_url}/conversations/{conversation_id}/messages"
         ))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Failed: {e}"))?
         .json()
@@ -338,10 +339,11 @@ fn decrypt_dm_inner(
 /// Whether the hub takes `plaintext_signer_cert`. A failed lookup answers no:
 /// the message then goes unsigned, which is what it did before the cert.
 pub(crate) async fn hub_capabilities(client: &reqwest::Client, hub_url: &str) -> Vec<String> {
-    let info: Option<serde_json::Value> = match client.get(format!("{hub_url}/info")).send().await {
-        Ok(resp) => resp.json().await.ok(),
-        Err(_) => None,
-    };
+    let info: Option<serde_json::Value> =
+        match client.get(format!("{hub_url}/info")).send_retrying().await {
+            Ok(resp) => resp.json().await.ok(),
+            Err(_) => None,
+        };
     info.and_then(|i| i["capabilities"].as_array().cloned())
         .map(|caps| {
             caps.iter()
@@ -399,7 +401,7 @@ pub(crate) async fn send_dm(
         let conv: serde_json::Value = client
             .get(format!("{hub_url}/conversations/{conversation_id}"))
             .bearer_auth(&token)
-            .send()
+            .send_retrying()
             .await
             .map_err(|e| format!("Failed: {e}"))?
             .json()
@@ -570,7 +572,7 @@ pub(crate) async fn publish_dh_key_to(
             "dh_pubkey_hex": &dh_pubkey_hex,
             "signature_hex": &signature_hex,
         }))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("DH key publish: {e}"))?;
     if !resp.status().is_success() {
@@ -589,7 +591,12 @@ pub(crate) async fn fetch_dh_key_http(
     pubkey: &str,
 ) -> Option<String> {
     let url = format!("{hub_url}/identity/{pubkey}/dh-key");
-    let resp = client.get(&url).bearer_auth(token).send().await.ok()?;
+    let resp = client
+        .get(&url)
+        .bearer_auth(token)
+        .send_retrying()
+        .await
+        .ok()?;
     if !resp.status().is_success() {
         return None;
     }
@@ -711,7 +718,7 @@ async fn fetch_verified_dh_key(
     if let Some(t) = token {
         req = req.bearer_auth(t);
     }
-    let resp = req.send().await.map_err(|e| e.to_string())?;
+    let resp = req.send_retrying().await.map_err(|e| e.to_string())?;
     if resp.status() == reqwest::StatusCode::NOT_FOUND {
         return Ok(None);
     }

@@ -6,16 +6,24 @@
 //! stopping at the page size while saying nothing is the truncation the
 //! pagination exists to avoid.
 //!
+//! The walk itself is the SDK's `pager_with`; this file supplies the page
+//! fetch and decides what the shell does when the SDK refuses to go on.
+//!
 //! Rows come back as `serde_json::Value` so one helper serves the endpoints
 //! that hand the frontend raw JSON and the ones that deserialize into a typed
 //! struct alike; the typed callers convert the assembled array at the end.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+
+use futures_util::StreamExt;
+use wavvon_sdk::pager::{pager_with, PagerOptions};
+use wavvon_sdk::Error;
+
 /// The hub clamps every one of these lists to 500.
 pub(crate) const LIST_PAGE_SIZE: usize = 500;
 
-// Bounded so a server that stops advancing the cursor cannot spin
-// here. The keyset comparison is strict, so it cannot legitimately repeat a
-// row.
+/// Bounded so a server that stops advancing the cursor cannot spin here.
 pub(crate) const LIST_MAX_PAGES: usize = 40;
 
 /// GET `url` with `query`, following the cursor until a short page comes back.
@@ -23,58 +31,84 @@ pub(crate) const LIST_MAX_PAGES: usize = 40;
 /// `cursor_of` gives the keyset value a row carries — the last row's value is
 /// sent back as the next `cursor`. A row without one ends the walk.
 ///
-/// A hub that predates the paging ignores `limit` and `cursor` and answers
-/// with its whole list; the next request then ends on the cursor just sent,
-/// which the stall guard reads as "not advancing" and stops on, so no row is
-/// counted twice.
-pub(crate) async fn walk_pages<T: serde::de::DeserializeOwned>(
+/// The SDK stops with an error in two cases, and the callers here (about
+/// twenty, several of which swallow errors into an empty panel) are better
+/// served by the rows already read plus a log line than by nothing:
+///
+/// - the page cap: the list is longer than `LIST_MAX_PAGES` pages, and what
+///   was read is a real, if partial, list;
+/// - a hub that ignores `limit` and `cursor`, which answers with its whole
+///   list and then repeats it. The first answer was the whole list, so the
+///   repeated page is dropped and nothing is counted twice.
+///
+/// Every other failure, a transient one included, still fails the call: a
+/// list that stopped for a reason nobody named is not passed off as complete.
+pub(crate) async fn walk_pages<T>(
     client: &reqwest::Client,
     token: &str,
     url: &str,
     query: &[(&str, String)],
-    cursor_of: impl Fn(&T) -> Option<String>,
+    cursor_of: impl Fn(&T) -> Option<String> + Send + 'static,
     label: &str,
-) -> Result<Vec<T>, String> {
+) -> Result<Vec<T>, String>
+where
+    T: serde::de::DeserializeOwned + Send + 'static,
+{
+    let client = client.clone();
+    let token = token.to_string();
+    let url = url.to_string();
+    let query: Vec<(String, String)> = query
+        .iter()
+        .map(|(k, v)| ((*k).to_string(), v.clone()))
+        .collect();
+    let last_page = Arc::new(AtomicUsize::new(0));
+    let seen = last_page.clone();
+
+    let mut rows = pager_with(
+        LIST_PAGE_SIZE as u64,
+        PagerOptions {
+            supported: true,
+            max_pages: Some(LIST_MAX_PAGES),
+        },
+        cursor_of,
+        move |cursor, limit| {
+            let mut req = client
+                .get(&url)
+                .bearer_auth(&token)
+                .query(&query)
+                .query(&[("limit", limit.to_string())]);
+            if let Some(c) = cursor {
+                req = req.query(&[("cursor", c)]);
+            }
+            let seen = seen.clone();
+            async move {
+                let page: Vec<T> = crate::http::send_json(req).await.map_err(Error::Request)?;
+                seen.store(page.len(), Ordering::Relaxed);
+                Ok(page)
+            }
+        },
+    );
+
     let mut all: Vec<T> = Vec::new();
-    let mut cursor: Option<String> = None;
-
-    for _ in 0..LIST_MAX_PAGES {
-        let mut req = client
-            .get(url)
-            .bearer_auth(token)
-            .query(query)
-            .query(&[("limit", LIST_PAGE_SIZE.to_string())]);
-        if let Some(c) = &cursor {
-            req = req.query(&[("cursor", c.as_str())]);
-        }
-        let resp = req.send().await.map_err(|e| format!("Failed: {e}"))?;
-        if !resp.status().is_success() {
-            return Err(resp.text().await.unwrap_or_default());
-        }
-        let page: Vec<T> = resp.json().await.map_err(|e| format!("Invalid: {e}"))?;
-
-        let next = page.last().and_then(&cursor_of);
-
-        // Stall guard: a hub honouring the cursor can never end a page on the
-        // value we just sent, so one that does is ignoring it — every further
-        // page would be this same one.
-        if next.is_some() && next == cursor {
-            eprintln!("{label}: hub is not advancing the cursor — stopping");
-            return Ok(all);
-        }
-
-        let short = page.len() < LIST_PAGE_SIZE;
-        all.extend(page);
-        cursor = next;
-        if short || cursor.is_none() {
-            return Ok(all);
+    while let Some(row) = rows.next().await {
+        match row {
+            Ok(row) => all.push(row),
+            Err(Error::PageCapReached { max_pages }) => {
+                eprintln!(
+                    "{label}: stopped at {max_pages} pages ({} rows) — the list is longer",
+                    all.len()
+                );
+                return Ok(all);
+            }
+            Err(Error::Decode(why)) => {
+                eprintln!("{label}: {why} — keeping the first answer");
+                all.truncate(all.len().saturating_sub(last_page.load(Ordering::Relaxed)));
+                return Ok(all);
+            }
+            Err(Error::Request(why)) => return Err(why),
+            Err(other) => return Err(other.to_string()),
         }
     }
-
-    eprintln!(
-        "{label}: stopped at {LIST_MAX_PAGES} pages ({} rows)",
-        all.len()
-    );
     Ok(all)
 }
 
@@ -86,12 +120,13 @@ pub(crate) async fn fetch_all_pages(
     cursor_field: &str,
     label: &str,
 ) -> Result<Vec<serde_json::Value>, String> {
+    let field = cursor_field.to_string();
     walk_pages(
         client,
         token,
         url,
         &[],
-        |row: &serde_json::Value| row.get(cursor_field)?.as_str().map(str::to_string),
+        move |row: &serde_json::Value| row.get(&field)?.as_str().map(str::to_string),
         label,
     )
     .await

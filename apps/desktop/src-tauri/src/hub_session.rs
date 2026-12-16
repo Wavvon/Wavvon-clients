@@ -123,8 +123,14 @@ async fn connect_hub(
         }
     }
 
-    let (cmd_tx, ws_task) =
-        spawn_ws_task(hub_id.clone(), hub_url.clone(), token.clone(), app.clone()).await?;
+    let (cmd_tx, ws_task) = spawn_ws_task(
+        hub_id.clone(),
+        hub_url.clone(),
+        token.clone(),
+        auth.canonical_pubkey.clone(),
+        app.clone(),
+    )
+    .await?;
 
     let session = HubSession {
         hub_id: hub_id.clone(),
@@ -443,8 +449,13 @@ pub(crate) async fn connection_stats(
             let stats = state.conn_stats.lock().unwrap();
             match stats.get(&id) {
                 Some(entry) => {
-                    let (rtt, jitter, n) = entry.rtt();
-                    (rtt, jitter, n, entry.outbound_loss_pct)
+                    let rtt = entry.rtt.as_ref();
+                    (
+                        rtt.and_then(|r| r.rtt_ms).map(|ms| ms.round() as u32),
+                        rtt.and_then(|r| r.jitter_ms).map(|ms| ms as f32),
+                        rtt.map_or(0, |r| r.samples),
+                        entry.outbound_loss_pct,
+                    )
                 }
                 None => (None, None, 0, None),
             }

@@ -1,3 +1,4 @@
+use crate::http::SendRetrying;
 use crate::state::{active_session, AppState};
 use crate::types::{map_http_status, AppError, MessageInfo};
 use tauri::State;
@@ -34,7 +35,7 @@ pub(crate) async fn get_messages(
         .get(format!("{hub_url}/channels/{channel_id}/messages"))
         .query(&query)
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await?;
     if !resp.status().is_success() {
         let status = resp.status();
@@ -61,7 +62,7 @@ pub(crate) async fn get_thread_replies(
         .get(format!("{hub_url}/channels/{channel_id}/messages"))
         .query(&[("thread_root", &thread_root), ("limit", &"100".to_string())])
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?
         .json()
@@ -84,7 +85,7 @@ pub(crate) async fn add_reaction(
         ))
         .bearer_auth(&token)
         .json(&serde_json::json!({ "emoji": emoji }))
-        .send()
+        .send_retrying()
         .await?;
     if !resp.status().is_success() {
         let status = resp.status();
@@ -109,7 +110,7 @@ pub(crate) async fn remove_reaction(
             "{hub_url}/channels/{channel_id}/messages/{message_id}/reactions/{encoded}"
         ))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await?;
     if !resp.status().is_success() {
         let status = resp.status();
@@ -131,7 +132,7 @@ pub(crate) async fn search_messages(
         .get(format!("{hub_url}/channels/{channel_id}/messages"))
         .query(&[("q", query.as_str())])
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Failed: {e}"))?
         .json()
@@ -151,7 +152,7 @@ pub(crate) async fn search_messages_global(
         .http_client
         .get(format!("{hub_url}/search?q={encoded_q}&limit=20"))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     if !res.status().is_success() {
@@ -185,7 +186,7 @@ pub(crate) async fn send_message(
         .post(format!("{hub_url}/channels/{channel_id}/messages"))
         .bearer_auth(&token)
         .json(&body)
-        .send()
+        .send_retrying()
         .await?;
     if !resp.status().is_success() {
         let status = resp.status();
@@ -212,7 +213,7 @@ pub(crate) async fn edit_message(
         ))
         .bearer_auth(&token)
         .json(&serde_json::json!({ "content": content }))
-        .send()
+        .send_retrying()
         .await?;
     if !resp.status().is_success() {
         let status = resp.status();
@@ -237,7 +238,7 @@ pub(crate) async fn delete_message(
             "{hub_url}/channels/{channel_id}/messages/{message_id}"
         ))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await?;
     if !resp.status().is_success() {
         let status = resp.status();
@@ -269,7 +270,7 @@ pub(crate) async fn forum_list_posts(
         .get(format!("{hub_url}/channels/{channel_id}/posts"))
         .bearer_auth(&token)
         .query(&query)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
@@ -294,7 +295,7 @@ pub(crate) async fn forum_get_post(
     }
     let resp = req
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
@@ -318,7 +319,7 @@ pub(crate) async fn forum_create_post(
         .post(format!("{hub_url}/channels/{channel_id}/posts"))
         .bearer_auth(&token)
         .json(&serde_json::json!({ "title": title, "body": body, "tag_ids": tag_ids, "attachment_ids": attachment_ids }))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
@@ -344,7 +345,7 @@ pub(crate) async fn forum_create_reply(
         ))
         .bearer_auth(&token)
         .json(&serde_json::json!({ "body": body, "reply_to_id": reply_to_id, "attachment_ids": attachment_ids }))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
@@ -368,14 +369,14 @@ pub(crate) async fn forum_pin_post(
             .post(&url)
             .bearer_auth(&token)
             .body("")
-            .send()
+            .send_retrying()
             .await
     } else {
         state
             .http_client
             .delete(&url)
             .bearer_auth(&token)
-            .send()
+            .send_retrying()
             .await
     }
     .map_err(|e| e.to_string())?;
@@ -400,14 +401,14 @@ pub(crate) async fn forum_lock_post(
             .post(&url)
             .bearer_auth(&token)
             .body("")
-            .send()
+            .send_retrying()
             .await
     } else {
         state
             .http_client
             .delete(&url)
             .bearer_auth(&token)
-            .send()
+            .send_retrying()
             .await
     }
     .map_err(|e| e.to_string())?;
@@ -438,7 +439,7 @@ pub(crate) async fn forum_edit_post(
         .patch(format!("{hub_url}/channels/{channel_id}/posts/{post_id}"))
         .bearer_auth(&token)
         .json(&json_body)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
@@ -458,7 +459,7 @@ pub(crate) async fn forum_delete_post(
         .http_client
         .delete(format!("{hub_url}/channels/{channel_id}/posts/{post_id}"))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
@@ -483,7 +484,7 @@ pub(crate) async fn forum_edit_reply(
         ))
         .bearer_auth(&token)
         .json(&serde_json::json!({ "body": body }))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
@@ -506,7 +507,7 @@ pub(crate) async fn forum_delete_reply(
             "{hub_url}/channels/{channel_id}/posts/{post_id}/replies/{reply_id}"
         ))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
@@ -530,7 +531,7 @@ pub(crate) async fn forum_add_post_reaction(
         ))
         .bearer_auth(&token)
         .json(&serde_json::json!({ "emoji": emoji }))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
@@ -554,7 +555,7 @@ pub(crate) async fn forum_remove_post_reaction(
             "{hub_url}/channels/{channel_id}/posts/{post_id}/reactions/{encoded}"
         ))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
@@ -579,7 +580,7 @@ pub(crate) async fn forum_add_reply_reaction(
         ))
         .bearer_auth(&token)
         .json(&serde_json::json!({ "emoji": emoji }))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
@@ -604,7 +605,7 @@ pub(crate) async fn forum_remove_reply_reaction(
             "{hub_url}/channels/{channel_id}/posts/{post_id}/replies/{reply_id}/reactions/{encoded}"
         ))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
@@ -626,7 +627,7 @@ pub(crate) async fn get_unread_counts(
         .http_client
         .get(format!("{hub_url}/channels/unread"))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
@@ -656,7 +657,7 @@ pub(crate) async fn mark_channel_read(
         .post(format!("{hub_url}/channels/{channel_id}/read"))
         .bearer_auth(&token)
         .json(&body)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
@@ -678,7 +679,7 @@ pub(crate) async fn list_notifications(
         .http_client
         .get(format!("{hub_url}/notifications?limit=100"))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
@@ -701,7 +702,7 @@ pub(crate) async fn mark_post_read(
         ))
         .bearer_auth(&token)
         .json(&serde_json::json!({}))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
@@ -720,7 +721,7 @@ pub(crate) async fn forum_list_tags(
         .http_client
         .get(format!("{hub_url}/channels/{channel_id}/tags"))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
@@ -743,7 +744,7 @@ pub(crate) async fn forum_create_tag(
         .post(format!("{hub_url}/channels/{channel_id}/tags"))
         .bearer_auth(&token)
         .json(&serde_json::json!({ "label": label, "color": color, "position": position }))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
@@ -779,7 +780,7 @@ pub(crate) async fn forum_edit_tag(
         .patch(format!("{hub_url}/tags/{tag_id}"))
         .bearer_auth(&token)
         .json(&serde_json::Value::Object(body))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
@@ -798,7 +799,7 @@ pub(crate) async fn forum_delete_tag(
         .http_client
         .delete(format!("{hub_url}/tags/{tag_id}"))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
@@ -825,7 +826,7 @@ pub(crate) async fn pin_message(
         .http_client
         .post(&url)
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     Ok(())
@@ -849,7 +850,7 @@ pub(crate) async fn unpin_message(
         .http_client
         .delete(&url)
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     Ok(())
@@ -921,7 +922,7 @@ pub(crate) async fn upload_file(
         .post(&url)
         .bearer_auth(&token)
         .multipart(form)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     if !res.status().is_success() {
@@ -968,7 +969,7 @@ pub(crate) async fn upload_file_bytes(
         .post(&url)
         .bearer_auth(&token)
         .multipart(form)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     if !res.status().is_success() {
@@ -1011,7 +1012,7 @@ pub(crate) async fn upload_attachment(
         .post(format!("{hub_url}/channels/{channel_id}/upload"))
         .bearer_auth(&token)
         .multipart(form)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     if !res.status().is_success() {

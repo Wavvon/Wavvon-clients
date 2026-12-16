@@ -51,15 +51,13 @@ argon2 = "0.5"
 hkdf = "0.12"
 sha2 = "0.10"
 wavvon-voice = { path = "../../../crates/voice" }
-# Same swap as reqwest above, same reason for native-roots over webpki.
-tokio-tungstenite = { version = "0.30", features = ["rustls-tls-native-roots"] }
 futures-util = "0.3"
 dirs = "6"
 url = "2"
 mime_guess = "2"
 base64 = "0.22"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
-# Wavvon Rust SDK, pinned by commit like @wavvon/sdk on the TS side. Nothing
-# only for login and session so far. native-roots keeps hubs behind a corporate CA reachable.
-wavvon-sdk = { git = "https://github.com/Wavvon/Wavvon-sdk-rust", rev = "710f42a2a91010d0f9f18d05d794d3d256b204a4", default-features = false, features = ["native-roots"] }
+# Wavvon Rust SDK, pinned by commit like @wavvon/sdk on the TS side: login, session,
+# the hub socket and the retry rules. native-roots keeps hubs behind a corporate CA reachable.
+wavvon-sdk = { git = "https://github.com/Wavvon/Wavvon-sdk-rust", rev = "a22cc545659d12bd2c93bbd421b3fdbc2892f661", default-features = false, features = ["native-roots"] }
 wavvon-identity = { git = "https://github.com/Wavvon/Wavvon-server", rev = "42b4741840760d98080c461b6fadfd80b67047ca" }

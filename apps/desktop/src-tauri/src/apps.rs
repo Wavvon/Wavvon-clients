@@ -1,3 +1,4 @@
+use crate::http::SendRetrying;
 use crate::state::{AppState, WsCommand};
 use tauri::State;
 
@@ -14,7 +15,7 @@ pub(crate) async fn list_apps(
         .http_client
         .get(format!("{base}/apps"))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
@@ -136,7 +137,7 @@ pub(crate) async fn admin_list_webhooks(
         .http_client
         .get(format!("{base}/admin/webhooks"))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
@@ -166,7 +167,7 @@ pub(crate) async fn admin_create_webhook(
             "display_name": display_name,
             "avatar_url": avatar_url,
         }))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
@@ -190,7 +191,7 @@ pub(crate) async fn admin_regenerate_webhook(
         .patch(format!("{base}/admin/webhooks/{webhook_id}"))
         .bearer_auth(&token)
         .json(&serde_json::json!({}))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
@@ -213,7 +214,7 @@ pub(crate) async fn admin_delete_webhook(
         .http_client
         .delete(format!("{base}/admin/webhooks/{webhook_id}"))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {

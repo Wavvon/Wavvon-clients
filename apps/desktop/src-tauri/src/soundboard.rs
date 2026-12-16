@@ -4,6 +4,7 @@
 //! the hub's HTTP routes and hands decoded PCM to whatever voice session is
 //! currently running.
 
+use crate::http::SendRetrying;
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use tauri::State;
 
@@ -176,7 +177,7 @@ pub(crate) async fn soundboard_play_clip(
         .post(format!("{hub_url}/soundboard/{clip_id}/played"))
         .bearer_auth(&token)
         .json(&serde_json::json!({ "channel_id": channel_id }))
-        .send()
+        .send_retrying()
         .await;
 
     Ok(())
