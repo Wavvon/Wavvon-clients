@@ -231,8 +231,7 @@ async fn fetch_rotation_bundle(
 // pubkeys the hub had never seen (attester rejected, wrong "new key"), so
 // recovery operations use the active identity itself.
 fn active_recovery_identity() -> Result<crate::identity::Identity, String> {
-    let path =
-        crate::identity::Identity::default_path().map_err(|e| format!("Identity path: {e}"))?;
+    let path = crate::identity::default_path().map_err(|e| format!("Identity path: {e}"))?;
     crate::identity::Identity::load(&path).map_err(|e| format!("Load identity: {e}"))
 }
 

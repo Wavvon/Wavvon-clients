@@ -157,7 +157,8 @@ fn is_paired_archive(identity: &Value) -> Result<bool, String> {
         return Ok(false);
     }
     let seed = identity["seed_hex"].as_str().unwrap_or_default();
-    let own = Identity::from_secret_key_hex(seed).map_err(|_| "malformed_archive".to_string())?;
+    let own = crate::identity::identity_from_secret_key_hex(seed)
+        .map_err(|_| "malformed_archive".to_string())?;
     let own_master = own.master().map_err(|e| e.to_string())?;
     Ok(own_master.public_key_hex() != master)
 }
@@ -414,7 +415,7 @@ pub(crate) fn open_full_archive(path: String, passphrase: String) -> Result<Open
         .and_then(|o| o.remove("identity"))
         .unwrap_or_default();
     let seed = identity["seed_hex"].as_str().unwrap_or_default();
-    let pubkey = Identity::from_secret_key_hex(seed)
+    let pubkey = crate::identity::identity_from_secret_key_hex(seed)
         .map_err(|_| "malformed_archive".to_string())?
         .public_key_hex();
 
@@ -537,7 +538,7 @@ mod tests {
     #[test]
     fn tells_a_paired_device_archive_from_an_entropy_holders() {
         let seed = "a1".repeat(32);
-        let own_master = Identity::from_secret_key_hex(&seed)
+        let own_master = crate::identity::identity_from_secret_key_hex(&seed)
             .unwrap()
             .master()
             .unwrap()

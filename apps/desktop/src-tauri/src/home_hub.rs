@@ -15,7 +15,7 @@ fn now_secs() -> u64 {
 }
 
 fn load_master() -> Result<MasterIdentity, String> {
-    let path = Identity::default_path().map_err(|e| e.to_string())?;
+    let path = crate::identity::default_path().map_err(|e| e.to_string())?;
     let identity = Identity::load(&path).map_err(|e| e.to_string())?;
     identity.master().map_err(|e| e.to_string())
 }
@@ -330,7 +330,7 @@ mod tests {
     fn build_designation_self_verifies_when_identity_exists() {
         // Skipped at runtime if no identity file exists in the test env;
         // CI usually starts with no ~/.wavvon/identity.json.
-        if Identity::default_path()
+        if crate::identity::default_path()
             .ok()
             .filter(|p| p.exists())
             .is_none()

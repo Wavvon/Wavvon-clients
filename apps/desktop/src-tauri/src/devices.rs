@@ -17,7 +17,7 @@ fn http_client() -> Result<reqwest::Client, String> {
 }
 
 fn load_master_identity() -> Result<crate::identity::MasterIdentity, String> {
-    let path = Identity::default_path().map_err(|e| e.to_string())?;
+    let path = crate::identity::default_path().map_err(|e| e.to_string())?;
     let identity = Identity::load(&path).map_err(|e| e.to_string())?;
     identity.master().map_err(|e| e.to_string())
 }
@@ -41,7 +41,7 @@ pub async fn device_list() -> Result<Vec<PairedDevice>, String> {
         if let Some(p) = paired {
             (p.master_pubkey, p.subkey_pubkey)
         } else {
-            let path = Identity::default_path().map_err(|e| e.to_string())?;
+            let path = crate::identity::default_path().map_err(|e| e.to_string())?;
             let identity = Identity::load_or_create(&path)
                 .map_err(|e| e.to_string())?
                 .0;

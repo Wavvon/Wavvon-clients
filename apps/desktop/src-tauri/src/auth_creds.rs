@@ -148,9 +148,11 @@ impl AuthCredentials {
             Some(s) if s == crate::identity::BOUND_AUTH_CHALLENGE_SCHEME => {
                 let key = server_key_at(client, hub_url).await?;
                 crate::identity::bound_auth_challenge_signing_bytes(&key, &challenge_bytes)
+                    .map_err(|e| e.to_string())?
             }
             Some(s) if s == crate::identity::AUTH_CHALLENGE_SCHEME => {
                 crate::identity::auth_challenge_signing_bytes(&challenge_bytes)
+                    .map_err(|e| e.to_string())?
             }
             other => {
                 return Err(format!(
@@ -239,7 +241,7 @@ pub fn load_active_credentials() -> Result<AuthCredentials, String> {
         let secret_array: [u8; 32] = secret
             .try_into()
             .map_err(|_| "subkey secret must be 32 bytes".to_string())?;
-        let subkey = DeviceSubkey::from_secret_bytes(&secret_array);
+        let subkey = DeviceSubkey::from_secret_bytes(&secret_array, String::new());
         // Subkey devices bypass PoW — the pairing relationship is already a
         // trust gate; requiring PoW per-subkey would penalise legitimate users.
         return Ok(AuthCredentials {
@@ -251,7 +253,7 @@ pub fn load_active_credentials() -> Result<AuthCredentials, String> {
         });
     }
 
-    let path = Identity::default_path().map_err(|e| e.to_string())?;
+    let path = crate::identity::default_path().map_err(|e| e.to_string())?;
     let (identity, _) = Identity::load_or_create(&path).map_err(|e| e.to_string())?;
     let public_key_hex = identity.public_key_hex();
     let security_nonce = identity.security_nonce;
@@ -336,7 +338,7 @@ pub fn hub_identity(canonical: Option<&str>) -> Result<HubIdentity, String> {
         let secret_array: [u8; 32] = secret
             .try_into()
             .map_err(|_| "subkey secret must be 32 bytes".to_string())?;
-        let subkey = DeviceSubkey::from_secret_bytes(&secret_array);
+        let subkey = DeviceSubkey::from_secret_bytes(&secret_array, String::new());
         return Ok(HubIdentity::Paired {
             canonical_pubkey: canonical
                 .map(str::to_string)
@@ -346,7 +348,7 @@ pub fn hub_identity(canonical: Option<&str>) -> Result<HubIdentity, String> {
         });
     }
 
-    let path = Identity::default_path().map_err(|e| e.to_string())?;
+    let path = crate::identity::default_path().map_err(|e| e.to_string())?;
     let identity = Identity::load(&path).map_err(|e| e.to_string())?;
     let master = identity.master().map_err(|e| e.to_string())?;
     match choose_signer(

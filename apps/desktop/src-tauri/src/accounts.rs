@@ -28,7 +28,7 @@
 // unscoped. See local_store.rs's load_profile for the
 // theme-vs-default_profile split.
 //
-// Every existing per-identity path helper (Identity::default_path(),
+// Every existing per-identity path helper (crate::identity::default_path(),
 // pairing.rs/auth_creds.rs's paired_identity_path(), home_hub.rs's
 // home_hub_list_path(), dm.rs's dr_sessions_path(),
 // local_store.rs's per-user path helpers) now delegates to the *_path()
@@ -314,7 +314,8 @@ fn create_account_from_secret_key_hex_in(
     secret_key_hex: &str,
     label: Option<String>,
 ) -> Result<(AccountSummary, bool), String> {
-    let identity = Identity::from_secret_key_hex(secret_key_hex).map_err(|e| e.to_string())?;
+    let identity =
+        crate::identity::identity_from_secret_key_hex(secret_key_hex).map_err(|e| e.to_string())?;
     let id = identity.public_key_hex();
     let reg = load_registry_in(base);
     if let Some(entry) = reg.accounts.iter().find(|a| a.id == id).cloned() {

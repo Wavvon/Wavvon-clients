@@ -18,7 +18,7 @@ fn now_secs() -> u64 {
 }
 
 fn load_master() -> Result<MasterIdentity, String> {
-    let path = Identity::default_path().map_err(|e| e.to_string())?;
+    let path = crate::identity::default_path().map_err(|e| e.to_string())?;
     let identity = Identity::load(&path).map_err(|e| e.to_string())?;
     identity.master().map_err(|e| e.to_string())
 }
@@ -238,24 +238,23 @@ pub async fn complete_pairing(
     // Failing to load the local identity is not fatal to pairing: the new
     // device still gets a working account, minus E2E DM/voice, which is what
     // it had before this field existed.
-    let wrapped_dh_seed_hex = match crate::identity::Identity::default_path()
-        .and_then(|p| crate::identity::Identity::load(&p))
-    {
-        Ok(identity) => {
-            let (dh_secret, _) = identity.dh_keypair();
-            match crate::identity::wrap_blob_key(&dh_secret.to_bytes(), &cert.subkey_pubkey) {
-                Ok(hex) => Some(hex),
-                Err(e) => {
-                    eprintln!("pairing: DH scalar wrap failed, paired device gets no E2E: {e}");
-                    None
+    let wrapped_dh_seed_hex =
+        match crate::identity::default_path().and_then(|p| crate::identity::Identity::load(&p)) {
+            Ok(identity) => {
+                let (dh_secret, _) = identity.dh_keypair();
+                match crate::identity::wrap_blob_key(&dh_secret.to_bytes(), &cert.subkey_pubkey) {
+                    Ok(hex) => Some(hex),
+                    Err(e) => {
+                        eprintln!("pairing: DH scalar wrap failed, paired device gets no E2E: {e}");
+                        None
+                    }
                 }
             }
-        }
-        Err(e) => {
-            eprintln!("pairing: no local identity to share a DH scalar from: {e}");
-            None
-        }
-    };
+            Err(e) => {
+                eprintln!("pairing: no local identity to share a DH scalar from: {e}");
+                None
+            }
+        };
 
     let complete = PairingComplete {
         pairing_token,
@@ -362,7 +361,7 @@ pub async fn claim_pairing_offer(
         .verify()
         .map_err(|e| format!("offer signature: {e}"))?;
 
-    let subkey = DeviceSubkey::generate();
+    let subkey = DeviceSubkey::generate(String::new());
     let subkey_pubkey = subkey.public_key_hex();
     let subkey_secret_hex = hex::encode(subkey.secret_bytes().as_ref());
 
@@ -449,7 +448,7 @@ pub async fn save_paired_identity(
     let secret_array: [u8; 32] = secret_bytes
         .try_into()
         .map_err(|_| "subkey secret must be 32 bytes".to_string())?;
-    let reconstructed = DeviceSubkey::from_secret_bytes(&secret_array);
+    let reconstructed = DeviceSubkey::from_secret_bytes(&secret_array, String::new());
     if reconstructed.public_key_hex() != subkey_pubkey {
         return Err("subkey secret doesn't match its pubkey".to_string());
     }
@@ -598,7 +597,7 @@ mod tests {
 
     #[test]
     fn build_offer_self_verifies_when_identity_exists() {
-        if Identity::default_path()
+        if crate::identity::default_path()
             .ok()
             .filter(|p| p.exists())
             .is_none()
