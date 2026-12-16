@@ -1404,7 +1404,6 @@
   "voice.error.alliance_not_granted": "El hub que comparte este canal no deja entrar en voz a quien llega desde tu hub con tus roles de la alianza.",
   "voice.error.generic": "No se pudo conectar la voz. Inténtalo de nuevo en un momento.",
   "voice.error.join_refused": "El hub no te dejó entrar en voz: {reason}",
-  "voice.error.join_timeout": "El hub no respondió a tiempo a la solicitud de voz. Inténtalo de nuevo en un momento.",
   "voice.error.refused": "El servidor de voz del hub rechazó la conexión. Recarga la página e inténtalo de nuevo; si sigue pasando, avisa a quien gestiona el hub.",
   "voice.error.unreachable": "No se puede llegar al servidor de voz de este hub ({host}). Puede que su red bloquee UDP, por ejemplo un proxy como Cloudflare delante del hub. Avisa a quien gestiona el hub.",
   "voice.error.unsupported_browser": "La voz necesita un navegador con WebRTC. Usa una versión actual de Chrome, Edge, Firefox o Safari.",
