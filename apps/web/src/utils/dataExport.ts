@@ -17,7 +17,8 @@ import {
   loadSavedHubs as platformLoadSavedHubs,
 } from "@platform";
 import { loadIdentity as platformLoadIdentity, publicKeyHex, masterPublicKeyHex, masterSeedHex } from "@identity/index";
-import { derivePrefsBlobKey, decryptPrefsBlob, verifyPrefsBlob, type PrefsBlobContents } from "@wavvon/core";
+import { derivePrefsBlobKey } from "@wavvon/sdk";
+import { decryptPrefsBlob, verifyPrefsBlob, type PrefsBlobContents } from "@wavvon/core";
 import {
   ARCHIVE_DOCUMENT_VERSION,
   ARCHIVE_KIND,

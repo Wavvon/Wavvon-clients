@@ -4,10 +4,10 @@ import {
   bytesToHex,
   hexToBytes,
   publicKeyHex,
-  masterPublicKeyHex,
   type Attachment,
   type SubkeyCert,
 } from "@wavvon/core";
+import { masterPublicKeyHex } from "./master";
 import { sortAccountsByOrder, renumberAccountOrder, nextAccountOrder } from "./accountOrder";
 
 // Accounts are device-local: this file is the only place that reads/writes

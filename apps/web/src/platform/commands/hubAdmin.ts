@@ -1,19 +1,15 @@
 import { hubFetch, rawFetch } from "../http";
-import { activeHubCapabilities, activeSession, allSessions } from "../session";
+import { activeHubCapabilities, activeSession } from "../session";
 import { fetchAllPages, LIST_CURSOR_ADMIN_CAP, LIST_CURSOR_CAP, LIST_MAX_PAGES, LIST_PAGE_SIZE } from "./paged";
 import type { HubDirectoryListing, MemberAdminInfo } from "@wavvon/ui";
 import type {
   HubSelfTagSettings,
   HubBadge,
   PendingBadgeOffer,
-  RecoverySettings,
   RecoveryAdminRequest,
-  RecoveryRequestBundle,
   InviteInfo,
 } from "../../types";
 import type { CertIssuance, CertAdmissionSettings, CertType, NameColorMode } from "@wavvon/ui";
-import { signRecoveryRequest, signRecoveryAttestation, publicKeyHex } from "@wavvon/core";
-import { loadIdentity } from "../../identity/store";
 
 // ---- Discovery / self-tags ----
 
@@ -167,23 +163,7 @@ export async function revokeCert(subjectPubkey: string): Promise<void> {
   await hubFetch(`/admin/certs/${subjectPubkey}`, { method: "DELETE" });
 }
 
-// ---- Recovery contacts ----
-
-export async function getRecoveryContacts(): Promise<RecoverySettings> {
-  const r = await hubFetch("/recovery/contacts");
-  return r.json() as Promise<RecoverySettings>;
-}
-
-export async function setRecoveryContacts(threshold: number, contactPubkeys: string[]): Promise<void> {
-  await hubFetch("/recovery/contacts", {
-    method: "PUT",
-    body: JSON.stringify({ threshold, contacts: contactPubkeys }),
-  });
-}
-
-export async function removeRecoveryContact(pubkey: string): Promise<void> {
-  await hubFetch(`/recovery/contacts/${encodeURIComponent(pubkey)}`, { method: "DELETE" });
-}
+// ---- Recovery: admin queue ----
 
 export async function listAdminRecoveryRequests(): Promise<RecoveryAdminRequest[]> {
   const r = await hubFetch("/admin/recovery/pending");
@@ -196,91 +176,6 @@ export async function approveRecoveryRequest(requestId: string): Promise<void> {
 
 export async function denyRecoveryRequest(requestId: string): Promise<void> {
   await hubFetch(`/admin/recovery/${requestId}/deny`, { method: "POST" });
-}
-
-// ---- Recovery: rotation-request open/status/attest. Unauthenticated on the
-// hub (the requester/a contact may hold no session there at all) — plain
-// rawFetch rather than hubFetch's active-session auth. ----
-
-async function hubPublicKey(hubUrl: string): Promise<string> {
-  const r = await rawFetch(`${hubUrl.replace(/\/$/, "")}/info`);
-  const info = (await r.json()) as { public_key: string };
-  return info.public_key;
-}
-
-/** This device's active identity always opens the request as the new key
- *  (identity-recovery.md — "O-new opens the request"); `oldPubkey` is the
- *  lost identity the caller remembers or was told out-of-band. */
-export async function openRotationRequest(
-  hubUrl: string,
-  oldPubkey: string,
-  reason?: string,
-): Promise<RecoveryRequestBundle> {
-  const identity = await loadIdentity();
-  if (!identity) throw new Error("No local identity");
-  // Sign with the identity key the hub knows this account by (roster
-  // pubkey), NOT the derived multi-device master — contacts are designated
-  // and requests approved against hub-known pubkeys.
-  const newSeed = identity.seed_hex;
-  const newPubkey = publicKeyHex(identity.seed_hex);
-  const base = hubUrl.replace(/\/$/, "");
-  const hubPubkey = await hubPublicKey(base);
-  const newKeySignature = signRecoveryRequest(newSeed, hubPubkey, oldPubkey, newPubkey);
-
-  const r = await rawFetch(`${base}/recovery/rotate-key`, {
-    method: "POST",
-    body: JSON.stringify({
-      old_pubkey: oldPubkey,
-      new_pubkey: newPubkey,
-      reason,
-      new_key_signature: newKeySignature,
-    }),
-  });
-  const created = (await r.json()) as { id: string };
-  return getRotationRequestBundle(hubUrl, created.id);
-}
-
-export async function getRotationRequestBundle(hubUrl: string, id: string): Promise<RecoveryRequestBundle> {
-  const r = await rawFetch(`${hubUrl.replace(/\/$/, "")}/recovery/rotation-request/${id}`);
-  return r.json() as Promise<RecoveryRequestBundle>;
-}
-
-/** The hub key a vouch signs: the key of the hub this client authenticated
- *  to, never the one the request carries. The request is hub-supplied, so
- *  trusting its field let a hostile hub collect a vouch that verifies on
- *  another hub. A request naming a different hub is refused outright. */
-export function vouchHubKey(knownHubKey: string | undefined, requestHubKey: string): string {
-  if (!knownHubKey) throw new Error("Not connected to this hub: cannot vouch for a request on it");
-  if (knownHubKey.toLowerCase() !== requestHubKey.toLowerCase()) {
-    throw new Error("This recovery request names a different hub than the one it came from");
-  }
-  return knownHubKey;
-}
-
-/** Signs the bundle as this device's active identity (the attesting contact)
- *  and submits it. Crypto stays client-side but never leaves this function —
- *  callers only ever see the fetched bundle, never raw key material. */
-export async function attestRotationRequest(hubUrl: string, bundle: RecoveryRequestBundle): Promise<void> {
-  const identity = await loadIdentity();
-  if (!identity) throw new Error("No local identity");
-  const contactSeed = identity.seed_hex;
-  const attester = publicKeyHex(identity.seed_hex);
-  const base = hubUrl.replace(/\/$/, "");
-  const hubPubkey = vouchHubKey(
-    allSessions().find((s) => s.hub_url.replace(/\/$/, "") === base)?.hub_pubkey,
-    bundle.hub_pubkey,
-  );
-  const signature = signRecoveryAttestation(
-    contactSeed,
-    hubPubkey,
-    bundle.old_pubkey,
-    bundle.new_pubkey,
-    bundle.nonce,
-  );
-  await rawFetch(`${hubUrl.replace(/\/$/, "")}/recovery/rotation-request/${bundle.id}/attest`, {
-    method: "POST",
-    body: JSON.stringify({ attester, signature }),
-  });
 }
 
 // ---- Block / DM-blocks ----
