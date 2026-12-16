@@ -122,7 +122,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     }
   }
 
-  const { sharing, startShare, stopShare, kbps: shareKbps, error: shareError, loadStreamLimits, audienceChoice: shareAudienceChoice, localStream: shareLocalStream } = useScreenShare(activeHubId, voiceChannelId);
+  const { sharing, startShare, stopShare, kbps: shareKbps, error: shareError, loadStreamLimits, audienceChoice: shareAudienceChoice, localStream: shareLocalStream } = useScreenShare(voiceHubId ?? activeHubId, voiceChannelId);
   const screenShareViewerRef = useRef<ScreenShareViewerRef | null>(null);
   const { hubStreams, openedStreams, openedIds, openStream, closeStream, streamsWebrtc } =
     useHubStreams(activeHubId, screenShareViewerRef);

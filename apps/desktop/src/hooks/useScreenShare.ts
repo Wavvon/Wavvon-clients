@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { shareVideoConstraints, declaredQuality, type StreamLimits } from "@wavvon/ui";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { invoke } from "@tauri-apps/api/core";
@@ -22,6 +22,14 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
   const eventsRef = useRef<EventStream | null>(null);
   const sharesRef = useRef<SharedStream[]>([]);
   const rtcRef = useRef<StreamRtc | null>(null);
+  // Goes up with every start and stop, so a capture chosen after the member
+  // left the room is released instead of shared.
+  const attemptRef = useRef(0);
+
+  // A share ends with the room it was started in.
+  const stopRef = useRef(() => {});
+  stopRef.current = stopShare;
+  useEffect(() => () => stopRef.current(), [channelId]);
 
   // Stable per hub, so the dialog fetches once per opening.
   // Read with the limits from the same /info: whether the hub takes an
@@ -39,6 +47,8 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
   async function startShare(opts: ScreenShareOpts) {
     if (!hubId || !channelId) return;
     setError(null);
+    const attempt = ++attemptRef.current;
+    const left = () => attemptRef.current !== attempt;
 
     let wsInfo: WsInfo;
     try {
@@ -56,6 +66,7 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
       setError(i18n.t("voice.share.hub_too_old"));
       return;
     }
+    if (left()) return;
     const events = openHubStream(hubId);
     eventsRef.current = events;
     const lost = () => {
@@ -72,6 +83,7 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
         audio: opts.quality.audio,
       });
     } catch (e) {
+      if (left()) return;
       stopShare();
       setError(i18n.t("errors.screen_capture", { error: String(e) }));
       return;
@@ -81,11 +93,10 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
       setError(e instanceof Error ? e.message : String(e));
       stopShare();
     };
-    try {
-      await events.whenOpen();
-    } catch {
+    const opened = left() ? false : await events.whenOpen().then(() => true, () => false);
+    if (!opened || left()) {
       for (const track of displayStream.getTracks()) track.stop();
-      lost();
+      if (!left()) lost();
       return;
     }
     // The hub ended the share with the socket that announced it.
@@ -135,6 +146,7 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
   }
 
   function stopShare() {
+    attemptRef.current++;
     // Emptied first: ending the screen calls back here.
     for (const share of sharesRef.current.splice(0)) share.stop();
     rtcRef.current?.dispose();

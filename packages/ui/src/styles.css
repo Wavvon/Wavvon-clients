@@ -7537,7 +7537,7 @@ select:focus-visible {
 /* ── Floating screen-share overlay ─────────────────────────── */
 .ss-overlay {
   position: fixed;
-  z-index: 9000;
+  z-index: 990; /* above the app, below .modal-overlay */
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--r-md, 8px);

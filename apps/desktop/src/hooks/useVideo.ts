@@ -10,8 +10,11 @@ const CAMERA_DEVICE_KEY = "wavvon.videoInputDevice";
 // Bounds the messages held before the room's mesh exists.
 const MAX_EARLY_MESSAGES = 64;
 
-// The shell's event name for each camera message of the hub socket.
+// The shell's event name for each message of the hub socket the cameras follow:
+// `voice-joined` comes again after a reconnect, `hub-error` carries a refusal.
 const CAMERA_EVENTS = [
+  "voice-joined",
+  "hub-error",
   "video-participants",
   "video-participant-enabled",
   "video-participant-disabled",
@@ -48,7 +51,7 @@ export function useVideo({ activeHubId, voiceChannelId, publicKey }: UseVideoPar
     const scope = listenerScope();
     for (const name of CAMERA_EVENTS) {
       scope.add(listen<Omit<CameraMessage, "type">>(name, (e) => {
-        const msg = { ...e.payload, type: name.replace(/-/g, "_") } as CameraMessage;
+        const msg = { ...e.payload, type: name === "hub-error" ? "error" : name.replace(/-/g, "_") } as CameraMessage;
         if (mesh.current) {
           void mesh.current.handle(msg);
           return;
@@ -74,6 +77,7 @@ export function useVideo({ activeHubId, voiceChannelId, publicKey }: UseVideoPar
           next.delete(pk);
           return next;
         }),
+        onRefused: releaseCamera,
       },
     );
     mesh.current = current;
@@ -106,8 +110,8 @@ export function useVideo({ activeHubId, voiceChannelId, publicKey }: UseVideoPar
       const proc = new BackgroundProcessor(stream);
       bgProcessor.current = proc;
       const out = await proc.start(loadBgMode(), loadBgSource());
-      // The member may have left the room while the camera was starting.
-      if (mesh.current !== room) {
+      // The member may have left the room, or pressed again, while the camera was starting.
+      if (mesh.current !== room || rawStream.current !== stream) {
         stream.getTracks().forEach((t) => t.stop());
         proc.stop();
         return;

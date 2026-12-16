@@ -466,7 +466,7 @@ export default function App({ initialView }: AppProps = {}) {
   const voiceExtRef = useRef<VoiceExtDeps>({
     createVideoSession: () => {},
     disposeVideo: () => {},
-    stopVideoSessionOnly: () => {},
+    stopShare: () => {},
     stopWhisperIfActive: () => {},
     setVoiceChannelNameHint: () => {},
     clearVoiceChannelNameHint: () => {},
@@ -474,14 +474,15 @@ export default function App({ initialView }: AppProps = {}) {
   const voice = useVoice({
     publicKey, publicKeyRef, meInfoRef, showHubError, refetchChannels, extRef: voiceExtRef, silencedUsers: blockedUsers,
   });
-  const video = useVideo({ voiceChannelId: voice.voiceChannelId, showHubError, publicKeyRef });
+  const video = useVideo({ showHubError, publicKeyRef });
   const voiceMoveUx = useVoiceMoveUx({ joinVoice: voice.handleVoiceJoin, isInVoice: voice.isInOrJoiningVoice });
   const voiceKickedUx = useVoiceKickedUx({ getVoiceChannelId: voice.getVoiceChannelId, leaveVoice: voice.handleVoiceLeave, onNotice: showNotice });
   const whisper = useWhisper({ activeHubId, voiceChannelId: voice.voiceChannelId });
+  const stopShareRef = useRef(() => {});
   voiceExtRef.current = {
     createVideoSession: video.createVideoSession,
     disposeVideo: video.disposeVideo,
-    stopVideoSessionOnly: video.stopVideoSessionOnly,
+    stopShare: () => stopShareRef.current(),
     stopWhisperIfActive: () => { if (whisper.isWhispering) whisper.stopWhisper(); },
     setVoiceChannelNameHint: (name) => voiceMoveUx.setVoiceChannelNameHint(name),
     clearVoiceChannelNameHint: () => voiceMoveUx.setVoiceChannelNameHint(null),
@@ -567,12 +568,16 @@ export default function App({ initialView }: AppProps = {}) {
   useEffect(() => { activeHubIdRef.current = activeHubId; }, [activeHubId]);
 
   // Outbound screen share + cross-channel hub-streams discovery.
-  const screenShare = useScreenShare({ activeHubIdRef, showHubError });
+  const screenShare = useScreenShare({
+    activeHubIdRef, showHubError,
+    room: voice.voiceChannelId && voice.voiceHubUrl ? { channelId: voice.voiceChannelId, hubUrl: voice.voiceHubUrl } : null,
+  });
+  stopShareRef.current = screenShare.handleStopShare;
   const {
     screenShareViewerRef, activeScreenShares,
     hubStreams, showHubStreams, setShowHubStreams, openedIds,
     handleStartShare, handleOpenHubStreams, handleWatchStream,
-    handleStopWatchStream, onScreenShare, resubscribeStreams,
+    handleStopWatchStream, onScreenShare, onStreamSocket,
   } = screenShare;
 
   const hubsRef = useRef<Hub[]>([]);
@@ -620,7 +625,7 @@ export default function App({ initialView }: AppProps = {}) {
     onRolesChanged: () => { hubFetch("/me").then((r) => r.json() as Promise<MeInfo>).then(setMeInfo).catch(() => {}); },
     setVoicePartByChannel: voice.setVoicePartByChannel,
     onDm, onDmMemberChanged, receiveTyping,
-    onScreenShare, resubscribeStreams, receiveSoundboardPlayed,
+    onScreenShare, onStreamSocket, receiveSoundboardPlayed,
     handleStatusChange, setAssertiveAnnouncement, showHubError,
     onAnyMessageDeleted: saved.markDeleted,
     loadHubDataRef,
@@ -1275,12 +1280,12 @@ export default function App({ initialView }: AppProps = {}) {
         />
       )}
 
-      {screenShare.shareDialogFor && (
+      {screenShare.shareDialogOpen && (
         <ScreenShareModal
           loadLimits={screenShare.loadStreamLimits}
           audienceChoice={activeHubSupports("screenshare.audience")}
           onStart={(opts) => void screenShare.handleShareChosen(opts)}
-          onCancel={() => screenShare.setShareDialogFor(null)}
+          onCancel={() => screenShare.setShareDialogOpen(false)}
         />
       )}
 
