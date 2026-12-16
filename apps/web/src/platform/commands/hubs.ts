@@ -24,11 +24,12 @@ import {
   type SavedHub,
 } from "../storage";
 import { loadIdentity, saveIdentity } from "../../identity/store";
-import { farmAuthUrl, publicKeyHex, rotationAppliesTo, type HubLanding, classifyHubRefusal, type HubKeyRotation, type ChallengePrompt, type ChallengeResult } from "@wavvon/core";
+import { publicKeyHex, type HubLanding, classifyHubRefusal, type ChallengePrompt, type ChallengeResult } from "@wavvon/core";
+import { HubIdentityChangedError, rotationAppliesTo, type HubKeyRotation, type WavvonClient } from "@wavvon/sdk";
 import type { Hub } from "@shared/types";
 import type { Survey } from "@wavvon/ui";
 import { probeSessionScope } from "./lobby";
-import { acquireHubToken as authenticate, admitFarmToken } from "./hubAuth";
+import { hubClient, loginToHub, readHubInfo, type HubTokenResult } from "./hubAuth";
 import { forgetCertCopy, refreshCertCopy } from "./certifications";
 import { applySavedCrest } from "./crest";
 import { ensureHomeHubDesignation, ensureSelfDeviceCert } from "./identity";
@@ -59,21 +60,6 @@ interface InfoResponse {
   rotation?: HubKeyRotation | null;
 }
 
-/** Where this identity's `/auth/*` calls go.
- *
- * A farm-managed hub tells clients to authenticate at the farm
- * (`/info.farm_url`; the hub's health.rs says so in as many words), and for an
- * ordinary identity that is the point: one farm token works on every hub of
- * the farm.
- *
- * A **paired device is the exception.** Resolving a subkey to the identity it
- * actually speaks for happens in the *hub's* `/auth/verify` — off the cert the
- * client presents, or off the device the pairing flow registered with that hub
- * — and the farm has neither. Sending a paired device to the farm made it land
- * on every farm-hosted hub as a brand-new stranger, with no error anywhere:
- * the join succeeded and the device was simply somebody else. Authenticating
- * at the hub costs that one device farm SSO and is otherwise identical.
- */
 /**
  * How much of a pubkey a log line carries. Enough to recognise which hub a
  * message is about, short enough to stay readable — never used to compare or
@@ -81,11 +67,6 @@ interface InfoResponse {
  */
 const LOG_KEY_CHARS = 8;
 const logKey = (key: string): string => key.slice(0, LOG_KEY_CHARS);
-
-function authBaseUrl(info: InfoResponse, hub_url: string, subkeyCert?: unknown): string {
-  if (subkeyCert) return hub_url;
-  return farmAuthUrl(info.farm_url, hub_url);
-}
 
 /**
  * Follow a hub that has rotated its identity key, and return the id to carry
@@ -116,8 +97,10 @@ function followKeyRotation(info: InfoResponse, hub_id: string): string {
   }
   if (info.public_key === hub_id) return hub_id;
   if (!rotationAppliesTo(info.rotation, hub_id)) return hub_id;
+  return moveToRotatedKey(hub_id, info.public_key);
+}
 
-  const newId = info.public_key;
+function moveToRotatedKey(hub_id: string, newId: string): string {
   if (!rekeySavedHub(hub_id, newId)) return hub_id;
 
   const s = getSession(hub_id);
@@ -201,28 +184,21 @@ export async function addHub(
 ): Promise<Hub> {
   const url = hub_url.replace(/\/$/, "");
 
-  const info: InfoResponse = await rawFetch(`${url}/info`).then(
-    (r) => r.json() as Promise<InfoResponse>,
-  );
   const identity = await loadIdentity();
   if (!identity) throw new Error("No identity — generate one first");
 
-  const authBase = authBaseUrl(info, url, identity.subkey_cert);
+  const client = hubClient({
+    hubUrl: url,
+    identity,
+    inviteCode: opts?.invite_code,
+    challengeToken: opts?.challenge_token,
+  });
+  const info = await readHubInfo<InfoResponse>(client);
   // Whether this join needs the admission challenge is the hub's call — it
   // waives it for a member and for a named invite — so ask by trying, and
   // offer the challenge only when it says so. The refusal comes before the
   // hub writes anything, so the retry starts clean.
-  const res = await authenticate(
-    authBase,
-    publicKeyHex(identity.seed_hex),
-    identity.seed_hex,
-    identity.security_nonce,
-    identity.security_level,
-    opts?.invite_code,
-    identity.subkey_cert,
-    undefined,
-    opts?.challenge_token,
-  ).catch((e: unknown) => {
+  const res = await loginToHub(client).catch((e: unknown) => {
     if (!opts?.challenge_token && isChallengeRequired(e)) {
       // The hub binds the token to the key /auth/verify presents, which is
       // this device's own — not the canonical identity a paired device shows.
@@ -233,7 +209,6 @@ export async function addHub(
   const token = res.token;
   const scope = res.scope;
   const canonical = res.canonicalPubkey || undefined;
-  if (authBase !== url) await admitFarmToken(url, token, opts?.invite_code);
 
   // Paired device: persist the canonical identity the hub attributes our
   // actions to, so the UI self-identifies as the shared user rather than
@@ -483,18 +458,7 @@ export async function upgradeActiveHubIdentity(): Promise<void> {
   const s = getSession(hub_id);
   if (!s) return;
 
-  const info: InfoResponse = await rawFetch(`${s.hub_url}/info`).then(
-    (r) => r.json() as Promise<InfoResponse>,
-  );
-  const res = await authenticate(
-    authBaseUrl(info, s.hub_url, identity.subkey_cert),
-    publicKeyHex(identity.seed_hex),
-    identity.seed_hex,
-    identity.security_nonce,
-    identity.security_level,
-    undefined,
-    identity.subkey_cert,
-  );
+  const res = await loginToHub(hubClient({ hubUrl: s.hub_url, identity }));
   saveToken(hub_id, res.token, true);
   setSession(hub_id, { ...s, token: res.token, canonical_pubkey: res.canonicalPubkey || s.canonical_pubkey });
   if (
@@ -513,28 +477,20 @@ export async function reauthorizeHub(
   const s = getSession(hub_id);
   if (!s) throw new Error("Hub not connected");
 
-  const info: InfoResponse = await rawFetch(`${s.hub_url}/info`).then(
-    (r) => r.json() as Promise<InfoResponse>,
-  );
-  if (isReinstalled(info, hub_id)) {
-    await forgetReinstalledHub(hub_id, s.hub_url, s.hub_name);
-    throw new Error("hub_reinstalled");
-  }
-
   const identity = await loadIdentity();
   if (!identity) throw new Error("No identity");
 
-  const seedHex = identity.seed_hex;
-  const pubkeyHex = publicKeyHex(seedHex);
-  const { token, scope, canonicalPubkey } = await authenticate(
-    authBaseUrl(info, s.hub_url, identity.subkey_cert),
-    pubkeyHex,
-    seedHex,
-    identity.security_nonce,
-    identity.security_level,
-    undefined,
-    identity.subkey_cert,
-  );
+  const client = hubClient({ hubUrl: s.hub_url, identity, hubPublicKey: hub_id });
+  try {
+    await readHubInfo<InfoResponse>(client);
+  } catch (e) {
+    if (e instanceof HubIdentityChangedError) {
+      await forgetReinstalledHub(hub_id, s.hub_url, s.hub_name);
+      throw new Error("hub_reinstalled");
+    }
+    throw e;
+  }
+  const { token, scope, canonicalPubkey } = await loginToHub(client);
 
   s.ws?.close();
   // A fresh handshake landing back in "lobby" (e.g. min_security_level was
@@ -647,12 +603,10 @@ function isTransient(e: unknown): boolean {
 // wait 2s, 429, give up.
 const RESTORE_RETRY_DELAYS_MS = [2000, 4000, 8000];
 
-async function authenticateForRestore(
-  ...args: Parameters<typeof authenticate>
-): Promise<Awaited<ReturnType<typeof authenticate>>> {
+async function authenticateForRestore(client: WavvonClient): Promise<HubTokenResult> {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await authenticate(...args);
+      return await loginToHub(client);
     } catch (e) {
       if (attempt >= RESTORE_RETRY_DELAYS_MS.length || !isTransient(e)) throw e;
       await new Promise((r) => setTimeout(r, RESTORE_RETRY_DELAYS_MS[attempt]));
@@ -686,25 +640,24 @@ export async function restorePersistedHubs(handlers: WsHandlers): Promise<Hub[]>
       let scope: "member" | "lobby" = "member";
       let canonical: string | undefined;
       if (!token) {
-        const hubInfo: InfoResponse = await rawFetch(`${hub.hub_url}/info`).then(
-          (r) => r.json() as Promise<InfoResponse>,
-        );
-        if (isReinstalled(hubInfo, hub.hub_id)) {
+        // This branch re-authenticates from scratch, which is exactly where an
+        // unfollowed rotation would file the same hub a second time.
+        const client = hubClient({
+          hubUrl: hub.hub_url,
+          identity,
+          hubPublicKey: hub.hub_id,
+          onHubKeyRotation: (oldId, newId) => {
+            hub.hub_id = moveToRotatedKey(oldId, newId);
+          },
+        });
+        try {
+          await readHubInfo<InfoResponse>(client);
+        } catch (e) {
+          if (!(e instanceof HubIdentityChangedError)) throw e;
           await forgetReinstalledHub(hub.hub_id, hub.hub_url, hub.hub_name);
           continue;
         }
-        // This branch re-authenticates from scratch, which is exactly where an
-        // unfollowed rotation would file the same hub a second time.
-        hub.hub_id = followKeyRotation(hubInfo, hub.hub_id);
-        const authRes = await authenticateForRestore(
-          authBaseUrl(hubInfo, hub.hub_url, identity.subkey_cert),
-          pubkeyHex,
-          seedHex,
-          identity.security_nonce,
-          identity.security_level,
-          undefined,
-          identity.subkey_cert,
-        );
+        const authRes = await authenticateForRestore(client);
         token = authRes.token;
         scope = authRes.scope;
         canonical = authRes.canonicalPubkey || undefined;
