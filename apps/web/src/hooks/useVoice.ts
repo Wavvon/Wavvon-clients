@@ -11,7 +11,7 @@ import { getScoped, setScoped } from "../utils/accountScope";
 import { loadPttConfig } from "../utils/pttConfig";
 import { VoiceSession, type AudioProfileConfig } from "../platform/voice";
 import { voiceErrorMessage } from "../platform/voiceErrors";
-import { currentRoom, joinAllianceRoom, joinHubRoom, roomCall, setCurrentRoom, type JoinedRoom } from "../platform/voiceRoom";
+import { currentRoom, joinAllianceRoom, joinHubRoom, roomCall, setCurrentRoom, type ChannelSink, type JoinedRoom } from "../platform/voiceRoom";
 import { mintAllianceVoiceGrant, OwnerHubUnsupportedError } from "../platform/commands/allianceVoice";
 import type { VoiceZone, VoiceZoneAttenuation } from "../platform/voice";
 
@@ -230,7 +230,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
   // SDK, which listens to the socket from the moment it asks for the room: keys,
   // roster and zones the hub pushes right after `voice_joined` wait in its queue
   // until the session reads them (Wavvon-clients#771).
-  async function startVoiceSession(targetChannelId: string, join: () => Promise<JoinedRoom>) {
+  async function startVoiceSession(targetChannelId: string, join: (onChannel: ChannelSink) => Promise<JoinedRoom>) {
     const myPk = publicKeyRef.current ?? "";
     const visit = voiceVisitRef.current !== null;
     const session: VoiceSession = new VoiceSession(
@@ -278,7 +278,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     let joined: JoinedRoom | null = null;
     try {
       await session.prepare();
-      joined = await join();
+      joined = await join((channel) => session.adoptChannel(channel));
       if (voiceSessionRef.current !== session) {
         void joined.room.leave().catch(() => {});
         return;
@@ -393,7 +393,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     if (joiningVoiceRef.current !== targetChannelId) return;
     teardownCurrentVoice();
     try {
-      await startVoiceSession(targetChannelId, () => joinHubRoom(targetChannelId));
+      await startVoiceSession(targetChannelId, (onChannel) => joinHubRoom(targetChannelId, onChannel));
     } catch (e) {
       showHubError(voiceErrorMessage(e));
     } finally {
@@ -430,7 +430,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
       teardownCurrentVoice();
 
       voiceVisitRef.current = { hubUrl: minted.owner_hub_url };
-      await startVoiceSession(channelId, () => joinAllianceRoom(allianceId, channelId, minted));
+      await startVoiceSession(channelId, (onChannel) => joinAllianceRoom(allianceId, channelId, minted, onChannel));
     } catch (e) {
       voiceVisitRef.current = null;
       if (e instanceof OwnerHubUnsupportedError) {

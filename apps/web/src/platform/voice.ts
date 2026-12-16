@@ -136,6 +136,9 @@ export class VoiceSession {
    *  datagrams are handed back here for the room's receive side. */
   private encodeWorker: Worker | null = null;
   private unsubscribeKey: (() => void) | null = null;
+  private workerStart: { resolve: () => void; reject: (e: Error) => void } | null = null;
+  private capturePort: MessagePort | null = null;
+  private started = false;
   /** One Opus decoder per sender: decoder state is per stream. */
   private decoders = new Map<number, AudioDecoder>();
   private captureStats: CaptureStats = INITIAL_CAPTURE_STATS;
@@ -295,49 +298,10 @@ export class VoiceSession {
    *  send. */
   private startEncodeWorker(room: Voice, opus: ReturnType<typeof resolveOpusConfig>): Promise<void> {
     return new Promise((resolve, reject) => {
-      const worker = new Worker(new URL('./voiceEncodeWorker.ts', import.meta.url), { type: 'module' });
-      this.encodeWorker = worker;
-      let ready = false;
-      worker.onmessage = (e: MessageEvent<FromWorker>) => {
-        const msg = e.data;
-        switch (msg.type) {
-          case 'ready':
-            ready = true;
-            this.captureNode?.port.postMessage({ pcmPort: port1, id: this.captureId }, [port1]);
-            resolve();
-            break;
-          case 'packet':
-            this.room?.sendSealed(msg.data);
-            break;
-          case 'datagram':
-            this.room?.receive(msg.data);
-            break;
-          case 'closed':
-            this.room?.channelClosed();
-            break;
-          case 'transmitting':
-            this.room?.setSpeaking(msg.on);
-            break;
-          case 'failed':
-            if (!ready) reject(new Error('Voice encoder failed to start'));
-            else if (!this.closed) this.handlers.onClose();
-            break;
-          case 'speaking':
-            this.handlers.onSpeaking(msg.speaking);
-            break;
-          case 'gate':
-            this.handlers.onGateWarning?.(msg.warning);
-            break;
-          case 'clipDone':
-            this.activeClipId = null;
-            break;
-          case 'stats':
-            this.captureStats = msg.stats;
-            break;
-        }
-      };
-      worker.onerror = () => { if (!ready) reject(new Error('Voice worker failed to start')); };
+      const worker = this.ensureWorker();
+      this.workerStart = { resolve, reject };
       const { port1, port2 } = new MessageChannel();
+      this.capturePort = port1;
       const init: ToWorker = {
         type: 'init',
         opusApp: opus.app,
@@ -348,17 +312,69 @@ export class VoiceSession {
         pcmPort: port2,
       };
       this.unsubscribeKey = room.onSenderKey((key) => this.postToWorker({ type: 'key', key }));
-      const channel = room.dataChannel;
-      if (channel) {
-        try {
-          worker.postMessage({ ...init, rtcChannel: channel }, [port2, channel as unknown as Transferable]);
-          return;
-        } catch {
-          // Not transferable here (DataCloneError): the room sends what the worker seals.
-        }
-      }
       worker.postMessage(init, [port2]);
     });
+  }
+
+  /** The worker has to exist while the room is being joined: a browser
+   *  transfers the voice channel only while it is still connecting. */
+  private ensureWorker(): Worker {
+    if (this.encodeWorker) return this.encodeWorker;
+    const worker = new Worker(new URL('./voiceEncodeWorker.ts', import.meta.url), { type: 'module' });
+    this.encodeWorker = worker;
+    worker.onmessage = (e: MessageEvent<FromWorker>) => {
+      const msg = e.data;
+      switch (msg.type) {
+        case 'ready':
+          this.started = true;
+          if (this.capturePort) this.captureNode?.port.postMessage({ pcmPort: this.capturePort, id: this.captureId }, [this.capturePort]);
+          this.capturePort = null;
+          this.workerStart?.resolve();
+          break;
+        case 'packet':
+          this.room?.sendSealed(msg.data);
+          break;
+        case 'datagram':
+          this.room?.receive(msg.data);
+          break;
+        case 'closed':
+          this.room?.channelClosed();
+          break;
+        case 'transmitting':
+          this.room?.setSpeaking(msg.on);
+          break;
+        case 'failed':
+          if (!this.started) this.workerStart?.reject(new Error('Voice encoder failed to start'));
+          else if (!this.closed) this.handlers.onClose();
+          break;
+        case 'speaking':
+          this.handlers.onSpeaking(msg.speaking);
+          break;
+        case 'gate':
+          this.handlers.onGateWarning?.(msg.warning);
+          break;
+        case 'clipDone':
+          this.activeClipId = null;
+          break;
+        case 'stats':
+          this.captureStats = msg.stats;
+          break;
+      }
+    };
+    worker.onerror = () => { if (!this.started) this.workerStart?.reject(new Error('Voice worker failed to start')); };
+    return worker;
+  }
+
+  /** The room's `onChannel`: hands the connecting voice channel to the worker.
+   *  False keeps it on this thread, where the room sends what the worker seals. */
+  adoptChannel(channel: RTCDataChannel): boolean {
+    if (this.closed) return false;
+    try {
+      this.ensureWorker().postMessage({ type: 'channel', rtcChannel: channel } satisfies ToWorker, [channel as unknown as Transferable]);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private postToWorker(msg: ToWorker): void {

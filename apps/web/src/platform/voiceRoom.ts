@@ -14,6 +14,9 @@ export interface JoinedRoom {
   hubUrl: string;
 }
 
+/** Takes the voice channel while it is connecting; true once it is the taker's. */
+export type ChannelSink = (channel: RTCDataChannel) => boolean;
+
 let current: JoinedRoom | null = null;
 
 export function setCurrentRoom(joined: JoinedRoom | null): void {
@@ -54,7 +57,7 @@ async function dhSigner(): Promise<DhSigner | undefined> {
 
 /** Joins on the app's own socket: the SDK listens to it from the moment it
  *  sends `voice_join`, so nothing the hub pushes after that is lost. */
-export async function joinHubRoom(channelId: string): Promise<JoinedRoom> {
+export async function joinHubRoom(channelId: string, onChannel: ChannelSink): Promise<JoinedRoom> {
   const startedAt = performance.now();
   const session = activeSession();
   try {
@@ -64,7 +67,7 @@ export async function joinHubRoom(channelId: string): Promise<JoinedRoom> {
       session.ws.eventStream(),
       dhSigner(),
     ]);
-    const room = await asHubApiError(session.hub_url, () => joinVoice(client, channelId, dmStore(), { stream, publishAs, sendFrom: "worker" }));
+    const room = await asHubApiError(session.hub_url, () => joinVoice(client, channelId, dmStore(), { stream, publishAs, sendFrom: "worker", onChannel }));
     return { room, hubUrl: session.hub_url };
   } catch (e) {
     throw asVoiceFailure(e, session.hub_url, startedAt);
@@ -74,7 +77,7 @@ export async function joinHubRoom(channelId: string): Promise<JoinedRoom> {
 /** Joins a channel another hub shares with an alliance. The room lives on the
  *  owning hub, on a voice-only socket of the SDK's own: its key lookups, floor
  *  and pins all go there. */
-export async function joinAllianceRoom(allianceId: string, channelId: string, minted: MintedVoiceGrant): Promise<JoinedRoom> {
+export async function joinAllianceRoom(allianceId: string, channelId: string, minted: MintedVoiceGrant, onChannel: ChannelSink): Promise<JoinedRoom> {
   const ownerHubUrl = minted.owner_hub_url;
   const startedAt = performance.now();
   try {
@@ -83,6 +86,7 @@ export async function joinAllianceRoom(allianceId: string, channelId: string, mi
     const room = await asHubApiError(ownerHubUrl, () => client.joinAllianceVoice(allianceId, channelId, {
       publishAs,
       sendFrom: "worker",
+      onChannel,
       grant: { grant: minted.grant, ownerHubUrl: minted.owner_hub_url, ownerHubPubkey: minted.owner_hub_pubkey },
     }));
     return { room, hubUrl: ownerHubUrl };

@@ -20,12 +20,13 @@ export type ToWorker =
       vad: EffectiveVad;
       muted: boolean;
       key: SenderKey;
-      // The room's voice channel, transferred so packets never wait on the
-      // main thread. Absent when the browser would not transfer it: then
-      // sealed packets go back as `packet` messages and the room sends.
-      rtcChannel?: RTCDataChannel;
       pcmPort: MessagePort;
     }
+  // The room's voice channel, transferred while it is still connecting (the
+  // only time a browser allows it), before `init`; again on a rejoin. Never
+  // sent when the browser would not transfer it: then sealed packets go back
+  // as `packet` messages and the room sends.
+  | { type: 'channel'; rtcChannel: RTCDataChannel }
   | { type: 'key'; key: SenderKey }
   | { type: 'muted'; muted: boolean }
   | { type: 'clip'; samples: Float32Array }
@@ -174,12 +175,37 @@ function onEncoded(chunk: EncodedAudioChunk): void {
   }
 }
 
+let initialised = false;
+let readyPosted = false;
+let channelOpen = false;
+
+function maybeReady(): void {
+  if (readyPosted || !initialised || (rtcChannel && !channelOpen)) return;
+  readyPosted = true;
+  scope.postMessage({ type: 'ready' });
+}
+
 function adoptChannel(ch: RTCDataChannel): void {
+  const old = rtcChannel;
   rtcChannel = ch;
+  channelOpen = false;
+  send = null;
+  try { old?.close(); } catch { /* already closed */ }
   ch.binaryType = 'arraybuffer';
-  send = (packet) => { if (ch.readyState === 'open') ch.send(packet as Uint8Array<ArrayBuffer>); };
   ch.onmessage = (ev: MessageEvent<ArrayBuffer>) => scope.postMessage({ type: 'datagram', data: new Uint8Array(ev.data) });
-  ch.onclose = () => scope.postMessage({ type: 'closed' });
+  ch.onclose = () => {
+    if (rtcChannel !== ch) return;
+    if (channelOpen) scope.postMessage({ type: 'closed' });
+    else scope.postMessage({ type: 'failed' });
+  };
+  const opened = () => {
+    if (rtcChannel !== ch) return;
+    channelOpen = true;
+    send = (packet) => { if (ch.readyState === 'open') ch.send(packet as Uint8Array<ArrayBuffer>); };
+    maybeReady();
+  };
+  if (ch.readyState === 'open') opened();
+  else ch.onopen = opened;
 }
 
 function teardown(): void {
@@ -220,9 +246,9 @@ scope.onmessage = (e) => {
       muted = msg.muted;
       sealer.setKey(msg.key);
       msg.pcmPort.onmessage = (ev: MessageEvent<CaptureFrame>) => onFrame(ev.data);
-      if (msg.rtcChannel) adoptChannel(msg.rtcChannel);
-      else send = (packet) => scope.postMessage({ type: 'packet', data: packet });
-      scope.postMessage({ type: 'ready' });
+      if (!rtcChannel) send = (packet) => scope.postMessage({ type: 'packet', data: packet });
+      initialised = true;
+      maybeReady();
       transmitTimer = setInterval(() => {
         if (transmitting && performance.now() - lastSent > TRANSMIT_IDLE_MS) {
           transmitting = false;
@@ -230,6 +256,9 @@ scope.onmessage = (e) => {
         }
       }, 25);
       statsTimer = setInterval(() => scope.postMessage({ type: 'stats', stats: tracker.snapshot() }), STATS_INTERVAL_MS);
+      break;
+    case 'channel':
+      adoptChannel(msg.rtcChannel);
       break;
     case 'key':
       sealer.setKey(msg.key);
