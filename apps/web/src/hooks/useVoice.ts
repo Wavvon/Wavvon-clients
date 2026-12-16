@@ -430,7 +430,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
       teardownCurrentVoice();
 
       voiceVisitRef.current = { hubUrl: minted.owner_hub_url };
-      await startVoiceSession(channelId, () => joinAllianceRoom(allianceId, channelId, minted.owner_hub_url));
+      await startVoiceSession(channelId, () => joinAllianceRoom(allianceId, channelId, minted));
     } catch (e) {
       voiceVisitRef.current = null;
       if (e instanceof OwnerHubUnsupportedError) {

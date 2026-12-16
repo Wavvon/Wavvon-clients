@@ -1,6 +1,6 @@
 import { UnsupportedByHubError, joinVoice, type DhSigner, type Voice } from "@wavvon/sdk";
 import { loadIdentity } from "../identity/store";
-import { OwnerHubUnsupportedError } from "./commands/allianceVoice";
+import { OwnerHubUnsupportedError, type MintedVoiceGrant } from "./commands/allianceVoice";
 import { dhSignerFor } from "./commands/dhKeys";
 import { dmStore } from "./dmStore";
 import { clientForToken } from "./hubClients";
@@ -64,7 +64,7 @@ export async function joinHubRoom(channelId: string): Promise<JoinedRoom> {
       session.ws.eventStream(),
       dhSigner(),
     ]);
-    const room = await asHubApiError(session.hub_url, () => joinVoice(client, channelId, dmStore(), { stream, publishAs }));
+    const room = await asHubApiError(session.hub_url, () => joinVoice(client, channelId, dmStore(), { stream, publishAs, sendFrom: "worker" }));
     return { room, hubUrl: session.hub_url };
   } catch (e) {
     throw asVoiceFailure(e, session.hub_url, startedAt);
@@ -74,12 +74,17 @@ export async function joinHubRoom(channelId: string): Promise<JoinedRoom> {
 /** Joins a channel another hub shares with an alliance. The room lives on the
  *  owning hub, on a voice-only socket of the SDK's own: its key lookups, floor
  *  and pins all go there. */
-export async function joinAllianceRoom(allianceId: string, channelId: string, ownerHubUrl: string): Promise<JoinedRoom> {
+export async function joinAllianceRoom(allianceId: string, channelId: string, minted: MintedVoiceGrant): Promise<JoinedRoom> {
+  const ownerHubUrl = minted.owner_hub_url;
   const startedAt = performance.now();
   try {
     const session = activeSession();
     const [client, publishAs] = await Promise.all([clientForToken(session.hub_url, session.token), dhSigner()]);
-    const room = await asHubApiError(ownerHubUrl, () => client.joinAllianceVoice(allianceId, channelId, { publishAs }));
+    const room = await asHubApiError(ownerHubUrl, () => client.joinAllianceVoice(allianceId, channelId, {
+      publishAs,
+      sendFrom: "worker",
+      grant: { grant: minted.grant, ownerHubUrl: minted.owner_hub_url, ownerHubPubkey: minted.owner_hub_pubkey },
+    }));
     return { room, hubUrl: ownerHubUrl };
   } catch (e) {
     if (e instanceof UnsupportedByHubError && e.capability === "voice.alliance") throw new OwnerHubUnsupportedError(ownerHubUrl);

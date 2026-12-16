@@ -130,11 +130,12 @@ export class VoiceSession {
   private captureSource: MediaStreamAudioSourceNode | null = null;
   /** This session's claim on the shared capture node's output port. */
   private captureId = 0;
-  /** Owns the voice data channel, Opus encode, seal, the speaking detector
-   *  and soundboard mixing — everything between capture and the wire. Nothing
-   *  on the main thread sits in the send path; inbound datagrams are handed
-   *  back here for the (unchanged) receive side. */
+  /** Owns the voice data channel, Opus encode, seal (the SDK's `VoiceSealer`),
+   *  the speaking detector and soundboard mixing — everything between capture
+   *  and the wire. Nothing on the main thread sits in the send path; inbound
+   *  datagrams are handed back here for the room's receive side. */
   private encodeWorker: Worker | null = null;
+  private unsubscribeKey: (() => void) | null = null;
   /** One Opus decoder per sender: decoder state is per stream. */
   private decoders = new Map<number, AudioDecoder>();
   private captureStats: CaptureStats = INITIAL_CAPTURE_STATS;
@@ -207,7 +208,7 @@ export class VoiceSession {
     this.room = room;
     this.handleRosterUpdate(room.roster().map(rosterEntry));
     this.handleZoneState(room.zones().map(zoneOf));
-    await this.startEncodeWorker(resolveOpusConfig(this.audioConfig));
+    await this.startEncodeWorker(room, resolveOpusConfig(this.audioConfig));
     void this.pump(room);
   }
 
@@ -292,7 +293,7 @@ export class VoiceSession {
    *  before the session exists has nowhere to go and would arrive as one
    *  stale burst. Encoded packets come back here for the room to seal and
    *  send. */
-  private startEncodeWorker(opus: ReturnType<typeof resolveOpusConfig>): Promise<void> {
+  private startEncodeWorker(room: Voice, opus: ReturnType<typeof resolveOpusConfig>): Promise<void> {
     return new Promise((resolve, reject) => {
       const worker = new Worker(new URL('./voiceEncodeWorker.ts', import.meta.url), { type: 'module' });
       this.encodeWorker = worker;
@@ -305,8 +306,17 @@ export class VoiceSession {
             this.captureNode?.port.postMessage({ pcmPort: port1, id: this.captureId }, [port1]);
             resolve();
             break;
-          case 'opus':
-            this.room?.sendOpus(msg.data).catch(() => { /* not speaking here, or the room is gone */ });
+          case 'packet':
+            this.room?.sendSealed(msg.data);
+            break;
+          case 'datagram':
+            this.room?.receive(msg.data);
+            break;
+          case 'closed':
+            this.room?.channelClosed();
+            break;
+          case 'transmitting':
+            this.room?.setSpeaking(msg.on);
             break;
           case 'failed':
             if (!ready) reject(new Error('Voice encoder failed to start'));
@@ -334,8 +344,19 @@ export class VoiceSession {
         channels: opus.channels,
         vad: effectiveVad(this.audioConfig),
         muted: this.muted,
+        key: room.senderKey(),
         pcmPort: port2,
       };
+      this.unsubscribeKey = room.onSenderKey((key) => this.postToWorker({ type: 'key', key }));
+      const channel = room.dataChannel;
+      if (channel) {
+        try {
+          worker.postMessage({ ...init, rtcChannel: channel }, [port2, channel as unknown as Transferable]);
+          return;
+        } catch {
+          // Not transferable here (DataCloneError): the room sends what the worker seals.
+        }
+      }
       worker.postMessage(init, [port2]);
     });
   }
@@ -607,6 +628,8 @@ export class VoiceSession {
     }
     this.postToWorker({ type: 'stop' });
     this.encodeWorker = null;
+    this.unsubscribeKey?.();
+    this.unsubscribeKey = null;
     const room = this.room;
     this.room = null;
     // The room leaves on the hub (voice_leave) and closes its data channel;

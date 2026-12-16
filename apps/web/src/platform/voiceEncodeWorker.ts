@@ -1,3 +1,4 @@
+import { VoiceSealer, type SenderKey } from '@wavvon/sdk/voice-sealer';
 import { INITIAL_SUB_GATE_STATE, nextSubGateState, type SubGateState } from '@wavvon/core';
 import { FRAME_SAMPLES, FrameTracker, type CaptureFrame, type CaptureStats } from './captureFraming';
 import { mixClipIntoFrame, type ActiveClip } from './soundboardMix';
@@ -18,17 +19,25 @@ export type ToWorker =
       channels: number;
       vad: EffectiveVad;
       muted: boolean;
+      key: SenderKey;
+      // The room's voice channel, transferred so packets never wait on the
+      // main thread. Absent when the browser would not transfer it: then
+      // sealed packets go back as `packet` messages and the room sends.
+      rtcChannel?: RTCDataChannel;
       pcmPort: MessagePort;
     }
+  | { type: 'key'; key: SenderKey }
   | { type: 'muted'; muted: boolean }
   | { type: 'clip'; samples: Float32Array }
   | { type: 'stop' };
 
 export type FromWorker =
   | { type: 'ready' }
-  // One encoded 20 ms Opus packet. Sealing, pacing and the wire are the
-  // room's (the SDK), on the main thread.
-  | { type: 'opus'; data: Uint8Array }
+  | { type: 'packet'; data: Uint8Array }
+  | { type: 'datagram'; data: Uint8Array }
+  | { type: 'closed' }
+  // Edges of what actually went on the wire, for the room's `voice_speaking`.
+  | { type: 'transmitting'; on: boolean }
   | { type: 'failed' }
   | { type: 'speaking'; speaking: boolean }
   | { type: 'gate'; warning: boolean }
@@ -42,12 +51,19 @@ const scope = self as unknown as {
 };
 
 const STATS_INTERVAL_MS = 1000;
+const TRANSMIT_IDLE_MS = 200;
 
 let encoder: AudioEncoder | null = null;
 // One entry per frame handed to the encoder, consumed in order by its output
 // callback: WebCodecs encodes asynchronously, so the gate decision of a frame
 // has to travel beside it.
-const pending: { gated: boolean }[] = [];
+const pending: { gated: boolean; ts: number }[] = [];
+const sealer = new VoiceSealer();
+let send: ((packet: Uint8Array) => void) | null = null;
+let rtcChannel: RTCDataChannel | null = null;
+let transmitting = false;
+let lastSent = 0;
+let transmitTimer: ReturnType<typeof setInterval> | null = null;
 let timestamp = 0;
 let vad: EffectiveVad = { enabled: true, threshold: DEFAULT_SPEAKING.threshold };
 let muted = false;
@@ -129,7 +145,7 @@ function onFrame(frame: CaptureFrame): void {
     timestamp: Math.round((timestamp * 1_000_000) / 48000),
     data: output as Float32Array<ArrayBuffer>,
   });
-  pending.push({ gated: silenceGated });
+  pending.push({ gated: silenceGated, ts: timestamp >>> 0 });
   try {
     encoder.encode(data);
   } catch {
@@ -142,15 +158,38 @@ function onFrame(frame: CaptureFrame): void {
 
 function onEncoded(chunk: EncodedAudioChunk): void {
   const frame = pending.shift();
-  if (!frame || frame.gated) return;
+  if (!frame || frame.gated || !send) return;
   const opus = new Uint8Array(chunk.byteLength);
   chunk.copyTo(opus);
-  scope.postMessage({ type: 'opus', data: opus }, [opus.buffer]);
+  try {
+    sealer.check(opus);
+  } catch {
+    return;
+  }
+  send(sealer.seal(opus, frame.ts));
+  lastSent = performance.now();
+  if (!transmitting) {
+    transmitting = true;
+    scope.postMessage({ type: 'transmitting', on: true });
+  }
+}
+
+function adoptChannel(ch: RTCDataChannel): void {
+  rtcChannel = ch;
+  ch.binaryType = 'arraybuffer';
+  send = (packet) => { if (ch.readyState === 'open') ch.send(packet as Uint8Array<ArrayBuffer>); };
+  ch.onmessage = (ev: MessageEvent<ArrayBuffer>) => scope.postMessage({ type: 'datagram', data: new Uint8Array(ev.data) });
+  ch.onclose = () => scope.postMessage({ type: 'closed' });
 }
 
 function teardown(): void {
   if (statsTimer) clearInterval(statsTimer);
   statsTimer = null;
+  if (transmitTimer) clearInterval(transmitTimer);
+  transmitTimer = null;
+  send = null;
+  try { rtcChannel?.close(); } catch { /* already closed */ }
+  rtcChannel = null;
   if (encoder && encoder.state !== 'closed') encoder.close();
   encoder = null;
   pending.length = 0;
@@ -179,9 +218,21 @@ scope.onmessage = (e) => {
       });
       vad = msg.vad;
       muted = msg.muted;
+      sealer.setKey(msg.key);
       msg.pcmPort.onmessage = (ev: MessageEvent<CaptureFrame>) => onFrame(ev.data);
+      if (msg.rtcChannel) adoptChannel(msg.rtcChannel);
+      else send = (packet) => scope.postMessage({ type: 'packet', data: packet });
       scope.postMessage({ type: 'ready' });
+      transmitTimer = setInterval(() => {
+        if (transmitting && performance.now() - lastSent > TRANSMIT_IDLE_MS) {
+          transmitting = false;
+          scope.postMessage({ type: 'transmitting', on: false });
+        }
+      }, 25);
       statsTimer = setInterval(() => scope.postMessage({ type: 'stats', stats: tracker.snapshot() }), STATS_INTERVAL_MS);
+      break;
+    case 'key':
+      sealer.setKey(msg.key);
       break;
     case 'muted':
       muted = msg.muted;
