@@ -636,8 +636,6 @@ export default function App({ initialView }: AppProps = {}) {
     voiceOnVoiceZoneDestroyed: voice.onVoiceZoneDestroyed,
     voiceOnVoicePositionUpdated: voice.onVoicePositionUpdated,
     voiceOnVoicePositionRefused: voice.onVoicePositionRefused,
-    voiceOnVoiceKeyReceived: voice.onVoiceKeyReceived,
-    voiceOnVoiceKeyRequest: voice.onVoiceKeyRequest,
     handleVideoMessage: video.handleVideoMessage,
     receiveWhisperEvent: whisper.receiveWhisperEvent,
     onVoiceMovePush: voiceMoveUx.onVoiceMovePush,

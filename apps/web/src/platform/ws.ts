@@ -1,6 +1,5 @@
 import type { ClientMessage, EventStream, RawClientMessage, RttStats, WsEvent } from "@wavvon/sdk";
 import { clientForToken } from "./hubClients";
-import type { VoiceKeyBundle } from "./voiceKeys";
 
 /** How often to probe. Two seconds keeps the readout feeling live without
  *  making the measurement itself part of the traffic it measures. */
@@ -58,15 +57,14 @@ export interface WsHandlers {
   onVoiceMove?: (e: object) => void;
   /** The hub dropped us from a voice room (`voice.kick`); it has already removed us. */
   onVoiceKicked?: (e: object) => void;
-  /** voice-transport-v2.md E2E key distribution — a peer's key offer for us. */
-  onVoiceKeyReceived?: (e: object) => void;
-  /** A newcomer needs our current voice key; reply with a one-bundle offer. */
-  onVoiceKeyRequest?: (e: object) => void;
 }
 
-// Frames the hub sends that this client has no use for. Anything the SDK does
-// not know at all is reported, never dropped quietly.
+// Frames the hub sends that this client has no use for here. The voice key
+// exchange and the WebRTC answer belong to the room (the SDK), which listens to
+// this same socket. Anything the SDK does not know at all is reported, never
+// dropped quietly.
 const IGNORED: ReadonlySet<string> = new Set([
+  "voice_key_received", "voice_key_request", "voice_rtc_answer",
   "hello", "access_changed", "hub_event", "replay_complete", "replay_unavailable",
   "recovery_attestation_requested", "webhook_disabled", "mini_app_message",
 ]);
@@ -152,7 +150,7 @@ export class HubWebSocket {
     } else if (
       type === "voice_joined" || type === "voice_participant_joined" || type === "voice_participant_left" ||
       type === "voice_participant_speaking" || type === "voice_participant_self_state" || type === "voice_roster_update" ||
-      type === "voice_hands" || type === "voice_pins" || type === "voice_talk_granted" || type === "voice_rtc_answer"
+      type === "voice_hands" || type === "voice_pins" || type === "voice_talk_granted"
     ) {
       h.onVoiceState?.(tagged);
     } else if (
@@ -168,8 +166,6 @@ export class HubWebSocket {
     } else if (type === "soundboard_played") {
       h.onSoundboardPlayed?.(tagged);
     } else if (type === "error") {
-      // A refused `voice_rtc_offer` settles the voice connect waiting on it.
-      if (tagged.context === "voice_rtc_offer") h.onVoiceState?.(tagged);
       h.onError?.(tagged);
     } else if (type === "lagged") {
       // The hub dropped an unknown number of events of ANY kind for this
@@ -214,13 +210,16 @@ export class HubWebSocket {
       h.onVoiceMove?.(tagged);
     } else if (type === "voice_kicked") {
       h.onVoiceKicked?.(tagged);
-    } else if (type === "voice_key_received") {
-      h.onVoiceKeyReceived?.(tagged);
-    } else if (type === "voice_key_request") {
-      h.onVoiceKeyRequest?.(tagged);
     } else if (type !== "pong" && !IGNORED.has(type)) {
       console.warn(`[ws] frame "${type}" from ${this.hub_id} has no handler`, ev);
     }
+  }
+
+  /** The SDK stream under this socket, for a room that rides it. */
+  async eventStream(): Promise<EventStream> {
+    const stream = await this.ready;
+    if (!stream) throw new Error("WebSocket was never created");
+    return stream;
   }
 
   /** Resolves once this socket is open, rejects if it never gets there.
@@ -262,30 +261,8 @@ export class HubWebSocket {
     this.sendFrame({ type: "voice_watch", channel_id: channelId });
   }
 
-  // --- voice join travels over the main WS (the hub replies with
-  // `voice_joined`, carrying the token for `voice_rtc_offer` — see
-  // useVoice.handleVoiceJoin for the request/response pairing).
-  joinVoice(channelId: string): void {
-    this.sendFrame({ type: "voice_join", channel_id: channelId });
-  }
-
-  sendVoiceKeyOffer(channelId: string, bundles: VoiceKeyBundle[]): void {
-    this.sendFrame({ type: "voice_key_offer", channel_id: channelId, bundles });
-  }
-
-  // voice-transport-v3.md: bind a WebRTC data channel with the voice token;
-  // the hub answers with `voice_rtc_answer`.
-  sendVoiceRtcOffer(token: string, sdp: string) {
-    this.sendFrame({ type: "voice_rtc_offer", token, sdp });
-  }
-
-  /** Reports a speech on/off edge. The hub fans it out as
-   *  `voice_participant_speaking` and stamps `voice_last_active`, which is
-   *  what the AFK sweep reads — so this is not only the indicator. */
-  sendVoiceSpeaking(channelId: string, speaking: boolean): void {
-    this.sendFrame({ type: "voice_speaking", channel_id: channelId, speaking });
-  }
-
+  /** Not the room's own `setSelfState`: that also mutes the room locally, and a
+   *  muted member's soundboard still goes out (the worker mixes it over silence). */
   sendVoiceSelfState(channelId: string, muted: boolean, deafened: boolean): void {
     this.sendFrame({ type: "voice_self_state", channel_id: channelId, muted, deafened });
   }
@@ -317,13 +294,8 @@ export class HubWebSocket {
     this.sendFrame({ type: "video_ice", channel_id: channelId, to_pubkey: toPubkey, candidate });
   }
 
-  // --- Whisper control (main WS) ---
-  startWhisper(targets: { type: string; id: string }[]): void {
-    this.sendFrame({ type: "voice_whisper_start", targets });
-  }
-  stopWhisper(): void {
-    this.sendFrame({ type: "voice_whisper_stop" });
-  }
+  // Whisper start and stop are the room's (`Voice.startWhisper`). The opt-out is
+  // not: the hub holds it per connection, before and after any room.
   // Hub-side opt-out state is ephemeral (not persisted across the hub's own
   // reconnects), so callers must re-send this on every WS (re)connect —
   // see App.tsx's onStatusChange, which does exactly that.

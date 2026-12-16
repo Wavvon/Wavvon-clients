@@ -140,7 +140,7 @@ describe("HubWebSocket on the SDK stream", () => {
 
   it("drops a frame handed to a socket that is not open, and sends one that is", async () => {
     const ws = await open();
-    ws.sendVoiceSpeaking("c", true);
+    ws.sendVoiceSelfState("c", true, false);
     expect(stream.sent).toEqual([]);
 
     stream.setState("open");

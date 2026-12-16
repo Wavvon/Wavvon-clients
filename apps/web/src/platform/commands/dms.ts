@@ -11,7 +11,7 @@ import { fetchAllPages, LIST_CURSOR_CAP, LIST_MAX_PAGES, LIST_PAGE_SIZE } from "
 import { dmStore } from "../dmStore";
 import { asHubApiError } from "../http";
 import { loadIdentity } from "../../identity/store";
-import { forgetDhKey, resolveDmSendAttribution } from "./dhKeys";
+import { resolveDmSendAttribution } from "./dhKeys";
 import type { Conversation, DmMessageFull, Attachment } from "@shared/types";
 
 export { DhKeyChangedError };
@@ -180,7 +180,6 @@ export async function acceptDhKey(pubkey: string): Promise<void> {
   await onDmHub((d) => d.acceptDhKey(pubkey).catch((e) => {
     if (!(e instanceof RecipientHasNoKeyError)) throw e;
   }));
-  forgetDhKey(pubkey);
 }
 
 /** The 1:1 peer whose key changed since we pinned it, for the warning shown

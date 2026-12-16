@@ -81,7 +81,7 @@ export {
   DhKeyChangedError,
 } from "./commands/dms";
 
-export { fetchDhKey, publishDhKey } from "./commands/dhKeys";
+export { publishDhKey } from "./commands/dhKeys";
 
 export {
   getHomeHubDesignation,

@@ -1,7 +1,5 @@
-import { voicePacketOpen } from '@wavvon/core';
+import { VoiceError, type AudioFrame, type Participant, type Voice, type VoiceEvent, type Zone } from '@wavvon/sdk';
 import { getScoped, setScoped } from '../utils/accountScope';
-import { VoiceKeyManager, type VoiceKeyBundle } from './voiceKeys';
-import { parseDownlinkDatagram, peekSealedKeyId, ReplayGuard } from './voiceDatagram';
 import { nextPlayoutStart } from './voicePlayout';
 import { lossPercent, trackPacket, type LossTracker } from './connectionStats';
 import { CAPTURE_SAMPLE_RATE, captureMic } from './micCapture';
@@ -11,8 +9,6 @@ import { INITIAL_CAPTURE_STATS, type CaptureStats } from './captureFraming';
 import { downmixChannels } from './soundboardMix';
 import captureWorkletUrl from './captureWorklet?worker&url';
 import type { FromWorker, ToWorker } from './voiceEncodeWorker';
-import { VoiceTransportError } from './voiceErrors';
-import { channelOpen, createRtcPeer, negotiateRtc, type RtcSignal } from './voiceRtc';
 
 export { mixClipIntoFrame, downmixChannels, type ActiveClip } from './soundboardMix';
 
@@ -29,6 +25,20 @@ export interface VoiceZone {
   coordinate_system: string;
   attenuation: VoiceZoneAttenuation;
   positions: Record<string, number[]>;
+}
+
+function rosterEntry(p: Participant): { sender_id: number; public_key: string } {
+  return { sender_id: p.senderId, public_key: p.publicKey };
+}
+
+function zoneOf(z: Zone): VoiceZone {
+  return {
+    zone_id: z.zoneId,
+    name: z.name,
+    coordinate_system: z.coordinateSystem,
+    attenuation: z.attenuation as VoiceZoneAttenuation,
+    positions: z.positions,
+  };
 }
 
 export function computeAttenuation(dist: number, cfg: VoiceZoneAttenuation): number {
@@ -53,35 +63,17 @@ export function computeAttenuation(dist: number, cfg: VoiceZoneAttenuation): num
 }
 
 export interface VoiceSessionHandlers {
-  /** `channelId` is the room the join actually landed in — for a spawner
-   *  join this is the newly-spawned sibling room, not the channel id the
-   *  caller passed to the constructor. */
-  onReady: (senderId: number, participants: unknown[], channelId: string) => void;
+  /** The room is gone from under the session (the data channel closed, the
+   *  encoder failed, a rejoin did not come back). */
   onClose: () => void;
-  /** Send a `voice_key_offer` over the MAIN hub WS (voice-transport-v2.md
-   *  "E2E key distribution") — the voice data channel has no signaling
-   *  channel of its own, only datagrams. */
-  sendKeyOffer: (channelId: string, bundles: VoiceKeyBundle[]) => void;
-  /** Called only when speech starts or stops, never per frame. */
-  sendSpeaking: (channelId: string, speaking: boolean) => void;
+  /** Local speech edges, from the detector: the room's own speaking report to
+   *  the hub follows what is actually sent. */
+  onSpeaking: (speaking: boolean) => void;
   /** Called only when the mic-below-threshold warning turns on or off. */
   onGateWarning?: (warning: boolean) => void;
-}
-
-/** What `voice_join` gets back from the hub (the `voice_joined` reply) —
- *  everything the session needs to open its WebRTC data channel and
- *  seed the initial key exchange, gathered by the caller (useVoice) before
- *  constructing a session. */
-export interface VoiceJoinInfo {
-  channelId: string;
-  senderId: number;
-  participants: { sender_id: number; public_key: string }[];
-  token: string;
-  /** The room's hub, named in a transport failure. */
-  hubUrl: string;
-  /** Sends `voice_rtc_offer` and resolves with the hub's answer
-   *  (voice-transport-v3.md). */
-  rtcSignal: RtcSignal;
+  /** Everything the room reports that is not audio (roster, floor, pins,
+   *  speaking, kicked...). */
+  onRoomEvent?: (ev: VoiceEvent) => void;
 }
 
 export interface AudioProfileConfig {
@@ -149,10 +141,7 @@ export class VoiceSession {
   private muted = false;
   private deafened = false;
   private closed = false;
-  private rtcPc: RTCPeerConnection | null = null;
-  /** The voice channel when the browser would not transfer it to the worker:
-   *  then it is driven from this thread instead. */
-  private rtcRelay: RTCDataChannel | null = null;
+  private room: Voice | null = null;
   private gainNodes: Map<number, GainNode> = new Map();
   private senderIdToPubkey: Map<number, string> = new Map();
   /** Per-sender playout clock: when that sender's last scheduled
@@ -170,25 +159,13 @@ export class VoiceSession {
   private zones: Map<string, VoiceZone> = new Map();
   private myPubkey: string;
   private activeClipId: string | null = null;
-  private channelId: string;
-  private keys: VoiceKeyManager;
-  private replayGuard = new ReplayGuard();
 
   constructor(
-    private join: VoiceJoinInfo,
     private handlers: VoiceSessionHandlers,
     private audioConfig?: AudioProfileConfig,
     myPubkey?: string,
-    ownSeedHex?: string,
-    private fetchDhKey: (pubkey: string) => Promise<string | null> = async () => null,
-    // See VoiceKeyManager: resolveDmSendAttribution(identity).dhPriv — the
-    // canonical DH scalar on a paired device, seed-derived otherwise.
-    ownDhPriv?: Uint8Array,
   ) {
     this.myPubkey = myPubkey ?? "";
-    this.channelId = join.channelId;
-    this.keys = new VoiceKeyManager(join.channelId, ownSeedHex ?? "", this.fetchDhKey, ownDhPriv);
-    this.handleRosterUpdate(join.participants);
     try {
       this.savedGains = JSON.parse(getScoped(GAINS_STORAGE_KEY) || '{}') as Record<string, number>;
     } catch {
@@ -196,9 +173,10 @@ export class VoiceSession {
     }
   }
 
-  async start(): Promise<void> {
-    const opus = resolveOpusConfig(this.audioConfig);
-
+  /** Mic and audio context, before the room is joined: a permission prompt
+   *  that waits on the user must not leave a joined room unheard in the
+   *  meantime. */
+  async prepare(): Promise<void> {
     // Honors the user's chosen input device (Settings → Voice), if any, and
     // states the processing constraints rather than inheriting whatever this
     // browser defaults to — see micCapture.ts.
@@ -220,68 +198,65 @@ export class VoiceSession {
     await this.routePlayback(audioCtx);
     this.captureSource = audioCtx.createMediaStreamSource(this.mediaStream);
     this.captureSource.connect(capture);
-
-    const started = performance.now();
-    const { pc, channel } = createRtcPeer();
-    this.rtcPc = pc;
-    pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed' && !this.closed) this.handlers.onClose();
-    };
-    // No await between creating the channel and handing it to the worker.
-    const workerReady = this.startEncodeWorker(opus, channel);
-    workerReady.catch(() => { /* reported through the race below */ });
-    try {
-      await negotiateRtc(pc, this.join.token, this.join.rtcSignal);
-      if (this.rtcRelay) await channelOpen(this.rtcRelay);
-      await Promise.race([
-        workerReady,
-        new Promise((_, reject) => setTimeout(() => reject(new Error('voice data channel did not open')), 10_000)),
-      ]);
-    } catch (e) {
-      if (e instanceof VoiceTransportError) throw e;
-      throw new VoiceTransportError(this.join.hubUrl, 'Error', (e as Error).message ?? String(e), Math.round(performance.now() - started));
-    }
-
-    // Seal outgoing frames with our own key from the moment capture starts —
-    // no need to wait on the (async, network-bound) key offer below, since
-    // sealing only needs the locally-generated key.
-    const others = this.join.participants
-      .filter((p) => p.public_key !== this.myPubkey)
-      .map((p) => p.public_key);
-    void this.offerKeyTo(others);
-
-    this.handlers.onReady(this.join.senderId, this.join.participants, this.join.channelId);
   }
 
-  private onDatagram(data: Uint8Array): void {
-    if (this.deafened || !this.audioCtx) return;
+  /** Starts sending and listening on a joined room. Audio events the room
+   *  queued since it was joined are read first. */
+  async run(room: Voice): Promise<void> {
+    if (this.closed) return;
+    this.room = room;
+    this.handleRosterUpdate(room.roster().map(rosterEntry));
+    this.handleZoneState(room.zones().map(zoneOf));
+    await this.startEncodeWorker(resolveOpusConfig(this.audioConfig));
+    void this.pump(room);
+  }
 
-    const frame = parseDownlinkDatagram(data);
-    if (!frame) return;
-    const senderPubkey = this.senderIdToPubkey.get(frame.senderId);
-    if (!senderPubkey) return;
-
-    let opened: { ctr: bigint; ts: number; opus: Uint8Array };
+  private async pump(room: Voice): Promise<void> {
     try {
-      const keyId = peekSealedKeyId(frame.sealed);
-      const remoteKey = this.keys.lookupKey(senderPubkey, keyId);
-      if (!remoteKey) return; // unknown (sender, key_id) — drop silently
-      opened = voicePacketOpen(remoteKey.key, remoteKey.salt, frame.sealed);
-      if (!this.replayGuard.accept(frame.senderId, keyId, opened.ctr)) return;
-    } catch {
-      return;
+      for await (const ev of room) {
+        if (this.closed) return;
+        this.onRoomEvent(ev);
+      }
+    } catch { /* the room ended */ }
+  }
+
+  private onRoomEvent(ev: VoiceEvent): void {
+    switch (ev.type) {
+      case 'audio':
+        this.onAudio(ev);
+        return;
+      case 'roster':
+        this.handleRosterUpdate(ev.participants.map(rosterEntry));
+        break;
+      case 'zones':
+        this.handleZoneState(ev.zones.map(zoneOf));
+        break;
+      case 'position':
+        this.handlePositionUpdated(ev.zoneId, ev.publicKey, ev.position);
+        break;
+      case 'error':
+        // Refusals of single requests (a zone, a position) are the caller's
+        // to show; only a room that lost its transport is over.
+        if (ev.error instanceof VoiceError && ev.error.kind === 'transport' && !this.closed) this.handlers.onClose();
+        break;
     }
+    this.handlers.onRoomEvent?.(ev);
+  }
+
+  private onAudio(frame: AudioFrame): void {
+    if (this.deafened || !this.audioCtx) return;
+    this.senderIdToPubkey.set(frame.senderId, frame.from);
 
     this.lossBySender.set(
       frame.senderId,
-      trackPacket(this.lossBySender.get(frame.senderId), opened.ctr),
+      trackPacket(this.lossBySender.get(frame.senderId), frame.ctr),
     );
 
     try {
       this.decoderFor(frame.senderId).decode(new EncodedAudioChunk({
         type: 'key',
-        timestamp: Math.round((opened.ts * 1_000_000) / 48000),
-        data: opened.opus as Uint8Array<ArrayBuffer>,
+        timestamp: Math.round((frame.ts * 1_000_000) / 48000),
+        data: frame.opus as Uint8Array<ArrayBuffer>,
       }));
     } catch { /* closed by an error; the next packet gets a fresh one */ }
   }
@@ -311,56 +286,13 @@ export class VoiceSession {
     this.decoders.delete(senderId);
   }
 
-  /** Wraps our current own key for each target and sends it as one
-   *  `voice_key_offer` — used at join (all other participants), on a
-   *  `voice_key_request` for a single newcomer, and after a leave-triggered
-   *  rotation. Best-effort: a target whose DH key can't be resolved is
-   *  silently skipped by the key manager. */
-  private async offerKeyTo(targets: string[]): Promise<void> {
-    if (targets.length === 0) return;
-    try {
-      const bundles = await this.keys.buildOffer(targets);
-      if (bundles.length > 0) this.handlers.sendKeyOffer(this.channelId, bundles);
-    } catch { /* best-effort */ }
-  }
-
-  /** `voice_key_received` (main WS) — store the sender's key. */
-  handleKeyReceived(fromPubkey: string, ciphertextHex: string, nonceHex: string): void {
-    void this.keys.receiveKey(fromPubkey, ciphertextHex, nonceHex);
-  }
-
-  /** `voice_key_request` (main WS) — a newcomer needs our current key. */
-  handleKeyRequest(newPubkey: string): void {
-    void this.offerKeyTo([newPubkey]);
-  }
-
-  /** `voice_participant_left` (main WS) — rotate and re-offer to whoever
-   *  remains (read off our own roster map, minus the departed member and
-   *  ourselves), so the departed member's cached key goes stale. */
-  handleParticipantLeft(leftPubkey: string): void {
-    const remaining = [...new Set(this.senderIdToPubkey.values())]
-      .filter((pk) => pk !== leftPubkey && pk !== this.myPubkey);
-    void this.rotateAndReoffer(remaining);
-  }
-
-  private async rotateAndReoffer(remainingPubkeys: string[]): Promise<void> {
-    try {
-      const bundles = await this.keys.rotate(remainingPubkeys);
-      if (bundles.length > 0) this.handlers.sendKeyOffer(this.channelId, bundles);
-    } catch { /* best-effort */ } finally {
-      this.postToWorker({ type: 'key', key: this.workerKey() });
-    }
-  }
-
-  /** Opens the transport inside the worker and resolves once it is ready,
-   *  then connects the capture worklet straight to the worker's port so frames
-   *  never pass through this thread. The worklet gets its port only now: audio
-   *  captured before the session exists has nowhere to go and would arrive as
-   *  one stale burst. */
-  private startEncodeWorker(
-    opus: ReturnType<typeof resolveOpusConfig>,
-    rtcChannel: RTCDataChannel,
-  ): Promise<void> {
+  /** Opens the encode worker and resolves once it is ready, then connects the
+   *  capture worklet straight to the worker's port so frames never pass
+   *  through this thread. The worklet gets its port only now: audio captured
+   *  before the session exists has nowhere to go and would arrive as one
+   *  stale burst. Encoded packets come back here for the room to seal and
+   *  send. */
+  private startEncodeWorker(opus: ReturnType<typeof resolveOpusConfig>): Promise<void> {
     return new Promise((resolve, reject) => {
       const worker = new Worker(new URL('./voiceEncodeWorker.ts', import.meta.url), { type: 'module' });
       this.encodeWorker = worker;
@@ -370,24 +302,18 @@ export class VoiceSession {
         switch (msg.type) {
           case 'ready':
             ready = true;
-            this.captureNode!.port.postMessage({ pcmPort: port1, id: this.captureId }, [port1]);
+            this.captureNode?.port.postMessage({ pcmPort: port1, id: this.captureId }, [port1]);
             resolve();
             break;
-          case 'failed':
-            if (!ready) reject(new VoiceTransportError(this.join.hubUrl, msg.name, msg.message, msg.elapsedMs));
+          case 'opus':
+            this.room?.sendOpus(msg.data).catch(() => { /* not speaking here, or the room is gone */ });
             break;
-          case 'closed':
-            if (!ready) reject(new VoiceTransportError(this.join.hubUrl, 'closed', '', 0));
+          case 'failed':
+            if (!ready) reject(new Error('Voice encoder failed to start'));
             else if (!this.closed) this.handlers.onClose();
             break;
-          case 'datagram':
-            this.onDatagram(msg.data);
-            break;
-          case 'packet':
-            if (this.rtcRelay?.readyState === 'open') this.rtcRelay.send(msg.data as Uint8Array<ArrayBuffer>);
-            break;
           case 'speaking':
-            this.handlers.sendSpeaking(this.channelId, msg.speaking);
+            this.handlers.onSpeaking(msg.speaking);
             break;
           case 'gate':
             this.handlers.onGateWarning?.(msg.warning);
@@ -408,24 +334,10 @@ export class VoiceSession {
         channels: opus.channels,
         vad: effectiveVad(this.audioConfig),
         muted: this.muted,
-        key: this.workerKey(),
         pcmPort: port2,
       };
-      try {
-        worker.postMessage({ ...init, rtcChannel }, [port2, rtcChannel as unknown as Transferable]);
-      } catch {
-        // Not transferable here (DataCloneError): drive it from this thread.
-        this.rtcRelay = rtcChannel;
-        rtcChannel.onmessage = (ev: MessageEvent<ArrayBuffer>) => this.onDatagram(new Uint8Array(ev.data));
-        rtcChannel.onclose = () => { if (!this.closed) this.handlers.onClose(); };
-        worker.postMessage(init, [port2]);
-      }
+      worker.postMessage(init, [port2]);
     });
-  }
-
-  private workerKey() {
-    const { key, salt, keyId } = this.keys.ownKey();
-    return { key, salt, keyId };
   }
 
   private postToWorker(msg: ToWorker): void {
@@ -537,18 +449,9 @@ export class VoiceSession {
     }
   }
 
-  handleZoneState(_channelId: string, zones: VoiceZone[]): void {
+  handleZoneState(zones: VoiceZone[]): void {
     this.zones.clear();
     for (const z of zones) this.zones.set(z.zone_id, z);
-    this.recomputeAllProximityGains();
-  }
-
-  handleZoneCreated(msg: { zone_id: string; name: string; coordinate_system: string; attenuation: VoiceZoneAttenuation }): void {
-    this.zones.set(msg.zone_id, { ...msg, positions: {} });
-  }
-
-  handleZoneDestroyed(zoneId: string): void {
-    this.zones.delete(zoneId);
     this.recomputeAllProximityGains();
   }
 
@@ -675,6 +578,7 @@ export class VoiceSession {
 
   setDeafened(deafened: boolean): void {
     this.deafened = deafened;
+    this.room?.setDeafened(deafened);
     if (deafened) {
       this.setMuted(true);
     }
@@ -703,9 +607,11 @@ export class VoiceSession {
     }
     this.postToWorker({ type: 'stop' });
     this.encodeWorker = null;
-    this.rtcPc?.close();
-    this.rtcPc = null;
-    this.rtcRelay = null;
+    const room = this.room;
+    this.room = null;
+    // The room leaves on the hub (voice_leave) and closes its data channel;
+    // the app's main socket, which it was lent, stays open.
+    void room?.leave().catch(() => { /* socket already gone */ });
     for (const track of this.mediaStream?.getTracks() ?? []) track.stop();
     this.mediaStream = null;
     for (const [, gainNode] of this.gainNodes) {

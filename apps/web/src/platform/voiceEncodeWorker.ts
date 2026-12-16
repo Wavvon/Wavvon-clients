@@ -1,4 +1,4 @@
-import { voicePacketSeal, INITIAL_SUB_GATE_STATE, nextSubGateState, type SubGateState } from '@wavvon/core';
+import { INITIAL_SUB_GATE_STATE, nextSubGateState, type SubGateState } from '@wavvon/core';
 import { FRAME_SAMPLES, FrameTracker, type CaptureFrame, type CaptureStats } from './captureFraming';
 import { mixClipIntoFrame, type ActiveClip } from './soundboardMix';
 import type { OpusApplication } from './opusConfig';
@@ -11,12 +11,6 @@ import {
   type SpeakingState,
 } from './speakingDetector';
 
-export interface WorkerKey {
-  key: Uint8Array;
-  salt: Uint8Array;
-  keyId: number;
-}
-
 export type ToWorker =
   | {
       type: 'init';
@@ -24,27 +18,18 @@ export type ToWorker =
       channels: number;
       vad: EffectiveVad;
       muted: boolean;
-      key: WorkerKey;
-      // The WebRTC voice channel, transferred here so packets never wait on
-      // the main thread. Absent when the browser would not transfer it: then
-      // sealed packets go back as `packet` messages and the main thread sends.
-      rtcChannel?: RTCDataChannel;
       pcmPort: MessagePort;
     }
-  | { type: 'key'; key: WorkerKey }
   | { type: 'muted'; muted: boolean }
   | { type: 'clip'; samples: Float32Array }
   | { type: 'stop' };
 
 export type FromWorker =
   | { type: 'ready' }
-  | { type: 'closed' }
-  // The transport never became ready: why, and after how long. A browser
-  // cannot tell "UDP blocked" from "server down", but the time it took
-  // separates a handshake that timed out from one that was refused.
-  | { type: 'failed'; name: string; message: string; elapsedMs: number }
-  | { type: 'datagram'; data: Uint8Array }
-  | { type: 'packet'; data: Uint8Array }
+  // One encoded 20 ms Opus packet. Sealing, pacing and the wire are the
+  // room's (the SDK), on the main thread.
+  | { type: 'opus'; data: Uint8Array }
+  | { type: 'failed' }
   | { type: 'speaking'; speaking: boolean }
   | { type: 'gate'; warning: boolean }
   | { type: 'clipDone' }
@@ -52,7 +37,7 @@ export type FromWorker =
 
 const scope = self as unknown as {
   onmessage: ((e: MessageEvent<ToWorker>) => void) | null;
-  postMessage(m: FromWorker): void;
+  postMessage(m: FromWorker, transfer?: Transferable[]): void;
   close(): void;
 };
 
@@ -60,13 +45,9 @@ const STATS_INTERVAL_MS = 1000;
 
 let encoder: AudioEncoder | null = null;
 // One entry per frame handed to the encoder, consumed in order by its output
-// callback: WebCodecs encodes asynchronously, so the gate decision and the
-// media clock of a frame have to travel beside it.
-const pending: { gated: boolean; ts: number }[] = [];
-let send: ((packet: Uint8Array) => void) | null = null;
-let rtcChannel: RTCDataChannel | null = null;
-let key: WorkerKey | null = null;
-let ctr = 0n;
+// callback: WebCodecs encodes asynchronously, so the gate decision of a frame
+// has to travel beside it.
+const pending: { gated: boolean }[] = [];
 let timestamp = 0;
 let vad: EffectiveVad = { enabled: true, threshold: DEFAULT_SPEAKING.threshold };
 let muted = false;
@@ -79,12 +60,6 @@ let statsTimer: ReturnType<typeof setInterval> | null = null;
 function setSubGate(next: SubGateState): void {
   if (next.warning !== subGate.warning) scope.postMessage({ type: 'gate', warning: next.warning });
   subGate = next;
-}
-
-function setKey(next: WorkerKey): void {
-  // A fresh key restarts the counter: ctr is per key generation.
-  if (!key || key.keyId !== next.keyId) ctr = 0n;
-  key = next;
 }
 
 /** Advances the speech detector and reports only the on/off edges. */
@@ -119,7 +94,7 @@ function onFrame(frame: CaptureFrame): void {
   // Muted frames are still counted above (the pipeline kept pace). Mute is
   // about the microphone, not the soundboard: a playing clip still goes out,
   // mixed over silence instead of the mic (#487).
-  if (!send || !encoder || !key) return;
+  if (!encoder) return;
   if (muted && !activeClip) return;
 
   const micFrame = muted ? new Float32Array(frame.samples.length) : frame.samples;
@@ -133,14 +108,14 @@ function onFrame(frame: CaptureFrame): void {
   activeClip = nextClip;
 
   // "Enable voice activity detection (drops silence)" is what the settings
-  // label promises: hold the datagram back while there is nothing to send.
+  // label promises: hold the packet back while there is nothing to send.
   //
   // A playing soundboard clip counts, and has to be tested separately:
   // `updateSpeaking` runs on the raw mic frame on purpose, so a clip never
   // reads as speech, and gating on speech alone would silence the
-  // soundboard. Safe for receivers by construction -- `ctr` only advances on
-  // a send, so a gap is not counted as inbound loss, and the playout clock
-  // rebuilds its lead after one (voicePlayout.ts).
+  // soundboard. Safe for receivers by construction -- the room's `ctr` only
+  // advances on a send, so a gap is not counted as inbound loss, and the
+  // playout clock rebuilds its lead after one (voicePlayout.ts).
   const silenceGated = !speakingState.speaking && !activeClip;
 
   // The encoder runs either way: it carries state between frames, and
@@ -154,7 +129,7 @@ function onFrame(frame: CaptureFrame): void {
     timestamp: Math.round((timestamp * 1_000_000) / 48000),
     data: output as Float32Array<ArrayBuffer>,
   });
-  pending.push({ gated: silenceGated, ts: timestamp });
+  pending.push({ gated: silenceGated });
   try {
     encoder.encode(data);
   } catch {
@@ -162,51 +137,23 @@ function onFrame(frame: CaptureFrame): void {
   } finally {
     data.close();
   }
-  // Advanced whether or not the frame went out: `timestamp` is a media
-  // clock, and the desktop pipeline advances it through suppressed
-  // frames too. `ctr` is the opposite -- it counts packets actually
-  // sent, so it must only move inside the branch above or receivers
-  // would read the silence as inbound loss.
   timestamp += FRAME_SAMPLES;
 }
 
 function onEncoded(chunk: EncodedAudioChunk): void {
   const frame = pending.shift();
-  if (!frame || frame.gated || !send || !key) return;
+  if (!frame || frame.gated) return;
   const opus = new Uint8Array(chunk.byteLength);
   chunk.copyTo(opus);
-  const sealed = voicePacketSeal(key.key, key.salt, key.keyId, ctr, frame.ts, opus);
-  ctr += 1n;
-  send(sealed);
+  scope.postMessage({ type: 'opus', data: opus }, [opus.buffer]);
 }
 
 function teardown(): void {
   if (statsTimer) clearInterval(statsTimer);
   statsTimer = null;
-  send = null;
-  try { rtcChannel?.close(); } catch { /* already closed */ }
-  rtcChannel = null;
   if (encoder && encoder.state !== 'closed') encoder.close();
   encoder = null;
   pending.length = 0;
-}
-
-function adoptChannel(ch: RTCDataChannel): void {
-  rtcChannel = ch;
-  ch.binaryType = 'arraybuffer';
-  let isReady = false;
-  const ready = () => {
-    isReady = true;
-    send = (packet) => { if (ch.readyState === 'open') ch.send(packet as Uint8Array<ArrayBuffer>); };
-    scope.postMessage({ type: 'ready' });
-  };
-  ch.onmessage = (ev: MessageEvent<ArrayBuffer>) => scope.postMessage({ type: 'datagram', data: new Uint8Array(ev.data) });
-  ch.onclose = () => {
-    if (isReady) scope.postMessage({ type: 'closed' });
-    else scope.postMessage({ type: 'failed', name: 'closed', message: 'voice data channel closed before opening', elapsedMs: 0 });
-  };
-  if (ch.readyState === 'open') ready();
-  else ch.onopen = ready;
 }
 
 scope.onmessage = (e) => {
@@ -219,7 +166,7 @@ scope.onmessage = (e) => {
         // leave a connected room that is silently mute.
         error: () => {
           encoder = null;
-          rtcChannel?.close();
+          scope.postMessage({ type: 'failed' });
         },
       });
       encoder.configure({
@@ -232,18 +179,9 @@ scope.onmessage = (e) => {
       });
       vad = msg.vad;
       muted = msg.muted;
-      setKey(msg.key);
       msg.pcmPort.onmessage = (ev: MessageEvent<CaptureFrame>) => onFrame(ev.data);
-      if (msg.rtcChannel) {
-        adoptChannel(msg.rtcChannel);
-      } else {
-        send = (packet) => scope.postMessage({ type: 'packet', data: packet });
-        scope.postMessage({ type: 'ready' });
-      }
+      scope.postMessage({ type: 'ready' });
       statsTimer = setInterval(() => scope.postMessage({ type: 'stats', stats: tracker.snapshot() }), STATS_INTERVAL_MS);
-      break;
-    case 'key':
-      setKey(msg.key);
       break;
     case 'muted':
       muted = msg.muted;
