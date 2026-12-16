@@ -870,17 +870,15 @@ pub(crate) async fn reauth_session(
 
     let creds = crate::auth_creds::load_active_credentials()?;
     let client = state.http_client.clone();
-    let info: crate::types::InfoResponse = client
-        .get(format!("{hub_url}/info"))
-        .send()
-        .await
-        .map_err(|e| format!("reauth info fetch: {e}"))?
-        .json()
-        .await
-        .map_err(|e| format!("reauth info decode: {e}"))?;
-    let auth_url = crate::hub_session::farm_auth_url(info.farm_url.as_deref(), &hub_url);
     let reauth = creds
-        .authenticate(&auth_url, &client, None, None, None)
+        .authenticate(
+            &hub_url,
+            &client,
+            crate::auth_creds::LoginOptions {
+                known_hub_key: Some(hub_id),
+                ..Default::default()
+            },
+        )
         .await?;
     let new_token = reauth.token;
 

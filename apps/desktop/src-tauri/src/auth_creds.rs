@@ -1,5 +1,9 @@
 use std::path::PathBuf;
 
+use wavvon_sdk::pow::SecurityProof;
+use wavvon_sdk::{CertificationProvider, Client, ConnectOptions, Error, Identity as SdkIdentity};
+use zeroize::Zeroizing;
+
 use crate::identity::{DeviceSubkey, Identity, SubkeyCert};
 
 use crate::pairing::PairedIdentity;
@@ -17,52 +21,82 @@ fn read_paired_identity() -> Option<PairedIdentity> {
     serde_json::from_str(&text).ok()
 }
 
-enum SigningSource {
-    Legacy(Identity),
-    Subkey(DeviceSubkey),
-}
-
+/// Who signs in and what it presents. The SDK's `Client` runs the actual
+/// login (challenge, bound scheme, farm choice, invite redemption, key
+/// rotation check); this holds the key material and the account's cert.
 pub struct AuthCredentials {
     pub public_key_hex: String,
-    signing_source: SigningSource,
-    pub cert: Option<SubkeyCert>,
-    pub security_nonce: u64,
-    pub security_level: u32,
+    seed: Zeroizing<[u8; 32]>,
+    /// The master seed of an entropy-holding identity, which signs the cert
+    /// that tells a hub who this device belongs to. A paired device has none.
+    master_seed: Option<Zeroizing<[u8; 32]>>,
+    master_pubkey: Option<String>,
+    /// The master-signed cert a paired device was handed.
+    cert: Option<SubkeyCert>,
+    dh_scalar: Option<[u8; 32]>,
+    security_nonce: u64,
+    security_level: u32,
+}
+
+/// What a caller adds to a login.
+#[derive(Default)]
+pub struct LoginOptions<'a> {
+    pub invite_code: Option<&'a str>,
+    pub challenge_token: Option<&'a str>,
+    /// Voice in an alliance channel: a grant our own hub signed, which this
+    /// hub redeems for a voice-only session.
+    pub alliance_voice_grant: Option<&'a serde_json::Value>,
+    /// The key this hub is saved under. A hub presenting another one that the
+    /// saved one never endorsed is refused with `LoginError::HubIdentityChanged`.
+    pub known_hub_key: Option<&'a str>,
+}
+
+pub enum LoginError {
+    /// A new hub at a familiar address: never signed in to.
+    HubIdentityChanged,
+    Failed(String),
+}
+
+impl From<String> for LoginError {
+    fn from(msg: String) -> Self {
+        LoginError::Failed(msg)
+    }
+}
+
+impl From<LoginError> for String {
+    fn from(e: LoginError) -> String {
+        match e {
+            LoginError::HubIdentityChanged => {
+                "the hub presents a key its saved one never endorsed".to_string()
+            }
+            LoginError::Failed(msg) => msg,
+        }
+    }
 }
 
 impl AuthCredentials {
     /// Sign a cert for this very device under the master its own seed derives.
     /// Only an entropy-holding identity can: a paired device's seed is a
     /// subkey and would derive some unrelated master.
-    fn self_signed_cert(&self, identity: &Identity, hub_url: &str) -> Result<SubkeyCert, String> {
-        let master = identity.master().map_err(|e| e.to_string())?;
-        let master_pubkey = master.public_key_hex();
-        let subkey_pubkey = identity.public_key_hex();
-        // Unnamed is empty, as on web: the device list words it at render time
-        // in the reader's language, rather than signing one language in.
-        let device_label = String::new();
+    fn self_signed_cert(&self, hub_url: &str) -> Option<SubkeyCert> {
+        let master_seed = self.master_seed.as_ref()?;
         let issued_at = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs())
             .unwrap_or(0);
-        let fallback_hubs = vec![hub_url.trim_end_matches('/').to_string()];
-        let bytes = SubkeyCert::signing_bytes(
-            &master_pubkey,
-            &subkey_pubkey,
-            &device_label,
-            issued_at,
-            None,
-            &fallback_hubs,
-        );
-        Ok(SubkeyCert {
-            master_pubkey,
-            subkey_pubkey,
-            device_label,
-            issued_at,
-            not_after: None,
-            fallback_hubs,
-            signature: hex::encode(master.sign(&bytes).to_bytes()),
-        })
+        Some(wavvon_sdk::identity_wire::build_subkey_cert(
+            master_seed,
+            wavvon_sdk::identity_wire::SubkeyCertSpec {
+                subkey_pubkey: self.public_key_hex.clone(),
+                // Unnamed is empty, as on web: the device list words it at
+                // render time in the reader's language, rather than signing
+                // one language in.
+                device_label: String::new(),
+                issued_at,
+                not_after: None,
+                fallback_hubs: vec![hub_url.trim_end_matches('/').to_string()],
+            },
+        ))
     }
 
     /// Who this identity's certificates are issued to: the master its cert
@@ -71,160 +105,69 @@ impl AuthCredentials {
         if let Some(cert) = &self.cert {
             return cert.master_pubkey.clone();
         }
-        match &self.signing_source {
-            SigningSource::Legacy(identity) => identity
-                .master()
-                .map(|m| m.public_key_hex())
-                .unwrap_or_else(|_| self.public_key_hex.clone()),
-            SigningSource::Subkey(_) => self.public_key_hex.clone(),
-        }
+        self.master_pubkey
+            .clone()
+            .unwrap_or_else(|| self.public_key_hex.clone())
     }
 
-    pub fn sign(&self, msg: &[u8]) -> [u8; 64] {
-        match &self.signing_source {
-            SigningSource::Legacy(id) => id.sign(msg).to_bytes(),
-            SigningSource::Subkey(sk) => sk.sign(msg).to_bytes(),
-        }
-    }
-
-    /// Run the challenge/verify dance against a hub URL. Returns the
-    /// session token and the canonical identity the hub seated it as. The verify request always carries a master-signed
-    /// cert — the one a paired identity was handed, or one an
-    /// entropy-holding identity signs for itself — so the hub can resolve
-    /// this pubkey to the canonical identity and record its master.
+    /// Sign in to a hub through the SDK. Returns the session token and the
+    /// canonical identity the hub seated it as. The verify request always
+    /// carries a master-signed cert — the one a paired identity was handed, or
+    /// one an entropy-holding identity signs for itself — so the hub can
+    /// resolve this pubkey to the canonical identity and record its master.
+    ///
+    /// The cert carries the hub URL as its designation-of-last-resort, and
+    /// only the caller knows it, so it is built here and never persisted: it
+    /// is re-derivable from the seed and the hub upserts by (master, subkey).
+    ///
+    /// A cert-presenting identity signs in at the hub itself, never at a farm
+    /// (the SDK's rule: a farm cannot resolve a subkey).
     pub async fn authenticate(
         &self,
         hub_url: &str,
-        client: &reqwest::Client,
-        invite_code: Option<&str>,
-        challenge_token: Option<&str>,
-        alliance_voice_grant: Option<&serde_json::Value>,
-    ) -> Result<AuthOutcome, String> {
-        let self_cert = match (&self.cert, &self.signing_source) {
-            (None, SigningSource::Legacy(identity)) => {
-                Some(self.self_signed_cert(identity, hub_url)?)
-            }
-            _ => None,
-        };
-        // Gathered before the challenge, whose clock is short. Certificates
-        // from issuers this hub trusts take the fast lane past the PoW floor,
-        // the lobby and approval (certified-admission.md). They are issued to
-        // the master, which the hub resolves the same way.
-        let certs = crate::certs::presentable_certs(client, hub_url, &self.cert_subject()).await;
-        let challenge_raw = client
-            .post(format!("{hub_url}/auth/challenge"))
-            .json(&serde_json::json!({ "public_key": self.public_key_hex }))
-            .send()
-            .await
-            .map_err(|e| format!("challenge: {e}"))?;
-        if !challenge_raw.status().is_success() {
-            let status = challenge_raw.status();
-            let body = challenge_raw.text().await.unwrap_or_default();
-            return Err(format!("challenge rejected ({status}): {body}"));
+        http: &reqwest::Client,
+        opts: LoginOptions<'_>,
+    ) -> Result<AuthOutcome, LoginError> {
+        let failed = |e: String| LoginError::Failed(e);
+        let cert = self.cert.clone().or_else(|| self.self_signed_cert(hub_url));
+        let identity = match cert {
+            Some(cert) => SdkIdentity::device(*self.seed, cert, self.dh_scalar),
+            None => Ok(SdkIdentity::from_seed(*self.seed)),
         }
-        let challenge_resp: ChallengeResponse = challenge_raw
-            .json()
-            .await
-            .map_err(|e| format!("challenge decode: {e}"))?;
+        .map_err(|e| failed(e.to_string()))?;
 
-        let challenge_bytes = hex::decode(&challenge_resp.challenge)
-            .map_err(|e| format!("bad challenge hex: {e}"))?;
-        // The same key signs envelopes, messages and certs. A Wavvon hub
-        // issues exactly 32 random bytes, and everything else this key signs
-        // is longer, so a hub asking for anything else is asking for a
-        // signature it could replay as one of those (Wavvon-server#111).
-        if challenge_bytes.len() != 32 {
-            return Err(format!(
-                "refusing to sign a {}-byte auth challenge",
-                challenge_bytes.len()
-            ));
-        }
-        // Only a tagged answer: a raw signature over hub-chosen bytes is the
-        // oracle the tag exists to close. A current server wants it bound to
-        // its key, taken from the server at hub_url itself, never from the
-        // challenge: a hub relaying another server's challenge then gets an
-        // answer naming itself (Wavvon-server#294).
-        let signed = match challenge_resp.scheme.as_deref() {
-            Some(s) if s == crate::identity::BOUND_AUTH_CHALLENGE_SCHEME => {
-                let key = server_key_at(client, hub_url).await?;
-                crate::identity::bound_auth_challenge_signing_bytes(&key, &challenge_bytes)
-                    .map_err(|e| e.to_string())?
+        let cert_http = http.clone();
+        let provider = CertificationProvider::new(move |ctx| {
+            let http = cert_http.clone();
+            async move {
+                crate::certs::presentable_certs(&http, &ctx.auth_url, &ctx.master_public_key).await
             }
-            Some(s) if s == crate::identity::AUTH_CHALLENGE_SCHEME => {
-                crate::identity::auth_challenge_signing_bytes(&challenge_bytes)
-                    .map_err(|e| e.to_string())?
-            }
-            other => {
-                return Err(format!(
-                    "refusing to answer an auth challenge with scheme {other:?}"
-                ))
-            }
-        };
-        let signature_bytes = self.sign(&signed);
-
-        let mut body = serde_json::json!({
-            "public_key": self.public_key_hex,
-            "challenge": challenge_resp.challenge,
-            "signature": hex::encode(signature_bytes),
-            "security_nonce": self.security_nonce,
-            "security_level": self.security_level,
         });
-        // A paired device presents the cert it was handed; an entropy-holding
-        // one signs its own here. Either way the hub learns which master this
-        // roster pubkey belongs to, and that link is the only thing that makes
-        // a home hub list findable — without it no hub can resolve the list a
-        // DM should be delivered to, and fan-out and mirroring skip this
-        // identity in silence.
-        //
-        // Built here rather than in `load_active_credentials` because the cert
-        // carries the hub URL as its designation-of-last-resort, and only the
-        // caller knows it. Nothing persists it: it is re-derivable from the
-        // seed, the hub upserts by (master, subkey), and desktop reads device
-        // certs from the hub rather than from disk.
-        if let Some(cert) = self.cert.as_ref().or(self_cert.as_ref()) {
-            body["subkey_cert"] =
-                serde_json::to_value(cert).map_err(|e| format!("serialize cert: {e}"))?;
-        }
-        if !certs.is_empty() {
-            body["certifications"] = serde_json::Value::Array(certs);
-        }
-        if let Some(code) = invite_code {
-            body["invite_code"] = serde_json::Value::String(code.to_string());
-        }
-        if let Some(token) = challenge_token {
-            body["challenge_token"] = serde_json::Value::String(token.to_string());
-        }
-        // Voice in an alliance channel: a grant our own hub signed, which this
-        // hub redeems for a voice-only session.
-        if let Some(grant) = alliance_voice_grant {
-            body["alliance_voice_grant"] = grant.clone();
-        }
-
-        let resp = client
-            .post(format!("{hub_url}/auth/verify"))
-            .json(&body)
-            .send()
-            .await
-            .map_err(|e| format!("verify: {e}"))?;
-        if !resp.status().is_success() {
-            return Err(format!(
-                "verify rejected ({}): {}",
-                resp.status(),
-                resp.text().await.unwrap_or_default()
-            ));
-        }
-        let verify: VerifyResponse = resp
-            .json()
-            .await
-            .map_err(|e| format!("verify decode: {e}"))?;
-        let canonical_pubkey = if verify.canonical_pubkey.is_empty() {
-            self.public_key_hex.clone()
-        } else {
-            verify.canonical_pubkey
+        let connect = ConnectOptions {
+            invite_code: opts.invite_code.map(str::to_string),
+            challenge_token: opts.challenge_token.map(str::to_string),
+            alliance_voice_grant: opts.alliance_voice_grant.cloned(),
+            hub_public_key: opts.known_hub_key.map(str::to_string),
+            certification_provider: Some(provider),
+            security: (self.security_level > 0).then_some(SecurityProof {
+                nonce: self.security_nonce,
+                level: self.security_level,
+            }),
+            http: Some(http.clone()),
+            ..Default::default()
         };
+        let client = Client::connect(hub_url, identity, connect)
+            .await
+            .map_err(|e| match e {
+                Error::HubIdentityChanged { .. } => LoginError::HubIdentityChanged,
+                other => failed(other.to_string()),
+            })?;
+        let session = client
+            .session()
+            .ok_or_else(|| failed("signed in but no session".to_string()))?;
         Ok(AuthOutcome {
-            token: verify.token,
-            canonical_pubkey,
+            token: session.token,
+            canonical_pubkey: session.canonical_pubkey,
         })
     }
 }
@@ -238,16 +181,23 @@ pub fn load_active_credentials() -> Result<AuthCredentials, String> {
     if let Some(paired) = read_paired_identity() {
         let secret = hex::decode(&paired.subkey_secret_hex)
             .map_err(|e| format!("decode subkey secret: {e}"))?;
-        let secret_array: [u8; 32] = secret
+        let seed: [u8; 32] = secret
             .try_into()
             .map_err(|_| "subkey secret must be 32 bytes".to_string())?;
-        let subkey = DeviceSubkey::from_secret_bytes(&secret_array, String::new());
+        let dh_scalar = paired
+            .canonical_dh_scalar_hex
+            .as_deref()
+            .and_then(|h| hex::decode(h).ok())
+            .and_then(|b| <[u8; 32]>::try_from(b).ok());
         // Subkey devices bypass PoW — the pairing relationship is already a
         // trust gate; requiring PoW per-subkey would penalise legitimate users.
         return Ok(AuthCredentials {
             public_key_hex: paired.subkey_pubkey,
-            signing_source: SigningSource::Subkey(subkey),
+            seed: Zeroizing::new(seed),
+            master_seed: None,
+            master_pubkey: None,
             cert: Some(paired.cert),
+            dh_scalar,
             security_nonce: 0,
             security_level: 0,
         });
@@ -255,15 +205,25 @@ pub fn load_active_credentials() -> Result<AuthCredentials, String> {
 
     let path = crate::identity::default_path().map_err(|e| e.to_string())?;
     let (identity, _) = Identity::load_or_create(&path).map_err(|e| e.to_string())?;
-    let public_key_hex = identity.public_key_hex();
-    let security_nonce = identity.security_nonce;
-    let security_level = identity.security_level;
+    credentials_of(&identity)
+}
+
+fn credentials_of(identity: &Identity) -> Result<AuthCredentials, String> {
+    let master = identity.master().map_err(|e| e.to_string())?;
+    let seed = hex::decode(identity.secret_key_hex().as_str())
+        .map_err(|e| format!("decode secret: {e}"))?;
+    let seed: [u8; 32] = seed
+        .try_into()
+        .map_err(|_| "secret must be 32 bytes".to_string())?;
     Ok(AuthCredentials {
-        public_key_hex,
-        signing_source: SigningSource::Legacy(identity),
+        public_key_hex: identity.public_key_hex(),
+        seed: Zeroizing::new(seed),
+        master_seed: Some(master.secret_seed()),
+        master_pubkey: Some(master.public_key_hex()),
         cert: None,
-        security_nonce,
-        security_level,
+        dh_scalar: None,
+        security_nonce: identity.security_nonce,
+        security_level: identity.security_level,
     })
 }
 
@@ -384,26 +344,6 @@ fn choose_signer(
     }
 }
 
-// Locally-defined to avoid pulling lib.rs's auth response types into
-// this module's dependency graph. They're trivially serde-compatible.
-
-#[derive(serde::Deserialize)]
-struct ChallengeResponse {
-    challenge: String,
-    /// "tagged-v1" from a hub or farm that takes the tagged answer.
-    #[serde(default)]
-    scheme: Option<String>,
-}
-
-#[derive(serde::Deserialize)]
-struct VerifyResponse {
-    token: String,
-    /// Who the hub says we are. Absent on a hub predating the field, where
-    /// the auth pubkey is the answer.
-    #[serde(default)]
-    canonical_pubkey: String,
-}
-
 /// What a successful auth hands back: the session token plus the identity the
 /// hub attributes it to. The second half is not cosmetic — a hub that has
 /// never seen this identity seats the *master* named in our self-signed cert
@@ -412,25 +352,6 @@ struct VerifyResponse {
 pub struct AuthOutcome {
     pub token: String,
     pub canonical_pubkey: String,
-}
-
-/// The public key of the server at `base`: a hub's /info, or a farm's
-/// /farm/info when `base` is a farm.
-async fn server_key_at(client: &reqwest::Client, base: &str) -> Result<String, String> {
-    for path in ["/info", "/farm/info"] {
-        let Ok(resp) = client.get(format!("{base}{path}")).send().await else {
-            continue;
-        };
-        if !resp.status().is_success() {
-            continue;
-        }
-        if let Ok(v) = resp.json::<serde_json::Value>().await {
-            if let Some(key) = v["public_key"].as_str().filter(|k| !k.is_empty()) {
-                return Ok(key.to_string());
-            }
-        }
-    }
-    Err(format!("cannot learn the public key of {base} to sign in"))
 }
 
 #[cfg(test)]
@@ -475,30 +396,30 @@ mod tests {
     #[test]
     fn an_entropy_holding_identity_signs_a_cert_the_hub_will_accept() {
         let identity = Identity::generate();
-        let creds = AuthCredentials {
-            public_key_hex: identity.public_key_hex(),
-            signing_source: SigningSource::Legacy(identity),
-            cert: None,
-            security_nonce: 0,
-            security_level: 0,
-        };
-        let SigningSource::Legacy(ref id) = creds.signing_source else {
-            unreachable!()
-        };
+        let creds = credentials_of(&identity).expect("credentials of a generated identity");
 
         let cert = creds
-            .self_signed_cert(id, "https://hub.example/")
+            .self_signed_cert("https://hub.example/")
             .expect("an identity holding entropy can always sign for itself");
 
         cert.verify().expect("cert must verify against its master");
         assert_eq!(cert.subkey_pubkey, creds.public_key_hex);
         assert_eq!(
             cert.master_pubkey,
-            id.master().unwrap().public_key_hex(),
+            identity.master().unwrap().public_key_hex(),
             "the cert must name the master this seed derives, or the link points nowhere"
         );
+        assert_eq!(creds.cert_subject(), cert.master_pubkey);
         // Trailing slash stripped: the designation and the fallback list are
         // compared as strings, so two spellings of one hub are two hubs.
         assert_eq!(cert.fallback_hubs, vec!["https://hub.example".to_string()]);
+    }
+
+    #[test]
+    fn a_paired_identity_has_nothing_to_self_sign() {
+        let identity = Identity::generate();
+        let mut creds = credentials_of(&identity).unwrap();
+        creds.master_seed = None;
+        assert!(creds.self_signed_cert("https://hub.example").is_none());
     }
 }

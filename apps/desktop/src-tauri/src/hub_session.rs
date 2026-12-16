@@ -1,3 +1,4 @@
+use crate::auth_creds::{LoginError, LoginOptions};
 use crate::local_store::{
     load_active_hub_id, load_profile, load_saved_hubs, save_active_hub_id, save_hubs_list,
 };
@@ -14,6 +15,20 @@ pub(crate) async fn add_hub(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<HubInfo, String> {
+    Ok(connect_hub(hub_url, invite_code, challenge_token, None, &state, &app).await?)
+}
+
+/// Sign in to a hub and seat the session. `known_hub_key` is the key a saved
+/// hub is stored under: a hub presenting another one its old key never
+/// endorsed is refused as `LoginError::HubIdentityChanged`.
+async fn connect_hub(
+    hub_url: String,
+    invite_code: Option<String>,
+    challenge_token: Option<String>,
+    known_hub_key: Option<&str>,
+    state: &State<'_, AppState>,
+    app: &AppHandle,
+) -> Result<HubInfo, LoginError> {
     let creds = crate::auth_creds::load_active_credentials()?;
 
     let client = state.http_client.clone();
@@ -30,15 +45,17 @@ pub(crate) async fn add_hub(
     let hub_id = info.public_key.clone();
     let hub_name = info.name.clone();
     let hub_icon = info.icon.clone();
-    let auth_url = farm_auth_url(info.farm_url.as_deref(), &hub_url);
 
     let auth = creds
         .authenticate(
-            &auth_url,
+            &hub_url,
             &client,
-            invite_code.as_deref(),
-            challenge_token.as_deref(),
-            None,
+            LoginOptions {
+                invite_code: invite_code.as_deref(),
+                challenge_token: challenge_token.as_deref(),
+                known_hub_key,
+                ..Default::default()
+            },
         )
         .await?;
     // Off the sign-in path: the copy the next sign-in presents from.
@@ -51,10 +68,6 @@ pub(crate) async fn add_hub(
         ));
     }
     let token = auth.token;
-
-    if auth_url != hub_url {
-        admit_farm_token(&client, &hub_url, &token, invite_code.as_deref()).await?;
-    }
 
     // Auth just told this hub which master we are (the cert rides on
     // /auth/verify), so the list is now findable — publish it if the identity
@@ -278,26 +291,6 @@ pub(crate) struct AutoConnectResult {
     reinstalled: Vec<ReinstalledHub>,
 }
 
-/// Where to sign in for a hub whose /info names a `farm_url`: the farm only
-/// when it shares the hub's origin, as a farm hosting the hub does
-/// (`<farm>/hub/<slug>`). Any other address is one a hostile hub chose, and a
-/// token from there would work on every hub of that farm (Wavvon-server#294).
-pub(crate) fn farm_auth_url(farm_url: Option<&str>, hub_url: &str) -> String {
-    let origin = |u: &str| {
-        let (scheme, rest) = u.split_once("://")?;
-        let host = rest.split(['/', '?', '#']).next()?;
-        Some(format!(
-            "{}://{}",
-            scheme.to_ascii_lowercase(),
-            host.to_ascii_lowercase()
-        ))
-    };
-    match farm_url {
-        Some(f) if origin(f).is_some() && origin(f) == origin(hub_url) => f.to_string(),
-        _ => hub_url.to_string(),
-    }
-}
-
 #[tauri::command]
 pub(crate) async fn auto_connect_saved(
     state: State<'_, AppState>,
@@ -309,14 +302,21 @@ pub(crate) async fn auto_connect_saved(
     for hub in &saved {
         // A saved hub now presenting a key its old one never endorsed was
         // reinstalled: a new hub at a familiar address. Signing in would seat
-        // us there as a stranger and file it under the old hub's name, so it
-        // is forgotten instead and offered to the member as a new hub.
-        if let Ok(info) = preview_hub_info(hub.hub_url.clone()).await {
-            let endorsed = info
-                .rotation
-                .as_ref()
-                .is_some_and(|r| r.endorses(&hub.hub_id, &info.public_key));
-            if info.public_key != hub.hub_id && !endorsed {
+        // us there as a stranger and file it under the old hub's name, so the
+        // SDK refuses and it is forgotten instead, offered to the member as a
+        // new hub. Any other failure (a 429 included) keeps the hub saved.
+        let error = match connect_hub(
+            hub.hub_url.clone(),
+            None,
+            None,
+            Some(&hub.hub_id),
+            &state,
+            &app,
+        )
+        .await
+        {
+            Ok(_) => continue,
+            Err(LoginError::HubIdentityChanged) => {
                 let _ = remove_hub(hub.hub_id.clone(), state.clone());
                 reinstalled.push(ReinstalledHub {
                     hub_name: hub.hub_name.clone(),
@@ -324,9 +324,8 @@ pub(crate) async fn auto_connect_saved(
                 });
                 continue;
             }
-        }
-        if let Err(error) =
-            add_hub(hub.hub_url.clone(), None, None, state.clone(), app.clone()).await
+            Err(LoginError::Failed(error)) => error,
+        };
         {
             // A hub that no longer lets us in still answers the public read,
             // without what it revoked, so the copy stops claiming it
@@ -485,69 +484,4 @@ pub(crate) async fn connection_stats(
         inbound_loss_percent,
         outbound_loss_percent,
     })
-}
-
-// A farm token carries no invite, and an invite-only hub refuses a non-member
-// holding one. Probe first: /join/{code} spends an invite use even for a
-// member. Other probe failures are left for the first real request to report.
-async fn admit_farm_token(
-    client: &reqwest::Client,
-    hub_url: &str,
-    token: &str,
-    invite_code: Option<&str>,
-) -> Result<(), String> {
-    let Ok(probe) = client
-        .get(format!("{hub_url}/me"))
-        .bearer_auth(token)
-        .send()
-        .await
-    else {
-        return Ok(());
-    };
-    if probe.status() != reqwest::StatusCode::FORBIDDEN {
-        return Ok(());
-    }
-    let body = probe.text().await.unwrap_or_default();
-    if !body.contains("requires an invite code") {
-        return Ok(());
-    }
-    let Some(code) = invite_code else {
-        return Err(body);
-    };
-    let mut join = reqwest::Url::parse(hub_url).map_err(|e| format!("hub url: {e}"))?;
-    join.path_segments_mut()
-        .map_err(|_| "hub url cannot take a path".to_string())?
-        .pop_if_empty()
-        .extend(["join", code]);
-    let resp = client
-        .post(join)
-        .bearer_auth(token)
-        .send()
-        .await
-        .map_err(|e| format!("join: {e}"))?;
-    if resp.status().is_success() {
-        return Ok(());
-    }
-    Err(resp.text().await.unwrap_or_default())
-}
-
-#[cfg(test)]
-mod farm_auth_url_tests {
-    use super::farm_auth_url;
-
-    #[test]
-    fn only_a_farm_on_the_hubs_origin_is_followed() {
-        assert_eq!(
-            farm_auth_url(Some("https://farm.example"), "https://farm.example/hub/x"),
-            "https://farm.example"
-        );
-        assert_eq!(
-            farm_auth_url(Some("https://evil.example"), "https://hub.example"),
-            "https://hub.example"
-        );
-        assert_eq!(
-            farm_auth_url(None, "https://hub.example"),
-            "https://hub.example"
-        );
-    }
 }

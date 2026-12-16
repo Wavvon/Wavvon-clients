@@ -60,6 +60,6 @@ mime_guess = "2"
 base64 = "0.22"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
 # Wavvon Rust SDK, pinned by commit like @wavvon/sdk on the TS side. Nothing
-# uses it yet. native-roots keeps hubs behind a corporate CA reachable.
-wavvon-sdk = { git = "https://github.com/Wavvon/Wavvon-sdk-rust", rev = "29bf185fcab96adee99ebd60bbe4bc962aeb57ee", default-features = false, features = ["native-roots"] }
+# only for login and session so far. native-roots keeps hubs behind a corporate CA reachable.
+wavvon-sdk = { git = "https://github.com/Wavvon/Wavvon-sdk-rust", rev = "710f42a2a91010d0f9f18d05d794d3d256b204a4", default-features = false, features = ["native-roots"] }
 wavvon-identity = { git = "https://github.com/Wavvon/Wavvon-server", rev = "42b4741840760d98080c461b6fadfd80b67047ca" }
