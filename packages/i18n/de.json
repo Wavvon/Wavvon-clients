@@ -1399,6 +1399,7 @@
   "voice.room_map.refused": "Der Hub hat diese Bewegung abgelehnt; du bist wieder dort, wo er dich zuletzt platziert hat.",
   "voice.camera.off": "Kamera ausschalten",
   "voice.camera.on": "Kamera einschalten",
+  "voice.connection_lost": "Die Sprachverbindung wurde unterbrochen",
   "voice.deafen": "Ton deaktivieren",
   "voice.error.alliance_unsupported": "Dieser Hub unterstützt Sprache in Allianzkanälen noch nicht.",
   "voice.error.alliance_not_granted": "Der Hub, der diesen Kanal teilt, lässt Leute von deinem Hub mit deinen Allianzrollen nicht in die Sprache.",

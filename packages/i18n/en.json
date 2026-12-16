@@ -1399,6 +1399,7 @@
   "voice.room_map.refused": "The hub refused that move; you are back where it last placed you.",
   "voice.camera.off": "Turn off camera",
   "voice.camera.on": "Turn on camera",
+  "voice.connection_lost": "The voice connection was lost",
   "voice.deafen": "Mute all audio",
   "voice.error.alliance_unsupported": "That hub doesn't support voice in alliance channels yet.",
   "voice.error.alliance_not_granted": "The hub sharing this channel does not let people from your hub join voice with your alliance roles.",

@@ -404,11 +404,12 @@ export function useWsHandlers({
           "hub-error",
           async (event) => {
             // A room that failed is ours whichever hub is open.
-            if (!isVoiceHub(event.payload.hub_id) && event.payload.context !== "voice_join") return;
+            const roomFailed = event.payload.context === "voice_join" || event.payload.context === "voice_lost";
+            if (!isVoiceHub(event.payload.hub_id) && !roomFailed) return;
             // A refused room-map move is shown on the map (useVoice).
             if (event.payload.context === "voice_position_update") return;
-            setToast(event.payload.message);
-            if (event.payload.context === "voice_join") {
+            setToast(event.payload.message || i18n.t("voice.connection_lost"));
+            if (roomFailed) {
               await onHubErrorVoiceJoin();
             }
           }

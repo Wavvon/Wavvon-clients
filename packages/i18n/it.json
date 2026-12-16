@@ -1399,6 +1399,7 @@
   "voice.room_map.refused": "L'hub ha rifiutato lo spostamento; sei tornato dove ti aveva messo l'ultima volta.",
   "voice.camera.off": "Disattiva webcam",
   "voice.camera.on": "Attiva webcam",
+  "voice.connection_lost": "La connessione vocale si è interrotta",
   "voice.deafen": "Disattiva audio",
   "voice.error.alliance_unsupported": "Quell'hub non supporta ancora la voce nei canali di alleanza.",
   "voice.error.alliance_not_granted": "L’hub che condivide questo canale non lascia entrare in voce chi arriva dal tuo hub con i tuoi ruoli dell’alleanza.",

@@ -114,6 +114,8 @@ pub(crate) struct RoomRun {
     /// The room as the shell last told the frontend, by public key.
     roster: HashMap<String, Participant>,
     kicked: bool,
+    /// Why the hub refused the last rejoin, in its words.
+    refusal: Option<String>,
 }
 
 impl RoomRun {
@@ -162,6 +164,7 @@ impl RoomRun {
             frames_in: req.frames_in,
             roster,
             kicked: false,
+            refusal: None,
             voice,
         };
         run.announce(emit);
@@ -185,7 +188,8 @@ impl RoomRun {
     }
 
     /// The room is over: its slot is empty again. One that nobody left (the
-    /// rejoin after a drop failed) is reported, so the app leaves it too.
+    /// rejoin after a drop failed) is reported, so the app leaves it too. With
+    /// no reason from the hub the app words it.
     pub fn end(&self, emit: &Emit) {
         let Some(slot) = self.slot.upgrade() else {
             return;
@@ -195,8 +199,8 @@ impl RoomRun {
             emit.emit(
                 "hub-error",
                 serde_json::json!({
-                    "context": "voice_join",
-                    "message": "The voice connection was lost",
+                    "context": "voice_lost",
+                    "message": self.refusal.as_deref().unwrap_or_default(),
                 }),
             );
         }
@@ -301,6 +305,7 @@ impl RoomRun {
                 );
             }
             VoiceEvent::Rejoining => {
+                self.refusal = None;
                 eprintln!("voice: the socket dropped; the room is joining again")
             }
             VoiceEvent::Rejoined => {
@@ -345,11 +350,12 @@ impl RoomRun {
         None
     }
 
-    fn on_error(&self, emit: &Emit, error: Error) {
+    fn on_error(&mut self, emit: &Emit, error: Error) {
         match error {
             // The room names the hub frame it answers as `context: message`.
             Error::Voice(VoiceError::Refused(text)) => {
                 let (context, message) = split_refusal(&text);
+                self.refusal = Some(message.to_string());
                 emit.emit(
                     "hub-error",
                     serde_json::json!({ "context": context, "message": message }),
