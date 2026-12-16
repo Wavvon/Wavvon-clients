@@ -2625,6 +2625,7 @@
   "settings.homehubs.page.address": "https:// indirizzo di un hub",
   "settings.homehubs.page.add": "Aggiungi",
   "settings.homehubs.page.add_current": "+ Aggiungi l'hub in cui sei adesso",
+  "settings.homehubs.page.load_failed": "Al momento non è possibile leggere l'elenco degli hub principali, quindi la modifica è sospesa per non sovrascriverlo. Ricarica per riprovare.",
   "settings.privacy.page.lead": "Chi ti può trovare, chi non vuoi sentire, di chi ti fidi.",
   "settings.privacy.page.hubs_title": "Hub di cui ti fidi o che non gradisci",
   "settings.privacy.page.hubs_explain": "Solo tu vedi queste liste, e nessun hub lo sa. Nei profili che apri, il badge di un hub di cui ti fidi ha il bordo e quello di un hub che non gradisci è pieno; non viene nascosto né bloccato niente.",

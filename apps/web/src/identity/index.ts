@@ -27,7 +27,6 @@ export { dhKeypairFromSeed, decryptDm, signBytes, publicKeyHex, dhKeySigningByte
 export type { DmEnvelope } from "@wavvon/core";
 export { seedToPhrase, phraseToSeed, validatePhrase } from "@wavvon/sdk";
 export { masterSeedHex, masterPublicKeyHex } from "./master";
-export { buildHomeHubList } from "@wavvon/core";
 export type {
   HomeHubList,
   SubkeyCert,

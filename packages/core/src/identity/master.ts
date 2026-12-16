@@ -1,10 +1,5 @@
-import { gcm } from "@noble/ciphers/aes";
-import { hexToBytes, bytesToHex } from "../hex";
-
-// The hub-synced prefs blob (blocked users, cross-device voice settings) is
-// E2E-encrypted — home hubs only ever hold ciphertext. The key comes from the
-// SDK's derivePrefsBlobKey. Layout, as wavvon_identity's decrypt_prefs() reads it:
-//   AES-256-GCM, ciphertext = nonce[12] || ciphertext+tag
+// Shapes of the hub-synced prefs blob. Sealing, signing and syncing it is the
+// SDK's (PrefsBlobSync); these stay for the components that only type the contents.
 
 /** One saved sticker (stickers.md section 2): a reference, never bytes. The
  *  origin is the hub whose pack the sticker belongs to, as verified by the hub
@@ -33,26 +28,4 @@ export interface PrefsBlobContents {
   /** The saved-sticker collection. Optional so older blobs decode; every
    *  client must carry it forward on a push or the next write erases it. */
   stickers?: SavedSticker[];
-}
-
-/** Encrypt prefs into blob ciphertext (hex): nonce[12] || AES-256-GCM(ct+tag),
- *  the layout decryptPrefsBlob and Rust's decrypt_prefs both expect. */
-export function encryptPrefsBlob(contents: PrefsBlobContents, blobKey: Uint8Array): string {
-  const nonce = crypto.getRandomValues(new Uint8Array(12));
-  const plaintext = new TextEncoder().encode(JSON.stringify(contents));
-  const ciphertext = gcm(blobKey, nonce).encrypt(plaintext);
-  const out = new Uint8Array(nonce.length + ciphertext.length);
-  out.set(nonce, 0);
-  out.set(ciphertext, nonce.length);
-  return bytesToHex(out);
-}
-
-/** Decrypt the prefs blob ciphertext (hex) fetched from a home hub. */
-export function decryptPrefsBlob(ciphertextHex: string, blobKey: Uint8Array): PrefsBlobContents {
-  const data = hexToBytes(ciphertextHex);
-  if (data.length < 12) throw new Error("Prefs blob ciphertext too short.");
-  const nonce = data.slice(0, 12);
-  const ciphertext = data.slice(12);
-  const plaintext = gcm(blobKey, nonce).decrypt(ciphertext);
-  return JSON.parse(new TextDecoder().decode(plaintext)) as PrefsBlobContents;
 }

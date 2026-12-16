@@ -1,37 +1,28 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { derivePrefsBlobKey } from "@wavvon/sdk";
-import { masterPublicKeyHex, masterSeedHex } from "../../identity/master";
 import {
-  encryptPrefsBlob,
-  decryptPrefsBlob,
+  buildHomeHubList,
   buildPrefsBlob,
+  decryptPrefsBlob,
+  derivePrefsBlobKey,
+  encryptPrefsBlob,
   type PrefsBlobContents,
   type SavedSticker,
   type SignedPrefsBlob,
-} from "@wavvon/core";
+} from "@wavvon/sdk";
+import { masterPublicKeyHex, masterSeedHex } from "../../identity/master";
+import { setSession, setActiveHubId, resetHubSessions } from "../../platform/session";
+import { stubFetch } from "../../platform/__tests__/fetchStub";
 
 const loadIdentity = vi.fn();
-const getHomeHubDesignation = vi.fn();
-const getBlob = vi.fn();
-const putBlob = vi.fn();
 
 vi.mock("../../identity/store", async (orig) => ({
   ...(await orig<typeof import("../../identity/store")>()),
   loadIdentity: () => loadIdentity(),
 }));
-vi.mock("../../platform/commands/identity", () => ({
-  getHomeHubDesignation: (pk: string) => getHomeHubDesignation(pk),
-  getPrefsBlobFrom: (url: string, pk: string) => getBlob(url, pk),
-  putPrefsBlobTo: (url: string, blob: SignedPrefsBlob) => putBlob(url, blob),
-}));
-vi.mock("../../platform/session", () => ({
-  allSessions: () => [],
-  getActiveHubId: () => null,
-  getSession: () => null,
-}));
 
 const { startPrefsSync } = await import("../prefsSync");
 
+const HUB = "https://home.example";
 const seed = "11".repeat(32);
 const cert = (master: string) => ({ master_pubkey: master }) as never;
 
@@ -44,51 +35,99 @@ function sticker(n: string): SavedSticker {
 }
 
 function blobOf(version: number, contents: PrefsBlobContents): SignedPrefsBlob {
-  return buildPrefsBlob(masterSeed, master, version, encryptPrefsBlob(contents, key));
+  return buildPrefsBlob(masterSeed, version, encryptPrefsBlob(contents, key));
 }
 
-// A one-hub store with the hub's own rule: a write must beat the stored version.
-function fakeHub(initial: SignedPrefsBlob | null) {
+interface FakeHub {
+  contents: () => PrefsBlobContents;
+  writeFromAnotherDevice: (c: PrefsBlobContents) => void;
+  puts: SignedPrefsBlob[];
+  refuseWrites: boolean;
+  down: boolean;
+}
+
+// One hub with its own rule: a write must beat the stored version.
+function fakeHub(initial: SignedPrefsBlob | null, designation: string[] | null = null): FakeHub {
   let stored = initial;
-  getBlob.mockImplementation(async () => stored);
-  putBlob.mockImplementation(async (_url: string, blob: SignedPrefsBlob) => {
-    if (stored && blob.blob_version <= stored.blob_version) throw new Error("409");
-    stored = blob;
-  });
-  return {
+  const hub: FakeHub = {
     contents: () => decryptPrefsBlob(stored!.ciphertext_hex, key),
-    writeFromAnotherDevice: (c: PrefsBlobContents) => { stored = blobOf((stored?.blob_version ?? 0) + 1, c); },
+    writeFromAnotherDevice: (c) => { stored = blobOf((stored?.blob_version ?? 0) + 1, c); },
+    puts: [],
+    refuseWrites: false,
+    down: false,
   };
+  stubFetch(async (url: string, init?: RequestInit) => {
+    const { pathname } = new URL(url);
+    if (hub.down) return new Response("down", { status: 400 });
+    if (pathname.endsWith("/designation")) {
+      return designation
+        ? new Response(JSON.stringify(buildHomeHubList(masterSeed, designation, 1, 1)), { status: 200 })
+        : new Response("none", { status: 404 });
+    }
+    if (pathname.endsWith("/prefs") && (init?.method ?? "GET") === "GET") {
+      return stored ? new Response(JSON.stringify(stored), { status: 200 }) : new Response("none", { status: 404 });
+    }
+    if (pathname.endsWith("/prefs") && init?.method === "PUT") {
+      const blob = JSON.parse(init.body as string) as SignedPrefsBlob;
+      hub.puts.push(blob);
+      if (hub.refuseWrites || (stored && blob.blob_version <= stored.blob_version)) return new Response("stale", { status: 409 });
+      stored = blob;
+      return new Response(null, { status: 200 });
+    }
+    return new Response("?", { status: 404 });
+  });
+  return hub;
 }
 
 beforeEach(() => {
   loadIdentity.mockReset();
-  getHomeHubDesignation.mockReset().mockResolvedValue(null);
-  getBlob.mockReset();
-  putBlob.mockReset();
+  resetHubSessions();
+  setSession("h", { hub_id: "h", hub_url: HUB, hub_pubkey: "h", hub_name: "H", hub_icon: null, token: "t", ws: null });
+  setActiveHubId("h");
 });
 
 describe("startPrefsSync", () => {
   it("syncs on the device that self-certified, since it still holds the master seed", async () => {
-    loadIdentity.mockResolvedValue({ seed_hex: seed, subkey_cert: cert(masterPublicKeyHex(seed)) });
-    await startPrefsSync(() => {});
-    expect(getHomeHubDesignation).toHaveBeenCalled();
+    loadIdentity.mockResolvedValue({ seed_hex: seed, subkey_cert: cert(master) });
+    fakeHub(blobOf(1, { blocked_users: [], voice_settings: {} }));
+    const handle = await startPrefsSync(() => {});
+    expect(handle).not.toBeNull();
+    handle!.stop();
   });
 
   it("does not sync on a paired device, whose cert names a master its seed cannot derive", async () => {
     loadIdentity.mockResolvedValue({ seed_hex: seed, subkey_cert: cert("ab".repeat(32)) });
+    const fetchMock = stubFetch(vi.fn(async () => new Response("{}")));
     expect(await startPrefsSync(() => {})).toBeNull();
-    expect(getHomeHubDesignation).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("does not seed the blob with defaults when a hub could not be asked", async () => {
+    loadIdentity.mockResolvedValue({ seed_hex: seed, subkey_cert: cert(master) });
+    const hub = fakeHub(null);
+    hub.down = true;
+    const handle = await startPrefsSync(() => {});
+    await new Promise((r) => setTimeout(r, 20));
+    handle!.stop();
+    expect(hub.puts).toHaveLength(0);
+  });
+
+  it("seeds the blob when the hub answered that it holds none", async () => {
+    loadIdentity.mockResolvedValue({ seed_hex: seed, subkey_cert: cert(master) });
+    const hub = fakeHub(null);
+    const handle = await startPrefsSync(() => {});
+    await vi.waitFor(() => expect(hub.puts).toHaveLength(1));
+    handle!.stop();
+    expect(hub.puts[0].blob_version).toBe(1);
   });
 });
 
 describe("sticker collection", () => {
-  async function start(hubs: string[]) {
+  async function start(designation: string[] | null = [HUB]) {
     loadIdentity.mockResolvedValue({ seed_hex: seed, subkey_cert: cert(master) });
-    getHomeHubDesignation.mockResolvedValue({ hubs });
     const handle = await startPrefsSync(() => {});
     handle!.stop();
-    return handle!;
+    return { handle: handle!, designation };
   }
 
   it("adds to the collection and keeps every other field of the blob", async () => {
@@ -96,8 +135,8 @@ describe("sticker collection", () => {
       blocked_users: ["u1"],
       voice_settings: { vad_threshold: 0.05 },
       stickers: [sticker("a")],
-    }));
-    const handle = await start(["https://home.example"]);
+    }), [HUB]);
+    const { handle } = await start();
     expect(handle.stickers.get()).toEqual([sticker("a")]);
 
     await handle.stickers.mutate((l) => [...l, sticker("b")]);
@@ -109,8 +148,8 @@ describe("sticker collection", () => {
   });
 
   it("merges into a collection another device changed meanwhile instead of erasing it", async () => {
-    const hub = fakeHub(blobOf(1, { blocked_users: [], voice_settings: {}, stickers: [sticker("a")] }));
-    const handle = await start(["https://home.example"]);
+    const hub = fakeHub(blobOf(1, { blocked_users: [], voice_settings: {}, stickers: [sticker("a")] }), [HUB]);
+    const { handle } = await start();
 
     hub.writeFromAnotherDevice({ blocked_users: [], voice_settings: {}, stickers: [sticker("a"), sticker("c")] });
     await handle.stickers.mutate((l) => [...l, sticker("b")]);
@@ -119,9 +158,9 @@ describe("sticker collection", () => {
   });
 
   it("reports a failed save instead of pretending it landed", async () => {
-    fakeHub(blobOf(1, { blocked_users: [], voice_settings: {} }));
-    const handle = await start(["https://home.example"]);
-    putBlob.mockRejectedValue(new Error("down"));
+    const hub = fakeHub(blobOf(1, { blocked_users: [], voice_settings: {} }), [HUB]);
+    const { handle } = await start();
+    hub.refuseWrites = true;
     await expect(handle.stickers.mutate((l) => [...l, sticker("b")])).rejects.toThrow();
   });
 });

@@ -2625,6 +2625,7 @@
   "settings.homehubs.page.address": "https:// Adresse eines Hubs",
   "settings.homehubs.page.add": "Hinzufügen",
   "settings.homehubs.page.add_current": "+ Den Hub hinzufügen, in dem du gerade bist",
+  "settings.homehubs.page.load_failed": "Die Liste deiner Heimat-Hubs konnte gerade nicht gelesen werden, daher ist die Bearbeitung pausiert, um sie nicht zu überschreiben. Lade neu, um es erneut zu versuchen.",
   "settings.privacy.page.lead": "Wer dich finden kann, wen du nicht hören willst, wem du vertraust.",
   "settings.privacy.page.hubs_title": "Hubs, denen du vertraust oder misstraust",
   "settings.privacy.page.hubs_explain": "Nur du siehst diese Listen, und kein Hub erfährt davon. In den Profilen, die du öffnest, ist das Abzeichen eines Hubs, dem du vertraust, umrandet und das eines Hubs, dem du misstraust, gefüllt; nichts wird ausgeblendet oder blockiert.",

@@ -2625,6 +2625,7 @@
   "settings.homehubs.page.address": "https:// address of a hub",
   "settings.homehubs.page.add": "Add",
   "settings.homehubs.page.add_current": "+ Add the hub you're in now",
+  "settings.homehubs.page.load_failed": "Your home hub list could not be read right now, so editing is paused to avoid overwriting it. Reload to try again.",
   "settings.privacy.page.lead": "Who can find you, who you don't want to hear, who you trust.",
   "settings.privacy.page.hubs_title": "Hubs you trust or distrust",
   "settings.privacy.page.hubs_explain": "Only you see these lists, and no hub is told. On the profiles you open, a badge from a hub you trust is outlined and one from a hub you distrust is filled; nothing is hidden or blocked.",
