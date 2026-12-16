@@ -12,6 +12,8 @@ import type { AppCloseEvent, AppLaunchEvent, AppOpenEvent, PresenceStatus } from
 import i18n from "@wavvon/i18n";
 import { PINS_CHANGED } from "../utils/pinsChanged";
 
+/** How long to leave a hub alone before signing in again when its socket no
+ *  longer retries by itself. */
 const REFUSED_RETRY_MS = 30_000;
 
 export interface UseWsHandlersParams {
@@ -268,14 +270,17 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
           if (hubId === activeHubIdRef.current) void loadHubDataRef.current();
           return;
         }
-        // Not fatal: the socket keeps its own retry armed (platform/ws.ts
-        // scheduleReconnect), so this is one attempt lost, not the session.
-        console.warn(`[ws] re-auth with ${hubId} failed, socket will retry:`, e);
+        // Not fatal: a reconnecting socket asks again by itself. One the hub
+        // ended never does, and this attempt can fail for a passing reason (a
+        // reload while banned signs in several times at once and meets 429).
+        console.warn(`[ws] re-auth with ${hubId} failed, will retry:`, e);
+        if (!getSession(hubId)?.ws?.isRetrying()) stableHandlersRef.current.onRefused?.(hubId);
       }).finally(() => {
         reauthInFlight.current.delete(hubId);
       });
     },
     onRefused: (hubId) => {
+      if (!getSession(hubId)) return;
       clearTimeout(refusedRetry.current.get(hubId));
       refusedRetry.current.set(hubId, setTimeout(() => {
         refusedRetry.current.delete(hubId);

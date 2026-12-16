@@ -13,7 +13,7 @@ import {
   subscribeChannel,
   uploadFile,
 } from "@platform";
-import { firstUnreadId as findFirstUnread, unsentText, useOlderPages, usePendingFiles } from "@wavvon/ui";
+import { firstUnreadId as findFirstUnread, takeText, useOlderPages, usePendingFiles } from "@wavvon/ui";
 import { saveDraft, loadDraft, clearDraft } from "../utils/drafts";
 import type { SelectedAllianceChannel } from "./useAlliances";
 import type { Channel, Message, Attachment, AllianceInfo, AllianceSharedChannel } from "@shared/types";
@@ -209,6 +209,7 @@ export function useChannelMessages({
     const text = inputText.trim();
     const taken = pendingFiles.take();
     const draftKey = `${activeHubId}/${selectedChannel.id}`;
+    const putTextBack = takeText(draftKey, text);
     setInputText("");
     clearDraft(draftKey);
     try {
@@ -236,7 +237,7 @@ export function useChannelMessages({
       // dropping it silently — a rejected send (rate limit, hub down) left
       // the composer empty and the words gone. Back into the box it came from,
       // which may no longer be the open one.
-      const unsent = unsentText(text, loadDraft(draftKey));
+      const unsent = putTextBack(loadDraft(draftKey));
       saveDraft(draftKey, unsent);
       if (selectedChannelIdRef.current === selectedChannel.id) setInputText(unsent);
     }

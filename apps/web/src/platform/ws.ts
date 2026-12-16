@@ -332,6 +332,11 @@ export class HubWebSocket {
     return this.stream?.state === "open";
   }
 
+  /** Whether this socket keeps trying by itself. One the hub ended does not. */
+  isRetrying(): boolean {
+    return this.stream !== null && this.stream.state !== "closed";
+  }
+
   /** A manual retry: skip the backoff wait and try now. A socket that is
    *  open or already opening is left alone. */
   reconnectNow(): void {

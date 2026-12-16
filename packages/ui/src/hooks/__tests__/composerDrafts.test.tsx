@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { usePendingFiles, type PendingFilesState, type TakenFiles } from "../usePendingFiles";
 import { useDmDrafts } from "../useDmDrafts";
-import { unsentText } from "../../utils/unsentText";
+import { takeText } from "../../utils/unsentText";
 import { useAlliances, type AllianceDeps, type AlliancesReturn } from "../useAlliances";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
@@ -22,9 +22,38 @@ const fileList = (name: string) => [new File(["x"], name)] as unknown as FileLis
 
 describe("what waits in a message box", () => {
   it("keeps both a refused text and what was written meanwhile", () => {
-    expect(unsentText("first", "second")).toBe("first\nsecond");
-    expect(unsentText("first", "")).toBe("first");
-    expect(unsentText("", "second")).toBe("second");
+    expect(takeText("a", "first")("second")).toBe("first\nsecond");
+    expect(takeText("b", "first")("")).toBe("first");
+    expect(takeText("c", "")("second")).toBe("second");
+  });
+
+  it.each([[0, 1], [1, 0]])("puts refused texts back in the order they were sent (refused %i then %i)", (a, b) => {
+    const box = `order-${a}`;
+    const sends = [takeText(box, "one"), takeText(box, "two")];
+    const held = sends[a]("typing");
+    expect(sends[b](held)).toBe("one\ntwo\ntyping");
+  });
+
+  it("does not repeat a refused text that was sent again", () => {
+    takeText("again", "one")("");
+    const resent = takeText("again", "one");
+    const later = takeText("again", "two");
+    expect(later("")).toBe("two");
+    expect(resent("two")).toBe("one\ntwo");
+  });
+
+  it("puts the files of refused sends back in the order they were picked", () => {
+    let state!: PendingFilesState;
+    const Probe = () => { state = usePendingFiles("a"); return null; };
+    act(() => root.render(<Probe />));
+    const taken: TakenFiles[] = [];
+    for (const name of ["1.txt", "2.txt"]) {
+      act(() => state.add(fileList(name)));
+      act(() => { taken.push(state.take()); });
+    }
+    act(() => taken[0].putBack());
+    act(() => taken[1].putBack());
+    expect(state.files.map((f) => f.file.name)).toEqual(["1.txt", "2.txt"]);
   });
 
   it("keeps a picked file in its own channel, and puts a failed send back where it was", () => {
