@@ -1,7 +1,6 @@
 // The full personal-data archive (docs wiki data-export.md), in the web's
 // format: the `wavvon-archive` envelope is the Rust SDK's
-// `wavvon_sdk::archive` and must match packages/core/src/identity/archive.ts
-// byte-for-byte (see the `shared_test_vector_matches_typescript` test), and
+// `wavvon_sdk::archive` and must match the JS SDK's byte-for-byte (see the `shared_test_vector_matches_typescript` test), and
 // the document inside is packages/ui's `ArchiveDocument`.
 //
 // The archive carries the identity, so the halves that touch the seed live
@@ -362,7 +361,7 @@ mod tests {
     use super::*;
     use wavvon_sdk::archive::encrypt_archive_with;
 
-    // Fixed inputs shared with packages/core/src/identity/archive.test.ts and
+    // Fixed inputs shared with the JS SDK's tests and
     // the docs wiki's data-export.md §0.
     const VECTOR_SALT_HEX: &str = "000102030405060708090a0b0c0d0e0f";
     const VECTOR_NONCE_HEX: &str = "101112131415161718191a1b";

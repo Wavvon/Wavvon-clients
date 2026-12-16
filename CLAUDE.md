@@ -13,7 +13,7 @@ and run the clients from it alone (you need a hub to talk to — see below).
 apps/web/           Vite + React 19. THE delivery target and source of truth.
 apps/desktop/       Tauri 2 + React 19, multi-account. src-tauri/ is the Rust shell.
 packages/ui/        ~110 shared components + the single canonical styles.css.
-packages/core/      Platform-agnostic TS: wire types + signing, .wavvon-backup, crypto.
+packages/core/      Platform-agnostic TS: hub wire types, parsing, formatting. No crypto: that is @wavvon/sdk.
 packages/i18n/      i18next catalogs (en/it/es/de).
 crates/voice/       Rust audio pipeline used by the desktop shell.
 ```
@@ -163,7 +163,7 @@ have an invite to.
 
 ### Shared packages
 
-- **`core`** — platform-agnostic TypeScript. Wire types + signing (a byte-for-byte mirror of the server's `identity` crate, incl. recovery envelopes), the cross-platform `.wavvon-backup` format (Argon2id + AES-256-GCM, one account per file, shared test vector with the Rust implementations), invite/URL parsing, reconnect backoff, crypto (`@noble/*`, `@scure/bip39`). No React. Has a vitest suite.
+- **`core`** — platform-agnostic TypeScript: the hub's JSON shapes, invite/URL parsing, formatting, reconnect backoff. No React. Has a vitest suite. Keys, signatures, DM encryption, backup and archive files, pairing and proof-of-work are **not** here: they come from `@wavvon/sdk`, and a second copy is not to be added.
 - **`ui`** — THE component home: shared React 19 components (message stream, composer, sidebars, `ContentArea`, `HubAdminPage` + admin sections, `ChannelSettingsModal`, `SettingsShell` + tabs, events/polls/forum, recovery, backup), the single canonical `styles.css`, and shared utils/workers. Has a vitest suite.
 - **`i18n`** — i18next + i18next-icu, shared catalogs (en/it/es/de).
 
@@ -243,15 +243,15 @@ prop plus a precise gap note in the wiki's `client-parity.md`.
 
 ## Non-obvious constraints
 
-**Wire-format changes are cross-repo operations.** The signing bytes in
-`packages/core/src/identity/wire.ts` and `apps/desktop/src-tauri/src/identity.rs`
-must match the server's `identity` crate **byte-for-byte**, pinned by shared test
-vectors. Those vectors are data: `wire-vectors/wire-vectors.json` is a
-byte-identical copy of the server's `crates/identity/wire-vectors.json`, synced
-only by `node scripts/sync-wire-vectors.mjs [ref]` (which records the commit in
-`wire-vectors/SOURCE`; CI's `check-wire-vectors.mjs` holds it to that commit),
-and both mirrors' tests read their expected outputs from it. Same discipline for the `.wavvon-backup` format (core TS + desktop
-`backup.rs` assert one fixed vector). Use the **`wire-format-change`** skill.
+**Wire-format changes are cross-repo operations, and no signing code lives here.**
+The web client signs and encrypts with `@wavvon/sdk`, the desktop shell with the
+`wavvon-sdk` and `wavvon-identity` crates. A new envelope or layout is added to the
+server's `identity` crate, then to the SDKs, then reaches the clients as a new pin
+(`node scripts/pin-sdk.mjs <sha>` for JS, `rev` in `src-tauri/Cargo.toml` for
+Rust). `wire-vectors/wire-vectors.json` is a byte-identical copy of the server's
+vectors, which the Rust tests here still assert; it is synced only by
+`node scripts/sync-wire-vectors.mjs [ref]` and held to `wire-vectors/SOURCE` by
+CI. Use the **`wire-format-change`** skill.
 
 **Recovery/attestation envelopes are signed with the roster identity key** — the
 key the hub knows the user by — NOT the derived multi-device master key. The

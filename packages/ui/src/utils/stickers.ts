@@ -1,4 +1,4 @@
-import type { SavedSticker } from "@wavvon/core";
+import type { SavedSticker } from "@wavvon/sdk";
 import type { Sticker } from "../types";
 
 export function stickerSrc(hubUrl: string, sha256: string): string {

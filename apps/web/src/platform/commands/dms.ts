@@ -9,19 +9,18 @@ import i18n from "@wavvon/i18n";
 import { dmClient, dmSession } from "../dmHub";
 import { dmStore } from "../dmStore";
 import { asHubApiError } from "../http";
-import { loadIdentity } from "../../identity/store";
-import { resolveDmSendAttribution } from "./dhKeys";
+import { seatOf } from "../seat";
 import type { Conversation, DmMessageFull, Attachment } from "@shared/types";
 
 export { DhKeyChangedError };
 
 async function dms(): Promise<{ dms: Dms; me: string; hubUrl: string }> {
-  const identity = await loadIdentity();
-  if (!identity) throw new Error("No identity");
-  const { senderPubkey } = resolveDmSendAttribution(identity);
   const session = await dmSession();
   const client = await dmClient();
-  return { dms: new Dms(client, { store: dmStore(), canonicalPubkey: senderPubkey }), me: senderPubkey, hubUrl: session.hub_url };
+  // Who this hub seated us as, not one name for every hub: the first one
+  // joined may hold the device key and the next the master.
+  const me = await seatOf(session);
+  return { dms: new Dms(client, { store: dmStore(), canonicalPubkey: me }), me, hubUrl: session.hub_url };
 }
 
 async function onDmHub<T>(run: (d: Dms, me: string) => Promise<T>): Promise<T> {

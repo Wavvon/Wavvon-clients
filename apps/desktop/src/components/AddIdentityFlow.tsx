@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { seedToPhrase, validatePhrase } from "@wavvon/core";
+import { seedToPhrase, validatePhrase } from "@wavvon/sdk";
 import { OnboardingFrame } from "@wavvon/ui";
 import { createAccount, listAccounts, renameAccount, type AccountSummary } from "../accounts/store";
 import { PairingSection } from "./PairingSection";

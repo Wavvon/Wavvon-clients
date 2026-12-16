@@ -1,6 +1,5 @@
-import type { SavedSticker } from "@wavvon/core";
-import { hubFetch, HubApiError } from "../http";
-import { activeSession } from "../session";
+import type { SavedSticker } from "@wavvon/sdk";
+import { hubFetch } from "../http";
 import type {
   AdminSticker,
   Sticker,
@@ -29,16 +28,10 @@ export async function deleteStickerPack(packId: string): Promise<void> {
 }
 
 export async function uploadStickerToPack(packId: string, name: string, file: File): Promise<Sticker> {
-  const { hub_url, token } = activeSession();
   const form = new FormData();
   form.append("name", name);
   form.append("file", file, file.name);
-  const res = await fetch(`${hub_url}/stickers/packs/${packId}/stickers`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
-    body: form,
-  });
-  if (!res.ok) throw new HubApiError(res.status, (await res.text().catch(() => "")) || res.statusText);
+  const res = await hubFetch(`/stickers/packs/${packId}/stickers`, { method: "POST", body: form });
   return res.json() as Promise<Sticker>;
 }
 

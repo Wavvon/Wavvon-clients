@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 
+let nextOrder = 0;
+
 export interface PendingFile {
+  /** When it was picked, so files that come back keep their place. */
+  order: number;
   file: File;
   objectUrl: string;
   asFile: boolean;
@@ -48,7 +52,7 @@ export function usePendingFiles(channelId: string | null): PendingFilesState {
     files,
     add: (list) => {
       if (!channelId || !list || list.length === 0) return;
-      const added = Array.from(list).map((file) => ({ file, objectUrl: URL.createObjectURL(file), asFile: false }));
+      const added = Array.from(list).map((file) => ({ order: nextOrder++, file, objectUrl: URL.createObjectURL(file), asFile: false }));
       update((held) => [...held, ...added]);
     },
     remove: (index) => {
@@ -61,7 +65,7 @@ export function usePendingFiles(channelId: string | null): PendingFilesState {
       return {
         files,
         sent: () => files.forEach((f) => URL.revokeObjectURL(f.objectUrl)),
-        putBack: () => update((held) => [...files, ...held]),
+        putBack: () => update((held) => [...files, ...held].sort((a, b) => a.order - b.order)),
       };
     },
   };

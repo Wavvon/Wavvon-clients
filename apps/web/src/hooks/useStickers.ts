@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { withSaved, withoutSaved, type StickerActions, type StickerCollectionState } from "@wavvon/ui";
-import type { SavedSticker } from "@wavvon/core";
+import type { SavedSticker } from "@wavvon/sdk";
 import type { Hub } from "@shared/types";
 import { getStickerCollection, subscribeStickerCollection } from "../utils/prefsSync";
 import {

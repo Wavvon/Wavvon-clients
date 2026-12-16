@@ -1,5 +1,5 @@
 export { get_hub_ws_info, activeSession, getActiveHubId, setActiveHubId, resetHubSessions, getSession, allSessions, hubSupports, activeHubCapabilities, activeHubSupports } from "./session";
-export { hubFetch, rawFetch, HubApiError, fetchWithTimeout, isNotMemberError } from "./http";
+export { hubFetch, rawFetch, HubApiError, asHubApiError, fetchWithTimeout, isNotMemberError } from "./http";
 export { hubFetchAs } from "./hubFetchAs";
 export { HubWebSocket } from "./ws";
 export type { WsHandlers } from "./ws";
@@ -23,6 +23,7 @@ export {
   removeHub,
   leaveHub,
   redeemInvite,
+  rejoinHub,
   pingHub,
   reauthorizeHub,
   upgradeActiveHubIdentity,

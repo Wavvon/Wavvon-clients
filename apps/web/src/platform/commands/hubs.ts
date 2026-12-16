@@ -24,7 +24,8 @@ import {
   type SavedHub,
 } from "../storage";
 import { loadIdentity, saveIdentity } from "../../identity/store";
-import { publicKeyHex, type HubLanding, classifyHubRefusal, type ChallengePrompt, type ChallengeResult } from "@wavvon/core";
+import { type HubLanding, classifyHubRefusal, type ChallengePrompt, type ChallengeResult } from "@wavvon/core";
+import { publicKeyHex } from "../../identity/master";
 import { HubIdentityChangedError, rotationAppliesTo, type HubKeyRotation, type WavvonClient } from "@wavvon/sdk";
 import type { Hub } from "@shared/types";
 import type { Survey } from "@wavvon/ui";
@@ -311,6 +312,17 @@ export async function redeemInvite(code: string): Promise<void> {
   await hubFetch(`/join/${encodeURIComponent(code)}`, { method: "POST" });
 }
 
+/** Back into a hub that has turned this identity away: sign in again with the
+ *  invite. `redeemInvite` cannot do it, since it needs the session the hub has
+ *  just closed. */
+export async function rejoinHub(hub_id: string, code: string, handlers: WsHandlers): Promise<void> {
+  const refused = getSession(hub_id);
+  if (!refused) throw new Error("Hub not connected");
+  const rememberMe = loadSavedHubs().find((h) => h.hub_id === hub_id)?.remember_token;
+  await addHub(refused.hub_url, handlers, { invite_code: code, rememberMe });
+  refused.ws?.close();
+}
+
 export function listHubs(): Hub[] {
   return allSessions().map((s) => ({
     hub_id: s.hub_id,
@@ -497,7 +509,7 @@ export async function reauthorizeHub(
   // raised after the original join) must not reopen
   // the WS — that's exactly the reconnect storm this scope check prevents.
   const ws = scope === "lobby" ? null : new HubWebSocket(s.hub_url, token, hub_id, handlers);
-  setSession(hub_id, { ...s, token, ws, scope, canonical_pubkey: canonicalPubkey || s.canonical_pubkey });
+  setSession(hub_id, { ...s, token, ws, scope, refusal: undefined, canonical_pubkey: canonicalPubkey || s.canonical_pubkey });
 }
 
 export function reconnectHubWebSocket(hub_id: string): void {

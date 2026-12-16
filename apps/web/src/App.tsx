@@ -111,7 +111,7 @@ import {
   getLobbyWelcome,
   submitLobbyPow,
 } from "@platform";
-import { getActiveHubId, getSession, redeemInvite, getUnreadCountsFor, hubSupports, listNotificationsFor, markChannelReadOn } from "@platform";
+import { getActiveHubId, getSession, rejoinHub, getUnreadCountsFor, hubSupports, listNotificationsFor, markChannelReadOn } from "@platform";
 import {
   getMessages,
   getUnreadCounts,
@@ -262,11 +262,9 @@ export default function App({ initialView }: AppProps = {}) {
   const {
     selectedChannel, setSelectedChannel, selectedChannelRef, selectedChannelIdRef,
     messages, setMessages,
-    inputText, setInputText,
     editingMessageId, setEditingMessageId,
     editingDraft, setEditingDraft,
     replyTarget, setReplyTarget,
-    pendingAttachments, setPendingAttachments,
     stickToBottom, setStickToBottom,
     newWhileScrolledUp, setNewWhileScrolledUp,
     searchOpen, setSearchOpen,
@@ -314,10 +312,6 @@ export default function App({ initialView }: AppProps = {}) {
 
   // === DMs ===
   const dms = useDms({
-    inputText,
-    setInputText,
-    pendingAttachments,
-    setPendingAttachments,
     setUnreadDms,
     onConversationSelected: () => { setSelectedChannel(null); setView("dms"); },
     showHubError,
@@ -1494,8 +1488,8 @@ export default function App({ initialView }: AppProps = {}) {
             key={activeHubId}
             hubName={hubs.find((h) => h.hub_id === activeHubId)?.hub_name ?? ""}
             refusal={refusedHubs.get(activeHubId)!}
-            onRedeemInvite={getSession(activeHubId)?.refusal ? null : async (code) => {
-              await redeemInvite(code);
+            onRedeemInvite={async (code) => {
+              await rejoinHub(activeHubId, code, stableHandlersRef.current);
               await loadHubData();
             }}
             onRemoveHub={() => removeHubConfirm.requestRemoveHub(activeHubId, hubs)}

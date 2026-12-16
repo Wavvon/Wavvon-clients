@@ -1,40 +1,41 @@
 ---
 name: wire-format-change
-description: Checklist for changing a signed envelope or the backup format — the four implementations that must match byte-for-byte, the version-tag rule, and what "done" means. Use whenever touching packages/core/src/identity, apps/desktop/src-tauri/src/identity.rs, signing bytes, or the .wavvon-backup format.
+description: Checklist for changing a signed envelope or the backup format — which repos implement it, the version-tag rule, and what "done" means. Use whenever an envelope layout, signing bytes or the .wavvon-backup format changes, or the clients need a new one.
 ---
 
 # Changing a wire format
 
-The signing bytes of every Wavvon envelope exist in **four places** that must
-agree byte-for-byte. The authority is in a different repository from this one.
-Getting this wrong doesn't produce a compile error — it produces signatures one
-side rejects, in production, on someone else's hub.
+The signing bytes of every Wavvon envelope are implemented in the server and in
+each SDK, and all of them must agree byte-for-byte. **None of it is in this
+repository**: the web client uses `@wavvon/sdk`, the desktop shell the
+`wavvon-sdk` and `wavvon-identity` crates. Getting a layout wrong doesn't
+produce a compile error — it produces signatures one side rejects, in
+production, on someone else's hub.
 
 | Where | Repo | File |
 |---|---|---|
 | **Authority** | Wavvon-server | `crates/identity/src/` |
 | **Vectors (data)** | Wavvon-server | `crates/identity/wire-vectors.json`, asserted by `tests/wire_vectors.rs` |
+| JS SDK (the web client's implementation) | Wavvon-sdk-js | `src/auth.ts`, `identityWire.ts`, `dmCrypto.ts`, `prefsBlob.ts`, `backup.ts`; `test/conformance.test.ts` |
+| Rust SDK (the desktop shell's) | Wavvon-sdk-rust | `src/`, on a pinned `wavvon-identity`; `tests/conformance.rs` |
+| The other SDKs | Wavvon-sdk-{python,dotnet,go,java} | their conformance tests read the same JSON |
 | Vendored vectors | Wavvon-clients (here) | `wire-vectors/wire-vectors.json` + `wire-vectors/SOURCE` (the server commit) |
-| TypeScript mirror | Wavvon-clients (here) | `packages/core/src/identity/wire.ts` (+ `crypto.ts`, `voice.ts`); tests `wire.test.ts`, `crypto.test.ts`, `voice.test.ts` via `wireVectors.ts` |
-| Desktop Rust mirror | Wavvon-clients (here) | `apps/desktop/src-tauri/src/identity.rs` (`mod wire_vector_tests`); loader `src-tauri/src/wire_vectors.rs` |
 | Human-readable spec | Wavvon-docs | `docs/wire-format.md` |
 
-**The code in this repo is a mirror, not an implementation.** It exists to
-match the Rust authority, and the way you verify that is by asserting the same
-test vectors — not by reading the Rust and re-deriving the logic.
+**Never write signing or encryption code here.** If the SDK lacks something a
+client needs, it is added to the SDK.
 
-**The vectors are data, and this repo holds a byte-identical copy.** Every
-expected output a mirror test asserts is read from
-`wire-vectors/wire-vectors.json`; none is spelled out in a test file. The copy
+**The vectors are data, and this repo holds a byte-identical copy**, which the
+Rust tests here assert; no test spells an expected output out. The copy
 is refreshed only by `node scripts/sync-wire-vectors.mjs [ref]` (default
 `develop`), which downloads the server's file and records the resolved commit
 in `wire-vectors/SOURCE`. Never edit the JSON by hand:
 `scripts/check-wire-vectors.mjs` runs in CI and fails unless the copy matches
 the server at `SOURCE` byte for byte.
 
-The `.wavvon-backup` format follows the same discipline:
-`packages/core/src/identity/backup.ts`, `apps/desktop/src-tauri/src/backup.rs`
-and the server's backup logic all assert one fixed vector.
+The `.wavvon-backup` format follows the same discipline: the JS and Rust SDKs
+assert one fixed vector, and `apps/desktop/src-tauri/src/backup.rs` asserts it
+once more through the shell.
 
 ## The rule that makes this safe
 
@@ -56,23 +57,21 @@ The change starts in the server repo, even when the symptom showed up here.
 
 1. **Decide whether this needs a new version tag at all.** Adding a field to an existing layout does. Adding a new envelope type doesn't touch existing ones.
 2. **Change the authority** — Wavvon-server `crates/identity/src/` — and add vectors to `crates/identity/wire-vectors.json`, keeping the old ones. Land it on the server's `develop` first: the clients sync from a commit.
-3. **Update the spec** in Wavvon-docs `docs/wire-format.md` (envelope layout + fixed inputs). That's what you implement the mirrors *against*.
-4. **Mirror here, both sides:** `packages/core/src/identity/wire.ts` and `apps/desktop/src-tauri/src/identity.rs`. Run `node scripts/sync-wire-vectors.mjs [ref]` to vendor the new JSON, then make `wire.test.ts` and `mod wire_vector_tests` assert any new vector by computing it from the JSON inputs. Never paste expected hex into a test file.
+3. **Update the spec** in Wavvon-docs `docs/wire-format.md` (envelope layout + fixed inputs). That's what the SDKs implement *against*.
+4. **Implement it in the SDKs**, JS and Rust first since the clients run on them, asserting the new vector in each conformance test. Then pin them here: `node scripts/pin-sdk.mjs <sha>` and `pnpm install` for JS, the `rev` in `apps/desktop/src-tauri/Cargo.toml` for Rust. Run `node scripts/sync-wire-vectors.mjs [ref]` to vendor the new JSON. Never paste expected hex into a test file.
 5. **Gate on capability, never on version.** If the client must know whether a hub speaks the new format, ask `hubSupports(hubId, cap)` / `activeHubSupports(cap)` and treat unknown as false. The capability string is added on the server side in the same change.
-6. **Run every vector suite**: `cd packages/core && pnpm test`, `cargo test --workspace` (desktop shell + `crates/voice`), `node scripts/check-wire-vectors.mjs`, and `cargo test -p wavvon-identity` in the server repo.
+6. **Run every vector suite**: `npm run check` in the JS SDK, `scripts/check` in the Rust SDK, `cargo test --workspace` and `node scripts/check-wire-vectors.mjs` here, and `cargo test -p wavvon-identity` in the server repo.
 7. `pnpm typecheck` from the repo root — a changed wire type ripples into callers.
 
 ## What "done" means
 
-All vector suites green on both sides, the spec updated, and the capability
-gate in place if the change is observable to a client. A change that compiles
-here and hasn't been mirrored on the other side is **not** done, and saying
-which mirrors are outstanding out loud is part of the deliverable, not a
-footnote.
+All vector suites green, the spec updated, the clients pinned to SDKs that have
+the change, and the capability gate in place if it is observable to a client. A
+change that has not reached every SDK is **not** done, and saying which are
+outstanding is part of the deliverable, not a footnote.
 
 If you cannot reach the server repo (not checked out, no permission), stop and
-say exactly which pieces are outstanding and which files they live in. Do not
-"fix" a mirror mismatch by editing the mirror to match itself.
+say exactly which pieces are outstanding and which files they live in.
 
 > This checklist is duplicated in Wavvon-server as the same skill, on purpose:
 > each repo has to be usable alone. If you change one, change both.

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
-import { buildIdentityListing, type IdentityListingDoc } from "@wavvon/core";
+import type { IdentityListingDoc } from "@wavvon/core";
 import type { DirectoryActions } from "@wavvon/ui";
 
-/** The invite-directory listing of this identity: the document is built here,
- *  the shell signs it with the master key and talks to the directory. Null
+/** The invite-directory listing of this identity: the
+ *  shell builds it, signs it with the master key and talks to the directory. Null
  *  until the home hub is known. */
 export function useDirectoryListing(directoryUrl: string | null) {
   const { t } = useTranslation();
@@ -29,7 +29,7 @@ export function useDirectoryListing(directoryUrl: string | null) {
       load: () => invoke<IdentityListingDoc | null>("directory_identity_get", { directoryUrl }),
       publish: (fields) => invoke<void>("directory_identity_publish", {
         directoryUrl,
-        payload: buildIdentityListing(fields, state.master!, state.homeHub!, Math.floor(Date.now() / 1000)),
+        listing: { ...fields, home_hub: state.homeHub! },
       }),
       unpublish: () => invoke<void>("directory_identity_unpublish", { directoryUrl }),
     };

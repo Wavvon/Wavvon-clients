@@ -1547,6 +1547,7 @@
   "errors.hub_error": "An error occurred on the hub.",
   "errors.timed_out_reaching": "Timed out reaching {host} — it may be offline or unreachable.",
   "errors.could_not_reach": "Could not reach {host} — check the address and your connection.",
+  "errors.not_a_hub_address": "This is not a hub address.",
   "settings.account.full_archive.error_unsupported": "This isn't a Wavvon archive file.",
   "settings.account.full_archive.error_too_new": "This archive was made by a newer version of Wavvon.",
   "settings.account.full_archive.error_malformed": "This archive is damaged or incomplete.",

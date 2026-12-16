@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Pins @wavvon/sdk to one Wavvon-sdk-js commit in every app that uses it.
+// Pins @wavvon/sdk to one Wavvon-sdk-js commit in every package that uses it.
 //
 //   node scripts/pin-sdk.mjs <full-commit-sha>
 //   pnpm install
@@ -18,7 +18,7 @@ if (!/^[0-9a-f]{40}$/.test(sha ?? "")) {
   process.exit(1);
 }
 
-const APPS = ["apps/web/package.json", "apps/desktop/package.json"];
+const PACKAGES = ["apps/web/package.json", "apps/desktop/package.json", "packages/ui/package.json"];
 const SPEC = `github:Wavvon/Wavvon-sdk-js#${sha}`;
 const ALLOW = `'@wavvon/sdk@https://codeload.github.com/Wavvon/Wavvon-sdk-js/tar.gz/${sha}': true`;
 
@@ -29,7 +29,7 @@ function rewrite(path, fn) {
   writeFileSync(path, next.replace(/\n/g, nl));
 }
 
-for (const path of APPS) {
+for (const path of PACKAGES) {
   rewrite(path, (text) => {
     const pkg = JSON.parse(text);
     pkg.dependencies["@wavvon/sdk"] = SPEC;

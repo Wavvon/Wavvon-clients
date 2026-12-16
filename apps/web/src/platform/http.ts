@@ -33,6 +33,13 @@ function hostOf(url: string): string {
   }
 }
 
+/** Why nothing answered. A browser turns any text into a host (spaces become
+ *  `%20`), so a name that is not an address has to be told apart here. */
+function unreachable(url: string): Error {
+  const host = hostOf(url);
+  return new Error(/[%\s]/.test(host) ? i18n.t("errors.not_a_hub_address") : i18n.t("errors.could_not_reach", { host }));
+}
+
 // fetch() with a timeout that turns "host unreachable / hung" into a clear,
 // user-presentable Error instead of an indefinite pending promise. If the
 // caller passes its own AbortSignal it is respected (and not overridden).
@@ -51,7 +58,7 @@ export async function fetchWithTimeout(
     }
     if (e instanceof TypeError) {
       // Browser network failure (DNS, refused, CORS, offline).
-      throw new Error(i18n.t("errors.could_not_reach", { host: hostOf(url) }));
+      throw unreachable(url);
     }
     throw e;
   } finally {
@@ -101,11 +108,11 @@ export async function asHubApiError<T>(hubUrl: string, run: () => Promise<T>): P
   } catch (e) {
     if (e instanceof HubError) throw new HubApiError(e.status, e.body);
     if (e instanceof HubUnavailableError) {
-      if (e.lastStatus !== undefined) throw new HubApiError(e.lastStatus, e.message);
+      if (e.lastStatus !== undefined) throw new HubApiError(e.lastStatus, e.lastBody || e.message);
       if (((e as { cause?: { name?: string } }).cause)?.name === "TimeoutError") {
         throw new Error(i18n.t("errors.timed_out_reaching", { host: hostOf(hubUrl) }));
       }
-      throw new Error(i18n.t("errors.could_not_reach", { host: hostOf(hubUrl) }));
+      throw unreachable(hubUrl);
     }
     throw e;
   }

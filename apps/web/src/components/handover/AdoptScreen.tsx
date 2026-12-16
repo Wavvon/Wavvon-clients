@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { handoverDone, handoverReady, isHandoverOffer, type HandoverOffer } from "@wavvon/sdk";
-import { publicKeyHex } from "@wavvon/core";
+import { publicKeyHex } from "@identity/index";
 import { listAccounts, resolveOrCreateAccount, setActiveAccountId } from "@identity/index";
 
 // Receiving end of the late handover (decisions.md 2026-08-25). Rendered

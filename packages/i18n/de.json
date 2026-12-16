@@ -1547,6 +1547,7 @@
   "errors.hub_error": "Auf dem Hub ist ein Fehler aufgetreten.",
   "errors.timed_out_reaching": "Zeitüberschreitung beim Erreichen von {host} – möglicherweise offline oder nicht erreichbar.",
   "errors.could_not_reach": "{host} ist nicht erreichbar – prüfe die Adresse und deine Verbindung.",
+  "errors.not_a_hub_address": "Das ist keine Hub-Adresse.",
   "settings.account.full_archive.error_unsupported": "Das ist keine Wavvon-Archivdatei.",
   "settings.account.full_archive.error_too_new": "Dieses Archiv wurde mit einer neueren Wavvon-Version erstellt.",
   "settings.account.full_archive.error_malformed": "Dieses Archiv ist beschädigt oder unvollständig.",

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
-import type { SavedSticker } from "@wavvon/core";
+import type { SavedSticker } from "@wavvon/sdk";
 import type { Sticker, StickerPack } from "../../types";
 import { needsExternal, savedStickerSrc, stickerErrorKey, stickerSrc } from "../../utils/stickers";
 import { FocusTrap } from "../FocusTrap";
