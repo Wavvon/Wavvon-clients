@@ -42,12 +42,9 @@ reqwest = { version = "0.13", default-features = false, features = [
 hex = "0.4"
 rand = "0.8"
 ed25519-dalek = "3"
-bip39 = { version = "2", features = ["zeroize"] }
 zeroize = "1"
-curve25519-dalek = "5.1"
 x25519-dalek = { version = "3", features = ["static_secrets"] }
 aes-gcm = "0.10"
-argon2 = "0.5"
 hkdf = "0.12"
 sha2 = "0.10"
 wavvon-voice = { path = "../../../crates/voice" }
@@ -58,6 +55,6 @@ mime_guess = "2"
 base64 = "0.22"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
 # Wavvon Rust SDK, pinned by commit like @wavvon/sdk on the TS side: login, session,
-# the hub socket, the retry rules and E2E DMs. native-roots keeps hubs behind a corporate CA reachable.
-wavvon-sdk = { git = "https://github.com/Wavvon/Wavvon-sdk-rust", rev = "a22cc545659d12bd2c93bbd421b3fdbc2892f661", default-features = false, features = ["native-roots"] }
+# the hub socket, the retry rules, E2E DMs and the device, pairing, recovery and backup protocol. native-roots keeps hubs behind a corporate CA reachable.
+wavvon-sdk = { git = "https://github.com/Wavvon/Wavvon-sdk-rust", rev = "dd42ae8e4998683eb9fda8aef93b77bde4c64138", default-features = false, features = ["native-roots"] }
 wavvon-identity = { git = "https://github.com/Wavvon/Wavvon-server", rev = "42b4741840760d98080c461b6fadfd80b67047ca" }

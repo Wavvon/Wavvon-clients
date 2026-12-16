@@ -1,25 +1,15 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::identity::{Identity, RevocationEntry, SubkeyCert};
+use crate::identity::Identity;
+use wavvon_sdk::devices::{list_device_certs, revoke_device};
+use wavvon_sdk::master::master_public_key;
+use wavvon_sdk::HubCallOptions;
 
 fn now_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0)
-}
-
-fn http_client() -> Result<reqwest::Client, String> {
-    reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
-        .build()
-        .map_err(|e| format!("HTTP client: {e}"))
-}
-
-fn load_master_identity() -> Result<crate::identity::MasterIdentity, String> {
-    let path = crate::identity::default_path().map_err(|e| e.to_string())?;
-    let identity = Identity::load(&path).map_err(|e| e.to_string())?;
-    identity.master().map_err(|e| e.to_string())
 }
 
 #[derive(serde::Serialize)]
@@ -45,8 +35,8 @@ pub async fn device_list() -> Result<Vec<PairedDevice>, String> {
             let identity = Identity::load_or_create(&path)
                 .map_err(|e| e.to_string())?
                 .0;
-            let master = identity.master().map_err(|e| e.to_string())?;
-            let master_pubkey = master.public_key_hex();
+            let seed = crate::identity::identity_seed(&identity).map_err(|e| e.to_string())?;
+            let master_pubkey = master_public_key(&seed).map_err(|e| e.to_string())?;
             let my_pubkey = identity.public_key_hex();
             (master_pubkey, my_pubkey)
         }
@@ -60,36 +50,21 @@ pub async fn device_list() -> Result<Vec<PairedDevice>, String> {
         return Ok(Vec::new());
     }
 
-    let client = http_client()?;
-
+    let opts = HubCallOptions::default();
     for hub_url in &home_hubs {
-        let endpoint = format!(
-            "{}/identity/{}/devices",
-            hub_url.trim_end_matches('/'),
-            master_pubkey
-        );
-        match client.get(&endpoint).send().await {
-            Ok(resp) if resp.status().is_success() => match resp.json::<Vec<SubkeyCert>>().await {
-                Ok(certs) => {
-                    let devices = certs
-                        .into_iter()
-                        .map(|cert| {
-                            let is_this_device = cert.subkey_pubkey == my_pubkey;
-                            PairedDevice {
-                                subkey_pubkey: cert.subkey_pubkey,
-                                device_label: cert.device_label,
-                                issued_at: cert.issued_at,
-                                not_after: cert.not_after,
-                                is_this_device,
-                            }
-                        })
-                        .collect();
-                    return Ok(devices);
-                }
-                Err(_) => continue,
-            },
-            _ => continue,
-        }
+        let Ok(certs) = list_device_certs(hub_url, &master_pubkey, &opts).await else {
+            continue;
+        };
+        return Ok(certs
+            .into_iter()
+            .map(|cert| PairedDevice {
+                is_this_device: cert.subkey_pubkey == my_pubkey,
+                subkey_pubkey: cert.subkey_pubkey,
+                device_label: cert.device_label,
+                issued_at: cert.issued_at,
+                not_after: cert.not_after,
+            })
+            .collect());
     }
 
     // No hub was reachable — return empty, not an error.
@@ -99,23 +74,9 @@ pub async fn device_list() -> Result<Vec<PairedDevice>, String> {
 /// Revoke a device subkey. Requires master identity (phrase) on this device.
 #[tauri::command]
 pub async fn device_revoke(pubkey: String) -> Result<(), String> {
-    let master = load_master_identity()
+    let entropy = crate::identity::active_seed()
         .map_err(|_| "device revoke requires master identity on this device".to_string())?;
-    let master_pubkey = master.public_key_hex();
     let revoked_at = now_secs();
-
-    let signing_bytes = RevocationEntry::signing_bytes(&master_pubkey, &pubkey, revoked_at);
-    let signature = hex::encode(master.sign(&signing_bytes).to_bytes());
-
-    let entry = RevocationEntry {
-        master_pubkey: master_pubkey.clone(),
-        subkey_pubkey: pubkey,
-        revoked_at,
-        signature,
-    };
-    entry
-        .verify()
-        .map_err(|e| format!("revocation self-verify: {e}"))?;
 
     let home_hubs = crate::home_hub::read_cached_designation()
         .map(|d| d.hubs)
@@ -125,25 +86,13 @@ pub async fn device_revoke(pubkey: String) -> Result<(), String> {
         return Err("No home hubs configured".to_string());
     }
 
-    let client = http_client()?;
+    let opts = HubCallOptions::default();
     let mut accepted = 0usize;
     let mut last_error = String::new();
 
     for hub_url in &home_hubs {
-        let endpoint = format!(
-            "{}/identity/{}/revocations",
-            hub_url.trim_end_matches('/'),
-            master_pubkey
-        );
-        match client.post(&endpoint).json(&entry).send().await {
-            Ok(resp) if resp.status().is_success() => accepted += 1,
-            Ok(resp) => {
-                last_error = format!(
-                    "{hub_url}: HTTP {} {}",
-                    resp.status(),
-                    resp.text().await.unwrap_or_default()
-                );
-            }
+        match revoke_device(hub_url, &entropy, &pubkey, revoked_at, &opts).await {
+            Ok(_) => accepted += 1,
             Err(e) => last_error = format!("{hub_url}: {e}"),
         }
     }
