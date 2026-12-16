@@ -3,7 +3,6 @@
 // things that only exist on the desktop, because they read desktop state.
 
 use anyhow::{anyhow, Context, Result};
-use bip39::{Language, Mnemonic};
 use zeroize::Zeroizing;
 
 pub use wavvon_identity::*;
@@ -15,18 +14,31 @@ pub fn default_path() -> Result<std::path::PathBuf> {
     crate::accounts::active_identity_path().map_err(|e| anyhow!(e))
 }
 
+/// The 32-byte seed behind an identity: what `Identity::secret_key_hex()` spells.
+/// The SDK takes this where it says "entropy" (the master derives from it).
+pub fn identity_seed(identity: &Identity) -> Result<Zeroizing<[u8; 32]>> {
+    seed_from_hex(identity.secret_key_hex().as_str())
+}
+
+/// The seed of the active account's identity.json.
+pub fn active_seed() -> Result<Zeroizing<[u8; 32]>> {
+    identity_seed(&Identity::load(&default_path()?)?)
+}
+
+fn seed_from_hex(hex_str: &str) -> Result<Zeroizing<[u8; 32]>> {
+    let bytes = Zeroizing::new(hex::decode(hex_str).context("Invalid secret key hex")?);
+    <[u8; 32]>::try_from(bytes.as_slice())
+        .map(Zeroizing::new)
+        .map_err(|_| anyhow!("Secret key must be exactly 32 bytes"))
+}
+
 /// Reconstruct an identity from the raw secret key hex produced by
 /// `Identity::secret_key_hex()` (backup restore path). The crate only builds
 /// an identity from a recovery phrase, and the phrase is the BIP39 encoding of
 /// these same 32 bytes, so the key goes through that.
 pub fn identity_from_secret_key_hex(hex_str: &str) -> Result<Identity> {
-    let bytes = Zeroizing::new(hex::decode(hex_str).context("Invalid secret key hex")?);
-    let entropy = <[u8; 32]>::try_from(bytes.as_slice())
-        .map(Zeroizing::new)
-        .map_err(|_| anyhow!("Secret key must be exactly 32 bytes"))?;
-    let mnemonic = Mnemonic::from_entropy_in(Language::English, entropy.as_ref())
-        .map_err(|_| anyhow!("Secret key must be exactly 32 bytes"))?;
-    Identity::from_recovery_phrase(&Zeroizing::new(mnemonic.to_string()))
+    let seed = seed_from_hex(hex_str)?;
+    Identity::from_recovery_phrase(&Zeroizing::new(wavvon_sdk::phrase::seed_to_phrase(&seed)))
 }
 
 /// The X25519 scalar every E2E operation on this device must use: the

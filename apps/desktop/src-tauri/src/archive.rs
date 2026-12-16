@@ -1,8 +1,8 @@
 // The full personal-data archive (docs wiki data-export.md), in the web's
-// format: the `wavvon-archive` envelope must match
-// packages/core/src/identity/archive.ts byte-for-byte (see the
-// `shared_test_vector_matches_typescript` test), and the document inside is
-// packages/ui's `ArchiveDocument`.
+// format: the `wavvon-archive` envelope is the Rust SDK's
+// `wavvon_sdk::archive` and must match packages/core/src/identity/archive.ts
+// byte-for-byte (see the `shared_test_vector_matches_typescript` test), and
+// the document inside is packages/ui's `ArchiveDocument`.
 //
 // The archive carries the identity, so the halves that touch the seed live
 // here: export adds identity + hub-synced prefs + the Rust-held stores to
@@ -14,112 +14,25 @@ use crate::http::SendRetrying;
 use std::collections::HashMap;
 use std::path::Path;
 
-use aes_gcm::{
-    aead::{Aead, KeyInit},
-    Aes256Gcm, Nonce as AesNonce,
-};
-use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
-use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::State;
+use wavvon_sdk::archive::{decrypt_archive, encrypt_archive};
+use wavvon_sdk::devices::{list_device_certs, list_device_revocations};
+use wavvon_sdk::master::master_public_key;
+use wavvon_sdk::HubCallOptions;
 
 use crate::accounts::{self, SAVED_HUBS_FILE, VOICE_GAINS_FILE};
-use crate::backup::{derive_key, BACKUP_M, BACKUP_P, BACKUP_T};
+use crate::backup::backup_error_code;
 use crate::identity::{Identity, SignedPrefsBlob};
 use crate::state::{active_session, AppState};
 use crate::types::SavedHub;
 
-const ARCHIVE_FORMAT: &str = "wavvon-archive";
-const ARCHIVE_ENVELOPE_VERSION: u32 = 1;
 const ARCHIVE_KIND: &str = "full-archive";
 const ARCHIVE_DOCUMENT_VERSION: u64 = 1;
 
 // Same words web's assembleArchive writes: the note is part of the document.
 const PAIRED_GAP_NOTE: &str = "This is a paired device — hub-synced preferences (blocked users, cross-device voice settings) can only be decrypted from the entropy-holding device that set them up.";
-
-#[derive(Serialize, Deserialize)]
-struct ArchiveKdf {
-    alg: String,
-    m: u32,
-    t: u32,
-    p: u32,
-    salt: String,
-}
-
-#[derive(Serialize, Deserialize)]
-struct ArchiveCipher {
-    alg: String,
-    nonce: String,
-}
-
-#[derive(Serialize, Deserialize)]
-struct ArchiveEnvelope {
-    format: String,
-    version: u32,
-    kdf: ArchiveKdf,
-    cipher: ArchiveCipher,
-    ciphertext: String,
-}
-
-fn encrypt_archive(
-    json: &str,
-    passphrase: &str,
-    salt: [u8; 16],
-    nonce: [u8; 12],
-) -> Result<String, String> {
-    let key = derive_key(passphrase, &salt, BACKUP_M, BACKUP_T, BACKUP_P)?;
-    let cipher = Aes256Gcm::new_from_slice(&key).map_err(|e| format!("AES key init: {e}"))?;
-    let ciphertext = cipher
-        .encrypt(AesNonce::from_slice(&nonce), json.as_bytes())
-        .map_err(|e| format!("AES-GCM encrypt: {e}"))?;
-    let envelope = ArchiveEnvelope {
-        format: ARCHIVE_FORMAT.to_string(),
-        version: ARCHIVE_ENVELOPE_VERSION,
-        kdf: ArchiveKdf {
-            alg: "argon2id".to_string(),
-            m: BACKUP_M,
-            t: BACKUP_T,
-            p: BACKUP_P,
-            salt: B64.encode(salt),
-        },
-        cipher: ArchiveCipher {
-            alg: "aes-256-gcm".to_string(),
-            nonce: B64.encode(nonce),
-        },
-        ciphertext: B64.encode(&ciphertext),
-    };
-    serde_json::to_string_pretty(&envelope).map_err(|e| e.to_string())
-}
-
-/// Same error codes as archive.ts's decryptArchive, which the shared
-/// FullArchiveSection translates.
-fn decrypt_archive(text: &str, passphrase: &str) -> Result<String, String> {
-    let unsupported = || "unsupported_archive_format".to_string();
-    let raw: Value = serde_json::from_str(text).map_err(|_| unsupported())?;
-    if raw["format"] != ARCHIVE_FORMAT {
-        return Err(unsupported());
-    }
-    if raw["version"] != ARCHIVE_ENVELOPE_VERSION {
-        return Err("archive_too_new".to_string());
-    }
-    let env: ArchiveEnvelope = serde_json::from_value(raw).map_err(|_| unsupported())?;
-    if env.kdf.alg != "argon2id" || env.cipher.alg != "aes-256-gcm" {
-        return Err(unsupported());
-    }
-    let salt = B64.decode(&env.kdf.salt).map_err(|_| unsupported())?;
-    let nonce = B64.decode(&env.cipher.nonce).map_err(|_| unsupported())?;
-    let ciphertext = B64.decode(&env.ciphertext).map_err(|_| unsupported())?;
-    if nonce.len() != 12 {
-        return Err(unsupported());
-    }
-    let key = derive_key(passphrase, &salt, env.kdf.m, env.kdf.t, env.kdf.p)?;
-    let cipher = Aes256Gcm::new_from_slice(&key).map_err(|e| format!("AES key init: {e}"))?;
-    let plaintext = cipher
-        .decrypt(AesNonce::from_slice(&nonce), ciphertext.as_ref())
-        .map_err(|_| "decrypt_failed".to_string())?;
-    String::from_utf8(plaintext).map_err(|_| "decrypt_failed".to_string())
-}
 
 /// Mirrors packages/ui's parseArchiveDocument, error codes included.
 fn validate_document(doc: &Value) -> Result<(), String> {
@@ -160,8 +73,8 @@ fn is_paired_archive(identity: &Value) -> Result<bool, String> {
     let seed = identity["seed_hex"].as_str().unwrap_or_default();
     let own = crate::identity::identity_from_secret_key_hex(seed)
         .map_err(|_| "malformed_archive".to_string())?;
-    let own_master = own.master().map_err(|e| e.to_string())?;
-    Ok(own_master.public_key_hex() != master)
+    let entropy = crate::identity::identity_seed(&own).map_err(|e| e.to_string())?;
+    Ok(master_public_key(&entropy).map_err(|e| e.to_string())? != master)
 }
 
 // ---------------------------------------------------------------------------
@@ -313,12 +226,13 @@ pub(crate) async fn export_full_archive(
     let client = state.http_client.clone();
     let base = format!("/identity/{master_pubkey}");
     let designation = hub_get(&client, &hub_url, &token, &format!("{base}/designation")).await?;
-    let subkey_certs = hub_get(&client, &hub_url, &token, &format!("{base}/devices"))
-        .await?
-        .ok_or("/devices: not found")?;
-    let revocations = hub_get(&client, &hub_url, &token, &format!("{base}/revocations"))
-        .await?
-        .ok_or("/revocations: not found")?;
+    let opts = HubCallOptions::default();
+    let subkey_certs = list_device_certs(&hub_url, &master_pubkey, &opts)
+        .await
+        .map_err(|e| format!("/devices: {e}"))?;
+    let revocations = list_device_revocations(&hub_url, &master_pubkey, &opts)
+        .await
+        .map_err(|e| format!("/revocations: {e}"))?;
 
     let (hub_synced, gap_note) = match blob_key {
         None => (Value::Null, json!(PAIRED_GAP_NOTE)),
@@ -381,11 +295,13 @@ pub(crate) async fn export_full_archive(
     validate_document(&document)?;
 
     let json = serde_json::to_string_pretty(&document).map_err(|e| e.to_string())?;
-    let mut salt = [0u8; 16];
-    rand::rngs::OsRng.fill_bytes(&mut salt);
-    let mut nonce = [0u8; 12];
-    rand::rngs::OsRng.fill_bytes(&mut nonce);
-    let envelope = encrypt_archive(&json, &passphrase, salt, nonce)?;
+    // Argon2 at 64 MiB: off the async runtime's threads.
+    let envelope = tokio::task::spawn_blocking(move || {
+        encrypt_archive(&json, &passphrase).map(|envelope| envelope.to_file_text())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())?;
     std::fs::write(&path, envelope).map_err(|e| format!("write archive: {e}"))
 }
 
@@ -407,8 +323,10 @@ pub(crate) struct OpenedArchive {
 #[tauri::command]
 pub(crate) fn open_full_archive(path: String, passphrase: String) -> Result<OpenedArchive, String> {
     let raw = std::fs::read_to_string(&path).map_err(|e| format!("Cannot read archive: {e}"))?;
-    let mut doc: Value = serde_json::from_str(&decrypt_archive(&raw, &passphrase)?)
-        .map_err(|_| "malformed_archive".to_string())?;
+    let mut doc: Value = serde_json::from_str(
+        &decrypt_archive(&raw, &passphrase).map_err(|e| backup_error_code(e).to_string())?,
+    )
+    .map_err(|_| "malformed_archive".to_string())?;
     validate_document(&doc)?;
 
     let identity = doc
@@ -450,6 +368,7 @@ pub(crate) fn apply_full_archive_restore(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use wavvon_sdk::archive::encrypt_archive_with;
 
     // Fixed inputs shared with packages/core/src/identity/archive.test.ts and
     // the docs wiki's data-export.md §0.
@@ -463,7 +382,9 @@ mod tests {
     fn vector_envelope() -> String {
         let salt: [u8; 16] = hex::decode(VECTOR_SALT_HEX).unwrap().try_into().unwrap();
         let nonce: [u8; 12] = hex::decode(VECTOR_NONCE_HEX).unwrap().try_into().unwrap();
-        encrypt_archive(VECTOR_PLAINTEXT, VECTOR_PASSPHRASE, salt, nonce).unwrap()
+        encrypt_archive_with(VECTOR_PLAINTEXT, VECTOR_PASSPHRASE, salt, nonce)
+            .unwrap()
+            .to_file_text()
     }
 
     #[test]
@@ -483,24 +404,24 @@ mod tests {
 
     #[test]
     fn round_trips_and_refuses_wrong_input() {
+        let code = |text: &str, passphrase: &str| {
+            backup_error_code(decrypt_archive(text, passphrase).unwrap_err())
+        };
         let env = vector_envelope();
         assert_eq!(
             decrypt_archive(&env, VECTOR_PASSPHRASE).unwrap(),
             VECTOR_PLAINTEXT
         );
-        assert_eq!(
-            decrypt_archive(&env, "wrong passphrase").unwrap_err(),
-            "decrypt_failed"
-        );
+        assert_eq!(code(&env, "wrong passphrase"), "decrypt_failed");
         let backup = r#"{"version":1,"kdf":"argon2id","salt":"","nonce":"","ciphertext":""}"#;
         assert_eq!(
-            decrypt_archive(backup, VECTOR_PASSPHRASE).unwrap_err(),
+            code(backup, VECTOR_PASSPHRASE),
             "unsupported_archive_format"
         );
         let mut newer: Value = serde_json::from_str(&env).unwrap();
         newer["version"] = json!(2);
         assert_eq!(
-            decrypt_archive(&newer.to_string(), VECTOR_PASSPHRASE).unwrap_err(),
+            code(&newer.to_string(), VECTOR_PASSPHRASE),
             "archive_too_new"
         );
     }

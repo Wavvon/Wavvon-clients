@@ -1,6 +1,8 @@
-use crate::http::SendRetrying;
 use crate::state::AppState;
+use reqwest::Method;
 use tauri::State;
+use wavvon_sdk::recovery::{RecoveryRequestBundle, RecoverySettings};
+use wavvon_sdk::{AuthSession, Client, Error, HubCallOptions};
 
 // This module used to be `farm.rs`. The farm commands went with the
 // hub-creation flow — a client has no farm concept — but the identity
@@ -11,38 +13,47 @@ use tauri::State;
 // Recovery contacts + key rotation
 // =============================================================================
 
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct RecoveryContactEntry {
-    pub pubkey: String,
-    pub added_at: i64,
+/// What the frontend reads: the hub's own explanation of a refusal, not the
+/// SDK's wrapper around it.
+fn hub_error(e: Error) -> String {
+    match e {
+        Error::Status { body, .. } => body,
+        other => other.to_string(),
+    }
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct RecoveryContactsResponse {
-    pub owner_pubkey: String,
-    pub contacts: Vec<RecoveryContactEntry>,
-    pub threshold: u32,
-}
-
-/// Mirrors the hub's `RotationRequestBundle` (GET
-/// /recovery/rotation-request/:id) — the shape both the requester (status
-/// polling) and a reviewing contact (bundle to sign) need.
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct RotationRequestBundle {
-    pub id: String,
-    pub hub_pubkey: String,
-    pub old_pubkey: String,
-    pub new_pubkey: String,
-    pub nonce: String,
-    pub status: String,
-    pub attestation_count: i64,
-    pub threshold: i64,
-}
-
-#[derive(serde::Serialize, serde::Deserialize)]
-struct SetContactsPayload {
-    contacts: Vec<String>,
-    threshold: u32,
+/// An SDK client on the session this shell already holds for `hub_url`, for
+/// the member-side routes the SDK exposes on `Client`.
+async fn session_client(state: &AppState, hub_url: &str) -> Result<Client, String> {
+    let wanted = hub_url.trim_end_matches('/');
+    let (token, canonical_pubkey, hub_id) = state
+        .hubs
+        .lock()
+        .map_err(|e| e.to_string())?
+        .values()
+        .find(|h| h.hub_url.trim_end_matches('/') == wanted)
+        .map(|h| {
+            (
+                h.token.clone(),
+                h.canonical_pubkey.clone(),
+                h.hub_id.clone(),
+            )
+        })
+        .ok_or_else(|| format!("No active session for hub: {hub_url}"))?;
+    crate::auth_creds::load_active_credentials()?
+        .adopt_session(
+            wanted,
+            &state.http_client,
+            AuthSession {
+                token,
+                scope: "member".to_string(),
+                canonical_pubkey,
+            },
+            Some(hub_id.as_str()).filter(|id| !id.is_empty() && !id.starts_with("alliance-visit:")),
+            None,
+            |_| {},
+        )
+        .await
 }
 
 /// `GET /recovery/contacts` — the full owner designation (threshold +
@@ -52,16 +63,11 @@ struct SetContactsPayload {
 pub(crate) async fn get_recovery_contacts(
     hub_url: String,
     state: State<'_, AppState>,
-) -> Result<RecoveryContactsResponse, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let base = hub_url.trim_end_matches('/');
-    crate::http::send_json(
-        state
-            .http_client
-            .get(format!("{base}/recovery/contacts"))
-            .bearer_auth(&token),
-    )
-    .await
+) -> Result<RecoverySettings, String> {
+    let client = session_client(&state, &hub_url).await?;
+    wavvon_sdk::recovery::get_recovery_contacts(&client)
+        .await
+        .map_err(hub_error)
 }
 
 /// `GET /recovery/requests/to-attest` — open requests naming this account as
@@ -72,34 +78,13 @@ pub(crate) async fn list_recovery_requests_to_attest(
     hub_url: String,
     state: State<'_, AppState>,
 ) -> Result<Option<serde_json::Value>, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let base = hub_url.trim_end_matches('/');
-    let info: serde_json::Value = state
-        .http_client
-        .get(format!("{base}/info"))
-        .send_retrying()
+    let client = session_client(&state, &hub_url).await?;
+    let requests = wavvon_sdk::recovery::list_recovery_requests_to_attest(&client)
         .await
-        .map_err(|e| format!("Failed: {e}"))?
-        .json()
-        .await
-        .map_err(|e| format!("Invalid: {e}"))?;
-    let supported = info["capabilities"]
-        .as_array()
-        .is_some_and(|caps| caps.iter().any(|c| c == "recovery.attest.requests"));
-    if !supported {
-        return Ok(None);
-    }
-    let resp = crate::http::send_ok(
-        state
-            .http_client
-            .get(format!("{base}/recovery/requests/to-attest"))
-            .bearer_auth(&token),
-    )
-    .await?;
-    resp.json()
-        .await
-        .map(Some)
-        .map_err(|e| format!("Invalid: {e}"))
+        .map_err(hub_error)?;
+    requests
+        .map(|r| serde_json::to_value(r).map_err(|e| e.to_string()))
+        .transpose()
 }
 
 /// `PUT /recovery/contacts` — replaces the whole contact list + threshold.
@@ -110,20 +95,10 @@ pub(crate) async fn set_recovery_contacts(
     contacts: Vec<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let base = hub_url.trim_end_matches('/');
-    crate::http::send_ok(
-        state
-            .http_client
-            .put(format!("{base}/recovery/contacts"))
-            .bearer_auth(&token)
-            .json(&SetContactsPayload {
-                contacts,
-                threshold,
-            }),
-    )
-    .await?;
-    Ok(())
+    let client = session_client(&state, &hub_url).await?;
+    wavvon_sdk::recovery::set_recovery_contacts(&client, threshold, &contacts)
+        .await
+        .map_err(hub_error)
 }
 
 #[tauri::command]
@@ -132,16 +107,10 @@ pub(crate) async fn remove_recovery_contact(
     pubkey: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let base = hub_url.trim_end_matches('/');
-    crate::http::send_ok(
-        state
-            .http_client
-            .delete(format!("{base}/recovery/contacts/{pubkey}"))
-            .bearer_auth(&token),
-    )
-    .await?;
-    Ok(())
+    let client = session_client(&state, &hub_url).await?;
+    wavvon_sdk::recovery::remove_recovery_contact(&client, &pubkey)
+        .await
+        .map_err(hub_error)
 }
 
 /// `GET /admin/recovery/pending`: the recovery requests an admin decides.
@@ -150,15 +119,12 @@ pub(crate) async fn list_admin_recovery_requests(
     hub_url: String,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let base = hub_url.trim_end_matches('/');
-    crate::http::send_json(
-        state
-            .http_client
-            .get(format!("{base}/admin/recovery/pending"))
-            .bearer_auth(&token),
-    )
-    .await
+    let client = session_client(&state, &hub_url).await?;
+    client
+        .request(Method::GET, "/admin/recovery/pending", &[], None)
+        .await
+        .and_then(|r| r.json())
+        .map_err(hub_error)
 }
 
 /// `POST /admin/recovery/{id}/approve` or `/deny`.
@@ -177,63 +143,27 @@ pub(crate) async fn decide_recovery_request(
     {
         return Err("invalid request id".into());
     }
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let base = hub_url.trim_end_matches('/');
+    let client = session_client(&state, &hub_url).await?;
     let verb = if approve { "approve" } else { "deny" };
-    crate::http::send_ok(
-        state
-            .http_client
-            .post(format!("{base}/admin/recovery/{request_id}/{verb}"))
-            .bearer_auth(&token),
-    )
-    .await?;
-    Ok(())
-}
-
-/// `GET {base}/info`, no auth — used to bind the recovery signing bundle to
-/// this hub (recovery-attestation.md: `hub_pubkey` blocks cross-hub replay).
-async fn get_hub_pubkey(state: &AppState, base: &str) -> Result<String, String> {
-    let resp = state
-        .http_client
-        .get(format!("{base}/info"))
-        .send_retrying()
+    let path = format!("/admin/recovery/{request_id}/{verb}");
+    let resp = client
+        .request(Method::POST, &path, &[], None)
         .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        .map_err(hub_error)?;
+    if resp.is_success() {
+        Ok(())
+    } else {
+        Err(resp.text())
     }
-    let info: serde_json::Value = resp.json().await.map_err(|e| format!("Invalid: {e}"))?;
-    info["public_key"]
-        .as_str()
-        .map(|s| s.to_string())
-        .ok_or_else(|| "Hub /info response missing public_key".to_string())
-}
-
-async fn fetch_rotation_bundle(
-    state: &AppState,
-    base: &str,
-    id: &str,
-) -> Result<RotationRequestBundle, String> {
-    let resp = state
-        .http_client
-        .get(format!("{base}/recovery/rotation-request/{id}"))
-        .send_retrying()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
-    }
-    resp.json().await.map_err(|e| format!("Invalid: {e}"))
 }
 
 // The hub knows a user (and records their designated recovery contacts) by
 // the pubkey they authenticate with — the identity key, NOT the derived
 // multi-device master. Signing recovery envelopes with the master produced
 // pubkeys the hub had never seen (attester rejected, wrong "new key"), so
-// recovery operations use the active identity itself.
-fn active_recovery_identity() -> Result<crate::identity::Identity, String> {
-    let path = crate::identity::default_path().map_err(|e| format!("Identity path: {e}"))?;
-    crate::identity::Identity::load(&path).map_err(|e| format!("Load identity: {e}"))
+// recovery operations use the active identity's seed itself.
+fn active_recovery_seed() -> Result<zeroize::Zeroizing<[u8; 32]>, String> {
+    crate::identity::active_seed().map_err(|e| format!("Load identity: {e}"))
 }
 
 /// `POST /recovery/rotate-key` — this device's active identity is always the
@@ -246,33 +176,17 @@ pub(crate) async fn submit_rotation_request(
     hub_url: String,
     old_pubkey: String,
     reason: Option<String>,
-    state: State<'_, AppState>,
-) -> Result<RotationRequestBundle, String> {
-    let identity = active_recovery_identity()?;
-    let new_pubkey = identity.public_key_hex();
-
-    let base = hub_url.trim_end_matches('/').to_string();
-    let hub_pubkey = get_hub_pubkey(&state, &base).await?;
-
-    let proof_bytes =
-        crate::identity::recovery_request_signing_bytes(&hub_pubkey, &old_pubkey, &new_pubkey);
-    let new_key_signature = hex::encode(identity.sign(&proof_bytes).to_bytes());
-
-    let resp = crate::http::send_ok(
-        state
-            .http_client
-            .post(format!("{base}/recovery/rotate-key"))
-            .json(&serde_json::json!({
-                "old_pubkey": old_pubkey,
-                "new_pubkey": new_pubkey,
-                "reason": reason,
-                "new_key_signature": new_key_signature,
-            })),
+) -> Result<RecoveryRequestBundle, String> {
+    let seed = active_recovery_seed()?;
+    wavvon_sdk::recovery::open_rotation_request(
+        &hub_url,
+        &seed,
+        &old_pubkey,
+        reason.as_deref(),
+        &HubCallOptions::default(),
     )
-    .await?;
-    let created: serde_json::Value = resp.json().await.map_err(|e| format!("Invalid: {e}"))?;
-    let id = created["id"].as_str().unwrap_or("").to_string();
-    fetch_rotation_bundle(&state, &base, &id).await
+    .await
+    .map_err(hub_error)
 }
 
 /// `GET /recovery/rotation-request/:id` — no auth. Used both by the
@@ -281,10 +195,10 @@ pub(crate) async fn submit_rotation_request(
 pub(crate) async fn get_rotation_request_bundle(
     hub_url: String,
     id: String,
-    state: State<'_, AppState>,
-) -> Result<RotationRequestBundle, String> {
-    let base = hub_url.trim_end_matches('/');
-    fetch_rotation_bundle(&state, base, &id).await
+) -> Result<RecoveryRequestBundle, String> {
+    wavvon_sdk::recovery::get_rotation_request_bundle(&hub_url, &id, &HubCallOptions::default())
+        .await
+        .map_err(hub_error)
 }
 
 /// `POST /recovery/rotation-request/:id/attest` — this device's active
@@ -297,11 +211,13 @@ pub(crate) async fn attest_rotation_request(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let base = hub_url.trim_end_matches('/');
-    let bundle = fetch_rotation_bundle(&state, base, &id).await?;
+    let opts = HubCallOptions::default();
+    let bundle = wavvon_sdk::recovery::get_rotation_request_bundle(base, &id, &opts)
+        .await
+        .map_err(hub_error)?;
 
     // Sign the key of the hub we authenticated to, never the one the
-    // hub-supplied request carries: trusting that field let a hostile hub
-    // collect a vouch that verifies on another hub.
+    // hub-supplied request carries (the SDK refuses a mismatch).
     let known = state
         .hubs
         .lock()
@@ -309,47 +225,9 @@ pub(crate) async fn attest_rotation_request(
         .values()
         .find(|h| h.hub_url.trim_end_matches('/') == base)
         .map(|h| h.hub_id.clone());
-    let hub_pubkey = vouch_hub_key(known.as_deref(), &bundle.hub_pubkey)?;
 
-    let identity = active_recovery_identity()?;
-    let attester = identity.public_key_hex();
-    let bytes = crate::identity::recovery_attestation_signing_bytes(
-        &hub_pubkey,
-        &bundle.old_pubkey,
-        &bundle.new_pubkey,
-        &bundle.nonce,
-    );
-    let signature = hex::encode(identity.sign(&bytes).to_bytes());
-
-    crate::http::send_ok(
-        state
-            .http_client
-            .post(format!("{base}/recovery/rotation-request/{id}/attest"))
-            .json(&serde_json::json!({ "attester": attester, "signature": signature })),
-    )
-    .await?;
-    Ok(())
-}
-
-/// The hub key a vouch signs; refuses a request naming a different hub.
-fn vouch_hub_key(known: Option<&str>, requested: &str) -> Result<String, String> {
-    let known = known.ok_or("Not connected to this hub: cannot vouch for a request on it")?;
-    if !known.eq_ignore_ascii_case(requested) {
-        return Err(
-            "This recovery request names a different hub than the one it came from".to_string(),
-        );
-    }
-    Ok(known.to_string())
-}
-
-#[cfg(test)]
-mod vouch_tests {
-    use super::vouch_hub_key;
-
-    #[test]
-    fn a_vouch_signs_the_connected_hub_and_refuses_another() {
-        assert_eq!(vouch_hub_key(Some("ab"), "AB").unwrap(), "ab");
-        assert!(vouch_hub_key(Some("ab"), "cd").is_err());
-        assert!(vouch_hub_key(None, "ab").is_err());
-    }
+    let seed = active_recovery_seed()?;
+    wavvon_sdk::recovery::attest_rotation_request(base, &seed, known.as_deref(), &bundle, &opts)
+        .await
+        .map_err(hub_error)
 }
