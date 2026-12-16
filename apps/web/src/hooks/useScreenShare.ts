@@ -289,9 +289,9 @@ export function useScreenShare({ activeHubIdRef, showHubError, room }: UseScreen
   function onScreenShare(raw: unknown): boolean {
     const m = raw as Record<string, unknown>;
     if (rtcs.current.get(m._hub_id as string)?.rtc.handle(m)) return true;
-    // A live still open here may end on a hub we are not looking at.
-    if (m.type === "screen_share_stopped" && requested.current.has(m.stream_id as string)) forget(m.stream_id as string);
-    if (m._hub_id !== activeHubIdRef.current) return false;
+    // The lives of every hub are followed, so a room is right when the member
+    // comes back to its hub; the discovery list is the open hub's.
+    const here = m._hub_id === activeHubIdRef.current;
     if (m.type === "screen_share_started") {
       const ev = m as unknown as ActiveStream & { channel_id: string; _hub_id: string };
       setLiveStreams((prev) => {
@@ -299,14 +299,14 @@ export function useScreenShare({ activeHubIdRef, showHubError, room }: UseScreen
         return [...prev, { channel_id: ev.channel_id, stream_id: ev.stream_id, sharer_pubkey: ev.sharer_pubkey, kind: ev.kind, mime: ev.mime, has_audio: ev.has_audio }];
       });
       // Keep the cross-channel discovery list live.
-      setHubStreams((prev) => prev.some((s) => s.stream_id === ev.stream_id) ? prev : [...prev, {
+      if (here) setHubStreams((prev) => prev.some((s) => s.stream_id === ev.stream_id) ? prev : [...prev, {
         channel_id: ev.channel_id, stream_id: ev.stream_id, sharer_pubkey: ev.sharer_pubkey, kind: ev.kind, mime: ev.mime, has_audio: ev.has_audio,
       }]);
     } else if (m.type === "screen_share_stopped") {
       const streamId = m.stream_id as string;
       forget(streamId);
       setHubStreams((prev) => prev.filter((s) => s.stream_id !== streamId));
-    } else if (m.type === "hub_streams") {
+    } else if (m.type === "hub_streams" && here) {
       setHubStreams((m.streams as HubStreamInfo[]) ?? []);
     }
     return false;

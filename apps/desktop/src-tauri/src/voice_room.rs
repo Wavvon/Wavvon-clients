@@ -94,6 +94,12 @@ fn maps(app: &AppHandle, channel_id: &str) -> Option<Maps> {
         })
 }
 
+fn by_key(list: Vec<Participant>) -> HashMap<String, Participant> {
+    list.into_iter()
+        .map(|p| (p.public_key.clone(), p))
+        .collect()
+}
+
 type Reclaim = Pin<Box<dyn Future<Output = Option<EventStream>> + Send>>;
 
 /// A joined room and what the shell keeps about it between events.
@@ -147,11 +153,7 @@ impl RoomRun {
         });
 
         let reclaim_voice = voice.clone();
-        let roster: HashMap<String, Participant> = voice
-            .roster()
-            .into_iter()
-            .map(|p| (p.public_key.clone(), p))
-            .collect();
+        let roster = by_key(voice.roster());
         let run = Self {
             channel_id: voice.channel_id(),
             reclaim: Box::pin(async move { reclaim_voice.reclaim_stream().await }),
@@ -160,19 +162,24 @@ impl RoomRun {
             roster,
             voice,
         };
-        let list = run.voice.roster();
-        run.apply_roster(emit, &list);
-        run.apply_zones(emit, &run.voice.zones());
+        run.announce(emit);
+        Some(run)
+    }
+
+    /// Tells the pipeline and the frontend the room as it is after a join.
+    fn announce(&self, emit: &Emit) {
+        let list = self.voice.roster();
+        self.apply_roster(emit, &list);
+        self.apply_zones(emit, &self.voice.zones());
         let participants: Vec<VoiceParticipantInfo> = list.iter().map(info_of).collect();
         emit.emit(
             "voice-joined",
             serde_json::json!({
-                "channel_id": run.channel_id,
+                "channel_id": self.channel_id,
                 "participants": participants,
-                "may_speak": run.voice.may_speak(),
+                "may_speak": self.voice.may_speak(),
             }),
         );
-        Some(run)
     }
 
     /// The room is over: its slot is empty again.
@@ -280,6 +287,11 @@ impl RoomRun {
             VoiceEvent::Rejoining => {
                 eprintln!("voice: the socket dropped; the room is joining again")
             }
+            VoiceEvent::Rejoined => {
+                self.channel_id = self.voice.channel_id();
+                self.roster = by_key(self.voice.roster());
+                self.announce(emit);
+            }
             VoiceEvent::KeySkipped { public_key, reason } => {
                 eprintln!("voice: no key for {public_key}: {reason}")
             }
@@ -334,10 +346,7 @@ impl RoomRun {
     /// The hub reports who is in the room; the frontend is told who joined
     /// and who left from what changed, then the roster itself.
     fn on_roster(&mut self, emit: &Emit, list: Vec<Participant>) {
-        let now: HashMap<String, Participant> = list
-            .iter()
-            .map(|p| (p.public_key.clone(), p.clone()))
-            .collect();
+        let now = by_key(list.clone());
         let (joined, left) = roster_changes(&self.roster, &list);
         for p in joined {
             emit.emit(

@@ -116,7 +116,7 @@ export function ContentAreaContainer({
         deafened: voice.selfDeafened,
       }),
     }).catch(() => { /* the next change resends */ });
-  }, [voice.voiceChannelId, voice.selfMuted, voice.selfDeafened, voice.voiceMode, supportsSelfState]);
+  }, [voice.joins, voice.voiceChannelId, voice.selfMuted, voice.selfDeafened, voice.voiceMode, supportsSelfState]);
   const { selectedChannel } = channelMessages;
   const friendKeys = useFriendKeys(selectedChannel?.id);
   const hasPerm = (p: string) => isAdmin || myRoles.some((r) => r.permissions?.includes(p));

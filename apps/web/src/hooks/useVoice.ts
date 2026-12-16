@@ -128,6 +128,8 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
   // voiceChannelId) and from the frozen onVoiceMove WS handler (via
   // onVoiceMovePush) — the ref keeps that guard correct from either call site.
   const voiceChannelIdRef = useRef<string | null>(null);
+  // Counts the joins: the hub forgets our mute state with the old session.
+  const [joins, setJoins] = useState(0);
   useEffect(() => { voiceChannelIdRef.current = voiceChannelId; }, [voiceChannelId]);
 
   // Per-instance teardown on unmount (key-remounted account switch etc.);
@@ -494,7 +496,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     // An alliance visit talks to a hub whose capabilities we have not read.
     if (!voiceChannelId || voiceVisitRef.current || !activeHubSupports("voice.mute.state")) return;
     try { activeSession().ws?.sendVoiceSelfState(voiceChannelId, !pttConfig.enabled && selfMuted, selfDeafened); } catch { /* ws not ready */ }
-  }, [voiceChannelId, selfMuted, selfDeafened, pttConfig.enabled]);
+  }, [joins, voiceChannelId, selfMuted, selfDeafened, pttConfig.enabled]);
 
   function handleToggleMute() {
     const next = !selfMuted;
@@ -552,7 +554,10 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     const channelId = m.channel_id;
 
     // The room (the SDK) answers `voice_joined`; what it says is read off it once joined.
-    if (m.type === "voice_joined") return;
+    if (m.type === "voice_joined") {
+      setJoins((n) => n + 1);
+      return;
+    }
     if (m.type === "voice_pins") {
       setVoicePins({ channelId, keys: m.public_keys ?? [] });
       return;

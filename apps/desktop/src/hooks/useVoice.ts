@@ -98,6 +98,8 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
   const joinChainRef = useRef<Promise<void>>(Promise.resolve());
   // Current on every render, for handlers that outlive the render they came from.
   const voiceChannelIdRef = useRef(voiceChannelId);
+  // Counts the joins: the hub forgets our mute state with the old session.
+  const [joins, setJoins] = useState(0);
   voiceChannelIdRef.current = voiceChannelId;
 
   const [voiceGains, setVoiceGainsState] = useState<Record<string, number>>(() => {
@@ -582,6 +584,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     voiceChannelIdRef.current = channelId;
     awaitingJoinRef.current = null;
     setVoiceChannelId(channelId);
+    setJoins((n) => n + 1);
     setVoiceHubId(voiceVisitIdRef.current ? null : activeHubId);
     setVoicePartByChannel((prev) => ({ ...prev, [channelId]: participants }));
     setMaySpeak(maySpeak);
@@ -674,6 +677,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
   return {
     voiceChannelId,
     voiceHubId,
+    joins,
     roomZone,
     enableRoomMap,
     disableRoomMap,
