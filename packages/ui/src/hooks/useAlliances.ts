@@ -88,11 +88,17 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
       : null,
   });
 
+  // Only the latest load may write: one still running for the hub just left
+  // would put its alliances under the new one.
+  const loadSeqRef = useRef(0);
+
   async function loadAlliances() {
+    const seq = ++loadSeqRef.current;
     let list: AllianceInfo[];
     try {
       list = await deps.listAlliances();
     } catch (e) {
+      if (seq !== loadSeqRef.current) return;
       // Empty is the right thing to render — an alliance we cannot list is
       // one we cannot use — but it is also what "this hub has no alliances"
       // looks like, so the reason has to go somewhere. Not onError: this runs
@@ -103,6 +109,7 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
       return;
     }
 
+    if (seq !== loadSeqRef.current) return;
     setUserAlliances(list);
     const byId: Record<string, AllianceSharedChannel[]> = {};
     await Promise.all(
@@ -115,7 +122,7 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
         }
       }),
     );
-    setAllianceChannels(byId);
+    if (seq === loadSeqRef.current) setAllianceChannels(byId);
   }
 
   function clearSelectedAllianceChannel() {

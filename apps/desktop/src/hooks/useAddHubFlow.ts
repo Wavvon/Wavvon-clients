@@ -56,6 +56,7 @@ export function useAddHubFlow({
 
   function handleHubUrlChange(v: string) {
     setHubUrl(v);
+    setError(null);
     const parsed = parseHubInput(v);
     if (parsed?.inviteCode) setInviteCode(parsed.inviteCode);
   }

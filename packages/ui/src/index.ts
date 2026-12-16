@@ -47,6 +47,7 @@ export { AvatarPicker } from "./components/AvatarPicker";
 export { generateAvatarDataUrl, randomAvatarSeed } from "./utils/avatarGenerator";
 export { MessageAttachments, PendingAttachments } from "./components/Attachments";
 export { PendingFiles } from "./components/PendingFiles";
+export { useDmDrafts, type DmDraft } from "./hooks/useDmDrafts";
 export { usePendingFiles } from "./hooks/usePendingFiles";
 export type { PendingFile, PendingFilesState } from "./hooks/usePendingFiles";
 export { StoredAttachment } from "./components/StoredAttachment";

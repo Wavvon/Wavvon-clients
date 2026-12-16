@@ -51,7 +51,7 @@ export function AddHubModal({ hubUrl, onHubUrlChange, hubPreview, loading, error
         {hubPreview.state === "loading" && (
           <p className="muted hub-preview-status">{t("welcome.looking_up")}</p>
         )}
-        {hubPreview.state === "error" && (
+        {hubPreview.state === "error" && !error && (
           <p className="hub-preview-error">{hubPreview.message}</p>
         )}
         {hubPreview.state === "ok" && (

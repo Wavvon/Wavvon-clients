@@ -284,6 +284,8 @@ impl AuthCredentials {
             .await
             .map_err(|e| match e {
                 Error::HubIdentityChanged { .. } => LoginError::HubIdentityChanged,
+                // The hub's own words, without the status in front.
+                Error::Status { body, .. } if !body.trim().is_empty() => failed(body),
                 other => failed(other.to_string()),
             })?;
         client

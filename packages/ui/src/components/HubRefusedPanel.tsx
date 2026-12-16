@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { HubRefusal } from "@wavvon/core";
+import { parseHubInput, type HubRefusal } from "@wavvon/core";
 
 interface Props {
   hubName: string;
@@ -25,7 +25,8 @@ export function HubRefusedPanel({ hubName, refusal, onRedeemInvite, onRemoveHub 
     setBusy(true);
     setError(null);
     try {
-      await onRedeemInvite?.(code.trim());
+      // The whole invite link works as well as its code.
+      await onRedeemInvite?.(parseHubInput(code)?.inviteCode || code.trim());
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

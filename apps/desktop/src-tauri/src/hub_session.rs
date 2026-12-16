@@ -37,7 +37,7 @@ async fn connect_hub(
         .get(format!("{hub_url}/info"))
         .send()
         .await
-        .map_err(|e| format!("Failed to reach hub: {e}"))?
+        .map_err(|e| unreachable_text(&e))?
         .json()
         .await
         .map_err(|e| format!("Invalid info response: {e}"))?;
@@ -363,6 +363,15 @@ pub(crate) async fn reconnect_hub(
     Ok(())
 }
 
+/// Why `/info` got no answer, in words for the person who typed the address.
+fn unreachable_text(e: &reqwest::Error) -> String {
+    if e.is_builder() {
+        return "This is not a hub address".to_string();
+    }
+    eprintln!("[hub] no answer: {e}");
+    "Cannot reach this hub: check the address and your connection".to_string()
+}
+
 #[tauri::command]
 pub(crate) async fn preview_hub_info(url: String) -> Result<InfoResponse, String> {
     let base = url.trim().trim_end_matches('/');
@@ -377,7 +386,7 @@ pub(crate) async fn preview_hub_info(url: String) -> Result<InfoResponse, String
         .get(format!("{base}/info"))
         .send()
         .await
-        .map_err(|e| format!("Cannot reach hub: {e}"))?;
+        .map_err(|e| unreachable_text(&e))?;
     if !resp.status().is_success() {
         return Err(format!("Hub returned {}", resp.status()));
     }

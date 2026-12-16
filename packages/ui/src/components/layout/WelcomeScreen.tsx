@@ -89,7 +89,7 @@ export function WelcomeScreen({
         {hubPreview.state === "loading" && (
           <p className="muted hub-preview-status" style={{ fontSize: "var(--text-sm)" }}>{t("welcome.looking_up")}</p>
         )}
-        {hubPreview.state === "error" && (
+        {hubPreview.state === "error" && !error && (
           <p className="hub-preview-error" style={{ color: "var(--danger)", fontSize: "var(--text-sm)" }}>{hubPreview.message}</p>
         )}
         {hubPreview.state === "ok" && (
