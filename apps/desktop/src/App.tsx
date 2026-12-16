@@ -183,6 +183,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
 
   const hubConnections = useHubConnections();
   const {
+    hubConnected,
     setHubConnected,
     scheduleReconnect,
     clearReconnectTimer,
@@ -810,7 +811,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     return () => clearTimeout(timer);
   }, [error, errorShownInPlace]);
 
-  const { routeDeepLinkRef, openTarget } = useDeepLink({
+  const { routeDeepLinkRef, openTarget, pendingLinkTarget } = useDeepLink({
     hubsRef,
     activeHubId,
     channels,
@@ -919,12 +920,6 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     if (!showHubAdmin) return;
     loadAdminTabData(hubAdminTab, voice.refreshVoiceMutes);
   }, [showHubAdmin, hubAdminTab]);
-
-  // Surface any error as a toast so the user actually sees it
-  // (we removed the always-visible connect screen that used to render it).
-  useEffect(() => {
-    if (error) setToast(error);
-  }, [error]);
 
   useWsHandlers({
     activeHubIdRef,
@@ -1040,6 +1035,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
         });
       }
       if (refusal) {
+        // After a reload nothing else is retrying.
+        if (activeHub && !hubConnected[activeHub.hub_id]) scheduleReconnect(activeHub.hub_id);
         setChannels([]);
         setUsers([]);
         setConversations([]);
@@ -1188,6 +1185,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   useEffect(() => {
     if (channelMessages.selectedChannel) return;
     if (channels.length === 0) return;
+    // A link is opening its own channel.
+    if (pendingLinkTarget?.hubId === activeHubId && channels.some((c) => c.id === pendingLinkTarget?.channelId)) return;
     // Skip categories and banner channels — pick the first interactive leaf.
     const firstLeaf = channels.find((c) => !c.is_category && c.channel_type !== "banner");
     if (firstLeaf) {
@@ -1201,6 +1200,13 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
 
   // Reload data when switching hubs
   useEffect(() => {
+    // Nothing of the previous hub stays on screen while this one loads. The
+    // roles go with the channels: an admin with no channels reads as a new hub.
+    setMyRoles([]);
+    setChannels([]);
+    channelMessages.clearSelectedChannel();
+    channelMessages.setSelectedAllianceChannel(null);
+    channelMessages.setAllianceMessages([]);
     if (activeHubId) {
       loadHubData();
       const hub = hubs.find((h) => h.hub_id === activeHubId);
@@ -1212,6 +1218,13 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       clearSlashCommands();
     }
   }, [activeHubId]);
+
+  // A hub that refused us lets us in again (an unban): its data was never loaded.
+  const refusedHubIsBack = !!activeHubId && refusedHubs.has(activeHubId) && hubConnected[activeHubId] === true;
+  useEffect(() => {
+    if (refusedHubIsBack) void loadHubData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refusedHubIsBack]);
 
   async function startDmWithAndClose(targetKey: string, targetHubUrl?: string | null) {
     await startDmWith(targetKey, targetHubUrl);

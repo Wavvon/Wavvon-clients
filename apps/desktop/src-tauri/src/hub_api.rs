@@ -171,6 +171,17 @@ impl HubRequest {
             Err(Error::Transient {
                 answer: Some(last), ..
             }) => last,
+            // The hub refused to sign us in again: its words answer this call.
+            Err(Error::Status { status, body }) => {
+                return Ok(HubAnswer {
+                    status: StatusCode::from_u16(status).map_err(|e| NoAnswer(e.to_string()))?,
+                    body: body.into(),
+                })
+            }
+            Err(Error::Transient { last, .. }) => {
+                eprintln!("[hub] {} did not answer: {last}", self.path);
+                return Err(NoAnswer("The hub is not answering".into()));
+            }
             Err(e) => return Err(NoAnswer(e.to_string())),
         };
         Ok(HubAnswer {
@@ -386,6 +397,14 @@ mod tests {
         let err = hub.delete("/x").send_ok().await.err().unwrap();
         assert_eq!(err, "not yours");
         assert_eq!(seen.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_refused_login_answers_in_the_hubs_own_words() {
+        let (hub, _) = hub(vec![(401, ""), (403, "User is banned")]).await;
+        let answer = hub.get("/me").send().await.unwrap();
+        assert_eq!(answer.status(), 403);
+        assert_eq!(answer.text(), "User is banned");
     }
 
     #[tokio::test]

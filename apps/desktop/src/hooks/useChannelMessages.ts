@@ -558,6 +558,7 @@ export function useChannelMessages({
 
   async function toggleReaction(messageId: string, emoji: string) {
     if (!selectedChannel) return;
+    const before = messages.find((m) => m.id === messageId)?.reactions;
     let optimisticMine = false;
     setMessages((prev) =>
       prev.map((m) => {
@@ -588,6 +589,7 @@ export function useChannelMessages({
         await invoke("remove_reaction", { channelId: selectedChannel.id, messageId, emoji });
       }
     } catch (e) {
+      setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, reactions: before } : m)));
       setError(String(e));
     }
   }

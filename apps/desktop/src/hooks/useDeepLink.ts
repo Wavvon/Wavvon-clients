@@ -94,5 +94,5 @@ export function useDeepLink({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingLinkTarget, activeHubId, channels, channelMessages.selectedChannel, channelMessages.messages]);
 
-  return { routeDeepLinkRef, openTarget };
+  return { routeDeepLinkRef, openTarget, pendingLinkTarget };
 }
