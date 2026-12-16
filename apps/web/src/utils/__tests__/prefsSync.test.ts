@@ -1,8 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { derivePrefsBlobKey } from "@wavvon/sdk";
+import { masterPublicKeyHex, masterSeedHex } from "../../identity/master";
 import {
-  masterPublicKeyHex,
-  masterSeedHex,
-  derivePrefsBlobKey,
   encryptPrefsBlob,
   decryptPrefsBlob,
   buildPrefsBlob,

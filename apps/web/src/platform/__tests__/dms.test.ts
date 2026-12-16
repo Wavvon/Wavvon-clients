@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { publicKeyHex, dhKeypairFromSeed, bytesToHex, masterPublicKeyHex } from "@wavvon/core";
+import { publicKeyHex, dhKeypairFromSeed, bytesToHex } from "@wavvon/core";
+import { masterPublicKeyHex } from "../../identity/master";
 import { DmError } from "@wavvon/sdk";
 import { resolveDmSendAttribution, canPublishDhKey, dhSignerFor } from "../commands/dhKeys";
 import { unreadableDmKey } from "../commands/dms";

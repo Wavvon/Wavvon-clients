@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import type { SubkeyCert } from "@shared/types";
-import { masterPublicKeyHex } from "@wavvon/core";
+import { masterPublicKeyHex } from "../../identity/master";
 import { setSession, setActiveHubId, resetHubSessions } from "../session";
 import { stubFetch, clientFor } from "./fetchStub";
 import { ensureHomeHubDesignation, ensureSelfDeviceCert } from "../commands/identity";

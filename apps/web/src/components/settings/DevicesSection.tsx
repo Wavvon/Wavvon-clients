@@ -1,29 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { bytesToHex, deviceFingerprint, formatRelative } from "@wavvon/core";
+import { formatRelative } from "@wavvon/core";
+import { buildSubkeyCert, deviceFingerprint, masterSeedFromEntropy } from "@wavvon/sdk";
 import {
   saveIdentity,
   getActiveAccountId,
   publicKeyHex,
-  masterSeedHex,
   masterPublicKeyHex,
-  buildSubkeyCert,
-  buildRevocation,
-  buildPairingOffer,
-  dhKeypairFromSeed,
-  wrapBlobKey,
   type IdentityRecord,
   type SubkeyCert,
-  type PairingStatus,
 } from "@identity/index";
 import {
   listDeviceCerts,
   registerDeviceCert,
-  postDeviceRevocation,
-  postPairingOffer,
-  getPairingStatus,
-  postPairingComplete,
+  revokeDevice,
+  createPairingHost,
+  waitForPairingClaim,
+  approvePairingClaim,
+  PairingError,
   upgradeActiveHubIdentity,
+  type PairingHost,
 } from "@platform";
 import { DevicesPage, loadDeviceAliases, saveDeviceAlias, type DeviceRowData } from "@wavvon/ui";
 import { DESKTOP_DOWNLOAD_URL } from "../../constants";
@@ -38,22 +34,17 @@ interface Props {
 interface Derived {
   seedHex: string; // this device's subkey seed
   devicePubkey: string; // this device's subkey pubkey (= subkey 0)
-  masterSeed: string;
   masterPubkey: string;
   enabled: boolean; // multi-device opted in (a self-cert is stored)
 }
 
 type OfferState =
   | { phase: "idle" }
-  | { phase: "waiting"; token: string; hubUrl: string; code: string }
-  | { phase: "claimed"; token: string; hubUrl: string; subkeyPubkey: string; label: string }
+  | { phase: "waiting"; host: PairingHost }
+  | { phase: "claimed"; host: PairingHost; subkeyPubkey: string; label: string }
   | { phase: "completing" }
   | { phase: "done"; label: string }
   | { phase: "error"; message: string };
-
-function randomToken(): string {
-  return bytesToHex(crypto.getRandomValues(new Uint8Array(32))); // 64 hex chars
-}
 
 // Multi-device identity: register/list this master's device certs and pair a
 // new device by issuing it a master-signed cert. This device's own key is
@@ -62,7 +53,6 @@ function deriveFromAccount(account: IdentityRecord): Derived {
   return {
     seedHex: account.seed_hex,
     devicePubkey: publicKeyHex(account.seed_hex),
-    masterSeed: masterSeedHex(account.seed_hex),
     masterPubkey: masterPublicKeyHex(account.seed_hex),
     enabled: !!account.subkey_cert,
   };
@@ -87,7 +77,7 @@ export function DevicesSection({ activeHubUrl, account }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [offer, setOffer] = useState<OfferState>({ phase: "idle" });
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pollRef = useRef<AbortController | null>(null);
 
   const refreshCerts = useCallback(async (masterPubkey: string) => {
     try {
@@ -104,7 +94,7 @@ export function DevicesSection({ activeHubUrl, account }: Props) {
 
   useEffect(() => {
     return () => {
-      if (pollRef.current) clearInterval(pollRef.current);
+      pollRef.current?.abort();
     };
   }, []);
 
@@ -119,7 +109,14 @@ export function DevicesSection({ activeHubUrl, account }: Props) {
   async function issueSelfCert(label: string) {
     const issuedAt = Math.floor(Date.now() / 1000);
     const fallback = activeHubUrl ? [activeHubUrl.replace(/\/+$/, "")] : [];
-    const cert = buildSubkeyCert(d.masterSeed, d.masterPubkey, d.devicePubkey, label, issuedAt, null, fallback);
+    const cert = buildSubkeyCert({
+      masterSeed: masterSeedFromEntropy(d.seedHex),
+      subkeyPubkey: d.devicePubkey,
+      deviceLabel: label,
+      issuedAt,
+      notAfter: null,
+      fallbackHubs: fallback,
+    });
     await saveIdentity({ ...account, master_pubkey: d.masterPubkey, device_label: label, subkey_cert: cert });
     await registerDeviceCert(cert).catch(() => {
       /* registration is also done implicitly at auth; ignore hub hiccups */
@@ -167,8 +164,7 @@ export function DevicesSection({ activeHubUrl, account }: Props) {
     setBusy(true);
     setError(null);
     try {
-      const entry = buildRevocation(d.masterSeed, d.masterPubkey, id, Math.floor(Date.now() / 1000));
-      await postDeviceRevocation(entry);
+      await revokeDevice(d.seedHex, id);
       await refreshCerts(d.masterPubkey);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -177,68 +173,47 @@ export function DevicesSection({ activeHubUrl, account }: Props) {
     }
   }
 
-  // Existing device: create a master-signed offer, post it, and poll for the
+  // Existing device: create a master-signed offer, post it, and wait for the
   // new device's claim.
   async function startPairing() {
     if (!activeHubUrl) return;
     const hubUrl = activeHubUrl.replace(/\/+$/, "");
     setError(null);
+    pollRef.current?.abort();
     try {
       if (!d.enabled) await becomeMultiDevice(chosenDeviceName());
-      const token = randomToken();
-      const issuedAt = Math.floor(Date.now() / 1000);
-      const offerEnvelope = buildPairingOffer(d.masterSeed, d.masterPubkey, [hubUrl], token, issuedAt, issuedAt + 300);
-      await postPairingOffer(hubUrl, offerEnvelope);
-      setOffer({ phase: "waiting", token, hubUrl, code: JSON.stringify(offerEnvelope) });
-      startPolling(token, hubUrl);
+      const host = await createPairingHost(hubUrl, d.seedHex);
+      setOffer({ phase: "waiting", host });
+      const waiting = new AbortController();
+      pollRef.current = waiting;
+      void waitForPairingClaim(host, waiting.signal).then(
+        (claim) => setOffer({ phase: "claimed", host, subkeyPubkey: claim.subkeyPubkey, label: claim.deviceLabel }),
+        (e) => {
+          if (e instanceof PairingError && e.kind === "aborted") return;
+          setOffer({
+            phase: "error",
+            message: e instanceof PairingError && e.kind === "expired"
+              ? t("settings.account.devices.error_expired")
+              : e instanceof Error ? e.message : String(e),
+          });
+        },
+      );
     } catch (e) {
       setOffer({ phase: "error", message: e instanceof Error ? e.message : String(e) });
     }
   }
 
-  function startPolling(token: string, hubUrl: string) {
-    if (pollRef.current) clearInterval(pollRef.current);
-    pollRef.current = setInterval(async () => {
-      let status: PairingStatus;
-      try {
-        status = await getPairingStatus(hubUrl, token);
-      } catch {
-        return; // transient; keep polling until expiry
-      }
-      if (status.state === "claimed") {
-        if (pollRef.current) clearInterval(pollRef.current);
-        setOffer({ phase: "claimed", token, hubUrl, subkeyPubkey: status.subkey_pubkey, label: status.device_label });
-      } else if (status.state === "expired") {
-        if (pollRef.current) clearInterval(pollRef.current);
-        setOffer({ phase: "error", message: t("settings.account.devices.error_expired") });
-      }
-    }, 2000);
-  }
-
-  // Existing device: approve the claim by issuing the new device a cert.
-  // Also wraps this device's canonical DM DH scalar for the claiming
-  // subkey (decisions.md "DH capability via a wrapped canonical scalar") so
-  // the paired device can agree on E2E DM keys as the canonical identity
-  // without ever holding a signing seed. Only the device that holds the
-  // entropy (this device, since it derived d.masterSeed) can do this wrap —
-  // d.seedHex IS that entropy.
+  // Existing device: approve the claim by issuing the new device a cert. The
+  // SDK also wraps this device's canonical DM DH scalar for the claiming subkey
+  // (decisions.md "DH capability via a wrapped canonical scalar") so the paired
+  // device can agree on E2E DM keys as the canonical identity without ever
+  // holding a signing seed. No prefs-blob handoff yet: the new device joins fresh.
   async function approve() {
     if (offer.phase !== "claimed") return;
-    const { hubUrl, token, subkeyPubkey, label } = offer;
+    const { host, subkeyPubkey, label } = offer;
     setOffer({ phase: "completing" });
     try {
-      const issuedAt = Math.floor(Date.now() / 1000);
-      const cert = buildSubkeyCert(d.masterSeed, d.masterPubkey, subkeyPubkey, label, issuedAt, null, [hubUrl]);
-      const { dhPriv: canonicalDhPriv } = dhKeypairFromSeed(d.seedHex);
-      const wrappedDhSeedHex = wrapBlobKey(canonicalDhPriv, subkeyPubkey);
-      // No prefs-blob handoff yet — the new device joins fresh. When the web
-      // gains a synced prefs blob, wrap its key for subkeyPubkey here.
-      await postPairingComplete(hubUrl, {
-        pairing_token: token,
-        cert,
-        wrapped_blob_key_hex: "",
-        wrapped_dh_seed_hex: wrappedDhSeedHex,
-      });
+      await approvePairingClaim(host, d.seedHex, { subkeyPubkey, deviceLabel: label });
       setOffer({ phase: "done", label });
       await refreshCerts(d.masterPubkey);
     } catch (e) {
@@ -247,7 +222,7 @@ export function DevicesSection({ activeHubUrl, account }: Props) {
   }
 
   function resetOffer() {
-    if (pollRef.current) clearInterval(pollRef.current);
+    pollRef.current?.abort();
     setOffer({ phase: "idle" });
   }
 
@@ -258,7 +233,7 @@ export function DevicesSection({ activeHubUrl, account }: Props) {
   // spec in multi-device.md always said so), and it left the master pubkey to
   // be learned from the hub rather than from the screen the user is looking
   // at.
-  const pairingCode = offer.phase === "waiting" ? offer.code : null;
+  const pairingCode = offer.phase === "waiting" ? offer.host.code : null;
 
   const thisDevice: DeviceRowData = {
     id: d.devicePubkey,

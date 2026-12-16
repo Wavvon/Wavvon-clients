@@ -171,7 +171,8 @@ describe("openAllianceVoiceVisit", () => {
   // The record has to be published under, and signed by, that master: under
   // the device key the hub answers 403 and nobody can ever wrap for us.
   it("publishes the DH key as the master when the owner seated the master", async () => {
-    const { masterPublicKeyHex, dhKeySigningBytes, hexToBytes } = await import("@wavvon/core");
+    const { dhKeySigningBytes, hexToBytes } = await import("@wavvon/core");
+    const { masterPublicKeyHex } = await import("../../identity/master");
     const { ed25519 } = await import("@noble/curves/ed25519");
     const master = masterPublicKeyHex("11".repeat(32));
     const puts: { url: string; body: { dh_pubkey_hex: string; signature_hex: string } }[] = [];

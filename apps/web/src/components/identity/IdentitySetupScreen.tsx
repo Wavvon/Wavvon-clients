@@ -1,28 +1,32 @@
 import type React from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { publicJson } from "../../platform/commands/crest";
-import { postPairingClaim, getPairingStatus, previewHubInfo, previewInvite, fetchWithTimeout } from "@platform";
+import {
+  claimPairingOffer,
+  parsePairingCode,
+  waitForPairingComplete,
+  PairingError,
+  previewHubInfo,
+  previewInvite,
+  fetchWithTimeout,
+} from "@platform";
 import {
   generateSubkeySeed,
-  publicKeyHex,
   seedToPhrase,
   phraseToSeed,
   validatePhrase,
-  buildPairingClaim,
-  verifyPairingOffer,
   resolveOrCreateAccount,
   setActiveAccountId,
-  unwrapBlobKey,
-  bytesToHex,
   saveIdentity,
   listAccounts,
 } from "@identity/index";
-import type { IdentityRecord, PairingOffer } from "@identity/index";
+import type { IdentityRecord } from "@identity/index";
+import type { PairingOffer } from "@wavvon/sdk";
 import { ProfileEditorSection } from "@wavvon/ui";
 import { profileEditorActions } from "../../utils/profileEditorActions";
-import { decryptBackup, encryptBackup, suggestBackupFilename } from "@wavvon/core";
-import { deviceFingerprint, inviteCodeFromPath, verifySubkeyCert } from "@wavvon/core";
+import { decryptBackup, encryptBackup, suggestBackupFilename } from "@wavvon/sdk";
+import { inviteCodeFromPath } from "@wavvon/core";
 import { DESKTOP_DOWNLOAD_URL, DISCOVERY_URL, MULTI_HUB, USER_CLIENT_URL } from "../../constants";
 import { clearMigrated, migratedPubkey } from "../../utils/migrated";
 import { markIdentityBackedUp } from "../../utils/identityBackup";
@@ -83,6 +87,8 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
   const [error, setError] = useState<string | null>(null);
   const [pairCode, setPairCode] = useState("");
   const [pairLabel, setPairLabel] = useState("");
+  const pairAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => pairAbort.current?.abort(), []);
   const [pairStatus, setPairStatus] = useState<"idle" | "claiming" | "waiting">("idle");
   const [pairFingerprint, setPairFingerprint] = useState("");
   const [pendingAccount, setPendingAccount] = useState<IdentityRecord | null>(null);
@@ -193,115 +199,55 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
     finishWithAccount(pendingAccount.id);
   }
 
-  // New-device pairing: generate a fresh subkey, claim the offer with it, and
-  // poll until the existing device approves. On completion we persist the seed
-  // plus the master-signed cert so this device authenticates as the shared
-  // identity.
+  // New-device pairing: claim the offer with a fresh subkey, then wait until the
+  // existing device approves. On completion we persist the seed plus the
+  // master-signed cert so this device authenticates as the shared identity.
+  function pairingErrorMessage(e: PairingError): string {
+    switch (e.kind) {
+      case "expired": return t("identity_setup.pair.error_expired");
+      case "unreachable": return t("identity_setup.pair.error_unreachable");
+      case "timeout": return t("identity_setup.pair.error_expired_unapproved");
+      case "wrong_identity": return t("identity_setup.pair.error_wrong_identity");
+      default: return t("identity_setup.pair.error_invalid_code");
+    }
+  }
+
   async function doPair() {
     setError(null);
-    const label = pairLabel.trim() || "New device";
     // The code is the master-signed offer itself (decisions.md, "The pairing
     // code is the signed offer itself, not a pointer to it"), so the master
     // pubkey arrives over the channel the user trusts — their other device's
     // screen — rather than from whichever hub answers.
     let offer: PairingOffer;
     try {
-      offer = JSON.parse(pairCode.trim()) as PairingOffer;
-      if (!offer?.pairing_token || !offer.master_pubkey || !offer.home_hubs?.length) {
-        throw new Error("bad code");
-      }
-      if (!verifyPairingOffer(offer)) throw new Error("bad signature");
-    } catch {
-      setError(t("identity_setup.pair.error_invalid_code"));
+      offer = parsePairingCode(pairCode);
+    } catch (e) {
+      setError(e instanceof PairingError ? pairingErrorMessage(e) : t("identity_setup.pair.error_invalid_code"));
       return;
     }
-    if (offer.expires_at * 1000 <= Date.now()) {
-      setError(t("identity_setup.pair.error_expired"));
-      return;
-    }
+    pairAbort.current?.abort();
+    const waiting = new AbortController();
+    pairAbort.current = waiting;
     setPairStatus("claiming");
     try {
-      const subkeySeed = generateSubkeySeed();
-      const subkeyPubkey = publicKeyHex(subkeySeed);
-      const claim = buildPairingClaim(subkeySeed, offer.pairing_token, subkeyPubkey, label);
-      // Every home hub holds the offer, so any of them can take the claim —
-      // which is what keeps one unreachable or hostile hub from blocking
-      // pairing (multi-device.md, "Security properties").
-      let claimedHub = "";
-      for (const hub of offer.home_hubs) {
-        try {
-          await postPairingClaim(hub, claim);
-          claimedHub = hub;
-          break;
-        } catch {
-          // Try the next one; the last failure surfaces as "unreachable".
-        }
-      }
-      if (!claimedHub) {
-        setError(t("identity_setup.pair.error_unreachable"));
-        setPairStatus("idle");
-        return;
-      }
-      setPairFingerprint(deviceFingerprint(subkeyPubkey));
+      const claimed = await claimPairingOffer(offer, pairLabel);
+      setPairFingerprint(claimed.fingerprint);
       setPairStatus("waiting");
-
-      const started = Date.now();
-      const poll = async (): Promise<void> => {
-        if (Date.now() - started > 320_000) {
-          setError(t("identity_setup.pair.error_expired_unapproved"));
-          setPairStatus("idle");
-          return;
-        }
-        const status = await getPairingStatus(claimedHub, offer.pairing_token).catch(() => null);
-        if (status && status.state === "complete") {
-          // The cert has to name the master the code named. Without this check
-          // the hub picks which identity this device joins, which is exactly
-          // what carrying the signed offer out of band is for.
-          // And it has to be a real cert, for this device's subkey: one the
-          // hub forged or mixed up would be saved, show as paired, and then
-          // fail authentication everywhere with nothing to say why.
-          if (
-            status.cert.master_pubkey !== offer.master_pubkey ||
-            status.cert.subkey_pubkey !== subkeyPubkey ||
-            !verifySubkeyCert(status.cert)
-          ) {
-            setError(t("identity_setup.pair.error_wrong_identity"));
-            setPairStatus("idle");
-            return;
-          }
-          // Unwrap the canonical DM DH scalar (decisions.md "DH capability
-          // via a wrapped canonical scalar") so this device can agree on
-          // E2E DM keys as the canonical identity — it never holds the
-          // canonical Ed25519 signing seed, only this derived scalar.
-          let canonicalDhPrivHex: string | undefined;
-          if (status.wrapped_dh_seed_hex) {
-            try {
-              canonicalDhPrivHex = bytesToHex(unwrapBlobKey(status.wrapped_dh_seed_hex, subkeySeed));
-            } catch {
-              // Missing/corrupt wrap from an older hub — DM E2E degrades to
-              // "no DH key available" for this device rather than blocking
-              // pairing entirely.
-            }
-          }
-          const { account, isNew } = await resolveOrCreateAccount(subkeySeed, {
-            master_pubkey: status.cert.master_pubkey,
-            device_label: label,
-            subkey_cert: status.cert,
-            canonical_dh_priv_hex: canonicalDhPrivHex,
-          });
-          proceedAfterResolve(account, isNew);
-          return;
-        }
-        if (status && status.state === "expired") {
-          setError(t("identity_setup.pair.error_expired"));
-          setPairStatus("idle");
-          return;
-        }
-        setTimeout(() => void poll(), 2000);
-      };
-      void poll();
+      // The SDK checks the cert names the master the code named and is a real
+      // cert for this device's subkey; a forged or mixed-up one would show as
+      // paired and then fail authentication everywhere.
+      const paired = await waitForPairingComplete(claimed, waiting.signal);
+      const { account, isNew } = await resolveOrCreateAccount(paired.subkeySeed, {
+        master_pubkey: paired.cert.master_pubkey,
+        device_label: claimed.deviceLabel,
+        subkey_cert: paired.cert,
+        canonical_dh_priv_hex: paired.dhScalar,
+      });
+      proceedAfterResolve(account, isNew);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (!(e instanceof PairingError && e.kind === "aborted")) {
+        setError(e instanceof PairingError ? pairingErrorMessage(e) : e instanceof Error ? e.message : String(e));
+      }
       setPairStatus("idle");
     }
   }
@@ -646,7 +592,7 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
         )}
         {error && <p style={{ color: "var(--danger)" }}>{error}</p>}
         <br />
-        <button className="btn-ghost" onClick={() => { setStep("choose"); setError(null); setPairStatus("idle"); }}>{t("modal.back")}</button>
+        <button className="btn-ghost" onClick={() => { pairAbort.current?.abort(); setStep("choose"); setError(null); setPairStatus("idle"); }}>{t("modal.back")}</button>
       </>
     );
   }

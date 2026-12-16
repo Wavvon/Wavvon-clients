@@ -1,15 +1,14 @@
+import { derivePrefsBlobKey } from "@wavvon/sdk";
 import {
-  derivePrefsBlobKey,
   decryptPrefsBlob,
   encryptPrefsBlob,
   verifyPrefsBlob,
   buildPrefsBlob,
-  masterSeedHex,
-  masterPublicKeyHex,
   type PrefsBlobContents,
   type SavedSticker,
   type SignedPrefsBlob,
 } from "@wavvon/core";
+import { masterPublicKeyHex, masterSeedHex } from "../identity/master";
 import { holdsMasterSeed, loadIdentity, type IdentityRecord } from "../identity/store";
 import { getHomeHubDesignation, getPrefsBlobFrom, putPrefsBlobTo } from "../platform/commands/identity";
 import { allSessions, getActiveHubId, getSession } from "../platform/session";

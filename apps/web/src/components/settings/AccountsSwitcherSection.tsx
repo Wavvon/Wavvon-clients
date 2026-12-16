@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { encryptBackup, formatPubkey, suggestBackupFilename } from "@wavvon/core";
+import { encryptBackup, suggestBackupFilename } from "@wavvon/sdk";
+import { formatPubkey } from "@wavvon/core";
 import {
   listAccountsOrdered,
   getActiveAccountId,

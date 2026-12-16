@@ -1,5 +1,6 @@
 import { HubError, identityFromSeed, publishDhKey as publishDhKeyOnHub, verifyDhKeyRecord, type DhSigner } from "@wavvon/sdk";
-import { dhKeypairFromSeed, hexToBytes, masterPublicKeyHex, masterSeedHex, publicKeyHex, type SubkeyCert } from "@wavvon/core";
+import { dhKeypairFromSeed, hexToBytes, publicKeyHex, type SubkeyCert } from "@wavvon/core";
+import { masterPublicKeyHex, masterSeedHex } from "../../identity/master";
 import { dmStore } from "../dmStore";
 import { clientForToken } from "../hubClients";
 import { HubApiError, rawFetch } from "../http";
