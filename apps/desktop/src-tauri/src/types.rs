@@ -307,28 +307,6 @@ pub(crate) struct DmMessageInfo {
     pub delivery_failed: bool,
 }
 
-/// Raw response from the hub for a DM message — may include an encrypted envelope.
-/// Converted to `DmMessageInfo` after optional in-process decryption.
-#[derive(Deserialize)]
-pub(crate) struct RawDmMessageResponse {
-    pub id: String,
-    pub conversation_id: String,
-    pub sender: String,
-    pub sender_name: Option<String>,
-    pub content: Option<String>,
-    pub created_at: i64,
-    #[serde(default)]
-    pub attachments: Vec<AttachmentInfo>,
-    #[serde(default)]
-    pub is_encrypted: bool,
-    #[serde(default)]
-    pub delivery_failed: bool,
-    pub encrypted_envelope: Option<serde_json::Value>,
-    /// DR v2 envelope — present when `encrypted_envelope.v == 2`.
-    #[serde(default)]
-    pub dr_envelope: Option<serde_json::Value>,
-}
-
 #[derive(Serialize, Deserialize, Clone)]
 pub(crate) struct AttachmentInfo {
     pub name: String,

@@ -133,6 +133,7 @@ pub(crate) async fn spawn_ws_task(
                 canonical_pubkey,
             },
             known_key,
+            None,
             move |session| {
                 // The SDK logged in again: REST calls read the token from the
                 // hub session, the voice-key handlers from here.

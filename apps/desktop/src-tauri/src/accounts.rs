@@ -11,7 +11,7 @@
 //     identity.json        — owned identity (Identity::save format), if any
 //     paired_identity.json — paired-device identity (PairingComplete), if any
 //     home_hub_list.json   — cached master-signed HomeHubList
-//     dr_sessions.json     — DM double-ratchet session state
+//     dm_state/            — DM ratchet sessions, DH pins, own plaintexts (dm_store.rs)
 //     hubs.json             — saved/joined hub list
 //     active_hub             — pointer to the last-selected hub
 //     voice_gains.json      — per-peer voice volume overrides
@@ -30,7 +30,7 @@
 //
 // Every existing per-identity path helper (crate::identity::default_path(),
 // pairing.rs/auth_creds.rs's paired_identity_path(), home_hub.rs's
-// home_hub_list_path(), dm.rs's dr_sessions_path(),
+// home_hub_list_path(), dm_store.rs's dm_state dir,
 // local_store.rs's per-user path helpers) now delegates to the *_path()
 // functions below, so every existing call site (devices.rs, dm.rs, recovery.rs,
 // identity_cmd.rs, pairing.rs, home_hub.rs, local_store.rs) keeps working
@@ -413,18 +413,6 @@ pub(crate) fn active_home_hub_list_path() -> Result<PathBuf, String> {
     Ok(active_account_dir()?.join("home_hub_list.json"))
 }
 
-pub(crate) fn active_dr_sessions_path() -> Result<PathBuf, String> {
-    Ok(active_account_dir()?.join("dr_sessions.json"))
-}
-
-pub(crate) fn active_dh_pins_path() -> Result<PathBuf, String> {
-    Ok(active_account_dir()?.join("dh_pins.json"))
-}
-
-pub(crate) fn active_own_dm_plaintexts_path() -> Result<PathBuf, String> {
-    Ok(active_account_dir()?.join("own_dm_plaintexts.json"))
-}
-
 // local_store.rs's per-user files (settings-ia.md §7 fix): everything below
 // backs a local_store.rs path helper of the same data. Voice device/profile
 // settings deliberately stay out of this list — they stay device-global in
@@ -784,7 +772,7 @@ mod tests {
         let b_dir = account_dir_in(&base.0, &b.id);
         assert!(b_dir.join("identity.json").exists());
         std::fs::write(b_dir.join("home_hub_list.json"), "{}").unwrap();
-        std::fs::write(b_dir.join("dr_sessions.json"), "{}").unwrap();
+        std::fs::create_dir_all(b_dir.join("dm_state")).unwrap();
 
         // Removing the active account purges its whole namespace and falls
         // back to the remaining account.

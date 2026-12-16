@@ -236,42 +236,36 @@ export function useDms({
 
     const publicKey = publicKeyRef.current;
 
-    const doSend = async (encryptedEnvelope?: object) => {
+    // Throws when nothing was sent, with the draft still in the box. An
+    // encrypted send is refused, never downgraded, on a missing or changed key
+    // or a failed lookup; the shell does the encrypting and keeps what it
+    // sent so history reloads can render it.
+    const doSend = async (encrypted: boolean) => {
+      await invoke("send_dm", {
+        conversationId: conv.id,
+        content: encrypted ? undefined : content,
+        attachments: attachments.length > 0 ? attachments : undefined,
+        plaintext: encrypted ? content : undefined,
+      });
       clearInput();
       clearPendingAttachments();
-      try {
-        await invoke("send_dm", {
-          conversationId: conv.id,
-          content: encryptedEnvelope ? undefined : content,
-          attachments: attachments.length > 0 ? attachments : undefined,
-          encryptedEnvelope,
-          // Stashed Rust-side per message id so history reloads can render
-          // our own encrypted sends (a ratchet can't decrypt its own
-          // envelopes). Never sent to the hub. With an envelope, send_dm
-          // stashes `attachments` too and leaves them out of the body: they
-          // are already inside the ciphertext.
-          plaintext: encryptedEnvelope ? content : undefined,
-        });
-        setDmMessages((prev) => {
-          const list = prev[conv.id] || [];
-          return {
-            ...prev,
-            [conv.id]: [
-              ...list,
-              {
-                sender: publicKey || "",
-                sender_name: null,
-                content,
-                timestamp: Math.floor(Date.now() / 1000),
-                attachments,
-                is_encrypted: !!encryptedEnvelope,
-              },
-            ],
-          };
-        });
-      } catch (e) {
-        setError(String(e));
-      }
+      setDmMessages((prev) => {
+        const list = prev[conv.id] || [];
+        return {
+          ...prev,
+          [conv.id]: [
+            ...list,
+            {
+              sender: publicKey || "",
+              sender_name: null,
+              content,
+              timestamp: Math.floor(Date.now() / 1000),
+              attachments,
+              is_encrypted: encrypted,
+            },
+          ],
+        };
+      });
     };
 
     // Neither a list naming nobody else nor a missing hub is a reason to
@@ -302,26 +296,18 @@ export function useDms({
           messageKey: "dm.encryption_warning.no_key",
           onConfirm: async () => {
             setEncryptionWarning(null);
-            await doSend();
+            try {
+              await doSend(false);
+            } catch (e) {
+              setError(String(e));
+            }
           },
           onCancel: () => setEncryptionWarning(null),
         });
         return;
       }
 
-      // DR v2, same scheme web sends. init_dr_session is idempotent — a
-      // no-op when a session already exists (including one responder-inited
-      // by receiving first).
-      await invoke("init_dr_session", {
-        convId: conv.id,
-        theirDhPubHex: dhPubkey,
-      });
-      const envelope = await invoke<object>("encrypt_dm_dr", {
-        convId: conv.id,
-        content,
-        attachments,
-      });
-      await doSend(envelope);
+      await doSend(true);
     } catch (e) {
       if (isKeyChange(e)) {
         setKeyChangedPeer(otherKey);

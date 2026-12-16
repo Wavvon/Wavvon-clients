@@ -255,8 +255,6 @@ commands.allow = [
   "publish_dh_key",
   "fetch_dh_key",
   "accept_dh_key",
-  "init_dr_session",
-  "encrypt_dm_dr",
   "list_apps",
   "admin_apps",
   "send_component_interaction",
