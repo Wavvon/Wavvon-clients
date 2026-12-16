@@ -950,6 +950,23 @@ impl Dispatcher {
                     "channel_id": channel_id,
                 }),
             ),
+            // What this connection may read or join changed: the hub asks for
+            // a channel-list refetch, which the webview already does on
+            // `channels-updated`.
+            Event::AccessChanged => self.emit("channels-updated", serde_json::json!({})),
+            Event::ForumEvent { channel_id, event } => self.emit(
+                "forum-event",
+                serde_json::json!({ "channel_id": channel_id, "event": event }),
+            ),
+            Event::MiniAppMessage(m) => self.emit(
+                "mini-app-message",
+                serde_json::json!({
+                    "app_id": m.app_id,
+                    "channel_id": m.channel_id,
+                    "payload": m.payload,
+                    "from_pubkey": m.from_pubkey,
+                }),
+            ),
             Event::HubUpdated => self.emit("hub-updated", serde_json::json!({})),
             Event::ChannelsUpdated => self.emit("channels-updated", serde_json::json!({})),
             Event::RolesUpdated => self.emit("roles-updated", serde_json::json!({})),

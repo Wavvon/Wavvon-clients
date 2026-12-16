@@ -144,22 +144,15 @@ export function useDms({
     }
   }
 
-  async function selectConversation(conv: Conversation) {
-    setSelectedConversation(conv);
-    void checkPeerKey(conv);
-    clearAllDmTyping();
-    setUnreadDms((prev) => {
-      if (!prev[conv.id]) return prev;
-      const { [conv.id]: _, ...rest } = prev;
-      return rest;
-    });
+  // The stored log is the source of truth: it carries the decrypted text,
+  // while a live `dm` frame for an encrypted message holds only the
+  // "[encrypted]" placeholder.
+  async function loadHistory(conversationId: string) {
     try {
-      const history = await invoke<DmMessageFull[]>("get_dm_messages", {
-        conversationId: conv.id,
-      });
+      const history = await invoke<DmMessageFull[]>("get_dm_messages", { conversationId });
       setDmMessages((prev) => ({
         ...prev,
-        [conv.id]: history.map((m) => ({
+        [conversationId]: history.map((m) => ({
           id: m.id,
           sender: m.sender,
           sender_name: m.sender_name,
@@ -172,6 +165,18 @@ export function useDms({
     } catch (e) {
       setError(String(e));
     }
+  }
+
+  async function selectConversation(conv: Conversation) {
+    setSelectedConversation(conv);
+    void checkPeerKey(conv);
+    clearAllDmTyping();
+    setUnreadDms((prev) => {
+      if (!prev[conv.id]) return prev;
+      const { [conv.id]: _, ...rest } = prev;
+      return rest;
+    });
+    await loadHistory(conv.id);
   }
 
   const peerNamesKey = `wavvon.dmPeerNames.${accountId ?? ""}`;
@@ -323,15 +328,16 @@ export function useDms({
   const onDmEvent = useCallback(
     (conversationId: string, msg: DmMessage, hubId: string) => {
       if (hubId !== activeHubIdRef.current) return;
-      setDmMessages((prev) => {
-        const list = prev[conversationId] || [];
-        return { ...prev, [conversationId]: [...list, msg] };
-      });
       const lookingHere =
         viewRef.current === "dms" &&
         selectedConversationIdRef.current === conversationId;
       if (!lookingHere && msg.sender !== publicKeyRef.current) {
         setUnreadDms((prev) => ({ ...prev, [conversationId]: true }));
+      }
+      // Reload the open conversation instead of appending the frame, as web
+      // does: an encrypted DM arrives as a placeholder only.
+      if (selectedConversationIdRef.current === conversationId) {
+        void loadHistory(conversationId);
       }
     },
     [activeHubIdRef, publicKeyRef]
