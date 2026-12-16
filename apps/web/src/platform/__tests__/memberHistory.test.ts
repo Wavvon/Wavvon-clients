@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { setSession, setActiveHubId, resetHubSessions } from "../session";
+import { stubFetchWith, clientFor } from "./fetchStub";
 import { fetchMemberHistory } from "../commands/moderation";
 
 // The read side of `soft-flag`: a hub we subscribe to banned this person, this
@@ -10,7 +11,7 @@ import { fetchMemberHistory } from "../commands/moderation";
 const HUB_URL = "https://hub.example";
 const HUB_ID = "hub-pub-key";
 
-beforeEach(() => {
+beforeEach(async () => {
   resetHubSessions();
   setSession(HUB_ID, {
     hub_id: HUB_ID,
@@ -22,14 +23,13 @@ beforeEach(() => {
     ws: null,
   });
   setActiveHubId(HUB_ID);
+  await clientFor(HUB_URL, "tok");
 });
 
 afterEach(() => vi.restoreAllMocks());
 
 function respond(body: unknown) {
-  return vi
-    .spyOn(globalThis, "fetch")
-    .mockResolvedValue(new Response(JSON.stringify(body), { status: 200 }));
+  return stubFetchWith(new Response(JSON.stringify(body), { status: 200 }));
 }
 
 describe("fetchMemberHistory", () => {

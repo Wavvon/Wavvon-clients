@@ -1,10 +1,15 @@
+import type { ClientMessage, EventStream, RawClientMessage, RttStats, WsEvent } from "@wavvon/sdk";
+import { clientForToken } from "./hubClients";
 import type { VoiceKeyBundle } from "./voiceKeys";
-import { pushSample, rttStats, type RttStats } from "./connectionStats";
-import { hubSupports } from "./session";
 
 /** How often to probe. Two seconds keeps the readout feeling live without
  *  making the measurement itself part of the traffic it measures. */
 const PING_INTERVAL_MS = 2000;
+
+/** A socket that has not come back this long asks the app for a fresh look at
+ *  the session: the hub may have been reinstalled under the same address, or
+ *  have removed us. The SDK already renews the token itself on every attempt. */
+const REAUTH_AFTER_MS = 8000;
 
 export interface WsHandlers {
   onMessage?: (m: object) => void;
@@ -59,173 +64,129 @@ export interface WsHandlers {
   onVoiceKeyRequest?: (e: object) => void;
 }
 
-const BACKOFF_INITIAL = 1000;
-const BACKOFF_CAP = 30_000;
-const REAUTH_AFTER_FAILURES = 3;
+// Frames the hub sends that this client has no use for. Anything the SDK does
+// not know at all is reported, never dropped quietly.
+const IGNORED: ReadonlySet<string> = new Set([
+  "hello", "access_changed", "hub_event", "replay_complete", "replay_unavailable",
+  "recovery_attestation_requested", "webhook_disabled", "mini_app_message",
+]);
 
+/**
+ * The app's view of one hub's socket: the SDK's EventStream (reconnect with
+ * backoff, token renewal, ticket-or-token, RTT probes) with its frames fanned
+ * out to the app's handler names.
+ */
 export class HubWebSocket {
-  private ws: WebSocket | null = null;
+  private stream: EventStream | null = null;
+  private ready: Promise<EventStream | null>;
   private closed = false;
-  private backoff = BACKOFF_INITIAL;
-  private retryTimer: ReturnType<typeof setTimeout> | null = null;
-  private consecutiveFailures = 0;
-  /** Rolling round-trip samples in ms; the window size lives in
-   *  connectionStats.ts. Kept here because the socket owns the probe. */
-  private rttSamples: number[] = [];
-  /** Outbound voice loss as the relay last reported it, or null when this hub
-   *  does not report it or we are not sending voice. Latest value rather than a
-   *  window: the hub already accumulates over the session. */
-  private outboundLossPct: number | null = null;
-  private pingTimer: number | null = null;
+  private connected: boolean | null = null;
+  private reauthTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(
-    private hub_url: string,
-    private token: string,
+    hub_url: string,
+    token: string,
     private hub_id: string,
     private handlers: WsHandlers,
   ) {
-    this.connect();
-  }
-
-  private wsUrl(credential: string): string {
-    const base = this.hub_url
-      .replace(/^http:\/\//, "ws://")
-      .replace(/^https:\/\//, "wss://");
-    return `${base}/ws?${credential}`;
-  }
-
-  /** What goes in the socket URL: a single-use ticket where the hub offers
-   *  one, so the session token stays out of URLs and the logs that keep them;
-   *  the token itself on an older hub, or if the ticket could not be had (the
-   *  handshake then fails or succeeds exactly as it always did). */
-  private async ticketCredential(): Promise<string> {
-    try {
-      const res = await fetch(`${this.hub_url}/ws/ticket`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${this.token}` },
+    this.ready = clientForToken(hub_url, token)
+      .then((client) => this.attach(client.connect({ pingIntervalMs: PING_INTERVAL_MS })))
+      .catch((e: unknown) => {
+        console.error(`[ws] cannot open the socket for ${hub_id}:`, e);
+        this.handlers.onStatusChange?.(false, hub_id);
+        return null;
       });
-      if (res.ok) {
-        const { ticket } = (await res.json()) as { ticket: string };
-        return `ticket=${encodeURIComponent(ticket)}`;
-      }
-    } catch {
-      // Fall through to the token.
-    }
-    return `token=${encodeURIComponent(this.token)}`;
   }
 
-  private connect(): void {
-    if (this.closed) return;
-    if (!hubSupports(this.hub_id, "ws.ticket")) {
-      this.open(`token=${encodeURIComponent(this.token)}`);
+  private attach(stream: EventStream): EventStream {
+    if (this.closed) {
+      stream.close();
+      return stream;
+    }
+    this.stream = stream;
+    stream.on("*", (ev) => this.dispatch(ev));
+    stream.onStateChange((state) => {
+      const up = state === "open";
+      if (up !== this.connected) {
+        this.connected = up;
+        this.handlers.onStatusChange?.(up, this.hub_id);
+      }
+      this.stopReauthTimer();
+      if (state === "reconnecting") {
+        this.reauthTimer = setInterval(() => this.handlers.onReauthNeeded?.(this.hub_id), REAUTH_AFTER_MS);
+      } else if (state === "closed" && stream.endedBy && !this.closed) {
+        this.handlers.onReauthNeeded?.(this.hub_id);
+      }
+    });
+    return stream;
+  }
+
+  private stopReauthTimer(): void {
+    if (this.reauthTimer !== null) clearInterval(this.reauthTimer);
+    this.reauthTimer = null;
+  }
+
+  private dispatch(ev: WsEvent): void {
+    if (ev.type === "unknown") {
+      console.warn(`[ws] unknown frame "${ev.rawType}" from ${this.hub_id}`, ev.raw);
       return;
     }
-    void this.ticketCredential().then((credential) => {
-      if (!this.closed) this.open(credential);
-    });
-  }
-
-  private open(credential: string): void {
-    this.ws = new WebSocket(this.wsUrl(credential));
-
-    this.ws.onopen = () => {
-      this.backoff = BACKOFF_INITIAL;
-      this.consecutiveFailures = 0;
-      this.handlers.onStatusChange?.(true, this.hub_id);
-      this.startProbing();
-    };
-
-    this.ws.onmessage = (ev) => {
-      if (typeof ev.data !== "string") return;
-      let msg: Record<string, unknown>;
-      try {
-        msg = JSON.parse(ev.data) as Record<string, unknown>;
-      } catch {
-        return;
-      }
-      this.dispatch(msg);
-    };
-
-    this.ws.onclose = () => {
-      this.stopProbing();
-      this.handlers.onStatusChange?.(false, this.hub_id);
-      if (!this.closed) this.scheduleReconnect();
-    };
-
-    this.ws.onerror = () => {
-      this.ws?.close();
-    };
-  }
-
-  private dispatch(msg: Record<string, unknown>): void {
-    const tagged: Record<string, unknown> = { ...msg, _hub_id: this.hub_id };
-    const type = tagged.type as string | undefined;
+    const tagged = { ...ev, _hub_id: this.hub_id } as Record<string, unknown>;
+    const type = ev.type as string;
+    const h = this.handlers;
     if (type === "message" || type === "message_edited" || type === "message_deleted" || type === "reactions_updated" || type === "forum_event") {
-      this.handlers.onMessage?.(tagged);
+      h.onMessage?.(tagged);
     } else if (type === "dm") {
-      this.handlers.onDm?.(tagged);
+      h.onDm?.(tagged);
     } else if (type === "dm_member_changed") {
-      this.handlers.onDmMemberChanged?.(tagged);
+      h.onDmMemberChanged?.(tagged);
     } else if (type === "typing" || type === "dm_typing") {
-      this.handlers.onTyping?.(tagged);
+      h.onTyping?.(tagged);
     } else if (type === "voice_whisper_started" || type === "voice_whisper_stopped") {
-      // Whisper started/stopped carry only sender_pubkey (no channel_id).
-      this.handlers.onWhisper?.(tagged);
+      h.onWhisper?.(tagged);
     } else if (
       type === "video_participant_enabled" || type === "video_participant_disabled" || type === "video_participants" ||
       type === "video_offer_in" || type === "video_answer_in" || type === "video_ice_in"
     ) {
-      this.handlers.onVideo?.(tagged);
+      h.onVideo?.(tagged);
     } else if (
       type === "voice_joined" || type === "voice_participant_joined" || type === "voice_participant_left" ||
       type === "voice_participant_speaking" || type === "voice_participant_self_state" || type === "voice_roster_update" ||
       type === "voice_hands" || type === "voice_pins" || type === "voice_talk_granted" || type === "voice_rtc_answer"
     ) {
-      this.handlers.onVoiceState?.(tagged);
+      h.onVoiceState?.(tagged);
     } else if (
       type === "screen_share_started" || type === "screen_share_stopped" ||
       type === "hub_streams" ||
       type === "stream_publish_answer" || type === "stream_view_answer" || type === "stream_rtc_error"
     ) {
-      this.handlers.onScreenShare?.(tagged);
-    } else if (type === "pong") {
-      // The nonce *is* the send timestamp, so the round trip needs no table of
-      // outstanding probes: subtract and done. A pong for a probe sent before
-      // a reconnect simply reads as one large sample and ages out of the
-      // window.
-      const p = tagged as unknown as { nonce?: number; outbound_loss_pct?: number };
-      if (typeof p.nonce === "number") {
-        this.rttSamples = pushSample(this.rttSamples, Date.now() - p.nonce);
-      }
-      // Absent on a hub without the `voice.loss` capability, and absent while
-      // not sending voice. Both must read as "no number", never as 0.
-      this.outboundLossPct = typeof p.outbound_loss_pct === "number" ? p.outbound_loss_pct : null;
+      h.onScreenShare?.(tagged);
     } else if (type === "message_pinned" || type === "message_unpinned") {
-      this.handlers.onPin?.(tagged);
+      h.onPin?.(tagged);
     } else if (type === "poll_vote_updated") {
-      this.handlers.onPoll?.(tagged);
+      h.onPoll?.(tagged);
     } else if (type === "soundboard_played") {
-      this.handlers.onSoundboardPlayed?.(tagged);
+      h.onSoundboardPlayed?.(tagged);
     } else if (type === "error") {
       // A refused `voice_rtc_offer` settles the voice connect waiting on it.
-      if ((tagged as { context?: string }).context === "voice_rtc_offer") this.handlers.onVoiceState?.(tagged);
-      this.handlers.onError?.(tagged);
+      if (tagged.context === "voice_rtc_offer") h.onVoiceState?.(tagged);
+      h.onError?.(tagged);
     } else if (type === "lagged") {
       // The hub dropped an unknown number of events of ANY kind for this
       // socket (broadcast buffer overflow) — full resync, not just channels.
-      this.handlers.onLagged?.(this.hub_id);
+      h.onLagged?.(this.hub_id);
     } else if (type === "channels_updated") {
-      this.handlers.onChannelsUpdated?.(this.hub_id);
+      h.onChannelsUpdated?.(this.hub_id);
     } else if (type === "hub_updated") {
-      this.handlers.onHubUpdated?.(this.hub_id);
+      h.onHubUpdated?.(this.hub_id);
     } else if (type === "roles_updated") {
-      this.handlers.onRolesUpdated?.(this.hub_id);
+      h.onRolesUpdated?.(this.hub_id);
     } else if (type === "member_online") {
-      this.handlers.onMemberOnline?.(tagged.public_key as string, this.hub_id);
+      h.onMemberOnline?.(tagged.public_key as string, this.hub_id);
     } else if (type === "member_offline") {
-      this.handlers.onMemberOffline?.(tagged.public_key as string, this.hub_id);
+      h.onMemberOffline?.(tagged.public_key as string, this.hub_id);
     } else if (type === "member_updated") {
-      this.handlers.onMemberUpdated?.(
+      h.onMemberUpdated?.(
         tagged.public_key as string,
         (tagged.display_name as string | null) ?? null,
         (tagged.avatar as string | null) ?? null,
@@ -233,202 +194,147 @@ export class HubWebSocket {
         this.hub_id,
       );
     } else if (type === "member_status") {
-      this.handlers.onMemberStatus?.(
+      h.onMemberStatus?.(
         tagged.public_key as string,
         (tagged.status as string | null) ?? null,
         (tagged.custom as string | null) ?? null,
         this.hub_id,
       );
     } else if (type === "app_launch" || type === "app_open" || type === "app_close") {
-      this.handlers.onAppEvent?.(tagged);
+      h.onAppEvent?.(tagged);
     } else if (type === "voice_zone_created") {
-      this.handlers.onVoiceZoneCreated?.(tagged);
+      h.onVoiceZoneCreated?.(tagged);
     } else if (type === "voice_zone_destroyed") {
-      this.handlers.onVoiceZoneDestroyed?.(tagged);
+      h.onVoiceZoneDestroyed?.(tagged);
     } else if (type === "voice_position_updated") {
-      this.handlers.onVoicePositionUpdated?.(tagged);
+      h.onVoicePositionUpdated?.(tagged);
     } else if (type === "voice_zone_state") {
-      this.handlers.onVoiceZoneState?.(tagged);
+      h.onVoiceZoneState?.(tagged);
     } else if (type === "voice_move") {
-      this.handlers.onVoiceMove?.(tagged);
+      h.onVoiceMove?.(tagged);
     } else if (type === "voice_kicked") {
-      this.handlers.onVoiceKicked?.(tagged);
+      h.onVoiceKicked?.(tagged);
     } else if (type === "voice_key_received") {
-      this.handlers.onVoiceKeyReceived?.(tagged);
+      h.onVoiceKeyReceived?.(tagged);
     } else if (type === "voice_key_request") {
-      this.handlers.onVoiceKeyRequest?.(tagged);
+      h.onVoiceKeyRequest?.(tagged);
+    } else if (type !== "pong" && !IGNORED.has(type)) {
+      console.warn(`[ws] frame "${type}" from ${this.hub_id} has no handler`, ev);
     }
-  }
-
-  private scheduleReconnect(): void {
-    if (this.closed) return;
-    this.consecutiveFailures += 1;
-    // Past a few failures the token is the likeliest suspect, so ask for a
-    // fresh one — but keep our own retry armed regardless. Re-auth is a
-    // network call like any other and fails for reasons that say nothing
-    // about this session: a 429 off the shared auth limiter, a hub halfway
-    // through a restart. Returning here left no timer, no socket and no
-    // further attempt, while the UI went on announcing "Reconnecting…" for
-    // as long as the tab stayed open. A re-auth that *succeeds* calls
-    // close() on this socket, which cancels the timer set just below.
-    if (this.consecutiveFailures >= REAUTH_AFTER_FAILURES) {
-      this.handlers.onReauthNeeded?.(this.hub_id);
-    }
-    this.retryTimer = setTimeout(() => {
-      this.connect();
-    }, this.backoff);
-    this.backoff = Math.min(this.backoff * 2, BACKOFF_CAP);
   }
 
   /** Resolves once this socket is open, rejects if it never gets there.
    *
    * `send` below drops anything handed to it while the socket is still
-   * CONNECTING. On the app's own socket that is invisible — it has been open
+   * connecting. On the app's own socket that is invisible — it has been open
    * since boot — but a socket opened *in answer to a click* has not connected
    * yet on the next microtask, and the frame goes nowhere silently. That is
    * what alliance voice did: it built a socket to the allied hub and sent
    * `voice_join` immediately, so the join could only ever time out. Anyone
    * opening a socket and sending on it straight away wants this first.
    */
-  whenOpen(timeoutMs = 15_000): Promise<void> {
-    const socket = this.ws;
-    if (!socket) return Promise.reject(new Error("WebSocket was never created"));
-    if (socket.readyState === WebSocket.OPEN) return Promise.resolve();
-    return new Promise<void>((resolve, reject) => {
-      const done = (fn: () => void) => {
-        clearTimeout(timer);
-        socket.removeEventListener("open", onOpen);
-        socket.removeEventListener("close", onFail);
-        socket.removeEventListener("error", onFail);
-        fn();
-      };
-      const onOpen = () => done(resolve);
-      const onFail = () => done(() => reject(new Error("WebSocket closed before it opened")));
-      const timer = setTimeout(
-        () => done(() => reject(new Error("WebSocket did not open in time"))),
-        timeoutMs,
-      );
-      socket.addEventListener("open", onOpen);
-      socket.addEventListener("close", onFail);
-      socket.addEventListener("error", onFail);
-    });
+  async whenOpen(timeoutMs = 15_000): Promise<void> {
+    const stream = await this.ready;
+    if (!stream) throw new Error("WebSocket was never created");
+    return stream.whenOpen(timeoutMs);
   }
 
+  /** Frames handed to a socket that is not open are dropped, as they always
+   *  were: the hub's own state (subscriptions, presence, whisper opt-out) is
+   *  re-pushed on every reconnect by the app's onStatusChange. */
   send(msg: object): void {
-    if (this.ws?.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify(msg));
-    }
+    if (this.stream?.state === "open") this.stream.sendRaw(msg as RawClientMessage);
+  }
+
+  private sendFrame(msg: ClientMessage): void {
+    this.send(msg);
   }
 
   subscribeChannel(channelId: string): void {
-    this.send({ type: "subscribe", channel_id: channelId });
+    this.sendFrame({ type: "subscribe", channel_id: channelId });
   }
 
   unsubscribeChannel(channelId: string): void {
-    this.send({ type: "unsubscribe", channel_id: channelId });
+    this.sendFrame({ type: "unsubscribe", channel_id: channelId });
   }
 
   watchVoice(channelId: string): void {
-    this.send({ type: "voice_watch", channel_id: channelId });
+    this.sendFrame({ type: "voice_watch", channel_id: channelId });
   }
 
   // --- voice join travels over the main WS (the hub replies with
   // `voice_joined`, carrying the token for `voice_rtc_offer` — see
   // useVoice.handleVoiceJoin for the request/response pairing).
   joinVoice(channelId: string): void {
-    this.send({ type: "voice_join", channel_id: channelId });
+    this.sendFrame({ type: "voice_join", channel_id: channelId });
   }
 
   sendVoiceKeyOffer(channelId: string, bundles: VoiceKeyBundle[]): void {
-    this.send({ type: "voice_key_offer", channel_id: channelId, bundles });
+    this.sendFrame({ type: "voice_key_offer", channel_id: channelId, bundles });
   }
 
   // voice-transport-v3.md: bind a WebRTC data channel with the voice token;
   // the hub answers with `voice_rtc_answer`.
   sendVoiceRtcOffer(token: string, sdp: string) {
-    this.send({ type: "voice_rtc_offer", token, sdp });
+    this.sendFrame({ type: "voice_rtc_offer", token, sdp });
   }
 
   /** Reports a speech on/off edge. The hub fans it out as
    *  `voice_participant_speaking` and stamps `voice_last_active`, which is
    *  what the AFK sweep reads — so this is not only the indicator. */
   sendVoiceSpeaking(channelId: string, speaking: boolean): void {
-    this.send({ type: "voice_speaking", channel_id: channelId, speaking });
+    this.sendFrame({ type: "voice_speaking", channel_id: channelId, speaking });
   }
 
   sendVoiceSelfState(channelId: string, muted: boolean, deafened: boolean): void {
-    this.send({ type: "voice_self_state", channel_id: channelId, muted, deafened });
-  }
-
-  /** Round-trip probe. The hub echoes `nonce` untouched, so the caller times
-   *  it against its own clock and the hub keeps no state. */
-  sendPing(nonce: number): void {
-    this.send({ type: "ping", nonce });
+    this.sendFrame({ type: "voice_self_state", channel_id: channelId, muted, deafened });
   }
 
   /** Snapshot of the latency figures. Cheap to call — the UI polls it. */
   connectionStats(): RttStats {
-    return rttStats(this.rttSamples);
+    return this.stream?.connectionStats() ?? { rttMs: null, jitterMs: null, samples: 0 };
   }
 
   /** Outbound voice loss the relay reported on the last pong, or null. */
   outboundLossPercent(): number | null {
-    return this.outboundLossPct;
-  }
-
-  /** Starts probing. Called on open; the interval is cleared on close so a
-   *  dropped socket stops measuring instead of piling up failed sends. */
-  private startProbing(): void {
-    this.stopProbing();
-    const probe = () => {
-      try { this.sendPing(Date.now()); } catch { /* socket not ready */ }
-    };
-    probe();
-    this.pingTimer = setInterval(probe, PING_INTERVAL_MS) as unknown as number;
-  }
-
-  private stopProbing(): void {
-    if (this.pingTimer !== null) {
-      clearInterval(this.pingTimer);
-      this.pingTimer = null;
-    }
+    return this.stream?.outboundLossPercent() ?? null;
   }
 
   // --- Camera video signaling (full-mesh WebRTC, main WS) ---
   sendVideoEnable(channelId: string): void {
-    this.send({ type: "video_enable", channel_id: channelId });
+    this.sendFrame({ type: "video_enable", channel_id: channelId });
   }
   sendVideoDisable(channelId: string): void {
-    this.send({ type: "video_disable", channel_id: channelId });
+    this.sendFrame({ type: "video_disable", channel_id: channelId });
   }
   sendVideoOffer(channelId: string, toPubkey: string, sdp: string): void {
-    this.send({ type: "video_offer", channel_id: channelId, to_pubkey: toPubkey, sdp });
+    this.sendFrame({ type: "video_offer", channel_id: channelId, to_pubkey: toPubkey, sdp });
   }
   sendVideoAnswer(channelId: string, toPubkey: string, sdp: string): void {
-    this.send({ type: "video_answer", channel_id: channelId, to_pubkey: toPubkey, sdp });
+    this.sendFrame({ type: "video_answer", channel_id: channelId, to_pubkey: toPubkey, sdp });
   }
   sendVideoIce(channelId: string, toPubkey: string, candidate: string): void {
-    this.send({ type: "video_ice", channel_id: channelId, to_pubkey: toPubkey, candidate });
+    this.sendFrame({ type: "video_ice", channel_id: channelId, to_pubkey: toPubkey, candidate });
   }
 
   // --- Whisper control (main WS) ---
   startWhisper(targets: { type: string; id: string }[]): void {
-    this.send({ type: "voice_whisper_start", targets });
+    this.sendFrame({ type: "voice_whisper_start", targets });
   }
   stopWhisper(): void {
-    this.send({ type: "voice_whisper_stop" });
+    this.sendFrame({ type: "voice_whisper_stop" });
   }
   // Hub-side opt-out state is ephemeral (not persisted across the hub's own
   // reconnects), so callers must re-send this on every WS (re)connect —
   // see App.tsx's onStatusChange, which does exactly that.
   setWhisperOptout(enabled: boolean): void {
-    this.send({ type: "voice_whisper_optout", enabled });
+    this.sendFrame({ type: "voice_whisper_optout", enabled });
   }
 
   // --- Voice move (main WS, events.md §7.1) — eventId is present for every
   // staging-panel move (§7.5) and omitted for the Phase-1 right-click primitive.
   sendVoiceMove(targetPubkey: string, targetChannelId: string, eventId?: string): void {
-    this.send({
+    this.sendFrame({
       type: "voice_move",
       target_pubkey: targetPubkey,
       target_channel_id: targetChannelId,
@@ -438,32 +344,26 @@ export class HubWebSocket {
 
   // --- Hub-streams (cross-channel screen-share discovery) ---
   requestStreamList(): void {
-    this.send({ type: "stream_list" });
+    this.sendFrame({ type: "stream_list" });
   }
 
   /** Roster removal is WS-authoritative (voice-transport-v2.md): closing the
    *  voice data channel only clears the audio handle, so this is what
    *  actually takes us out of the channel participant list. */
   leaveVoice(channelId: string): void {
-    this.send({ type: "voice_leave", channel_id: channelId });
+    this.sendFrame({ type: "voice_leave", channel_id: channelId });
   }
 
   /** A manual retry: skip the backoff wait and try now. A socket that is
    *  open or already opening is left alone. */
   reconnectNow(): void {
-    if (this.closed) return;
-    const state = this.ws?.readyState;
-    if (state === WebSocket.OPEN || state === WebSocket.CONNECTING) return;
-    if (this.retryTimer !== null) clearTimeout(this.retryTimer);
-    this.retryTimer = null;
-    this.backoff = BACKOFF_INITIAL;
-    this.connect();
+    this.stream?.reconnectNow();
   }
 
   close(): void {
     this.closed = true;
-    if (this.retryTimer !== null) clearTimeout(this.retryTimer);
-    this.ws?.close();
-    this.ws = null;
+    this.stopReauthTimer();
+    this.stream?.close();
+    this.stream = null;
   }
 }

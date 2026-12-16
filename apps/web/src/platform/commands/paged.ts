@@ -1,3 +1,5 @@
+import { WavvonError, paginate } from "@wavvon/sdk";
+
 /**
  * Walk a hub list endpoint to exhaustion.
  *
@@ -5,7 +7,9 @@
  * previous page's last row. Everything on the client that reads one of these
  * wants the whole list — a member sidebar, an admin table, a pin panel — so a
  * page is never the answer, and stopping at the page size while saying nothing
- * is the truncation bug pagination was added to fix.
+ * is the truncation bug pagination was added to fix. The walk is the SDK's
+ * `paginate`; this wrapper turns the hub's advertised capabilities into its
+ * `supported` gate.
  *
  * `capabilities` is the hub's advertised list, and the `null` in it is
  * load-bearing (see `hubCapabilities`): a hub that predates the endpoint's
@@ -14,7 +18,13 @@
  * `maxPages` times and return that many copies of every row. Only take the
  * one-shot branch when the hub has actually said it lacks the capability;
  * unknown pages instead, which is correct against a new hub and covered by the
- * stall guard against an old one.
+ * pager's repeated-page guard against an old one.
+ *
+ * Network and hub errors propagate: a failed page is never a short list. Only
+ * the pager's own two give-ups (the page cap, a hub that ignores the cursor)
+ * return what was gathered, with a warning — the SDK throws there, but this
+ * client has always shown a long list over none, and the callers are admin
+ * tables and the member roster where a partial list is the better failure.
  */
 export async function fetchAllPages<T>(opts: {
   /** The hub's advertised capabilities — null when we have never asked it. */
@@ -30,35 +40,29 @@ export async function fetchAllPages<T>(opts: {
   /** Endpoint name, for the warnings. */
   label: string;
 }): Promise<T[]> {
-  if (opts.capabilities && !opts.capabilities.includes(opts.capability)) {
-    return opts.fetchPage(null);
-  }
-
+  const paged = !opts.capabilities || opts.capabilities.includes(opts.capability);
   const all: T[] = [];
-  let cursor: string | undefined;
-
-  for (let page = 0; page < opts.maxPages; page++) {
-    const params = new URLSearchParams({ limit: String(opts.pageSize) });
-    if (cursor) params.set("cursor", cursor);
-    const rows = await opts.fetchPage(params);
-    const next = rows.length > 0 ? opts.cursorOf(rows[rows.length - 1]) : undefined;
-
-    // Stall guard: the keyset comparison is strict, so a hub honouring the
-    // cursor can never hand back a page ending on the value we just sent. One
-    // that does is ignoring the cursor, and every further page is this one
-    // again.
-    if (next !== undefined && next === cursor) {
-      console.warn(`${opts.label}: hub is not advancing the cursor — stopping`);
+  try {
+    for await (const row of paginate<T>(
+      (cursor, limit) => {
+        if (!paged) return opts.fetchPage(null);
+        const params = new URLSearchParams({ limit: String(limit) });
+        if (cursor) params.set("cursor", cursor);
+        return opts.fetchPage(params);
+      },
+      (row) => opts.cursorOf(row) ?? "",
+      opts.pageSize,
+      { supported: paged, maxPages: opts.maxPages },
+    )) {
+      all.push(row);
+    }
+  } catch (e) {
+    if (e instanceof WavvonError && e.constructor === WavvonError) {
+      console.warn(`${opts.label}: ${e.message} (${all.length} rows)`);
       return all;
     }
-
-    all.push(...rows);
-    if (rows.length < opts.pageSize) return all;
-    cursor = next;
-    if (!cursor) return all;
+    throw e;
   }
-
-  console.warn(`${opts.label}: stopped at ${opts.maxPages} pages (${all.length} rows)`);
   return all;
 }
 

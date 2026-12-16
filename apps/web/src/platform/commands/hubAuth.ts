@@ -1,14 +1,7 @@
-import {
-  HubError,
-  HubUnavailableError,
-  WavvonClient,
-  deviceIdentity,
-  identityFromSeed,
-  type Identity,
-} from "@wavvon/sdk";
-import i18n from "@wavvon/i18n";
+import { WavvonClient } from "@wavvon/sdk";
 import { resolveSessionScope } from "@wavvon/ui";
-import { HubApiError } from "../http";
+import { asHubApiError } from "../http";
+import { sdkIdentity, type HubLoginIdentity } from "../hubClients";
 import { presentableCertifications } from "./certifications";
 
 // Login for every path that needs a hub token (add, restore, re-auth, a
@@ -23,13 +16,6 @@ export interface HubTokenResult {
   scope: "member" | "lobby";
 }
 
-export interface HubLoginIdentity {
-  seed_hex: string;
-  security_nonce: number;
-  security_level: number;
-  subkey_cert?: unknown;
-}
-
 export interface HubClientOptions {
   hubUrl: string;
   identity: HubLoginIdentity;
@@ -39,12 +25,6 @@ export interface HubClientOptions {
   /** The key this hub is saved under: an unendorsed change throws HubIdentityChangedError. */
   hubPublicKey?: string;
   onHubKeyRotation?: (oldPubkey: string, newPubkey: string) => void;
-}
-
-function sdkIdentity(id: HubLoginIdentity): Identity {
-  return id.subkey_cert
-    ? deviceIdentity({ seed: id.seed_hex, subkeyCert: id.subkey_cert as Parameters<typeof deviceIdentity>[0]["subkeyCert"] })
-    : identityFromSeed(id.seed_hex);
 }
 
 // One attempt per call: a retrying caller (restore) owns its own schedule, and
@@ -63,30 +43,6 @@ export function hubClient(opts: HubClientOptions): WavvonClient {
     certifications: (ctx) => presentableCertifications(ctx.authUrl, ctx.masterPubkey, ctx.publicKey),
     retry: { maxAttempts: 1 },
   });
-}
-
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
-}
-
-// A 429 or 5xx that outlasted the client's budget stays a status the caller
-// can tell is "not now"; an unreachable hub keeps the message fetchWithTimeout
-// used to give.
-async function asHubApiError<T>(hubUrl: string, run: () => Promise<T>): Promise<T> {
-  try {
-    return await run();
-  } catch (e) {
-    if (e instanceof HubError) throw new HubApiError(e.status, e.body);
-    if (e instanceof HubUnavailableError) {
-      if (e.lastStatus !== undefined) throw new HubApiError(e.lastStatus, e.message);
-      throw new Error(i18n.t("errors.could_not_reach", { host: hostOf(hubUrl) }));
-    }
-    throw e;
-  }
 }
 
 /** The hub's `/info`, read once per client. The cast is ours: the SDK types the documented fields only. */

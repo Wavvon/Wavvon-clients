@@ -1,14 +1,11 @@
 import type { LinkPreview } from "@shared/types";
+import { hubFetchWithToken } from "../http";
 
 export async function fetchLinkPreview(
   hubUrl: string,
   url: string,
   token: string,
 ): Promise<LinkPreview> {
-  const endpoint = `${hubUrl}/preview?url=${encodeURIComponent(url)}`;
-  const res = await fetch(endpoint, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!res.ok) throw new Error(`preview fetch failed: ${res.status}`);
+  const res = await hubFetchWithToken(hubUrl, token, `/preview?url=${encodeURIComponent(url)}`);
   return res.json() as Promise<LinkPreview>;
 }

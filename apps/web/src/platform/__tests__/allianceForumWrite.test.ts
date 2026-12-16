@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { setSession, setActiveHubId, resetHubSessions } from "../session";
+import { stubFetch, clientFor } from "./fetchStub";
 import {
   createAllianceChannelPost,
   createAllianceChannelReply,
@@ -19,7 +20,7 @@ import { HubApiError } from "../http";
 const HUB_URL = "https://hub.example";
 const HUB_ID = "hub-pub-key";
 
-beforeEach(() => {
+beforeEach(async () => {
   resetHubSessions();
   setSession(HUB_ID, {
     hub_id: HUB_ID,
@@ -31,6 +32,7 @@ beforeEach(() => {
     ws: null,
   });
   setActiveHubId(HUB_ID);
+  await clientFor(HUB_URL, "tok");
 });
 
 describe("createAllianceChannelPost", () => {
@@ -41,7 +43,7 @@ describe("createAllianceChannelPost", () => {
       expect(JSON.parse(init!.body as string)).toEqual({ title: "Hello", body: "World" });
       return new Response(JSON.stringify({ id: "post-1" }), { status: 201 });
     });
-    vi.stubGlobal("fetch", fetchMock);
+    stubFetch(fetchMock);
 
     const res = await createAllianceChannelPost("all-1", "chan-1", "Hello", "World");
     expect(res).toEqual({ id: "post-1" });
@@ -51,7 +53,7 @@ describe("createAllianceChannelPost", () => {
     const fetchMock = vi.fn(async () =>
       new Response("forum_remote_write_disabled", { status: 403 })
     );
-    vi.stubGlobal("fetch", fetchMock);
+    stubFetch(fetchMock);
 
     await expect(createAllianceChannelPost("all-1", "chan-1", "Hello", "World")).rejects.toMatchObject({
       status: 403,
@@ -67,7 +69,7 @@ describe("createAllianceChannelReply", () => {
       expect(JSON.parse(init!.body as string)).toEqual({ body: "hi", reply_to_id: "reply-0" });
       return new Response(JSON.stringify({ id: "reply-1" }), { status: 201 });
     });
-    vi.stubGlobal("fetch", fetchMock);
+    stubFetch(fetchMock);
 
     const res = await createAllianceChannelReply("all-1", "chan-1", "post-1", "hi", "reply-0");
     expect(res).toEqual({ id: "reply-1" });
@@ -82,7 +84,7 @@ describe("reactAllianceForum", () => {
       expect(JSON.parse(init!.body as string)).toEqual({ emoji: "👍" });
       return new Response(null, { status: 201 });
     });
-    vi.stubGlobal("fetch", fetchMock);
+    stubFetch(fetchMock);
 
     await expect(reactAllianceForum("all-1", "chan-1", "post-1", null, "👍", true)).resolves.toBeUndefined();
   });
@@ -95,7 +97,7 @@ describe("reactAllianceForum", () => {
       expect(init?.method).toBe("DELETE");
       return new Response(null, { status: 204 });
     });
-    vi.stubGlobal("fetch", fetchMock);
+    stubFetch(fetchMock);
 
     await expect(reactAllianceForum("all-1", "chan-1", "post-1", "r-1", "👍", false)).resolves.toBeUndefined();
   });

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { RttStats } from "../platform/connectionStats";
+import type { RttStats } from "@wavvon/sdk";
 
 /** How often the readout refreshes. Slower than the 2 s probe on purpose:
  *  the numbers are rolling averages, and repainting faster than they can

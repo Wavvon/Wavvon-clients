@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import type { SubkeyCert } from "@shared/types";
 import { masterPublicKeyHex } from "@wavvon/core";
 import { setSession, setActiveHubId, resetHubSessions } from "../session";
+import { stubFetch, clientFor } from "./fetchStub";
 import { ensureHomeHubDesignation, ensureSelfDeviceCert } from "../commands/identity";
 
 const HUB_URL = "https://hub.example";
@@ -22,7 +23,7 @@ vi.mock("@identity/index", async () => {
   return { ...actual, saveIdentity: vi.fn(async (rec: unknown) => { saved.push(rec); }) };
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   saved.length = 0;
   resetHubSessions();
   setSession(HUB_ID, {
@@ -35,12 +36,13 @@ beforeEach(() => {
     ws: null,
   });
   setActiveHubId(HUB_ID);
+  await clientFor(HUB_URL, "active-token");
 });
 
 describe("ensureHomeHubDesignation", () => {
   it("publishes this hub as slot 0 when the account has no designation", async () => {
     const posted: unknown[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    stubFetch(vi.fn(async (url: string, init?: RequestInit) => {
       if ((init?.method ?? "GET") === "GET") return new Response("Not found", { status: 404 });
       posted.push(JSON.parse(init?.body as string));
       expect(url).toContain("/designation");
@@ -65,7 +67,7 @@ describe("ensureHomeHubDesignation", () => {
         { status: 200 },
       ),
     );
-    vi.stubGlobal("fetch", fetchMock);
+    stubFetch(fetchMock);
 
     await ensureHomeHubDesignation({ seed_hex: SEED }, HUB_URL);
 
@@ -74,7 +76,7 @@ describe("ensureHomeHubDesignation", () => {
 
   it("does nothing on a paired device — a subkey cannot sign a HomeHubList", async () => {
     const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
-    vi.stubGlobal("fetch", fetchMock);
+    stubFetch(fetchMock);
 
     await ensureHomeHubDesignation({ seed_hex: SEED, subkey_cert: pairedCert() }, HUB_URL);
 
@@ -87,7 +89,7 @@ describe("ensureHomeHubDesignation", () => {
   // designation again — and nothing else would say so.
   it("still publishes for a device holding a cert it signed itself", async () => {
     const posted: unknown[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
+    stubFetch(vi.fn(async (_url: string, init?: RequestInit) => {
       if ((init?.method ?? "GET") === "GET") return new Response("Not found", { status: 404 });
       posted.push(JSON.parse(init?.body as string));
       return new Response("{}", { status: 200 });
@@ -102,7 +104,7 @@ describe("ensureHomeHubDesignation", () => {
 describe("ensureSelfDeviceCert", () => {
   it("issues and registers a master-signed cert for a device that has none", async () => {
     const posted: { url: string; body: SubkeyCert }[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    stubFetch(vi.fn(async (url: string, init?: RequestInit) => {
       posted.push({ url, body: JSON.parse(init?.body as string) as SubkeyCert });
       return new Response("{}", { status: 200 });
     }));
@@ -127,7 +129,7 @@ describe("ensureSelfDeviceCert", () => {
 
   it("does nothing when a cert already exists, paired device included", async () => {
     const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
-    vi.stubGlobal("fetch", fetchMock);
+    stubFetch(fetchMock);
 
     await ensureSelfDeviceCert(
       { id: "x", seed_hex: SEED, security_nonce: 0, security_level: 0, subkey_cert: pairedCert() },
@@ -148,7 +150,7 @@ describe("ensureSelfDeviceCert", () => {
 describe("publishing a designation is a first-hub-only act", () => {
   it("would overwrite the list with a single hub if called on a later join", async () => {
     const posted: { hubs: string[]; sequence: number }[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
+    stubFetch(vi.fn(async (_url: string, init?: RequestInit) => {
       if ((init?.method ?? "GET") === "GET") return new Response("Not found", { status: 404 });
       posted.push(JSON.parse(init?.body as string));
       return new Response("{}", { status: 200 });

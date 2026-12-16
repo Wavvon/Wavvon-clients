@@ -1,7 +1,7 @@
 import { hexToBytes, bytesToHex, masterPublicKeyHex, masterSeedHex } from "@wavvon/core";
 import { dmFetch, dmSession } from "../dmHub";
 import { fetchAllPages, LIST_CURSOR_CAP, LIST_MAX_PAGES, LIST_PAGE_SIZE } from "./paged";
-import { hubFetch, rawFetch, HubApiError } from "../http";
+import { hubFetch, hubFetchWithToken, rawFetch, HubApiError } from "../http";
 import { activeSession, allSessions } from "../session";
 import { seatOf } from "../seat";
 import i18n from "@wavvon/i18n";
@@ -608,11 +608,7 @@ export async function publishDhKey(): Promise<void> {
     try {
       const record = await dhKeyRecord(await seatOf(s));
       if (!record) return;
-      await rawFetch(`${s.hub_url}${record.path}`, {
-        method: "PUT",
-        headers: { Authorization: `Bearer ${s.token}` },
-        body: record.body,
-      });
+      await hubFetchWithToken(s.hub_url, s.token, record.path, { method: "PUT", body: record.body });
     } catch {
       // One unreachable hub must not stop the others; the next session
       // (re)start publishes again.
@@ -637,9 +633,5 @@ export async function publishDhKey(): Promise<void> {
 export async function publishDhKeyTo(hubUrl: string, token: string, seatedAs?: string): Promise<void> {
   const record = await dhKeyRecord(seatedAs);
   if (!record) return;
-  await rawFetch(`${hubUrl}${record.path}`, {
-    method: "PUT",
-    headers: { Authorization: `Bearer ${token}` },
-    body: record.body,
-  });
+  await hubFetchWithToken(hubUrl, token, record.path, { method: "PUT", body: record.body });
 }

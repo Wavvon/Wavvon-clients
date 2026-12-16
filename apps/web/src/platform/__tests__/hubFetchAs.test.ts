@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { setActiveAccountId, type IdentityRecord } from "../../identity/store";
 import { setSession, setActiveHubId, resetHubSessions } from "../session";
+import { stubFetch, clientFor } from "./fetchStub";
 import { hubFetchAs } from "../hubFetchAs";
 
 // hubFetchAs (see platform/hubFetchAs.ts) is the mechanism behind "manage any
@@ -55,7 +56,7 @@ function resetStorages() {
   for (const k of Object.keys(sessionStorageData)) delete sessionStorageData[k];
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   resetStorages();
   resetHubSessions();
   setActiveAccountId(ACTIVE_ID);
@@ -69,6 +70,7 @@ beforeEach(() => {
     ws: null,
   });
   setActiveHubId(HUB_ID);
+  await clientFor(HUB_URL, "active-token");
 });
 
 describe("hubFetchAs", () => {
@@ -78,7 +80,7 @@ describe("hubFetchAs", () => {
       expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer active-token");
       return new Response("{}", { status: 200 });
     });
-    vi.stubGlobal("fetch", fetchMock);
+    stubFetch(fetchMock);
 
     await hubFetchAs(activeAccount, "/some/path");
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -100,7 +102,7 @@ describe("hubFetchAs", () => {
       }
       throw new Error(`unexpected fetch ${url}`);
     });
-    vi.stubGlobal("fetch", fetchMock);
+    stubFetch(fetchMock);
 
     const res = await hubFetchAs(otherAccount, "/some/path");
     expect(res.ok).toBe(true);
@@ -129,7 +131,7 @@ describe("hubFetchAs", () => {
       }
       throw new Error(`unexpected fetch ${url} — should have reused the cached token`);
     });
-    vi.stubGlobal("fetch", fetchMock);
+    stubFetch(fetchMock);
 
     await hubFetchAs(otherAccount, "/some/path");
     expect(fetchMock).toHaveBeenCalledTimes(1);
