@@ -22,7 +22,7 @@ const fileList = (name: string) => [new File(["x"], name)] as unknown as FileLis
 
 describe("what waits in a message box", () => {
   it("keeps both a refused text and what was written meanwhile", () => {
-    expect(takeText("a", "first")("second")).toBe("first\nsecond");
+    expect(takeText("a", "first")("second")).toBe("first second");
     expect(takeText("b", "first")("")).toBe("first");
     expect(takeText("c", "")("second")).toBe("second");
   });
@@ -31,7 +31,7 @@ describe("what waits in a message box", () => {
     const box = `order-${a}`;
     const sends = [takeText(box, "one"), takeText(box, "two")];
     const held = sends[a]("typing");
-    expect(sends[b](held)).toBe("one\ntwo\ntyping");
+    expect(sends[b](held)).toBe("one two typing");
   });
 
   it("does not repeat a refused text that was sent again", () => {
@@ -39,7 +39,14 @@ describe("what waits in a message box", () => {
     const resent = takeText("again", "one");
     const later = takeText("again", "two");
     expect(later("")).toBe("two");
-    expect(resent("two")).toBe("one\ntwo");
+    expect(resent("two")).toBe("one two");
+  });
+
+  it("does not split a refused text the reader has gone on writing", () => {
+    const one = takeText("continued", "one");
+    const two = takeText("continued", "two");
+    expect(one("")).toBe("one");
+    expect(two("one more")).toBe("one more two");
   });
 
   it("puts the files of refused sends back in the order they were picked", () => {
