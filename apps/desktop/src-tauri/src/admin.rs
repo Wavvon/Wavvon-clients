@@ -1291,7 +1291,7 @@ async fn banlist_request<T: serde::de::DeserializeOwned>(
     if !resp.status().is_success() {
         return Err(resp.text());
     }
-    // A 204 has no body, and the routes that answer one are typed `()` here.
+    // A 204 has no body.
     let text = resp.text();
     serde_json::from_str(if text.trim().is_empty() {
         "null"
@@ -1299,6 +1299,18 @@ async fn banlist_request<T: serde::de::DeserializeOwned>(
         &text
     })
     .map_err(|e| format!("Invalid response: {e}"))
+}
+
+/// A write whose answer nobody reads: some routes send back the row, some nothing.
+async fn banlist_send(
+    state: &AppState,
+    method: reqwest::Method,
+    path: &str,
+    body: Option<serde_json::Value>,
+) -> Result<(), String> {
+    banlist_request::<serde::de::IgnoredAny>(state, method, path, body)
+        .await
+        .map(drop)
 }
 
 #[tauri::command]
@@ -1360,7 +1372,7 @@ pub(crate) async fn add_banlist_source(
     policy: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    banlist_request::<()>(
+    banlist_send(
         &state,
         reqwest::Method::POST,
         "/admin/banlist/sources",
@@ -1374,7 +1386,7 @@ pub(crate) async fn remove_banlist_source(
     url: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    banlist_request::<()>(
+    banlist_send(
         &state,
         reqwest::Method::DELETE,
         "/admin/banlist/sources",
@@ -1389,7 +1401,7 @@ pub(crate) async fn update_banlist_source_policy(
     policy: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    banlist_request::<()>(
+    banlist_send(
         &state,
         reqwest::Method::PATCH,
         "/admin/banlist/sources",
@@ -1405,7 +1417,7 @@ pub(crate) async fn add_banlist_override(
     reason: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    banlist_request::<()>(
+    banlist_send(
         &state,
         reqwest::Method::POST,
         "/admin/banlist/overrides",
@@ -1427,7 +1439,7 @@ pub(crate) async fn remove_banlist_override(
         "/admin/banlist/overrides/{}",
         percent_encode(&target_pubkey)
     );
-    banlist_request::<()>(&state, reqwest::Method::DELETE, &path, None).await
+    banlist_send(&state, reqwest::Method::DELETE, &path, None).await
 }
 
 #[tauri::command]
@@ -1435,7 +1447,7 @@ pub(crate) async fn set_banlist_publish(
     publish: bool,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    banlist_request::<()>(
+    banlist_send(
         &state,
         reqwest::Method::PATCH,
         "/admin/settings/banlist",

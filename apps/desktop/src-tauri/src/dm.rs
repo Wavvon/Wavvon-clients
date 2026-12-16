@@ -337,12 +337,10 @@ pub(crate) async fn update_dm_blocks(
     let hub = active_api(&state)?;
     #[derive(serde::Serialize)]
     struct Payload {
-        blocked_pubkeys: Vec<String>,
+        pubkeys: Vec<String>,
     }
     hub.put("/identity/dm-blocks")
-        .json(&Payload {
-            blocked_pubkeys: blocked,
-        })
+        .json(&Payload { pubkeys: blocked })
         .send_ok()
         .await?;
     Ok(())

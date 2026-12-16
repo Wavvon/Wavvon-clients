@@ -1064,6 +1064,11 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
         .catch(() => setActiveHubTimezone(null));
 
       const ch = await invoke<Channel[]>("list_channels");
+      // Before the channel list is set: that opens a channel, whose messages
+      // would be cleared as they arrive.
+      channelMessages.setSelectedAllianceChannel(null);
+      channelMessages.setAllianceMessages([]);
+      channelMessages.setMessages([]);
       setChannels(ch);
       setMyRoles(me?.roles ?? []);
       const u = await invoke<User[]>("list_users");
@@ -1076,10 +1081,6 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
           .then((counts) => seedUnreadFromServer(hubId, counts))
           .catch(() => {});
       }
-      // Reset selection when switching hub
-      channelMessages.setSelectedAllianceChannel(null);
-      channelMessages.setAllianceMessages([]);
-      channelMessages.setMessages([]);
       await loadAlliances();
     } catch (e) {
       setError(String(e));

@@ -232,13 +232,6 @@ export type { PollOption, Poll, RsvpStatus, EventRsvp, EventSlot, HubEvent, Even
 
 export type { LinkPreview } from "@wavvon/ui";
 
-// ---- Typed Tauri errors ----
-
-export type AppError = {
-  code: "NotFound" | "Forbidden" | "RateLimit" | "Network" | "Internal";
-  message: string;
-};
-
 export interface TauriFile extends File {
   path?: string;
 }

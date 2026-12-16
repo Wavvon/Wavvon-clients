@@ -1,6 +1,6 @@
 use crate::hub_api::Multipart;
 use crate::state::{active_api, AppState};
-use crate::types::{map_http_status, AppError, MessageInfo};
+use crate::types::MessageInfo;
 use tauri::State;
 
 pub(crate) fn urlencoding_emoji(s: &str) -> String {
@@ -24,8 +24,8 @@ pub(crate) async fn get_messages(
     channel_id: String,
     cursor: Option<String>,
     state: State<'_, AppState>,
-) -> Result<Vec<MessageInfo>, AppError> {
-    let hub = active_api(&state).map_err(AppError::Internal)?;
+) -> Result<Vec<MessageInfo>, String> {
+    let hub = active_api(&state)?;
     let mut query = vec![("limit", "50".to_string())];
     if let Some(cursor) = cursor {
         query.push(("cursor", cursor));
@@ -36,12 +36,9 @@ pub(crate) async fn get_messages(
         .send()
         .await?;
     if !resp.status().is_success() {
-        let status = resp.status();
-        let body = resp.text();
-        return Err(map_http_status(status, body));
+        return Err(resp.text());
     }
-    let mut messages: Vec<MessageInfo> =
-        resp.json().map_err(|e| AppError::Internal(e.to_string()))?;
+    let mut messages: Vec<MessageInfo> = resp.json().map_err(|e| e.to_string())?;
     messages.reverse();
     Ok(messages)
 }
@@ -68,8 +65,8 @@ pub(crate) async fn add_reaction(
     message_id: String,
     emoji: String,
     state: State<'_, AppState>,
-) -> Result<(), AppError> {
-    let hub = active_api(&state).map_err(AppError::Internal)?;
+) -> Result<(), String> {
+    let hub = active_api(&state)?;
     let resp = hub
         .post(format!(
             "/channels/{channel_id}/messages/{message_id}/reactions"
@@ -78,9 +75,7 @@ pub(crate) async fn add_reaction(
         .send()
         .await?;
     if !resp.status().is_success() {
-        let status = resp.status();
-        let body = resp.text();
-        return Err(map_http_status(status, body));
+        return Err(resp.text());
     }
     Ok(())
 }
@@ -91,8 +86,8 @@ pub(crate) async fn remove_reaction(
     message_id: String,
     emoji: String,
     state: State<'_, AppState>,
-) -> Result<(), AppError> {
-    let hub = active_api(&state).map_err(AppError::Internal)?;
+) -> Result<(), String> {
+    let hub = active_api(&state)?;
     let encoded = urlencoding_emoji(&emoji);
     let resp = hub
         .delete(format!(
@@ -101,9 +96,7 @@ pub(crate) async fn remove_reaction(
         .send()
         .await?;
     if !resp.status().is_success() {
-        let status = resp.status();
-        let body = resp.text();
-        return Err(map_http_status(status, body));
+        return Err(resp.text());
     }
     Ok(())
 }
@@ -153,8 +146,8 @@ pub(crate) async fn send_message(
     reply_to: Option<String>,
     sticker_id: Option<String>,
     state: State<'_, AppState>,
-) -> Result<MessageInfo, AppError> {
-    let hub = active_api(&state).map_err(AppError::Internal)?;
+) -> Result<MessageInfo, String> {
+    let hub = active_api(&state)?;
     let mut body = serde_json::json!({
         "content": content,
         "attachment_ids": attachment_ids.unwrap_or_default(),
@@ -169,11 +162,9 @@ pub(crate) async fn send_message(
         .send()
         .await?;
     if !resp.status().is_success() {
-        let status = resp.status();
-        let body = resp.text();
-        return Err(map_http_status(status, body));
+        return Err(resp.text());
     }
-    resp.json().map_err(|e| AppError::Internal(e.to_string()))
+    resp.json().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -182,19 +173,17 @@ pub(crate) async fn edit_message(
     message_id: String,
     content: String,
     state: State<'_, AppState>,
-) -> Result<MessageInfo, AppError> {
-    let hub = active_api(&state).map_err(AppError::Internal)?;
+) -> Result<MessageInfo, String> {
+    let hub = active_api(&state)?;
     let resp = hub
         .patch(format!("/channels/{channel_id}/messages/{message_id}"))
         .json(&serde_json::json!({ "content": content }))
         .send()
         .await?;
     if !resp.status().is_success() {
-        let status = resp.status();
-        let body = resp.text();
-        return Err(map_http_status(status, body));
+        return Err(resp.text());
     }
-    resp.json().map_err(|e| AppError::Internal(e.to_string()))
+    resp.json().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -202,16 +191,14 @@ pub(crate) async fn delete_message(
     channel_id: String,
     message_id: String,
     state: State<'_, AppState>,
-) -> Result<(), AppError> {
-    let hub = active_api(&state).map_err(AppError::Internal)?;
+) -> Result<(), String> {
+    let hub = active_api(&state)?;
     let resp = hub
         .delete(format!("/channels/{channel_id}/messages/{message_id}"))
         .send()
         .await?;
     if !resp.status().is_success() {
-        let status = resp.status();
-        let body = resp.text();
-        return Err(map_http_status(status, body));
+        return Err(resp.text());
     }
     Ok(())
 }
@@ -276,7 +263,7 @@ pub(crate) async fn forum_create_post(
     let hub = active_api(&state)?;
     let resp = hub
         .post(format!("/channels/{channel_id}/posts"))
-        .json(&serde_json::json!({ "title": title, "body": body, "tag_ids": tag_ids, "attachment_ids": attachment_ids }))
+        .json(&serde_json::json!({ "title": title, "body": body, "tag_ids": tag_ids, "attachment_ids": attachment_ids.unwrap_or_default() }))
         .send()
         .await
         .map_err(|e| e.to_string())?;
@@ -300,7 +287,7 @@ pub(crate) async fn forum_create_reply(
         .post(format!(
             "/channels/{channel_id}/posts/{post_id}/replies"
         ))
-        .json(&serde_json::json!({ "body": body, "reply_to_id": reply_to_id, "attachment_ids": attachment_ids }))
+        .json(&serde_json::json!({ "body": body, "reply_to_id": reply_to_id, "attachment_ids": attachment_ids.unwrap_or_default() }))
         .send()
         .await
         .map_err(|e| e.to_string())?;

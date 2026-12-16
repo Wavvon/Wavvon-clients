@@ -11,8 +11,6 @@ use serde::Serialize;
 use serde_json::Value;
 use wavvon_sdk::{Client, Error};
 
-use crate::types::AppError;
-
 /// The hub gave no answer, or refused to sign us in again.
 #[derive(Debug)]
 pub(crate) struct NoAnswer(String);
@@ -23,9 +21,9 @@ impl std::fmt::Display for NoAnswer {
     }
 }
 
-impl From<NoAnswer> for AppError {
+impl From<NoAnswer> for String {
     fn from(e: NoAnswer) -> Self {
-        AppError::Network(e.0)
+        e.0
     }
 }
 
@@ -230,10 +228,12 @@ pub(crate) struct Multipart {
     body: Vec<u8>,
 }
 
-/// A quoted header parameter, escaped the way browsers do it.
+/// A quoted header parameter. The hub keeps what it reads, so a quote is escaped
+/// with a backslash, which it undoes, and not as `%22`, which it does not.
 fn param(value: &str) -> String {
     value
-        .replace('"', "%22")
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
         .replace('\r', "%0D")
         .replace('\n', "%0A")
 }
@@ -419,7 +419,7 @@ mod tests {
         );
         assert!(sent.contains("name=\"name\"\r\n\r\nwave\r\n"), "{sent}");
         assert!(
-            sent.contains("name=\"file\"; filename=\"a%22b.png\"\r\nContent-Type: image/png\r\n\r\nPIXELS\r\n"),
+            sent.contains("name=\"file\"; filename=\"a\\\"b.png\"\r\nContent-Type: image/png\r\n\r\nPIXELS\r\n"),
             "{sent}"
         );
         assert!(sent.ends_with("--\r\n"), "{sent}");

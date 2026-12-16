@@ -132,7 +132,10 @@ async fn connect_hub(
 
     {
         let mut hubs = state.hubs.lock().unwrap();
-        hubs.insert(hub_id.clone(), session);
+        // The page connects again after a reload, and the hub counts sockets.
+        if let Some(previous) = hubs.insert(hub_id.clone(), session) {
+            previous.ws_task.abort();
+        }
     }
 
     {
