@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export interface PendingFile {
   file: File;
@@ -14,34 +14,43 @@ export interface PendingFilesState {
   clear: () => void;
 }
 
-export function usePendingFiles(): PendingFilesState {
-  const [files, setFiles] = useState<PendingFile[]>([]);
-  const live = useRef<PendingFile[]>([]);
-  live.current = files;
+const NONE: PendingFile[] = [];
 
-  useEffect(() => () => live.current.forEach((f) => URL.revokeObjectURL(f.objectUrl)), []);
+/** The files waiting in a channel's box. Each channel keeps its own, so one
+ *  picked in a channel is never sent to another. What this returns acts on the
+ *  channel it was rendered for, also when a send ends after the reader left. */
+export function usePendingFiles(channelId: string | null): PendingFilesState {
+  const [byChannel, setByChannel] = useState<Record<string, PendingFile[]>>({});
+  const live = useRef(byChannel);
+  live.current = byChannel;
 
-  const add = useCallback((list: FileList | null) => {
-    if (!list || list.length === 0) return;
-    const added = Array.from(list).map((file) => ({ file, objectUrl: URL.createObjectURL(file), asFile: false }));
-    setFiles((prev) => [...prev, ...added]);
-  }, []);
+  useEffect(
+    () => () => Object.values(live.current).flat().forEach((f) => URL.revokeObjectURL(f.objectUrl)),
+    [],
+  );
 
-  const remove = useCallback((index: number) => {
-    setFiles((prev) => {
-      if (prev[index]) URL.revokeObjectURL(prev[index].objectUrl);
-      return prev.filter((_, i) => i !== index);
-    });
-  }, []);
+  const files = (channelId && byChannel[channelId]) || NONE;
 
-  const toggleAsFile = useCallback((index: number) => {
-    setFiles((prev) => prev.map((f, i) => (i === index ? { ...f, asFile: !f.asFile } : f)));
-  }, []);
+  function update(change: (held: PendingFile[]) => PendingFile[]) {
+    if (!channelId) return;
+    setByChannel((prev) => ({ ...prev, [channelId]: change(prev[channelId] ?? NONE) }));
+  }
 
-  const clear = useCallback(() => {
-    live.current.forEach((f) => URL.revokeObjectURL(f.objectUrl));
-    setFiles([]);
-  }, []);
-
-  return { files, add, remove, toggleAsFile, clear };
+  return {
+    files,
+    add: (list) => {
+      if (!channelId || !list || list.length === 0) return;
+      const added = Array.from(list).map((file) => ({ file, objectUrl: URL.createObjectURL(file), asFile: false }));
+      update((held) => [...held, ...added]);
+    },
+    remove: (index) => {
+      if (files[index]) URL.revokeObjectURL(files[index].objectUrl);
+      update((held) => held.filter((_, i) => i !== index));
+    },
+    toggleAsFile: (index) => update((held) => held.map((f, i) => (i === index ? { ...f, asFile: !f.asFile } : f))),
+    clear: () => {
+      files.forEach((f) => URL.revokeObjectURL(f.objectUrl));
+      update((held) => held.filter((f) => !files.includes(f)));
+    },
+  };
 }

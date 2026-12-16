@@ -125,13 +125,19 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
     if (seq === loadSeqRef.current) setAllianceChannels(byId);
   }
 
+  // Bumped by every change of the open channel: an answer that arrives after
+  // the next change is another channel's.
+  const openSeqRef = useRef(0);
+
   function clearSelectedAllianceChannel() {
+    openSeqRef.current++;
     setSelectedAllianceChannel(null);
     setAllianceMessages([]);
     setAllianceReadRefused(false);
   }
 
   async function selectAllianceChannel(alliance: AllianceInfo, channel: AllianceSharedChannel) {
+    const seq = ++openSeqRef.current;
     setSelectedAllianceChannel({
       alliance_id: alliance.id,
       alliance_name: alliance.name,
@@ -140,8 +146,10 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
     setAllianceMessages([]);
     setAllianceReadRefused(false);
     try {
-      setAllianceMessages(await deps.getChannelMessages(alliance.id, channel.channel_id));
+      const messages = await deps.getChannelMessages(alliance.id, channel.channel_id);
+      if (seq === openSeqRef.current) setAllianceMessages(messages);
     } catch (e) {
+      if (seq !== openSeqRef.current) return;
       if (isAllianceReadNotGranted(e)) setAllianceReadRefused(true);
       else deps.onError(errorText(e));
     }
@@ -150,6 +158,7 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
   async function sendAllianceMessage(content: string): Promise<boolean> {
     if (!selectedAllianceChannel) return false;
     const { alliance_id, channel } = selectedAllianceChannel;
+    const seq = openSeqRef.current;
     const { ok, messages } = await sendToAllianceChannel(
       {
         send: (text) => deps.sendChannelMessage(alliance_id, channel.channel_id, text),
@@ -158,7 +167,7 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
       },
       content,
     );
-    if (messages) setAllianceMessages(messages);
+    if (messages && seq === openSeqRef.current) setAllianceMessages(messages);
     return ok;
   }
 

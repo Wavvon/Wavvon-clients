@@ -131,7 +131,6 @@ export function useChannelMessages({
 }: ChannelMessagesParams): ChannelMessagesReturn {
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputText, setInputTextState] = useState("");
-  const pendingFiles = usePendingFiles();
   const [replyTarget, setReplyTarget] = useState<Message | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editingDraft, setEditingDraft] = useState("");
@@ -142,6 +141,7 @@ export function useChannelMessages({
   const [searchResults, setSearchResults] = useState<Message[] | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [selectedChannel, setSelectedChannel] = useState<Channel | null>(null);
+  const pendingFiles = usePendingFiles(selectedChannel?.id ?? null);
   const [firstUnreadId, setFirstUnreadId] = useState<string | null>(null);
   // Set by "Mark as unread": leaving the channel must not mark it read again.
   const markedUnreadRef = useRef(false);
@@ -417,6 +417,8 @@ export function useChannelMessages({
     closeSearch();
     setSelectedChannel(channel);
     setMessages([]);
+    setReplyTarget(null);
+    setEditingMessageId(null);
     clearAllTyping();
     const hubId = activeHubIdRef.current;
     if (hubId) {
@@ -528,8 +530,9 @@ export function useChannelMessages({
 
   async function handleSendAllianceMessage() {
     if (!selectedAllianceChannel || !inputText.trim()) return;
+    const seq = openSeqRef.current;
     if (await sendAllianceMessage(inputText)) {
-      setInputText("");
+      if (seq === openSeqRef.current) setInputText("");
       onMessageSent?.();
     }
   }

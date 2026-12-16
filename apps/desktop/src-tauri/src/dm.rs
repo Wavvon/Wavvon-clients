@@ -27,7 +27,7 @@ async fn active_dms(state: &AppState) -> Result<(Dms, wavvon_sdk::Client, String
 fn dm_err(e: Error) -> String {
     match e {
         Error::DhKeyChanged { .. } => "dh_key_changed".to_string(),
-        other => other.to_string(),
+        other => crate::hub_api::sdk_error_text(&other),
     }
 }
 

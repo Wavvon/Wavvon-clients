@@ -178,11 +178,7 @@ impl HubRequest {
                     body: body.into(),
                 })
             }
-            Err(Error::Transient { last, .. }) => {
-                eprintln!("[hub] {} did not answer: {last}", self.path);
-                return Err(NoAnswer("The hub is not answering".into()));
-            }
-            Err(e) => return Err(NoAnswer(e.to_string())),
+            Err(e) => return Err(NoAnswer(sdk_error_text(&e))),
         };
         Ok(HubAnswer {
             status: StatusCode::from_u16(resp.status).map_err(|e| NoAnswer(e.to_string()))?,
@@ -206,6 +202,20 @@ impl HubRequest {
             .await?
             .json()
             .map_err(|e| format!("Invalid: {e}"))
+    }
+}
+
+/// What an SDK failure says to the person using the app.
+pub(crate) fn sdk_error_text(e: &Error) -> String {
+    match e {
+        Error::Transient {
+            answer: None, last, ..
+        } => {
+            eprintln!("[hub] no answer: {last}");
+            "The hub is not answering".to_string()
+        }
+        Error::Status { body, .. } if !body.trim().is_empty() => body.clone(),
+        other => other.to_string(),
     }
 }
 
