@@ -262,11 +262,9 @@ export default function App({ initialView }: AppProps = {}) {
   const {
     selectedChannel, setSelectedChannel, selectedChannelRef, selectedChannelIdRef,
     messages, setMessages,
-    inputText, setInputText,
     editingMessageId, setEditingMessageId,
     editingDraft, setEditingDraft,
     replyTarget, setReplyTarget,
-    pendingAttachments, setPendingAttachments,
     stickToBottom, setStickToBottom,
     newWhileScrolledUp, setNewWhileScrolledUp,
     searchOpen, setSearchOpen,
@@ -314,10 +312,6 @@ export default function App({ initialView }: AppProps = {}) {
 
   // === DMs ===
   const dms = useDms({
-    inputText,
-    setInputText,
-    pendingAttachments,
-    setPendingAttachments,
     setUnreadDms,
     onConversationSelected: () => { setSelectedChannel(null); setView("dms"); },
     showHubError,

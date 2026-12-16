@@ -4,7 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { playMentionPing, playSound, slowmodeRetryAfter } from "@wavvon/core";
 import { saveDraft, loadDraft, clearDraft } from "../utils/drafts";
 import { MAX_ATTACHMENT_BYTES } from "../constants";
-import { addressedToMe, askConfirm, firstUnreadId as findFirstUnread, notifyDelivery, readFileAsB64, useOlderPages, usePendingFiles, type PendingFilesState, type SelectedAllianceChannel } from "@wavvon/ui";
+import { unsentText, addressedToMe, askConfirm, firstUnreadId as findFirstUnread, notifyDelivery, readFileAsB64, useOlderPages, usePendingFiles, type PendingFilesState, type SelectedAllianceChannel } from "@wavvon/ui";
 import { uploadAttachment } from "../utils/uploadAttachment";
 import { listenerScope } from "../utils/listenerScope";
 import type { Channel, Message, Attachment, AllianceInfo, AllianceSharedChannel, NotifyMode, PresenceStatus } from "../types";
@@ -504,10 +504,12 @@ export function useChannelMessages({
       setError(wait === null ? String(e) : i18n.t("channel.slowmode_wait", { seconds: wait }));
       taken.putBack();
       // Back into the box it came from, which may no longer be the open one.
-      if (hubId) saveDraft(`${hubId}/${selectedChannel.id}`, content);
+      const draftKey = `${hubId}/${selectedChannel.id}`;
+      const text = unsentText(content, loadDraft(draftKey));
+      saveDraft(draftKey, text);
       if (seq === openSeqRef.current) {
-        setInputText(content);
-        setReplyTarget(reply);
+        setInputText(text);
+        setReplyTarget((current) => current ?? reply);
       }
     }
   }

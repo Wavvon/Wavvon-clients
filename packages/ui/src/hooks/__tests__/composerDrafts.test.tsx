@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { usePendingFiles, type PendingFilesState, type TakenFiles } from "../usePendingFiles";
 import { useDmDrafts } from "../useDmDrafts";
+import { unsentText } from "../../utils/unsentText";
 import { useAlliances, type AllianceDeps, type AlliancesReturn } from "../useAlliances";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
@@ -20,6 +21,12 @@ afterEach(() => act(() => root.unmount()));
 const fileList = (name: string) => [new File(["x"], name)] as unknown as FileList;
 
 describe("what waits in a message box", () => {
+  it("keeps both a refused text and what was written meanwhile", () => {
+    expect(unsentText("first", "second")).toBe("first\nsecond");
+    expect(unsentText("first", "")).toBe("first");
+    expect(unsentText("", "second")).toBe("second");
+  });
+
   it("keeps a picked file in its own channel, and puts a failed send back where it was", () => {
     let state!: PendingFilesState;
     const Probe = ({ id }: { id: string }) => { state = usePendingFiles(id); return null; };
