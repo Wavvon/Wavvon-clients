@@ -277,23 +277,6 @@ export class HubWebSocket {
     return this.stream?.outboundLossPercent() ?? null;
   }
 
-  // --- Camera video signaling (full-mesh WebRTC, main WS) ---
-  sendVideoEnable(channelId: string): void {
-    this.sendFrame({ type: "video_enable", channel_id: channelId });
-  }
-  sendVideoDisable(channelId: string): void {
-    this.sendFrame({ type: "video_disable", channel_id: channelId });
-  }
-  sendVideoOffer(channelId: string, toPubkey: string, sdp: string): void {
-    this.sendFrame({ type: "video_offer", channel_id: channelId, to_pubkey: toPubkey, sdp });
-  }
-  sendVideoAnswer(channelId: string, toPubkey: string, sdp: string): void {
-    this.sendFrame({ type: "video_answer", channel_id: channelId, to_pubkey: toPubkey, sdp });
-  }
-  sendVideoIce(channelId: string, toPubkey: string, candidate: string): void {
-    this.sendFrame({ type: "video_ice", channel_id: channelId, to_pubkey: toPubkey, candidate });
-  }
-
   // Whisper start and stop are the room's (`Voice.startWhisper`). The opt-out is
   // not: the hub holds it per connection, before and after any room.
   // Hub-side opt-out state is ephemeral (not persisted across the hub's own

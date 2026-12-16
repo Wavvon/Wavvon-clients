@@ -646,10 +646,10 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   const { chipsByChannel: soundboardChipsByChannel, receiveSoundboardPlayed } = useSoundboardChips(voice.selfDeafened, blockedUsers);
   const cameras = useMemo(() => {
     const m = new Map<string, MediaStream>();
-    for (const [pk, stream] of video.remoteStreams) if (video.videoPubkeys.has(pk)) m.set(pk, stream);
+    for (const [pk, stream] of video.remoteStreams) m.set(pk, stream);
     if (publicKey && video.processedStream) m.set(publicKey, video.processedStream);
     return m;
-  }, [video.remoteStreams, video.videoPubkeys, video.processedStream, publicKey]);
+  }, [video.remoteStreams, video.processedStream, publicKey]);
   const whisperOptoutRef = useRef(whisper.whisperOptout);
   whisperOptoutRef.current = whisper.whisperOptout;
   const { whisperReplyBind, setWhisperReplyBind } = useWhisperReply(whisper, voice.voiceChannelId, users);

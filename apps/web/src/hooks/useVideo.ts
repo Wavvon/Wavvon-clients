@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import type { RefObject } from "react";
 import { activeSession } from "@platform";
-import { WebVideoSession } from "../platform/video";
+import { CameraMesh } from "@wavvon/sdk";
 import { BackgroundProcessor, loadBgMode, loadBgSource } from "@wavvon/ui";
 
 // Bounds the messages held before the session exists: a roster, a few
@@ -19,7 +19,7 @@ export interface UseVideoParams {
 // so it catches the hub's video_participants roster; this hook only owns the
 // camera on/off toggle, the local/remote streams, and background-effect wiring.
 export function useVideo({ voiceChannelId, showHubError, publicKeyRef }: UseVideoParams) {
-  const videoSessionRef = useRef<WebVideoSession | null>(null);
+  const videoSessionRef = useRef<CameraMesh | null>(null);
   // The hub pushes `video_participants` right after `voice_joined`, while the
   // session is only created once the voice transport is up. That roster was
   // dropped on every join, so a newcomer whose key sorts first, and is
@@ -48,13 +48,14 @@ export function useVideo({ voiceChannelId, showHubError, publicKeyRef }: UseVide
     const vws = activeSession().ws;
     const myPk = publicKeyRef.current;
     if (vws && myPk) {
-      videoSessionRef.current = new WebVideoSession(vws, channelId, myPk, {
-        onRemoteStream: (pk, s) => setRemoteVideoStreams((prev) => new Map(prev).set(pk, s)),
-        onPeerGone: (pk) => setRemoteVideoStreams((prev) => { const n = new Map(prev); n.delete(pk); return n; }),
+      videoSessionRef.current = new CameraMesh((m) => vws.send(m), channelId, {
+        publicKey: myPk,
+        onStream: (pk, s) => setRemoteVideoStreams((prev) => new Map(prev).set(pk, s)),
+        onGone: (pk) => setRemoteVideoStreams((prev) => { const n = new Map(prev); n.delete(pk); return n; }),
       });
       const early = earlyMessagesRef.current;
       earlyMessagesRef.current = [];
-      for (const m of early) if (m.channel_id === channelId) void videoSessionRef.current.handle(m);
+      for (const m of early) void videoSessionRef.current.handle(m);
     }
   }
 

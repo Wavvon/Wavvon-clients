@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ScreenShareOpts, ScreenShareViewerRef, StreamLimits } from "@wavvon/ui";
-import { StreamRtc } from "@wavvon/core";
+import { shareVideoConstraints, declaredQuality } from "@wavvon/ui";
+import { StreamRtc, type SharedStream } from "@wavvon/sdk";
 import i18n from "@wavvon/i18n";
 import { activeHubSupports, activeSession, get_hub_ws_info } from "@platform";
-import { WebScreenShareSession } from "../platform/screenShare";
 import type { ActiveStream, HubStreamInfo } from "../types";
 
 interface UseScreenShareParams {
@@ -37,8 +37,8 @@ export function useScreenShare({ activeHubIdRef, showHubError }: UseScreenShareP
   const [openedIds, setOpenedIds] = useState<Set<string>>(new Set());
   // Opened, by stream id, with the channel the subscribe names.
   const requested = useRef<Map<string, string>>(new Map());
-  const screenShareSessionRef = useRef<WebScreenShareSession | null>(null);
-  const cameraSessionRef = useRef<WebScreenShareSession | null>(null);
+  const screenShareSessionRef = useRef<SharedStream | null>(null);
+  const cameraSessionRef = useRef<SharedStream | null>(null);
   const [sharing, setSharing] = useState(false);
   const [shareKbps, setShareKbps] = useState(0);
   const [shareLocalStream, setShareLocalStream] = useState<MediaStream | null>(null);
@@ -109,8 +109,23 @@ export function useScreenShare({ activeHubIdRef, showHubError }: UseScreenShareP
     if (!ws) { showHubError("Not connected"); return; }
     const rtc = streamRtc();
     if (!rtc) { showHubError("Screen share: " + i18n.t("voice.share.hub_too_old")); return; }
-    const session = new WebScreenShareSession(ws, channelId, {
-      onBitrate: (kbps) => setShareKbps(kbps),
+    const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
+    let screen: MediaStream;
+    try {
+      screen = await navigator.mediaDevices.getDisplayMedia({
+        video: shareVideoConstraints(quality),
+        audio: quality.audio,
+      });
+    } catch (e) {
+      // getDisplayMedia rejects when the user cancels the picker — not an error.
+      const msg = reason(e);
+      if (!/denied|cancel|aborted|not allowed/i.test(msg)) showHubError("Screen share: " + msg);
+      return;
+    }
+    const share = rtc.share(channelId, screen, {
+      maxKbps: quality.kbps,
+      declared: declaredQuality(quality, screen.getVideoTracks()[0]),
+      onBitrate: setShareKbps,
       onEnded: () => {
         cameraSessionRef.current?.stop();
         cameraSessionRef.current = null;
@@ -119,49 +134,41 @@ export function useScreenShare({ activeHubIdRef, showHubError }: UseScreenShareP
         setShareKbps(0);
         setShareLocalStream(null);
       },
-      onError: (msg) => showHubError("Screen share: " + msg),
-    }, rtc);
+    });
+    screenShareSessionRef.current = share;
+    setSharing(true);
+    setShareLocalStream(screen);
     try {
-      await session.start(quality);
-      screenShareSessionRef.current = session;
-      setSharing(true);
-      setShareLocalStream(session.getStream());
+      await share.ready;
     } catch (e) {
-      // getDisplayMedia rejects when the user cancels the picker — not an error.
-      const msg = e instanceof Error ? e.message : String(e);
-      if (!/denied|cancel|aborted|not allowed/i.test(msg)) showHubError("Screen share: " + msg);
+      showHubError("Screen share: " + reason(e));
       return;
     }
-    if (includeWebcam) {
-      const camera = new WebScreenShareSession(ws, channelId, {
-        onError: (msg) => showHubError("Screen share: " + msg),
-      }, rtc);
-      try {
-        await camera.startCamera(webcamDeviceId);
-      } catch (e) {
-        // The camera is optional: the screen share goes on without it, but
-        // the member asked for it and is told why it is missing.
-        const msg = e instanceof Error ? e.message : String(e);
-        showHubError("Camera: " + msg);
-        return;
-      }
-      // The share may have stopped while the browser asked for the camera.
-      if (screenShareSessionRef.current !== session) {
-        camera.stop();
-        return;
-      }
-      cameraSessionRef.current = camera;
+    if (!includeWebcam || screenShareSessionRef.current !== share) return;
+    let camera: MediaStream;
+    try {
+      camera = await navigator.mediaDevices.getUserMedia({
+        video: webcamDeviceId ? { deviceId: webcamDeviceId } : true,
+        audio: false,
+      });
+    } catch (e) {
+      // The camera is optional: the screen share goes on without it, but
+      // the member asked for it and is told why it is missing.
+      showHubError("Camera: " + reason(e));
+      return;
     }
+    // The share may have stopped while the browser asked for the camera.
+    if (screenShareSessionRef.current !== share) {
+      for (const track of camera.getTracks()) track.stop();
+      return;
+    }
+    const webcam = rtc.share(channelId, camera, { kind: "webcam", maxKbps: 2500 });
+    cameraSessionRef.current = webcam;
+    webcam.ready.catch((e: unknown) => showHubError("Screen share: " + reason(e)));
   }
 
   function handleStopShare() {
-    cameraSessionRef.current?.stop();
-    cameraSessionRef.current = null;
     screenShareSessionRef.current?.stop();
-    screenShareSessionRef.current = null;
-    setSharing(false);
-    setShareKbps(0);
-    setShareLocalStream(null);
   }
 
   function handleOpenHubStreams() {

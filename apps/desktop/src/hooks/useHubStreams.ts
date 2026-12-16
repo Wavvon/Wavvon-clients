@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ActiveStream, HubStreamInfo, WsHubStreams } from "../types";
 import type { ScreenShareViewerRef } from "@wavvon/ui";
-import { StreamRtc } from "@wavvon/core";
+import { StreamRtc } from "@wavvon/sdk";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 
 interface WsInfo {
