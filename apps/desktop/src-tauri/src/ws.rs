@@ -6,7 +6,10 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use wavvon_sdk::events::ChatMessage;
+use wavvon_sdk::voice::VoiceOptions;
 use wavvon_sdk::{AuthSession, ClientMessage, Event, EventSender, EventStream, EventsOptions};
+
+use crate::voice_room::{Emit, RoomRun};
 
 type RtcAnswerSlot =
     std::sync::Arc<std::sync::Mutex<Option<tokio::sync::oneshot::Sender<Result<String, String>>>>>;
@@ -54,6 +57,8 @@ fn frame_of(cmd: WsCommand) -> Option<serde_json::Value> {
     let typed = match cmd {
         WsCommand::Subscribe(channel_id) => ClientMessage::Subscribe { channel_id },
         WsCommand::Unsubscribe(channel_id) => ClientMessage::Unsubscribe { channel_id },
+        // Run by the loop, which holds the stream the room takes.
+        WsCommand::JoinVoice(_) => return None,
         WsCommand::VoiceJoin { channel_id } => ClientMessage::VoiceJoin { channel_id },
         WsCommand::VoiceLeave { channel_id } => ClientMessage::VoiceLeave { channel_id },
         WsCommand::VoiceSpeaking {
@@ -149,10 +154,7 @@ pub(crate) async fn spawn_ws_task(
         .await
         .map_err(|e| format!("WebSocket connect failed: {e}"))?;
 
-    let stream = client.events(EventsOptions {
-        resume_from: None,
-        ping_interval: Some(PING_EVERY),
-    });
+    let stream = client.events(stream_options());
     stream
         .when_open(OPEN_TIMEOUT)
         .await
@@ -177,54 +179,159 @@ pub(crate) async fn spawn_ws_task(
     };
 
     let task = tokio::spawn(async move {
-        // Keeps the client (and with it the SDK's session) alive as long as
-        // the socket is read.
-        let _client = client;
-        let mut stream = stream;
+        let mut stream = Some(stream);
+        // The room, while the SDK carries one on this socket: it takes the
+        // stream for as long as it lasts and hands the other events back.
+        let mut room: Option<RoomRun> = None;
+        let emit = Emit {
+            app: app.clone(),
+            hub_id: hub_id.clone(),
+        };
+        // Round trips measured here while the room holds the stream, which
+        // keeps its own figures out of reach.
+        let mut room_rtt: Vec<f64> = Vec::new();
         // `hub-ws-status` fires on transitions, so the frontend's reconnect
         // banner does not flicker on every failed attempt.
         let mut up = false;
         loop {
             tokio::select! {
-                item = stream.next() => match item {
+                item = next_item(&mut stream, &mut room) => match item {
+                    Item::Stream(item) => match *item {
                     Some(Ok(event)) => {
                         match &event {
                             Event::Hello { .. } if !up => {
                                 up = true;
                                 dispatch.status(true);
                             }
-                            Event::Pong { .. } => dispatch.record_pong(&stream),
+                            Event::Pong { .. } => {
+                                if let Some(stream) = &stream {
+                                    dispatch.record_pong(stream);
+                                }
+                            }
                             _ => {}
                         }
                         dispatch.handle(event);
                     }
                     Some(Err(e)) => eprintln!("WS: the hub ended the event stream: {e}"),
                     None => break,
+                    },
+                    Item::Room(Some(event)) => {
+                        let other = match room.as_mut() {
+                            Some(run) => run.on_event(&emit, event),
+                            None => None,
+                        };
+                        if let Some(event) = other {
+                            if let Event::Pong { nonce, outbound_loss_pct } = &event {
+                                dispatch.record_room_pong(&mut room_rtt, *nonce, *outbound_loss_pct);
+                            }
+                            dispatch.handle(event);
+                        }
+                    }
+                    Item::Room(None) => {}
+                    Item::RoomEnded(back) => {
+                        if let Some(run) = room.take() {
+                            run.end();
+                        }
+                        stream = back;
+                        if stream.is_none() {
+                            break;
+                        }
+                    }
                 },
                 changed = state_rx.changed() => {
                     if changed.is_err() {
                         break;
                     }
-                    let lost = !matches!(
+                    let connected = matches!(
                         *state_rx.borrow_and_update(),
                         wavvon_sdk::ConnectionState::Connected
                     );
-                    if lost && up {
+                    if !connected && up {
                         up = false;
                         dispatch.status(false);
                     }
-                }
-                Some(cmd) = cmd_rx.recv() => {
-                    if let Some(frame) = frame_of(cmd) {
-                        send(&sender, frame).await;
+                    // The room swallows the `hello` that says a socket is back.
+                    if connected && !up && room.is_some() {
+                        up = true;
+                        dispatch.status(true);
                     }
                 }
+                Some(cmd) = cmd_rx.recv() => match cmd {
+                    WsCommand::JoinVoice(request) => {
+                        let started = std::time::Instant::now();
+                        let Some(lent) = stream.take() else {
+                            emit.emit(
+                                "hub-error",
+                                serde_json::json!({
+                                    "context": "voice_join",
+                                    "message": "Already in a voice channel",
+                                }),
+                            );
+                            continue;
+                        };
+                        match client
+                            .join_voice_on(&request.channel_id, lent, VoiceOptions::default())
+                            .await
+                        {
+                            Ok(voice) => room = RoomRun::start(&emit, voice, *request).await,
+                            Err(e) => {
+                                emit.join_failed(&dispatch.hub_url, started, &e);
+                                // A failed join drops the stream it was lent.
+                                let reopened = client.events(stream_options());
+                                if let Err(e) = reopened.when_open(OPEN_TIMEOUT).await {
+                                    eprintln!("WS: the socket did not reopen after a failed voice join: {e}");
+                                }
+                                stream = Some(reopened);
+                            }
+                        }
+                        // A room that was given up on (the session went away
+                        // while joining) already left; the stream is back.
+                        if room.is_none() && stream.is_none() {
+                            stream = Some(client.events(stream_options()));
+                        }
+                    }
+                    cmd => {
+                        if let Some(frame) = frame_of(cmd) {
+                            send(&sender, frame).await;
+                        }
+                    }
+                },
             }
         }
         dispatch.status(false);
     });
 
     Ok((cmd_tx, task))
+}
+
+fn stream_options() -> EventsOptions {
+    EventsOptions {
+        resume_from: None,
+        ping_interval: Some(PING_EVERY),
+    }
+}
+
+/// What the loop reads next: the socket itself, or the room that holds it.
+enum Item {
+    Stream(Box<Option<Result<Event, wavvon_sdk::Error>>>),
+    Room(Option<Result<wavvon_sdk::voice::VoiceEvent, wavvon_sdk::Error>>),
+    /// The room ended; the stream it was lent comes back, if it survived.
+    RoomEnded(Option<EventStream>),
+}
+
+async fn next_item(stream: &mut Option<EventStream>, room: &mut Option<RoomRun>) -> Item {
+    if let Some(run) = room.as_mut() {
+        // Events first: a kick is reported before the room is seen to end.
+        return tokio::select! {
+            biased;
+            event = run.voice.next() => Item::Room(event),
+            back = &mut run.reclaim => Item::RoomEnded(back),
+        };
+    }
+    match stream.as_mut() {
+        Some(stream) => Item::Stream(Box::new(stream.next().await)),
+        None => std::future::pending().await,
+    }
 }
 
 async fn send(sender: &EventSender, frame: serde_json::Value) {
@@ -246,7 +353,7 @@ struct Dispatcher {
 
 /// `value` as another serde shape, for the payloads that keep the
 /// frontend's field set rather than the SDK's.
-fn recode<T: serde::Serialize, U: serde::de::DeserializeOwned>(value: &T) -> Option<U> {
+pub(crate) fn recode<T: serde::Serialize, U: serde::de::DeserializeOwned>(value: &T) -> Option<U> {
     serde_json::from_value(serde_json::to_value(value).ok()?).ok()
 }
 
@@ -311,6 +418,23 @@ impl Dispatcher {
                 *stats.entry(self.hub_id.clone()).or_default() = ConnStats {
                     rtt: Some(stream.connection_stats()),
                     outbound_loss_pct: stream.outbound_loss_percent(),
+                };
+            }
+        }
+    }
+
+    /// The pong of a socket a room holds: the round trip is the time since
+    /// the ping's nonce, which is its send time.
+    fn record_room_pong(&self, window: &mut Vec<f64>, nonce: i64, loss: Option<f32>) {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as i64);
+        wavvon_sdk::connection_stats::push_sample(window, (now - nonce) as f64);
+        if let Some(state) = self.app.try_state::<AppState>() {
+            if let Ok(mut stats) = state.conn_stats.lock() {
+                *stats.entry(self.hub_id.clone()).or_default() = ConnStats {
+                    rtt: Some(wavvon_sdk::connection_stats::rtt_stats(window)),
+                    outbound_loss_pct: loss,
                 };
             }
         }
@@ -914,7 +1038,8 @@ impl Dispatcher {
             let lock = app_state.voice.lock().unwrap();
             lock.as_ref()
                 .filter(|s| s.channel_id == channel_id)
-                .map(|s| (s.transport.clone(), s.voice_keys.clone()))
+                .and_then(|s| s.legacy.as_ref())
+                .map(|l| (l.transport.clone(), l.voice_keys.clone()))
         };
         let Some((transport_arc, voice_keys)) = session_arcs else {
             return;
@@ -1010,7 +1135,7 @@ impl Dispatcher {
             let lock = app_state.voice.lock().unwrap();
             lock.as_ref()
                 .filter(|s| s.channel_id == channel_id)
-                .map(|s| (s.voice_keys.clone(), s.roster_map.clone()))
+                .and_then(|s| Some((s.legacy.as_ref()?.voice_keys.clone(), s.roster_map.clone())))
         };
         let Some((voice_keys, roster_map)) = rotate_ctx else {
             return;
@@ -1082,7 +1207,8 @@ impl Dispatcher {
             let lock = app_state.voice.lock().unwrap();
             lock.as_ref()
                 .filter(|s| s.channel_id == channel_id)
-                .map(|s| s.voice_keys.clone())
+                .and_then(|s| s.legacy.as_ref())
+                .map(|l| l.voice_keys.clone())
         };
         let Some(voice_keys) = ctx else {
             return;
@@ -1137,7 +1263,8 @@ impl Dispatcher {
             let lock = app_state.voice.lock().unwrap();
             lock.as_ref()
                 .filter(|s| s.channel_id == channel_id)
-                .map(|s| s.voice_keys.clone())
+                .and_then(|s| s.legacy.as_ref())
+                .map(|l| l.voice_keys.clone())
         };
         let Some(voice_keys) = ctx else {
             return;

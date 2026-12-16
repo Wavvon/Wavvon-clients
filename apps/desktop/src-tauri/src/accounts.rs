@@ -566,7 +566,7 @@ fn teardown_live_sessions(state: &State<'_, AppState>) {
     // voice-side half of "reset stale per-account state", mirroring the hub
     // session drain above).
     if let Some(session) = state.voice.lock().unwrap().take() {
-        let _ = session.stop_tx.send(());
+        crate::voice_cmd::discard(session);
     }
 }
 

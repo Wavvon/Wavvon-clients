@@ -38,6 +38,7 @@ mod types;
 mod updater;
 mod voice_cmd;
 mod voice_keys;
+mod voice_room;
 #[cfg(test)]
 mod wire_vectors;
 mod ws;

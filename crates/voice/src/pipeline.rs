@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::RwLock as TokioRwLock;
@@ -14,9 +14,8 @@ use crate::capture::AudioCapture;
 use crate::codec::{self, EffectiveVoiceConfig, VoiceDecoder, VoiceEncoder};
 use crate::denoise::Denoiser;
 use crate::playback::AudioPlayback;
-use crate::protocol::{ReceivedVoicePacket, RING_BUFFER_SIZE};
+use crate::protocol::RING_BUFFER_SIZE;
 use crate::soundboard::ActiveClip;
-use crate::transport::VoiceTransport;
 
 /// Default threshold for the RMS voice activity detector. Values in [0, 1].
 /// 0.02 picks up normal speech at typical mic gain while ignoring fan/room noise.
@@ -25,11 +24,6 @@ pub const DEFAULT_VAD_THRESHOLD: f32 = 0.02;
 /// How long we must stay below threshold before declaring "stopped speaking".
 /// Prevents flickering on consonant gaps.
 const VAD_RELEASE_MS: u64 = 250;
-
-/// How long the receive task sleeps between polls while waiting for the
-/// WebRTC session to come up (set once `voice_joined` delivers the
-/// token and the connect task has the hub's answer).
-const TRANSPORT_POLL_MS: u64 = 100;
 
 /// Audio quality profile selection.
 #[derive(Clone, Debug, Default)]
@@ -116,112 +110,27 @@ impl VoiceSettings {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Voice-transport v2 key state (docs/docs/voice-transport-v2.md)
-// ---------------------------------------------------------------------------
-
-/// One sender-key generation: the 32-byte AES key, its 4-byte nonce salt,
-/// and its `key_id` generation counter. `Copy` -- this is small and passed
-/// around by value between the WS layer (which owns key distribution) and
-/// the pipeline (which only seals/opens packets with it).
-#[derive(Clone, Copy, Debug)]
-pub struct SenderKeyGen {
-    pub sender_key: [u8; 32],
-    pub nonce_salt: [u8; 4],
-    pub key_id: u32,
+/// One encoded Opus packet leaving the pipeline, for a carrier to seal and
+/// send. `ts` is the 48 kHz sample clock a carrier that stamps its own packets
+/// (the SDK does) may ignore.
+#[derive(Debug)]
+pub struct OutFrame {
+    pub opus: Vec<u8>,
+    pub ts: u32,
 }
 
-/// Shared voice-key state for a running voice session. Keyed by pubkey (not
-/// `sender_id` -- a roster slot is per-join, pubkey is the stable identity
-/// the key belongs to); the send task only ever needs `own`, the receive
-/// task resolves `sender_id -> pubkey` via the existing roster map before
-/// looking a remote key up here.
-///
-/// Owned behind a single `Arc<RwLock<VoiceKeys>>` shared between the pipeline
-/// and the desktop shell's WS/key-distribution code
-/// (`apps/desktop/src-tauri/src/voice_keys.rs`), which populates `own` on
-/// join/rotate and `remote` on `voice_key_received`.
-pub struct VoiceKeys {
-    /// My own current sending key. `None` until the WS layer generates one
-    /// (voice-transport-v2.md: joiner generates key_id=1 on join).
-    pub own: Option<SenderKeyGen>,
-    /// My own per-key monotonic packet counter. An atomic so the hot send
-    /// path only needs a *read* lock on the outer `RwLock<VoiceKeys>`.
-    own_ctr: AtomicU64,
-    /// pubkey -> up to 2 known generations (spec: "keep the last 2
-    /// generations per sender to ride out rotation races").
-    remote: HashMap<String, Vec<SenderKeyGen>>,
-    /// Replay guard: `(sender_id, key_id) -> highest ctr seen`.
-    watermarks: HashMap<(u16, u32), u64>,
-}
-
-impl Default for VoiceKeys {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl VoiceKeys {
-    pub fn new() -> Self {
-        Self {
-            own: None,
-            own_ctr: AtomicU64::new(0),
-            remote: HashMap::new(),
-            watermarks: HashMap::new(),
-        }
-    }
-
-    /// Sets/rotates our own sending key, resetting the packet counter for
-    /// the new generation.
-    pub fn set_own(&mut self, gen: SenderKeyGen) {
-        self.own = Some(gen);
-        self.own_ctr.store(0, Ordering::Relaxed);
-    }
-
-    /// Allocates the next packet counter for our own key. Interior
-    /// mutability (atomic) so the send task only needs a read lock.
-    pub fn next_ctr(&self) -> u64 {
-        self.own_ctr.fetch_add(1, Ordering::Relaxed)
-    }
-
-    /// Records a remote sender's key generation, keeping at most the last 2
-    /// per sender.
-    pub fn insert_remote(&mut self, pubkey: &str, gen: SenderKeyGen) {
-        let gens = self.remote.entry(pubkey.to_string()).or_default();
-        gens.retain(|g| g.key_id != gen.key_id);
-        gens.push(gen);
-        if gens.len() > 2 {
-            gens.remove(0);
-        }
-    }
-
-    /// Looks up a remote sender's key generation by `key_id`. `None` means
-    /// "unknown (sender, key_id)" -- the caller drops the packet (spec).
-    pub fn find_remote(&self, pubkey: &str, key_id: u32) -> Option<SenderKeyGen> {
-        self.remote
-            .get(pubkey)?
-            .iter()
-            .find(|g| g.key_id == key_id)
-            .copied()
-    }
-
-    /// Replay guard: per-`(sender_id, key_id)` highest-`ctr` watermark.
-    /// Returns `true` (and advances the watermark) when `ctr` is newer than
-    /// anything seen for this key; `false` for at-or-below (drop).
-    ///
-    /// A single watermark, not a sliding-window bitmap -- the spec
-    /// explicitly accepts this ("small reorder window allowed"); upgrade to
-    /// a bitmap if real-network reordering turns out to matter in practice.
-    pub fn check_replay(&mut self, sender_id: u16, key_id: u32, ctr: u64) -> bool {
-        let key = (sender_id, key_id);
-        match self.watermarks.get(&key) {
-            Some(&max_seen) if ctr <= max_seen => false,
-            _ => {
-                self.watermarks.insert(key, ctr);
-                true
-            }
-        }
-    }
+/// One opened Opus packet arriving from the relay, for the pipeline to
+/// decode and play. The carrier has already checked the sender's key and the
+/// replay watermark.
+#[derive(Debug)]
+pub struct InFrame {
+    pub sender_id: u16,
+    /// The speaker's public key, as the roster names it.
+    pub from: String,
+    pub whisper: bool,
+    /// The sender's own packet counter.
+    pub ctr: u64,
+    pub opus: Vec<u8>,
 }
 
 /// Inbound voice loss for one sender, folded from the packet counter.
@@ -306,9 +215,9 @@ pub struct AudioPipeline {
     /// socket. Capture and VAD continue so the user still sees their level.
     pub muted: Arc<AtomicBool>,
     /// When set, the receive task drops decoded frames instead of pushing
-    /// them into playback. We don't stop reading the transport -- packets
-    /// would otherwise just accumulate in kernel/SCTP buffers either way;
-    /// doing it explicitly keeps the rest of the pipeline calm.
+    /// them into playback. The carrier keeps delivering -- packets would
+    /// otherwise just accumulate in kernel/SCTP buffers either way; doing it
+    /// explicitly keeps the rest of the pipeline calm.
     pub deafened: Arc<AtomicBool>,
     /// Per-sender gain map: sender_id → gain multiplier [0.0, 2.0], default 1.0.
     /// Shared with the pipeline's receive task; update to control each speaker's volume.
@@ -319,14 +228,13 @@ pub struct AudioPipeline {
     /// packet that opened and decoded. Read by the shell for the connection
     /// readout; empty until something has actually been heard.
     pub inbound_loss: Arc<TokioRwLock<HashMap<u16, LossTracker>>>,
-    /// The WebRTC voice session. `None` until the WS layer's
-    /// `voice_joined` handler connects it (voice-transport-v3.md) -- mirrors
-    /// the old `udp_reg_token` hand-off point, but here the value itself is
-    /// the live, already-connected session rather than a token to poll with.
-    pub transport: Arc<TokioRwLock<Option<Arc<VoiceTransport>>>>,
-    /// E2E voice-key state (own sending key + known remote keys + replay
-    /// watermarks). Populated by the desktop shell's key-distribution code.
-    pub voice_keys: Arc<TokioRwLock<VoiceKeys>>,
+    /// Where a carrier (the SDK's room, or the paired-device `LegacyLink`)
+    /// delivers the packets it opened. The pipeline decodes and plays them.
+    pub frames_in: mpsc::UnboundedSender<InFrame>,
+    /// The encoded packets to send, for a carrier to take (once) and seal.
+    /// This is the only thing between the encoder and the wire, so sealing
+    /// and sending run on the carrier's own task, never behind a UI call.
+    pub opus_out: Option<mpsc::UnboundedReceiver<OutFrame>>,
     /// Soundboard clip currently being mixed into the outbound stream, if
     /// any (soundboard.md §1). `None` = nothing playing. Set this to `Some`
     /// with samples already resampled to `opus_rate` -- the send task mixes
@@ -430,17 +338,16 @@ impl AudioPipeline {
             gain_map: Arc::new(TokioRwLock::new(HashMap::new())),
             roster_map: Arc::new(TokioRwLock::new(HashMap::new())),
             inbound_loss: Arc::new(TokioRwLock::new(HashMap::new())),
-            transport: Arc::new(TokioRwLock::new(None)),
-            voice_keys: Arc::new(TokioRwLock::new(VoiceKeys::new())),
+            frames_in: mpsc::unbounded_channel().0,
+            opus_out: None,
             active_clip,
             opus_rate,
         })
     }
 
-    /// Voice-channel mode: capture → encode → seal → WebRTC data channel
-    /// to the hub relay; hub relay datagram → open → decode → playback.
-    /// The transport itself connects later, once the WS layer's
-    /// `voice_joined` reply delivers the URL/token (see `Self::transport`).
+    /// Voice-channel mode: capture → denoise → encode → `opus_out`, and
+    /// `frames_in` → decode → playback. What carries the packets to and from
+    /// the hub is the caller's: take `opus_out` and feed `frames_in`.
     pub async fn start_p2p() -> Result<Self> {
         Self::start_p2p_with_settings(VoiceSettings::default()).await
     }
@@ -450,7 +357,7 @@ impl AudioPipeline {
         let (capture_prod, mut capture_cons) = capture_rb.split();
 
         let playback_rb = HeapRb::<f32>::new(RING_BUFFER_SIZE);
-        let (mut playback_prod, playback_cons) = playback_rb.split();
+        let (playback_prod, playback_cons) = playback_rb.split();
 
         let capture =
             AudioCapture::start_with_device(capture_prod, settings.input_device.as_deref())?;
@@ -469,9 +376,6 @@ impl AudioPipeline {
         let opus_rate = resolve_opus_rate(capture.actual_sample_rate);
         let frame_size = codec::frame_size_for_rate_and_ms(opus_rate, cfg.frame_duration_ms);
 
-        let transport: Arc<TokioRwLock<Option<Arc<VoiceTransport>>>> =
-            Arc::new(TokioRwLock::new(None));
-
         let (speaking_tx, speaking_rx) = mpsc::unbounded_channel::<bool>();
         let (whisper_tx, whisper_rx) = mpsc::unbounded_channel::<(u16, bool)>();
 
@@ -481,11 +385,10 @@ impl AudioPipeline {
         let gain_map = Arc::new(TokioRwLock::new(HashMap::<u16, f32>::new()));
         let roster_map = Arc::new(TokioRwLock::new(HashMap::<u16, String>::new()));
         let inbound_loss = Arc::new(TokioRwLock::new(HashMap::<u16, LossTracker>::new()));
-        let voice_keys = Arc::new(TokioRwLock::new(VoiceKeys::new()));
+        let (frames_in, frames_rx) = mpsc::unbounded_channel::<InFrame>();
+        let (out_tx, opus_out) = mpsc::unbounded_channel::<OutFrame>();
 
-        // Send task: capture → encode → seal → data channel, plus RMS-based VAD + level meter.
-        let send_transport = transport.clone();
-        let send_voice_keys = voice_keys.clone();
+        // Send task: capture → denoise → encode → `opus_out`, plus RMS-based VAD + level meter.
         let send_muted = muted.clone();
         let send_active_clip = active_clip.clone();
         let vad_enabled = cfg.vad_enabled;
@@ -590,7 +493,7 @@ impl AudioPipeline {
                 let packets = encoder.encode(&denoised);
 
                 // While muted: keep the encoder in sync (so unmuting doesn't
-                // pop) but drop the bytes before sealing/sending. VAD + level
+                // pop) but drop the bytes before they leave the pipeline. VAD + level
                 // already fired above so the local meter still pulses.
                 //
                 // Silence is suppressed the same way, which is what "drops
@@ -602,201 +505,32 @@ impl AudioPipeline {
                 // and is not gated.
                 let suppress = (muted_now && !clip_playing) || (vad_enabled && !is_speaking);
 
-                for opus_data in packets {
+                for opus in packets {
                     if !suppress {
-                        let own_gen = send_voice_keys.read().await.own;
-                        if let Some(gen) = own_gen {
-                            let ctr = send_voice_keys.read().await.next_ctr();
-                            let sealed = crate::crypto::voice_packet_seal(
-                                &gen.sender_key,
-                                &gen.nonce_salt,
-                                gen.key_id,
-                                ctr,
-                                timestamp,
-                                &opus_data,
-                            );
-                            let conn = send_transport.read().await.clone();
-                            if let Some(conn) = conn {
-                                if let Err(e) = conn.send_datagram(&sealed) {
-                                    tracing::warn!("Voice WT send error: {e}");
-                                }
-                            }
-                            // Else: no session yet (still connecting) --
-                            // drop, same as muted. No queue: voice is
-                            // unreliable/unordered by design.
-                        }
-                        // Else: no sender key yet (still joining) -- drop.
+                        let _ = out_tx.send(OutFrame {
+                            opus,
+                            ts: timestamp,
+                        });
                     }
                     timestamp = timestamp.wrapping_add(ts_step);
                 }
             }
         });
 
-        // Receive task: data channel → deserialize relay prefix → resolve
-        // sender's current key by key_id → open → decode → playback
-        // (per-sender decoder + gain + whisper state). Unknown senders,
-        // unknown (sender, key_id) pairs, and replayed counters are dropped
-        // (voice-transport-v2.md).
-        let recv_transport = transport.clone();
-        let recv_voice_keys = voice_keys.clone();
-        let recv_roster = roster_map.clone();
-        let recv_silenced = settings.silenced.clone();
-        let recv_inbound_loss = inbound_loss.clone();
-        let recv_deafened = deafened.clone();
-        let recv_gain_map = gain_map.clone();
-        let recv_task = tokio::spawn(async move {
-            // Per-sender decoder map: sender_id → VoiceDecoder
-            let mut decoders: HashMap<u16, VoiceDecoder> = HashMap::new();
-            // Per-sender whisper state: sender_id → currently_whispering
-            let mut whisper_state: HashMap<u16, bool> = HashMap::new();
+        let recv_task = spawn_receive(
+            frames_rx,
+            playback_prod,
+            opus_rate,
+            ReceiveShared {
+                silenced: settings.silenced.clone(),
+                inbound_loss: inbound_loss.clone(),
+                deafened: deafened.clone(),
+                gain_map: gain_map.clone(),
+                whisper_tx,
+            },
+        );
 
-            loop {
-                let conn = recv_transport.read().await.clone();
-                let Some(conn) = conn else {
-                    // Not connected yet (voice_joined hasn't landed, or the
-                    // WebRTC handshake is still in flight) -- poll.
-                    tokio::time::sleep(Duration::from_millis(TRANSPORT_POLL_MS)).await;
-                    continue;
-                };
-
-                let raw = match conn.recv_datagram().await {
-                    Ok(raw) => raw,
-                    Err(e) => {
-                        tracing::warn!("Voice WT recv error: {e}");
-                        tokio::time::sleep(Duration::from_millis(TRANSPORT_POLL_MS)).await;
-                        continue;
-                    }
-                };
-
-                let packet = match ReceivedVoicePacket::deserialize(&raw) {
-                    Ok(p) => p,
-                    Err(_) => continue,
-                };
-
-                // Track whisper state transitions before checking deafened,
-                // so indicators update even when deafened.
-                let is_whisper = packet.is_whisper();
-                let was_whispering = whisper_state
-                    .get(&packet.sender_id)
-                    .copied()
-                    .unwrap_or(false);
-                if is_whisper != was_whispering {
-                    whisper_state.insert(packet.sender_id, is_whisper);
-                    let _ = whisper_tx.send((packet.sender_id, is_whisper));
-                }
-
-                if recv_deafened.load(Ordering::Relaxed) {
-                    continue;
-                }
-
-                let Some((key_id, ctr, _ts)) = crate::crypto::peek_header(&packet.sealed) else {
-                    continue;
-                };
-
-                let pubkey = {
-                    let rm = recv_roster.read().await;
-                    rm.get(&packet.sender_id).cloned()
-                };
-                let Some(pubkey) = pubkey else {
-                    // Unknown sender_id: no roster entry yet. Drop.
-                    continue;
-                };
-                if recv_silenced
-                    .read()
-                    .map(|s| s.contains(&pubkey))
-                    .unwrap_or(false)
-                {
-                    continue;
-                }
-
-                let gen = {
-                    let mut vk = recv_voice_keys.write().await;
-                    if !vk.check_replay(packet.sender_id, key_id, ctr) {
-                        None
-                    } else {
-                        vk.find_remote(&pubkey, key_id)
-                    }
-                };
-                let Some(gen) = gen else {
-                    // Replayed, or unknown (sender, key_id) -- drop per spec.
-                    continue;
-                };
-
-                let opus_data = match crate::crypto::voice_packet_open(
-                    &gen.sender_key,
-                    &gen.nonce_salt,
-                    &packet.sealed,
-                ) {
-                    Ok((_, _, _, opus)) => {
-                        // Counted here and nowhere earlier: a packet that
-                        // failed to open is not a packet this sender sent us,
-                        // and counting it would make a wrong key look like a
-                        // clean line.
-                        let mut loss = recv_inbound_loss.write().await;
-                        loss.entry(packet.sender_id)
-                            .and_modify(|t| t.track(ctr))
-                            .or_insert_with(|| LossTracker::first(ctr));
-                        opus
-                    }
-                    Err(e) => {
-                        tracing::warn!(
-                            sender_id = packet.sender_id,
-                            error = %e,
-                            "Voice packet decrypt failed, dropping"
-                        );
-                        continue;
-                    }
-                };
-
-                // Get or create a decoder for this sender. If decoder
-                // construction fails (e.g. bad opus_rate), skip this packet
-                // rather than panicking inside the receive task.
-                let decoder = match decoders.entry(packet.sender_id) {
-                    std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
-                    std::collections::hash_map::Entry::Vacant(e) => {
-                        match VoiceDecoder::new(opus_rate) {
-                            Ok(d) => e.insert(d),
-                            Err(err) => {
-                                tracing::warn!(
-                                    sender_id = packet.sender_id,
-                                    error = %err,
-                                    "Failed to create decoder for sender, dropping packet"
-                                );
-                                continue;
-                            }
-                        }
-                    }
-                };
-
-                match decoder.decode(&opus_data) {
-                    Ok(samples) => {
-                        // Apply per-sender gain
-                        let gain = {
-                            let gm = recv_gain_map.read().await;
-                            *gm.get(&packet.sender_id).unwrap_or(&1.0f32)
-                        };
-                        if gain == 0.0 {
-                            // Fully muted: skip
-                        } else if (gain - 1.0f32).abs() < 0.001 {
-                            // Unity gain: push as-is
-                            let _ = playback_prod.push_slice(samples);
-                        } else {
-                            // Apply gain
-                            let gained: Vec<f32> = samples
-                                .iter()
-                                .map(|s| (s * gain).clamp(-1.0, 1.0))
-                                .collect();
-                            let _ = playback_prod.push_slice(&gained);
-                        }
-                    }
-                    Err(e) => {
-                        tracing::warn!("Decode error from sender {}: {e}", packet.sender_id);
-                    }
-                }
-            }
-        });
-
-        tracing::info!("Voice pipeline started (transport pending voice_joined)");
+        tracing::info!("Voice pipeline started (waiting for a carrier)");
 
         Ok(Self {
             _capture: capture,
@@ -810,8 +544,8 @@ impl AudioPipeline {
             gain_map,
             roster_map,
             inbound_loss,
-            transport,
-            voice_keys,
+            frames_in,
+            opus_out: Some(opus_out),
             active_clip,
             opus_rate,
         })
@@ -824,12 +558,338 @@ impl AudioPipeline {
     }
 }
 
+/// What the receive task shares with the shell.
+struct ReceiveShared {
+    silenced: Arc<std::sync::RwLock<HashSet<String>>>,
+    inbound_loss: Arc<TokioRwLock<HashMap<u16, LossTracker>>>,
+    deafened: Arc<AtomicBool>,
+    gain_map: Arc<TokioRwLock<HashMap<u16, f32>>>,
+    whisper_tx: mpsc::UnboundedSender<(u16, bool)>,
+}
+
+/// Opened packets from the carrier -> silenced / deafened filter -> per-sender
+/// decoder + gain -> playback, and the whisper state transitions. The carrier
+/// has already checked the sender's key and the replay watermark
+/// (voice-transport-v2.md).
+fn spawn_receive<P>(
+    mut frames_rx: mpsc::UnboundedReceiver<InFrame>,
+    mut playback_prod: P,
+    opus_rate: u32,
+    shared: ReceiveShared,
+) -> JoinHandle<()>
+where
+    P: Producer<Item = f32> + Send + 'static,
+{
+    let ReceiveShared {
+        silenced: recv_silenced,
+        inbound_loss: recv_inbound_loss,
+        deafened: recv_deafened,
+        gain_map: recv_gain_map,
+        whisper_tx,
+    } = shared;
+    tokio::spawn(async move {
+        // Per-sender decoder map: sender_id → VoiceDecoder
+        let mut decoders: HashMap<u16, VoiceDecoder> = HashMap::new();
+        // Per-sender whisper state: sender_id → currently_whispering
+        let mut whisper_state: HashMap<u16, bool> = HashMap::new();
+
+        while let Some(frame) = frames_rx.recv().await {
+            // Track whisper state transitions before checking deafened,
+            // so indicators update even when deafened.
+            let was_whispering = whisper_state
+                .get(&frame.sender_id)
+                .copied()
+                .unwrap_or(false);
+            if frame.whisper != was_whispering {
+                whisper_state.insert(frame.sender_id, frame.whisper);
+                let _ = whisper_tx.send((frame.sender_id, frame.whisper));
+            }
+
+            if recv_deafened.load(Ordering::Relaxed) {
+                continue;
+            }
+            if recv_silenced
+                .read()
+                .map(|s| s.contains(&frame.from))
+                .unwrap_or(false)
+            {
+                continue;
+            }
+
+            // Counted here and nowhere earlier: a packet that failed to
+            // open is not a packet this sender sent us, and counting it
+            // would make a wrong key look like a clean line.
+            {
+                let mut loss = recv_inbound_loss.write().await;
+                loss.entry(frame.sender_id)
+                    .and_modify(|t| t.track(frame.ctr))
+                    .or_insert_with(|| LossTracker::first(frame.ctr));
+            }
+
+            // Get or create a decoder for this sender. If decoder
+            // construction fails (e.g. bad opus_rate), skip this packet
+            // rather than panicking inside the receive task.
+            let decoder = match decoders.entry(frame.sender_id) {
+                std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
+                std::collections::hash_map::Entry::Vacant(e) => {
+                    match VoiceDecoder::new(opus_rate) {
+                        Ok(d) => e.insert(d),
+                        Err(err) => {
+                            tracing::warn!(
+                                sender_id = frame.sender_id,
+                                error = %err,
+                                "Failed to create decoder for sender, dropping packet"
+                            );
+                            continue;
+                        }
+                    }
+                }
+            };
+
+            match decoder.decode(&frame.opus) {
+                Ok(samples) => {
+                    // Apply per-sender gain
+                    let gain = {
+                        let gm = recv_gain_map.read().await;
+                        *gm.get(&frame.sender_id).unwrap_or(&1.0f32)
+                    };
+                    if gain == 0.0 {
+                        // Fully muted: skip
+                    } else if (gain - 1.0f32).abs() < 0.001 {
+                        // Unity gain: push as-is
+                        let _ = playback_prod.push_slice(samples);
+                    } else {
+                        // Apply gain
+                        let gained: Vec<f32> = samples
+                            .iter()
+                            .map(|s| (s * gain).clamp(-1.0, 1.0))
+                            .collect();
+                        let _ = playback_prod.push_slice(&gained);
+                    }
+                }
+                Err(e) => {
+                    tracing::warn!("Decode error from sender {}: {e}", frame.sender_id);
+                }
+            }
+        }
+    })
+}
+
 fn rms_of(samples: &[f32]) -> f32 {
     if samples.is_empty() {
         return 0.0;
     }
     let sum_sq: f32 = samples.iter().map(|s| s * s).sum();
     (sum_sq / samples.len() as f32).sqrt()
+}
+
+#[cfg(test)]
+mod receive_tests {
+    use super::*;
+    use ringbuf::traits::Consumer;
+    use ringbuf::HeapCons;
+
+    /// One 20 ms Opus packet of a steady tone, the way the send task makes them.
+    fn tone_packet() -> Vec<u8> {
+        let mut encoder = VoiceEncoder::new(48_000, &EffectiveVoiceConfig::default()).unwrap();
+        let samples: Vec<f32> = (0..960).map(|i| 0.5 * (i as f32 * 0.1).sin()).collect();
+        encoder.encode(&samples).remove(0)
+    }
+
+    struct Rig {
+        frames_in: mpsc::UnboundedSender<InFrame>,
+        playback: HeapCons<f32>,
+        shared_silenced: Arc<std::sync::RwLock<HashSet<String>>>,
+        deafened: Arc<AtomicBool>,
+        gain_map: Arc<TokioRwLock<HashMap<u16, f32>>>,
+        inbound_loss: Arc<TokioRwLock<HashMap<u16, LossTracker>>>,
+        whisper_rx: mpsc::UnboundedReceiver<(u16, bool)>,
+        task: JoinHandle<()>,
+    }
+
+    fn rig() -> Rig {
+        let (frames_in, frames_rx) = mpsc::unbounded_channel();
+        let (prod, playback) = HeapRb::<f32>::new(RING_BUFFER_SIZE).split();
+        let (whisper_tx, whisper_rx) = mpsc::unbounded_channel();
+        let shared_silenced = Arc::new(std::sync::RwLock::new(HashSet::new()));
+        let deafened = Arc::new(AtomicBool::new(false));
+        let gain_map = Arc::new(TokioRwLock::new(HashMap::new()));
+        let inbound_loss = Arc::new(TokioRwLock::new(HashMap::new()));
+        let task = spawn_receive(
+            frames_rx,
+            prod,
+            48_000,
+            ReceiveShared {
+                silenced: shared_silenced.clone(),
+                inbound_loss: inbound_loss.clone(),
+                deafened: deafened.clone(),
+                gain_map: gain_map.clone(),
+                whisper_tx,
+            },
+        );
+        Rig {
+            frames_in,
+            playback,
+            shared_silenced,
+            deafened,
+            gain_map,
+            inbound_loss,
+            whisper_rx,
+            task,
+        }
+    }
+
+    fn frame(sender_id: u16, from: &str, ctr: u64, whisper: bool, opus: &[u8]) -> InFrame {
+        InFrame {
+            sender_id,
+            from: from.to_string(),
+            whisper,
+            ctr,
+            opus: opus.to_vec(),
+        }
+    }
+
+    /// Ends the receive task after it has taken everything sent so far, then
+    /// reads what reached playback.
+    async fn drained(rig: Rig) -> (Vec<f32>, Rig) {
+        let Rig {
+            frames_in,
+            mut playback,
+            shared_silenced,
+            deafened,
+            gain_map,
+            inbound_loss,
+            whisper_rx,
+            task,
+        } = rig;
+        drop(frames_in);
+        task.await.unwrap();
+        let mut out = vec![0.0f32; RING_BUFFER_SIZE];
+        let n = playback.pop_slice(&mut out);
+        out.truncate(n);
+        let (frames_in, frames_rx) = mpsc::unbounded_channel();
+        drop(frames_rx);
+        let (prod, playback) = HeapRb::<f32>::new(8).split();
+        drop(prod);
+        let rig = Rig {
+            frames_in,
+            playback,
+            shared_silenced,
+            deafened,
+            gain_map,
+            inbound_loss,
+            whisper_rx,
+            task: tokio::spawn(async {}),
+        };
+        (out, rig)
+    }
+
+    fn energy(samples: &[f32]) -> f32 {
+        samples.iter().map(|s| s * s).sum()
+    }
+
+    #[tokio::test]
+    async fn an_opened_frame_is_decoded_into_playback() {
+        let rig = rig();
+        rig.frames_in
+            .send(frame(3, "alice", 0, false, &tone_packet()))
+            .unwrap();
+        let (samples, _) = drained(rig).await;
+        assert_eq!(samples.len(), 960);
+        assert!(energy(&samples) > 1.0, "the tone is audible");
+    }
+
+    #[tokio::test]
+    async fn per_sender_gain_scales_what_is_played() {
+        let rig = rig();
+        rig.gain_map.write().await.insert(1, 1.0);
+        rig.gain_map.write().await.insert(2, 0.5);
+        rig.gain_map.write().await.insert(4, 0.0);
+        let opus = tone_packet();
+        rig.frames_in.send(frame(1, "a", 0, false, &opus)).unwrap();
+        let (full, rig) = drained(rig).await;
+        let rig = rig_with_state(rig);
+        rig.frames_in.send(frame(2, "b", 0, false, &opus)).unwrap();
+        rig.frames_in.send(frame(4, "c", 0, false, &opus)).unwrap();
+        let (half, _) = drained(rig).await;
+        // The muted sender (gain 0) adds nothing: only the half-gain one is left.
+        assert_eq!(half.len(), 960);
+        let ratio = energy(&half) / energy(&full);
+        assert!(
+            (ratio - 0.25).abs() < 0.01,
+            "half the amplitude is a quarter of the energy: {ratio}"
+        );
+    }
+
+    /// A fresh receive task over the state of an earlier one.
+    fn rig_with_state(old: Rig) -> Rig {
+        let fresh = rig();
+        *fresh.shared_silenced.write().unwrap() = old.shared_silenced.read().unwrap().clone();
+        fresh
+            .deafened
+            .store(old.deafened.load(Ordering::Relaxed), Ordering::Relaxed);
+        let gains = old.gain_map.try_read().unwrap().clone();
+        *fresh.gain_map.try_write().unwrap() = gains;
+        fresh
+    }
+
+    #[tokio::test]
+    async fn a_silenced_sender_is_dropped_and_a_deafened_pipeline_plays_nothing() {
+        let rig = rig();
+        rig.shared_silenced
+            .write()
+            .unwrap()
+            .insert("blocked".into());
+        let opus = tone_packet();
+        rig.frames_in
+            .send(frame(1, "blocked", 0, false, &opus))
+            .unwrap();
+        let (samples, rig) = drained(rig).await;
+        assert!(samples.is_empty());
+        assert!(
+            rig.inbound_loss.read().await.is_empty(),
+            "a dropped frame is not counted"
+        );
+
+        let rig = rig_with_state(rig);
+        rig.deafened.store(true, Ordering::Relaxed);
+        rig.frames_in
+            .send(frame(2, "alice", 0, true, &opus))
+            .unwrap();
+        let (samples, mut rig) = drained(rig).await;
+        assert!(samples.is_empty());
+        // The whisper indicator still follows the packets while deafened.
+        assert_eq!(rig.whisper_rx.try_recv().unwrap(), (2, true));
+    }
+
+    #[tokio::test]
+    async fn whisper_transitions_are_reported_once_each() {
+        let rig = rig();
+        let opus = tone_packet();
+        for (ctr, whisper) in [(0, false), (1, true), (2, true), (3, false)] {
+            rig.frames_in
+                .send(frame(5, "alice", ctr, whisper, &opus))
+                .unwrap();
+        }
+        let (_, mut rig) = drained(rig).await;
+        assert_eq!(rig.whisper_rx.try_recv().unwrap(), (5, true));
+        assert_eq!(rig.whisper_rx.try_recv().unwrap(), (5, false));
+        assert!(rig.whisper_rx.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn loss_is_counted_from_the_counter_of_frames_that_played() {
+        let rig = rig();
+        let opus = tone_packet();
+        for ctr in [0, 1, 3] {
+            rig.frames_in
+                .send(frame(7, "alice", ctr, false, &opus))
+                .unwrap();
+        }
+        let (_, rig) = drained(rig).await;
+        let loss = rig.inbound_loss.read().await;
+        assert_eq!(loss[&7].percent(), Some(25.0));
+    }
 }
 
 #[cfg(test)]
@@ -846,55 +906,6 @@ mod tests {
             packet_ts_step(codec::frame_size_for_rate_and_ms(16000, 60), 16000),
             2880
         );
-    }
-
-    #[test]
-    fn replay_guard_accepts_first_packet_at_ctr_zero() {
-        let mut keys = VoiceKeys::new();
-        assert!(keys.check_replay(1, 99, 0));
-    }
-
-    #[test]
-    fn replay_guard_accepts_strictly_increasing_ctr() {
-        let mut keys = VoiceKeys::new();
-        assert!(keys.check_replay(1, 99, 0));
-        assert!(keys.check_replay(1, 99, 1));
-        assert!(keys.check_replay(1, 99, 5));
-    }
-
-    #[test]
-    fn replay_guard_rejects_at_or_below_watermark() {
-        let mut keys = VoiceKeys::new();
-        assert!(keys.check_replay(1, 99, 5));
-        assert!(!keys.check_replay(1, 99, 5)); // replay of the same ctr
-        assert!(!keys.check_replay(1, 99, 3)); // reorder past the window
-    }
-
-    #[test]
-    fn replay_guard_watermarks_are_independent_per_sender_and_key_id() {
-        let mut keys = VoiceKeys::new();
-        assert!(keys.check_replay(1, 99, 5));
-        // Different sender_id: independent watermark.
-        assert!(keys.check_replay(2, 99, 0));
-        // Same sender, rotated key_id: independent watermark (a rotation
-        // race must not lock the new generation out).
-        assert!(keys.check_replay(1, 100, 0));
-    }
-
-    #[test]
-    fn remote_keys_keep_only_last_two_generations() {
-        let mut keys = VoiceKeys::new();
-        let gen = |key_id| SenderKeyGen {
-            sender_key: [0u8; 32],
-            nonce_salt: [0u8; 4],
-            key_id,
-        };
-        keys.insert_remote("pk1", gen(1));
-        keys.insert_remote("pk1", gen(2));
-        keys.insert_remote("pk1", gen(3));
-        assert!(keys.find_remote("pk1", 1).is_none());
-        assert!(keys.find_remote("pk1", 2).is_some());
-        assert!(keys.find_remote("pk1", 3).is_some());
     }
 }
 

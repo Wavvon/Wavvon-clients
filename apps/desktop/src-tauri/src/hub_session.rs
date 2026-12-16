@@ -6,6 +6,7 @@ use crate::state::{AppState, HubSession};
 use crate::types::{HubInfo, InfoResponse, SavedHub};
 use crate::ws::spawn_ws_task;
 use tauri::{AppHandle, State};
+use wavvon_sdk::{AuthSession, Client};
 
 #[tauri::command]
 pub(crate) async fn add_hub(
@@ -495,4 +496,38 @@ pub(crate) async fn connection_stats(
         inbound_loss_percent,
         outbound_loss_percent,
     })
+}
+
+/// An SDK client on the session this shell already holds for `hub_url`, for
+/// the member-side routes the SDK exposes on `Client`.
+pub(crate) async fn session_client(state: &AppState, hub_url: &str) -> Result<Client, String> {
+    let wanted = hub_url.trim_end_matches('/');
+    let (token, canonical_pubkey, hub_id) = state
+        .hubs
+        .lock()
+        .map_err(|e| e.to_string())?
+        .values()
+        .find(|h| h.hub_url.trim_end_matches('/') == wanted)
+        .map(|h| {
+            (
+                h.token.clone(),
+                h.canonical_pubkey.clone(),
+                h.hub_id.clone(),
+            )
+        })
+        .ok_or_else(|| format!("No active session for hub: {hub_url}"))?;
+    crate::auth_creds::load_active_credentials()?
+        .adopt_session(
+            wanted,
+            &state.http_client,
+            AuthSession {
+                token,
+                scope: "member".to_string(),
+                canonical_pubkey,
+            },
+            Some(hub_id.as_str()).filter(|id| !id.is_empty() && !id.starts_with("alliance-visit:")),
+            None,
+            |_| {},
+        )
+        .await
 }

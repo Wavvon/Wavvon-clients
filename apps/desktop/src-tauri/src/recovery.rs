@@ -1,8 +1,9 @@
+use crate::hub_session::session_client;
 use crate::state::AppState;
 use reqwest::Method;
 use tauri::State;
 use wavvon_sdk::recovery::{RecoveryRequestBundle, RecoverySettings};
-use wavvon_sdk::{AuthSession, Client, Error, HubCallOptions};
+use wavvon_sdk::{Error, HubCallOptions};
 
 // This module used to be `farm.rs`. The farm commands went with the
 // hub-creation flow — a client has no farm concept — but the identity
@@ -20,40 +21,6 @@ fn hub_error(e: Error) -> String {
         Error::Status { body, .. } => body,
         other => other.to_string(),
     }
-}
-
-/// An SDK client on the session this shell already holds for `hub_url`, for
-/// the member-side routes the SDK exposes on `Client`.
-async fn session_client(state: &AppState, hub_url: &str) -> Result<Client, String> {
-    let wanted = hub_url.trim_end_matches('/');
-    let (token, canonical_pubkey, hub_id) = state
-        .hubs
-        .lock()
-        .map_err(|e| e.to_string())?
-        .values()
-        .find(|h| h.hub_url.trim_end_matches('/') == wanted)
-        .map(|h| {
-            (
-                h.token.clone(),
-                h.canonical_pubkey.clone(),
-                h.hub_id.clone(),
-            )
-        })
-        .ok_or_else(|| format!("No active session for hub: {hub_url}"))?;
-    crate::auth_creds::load_active_credentials()?
-        .adopt_session(
-            wanted,
-            &state.http_client,
-            AuthSession {
-                token,
-                scope: "member".to_string(),
-                canonical_pubkey,
-            },
-            Some(hub_id.as_str()).filter(|id| !id.is_empty() && !id.starts_with("alliance-visit:")),
-            None,
-            |_| {},
-        )
-        .await
 }
 
 /// `GET /recovery/contacts` — the full owner designation (threshold +
