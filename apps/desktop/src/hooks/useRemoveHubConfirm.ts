@@ -25,7 +25,7 @@ interface HubInfoPeek {
  *  desktop keeps no per-hub capability set, and this is one request at the one
  *  moment the answer is needed. A lookup that fails leaves the dialog silent
  *  on home hubs and offers no leave — both are the safe direction. */
-export function useRemoveHubConfirm(removeHub: (hubId: string) => Promise<void>) {
+export function useRemoveHubConfirm(removeHub: (hubId: string, leave?: boolean) => Promise<void>) {
   const [pending, setPending] = useState<Pending | null>(null);
   const [homeHub, setHomeHub] = useState<{ isHomeHub: boolean; isLast: boolean } | null>(null);
   const [canLeave, setCanLeave] = useState(false);
@@ -72,8 +72,8 @@ export function useRemoveHubConfirm(removeHub: (hubId: string) => Promise<void>)
     if (!pending) return;
     const { hubId } = pending;
     clear();
-    await invoke("leave_hub", { hubId });
-  }, [pending]);
+    await removeHub(hubId, true);
+  }, [pending, removeHub]);
 
   const cancel = useCallback(clear, []);
 

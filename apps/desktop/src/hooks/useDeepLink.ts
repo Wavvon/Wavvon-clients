@@ -35,7 +35,7 @@ export function useDeepLink({
   // opens add-hub on it. The target is applied once the hub's channels have
   // loaded, by the effect below.
   const [pendingLinkTarget, setPendingLinkTarget] = useState<
-    { hubId: string; channelId: string; messageId?: string } | null
+    { hubId: string; channelId: string; messageId?: string; opened?: boolean } | null
   >(null);
   /** Open a channel, or a message in it, on a hub already joined. */
   function openTarget(target: { hubId: string; channelId: string; messageId?: string }) {
@@ -77,7 +77,14 @@ export function useDeepLink({
 
   useEffect(() => {
     const p = pendingLinkTarget;
-    if (!p || activeHubId !== p.hubId) return;
+    if (!p) return;
+    // Its channel was opened and then left: the message never showed up (it
+    // may be gone), and the link has no more say in what is open.
+    if (p.opened && (activeHubId !== p.hubId || channelMessages.selectedChannel?.id !== p.channelId)) {
+      setPendingLinkTarget(null);
+      return;
+    }
+    if (activeHubId !== p.hubId) return;
     const ch = channels.find((c) => c.id === p.channelId);
     if (!ch) return;
     if (channelMessages.selectedChannel?.id !== ch.id) {
@@ -90,9 +97,11 @@ export function useDeepLink({
       const id = p.messageId;
       requestAnimationFrame(() => channelMessages.scrollToMessage(id));
       setPendingLinkTarget(null);
+    } else if (!p.opened) {
+      setPendingLinkTarget({ ...p, opened: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingLinkTarget, activeHubId, channels, channelMessages.selectedChannel, channelMessages.messages]);
 
-  return { routeDeepLinkRef, openTarget };
+  return { routeDeepLinkRef, openTarget, pendingLinkTarget };
 }

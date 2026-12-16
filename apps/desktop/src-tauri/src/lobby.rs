@@ -33,21 +33,16 @@ pub(crate) async fn lobby_status(
     hub_url: String,
     state: State<'_, AppState>,
 ) -> Result<LobbyStatusResult, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .get(format!("{base}/lobby/status"))
-        .bearer_auth(&token)
-        .send_retrying()
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let resp = hub
+        .get("/lobby/status")
+        .send()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    resp.json()
-        .await
-        .map_err(|e| format!("Invalid response: {e}"))
+    resp.json().map_err(|e| format!("Invalid response: {e}"))
 }
 
 #[tauri::command]
@@ -56,22 +51,17 @@ pub(crate) async fn lobby_submit_proof(
     pow_proof: String,
     state: State<'_, AppState>,
 ) -> Result<LobbySubmitResult, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .post(format!("{base}/lobby/submit-pow"))
-        .bearer_auth(&token)
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let resp = hub
+        .post("/lobby/submit-pow")
         .json(&serde_json::json!({ "pow_proof": pow_proof }))
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    resp.json()
-        .await
-        .map_err(|e| format!("Invalid response: {e}"))
+    resp.json().map_err(|e| format!("Invalid response: {e}"))
 }
 
 #[tauri::command]
@@ -79,21 +69,16 @@ pub(crate) async fn lobby_get_welcome(
     hub_url: String,
     state: State<'_, AppState>,
 ) -> Result<LobbyWelcome, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .get(format!("{base}/lobby/welcome"))
-        .bearer_auth(&token)
-        .send_retrying()
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let resp = hub
+        .get("/lobby/welcome")
+        .send()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    resp.json()
-        .await
-        .map_err(|e| format!("Invalid response: {e}"))
+    resp.json().map_err(|e| format!("Invalid response: {e}"))
 }
 
 #[tauri::command]
@@ -103,18 +88,15 @@ pub(crate) async fn set_lobby_settings(
     welcome_md: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .patch(format!("{base}/admin/settings/lobby"))
-        .bearer_auth(&token)
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let resp = hub
+        .patch("/admin/settings/lobby")
         .json(&serde_json::json!({ "lobby_enabled": lobby_enabled, "welcome_md": welcome_md }))
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
     Ok(())
 }
@@ -193,21 +175,18 @@ pub(crate) async fn set_challenge_settings(
     challenge_difficulty: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .patch(format!("{base}/admin/settings/challenge"))
-        .bearer_auth(&token)
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let resp = hub
+        .patch("/admin/settings/challenge")
         .json(&serde_json::json!({
             "challenge_mode": challenge_mode,
             "challenge_difficulty": challenge_difficulty,
         }))
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
     Ok(())
 }
@@ -333,21 +312,16 @@ pub(crate) async fn survey_current(
     hub_url: String,
     state: State<'_, AppState>,
 ) -> Result<Option<SurveyPublicTs>, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .get(format!("{base}/survey/current"))
-        .bearer_auth(&token)
-        .send_retrying()
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let resp = hub
+        .get("/survey/current")
+        .send()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    resp.json()
-        .await
-        .map_err(|e| format!("Invalid response: {e}"))
+    resp.json().map_err(|e| format!("Invalid response: {e}"))
 }
 
 #[tauri::command]
@@ -357,22 +331,17 @@ pub(crate) async fn survey_submit(
     answers: Vec<SurveyAnswer>,
     state: State<'_, AppState>,
 ) -> Result<SurveySubmitResult, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .post(format!("{base}/survey/submit"))
-        .bearer_auth(&token)
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let resp = hub
+        .post("/survey/submit")
         .json(&serde_json::json!({ "survey_id": survey_id, "answers": answers }))
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    resp.json()
-        .await
-        .map_err(|e| format!("Invalid response: {e}"))
+    resp.json().map_err(|e| format!("Invalid response: {e}"))
 }
 
 /// The hub's join application (join-forms.md), for a joiner it holds pending.
@@ -430,21 +399,16 @@ async fn application_get<T: serde::de::DeserializeOwned>(
     hub_url: &str,
     path: &str,
 ) -> Result<T, String> {
-    let token = crate::state::session_for_url(state, hub_url)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .get(format!("{base}/{path}"))
-        .bearer_auth(&token)
-        .send_retrying()
+    let hub = crate::state::api_for(state, hub_url)?;
+    let resp = hub
+        .get(format!("/{path}"))
+        .send()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    resp.json()
-        .await
-        .map_err(|e| format!("Invalid response: {e}"))
+    resp.json().map_err(|e| format!("Invalid response: {e}"))
 }
 
 #[tauri::command]
@@ -454,18 +418,15 @@ pub(crate) async fn application_submit(
     answers: Vec<SurveyAnswer>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .post(format!("{base}/application"))
-        .bearer_auth(&token)
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let resp = hub
+        .post("/application")
         .json(&serde_json::json!({ "survey_id": survey_id, "answers": answers }))
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
     Ok(())
 }
@@ -486,24 +447,16 @@ pub(crate) async fn survey_admin_get(
     form: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Option<SurveyAdminTs>, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .get(format!(
-            "{base}/admin/{}",
-            admin_form_path(form.as_deref())?
-        ))
-        .bearer_auth(&token)
-        .send_retrying()
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let resp = hub
+        .get(format!("/admin/{}", admin_form_path(form.as_deref())?))
+        .send()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    resp.json()
-        .await
-        .map_err(|e| format!("Invalid response: {e}"))
+    resp.json().map_err(|e| format!("Invalid response: {e}"))
 }
 
 #[tauri::command]
@@ -513,21 +466,15 @@ pub(crate) async fn survey_admin_put(
     form: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .put(format!(
-            "{base}/admin/{}",
-            admin_form_path(form.as_deref())?
-        ))
-        .bearer_auth(&token)
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let resp = hub
+        .put(format!("/admin/{}", admin_form_path(form.as_deref())?))
         .json(&survey)
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
     Ok(())
 }
@@ -538,12 +485,10 @@ pub(crate) async fn survey_admin_responses(
     status: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<SurveyResponseAdminTs>, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let base = hub_url.trim_end_matches('/');
+    let hub = crate::state::api_for(&state, &hub_url)?;
     crate::paging::walk_pages(
-        &state.http_client,
-        &token,
-        &format!("{base}/admin/survey/responses"),
+        &hub,
+        "/admin/survey/responses",
         &[("status", status)],
         |r: &SurveyResponseAdminTs| Some(r.response_id.clone()),
         "survey_admin_responses",

@@ -183,6 +183,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
 
   const hubConnections = useHubConnections();
   const {
+    hubConnected,
     setHubConnected,
     scheduleReconnect,
     clearReconnectTimer,
@@ -255,6 +256,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     pingByHub,
     handleSwitchHub,
     handleRemoveHub,
+    hubSwitches,
   } = hubLifecycle;
   useApplySavedCrest(hubs);
 
@@ -391,12 +393,6 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     clearAllDmTyping,
   } = typing;
 
-  // Stable getter refs for useDms — avoids capturing stale closures.
-  const inputTextRef = useRef("");
-  const pendingAttachmentsRef = useRef<Attachment[]>([]);
-  const clearInputRef = useRef<() => void>(() => {});
-  const clearPendingAttachmentsRef = useRef<() => void>(() => {});
-
   // Refs that useChannelMessages needs, declared here so they exist before both
   // useDms and useChannelMessages are called.
   const myDisplayNameRef = useRef<string | null>(null);
@@ -408,10 +404,6 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     activeHubIdRef,
     selectedConversationForTypingRef,
     getActiveHub: () => hubs.find((h) => h.is_active),
-    getPendingAttachments: () => pendingAttachmentsRef.current,
-    getInputText: () => inputTextRef.current,
-    clearInput: () => clearInputRef.current(),
-    clearPendingAttachments: () => clearPendingAttachmentsRef.current(),
     setError,
     clearAllDmTyping,
     unreadDms,
@@ -477,12 +469,6 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   useEffect(() => {
     selectedChannelForTypingRef.current = channelMessages.selectedChannel;
   }, [channelMessages.selectedChannel]);
-
-  // Keep stable getter refs in sync for useDms.
-  useEffect(() => { inputTextRef.current = channelMessages.inputText; }, [channelMessages.inputText]);
-  useEffect(() => { pendingAttachmentsRef.current = channelMessages.pendingAttachments; }, [channelMessages.pendingAttachments]);
-  useEffect(() => { clearInputRef.current = () => channelMessages.setInputText(""); }, [channelMessages.setInputText]);
-  useEffect(() => { clearPendingAttachmentsRef.current = () => channelMessages.setPendingAttachments([]); }, [channelMessages.setPendingAttachments]);
 
   // Keep selectedChannelIdRef in sync (used by WS handlers).
   useEffect(() => {
@@ -810,7 +796,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     return () => clearTimeout(timer);
   }, [error, errorShownInPlace]);
 
-  const { routeDeepLinkRef, openTarget } = useDeepLink({
+  const { routeDeepLinkRef, openTarget, pendingLinkTarget } = useDeepLink({
     hubsRef,
     activeHubId,
     channels,
@@ -920,12 +906,6 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     loadAdminTabData(hubAdminTab, voice.refreshVoiceMutes);
   }, [showHubAdmin, hubAdminTab]);
 
-  // Surface any error as a toast so the user actually sees it
-  // (we removed the always-visible connect screen that used to render it).
-  useEffect(() => {
-    if (error) setToast(error);
-  }, [error]);
-
   useWsHandlers({
     activeHubIdRef,
     publicKeyRef,
@@ -990,7 +970,13 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     }
   }
 
+  // Only the latest load may write: one still running for the hub just left
+  // would put that hub's channels under the new one.
+  const loadSeqRef = useRef(0);
+
   async function loadHubData() {
+    const seq = ++loadSeqRef.current;
+    const superseded = () => seq !== loadSeqRef.current;
     try {
       const activeHub = hubs.find((h) => h.hub_id === activeHubId) ?? hubs.find((h) => h.is_active);
 
@@ -998,6 +984,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       if (activeHub) {
         try {
           const lobbyStatus = await invoke<LobbyStatus>("lobby_status", { hubUrl: activeHub.hub_url });
+          if (superseded()) return;
           if (lobbyStatus.status === "lobby") {
             setHubScope((prev) => ({ ...prev, [activeHub.hub_id]: "lobby" }));
             return;
@@ -1020,11 +1007,13 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       let refusal: HubRefusal | null = null;
       try {
         me = await invoke<MeInfo>("get_me");
+        if (superseded()) return;
         // Roles are set with the channel list below, not here: in between,
         // an admin with no channels yet read as an empty hub and the setup
         // wizard opened over one already set up (Wavvon-clients#554).
         setMyApprovalStatus(me.approval_status);
       } catch (e) {
+        if (superseded()) return;
         setMyRoles([]);
         setMyApprovalStatus("unknown");
         refusal = refusalFrom(e);
@@ -1040,6 +1029,9 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
         });
       }
       if (refusal) {
+        // After a reload nothing else is retrying.
+        if (activeHub && !hubConnected[activeHub.hub_id]) scheduleReconnect(activeHub.hub_id);
+        channelMessages.clearSelectedChannel();
         setChannels([]);
         setUsers([]);
         setConversations([]);
@@ -1053,22 +1045,25 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
         setUsers([]);
         setConversations([]);
         channelMessages.setSelectedAllianceChannel(null);
-        channelMessages.setMessages([]);
+        channelMessages.clearSelectedChannel();
         setUserAlliances([]);
         setAllianceChannels({});
         return;
       }
 
       invoke<{ timezone?: string | null }>("get_hub_branding")
-        .then((b) => setActiveHubTimezone(b.timezone ?? null))
-        .catch(() => setActiveHubTimezone(null));
+        .then((b) => { if (!superseded()) setActiveHubTimezone(b.timezone ?? null); })
+        .catch(() => { if (!superseded()) setActiveHubTimezone(null); });
 
       const ch = await invoke<Channel[]>("list_channels");
+      if (superseded()) return;
       setChannels(ch);
       setMyRoles(me?.roles ?? []);
       const u = await invoke<User[]>("list_users");
+      if (superseded()) return;
       setUsers(u);
       const c = await invoke<Conversation[]>("list_conversations");
+      if (superseded()) return;
       setConversations(c);
       if (activeHub) {
         const hubId = activeHub.hub_id;
@@ -1076,13 +1071,9 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
           .then((counts) => seedUnreadFromServer(hubId, counts))
           .catch(() => {});
       }
-      // Reset selection when switching hub
-      channelMessages.setSelectedAllianceChannel(null);
-      channelMessages.setAllianceMessages([]);
-      channelMessages.setMessages([]);
       await loadAlliances();
     } catch (e) {
-      setError(String(e));
+      if (!superseded()) setError(String(e));
     }
   }
 
@@ -1185,8 +1176,10 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   // pane. Only fires when nothing's selected; user-driven channel
   // changes don't re-trigger because selectedChannel is set.
   useEffect(() => {
-    if (channelMessages.selectedChannel) return;
+    if (channelMessages.selectedChannel || channelMessages.selectedAllianceChannel) return;
     if (channels.length === 0) return;
+    // A link is opening its own channel.
+    if (pendingLinkTarget?.hubId === activeHubId && channels.some((c) => c.id === pendingLinkTarget?.channelId)) return;
     // Skip categories and banner channels — pick the first interactive leaf.
     const firstLeaf = channels.find((c) => !c.is_category && c.channel_type !== "banner");
     if (firstLeaf) {
@@ -1196,21 +1189,36 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     // listing it would re-trigger every render. Channels is the real
     // signal we want to watch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [channels, channelMessages.selectedChannel]);
+  }, [channels, channelMessages.selectedChannel, channelMessages.selectedAllianceChannel, pendingLinkTarget]);
 
   // Reload data when switching hubs
   useEffect(() => {
+    // Nothing of the previous hub stays on screen while this one loads. The
+    // roles go with the channels: an admin with no channels reads as a new hub.
+    setMyRoles([]);
+    setChannels([]);
+    channelMessages.clearSelectedChannel();
+    channelMessages.setSelectedAllianceChannel(null);
+    channelMessages.setAllianceMessages([]);
     if (activeHubId) {
       loadHubData();
       const hub = hubs.find((h) => h.hub_id === activeHubId);
       if (hub) loadSlashCommands(hub.hub_url);
       else clearSlashCommands();
     } else {
+      loadSeqRef.current++;
       // No active hub — clear approval state so the next switch starts fresh.
       setMyApprovalStatus("unknown");
       clearSlashCommands();
     }
-  }, [activeHubId]);
+  }, [activeHubId, hubSwitches]);
+
+  // A hub that refused us lets us in again (an unban): its data was never loaded.
+  const refusedHubIsBack = !!activeHubId && refusedHubs.has(activeHubId) && hubConnected[activeHubId] === true;
+  useEffect(() => {
+    if (refusedHubIsBack) void loadHubData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refusedHubIsBack]);
 
   async function startDmWithAndClose(targetKey: string, targetHubUrl?: string | null) {
     await startDmWith(targetKey, targetHubUrl);

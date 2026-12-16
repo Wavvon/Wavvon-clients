@@ -46,8 +46,6 @@ export interface ChannelMessagesReturn {
   setMessages: React.Dispatch<React.SetStateAction<Message[]>>;
   inputText: string;
   setInputText: (v: string) => void;
-  pendingAttachments: Attachment[];
-  setPendingAttachments: React.Dispatch<React.SetStateAction<Attachment[]>>;
   pendingFiles: PendingFilesState;
   replyTarget: Message | null;
   setReplyTarget: React.Dispatch<React.SetStateAction<Message | null>>;
@@ -83,7 +81,6 @@ export interface ChannelMessagesReturn {
   handleSaveEditedMessage: () => Promise<void>;
   handleDeleteMessage: (messageId: string) => Promise<void>;
   toggleReaction: (messageId: string, emoji: string) => Promise<void>;
-  attachFiles: (files: FileList | null) => Promise<void>;
   handleKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => void;
   scrollToMessage: (id: string) => void;
   markUnread: (message: Message) => Promise<void>;
@@ -134,8 +131,6 @@ export function useChannelMessages({
 }: ChannelMessagesParams): ChannelMessagesReturn {
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputText, setInputTextState] = useState("");
-  const [pendingAttachments, setPendingAttachments] = useState<Attachment[]>([]);
-  const pendingFiles = usePendingFiles();
   const [replyTarget, setReplyTarget] = useState<Message | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editingDraft, setEditingDraft] = useState("");
@@ -146,6 +141,7 @@ export function useChannelMessages({
   const [searchResults, setSearchResults] = useState<Message[] | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [selectedChannel, setSelectedChannel] = useState<Channel | null>(null);
+  const pendingFiles = usePendingFiles(selectedChannel?.id ?? null);
   const [firstUnreadId, setFirstUnreadId] = useState<string | null>(null);
   // Set by "Mark as unread": leaving the channel must not mark it read again.
   const markedUnreadRef = useRef(false);
@@ -401,13 +397,19 @@ export function useChannelMessages({
     return scope.close;
   }, []);
 
+  // Bumped by every change of what is open: a history that arrives after the
+  // next change belongs to a channel no longer on screen.
+  const openSeqRef = useRef(0);
+
   async function selectChannel(channel: Channel) {
+    const seq = ++openSeqRef.current;
     if (selectedChannel && selectedChannel.id !== channel.id) {
       // Whatever arrived while the channel was open was read there.
       if (!markedUnreadRef.current) {
         invoke("mark_channel_read", { channelId: selectedChannel.id }).catch(() => {});
       }
       await invoke("unsubscribe_channel", { channelId: selectedChannel.id });
+      if (seq !== openSeqRef.current) return;
     }
     markedUnreadRef.current = false;
     setFirstUnreadId(null);
@@ -415,6 +417,8 @@ export function useChannelMessages({
     closeSearch();
     setSelectedChannel(channel);
     setMessages([]);
+    setReplyTarget(null);
+    setEditingMessageId(null);
     clearAllTyping();
     const hubId = activeHubIdRef.current;
     if (hubId) {
@@ -426,15 +430,20 @@ export function useChannelMessages({
     const marker = invoke<number | null>("mark_channel_read", { channelId: channel.id }).catch(() => null);
     try {
       const msgs = await invoke<Message[]>("get_messages", { channelId: channel.id });
+      if (seq !== openSeqRef.current) return;
       setMessages(msgs);
-      setFirstUnreadId(findFirstUnread(msgs, await marker, publicKeyRef.current));
+      const readUpTo = await marker;
+      if (seq !== openSeqRef.current) return;
+      setFirstUnreadId(findFirstUnread(msgs, readUpTo, publicKeyRef.current));
       await invoke("subscribe_channel", { channelId: channel.id });
     } catch (e) {
-      setError(String(e));
+      if (seq === openSeqRef.current) setError(String(e));
     }
   }
 
   function clearSelectedChannel() {
+    openSeqRef.current++;
+    setInputText("");
     setSelectedChannel(null);
     setMessages([]);
   }
@@ -445,10 +454,14 @@ export function useChannelMessages({
     // to the shared hook. (A branch that opened a shared channel as a local
     // one went with the merge: ChannelSidebar lists only channels with no
     // local match, so it could never fire.)
+    const seq = ++openSeqRef.current;
     if (selectedChannel) {
       await invoke("unsubscribe_channel", { channelId: selectedChannel.id });
+      if (seq !== openSeqRef.current) return;
       setSelectedChannel(null);
     }
+    // The box held the channel's draft, which is saved under that channel.
+    setInputText("");
     await selectSharedAllianceChannel(alliance, ch);
   }
 
@@ -461,17 +474,18 @@ export function useChannelMessages({
 
   async function handleSend() {
     if (!selectedChannel) return;
+    const seq = openSeqRef.current;
     const content = inputText;
-    const files = pendingFiles.files;
     const reply = replyTarget;
-    if (!content.trim() && files.length === 0) return;
+    if (!content.trim() && pendingFiles.files.length === 0) return;
+    const taken = pendingFiles.take();
     setInputText("");
     const hubId = activeHubIdRef.current;
     if (hubId) clearDraft(`${hubId}/${selectedChannel.id}`);
     setReplyTarget(null);
     try {
       const uploaded = await Promise.all(
-        files.map((f) => uploadAttachment(selectedChannel.id, f.file, f.asFile)),
+        taken.files.map((f) => uploadAttachment(selectedChannel.id, f.file, f.asFile)),
       );
       const msg = await invoke<Message>("send_message", {
         channelId: selectedChannel.id,
@@ -479,8 +493,8 @@ export function useChannelMessages({
         attachmentIds: uploaded.length ? uploaded.map((a) => a.id) : null,
         replyTo: reply?.id ?? null,
       });
-      pendingFiles.clear();
-      setMessages((prev) => {
+      taken.sent();
+      if (seq === openSeqRef.current) setMessages((prev) => {
         if (prev.some((m) => m.id === msg.id)) return prev;
         return [...prev, msg];
       });
@@ -488,8 +502,13 @@ export function useChannelMessages({
     } catch (e) {
       const wait = slowmodeRetryAfter(String(e));
       setError(wait === null ? String(e) : i18n.t("channel.slowmode_wait", { seconds: wait }));
-      setInputText(content);
-      setReplyTarget(reply);
+      taken.putBack();
+      // Back into the box it came from, which may no longer be the open one.
+      if (hubId) saveDraft(`${hubId}/${selectedChannel.id}`, content);
+      if (seq === openSeqRef.current) {
+        setInputText(content);
+        setReplyTarget(reply);
+      }
     }
   }
 
@@ -512,8 +531,9 @@ export function useChannelMessages({
 
   async function handleSendAllianceMessage() {
     if (!selectedAllianceChannel || !inputText.trim()) return;
+    const seq = openSeqRef.current;
     if (await sendAllianceMessage(inputText)) {
-      setInputText("");
+      if (seq === openSeqRef.current) setInputText("");
       onMessageSent?.();
     }
   }
@@ -558,6 +578,7 @@ export function useChannelMessages({
 
   async function toggleReaction(messageId: string, emoji: string) {
     if (!selectedChannel) return;
+    const before = messages.find((m) => m.id === messageId)?.reactions;
     let optimisticMine = false;
     setMessages((prev) =>
       prev.map((m) => {
@@ -588,28 +609,9 @@ export function useChannelMessages({
         await invoke("remove_reaction", { channelId: selectedChannel.id, messageId, emoji });
       }
     } catch (e) {
+      setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, reactions: before } : m)));
       setError(String(e));
     }
-  }
-
-  async function attachFiles(files: FileList | null) {
-    if (!files || files.length === 0) return;
-    const next: Attachment[] = [...pendingAttachments];
-    let totalBytes = next.reduce((n, a) => n + a.data_b64.length, 0);
-    for (const f of Array.from(files)) {
-      try {
-        const b64 = await readFileAsB64(f);
-        if (totalBytes + b64.length > MAX_ATTACHMENT_BYTES) {
-          setError(i18n.t("errors.attachments_cap", { size: (totalBytes / 1_000_000).toFixed(1) }));
-          break;
-        }
-        totalBytes += b64.length;
-        next.push({ name: f.name, mime: f.type || "application/octet-stream", data_b64: b64 });
-      } catch (e) {
-        setError(String(e));
-      }
-    }
-    setPendingAttachments(next);
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -675,8 +677,6 @@ export function useChannelMessages({
     setMessages,
     inputText,
     setInputText,
-    pendingAttachments,
-    setPendingAttachments,
     pendingFiles,
     replyTarget,
     setReplyTarget,
@@ -712,7 +712,6 @@ export function useChannelMessages({
     handleSaveEditedMessage,
     handleDeleteMessage,
     toggleReaction,
-    attachFiles,
     handleKeyDown,
     scrollToMessage,
     markUnread,

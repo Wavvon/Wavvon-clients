@@ -1,5 +1,5 @@
 use crate::identity::Identity;
-use crate::state::{active_session, AppState};
+use crate::state::{active_api, AppState};
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
@@ -101,12 +101,11 @@ pub(crate) async fn submit_to_directory(
     invite_code: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
+    let hub = active_api(&state)?;
+    let hub_url = hub.hub_url().to_string();
 
-    let sign_resp = client
-        .post(format!("{hub_url}/admin/directory-sign"))
-        .bearer_auth(&token)
+    let sign_resp = hub
+        .post("/admin/directory-sign")
         .json(&serde_json::json!({
             "hub_url": hub_url,
             "tags": tags,
@@ -119,19 +118,16 @@ pub(crate) async fn submit_to_directory(
         .map_err(|e| format!("Sign request failed: {e}"))?;
 
     if !sign_resp.status().is_success() {
-        return Err(format!(
-            "Hub refused to sign: {}",
-            sign_resp.text().await.unwrap_or_default()
-        ));
+        return Err(format!("Hub refused to sign: {}", sign_resp.text()));
     }
 
     let signed: serde_json::Value = sign_resp
         .json()
-        .await
         .map_err(|e| format!("Sign response decode: {e}"))?;
 
     let dir_base = directory_url.trim_end_matches('/');
-    let submit_resp = client
+    let submit_resp = state
+        .http_client
         .post(format!("{dir_base}/api/hubs"))
         .json(&serde_json::json!({
             "hub_url": hub_url,

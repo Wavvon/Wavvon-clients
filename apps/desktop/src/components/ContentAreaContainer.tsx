@@ -203,7 +203,7 @@ export function ContentAreaContainer({
         editingMessageId={channelMessages.editingMessageId}
         editingDraft={channelMessages.editingDraft}
         replyTarget={channelMessages.replyTarget}
-        pendingAttachments={channelMessages.pendingAttachments}
+        pendingAttachments={dms.pendingAttachments}
         channelFiles={caps.includes("attachments.stored") ? channelMessages.pendingFiles : undefined}
         stickToBottom={channelMessages.stickToBottom}
         newWhileScrolledUp={channelMessages.newWhileScrolledUp}
@@ -214,7 +214,7 @@ export function ContentAreaContainer({
         memberActivity={memberActivity(voice.voicePartByChannel, voice.hubStreams, (id) => channels.find((c) => c.id === id)?.name)}
         hideBirthdays={hideBirthdays}
         formerMembersEnabled={caps.includes("members.former")}
-        inputText={channelMessages.inputText}
+        inputText={view === "dms" ? dms.inputText : channelMessages.inputText}
         typingByKey={typingForScope(typing.typingByKey, selectedChannel?.id)}
         dmTypingByKey={typingForScope(typing.dmTypingByKey, dms.selectedConversation?.id)}
         messagesEndRef={channelMessages.messagesEndRef}
@@ -235,8 +235,8 @@ export function ContentAreaContainer({
         onSendAllianceMessage={channelMessages.handleSendAllianceMessage}
         onPingTyping={typing.pingTyping}
         onPingDmTyping={typing.pingDmTyping}
-        onSetPendingAttachments={channelMessages.setPendingAttachments}
-        onAttachFiles={channelMessages.attachFiles}
+        onSetPendingAttachments={dms.setPendingAttachments}
+        onAttachFiles={(files) => void dms.attachFiles(files)}
         onOpenEditDescription={openEditDescription}
         onShowChannel={onShowChannel}
         firstNotifyingMessageId={
@@ -259,6 +259,7 @@ export function ContentAreaContainer({
         onSetUserContextMenu={setUserContextMenu}
         onSetEditingDraft={channelMessages.setEditingDraft}
         onInputTextChange={(v: string) => {
+          if (view === "dms") { dms.setInputText(v); return; }
           channelMessages.setInputText(v);
           if (activeHubId && selectedChannel) saveDraft(`${activeHubId}/${selectedChannel.id}`, v);
         }}

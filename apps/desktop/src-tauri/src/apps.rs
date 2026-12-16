@@ -1,4 +1,3 @@
-use crate::http::SendRetrying;
 use crate::state::{AppState, WsCommand};
 use tauri::State;
 
@@ -9,21 +8,16 @@ pub(crate) async fn list_apps(
     hub_url: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<AppProfileResult>, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .get(format!("{base}/apps"))
-        .bearer_auth(&token)
-        .send_retrying()
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let resp = hub
+        .get("/apps")
+        .send()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    resp.json()
-        .await
-        .map_err(|e| format!("Invalid response: {e}"))
+    resp.json().map_err(|e| format!("Invalid response: {e}"))
 }
 
 /// The admin side of programs (`apps.needs`, roles.manage): `list` is
@@ -36,7 +30,7 @@ pub(crate) async fn admin_apps(
     need: Option<serde_json::Value>,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let (hub_url, token) = crate::state::active_session(&state)?;
+    let hub = crate::state::active_api(&state)?;
     let key = || {
         pubkey
             .clone()
@@ -44,17 +38,14 @@ pub(crate) async fn admin_apps(
             .ok_or("pubkey required".to_string())
     };
     let req = match action.as_str() {
-        "list" => state.http_client.get(format!("{hub_url}/admin/apps")),
-        "grant" => state
-            .http_client
-            .post(format!("{hub_url}/admin/apps/{}/needs/grant", key()?))
+        "list" => hub.get("/admin/apps"),
+        "grant" => hub
+            .post(format!("/admin/apps/{}/needs/grant", key()?))
             .json(&need.clone().ok_or("need required".to_string())?),
-        "grant_all" => state
-            .http_client
-            .post(format!("{hub_url}/admin/apps/{}/needs/grant-all", key()?)),
+        "grant_all" => hub.post(format!("/admin/apps/{}/needs/grant-all", key()?)),
         other => return Err(format!("unknown action: {other}")),
     };
-    crate::http::send_json(req.bearer_auth(&token)).await
+    req.send_json().await
 }
 
 // ---------------------------------------------------------------------------
@@ -131,21 +122,16 @@ pub(crate) async fn admin_list_webhooks(
     hub_url: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<WebhookInfo>, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .get(format!("{base}/admin/webhooks"))
-        .bearer_auth(&token)
-        .send_retrying()
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let resp = hub
+        .get("/admin/webhooks")
+        .send()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    resp.json()
-        .await
-        .map_err(|e| format!("Invalid response: {e}"))
+    resp.json().map_err(|e| format!("Invalid response: {e}"))
 }
 
 #[tauri::command]
@@ -156,26 +142,21 @@ pub(crate) async fn admin_create_webhook(
     avatar_url: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<WebhookCreatedResult, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .post(format!("{base}/admin/webhooks"))
-        .bearer_auth(&token)
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let resp = hub
+        .post("/admin/webhooks")
         .json(&serde_json::json!({
             "channel_id": channel_id,
             "display_name": display_name,
             "avatar_url": avatar_url,
         }))
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    resp.json()
-        .await
-        .map_err(|e| format!("Invalid response: {e}"))
+    resp.json().map_err(|e| format!("Invalid response: {e}"))
 }
 
 #[tauri::command]
@@ -184,22 +165,17 @@ pub(crate) async fn admin_regenerate_webhook(
     webhook_id: String,
     state: State<'_, AppState>,
 ) -> Result<WebhookCreatedResult, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .patch(format!("{base}/admin/webhooks/{webhook_id}"))
-        .bearer_auth(&token)
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let resp = hub
+        .patch(format!("/admin/webhooks/{webhook_id}"))
         .json(&serde_json::json!({}))
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
-    resp.json()
-        .await
-        .map_err(|e| format!("Invalid response: {e}"))
+    resp.json().map_err(|e| format!("Invalid response: {e}"))
 }
 
 #[tauri::command]
@@ -208,17 +184,14 @@ pub(crate) async fn admin_delete_webhook(
     webhook_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .delete(format!("{base}/admin/webhooks/{webhook_id}"))
-        .bearer_auth(&token)
-        .send_retrying()
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let resp = hub
+        .delete(format!("/admin/webhooks/{webhook_id}"))
+        .send()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
+        return Err(resp.text());
     }
     Ok(())
 }
