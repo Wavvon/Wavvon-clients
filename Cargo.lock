@@ -6479,9 +6479,12 @@ dependencies = [
 [[package]]
 name = "wavvon-sdk"
 version = "0.3.0"
-source = "git+https://github.com/Wavvon/Wavvon-sdk-rust?rev=29bf185fcab96adee99ebd60bbe4bc962aeb57ee#29bf185fcab96adee99ebd60bbe4bc962aeb57ee"
+source = "git+https://github.com/Wavvon/Wavvon-sdk-rust?rev=710f42a2a91010d0f9f18d05d794d3d256b204a4#710f42a2a91010d0f9f18d05d794d3d256b204a4"
 dependencies = [
+ "aes-gcm",
+ "argon2",
  "base64 0.23.1",
+ "bip39",
  "chrono",
  "ed25519-dalek",
  "futures",
