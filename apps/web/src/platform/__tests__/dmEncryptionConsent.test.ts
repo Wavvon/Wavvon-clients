@@ -1,16 +1,18 @@
 import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
 import { ed25519 } from "@noble/curves/ed25519";
+import { bytesToHex, hexToBytes, publicKeyHex } from "@wavvon/core";
 import {
-  bytesToHex,
-  decryptDmDr,
+  buildSubkeyCert,
+  decodeDmPlaintext,
   dhKeySigningBytes,
-  dhKeypairFromSeed,
+  drOpen,
+  drResponder,
   federatedPlaintextDmSigningBytes,
   federatedPlaintextDmV2SigningBytes,
-  hexToBytes,
-  publicKeyHex,
-  type DrEnvelope,
-} from "@wavvon/core";
+  identityFromSeed,
+  type DmEnvelope,
+} from "@wavvon/sdk";
+import { stubFetch } from "./fetchStub";
 
 // The one path where a wrong answer is not a bug but a disclosure: sendDm
 // deciding whether a DM may leave this device readable. It used to decide by
@@ -31,12 +33,9 @@ let identity: Record<string, unknown> = {};
 let capabilities: string[] = [];
 
 vi.mock("../dmHub", () => ({
-  dmFetch: (path: string, init?: RequestInit) => dmFetch(path, init),
+  resetDmHubCache: () => {},
   dmSession: async () => ({ hub_url: HUB, token: "t", capabilities }),
-}));
-
-vi.mock("../session", () => ({
-  activeSession: () => ({ hub_url: HUB, token: "t", hub_id: "h" }),
+  dmClient: async () => (await import("../hubClients")).clientForToken(HUB, "t", { identity: identity as never }),
 }));
 
 const saveOwnDmAttachments = vi.fn(async () => {});
@@ -44,6 +43,8 @@ const saveOwnDmAttachments = vi.fn(async () => {});
 vi.mock("../../identity/store", () => ({
   loadIdentity: async () => identity,
   saveIdentity: async () => {},
+  getActiveAccountId: () => "acct",
+  holdsMasterSeed: () => true,
   saveOwnDmAttachments: (...a: unknown[]) => saveOwnDmAttachments(...(a as [])),
   loadOwnDmAttachments: async () => undefined,
 }));
@@ -81,6 +82,15 @@ function dhKeyResponse(status: number, hex?: string) {
   };
 }
 
+function serve(dhKey: (url: string) => Promise<Response>) {
+  stubFetch(async (url: string, init?: RequestInit) => {
+    const { pathname } = new URL(url);
+    if (pathname.includes("/dh-key")) return dhKey(url);
+    if (pathname === "/info") return new Response(JSON.stringify({ public_key: "hub", capabilities }), { status: 200 });
+    return dmFetch(pathname, init);
+  });
+}
+
 // Transform the module graph once, outside any test: a cold transform inside
 // the first test overran its 5 s budget in a full parallel run (#777).
 // vi.resetModules still gives each test a fresh evaluation; only the
@@ -111,7 +121,7 @@ async function sendDm(...args: Parameters<typeof import("../commands/dms")["send
 
 describe("sendDm and the recipient's encryption key", () => {
   it("refuses rather than falling back to plaintext when the key lookup fails", async () => {
-    vi.stubGlobal("fetch", vi.fn(dhKeyResponse(429)));
+    serve(dhKeyResponse(429));
     const confirmUnencrypted = vi.fn(async () => true);
 
     await expect(sendDm("c1", "secret", undefined, { confirmUnencrypted })).rejects.toThrow();
@@ -124,7 +134,7 @@ describe("sendDm and the recipient's encryption key", () => {
   });
 
   it("asks before sending in the clear to a recipient who has published no key", async () => {
-    vi.stubGlobal("fetch", vi.fn(dhKeyResponse(404)));
+    serve(dhKeyResponse(404));
     const confirmUnencrypted = vi.fn(async () => true);
 
     const res = await sendDm("c1", "secret", undefined, { confirmUnencrypted });
@@ -139,8 +149,15 @@ describe("sendDm and the recipient's encryption key", () => {
   });
 
   it("signs a paired device's plaintext with its subkey and sends the cert", async () => {
-    vi.stubGlobal("fetch", vi.fn(dhKeyResponse(404)));
-    const cert = { master_pubkey: RECIPIENT_PUB, subkey_pubkey: SENDER_PUB };
+    serve(dhKeyResponse(404));
+    const cert = buildSubkeyCert({
+      masterSeed: new Uint8Array(32).fill(5),
+      subkeyPubkey: SENDER_PUB,
+      deviceLabel: "phone",
+      issuedAt: 1_700_000_000,
+      notAfter: null,
+      fallbackHubs: [],
+    });
     // The conversation knows us by the canonical key; this device holds a subkey.
     identity = { ...identity, canonical_pubkey: CANONICAL_PUB, subkey_cert: cert };
     dmFetch.mockImplementation(async (_path: string, init?: RequestInit) => {
@@ -156,6 +173,7 @@ describe("sendDm and the recipient's encryption key", () => {
     expect(postedBodies()[0].plaintext_signature).toBeUndefined();
 
     capabilities = ["dms.plaintext.signercert"];
+    (await import("../session")).resetHubSessions();
     await sendDm("c1", "secret", undefined, { confirmUnencrypted: async () => true });
     const posted = postedBodies()[1];
     expect(ed25519.verify(hexToBytes(posted.plaintext_signature as string), sb, hexToBytes(SENDER_PUB))).toBe(true);
@@ -163,7 +181,7 @@ describe("sendDm and the recipient's encryption key", () => {
   });
 
   it("signs v2 with its own id, time and the members where the hub takes it", async () => {
-    vi.stubGlobal("fetch", vi.fn(dhKeyResponse(404)));
+    serve(dhKeyResponse(404));
     capabilities = ["dms.plaintext.v2"];
 
     await sendDm("c1", "secret", undefined, { confirmUnencrypted: async () => true });
@@ -184,7 +202,7 @@ describe("sendDm and the recipient's encryption key", () => {
   });
 
   it("sends nothing when the user declines", async () => {
-    vi.stubGlobal("fetch", vi.fn(dhKeyResponse(404)));
+    serve(dhKeyResponse(404));
 
     const res = await sendDm("c1", "secret", undefined, { confirmUnencrypted: async () => false });
 
@@ -193,7 +211,7 @@ describe("sendDm and the recipient's encryption key", () => {
   });
 
   it("sends nothing when no one is there to ask", async () => {
-    vi.stubGlobal("fetch", vi.fn(dhKeyResponse(404)));
+    serve(dhKeyResponse(404));
 
     // No callback is not consent. Refusing is the only direction that cannot
     // leak, so it is the default.
@@ -206,8 +224,8 @@ describe("sendDm and the recipient's encryption key", () => {
 
 describe("sendDm and attachments", () => {
   it("puts an encrypted DM's attachments inside the envelope, not beside it", async () => {
-    const recipientDh = bytesToHex(dhKeypairFromSeed(RECIPIENT_SEED).dhPub);
-    vi.stubGlobal("fetch", vi.fn(dhKeyResponse(200, recipientDh)));
+    const recipientDh = identityFromSeed(RECIPIENT_SEED).dhPublicKey!;
+    serve(dhKeyResponse(200, recipientDh));
     const files = [{ name: "cat.png", mime: "image/png", data_b64: "iVBORw==" }];
 
     await sendDm("c1", "look", files);
@@ -217,17 +235,19 @@ describe("sendDm and attachments", () => {
     expect(posted).not.toHaveProperty("attachments");
     expect(posted).not.toHaveProperty("content");
     // The recipient gets the files back out of the ciphertext.
-    const empty = { rk: "", cks: null, ckr: null, ns: 0, nr: 0, pn: 0, dhsPriv: "", dhsPub: "", dhr: null, mkskipped: {} };
-    const senderDh = bytesToHex(dhKeypairFromSeed(SENDER_SEED).dhPub);
-    const out = decryptDmDr(posted.encrypted_envelope as DrEnvelope, empty, RECIPIENT_SEED, senderDh);
-    expect(out.plaintext).toBe("look");
+    const env = posted.encrypted_envelope as DmEnvelope;
+    const recipient = identityFromSeed(RECIPIENT_SEED);
+    const session = drResponder(recipient.dh!, hexToBytes(identityFromSeed(SENDER_SEED).dhPublicKey!), "c1", env.dh_pubkey_hex);
+    const opened = drOpen(session, env.dh_pubkey_hex, env.message_index!, env.prev_count!, hexToBytes(env.ciphertext_hex));
+    const out = decodeDmPlaintext(opened.plaintext);
+    expect(out.content).toBe("look");
     expect(out.attachments).toEqual(files);
     // And the sender keeps its own copy, since it cannot decrypt its own send.
     expect(saveOwnDmAttachments).toHaveBeenCalledWith("m1", files);
   });
 
   it("still sends a consented plaintext DM's attachments as before", async () => {
-    vi.stubGlobal("fetch", vi.fn(dhKeyResponse(404)));
+    serve(dhKeyResponse(404));
     const files = [{ name: "a.txt", mime: "text/plain", data_b64: "aGk=" }];
 
     await sendDm("c1", "hi", files, { confirmUnencrypted: async () => true });
@@ -246,7 +266,7 @@ describe("sendDm and a group an older hub still holds", () => {
         { status: 200 },
       ),
     );
-    vi.stubGlobal("fetch", vi.fn(dhKeyResponse(404)));
+    serve(dhKeyResponse(404));
 
     await expect(sendDm("c1", "hello group", undefined, { confirmUnencrypted: async () => true })).rejects.toThrow();
     expect(postedBodies()).toEqual([]);

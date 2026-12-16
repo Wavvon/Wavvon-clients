@@ -102,6 +102,9 @@ describe("openAllianceVoiceVisit", () => {
         verifyBodies.push(JSON.parse(init!.body as string) as Record<string, unknown>);
         return new Response(JSON.stringify({ token: "visit-token", scope: "alliance_voice" }), { status: 200 });
       }
+      if (url.startsWith(`${OWNER_URL}/identity/`) && url.endsWith("/dh-key") && init?.method === "GET") {
+        return new Response("none", { status: 404 });
+      }
       if (url.startsWith(`${OWNER_URL}/identity/`) && url.endsWith("/dh-key")) {
         dhPublishes.push({
           url,
@@ -184,6 +187,9 @@ describe("openAllianceVoiceVisit", () => {
           JSON.stringify({ token: "visit-token", scope: "alliance_voice", canonical_pubkey: master }),
           { status: 200 },
         );
+      }
+      if (url.endsWith("/dh-key") && init?.method === "GET") {
+        return new Response("none", { status: 404 });
       }
       if (url.endsWith("/dh-key")) {
         puts.push({ url, body: JSON.parse(init!.body as string) });

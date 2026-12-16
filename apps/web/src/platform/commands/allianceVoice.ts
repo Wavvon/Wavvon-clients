@@ -1,7 +1,7 @@
 import { hubFetch, rawFetch, HubApiError } from "../http";
 import { HubWebSocket, type WsHandlers } from "../ws";
 import { hubClient, loginToHub, readHubInfo } from "./hubAuth";
-import { publishDhKeyTo } from "./dms";
+import { publishDhKeyTo } from "./dhKeys";
 import { loadIdentity } from "../../identity/store";
 
 // Voice in an alliance channel (alliances.md, "Voice in alliance channels").

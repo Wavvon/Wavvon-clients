@@ -1,4 +1,6 @@
+import type { WavvonClient } from "@wavvon/sdk";
 import { hubFetchWithToken } from "./http";
+import { clientForToken } from "./hubClients";
 import { activeSession, allSessions, type HubSession } from "./session";
 import { getHomeHubDesignation } from "./commands/identity";
 import { loadIdentity, masterPubkeyOf } from "../identity/store";
@@ -72,6 +74,12 @@ export async function dmSession(): Promise<HubSession> {
 
   cache.set(master, resolved);
   return resolved ?? fallback;
+}
+
+/** The SDK client of the DM hub. */
+export async function dmClient(): Promise<WavvonClient> {
+  const { hub_url, token } = await dmSession();
+  return clientForToken(hub_url, token);
 }
 
 /** `hubFetch`, pointed at the DM hub rather than the active one. */

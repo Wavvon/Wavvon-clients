@@ -79,9 +79,9 @@ export {
   acceptDhKey,
   dmPeerKeyChanged,
   DhKeyChangedError,
-  fetchDhKey,
-  publishDhKey,
 } from "./commands/dms";
+
+export { fetchDhKey, publishDhKey } from "./commands/dhKeys";
 
 export {
   getHomeHubDesignation,

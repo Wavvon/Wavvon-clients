@@ -55,7 +55,7 @@ function voiceWrapKey(sharedSecret: Uint8Array, channelId: string): Uint8Array {
   return hkdf(sha256, sharedSecret, new TextEncoder().encode(channelId), VOICE_KEY_INFO, 32);
 }
 
-// `senderDhPrivOverride`: same semantics as `initDrSession`'s
+// `senderDhPrivOverride`: same semantics as the DM ratchet's
 // `myStaticDhPrivOverride` in crypto.ts — a paired device passes its
 // unwrapped canonical DH scalar (multi-device.md "Mechanism A") instead of
 // deriving from its own seed, so the implicit sender X25519 key matches the

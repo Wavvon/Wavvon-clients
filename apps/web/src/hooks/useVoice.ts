@@ -10,7 +10,7 @@ import type { Channel, VoiceParticipant, MeInfo, SoundboardClip } from "@shared/
 import { getScoped, setScoped } from "../utils/accountScope";
 import { loadPttConfig } from "../utils/pttConfig";
 import { loadIdentity } from "../identity/store";
-import { resolveDmSendAttribution } from "../platform/commands/dms";
+import { resolveDmSendAttribution } from "../platform/commands/dhKeys";
 import { VoiceSession, type AudioProfileConfig } from "../platform/voice";
 import { voiceErrorMessage, VoiceTransportError, VOICE_JOIN_TIMEOUT } from "../platform/voiceErrors";
 import type { HubWebSocket } from "../platform/ws";
