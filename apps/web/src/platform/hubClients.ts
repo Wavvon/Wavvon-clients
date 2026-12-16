@@ -73,11 +73,13 @@ export async function clientForToken(
   if (!identity) throw new Error("No identity");
 
   let current = token;
+  const capabilities = allSessions().find((s) => s.hub_url === hubUrl && s.token === token)?.capabilities;
   const client = new WavvonClient({
     hubUrl,
     identity: sdkIdentity(identity),
     session: { token, scope: "member", canonicalPubkey: "" },
     retry: SESSION_RETRY,
+    capabilities,
     dhPins: dmStore(),
     securityNonce: identity.security_nonce,
     securityLevel: identity.security_level,
