@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { setSession, setActiveHubId, resetHubSessions, hubSupports, activeHubSupports } from "../session";
+import { stubFetch, stubFetchWith, clientFor } from "./fetchStub";
 import { saveSavedHubs, loadSavedHubs } from "../storage";
 import { fetchAllUsers } from "../commands/users";
 import { refreshHubInfo, listHubs } from "../commands/hubs";
@@ -36,6 +37,7 @@ function connect(capabilities?: string[]) {
     ws: null,
     capabilities,
   });
+  void clientFor(HUB_URL, "tok");
   setActiveHubId(HUB_ID);
 }
 
@@ -107,6 +109,7 @@ describe("refreshHubInfo following a renamed hub", () => {
       ws: null,
       capabilities: [],
     });
+    void clientFor(url, "tok");
     setActiveHubId(HUB_ID);
     saveSavedHubs([
       {
@@ -128,7 +131,7 @@ describe("refreshHubInfo following a renamed hub", () => {
 
   it("adopts the new address and keeps the same hub_id", async () => {
     connectAt(OLD_URL);
-    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+    stubFetch(async () =>
       infoResponse({ canonical_url: NEW_URL }),
     );
 
@@ -142,7 +145,7 @@ describe("refreshHubInfo following a renamed hub", () => {
 
   it("refuses an address where a hub with another key answers", async () => {
     connectAt(OLD_URL);
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
+    stubFetch(async (input) =>
       String(input).startsWith(NEW_URL)
         ? infoResponse({ public_key: "someone-else" })
         : infoResponse({ canonical_url: NEW_URL }),
@@ -155,7 +158,7 @@ describe("refreshHubInfo following a renamed hub", () => {
 
   it("refuses an address that does not answer", async () => {
     connectAt(OLD_URL);
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    stubFetch(async (input) => {
       if (String(input).startsWith(NEW_URL)) throw new TypeError("network");
       return infoResponse({ canonical_url: NEW_URL });
     });
@@ -166,7 +169,7 @@ describe("refreshHubInfo following a renamed hub", () => {
 
   it("leaves the address alone when the hub reports the same one", async () => {
     connectAt(OLD_URL);
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    stubFetchWith(
       infoResponse({ canonical_url: OLD_URL }),
     );
 
@@ -177,7 +180,7 @@ describe("refreshHubInfo following a renamed hub", () => {
   // A hub that predates this field must not have its address blanked.
   it("leaves the address alone when the hub reports none", async () => {
     connectAt(OLD_URL);
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(infoResponse({}));
+    stubFetchWith(infoResponse({}));
 
     await refreshHubInfo(HUB_ID);
     expect(loadSavedHubs()[0].hub_url).toBe(OLD_URL);
@@ -191,9 +194,7 @@ describe("fetchAllUsers against a hub without list.cursor", () => {
   it("makes one plain request and returns the roster once", async () => {
     connect([]);
     const roster = [{ public_key: "a" }, { public_key: "b" }];
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(new Response(JSON.stringify(roster), { status: 200 }));
+    const fetchMock = stubFetchWith(new Response(JSON.stringify(roster), { status: 200 }));
 
     const users = await fetchAllUsers();
 
@@ -204,9 +205,7 @@ describe("fetchAllUsers against a hub without list.cursor", () => {
 
   it("pages when the hub advertises list.cursor", async () => {
     connect(["list.cursor"]);
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(new Response(JSON.stringify([{ public_key: "a" }]), { status: 200 }));
+    const fetchMock = stubFetchWith(new Response(JSON.stringify([{ public_key: "a" }]), { status: 200 }));
 
     await fetchAllUsers();
 
@@ -221,9 +220,7 @@ describe("fetchAllUsers against a hub without list.cursor", () => {
   // modern hub would silently keep only its first page of members.
   it("pages when capabilities are unknown, rather than guessing old", async () => {
     connect(undefined);
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(new Response(JSON.stringify([{ public_key: "a" }]), { status: 200 }));
+    const fetchMock = stubFetchWith(new Response(JSON.stringify([{ public_key: "a" }]), { status: 200 }));
 
     await fetchAllUsers();
 
@@ -236,9 +233,7 @@ describe("fetchAllUsers against a hub without list.cursor", () => {
   it("stops when the hub is not advancing the cursor", async () => {
     connect(undefined);
     const page = Array.from({ length: 500 }, (_, i) => ({ public_key: `k${i}` }));
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockImplementation(async () => new Response(JSON.stringify(page), { status: 200 }));
+    const fetchMock = stubFetch(async () => new Response(JSON.stringify(page), { status: 200 }));
 
     const users = await fetchAllUsers();
 

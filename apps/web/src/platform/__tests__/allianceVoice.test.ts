@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { setSession, setActiveHubId, resetHubSessions } from "../session";
+import { stubFetch, clientFor } from "./fetchStub";
 import {
   mintAllianceVoiceGrant,
   openAllianceVoiceVisit,
@@ -36,7 +37,7 @@ const MINTED = {
   channel_name: "general",
 };
 
-beforeEach(() => {
+beforeEach(async () => {
   resetHubSessions();
   setSession(HUB_ID, {
     hub_id: HUB_ID,
@@ -48,6 +49,7 @@ beforeEach(() => {
     ws: null,
   });
   setActiveHubId(HUB_ID);
+  await clientFor(HUB_URL, "tok");
 });
 
 afterEach(() => {
@@ -63,7 +65,7 @@ describe("mintAllianceVoiceGrant", () => {
       expect(JSON.parse(init!.body as string)).toEqual({ channel_id: "chan-1" });
       return new Response(JSON.stringify(MINTED), { status: 200 });
     });
-    vi.stubGlobal("fetch", fetchMock);
+    stubFetch(fetchMock);
 
     await expect(mintAllianceVoiceGrant("all-1", "chan-1")).resolves.toEqual(MINTED);
   });
@@ -75,7 +77,7 @@ describe("openAllianceVoiceVisit", () => {
       expect(url).toBe(`${OWNER_URL}/info`);
       return new Response(JSON.stringify({ public_key: "owner-pub-key", capabilities: ["voice.wt"] }), { status: 200 });
     });
-    vi.stubGlobal("fetch", fetchMock);
+    stubFetch(fetchMock);
 
     await expect(openAllianceVoiceVisit(MINTED, {})).rejects.toBeInstanceOf(OwnerHubUnsupportedError);
     // Refused on the owner's own answer, before challenge/verify: nothing of
@@ -109,7 +111,7 @@ describe("openAllianceVoiceVisit", () => {
       }
       throw new Error(`unexpected fetch: ${url}`);
     });
-    vi.stubGlobal("fetch", fetchMock);
+    stubFetch(fetchMock);
 
     const opened: string[] = [];
     // Opens on a later task, like a real one. That gap is the whole point:
@@ -119,20 +121,19 @@ describe("openAllianceVoiceVisit", () => {
     class FakeWebSocket {
       static OPEN = 1;
       readyState = 0;
-      private listeners: Record<string, (() => void)[]> = {};
+      onopen: ((ev: unknown) => void) | null = null;
+      onmessage: ((ev: { data: unknown }) => void) | null = null;
+      onclose: ((ev: unknown) => void) | null = null;
+      onerror: ((ev: unknown) => void) | null = null;
       constructor(url: string) {
         opened.push(url);
         setTimeout(() => {
           this.readyState = 1;
-          (this.listeners.open ?? []).forEach((fn) => fn());
+          this.onopen?.({});
+          this.onmessage?.({ data: JSON.stringify({ type: "hello", live_seq: 0 }) });
         }, 5);
       }
-      addEventListener(type: string, fn: () => void) {
-        (this.listeners[type] ??= []).push(fn);
-      }
-      removeEventListener(type: string, fn: () => void) {
-        this.listeners[type] = (this.listeners[type] ?? []).filter((f) => f !== fn);
-      }
+      send() {}
       close() {}
     }
     vi.stubGlobal("WebSocket", FakeWebSocket);
@@ -171,7 +172,7 @@ describe("openAllianceVoiceVisit", () => {
     const { ed25519 } = await import("@noble/curves/ed25519");
     const master = masterPublicKeyHex("11".repeat(32));
     const puts: { url: string; body: { dh_pubkey_hex: string; signature_hex: string } }[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    stubFetch(vi.fn(async (url: string, init?: RequestInit) => {
       if (url === `${OWNER_URL}/info`) {
         return new Response(JSON.stringify({ public_key: "owner-pub-key", capabilities: ["voice.alliance"] }), { status: 200 });
       }
@@ -193,8 +194,14 @@ describe("openAllianceVoiceVisit", () => {
     class OpenSocket {
       static OPEN = 1;
       readyState = 1;
-      addEventListener() {}
-      removeEventListener() {}
+      onopen: ((ev: unknown) => void) | null = null;
+      onmessage: ((ev: { data: unknown }) => void) | null = null;
+      onclose: ((ev: unknown) => void) | null = null;
+      onerror: ((ev: unknown) => void) | null = null;
+      constructor() {
+        setTimeout(() => this.onmessage?.({ data: JSON.stringify({ type: "hello", live_seq: 0 }) }), 0);
+      }
+      send() {}
       close() {}
     }
     vi.stubGlobal("WebSocket", OpenSocket);
@@ -212,7 +219,7 @@ describe("openAllianceVoiceVisit", () => {
   // CONNECTING, and reported "Voice join timed out" ten seconds later. A
   // socket that never opens has to fail here, where the reason is known.
   it("fails when the owner's socket never opens", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    stubFetch(vi.fn(async (url: string) => {
       if (url === `${OWNER_URL}/info`) {
         return new Response(
           JSON.stringify({ public_key: "owner-pub-key", capabilities: ["voice.alliance"] }),
@@ -228,20 +235,24 @@ describe("openAllianceVoiceVisit", () => {
     class ClosingWebSocket {
       static OPEN = 1;
       readyState = 0;
-      private listeners: Record<string, (() => void)[]> = {};
+      onopen: ((ev: unknown) => void) | null = null;
+      onmessage: ((ev: { data: unknown }) => void) | null = null;
+      onclose: ((ev: unknown) => void) | null = null;
+      onerror: ((ev: unknown) => void) | null = null;
       constructor(_url: string) {
-        setTimeout(() => (this.listeners.close ?? []).forEach((fn) => fn()), 5);
+        setTimeout(() => this.onclose?.({}), 5);
       }
-      addEventListener(type: string, fn: () => void) {
-        (this.listeners[type] ??= []).push(fn);
-      }
-      removeEventListener(type: string, fn: () => void) {
-        this.listeners[type] = (this.listeners[type] ?? []).filter((f) => f !== fn);
-      }
+      send() {}
       close() {}
     }
     vi.stubGlobal("WebSocket", ClosingWebSocket);
 
-    await expect(openAllianceVoiceVisit(MINTED, {})).rejects.toThrow(/never|closed/i);
+    // The stream keeps reconnecting on its own; the visit gives up when its
+    // wait for the socket runs out.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const refused = expect(openAllianceVoiceVisit(MINTED, {})).rejects.toThrow(/not open in time|closed/i);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await refused;
+    vi.useRealTimers();
   });
 });

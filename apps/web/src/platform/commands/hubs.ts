@@ -1,4 +1,4 @@
-import { rawFetch, hubFetch, HubApiError } from "../http";
+import { rawFetch, hubFetch, hubFetchWithToken, HubApiError } from "../http";
 import type { HubLanguagesInfo, HubThemeRef } from "@wavvon/ui";
 import {
   getSession,
@@ -758,10 +758,6 @@ export async function restorePersistedHubs(handlers: WsHandlers): Promise<Hub[]>
 export async function leaveHub(hub_id: string): Promise<void> {
   const s = getSession(hub_id);
   if (!s) throw new Error("Hub not connected");
-  const res = await rawFetch(`${s.hub_url}/me`, {
-    method: "DELETE",
-    headers: { Authorization: `Bearer ${s.token}` },
-  });
-  if (!res.ok) throw new Error(await res.text());
+  await hubFetchWithToken(s.hub_url, s.token, "/me", { method: "DELETE" });
   await removeHub(hub_id);
 }

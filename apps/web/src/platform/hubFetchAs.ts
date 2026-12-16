@@ -35,5 +35,8 @@ export async function hubFetchAs(
   }
   const { hub_url, hub_id } = activeSession();
   const token = await tokenForAccount(account, hub_url, hub_id);
-  return hubFetchWithToken(hub_url, token, path, init);
+  return hubFetchWithToken(hub_url, token, path, init, {
+    identity: account,
+    onSession: (renewed) => saveToken(hub_id, renewed.token, false, account.id),
+  });
 }

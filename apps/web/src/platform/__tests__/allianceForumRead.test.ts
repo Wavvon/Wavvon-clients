@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { setSession, setActiveHubId, resetHubSessions } from "../session";
+import { stubFetch, clientFor } from "./fetchStub";
 import { getAllianceChannelPosts, getAllianceChannelPost } from "../commands/forum";
 import type { PostListResponse, PostDetail } from "../../types";
 
@@ -13,7 +14,7 @@ import type { PostListResponse, PostDetail } from "../../types";
 const HUB_URL = "https://hub.example";
 const HUB_ID = "hub-pub-key";
 
-beforeEach(() => {
+beforeEach(async () => {
   resetHubSessions();
   setSession(HUB_ID, {
     hub_id: HUB_ID,
@@ -25,6 +26,7 @@ beforeEach(() => {
     ws: null,
   });
   setActiveHubId(HUB_ID);
+  await clientFor(HUB_URL, "tok");
 });
 
 describe("getAllianceChannelPosts", () => {
@@ -34,7 +36,7 @@ describe("getAllianceChannelPosts", () => {
       expect(url).toBe(`${HUB_URL}/alliances/all-1/channels/chan-1/posts?limit=50`);
       return new Response(JSON.stringify([]), { status: 200 });
     });
-    vi.stubGlobal("fetch", fetchMock);
+    stubFetch(fetchMock);
 
     const res = await getAllianceChannelPosts("all-1", "chan-1");
     expect(res).toEqual(body);
@@ -46,7 +48,7 @@ describe("getAllianceChannelPosts", () => {
       expect(url).toBe(`${HUB_URL}/alliances/all-1/channels/chan-1/posts?limit=50&cursor=abc`);
       return new Response(JSON.stringify([]), { status: 200 });
     });
-    vi.stubGlobal("fetch", fetchMock);
+    stubFetch(fetchMock);
 
     await getAllianceChannelPosts("all-1", "chan-1", "abc");
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -85,7 +87,7 @@ describe("getAllianceChannelPost", () => {
       expect(url).toBe(`${HUB_URL}/alliances/all-1/channels/chan-1/posts/post-1?`);
       return new Response(JSON.stringify(body), { status: 200 });
     });
-    vi.stubGlobal("fetch", fetchMock);
+    stubFetch(fetchMock);
 
     const res = await getAllianceChannelPost("all-1", "chan-1", "post-1");
     expect(res).toEqual(body);

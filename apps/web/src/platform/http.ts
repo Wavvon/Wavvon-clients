@@ -1,5 +1,7 @@
-import { activeSession } from "./session";
+import { HubError, HubUnavailableError } from "@wavvon/sdk";
 import i18n from "@wavvon/i18n";
+import { clientForToken, type SessionClientOptions } from "./hubClients";
+import { activeSession } from "./session";
 
 export class HubApiError extends Error {
   constructor(public status: number, message: string) {
@@ -70,41 +72,81 @@ export async function fetchWithTimeout(
 // exist here" — including for isNotMemberError, which reads 404 as the latter.
 const UNROUTED_404_BODY = "Not Found";
 
-async function checkResponse(res: Response): Promise<Response> {
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    if (import.meta.env.DEV && res.status >= 400 && res.status < 500) {
-      console.warn(`[hubFetch] ${res.status} ${res.url} — ${text || res.statusText}`);
-    }
-    if (res.status === 404 && (text === UNROUTED_404_BODY || text === "")) {
-      throw new HubApiError(
-        404,
-        "This hub doesn't support that yet — it's running an older version.",
-      );
-    }
-    throw new HubApiError(res.status, text || res.statusText);
+function throwForStatus(status: number, statusText: string, url: string, text: string): never {
+  if (import.meta.env.DEV && status >= 400 && status < 500) {
+    console.warn(`[hubFetch] ${status} ${url} — ${text || statusText}`);
   }
+  if (status === 404 && (text === UNROUTED_404_BODY || text === "")) {
+    throw new HubApiError(
+      404,
+      "This hub doesn't support that yet — it's running an older version.",
+    );
+  }
+  throw new HubApiError(status, text || statusText);
+}
+
+async function checkResponse(res: Response): Promise<Response> {
+  if (!res.ok) throwForStatus(res.status, res.statusText, res.url, await res.text().catch(() => ""));
   return res;
+}
+
+/**
+ * Runs an SDK call and keeps the app's error contract: a hub that answered is a
+ * HubApiError with its status; a 429 or 5xx that outlasted the retry budget
+ * keeps its status; an unreachable hub or a timeout reads as it always did.
+ */
+export async function asHubApiError<T>(hubUrl: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    if (e instanceof HubError) throw new HubApiError(e.status, e.body);
+    if (e instanceof HubUnavailableError) {
+      if (e.lastStatus !== undefined) throw new HubApiError(e.lastStatus, e.message);
+      if (((e as { cause?: { name?: string } }).cause)?.name === "TimeoutError") {
+        throw new Error(i18n.t("errors.timed_out_reaching", { host: hostOf(hubUrl) }));
+      }
+      throw new Error(i18n.t("errors.could_not_reach", { host: hostOf(hubUrl) }));
+    }
+    throw e;
+  }
 }
 
 // Authenticated fetch against an explicit hub + token — the shared core
 // behind both hubFetch (active session) and hubFetchAs (a non-active local
-// account's background-acquired token; see platform/hubFetchAs.ts).
+// account's background-acquired token; see platform/hubFetchAs.ts). The request
+// goes through the hub's SDK client: bearer, reads retried, writes retried only
+// on a 429, one re-login on a 401.
 export async function hubFetchWithToken(
   hub_url: string,
   token: string,
   path: string,
   init?: RequestInit,
+  who?: SessionClientOptions,
 ): Promise<Response> {
-  const headers: Record<string, string> = {
-    ...(init?.headers as Record<string, string>),
-    Authorization: `Bearer ${token}`,
-  };
-  if (init?.body && typeof init.body === "string") {
-    headers["Content-Type"] = "application/json";
-  }
-  const res = await fetchWithTimeout(`${hub_url}${path}`, { ...init, headers });
-  return checkResponse(res);
+  const client = await clientForToken(hub_url, token, who);
+  const headers: Record<string, string | null> = { ...(init?.headers as Record<string, string>) };
+  const body = init?.body ?? undefined;
+  if (typeof body === "string") headers["Content-Type"] = "application/json";
+  else if (body !== undefined && !(body instanceof FormData)) headers["Content-Type"] ??= null;
+
+  let refusal: string | undefined;
+  const { response } = await asHubApiError(hub_url, () =>
+    client.rest.request((init?.method ?? "GET") as never, path as never, {
+      headers,
+      body: body as never,
+      bodySerializer: (b: unknown) => b as BodyInit,
+      parseAs: "stream",
+      middleware: [
+        {
+          onResponse: async ({ response: res }: { response: Response }) => {
+            if (!res.ok) refusal = await res.clone().text().catch(() => "");
+          },
+        },
+      ],
+    } as never),
+  );
+  if (!response.ok) throwForStatus(response.status, response.statusText, response.url, refusal ?? "");
+  return response;
 }
 
 // Authenticated fetch against the active hub.

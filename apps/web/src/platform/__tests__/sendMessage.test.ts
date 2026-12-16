@@ -1,11 +1,12 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { setSession, setActiveHubId, resetHubSessions } from "../session";
+import { stubFetch, clientFor } from "./fetchStub";
 import { sendMessage } from "../commands/messages";
 
 const HUB_URL = "https://hub.example";
 const HUB_ID = "hub-pub-key";
 
-beforeEach(() => {
+beforeEach(async () => {
   resetHubSessions();
   setSession(HUB_ID, {
     hub_id: HUB_ID,
@@ -17,6 +18,7 @@ beforeEach(() => {
     ws: null,
   });
   setActiveHubId(HUB_ID);
+  await clientFor(HUB_URL, "active-token");
 });
 
 // The composer renders the returned message itself rather than waiting for the
@@ -25,7 +27,7 @@ beforeEach(() => {
 describe("sendMessage", () => {
   it("resolves to the stored message the hub returns with its 201", async () => {
     const stored = { id: "m1", channel_id: "c1", sender: "pk", content: "hi" };
-    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    stubFetch(vi.fn(async (url: string, init?: RequestInit) => {
       expect(url).toBe(`${HUB_URL}/channels/c1/messages`);
       expect(init?.method).toBe("POST");
       return new Response(JSON.stringify(stored), {
@@ -38,7 +40,7 @@ describe("sendMessage", () => {
   });
 
   it("resolves to null on the slash-command 200, whose reply arrives over the socket", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(
+    stubFetch(vi.fn(async () => new Response(
       JSON.stringify({ id: "placeholder", channel_id: "c1", content: "unknown command" }),
       { status: 200, headers: { "Content-Type": "application/json" } },
     )));
