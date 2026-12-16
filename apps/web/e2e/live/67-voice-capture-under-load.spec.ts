@@ -13,7 +13,7 @@ import { channelButton, createChannel, expectInHub, newMemberPage, uniqueName } 
 const MUSIC_PROFILE = JSON.stringify({
   profile: "music", customBitrate: null, customApp: "voip", customNoiseSuppress: true,
   customVad: false, vadThreshold: 0.02, customVadThreshold: 0.02, customChannels: 1,
-  customFrameMs: 20, customComplexity: 9,
+  customComplexity: 9,
 });
 
 async function transmitContinuously(page: Page) {

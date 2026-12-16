@@ -88,7 +88,6 @@ export interface AudioProfileConfig {
   vadThreshold?: number;
   customVadThreshold?: number;
   customChannels?: 1 | 2;
-  customFrameMs?: 20 | 40 | 60;
   customComplexity?: number;
 }
 

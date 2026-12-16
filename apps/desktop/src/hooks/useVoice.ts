@@ -66,7 +66,6 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
   const [customVad, setCustomVad] = useState(true);
   const [customVadThreshold, setCustomVadThreshold] = useState(0.02);
   const [customChannels, setCustomChannels] = useState<1 | 2>(1);
-  const [customFrameMs, setCustomFrameMs] = useState<20 | 40 | 60>(20);
   const [customComplexity, setCustomComplexity] = useState(5);
   const [micTesting, setMicTesting] = useState(false);
   const [micLevel, setMicLevel] = useState<number>(0);
@@ -332,7 +331,6 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
         custom_vad?: boolean;
         custom_vad_threshold?: number;
         custom_channels?: number;
-        custom_frame_ms?: number;
         custom_complexity?: number;
       }>("get_voice_settings");
       setVoiceInputDevice(saved.input_device || "");
@@ -348,7 +346,6 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
       setCustomVad(saved.custom_vad ?? true);
       setCustomVadThreshold(saved.custom_vad_threshold ?? 0.02);
       setCustomChannels(saved.custom_channels === 2 ? 2 : 1);
-      setCustomFrameMs(saved.custom_frame_ms === 40 ? 40 : saved.custom_frame_ms === 60 ? 60 : 20);
       setCustomComplexity(saved.custom_complexity ?? 5);
     } catch (e) {
       console.error("Failed to load voice settings:", e);
@@ -389,7 +386,6 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     setCustomVad(v.customVad);
     // The settings page has one sensitivity, so the custom profile uses it too.
     setCustomVadThreshold(v.vadThreshold);
-    setCustomFrameMs(v.customFrameMs);
     setCustomComplexity(v.customComplexity);
     setMediaOutputDeviceId(v.mediaOutputDevice);
     try {
@@ -407,7 +403,6 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
           custom_vad: v.customVad,
           custom_vad_threshold: v.vadThreshold,
           custom_channels: customChannels,
-          custom_frame_ms: v.customFrameMs,
           custom_complexity: v.customComplexity,
         },
       });
@@ -745,8 +740,6 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     setCustomVadThreshold,
     customChannels,
     setCustomChannels,
-    customFrameMs,
-    setCustomFrameMs,
     customComplexity,
     setCustomComplexity,
     loadVoiceSettings,

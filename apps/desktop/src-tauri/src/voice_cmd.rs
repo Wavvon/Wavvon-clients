@@ -6,17 +6,7 @@ use crate::voice_room::{Emit, JoinRequest};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, State};
 use wavvon_sdk::voice::{Voice, VoiceOptions};
-use wavvon_voice::{InFrame, LegacyHandles, LegacyLink, OutFrame};
-
-/// What carries a room's signalling, keys and packets.
-#[derive(Clone, Copy, PartialEq)]
-enum Carrier {
-    /// `wavvon-sdk`: an identity the hub seats as itself.
-    Sdk,
-    /// The shell's own, for every identity the SDK cannot yet carry: a
-    /// paired device, or one seated as its master (see `wavvon_voice::legacy`).
-    Legacy,
-}
+use wavvon_voice::{InFrame, OutFrame};
 
 /// The audio thread once its devices are open.
 struct Audio {
@@ -30,13 +20,12 @@ struct Audio {
     >,
     active_clip: Arc<Mutex<Option<wavvon_voice::soundboard::ActiveClip>>>,
     opus_rate: u32,
-    /// Where a carrier delivers what it opened.
+    /// Where the room delivers what it opened.
     frames_in: tokio::sync::mpsc::UnboundedSender<InFrame>,
     /// The audio thread's runtime: sealing and sending run there.
     rt: tokio::runtime::Handle,
-    /// What the pipeline encodes, for the SDK carrier to take.
+    /// What the pipeline encodes, for the room to take.
     opus_out: Option<tokio::sync::mpsc::UnboundedReceiver<OutFrame>>,
-    legacy: Option<LegacyHandles>,
 }
 
 #[tauri::command]
@@ -49,27 +38,8 @@ pub(crate) async fn voice_join(
         return Err("Already in a voice channel".to_string());
     }
 
-    let (active_id, ws_tx) = {
-        let active_id = state
-            .active_hub
-            .lock()
-            .unwrap()
-            .clone()
-            .ok_or("No active hub")?;
-        let hubs = state.hubs.lock().unwrap();
-        let s = hubs.get(&active_id).ok_or("Hub not connected")?;
-        (active_id, s.ws_tx.clone())
-    };
-    let carrier = carrier_for(&crate::auth_creds::load_active_credentials()?);
-    start_voice(channel_id, active_id, ws_tx, None, carrier, &state, app)
-}
-
-fn carrier_for(creds: &crate::auth_creds::AuthCredentials) -> Carrier {
-    if creds.voice_needs_own_carrier() {
-        Carrier::Legacy
-    } else {
-        Carrier::Sdk
-    }
+    let ws_tx = active_ws_tx(&state)?;
+    start_voice(channel_id, ws_tx, &state, app)
 }
 
 /// Ask our own hub for a grant into an allied hub's voice channel. Separate
@@ -133,94 +103,41 @@ pub(crate) async fn alliance_voice_join(
 
     let creds = crate::auth_creds::load_active_credentials()?;
     let visit_id = format!("alliance-visit:{owner_url}");
-    match carrier_for(&creds) {
-        Carrier::Sdk => {
-            let store = crate::dm_store::active()?;
-            let visitor = creds
-                .visitor_client(&owner_url, &minted, &client, store)
-                .await?;
-            let mut audio = start_audio(Carrier::Sdk, None, &state, &app)?;
-            let voice = match visitor
-                .join_voice_with(&channel_id, VoiceOptions::default())
-                .await
-            {
-                Ok(voice) => voice,
-                Err(e) => {
-                    let _ = audio.stop_tx.send(());
-                    return Err(e.to_string());
-                }
-            };
-            let room = Arc::new(Mutex::new(None));
-            let request = join_request(&channel_id, &room, &mut audio)?;
-            let task = crate::voice_room::spawn_visit_pump(
-                Emit {
-                    app: app.clone(),
-                    hub_id: visit_id.clone(),
-                },
-                voice,
-                request,
-            );
-            *state.voice.lock().unwrap() = Some(session_of(
-                channel_id,
-                visit_id.clone(),
-                audio,
-                room,
-                Some(VoiceVisit::Sdk {
-                    task,
-                    client: visitor,
-                }),
-            ));
+    let store = crate::dm_store::active()?;
+    let visitor = creds
+        .visitor_client(&owner_url, &minted, &client, store)
+        .await?;
+    let signer = crate::auth_creds::voice_signer(&visitor)?;
+    let mut audio = start_audio(&state, &app)?;
+    let voice = match visitor
+        .join_voice_as(&channel_id, signer.as_ref(), VoiceOptions::default())
+        .await
+    {
+        Ok(voice) => voice,
+        Err(e) => {
+            let _ = audio.stop_tx.send(());
+            return Err(e.to_string());
         }
-        Carrier::Legacy => {
-            let outcome = creds
-                .authenticate(
-                    &owner_url,
-                    &client,
-                    crate::auth_creds::LoginOptions {
-                        alliance_voice_grant: minted.get("grant"),
-                        ..Default::default()
-                    },
-                )
-                .await?;
-
-            // Before the socket: a key offer can arrive the moment we join, and
-            // whoever sends it needs our DH key readable *here*. Not best-effort — a
-            // room we can talk into and hear nothing from is worse than a refusal.
-            crate::dm::publish_dh_key_to(
-                &client,
-                &owner_url,
-                &outcome.token,
-                &outcome.canonical_pubkey,
-            )
-            .await?;
-
-            let (ws_tx, task) = crate::ws::spawn_ws_task(
-                visit_id.clone(),
-                owner_url,
-                outcome.token,
-                outcome.canonical_pubkey,
-                app.clone(),
-            )
-            .await?;
-            let abort = task.abort_handle();
-            let visit = VoiceVisit::Legacy {
-                ws_tx: ws_tx.clone(),
-                task,
-            };
-            if let Err(e) = start_voice(
-                channel_id,
-                visit_id.clone(),
-                ws_tx,
-                Some(visit),
-                Carrier::Legacy,
-                &state,
-                app,
-            ) {
-                abort.abort();
-                return Err(e);
-            }
-        }
-    }
+    };
+    let room = Arc::new(Mutex::new(None));
+    let request = join_request(&channel_id, &room, &mut audio)?;
+    let task = crate::voice_room::spawn_visit_pump(
+        Emit {
+            app: app.clone(),
+            hub_id: visit_id.clone(),
+        },
+        voice,
+        request,
+    );
+    *state.voice.lock().unwrap() = Some(session_of(
+        channel_id,
+        audio,
+        room,
+        Some(VoiceVisit {
+            task,
+            client: visitor,
+        }),
+    ));
     Ok(visit_id)
 }
 
@@ -242,14 +159,12 @@ fn join_request(
 
 fn session_of(
     channel_id: String,
-    hub_id: String,
     audio: Audio,
     room: Arc<Mutex<Option<Voice>>>,
     visit: Option<VoiceVisit>,
 ) -> VoiceSession {
     VoiceSession {
         channel_id,
-        hub_id,
         stop_tx: audio.stop_tx,
         muted: audio.muted,
         deafened: audio.deafened,
@@ -259,7 +174,6 @@ fn session_of(
         voice_zones: Arc::new(Mutex::new(std::collections::HashMap::new())),
         my_position: Arc::new(Mutex::new(std::collections::HashMap::new())),
         room,
-        legacy: audio.legacy,
         active_clip: audio.active_clip,
         opus_rate: audio.opus_rate,
         visit,
@@ -268,27 +182,14 @@ fn session_of(
 
 fn start_voice(
     channel_id: String,
-    hub_id: String,
     ws_tx: tokio::sync::mpsc::UnboundedSender<WsCommand>,
-    visit: Option<VoiceVisit>,
-    carrier: Carrier,
     state: &AppState,
     app: AppHandle,
 ) -> Result<(), String> {
-    // The paired-device carrier reports speaking from the detector's edges,
-    // on the socket the room lives on; the SDK reports it from what it sends.
-    let speaking_ws = (carrier == Carrier::Legacy).then(|| (ws_tx.clone(), channel_id.clone()));
-    let mut audio = start_audio(carrier, speaking_ws, state, &app)?;
+    let mut audio = start_audio(state, &app)?;
     let room = Arc::new(Mutex::new(None));
-    let join = match carrier {
-        Carrier::Sdk => {
-            WsCommand::JoinVoice(Box::new(join_request(&channel_id, &room, &mut audio)?))
-        }
-        Carrier::Legacy => WsCommand::VoiceJoin {
-            channel_id: channel_id.clone(),
-        },
-    };
-    *state.voice.lock().unwrap() = Some(session_of(channel_id, hub_id, audio, room, visit));
+    let join = WsCommand::JoinVoice(Box::new(join_request(&channel_id, &room, &mut audio)?));
+    *state.voice.lock().unwrap() = Some(session_of(channel_id, audio, room, None));
     if ws_tx.send(join).is_err() {
         if let Some(session) = state.voice.lock().unwrap().take() {
             let _ = session.stop_tx.send(());
@@ -302,20 +203,13 @@ fn start_voice(
 /// already dropped the connection it would use (an account switch).
 pub(crate) fn discard(session: VoiceSession) {
     let _ = session.stop_tx.send(());
-    if let Some(VoiceVisit::Sdk { task, .. }) = &session.visit {
+    if let Some(VoiceVisit { task, .. }) = &session.visit {
         task.abort();
     }
 }
 
 /// Opens the audio devices on a thread of its own and starts the pipeline.
-/// `speaking_ws`: where to report the detector's speaking edges (the
-/// paired-device carrier only).
-fn start_audio(
-    carrier: Carrier,
-    speaking_ws: Option<(tokio::sync::mpsc::UnboundedSender<WsCommand>, String)>,
-    state: &AppState,
-    app: &AppHandle,
-) -> Result<Audio, String> {
+fn start_audio(state: &AppState, app: &AppHandle) -> Result<Audio, String> {
     type Ready = Result<Audio, String>;
     let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Ready>();
     let (stop_tx, stop_rx) = std::sync::mpsc::channel::<()>();
@@ -352,11 +246,6 @@ fn start_audio(
                 custom_vad: saved.custom_vad,
                 custom_vad_threshold: saved.custom_vad_threshold,
                 custom_channels: saved.custom_channels,
-                // The SDK seals exactly one 20 ms frame per packet.
-                custom_frame_ms: match carrier {
-                    Carrier::Sdk => Some(20),
-                    Carrier::Legacy => saved.custom_frame_ms,
-                },
                 custom_complexity: saved.custom_complexity,
                 silenced,
             };
@@ -372,30 +261,7 @@ fn start_audio(
                 };
             eprintln!("voice: audio devices open");
 
-            let mut opus_out = pipeline.opus_out.take();
-            let legacy_link = match carrier {
-                Carrier::Legacy => {
-                    let Some(out) = opus_out.take() else {
-                        let _ = ready_tx.send(Err("audio pipeline has no output".to_string()));
-                        return;
-                    };
-                    let link = LegacyLink::start(
-                        out,
-                        pipeline.frames_in.clone(),
-                        pipeline.roster_map.clone(),
-                    );
-                    // Our own voice sender key (key_id = 1), before the room
-                    // exists: the ws layer's voice_joined handler reads it back to
-                    // build the initial key offer (voice-transport-v2.md "Join").
-                    link.handles()
-                        .voice_keys
-                        .write()
-                        .await
-                        .set_own(crate::voice_keys::generate_sender_key(1));
-                    Some(link)
-                }
-                Carrier::Sdk => None,
-            };
+            let opus_out = pipeline.opus_out.take();
 
             let _ = ready_tx.send(Ok(Audio {
                 stop_tx: thread_stop,
@@ -409,19 +275,12 @@ fn start_audio(
                 frames_in: pipeline.frames_in.clone(),
                 rt: tokio::runtime::Handle::current(),
                 opus_out,
-                legacy: legacy_link.as_ref().map(LegacyLink::handles),
             }));
 
             let speaking_rx = pipeline.speaking_rx.take();
             let speaking_task = tokio::spawn(async move {
                 let Some(mut rx) = speaking_rx else { return };
                 while let Some(speaking) = rx.recv().await {
-                    if let Some((ws, channel_id)) = &speaking_ws {
-                        let _ = ws.send(WsCommand::VoiceSpeaking {
-                            channel_id: channel_id.clone(),
-                            speaking,
-                        });
-                    }
                     let _ = speaking_app.emit(
                         "voice-self-speaking",
                         serde_json::json!({ "speaking": speaking }),
@@ -464,9 +323,6 @@ fn start_audio(
             speaking_task.abort();
             level_task.abort();
             whisper_task.abort();
-            if let Some(link) = legacy_link {
-                link.stop();
-            }
             pipeline.stop().await;
         });
     });
@@ -521,34 +377,14 @@ pub(crate) async fn voice_leave(state: State<'_, AppState>) -> Result<(), String
             eprintln!("voice: could not leave the room: {e}");
         }
     }
-    match s.visit {
-        // The visitor connection is the whole of our presence on the owning
-        // hub, so it goes too — once the leave has had a moment to go out.
-        Some(VoiceVisit::Sdk { task, client }) => {
-            tauri::async_runtime::spawn(async move {
-                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-                task.abort();
-                drop(client);
-            });
-        }
-        Some(VoiceVisit::Legacy { ws_tx, task }) => {
-            let _ = ws_tx.send(WsCommand::VoiceLeave {
-                channel_id: s.channel_id,
-            });
-            tauri::async_runtime::spawn(async move {
-                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-                task.abort();
-            });
-        }
-        None if s.legacy.is_some() => {
-            let hubs = state.hubs.lock().unwrap();
-            if let Some(hub) = hubs.get(&s.hub_id) {
-                let _ = hub.ws_tx.send(WsCommand::VoiceLeave {
-                    channel_id: s.channel_id,
-                });
-            }
-        }
-        None => {}
+    // The visitor connection is the whole of our presence on the owning hub,
+    // so it goes too — once the leave has had a moment to go out.
+    if let Some(VoiceVisit { task, client }) = s.visit {
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            task.abort();
+            drop(client);
+        });
     }
     Ok(())
 }
@@ -674,7 +510,6 @@ pub(crate) fn mic_test_start(state: State<'_, AppState>, app: AppHandle) -> Resu
                 custom_vad: saved.custom_vad,
                 custom_vad_threshold: saved.custom_vad_threshold,
                 custom_channels: saved.custom_channels,
-                custom_frame_ms: saved.custom_frame_ms,
                 custom_complexity: saved.custom_complexity,
                 silenced: Default::default(),
             };
@@ -708,7 +543,6 @@ pub(crate) fn mic_test_start(state: State<'_, AppState>, app: AppHandle) -> Resu
 
     *state.voice.lock().unwrap() = Some(VoiceSession {
         channel_id: "__mic_test__".to_string(),
-        hub_id: String::new(),
         stop_tx,
         muted: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
         deafened: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
@@ -722,7 +556,6 @@ pub(crate) fn mic_test_start(state: State<'_, AppState>, app: AppHandle) -> Resu
         // Mic test is a loopback pipeline, not a real voice session: there is
         // no room and no carrier.
         room: std::sync::Arc::new(Mutex::new(None)),
-        legacy: None,
         active_clip: std::sync::Arc::new(std::sync::Mutex::new(None)),
         opus_rate: 48_000,
         visit: None,
@@ -932,26 +765,8 @@ pub(crate) fn save_whisper_lists(hub_id: String, lists: serde_json::Value) -> Re
 
 // ---------------------------------------------------------------------------
 // Room map (proximity-voice.md): the zone messages. The SDK's room sends them
-// on the socket it lives on; a paired device's sends them on the shell's, the
-// allied hub's voice-only one while visiting.
+// on the socket it lives on, the allied hub's voice-only one while visiting.
 // ---------------------------------------------------------------------------
-
-fn send_on_voice_socket(state: &AppState, payload: serde_json::Value) -> Result<(), String> {
-    let voice = state.voice.lock().unwrap();
-    let s = voice.as_ref().ok_or("Not in voice")?;
-    let tx = match &s.visit {
-        Some(VoiceVisit::Legacy { ws_tx, .. }) => ws_tx.clone(),
-        _ => state
-            .hubs
-            .lock()
-            .unwrap()
-            .get(&s.hub_id)
-            .map(|h| h.ws_tx.clone())
-            .ok_or("No session for the voice hub")?,
-    };
-    tx.send(WsCommand::Raw(payload.to_string()))
-        .map_err(|_| "WS closed".to_string())
-}
 
 /// The hub checks `channels.manage` for both of these; the client only asks.
 #[tauri::command]
@@ -971,17 +786,7 @@ pub(crate) async fn voice_room_map_enable(
             .await
             .map_err(|e| e.to_string());
     }
-    send_on_voice_socket(
-        &state,
-        serde_json::json!({
-            "type": "voice_zone_create",
-            "zone_id": crate::dm::random_uuid(),
-            "name": "room",
-            "coordinate_system": "2d",
-            "attenuation": attenuation,
-            "auth_mode": "any_channel_member",
-        }),
-    )
+    Err("Not in voice".to_string())
 }
 
 #[tauri::command]
@@ -992,10 +797,7 @@ pub(crate) async fn voice_room_map_disable(
     if let Some(room) = current_room(&state) {
         return room.destroy_zone(&zone_id).await.map_err(|e| e.to_string());
     }
-    send_on_voice_socket(
-        &state,
-        serde_json::json!({ "type": "voice_zone_destroy", "zone_id": zone_id }),
-    )
+    Err("Not in voice".to_string())
 }
 
 /// Our own place on the map: what the attenuation measures every other
@@ -1027,10 +829,8 @@ pub(crate) fn voice_room_map_move(
             .set_position(&zone_id, &position)
             .map_err(|e| e.to_string());
     }
-    send_on_voice_socket(
-        &state,
-        serde_json::json!({ "type": "voice_position_update", "zone_id": zone_id, "position": position }),
-    )
+    // No room yet: the place is kept locally and the room is told on join.
+    Ok(())
 }
 
 /// The hub refused a move: put our own place, for the attenuation, back where

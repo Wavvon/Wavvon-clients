@@ -69,24 +69,6 @@ pub(crate) enum WsCommand {
     /// Joins a voice room on this socket through the SDK: the socket's event
     /// stream is lent to the room until it ends.
     JoinVoice(Box<crate::voice_room::JoinRequest>),
-    /// The paired-device carrier (see `wavvon_voice::legacy`): the room is
-    /// joined, spoken for and keyed by the shell itself.
-    VoiceJoin {
-        channel_id: String,
-    },
-    VoiceLeave {
-        channel_id: String,
-    },
-    VoiceSpeaking {
-        channel_id: String,
-        speaking: bool,
-    },
-    /// Paired-device carrier: our sender-key bundles for one or more
-    /// recipients in `channel_id` (voice-transport-v2.md).
-    VoiceKeyOffer {
-        channel_id: String,
-        bundles: Vec<crate::types::VoiceKeyBundleInfo>,
-    },
     Typing {
         channel_id: String,
         typing: bool,
@@ -107,7 +89,6 @@ pub(crate) struct ZoneInfo {
 
 pub(crate) struct VoiceSession {
     pub channel_id: String,
-    pub hub_id: String,
     pub stop_tx: std::sync::mpsc::Sender<()>,
     /// Self-mute / self-deafen flags shared with the audio pipeline. Setting
     /// either flips behavior in the running send/recv tasks without going
@@ -129,12 +110,8 @@ pub(crate) struct VoiceSession {
     /// My own position per zone: zone_id → Vec<f64>
     pub my_position: std::sync::Arc<std::sync::Mutex<HashMap<String, Vec<f64>>>>,
     /// The room, once the SDK has joined it. Empty while the join is in
-    /// flight, after the room ended (a kick), and for a paired device's room.
+    /// flight and after the room ended (a kick).
     pub room: std::sync::Arc<Mutex<Option<wavvon_sdk::voice::Voice>>>,
-    /// A paired device's carrier: the data channel the ws task connects
-    /// and the key state its key distribution maintains. `None` for every
-    /// room the SDK carries.
-    pub legacy: Option<wavvon_voice::LegacyHandles>,
     /// Shared with the audio pipeline's send task -- set by
     /// `soundboard_play_clip` to mix a decoded clip into the outbound
     /// stream (soundboard.md §1).
@@ -148,17 +125,11 @@ pub(crate) struct VoiceSession {
     pub visit: Option<VoiceVisit>,
 }
 
-pub(crate) enum VoiceVisit {
-    /// An SDK room on a client of its own; the task reads its events.
-    Sdk {
-        task: JoinHandle<()>,
-        client: wavvon_sdk::Client,
-    },
-    /// A paired device's voice-only socket.
-    Legacy {
-        ws_tx: mpsc::UnboundedSender<WsCommand>,
-        task: JoinHandle<()>,
-    },
+pub(crate) struct VoiceVisit {
+    /// Reads the room's events.
+    pub task: JoinHandle<()>,
+    /// The client of its own the room lives on.
+    pub client: wavvon_sdk::Client,
 }
 
 // ---------------------------------------------------------------------------

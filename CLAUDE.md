@@ -199,18 +199,21 @@ the webview events). The hub socket's event stream is lent to the room
 visitor client and a socket of its own. Mute is the pipeline's, never the
 room's `set_self_state` (that would stop the soundboard too); the self-state
 report is the frontend's own frame on the same socket. The SDK seals one 20 ms
-frame per packet, so the custom frame-duration setting is ignored on that path.
+frame per packet, so the pipeline encodes 20 ms and no frame-duration setting is
+offered (web's encoder is fixed at 20 ms too).
 
-**Most identities are the exception.** The SDK joins as the identity it was
-built with: it publishes the DH key under that key's own name, which the hub
-refuses for an identity seated as its master (every entropy-holding one, signed
-in with a self-signed cert), and it refuses a paired device's master scalar
-(Wavvon-server#604). `AuthCredentials::voice_needs_own_carrier` picks the
-carrier at join; only a plain key seated as itself goes to the SDK. The rest run
-on `legacy.rs` (+ `transport.rs`, a WebRTC data channel via
-`str0m`; `crypto.rs`; the shell's `voice_keys.rs` and the key handlers in
-`ws.rs`). Delete all of those together once the SDK can sign the DH record as
-the seated identity (a `DhSigner` on `join_voice`) and wrap with a scalar.
+**Every identity goes through the SDK.** A room is always joined with
+`join_voice_on_as` / `join_voice_as` and a `DhSigner` from
+`AuthCredentials::dh_signer(canonical)` (`auth_creds.rs`), because the hub
+accepts a DH record only under the key it seated the session as. The client's
+own DH key (the seed's, or a paired device's canonical scalar via
+`Identity::device`) is the one peers find under the signer's name. An
+entropy-holding identity seated as its master signs with the master; one seated
+as itself, with its own key; a paired device holds no key that can sign, so it
+signs with `PublishedDhRecord` (a zero signature that only passes when the
+enrolling device already published the record). There is no second carrier: the
+shell's own WebRTC/key-distribution path (`legacy.rs`, `transport.rs`, `crypto.rs`,
+`voice_keys.rs`) is gone.
 
 ---
 

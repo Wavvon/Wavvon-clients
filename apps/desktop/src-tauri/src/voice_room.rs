@@ -569,37 +569,3 @@ mod tests {
         assert!(!info.muted && !info.deafened);
     }
 }
-
-#[cfg(test)]
-mod interop_tests {
-    //! A paired device (the shell's own carrier) and everyone else (the SDK's)
-    //! share rooms, so a frame sealed by one must open at the other, byte for byte.
-
-    const KEY: [u8; 32] = [9; 32];
-    const SALT: [u8; 4] = [1, 2, 3, 4];
-
-    #[test]
-    fn a_frame_sealed_by_the_sdk_opens_in_the_shell_carrier() {
-        let sealed = wavvon_identity::voice_packet_seal(&KEY, &SALT, 3, 41, 960, b"opus bytes");
-        let (key_id, ctr, ts, opus) =
-            wavvon_voice::crypto::voice_packet_open(&KEY, &SALT, &sealed).expect("opens");
-        assert_eq!(
-            (key_id, ctr, ts, opus.as_slice()),
-            (3, 41, 960, &b"opus bytes"[..])
-        );
-    }
-
-    #[test]
-    fn a_frame_sealed_by_the_shell_carrier_opens_in_the_sdk() {
-        let sealed =
-            wavvon_voice::crypto::voice_packet_seal(&KEY, &SALT, 3, 41, 960, b"opus bytes");
-        let (_, ctr, ts, opus) =
-            wavvon_identity::voice_packet_open(&KEY, &SALT, &sealed).expect("opens");
-        assert_eq!((ctr, ts, opus.as_slice()), (41, 960, &b"opus bytes"[..]));
-        // Same bytes either way: the nonce is derived, not random.
-        assert_eq!(
-            sealed,
-            wavvon_identity::voice_packet_seal(&KEY, &SALT, 3, 41, 960, b"opus bytes")
-        );
-    }
-}

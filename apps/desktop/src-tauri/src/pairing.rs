@@ -427,16 +427,6 @@ pub fn load_paired_identity() -> Option<PairedIdentity> {
     serde_json::from_str(&text).ok()
 }
 
-/// The canonical DM DH scalar for a paired device, if this device is paired
-/// and was given one (multi-device.md "Mechanism A"). `None` on a primary
-/// device — and on accounts paired before the field existed, which keep the
-/// pre-Mechanism-A behaviour of no working E2E rather than a wrong key.
-pub fn canonical_dh_scalar() -> Option<[u8; 32]> {
-    let hex_str = load_paired_identity()?.canonical_dh_scalar_hex?;
-    let bytes = hex::decode(hex_str).ok()?;
-    bytes.try_into().ok()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

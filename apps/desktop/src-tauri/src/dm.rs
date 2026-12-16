@@ -352,24 +352,7 @@ pub(crate) async fn get_dm_messages(
         .collect())
 }
 
-/// Whether the hub takes `plaintext_signer_cert`. A failed lookup answers no:
-/// the message then goes unsigned, which is what it did before the cert.
-pub(crate) async fn hub_capabilities(client: &reqwest::Client, hub_url: &str) -> Vec<String> {
-    let info: Option<serde_json::Value> =
-        match client.get(format!("{hub_url}/info")).send_retrying().await {
-            Ok(resp) => resp.json().await.ok(),
-            Err(_) => None,
-        };
-    info.and_then(|i| i["capabilities"].as_array().cloned())
-        .map(|caps| {
-            caps.iter()
-                .filter_map(|c| c.as_str().map(str::to_string))
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// A random (v4) UUID, the id a v2 plaintext DM is signed under.
+// A random (v4) UUID, the id a v2 plaintext DM is signed under.
 pub(crate) fn random_uuid() -> String {
     use rand::RngCore;
     let mut b = [0u8; 16];
@@ -515,56 +498,7 @@ pub(crate) async fn publish_dh_key_to(
         .map_err(|e| format!("DH key publish: {e}"))
 }
 
-/// Fetch a user's published static DH key from a hub. Returns None on any
-/// failure (unpublished key, network error) — callers treat that as
-/// "cannot wrap a voice key for them", which is the right reading there and
-/// nowhere near a DM.
-pub(crate) async fn fetch_dh_key_http(
-    client: &reqwest::Client,
-    hub_url: &str,
-    token: &str,
-    pubkey: &str,
-) -> Option<String> {
-    let url = format!("{hub_url}/identity/{pubkey}/dh-key");
-    let resp = client
-        .get(&url)
-        .bearer_auth(token)
-        .send_retrying()
-        .await
-        .ok()?;
-    if !resp.status().is_success() {
-        return None;
-    }
-    let v: serde_json::Value = resp.json().await.ok()?;
-    let dh = verified_dh_key(&v, pubkey)?;
-    check_dh_pin(pubkey, &dh).ok()?;
-    Some(dh)
-}
-
-/// One read-modify-write of a pin at a time.
-static DH_PINS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-/// Trust on first use for a peer's DH key, in the store the SDK pins in
-/// (`dh-pin/<pubkey>`). The key is derived from the peer's identity seed, so
-/// for one pubkey it never changes legitimately: a different, validly signed
-/// key means that identity key signed something new. `Err("dh_key_changed")`
-/// when `dh` is not the key pinned: nothing may be encrypted to it, or a
-/// message from it trusted, until the user accepts it (`accept_dh_key`).
-fn pin_check(store: &dyn StateStore, pubkey: &str, dh: &str) -> Result<(), String> {
-    let _guard = DH_PINS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let key = format!("dh-pin/{pubkey}");
-    match store.get(&key).map_err(|e| e.to_string())? {
-        None => store.put(&key, dh.as_bytes()).map_err(|e| e.to_string()),
-        Some(pinned) if pinned == dh.as_bytes() => Ok(()),
-        Some(_) => Err("dh_key_changed".to_string()),
-    }
-}
-
-pub(crate) fn check_dh_pin(pubkey: &str, dh: &str) -> Result<(), String> {
-    pin_check(crate::dm_store::active()?.as_ref(), pubkey, dh)
-}
-
-/// The user checked with the peer and accepts the key the hub now holds.
+// The user checked with the peer and accepts the key the hub now holds.
 #[tauri::command]
 pub(crate) async fn accept_dh_key(
     pubkey: String,
@@ -577,17 +511,6 @@ pub(crate) async fn accept_dh_key(
         Ok(()) | Err(Error::RecipientHasNoKey { .. }) => Ok(()),
         Err(e) => Err(dm_err(e)),
     }
-}
-
-/// The DH key a fetched record names, only if `pubkey` itself signed it. The
-/// hub stores the record and is not trusted with it: a key it swapped in
-/// would let it read and alter every DM and voice key wrapped to it.
-pub(crate) fn verified_dh_key(record: &serde_json::Value, pubkey: &str) -> Option<String> {
-    let dh = record["dh_pubkey_hex"].as_str()?;
-    let sig = hex::decode(record["signature_hex"].as_str()?).ok()?;
-    let signed = crate::identity::DhKeyRecord::signing_bytes(pubkey, dh);
-    crate::identity::verify_signature(pubkey, &signed, &sig).ok()?;
-    Some(dh.to_string())
 }
 
 /// The pinned-checked key: `Err("dh_key_changed")` when it differs from the
@@ -612,22 +535,6 @@ pub(crate) async fn fetch_dh_key(
 mod tests {
     use super::*;
     use wavvon_sdk::MemoryStore;
-
-    #[test]
-    fn first_key_is_pinned_and_a_different_one_is_a_change() {
-        let store = MemoryStore::default();
-        assert!(pin_check(&store, "alice", "k1").is_ok());
-        assert!(pin_check(&store, "alice", "k1").is_ok());
-        assert_eq!(
-            pin_check(&store, "alice", "k2"),
-            Err("dh_key_changed".to_string())
-        );
-        assert_eq!(
-            store.get("dh-pin/alice").unwrap().unwrap(),
-            b"k1",
-            "a change never overwrites the pin"
-        );
-    }
 
     #[test]
     fn a_received_message_reads_again_from_the_store() {
@@ -706,32 +613,6 @@ mod tests {
         assert_eq!(
             (back[0].name.as_str(), back[0].data_b64.as_str()),
             ("n", "AA==")
-        );
-    }
-
-    #[test]
-    fn only_a_record_its_owner_signed_is_used() {
-        use ed25519_dalek::{Signer, SigningKey};
-        let owner = SigningKey::from_bytes(&[3u8; 32]);
-        let hub = SigningKey::from_bytes(&[4u8; 32]);
-        let pubkey = hex::encode(owner.verifying_key().as_bytes());
-        let dh = "ab".repeat(32);
-        let signed = crate::identity::DhKeyRecord::signing_bytes(&pubkey, &dh);
-        let record = |key: &SigningKey, dh: &str| {
-            serde_json::json!({
-                "dh_pubkey_hex": dh,
-                "signature_hex": hex::encode(key.sign(&signed).to_bytes()),
-            })
-        };
-
-        assert_eq!(
-            verified_dh_key(&record(&owner, &dh), &pubkey),
-            Some(dh.clone())
-        );
-        assert_eq!(verified_dh_key(&record(&hub, &dh), &pubkey), None);
-        assert_eq!(
-            verified_dh_key(&record(&owner, &"cd".repeat(32)), &pubkey),
-            None
         );
     }
 }
