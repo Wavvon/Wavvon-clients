@@ -113,7 +113,7 @@ pub(crate) async fn spawn_ws_task(
                         .map(|d| d.as_millis() as i64)
                         .unwrap_or(0);
                     let json = serde_json::json!({ "type": "ping", "nonce": nonce }).to_string();
-                    if ws_tx.send(WsMessage::Text(json)).await.is_err() {
+                    if ws_tx.send(WsMessage::Text(json.into())).await.is_err() {
                         break;
                     }
                 }
@@ -836,13 +836,13 @@ pub(crate) async fn spawn_ws_task(
                             })
                         }
                         WsCommand::Raw(raw_json) => {
-                            if ws_tx.send(WsMessage::Text(raw_json)).await.is_err() {
+                            if ws_tx.send(WsMessage::Text(raw_json.into())).await.is_err() {
                                 break;
                             }
                             continue;
                         }
                     };
-                    if ws_tx.send(WsMessage::Text(json.to_string())).await.is_err() {
+                    if ws_tx.send(WsMessage::Text(json.to_string().into())).await.is_err() {
                         break;
                     }
                 }

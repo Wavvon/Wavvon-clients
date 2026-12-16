@@ -50,6 +50,11 @@ pub fn run() {
     use tauri::menu::{Menu, MenuItem};
     use tauri::tray::TrayIconBuilder;
 
+    // reqwest 0.13 and the SDK bring aws-lc-rs while tokio-tungstenite brings
+    // ring; with two providers linked, rustls refuses to guess and a bare
+    // ClientConfig::builder() (the websocket path) would panic. Pick one.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+
     tauri::Builder::default()
         // First, so a second launch (a wavvon:// link clicked while the app
         // runs) hands its URL to this instance instead of opening a window.
