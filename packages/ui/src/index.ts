@@ -49,7 +49,7 @@ export { MessageAttachments, PendingAttachments } from "./components/Attachments
 export { PendingFiles } from "./components/PendingFiles";
 export { useDmDrafts, type DmDraft } from "./hooks/useDmDrafts";
 export { usePendingFiles } from "./hooks/usePendingFiles";
-export type { PendingFile, PendingFilesState } from "./hooks/usePendingFiles";
+export type { PendingFile, PendingFilesState, TakenFiles } from "./hooks/usePendingFiles";
 export { StoredAttachment } from "./components/StoredAttachment";
 export { passphraseStrength, PASSPHRASE_STRENGTH_KEY } from "./utils/passphraseStrength";
 export { firstUnreadId } from "./utils/unreadCounts";

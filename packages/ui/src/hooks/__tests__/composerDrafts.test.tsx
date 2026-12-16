@@ -2,7 +2,7 @@
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { usePendingFiles, type PendingFilesState } from "../usePendingFiles";
+import { usePendingFiles, type PendingFilesState, type TakenFiles } from "../usePendingFiles";
 import { useDmDrafts } from "../useDmDrafts";
 import { useAlliances, type AllianceDeps, type AlliancesReturn } from "../useAlliances";
 
@@ -20,7 +20,7 @@ afterEach(() => act(() => root.unmount()));
 const fileList = (name: string) => [new File(["x"], name)] as unknown as FileList;
 
 describe("what waits in a message box", () => {
-  it("keeps a picked file in its own channel, and clears the one it was sent from", () => {
+  it("keeps a picked file in its own channel, and puts a failed send back where it was", () => {
     let state!: PendingFilesState;
     const Probe = ({ id }: { id: string }) => { state = usePendingFiles(id); return null; };
     act(() => root.render(<Probe id="a" />));
@@ -29,10 +29,15 @@ describe("what waits in a message box", () => {
     act(() => root.render(<Probe id="b" />));
     expect(state.files).toEqual([]);
     act(() => state.add(fileList("b.txt")));
-    act(() => sentFromA.clear());
-    expect(state.files.map((f) => f.file.name)).toEqual(["b.txt"]);
+    let taken!: TakenFiles;
+    act(() => { taken = sentFromA.take(); });
     act(() => root.render(<Probe id="a" />));
     expect(state.files).toEqual([]);
+    act(() => root.render(<Probe id="b" />));
+    act(() => taken.putBack());
+    expect(state.files.map((f) => f.file.name)).toEqual(["b.txt"]);
+    act(() => root.render(<Probe id="a" />));
+    expect(state.files.map((f) => f.file.name)).toEqual(["a.txt"]);
   });
 
   it("keeps the text of a direct message in its own conversation", () => {

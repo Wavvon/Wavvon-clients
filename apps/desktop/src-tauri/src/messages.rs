@@ -845,7 +845,12 @@ pub(crate) async fn upload_attachment(
     if !res.status().is_success() {
         let status = res.status();
         let body = res.text();
-        return Err(format!("Upload failed: HTTP {status} {body}"));
+        // The hub's own words when it gave any.
+        return Err(if body.trim().is_empty() {
+            format!("Upload failed: HTTP {status}")
+        } else {
+            body
+        });
     }
     res.json().map_err(|e| e.to_string())
 }

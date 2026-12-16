@@ -11,7 +11,15 @@ export interface PendingFilesState {
   add: (list: FileList | null) => void;
   remove: (index: number) => void;
   toggleAsFile: (index: number) => void;
-  clear: () => void;
+  /** Take the files out of the box to send them, so a second Enter while they
+   *  upload cannot send them again. `putBack` when the send fails. */
+  take: () => TakenFiles;
+}
+
+export interface TakenFiles {
+  files: PendingFile[];
+  sent: () => void;
+  putBack: () => void;
 }
 
 const NONE: PendingFile[] = [];
@@ -48,9 +56,13 @@ export function usePendingFiles(channelId: string | null): PendingFilesState {
       update((held) => held.filter((_, i) => i !== index));
     },
     toggleAsFile: (index) => update((held) => held.map((f, i) => (i === index ? { ...f, asFile: !f.asFile } : f))),
-    clear: () => {
-      files.forEach((f) => URL.revokeObjectURL(f.objectUrl));
+    take: () => {
       update((held) => held.filter((f) => !files.includes(f)));
+      return {
+        files,
+        sent: () => files.forEach((f) => URL.revokeObjectURL(f.objectUrl)),
+        putBack: () => update((held) => [...files, ...held]),
+      };
     },
   };
 }

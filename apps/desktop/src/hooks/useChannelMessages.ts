@@ -476,16 +476,16 @@ export function useChannelMessages({
     if (!selectedChannel) return;
     const seq = openSeqRef.current;
     const content = inputText;
-    const files = pendingFiles.files;
     const reply = replyTarget;
-    if (!content.trim() && files.length === 0) return;
+    if (!content.trim() && pendingFiles.files.length === 0) return;
+    const taken = pendingFiles.take();
     setInputText("");
     const hubId = activeHubIdRef.current;
     if (hubId) clearDraft(`${hubId}/${selectedChannel.id}`);
     setReplyTarget(null);
     try {
       const uploaded = await Promise.all(
-        files.map((f) => uploadAttachment(selectedChannel.id, f.file, f.asFile)),
+        taken.files.map((f) => uploadAttachment(selectedChannel.id, f.file, f.asFile)),
       );
       const msg = await invoke<Message>("send_message", {
         channelId: selectedChannel.id,
@@ -493,7 +493,7 @@ export function useChannelMessages({
         attachmentIds: uploaded.length ? uploaded.map((a) => a.id) : null,
         replyTo: reply?.id ?? null,
       });
-      pendingFiles.clear();
+      taken.sent();
       if (seq === openSeqRef.current) setMessages((prev) => {
         if (prev.some((m) => m.id === msg.id)) return prev;
         return [...prev, msg];
@@ -502,6 +502,7 @@ export function useChannelMessages({
     } catch (e) {
       const wait = slowmodeRetryAfter(String(e));
       setError(wait === null ? String(e) : i18n.t("channel.slowmode_wait", { seconds: wait }));
+      taken.putBack();
       // Back into the box it came from, which may no longer be the open one.
       if (hubId) saveDraft(`${hubId}/${selectedChannel.id}`, content);
       if (seq === openSeqRef.current) {
