@@ -1,7 +1,6 @@
 import {
   HubUnavailableError,
   PrefsBlobSync,
-  getPrefsBlob,
   resolvePrefsTargets,
   type PrefsBlobContents,
   type SavedSticker,
@@ -48,20 +47,6 @@ function resolveTargets(masterPubkey: string): Promise<string[]> {
     fallbackHubs: allSessions().map((s) => s.hub_url),
     preferred: active,
   });
-}
-
-/** True only when every target positively answered "no blob" (404). A pull that
- *  found nothing is also what an unreachable hub looks like, and seeding then
- *  would publish defaults over settings the user already has somewhere. */
-async function confirmedNoBlob(targets: string[], masterPubkey: string): Promise<boolean> {
-  try {
-    for (const hub of targets) {
-      if (await getPrefsBlob(hub, masterPubkey, { retry: SESSION_RETRY })) return false;
-    }
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /** A paired device holds a subkey seed, not the entropy the master key is
@@ -186,7 +171,7 @@ export async function startPrefsSync(onPulledChange: () => void): Promise<PrefsS
 
   // Nothing published yet and we do have local settings: seed the blob now so
   // a second device has something to pull without waiting for an edit here.
-  if (!remote && hubsAnswered) void serial(async () => { if (await confirmedNoBlob(targets, sync.masterPubkey)) await push(); });
+  if (!remote && hubsAnswered) void serial(() => push());
 
   setCollection(stickers);
   return {

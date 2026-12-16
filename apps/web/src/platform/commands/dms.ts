@@ -6,8 +6,7 @@ import {
   type DmMessage as SdkDmMessage,
 } from "@wavvon/sdk";
 import i18n from "@wavvon/i18n";
-import { dmClient, dmFetch, dmSession } from "../dmHub";
-import { fetchAllPages, LIST_CURSOR_CAP, LIST_MAX_PAGES, LIST_PAGE_SIZE } from "./paged";
+import { dmClient, dmSession } from "../dmHub";
 import { dmStore } from "../dmStore";
 import { asHubApiError } from "../http";
 import { loadIdentity } from "../../identity/store";
@@ -57,22 +56,8 @@ export function unreadableDmKey(error: Error | null): string {
     : "dm.decryption_failed";
 }
 
-// Not Dms.conversations(): that asks the hub for /info first, and this runs on
-// the boot path that picks the first channel. The session already holds the
-// capabilities it would ask for, so the extra round trip is only latency.
 export async function listConversations(): Promise<Conversation[]> {
-  const caps = (await dmSession()).capabilities ?? null;
-  const all = await fetchAllPages<Conversation>({
-    capabilities: caps,
-    capability: LIST_CURSOR_CAP,
-    pageSize: LIST_PAGE_SIZE,
-    maxPages: LIST_MAX_PAGES,
-    cursorOf: (c) => c.id,
-    fetchPage: async (params) =>
-      (await (await dmFetch(params ? `/conversations?${params}` : "/conversations")).json()) as Conversation[],
-    label: "listConversations",
-  });
-  return all.filter((c) => c.conv_type === "dm" && c.members.length === 2);
+  return (await onDmHub((d) => d.conversations())) as unknown as Conversation[];
 }
 
 /** `via` is for a person found through an alliance: they are a stranger to our
