@@ -402,16 +402,6 @@ pub(crate) struct VoiceParticipantInfo {
     pub deafened: bool,
 }
 
-/// One encrypted voice sender-key bundle destined for a single recipient
-/// (voice-transport-v2.md). Carried inside the outbound `voice_key_offer`
-/// and forwarded verbatim by the hub as `voice_key_received`.
-#[derive(Serialize, Deserialize, Clone)]
-pub(crate) struct VoiceKeyBundleInfo {
-    pub recipient_pubkey: String,
-    pub ciphertext_hex: String,
-    pub nonce_hex: String,
-}
-
 // ---------------------------------------------------------------------------
 // Admin / moderation types
 // ---------------------------------------------------------------------------

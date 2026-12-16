@@ -2520,12 +2520,6 @@
       "kbps": "kilobits per second"
     }
   },
-  "settings.voice.page.packet_ms": {
-    "note": "Option of the audio packet size picker.",
-    "placeholders": {
-      "ms": "milliseconds of audio per packet"
-    }
-  },
   "themeeditor.copy_name": {
     "note": "Name given to a copy of a theme.",
     "placeholders": {

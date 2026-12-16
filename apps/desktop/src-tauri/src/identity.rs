@@ -41,26 +41,6 @@ pub fn identity_from_secret_key_hex(hex_str: &str) -> Result<Identity> {
     Identity::from_recovery_phrase(&Zeroizing::new(wavvon_sdk::phrase::seed_to_phrase(&seed)))
 }
 
-/// The X25519 scalar every E2E operation on this device must use: the
-/// canonical one provisioned at pairing time if this is a paired device,
-/// otherwise the identity's own seed-derived scalar.
-///
-/// Peers agree on E2E DM and voice sender keys against the DH key published
-/// under our *roster* pubkey (`dm.rs::publish_dh_key`). A paired device's
-/// subkey seed derives a different scalar, so calling `dh_keypair()` directly
-/// there computes a shared secret nobody else arrives at, silently, as an
-/// undecryptable message rather than an error. Every DM and voice-key path
-/// routes through here so there is exactly one place that choice is made.
-///
-/// Re-reads paired_identity.json per call; a sub-KB file, and caching would
-/// have to invalidate on account switch.
-pub fn e2e_dh_secret(identity: &Identity) -> x25519_dalek::StaticSecret {
-    if let Some(scalar) = crate::pairing::canonical_dh_scalar() {
-        return x25519_dalek::StaticSecret::from(scalar);
-    }
-    identity.dh_keypair().0
-}
-
 #[cfg(test)]
 mod wire_vector_tests {
     use super::*;
@@ -568,26 +548,5 @@ mod wire_vector_tests {
         );
         assert_signing_bytes("federated_plaintext_dm", &sb);
         assert_signed("federated_plaintext_dm", "signature", &sb);
-    }
-
-    /// The failure this replaces: deriving from the paired device's own
-    /// subkey seed produces a scalar nobody else agrees with. If this ever
-    /// starts passing, `e2e_dh_secret` has stopped mattering.
-    #[test]
-    fn subkey_derived_scalar_does_not_agree_with_the_canonical_one() {
-        let enrolling =
-            identity_from_secret_key_hex(&hex::encode(master_key().to_bytes())).unwrap();
-        let (canonical_secret, _) = enrolling.dh_keypair();
-        let subkey_identity =
-            identity_from_secret_key_hex(&hex::encode(subkey_signing_key().to_bytes())).unwrap();
-        let (subkey_secret, _) = subkey_identity.dh_keypair();
-
-        let peer = identity_from_secret_key_hex(&hex::encode([9u8; 32])).unwrap();
-        let (_, peer_pub) = peer.dh_keypair();
-
-        assert_ne!(
-            subkey_secret.diffie_hellman(&peer_pub).as_bytes(),
-            canonical_secret.diffie_hellman(&peer_pub).as_bytes(),
-        );
     }
 }

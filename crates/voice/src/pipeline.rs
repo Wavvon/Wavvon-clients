@@ -54,7 +54,6 @@ pub struct VoiceSettings {
     pub custom_vad: Option<bool>,
     pub custom_vad_threshold: Option<f32>,
     pub custom_channels: Option<u16>,
-    pub custom_frame_ms: Option<u32>,
     pub custom_complexity: Option<u32>,
     /// Public keys whose audio is dropped on arrival: people the user
     /// blocked. Shared, so the shell can change it mid-call.
@@ -97,7 +96,7 @@ impl VoiceSettings {
                 // `custom_channels` is deliberately not read — see the music
                 // arm above. The setting is gone from the UI.
                 channels: audiopus::Channels::Mono,
-                frame_duration_ms: self.custom_frame_ms.unwrap_or(20),
+                frame_duration_ms: 20,
                 complexity: self.custom_complexity.unwrap_or(5),
                 noise_suppress: self.custom_noise_suppress.unwrap_or(true),
                 vad_enabled: self.custom_vad.unwrap_or(true),
@@ -228,8 +227,7 @@ pub struct AudioPipeline {
     /// packet that opened and decoded. Read by the shell for the connection
     /// readout; empty until something has actually been heard.
     pub inbound_loss: Arc<TokioRwLock<HashMap<u16, LossTracker>>>,
-    /// Where a carrier (the SDK's room, or the paired-device `LegacyLink`)
-    /// delivers the packets it opened. The pipeline decodes and plays them.
+    /// Where the carrier (the SDK's room) delivers the packets it opened. The pipeline decodes and plays them.
     pub frames_in: mpsc::UnboundedSender<InFrame>,
     /// The encoded packets to send, for a carrier to take (once) and seal.
     /// This is the only thing between the encoder and the wire, so sealing

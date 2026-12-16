@@ -26,7 +26,6 @@ const GATE_SHUT = JSON.stringify({
   vadThreshold: 1.0,
   customVadThreshold: 1.0,
   customChannels: 1,
-  customFrameMs: 20,
   customComplexity: 9,
 });
 

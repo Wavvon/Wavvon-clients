@@ -2,8 +2,8 @@ use std::path::PathBuf;
 
 use wavvon_sdk::pow::SecurityProof;
 use wavvon_sdk::{
-    AuthSession, CertificationProvider, Client, ConnectOptions, Error, Identity as SdkIdentity,
-    SessionHook,
+    AuthSession, CertificationProvider, Client, ConnectOptions, DhSigner, Error,
+    Identity as SdkIdentity, SessionHook,
 };
 use zeroize::Zeroizing;
 
@@ -39,6 +39,31 @@ pub struct AuthCredentials {
     dh_scalar: Option<[u8; 32]>,
     security_nonce: u64,
     security_level: u32,
+}
+
+/// A paired device's stand-in for the canonical identity's signature on its
+/// DH record. It cannot sign (the master's key never left the enrolling
+/// device), so a record that is not already published is refused by the hub:
+/// the all-zero signature verifies as nothing.
+struct PublishedDhRecord {
+    pubkey: String,
+}
+
+impl DhSigner for PublishedDhRecord {
+    fn public_key_hex(&self) -> String {
+        self.pubkey.clone()
+    }
+
+    fn sign(&self, _message: &[u8]) -> [u8; 64] {
+        [0; 64]
+    }
+}
+
+/// The signer for `client`'s DH record in a voice room, from the account on
+/// disk and the identity the client's hub seated it as.
+pub fn voice_signer(client: &Client) -> Result<Box<dyn DhSigner>, String> {
+    let session = client.session().ok_or("no session on this hub")?;
+    Ok(load_active_credentials()?.dh_signer(&session.canonical_pubkey))
 }
 
 /// What a caller adds to a login.
@@ -102,19 +127,26 @@ impl AuthCredentials {
         ))
     }
 
-    /// Whether this identity's voice room has to run on the shell's own
-    /// carrier (`wavvon_voice::legacy`) rather than the SDK's.
-    ///
-    /// The SDK joins a room as the identity it was built with: it publishes
-    /// the DH key under that key's own name and wraps with a DH key derived
-    /// from its seed. That fails for every identity the hub seats under another
-    /// name: a paired device, whose DH key is the master's canonical scalar
-    /// (Wavvon-server#604), and an entropy-holding identity, which signs in
-    /// with a self-signed cert and is seated as its master, so the hub refuses
-    /// the record ("Can only publish your own DH key"). Only a plain key,
-    /// seated as itself, is left.
-    pub fn voice_needs_own_carrier(&self) -> bool {
-        self.dh_scalar.is_some() || self.cert.is_some() || self.master_pubkey.is_some()
+    /// The key that signs this identity's DH record in a voice room: whichever
+    /// one the hub seated it as (`canonical`). The room wraps keys with the
+    /// client identity's own DH key, so the record under that name is the one
+    /// peers find. An entropy-holding identity seated as its master signs with
+    /// the master; one seated as itself, with its own key. A paired device
+    /// holds no key that can sign: the enrolling device already published the
+    /// record, the room only reads it back, and one that is missing is refused
+    /// by the hub rather than forged here.
+    pub fn dh_signer(&self, canonical: &str) -> Box<dyn DhSigner> {
+        let Some(master_seed) = &self.master_seed else {
+            return Box::new(PublishedDhRecord {
+                pubkey: canonical.to_string(),
+            });
+        };
+        let master = SdkIdentity::from_seed(**master_seed);
+        if master.public_key_hex() == canonical && canonical != self.public_key_hex {
+            Box::new(master)
+        } else {
+            Box::new(SdkIdentity::from_seed(*self.seed))
+        }
     }
 
     /// Who this identity's certificates are issued to: the master its cert
@@ -412,6 +444,46 @@ pub struct AuthOutcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn credentials(seed: [u8; 32], master_seed: Option<[u8; 32]>) -> AuthCredentials {
+        let public_key_hex = SdkIdentity::from_seed(seed).public_key_hex();
+        AuthCredentials {
+            public_key_hex,
+            seed: Zeroizing::new(seed),
+            master_seed: master_seed.map(Zeroizing::new),
+            master_pubkey: master_seed.map(|s| SdkIdentity::from_seed(s).public_key_hex()),
+            cert: None,
+            dh_scalar: None,
+            security_nonce: 0,
+            security_level: 0,
+        }
+    }
+
+    // A voice room publishes the DH record under the key the hub seated the
+    // session as, and only the key that is that name can sign it.
+    #[test]
+    fn a_voice_dh_record_is_signed_by_whoever_the_hub_seated() {
+        let creds = credentials([1; 32], Some([2; 32]));
+        let master = SdkIdentity::from_seed([2; 32]).public_key_hex();
+        let device = SdkIdentity::from_seed([1; 32]).public_key_hex();
+
+        assert_eq!(creds.dh_signer(&master).public_key_hex(), master);
+        assert_eq!(creds.dh_signer(&device).public_key_hex(), device);
+        let message = b"record";
+        assert_eq!(
+            creds.dh_signer(&master).sign(message),
+            SdkIdentity::from_seed([2; 32]).sign(message)
+        );
+    }
+
+    #[test]
+    fn a_paired_device_names_the_canonical_identity_and_cannot_sign_for_it() {
+        let creds = credentials([1; 32], None);
+        let canonical = "ca".repeat(32);
+        let signer = creds.dh_signer(&canonical);
+        assert_eq!(signer.public_key_hex(), canonical);
+        assert_eq!(signer.sign(b"record"), [0; 64]);
+    }
 
     // The hub seats an identity it meets through a self-signed cert as the
     // *master* named in that cert, and then verifies everything we send

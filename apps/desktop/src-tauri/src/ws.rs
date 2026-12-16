@@ -1,7 +1,6 @@
 use crate::local_store::load_voice_gains;
 use crate::state::{AppState, ConnStats, WsCommand, ZoneInfo};
 use crate::types::AttenuationConfigInfo;
-use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -11,9 +10,6 @@ use wavvon_sdk::{AuthSession, ClientMessage, Event, EventSender, EventStream, Ev
 
 use crate::voice_room::{Emit, RoomRun};
 
-type RtcAnswerSlot =
-    std::sync::Arc<std::sync::Mutex<Option<tokio::sync::oneshot::Sender<Result<String, String>>>>>;
-
 /// How often the socket probes its round trip; the same two seconds the web
 /// client uses, so the readouts are comparable.
 const PING_EVERY: std::time::Duration = std::time::Duration::from_secs(2);
@@ -21,34 +17,6 @@ const PING_EVERY: std::time::Duration = std::time::Duration::from_secs(2);
 /// How long a new socket may take to greet before the hub counts as
 /// unreachable.
 const OPEN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
-
-/// Voice over WebRTC (voice-transport-v3.md): offer on this hub's socket with
-/// the `voice_token`, wait for the receive loop to hand over the answer.
-async fn connect_webrtc(
-    hub_url: &str,
-    voice_token: &str,
-    cmd_tx: &mpsc::UnboundedSender<WsCommand>,
-    slot: &RtcAnswerSlot,
-) -> anyhow::Result<wavvon_voice::transport::VoiceTransport> {
-    let host = url::Url::parse(hub_url)?
-        .host_str()
-        .map(str::to_string)
-        .ok_or_else(|| anyhow::anyhow!("hub URL has no host"))?;
-    let (offer, sdp) = wavvon_voice::transport::RtcOffer::new(&host).await?;
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    *slot.lock().unwrap() = Some(tx);
-    let message =
-        serde_json::json!({ "type": "voice_rtc_offer", "token": voice_token, "sdp": sdp });
-    cmd_tx
-        .send(WsCommand::Raw(message.to_string()))
-        .map_err(|_| anyhow::anyhow!("hub socket closed"))?;
-    let answer = tokio::time::timeout(std::time::Duration::from_secs(10), rx)
-        .await
-        .map_err(|_| anyhow::anyhow!("no voice_rtc_answer within 10s"))?
-        .map_err(|_| anyhow::anyhow!("hub socket closed"))?
-        .map_err(|e| anyhow::anyhow!("voice_rtc_offer refused: {e}"))?;
-    offer.accept(&answer)
-}
 
 /// The frame a `WsCommand` stands for. `Raw` carries JSON the caller built
 /// (voice signalling, app messages); one that is not JSON is the caller's
@@ -59,29 +27,6 @@ fn frame_of(cmd: WsCommand) -> Option<serde_json::Value> {
         WsCommand::Unsubscribe(channel_id) => ClientMessage::Unsubscribe { channel_id },
         // Run by the loop, which holds the stream the room takes.
         WsCommand::JoinVoice(_) => return None,
-        WsCommand::VoiceJoin { channel_id } => ClientMessage::VoiceJoin { channel_id },
-        WsCommand::VoiceLeave { channel_id } => ClientMessage::VoiceLeave { channel_id },
-        WsCommand::VoiceSpeaking {
-            channel_id,
-            speaking,
-        } => ClientMessage::VoiceSpeaking {
-            channel_id,
-            speaking,
-        },
-        WsCommand::VoiceKeyOffer {
-            channel_id,
-            bundles,
-        } => ClientMessage::VoiceKeyOffer {
-            channel_id,
-            bundles: bundles
-                .into_iter()
-                .map(|b| wavvon_sdk::events::VoiceKeyBundle {
-                    recipient_pubkey: b.recipient_pubkey,
-                    ciphertext_hex: b.ciphertext_hex,
-                    nonce_hex: b.nonce_hex,
-                })
-                .collect(),
-        },
         WsCommand::Typing { channel_id, typing } => ClientMessage::Typing { channel_id, typing },
         WsCommand::DmTyping {
             conversation_id,
@@ -122,8 +67,6 @@ pub(crate) async fn spawn_ws_task(
 ) -> Result<(mpsc::UnboundedSender<WsCommand>, JoinHandle<()>), String> {
     let http = app.state::<AppState>().http_client.clone();
     let creds = crate::auth_creds::load_active_credentials()?;
-    let current_token = Arc::new(Mutex::new(token.clone()));
-    let renewed = current_token.clone();
     let renewed_app = app.clone();
     let renewed_hub = hub_id.clone();
     // A hub joined through an alliance visit has no saved key to hold it to.
@@ -141,8 +84,7 @@ pub(crate) async fn spawn_ws_task(
             None,
             move |session| {
                 // The SDK logged in again: REST calls read the token from the
-                // hub session, the voice-key handlers from here.
-                *renewed.lock().unwrap() = session.token.clone();
+                // hub session.
                 if let Some(state) = renewed_app.try_state::<AppState>() {
                     if let Some(hub) = state.hubs.lock().unwrap().get_mut(&renewed_hub) {
                         hub.token = session.token.clone();
@@ -167,15 +109,6 @@ pub(crate) async fn spawn_ws_task(
         app: app.clone(),
         hub_id: hub_id.clone(),
         hub_url,
-        token: current_token,
-        // A clone moved into the dispatcher, so voice-key handlers (spawned
-        // off the loop to do async HTTP/HKDF work) can feed a built
-        // `VoiceKeyOffer` back through the same outbound path as every other
-        // `WsCommand`.
-        cmd_tx: cmd_tx.clone(),
-        // Where the loop hands the hub's `voice_rtc_answer` (or its refusal)
-        // to the voice connect waiting for it.
-        rtc_answer: Default::default(),
     };
 
     let task = tokio::spawn(async move {
@@ -269,8 +202,24 @@ pub(crate) async fn spawn_ws_task(
                             );
                             continue;
                         };
+                        let signer = match crate::auth_creds::voice_signer(&client) {
+                            Ok(signer) => signer,
+                            Err(e) => {
+                                emit.emit(
+                                    "hub-error",
+                                    serde_json::json!({ "context": "voice_join", "message": e }),
+                                );
+                                stream = Some(lent);
+                                continue;
+                            }
+                        };
                         match client
-                            .join_voice_on(&request.channel_id, lent, VoiceOptions::default())
+                            .join_voice_on_as(
+                                &request.channel_id,
+                                lent,
+                                signer.as_ref(),
+                                VoiceOptions::default(),
+                            )
                             .await
                         {
                             Ok(voice) => room = RoomRun::start(&emit, voice, *request).await,
@@ -350,10 +299,6 @@ struct Dispatcher {
     app: AppHandle,
     hub_id: String,
     hub_url: String,
-    /// The session token, renewed when the SDK logs in again.
-    token: Arc<Mutex<String>>,
-    cmd_tx: mpsc::UnboundedSender<WsCommand>,
-    rtc_answer: RtcAnswerSlot,
 }
 
 /// `value` as another serde shape, for the payloads that keep the
@@ -395,10 +340,6 @@ fn variant_name(event: &Event) -> String {
 }
 
 impl Dispatcher {
-    fn token(&self) -> String {
-        self.token.lock().unwrap().clone()
-    }
-
     fn status(&self, connected: bool) {
         let _ = self.app.emit(
             "hub-ws-status",
@@ -540,11 +481,9 @@ impl Dispatcher {
             Event::VoiceJoined {
                 channel_id,
                 participants,
-                voice_token,
                 may_speak,
                 ..
             } => {
-                self.on_voice_joined(&channel_id, &participants, voice_token);
                 let participants: Vec<crate::types::VoiceParticipantInfo> =
                     participants.iter().filter_map(recode).collect();
                 self.emit(
@@ -604,7 +543,6 @@ impl Dispatcher {
                 channel_id,
                 public_key,
             } => {
-                self.on_voice_participant_left(&channel_id, &public_key);
                 self.emit(
                     "voice-participant-left",
                     serde_json::json!({ "channel_id": channel_id, "public_key": public_key }),
@@ -636,29 +574,7 @@ impl Dispatcher {
                     "speaking": speaking,
                 }),
             ),
-            Event::VoiceKeyReceived {
-                channel_id,
-                from_pubkey,
-                ciphertext_hex,
-                nonce_hex,
-                ..
-            } => self.on_voice_key_received(channel_id, from_pubkey, ciphertext_hex, nonce_hex),
-            Event::VoiceKeyRequest {
-                channel_id,
-                new_pubkey,
-                ..
-            } => self.on_voice_key_request(channel_id, new_pubkey),
-            Event::VoiceRtcAnswer { sdp } => {
-                if let Some(tx) = self.rtc_answer.lock().unwrap().take() {
-                    let _ = tx.send(Ok(sdp));
-                }
-            }
             Event::Error { context, message } => {
-                if context == "voice_rtc_offer" {
-                    if let Some(tx) = self.rtc_answer.lock().unwrap().take() {
-                        let _ = tx.send(Err(message.clone()));
-                    }
-                }
                 self.emit(
                     "hub-error",
                     serde_json::json!({ "context": context, "message": message }),
@@ -1043,285 +959,6 @@ impl Dispatcher {
                 s.gain_map.clone(),
             )
         })
-    }
-
-    /// Voice over WebRTC and the V4 key offer that follows `voice_joined`.
-    fn on_voice_joined(
-        &self,
-        channel_id: &str,
-        participants: &[wavvon_sdk::events::VoiceParticipantInfo],
-        voice_token: String,
-    ) {
-        // Bind the WebRTC voice session with the token (voice-transport-v3.md).
-        // Spawned so the receive loop keeps running: it is what delivers the
-        // answer.
-        let session_arcs = {
-            let app_state = self.app.state::<AppState>();
-            let lock = app_state.voice.lock().unwrap();
-            lock.as_ref()
-                .filter(|s| s.channel_id == channel_id)
-                .and_then(|s| s.legacy.as_ref())
-                .map(|l| (l.transport.clone(), l.voice_keys.clone()))
-        };
-        let Some((transport_arc, voice_keys)) = session_arcs else {
-            return;
-        };
-        let failed_app = self.app.clone();
-        let rtc_hub_url = self.hub_url.clone();
-        let rtc_cmd_tx = self.cmd_tx.clone();
-        let rtc_slot = self.rtc_answer.clone();
-        let rtc_client = self.app.state::<AppState>().http_client.clone();
-        tokio::spawn(async move {
-            let started = std::time::Instant::now();
-            let webrtc = crate::dm::hub_capabilities(&rtc_client, &rtc_hub_url)
-                .await
-                .iter()
-                .any(|c| c == "voice.webrtc");
-            // A hub without it predates voice transport v3 and speaks only
-            // WebTransport, which we no longer carry.
-            let connected = if webrtc {
-                connect_webrtc(&rtc_hub_url, &voice_token, &rtc_cmd_tx, &rtc_slot).await
-            } else {
-                Err(anyhow::anyhow!("the hub does not offer voice.webrtc"))
-            };
-            match connected {
-                Ok(t) => *transport_arc.write().await = Some(std::sync::Arc::new(t)),
-                Err(e) => {
-                    tracing::error!("voice transport connect failed: {e}");
-                    // Only logged before, so the room looked joined and stayed
-                    // silent. The UI words it the same way the web client does.
-                    let _ = failed_app.emit(
-                        "voice-transport-failed",
-                        serde_json::json!({
-                            "url": rtc_hub_url,
-                            "elapsed_ms": started.elapsed().as_millis() as u64,
-                            "detail": e.to_string(),
-                        }),
-                    );
-                }
-            }
-        });
-
-        // V4 voice encryption: offer our sender key (already generated by
-        // voice_join before the WS join) to everyone already in the channel.
-        let cmd_tx_join = self.cmd_tx.clone();
-        let hub_url_join = self.hub_url.clone();
-        let token_join = self.token();
-        let channel_id_join = channel_id.to_string();
-        let participant_keys: Vec<String> =
-            participants.iter().map(|p| p.public_key.clone()).collect();
-        let http_client_join = self.app.state::<AppState>().http_client.clone();
-        tokio::spawn(async move {
-            let Some(gen) = voice_keys.read().await.own else {
-                return;
-            };
-            let Ok(identity_path) = crate::identity::default_path() else {
-                return;
-            };
-            let Ok(identity) = crate::identity::Identity::load(&identity_path) else {
-                return;
-            };
-            let my_pubkey = identity.public_key_hex();
-            let recipients: Vec<String> = participant_keys
-                .into_iter()
-                .filter(|pk| pk != &my_pubkey)
-                .collect();
-            if recipients.is_empty() {
-                return;
-            }
-            let bundles = crate::voice_keys::build_offer_bundles(
-                &http_client_join,
-                &hub_url_join,
-                &token_join,
-                &identity,
-                &channel_id_join,
-                &gen,
-                &recipients,
-            )
-            .await;
-            if !bundles.is_empty() {
-                let _ = cmd_tx_join.send(WsCommand::VoiceKeyOffer {
-                    channel_id: channel_id_join,
-                    bundles,
-                });
-            }
-        });
-    }
-
-    /// V4 voice encryption: rotate our sender key and re-offer it to
-    /// everyone still in the channel, so the departed member can't decrypt
-    /// future audio (voice-transport-v2.md "Leave" flow).
-    fn on_voice_participant_left(&self, channel_id: &str, departed: &str) {
-        let rotate_ctx = {
-            let app_state = self.app.state::<AppState>();
-            let lock = app_state.voice.lock().unwrap();
-            lock.as_ref()
-                .filter(|s| s.channel_id == channel_id)
-                .and_then(|s| Some((s.legacy.as_ref()?.voice_keys.clone(), s.roster_map.clone())))
-        };
-        let Some((voice_keys, roster_map)) = rotate_ctx else {
-            return;
-        };
-        let cmd_tx_leave = self.cmd_tx.clone();
-        let hub_url_leave = self.hub_url.clone();
-        let token_leave = self.token();
-        let channel_id_leave = channel_id.to_string();
-        let departed = departed.to_string();
-        let http_client_leave = self.app.state::<AppState>().http_client.clone();
-        tokio::spawn(async move {
-            let next_key_id = voice_keys
-                .read()
-                .await
-                .own
-                .map(|g| g.key_id + 1)
-                .unwrap_or(1);
-            let gen = crate::voice_keys::generate_sender_key(next_key_id);
-            voice_keys.write().await.set_own(gen);
-
-            let Ok(identity_path) = crate::identity::default_path() else {
-                return;
-            };
-            let Ok(identity) = crate::identity::Identity::load(&identity_path) else {
-                return;
-            };
-            let my_pubkey = identity.public_key_hex();
-
-            let recipients: Vec<String> = {
-                let rm = roster_map.read().await;
-                rm.values()
-                    .filter(|pk| *pk != &my_pubkey && *pk != &departed)
-                    .cloned()
-                    .collect()
-            };
-            if recipients.is_empty() {
-                return;
-            }
-            let bundles = crate::voice_keys::build_offer_bundles(
-                &http_client_leave,
-                &hub_url_leave,
-                &token_leave,
-                &identity,
-                &channel_id_leave,
-                &gen,
-                &recipients,
-            )
-            .await;
-            if !bundles.is_empty() {
-                let _ = cmd_tx_leave.send(WsCommand::VoiceKeyOffer {
-                    channel_id: channel_id_leave,
-                    bundles,
-                });
-            }
-        });
-    }
-
-    /// V4 voice encryption: unwrap the sender's key and store it for the
-    /// pipeline's receive task to use once packets arrive under this key_id.
-    fn on_voice_key_received(
-        &self,
-        channel_id: String,
-        from_pubkey: String,
-        ciphertext_hex: String,
-        nonce_hex: String,
-    ) {
-        let ctx = {
-            let app_state = self.app.state::<AppState>();
-            let lock = app_state.voice.lock().unwrap();
-            lock.as_ref()
-                .filter(|s| s.channel_id == channel_id)
-                .and_then(|s| s.legacy.as_ref())
-                .map(|l| l.voice_keys.clone())
-        };
-        let Some(voice_keys) = ctx else {
-            return;
-        };
-        let hub_url_recv = self.hub_url.clone();
-        let token_recv = self.token();
-        let http_client_recv = self.app.state::<AppState>().http_client.clone();
-        tokio::spawn(async move {
-            let Ok(identity_path) = crate::identity::default_path() else {
-                return;
-            };
-            let Ok(identity) = crate::identity::Identity::load(&identity_path) else {
-                return;
-            };
-            // Canonical scalar on a paired device, seed-derived otherwise --
-            // same choice the DM path makes.
-            let my_dh_sec = crate::identity::e2e_dh_secret(&identity);
-            let Some(dh_hex) = crate::dm::fetch_dh_key_http(
-                &http_client_recv,
-                &hub_url_recv,
-                &token_recv,
-                &from_pubkey,
-            )
-            .await
-            else {
-                return;
-            };
-            let Ok(dh_bytes) = hex::decode(&dh_hex) else {
-                return;
-            };
-            let Ok(dh_arr): Result<[u8; 32], _> = dh_bytes.try_into() else {
-                return;
-            };
-            let sender_pub = x25519_dalek::PublicKey::from(dh_arr);
-            if let Ok(gen) = crate::voice_keys::voice_key_unwrap(
-                &my_dh_sec,
-                &sender_pub,
-                &channel_id,
-                &ciphertext_hex,
-                &nonce_hex,
-            ) {
-                voice_keys.write().await.insert_remote(&from_pubkey, gen);
-            }
-        });
-    }
-
-    /// V4 voice encryption: a new participant joined and needs our current
-    /// sender key -- offer it directly.
-    fn on_voice_key_request(&self, channel_id: String, new_pubkey: String) {
-        let ctx = {
-            let app_state = self.app.state::<AppState>();
-            let lock = app_state.voice.lock().unwrap();
-            lock.as_ref()
-                .filter(|s| s.channel_id == channel_id)
-                .and_then(|s| s.legacy.as_ref())
-                .map(|l| l.voice_keys.clone())
-        };
-        let Some(voice_keys) = ctx else {
-            return;
-        };
-        let cmd_tx_req = self.cmd_tx.clone();
-        let hub_url_req = self.hub_url.clone();
-        let token_req = self.token();
-        let http_client_req = self.app.state::<AppState>().http_client.clone();
-        tokio::spawn(async move {
-            let Some(gen) = voice_keys.read().await.own else {
-                return;
-            };
-            let Ok(identity_path) = crate::identity::default_path() else {
-                return;
-            };
-            let Ok(identity) = crate::identity::Identity::load(&identity_path) else {
-                return;
-            };
-            let bundles = crate::voice_keys::build_offer_bundles(
-                &http_client_req,
-                &hub_url_req,
-                &token_req,
-                &identity,
-                &channel_id,
-                &gen,
-                std::slice::from_ref(&new_pubkey),
-            )
-            .await;
-            if !bundles.is_empty() {
-                let _ = cmd_tx_req.send(WsCommand::VoiceKeyOffer {
-                    channel_id,
-                    bundles,
-                });
-            }
-        });
     }
 }
 

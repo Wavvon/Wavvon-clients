@@ -33,8 +33,6 @@ pub(crate) struct StoredVoiceSettings {
     #[serde(default)]
     pub custom_channels: Option<u16>,
     #[serde(default)]
-    pub custom_frame_ms: Option<u32>,
-    #[serde(default)]
     pub custom_complexity: Option<u32>,
 }
 
