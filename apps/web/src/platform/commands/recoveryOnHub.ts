@@ -2,16 +2,25 @@ import type { Hub } from "@shared/types";
 import type {
   RecoveryContactsSectionActions,
   RecoveryPerson,
-  RecoveryRequestToAttest,
   User,
 } from "@wavvon/ui";
 import { absoluteCrest } from "@wavvon/ui";
-import { hubFetchWithToken } from "../http";
-import { getSession, hubCapabilities, hubSupports } from "../session";
+import {
+  attestRotationRequest,
+  getRecoveryContacts,
+  getRotationRequestBundle,
+  listRecoveryRequestsToAttest,
+  openRotationRequest,
+  removeRecoveryContact,
+  setRecoveryContacts,
+} from "@wavvon/sdk";
+import { asHubApiError, hubFetchWithToken } from "../http";
+import { clientForToken, SESSION_RETRY } from "../hubClients";
+import { loadIdentity } from "../../identity/store";
+import { getSession, hubCapabilities } from "../session";
 import { NO_HUB_SESSION } from "./myProfile";
 import { fetchAllPages } from "./paged";
 import { listFriends } from "./friends";
-import { attestRotationRequest, getRotationRequestBundle, openRotationRequest } from "./hubAdmin";
 
 const PAGE_SIZE = 500;
 const MAX_PAGES = 40;
@@ -19,21 +28,33 @@ const MAX_PAGES = 40;
 /** The member-facing recovery calls against one joined hub, which need not be
  *  the active one: the app holds a live session for each. */
 export function recoveryActionsOnHub(hub: Hub): RecoveryContactsSectionActions {
-  const call = (path: string, init?: RequestInit) => {
+  const session = () => {
     const s = getSession(hub.hub_id);
     if (!s) throw new Error(NO_HUB_SESSION);
+    return s;
+  };
+  const call = (path: string, init?: RequestInit) => {
+    const s = session();
     return hubFetchWithToken(s.hub_url, s.token, path, init);
+  };
+  const client = () => {
+    const s = session();
+    return clientForToken(s.hub_url, s.token);
+  };
+  const unauthenticated = { retry: SESSION_RETRY };
+  const localIdentity = async () => {
+    const identity = await loadIdentity();
+    if (!identity) throw new Error("No local identity");
+    return identity;
   };
 
   return {
-    async getContacts() {
-      return (await call("/recovery/contacts")).json();
-    },
+    getContacts: async () => asHubApiError(hub.hub_url, async () => getRecoveryContacts(await client())),
     async setContacts(threshold, contactPubkeys) {
-      await call("/recovery/contacts", { method: "PUT", body: JSON.stringify({ threshold, contacts: contactPubkeys }) });
+      await asHubApiError(hub.hub_url, async () => setRecoveryContacts(await client(), threshold, contactPubkeys));
     },
     async removeContact(pubkey) {
-      await call(`/recovery/contacts/${encodeURIComponent(pubkey)}`, { method: "DELETE" });
+      await asHubApiError(hub.hub_url, async () => removeRecoveryContact(await client(), pubkey));
     },
     async listPeople() {
       const [members, friends] = await Promise.all([
@@ -56,11 +77,23 @@ export function recoveryActionsOnHub(hub: Hub): RecoveryContactsSectionActions {
       return [...byKey.values()];
     },
     async listRequestsToAttest() {
-      if (!hubSupports(hub.hub_id, "recovery.attest.requests")) return null;
-      return (await call("/recovery/requests/to-attest")).json() as Promise<RecoveryRequestToAttest[]>;
+      return asHubApiError(hub.hub_url, async () => listRecoveryRequestsToAttest(await client()));
     },
-    openRotationRequest: (oldPubkey, reason) => openRotationRequest(hub.hub_url, oldPubkey, reason),
-    getRotationRequest: (id) => getRotationRequestBundle(hub.hub_url, id),
-    attestRotationRequest: (bundle) => attestRotationRequest(hub.hub_url, bundle),
+    // Signed with the roster key the hub knows this account by, not the derived master.
+    openRotationRequest: async (oldPubkey, reason) => {
+      const identity = await localIdentity();
+      return asHubApiError(hub.hub_url, () =>
+        openRotationRequest(hub.hub_url, identity.seed_hex, oldPubkey, reason, unauthenticated),
+      );
+    },
+    getRotationRequest: (id) =>
+      asHubApiError(hub.hub_url, () => getRotationRequestBundle(hub.hub_url, id, unauthenticated)),
+    attestRotationRequest: async (bundle) => {
+      const identity = await localIdentity();
+      const knownHubKey = getSession(hub.hub_id)?.hub_pubkey;
+      await asHubApiError(hub.hub_url, () =>
+        attestRotationRequest(hub.hub_url, identity.seed_hex, knownHubKey, bundle, unauthenticated),
+      );
+    },
   };
 }

@@ -14,7 +14,7 @@ import {
   encodeDmPlaintext,
   verifySubkeyCert,
 } from "./crypto";
-import { buildSubkeyCert, type SubkeyCert } from "./wire";
+import { subkeyCertSigningBytes, type SubkeyCert } from "./wire";
 import { fixture, vector } from "./wireVectors";
 
 const masterSeed = hexToBytes(fixture("master_seed"));
@@ -96,7 +96,18 @@ const subkeyPubHex = publicKeyHex(subkeySeedHex);
 const masterSeedHex = bytesToHex(masterSeed);
 
 function buildTestCert(): SubkeyCert {
-  return buildSubkeyCert(masterSeedHex, MASTER_PUB, subkeyPubHex, "phone", 1_700_000_000, null, []);
+  const signature = bytesToHex(
+    ed25519.sign(subkeyCertSigningBytes(MASTER_PUB, subkeyPubHex, "phone", 1_700_000_000, null, []), masterSeedHex),
+  );
+  return {
+    master_pubkey: MASTER_PUB,
+    subkey_pubkey: subkeyPubHex,
+    device_label: "phone",
+    issued_at: 1_700_000_000,
+    not_after: null,
+    fallback_hubs: [],
+    signature,
+  };
 }
 
 describe("verifySubkeyCert", () => {

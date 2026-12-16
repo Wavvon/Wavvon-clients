@@ -1,9 +1,32 @@
 import type { HomeHubList, RevocationEntry, SignedPrefsBlob, SubkeyCert } from "@shared/types";
-import type { PairingOffer, PairingClaim, PairingComplete, PairingStatus } from "@wavvon/core";
 import type { PublicHubProfile } from "@wavvon/ui";
-import { buildHomeHubList, buildSubkeyCert, masterSeedHex, masterPublicKeyHex, publicKeyHex } from "@wavvon/core";
+import {
+  PairingError,
+  approvePairing,
+  awaitPairingClaim,
+  awaitPairingComplete,
+  claimPairing,
+  createPairingOffer,
+  ensureSelfDeviceCert as ensureSelfDeviceCertOnHub,
+  listDeviceCerts as listDeviceCertsOnHub,
+  listDeviceRevocations as listDeviceRevocationsOnHub,
+  parsePairingCode,
+  registerDeviceCert as registerDeviceCertOnHub,
+  revokeDevice as revokeDeviceOnHub,
+  type ClaimedPairing,
+  type PairedDevice,
+  type PairingClaimInfo,
+  type PairingHost,
+  type PairingOffer,
+} from "@wavvon/sdk";
+import { buildHomeHubList } from "@wavvon/core";
 import { saveIdentity, holdsMasterSeed, type IdentityRecord } from "@identity/index";
-import { hubFetch, rawFetch, HubApiError } from "../http";
+import { masterPublicKeyHex, masterSeedHex } from "../../identity/master";
+import { hubFetch, rawFetch, asHubApiError, HubApiError } from "../http";
+import { clientForToken, SESSION_RETRY } from "../hubClients";
+import { activeSession, allSessions } from "../session";
+
+const CALL = { retry: SESSION_RETRY };
 
 // Reads and writes for the personal-axis identity envelopes
 // (hub/src/routes/identity.rs). These are plaintext, signed records — not E2E
@@ -66,60 +89,47 @@ export async function ensureHomeHubDesignation(
 }
 
 /** Every identity gets a device cert the first time it authenticates, not the
- *  first time its owner opens Settings.
- *
- *  The cert is the only thing that links a roster pubkey to the master pubkey a
- *  home hub list is signed by and stored under. Issuing it from the device
- *  naming flow made that link conditional on a cosmetic action almost nobody
- *  performs, so a plain single-device identity had no link on any hub: no hub
- *  could find its designation, DM mirroring skipped it, and a sender's hub
- *  declined to fan out — with no error anywhere. Registering at first auth is
- *  what Matrix does with a device at login; naming stays cosmetic and re-issues
- *  the cert (DevicesSection).
- *
- *  No-op once a cert exists, which also covers a paired device: its cert was
- *  issued by the pairing device, and it holds no master seed to sign one. */
+ *  first time its owner opens Settings: the cert is the only link between a
+ *  roster pubkey and the master a home hub list is stored under (decisions.md,
+ *  multi-device). No-op once a cert exists, which also covers a paired device. */
 export async function ensureSelfDeviceCert(identity: IdentityRecord, hubUrl: string): Promise<void> {
   if (identity.subkey_cert) return;
-  const masterPubkey = masterPublicKeyHex(identity.seed_hex);
-  const cert = buildSubkeyCert(
-    masterSeedHex(identity.seed_hex),
-    masterPubkey,
-    publicKeyHex(identity.seed_hex),
-    // Unnamed stays empty: the list words it at render time, in the reader's
-    // language, instead of signing the first-run language into the cert.
-    identity.device_label?.trim() ?? "",
-    Math.floor(Date.now() / 1000),
-    null,
-    [hubUrl.replace(/\/+$/, "")],
+  const base = hubUrl.replace(/\/+$/, "");
+  const session = allSessions().find((s) => s.hub_url.replace(/\/+$/, "") === base) ?? activeSession();
+  const client = await clientForToken(session.hub_url, session.token, { identity });
+  await asHubApiError(session.hub_url, () =>
+    ensureSelfDeviceCertOnHub(client, identity.seed_hex, {
+      existing: identity.subkey_cert,
+      deviceLabel: identity.device_label,
+      // Persisted before registering: a hub that rejects the cert must not leave
+      // this device without one, since auth presents it from here on.
+      persist: (cert) =>
+        saveIdentity({ ...identity, master_pubkey: cert.master_pubkey, device_label: cert.device_label, subkey_cert: cert }),
+    }),
   );
-  // Persist before registering: a hub that rejects the cert must not leave this
-  // device without one, since auth presents it from here on.
-  await saveIdentity({
-    ...identity,
-    master_pubkey: masterPubkey,
-    device_label: cert.device_label,
-    subkey_cert: cert,
-  });
-  await registerDeviceCert(cert);
 }
 
-export async function listDeviceCerts(pubkey: string): Promise<SubkeyCert[]> {
-  const res = await hubFetch(`/identity/${pubkey}/devices`);
-  return (await res.json()) as SubkeyCert[];
+export function listDeviceCerts(pubkey: string): Promise<SubkeyCert[]> {
+  const { hub_url } = activeSession();
+  return asHubApiError(hub_url, () => listDeviceCertsOnHub(hub_url, pubkey, CALL));
 }
 
-/** Register a master-signed device cert on the active hub. */
+/** Register a master-signed device cert on the active hub; the active session must be this device's. */
 export async function registerDeviceCert(cert: SubkeyCert): Promise<void> {
-  await hubFetch(`/identity/${cert.master_pubkey}/devices`, {
-    method: "POST",
-    body: JSON.stringify(cert),
-  });
+  const { hub_url, token } = activeSession();
+  const client = await clientForToken(hub_url, token);
+  await asHubApiError(hub_url, () => registerDeviceCertOnHub(client, cert));
 }
 
-export async function listDeviceRevocations(pubkey: string): Promise<RevocationEntry[]> {
-  const res = await hubFetch(`/identity/${pubkey}/revocations`);
-  return (await res.json()) as RevocationEntry[];
+export function listDeviceRevocations(pubkey: string): Promise<RevocationEntry[]> {
+  const { hub_url } = activeSession();
+  return asHubApiError(hub_url, () => listDeviceRevocationsOnHub(hub_url, pubkey, CALL));
+}
+
+/** Sign and publish the revocation of one of this identity's devices on the active hub. */
+export async function revokeDevice(entropyHex: string, subkeyPubkey: string): Promise<void> {
+  const { hub_url } = activeSession();
+  await asHubApiError(hub_url, () => revokeDeviceOnHub(hub_url, entropyHex, subkeyPubkey, CALL));
 }
 
 /** Fetch the master's E2E-encrypted prefs blob — the hub holds ciphertext only. */
@@ -157,41 +167,25 @@ export async function putPrefsBlobTo(hubUrl: string, blob: SignedPrefsBlob): Pro
   });
 }
 
-/** Publish a master-signed revocation of a subkey to the active hub. */
-export async function postDeviceRevocation(entry: RevocationEntry): Promise<void> {
-  await hubFetch(`/identity/${entry.master_pubkey}/revocations`, {
-    method: "POST",
-    body: JSON.stringify(entry),
-  });
-}
-
 // --- Pairing (hub/src/routes/pairing.rs) ---
-// All four talk to an explicit hub URL and are unauthenticated: the offer and
-// claim carry their own signatures, and the token gates access. The new device
-// has no session yet, so these use rawFetch rather than hubFetch.
+// Unauthenticated: the offer and claim carry their own signatures and the token
+// gates the rest, so the new device, which has no session yet, can use them.
+// The hub is named explicitly; none of this touches the active session.
 
-export async function postPairingOffer(hubUrl: string, offer: PairingOffer): Promise<void> {
-  await rawFetch(`${hubUrl}/identity/pairing/offer`, {
-    method: "POST",
-    body: JSON.stringify(offer),
-  });
-}
+export const createPairingHost = (hubUrl: string, entropyHex: string): Promise<PairingHost> =>
+  asHubApiError(hubUrl, () => createPairingOffer(hubUrl, entropyHex, CALL));
 
-export async function postPairingClaim(hubUrl: string, claim: PairingClaim): Promise<void> {
-  await rawFetch(`${hubUrl}/identity/pairing/claim`, {
-    method: "POST",
-    body: JSON.stringify(claim),
-  });
-}
+export const waitForPairingClaim = (host: PairingHost, signal?: AbortSignal): Promise<PairingClaimInfo> =>
+  awaitPairingClaim(host, { ...CALL, signal });
 
-export async function postPairingComplete(hubUrl: string, complete: PairingComplete): Promise<void> {
-  await rawFetch(`${hubUrl}/identity/pairing/complete`, {
-    method: "POST",
-    body: JSON.stringify(complete),
-  });
-}
+export const approvePairingClaim = (host: PairingHost, entropyHex: string, claim: Pick<PairingClaimInfo, "subkeyPubkey" | "deviceLabel">): Promise<SubkeyCert> =>
+  asHubApiError(host.hubUrl, () => approvePairing(host, entropyHex, claim, CALL));
 
-export async function getPairingStatus(hubUrl: string, token: string): Promise<PairingStatus> {
-  const res = await rawFetch(`${hubUrl}/identity/pairing/status/${token}`);
-  return (await res.json()) as PairingStatus;
-}
+export const claimPairingOffer = (offer: PairingOffer, deviceLabel: string): Promise<ClaimedPairing> =>
+  claimPairing(offer, deviceLabel, CALL);
+
+export const waitForPairingComplete = (claimed: ClaimedPairing, signal?: AbortSignal): Promise<PairedDevice> =>
+  awaitPairingComplete(claimed, { ...CALL, signal });
+
+export { PairingError, parsePairingCode };
+export type { ClaimedPairing, PairedDevice, PairingClaimInfo, PairingHost };

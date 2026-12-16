@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { handoverOffer, isHandoverDone, isHandoverReady } from "@wavvon/core";
+import { handoverOffer, isHandoverDone, isHandoverReady } from "@wavvon/sdk";
 import { removeAccount, holdsMasterSeed, type IdentityRecord } from "@identity/index";
 import { USER_CLIENT_URL } from "../../constants";
 import { markMigrated } from "../../utils/migrated";

@@ -4,14 +4,35 @@
 import { describe, it, expect } from "vitest";
 import fc from "fast-check";
 import { bytesToHex } from "../hex";
-import { buildPrefsBlob, buildSubkeyCert, subkeyCertSigningBytes, verifyPrefsBlob } from "./wire";
+import { ed25519 } from "@noble/curves/ed25519";
+import { buildPrefsBlob, subkeyCertSigningBytes, verifyPrefsBlob, type SubkeyCert } from "./wire";
 import { publicKeyHex, verifySubkeyCert } from "./crypto";
-import { decryptBackup, encryptBackup } from "./backup";
 
 const seed = fc.uint8Array({ minLength: 32, maxLength: 32 }).map(bytesToHex);
 const label = fc.string({ unit: "grapheme", maxLength: 40 });
 const hubs = fc.array(fc.webUrl(), { maxLength: 4 });
 const time = fc.integer({ min: 0, max: 2 ** 40 });
+
+function buildSubkeyCert(
+  masterSeed: string,
+  masterPubkey: string,
+  subkeyPubkey: string,
+  deviceLabel: string,
+  issuedAt: number,
+  notAfter: number | null,
+  fallbackHubs: string[],
+): SubkeyCert {
+  const bytes = subkeyCertSigningBytes(masterPubkey, subkeyPubkey, deviceLabel, issuedAt, notAfter, fallbackHubs);
+  return {
+    master_pubkey: masterPubkey,
+    subkey_pubkey: subkeyPubkey,
+    device_label: deviceLabel,
+    issued_at: issuedAt,
+    not_after: notAfter,
+    fallback_hubs: fallbackHubs,
+    signature: bytesToHex(ed25519.sign(bytes, masterSeed)),
+  };
+}
 
 describe("subkey cert", () => {
   it("verifies for any input, and not once a field changes", () => {
@@ -55,19 +76,4 @@ describe("prefs blob", () => {
       { numRuns: 50 },
     );
   });
-});
-
-describe(".wavvon-backup", () => {
-  // Argon2id at the real cost (64 MiB) makes each case slow, so few of them.
-  it("restores any account with its passphrase, and nothing without it", async () => {
-    await fc.assert(
-      fc.asyncProperty(label, seed, fc.string({ minLength: 1, maxLength: 30 }), async (name, secret, pass) => {
-        const envelope = await encryptBackup({ label: name, secret_key_hex: secret }, pass);
-        const text = JSON.stringify(envelope);
-        expect(await decryptBackup(text, pass)).toEqual({ label: name, secret_key_hex: secret });
-        await expect(decryptBackup(text, `${pass}!`)).rejects.toThrow();
-      }),
-      { numRuns: 3 },
-    );
-  }, 120_000);
 });
