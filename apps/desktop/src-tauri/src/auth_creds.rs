@@ -102,6 +102,21 @@ impl AuthCredentials {
         ))
     }
 
+    /// Whether this identity's voice room has to run on the shell's own
+    /// carrier (`wavvon_voice::legacy`) rather than the SDK's.
+    ///
+    /// The SDK joins a room as the identity it was built with: it publishes
+    /// the DH key under that key's own name and wraps with a DH key derived
+    /// from its seed. That fails for every identity the hub seats under another
+    /// name: a paired device, whose DH key is the master's canonical scalar
+    /// (Wavvon-server#604), and an entropy-holding identity, which signs in
+    /// with a self-signed cert and is seated as its master, so the hub refuses
+    /// the record ("Can only publish your own DH key"). Only a plain key,
+    /// seated as itself, is left.
+    pub fn voice_needs_own_carrier(&self) -> bool {
+        self.dh_scalar.is_some() || self.cert.is_some() || self.master_pubkey.is_some()
+    }
+
     /// Who this identity's certificates are issued to: the master its cert
     /// names (or the one it self-certifies under), else this key alone.
     pub fn cert_subject(&self) -> String {
@@ -178,6 +193,30 @@ impl AuthCredentials {
         connect.store = store;
         connect.on_session = Some(SessionHook::new(on_session));
         Client::connect(hub_url, identity, connect)
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    /// A client on an allied hub's voice-only visitor session: the grant our own
+    /// hub minted is redeemed there, and DH pins live in `store`.
+    pub async fn visitor_client(
+        &self,
+        owner_url: &str,
+        minted: &serde_json::Value,
+        http: &reqwest::Client,
+        store: std::sync::Arc<dyn wavvon_sdk::StateStore>,
+    ) -> Result<Client, String> {
+        let (identity, mut connect) = self.sdk_parts(
+            owner_url,
+            http,
+            LoginOptions {
+                alliance_voice_grant: minted.get("grant"),
+                known_hub_key: minted["owner_hub_pubkey"].as_str(),
+                ..Default::default()
+            },
+        )?;
+        connect.store = Some(store);
+        Client::connect(owner_url, identity, connect)
             .await
             .map_err(|e| e.to_string())
     }

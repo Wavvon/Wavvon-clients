@@ -66,6 +66,11 @@ pub(crate) struct HubSession {
 pub(crate) enum WsCommand {
     Subscribe(String),
     Unsubscribe(String),
+    /// Joins a voice room on this socket through the SDK: the socket's event
+    /// stream is lent to the room until it ends.
+    JoinVoice(Box<crate::voice_room::JoinRequest>),
+    /// The paired-device carrier (see `wavvon_voice::legacy`): the room is
+    /// joined, spoken for and keyed by the shell itself.
     VoiceJoin {
         channel_id: String,
     },
@@ -76,8 +81,8 @@ pub(crate) enum WsCommand {
         channel_id: String,
         speaking: bool,
     },
-    /// V4 voice encryption (voice-transport-v2.md): our sender-key bundles
-    /// for one or more recipients in `channel_id`.
+    /// Paired-device carrier: our sender-key bundles for one or more
+    /// recipients in `channel_id` (voice-transport-v2.md).
     VoiceKeyOffer {
         channel_id: String,
         bundles: Vec<crate::types::VoiceKeyBundleInfo>,
@@ -123,15 +128,13 @@ pub(crate) struct VoiceSession {
     pub voice_zones: std::sync::Arc<std::sync::Mutex<HashMap<String, ZoneInfo>>>,
     /// My own position per zone: zone_id → Vec<f64>
     pub my_position: std::sync::Arc<std::sync::Mutex<HashMap<String, Vec<f64>>>>,
-    /// The voice data channel. Set by the ws task's `voice_joined` handler,
-    /// which offers a WebRTC session with the token once the hub hands it
-    /// over (voice-transport-v3.md).
-    pub transport: std::sync::Arc<
-        tokio::sync::RwLock<Option<std::sync::Arc<wavvon_voice::transport::VoiceTransport>>>,
-    >,
-    /// E2E voice-key state shared with the audio pipeline (own sending key
-    /// + known remote keys + replay watermarks).
-    pub voice_keys: std::sync::Arc<tokio::sync::RwLock<wavvon_voice::VoiceKeys>>,
+    /// The room, once the SDK has joined it. Empty while the join is in
+    /// flight, after the room ended (a kick), and for a paired device's room.
+    pub room: std::sync::Arc<Mutex<Option<wavvon_sdk::voice::Voice>>>,
+    /// A paired device's carrier: the data channel the ws task connects
+    /// and the key state its key distribution maintains. `None` for every
+    /// room the SDK carries.
+    pub legacy: Option<wavvon_voice::LegacyHandles>,
     /// Shared with the audio pipeline's send task -- set by
     /// `soundboard_play_clip` to mix a decoded clip into the outbound
     /// stream (soundboard.md §1).
@@ -139,15 +142,23 @@ pub(crate) struct VoiceSession {
     /// The pipeline's capture/encode sample rate -- a clip must be
     /// resampled to this rate before being placed in `active_clip`.
     pub opus_rate: u32,
-    /// Set when the room belongs to an allied hub: the voice-only socket we
-    /// opened there, which lives exactly as long as the call. Never in `hubs`
+    /// Set when the room belongs to an allied hub: the voice-only presence we
+    /// hold there, which lives exactly as long as the call. Never in `hubs`
     /// — it is not a hub the user joined.
     pub visit: Option<VoiceVisit>,
 }
 
-pub(crate) struct VoiceVisit {
-    pub ws_tx: mpsc::UnboundedSender<WsCommand>,
-    pub task: JoinHandle<()>,
+pub(crate) enum VoiceVisit {
+    /// An SDK room on a client of its own; the task reads its events.
+    Sdk {
+        task: JoinHandle<()>,
+        client: wavvon_sdk::Client,
+    },
+    /// A paired device's voice-only socket.
+    Legacy {
+        ws_tx: mpsc::UnboundedSender<WsCommand>,
+        task: JoinHandle<()>,
+    },
 }
 
 // ---------------------------------------------------------------------------

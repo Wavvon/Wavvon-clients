@@ -188,8 +188,29 @@ Used by the desktop shell. Chain: cpal (capture/playback) -> nnnoiseless
 (RNNoise denoise) -> soundboard clip mixing (`soundboard.rs`: Ogg-Opus demux +
 decode, summed post-denoise so RNNoise can't eat the clip) -> audiopus (Opus
 encode/decode) -> ringbuf (bridges the real-time audio thread and tokio async)
--> per-packet AEAD seal -> `transport.rs` (a WebRTC data channel via `str0m`, on hubs
-with `voice.webrtc`) -> hub relay.
+-> encoded Opus packets out (`OutFrame`), opened packets in (`InFrame`).
+
+What carries those packets is not in the pipeline. A room is joined, keyed,
+sealed, opened and paced by `wavvon-sdk`'s `Voice` (`apps/desktop/src-tauri/src/voice_room.rs`
+feeds it the pipeline's packets from a task on the audio thread's runtime, so a
+busy command path never delays a frame, and turns its typed events back into
+the webview events). The hub socket's event stream is lent to the room
+(`Client::join_voice_on`) for as long as it lasts; an alliance visit uses a
+visitor client and a socket of its own. Mute is the pipeline's, never the
+room's `set_self_state` (that would stop the soundboard too); the self-state
+report is the frontend's own frame on the same socket. The SDK seals one 20 ms
+frame per packet, so the custom frame-duration setting is ignored on that path.
+
+**Most identities are the exception.** The SDK joins as the identity it was
+built with: it publishes the DH key under that key's own name, which the hub
+refuses for an identity seated as its master (every entropy-holding one, signed
+in with a self-signed cert), and it refuses a paired device's master scalar
+(Wavvon-server#604). `AuthCredentials::voice_needs_own_carrier` picks the
+carrier at join; only a plain key seated as itself goes to the SDK. The rest run
+on `legacy.rs` (+ `transport.rs`, a WebRTC data channel via
+`str0m`; `crypto.rs`; the shell's `voice_keys.rs` and the key handlers in
+`ws.rs`). Delete all of those together once the SDK can sign the DH record as
+the seated identity (a `DhSigner` on `join_voice`) and wrap with a scalar.
 
 ---
 

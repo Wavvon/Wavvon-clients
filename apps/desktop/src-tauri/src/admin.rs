@@ -795,12 +795,14 @@ pub(crate) async fn voice_kick_cmd(
     target_public_key: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    post_moderation(
-        &state,
-        &format!("channels/{channel_id}/voice-kick/{target_public_key}"),
-        serde_json::json!({}),
-    )
-    .await
+    // Works without being in a room: a moderator removes someone from a room
+    // they are only watching.
+    let (hub_url, _) = active_session(&state)?;
+    crate::hub_session::session_client(&state, &hub_url)
+        .await?
+        .kick_voice(&channel_id, &target_public_key)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
