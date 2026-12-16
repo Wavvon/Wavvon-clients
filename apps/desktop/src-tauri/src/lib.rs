@@ -15,6 +15,7 @@ mod devices;
 mod directory_identity;
 mod discovery;
 mod dm;
+mod dm_store;
 mod events_polls;
 mod home_hub;
 mod http;
@@ -398,8 +399,6 @@ pub fn run() {
             dm::publish_dh_key,
             dm::fetch_dh_key,
             dm::accept_dh_key,
-            dm::init_dr_session,
-            dm::encrypt_dm_dr,
             // Apps / webhooks
             apps::list_apps,
             apps::admin_apps,

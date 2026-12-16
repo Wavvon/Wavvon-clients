@@ -334,7 +334,7 @@ mod wire_vector_tests {
     #[test]
     fn dr_envelope_vector() {
         let v = vector("dr_envelope");
-        let sb = crate::dm::dr_envelope_signing_bytes(
+        let sb = dr_envelope_signing_bytes(
             &s(v, "conversation_id"),
             n(v, "message_index") as u32,
             n(v, "prev_count") as u32,

@@ -7,7 +7,7 @@ use wavvon_sdk::{
 };
 use zeroize::Zeroizing;
 
-use crate::identity::{DeviceSubkey, Identity, SubkeyCert};
+use crate::identity::{Identity, SubkeyCert};
 
 use crate::pairing::PairedIdentity;
 
@@ -155,13 +155,15 @@ impl AuthCredentials {
     /// A `Client` that adopts a session this shell already holds, for the
     /// hub socket: no login now, but the SDK can log in again by itself when
     /// the socket is refused with a dead token, and `on_session` hands the
-    /// renewed token back so the REST calls pick it up too.
+    /// renewed token back so the REST calls pick it up too. `store` is where
+    /// the client keeps DH pins and ratchet state.
     pub async fn adopt_session(
         &self,
         hub_url: &str,
         http: &reqwest::Client,
         session: AuthSession,
         known_hub_key: Option<&str>,
+        store: Option<std::sync::Arc<dyn wavvon_sdk::StateStore>>,
         on_session: impl Fn(&AuthSession) + Send + Sync + 'static,
     ) -> Result<Client, String> {
         let (identity, mut connect) = self.sdk_parts(
@@ -173,6 +175,7 @@ impl AuthCredentials {
             },
         )?;
         connect.session = Some(session);
+        connect.store = store;
         connect.on_session = Some(SessionHook::new(on_session));
         Client::connect(hub_url, identity, connect)
             .await
@@ -290,15 +293,10 @@ pub enum HubIdentity {
     /// chain on the envelope.
     Master(crate::identity::MasterIdentity),
     /// A paired device: it holds a subkey and the master-signed cert for it,
-    /// and nothing else. Envelopes carry the cert so the hub can verify the
-    /// signature against the subkey while attributing it to the canonical
-    /// identity (decisions.md, "Paired-device DMs attribute to canonical via
-    /// cert-chained envelopes").
-    Paired {
-        canonical_pubkey: String,
-        subkey: DeviceSubkey,
-        cert: SubkeyCert,
-    },
+    /// and nothing else, so it cannot sign as the canonical identity itself
+    /// (decisions.md, "Paired-device DMs attribute to canonical via
+    /// cert-chained envelopes"): the SDK client presents the cert instead.
+    Paired { canonical_pubkey: String },
 }
 
 impl HubIdentity {
@@ -312,23 +310,6 @@ impl HubIdentity {
             } => canonical_pubkey.clone(),
         }
     }
-
-    pub fn sign(&self, msg: &[u8]) -> [u8; 64] {
-        match self {
-            HubIdentity::Device(id) => id.sign(msg).to_bytes(),
-            HubIdentity::Master(m) => m.sign(msg).to_bytes(),
-            HubIdentity::Paired { subkey, .. } => subkey.sign(msg).to_bytes(),
-        }
-    }
-
-    /// The cert a verifier needs to tie the signing key to the claimed sender,
-    /// or None when the signing key *is* the claimed sender.
-    pub fn signer_cert(&self) -> Option<SubkeyCert> {
-        match self {
-            HubIdentity::Paired { cert, .. } => Some(cert.clone()),
-            _ => None,
-        }
-    }
 }
 
 /// Resolve who to be toward a hub, given the canonical pubkey that hub
@@ -336,18 +317,10 @@ impl HubIdentity {
 /// key is the only answer available).
 pub fn hub_identity(canonical: Option<&str>) -> Result<HubIdentity, String> {
     if let Some(paired) = read_paired_identity() {
-        let secret = hex::decode(&paired.subkey_secret_hex)
-            .map_err(|e| format!("decode subkey secret: {e}"))?;
-        let secret_array: [u8; 32] = secret
-            .try_into()
-            .map_err(|_| "subkey secret must be 32 bytes".to_string())?;
-        let subkey = DeviceSubkey::from_secret_bytes(&secret_array, String::new());
         return Ok(HubIdentity::Paired {
             canonical_pubkey: canonical
                 .map(str::to_string)
                 .unwrap_or_else(|| paired.cert.master_pubkey.clone()),
-            subkey,
-            cert: paired.cert,
         });
     }
 
