@@ -10,6 +10,7 @@
 // identity on the device, and hands the renderer the document *without* its
 // identity to plan the merge with the shared planRestore.
 
+use crate::http::SendRetrying;
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -243,7 +244,7 @@ async fn hub_get(
     let resp = client
         .get(&url)
         .bearer_auth(token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("{path}: {e}"))?;
     if resp.status() == reqwest::StatusCode::NOT_FOUND {

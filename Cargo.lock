@@ -6445,7 +6445,6 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "tokio",
- "tokio-tungstenite",
  "tracing",
  "url",
  "wavvon-identity",
@@ -6479,7 +6478,7 @@ dependencies = [
 [[package]]
 name = "wavvon-sdk"
 version = "0.3.0"
-source = "git+https://github.com/Wavvon/Wavvon-sdk-rust?rev=710f42a2a91010d0f9f18d05d794d3d256b204a4#710f42a2a91010d0f9f18d05d794d3d256b204a4"
+source = "git+https://github.com/Wavvon/Wavvon-sdk-rust?rev=a22cc545659d12bd2c93bbd421b3fdbc2892f661#a22cc545659d12bd2c93bbd421b3fdbc2892f661"
 dependencies = [
  "aes-gcm",
  "argon2",

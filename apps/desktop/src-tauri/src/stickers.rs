@@ -4,6 +4,7 @@
 //! the shared admin UI speaks the hub's own shapes, so the shell only adds the
 //! session's token and refuses anything that is not on the list.
 
+use crate::http::SendRetrying;
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use tauri::State;
 
@@ -63,7 +64,10 @@ pub(crate) async fn sticker_api(
     if let Some(b) = body {
         req = req.json(&b);
     }
-    let resp = req.send().await.map_err(|e| format!("Failed: {e}"))?;
+    let resp = req
+        .send_retrying()
+        .await
+        .map_err(|e| format!("Failed: {e}"))?;
     let status = resp.status();
     let text = resp.text().await.unwrap_or_default();
     if !status.is_success() {
@@ -101,7 +105,7 @@ pub(crate) async fn sticker_upload(
         .post(format!("{hub_url}/stickers/packs/{pack_id}/stickers"))
         .bearer_auth(&token)
         .multipart(form)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Failed: {e}"))?;
     let status = resp.status();
@@ -149,7 +153,7 @@ pub(crate) async fn hub_theme_package(
         .http_client
         .get(format!("{hub_url}/hub/themes/{id}/package"))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Failed: {e}"))?;
     let status = resp.status();
@@ -185,7 +189,7 @@ async fn send_package(
         .bearer_auth(&token)
         .header(reqwest::header::CONTENT_TYPE, "application/zip")
         .body(bytes)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Failed: {e}"))?;
     let status = resp.status();

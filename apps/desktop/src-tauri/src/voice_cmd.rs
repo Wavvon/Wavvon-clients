@@ -1,3 +1,4 @@
+use crate::http::SendRetrying;
 use crate::local_store::{load_voice_gains, load_voice_settings, save_voice_gains_to_disk};
 use crate::state::{active_ws_tx, AppState, VoiceSession, VoiceVisit, WsCommand, ZoneInfo};
 use crate::types::AudioDeviceList;
@@ -73,7 +74,7 @@ pub(crate) async fn alliance_voice_join(
     // not do alliance voice gets no signature from us at all.
     let info: serde_json::Value = client
         .get(format!("{owner_url}/info"))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Failed: {e}"))?
         .json()
@@ -110,8 +111,14 @@ pub(crate) async fn alliance_voice_join(
     .await?;
 
     let visit_id = format!("alliance-visit:{owner_url}");
-    let (ws_tx, task) =
-        crate::ws::spawn_ws_task(visit_id.clone(), owner_url, outcome.token, app.clone()).await?;
+    let (ws_tx, task) = crate::ws::spawn_ws_task(
+        visit_id.clone(),
+        owner_url,
+        outcome.token,
+        outcome.canonical_pubkey,
+        app.clone(),
+    )
+    .await?;
     let abort = task.abort_handle();
     let visit = VoiceVisit {
         ws_tx: ws_tx.clone(),

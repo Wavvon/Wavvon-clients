@@ -1,3 +1,4 @@
+use crate::http::SendRetrying;
 use crate::state::{active_session, AppState};
 use tauri::State;
 
@@ -569,7 +570,7 @@ pub(crate) async fn alliance_managers(
     };
     let resp = req
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Failed: {e}"))?;
     if action == "list" && resp.status() == reqwest::StatusCode::NOT_FOUND {

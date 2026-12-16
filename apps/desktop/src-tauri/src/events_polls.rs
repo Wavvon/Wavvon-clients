@@ -1,3 +1,4 @@
+use crate::http::SendRetrying;
 use crate::state::{active_session, AppState};
 use serde::Deserialize;
 use tauri::State;
@@ -27,7 +28,7 @@ pub(crate) async fn delete_event(
         .http_client
         .delete(&url)
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     Ok(())
@@ -54,7 +55,7 @@ pub(crate) async fn get_hub_events(
         .get(&url)
         .query(&query)
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     res.json().await.map_err(|e| e.to_string())
@@ -78,7 +79,7 @@ pub(crate) async fn rsvp_event_hub(
         ))
         .bearer_auth(&token)
         .json(&serde_json::json!({ "status": status, "slot_id": slot_id }))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     Ok(())
@@ -137,7 +138,7 @@ pub(crate) async fn create_event_hub(
         .post(format!("{}/events", hub_url.trim_end_matches('/')))
         .bearer_auth(&token)
         .json(&body)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     res.json().await.map_err(|e| e.to_string())
@@ -155,7 +156,7 @@ pub(crate) async fn get_event(
         .http_client
         .get(&url)
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     res.json().await.map_err(|e| e.to_string())
@@ -179,7 +180,7 @@ pub(crate) async fn get_event_assignments(
         .http_client
         .get(&url)
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     res.json().await.map_err(|e| e.to_string())
@@ -203,7 +204,7 @@ pub(crate) async fn get_event_rsvps(
         .http_client
         .get(&url)
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     res.json().await.map_err(|e| e.to_string())
@@ -230,7 +231,7 @@ pub(crate) async fn create_event_squad_rooms(
         .post(&url)
         .bearer_auth(&token)
         .json(&serde_json::json!({ "count": count, "name_prefix": name_prefix }))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     if !res.status().is_success() {
@@ -255,7 +256,7 @@ pub(crate) async fn vote_poll(
         .post(format!("{hub_url}/polls/{poll_id}/vote"))
         .bearer_auth(&token)
         .json(&serde_json::json!({ "option_ids": option_ids }))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
 
@@ -270,7 +271,7 @@ pub(crate) async fn vote_poll(
         .http_client
         .get(format!("{hub_url}/polls/{poll_id}"))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     let raw: serde_json::Value = res.json().await.map_err(|e| e.to_string())?;
@@ -364,7 +365,7 @@ pub(crate) async fn create_poll(
         .post(&url)
         .bearer_auth(&token)
         .json(&body)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     res.json().await.map_err(|e| e.to_string())
@@ -403,7 +404,7 @@ pub(crate) async fn delete_poll(
         .http_client
         .delete(&url)
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     Ok(())

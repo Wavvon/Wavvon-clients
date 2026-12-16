@@ -1,3 +1,4 @@
+use crate::http::SendRetrying;
 use crate::state::{active_session, AppState};
 use crate::types::{
     HubBranding, HubIcon, HubSettings, InfoResponse, MeInfo, PendingUser, RoleCategory, RoleInfo,
@@ -22,7 +23,9 @@ async fn fetch_users_page(
     if let Some(c) = cursor {
         req = req.query(&[("cursor", c)]);
     }
-    req.send().await.map_err(|e| format!("Failed: {e}"))
+    req.send_retrying()
+        .await
+        .map_err(|e| format!("Failed: {e}"))
 }
 
 /// The full member roster. `GET /users` is paginated (keyset cursor on the
@@ -162,7 +165,7 @@ pub(crate) async fn get_me(state: State<'_, AppState>) -> Result<MeInfo, String>
     let res = client
         .get(format!("{hub_url}/me"))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Failed: {e}"))?;
     // The status and the hub's own words, so the shell can tell a hub that
@@ -185,7 +188,7 @@ pub(crate) async fn get_hub_branding(state: State<'_, AppState>) -> Result<HubBr
     let client = state.http_client.clone();
     let info: InfoResponse = client
         .get(format!("{hub_url}/info"))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Failed: {e}"))?
         .json()
@@ -237,7 +240,7 @@ pub(crate) async fn update_hub_branding(
             "name_color_mode": name_color_mode,
             "max_attachment_bytes": max_attachment_bytes,
         }))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Failed: {e}"))?;
     if !resp.status().is_success() {
@@ -273,7 +276,7 @@ pub(crate) async fn list_roles(state: State<'_, AppState>) -> Result<Vec<RoleInf
     client
         .get(format!("{hub_url}/roles"))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Failed: {e}"))?
         .json()
@@ -468,7 +471,7 @@ pub(crate) async fn list_role_categories(
     client
         .get(format!("{hub_url}/role-categories"))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Failed: {e}"))?
         .json()
@@ -1103,7 +1106,7 @@ pub(crate) async fn list_permission_catalogue(
     let resp = client
         .get(format!("{hub_url}/permissions"))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Failed: {e}"))?;
     if resp.status() == reqwest::StatusCode::NOT_FOUND {
@@ -1339,7 +1342,7 @@ pub(crate) async fn get_user_profile(
         .http_client
         .get(&url)
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| e.to_string())?;
     res.json().await.map_err(|e| e.to_string())
@@ -1429,7 +1432,7 @@ pub(crate) async fn list_reports(
         .http_client
         .get(format!("{base}/admin/reports{query}"))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
@@ -1454,7 +1457,7 @@ pub(crate) async fn review_report(
         .post(format!("{base}/admin/reports/{report_id}/review"))
         .bearer_auth(&token)
         .json(&serde_json::json!({ "action": action, "note": note }))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
@@ -1618,7 +1621,7 @@ async fn banlist_request<T: serde::de::DeserializeOwned>(
         req = req.json(&b);
     }
     let resp = req
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
@@ -1865,7 +1868,7 @@ pub(crate) async fn admin_list_outgoing_webhooks(
         .http_client
         .get(format!("{base}/admin/outgoing-webhooks"))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
@@ -1889,7 +1892,7 @@ pub(crate) async fn admin_create_outgoing_webhook(
         .post(format!("{base}/admin/outgoing-webhooks"))
         .bearer_auth(&token)
         .json(&serde_json::json!({ "url": url, "display_name": display_name }))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
@@ -1928,7 +1931,7 @@ pub(crate) async fn admin_update_outgoing_webhook(
         .patch(format!("{base}/admin/outgoing-webhooks/{id}"))
         .bearer_auth(&token)
         .json(&serde_json::Value::Object(body))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
@@ -1948,7 +1951,7 @@ pub(crate) async fn admin_delete_outgoing_webhook(
         .http_client
         .delete(format!("{base}/admin/outgoing-webhooks/{id}"))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
@@ -1968,7 +1971,7 @@ pub(crate) async fn admin_get_outgoing_webhook_subscriptions(
         .http_client
         .get(format!("{base}/admin/outgoing-webhooks/{id}/subscriptions"))
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
@@ -1992,7 +1995,7 @@ pub(crate) async fn admin_set_outgoing_webhook_subscriptions(
         .put(format!("{base}/admin/outgoing-webhooks/{id}/subscriptions"))
         .bearer_auth(&token)
         .json(&serde_json::json!({ "subscriptions": subscriptions }))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
@@ -2015,7 +2018,7 @@ pub(crate) async fn admin_rotate_outgoing_webhook_secret(
         .post(format!("{base}/admin/outgoing-webhooks/{id}/rotate-secret"))
         .bearer_auth(&token)
         .json(&serde_json::json!({}))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
@@ -2038,7 +2041,7 @@ pub(crate) async fn admin_enable_outgoing_webhook(
         .post(format!("{base}/admin/outgoing-webhooks/{id}/enable"))
         .bearer_auth(&token)
         .json(&serde_json::json!({}))
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
@@ -2076,7 +2079,7 @@ pub(crate) async fn admin_list_outgoing_webhook_deliveries(
         .get(format!("{base}/admin/outgoing-webhooks/{id}/deliveries"))
         .query(&query)
         .bearer_auth(&token)
-        .send()
+        .send_retrying()
         .await
         .map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {

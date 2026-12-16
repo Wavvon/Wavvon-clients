@@ -1,7 +1,10 @@
 use std::path::PathBuf;
 
 use wavvon_sdk::pow::SecurityProof;
-use wavvon_sdk::{CertificationProvider, Client, ConnectOptions, Error, Identity as SdkIdentity};
+use wavvon_sdk::{
+    AuthSession, CertificationProvider, Client, ConnectOptions, Error, Identity as SdkIdentity,
+    SessionHook,
+};
 use zeroize::Zeroizing;
 
 use crate::identity::{DeviceSubkey, Identity, SubkeyCert};
@@ -110,31 +113,21 @@ impl AuthCredentials {
             .unwrap_or_else(|| self.public_key_hex.clone())
     }
 
-    /// Sign in to a hub through the SDK. Returns the session token and the
-    /// canonical identity the hub seated it as. The verify request always
-    /// carries a master-signed cert — the one a paired identity was handed, or
-    /// one an entropy-holding identity signs for itself — so the hub can
-    /// resolve this pubkey to the canonical identity and record its master.
-    ///
-    /// The cert carries the hub URL as its designation-of-last-resort, and
-    /// only the caller knows it, so it is built here and never persisted: it
-    /// is re-derivable from the seed and the hub upserts by (master, subkey).
-    ///
-    /// A cert-presenting identity signs in at the hub itself, never at a farm
-    /// (the SDK's rule: a farm cannot resolve a subkey).
-    pub async fn authenticate(
+    /// The SDK identity (with its cert) and the connect options every
+    /// `Client` this shell builds starts from: the injected HTTP client, the
+    /// certification provider, the PoW proof and the hub-key pin.
+    fn sdk_parts(
         &self,
         hub_url: &str,
         http: &reqwest::Client,
         opts: LoginOptions<'_>,
-    ) -> Result<AuthOutcome, LoginError> {
-        let failed = |e: String| LoginError::Failed(e);
+    ) -> Result<(SdkIdentity, ConnectOptions), String> {
         let cert = self.cert.clone().or_else(|| self.self_signed_cert(hub_url));
         let identity = match cert {
             Some(cert) => SdkIdentity::device(*self.seed, cert, self.dh_scalar),
             None => Ok(SdkIdentity::from_seed(*self.seed)),
         }
-        .map_err(|e| failed(e.to_string()))?;
+        .map_err(|e| e.to_string())?;
 
         let cert_http = http.clone();
         let provider = CertificationProvider::new(move |ctx| {
@@ -156,6 +149,56 @@ impl AuthCredentials {
             http: Some(http.clone()),
             ..Default::default()
         };
+        Ok((identity, connect))
+    }
+
+    /// A `Client` that adopts a session this shell already holds, for the
+    /// hub socket: no login now, but the SDK can log in again by itself when
+    /// the socket is refused with a dead token, and `on_session` hands the
+    /// renewed token back so the REST calls pick it up too.
+    pub async fn adopt_session(
+        &self,
+        hub_url: &str,
+        http: &reqwest::Client,
+        session: AuthSession,
+        known_hub_key: Option<&str>,
+        on_session: impl Fn(&AuthSession) + Send + Sync + 'static,
+    ) -> Result<Client, String> {
+        let (identity, mut connect) = self.sdk_parts(
+            hub_url,
+            http,
+            LoginOptions {
+                known_hub_key,
+                ..Default::default()
+            },
+        )?;
+        connect.session = Some(session);
+        connect.on_session = Some(SessionHook::new(on_session));
+        Client::connect(hub_url, identity, connect)
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    /// Sign in to a hub through the SDK. Returns the session token and the
+    /// canonical identity the hub seated it as. The verify request always
+    /// carries a master-signed cert — the one a paired identity was handed, or
+    /// one an entropy-holding identity signs for itself — so the hub can
+    /// resolve this pubkey to the canonical identity and record its master.
+    ///
+    /// The cert carries the hub URL as its designation-of-last-resort, and
+    /// only the caller knows it, so it is built here and never persisted: it
+    /// is re-derivable from the seed and the hub upserts by (master, subkey).
+    ///
+    /// A cert-presenting identity signs in at the hub itself, never at a farm
+    /// (the SDK's rule: a farm cannot resolve a subkey).
+    pub async fn authenticate(
+        &self,
+        hub_url: &str,
+        http: &reqwest::Client,
+        opts: LoginOptions<'_>,
+    ) -> Result<AuthOutcome, LoginError> {
+        let failed = |e: String| LoginError::Failed(e);
+        let (identity, connect) = self.sdk_parts(hub_url, http, opts).map_err(failed)?;
         let client = Client::connect(hub_url, identity, connect)
             .await
             .map_err(|e| match e {
