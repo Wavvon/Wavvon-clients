@@ -102,6 +102,15 @@ pub(crate) async fn send_json<T: serde::de::DeserializeOwned>(
         .map_err(|e| format!("Invalid: {e}"))
 }
 
+/// Options for an SDK hub call that reuses the shell's `reqwest` client, so
+/// its timeout and TLS roots apply.
+pub(crate) fn hub_call_opts(client: &reqwest::Client) -> wavvon_sdk::HubCallOptions {
+    wavvon_sdk::HubCallOptions {
+        http: Some(client.clone()),
+        ..Default::default()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

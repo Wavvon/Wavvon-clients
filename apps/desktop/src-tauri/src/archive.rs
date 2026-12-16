@@ -20,6 +20,7 @@ use tauri::State;
 use wavvon_sdk::archive::{decrypt_archive, encrypt_archive};
 use wavvon_sdk::devices::{list_device_certs, list_device_revocations};
 use wavvon_sdk::master::master_public_key;
+use wavvon_sdk::prefs_blob::decrypt_prefs_blob;
 use wavvon_sdk::HubCallOptions;
 
 use crate::accounts::{self, SAVED_HUBS_FILE, VOICE_GAINS_FILE};
@@ -208,14 +209,15 @@ pub(crate) async fn export_full_archive(
         None => {
             let owned = Identity::load(&account_dir.join("identity.json"))
                 .map_err(|_| "No identity found on this device.".to_string())?;
-            let master = owned.master().map_err(|e| e.to_string())?;
+            let entropy = crate::identity::identity_seed(&owned).map_err(|e| e.to_string())?;
+            let master_pubkey = master_public_key(&entropy).map_err(|e| e.to_string())?;
             let id = json!({
                 "seed_hex": *owned.secret_key_hex(),
                 "security_nonce": owned.security_nonce,
                 "security_level": owned.security_level,
             });
-            let key = crate::prefs_blob::derive_blob_key(&master);
-            (id, master.public_key_hex(), Some(key))
+            let key = crate::prefs_blob::blob_key_for(&entropy)?;
+            (id, master_pubkey, Some(key))
         }
     };
     if let Some(label) = accounts::account_label_for(&account_id)? {
@@ -243,9 +245,9 @@ pub(crate) async fn export_full_archive(
                     serde_json::from_value(raw).map_err(|e| format!("prefs blob: {e}"))?;
                 blob.verify()
                     .map_err(|_| "Prefs blob signature verification failed.".to_string())?;
-                let ct = hex::decode(&blob.ciphertext_hex).map_err(|e| e.to_string())?;
-                let prefs: Value =
-                    crate::prefs_blob::decrypt_prefs(&key, &ct).map_err(|e| e.to_string())?;
+                let contents =
+                    decrypt_prefs_blob(&blob.ciphertext_hex, &key).map_err(|e| e.to_string())?;
+                let prefs = serde_json::to_value(contents).map_err(|e| e.to_string())?;
                 (prefs, Value::Null)
             }
         },
