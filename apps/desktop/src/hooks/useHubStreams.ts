@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ActiveStream, HubStreamInfo, WsHubStreams } from "../types";
 import type { ScreenShareViewerRef } from "@wavvon/ui";
-import { StreamRtc } from "@wavvon/sdk";
+import { StreamRtc, type EventStream } from "@wavvon/sdk";
+import { openHubStream } from "../utils/hubStream";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 
 interface WsInfo {
@@ -49,7 +50,7 @@ export function useHubStreams(
     if (!activeHubId) return;
 
     let cancelled = false;
-    let ws: WebSocket | null = null;
+    let events: EventStream | null = null;
 
     (async () => {
       const info = await invoke<WsInfo>("get_hub_ws_info", { hubId: activeHubId });
@@ -58,10 +59,10 @@ export function useHubStreams(
         .then((i) => i.capabilities ?? [])
         .catch(() => [] as string[]);
       if (cancelled) return;
-      const socket = new WebSocket(`${info.hub_url.replace(/^http/, "ws")}/ws?token=${encodeURIComponent(info.token)}`);
-      ws = socket;
+      const stream = openHubStream(activeHubId);
+      events = stream;
       const rtc = caps.includes("streams.webrtc")
-        ? new StreamRtc((m) => { if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(m)); }, {
+        ? new StreamRtc(stream, {
           onFailed: (id) => {
             rtcMedia.current.delete(id);
             const s = openedRef.current.find((o) => o.stream_id === id);
@@ -72,52 +73,43 @@ export function useHubStreams(
       rtcRef.current = rtc;
       setStreamsWebrtc(!!rtc);
 
-      ws.onopen = () => {
-        ws!.send(JSON.stringify({ type: "stream_list" }));
+      stream.onStateChange((state) => {
+        if (state !== "open") return;
+        stream.send({ type: "stream_list" });
         // A new socket holds none of the lives we had open.
         sent.current.clear();
         setOpened((prev) => [...prev]);
-      };
-
-      ws.onmessage = (event) => {
-        if (typeof event.data !== "string") return;
-        let msg: { type: string; [k: string]: unknown };
-        try {
-          msg = JSON.parse(event.data as string);
-        } catch {
-          return;
-        }
-
-        if (rtc?.handle(msg)) return;
-        if (msg.type === "hub_streams") {
-          setHubStreams((msg as unknown as WsHubStreams).streams);
-        } else if (msg.type === "screen_share_started") {
-          const ev = msg as unknown as HubStreamInfo;
-          setHubStreams((prev) => prev.some((s) => s.stream_id === ev.stream_id) ? prev : [...prev, {
-            channel_id: ev.channel_id,
-            stream_id: ev.stream_id,
-            sharer_pubkey: ev.sharer_pubkey,
-            kind: ev.kind === "webcam" ? "webcam" : "screen",
-            mime: ev.mime,
-            has_audio: ev.has_audio,
-          }]);
-        } else if (msg.type === "screen_share_stopped") {
-          const id = msg.stream_id as string;
-          setHubStreams((prev) => prev.filter((s) => s.stream_id !== id));
-          setOpened((prev) => prev.filter((s) => s.stream_id !== id));
-          rtcMedia.current.delete(id);
-          rtc?.closeView(id);
-          viewerRef.current?.stopStream(id);
-        }
-      };
-
+      });
+      stream.on("hub_streams", (ev) => {
+        const live = (ev as unknown as WsHubStreams).streams;
+        setHubStreams(live);
+        // Lives that ended while the socket was down were never announced.
+        setOpened((prev) => prev.filter((s) => live.some((l) => l.stream_id === s.stream_id)));
+      });
+      stream.on("screen_share_started", (ev) => {
+        setHubStreams((prev) => prev.some((s) => s.stream_id === ev.stream_id) ? prev : [...prev, {
+          channel_id: ev.channel_id,
+          stream_id: ev.stream_id,
+          sharer_pubkey: ev.sharer_pubkey,
+          kind: ev.kind === "webcam" ? "webcam" : "screen",
+          mime: ev.mime,
+          has_audio: ev.has_audio,
+        }]);
+      });
+      stream.on("screen_share_stopped", ({ stream_id: id }) => {
+        setHubStreams((prev) => prev.filter((s) => s.stream_id !== id));
+        setOpened((prev) => prev.filter((s) => s.stream_id !== id));
+        rtcMedia.current.delete(id);
+        rtc?.closeView(id);
+        viewerRef.current?.stopStream(id);
+      });
     })().catch(() => {});
 
     return () => {
       cancelled = true;
-      rtcRef.current?.closeAll();
+      rtcRef.current?.dispose();
       rtcRef.current = null;
-      ws?.close();
+      events?.close();
     };
   }, [activeHubId, viewerRef, openRtc]);
 

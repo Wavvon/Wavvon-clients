@@ -4,15 +4,12 @@ import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { invoke } from "@tauri-apps/api/core";
 import type { ScreenShareOpts } from "../types";
 import i18n from "@wavvon/i18n";
-import { StreamRtc, type SharedStream } from "@wavvon/sdk";
+import { StreamRtc, type EventStream, type SharedStream } from "@wavvon/sdk";
+import { openHubStream } from "../utils/hubStream";
 
 interface WsInfo {
   hub_url: string;
   token: string;
-}
-
-function buildWsUrl(hubUrl: string, token: string): string {
-  return `${hubUrl.replace(/^http/, "ws")}/ws?token=${encodeURIComponent(token)}`;
 }
 
 // Each stream goes to the hub over WebRTC (screen-share-sfu.md), as web sends it.
@@ -22,7 +19,7 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
   const [kbps, setKbps] = useState(0);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
 
-  const wsRef = useRef<WebSocket | null>(null);
+  const eventsRef = useRef<EventStream | null>(null);
   const sharesRef = useRef<SharedStream[]>([]);
   const rtcRef = useRef<StreamRtc | null>(null);
 
@@ -59,26 +56,14 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
       setError(i18n.t("voice.share.hub_too_old"));
       return;
     }
-    const ws = new WebSocket(buildWsUrl(wsInfo.hub_url, wsInfo.token));
-    wsRef.current = ws;
-    const rtc = new StreamRtc((m) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); }, {
-      onFailed: () => {
-        setError(i18n.t("errors.screen_share_connection"));
-        stopShare();
-      },
-    });
-    rtcRef.current = rtc;
-    ws.onmessage = (event) => {
-      if (typeof event.data !== "string") return;
-      try { rtc.handle(JSON.parse(event.data)); } catch { /* not JSON */ }
+    const events = openHubStream(hubId);
+    eventsRef.current = events;
+    const lost = () => {
+      setError(i18n.t("errors.screen_share_connection"));
+      stopShare();
     };
-    ws.onerror = () => setError(i18n.t("errors.screen_share_connection"));
-    const opened = new Promise<void>((resolve, reject) => {
-      ws.addEventListener("open", () => resolve(), { once: true });
-      ws.addEventListener("close", () => reject(new Error(i18n.t("errors.screen_share_connection"))), { once: true });
-    });
-    // Awaited only once the member has picked a screen.
-    opened.catch(() => {});
+    const rtc = new StreamRtc(events, { onFailed: lost });
+    rtcRef.current = rtc;
 
     let displayStream: MediaStream;
     try {
@@ -87,8 +72,7 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
         audio: opts.quality.audio,
       });
     } catch (e) {
-      ws.close();
-      wsRef.current = null;
+      stopShare();
       setError(i18n.t("errors.screen_capture", { error: String(e) }));
       return;
     }
@@ -98,12 +82,14 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
       stopShare();
     };
     try {
-      await opened;
-    } catch (e) {
+      await events.whenOpen();
+    } catch {
       for (const track of displayStream.getTracks()) track.stop();
-      fail(e);
+      lost();
       return;
     }
+    // The hub ended the share with the socket that announced it.
+    events.onStateChange((state) => { if (state === "reconnecting") lost(); });
 
     const rates = { screen: 0, webcam: 0 };
     const measure = (kind: keyof typeof rates) => (value: number) => {
@@ -151,10 +137,10 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
   function stopShare() {
     // Emptied first: ending the screen calls back here.
     for (const share of sharesRef.current.splice(0)) share.stop();
-    rtcRef.current?.closeAll();
+    rtcRef.current?.dispose();
     rtcRef.current = null;
-    wsRef.current?.close();
-    wsRef.current = null;
+    eventsRef.current?.close();
+    eventsRef.current = null;
     setLocalStream(null);
     setSharing(false);
     setKbps(0);
