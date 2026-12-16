@@ -11,9 +11,10 @@ use wavvon_voice::{InFrame, LegacyHandles, LegacyLink, OutFrame};
 /// What carries a room's signalling, keys and packets.
 #[derive(Clone, Copy, PartialEq)]
 enum Carrier {
-    /// `wavvon-sdk`: every identity whose DH key derives from its own seed.
+    /// `wavvon-sdk`: an identity the hub seats as itself.
     Sdk,
-    /// The shell's own, for a paired device (see `wavvon_voice::legacy`).
+    /// The shell's own, for every identity the SDK cannot yet carry: a
+    /// paired device, or one seated as its master (see `wavvon_voice::legacy`).
     Legacy,
 }
 
@@ -64,7 +65,7 @@ pub(crate) async fn voice_join(
 }
 
 fn carrier_for(creds: &crate::auth_creds::AuthCredentials) -> Carrier {
-    if creds.has_dh_override() {
+    if creds.voice_needs_own_carrier() {
         Carrier::Legacy
     } else {
         Carrier::Sdk

@@ -102,12 +102,19 @@ impl AuthCredentials {
         ))
     }
 
-    /// Whether the DH key is the master's canonical scalar rather than one derived
-    /// from this key's own seed: a paired device. The SDK cannot wrap voice keys
-    /// with such a key until Wavvon-server#604, so a paired device's room runs
-    /// on the shell's own carrier (`wavvon_voice::legacy`).
-    pub fn has_dh_override(&self) -> bool {
-        self.dh_scalar.is_some()
+    /// Whether this identity's voice room has to run on the shell's own
+    /// carrier (`wavvon_voice::legacy`) rather than the SDK's.
+    ///
+    /// The SDK joins a room as the identity it was built with: it publishes
+    /// the DH key under that key's own name and wraps with a DH key derived
+    /// from its seed. That fails for every identity the hub seats under another
+    /// name: a paired device, whose DH key is the master's canonical scalar
+    /// (Wavvon-server#604), and an entropy-holding identity, which signs in
+    /// with a self-signed cert and is seated as its master, so the hub refuses
+    /// the record ("Can only publish your own DH key"). Only a plain key,
+    /// seated as itself, is left.
+    pub fn voice_needs_own_carrier(&self) -> bool {
+        self.dh_scalar.is_some() || self.cert.is_some() || self.master_pubkey.is_some()
     }
 
     /// Who this identity's certificates are issued to: the master its cert

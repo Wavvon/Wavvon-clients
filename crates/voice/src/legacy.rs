@@ -1,18 +1,20 @@
-//! The voice carrier for a paired device, kept until the SDK can carry one.
+//! The voice carrier for every identity the SDK cannot carry yet.
 //!
-//! Every other identity talks to a room through `wavvon-sdk`, which owns the
-//! signalling, key distribution, sealing, pacing and the data channel. The
-//! SDK refuses an identity whose DH key is not derived from its own seed (a
-//! paired device's is the master's canonical scalar) until
-//! Wavvon-server#604 gives `wavvon-identity` key wrap/unwrap variants that
-//! take the scalar. Until then a paired device's room runs through this
-//! module, exactly as it did before the SDK took over the rest: the shell
+//! A plain identity, seated by the hub as itself, talks to a room through
+//! `wavvon-sdk`, which owns the signalling, key distribution, sealing, pacing
+//! and the data channel. The SDK joins as the identity it was built with: it
+//! publishes the DH key under that key's own name (the hub refuses that for an
+//! identity seated as its master, which is every entropy-holding one) and
+//! refuses a DH key that is not derived from its own seed (a paired device's is
+//! the master's canonical scalar, Wavvon-server#604). Until the SDK can sign
+//! the record as the seated identity and wrap with a scalar, those rooms run
+//! through this module, exactly as before the SDK took over the rest: the shell
 //! distributes keys over the hub socket, and `LegacyLink` seals what the audio
 //! pipeline produces, opens what the relay delivers, and hands both on.
 //!
 //! Delete this module, `crypto.rs`, `transport.rs` and
 //! `protocol::ReceivedVoicePacket` together with the shell's
-//! `voice_keys.rs` once #604 lands.
+//! `voice_keys.rs` once the SDK can carry both.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
