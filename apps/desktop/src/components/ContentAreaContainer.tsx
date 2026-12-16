@@ -105,10 +105,14 @@ export function ContentAreaContainer({
   // Tell the room our mute and deafen state (hubs with voice.mute.state).
   // Push-to-talk mutes between key presses, which is not being muted, so a
   // push-to-talk member reports only a deafen.
-  const supportsSelfState = caps.includes("voice.mute.state");
+  // The room's hub, which need not be the open one; an alliance visit has none here.
+  const voiceHubId = voice.voiceHubId;
+  const voiceCaps = useHubCapabilities(hubLifecycle.hubs.find((h) => h.hub_id === voiceHubId)?.hub_url ?? null);
+  const supportsSelfState = voiceCaps.includes("voice.mute.state");
   useEffect(() => {
-    if (!voice.voiceChannelId || !supportsSelfState) return;
-    invoke("send_hub_ws_raw", {
+    if (!voice.voiceChannelId || !voiceHubId || !supportsSelfState) return;
+    invoke("send_hub_ws_raw_to", {
+      hubId: voiceHubId,
       payload: JSON.stringify({
         type: "voice_self_state",
         channel_id: voice.voiceChannelId,
@@ -116,7 +120,7 @@ export function ContentAreaContainer({
         deafened: voice.selfDeafened,
       }),
     }).catch(() => { /* the next change resends */ });
-  }, [voice.voiceChannelId, voice.selfMuted, voice.selfDeafened, voice.voiceMode, supportsSelfState]);
+  }, [voice.joins, voice.voiceChannelId, voice.selfMuted, voice.selfDeafened, voice.voiceMode, voiceHubId, supportsSelfState]);
   const { selectedChannel } = channelMessages;
   const friendKeys = useFriendKeys(selectedChannel?.id);
   const hasPerm = (p: string) => isAdmin || myRoles.some((r) => r.permissions?.includes(p));

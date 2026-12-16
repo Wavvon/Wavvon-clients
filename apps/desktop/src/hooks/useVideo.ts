@@ -1,16 +1,29 @@
 import { useState, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { CameraMesh } from "@wavvon/sdk";
 import { BackgroundProcessor, loadBgMode, loadBgSource } from "@wavvon/ui";
 import { listenerScope } from "../utils/listenerScope";
 
 const CAMERA_DEVICE_KEY = "wavvon.videoInputDevice";
-const ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }];
 
-interface PeerEntry {
-  conn: RTCPeerConnection;
-  stream: MediaStream | null;
-}
+// Bounds the messages held before the room's mesh exists.
+const MAX_EARLY_MESSAGES = 64;
+
+// The shell's event name for each message of the hub socket the cameras follow:
+// `voice-joined` comes again after a reconnect, `hub-error` carries a refusal.
+const CAMERA_EVENTS = [
+  "voice-joined",
+  "hub-error",
+  "video-participants",
+  "video-participant-enabled",
+  "video-participant-disabled",
+  "video-offer-in",
+  "video-answer-in",
+  "video-ice-in",
+];
+
+type CameraMessage = { type: string; hub_id: string; channel_id: string } & Record<string, unknown>;
 
 interface UseVideoParams {
   activeHubId: string | null;
@@ -18,206 +31,104 @@ interface UseVideoParams {
   publicKey: string | null;
 }
 
+// Camera video in the voice room: the SDK's CameraMesh holds the connections,
+// this hook the capture, the background effect and what the UI shows.
 export function useVideo({ activeHubId, voiceChannelId, publicKey }: UseVideoParams) {
   const [videoEnabled, setVideoEnabled] = useState(false);
-  const [rawStream, setRawStream] = useState<MediaStream | null>(null);
   const [processedStream, setProcessedStream] = useState<MediaStream | null>(null);
   const [remoteStreams, setRemoteStreams] = useState<Map<string, MediaStream>>(new Map());
-  const [videoPubkeys, setVideoPubkeys] = useState<Set<string>>(new Set());
-  const videoPubkeysRef = useRef(videoPubkeys);
-  videoPubkeysRef.current = videoPubkeys;
-  const peers = useRef<Map<string, PeerEntry>>(new Map());
+  const rawStream = useRef<MediaStream | null>(null);
   const bgProcessor = useRef<BackgroundProcessor | null>(null);
-
-  function sendWs(payload: object) {
-    invoke("send_hub_ws_raw", { payload: JSON.stringify(payload) }).catch(console.warn);
-  }
-
-  const processedStreamRef = useRef<MediaStream | null>(null);
-  processedStreamRef.current = processedStream;
-
-  const voiceChannelIdRef = useRef<string | null>(null);
-  voiceChannelIdRef.current = voiceChannelId;
-
-  function createPeer(remotePubkey: string): RTCPeerConnection {
-    const conn = new RTCPeerConnection({ iceServers: ICE_SERVERS });
-
-    conn.onicecandidate = (e) => {
-      if (e.candidate && voiceChannelIdRef.current) {
-        sendWs({
-          type: "video_ice",
-          channel_id: voiceChannelIdRef.current,
-          to_pubkey: remotePubkey,
-          candidate: JSON.stringify(e.candidate),
-        });
-      }
-    };
-
-    conn.ontrack = (e) => {
-      setRemoteStreams(prev => new Map(prev).set(remotePubkey, e.streams[0]));
-    };
-
-    conn.onconnectionstatechange = () => {
-      if (conn.connectionState === "failed" || conn.connectionState === "closed") {
-        peers.current.delete(remotePubkey);
-        setRemoteStreams(prev => {
-          const m = new Map(prev);
-          m.delete(remotePubkey);
-          return m;
-        });
-      }
-    };
-
-    const stream = processedStreamRef.current;
-    if (stream) {
-      stream.getTracks().forEach(t => conn.addTrack(t, stream));
-    }
-
-    peers.current.set(remotePubkey, { conn, stream: null });
-    return conn;
-  }
-
-  async function initiateOffer(remotePubkey: string) {
-    if (!voiceChannelIdRef.current || peers.current.has(remotePubkey)) return;
-    const conn = createPeer(remotePubkey);
-    const offer = await conn.createOffer();
-    await conn.setLocalDescription(offer);
-    sendWs({
-      type: "video_offer",
-      channel_id: voiceChannelIdRef.current,
-      to_pubkey: remotePubkey,
-      sdp: offer.sdp,
-    });
-  }
+  const mesh = useRef<CameraMesh | null>(null);
+  // The hub lists the open cameras right at the join, before the render that
+  // creates the mesh: messages wait here until it exists.
+  const early = useRef<CameraMessage[]>([]);
+  // The room stays on the hub it was joined on while the member looks at others.
+  const activeHubIdRef = useRef(activeHubId);
+  activeHubIdRef.current = activeHubId;
 
   useEffect(() => {
-    if (!activeHubId) return;
     const scope = listenerScope();
-
-    scope.add(listen<{ hub_id: string; channel_id: string; pubkey: string }>("video-participant-enabled", async (e) => {
-      if (e.payload.hub_id !== activeHubId) return;
-      const pk = e.payload.pubkey;
-      setVideoPubkeys(prev => new Set(prev).add(pk));
-      if (publicKey && pk !== publicKey && publicKey < pk) {
-        await initiateOffer(pk);
-      }
-    }));
-
-    scope.add(listen<{ hub_id: string; channel_id: string; pubkey: string }>("video-participant-disabled", (e) => {
-      if (e.payload.hub_id !== activeHubId) return;
-      const pk = e.payload.pubkey;
-      setVideoPubkeys(prev => {
-        const s = new Set(prev);
-        s.delete(pk);
-        return s;
-      });
-      const entry = peers.current.get(pk);
-      if (entry) {
-        entry.conn.close();
-        peers.current.delete(pk);
-      }
-      setRemoteStreams(prev => {
-        const m = new Map(prev);
-        m.delete(pk);
-        return m;
-      });
-    }));
-
-    scope.add(listen<{ hub_id: string; channel_id: string; pubkeys: string[] }>("video-participants", async (e) => {
-      if (e.payload.hub_id !== activeHubId) return;
-      const pks = e.payload.pubkeys;
-      setVideoPubkeys(new Set(pks));
-      if (videoEnabled && publicKey) {
-        for (const pk of pks) {
-          if (pk !== publicKey && publicKey < pk) await initiateOffer(pk);
+    for (const name of CAMERA_EVENTS) {
+      scope.add(listen<Omit<CameraMessage, "type">>(name, (e) => {
+        const msg = { ...e.payload, type: name === "hub-error" ? "error" : name.replace(/-/g, "_") } as CameraMessage;
+        if (mesh.current) {
+          void mesh.current.handle(msg);
+          return;
         }
-      }
-    }));
-
-    scope.add(listen<{ hub_id: string; from_pubkey: string; to_pubkey: string; sdp: string }>("video-offer-in", async (e) => {
-      if (e.payload.hub_id !== activeHubId || e.payload.to_pubkey !== publicKey) return;
-      const from = e.payload.from_pubkey;
-      if (!peers.current.has(from)) createPeer(from);
-      const entry = peers.current.get(from)!;
-      await entry.conn.setRemoteDescription({ type: "offer", sdp: e.payload.sdp });
-      const answer = await entry.conn.createAnswer();
-      await entry.conn.setLocalDescription(answer);
-      if (voiceChannelIdRef.current) {
-        sendWs({
-          type: "video_answer",
-          channel_id: voiceChannelIdRef.current,
-          to_pubkey: from,
-          sdp: answer.sdp,
-        });
-      }
-    }));
-
-    scope.add(listen<{ hub_id: string; from_pubkey: string; to_pubkey: string; sdp: string }>("video-answer-in", async (e) => {
-      if (e.payload.hub_id !== activeHubId || e.payload.to_pubkey !== publicKey) return;
-      const entry = peers.current.get(e.payload.from_pubkey);
-      if (entry) await entry.conn.setRemoteDescription({ type: "answer", sdp: e.payload.sdp });
-    }));
-
-    scope.add(listen<{ hub_id: string; from_pubkey: string; to_pubkey: string; candidate: string }>("video-ice-in", async (e) => {
-      if (e.payload.hub_id !== activeHubId || e.payload.to_pubkey !== publicKey) return;
-      const entry = peers.current.get(e.payload.from_pubkey);
-      if (entry) {
-        try {
-          await entry.conn.addIceCandidate(JSON.parse(e.payload.candidate) as RTCIceCandidateInit);
-        } catch {}
-      }
-    }));
-
+        early.current.push(msg);
+        if (early.current.length > MAX_EARLY_MESSAGES) early.current.shift();
+      }));
+    }
     return scope.close;
-  }, [activeHubId, voiceChannelId, publicKey, videoEnabled, processedStream]);
+  }, []);
+
+  useEffect(() => {
+    const hubId = activeHubIdRef.current;
+    if (!voiceChannelId || !publicKey || !hubId) return;
+    const current = new CameraMesh(
+      (msg) => { invoke("send_hub_ws_raw_to", { hubId, payload: JSON.stringify(msg) }).catch(console.warn); },
+      voiceChannelId,
+      {
+        publicKey,
+        onStream: (pk, stream) => setRemoteStreams((prev) => new Map(prev).set(pk, stream)),
+        onGone: (pk) => setRemoteStreams((prev) => {
+          const next = new Map(prev);
+          next.delete(pk);
+          return next;
+        }),
+        onRefused: releaseCamera,
+      },
+    );
+    mesh.current = current;
+    for (const msg of early.current.splice(0)) void current.handle(msg);
+    return () => {
+      mesh.current = null;
+      current.dispose();
+      releaseCamera();
+      setRemoteStreams(new Map());
+    };
+  }, [voiceChannelId, publicKey]);
+
+  function releaseCamera() {
+    rawStream.current?.getTracks().forEach((t) => t.stop());
+    rawStream.current = null;
+    bgProcessor.current?.stop();
+    bgProcessor.current = null;
+    setProcessedStream(null);
+    setVideoEnabled(false);
+  }
 
   async function enableVideo(deviceId?: string) {
-    if (!voiceChannelIdRef.current) return;
+    const room = mesh.current;
+    if (!room) return;
     const targetDevice = deviceId ?? (localStorage.getItem(CAMERA_DEVICE_KEY) || undefined);
     try {
       const videoConstraint = targetDevice ? { deviceId: { exact: targetDevice } } : true;
       const stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraint, audio: false });
-      setRawStream(stream);
+      rawStream.current = stream;
       const proc = new BackgroundProcessor(stream);
       bgProcessor.current = proc;
       const out = await proc.start(loadBgMode(), loadBgSource());
+      // The member may have left the room, or pressed again, while the camera was starting.
+      if (mesh.current !== room || rawStream.current !== stream) {
+        stream.getTracks().forEach((t) => t.stop());
+        proc.stop();
+        return;
+      }
       setProcessedStream(out);
       setVideoEnabled(true);
-      sendWs({ type: "video_enable", channel_id: voiceChannelIdRef.current });
-      // The lower key offers. Whoever had a camera on before us only learns of
-      // ours, and when our key sorts first it waits for an offer that nobody
-      // sent, so neither side saw the other (Wavvon-clients#771). The ref is
-      // set by hand: the render that would update it has not happened yet.
-      processedStreamRef.current = out;
-      if (publicKey) {
-        for (const pk of videoPubkeysRef.current) {
-          if (pk !== publicKey && publicKey < pk) await initiateOffer(pk);
-        }
-      }
+      room.enable(out);
     } catch (e) {
+      if (mesh.current === room) releaseCamera();
       console.error("Camera access denied:", e);
     }
   }
 
   async function disableVideo() {
-    if (!voiceChannelIdRef.current) return;
-    sendWs({ type: "video_disable", channel_id: voiceChannelIdRef.current });
-    rawStream?.getTracks().forEach(t => t.stop());
-    bgProcessor.current?.stop();
-    bgProcessor.current = null;
-    setRawStream(null);
-    setProcessedStream(null);
-    setVideoEnabled(false);
-    for (const [, entry] of peers.current) entry.conn.close();
-    peers.current.clear();
-    setRemoteStreams(new Map());
+    mesh.current?.disable();
+    releaseCamera();
   }
-
-  useEffect(() => {
-    if (!voiceChannelId && videoEnabled) {
-      disableVideo();
-    }
-  }, [voiceChannelId]);
 
   // Settings → Camera changes the device or background effect through
   // localStorage and this event; restart the capture so a live call picks it up.
@@ -233,12 +144,5 @@ export function useVideo({ activeHubId, voiceChannelId, publicKey }: UseVideoPar
     return () => window.removeEventListener("wavvon:bgchange", onChange);
   }, []);
 
-  return {
-    videoEnabled,
-    processedStream,
-    remoteStreams,
-    videoPubkeys,
-    enableVideo,
-    disableVideo,
-  };
+  return { videoEnabled, processedStream, remoteStreams, enableVideo, disableVideo };
 }

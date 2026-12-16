@@ -23,6 +23,9 @@ pub(crate) struct FileStore {
     dir: PathBuf,
 }
 
+/// One save at a time: two of the same key would share its temporary file.
+static SAVING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 impl FileStore {
     fn path_of(&self, key: &str) -> PathBuf {
         // Keys hold `/` and conversation ids: a hex name is always a legal one.
@@ -45,6 +48,7 @@ impl StateStore for FileStore {
 
     fn put(&self, key: &str, value: &[u8]) -> Result<(), StoreError> {
         use std::io::Write;
+        let _one = SAVING.lock().unwrap_or_else(|e| e.into_inner());
         std::fs::create_dir_all(&self.dir).map_err(io)?;
         let path = self.path_of(key);
         let tmp = path.with_extension("tmp");
@@ -142,6 +146,23 @@ mod tests {
     }
 
     const SESSIONS: &str = r#"{"conv-1":{"rk":"01","cks":"02","ckr":null,"ns":3,"nr":1,"pn":0,"dhs_priv":"03","dhs_pub":"04","dhr":"05","mkskipped":{}}}"#;
+
+    #[test]
+    fn overlapping_saves_of_one_key_all_succeed() {
+        let dir = tmp("overlap");
+        let store = open_in(&dir).unwrap();
+        std::thread::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(|| {
+                    for _ in 0..10 {
+                        store.put("dh/a", b"key").unwrap();
+                    }
+                });
+            }
+        });
+        assert_eq!(store.get("dh/a").unwrap().unwrap(), b"key");
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn put_get_delete_survive_a_reopen() {

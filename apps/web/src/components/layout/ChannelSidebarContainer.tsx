@@ -230,7 +230,7 @@ export function ChannelSidebarContainer({
       sharing={screenShare.sharing}
       onScreenShare={canScreenShare || screenShare.sharing ? () => {
         if (screenShare.sharing) screenShare.handleStopShare();
-        else if (selectedChannel) void screenShare.handleStartShare(selectedChannel.id);
+        else screenShare.handleStartShare();
       } : undefined}
       screenShareUnavailableReason={activeHubSupports("streams.webrtc") ? undefined : t("voice.share.hub_too_old")}
       videoEnabled={video.videoEnabled}

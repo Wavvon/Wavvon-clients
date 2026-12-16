@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { ScreenShareViewer } from "@wavvon/ui";
+import type { RawClientMessage } from "@wavvon/sdk";
+import { openHubStream } from "../utils/hubStream";
 import type { ScreenShareViewerRef } from "@wavvon/ui";
 import type { ActiveStream } from "../types";
 
@@ -38,31 +40,27 @@ function listenOsPipClose(key: string, onClosed: () => void) {
  *  so the pop-out holds no session token and the hub sees a session of its
  *  own (one viewer per stream per session: sharing this window's socket
  *  would replace the in-app viewer). Returns the teardown. */
-async function startPipRelay(hubId: string, key: string, hasAudio: boolean): Promise<() => void> {
-  const info = await invoke<{ hub_url: string; token: string }>("get_hub_ws_info", { hubId });
-  const ws = new WebSocket(`${info.hub_url.replace(/^http/, "ws")}/ws?token=${encodeURIComponent(info.token)}`);
-  let open = false;
+function startPipRelay(hubId: string, key: string, hasAudio: boolean): () => void {
+  const events = openHubStream(hubId);
   let ready = false;
   const start = () => {
-    if (open && ready) void emit(`pip-rtc-${key}`, { hasAudio }).catch(() => {});
+    if (ready && events.state === "open") void emit(`pip-rtc-${key}`, { hasAudio }).catch(() => {});
   };
-  ws.addEventListener("open", () => { open = true; start(); }, { once: true });
-  ws.onmessage = (e) => {
-    if (typeof e.data !== "string") return;
-    let m: { type?: string; stream_id?: string };
-    try { m = JSON.parse(e.data); } catch { return; }
-    if (m.stream_id === key && (m.type === "stream_view_answer" || m.type === "stream_rtc_error")) {
-      void emit(`pip-rtc-in-${key}`, m).catch(() => {});
-    }
+  // Again after a reconnect: the new socket does not hold the old view.
+  events.onStateChange(start);
+  const answer = (m: { stream_id: string }) => {
+    if (m.stream_id === key) void emit(`pip-rtc-in-${key}`, m).catch(() => {});
   };
+  events.on("stream_view_answer", answer);
+  events.on("stream_rtc_error", answer);
   const unlisteners = [
-    listen<Record<string, unknown>>(`pip-rtc-out-${key}`, (e) => {
-      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(e.payload));
+    listen<RawClientMessage>(`pip-rtc-out-${key}`, (e) => {
+      if (events.state === "open") events.sendRaw(e.payload);
     }),
     listen(`pip-ready-${key}`, () => { ready = true; start(); }),
   ];
   return () => {
-    ws.close();
+    events.close();
     for (const u of unlisteners) void u.then((f) => f());
   };
 }
@@ -114,7 +112,7 @@ function SharerWindow({
     if (hubId) {
       stopRelay(key);
       const hasAudio = streams.find((s) => s.stream_id === key)?.has_audio ?? false;
-      relays.current.set(key, await startPipRelay(hubId, key, hasAudio));
+      relays.current.set(key, startPipRelay(hubId, key, hasAudio));
     }
     await openOsPipWindow(key);
   }, [hubId, streams, stopRelay]);

@@ -138,6 +138,9 @@ pub(crate) struct VoiceSession {
     /// The pipeline's capture/encode sample rate -- a clip must be
     /// resampled to this rate before being placed in `active_clip`.
     pub opus_rate: u32,
+    /// The hub socket the room was asked for on. `None` for a visit, which has
+    /// its own, and for a mic test.
+    pub carrier: Option<mpsc::UnboundedSender<WsCommand>>,
     /// Set when the room belongs to an allied hub: the voice-only presence we
     /// hold there, which lives exactly as long as the call. Never in `hubs`
     /// — it is not a hub the user joined.

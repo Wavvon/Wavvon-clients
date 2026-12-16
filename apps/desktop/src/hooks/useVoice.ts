@@ -98,6 +98,8 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
   const joinChainRef = useRef<Promise<void>>(Promise.resolve());
   // Current on every render, for handlers that outlive the render they came from.
   const voiceChannelIdRef = useRef(voiceChannelId);
+  // Counts the joins: the hub forgets our mute state with the old session.
+  const [joins, setJoins] = useState(0);
   voiceChannelIdRef.current = voiceChannelId;
 
   const [voiceGains, setVoiceGainsState] = useState<Record<string, number>>(() => {
@@ -122,7 +124,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     }
   }
 
-  const { sharing, startShare, stopShare, kbps: shareKbps, error: shareError, loadStreamLimits, audienceChoice: shareAudienceChoice, localStream: shareLocalStream } = useScreenShare(activeHubId, voiceChannelId);
+  const { sharing, startShare, stopShare, kbps: shareKbps, error: shareError, loadStreamLimits, audienceChoice: shareAudienceChoice, localStream: shareLocalStream } = useScreenShare(voiceHubId ?? activeHubId, voiceChannelId);
   const screenShareViewerRef = useRef<ScreenShareViewerRef | null>(null);
   const { hubStreams, openedStreams, openedIds, openStream, closeStream, streamsWebrtc } =
     useHubStreams(activeHubId, screenShareViewerRef);
@@ -577,12 +579,13 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     await startShare(opts);
   }
 
-  function onVoiceJoined(channelId: string, participants: VoiceParticipant[], maySpeak: boolean) {
+  function onVoiceJoined(channelId: string, participants: VoiceParticipant[], maySpeak: boolean, hubId: string) {
     // Now, not on the next render: a push handled before it must see us in voice.
     voiceChannelIdRef.current = channelId;
     awaitingJoinRef.current = null;
     setVoiceChannelId(channelId);
-    setVoiceHubId(voiceVisitIdRef.current ? null : activeHubId);
+    setJoins((n) => n + 1);
+    setVoiceHubId(hubId.startsWith("alliance-visit:") ? null : hubId);
     setVoicePartByChannel((prev) => ({ ...prev, [channelId]: participants }));
     setMaySpeak(maySpeak);
     // Hands raised before we arrived: the push only covers what changes.
@@ -674,6 +677,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
   return {
     voiceChannelId,
     voiceHubId,
+    joins,
     roomZone,
     enableRoomMap,
     disableRoomMap,

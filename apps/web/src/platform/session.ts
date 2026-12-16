@@ -158,9 +158,3 @@ export function activeHubLanding(): HubLanding | undefined {
 export function activeHubCapabilities(): string[] | null {
   return activeHubId ? hubCapabilities(activeHubId) : null;
 }
-
-// Returns hub_url + token for the active session (screen-share uses this).
-export function get_hub_ws_info(): { hub_url: string; token: string } {
-  const s = activeSession();
-  return { hub_url: s.hub_url, token: s.token };
-}

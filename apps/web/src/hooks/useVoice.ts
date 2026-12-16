@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import type { RefObject } from "react";
 import type { VoiceEvent } from "@wavvon/sdk";
-import { activeSession, activeHubSupports, getMyChannelPermissions, fetchSoundboardAudioBytes, markSoundboardPlayed, HubApiError } from "@platform";
+import { activeSession, allSessions, activeHubSupports, hubSupports, getMyChannelPermissions, fetchSoundboardAudioBytes, markSoundboardPlayed, HubApiError } from "@platform";
 import type { MyChannelPermissions } from "@platform";
 import { playSound, playVoiceTone, formatPubkey, isVoiceJoinNotGranted } from "@wavvon/core";
 import { useBatchedAnnouncement, ROOM_MAP_ATTENUATION, heardSpeakers } from "@wavvon/ui";
@@ -38,9 +38,9 @@ function voiceSoundsOn(): boolean {
 // called from the frozen WS handler registry via onVoiceMovePush — always see
 // the current implementations.
 export interface VoiceExtDeps {
-  createVideoSession: (channelId: string) => void;
+  createVideoSession: (channelId: string, hubUrl: string) => void;
   disposeVideo: () => void;
-  stopVideoSessionOnly: () => void;
+  stopShare: () => void;
   stopWhisperIfActive: () => void;
   /** Name the voice bar shows for a channel the local list does not hold —
    *  a voice move's destination, or a channel on an allied hub. */
@@ -128,6 +128,8 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
   // voiceChannelId) and from the frozen onVoiceMove WS handler (via
   // onVoiceMovePush) — the ref keeps that guard correct from either call site.
   const voiceChannelIdRef = useRef<string | null>(null);
+  // Counts the joins: the hub forgets our mute state with the old session.
+  const [joins, setJoins] = useState(0);
   useEffect(() => { voiceChannelIdRef.current = voiceChannelId; }, [voiceChannelId]);
 
   // Per-instance teardown on unmount (key-remounted account switch etc.);
@@ -215,8 +217,9 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
   // closed=true before the room leaves, so the old session's onClose does not
   // fire and cannot clobber the new session's state.
   function teardownCurrentVoice() {
+    extRef.current.disposeVideo();
+    extRef.current.stopShare();
     if (voiceSessionRef.current) {
-      extRef.current.stopVideoSessionOnly();
       voiceSessionRef.current.stop();
       voiceSessionRef.current = null;
     }
@@ -242,6 +245,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
           setCurrentRoom(null);
           voiceVisitRef.current = null;
           extRef.current.disposeVideo();
+          extRef.current.stopShare();
           setVoiceChannelId(null);
           setVoiceHubUrl(null);
           setMaySpeak(true);
@@ -286,7 +290,12 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
       setCurrentRoom(joined);
       await session.run(joined.room);
     } catch (e) {
-      if (voiceSessionRef.current === session) voiceSessionRef.current = null;
+      if (voiceSessionRef.current === session) {
+        voiceSessionRef.current = null;
+        // The room we came from is already closed.
+        setVoiceChannelId(null);
+        setVoiceHubUrl(null);
+      }
       setCurrentRoom(null);
       session.stop();
       void joined?.room.leave().catch(() => {});
@@ -313,7 +322,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     if (!visit) { try { activeSession().ws?.watchVoice(channelId); } catch { /* ws not ready */ } }
     // Spin up the video session now (camera off) so it catches the
     // hub's video_participants roster pushed at voice-join.
-    extRef.current.createVideoSession(channelId);
+    extRef.current.createVideoSession(channelId, joined.hubUrl);
     if (channelId !== targetChannelId) refetchChannels();
 
     // An older hub never sends may_speak; the room reads a missing field as "may speak".
@@ -448,8 +457,9 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
   function handleVoiceLeave() {
     if (voiceChannelId && voiceSoundsOn()) { try { playVoiceTone("down"); } catch { /* audio not ready */ } }
     const channelId = voiceChannelId;
-    // Camera + whisper are scoped to the voice session — tear them down too.
+    // Camera, share and whisper are scoped to the voice session — tear them down too.
     extRef.current.disposeVideo();
+    extRef.current.stopShare();
     extRef.current.stopWhisperIfActive();
     voiceSessionRef.current?.stop();
     voiceSessionRef.current = null;
@@ -484,9 +494,12 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
   // push-to-talk member reports only a deafen.
   useEffect(() => {
     // An alliance visit talks to a hub whose capabilities we have not read.
-    if (!voiceChannelId || voiceVisitRef.current || !activeHubSupports("voice.mute.state")) return;
-    try { activeSession().ws?.sendVoiceSelfState(voiceChannelId, !pttConfig.enabled && selfMuted, selfDeafened); } catch { /* ws not ready */ }
-  }, [voiceChannelId, selfMuted, selfDeafened, pttConfig.enabled]);
+    if (!voiceChannelId || voiceVisitRef.current) return;
+    // The room's hub, which need not be the open one.
+    const session = allSessions().find((s) => s.hub_url === voiceHubUrl);
+    if (!session || !hubSupports(session.hub_id, "voice.mute.state")) return;
+    try { session.ws?.sendVoiceSelfState(voiceChannelId, !pttConfig.enabled && selfMuted, selfDeafened); } catch { /* ws not ready */ }
+  }, [joins, voiceChannelId, voiceHubUrl, selfMuted, selfDeafened, pttConfig.enabled]);
 
   function handleToggleMute() {
     const next = !selfMuted;
@@ -544,7 +557,10 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     const channelId = m.channel_id;
 
     // The room (the SDK) answers `voice_joined`; what it says is read off it once joined.
-    if (m.type === "voice_joined") return;
+    if (m.type === "voice_joined") {
+      setJoins((n) => n + 1);
+      return;
+    }
     if (m.type === "voice_pins") {
       setVoicePins({ channelId, keys: m.public_keys ?? [] });
       return;

@@ -130,6 +130,7 @@ pub(crate) async fn alliance_voice_join(
         channel_id,
         audio,
         room,
+        None,
         Some(VoiceVisit {
             task,
             client: visitor,
@@ -158,6 +159,7 @@ fn session_of(
     channel_id: String,
     audio: Audio,
     room: Arc<Mutex<Option<Voice>>>,
+    carrier: Option<tokio::sync::mpsc::UnboundedSender<WsCommand>>,
     visit: Option<VoiceVisit>,
 ) -> VoiceSession {
     VoiceSession {
@@ -173,6 +175,7 @@ fn session_of(
         room,
         active_clip: audio.active_clip,
         opus_rate: audio.opus_rate,
+        carrier,
         visit,
     }
 }
@@ -186,7 +189,13 @@ fn start_voice(
     let mut audio = start_audio(state, &app)?;
     let room = Arc::new(Mutex::new(None));
     let join = WsCommand::JoinVoice(Box::new(join_request(&channel_id, &room, &mut audio)?));
-    *state.voice.lock().unwrap() = Some(session_of(channel_id, audio, room, None));
+    *state.voice.lock().unwrap() = Some(session_of(
+        channel_id,
+        audio,
+        room,
+        Some(ws_tx.clone()),
+        None,
+    ));
     if ws_tx.send(join).is_err() {
         if let Some(session) = state.voice.lock().unwrap().take() {
             let _ = session.stop_tx.send(());
@@ -555,6 +564,7 @@ pub(crate) fn mic_test_start(state: State<'_, AppState>, app: AppHandle) -> Resu
         room: std::sync::Arc::new(Mutex::new(None)),
         active_clip: std::sync::Arc::new(std::sync::Mutex::new(None)),
         opus_rate: 48_000,
+        carrier: None,
         visit: None,
     });
 

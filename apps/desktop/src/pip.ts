@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
-import { StreamRtc } from "@wavvon/core";
+import { StreamRtc } from "@wavvon/sdk";
 import "./pip.css";
 
 (async () => {

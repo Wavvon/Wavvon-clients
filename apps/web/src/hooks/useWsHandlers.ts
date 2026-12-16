@@ -41,8 +41,8 @@ export interface UseWsHandlersParams {
   onDm: (raw: unknown) => void;
   onDmMemberChanged: (raw: unknown) => void;
   receiveTyping: (raw: Record<string, unknown>) => void;
-  onScreenShare: (raw: unknown) => void;
-  resubscribeStreams: () => void;
+  onScreenShare: (raw: unknown) => boolean;
+  onStreamSocket: (hubId: string, connected: boolean) => void;
   receiveSoundboardPlayed: (raw: unknown) => void;
   handleStatusChange: (hubId: string, hubName: string, connected: boolean, setAssertive: (msg: string) => void) => void;
   setAssertiveAnnouncement: (msg: string) => void;
@@ -82,7 +82,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
     myPresenceRef, effectiveNotifyModeRef, mentionPingEnabledRef, whisperOptoutRef,
     setMessages, setStickToBottom, setNewWhileScrolledUp, bumpUnread,
     setUsers, setChannels, setHubs, setActiveHubTimezone, onRolesChanged, setVoicePartByChannel,
-    onDm, onDmMemberChanged, receiveTyping, onScreenShare, resubscribeStreams,
+    onDm, onDmMemberChanged, receiveTyping, onScreenShare, onStreamSocket,
     receiveSoundboardPlayed, handleStatusChange, setAssertiveAnnouncement, showHubError, onAnyMessageDeleted,
     loadHubDataRef, voiceOnVoiceState, voiceOnVoiceZoneState, voiceOnVoiceZoneCreated,
     voiceOnVoiceZoneDestroyed, voiceOnVoicePositionUpdated, voiceOnVoicePositionRefused, handleVideoMessage,
@@ -177,11 +177,8 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       }
     },
     onDm,
-    onVideo: (raw) => {
-      const m = raw as { _hub_id?: string };
-      if (m._hub_id !== activeHubIdRef.current) return;
-      handleVideoMessage(m as Record<string, unknown>);
-    },
+    // Whichever hub is open: the cameras are those of the room's own hub.
+    onVideo: (raw) => handleVideoMessage(raw as Record<string, unknown>),
     onWhisper: (raw) => {
       const m = raw as { type?: string; sender_pubkey?: string; _hub_id?: string };
       if (m._hub_id !== activeHubIdRef.current || !m.sender_pubkey) return;
@@ -198,15 +195,18 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       onVoiceKickedPush(raw);
     },
     onVoiceState: (raw) => {
-      const m = raw as { _hub_id?: string };
-      if (m._hub_id !== activeHubIdRef.current) return;
+      const m = raw as { _hub_id?: string; type?: string };
+      if (m.type === "voice_joined") handleVideoMessage(raw as Record<string, unknown>);
+      // The answer to our own join also comes while another hub is open.
+      if (m._hub_id !== activeHubIdRef.current && m.type !== "voice_joined") return;
       voiceOnVoiceState(raw);
     },
     onTyping: (raw) => {
       receiveTyping(raw as Record<string, unknown>);
     },
-    onScreenShare,
+    onScreenShare: (raw) => { onScreenShare(raw); },
     onStatusChange: (connected, hubId) => {
+      onStreamSocket(hubId, connected);
       const hubName = hubsRef.current.find((h) => h.hub_id === hubId)?.hub_name ?? "hub";
       handleStatusChange(hubId, hubName, connected, setAssertiveAnnouncement);
       if (connected) {
@@ -224,8 +224,6 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       if (connected && hubId === activeHubIdRef.current) {
         fetchAllUsers().then(setUsers).catch(() => {});
         try { activeSession().ws?.requestStreamList(); } catch {}
-        // A new socket holds none of the lives we had open.
-        resubscribeStreams();
       }
     },
     onError: (raw) => {
@@ -234,6 +232,12 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       // visit): the room map shows it, not a toast.
       if (m.context === "voice_position_update") {
         voiceOnVoicePositionRefused();
+        return;
+      }
+      // Said by the share and the camera themselves, on whichever hub they are.
+      if (onScreenShare(raw)) return;
+      if (m.context === "video_enable") {
+        handleVideoMessage(m);
         return;
       }
       if (m._hub_id !== activeHubIdRef.current) return;
