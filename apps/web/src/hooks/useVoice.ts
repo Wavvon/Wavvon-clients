@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import type { RefObject } from "react";
 import type { VoiceEvent } from "@wavvon/sdk";
-import { activeSession, activeHubSupports, getMyChannelPermissions, fetchSoundboardAudioBytes, markSoundboardPlayed, HubApiError } from "@platform";
+import { activeSession, allSessions, activeHubSupports, hubSupports, getMyChannelPermissions, fetchSoundboardAudioBytes, markSoundboardPlayed, HubApiError } from "@platform";
 import type { MyChannelPermissions } from "@platform";
 import { playSound, playVoiceTone, formatPubkey, isVoiceJoinNotGranted } from "@wavvon/core";
 import { useBatchedAnnouncement, ROOM_MAP_ATTENUATION, heardSpeakers } from "@wavvon/ui";
@@ -494,9 +494,12 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
   // push-to-talk member reports only a deafen.
   useEffect(() => {
     // An alliance visit talks to a hub whose capabilities we have not read.
-    if (!voiceChannelId || voiceVisitRef.current || !activeHubSupports("voice.mute.state")) return;
-    try { activeSession().ws?.sendVoiceSelfState(voiceChannelId, !pttConfig.enabled && selfMuted, selfDeafened); } catch { /* ws not ready */ }
-  }, [joins, voiceChannelId, selfMuted, selfDeafened, pttConfig.enabled]);
+    if (!voiceChannelId || voiceVisitRef.current) return;
+    // The room's hub, which need not be the open one.
+    const session = allSessions().find((s) => s.hub_url === voiceHubUrl);
+    if (!session || !hubSupports(session.hub_id, "voice.mute.state")) return;
+    try { session.ws?.sendVoiceSelfState(voiceChannelId, !pttConfig.enabled && selfMuted, selfDeafened); } catch { /* ws not ready */ }
+  }, [joins, voiceChannelId, voiceHubUrl, selfMuted, selfDeafened, pttConfig.enabled]);
 
   function handleToggleMute() {
     const next = !selfMuted;

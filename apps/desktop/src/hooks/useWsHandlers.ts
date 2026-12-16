@@ -35,7 +35,7 @@ export interface WsHandlersParams {
   onHubReconnected: (hubId: string) => void;
   scheduleReconnect: (hubId: string) => void;
   cancelAllReconnectTimers: () => void;
-  onVoiceJoined: (channelId: string, participants: VoiceParticipant[], maySpeak: boolean) => void;
+  onVoiceJoined: (channelId: string, participants: VoiceParticipant[], maySpeak: boolean, hubId: string) => void;
   onParticipantJoined: (channelId: string, participant: VoiceParticipant) => void;
   onParticipantLeft: (channelId: string, pubkey: string) => void;
   onMicLevel: (level: number) => void;
@@ -349,8 +349,10 @@ export function useWsHandlers({
           participants: VoiceParticipant[];
           may_speak: boolean;
         }>("voice-joined", (event) => {
+          // Only our own join answers this, and after a drop it may come while
+          // another hub is open.
+          onVoiceJoined(event.payload.channel_id, event.payload.participants, event.payload.may_speak, event.payload.hub_id);
           if (!isVoiceHub(event.payload.hub_id)) return;
-          onVoiceJoined(event.payload.channel_id, event.payload.participants, event.payload.may_speak);
           const channelName = channelsRef.current.find((c) => c.id === event.payload.channel_id)?.name ?? event.payload.channel_id;
           const others = event.payload.participants.filter((p) => p.public_key !== publicKeyRef.current);
           if (others.length === 0) {
@@ -401,7 +403,8 @@ export function useWsHandlers({
         listen<{ hub_id: string; context: string; message: string }>(
           "hub-error",
           async (event) => {
-            if (!isVoiceHub(event.payload.hub_id)) return;
+            // A room that failed is ours whichever hub is open.
+            if (!isVoiceHub(event.payload.hub_id) && event.payload.context !== "voice_join") return;
             // A refused room-map move is shown on the map (useVoice).
             if (event.payload.context === "voice_position_update") return;
             setToast(event.payload.message);

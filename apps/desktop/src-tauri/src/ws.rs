@@ -141,7 +141,7 @@ pub(crate) async fn spawn_ws_task(
                     Item::Room(None) => {}
                     Item::RoomEnded(back) => {
                         if let Some(run) = room.take() {
-                            run.end();
+                            run.end(&emit);
                         }
                         stream = back;
                         if stream.is_none() {
@@ -1004,6 +1004,19 @@ pub(crate) async fn reauth_session(
     let hub_url = {
         let hubs = state.hubs.lock().unwrap();
         let s = hubs.get(hub_id).ok_or("Hub not connected")?;
+        // A room on this socket ends with it. The SDK is reconnecting already
+        // and joins the room again; `hub-ws-status` says when.
+        let voice = state.voice.lock().unwrap();
+        let carries_room = voice
+            .as_ref()
+            .and_then(|v| v.carrier.as_ref())
+            .is_some_and(|tx| tx.same_channel(&s.ws_tx));
+        if carries_room
+            && !s.ws_task.is_finished()
+            && *s.client.state().borrow() != ConnectionState::Closed
+        {
+            return Ok(());
+        }
         s.hub_url.clone()
     };
 

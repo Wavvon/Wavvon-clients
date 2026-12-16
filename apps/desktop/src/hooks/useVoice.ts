@@ -579,13 +579,13 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     await startShare(opts);
   }
 
-  function onVoiceJoined(channelId: string, participants: VoiceParticipant[], maySpeak: boolean) {
+  function onVoiceJoined(channelId: string, participants: VoiceParticipant[], maySpeak: boolean, hubId: string) {
     // Now, not on the next render: a push handled before it must see us in voice.
     voiceChannelIdRef.current = channelId;
     awaitingJoinRef.current = null;
     setVoiceChannelId(channelId);
     setJoins((n) => n + 1);
-    setVoiceHubId(voiceVisitIdRef.current ? null : activeHubId);
+    setVoiceHubId(hubId.startsWith("alliance-visit:") ? null : hubId);
     setVoicePartByChannel((prev) => ({ ...prev, [channelId]: participants }));
     setMaySpeak(maySpeak);
     // Hands raised before we arrived: the push only covers what changes.

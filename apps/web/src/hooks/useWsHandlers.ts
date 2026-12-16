@@ -197,7 +197,8 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
     onVoiceState: (raw) => {
       const m = raw as { _hub_id?: string; type?: string };
       if (m.type === "voice_joined") handleVideoMessage(raw as Record<string, unknown>);
-      if (m._hub_id !== activeHubIdRef.current) return;
+      // The answer to our own join also comes while another hub is open.
+      if (m._hub_id !== activeHubIdRef.current && m.type !== "voice_joined") return;
       voiceOnVoiceState(raw);
     },
     onTyping: (raw) => {

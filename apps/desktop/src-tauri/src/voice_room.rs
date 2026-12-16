@@ -113,6 +113,7 @@ pub(crate) struct RoomRun {
     frames_in: mpsc::UnboundedSender<InFrame>,
     /// The room as the shell last told the frontend, by public key.
     roster: HashMap<String, Participant>,
+    kicked: bool,
 }
 
 impl RoomRun {
@@ -160,6 +161,7 @@ impl RoomRun {
             slot: Arc::downgrade(&slot),
             frames_in: req.frames_in,
             roster,
+            kicked: false,
             voice,
         };
         run.announce(emit);
@@ -182,10 +184,21 @@ impl RoomRun {
         );
     }
 
-    /// The room is over: its slot is empty again.
-    pub fn end(&self) {
-        if let Some(slot) = self.slot.upgrade() {
-            *slot.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    /// The room is over: its slot is empty again. One that nobody left (the
+    /// rejoin after a drop failed) is reported, so the app leaves it too.
+    pub fn end(&self, emit: &Emit) {
+        let Some(slot) = self.slot.upgrade() else {
+            return;
+        };
+        let held = slot.lock().unwrap_or_else(|e| e.into_inner()).take();
+        if held.is_some() && !self.kicked {
+            emit.emit(
+                "hub-error",
+                serde_json::json!({
+                    "context": "voice_join",
+                    "message": "The voice connection was lost",
+                }),
+            );
         }
     }
 
@@ -280,10 +293,13 @@ impl RoomRun {
                     "auto": auto,
                 }),
             ),
-            VoiceEvent::Kicked => emit.emit(
-                "voice-kicked",
-                serde_json::json!({ "channel_id": channel_id }),
-            ),
+            VoiceEvent::Kicked => {
+                self.kicked = true;
+                emit.emit(
+                    "voice-kicked",
+                    serde_json::json!({ "channel_id": channel_id }),
+                );
+            }
             VoiceEvent::Rejoining => {
                 eprintln!("voice: the socket dropped; the room is joining again")
             }
@@ -506,7 +522,7 @@ pub(crate) fn spawn_visit_pump(
                 _ = &mut run.reclaim => break,
             }
         }
-        run.end();
+        run.end(&emit);
     })
 }
 
