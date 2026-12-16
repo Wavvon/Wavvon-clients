@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import type { SubkeyCert } from "@shared/types";
-import { masterPublicKeyHex } from "../../identity/master";
+import { buildHomeHubList } from "@wavvon/sdk";
+import { masterPublicKeyHex, masterSeedHex } from "../../identity/master";
 import { setSession, setActiveHubId, resetHubSessions } from "../session";
 import { stubFetch, clientFor } from "./fetchStub";
-import { ensureHomeHubDesignation, ensureSelfDeviceCert } from "../commands/identity";
+import { ensureHomeHubDesignation, ensureSelfDeviceCert, getHomeHubDesignation } from "../commands/identity";
 
 const HUB_URL = "https://hub.example";
 const HUB_ID = "hub-pub-key";
@@ -61,17 +62,46 @@ describe("ensureHomeHubDesignation", () => {
   });
 
   it("leaves an existing designation alone, including one the user emptied", async () => {
-    const fetchMock = vi.fn(async () =>
-      new Response(
-        JSON.stringify({ master_pubkey: "m", hubs: [], issued_at: 1, sequence: 7, signature: "00" }),
-        { status: 200 },
-      ),
-    );
+    const emptied = buildHomeHubList(masterSeedHex(SEED), [], 1, 7);
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(emptied), { status: 200 }));
     stubFetch(fetchMock);
 
     await ensureHomeHubDesignation({ seed_hex: SEED }, HUB_URL);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not publish over a designation it cannot verify", async () => {
+    const calls: string[] = [];
+    stubFetch(vi.fn(async (_url: string, init?: RequestInit) => {
+      calls.push(init?.method ?? "GET");
+      return new Response(
+        JSON.stringify({ master_pubkey: masterPublicKeyHex(SEED), hubs: [], issued_at: 1, sequence: 7, signature: "00" }),
+        { status: 200 },
+      );
+    }));
+
+    await expect(ensureHomeHubDesignation({ seed_hex: SEED }, HUB_URL)).rejects.toThrow();
+    expect(calls).not.toContain("POST");
+  });
+
+  it("does not read an unreachable hub as no designation, so it never publishes over the real list", async () => {
+    vi.useFakeTimers();
+    try {
+      const calls: string[] = [];
+      stubFetch(vi.fn(async (_url: string, init?: RequestInit) => {
+        calls.push(init?.method ?? "GET");
+        return new Response("down", { status: 503 });
+      }));
+
+      const outcome = ensureHomeHubDesignation({ seed_hex: SEED }, HUB_URL).then(() => "resolved", () => "rejected");
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(await outcome).toBe("rejected");
+      expect(calls).not.toContain("POST");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does nothing on a paired device — a subkey cannot sign a HomeHubList", async () => {
@@ -163,5 +193,34 @@ describe("publishing a designation is a first-hub-only act", () => {
     expect(posted).toHaveLength(1);
     expect(posted[0].hubs).toEqual(["https://second.example"]);
     expect(posted[0].sequence).toBe(1);
+  });
+});
+
+// A list signed by the reference implementation (wire-vectors home_hub_list),
+// byte-identical to what the web's own builder produced before the SDK took
+// over: whatever a user already published must keep verifying.
+describe("getHomeHubDesignation", () => {
+  const VECTOR = {
+    master_pubkey: "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+    hubs: ["https://hub.example"],
+    issued_at: 1700000000,
+    sequence: 1,
+    signature:
+      "193d446382d6dde14c0d85cf3b92a13858c7daa702bf284688af0514019de5665dbe52be683d41f85fa004c2b0c8be329ac608dbb18a4c03e9e0fd4380db0907",
+  };
+
+  it("returns a designation published before the SDK", async () => {
+    stubFetch(vi.fn(async () => new Response(JSON.stringify(VECTOR), { status: 200 })));
+    expect(await getHomeHubDesignation(VECTOR.master_pubkey)).toEqual(VECTOR);
+  });
+
+  it("reads a 404 as none", async () => {
+    stubFetch(vi.fn(async () => new Response("Not found", { status: 404 })));
+    expect(await getHomeHubDesignation(VECTOR.master_pubkey)).toBeNull();
+  });
+
+  it("refuses a list another master signed", async () => {
+    stubFetch(vi.fn(async () => new Response(JSON.stringify(VECTOR), { status: 200 })));
+    await expect(getHomeHubDesignation("ab".repeat(32))).rejects.toThrow();
   });
 });

@@ -2625,6 +2625,7 @@
   "settings.homehubs.page.address": "https:// dirección de un hub",
   "settings.homehubs.page.add": "Añadir",
   "settings.homehubs.page.add_current": "+ Añadir el hub en el que estás ahora",
+  "settings.homehubs.page.load_failed": "No se pudo leer ahora la lista de hubs principales, así que la edición está en pausa para no sobrescribirla. Recarga para intentarlo de nuevo.",
   "settings.privacy.page.lead": "Quién puede encontrarte, a quién no quieres oír, de quién te fías.",
   "settings.privacy.page.hubs_title": "Hubs en los que confías o de los que desconfías",
   "settings.privacy.page.hubs_explain": "Solo tú ves estas listas y ningún hub lo sabe. En los perfiles que abres, la insignia de un hub en el que confías lleva borde y la de uno del que desconfías va rellena; no se oculta ni se bloquea nada.",

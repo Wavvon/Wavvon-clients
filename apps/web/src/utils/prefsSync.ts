@@ -1,17 +1,14 @@
-import { derivePrefsBlobKey } from "@wavvon/sdk";
 import {
-  decryptPrefsBlob,
-  encryptPrefsBlob,
-  verifyPrefsBlob,
-  buildPrefsBlob,
+  PrefsBlobSync,
+  getPrefsBlob,
+  resolvePrefsTargets,
   type PrefsBlobContents,
   type SavedSticker,
-  type SignedPrefsBlob,
-} from "@wavvon/core";
-import { masterPublicKeyHex, masterSeedHex } from "../identity/master";
+} from "@wavvon/sdk";
+import { masterPublicKeyHex } from "../identity/master";
 import { holdsMasterSeed, loadIdentity, type IdentityRecord } from "../identity/store";
-import { getHomeHubDesignation, getPrefsBlobFrom, putPrefsBlobTo } from "../platform/commands/identity";
-import { allSessions, getActiveHubId, getSession } from "../platform/session";
+import { SESSION_RETRY } from "../platform/hubClients";
+import { activeSession, allSessions } from "../platform/session";
 import { collectSyncedSettings, applySyncedSettings, markSavedHubsSynced } from "./syncedSettings";
 
 // Cross-device settings, riding the encrypted prefs blob the home-hub layer
@@ -40,57 +37,30 @@ const PUSH_POLL_MS = 5_000;
 // a JSON.stringify every 5s, and the network is touched only on a real change.
 // Swap for an explicit notifier if the write sites ever consolidate.
 
-interface Target {
-  url: string;
-}
-
 /** Where this identity's blob lives: the hubs it designated as home, or —
  *  with no designation published — whatever hubs this session is connected
  *  to, so the sync works before the user has set anything up. */
-async function resolveTargets(masterPubkey: string): Promise<Target[]> {
-  const urls = new Set<string>();
+function resolveTargets(masterPubkey: string): Promise<string[]> {
+  const active = activeSession().hub_url;
+  return resolvePrefsTargets(active, masterPubkey, {
+    retry: SESSION_RETRY,
+    fallbackHubs: allSessions().map((s) => s.hub_url),
+    preferred: active,
+  });
+}
+
+/** True only when every target positively answered "no blob" (404). A pull that
+ *  found nothing is also what an unreachable hub looks like, and seeding then
+ *  would publish defaults over settings the user already has somewhere. */
+async function confirmedNoBlob(targets: string[], masterPubkey: string): Promise<boolean> {
   try {
-    const designation = await getHomeHubDesignation(masterPubkey);
-    for (const u of designation?.hubs ?? []) urls.add(u.replace(/\/+$/, ""));
+    for (const hub of targets) {
+      if (await getPrefsBlob(hub, masterPubkey, { retry: SESSION_RETRY })) return false;
+    }
+    return true;
   } catch {
-    // No designation, or the active hub is too old to serve one.
+    return false;
   }
-  if (urls.size === 0) {
-    for (const s of allSessions()) urls.add(s.hub_url.replace(/\/+$/, ""));
-  }
-  // The active hub goes first: it is the one most likely to answer.
-  const active = getActiveHubId();
-  const activeUrl = active ? getSession(active)?.hub_url.replace(/\/+$/, "") : undefined;
-  const ordered = [...urls].sort((a, b) => (a === activeUrl ? -1 : b === activeUrl ? 1 : 0));
-  return ordered.map((url) => ({ url }));
-}
-
-interface Fetched {
-  version: number;
-  contents: PrefsBlobContents;
-}
-
-/** Highest-versioned blob any target holds. A blob whose signature does not
- *  verify is discarded rather than trusted — the hub is not trusted to hold
- *  it faithfully, which is the whole point of signing it. */
-async function fetchBest(targets: Target[], masterPubkey: string, blobKey: Uint8Array): Promise<Fetched | null> {
-  let best: Fetched | null = null;
-  for (const t of targets) {
-    let blob: SignedPrefsBlob | null = null;
-    try {
-      blob = await getPrefsBlobFrom(t.url, masterPubkey);
-    } catch {
-      continue;
-    }
-    if (!blob || !verifyPrefsBlob(blob)) continue;
-    if (best && blob.blob_version <= best.version) continue;
-    try {
-      best = { version: blob.blob_version, contents: decryptPrefsBlob(blob.ciphertext_hex, blobKey) };
-    } catch {
-      // Wrong key or corrupt ciphertext — treat as no blob here.
-    }
-  }
-  return best;
 }
 
 /** A paired device holds a subkey seed, not the entropy the master key is
@@ -141,23 +111,18 @@ export async function startPrefsSync(onPulledChange: () => void): Promise<PrefsS
   const identity = await loadIdentity();
   if (!identity || !canSync(identity)) return null;
 
-  const masterPubkey = masterPublicKeyHex(identity.seed_hex);
-  const seed = masterSeedHex(identity.seed_hex);
-  const blobKey = derivePrefsBlobKey(seed);
-
-  const targets = await resolveTargets(masterPubkey);
+  const targets = await resolveTargets(masterPublicKeyHex(identity.seed_hex));
   if (targets.length === 0) return null;
+  const sync = new PrefsBlobSync({ entropy: identity.seed_hex, targets, retry: SESSION_RETRY });
 
   // --- Pull ---
-  const remote = await fetchBest(targets, masterPubkey, blobKey);
   // Anything the blob already held that this client does not manage (desktop's
   // typed voice_settings and blocked_users) is carried forward untouched on
   // every push below — dropping it would make the two clients fight.
-  let base: PrefsBlobContents = remote?.contents ?? { blocked_users: [], voice_settings: {} };
-  let version = remote?.version ?? 0;
+  const remote = await sync.pull();
 
   if (remote) {
-    const incoming = remote.contents.settings ?? {};
+    const incoming = { ...(remote.contents.settings ?? {}) };
     // hide_birthdays predates the generic map and desktop still writes it as a
     // typed field; fold it in when the map does not carry the key itself.
     if (incoming["wavvon.hideBirthdays"] === undefined && typeof remote.contents.hide_birthdays === "boolean") {
@@ -171,39 +136,13 @@ export async function startPrefsSync(onPulledChange: () => void): Promise<PrefsS
 
   async function push(overrides: Partial<PrefsBlobContents> = {}): Promise<boolean> {
     const settings = collectSyncedSettings();
-    const contents: PrefsBlobContents = {
-      ...base,
+    const accepted = await sync.push({
       ...overrides,
       settings,
       hide_birthdays: settings["wavvon.hideBirthdays"] === "true",
-    };
-    const ciphertextHex = encryptPrefsBlob(contents, blobKey);
-    version += 1;
-    const blob = buildPrefsBlob(seed, masterPubkey, version, ciphertextHex);
-    let accepted = false;
-    for (const t of targets) {
-      try {
-        await putPrefsBlobTo(t.url, blob);
-        accepted = true;
-      } catch {
-        // Unreachable hub, or another device won the version race. Either way
-        // the next tick re-reads and retries — the blob is small and the loser
-        // has nothing to merge, since only this user writes their own blob.
-      }
-    }
-    if (accepted) {
-      base = contents;
-      markSavedHubsSynced(settings);
-      return true;
-    }
-    // Every target refused: most likely a stale version counter (409). Re-read
-    // the highest version so the next attempt lands above it.
-    const fresh = await fetchBest(targets, masterPubkey, blobKey);
-    if (fresh && fresh.version >= version) {
-      version = fresh.version;
-      base = fresh.contents;
-    }
-    return false;
+    });
+    if (accepted) markSavedHubsSynced(settings);
+    return accepted;
   }
 
   // Pushes share one version counter, so two in flight would refuse each other.
@@ -215,10 +154,10 @@ export async function startPrefsSync(onPulledChange: () => void): Promise<PrefsS
   }
 
   const stickers: StickerCollectionApi = {
-    get: () => base.stickers ?? [],
+    get: () => sync.contents.stickers ?? [],
     mutate: (fn) => serial(async () => {
       for (let attempt = 0; attempt < 2; attempt++) {
-        const next = fn(base.stickers ?? []);
+        const next = fn(sync.contents.stickers ?? []);
         if (await push({ stickers: next })) {
           collectionListeners.forEach((l) => l());
           return next;
@@ -239,7 +178,7 @@ export async function startPrefsSync(onPulledChange: () => void): Promise<PrefsS
 
   // Nothing published yet and we do have local settings: seed the blob now so
   // a second device has something to pull without waiting for an edit here.
-  if (!remote) void serial(() => push());
+  if (!remote) void serial(async () => { if (await confirmedNoBlob(targets, sync.masterPubkey)) await push(); });
 
   setCollection(stickers);
   return {

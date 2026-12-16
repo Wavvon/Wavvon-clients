@@ -5,7 +5,7 @@ import { describe, it, expect } from "vitest";
 import fc from "fast-check";
 import { bytesToHex } from "../hex";
 import { ed25519 } from "@noble/curves/ed25519";
-import { buildPrefsBlob, subkeyCertSigningBytes, verifyPrefsBlob, type SubkeyCert } from "./wire";
+import { subkeyCertSigningBytes, type SubkeyCert } from "./wire";
 import { publicKeyHex, verifySubkeyCert } from "./crypto";
 
 const seed = fc.uint8Array({ minLength: 32, maxLength: 32 }).map(bytesToHex);
@@ -59,21 +59,6 @@ describe("subkey cert", () => {
         expect(bytes(a)).not.toBe(bytes(b));
       }),
       { numRuns: 200 },
-    );
-  });
-});
-
-describe("prefs blob", () => {
-  it("verifies for any ciphertext, and not once it changes", () => {
-    fc.assert(
-      fc.property(seed, fc.integer({ min: 0, max: 2 ** 31 }), fc.uint8Array({ minLength: 1, maxLength: 256 }), (master, version, ct) => {
-        const blob = buildPrefsBlob(master, publicKeyHex(master), version, bytesToHex(ct));
-        expect(verifyPrefsBlob(blob)).toBe(true);
-        const flipped = ct.slice();
-        flipped[0] ^= 1;
-        expect(verifyPrefsBlob({ ...blob, ciphertext_hex: bytesToHex(flipped) })).toBe(false);
-      }),
-      { numRuns: 50 },
     );
   });
 });

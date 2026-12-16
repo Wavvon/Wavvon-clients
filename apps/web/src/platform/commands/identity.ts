@@ -7,10 +7,14 @@ import {
   awaitPairingComplete,
   claimPairing,
   createPairingOffer,
+  ensureHomeHubDesignation as ensureHomeHubDesignationOnHub,
   ensureSelfDeviceCert as ensureSelfDeviceCertOnHub,
+  getHomeHubDesignation as getHomeHubDesignationOnHub,
+  getPrefsBlob as getPrefsBlobOnHub,
   listDeviceCerts as listDeviceCertsOnHub,
   listDeviceRevocations as listDeviceRevocationsOnHub,
   parsePairingCode,
+  putHomeHubDesignation as putHomeHubDesignationOnHub,
   registerDeviceCert as registerDeviceCertOnHub,
   revokeDevice as revokeDeviceOnHub,
   type ClaimedPairing,
@@ -19,10 +23,8 @@ import {
   type PairingHost,
   type PairingOffer,
 } from "@wavvon/sdk";
-import { buildHomeHubList } from "@wavvon/core";
 import { saveIdentity, holdsMasterSeed, type IdentityRecord } from "@identity/index";
-import { masterPublicKeyHex, masterSeedHex } from "../../identity/master";
-import { hubFetch, rawFetch, asHubApiError, HubApiError } from "../http";
+import { hubFetch, asHubApiError, HubApiError } from "../http";
 import { clientForToken, SESSION_RETRY } from "../hubClients";
 import { activeSession, allSessions } from "../session";
 
@@ -34,14 +36,12 @@ const CALL = { retry: SESSION_RETRY };
 // blob. Every write is self-authenticating: the hub verifies the envelope's
 // signature, so no session token is required (pairing's new device has none).
 
-export async function getHomeHubDesignation(pubkey: string): Promise<HomeHubList | null> {
-  try {
-    const res = await hubFetch(`/identity/${pubkey}/designation`);
-    return (await res.json()) as HomeHubList;
-  } catch (e) {
-    if (e instanceof HubApiError && e.status === 404) return null;
-    throw e;
-  }
+/** The designation the active hub holds for `pubkey`, or null when it holds
+ *  none (404). A transient failure throws: it is never "no designation", which
+ *  a caller would answer by publishing a fresh list over the real one. */
+export function getHomeHubDesignation(pubkey: string): Promise<HomeHubList | null> {
+  const { hub_url } = activeSession();
+  return asHubApiError(hub_url, () => getHomeHubDesignationOnHub(hub_url, pubkey, CALL));
 }
 
 /** A member's signed public profile on the active hub (`GET /profile/{pk}`):
@@ -57,11 +57,9 @@ export async function fetchPublicProfile(pubkey: string): Promise<PublicHubProfi
 }
 
 /** Publish a master-signed HomeHubList to the active hub. */
-export async function putHomeHubDesignation(list: HomeHubList): Promise<void> {
-  await hubFetch(`/identity/${list.master_pubkey}/designation`, {
-    method: "POST",
-    body: JSON.stringify(list),
-  });
+export function putHomeHubDesignation(list: HomeHubList): Promise<void> {
+  const { hub_url } = activeSession();
+  return asHubApiError(hub_url, () => putHomeHubDesignationOnHub(hub_url, list, CALL));
 }
 
 /** The first hub an account signs in to becomes its home hub. Personal-axis
@@ -76,16 +74,8 @@ export async function ensureHomeHubDesignation(
   hubUrl: string,
 ): Promise<void> {
   if (!holdsMasterSeed(identity)) return;
-  const pubkey = masterPublicKeyHex(identity.seed_hex);
-  if (await getHomeHubDesignation(pubkey)) return;
-  const list = buildHomeHubList(
-    masterSeedHex(identity.seed_hex),
-    pubkey,
-    [hubUrl.replace(/\/+$/, "")],
-    Math.floor(Date.now() / 1000),
-    1,
-  );
-  await putHomeHubDesignation(list);
+  const base = hubUrl.replace(/\/+$/, "");
+  await asHubApiError(base, () => ensureHomeHubDesignationOnHub(base, identity.seed_hex, CALL));
 }
 
 /** Every identity gets a device cert the first time it authenticates, not the
@@ -133,38 +123,9 @@ export async function revokeDevice(entropyHex: string, subkeyPubkey: string): Pr
 }
 
 /** Fetch the master's E2E-encrypted prefs blob — the hub holds ciphertext only. */
-export async function getPrefsBlob(masterPubkey: string): Promise<SignedPrefsBlob | null> {
-  try {
-    const res = await hubFetch(`/identity/${masterPubkey}/prefs`);
-    return (await res.json()) as SignedPrefsBlob;
-  } catch (e) {
-    if (e instanceof HubApiError && e.status === 404) return null;
-    throw e;
-  }
-}
-
-/** Same read against an explicit hub URL. The prefs endpoints are
- *  unauthenticated — the envelope carries its own master signature — so this
- *  reaches a home hub the user is not currently connected to. `hubUrl` must
- *  carry no trailing slash. */
-export async function getPrefsBlobFrom(hubUrl: string, masterPubkey: string): Promise<SignedPrefsBlob | null> {
-  try {
-    const res = await rawFetch(`${hubUrl}/identity/${masterPubkey}/prefs`);
-    return (await res.json()) as SignedPrefsBlob;
-  } catch {
-    // 404 (nothing published yet) and an unreachable hub are the same thing
-    // to the caller: this hub has no blob to offer.
-    return null;
-  }
-}
-
-/** Publish the master-signed prefs blob to one hub. The hub rejects a
- *  non-increasing blob_version with 409 — the caller re-reads and retries. */
-export async function putPrefsBlobTo(hubUrl: string, blob: SignedPrefsBlob): Promise<void> {
-  await rawFetch(`${hubUrl}/identity/${blob.master_pubkey}/prefs`, {
-    method: "PUT",
-    body: JSON.stringify(blob),
-  });
+export function getPrefsBlob(masterPubkey: string): Promise<SignedPrefsBlob | null> {
+  const { hub_url } = activeSession();
+  return asHubApiError(hub_url, () => getPrefsBlobOnHub(hub_url, masterPubkey, CALL));
 }
 
 // --- Pairing (hub/src/routes/pairing.rs) ---

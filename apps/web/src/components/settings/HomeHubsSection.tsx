@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Hub } from "@shared/types";
-import { masterSeedHex, buildHomeHubList, masterPubkeyOf, holdsMasterSeed, type IdentityRecord } from "@identity/index";
+import { buildHomeHubList } from "@wavvon/sdk";
+import { masterSeedHex, masterPubkeyOf, holdsMasterSeed, type IdentityRecord } from "@identity/index";
 import { getHomeHubDesignation, putHomeHubDesignation } from "@platform";
+import { useTranslation } from "react-i18next";
 import { HomeHubsPage } from "@wavvon/ui";
 
 // Personal-axis home-hub list (a master-signed HomeHubList). This is the
@@ -19,6 +21,8 @@ interface Props {
 export function HomeHubsSection({ hubs, activeHubUrl, account, extra }: Props) {
   const [saved, setSaved] = useState<string[] | null>(null);
   const [sequence, setSequence] = useState(0);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const { t } = useTranslation();
 
   // A paired device's seed is a *subkey* — deriving a master from it yields
   // a wrong identity. It knows the real master pubkey from its cert
@@ -34,20 +38,23 @@ export function HomeHubsSection({ hubs, activeHubUrl, account, extra }: Props) {
     let cancelled = false;
     setSaved(null);
     setSequence(0);
+    setLoadFailed(false);
     getHomeHubDesignation(pubkey)
       .then((cur) => {
         if (cancelled) return;
         setSaved(cur?.hubs ?? []);
         setSequence(cur?.sequence ?? 0);
       })
-      .catch(() => { if (!cancelled) setSaved([]); });
+      // An unreadable list is not an empty one: editing from that blank would
+      // publish over the real list at sequence 1.
+      .catch(() => { if (!cancelled) setLoadFailed(true); });
     return () => { cancelled = true; };
   }, [pubkey]);
 
   async function publish(urls: string[]) {
     if (!master) throw new Error("This device cannot sign a home hub list.");
     const nextSeq = sequence + 1;
-    const list = buildHomeHubList(master.seedHex, master.pubkey, urls, Math.floor(Date.now() / 1000), nextSeq);
+    const list = buildHomeHubList(master.seedHex, urls, Math.floor(Date.now() / 1000), nextSeq);
     await putHomeHubDesignation(list);
     setSequence(nextSeq);
     setSaved(urls);
@@ -62,9 +69,9 @@ export function HomeHubsSection({ hubs, activeHubUrl, account, extra }: Props) {
       saved={saved}
       known={hubs.map((h) => ({ url: h.hub_url, name: h.hub_name, icon: h.hub_icon, id: h.hub_id }))}
       currentHubUrl={activeHubUrl}
-      readOnly={isPairedDevice}
+      readOnly={isPairedDevice || loadFailed}
       onSave={publish}
-      extra={extra}
+      extra={<>{loadFailed && <p className="st-lead">{t("settings.homehubs.page.load_failed")}</p>}{extra}</>}
     />
   );
 }

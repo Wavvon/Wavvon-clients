@@ -2,17 +2,11 @@ import { describe, it, expect } from "vitest";
 import { ed25519 } from "@noble/curves/ed25519";
 import { bytesToHex, hexToBytes } from "../hex";
 import {
-  homeHubListSigningBytes,
   subkeyCertSigningBytes,
-  buildPrefsBlob,
-  prefsBlobSigningBytes,
-  verifyPrefsBlob,
-  buildHomeHubList,
   federatedPlaintextDmSigningBytes,
   federatedPlaintextDmV2SigningBytes,
   authChallengeSigningBytes,
   boundAuthChallengeSigningBytes,
-  type SignedPrefsBlob,
 } from "./wire";
 import { vector } from "./wireVectors";
 
@@ -33,16 +27,6 @@ describe("wire signing-bytes vectors", () => {
     }
   });
 
-  it("HomeHubList", () => {
-    const v = vector("home_hub_list");
-    const [pub, hubs, ts, seq, seed] = [v.str("master_pubkey"), v.strs("hubs"), v.num("issued_at"), v.num("sequence"), v.str("signer_seed")];
-    const sb = homeHubListSigningBytes(pub, hubs, ts, seq);
-    expect(bytesToHex(sb)).toBe(v.out("signing_bytes"));
-    expect(signHex(sb, seed)).toBe(v.out("signature"));
-    // Builder produces the same signature.
-    expect(buildHomeHubList(seed, pub, hubs, ts, seq).signature).toBe(v.out("signature"));
-  });
-
   it("SubkeyCert", () => {
     const v = vector("subkey_cert");
     expect(v.raw("not_after")).toBeNull();
@@ -58,35 +42,6 @@ describe("wire signing-bytes vectors", () => {
     expect(signHex(sb, v.str("signer_seed"))).toBe(v.out("signature"));
   });
 
-  it("SignedPrefsBlob", () => {
-    const v = vector("prefs_blob");
-    const [pub, version, ct] = [v.str("master_pubkey"), v.num("blob_version"), v.str("ciphertext")];
-    const sb = prefsBlobSigningBytes(pub, version, hexToBytes(ct));
-    expect(bytesToHex(sb)).toBe(v.out("signing_bytes"));
-    expect(signHex(sb, v.str("signer_seed"))).toBe(v.out("signature"));
-
-    const blob: SignedPrefsBlob = {
-      master_pubkey: pub,
-      blob_version: version,
-      ciphertext_hex: ct,
-      signature: v.out("signature"),
-    };
-    expect(verifyPrefsBlob(blob)).toBe(true);
-    expect(verifyPrefsBlob({ ...blob, blob_version: version + 1 })).toBe(false);
-  });
-
-  it("buildPrefsBlob produces exactly the envelope Rust signs and verifies", () => {
-    const v = vector("prefs_blob");
-    const [seed, pub, version, ct] = [v.str("signer_seed"), v.str("master_pubkey"), v.num("blob_version"), v.str("ciphertext")];
-    const blob = buildPrefsBlob(seed, pub, version, ct);
-    expect(blob.signature).toBe(v.out("signature"));
-    expect(verifyPrefsBlob(blob)).toBe(true);
-    // A version bump changes the signature — the hub's monotonic counter is
-    // inside the signed bytes, so a replay at a lower version cannot verify.
-    const bumped = buildPrefsBlob(seed, pub, version + 1, ct);
-    expect(bumped.signature).not.toBe(blob.signature);
-    expect(verifyPrefsBlob(bumped)).toBe(true);
-  });
 });
 
 describe("recovery-attestation wire vectors", () => {
