@@ -1,7 +1,8 @@
 import { useMemo } from "react";
-import { activeSession, allSessions } from "@platform";
+import { allSessions } from "@platform";
 import { useWhisper as useSharedWhisper } from "@wavvon/ui";
 import type { WhisperTarget } from "@wavvon/ui";
+import { currentRoom } from "../platform/voiceRoom";
 import { loadWhisperLists, saveWhisperLists } from "../utils/whisperLists";
 import { loadWhisperOptout, saveWhisperOptout } from "../utils/whisperOptout";
 
@@ -11,7 +12,7 @@ interface UseWhisperParams {
 }
 
 // Web's platform half of the shared whisper hook: localStorage for the named
-// lists and the opt-out, and the existing hub WebSocket for transport.
+// lists and the opt-out, and the voice room (the SDK) for transport.
 //
 // The opt-out goes to *every* connected session, not just the active hub. The
 // hub holds it per connection, and a user who opted out meant it everywhere.
@@ -23,16 +24,18 @@ export function useWhisper({ activeHubId, voiceChannelId }: UseWhisperParams) {
         saveWhisperLists(hubId, lists),
       loadOptout: loadWhisperOptout,
       saveOptout: saveWhisperOptout,
+      // The room's own call, so a whisper in an alliance room reaches the hub
+      // that carries it.
       sendStart: (targets: WhisperTarget[]) => {
         try {
-          activeSession().ws?.startWhisper(targets.map((t) => ({ type: t.type, id: t.id })));
+          currentRoom()?.startWhisper(targets.map((t) => ({ type: t.type, id: t.id })));
         } catch {
           /* not connected */
         }
       },
       sendStop: () => {
         try {
-          activeSession().ws?.stopWhisper();
+          currentRoom()?.stopWhisper();
         } catch {
           /* not connected */
         }

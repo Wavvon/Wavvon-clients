@@ -8,6 +8,7 @@ import {
   type Session,
 } from "@wavvon/sdk";
 import { loadIdentity } from "../identity/store";
+import { dmStore } from "./dmStore";
 import { allSessions, getSessionClient, setSession, setSessionClient } from "./session";
 import { loadSavedHubs, saveToken } from "./storage";
 
@@ -77,6 +78,7 @@ export async function clientForToken(
     identity: sdkIdentity(identity),
     session: { token, scope: "member", canonicalPubkey: "" },
     retry: SESSION_RETRY,
+    dhPins: dmStore(),
     securityNonce: identity.security_nonce,
     securityLevel: identity.security_level,
     onSession: (session) => {

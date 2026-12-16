@@ -1,54 +1,19 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import type { RefObject } from "react";
-import { activeSession, activeHubSupports, getMyChannelPermissions, fetchSoundboardAudioBytes, markSoundboardPlayed, fetchDhKey, HubApiError } from "@platform";
-import { raiseHand, lowerHand, grantTalk, listRaisedHands, listVoicePins, pinVoice, unpinVoice } from "../platform/commands/voice";
+import type { VoiceEvent } from "@wavvon/sdk";
+import { activeSession, activeHubSupports, getMyChannelPermissions, fetchSoundboardAudioBytes, markSoundboardPlayed, HubApiError } from "@platform";
 import type { MyChannelPermissions } from "@platform";
-import { playSound, playVoiceTone, formatPubkey, createPositionCoalescer, isVoiceJoinNotGranted, type PositionCoalescer } from "@wavvon/core";
+import { playSound, playVoiceTone, formatPubkey, isVoiceJoinNotGranted } from "@wavvon/core";
 import { useBatchedAnnouncement, ROOM_MAP_ATTENUATION, heardSpeakers } from "@wavvon/ui";
 import i18n from "@wavvon/i18n";
-import type { Channel, VoiceParticipant, MeInfo, SoundboardClip } from "@shared/types";
+import type { VoiceParticipant, MeInfo, SoundboardClip } from "@shared/types";
 import { getScoped, setScoped } from "../utils/accountScope";
 import { loadPttConfig } from "../utils/pttConfig";
-import { loadIdentity } from "../identity/store";
-import { resolveDmSendAttribution } from "../platform/commands/dhKeys";
 import { VoiceSession, type AudioProfileConfig } from "../platform/voice";
-import { voiceErrorMessage, VoiceTransportError, VOICE_JOIN_TIMEOUT } from "../platform/voiceErrors";
-import type { HubWebSocket } from "../platform/ws";
-import {
-  mintAllianceVoiceGrant,
-  openAllianceVoiceVisit,
-  OwnerHubUnsupportedError,
-  type AllianceVoiceVisit,
-} from "../platform/commands/allianceVoice";
+import { voiceErrorMessage } from "../platform/voiceErrors";
+import { currentRoom, joinAllianceRoom, joinHubRoom, roomCall, setCurrentRoom, type ChannelSink, type JoinedRoom } from "../platform/voiceRoom";
+import { mintAllianceVoiceGrant, OwnerHubUnsupportedError } from "../platform/commands/allianceVoice";
 import type { VoiceZone, VoiceZoneAttenuation } from "../platform/voice";
-
-// The `voice_joined` reply to `voice_join`: the roster, our relay id and the
-// token that binds our WebRTC session (voice-transport-v3.md).
-interface VoiceJoinedMsg {
-  channel_id: string;
-  sender_id: number;
-  participants: { sender_id: number; public_key: string }[];
-  voice_token: string;
-}
-
-const VOICE_JOIN_TIMEOUT_MS = 10_000;
-// Keys and key requests held while no session exists; a room's worth, and a
-// bound so a socket that keeps sending them cannot grow it without end.
-const MAX_EARLY_KEYS = 64;
-
-// Tell the hub we are out of the room. The hub treats the WS message as the
-// sole authority for roster membership -- a closed voice data channel only
-// clears the audio handle -- so skipping this left the pubkey in the channel
-// participant list until the whole WS dropped: a ghost member after leaving,
-// and the same identity listed in two rooms at once across two clients.
-// The socket is a parameter because the room is not always on our own hub:
-// voice in an alliance channel lives on the *owning* hub, over a second,
-// voice-only session, and leaving has to be told to the hub that has us in
-// its roster.
-function sendVoiceLeave(ws: HubWebSocket | null | undefined, channelId: string | null) {
-  if (!channelId) return;
-  try { ws?.leaveVoice(channelId); } catch { /* socket already gone */ }
-}
 
 // The voice audio profile is persisted by SettingsPage under this key; read
 // it here so the saved profile is actually applied to the live session.
@@ -110,31 +75,14 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
   const [selfDeafened, setSelfDeafened] = useState(false);
   const [micBelowGate, setMicBelowGate] = useState(false);
   const voiceSessionRef = useRef<VoiceSession | null>(null);
-  // The hub answers a voice join with `voice_zone_state` before the session
-  // exists; it waits here and the session takes it when created.
-  const earlyZonesRef = useRef<{ channelId: string; zones: VoiceZone[] } | null>(null);
-  // The same for the peers' keys and key requests: the hub asks the others
-  // for their keys right after `voice_joined`, and a peer whose DH key for us
-  // is cached answers before the session exists. Dropping that key left the
-  // sender silent for the whole session (Wavvon-clients#771).
-  const earlyKeysRef = useRef<Array<
-    { kind: "key"; from: string; ciphertext: string; nonce: string } | { kind: "request"; pubkey: string }
-  >>([]);
   useEffect(() => { voiceSessionRef.current?.setSilenced(silencedUsers); }, [silencedUsers]);
-  // A join in flight, waiting for the main WS to reply with `voice_joined`
-  // (resolved from onVoiceState below — see the CRITICAL note on
-  // handleVoiceJoin for why this can't be a plain local variable).
-  const pendingVoiceJoinRef = useRef<{ resolve: (m: VoiceJoinedMsg) => void; reject: (e: Error) => void } | null>(null);
-  // A `voice_rtc_offer` in flight (voice-transport-v3.md), settled the same way.
-  const pendingRtcAnswerRef = useRef<{ resolve: (sdp: string) => void; reject: (e: Error) => void } | null>(null);
   // The channel a join is under way for. Each `voice_join` makes the hub mint
   // a new single-use token and drop the previous one, so a second click while
   // the first join is still waiting cancels it: thirteen clicks after a slow
   // join meant thirteen refused sessions and no voice at all (#257).
   const joiningVoiceRef = useRef<string | null>(null);
-  // The join in flight, so the next one waits for it (#773): two joins share
-  // the single-slot pendingVoiceJoinRef/pendingRtcAnswerRef, and a queued
-  // event move arrives right after voice_joined, mid-join.
+  // The join in flight, so the next one waits for it (#773): a queued event
+  // move arrives right after voice_joined, mid-join.
   const joinChainRef = useRef<Promise<void>>(Promise.resolve());
   const [voiceGains, setVoiceGains] = useState<Record<string, number>>(() => {
     try { return JSON.parse(getScoped("wavvon.voice_gains") || "{}") as Record<string, number>; }
@@ -254,97 +202,45 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     return () => { cancelled = true; };
   }, [voiceChannelId]);
 
-  // The socket the current room lives on: our own hub normally, the owning
-  // hub's voice-only session while visiting an alliance channel. Every voice
-  // message — join, leave, watch, key offers, speaking — must go to the hub
-  // that has us in its roster, and for a visit that is not the active hub.
-  const voiceVisitRef = useRef<AllianceVoiceVisit | null>(null);
-  function voiceWs(): HubWebSocket | null | undefined {
-    if (voiceVisitRef.current) return voiceVisitRef.current.ws;
-    try { return activeSession().ws; } catch { return null; }
-  }
-
-  // Ends a visit, if one is open. Safe to call when there is none.
-  function closeVoiceVisit() {
-    voiceVisitRef.current?.close();
-    voiceVisitRef.current = null;
-  }
+  // An alliance visit lives on the owning hub, on a voice-only socket the SDK
+  // opened for it, not on the app's own: events the room reports are applied to
+  // the screen here, because nothing in the handler registry hears that socket.
+  const voiceVisitRef = useRef<{ hubUrl: string } | null>(null);
+  const latestRef = useRef<{ onVoiceState: (raw: unknown) => void; handleVoiceLeave: () => void } | null>(null);
 
   // Tear the current room down before opening another. Without this, repeated
   // joins stack independent VoiceSessions (joining several rooms at once)
   // and only the last is tracked, so leaving leaves the earlier ones connected
   // as stale roster entries that block temp-channel cleanup. stop() sets
-  // closed=true before closing the transport, so the old session's onClose
-  // does not fire and cannot clobber the new session's state.
+  // closed=true before the room leaves, so the old session's onClose does not
+  // fire and cannot clobber the new session's state.
   function teardownCurrentVoice() {
-    earlyKeysRef.current = [];
     if (voiceSessionRef.current) {
       extRef.current.stopVideoSessionOnly();
       voiceSessionRef.current.stop();
       voiceSessionRef.current = null;
-      sendVoiceLeave(voiceWs(), voiceChannelIdRef.current);
     }
-    closeVoiceVisit();
+    setCurrentRoom(null);
+    voiceVisitRef.current = null;
   }
 
-  // Everything after `voice_join` is answered, and it is identical whether the
-  // room is on our hub or on an allied one — a visitor is an ordinary pubkey
-  // in the owner's maps, dialing the owner's relay with the owner's token.
-  // `ws` is read at call time so a reconnect on our own hub still lands on the
-  // live socket.
-  async function startVoiceSession(
-    targetChannelId: string,
-    joined: VoiceJoinedMsg,
-    ws: () => HubWebSocket | null | undefined,
-  ) {
-    const identity = await loadIdentity();
-    if (!identity) throw new Error("No identity");
+  // Everything around the room is the same whether it is on our hub or on an
+  // allied one; only `join` differs. The mic is opened first, so a permission
+  // prompt cannot leave a joined room silent, and the room is joined by the
+  // SDK, which listens to the socket from the moment it asks for the room: keys,
+  // roster and zones the hub pushes right after `voice_joined` wait in its queue
+  // until the session reads them (Wavvon-clients#771).
+  async function startVoiceSession(targetChannelId: string, join: (onChannel: ChannelSink) => Promise<JoinedRoom>) {
     const myPk = publicKeyRef.current ?? "";
-    // The room's hub: the owning hub on a visit. One without WebRTC voice
-    // predates voice transport v3 and speaks only WebTransport, which this
-    // client no longer carries.
-    const visit = voiceVisitRef.current;
-    const rtcCapable = visit ? visit.capabilities.includes("voice.webrtc") : activeHubSupports("voice.webrtc");
-    const hubUrl = visit?.hubUrl ?? activeSession().hub_url;
-    if (!rtcCapable) throw new VoiceTransportError(hubUrl, "unsupported", "the hub does not offer voice.webrtc", 0);
-
-    const session = new VoiceSession(
+    const visit = voiceVisitRef.current !== null;
+    const session: VoiceSession = new VoiceSession(
       {
-        channelId: joined.channel_id,
-        senderId: joined.sender_id,
-        participants: joined.participants,
-        token: joined.voice_token,
-        hubUrl,
-        rtcSignal: (token, sdp) => awaitRtcAnswer(ws(), token, sdp),
-      },
-      {
-        // `channelId` is where the join actually landed — for a spawner
-        // channel the hub creates a personal sibling room and the join
-        // lands there instead, never in the spawner itself.
-        onReady: (_senderId, _participants, channelId) => {
-          setVoiceChannelId(channelId);
-          setVoiceHubUrl(hubUrl);
-          if (voiceSoundsOn()) { try { playVoiceTone("up"); } catch { /* audio not ready */ } }
-          setSelfMuted(false);
-          setSelfDeafened(false);
-          const me = meInfoRef.current;
-          if (me) {
-            setVoicePartByChannel((prev) => {
-              const existing = prev[channelId] ?? [];
-              if (existing.some((p) => p.public_key === me.public_key)) return prev;
-              return { ...prev, [channelId]: [...existing, { public_key: me.public_key, display_name: me.display_name }] };
-            });
-          }
-          try { ws()?.watchVoice(channelId); } catch {}
-          // Spin up the video session now (camera off) so it catches the
-          // hub's video_participants roster pushed at voice-join.
-          extRef.current.createVideoSession(channelId);
-          if (channelId !== targetChannelId) {
-            refetchChannels();
-          }
-        },
         onClose: () => {
+          if (voiceSessionRef.current !== session) return;
           voiceSessionRef.current = null;
+          session.stop();
+          setCurrentRoom(null);
+          voiceVisitRef.current = null;
           extRef.current.disposeVideo();
           setVoiceChannelId(null);
           setVoiceHubUrl(null);
@@ -355,14 +251,8 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
           extRef.current.clearVoiceChannelNameHint();
           setSelfMuted(false);
           setSelfDeafened(false);
-          sendVoiceLeave(ws(), voiceChannelIdRef.current);
-          closeVoiceVisit();
         },
-        sendKeyOffer: (channelId, bundles) => {
-          try { ws()?.sendVoiceKeyOffer(channelId, bundles); } catch {}
-        },
-        sendSpeaking: (channelId, speaking) => {
-          try { ws()?.sendVoiceSpeaking(channelId, speaking); } catch {}
+        onSpeaking: (speaking) => {
           // The hub tells everyone else; your own row lights from the local
           // detector, which is also the only signal while you are invisible.
           const me = publicKeyRef.current;
@@ -376,91 +266,107 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
           }
         },
         onGateWarning: setMicBelowGate,
+        onRoomEvent: (ev) => { if (voiceVisitRef.current) applyVisitEvent(ev); },
       },
       loadVoiceAudioProfile(),
       myPk,
-      identity.seed_hex,
-      // Against the hub the *room* is on, not the hub we are logged into.
-      // A DH key is published per hub, and in an alliance room every other
-      // participant is a member of the owning hub and a stranger to ours —
-      // so looking them up here answered 404, which the voice key manager
-      // reads as "skip this peer". The visitor could then neither wrap its
-      // key for them nor unwrap theirs, so every datagram was discarded at
-      // the key lookup: roster, transport and relay all correct, and silence.
-      (pk: string) => fetchDhKey(pk, voiceVisitRef.current?.hubUrl),
-      // Same identity-resolution rule as the DM path (commands/dms.ts):
-      // the wrap/unwrap scalar must be the one behind the DH key published
-      // under our roster pubkey — on a paired device that's the unwrapped
-      // canonical scalar, NOT this device's seed-derived key.
-      resolveDmSendAttribution(identity).dhPriv,
     );
-    // Expose the session BEFORE start(): voice_key_received / roster updates
-    // for us arrive over the WS while start() is still connecting
-    // the data channel, and the handlers deliver them via this ref —
-    // set-after-start silently dropped every early key.
     voiceSessionRef.current = session;
     session.setSilenced(silencedRef.current);
-    const early = earlyZonesRef.current;
-    earlyZonesRef.current = null;
-    if (early?.channelId === joined.channel_id) session.handleZoneState(early.channelId, early.zones);
-    // A key meant for another room fails to unwrap (the channel is bound into
-    // the wrap), so handing over everything that waited is safe.
-    const earlyKeys = earlyKeysRef.current;
-    earlyKeysRef.current = [];
-    for (const k of earlyKeys) {
-      if (k.kind === "key") session.handleKeyReceived(k.from, k.ciphertext, k.nonce);
-      else session.handleKeyRequest(k.pubkey);
-    }
+    setVoiceHands(null);
+    setVoicePins(null);
+    let joined: JoinedRoom | null = null;
     try {
-      await session.start();
+      await session.prepare();
+      joined = await join((channel) => session.adoptChannel(channel));
+      if (voiceSessionRef.current !== session) {
+        void joined.room.leave().catch(() => {});
+        return;
+      }
+      setCurrentRoom(joined);
+      await session.run(joined.room);
     } catch (e) {
-      voiceSessionRef.current = null;
+      if (voiceSessionRef.current === session) voiceSessionRef.current = null;
+      setCurrentRoom(null);
+      session.stop();
+      void joined?.room.leave().catch(() => {});
+      // The hub may already hold us in the roster when the transport failed.
+      if (!joined && !visit) { try { activeSession().ws?.leaveVoice(targetChannelId); } catch { /* socket gone */ } }
       throw e;
     }
+
+    const room = joined.room;
+    const channelId = room.channelId;
+    setVoiceChannelId(channelId);
+    setVoiceHubUrl(joined.hubUrl);
+    if (voiceSoundsOn()) { try { playVoiceTone("up"); } catch { /* audio not ready */ } }
+    setSelfMuted(false);
+    setSelfDeafened(false);
+    const me = meInfoRef.current;
+    if (me) {
+      setVoicePartByChannel((prev) => {
+        const existing = prev[channelId] ?? [];
+        if (existing.some((p) => p.public_key === me.public_key)) return prev;
+        return { ...prev, [channelId]: [...existing, { public_key: me.public_key, display_name: me.display_name }] };
+      });
+    }
+    if (!visit) { try { activeSession().ws?.watchVoice(channelId); } catch { /* ws not ready */ } }
+    // Spin up the video session now (camera off) so it catches the
+    // hub's video_participants roster pushed at voice-join.
+    extRef.current.createVideoSession(channelId);
+    if (channelId !== targetChannelId) refetchChannels();
+
+    // An older hub never sends may_speak; the room reads a missing field as "may speak".
+    setMaySpeak(room.maySpeak);
+    // Hands raised and pins set before we arrived: the pushes only cover what changes.
+    if (visit || activeHubSupports("voice.hands")) {
+      room.raisedHands()
+        .then((keys) => setVoiceHands((prev) => prev?.channelId === channelId ? prev : { channelId, keys }))
+        .catch(() => { /* the next voice_hands corrects it */ });
+    }
+    if (visit || activeHubSupports("voice.pins")) {
+      room.listPins()
+        .then((r) => {
+          setVoicePins((prev) => prev?.channelId === channelId ? prev : { channelId, keys: r.publicKeys });
+          setCanPinIn(r.canPin ? channelId : null);
+        })
+        .catch(() => { /* the next voice_pins corrects the stage; no pin button meanwhile */ });
+    }
   }
 
-  // Sends `voice_rtc_offer` and waits for the hub's answer, or its refusal
-  // (an `error` with that context), both settled by onVoiceState.
-  function awaitRtcAnswer(ws: HubWebSocket | null | undefined, token: string, sdp: string) {
-    return new Promise<string>((resolve, reject) => {
-      pendingRtcAnswerRef.current = { resolve, reject };
-      try {
-        if (!ws) throw new Error("hub socket closed");
-        ws.sendVoiceRtcOffer(token, sdp);
-      } catch (e) {
-        pendingRtcAnswerRef.current = null;
-        reject(e as Error);
-        return;
-      }
-      setTimeout(() => {
-        if (pendingRtcAnswerRef.current) {
-          pendingRtcAnswerRef.current = null;
-          reject(new Error("no voice_rtc_answer"));
-        }
-      }, VOICE_JOIN_TIMEOUT_MS);
-    });
-  }
-
-  // Sends `voice_join` on `ws` and waits for the hub's `voice_joined` reply,
-  // which onVoiceState settles (see the CRITICAL note on handleVoiceJoin for
-  // why the promise lives in a ref).
-  function awaitVoiceJoined(ws: HubWebSocket | null | undefined, targetChannelId: string) {
-    return new Promise<VoiceJoinedMsg>((resolve, reject) => {
-      pendingVoiceJoinRef.current = { resolve, reject };
-      try {
-        ws?.joinVoice(targetChannelId);
-      } catch (e) {
-        pendingVoiceJoinRef.current = null;
-        reject(e as Error);
-        return;
-      }
-      setTimeout(() => {
-        if (pendingVoiceJoinRef.current) {
-          pendingVoiceJoinRef.current = null;
-          reject(new Error(VOICE_JOIN_TIMEOUT));
-        }
-      }, VOICE_JOIN_TIMEOUT_MS);
-    });
+  // What a visited room reports, as the screen already takes it from the
+  // handler registry on our own hub.
+  function applyVisitEvent(ev: VoiceEvent) {
+    const channel_id = currentRoom()?.channelId;
+    if (!channel_id) return;
+    const { onVoiceState: apply, handleVoiceLeave: leave } = latestRef.current!;
+    switch (ev.type) {
+      case "roster":
+        apply({
+          type: "voice_roster_update",
+          channel_id,
+          participants: ev.participants.map((p) => ({ sender_id: p.senderId, public_key: p.publicKey, display_name: p.displayName })),
+        });
+        break;
+      case "speaking":
+        apply({ type: "voice_participant_speaking", channel_id, public_key: ev.publicKey, speaking: ev.speaking });
+        break;
+      case "self_state":
+        apply({ type: "voice_participant_self_state", channel_id, public_key: ev.publicKey, muted: ev.muted, deafened: ev.deafened });
+        break;
+      case "hands":
+        apply({ type: "voice_hands", channel_id, public_keys: ev.publicKeys });
+        break;
+      case "pins":
+        apply({ type: "voice_pins", channel_id, public_keys: ev.publicKeys });
+        break;
+      case "talk_granted":
+        apply({ type: "voice_talk_granted", channel_id, public_key: publicKeyRef.current });
+        break;
+      case "kicked":
+        leave();
+        break;
+    }
   }
 
   // Accepts a bare channel id too — a voice_move push's destination (events.md
@@ -487,12 +393,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     if (joiningVoiceRef.current !== targetChannelId) return;
     teardownCurrentVoice();
     try {
-      // voice-transport-v2.md "Join flow": voice_join travels over the main
-      // WS; the voice_joined reply carries the token for voice_rtc_offer.
-      const joined = await awaitVoiceJoined(activeSession().ws, targetChannelId);
-      await startVoiceSession(targetChannelId, joined, () => {
-        try { return activeSession().ws; } catch { return null; }
-      });
+      await startVoiceSession(targetChannelId, (onChannel) => joinHubRoom(targetChannelId, onChannel));
     } catch (e) {
       showHubError(voiceErrorMessage(e));
     } finally {
@@ -502,10 +403,9 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
 
   // Voice in a channel another hub shares with an alliance (alliances.md).
   // Our hub signs a grant, the owning hub redeems it into a voice-only
-  // session, and from `voice_join` onward this is the ordinary flow against a
-  // different socket.
+  // session, and the room is then the ordinary one on a different socket.
   //
-  // `confirmJoin` is asked before anything is minted: the visitor's IP reaches
+  // `confirmJoin` is asked before anything is joined: the visitor's IP reaches
   // the owning hub, so the hub being dialed is named to the user first. It
   // returns false to abort.
   async function handleAllianceVoiceJoin(
@@ -529,19 +429,10 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
       // leave us live in both.
       teardownCurrentVoice();
 
-      const visit = await openAllianceVoiceVisit(minted, {
-        // A visitor socket carries voice and nothing else — the owning hub's
-        // allowlist drops the rest, and we have no membership there to render.
-        onVoiceState,
-        onVoiceKeyReceived,
-        onVoiceKeyRequest,
-      });
-      voiceVisitRef.current = visit;
-
-      const joined = await awaitVoiceJoined(visit.ws, channelId);
-      await startVoiceSession(channelId, joined, () => voiceVisitRef.current?.ws ?? null);
+      voiceVisitRef.current = { hubUrl: minted.owner_hub_url };
+      await startVoiceSession(channelId, (onChannel) => joinAllianceRoom(allianceId, channelId, minted, onChannel));
     } catch (e) {
-      closeVoiceVisit();
+      voiceVisitRef.current = null;
       if (e instanceof OwnerHubUnsupportedError) {
         showHubError(i18n.t("voice.error.alliance_unsupported"));
         return;
@@ -562,7 +453,8 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     extRef.current.stopWhisperIfActive();
     voiceSessionRef.current?.stop();
     voiceSessionRef.current = null;
-    earlyKeysRef.current = [];
+    setCurrentRoom(null);
+    voiceVisitRef.current = null;
     setVoiceChannelId(null);
     setVoiceHubUrl(null);
     setMaySpeak(true);
@@ -572,8 +464,6 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     extRef.current.clearVoiceChannelNameHint();
     setSelfMuted(false);
     setSelfDeafened(false);
-    sendVoiceLeave(voiceWs(), channelId);
-    closeVoiceVisit();
     const me = meInfoRef.current;
     if (me && channelId) {
       setVoicePartByChannel((prev) => {
@@ -595,7 +485,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
   useEffect(() => {
     // An alliance visit talks to a hub whose capabilities we have not read.
     if (!voiceChannelId || voiceVisitRef.current || !activeHubSupports("voice.mute.state")) return;
-    try { voiceWs()?.sendVoiceSelfState(voiceChannelId, !pttConfig.enabled && selfMuted, selfDeafened); } catch { /* ws not ready */ }
+    try { activeSession().ws?.sendVoiceSelfState(voiceChannelId, !pttConfig.enabled && selfMuted, selfDeafened); } catch { /* ws not ready */ }
   }, [voiceChannelId, selfMuted, selfDeafened, pttConfig.enabled]);
 
   function handleToggleMute() {
@@ -649,47 +539,12 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
 
   // WS arms — plugged into App's handler registry after its own hub-id filter.
   function onVoiceState(raw: unknown) {
-    // voice_join's reply (voice-transport-v2.md "Join flow") — settle
-    // handleVoiceJoin's pending promise before the generic handling below.
-    const joinReply = raw as { type?: string };
-    if (joinReply.type === "voice_joined" && pendingVoiceJoinRef.current) {
-      pendingVoiceJoinRef.current.resolve(raw as VoiceJoinedMsg);
-      pendingVoiceJoinRef.current = null;
-    }
-    const rtcReply = raw as { type?: string; sdp?: string; message?: string };
-    if (rtcReply.type === "voice_rtc_answer" && pendingRtcAnswerRef.current) {
-      pendingRtcAnswerRef.current.resolve(rtcReply.sdp ?? "");
-      pendingRtcAnswerRef.current = null;
-    } else if (rtcReply.type === "error" && pendingRtcAnswerRef.current) {
-      pendingRtcAnswerRef.current.reject(new Error(rtcReply.message ?? "voice_rtc_offer refused"));
-      pendingRtcAnswerRef.current = null;
-    }
-
     const m = raw as { type?: string; channel_id?: string; participants?: VoiceParticipant[]; participant?: VoiceParticipant; public_key?: string; speaking?: boolean; may_speak?: boolean; public_keys?: string[]; muted?: boolean; deafened?: boolean };
     if (!m.channel_id) return;
     const channelId = m.channel_id;
 
-    if (m.type === "voice_joined") {
-      // An older hub never sends may_speak; a missing field is not "muted".
-      setMaySpeak(m.may_speak !== false);
-      setVoiceHands(null);
-      // Hands raised before we arrived: the push only covers what changes.
-      if (activeHubSupports("voice.hands")) {
-        listRaisedHands(channelId)
-          .then((keys) => setVoiceHands((prev) => prev?.channelId === channelId ? prev : { channelId, keys }))
-          .catch(() => { /* the next voice_hands corrects it */ });
-      }
-      setVoicePins(null);
-      if (activeHubSupports("voice.pins")) {
-        listVoicePins(channelId)
-          .then((r) => {
-            setVoicePins((prev) => prev?.channelId === channelId ? prev : { channelId, keys: r.public_keys });
-            setCanPinIn(r.can_pin ? channelId : null);
-          })
-          .catch(() => { /* the next voice_pins corrects the stage; no pin button meanwhile */ });
-      }
-      return;
-    }
+    // The room (the SDK) answers `voice_joined`; what it says is read off it once joined.
+    if (m.type === "voice_joined") return;
     if (m.type === "voice_pins") {
       setVoicePins({ channelId, keys: m.public_keys ?? [] });
       return;
@@ -703,16 +558,10 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
       return;
     }
 
-    if (m.type === "voice_roster_update" && m.participants) {
-      const rosterParticipants = m.participants as unknown as Array<{ sender_id: number; public_key: string }>;
-      voiceSessionRef.current?.handleRosterUpdate(rosterParticipants);
-    }
-
     if (m.type === "voice_participant_left") {
       if (!m.public_key) return;
       const leftKey = m.public_key;
       if (channelId === voiceChannelIdRef.current) {
-        voiceSessionRef.current?.handleParticipantLeft(leftKey);
         if (leftKey !== publicKeyRef.current) {
           const left = voicePartByChannelRef.current[channelId]?.find((p) => p.public_key === leftKey);
           announceVoice(i18n.t("voice.announce.left", { name: left?.display_name || formatPubkey(leftKey) }));
@@ -774,8 +623,6 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
   function onVoiceZoneState(raw: unknown) {
     const m = raw as { channel_id?: string; zones?: VoiceZone[] };
     if (!m.channel_id || !m.zones) return;
-    if (voiceSessionRef.current) voiceSessionRef.current.handleZoneState(m.channel_id, m.zones);
-    else earlyZonesRef.current = { channelId: m.channel_id, zones: m.zones };
     // Only sent on our own voice join, so it is the room we are in.
     const z = m.zones[0];
     const me = publicKeyRef.current;
@@ -786,12 +633,6 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
   function onVoiceZoneCreated(raw: unknown) {
     const m = raw as { zone_id?: string; name?: string; coordinate_system?: string; attenuation?: VoiceZoneAttenuation };
     if (!m.zone_id || !m.name || !m.coordinate_system || !m.attenuation) return;
-    voiceSessionRef.current?.handleZoneCreated({
-      zone_id: m.zone_id,
-      name: m.name,
-      coordinate_system: m.coordinate_system,
-      attenuation: m.attenuation,
-    });
     const zoneId = m.zone_id;
     setRoomZone((cur) => cur ?? { zoneId, positions: {} });
   }
@@ -799,7 +640,6 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
   function onVoiceZoneDestroyed(raw: unknown) {
     const m = raw as { zone_id?: string };
     if (!m.zone_id) return;
-    voiceSessionRef.current?.handleZoneDestroyed(m.zone_id);
     setRoomZone((cur) => (cur?.zoneId === m.zone_id ? null : cur));
   }
 
@@ -810,7 +650,6 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     if (!m.zone_id || !m.pubkey || !m.position) return;
     const { zone_id: zoneId, pubkey, position } = m;
     if (pubkey === publicKeyRef.current) confirmedSelfRef.current[zoneId] = position;
-    voiceSessionRef.current?.handlePositionUpdated(zoneId, pubkey, position);
     setRoomZone((cur) => (cur?.zoneId === zoneId ? { ...cur, positions: { ...cur.positions, [pubkey]: position } } : cur));
   }
 
@@ -835,35 +674,26 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
 
   // The hub checks channels.manage for both; this only asks.
   function enableRoomMap() {
-    voiceWs()?.send({
-      type: "voice_zone_create",
-      zone_id: crypto.randomUUID(),
-      name: "room",
-      coordinate_system: "2d",
-      attenuation: ROOM_MAP_ATTENUATION,
-      auth_mode: "any_channel_member",
-    });
+    currentRoom()?.createZone(crypto.randomUUID(), "room", "2d", ROOM_MAP_ATTENUATION, "any_channel_member");
   }
 
   function disableRoomMap() {
-    if (roomZone) voiceWs()?.send({ type: "voice_zone_destroy", zone_id: roomZone.zoneId });
+    if (roomZone) currentRoom()?.destroyZone(roomZone.zoneId);
   }
-
-  // One coalescer for the map and for a mini-app: the hub drops updates closer
-  // than 30 ms, so clicks and arrow keys must not outrun it either.
-  const sendPositionRef = useRef<(zoneId: string, position: number[]) => void>(() => {});
-  sendPositionRef.current = (zoneId, position) => {
-    voiceWs()?.send({ type: "voice_position_update", zone_id: zoneId, position });
-  };
-  const positionCoalescerRef = useRef<PositionCoalescer | null>(null);
-  positionCoalescerRef.current ??= createPositionCoalescer((z, p) => sendPositionRef.current(z, p));
-  useEffect(() => () => positionCoalescerRef.current?.cancel(), []);
 
   function moveInRoom(position: number[], zoneId?: string) {
     const me = publicKeyRef.current;
     const zone = roomZone && (zoneId === undefined || zoneId === roomZone.zoneId) ? roomZone : null;
     if (!zone || !me) return;
-    positionCoalescerRef.current?.push(zone.zoneId, position);
+    // One path for the map and for a mini-app: the room sends at most one
+    // position every 50 ms (the hub drops closer ones), the newest of them.
+    // A position it refuses to send is a refusal like the hub's own.
+    try {
+      currentRoom()?.setPosition(zone.zoneId, position);
+    } catch {
+      onVoicePositionRefused();
+      return;
+    }
     voiceSessionRef.current?.setMyPosition(zone.zoneId, position);
     setRoomZone((cur) => (cur?.zoneId === zone.zoneId ? { ...cur, positions: { ...cur.positions, [me]: position } } : cur));
   }
@@ -871,30 +701,6 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
   function moveInRoomForApp(appTitle: string, zoneId: string, position: number[]) {
     setRoomMover(appTitle);
     moveInRoom(position, zoneId);
-  }
-
-  // voice-transport-v2.md "E2E key distribution" — a peer's offer for us.
-  function onVoiceKeyReceived(raw: unknown) {
-    const m = raw as { from_pubkey?: string; ciphertext_hex?: string; nonce_hex?: string };
-    if (!m.from_pubkey || !m.ciphertext_hex || !m.nonce_hex) return;
-    const session = voiceSessionRef.current;
-    if (session) session.handleKeyReceived(m.from_pubkey, m.ciphertext_hex, m.nonce_hex);
-    else holdEarlyKey({ kind: "key", from: m.from_pubkey, ciphertext: m.ciphertext_hex, nonce: m.nonce_hex });
-  }
-
-  function holdEarlyKey(entry: (typeof earlyKeysRef.current)[number]) {
-    const held = earlyKeysRef.current;
-    held.push(entry);
-    if (held.length > MAX_EARLY_KEYS) held.splice(0, held.length - MAX_EARLY_KEYS);
-  }
-
-  // A newcomer needs our current key — reply with a one-bundle offer.
-  function onVoiceKeyRequest(raw: unknown) {
-    const m = raw as { new_pubkey?: string };
-    if (!m.new_pubkey) return;
-    const session = voiceSessionRef.current;
-    if (session) session.handleKeyRequest(m.new_pubkey);
-    else holdEarlyKey({ kind: "request", pubkey: m.new_pubkey });
   }
 
   // Errors surface as a toast and change nothing locally: the hub's next
@@ -905,17 +711,19 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
   const floor = voiceChannelId ? {
     maySpeak,
     hands: voiceHands?.channelId === voiceChannelId ? voiceHands.keys : [],
-    onRaise: () => floorCall(raiseHand(voiceChannelId)),
-    onLower: () => { if (publicKeyRef.current) floorCall(lowerHand(voiceChannelId, publicKeyRef.current)); },
-    onGrant: (pk: string) => floorCall(grantTalk(voiceChannelId, pk)),
-    onDismiss: (pk: string) => floorCall(lowerHand(voiceChannelId, pk)),
+    onRaise: () => floorCall(roomCall((r) => r.raiseHand())),
+    onLower: () => { const me = publicKeyRef.current; if (me) floorCall(roomCall((r) => r.lowerHand(me))); },
+    onGrant: (pk: string) => floorCall(roomCall((r) => r.grantTalk(pk))),
+    onDismiss: (pk: string) => floorCall(roomCall((r) => r.lowerHand(pk))),
   } : null;
   const stagePins = voiceChannelId ? {
     pins: voicePins?.channelId === voiceChannelId ? voicePins.keys : [],
     canPin: canPinIn === voiceChannelId,
-    onPin: (pk: string) => floorCall(pinVoice(voiceChannelId, pk)),
-    onUnpin: (pk: string) => floorCall(unpinVoice(voiceChannelId, pk)),
+    onPin: (pk: string) => floorCall(roomCall((r) => r.pin(pk))),
+    onUnpin: (pk: string) => floorCall(roomCall((r) => r.unpin(pk))),
   } : null;
+
+  latestRef.current = { onVoiceState, handleVoiceLeave };
 
   return {
     voiceChannelId,
@@ -960,8 +768,6 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     onVoiceZoneCreated,
     onVoiceZoneDestroyed,
     onVoicePositionUpdated,
-    onVoiceKeyReceived,
-    onVoiceKeyRequest,
   };
 }
 

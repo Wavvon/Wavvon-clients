@@ -17,7 +17,6 @@ export * from "./identity/master";
 export * from "./identity/wire";
 export * from "./identity/backup";
 export * from "./identity/archive";
-export * from "./identity/voice";
 export * from "./voiceGate";
 export * from "./hubRefusal";
 export * from "./miniAppVoice";

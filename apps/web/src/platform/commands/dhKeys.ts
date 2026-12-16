@@ -1,10 +1,9 @@
-import { HubError, identityFromSeed, publishDhKey as publishDhKeyOnHub, verifyDhKeyRecord, type DhSigner } from "@wavvon/sdk";
+import { HubError, identityFromSeed, publishDhKey as publishDhKeyOnHub, type DhSigner } from "@wavvon/sdk";
 import { dhKeypairFromSeed, hexToBytes, publicKeyHex, type SubkeyCert } from "@wavvon/core";
 import { masterPublicKeyHex, masterSeedHex } from "../../identity/master";
-import { dmStore } from "../dmStore";
 import { clientForToken } from "../hubClients";
-import { HubApiError, rawFetch } from "../http";
-import { activeSession, allSessions } from "../session";
+import { HubApiError } from "../http";
+import { allSessions } from "../session";
 import { seatOf } from "../seat";
 import { holdsMasterSeed, loadIdentity } from "../../identity/store";
 import type { IdentityRecord } from "../../identity/store";
@@ -36,50 +35,6 @@ export function resolveDmSendAttribution(
     signerCert: identity.subkey_cert,
     dhPriv,
   };
-}
-
-// Voice key distribution still looks keys up itself (area 6), against the hub
-// the room is on. A failed lookup throws; `fetchDhKey` is the lenient reading.
-const dhKeyCache = new Map<string, { hex: string; ts: number }>();
-const DH_CACHE_TTL = 24 * 60 * 60 * 1000;
-
-export function forgetDhKey(pubkey: string): void {
-  dhKeyCache.delete(pubkey);
-}
-
-async function lookupDhKey(pubkey: string, hubUrl?: string): Promise<string | null> {
-  const cached = dhKeyCache.get(pubkey);
-  if (cached && Date.now() - cached.ts < DH_CACHE_TTL) return cached.hex;
-
-  let res: Response;
-  try {
-    res = await rawFetch(`${hubUrl ?? activeSession().hub_url}/identity/${pubkey}/dh-key`);
-  } catch (e) {
-    if (e instanceof HubApiError && e.status === 404) return null;
-    throw e;
-  }
-  const record = (await res.json()) as { dh_pubkey_hex: string; signature_hex: string };
-  if (!verifyDhKeyRecord(pubkey, record.dh_pubkey_hex, record.signature_hex)) {
-    throw new Error("dh_key_signature_invalid");
-  }
-  const store = dmStore();
-  const pinned = await store.get(`dh-pin/${pubkey}`);
-  if (pinned !== undefined && pinned !== record.dh_pubkey_hex) throw new Error("dh_key_changed");
-  if (pinned === undefined) await store.set(`dh-pin/${pubkey}`, record.dh_pubkey_hex);
-  dhKeyCache.set(pubkey, { hex: record.dh_pubkey_hex, ts: Date.now() });
-  return record.dh_pubkey_hex;
-}
-
-/** The lenient reading, for callers where a missing key means "skip this
- *  peer" and a failed lookup means the same thing in practice: voice key
- *  distribution drops a participant either way and retries on the next
- *  rekey. Never use it to decide whether to encrypt a message. */
-export async function fetchDhKey(pubkey: string, hubUrl?: string): Promise<string | null> {
-  try {
-    return await lookupDhKey(pubkey, hubUrl);
-  } catch {
-    return null;
-  }
 }
 
 /** Publish guard: only a device holding the canonical signing seed may publish,
@@ -137,15 +92,4 @@ export async function publishDhKey(): Promise<void> {
       // (re)start publishes again.
     }
   }));
-}
-
-/**
- * Publish the same record to a hub we are not a member of, with the voice-only
- * token that let us in: in an alliance voice room our peers are members of the
- * *owning* hub and look our key up there. Without this the room is
- * one-directional. The hub's visitor allowlist carries both DH routes for
- * exactly this.
- */
-export async function publishDhKeyTo(hubUrl: string, token: string, seatedAs?: string): Promise<void> {
-  await publishOn(hubUrl, token, seatedAs);
 }

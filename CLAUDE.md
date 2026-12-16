@@ -311,8 +311,9 @@ a stranger to ours, and a DH key is published per hub — so resolving peers
 through `activeSession()` answered 404, which voice key distribution reads as
 the (correct, deliberate) "skip this peer". Nobody could wrap for anybody, and
 the room came up silent with every assertion green. Two rules fall out: a
-lookup that happens *during* an alliance visit belongs to
-`voiceVisitRef.current?.hubUrl`, not the active session; and anything we
+lookup that happens *during* an alliance visit belongs to the visited hub,
+not the active session (on web the SDK's visitor client does it:
+`joinAllianceVoice`, `platform/voiceRoom.ts`); and anything we
 publish for peers to read has to be published **where those peers will look**,
 which for a visit means the hub we just authenticated to with a voice-only
 token. The hub's visitor allowlist had carried both DH routes from the start
@@ -400,7 +401,9 @@ after an IndexedDB read and after the transport opens. Both were dropped on
 `ref.current?.`; the keys only when a cached peer answered inside a ~20 ms
 window, which is why it showed up as a CI flake on rejoin and never locally.
 Anything routed to a session that is created asynchronously waits in a buffer
-until it exists (`earlyKeysRef`, `earlyMessagesRef`, `earlyZonesRef`).
+until it exists. On web the SDK's room listens to the socket from the moment
+it sends `voice_join`, so those messages queue in it (no app buffers); the
+desktop keeps its own (`earlyKeysRef`, `earlyMessagesRef`, `earlyZonesRef`).
 
 ---
 

@@ -1,4 +1,5 @@
 import {
+  HubUnavailableError,
   PrefsBlobSync,
   getPrefsBlob,
   resolvePrefsTargets,
@@ -119,7 +120,14 @@ export async function startPrefsSync(onPulledChange: () => void): Promise<PrefsS
   // Anything the blob already held that this client does not manage (desktop's
   // typed voice_settings and blocked_users) is carried forward untouched on
   // every push below — dropping it would make the two clients fight.
-  const remote = await sync.pull();
+  let remote: Awaited<ReturnType<typeof sync.pull>> = null;
+  let hubsAnswered = true;
+  try {
+    remote = await sync.pull();
+  } catch (e) {
+    if (!(e instanceof HubUnavailableError)) throw e;
+    hubsAnswered = false;
+  }
 
   if (remote) {
     const incoming = { ...(remote.contents.settings ?? {}) };
@@ -178,7 +186,7 @@ export async function startPrefsSync(onPulledChange: () => void): Promise<PrefsS
 
   // Nothing published yet and we do have local settings: seed the blob now so
   // a second device has something to pull without waiting for an edit here.
-  if (!remote) void serial(async () => { if (await confirmedNoBlob(targets, sync.masterPubkey)) await push(); });
+  if (!remote && hubsAnswered) void serial(async () => { if (await confirmedNoBlob(targets, sync.masterPubkey)) await push(); });
 
   setCollection(stickers);
   return {
