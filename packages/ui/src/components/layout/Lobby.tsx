@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { powProofString } from "@wavvon/core";
 import type { PowOutMessage } from "../../workers/powWorker";
 import { decideLobbyView, applyPowSubmitResult, computeLobbyProgress } from "../../utils/lobbyDecision";
 import type { LobbyStatusInfo, LobbyWelcomeInfo, SubmitPowResultInfo } from "../../types";
@@ -75,7 +74,7 @@ export function Lobby({ hubId, hubName, pubkeyHex, actions, onPromoted }: LobbyP
     submittingRef.current = true;
     pendingProofRef.current = null;
     try {
-      const result = await actions.submitProof(powProofString(BigInt(proof.nonce), proof.level));
+      const result = await actions.submitProof(`${proof.nonce}:${proof.level}`);
       const { level, promoted } = applyPowSubmitResult(currentLevelRef.current, result);
       setCurrentLevel(level);
       if (promoted) {

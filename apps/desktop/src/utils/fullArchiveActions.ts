@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { suggestArchiveFilename, type Conversation, type DmMessageFull } from "@wavvon/core";
+import { type Conversation, type DmMessageFull } from "@wavvon/core";
+import { suggestArchiveFilename } from "@wavvon/sdk";
 import {
   buildDmArchiveConversation,
   planRestore,

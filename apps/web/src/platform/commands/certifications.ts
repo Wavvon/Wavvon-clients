@@ -2,7 +2,7 @@ import { rawFetch, hubFetch } from "../http";
 import { loadSavedHubs } from "../storage";
 import { getScoped, setScoped } from "../../utils/accountScope";
 import { loadIdentity } from "../../identity/store";
-import { publicKeyHex } from "@wavvon/core";
+import { publicKeyHex } from "../../identity/master";
 
 export interface Certification {
   payload: {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type { SavedSticker } from "@wavvon/core";
+import type { SavedSticker } from "@wavvon/sdk";
 import type { StickerActions, StickerCollectionState } from "@wavvon/ui";
 import type { Hub } from "../types";
 import { addCopyToStickerPack, ensureChannelSticker, listStickerPacks } from "./stickerActions";

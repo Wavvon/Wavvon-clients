@@ -1,15 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  buildIdentityListing, identityDeleteMessage, signDirectoryMessage, type IdentityListingDoc,
-} from "@wavvon/core";
+import { DirectoryError, identityFromSeed, publishListing, unpublishListing } from "@wavvon/sdk";
+import type { IdentityListingDoc } from "@wavvon/core";
 import type { DirectoryActions } from "@wavvon/ui";
 import { holdsMasterSeed, masterPubkeyOf, masterSeedHex, type IdentityRecord } from "@identity/index";
-import { fetchWithTimeout, getHomeHubDesignation } from "@platform";
+import { asHubApiError, fetchWithTimeout, getHomeHubDesignation } from "@platform";
+import { SESSION_RETRY } from "../../platform/hubClients";
 
 async function failure(res: Response): Promise<Error> {
   const body = (await res.json().catch(() => null)) as { error?: string } | null;
   return new Error(body?.error ?? `HTTP ${res.status}`);
+}
+
+async function asked<T>(directory: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await asHubApiError(directory, run);
+  } catch (e) {
+    throw e instanceof DirectoryError ? new Error(e.reason || `HTTP ${e.status}`) : e;
+  }
 }
 
 /** The invite-directory listing of `account`, signed with its master key and
@@ -39,25 +47,16 @@ export function useDirectoryListing(account: IdentityRecord, directoryUrl: strin
       if (!res.ok) throw await failure(res);
       return ((await res.json()) as { doc: IdentityListingDoc }).doc;
     };
+    const directory = { directory: base, retry: SESSION_RETRY };
+    const signer = () => identityFromSeed(masterSeedHex(account.seed_hex));
     const actions: DirectoryActions = {
       load,
       publish: async (fields) => {
-        const payload = buildIdentityListing(fields, pubkey, homeHub!, Math.floor(Date.now() / 1000));
-        const sig = signDirectoryMessage(payload, masterSeedHex(account.seed_hex));
-        // No JSON content type: the directory parses the body either way, and a
-        // plain-text POST is a simple request a browser sends without a preflight.
-        const res = await fetchWithTimeout(`${base}/api/identities`, {
-          method: "POST",
-          body: JSON.stringify({ payload, sig }),
-        });
-        if (!res.ok) throw await failure(res);
+        await asked(base, () =>
+          publishListing(signer(), { ...fields, kind: "person", contact: { home_hub: homeHub! } }, directory));
       },
       unpublish: async () => {
-        const current = await load();
-        if (!current) return;
-        const sig = signDirectoryMessage(identityDeleteMessage(pubkey, current.listed_at), masterSeedHex(account.seed_hex));
-        const res = await fetchWithTimeout(url, { method: "DELETE", headers: { "x-wavvon-signature": sig } });
-        if (!res.ok && res.status !== 404) throw await failure(res);
+        await asked(base, () => unpublishListing(signer(), directory));
       },
     };
     const disabledReason = !holdsMasterSeed(account)

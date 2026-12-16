@@ -24,7 +24,8 @@ import {
   type SavedHub,
 } from "../storage";
 import { loadIdentity, saveIdentity } from "../../identity/store";
-import { publicKeyHex, type HubLanding, classifyHubRefusal, type ChallengePrompt, type ChallengeResult } from "@wavvon/core";
+import { type HubLanding, classifyHubRefusal, type ChallengePrompt, type ChallengeResult } from "@wavvon/core";
+import { publicKeyHex } from "../../identity/master";
 import { HubIdentityChangedError, rotationAppliesTo, type HubKeyRotation, type WavvonClient } from "@wavvon/sdk";
 import type { Hub } from "@shared/types";
 import type { Survey } from "@wavvon/ui";

@@ -1,13 +1,7 @@
 import { openDB, type IDBPDatabase } from "idb";
-import { ed25519 } from "@noble/curves/ed25519";
-import {
-  bytesToHex,
-  hexToBytes,
-  publicKeyHex,
-  type Attachment,
-  type SubkeyCert,
-} from "@wavvon/core";
-import { masterPublicKeyHex } from "./master";
+import { bytesToHex, hexToBytes, type Attachment } from "@wavvon/core";
+import type { SubkeyCert } from "@wavvon/sdk";
+import { masterPublicKeyHex, publicKeyHex } from "./master";
 import { sortAccountsByOrder, renumberAccountOrder, nextAccountOrder } from "./accountOrder";
 
 // Accounts are device-local: this file is the only place that reads/writes
@@ -373,10 +367,6 @@ export function getPostSwitchReturn(): string | null {
   return postSwitchReturnValue;
 }
 
-// A fresh random 32-byte ed25519 seed (hex), not persisted. Used to mint a new
-// device's subkey during pairing.
-export function generateSubkeySeed(): string {
-  return bytesToHex(ed25519.utils.randomPrivateKey());
-}
+export { generateSubkeySeed } from "@wavvon/sdk";
 
 export { bytesToHex, hexToBytes } from "@wavvon/core";

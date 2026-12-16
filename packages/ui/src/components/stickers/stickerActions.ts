@@ -1,4 +1,4 @@
-import type { SavedSticker } from "@wavvon/core";
+import type { SavedSticker } from "@wavvon/sdk";
 import type { StickerPack } from "../../types";
 
 export interface StickerCollectionState {

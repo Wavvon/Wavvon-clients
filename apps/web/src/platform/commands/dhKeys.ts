@@ -1,6 +1,13 @@
-import { HubError, identityFromSeed, publishDhKey as publishDhKeyOnHub, type DhSigner } from "@wavvon/sdk";
-import { dhKeypairFromSeed, hexToBytes, publicKeyHex, type SubkeyCert } from "@wavvon/core";
-import { masterPublicKeyHex, masterSeedHex } from "../../identity/master";
+import {
+  HubError,
+  dhScalarFromSeed,
+  identityFromSeed,
+  publishDhKey as publishDhKeyOnHub,
+  type DhSigner,
+  type SubkeyCert,
+} from "@wavvon/sdk";
+import { hexToBytes } from "@wavvon/core";
+import { masterPublicKeyHex, masterSeedHex, publicKeyHex } from "../../identity/master";
 import { clientForToken } from "../hubClients";
 import { HubApiError } from "../http";
 import { allSessions } from "../session";
@@ -28,7 +35,7 @@ export function resolveDmSendAttribution(
   const senderPubkey = identity.canonical_pubkey ?? publicKeyHex(signingSeedHex);
   const dhPriv = identity.canonical_dh_priv_hex
     ? hexToBytes(identity.canonical_dh_priv_hex)
-    : dhKeypairFromSeed(signingSeedHex).dhPriv;
+    : dhScalarFromSeed(signingSeedHex);
   return {
     signingSeedHex,
     senderPubkey,

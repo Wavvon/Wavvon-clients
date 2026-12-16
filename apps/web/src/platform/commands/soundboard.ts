@@ -1,5 +1,5 @@
-import { hubFetch, HubApiError } from "../http";
-import { activeHubCapabilities, activeSession } from "../session";
+import { hubFetch } from "../http";
+import { activeHubCapabilities } from "../session";
 import { fetchAllPages } from "./paged";
 import type { SoundboardClip } from "../../types";
 
@@ -24,20 +24,11 @@ export async function uploadSoundboardClip(
   emoji: string | null,
   audio: File | Blob,
 ): Promise<SoundboardClip> {
-  const { hub_url, token } = activeSession();
   const form = new FormData();
   form.append("name", name);
   if (emoji) form.append("emoji", emoji);
   form.append("audio", audio, audio instanceof File ? audio.name : "clip.ogg");
-  const res = await fetch(`${hub_url}/soundboard`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
-    body: form,
-  });
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new HubApiError(res.status, text || res.statusText);
-  }
+  const res = await hubFetch("/soundboard", { method: "POST", body: form });
   return res.json() as Promise<SoundboardClip>;
 }
 

@@ -8,7 +8,7 @@ vi.mock("../../utils/accountScope", () => ({
 
 vi.mock("../storage", () => ({ loadSavedHubs: () => [{ hub_url: "https://home.example" }] }));
 vi.mock("../../identity/store", () => ({ loadIdentity: async () => ({ seed_hex: "seed", subkey_cert: { master_pubkey: "me" } }) }));
-vi.mock("@wavvon/core", () => ({ publicKeyHex: () => "acct" }));
+vi.mock("../../identity/master", () => ({ publicKeyHex: () => "acct" }));
 
 import { listMyCertifications, presentableCertifications, refreshCertCopy } from "../commands/certifications";
 

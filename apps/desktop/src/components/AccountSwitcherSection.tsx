@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { suggestBackupFilename } from "@wavvon/core";
+import { suggestBackupFilename } from "@wavvon/sdk";
 import { AccountPage, ExportIdentityModal, IdentityModal, useConfirm, type FullArchiveSectionActions } from "@wavvon/ui";
 import { AddIdentityFlow } from "./AddIdentityFlow";
 import { identityNeedsBackup, markIdentityBackedUp } from "../utils/identityBackup";

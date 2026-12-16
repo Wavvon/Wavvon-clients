@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { SavedSticker } from "@wavvon/core";
+import type { SavedSticker } from "@wavvon/sdk";
 import type {
   AdminSticker,
   Sticker,

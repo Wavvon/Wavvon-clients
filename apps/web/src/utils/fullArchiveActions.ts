@@ -1,5 +1,5 @@
 import { decryptArchive, encryptArchive, suggestArchiveFilename } from "@wavvon/sdk";
-import type { SubkeyCert } from "@wavvon/core";
+import type { SubkeyCert } from "@wavvon/sdk";
 import { parseArchiveDocument, planRestore, type FullArchiveSectionActions } from "@wavvon/ui";
 import { listAccounts, resolveOrCreateAccount, switchAccount, SWITCH_BLOCKED_COOLDOWN } from "@identity/index";
 import { assembleArchive } from "./dataExport";

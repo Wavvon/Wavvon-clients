@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { publicKeyHex, dhKeypairFromSeed, bytesToHex } from "@wavvon/core";
-import { masterPublicKeyHex } from "../../identity/master";
-import { DmError } from "@wavvon/sdk";
+import { bytesToHex } from "@wavvon/core";
+import { DmError, dhScalarFromSeed } from "@wavvon/sdk";
+import { masterPublicKeyHex, publicKeyHex } from "../../identity/master";
 import { resolveDmSendAttribution, canPublishDhKey, dhSignerFor } from "../commands/dhKeys";
 import { unreadableDmKey } from "../commands/dms";
 
@@ -41,7 +41,7 @@ describe("resolveDmSendAttribution", () => {
     expect(attribution.signingSeedHex).toBe(PRIMARY_SEED_HEX);
     expect(attribution.senderPubkey).toBe(PRIMARY_PUB);
     expect(attribution.signerCert).toBeUndefined();
-    expect(bytesToHex(attribution.dhPriv)).toBe(bytesToHex(dhKeypairFromSeed(PRIMARY_SEED_HEX).dhPriv));
+    expect(bytesToHex(attribution.dhPriv)).toBe(bytesToHex(dhScalarFromSeed(PRIMARY_SEED_HEX)));
   });
 
   it("primary device that self-certified: canonical_pubkey equals its own pubkey, still no cert override needed for attribution to differ", () => {
@@ -56,7 +56,7 @@ describe("resolveDmSendAttribution", () => {
     });
 
     expect(attribution.senderPubkey).toBe(PRIMARY_PUB);
-    expect(bytesToHex(attribution.dhPriv)).toBe(bytesToHex(dhKeypairFromSeed(PRIMARY_SEED_HEX).dhPriv));
+    expect(bytesToHex(attribution.dhPriv)).toBe(bytesToHex(dhScalarFromSeed(PRIMARY_SEED_HEX)));
   });
 
   it("paired device: signs with its own subkey, attributes to canonical, uses the unwrapped DH scalar", () => {
@@ -72,7 +72,7 @@ describe("resolveDmSendAttribution", () => {
     expect(attribution.signerCert).toEqual(SAMPLE_CERT);
     expect(bytesToHex(attribution.dhPriv)).toBe(CANONICAL_DH_PRIV_HEX);
     // Crucially NOT derived from the subkey's own seed.
-    expect(bytesToHex(attribution.dhPriv)).not.toBe(bytesToHex(dhKeypairFromSeed(SUBKEY_SEED_HEX).dhPriv));
+    expect(bytesToHex(attribution.dhPriv)).not.toBe(bytesToHex(dhScalarFromSeed(SUBKEY_SEED_HEX)));
   });
 
   it("paired device without a wrapped DH scalar yet falls back to deriving from its own seed", () => {
@@ -85,7 +85,7 @@ describe("resolveDmSendAttribution", () => {
       canonical_dh_priv_hex: undefined,
     });
 
-    expect(bytesToHex(attribution.dhPriv)).toBe(bytesToHex(dhKeypairFromSeed(SUBKEY_SEED_HEX).dhPriv));
+    expect(bytesToHex(attribution.dhPriv)).toBe(bytesToHex(dhScalarFromSeed(SUBKEY_SEED_HEX)));
   });
 });
 

@@ -4,10 +4,9 @@ import {
   AUTH_CHALLENGE_SCHEME,
   BOUND_AUTH_CHALLENGE_SCHEME,
   authChallengeSigningBytes,
-  boundAuthChallengeSigningBytes,
-  hexToBytes,
-  publicKeyHex,
-} from "@wavvon/core";
+} from "@wavvon/sdk";
+import { hexToBytes } from "@wavvon/core";
+import { publicKeyHex } from "../../identity/master";
 import { hubClient, loginToHub } from "../commands/hubAuth";
 
 const HUB = "https://hub.example";
@@ -57,7 +56,7 @@ describe("acquireHubToken with a server that names the tagged scheme", () => {
       return new Response(JSON.stringify({ token: "t", scope: "member" }), { status: 200 });
     }));
     await acquireHubToken(seed);
-    const tagged = authChallengeSigningBytes(hexToBytes(challenge));
+    const tagged = authChallengeSigningBytes(hexToBytes(challenge), AUTH_CHALLENGE_SCHEME);
     expect(ed25519.verify(hexToBytes(verifyBody.signature), tagged, hexToBytes(publicKeyHex(seed)))).toBe(true);
   });
 });
@@ -101,7 +100,7 @@ describe("acquireHubToken with a server that names the bound scheme", () => {
       return new Response(JSON.stringify({ token: "t", scope: "member" }), { status: 200 });
     }));
     await acquireHubToken(seed);
-    const bound = boundAuthChallengeSigningBytes(hubKey, hexToBytes(challenge));
+    const bound = authChallengeSigningBytes(hexToBytes(challenge), BOUND_AUTH_CHALLENGE_SCHEME, hubKey);
     expect(ed25519.verify(hexToBytes(verifyBody.signature), bound, hexToBytes(publicKeyHex(seed)))).toBe(true);
   });
 });

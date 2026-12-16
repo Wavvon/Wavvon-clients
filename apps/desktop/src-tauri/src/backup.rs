@@ -1,7 +1,7 @@
 // Unified cross-platform identity backup file (settings-ia.md §4a). The
 // envelope itself (Argon2id + AES-256-GCM, base64 fields) is the Rust SDK's
 // `wavvon_sdk::backup`, which pins the same shared vector as
-// packages/core/src/identity/backup.test.ts; the `shared_test_vector` test
+// the JS SDK; the `shared_test_vector` test
 // below asserts it from here too, so a file this desktop wrote before the move
 // is shown to still open. What stays in the shell is the file dialog and
 // which account goes in.
@@ -110,7 +110,7 @@ mod tests {
     use wavvon_sdk::backup::{encrypt_backup_with, KdfParams};
 
     // Fixed salt/nonce/passphrase/account shared with
-    // packages/core/src/identity/backup.test.ts (settings-ia.md §4a): the
+    // the JS SDK's tests (settings-ia.md §4a): the
     // envelope must come out byte-for-byte the same.
     const VECTOR_SALT: [u8; 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
     const VECTOR_NONCE: [u8; 12] = [16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27];

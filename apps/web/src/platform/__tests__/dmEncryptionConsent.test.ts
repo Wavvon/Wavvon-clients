@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
 import { ed25519 } from "@noble/curves/ed25519";
-import { bytesToHex, hexToBytes, publicKeyHex } from "@wavvon/core";
+import { bytesToHex, hexToBytes } from "@wavvon/core";
+import { publicKeyHex } from "../../identity/master";
 import {
   buildSubkeyCert,
   decodeDmPlaintext,

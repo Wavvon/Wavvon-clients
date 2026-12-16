@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { publicKeyHex } from "@wavvon/core";
+import { publicKeyHex } from "../../identity/master";
 
 // A hub with challenge_mode on refuses /auth/verify without a solved
 // challenge's token (Wavvon-clients#134) — but only for a key it is admitting:

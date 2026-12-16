@@ -1,4 +1,4 @@
-import type { HomeHubList, PrefsBlobContents, RevocationEntry, SubkeyCert } from "@wavvon/core";
+import type { HomeHubList, PrefsBlobContents, RevocationEntry, SubkeyCert } from "@wavvon/sdk";
 import type { ArchiveLanguage, RestoredLanguage } from "../languages/langPack";
 import type { ArchiveTheme, RestoredTheme } from "../themes/themeStore";
 

@@ -101,7 +101,7 @@ export async function asHubApiError<T>(hubUrl: string, run: () => Promise<T>): P
   } catch (e) {
     if (e instanceof HubError) throw new HubApiError(e.status, e.body);
     if (e instanceof HubUnavailableError) {
-      if (e.lastStatus !== undefined) throw new HubApiError(e.lastStatus, e.message);
+      if (e.lastStatus !== undefined) throw new HubApiError(e.lastStatus, e.lastBody || e.message);
       if (((e as { cause?: { name?: string } }).cause)?.name === "TimeoutError") {
         throw new Error(i18n.t("errors.timed_out_reaching", { host: hostOf(hubUrl) }));
       }
