@@ -147,8 +147,7 @@ pub async fn complete_pairing(
     );
 
     // Derive blob key from master and wrap it for the new device.
-    let master = identity.master().map_err(|e| e.to_string())?;
-    let blob_key = crate::prefs_blob::derive_blob_key(&master);
+    let blob_key = crate::prefs_blob::blob_key_for(&entropy)?;
     let wrapped_blob_key_hex = ecies::wrap_blob_key(&blob_key, &cert.subkey_pubkey)
         .map_err(|e| format!("ECIES wrap failed: {e}"))?;
 
@@ -158,9 +157,7 @@ pub async fn complete_pairing(
         .unwrap_or_default();
     if !home_hubs.is_empty() {
         let client = http_client()?;
-        let _ =
-            crate::prefs_blob::push_prefs_blob(&master, &blob_key, &home_hubs, &client, None, None)
-                .await;
+        let _ = crate::prefs_blob::push_prefs_blob(&entropy, &home_hubs, &client, None, None).await;
     }
 
     // multi-device.md "Mechanism A": wrap this device's canonical DM DH
@@ -347,49 +344,49 @@ pub async fn save_paired_identity(
     )?;
 
     // Attempt to unwrap the blob key and pull current prefs from the home hubs.
-    let sync_result = if !wrapped_blob_key_hex.is_empty()
-        && wrapped_blob_key_hex != hex::encode([0u8; 32])
-    {
-        match ecies::unwrap_blob_key(&wrapped_blob_key_hex, &secret_array) {
-            Ok(blob_key) => {
-                let client = http_client().unwrap_or_else(|_| reqwest::Client::new());
-                match crate::prefs_blob::pull_prefs_blob(
-                    &master_pubkey,
-                    &home_hubs,
-                    &blob_key,
-                    &client,
-                )
-                .await
-                {
-                    Ok(prefs) => {
-                        let _ = crate::local_store::save_blocked_users_raw(
-                            &account_dir,
-                            &prefs.blocked_users,
-                        );
-                        let _ =
-                            crate::local_store::save_voice_settings_to_disk(&prefs.voice_settings);
-                        SyncResult {
-                            synced: true,
-                            error: None,
+    let sync_result =
+        if !wrapped_blob_key_hex.is_empty() && wrapped_blob_key_hex != hex::encode([0u8; 32]) {
+            match ecies::unwrap_blob_key(&wrapped_blob_key_hex, &secret_array) {
+                Ok(blob_key) => {
+                    let client = http_client().unwrap_or_else(|_| reqwest::Client::new());
+                    match crate::prefs_blob::pull_prefs_blob(
+                        &master_pubkey,
+                        &home_hubs,
+                        &blob_key,
+                        &client,
+                    )
+                    .await
+                    {
+                        Ok(prefs) => {
+                            let _ = crate::local_store::save_blocked_users_raw(
+                                &account_dir,
+                                &prefs.blocked_users,
+                            );
+                            let voice =
+                                serde_json::from_value(prefs.voice_settings).unwrap_or_default();
+                            let _ = crate::local_store::save_voice_settings_to_disk(&voice);
+                            SyncResult {
+                                synced: true,
+                                error: None,
+                            }
                         }
+                        Err(e) => SyncResult {
+                            synced: false,
+                            error: Some(e),
+                        },
                     }
-                    Err(e) => SyncResult {
-                        synced: false,
-                        error: Some(e.to_string()),
-                    },
                 }
+                Err(e) => SyncResult {
+                    synced: false,
+                    error: Some(format!("unwrap failed: {e}")),
+                },
             }
-            Err(e) => SyncResult {
+        } else {
+            SyncResult {
                 synced: false,
-                error: Some(format!("unwrap failed: {e}")),
-            },
-        }
-    } else {
-        SyncResult {
-            synced: false,
-            error: Some("no blob key in pairing response".to_string()),
-        }
-    };
+                error: Some("no blob key in pairing response".to_string()),
+            }
+        };
 
     Ok(sync_result)
 }
