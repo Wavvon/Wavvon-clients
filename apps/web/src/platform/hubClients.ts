@@ -1,6 +1,7 @@
 import {
   WavvonClient,
   deviceIdentity,
+  dhScalarFromSeed,
   identityFromSeed,
   type Identity,
   type RetryOptions,
@@ -15,11 +16,17 @@ export interface HubLoginIdentity {
   security_nonce: number;
   security_level: number;
   subkey_cert?: unknown;
+  /** A paired device's unwrapped canonical DH scalar. */
+  canonical_dh_priv_hex?: string;
 }
 
 export function sdkIdentity(id: HubLoginIdentity): Identity {
   return id.subkey_cert
-    ? deviceIdentity({ seed: id.seed_hex, subkeyCert: id.subkey_cert as Parameters<typeof deviceIdentity>[0]["subkeyCert"] })
+    ? deviceIdentity({
+        seed: id.seed_hex,
+        subkeyCert: id.subkey_cert as Parameters<typeof deviceIdentity>[0]["subkeyCert"],
+        dhScalar: id.canonical_dh_priv_hex ?? dhScalarFromSeed(id.seed_hex),
+      })
     : identityFromSeed(id.seed_hex);
 }
 

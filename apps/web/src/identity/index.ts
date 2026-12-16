@@ -23,7 +23,7 @@ export {
   SWITCH_BLOCKED_COOLDOWN,
 } from "./store";
 export type { IdentityRecord } from "./store";
-export { dhKeypairFromSeed, encryptDm, decryptDm, signBytes, publicKeyHex, dhKeySigningBytes } from "@wavvon/core";
+export { dhKeypairFromSeed, decryptDm, signBytes, publicKeyHex, dhKeySigningBytes } from "@wavvon/core";
 export type { DmEnvelope } from "@wavvon/core";
 export { seedToPhrase, phraseToSeed, validatePhrase } from "@wavvon/core";
 export { masterSeedHex, masterPublicKeyHex } from "@wavvon/core";

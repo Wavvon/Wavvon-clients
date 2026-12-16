@@ -1,10 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { publicKeyHex, dhKeypairFromSeed, bytesToHex, hexToBytes, masterPublicKeyHex, dhKeySigningBytes } from "@wavvon/core";
-import { ed25519 } from "@noble/curves/ed25519";
-import { resolveDmSendAttribution, canPublishDhKey, unreadableDmKey, dhKeyRecordFor } from "../commands/dms";
-
-const verifyBytes = (msg: Uint8Array, sigHex: string, pubHex: string) =>
-  ed25519.verify(hexToBytes(sigHex), msg, hexToBytes(pubHex));
+import { publicKeyHex, dhKeypairFromSeed, bytesToHex, masterPublicKeyHex } from "@wavvon/core";
+import { DmError } from "@wavvon/sdk";
+import { resolveDmSendAttribution, canPublishDhKey, dhSignerFor } from "../commands/dhKeys";
+import { unreadableDmKey } from "../commands/dms";
 
 // Cert-chained DM attribution / DH scalar selection (decisions.md
 // "Paired-device DMs attribute to canonical via cert-chained envelopes; DH
@@ -105,39 +103,21 @@ describe("canPublishDhKey (client-side publish guard)", () => {
 });
 
 describe("unreadableDmKey", () => {
-  // The distinction this exists for: our own sent message is unreadable by
-  // design (the ratchet consumed the key at encrypt time), and calling that
-  // "decryption failed" reported a design limit as breakage every time
-  // someone paired a second device.
+  // Our own sent message is unreadable by design (the ratchet consumed the key
+  // at encrypt time); calling that "decryption failed" reported a design limit
+  // as breakage every time someone paired a second device.
   it("names our own sent message as ours rather than as a failure", () => {
-    expect(unreadableDmKey(PRIMARY_PUB, PRIMARY_PUB)).toBe("dm.own_message_other_device");
+    expect(unreadableDmKey(new DmError("own_message"))).toBe("dm.own_message_other_device");
   });
 
-  it("still reports someone else's unreadable message as a failure", () => {
-    expect(unreadableDmKey(SUBKEY_PUB, PRIMARY_PUB)).toBe("dm.decryption_failed");
-  });
-
-  // With no identity loaded there is nobody to be "us", and claiming a
-  // stranger's message is our own would be the worse way to be wrong.
-  it("falls back to failure when we do not know who we are", () => {
-    expect(unreadableDmKey(PRIMARY_PUB, null)).toBe("dm.decryption_failed");
-  });
-
-  // A paired device is attributed to the canonical identity, so its own sent
-  // messages come back under the canonical pubkey — which is exactly the
-  // device that cannot read them.
-  it("uses the canonical identity, so a paired device recognises its own", () => {
-    const paired = resolveDmSendAttribution({
-      seed_hex: SUBKEY_SEED_HEX,
-      canonical_pubkey: PRIMARY_PUB,
-      subkey_cert: undefined,
-      canonical_dh_priv_hex: undefined,
-    });
-    expect(unreadableDmKey(PRIMARY_PUB, paired.senderPubkey)).toBe("dm.own_message_other_device");
+  it("reports anything else that will not open as a failure", () => {
+    expect(unreadableDmKey(new DmError("decryption_failed"))).toBe("dm.decryption_failed");
+    expect(unreadableDmKey(new DmError("not_signed_by_sender"))).toBe("dm.decryption_failed");
+    expect(unreadableDmKey(null)).toBe("dm.decryption_failed");
   });
 });
 
-describe("dhKeyRecordFor: the record follows the key each hub seated us as", () => {
+describe("dhSignerFor: the record follows the key each hub seated us as", () => {
   const master = masterPublicKeyHex(PRIMARY_SEED_HEX);
   const selfCert = { ...SAMPLE_CERT, master_pubkey: master, subkey_pubkey: PRIMARY_PUB };
   // The phrase-holding device after self-certifying: seated under its own key
@@ -145,22 +125,17 @@ describe("dhKeyRecordFor: the record follows the key each hub seated us as", () 
   const primary = { seed_hex: PRIMARY_SEED_HEX, canonical_pubkey: master, subkey_cert: selfCert };
 
   it("seated under the device key: signs as the device key", () => {
-    const rec = dhKeyRecordFor(primary, PRIMARY_PUB)!;
-    expect(rec.path).toBe(`/identity/${PRIMARY_PUB}/dh-key`);
-    const body = JSON.parse(rec.body) as { dh_pubkey_hex: string; signature_hex: string };
-    expect(verifyBytes(dhKeySigningBytes(PRIMARY_PUB, body.dh_pubkey_hex), body.signature_hex, PRIMARY_PUB)).toBe(true);
+    expect(dhSignerFor(primary, PRIMARY_PUB)).toBeUndefined();
   });
 
   it("seated under the master: signs with the master, which is what the hub verifies", () => {
-    const rec = dhKeyRecordFor(primary, master)!;
-    expect(rec.path).toBe(`/identity/${master}/dh-key`);
-    const body = JSON.parse(rec.body) as { dh_pubkey_hex: string; signature_hex: string };
-    expect(verifyBytes(dhKeySigningBytes(master, body.dh_pubkey_hex), body.signature_hex, master)).toBe(true);
+    const signer = dhSignerFor(primary, master)!;
+    expect(signer.publicKey).toBe(master);
   });
 
   it("a paired device cannot sign for the master and publishes nothing", () => {
     const paired = { seed_hex: SUBKEY_SEED_HEX, canonical_pubkey: PRIMARY_PUB, subkey_cert: SAMPLE_CERT };
-    expect(dhKeyRecordFor(paired, master)).toBeNull();
-    expect(dhKeyRecordFor(paired, PRIMARY_PUB)).toBeNull();
+    expect(dhSignerFor(paired, master)).toBeNull();
+    expect(dhSignerFor(paired, PRIMARY_PUB)).toBeNull();
   });
 });

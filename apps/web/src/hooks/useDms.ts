@@ -98,7 +98,7 @@ export function useDms({
     via?: { hubUrl: string; masterPubkey?: string; displayName?: string | null },
   ) {
     try {
-      const conv = await createConversation([pubkey], via);
+      const conv = await createConversation(pubkey, via);
       if (via?.displayName) setPeerNames(rememberDmPeerName(pubkey, via.displayName));
       setConversations((prev) => prev.some((c) => c.id === conv.id)
         ? prev.map((c) => c.id === conv.id ? conv : c)
