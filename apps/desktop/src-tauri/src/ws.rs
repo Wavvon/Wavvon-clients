@@ -161,7 +161,7 @@ pub(crate) async fn spawn_ws_task(
         .map_err(|e| format!("WebSocket connect failed: {e}"))?;
 
     let (cmd_tx, mut cmd_rx) = mpsc::unbounded_channel::<WsCommand>();
-    let sender = stream.sender();
+    let mut sender = stream.sender();
     let mut state_rx = client.state();
     let dispatch = Dispatcher {
         app: app.clone(),
@@ -281,13 +281,18 @@ pub(crate) async fn spawn_ws_task(
                                 if let Err(e) = reopened.when_open(OPEN_TIMEOUT).await {
                                     eprintln!("WS: the socket did not reopen after a failed voice join: {e}");
                                 }
+                                // Frames go out on the new stream's channel.
+                                sender = reopened.sender();
                                 stream = Some(reopened);
                             }
                         }
                         // A room that was given up on (the session went away
-                        // while joining) already left; the stream is back.
+                        // while joining) already left, and its stream went
+                        // with it: open another.
                         if room.is_none() && stream.is_none() {
-                            stream = Some(client.events(stream_options()));
+                            let reopened = client.events(stream_options());
+                            sender = reopened.sender();
+                            stream = Some(reopened);
                         }
                     }
                     cmd => {
