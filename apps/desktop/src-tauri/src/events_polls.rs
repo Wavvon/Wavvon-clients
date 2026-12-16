@@ -1,5 +1,4 @@
-use crate::http::SendRetrying;
-use crate::state::{active_session, AppState};
+use crate::state::{active_api, AppState};
 use serde::Deserialize;
 use tauri::State;
 
@@ -22,15 +21,9 @@ pub(crate) async fn delete_event(
     event_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let url = format!("{}/events/{}", hub_url.trim_end_matches('/'), event_id);
-    state
-        .http_client
-        .delete(&url)
-        .bearer_auth(&token)
-        .send_retrying()
-        .await
-        .map_err(|e| e.to_string())?;
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let url = format!("/events/{}", event_id);
+    hub.delete(&url).send().await.map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -40,8 +33,7 @@ pub(crate) async fn get_hub_events(
     channel_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let url = format!("{}/events", hub_url.trim_end_matches('/'));
+    let hub = crate::state::api_for(&state, &hub_url)?;
     let mut query = vec![
         ("upcoming", "true".to_string()),
         ("limit", "50".to_string()),
@@ -50,15 +42,13 @@ pub(crate) async fn get_hub_events(
     if let Some(id) = channel_id {
         query.push(("channel_id", id));
     }
-    let res = state
-        .http_client
-        .get(&url)
+    let res = hub
+        .get("/events")
         .query(&query)
-        .bearer_auth(&token)
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| e.to_string())?;
-    res.json().await.map_err(|e| e.to_string())
+    res.json().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -69,17 +59,10 @@ pub(crate) async fn rsvp_event_hub(
     slot_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    state
-        .http_client
-        .post(format!(
-            "{}/events/{}/rsvp",
-            hub_url.trim_end_matches('/'),
-            event_id
-        ))
-        .bearer_auth(&token)
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    hub.post(format!("/events/{}/rsvp", event_id))
         .json(&serde_json::json!({ "status": status, "slot_id": slot_id }))
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| e.to_string())?;
     Ok(())
@@ -101,7 +84,7 @@ pub(crate) async fn create_event_hub(
     propagate_to_children: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
+    let hub = crate::state::api_for(&state, &hub_url)?;
     let mut body = serde_json::json!({
         "title": title,
         "description": description,
@@ -133,15 +116,13 @@ pub(crate) async fn create_event_hub(
     if let Some(p) = propagate_to_children {
         body["propagate_to_children"] = serde_json::Value::Bool(p);
     }
-    let res = state
-        .http_client
-        .post(format!("{}/events", hub_url.trim_end_matches('/')))
-        .bearer_auth(&token)
+    let res = hub
+        .post("/events")
         .json(&body)
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| e.to_string())?;
-    res.json().await.map_err(|e| e.to_string())
+    res.json().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -150,16 +131,10 @@ pub(crate) async fn get_event(
     event_id: String,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let url = format!("{}/events/{}", hub_url.trim_end_matches('/'), event_id);
-    let res = state
-        .http_client
-        .get(&url)
-        .bearer_auth(&token)
-        .send_retrying()
-        .await
-        .map_err(|e| e.to_string())?;
-    res.json().await.map_err(|e| e.to_string())
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let url = format!("/events/{}", event_id);
+    let res = hub.get(&url).send().await.map_err(|e| e.to_string())?;
+    res.json().map_err(|e| e.to_string())
 }
 
 /// GET /events/:id/assignments — staging-panel data surface (events.md
@@ -170,20 +145,10 @@ pub(crate) async fn get_event_assignments(
     event_id: String,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let url = format!(
-        "{}/events/{}/assignments",
-        hub_url.trim_end_matches('/'),
-        event_id
-    );
-    let res = state
-        .http_client
-        .get(&url)
-        .bearer_auth(&token)
-        .send_retrying()
-        .await
-        .map_err(|e| e.to_string())?;
-    res.json().await.map_err(|e| e.to_string())
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let url = format!("/events/{}/assignments", event_id);
+    let res = hub.get(&url).send().await.map_err(|e| e.to_string())?;
+    res.json().map_err(|e| e.to_string())
 }
 
 /// GET /events/:id/rsvps — full RSVP list (events.md §7.5 "Unassigned"
@@ -194,20 +159,10 @@ pub(crate) async fn get_event_rsvps(
     event_id: String,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let url = format!(
-        "{}/events/{}/rsvps",
-        hub_url.trim_end_matches('/'),
-        event_id
-    );
-    let res = state
-        .http_client
-        .get(&url)
-        .bearer_auth(&token)
-        .send_retrying()
-        .await
-        .map_err(|e| e.to_string())?;
-    res.json().await.map_err(|e| e.to_string())
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let url = format!("/events/{}/rsvps", event_id);
+    let res = hub.get(&url).send().await.map_err(|e| e.to_string())?;
+    res.json().map_err(|e| e.to_string())
 }
 
 /// POST /events/:id/squad-rooms — auto-spawned squad channels (events.md
@@ -220,24 +175,18 @@ pub(crate) async fn create_event_squad_rooms(
     name_prefix: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let url = format!(
-        "{}/events/{}/squad-rooms",
-        hub_url.trim_end_matches('/'),
-        event_id
-    );
-    let res = state
-        .http_client
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let url = format!("/events/{}/squad-rooms", event_id);
+    let res = hub
         .post(&url)
-        .bearer_auth(&token)
         .json(&serde_json::json!({ "count": count, "name_prefix": name_prefix }))
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| e.to_string())?;
     if !res.status().is_success() {
-        return Err(res.text().await.unwrap_or_default());
+        return Err(res.text());
     }
-    res.json().await.map_err(|e| e.to_string())
+    res.json().map_err(|e| e.to_string())
 }
 
 // =============================================================================
@@ -250,13 +199,10 @@ pub(crate) async fn vote_poll(
     option_ids: Vec<String>,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let (hub_url, token) = active_session(&state)?;
-    state
-        .http_client
-        .post(format!("{hub_url}/polls/{poll_id}/vote"))
-        .bearer_auth(&token)
+    let hub = active_api(&state)?;
+    hub.post(format!("/polls/{poll_id}/vote"))
         .json(&serde_json::json!({ "option_ids": option_ids }))
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| e.to_string())?;
 
@@ -267,14 +213,12 @@ pub(crate) async fn vote_poll(
     // the body, `options` as a JSON-encoded string, plus separate
     // `totals`/`your_vote`) and reshape
     // into the flat `Poll` client type.
-    let res = state
-        .http_client
-        .get(format!("{hub_url}/polls/{poll_id}"))
-        .bearer_auth(&token)
-        .send_retrying()
+    let res = hub
+        .get(format!("/polls/{poll_id}"))
+        .send()
         .await
         .map_err(|e| e.to_string())?;
-    let raw: serde_json::Value = res.json().await.map_err(|e| e.to_string())?;
+    let raw: serde_json::Value = res.json().map_err(|e| e.to_string())?;
 
     let poll = raw.clone();
     let raw_options: Vec<serde_json::Value> = match poll.get("options") {
@@ -338,16 +282,12 @@ pub(crate) async fn create_poll(
     closes_at: Option<i64>,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
+    let hub = crate::state::api_for(&state, &hub_url)?;
     // Route is channel-scoped (hub/src/routes/polls.rs: POST
     // /channels/{channel_id}/polls — there is no bare /polls create route),
     // and the hub's CreatePollRequest wants `{id, text}` option objects plus
     // `ends_at`, not a bare string array / `closes_at`.
-    let url = format!(
-        "{}/channels/{}/polls",
-        hub_url.trim_end_matches('/'),
-        channel_id
-    );
+    let url = format!("/channels/{}/polls", channel_id);
     let option_objects: Vec<serde_json::Value> = options
         .iter()
         .enumerate()
@@ -360,15 +300,13 @@ pub(crate) async fn create_poll(
     if let Some(ts) = closes_at {
         body["ends_at"] = serde_json::Value::Number(ts.into());
     }
-    let res = state
-        .http_client
+    let res = hub
         .post(&url)
-        .bearer_auth(&token)
         .json(&body)
-        .send_retrying()
+        .send()
         .await
         .map_err(|e| e.to_string())?;
-    res.json().await.map_err(|e| e.to_string())
+    res.json().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -377,18 +315,13 @@ pub(crate) async fn get_channel_polls(
     channel_id: String,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
+    let hub = crate::state::api_for(&state, &hub_url)?;
     // Route is channel-scoped (hub/src/routes/polls.rs: GET
     // /channels/{channel_id}/polls) — there is no bare /polls?channel_id=
     // listing route. The response shape (PollListItem) already matches the
     // client's flat `Poll`/`PollOption` types field-for-field.
-    let url = format!(
-        "{}/channels/{}/polls",
-        hub_url.trim_end_matches('/'),
-        channel_id
-    );
-    let rows = crate::paging::fetch_all_pages(&state.http_client, &token, &url, "id", "list_polls")
-        .await?;
+    let url = format!("/channels/{}/polls", channel_id);
+    let rows = crate::paging::fetch_all_pages(&hub, &url, "id", "list_polls").await?;
     Ok(serde_json::Value::Array(rows))
 }
 
@@ -398,14 +331,8 @@ pub(crate) async fn delete_poll(
     poll_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let url = format!("{}/polls/{}", hub_url.trim_end_matches('/'), poll_id);
-    state
-        .http_client
-        .delete(&url)
-        .bearer_auth(&token)
-        .send_retrying()
-        .await
-        .map_err(|e| e.to_string())?;
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let url = format!("/polls/{}", poll_id);
+    hub.delete(&url).send().await.map_err(|e| e.to_string())?;
     Ok(())
 }

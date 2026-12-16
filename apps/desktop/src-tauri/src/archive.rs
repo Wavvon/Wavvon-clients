@@ -10,7 +10,7 @@
 // identity on the device, and hands the renderer the document *without* its
 // identity to plan the merge with the shared planRestore.
 
-use crate::http::SendRetrying;
+use crate::hub_api::HubApi;
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -26,7 +26,7 @@ use wavvon_sdk::HubCallOptions;
 use crate::accounts::{self, SAVED_HUBS_FILE, VOICE_GAINS_FILE};
 use crate::backup::backup_error_code;
 use crate::identity::{Identity, SignedPrefsBlob};
-use crate::state::{active_session, AppState};
+use crate::state::{active_api, AppState};
 use crate::types::SavedHub;
 
 const ARCHIVE_KIND: &str = "full-archive";
@@ -148,17 +148,10 @@ pub(crate) struct RendererSections {
 /// GET against the active hub, where 404 is the one answer that means "none":
 /// anything else that is not a success aborts, so a hiccup never produces an
 /// archive silently missing a section.
-async fn hub_get(
-    client: &reqwest::Client,
-    hub_url: &str,
-    token: &str,
-    path: &str,
-) -> Result<Option<Value>, String> {
-    let url = format!("{}{path}", hub_url.trim_end_matches('/'));
-    let resp = client
-        .get(&url)
-        .bearer_auth(token)
-        .send_retrying()
+async fn hub_get(hub: &HubApi, path: &str) -> Result<Option<Value>, String> {
+    let resp = hub
+        .get(path)
+        .send()
         .await
         .map_err(|e| format!("{path}: {e}"))?;
     if resp.status() == reqwest::StatusCode::NOT_FOUND {
@@ -167,10 +160,7 @@ async fn hub_get(
     if !resp.status().is_success() {
         return Err(format!("{path}: HTTP {}", resp.status()));
     }
-    resp.json()
-        .await
-        .map(Some)
-        .map_err(|e| format!("{path}: {e}"))
+    resp.json().map(Some).map_err(|e| format!("{path}: {e}"))
 }
 
 #[tauri::command]
@@ -224,10 +214,10 @@ pub(crate) async fn export_full_archive(
         identity["account_label"] = json!(label);
     }
 
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
+    let hub = active_api(&state)?;
+    let hub_url = hub.hub_url().to_string();
     let base = format!("/identity/{master_pubkey}");
-    let designation = hub_get(&client, &hub_url, &token, &format!("{base}/designation")).await?;
+    let designation = hub_get(&hub, &format!("{base}/designation")).await?;
     let opts = HubCallOptions::default();
     let subkey_certs = list_device_certs(&hub_url, &master_pubkey, &opts)
         .await
@@ -238,7 +228,7 @@ pub(crate) async fn export_full_archive(
 
     let (hub_synced, gap_note) = match blob_key {
         None => (Value::Null, json!(PAIRED_GAP_NOTE)),
-        Some(key) => match hub_get(&client, &hub_url, &token, &format!("{base}/prefs")).await? {
+        Some(key) => match hub_get(&hub, &format!("{base}/prefs")).await? {
             None => (Value::Null, Value::Null),
             Some(raw) => {
                 let blob: SignedPrefsBlob =

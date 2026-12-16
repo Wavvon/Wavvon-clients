@@ -1,10 +1,6 @@
-//! The request shape most hub commands share: send, refuse a non-2xx with the
-//! hub's own body as the error, then read the answer.
-//!
-//! Sending goes through the SDK's retry rules (`wavvon_sdk::retry`), so the
-//! shell and every other client agree on what may be repeated: a read is sent
-//! again after a 429, 408, 5xx or a dropped connection; a POST or PATCH only
-//! after a 429, because after anything else the hub may already have acted.
+//! Requests made before there is a hub session (an admission challenge, a
+//! hub's public pages), under the SDK's retry rules. A signed-in call goes
+//! through `HubApi` instead.
 
 use std::future::Future;
 use std::time::Duration;
@@ -21,17 +17,12 @@ const MAX_ATTEMPTS: u32 = 3;
 ///
 /// An answer the rules call final comes back as it is, whatever its status;
 /// a read that kept meeting a 5xx comes back as the last such response, so
-/// the hub's own body still reaches the user. A body that cannot be cloned (a
-/// multipart upload) is sent once, with no timeout: a large file must not be
-/// cut by the one meant for small calls.
+/// the hub's own body still reaches the user.
 pub(crate) async fn send_retrying(
     req: reqwest::RequestBuilder,
 ) -> reqwest::Result<reqwest::Response> {
     let (client, built) = req.build_split();
     let built = built?;
-    if built.try_clone().is_none() {
-        return client.execute(built).await;
-    }
     let method = built.method().clone();
     let path = built.url().path().to_string();
     let policy = RetryPolicy {
@@ -77,29 +68,6 @@ impl SendRetrying for reqwest::RequestBuilder {
     fn send_retrying(self) -> impl Future<Output = reqwest::Result<reqwest::Response>> + Send {
         send_retrying(self)
     }
-}
-
-/// Sends `req`; a transport failure or a non-2xx status becomes the error,
-/// the latter carrying the response body the hub explained itself in.
-pub(crate) async fn send_ok(req: reqwest::RequestBuilder) -> Result<reqwest::Response, String> {
-    let resp = send_retrying(req)
-        .await
-        .map_err(|e| format!("Failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
-    }
-    Ok(resp)
-}
-
-/// `send_ok`, then the body deserialized as `T`.
-pub(crate) async fn send_json<T: serde::de::DeserializeOwned>(
-    req: reqwest::RequestBuilder,
-) -> Result<T, String> {
-    send_ok(req)
-        .await?
-        .json()
-        .await
-        .map_err(|e| format!("Invalid: {e}"))
 }
 
 /// Options for an SDK hub call that reuses the shell's `reqwest` client, so
@@ -158,10 +126,10 @@ mod tests {
     #[tokio::test]
     async fn a_write_is_not_repeated_after_a_5xx() {
         let (url, hits) = server(vec![503, 200]).await;
-        let err = send_ok(reqwest::Client::new().post(format!("{url}/x")))
+        let resp = send_retrying(reqwest::Client::new().post(format!("{url}/x")))
             .await
-            .unwrap_err();
-        assert_eq!(err, "status 503");
+            .unwrap();
+        assert_eq!(resp.text().await.unwrap(), "status 503");
         assert_eq!(hits.load(Ordering::SeqCst), 1);
     }
 
@@ -178,20 +146,20 @@ mod tests {
     #[tokio::test]
     async fn a_read_that_keeps_failing_returns_the_hubs_last_answer() {
         let (url, hits) = server(vec![502]).await;
-        let err = send_ok(reqwest::Client::new().get(format!("{url}/x")))
+        let resp = send_retrying(reqwest::Client::new().get(format!("{url}/x")))
             .await
-            .unwrap_err();
-        assert_eq!(err, "status 502");
+            .unwrap();
+        assert_eq!(resp.text().await.unwrap(), "status 502");
         assert_eq!(hits.load(Ordering::SeqCst), MAX_ATTEMPTS as usize);
     }
 
     #[tokio::test]
     async fn an_answer_is_final_for_a_client_error() {
         let (url, hits) = server(vec![404, 200]).await;
-        let err = send_ok(reqwest::Client::new().get(format!("{url}/x")))
+        let resp = send_retrying(reqwest::Client::new().get(format!("{url}/x")))
             .await
-            .unwrap_err();
-        assert_eq!(err, "status 404");
+            .unwrap();
+        assert_eq!(resp.text().await.unwrap(), "status 404");
         assert_eq!(hits.load(Ordering::SeqCst), 1);
     }
 }

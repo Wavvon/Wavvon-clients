@@ -3,13 +3,18 @@ use std::path::PathBuf;
 use wavvon_sdk::pow::SecurityProof;
 use wavvon_sdk::{
     AuthSession, CertificationProvider, Client, ConnectOptions, DhSigner, Error,
-    Identity as SdkIdentity, SessionHook,
+    Identity as SdkIdentity,
 };
 use zeroize::Zeroizing;
 
 use crate::identity::{Identity, SubkeyCert};
 
 use crate::pairing::PairedIdentity;
+
+/// How long one attempt of a hub call may take (an upload is not held to it).
+const ATTEMPT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+const MAX_ATTEMPTS: u32 = 3;
 
 fn paired_identity_path() -> Result<PathBuf, String> {
     crate::accounts::active_paired_identity_path()
@@ -199,31 +204,33 @@ impl AuthCredentials {
         Ok((identity, connect))
     }
 
-    /// A `Client` that adopts a session this shell already holds, for the
-    /// hub socket: no login now, but the SDK can log in again by itself when
-    /// the socket is refused with a dead token, and `on_session` hands the
-    /// renewed token back so the REST calls pick it up too. `store` is where
-    /// the client keeps DH pins and ratchet state.
+    /// The `Client` a hub session lives on, adopting the login just made: the
+    /// socket and every REST call share it, so it signs in again once for all of
+    /// them when the token dies. `store` is where it keeps DH pins and ratchet
+    /// state.
     pub async fn adopt_session(
         &self,
         hub_url: &str,
-        http: &reqwest::Client,
         session: AuthSession,
         known_hub_key: Option<&str>,
-        store: Option<std::sync::Arc<dyn wavvon_sdk::StateStore>>,
-        on_session: impl Fn(&AuthSession) + Send + Sync + 'static,
+        store: std::sync::Arc<dyn wavvon_sdk::StateStore>,
     ) -> Result<Client, String> {
+        let http = reqwest::Client::builder()
+            .timeout(ATTEMPT_TIMEOUT)
+            .build()
+            .map_err(|e| e.to_string())?;
         let (identity, mut connect) = self.sdk_parts(
             hub_url,
-            http,
+            &http,
             LoginOptions {
                 known_hub_key,
                 ..Default::default()
             },
         )?;
         connect.session = Some(session);
-        connect.store = store;
-        connect.on_session = Some(SessionHook::new(on_session));
+        connect.store = Some(store);
+        // A person is waiting on every call.
+        connect.retry.max_attempts = MAX_ATTEMPTS;
         Client::connect(hub_url, identity, connect)
             .await
             .map_err(|e| e.to_string())
@@ -270,7 +277,7 @@ impl AuthCredentials {
         hub_url: &str,
         http: &reqwest::Client,
         opts: LoginOptions<'_>,
-    ) -> Result<AuthOutcome, LoginError> {
+    ) -> Result<AuthSession, LoginError> {
         let failed = |e: String| LoginError::Failed(e);
         let (identity, connect) = self.sdk_parts(hub_url, http, opts).map_err(failed)?;
         let client = Client::connect(hub_url, identity, connect)
@@ -279,13 +286,9 @@ impl AuthCredentials {
                 Error::HubIdentityChanged { .. } => LoginError::HubIdentityChanged,
                 other => failed(other.to_string()),
             })?;
-        let session = client
+        client
             .session()
-            .ok_or_else(|| failed("signed in but no session".to_string()))?;
-        Ok(AuthOutcome {
-            token: session.token,
-            canonical_pubkey: session.canonical_pubkey,
-        })
+            .ok_or_else(|| failed("signed in but no session".to_string()))
     }
 }
 
@@ -429,16 +432,6 @@ fn choose_signer(
         Some(c) if c == master_pubkey && c != device_pubkey => SignerChoice::Master,
         _ => SignerChoice::Device,
     }
-}
-
-/// What a successful auth hands back: the session token plus the identity the
-/// hub attributes it to. The second half is not cosmetic — a hub that has
-/// never seen this identity seats the *master* named in our self-signed cert
-/// as the user, so signing a DM envelope or publishing a DH key as this
-/// device's own key is rejected. See HubSession::canonical_pubkey.
-pub struct AuthOutcome {
-    pub token: String,
-    pub canonical_pubkey: String,
 }
 
 #[cfg(test)]

@@ -1,4 +1,3 @@
-use crate::hub_session::session_client;
 use crate::state::AppState;
 use reqwest::Method;
 use tauri::State;
@@ -31,7 +30,7 @@ pub(crate) async fn get_recovery_contacts(
     hub_url: String,
     state: State<'_, AppState>,
 ) -> Result<RecoverySettings, String> {
-    let client = session_client(&state, &hub_url).await?;
+    let client = crate::state::api_for(&state, &hub_url)?.client().clone();
     wavvon_sdk::recovery::get_recovery_contacts(&client)
         .await
         .map_err(hub_error)
@@ -45,7 +44,7 @@ pub(crate) async fn list_recovery_requests_to_attest(
     hub_url: String,
     state: State<'_, AppState>,
 ) -> Result<Option<serde_json::Value>, String> {
-    let client = session_client(&state, &hub_url).await?;
+    let client = crate::state::api_for(&state, &hub_url)?.client().clone();
     let requests = wavvon_sdk::recovery::list_recovery_requests_to_attest(&client)
         .await
         .map_err(hub_error)?;
@@ -62,7 +61,7 @@ pub(crate) async fn set_recovery_contacts(
     contacts: Vec<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let client = session_client(&state, &hub_url).await?;
+    let client = crate::state::api_for(&state, &hub_url)?.client().clone();
     wavvon_sdk::recovery::set_recovery_contacts(&client, threshold, &contacts)
         .await
         .map_err(hub_error)
@@ -74,7 +73,7 @@ pub(crate) async fn remove_recovery_contact(
     pubkey: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let client = session_client(&state, &hub_url).await?;
+    let client = crate::state::api_for(&state, &hub_url)?.client().clone();
     wavvon_sdk::recovery::remove_recovery_contact(&client, &pubkey)
         .await
         .map_err(hub_error)
@@ -86,7 +85,7 @@ pub(crate) async fn list_admin_recovery_requests(
     hub_url: String,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let client = session_client(&state, &hub_url).await?;
+    let client = crate::state::api_for(&state, &hub_url)?.client().clone();
     client
         .request(Method::GET, "/admin/recovery/pending", &[], None)
         .await
@@ -110,7 +109,7 @@ pub(crate) async fn decide_recovery_request(
     {
         return Err("invalid request id".into());
     }
-    let client = session_client(&state, &hub_url).await?;
+    let client = crate::state::api_for(&state, &hub_url)?.client().clone();
     let verb = if approve { "approve" } else { "deny" };
     let path = format!("/admin/recovery/{request_id}/{verb}");
     let resp = client
