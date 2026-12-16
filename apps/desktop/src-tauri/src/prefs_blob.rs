@@ -273,7 +273,7 @@ pub(crate) struct StickerCollection {
 }
 
 fn load_master() -> Result<MasterIdentity, String> {
-    let path = crate::identity::Identity::default_path().map_err(|e| e.to_string())?;
+    let path = crate::identity::default_path().map_err(|e| e.to_string())?;
     let identity = crate::identity::Identity::load(&path).map_err(|e| e.to_string())?;
     identity.master().map_err(|e| e.to_string())
 }

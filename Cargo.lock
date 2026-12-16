@@ -6448,6 +6448,7 @@ dependencies = [
  "tokio-tungstenite",
  "tracing",
  "url",
+ "wavvon-identity",
  "wavvon-sdk",
  "wavvon-voice",
  "x25519-dalek",

@@ -11,7 +11,7 @@ use crate::identity::{Identity, MasterIdentity};
 use crate::state::AppState;
 
 fn load_master() -> Result<MasterIdentity, String> {
-    let path = Identity::default_path().map_err(|e| e.to_string())?;
+    let path = crate::identity::default_path().map_err(|e| e.to_string())?;
     let identity = Identity::load(&path).map_err(|e| e.to_string())?;
     identity.master().map_err(|e| e.to_string())
 }

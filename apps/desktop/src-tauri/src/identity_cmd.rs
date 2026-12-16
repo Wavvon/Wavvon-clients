@@ -21,7 +21,7 @@ pub(crate) async fn get_recovery_phrase(app: AppHandle) -> Result<String, String
     if !confirmed {
         return Err("Cancelled".to_string());
     }
-    let path = Identity::default_path().map_err(|e| e.to_string())?;
+    let path = crate::identity::default_path().map_err(|e| e.to_string())?;
     let identity = Identity::load(&path).map_err(|e| e.to_string())?;
     Ok(identity.recovery_phrase().to_string())
 }
@@ -38,7 +38,7 @@ pub(crate) fn recover_identity_from_phrase(phrase: String) -> Result<String, Str
 
 /// This device's own signing pubkey, whatever any hub calls us.
 pub(crate) fn device_public_key() -> Result<String, String> {
-    let path = Identity::default_path().map_err(|e| e.to_string())?;
+    let path = crate::identity::default_path().map_err(|e| e.to_string())?;
     let (identity, _) = Identity::load_or_create(&path).map_err(|e| e.to_string())?;
     Ok(identity.public_key_hex())
 }

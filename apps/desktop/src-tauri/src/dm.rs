@@ -204,7 +204,7 @@ pub(crate) async fn get_dm_messages(
         .await
         .map_err(|e| format!("Invalid: {e}"))?;
 
-    let identity_path = crate::identity::Identity::default_path().map_err(|e| e.to_string())?;
+    let identity_path = crate::identity::default_path().map_err(|e| e.to_string())?;
     let identity = crate::identity::Identity::load(&identity_path).ok();
     let own_plaintexts = load_own_plaintexts();
 
@@ -309,7 +309,7 @@ fn decrypt_dm_inner(
     use aes_gcm::aead::{Aead, KeyInit};
     use aes_gcm::{Aes256Gcm, Key, Nonce};
 
-    let my_dh_sec = identity.e2e_dh_secret();
+    let my_dh_sec = crate::identity::e2e_dh_secret(identity);
     let sender_dh_hex = envelope["dh_pubkey_hex"]
         .as_str()
         .ok_or("missing dh_pubkey_hex")?;
@@ -546,7 +546,7 @@ pub(crate) async fn publish_dh_key_to(
     token: &str,
     canonical: &str,
 ) -> Result<(), String> {
-    let identity_path = crate::identity::Identity::default_path().map_err(|e| e.to_string())?;
+    let identity_path = crate::identity::default_path().map_err(|e| e.to_string())?;
     let identity = crate::identity::Identity::load(&identity_path).map_err(|e| e.to_string())?;
     let (_, dh_pub) = identity.dh_keypair();
     let dh_pubkey_hex = hex::encode(dh_pub.as_bytes());
@@ -1117,9 +1117,9 @@ pub(crate) async fn init_dr_session(
         return Ok(());
     }
 
-    let identity_path = crate::identity::Identity::default_path().map_err(|e| e.to_string())?;
+    let identity_path = crate::identity::default_path().map_err(|e| e.to_string())?;
     let identity = crate::identity::Identity::load(&identity_path).map_err(|e| e.to_string())?;
-    let my_dh_priv = identity.e2e_dh_secret();
+    let my_dh_priv = crate::identity::e2e_dh_secret(&identity);
 
     let session = initiator_init_session(&conv_id, &my_dh_priv, &their_dh_pub_hex)?;
     sessions.insert(conv_id, session);
@@ -1230,10 +1230,10 @@ fn decrypt_dm_dr_inner(
         let Some(sender_key) = sender_static_dh_pub_hex else {
             return Err("dr_session_not_initialised".to_string());
         };
-        let identity_path = crate::identity::Identity::default_path().map_err(|e| e.to_string())?;
+        let identity_path = crate::identity::default_path().map_err(|e| e.to_string())?;
         let identity =
             crate::identity::Identity::load(&identity_path).map_err(|e| e.to_string())?;
-        let my_dh_priv = identity.e2e_dh_secret();
+        let my_dh_priv = crate::identity::e2e_dh_secret(&identity);
         let session = responder_init_session(conv_id, &my_dh_priv, sender_key, dh_pubkey_hex)?;
         sessions.insert(conv_id.to_string(), session);
     }
@@ -1645,7 +1645,7 @@ mod dm_crypto_vector_tests {
 
     // dh_keypair, not e2e_dh_secret: the latter reads this machine's pairing state.
     fn dh(seed_hex: &str) -> (StaticSecret, PublicKey) {
-        crate::identity::Identity::from_secret_key_hex(seed_hex)
+        crate::identity::identity_from_secret_key_hex(seed_hex)
             .unwrap()
             .dh_keypair()
     }

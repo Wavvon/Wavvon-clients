@@ -135,7 +135,7 @@ pub(crate) fn voice_key_unwrap(
 /// dropped" convention for `VoiceKeyOffer`.
 ///
 /// DH-scalar selection matches the desktop DM path exactly, because both go
-/// through `Identity::e2e_dh_secret()` -- the canonical scalar provisioned at
+/// through `identity::e2e_dh_secret()` -- the canonical scalar provisioned at
 /// pairing time on a paired device (multi-device.md "Mechanism A"), the
 /// seed-derived one otherwise. Mirrors web's `resolveDmSendAttribution`.
 pub(crate) async fn build_offer_bundles(
@@ -147,7 +147,7 @@ pub(crate) async fn build_offer_bundles(
     gen: &SenderKeyGen,
     recipients: &[String],
 ) -> Vec<VoiceKeyBundleInfo> {
-    let my_dh_sec = identity.e2e_dh_secret();
+    let my_dh_sec = crate::identity::e2e_dh_secret(identity);
     let mut bundles = Vec::new();
     for pubkey in recipients {
         let Some(dh_hex) = crate::dm::fetch_dh_key_http(client, hub_url, token, pubkey).await

@@ -271,7 +271,7 @@ pub(crate) async fn spawn_ws_task(
                                             let http_client_join = app.state::<AppState>().http_client.clone();
                                             tokio::spawn(async move {
                                                 let Some(gen) = voice_keys.read().await.own else { return };
-                                                let Ok(identity_path) = crate::identity::Identity::default_path() else { return };
+                                                let Ok(identity_path) = crate::identity::default_path() else { return };
                                                 let Ok(identity) = crate::identity::Identity::load(&identity_path) else { return };
                                                 let my_pubkey = identity.public_key_hex();
                                                 let recipients: Vec<String> = participants_join
@@ -357,7 +357,7 @@ pub(crate) async fn spawn_ws_task(
                                                 let gen = crate::voice_keys::generate_sender_key(next_key_id);
                                                 voice_keys.write().await.set_own(gen);
 
-                                                let Ok(identity_path) = crate::identity::Identity::default_path() else { return };
+                                                let Ok(identity_path) = crate::identity::default_path() else { return };
                                                 let Ok(identity) = crate::identity::Identity::load(&identity_path) else { return };
                                                 let my_pubkey = identity.public_key_hex();
 
@@ -412,11 +412,11 @@ pub(crate) async fn spawn_ws_task(
                                             let http_client_recv = app.state::<AppState>().http_client.clone();
                                             let from_pubkey2 = from_pubkey.clone();
                                             tokio::spawn(async move {
-                                                let Ok(identity_path) = crate::identity::Identity::default_path() else { return };
+                                                let Ok(identity_path) = crate::identity::default_path() else { return };
                                                 let Ok(identity) = crate::identity::Identity::load(&identity_path) else { return };
                                                 // Canonical scalar on a paired device, seed-derived
                                                 // otherwise -- same choice the DM path makes.
-                                                let my_dh_sec = identity.e2e_dh_secret();
+                                                let my_dh_sec = crate::identity::e2e_dh_secret(&identity);
                                                 let Some(dh_hex) = crate::dm::fetch_dh_key_http(&http_client_recv, &hub_url_recv, &token_recv, &from_pubkey2).await else { return };
                                                 let Ok(dh_bytes) = hex::decode(&dh_hex) else { return };
                                                 let Ok(dh_arr): Result<[u8; 32], _> = dh_bytes.try_into() else { return };
@@ -444,7 +444,7 @@ pub(crate) async fn spawn_ws_task(
                                             let http_client_req = app.state::<AppState>().http_client.clone();
                                             tokio::spawn(async move {
                                                 let Some(gen) = voice_keys.read().await.own else { return };
-                                                let Ok(identity_path) = crate::identity::Identity::default_path() else { return };
+                                                let Ok(identity_path) = crate::identity::default_path() else { return };
                                                 let Ok(identity) = crate::identity::Identity::load(&identity_path) else { return };
                                                 let bundles = crate::voice_keys::build_offer_bundles(&http_client_req, &hub_url_req, &token_req, &identity, &channel_id_req, &gen, std::slice::from_ref(&new_pubkey2)).await;
                                                 if !bundles.is_empty() {
