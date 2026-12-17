@@ -1,4 +1,4 @@
-use crate::http::{public, refusal_text, ATTEMPT_TIMEOUT, MAX_ATTEMPTS};
+use crate::http::{public, refusal_text, url_of, ATTEMPT_TIMEOUT, MAX_ATTEMPTS};
 use crate::state::AppState;
 use serde_json::Value;
 use tauri::State;
@@ -86,13 +86,14 @@ pub(crate) async fn set_lobby_settings(
 
 #[tauri::command]
 pub(crate) async fn challenge_fetch(hub_url: String, pubkey: String) -> Result<Value, String> {
-    let hub = public(&hub_url, MAX_ATTEMPTS, ATTEMPT_TIMEOUT).map_err(refusal_text)?;
+    let url = url_of(&hub_url, &format!("/challenge/new?pubkey={pubkey}"));
+    let hub = public(&hub_url, MAX_ATTEMPTS, ATTEMPT_TIMEOUT).map_err(|e| refusal_text(e, &url))?;
     hub.call_json(|api| {
         let pubkey = pubkey.clone();
         async move { api.get_new_challenge().pubkey(pubkey).send().await }
     })
     .await
-    .map_err(refusal_text)
+    .map_err(|e| refusal_text(e, &url))
 }
 
 #[tauri::command]
@@ -102,14 +103,15 @@ pub(crate) async fn challenge_submit(
     pubkey: String,
     answer: Option<String>,
 ) -> Result<Value, String> {
-    let hub = public(&hub_url, MAX_ATTEMPTS, ATTEMPT_TIMEOUT).map_err(refusal_text)?;
+    let url = url_of(&hub_url, "/challenge/verify");
+    let hub = public(&hub_url, MAX_ATTEMPTS, ATTEMPT_TIMEOUT).map_err(|e| refusal_text(e, &url))?;
     let body = wavvon_sdk::generated::types::VerifyChallengeBody { id, pubkey, answer };
     hub.call_json(|api| {
         let body = body.clone();
         async move { api.verify_challenge().body(body).send().await }
     })
     .await
-    .map_err(refusal_text)
+    .map_err(|e| refusal_text(e, &url))
 }
 
 #[tauri::command]

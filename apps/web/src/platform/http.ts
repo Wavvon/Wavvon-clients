@@ -99,15 +99,23 @@ async function checkResponse(res: Response): Promise<Response> {
 
 /**
  * Runs an SDK call and keeps the app's error contract: a hub that answered is a
- * HubApiError with its status (an unrouted 404 reads as an older hub); a 429
- * or 5xx that outlasted the retry budget
+ * HubApiError with its status; a 429 or 5xx that outlasted the retry budget
  * keeps its status; an unreachable hub or a timeout reads as it always did.
+ * `olderHub` words an unrouted 404 as an older hub, as the reads that went
+ * through fetch did.
  */
-export async function asHubApiError<T>(hubUrl: string, run: () => Promise<T>): Promise<T> {
+export async function asHubApiError<T>(
+  hubUrl: string,
+  run: () => Promise<T>,
+  olderHub = false,
+): Promise<T> {
   try {
     return await run();
   } catch (e) {
-    if (e instanceof HubError) throwForStatus(e.status, "", hubUrl, e.body);
+    if (e instanceof HubError) {
+      if (olderHub) throwForStatus(e.status, "", hubUrl, e.body);
+      throw new HubApiError(e.status, e.body);
+    }
     if (e instanceof HubUnavailableError) {
       if (e.lastStatus !== undefined) throw new HubApiError(e.lastStatus, e.lastBody || e.message);
       if (((e as { cause?: { name?: string } }).cause)?.name === "TimeoutError") {

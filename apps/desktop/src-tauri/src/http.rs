@@ -48,9 +48,16 @@ pub(crate) async fn info(
         .await
 }
 
-/// What reqwest said of a body that was not the JSON expected; the texts
-/// built on it predate the SDK.
-pub(crate) const UNDECODABLE: &str = "error decoding response body";
+/// The address a call to `path` went to, as reqwest named it in its errors.
+pub(crate) fn url_of(hub_url: &str, path: &str) -> String {
+    format!("{}{path}", hub_url.trim().trim_end_matches('/'))
+}
+
+/// What reqwest said of a body at `url` that was not the JSON expected; the
+/// texts built on it predate the SDK.
+pub(crate) fn undecodable(url: &str) -> String {
+    format!("error decoding response body for url ({url})")
+}
 
 /// The status of a hub that answered and refused, including the last answer
 /// of one that kept failing.
@@ -72,23 +79,23 @@ pub(crate) fn status_line(status: u16) -> String {
 
 /// What to show for a failed call: the hub's own words when it answered,
 /// the last of them when it kept refusing, the SDK's otherwise.
-pub(crate) fn refusal_text(e: Error) -> String {
+pub(crate) fn refusal_text(e: Error, url: &str) -> String {
     match e {
         Error::Status { body, .. } => body,
         Error::Transient {
             answer: Some(answer),
             ..
         } => String::from_utf8_lossy(&answer.body).into_owned(),
-        Error::Decode(_) => format!("Invalid response: {UNDECODABLE}"),
-        other => format!("Request failed: {}", failure_text(&other)),
+        Error::Decode(_) => format!("Invalid response: {}", undecodable(url)),
+        other => format!("Request failed: {}", failure_text(&other, url)),
     }
 }
 
 /// A failure that is not the hub's refusal, worded as reqwest worded it:
 /// nothing answered, or what came back was not the JSON expected.
-pub(crate) fn failure_text(e: &Error) -> String {
+pub(crate) fn failure_text(e: &Error, url: &str) -> String {
     match e {
-        Error::Decode(_) => UNDECODABLE.to_string(),
+        Error::Decode(_) => undecodable(url),
         Error::Transient {
             answer: None, last, ..
         } => last.clone(),
@@ -123,23 +130,38 @@ mod tests {
 
     #[test]
     fn a_refusal_reads_as_the_hubs_words() {
-        let text = refusal_text(Error::Status {
-            status: 403,
-            body: "Wrong answer".into(),
-        });
+        let text = refusal_text(
+            Error::Status {
+                status: 403,
+                body: "Wrong answer".into(),
+            },
+            "http://h/x",
+        );
         assert_eq!(text, "Wrong answer");
     }
 
     #[test]
+    fn a_body_that_is_not_json_reads_as_reqwest_worded_it() {
+        let url = url_of("http://h/hub/x/", "/info");
+        assert_eq!(
+            refusal_text(Error::Decode("expected value".into()), &url),
+            "Invalid response: error decoding response body for url (http://h/hub/x/info)"
+        );
+    }
+
+    #[test]
     fn a_hub_that_kept_failing_reads_as_its_last_answer() {
-        let text = refusal_text(Error::Transient {
-            attempts: 3,
-            last: "503".into(),
-            answer: Some(HubResponse {
-                status: 503,
-                body: b"busy".to_vec(),
-            }),
-        });
+        let text = refusal_text(
+            Error::Transient {
+                attempts: 3,
+                last: "503".into(),
+                answer: Some(HubResponse {
+                    status: 503,
+                    body: b"busy".to_vec(),
+                }),
+            },
+            "http://h/x",
+        );
         assert_eq!(text, "busy");
     }
 

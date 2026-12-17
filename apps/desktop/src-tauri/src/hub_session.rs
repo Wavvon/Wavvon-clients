@@ -36,11 +36,13 @@ async fn connect_hub(
     let info = crate::http::info(&hub_url, 1, crate::http::ATTEMPT_TIMEOUT)
         .await
         .map_err(|e| match e {
-            wavvon_sdk::Error::Decode(_) => {
-                format!("Invalid info response: {}", crate::http::UNDECODABLE)
-            }
-            e if crate::http::refused_status(&e).is_some() => {
-                format!("Invalid info response: {}", crate::http::UNDECODABLE)
+            e if matches!(e, wavvon_sdk::Error::Decode(_))
+                || crate::http::refused_status(&e).is_some() =>
+            {
+                format!(
+                    "Invalid info response: {}",
+                    crate::http::undecodable(&crate::http::url_of(&hub_url, "/info"))
+                )
             }
             other => crate::http::unreachable_text(&other),
         })?;
@@ -373,7 +375,10 @@ pub(crate) async fn preview_hub_info(url: String) -> Result<serde_json::Value, S
     crate::http::info(base, 1, std::time::Duration::from_secs(8))
         .await
         .map_err(|e| match e {
-            wavvon_sdk::Error::Decode(_) => format!("Invalid /info: {}", crate::http::UNDECODABLE),
+            wavvon_sdk::Error::Decode(_) => format!(
+                "Invalid /info: {}",
+                crate::http::undecodable(&crate::http::url_of(base, "/info"))
+            ),
             e => match crate::http::refused_status(&e) {
                 Some(status) => format!("Hub returned {}", crate::http::status_line(status)),
                 None => crate::http::unreachable_text(&e),

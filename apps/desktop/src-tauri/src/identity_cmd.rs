@@ -66,6 +66,7 @@ pub(crate) async fn fetch_public_profile(
     hub_url: String,
     pubkey: String,
 ) -> Result<Option<serde_json::Value>, String> {
+    let url = crate::http::url_of(&hub_url, &format!("/profile/{pubkey}"));
     let hub = crate::http::public(&hub_url, 1, crate::http::ATTEMPT_TIMEOUT)
         .map_err(|e| format!("Request failed: {e}"))?;
     match hub
@@ -77,14 +78,18 @@ pub(crate) async fn fetch_public_profile(
     {
         Ok(profile) => Ok(Some(profile)),
         Err(wavvon_sdk::Error::Status { status: 404, .. }) => Ok(None),
-        Err(wavvon_sdk::Error::Decode(_)) => {
-            Err(format!("Parse response: {}", crate::http::UNDECODABLE))
-        }
+        Err(wavvon_sdk::Error::Decode(_)) => Err(format!(
+            "Parse response: {}",
+            crate::http::undecodable(&url)
+        )),
         Err(e) if crate::http::refused_status(&e).is_some() => Err(format!(
             "Hub returned error: {}",
-            crate::http::refusal_text(e)
+            crate::http::refusal_text(e, &url)
         )),
-        Err(e) => Err(format!("Request failed: {}", crate::http::failure_text(&e))),
+        Err(e) => Err(format!(
+            "Request failed: {}",
+            crate::http::failure_text(&e, &url)
+        )),
     }
 }
 

@@ -12,10 +12,14 @@ export function readPublic<T>(
   run: (hub: PublicHub) => Promise<{ data?: unknown; error?: unknown; response: Response }>,
   timeoutMs?: number,
 ): Promise<T> {
-  return asHubApiError(hubUrl, async () => ok(await run(publicHub(hubUrl, timeoutMs))) as T);
+  return asHubApiError(hubUrl, async () => ok(await run(publicHub(hubUrl, timeoutMs))) as T, true);
 }
 
 /** `GET /info`; the type is the caller's, the SDK types the documented fields only. */
 export function readInfo<T>(hubUrl: string, timeoutMs?: number): Promise<T> {
-  return asHubApiError(hubUrl, async () => (await fetchHubInfo(hubUrl, timeoutMs)) as unknown as T);
+  return asHubApiError(
+    hubUrl,
+    async () => (await fetchHubInfo(hubUrl, timeoutMs)) as unknown as T,
+    true,
+  );
 }

@@ -14,7 +14,7 @@ function remember(info: HubLanguagesInfo): HubLanguagesInfo {
 
 export async function listHubLanguages(): Promise<HubLanguagesInfo> {
   const { hub_url } = activeSession();
-  return remember(await asHubApiError(hub_url, () => readHubLanguages(hub_url)));
+  return remember(await asHubApiError(hub_url, () => readHubLanguages(hub_url), true));
 }
 
 export async function uploadHubLanguage(bytes: Uint8Array): Promise<void> {
@@ -27,7 +27,7 @@ export async function uploadHubLanguage(bytes: Uint8Array): Promise<void> {
 
 export async function fetchHubLanguage(sha256: string): Promise<Uint8Array> {
   const { hub_url } = activeSession();
-  return asHubApiError(hub_url, () => readHubLangPackBytes(hub_url, sha256));
+  return asHubApiError(hub_url, () => readHubLangPackBytes(hub_url, sha256), true);
 }
 
 export async function removeHubLanguage(sha256: string): Promise<void> {
