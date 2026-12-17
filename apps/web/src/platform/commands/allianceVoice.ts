@@ -1,5 +1,5 @@
 import type { components } from "@wavvon/sdk";
-import { hubFetch } from "../http";
+import { hubCall } from "../http";
 
 // Voice in an alliance channel (alliances.md, "Voice in alliance channels").
 //
@@ -26,9 +26,10 @@ export async function mintAllianceVoiceGrant(
   allianceId: string,
   channelId: string,
 ): Promise<MintedVoiceGrant> {
-  const r = await hubFetch(`/alliances/${allianceId}/voice-grant`, {
-    method: "POST",
-    body: JSON.stringify({ channel_id: channelId }),
-  });
-  return r.json() as Promise<MintedVoiceGrant>;
+  return (await hubCall((rest) =>
+    rest.POST("/alliances/{alliance_id}/voice-grant", {
+      params: { path: { alliance_id: allianceId } },
+      body: { channel_id: channelId },
+    }),
+  )) as MintedVoiceGrant;
 }

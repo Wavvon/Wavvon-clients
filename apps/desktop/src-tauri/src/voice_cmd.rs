@@ -51,10 +51,18 @@ pub(crate) async fn mint_alliance_voice_grant(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = crate::state::active_api(&state)?;
+    let body = wavvon_sdk::generated::types::CreateAllianceVoiceGrantBody { channel_id };
     let resp = hub
-        .post(format!("/alliances/{alliance_id}/voice-grant"))
-        .json(&serde_json::json!({ "channel_id": channel_id }))
-        .send_ok()
+        .op_ok(|api| {
+            let (alliance_id, body) = (alliance_id.clone(), body.clone());
+            async move {
+                api.create_alliance_voice_grant()
+                    .alliance_id(alliance_id)
+                    .body(body)
+                    .send()
+                    .await
+            }
+        })
         .await?;
     resp.json().map_err(|e| format!("Invalid grant: {e}"))
 }
