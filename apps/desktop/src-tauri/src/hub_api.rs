@@ -291,6 +291,28 @@ pub(crate) fn read_ok(res: Result<HubAnswer, NoAnswer>) -> Result<(), String> {
     Ok(())
 }
 
+/// `read_answer` for the commands that always reported in the hub's own
+/// words: a bare "The hub is not answering", the refusal as the hub wrote it,
+/// and the parse failure as it is.
+pub(crate) fn plain_json<T: DeserializeOwned>(
+    res: Result<HubAnswer, NoAnswer>,
+) -> Result<T, String> {
+    let resp = res.map_err(String::from)?;
+    if !resp.status().is_success() {
+        return Err(resp.text());
+    }
+    resp.json()
+}
+
+/// `plain_json` for a call whose answer nobody reads.
+pub(crate) fn plain_ok(res: Result<HubAnswer, NoAnswer>) -> Result<(), String> {
+    let resp = res.map_err(String::from)?;
+    if !resp.status().is_success() {
+        return Err(resp.text());
+    }
+    Ok(())
+}
+
 /// A JSON body from the shell, read as the generated request type; one that
 /// does not fit is refused with the reason instead of being sent.
 pub(crate) fn typed_body<B: DeserializeOwned>(body: Value) -> Result<B, String> {

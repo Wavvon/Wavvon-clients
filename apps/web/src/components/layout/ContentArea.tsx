@@ -6,7 +6,6 @@ import { useConnectionStats } from "../../hooks/useConnectionStats";
 import { useFriendKeys } from "../../hooks/useFriendKeys";
 import type {
   Channel,
-  Message,
   User,
   RoleInfo,
 } from "@shared/types";
@@ -34,7 +33,7 @@ import {
   typingForScope,
 } from "@wavvon/ui";
 import {
-  hubFetch, muteUser, kickUser, banUser, unbanUser, getPolls, createPoll, sendAppJoin,
+  hubFetch, getThreadReplies, muteUser, kickUser, banUser, unbanUser, getPolls, createPoll, sendAppJoin,
   pinMessage, unpinMessage, getPins, votePoll, deletePoll, fetchLinkPreview, reportMessage,
   forumListPosts, forumGetPost, forumCreatePost, forumEditPost, forumDeletePost,
   forumCreateReply, forumEditReply, forumDeleteReply, forumPinPost, forumLockPost,
@@ -115,10 +114,6 @@ const messageRowActions: MessageRowActions = {
 
 function loadHubEmojis(): Promise<HubEmoji[]> {
   return hubFetch("/emojis").then((r) => r.json());
-}
-
-function loadThreadReplies(channelId: string, messageId: string): Promise<Message[]> {
-  return hubFetch(`/channels/${channelId}/messages?thread_root=${messageId}`).then((r) => r.json());
 }
 
 function loadExpandedThreads(channelId: string): Set<string> {
@@ -431,7 +426,7 @@ export function ContentArea(props: Props) {
         onSendVoice={channelMessages.handleSendVoice}
         loadHubEmojis={loadHubEmojis}
         loadChannelPolls={getPolls}
-        loadThreadReplies={loadThreadReplies}
+        loadThreadReplies={getThreadReplies}
         loadExpandedThreads={loadExpandedThreads}
         saveExpandedThreads={saveExpandedThreads}
         onComponentInteract={onComponentInteract}

@@ -98,7 +98,7 @@ import { MobileShell } from "@wavvon/ui";
 import { buildChannelTree } from "@wavvon/core";
 import type { TreeNode } from "@wavvon/core";
 import { listAppCommands, getDmBlocks, fetchVoiceRoster, kickFromVoice, activeSession, sendAppJoin, listConversations } from "@platform";
-import { sendSetStatus } from "@platform";
+import { sendSetStatus, searchHub } from "@platform";
 import {
   listHubs,
   refreshHubInfo,
@@ -1259,7 +1259,7 @@ export default function App({ initialView }: AppProps = {}) {
 
       {showSearchBar && (
         <SearchBar
-          onSearch={(q) => hubFetch(`/search?q=${encodeURIComponent(q)}`).then((r) => r.json())}
+          onSearch={searchHub}
           onClose={() => setShowSearchBar(false)}
           onNavigate={(channelId, _messageId) => {
             const ch = channels.find((c) => c.id === channelId);

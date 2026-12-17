@@ -1,15 +1,15 @@
-import { hubFetch } from "../http";
+import { hubCall } from "../http";
 import type { Channel, EventMoveAssignment, EventRsvp, EventSlot, HubEvent, RsvpStatus } from "@shared/types";
 
 export async function getEvents(params?: { upcoming?: boolean; limit?: number; channelId?: string }): Promise<HubEvent[]> {
-  const query = new URLSearchParams();
-  if (params?.upcoming !== undefined) query.set("upcoming", String(params.upcoming));
-  if (params?.limit !== undefined) query.set("limit", String(params.limit));
-  // A hub that predates the filter ignores it and answers the hub-wide list.
-  if (params?.channelId !== undefined) query.set("channel_id", params.channelId);
-  const qs = query.toString();
-  const res = await hubFetch(qs ? `/events?${qs}` : "/events");
-  return res.json() as Promise<HubEvent[]>;
+  // A hub that predates the channel filter ignores it and answers the hub-wide list.
+  return (await hubCall((rest) =>
+    rest.GET("/events", {
+      params: {
+        query: { upcoming: params?.upcoming, limit: params?.limit, channel_id: params?.channelId },
+      },
+    }),
+  )) as unknown as HubEvent[];
 }
 
 // A single event, fresh from the server — used by the staging panel to
@@ -17,8 +17,9 @@ export async function getEvents(params?: { upcoming?: boolean; limit?: number; c
 // EventCard's own `event` prop is a point-in-time snapshot that never
 // updates when a DIFFERENT client claims a slot.
 export async function getEvent(eventId: string): Promise<HubEvent> {
-  const res = await hubFetch(`/events/${eventId}`);
-  return res.json() as Promise<HubEvent>;
+  return (await hubCall((rest) =>
+    rest.GET("/events/{event_id}", { params: { path: { event_id: eventId } } }),
+  )) as unknown as HubEvent;
 }
 
 export interface CreateEventSlotInput {
@@ -38,40 +39,38 @@ export async function createEvent(data: {
   hub_wide?: boolean;
   propagate_to_children?: boolean;
 }): Promise<HubEvent> {
-  const res = await hubFetch("/events", {
-    method: "POST",
-    body: JSON.stringify(data),
-  });
-  return res.json() as Promise<HubEvent>;
+  return (await hubCall((rest) => rest.POST("/events", { body: data }))) as unknown as HubEvent;
 }
 
 // `slotId` omitted clears any existing slot claim while keeping `status`
 // (used both for plain status changes and to explicitly unclaim a slot).
 export async function rsvpEvent(eventId: string, status: RsvpStatus, slotId?: string): Promise<void> {
-  const body: { status: RsvpStatus; slot_id?: string } = { status };
-  if (slotId !== undefined) body.slot_id = slotId;
-  await hubFetch(`/events/${eventId}/rsvp`, {
-    method: "POST",
-    body: JSON.stringify(body),
-  });
+  await hubCall((rest) =>
+    rest.POST("/events/{event_id}/rsvp", {
+      params: { path: { event_id: eventId } },
+      body: { status, ...(slotId !== undefined ? { slot_id: slotId } : {}) },
+    }),
+  );
 }
 
 export async function deleteEvent(eventId: string): Promise<void> {
-  await hubFetch(`/events/${eventId}`, { method: "DELETE" });
+  await hubCall((rest) => rest.DELETE("/events/{event_id}", { params: { path: { event_id: eventId } } }));
 }
 
 // Full RSVP list (pubkey + status), used by the staging panel to find plain
 // "going" RSVPs that never claimed a slot (events.md §7.5 "Unassigned" group).
 export async function getEventRsvps(eventId: string): Promise<EventRsvp[]> {
-  const res = await hubFetch(`/events/${eventId}/rsvps`);
-  return res.json() as Promise<EventRsvp[]>;
+  return (await hubCall((rest) =>
+    rest.GET("/events/{event_id}/rsvps", { params: { path: { event_id: eventId } } }),
+  )) as unknown as EventRsvp[];
 }
 
 // Queued voice-move assignments for an event (events.md §7.3/§7.5) —
 // organizers only, 403/404 for everyone else.
 export async function getEventAssignments(eventId: string): Promise<EventMoveAssignment[]> {
-  const res = await hubFetch(`/events/${eventId}/assignments`);
-  return res.json() as Promise<EventMoveAssignment[]>;
+  return (await hubCall((rest) =>
+    rest.GET("/events/{event_id}/assignments", { params: { path: { event_id: eventId } } }),
+  )) as unknown as EventMoveAssignment[];
 }
 
 // Auto-spawned squad channels (events.md §7.5 Phase 3) — organizer-only,
@@ -83,9 +82,10 @@ export async function createEventSquadRooms(
   count: number,
   namePrefix?: string,
 ): Promise<Channel[]> {
-  const res = await hubFetch(`/events/${eventId}/squad-rooms`, {
-    method: "POST",
-    body: JSON.stringify({ count, name_prefix: namePrefix }),
-  });
-  return res.json() as Promise<Channel[]>;
+  return (await hubCall((rest) =>
+    rest.POST("/events/{event_id}/squad-rooms", {
+      params: { path: { event_id: eventId } },
+      body: { count, name_prefix: namePrefix },
+    }),
+  )) as unknown as Channel[];
 }

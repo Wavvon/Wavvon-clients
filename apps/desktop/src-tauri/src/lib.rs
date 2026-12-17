@@ -555,25 +555,7 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use crate::local_store::{DefaultProfileFields, LocalProfile, StoredVoiceSettings};
-    use crate::messages::urlencoding_emoji;
     use crate::types::SavedHub;
-
-    #[test]
-    fn urlencoding_emoji_passes_unreserved_chars_through() {
-        assert_eq!(urlencoding_emoji(""), "");
-        assert_eq!(urlencoding_emoji("hello"), "hello");
-        assert_eq!(urlencoding_emoji("a-b_c.d~e"), "a-b_c.d~e");
-        assert_eq!(urlencoding_emoji("0123456789"), "0123456789");
-    }
-
-    #[test]
-    fn urlencoding_emoji_percent_encodes_reserved_and_unicode() {
-        assert_eq!(urlencoding_emoji(" "), "%20");
-        assert_eq!(urlencoding_emoji("a/b"), "a%2Fb");
-        assert_eq!(urlencoding_emoji("?&="), "%3F%26%3D");
-        assert_eq!(urlencoding_emoji("\u{1F44D}"), "%F0%9F%91%8D");
-        assert_eq!(urlencoding_emoji("\u{2764}"), "%E2%9D%A4");
-    }
 
     #[test]
     fn local_profile_default_is_empty_with_no_theme() {
