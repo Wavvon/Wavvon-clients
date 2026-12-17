@@ -6,7 +6,7 @@ import {
   getUserProfile, listRoleCategories, patchMyProfileOnHub,
   activeHubSupports, listPermissionCatalogue,
 } from "@platform";
-import { getHubSettings, saveHubSettings, hubFetch } from "@platform";
+import { getHubSettings, saveHubSettings, hubCall } from "@platform";
 import {
   getChannelPermissions, setChannelRolePermissions, clearChannelRolePermissions,
   listChannelBans, banFromChannel, unbanFromChannel,
@@ -246,6 +246,6 @@ export const surveyActions = {
 export const surveyActionsWithChannels = {
   ...surveyActions,
   loadChannels: () =>
-    hubFetch("/channels").then((r) => r.json() as Promise<{ id: string; name: string; is_category: boolean }[]>),
+    hubCall((rest) => rest.GET("/channels")).then((r) => r as { id: string; name: string; is_category: boolean }[]),
 };
 

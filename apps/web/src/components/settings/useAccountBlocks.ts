@@ -3,12 +3,12 @@ import { useTranslation } from "react-i18next";
 import { formatPubkey } from "@wavvon/core";
 import type { BlockEntry } from "@shared/types";
 import type { BlockedRow } from "@wavvon/ui";
-import { hubFetchAs, isNotMemberError } from "@platform";
+import { hubCallAs, isNotMemberError } from "@platform";
 import { getActiveAccountId, type IdentityRecord } from "@identity/index";
 
 // The active account's blocked list lives in App state (it also drives live
 // message filtering there) and is used as it is. Managing another account
-// fetches and mutates its own copy — dm-blocks via hubFetchAs (session-bound,
+// fetches and mutates its own copy — dm-blocks via hubCallAs (session-bound,
 // see platform/hubFetchAs.ts).
 export function useAccountBlocks(
   account: IdentityRecord,
@@ -30,8 +30,7 @@ export function useAccountBlocks(
     setError(null);
     (async () => {
       try {
-        const res = await hubFetchAs(account, "/identity/dm-blocks");
-        const body = (await res.json()) as { pubkeys: string[] };
+        const body = await hubCallAs(account, (rest) => rest.GET("/identity/dm-blocks"));
         if (!cancelled) setRemote(body.pubkeys);
       } catch (e) {
         if (cancelled) return;
@@ -48,7 +47,7 @@ export function useAccountBlocks(
     const next = remote.filter((p) => p !== pubkey);
     setRemote(next);
     try {
-      await hubFetchAs(account, "/identity/dm-blocks", { method: "PUT", body: JSON.stringify({ pubkeys: next }) });
+      await hubCallAs(account, (rest) => rest.PUT("/identity/dm-blocks", { body: { pubkeys: next } }));
     } catch (e) {
       setRemote(prev);
       setError(e instanceof Error ? e.message : String(e));

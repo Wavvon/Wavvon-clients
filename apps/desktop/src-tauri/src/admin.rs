@@ -1,12 +1,17 @@
-use crate::hub_api::{typed_body, HubApi};
+use crate::hub_api::{read_answer, read_ok, typed_body, HubApi};
 use crate::state::{active_api, AppState};
 use crate::types::{HubBranding, InfoResponse};
 use serde_json::Value;
 use tauri::State;
 use wavvon_sdk::generated::types::{
-    CreateHubIconBody, CreateInviteBody, CreateRoleBody, CreateRoleCategoryBody,
-    RejectHubPendingBody, ReorderRolesBody, SetChannelPermissionBody, SetChannelTalkPowerBody,
-    UpdateHubBody, UpdateHubIconBody, UpdateRoleBody, UpdateRoleCategoryBody,
+    CreateAdminBanlistOverrideBody, CreateAdminBanlistSourceBody, CreateChannelBanBody,
+    CreateHubIconBody, CreateInviteBody, CreateModerationBanBody, CreateModerationMuteBody,
+    CreateModerationVoiceMuteBody, CreateRoleBody, CreateRoleCategoryBody,
+    DeleteAdminBanlistSourcesBody, KickUserBody, ListAdminReportsStatus, ListBanlistFlagsStatus,
+    LockdownSettings, RejectHubPendingBody, ReorderRolesBody, ReportMessageBody,
+    ReviewAdminReportBody, SetChannelPermissionBody, SetChannelTalkPowerBody, TimeoutUserBody,
+    UpdateAdminBanlistSourcesBody, UpdateAdminSettingsBanlistBody, UpdateHubBody,
+    UpdateHubIconBody, UpdateRoleBody, UpdateRoleCategoryBody,
 };
 
 // ---------------------------------------------------------------------------
@@ -667,31 +672,19 @@ pub(crate) async fn list_hub_members(state: State<'_, AppState>) -> Result<Vec<V
     .await
 }
 
-pub(crate) async fn post_moderation(
-    state: &State<'_, AppState>,
-    path: &str,
-    body: serde_json::Value,
-) -> Result<(), String> {
-    let hub = active_api(state)?;
-    hub.post(format!("/{path}")).json(&body).send_ok().await?;
-    Ok(())
-}
-
 #[tauri::command]
 pub(crate) async fn kick_user_cmd(
     target_public_key: String,
-    reason: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    post_moderation(
-        &state,
-        "moderation/kick",
-        serde_json::json!({
-            "target_public_key": target_public_key,
-            "reason": reason,
-        }),
-    )
-    .await
+    let hub = active_api(&state)?;
+    let body = KickUserBody { target_public_key };
+    hub.op_ok(|api| {
+        let body = body.clone();
+        async move { api.kick_user().body(body).send().await }
+    })
+    .await?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -715,15 +708,18 @@ pub(crate) async fn ban_user_cmd(
     reason: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    post_moderation(
-        &state,
-        "moderation/bans",
-        serde_json::json!({
-            "target_public_key": target_public_key,
-            "reason": reason,
-        }),
-    )
-    .await
+    let hub = active_api(&state)?;
+    let body = CreateModerationBanBody {
+        target_public_key,
+        reason,
+        duration_seconds: None,
+    };
+    hub.op_ok(|api| {
+        let body = body.clone();
+        async move { api.create_moderation_ban().body(body).send().await }
+    })
+    .await?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -732,12 +728,14 @@ pub(crate) async fn report_message(
     reason: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    post_moderation(
-        &state,
-        &format!("messages/{message_id}/report"),
-        serde_json::json!({ "reason": reason }),
-    )
-    .await
+    let hub = active_api(&state)?;
+    let body = ReportMessageBody { reason };
+    hub.op_ok(|api| {
+        let (id, body) = (message_id.clone(), body.clone());
+        async move { api.report_message().id(id).body(body).send().await }
+    })
+    .await?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -746,15 +744,17 @@ pub(crate) async fn mute_user_cmd(
     reason: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    post_moderation(
-        &state,
-        "moderation/mutes",
-        serde_json::json!({
-            "target_public_key": target_public_key,
-            "reason": reason,
-        }),
-    )
-    .await
+    let hub = active_api(&state)?;
+    let body = CreateModerationMuteBody {
+        target_public_key,
+        reason,
+    };
+    hub.op_ok(|api| {
+        let body = body.clone();
+        async move { api.create_moderation_mute().body(body).send().await }
+    })
+    .await?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -763,17 +763,38 @@ pub(crate) async fn unmute_user_cmd(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    hub.delete(format!("/moderation/mutes/{target_public_key}"))
-        .send_ok()
-        .await?;
+    hub.op_ok(|api| {
+        let key = target_public_key.clone();
+        async move { api.delete_moderation_mute().pubkey(key).send().await }
+    })
+    .await?;
     Ok(())
 }
 
 #[tauri::command]
 pub(crate) async fn list_mutes(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
-    crate::paging::fetch_all_pages_as(&hub, "/moderation/mutes", "target_public_key", "list_mutes")
-        .await
+    crate::paging::walk_pages_with(
+        move |cursor, limit| {
+            let hub = hub.clone();
+            async move {
+                hub.op_json::<Vec<Value>, _, _, _, _>(|api| {
+                    let cursor = cursor.clone();
+                    async move {
+                        let mut req = api.list_moderation_mutes().limit(limit);
+                        if let Some(c) = cursor {
+                            req = req.cursor(c);
+                        }
+                        req.send().await
+                    }
+                })
+                .await
+            }
+        },
+        crate::paging::field("target_public_key"),
+        "list_mutes",
+    )
+    .await
 }
 
 #[tauri::command]
@@ -783,16 +804,19 @@ pub(crate) async fn timeout_user_cmd(
     reason: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    post_moderation(
-        &state,
-        "moderation/timeout",
-        serde_json::json!({
-            "target_public_key": target_public_key,
-            "duration_seconds": duration_seconds,
-            "reason": reason,
-        }),
-    )
-    .await
+    let hub = active_api(&state)?;
+    let body = TimeoutUserBody {
+        target_public_key,
+        duration_seconds: i64::try_from(duration_seconds)
+            .map_err(|_| "Invalid: duration_seconds is out of range".to_string())?,
+        reason,
+    };
+    hub.op_ok(|api| {
+        let body = body.clone();
+        async move { api.timeout_user().body(body).send().await }
+    })
+    .await?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -803,13 +827,21 @@ pub(crate) async fn channel_ban_user(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    hub.post(format!("/channels/{channel_id}/bans"))
-        .json(&serde_json::json!({
-            "pubkey": target_public_key,
-            "reason": reason,
-        }))
-        .send_ok()
-        .await?;
+    let body = CreateChannelBanBody {
+        pubkey: target_public_key,
+        reason,
+    };
+    hub.op_ok(|api| {
+        let (channel_id, body) = (channel_id.clone(), body.clone());
+        async move {
+            api.create_channel_ban()
+                .channel_id(channel_id)
+                .body(body)
+                .send()
+                .await
+        }
+    })
+    .await?;
     Ok(())
 }
 
@@ -820,9 +852,17 @@ pub(crate) async fn channel_unban_user(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    hub.delete(format!("/channels/{channel_id}/bans/{target_public_key}"))
-        .send_ok()
-        .await?;
+    hub.op_ok(|api| {
+        let (channel_id, key) = (channel_id.clone(), target_public_key.clone());
+        async move {
+            api.delete_channel_ban()
+                .channel_id(channel_id)
+                .pubkey(key)
+                .send()
+                .await
+        }
+    })
+    .await?;
     Ok(())
 }
 
@@ -832,9 +872,11 @@ pub(crate) async fn list_channel_bans(
     state: State<'_, AppState>,
 ) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
-    hub.get(format!("/channels/{channel_id}/bans"))
-        .send_json()
-        .await
+    hub.op_json(|api| {
+        let channel_id = channel_id.clone();
+        async move { api.list_channel_bans().channel_id(channel_id).send().await }
+    })
+    .await
 }
 
 // ---------------------------------------------------------------------------
@@ -946,15 +988,17 @@ pub(crate) async fn voice_mute_user_cmd(
     reason: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    post_moderation(
-        &state,
-        "moderation/voice-mutes",
-        serde_json::json!({
-            "target_public_key": target_public_key,
-            "reason": reason,
-        }),
-    )
-    .await
+    let hub = active_api(&state)?;
+    let body = CreateModerationVoiceMuteBody {
+        target_public_key,
+        reason,
+    };
+    hub.op_ok(|api| {
+        let body = body.clone();
+        async move { api.create_moderation_voice_mute().body(body).send().await }
+    })
+    .await?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -963,16 +1007,19 @@ pub(crate) async fn voice_unmute_user_cmd(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    hub.delete(format!("/moderation/voice-mutes/{target_public_key}"))
-        .send_ok()
-        .await?;
+    hub.op_ok(|api| {
+        let key = target_public_key.clone();
+        async move { api.delete_moderation_voice_mute().pubkey(key).send().await }
+    })
+    .await?;
     Ok(())
 }
 
 #[tauri::command]
 pub(crate) async fn list_voice_mutes(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
-    hub.get("/moderation/voice-mutes").send_json().await
+    hub.op_json(|api| async move { api.list_moderation_voice_mutes().send().await })
+        .await
 }
 
 #[tauri::command]
@@ -1024,8 +1071,27 @@ pub(crate) async fn set_talk_power_cmd(
 #[tauri::command]
 pub(crate) async fn list_bans(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
-    crate::paging::fetch_all_pages_as(&hub, "/moderation/bans", "target_public_key", "list_bans")
-        .await
+    crate::paging::walk_pages_with(
+        move |cursor, limit| {
+            let hub = hub.clone();
+            async move {
+                hub.op_json::<Vec<Value>, _, _, _, _>(|api| {
+                    let cursor = cursor.clone();
+                    async move {
+                        let mut req = api.list_moderation_bans().limit(limit);
+                        if let Some(c) = cursor {
+                            req = req.cursor(c);
+                        }
+                        req.send().await
+                    }
+                })
+                .await
+            }
+        },
+        crate::paging::field("target_public_key"),
+        "list_bans",
+    )
+    .await
 }
 
 #[tauri::command]
@@ -1034,9 +1100,11 @@ pub(crate) async fn unban_user(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    hub.delete(format!("/moderation/bans/{target_public_key}"))
-        .send_ok()
-        .await?;
+    hub.op_ok(|api| {
+        let key = target_public_key.clone();
+        async move { api.delete_moderation_ban().pubkey(key).send().await }
+    })
+    .await?;
     Ok(())
 }
 
@@ -1161,22 +1229,23 @@ pub(crate) async fn list_reports(
     // The vocabulary is ours ("pending", "reviewed"), so this validates rather
     // than escapes: anything else is a caller bug, and silently encoding it
     // would send the hub a filter nobody meant.
-    let query = match status.as_deref() {
-        None | Some("") => String::new(),
-        Some(s) if s.chars().all(|c| c.is_ascii_lowercase() || c == '_') => {
-            format!("?status={s}")
-        }
-        Some(other) => return Err(format!("unsupported report status: {other}")),
+    let status = match status.as_deref() {
+        None | Some("") => None,
+        Some(s) => Some(
+            s.parse::<ListAdminReportsStatus>()
+                .map_err(|_| format!("unsupported report status: {s}"))?,
+        ),
     };
-    let resp = hub
-        .get(format!("/admin/reports{query}"))
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
-    resp.json().map_err(|e| format!("Invalid response: {e}"))
+    read_answer(
+        hub.op(|api| async move {
+            let mut req = api.list_admin_reports();
+            if let Some(s) = status {
+                req = req.status(s);
+            }
+            req.send().await
+        })
+        .await,
+    )
 }
 
 #[tauri::command]
@@ -1187,16 +1256,15 @@ pub(crate) async fn review_report(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    let resp = hub
-        .post(format!("/admin/reports/{report_id}/review"))
-        .json(&serde_json::json!({ "action": action, "note": note }))
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
-    Ok(())
+    let body: ReviewAdminReportBody =
+        typed_body(serde_json::json!({ "action": action, "note": note }))?;
+    read_ok(
+        hub.op(|api| {
+            let (id, body) = (report_id.clone(), body.clone());
+            async move { api.review_admin_report().id(id).body(body).send().await }
+        })
+        .await,
+    )
 }
 
 #[derive(serde::Deserialize)]
@@ -1212,8 +1280,10 @@ pub(crate) async fn fetch_member_history(
 ) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     let body: MemberHistoryResponse = hub
-        .get(format!("/moderation/history/{pubkey}"))
-        .send_json()
+        .op_json(|api| {
+            let pubkey = pubkey.clone();
+            async move { api.get_moderation_history().pubkey(pubkey).send().await }
+        })
         .await?;
     Ok(body.entries)
 }
@@ -1226,17 +1296,23 @@ pub(crate) async fn list_banlist_flags(
     state: State<'_, AppState>,
 ) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
-    let mut query = vec![("status", status)];
-    if let Some(c) = cursor {
-        query.push(("cursor", c));
-    }
-    if let Some(l) = limit {
-        query.push(("limit", l.to_string()));
-    }
-    hub.get("/moderation/banlist-flags")
-        .query(&query)
-        .send_json()
-        .await
+    let status: ListBanlistFlagsStatus = status
+        .parse()
+        .map_err(|_| format!("unsupported flag status: {status}"))?;
+    hub.op_json(|api| {
+        let cursor = cursor.clone();
+        async move {
+            let mut req = api.list_banlist_flags().status(status);
+            if let Some(c) = cursor {
+                req = req.cursor(c);
+            }
+            if let Some(l) = limit {
+                req = req.limit(l.max(1) as u64);
+            }
+            req.send().await
+        }
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1245,9 +1321,11 @@ pub(crate) async fn dismiss_banlist_flag(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    hub.post(format!("/moderation/banlist-flags/{id}/dismiss"))
-        .send_ok()
-        .await?;
+    hub.op_ok(|api| {
+        let id = id.clone();
+        async move { api.dismiss_banlist_flag().id(id).send().await }
+    })
+    .await?;
     Ok(())
 }
 
@@ -1259,57 +1337,13 @@ pub(crate) async fn dismiss_banlist_flag(
 // no surface for any of it.
 // ---------------------------------------------------------------------------
 
-/// Every banlist call is the same shape: admin auth on the active session, a
-/// JSON body or none, and the hub's own message on failure.
-async fn banlist_request<T: serde::de::DeserializeOwned>(
-    state: &AppState,
-    method: reqwest::Method,
-    path: &str,
-    body: Option<serde_json::Value>,
-) -> Result<T, String> {
-    let hub = active_api(state)?;
-    let mut req = hub.request(method, path);
-    if let Some(b) = body {
-        req = req.json(&b);
-    }
-    let resp = req
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
-    // A 204 has no body.
-    let text = resp.text();
-    serde_json::from_str(if text.trim().is_empty() {
-        "null"
-    } else {
-        &text
-    })
-    .map_err(|e| format!("Invalid response: {e}"))
-}
-
-/// A write whose answer nobody reads: some routes send back the row, some nothing.
-async fn banlist_send(
-    state: &AppState,
-    method: reqwest::Method,
-    path: &str,
-    body: Option<serde_json::Value>,
-) -> Result<(), String> {
-    banlist_request::<serde::de::IgnoredAny>(state, method, path, body)
-        .await
-        .map(drop)
-}
-
 #[tauri::command]
 pub(crate) async fn get_banlist_settings(state: State<'_, AppState>) -> Result<Value, String> {
-    banlist_request(
-        &state,
-        reqwest::Method::GET,
-        "/admin/settings/banlist",
-        None,
+    let hub = active_api(&state)?;
+    read_answer(
+        hub.op(|api| async move { api.get_admin_settings_banlist().send().await })
+            .await,
     )
-    .await
 }
 
 #[tauri::command]
@@ -1318,15 +1352,28 @@ pub(crate) async fn get_banlist_entries(
     state: State<'_, AppState>,
 ) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
-    let query: Vec<(&str, String)> = source
-        .filter(|s| !s.is_empty())
-        .map(|s| ("source", s))
-        .into_iter()
-        .collect();
-    crate::paging::walk_pages(
-        &hub,
-        "/admin/banlist/entries",
-        &query,
+    let source = source.filter(|s| !s.is_empty());
+    crate::paging::walk_pages_with(
+        move |cursor, limit| {
+            let hub = hub.clone();
+            let source = source.clone();
+            async move {
+                hub.op_json::<Vec<Value>, _, _, _, _>(|api| {
+                    let (cursor, source) = (cursor.clone(), source.clone());
+                    async move {
+                        let mut req = api.list_admin_banlist_entries().limit(limit);
+                        if let Some(c) = cursor {
+                            req = req.cursor(c);
+                        }
+                        if let Some(s) = source {
+                            req = req.source(s);
+                        }
+                        req.send().await
+                    }
+                })
+                .await
+            }
+        },
         // An entry is keyed by the pair, so the cursor is too.
         |e: &Value| {
             Some(format!(
@@ -1344,13 +1391,11 @@ pub(crate) async fn get_banlist_entries(
 pub(crate) async fn get_banlist_overrides(
     state: State<'_, AppState>,
 ) -> Result<Vec<Value>, String> {
-    banlist_request(
-        &state,
-        reqwest::Method::GET,
-        "/admin/banlist/overrides",
-        None,
+    let hub = active_api(&state)?;
+    read_answer(
+        hub.op(|api| async move { api.list_admin_banlist_overrides().send().await })
+            .await,
     )
-    .await
 }
 
 #[tauri::command]
@@ -1359,13 +1404,16 @@ pub(crate) async fn add_banlist_source(
     policy: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    banlist_send(
-        &state,
-        reqwest::Method::POST,
-        "/admin/banlist/sources",
-        Some(serde_json::json!({ "url": url, "policy": policy })),
+    let hub = active_api(&state)?;
+    let body: CreateAdminBanlistSourceBody =
+        typed_body(serde_json::json!({ "url": url, "policy": policy }))?;
+    read_ok(
+        hub.op(|api| {
+            let body = body.clone();
+            async move { api.create_admin_banlist_source().body(body).send().await }
+        })
+        .await,
     )
-    .await
 }
 
 #[tauri::command]
@@ -1373,13 +1421,15 @@ pub(crate) async fn remove_banlist_source(
     url: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    banlist_send(
-        &state,
-        reqwest::Method::DELETE,
-        "/admin/banlist/sources",
-        Some(serde_json::json!({ "url": url })),
+    let hub = active_api(&state)?;
+    let body = DeleteAdminBanlistSourcesBody { url };
+    read_ok(
+        hub.op(|api| {
+            let body = body.clone();
+            async move { api.delete_admin_banlist_sources().body(body).send().await }
+        })
+        .await,
     )
-    .await
 }
 
 #[tauri::command]
@@ -1388,13 +1438,16 @@ pub(crate) async fn update_banlist_source_policy(
     policy: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    banlist_send(
-        &state,
-        reqwest::Method::PATCH,
-        "/admin/banlist/sources",
-        Some(serde_json::json!({ "url": url, "policy": policy })),
+    let hub = active_api(&state)?;
+    let body: UpdateAdminBanlistSourcesBody =
+        typed_body(serde_json::json!({ "url": url, "policy": policy }))?;
+    read_ok(
+        hub.op(|api| {
+            let body = body.clone();
+            async move { api.update_admin_banlist_sources().body(body).send().await }
+        })
+        .await,
     )
-    .await
 }
 
 #[tauri::command]
@@ -1404,17 +1457,19 @@ pub(crate) async fn add_banlist_override(
     reason: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    banlist_send(
-        &state,
-        reqwest::Method::POST,
-        "/admin/banlist/overrides",
-        Some(serde_json::json!({
-            "target_pubkey": target_pubkey,
-            "override_type": override_type,
-            "reason": reason,
-        })),
+    let hub = active_api(&state)?;
+    let body: CreateAdminBanlistOverrideBody = typed_body(serde_json::json!({
+        "target_pubkey": target_pubkey,
+        "override_type": override_type,
+        "reason": reason,
+    }))?;
+    read_ok(
+        hub.op(|api| {
+            let body = body.clone();
+            async move { api.create_admin_banlist_override().body(body).send().await }
+        })
+        .await,
     )
-    .await
 }
 
 #[tauri::command]
@@ -1422,11 +1477,14 @@ pub(crate) async fn remove_banlist_override(
     target_pubkey: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let path = format!(
-        "/admin/banlist/overrides/{}",
-        percent_encode(&target_pubkey)
-    );
-    banlist_send(&state, reqwest::Method::DELETE, &path, None).await
+    let hub = active_api(&state)?;
+    read_ok(
+        hub.op(|api| {
+            let key = target_pubkey.clone();
+            async move { api.delete_admin_banlist_override().pubkey(key).send().await }
+        })
+        .await,
+    )
 }
 
 #[tauri::command]
@@ -1434,28 +1492,17 @@ pub(crate) async fn set_banlist_publish(
     publish: bool,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    banlist_send(
-        &state,
-        reqwest::Method::PATCH,
-        "/admin/settings/banlist",
-        Some(serde_json::json!({ "publish_banlist": publish })),
+    let hub = active_api(&state)?;
+    let body = UpdateAdminSettingsBanlistBody {
+        publish_banlist: publish,
+    };
+    read_ok(
+        hub.op(|api| {
+            let body = body.clone();
+            async move { api.update_admin_settings_banlist().body(body).send().await }
+        })
+        .await,
     )
-    .await
-}
-
-/// Percent-encode everything outside the unreserved set. A hub URL used as a
-/// query value carries `:` and `/`, and a pubkey is hex — but both arrive from
-/// a text field, so neither is worth trusting to be what it should.
-fn percent_encode(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for b in s.as_bytes() {
-        if b.is_ascii_alphanumeric() || b"-_.~".contains(b) {
-            out.push(*b as char);
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
 }
 
 // ── Outgoing webhooks (webhooks.md "Outgoing webhooks") ─────────────────────
@@ -1663,7 +1710,9 @@ pub(crate) async fn admin_list_outgoing_webhook_deliveries(
 #[tauri::command]
 pub(crate) async fn get_lockdown(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
     let hub = active_api(&state)?;
-    let resp = hub.get("/admin/settings/lockdown").send_ok().await?;
+    let resp = hub
+        .op_ok(|api| async move { api.get_lockdown_settings().send().await })
+        .await?;
     resp.json().map_err(|e| format!("Invalid response: {e}"))
 }
 
@@ -1674,10 +1723,12 @@ pub(crate) async fn put_lockdown(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = active_api(&state)?;
+    let body: LockdownSettings = typed_body(settings)?;
     let resp = hub
-        .put("/admin/settings/lockdown")
-        .json(&settings)
-        .send_ok()
+        .op_ok(|api| {
+            let body = body.clone();
+            async move { api.put_lockdown_settings().body(body).send().await }
+        })
         .await?;
     resp.json().map_err(|e| format!("Invalid response: {e}"))
 }

@@ -1,5 +1,5 @@
 import type { components } from "@wavvon/sdk";
-import { hubFetch, rawFetch, HubApiError } from "../http";
+import { hubCall, hubCallWithToken, HubApiError } from "../http";
 
 export type LobbyStatus = components["schemas"]["LobbyStatus"];
 
@@ -10,21 +10,15 @@ export type SubmitPowResult = components["schemas"]["LobbyPowResult"];
 // Active-hub variants (used once the lobby screen is mounted for the
 // current session).
 export async function getLobbyStatus(): Promise<LobbyStatus> {
-  const r = await hubFetch("/lobby/status");
-  return r.json() as Promise<LobbyStatus>;
+  return hubCall((rest) => rest.GET("/lobby/status"));
 }
 
 export async function getLobbyWelcome(): Promise<LobbyWelcome> {
-  const r = await hubFetch("/lobby/welcome");
-  return r.json() as Promise<LobbyWelcome>;
+  return hubCall((rest) => rest.GET("/lobby/welcome"));
 }
 
 export async function submitLobbyPow(powProof: string): Promise<SubmitPowResult> {
-  const r = await hubFetch("/lobby/submit-pow", {
-    method: "POST",
-    body: JSON.stringify({ pow_proof: powProof }),
-  });
-  return r.json() as Promise<SubmitPowResult>;
+  return hubCall((rest) => rest.POST("/lobby/submit-pow", { body: { pow_proof: powProof } }));
 }
 
 // Un-activated variant — probes a hub+token pair that isn't necessarily the
@@ -38,10 +32,7 @@ export async function submitLobbyPow(powProof: string): Promise<SubmitPowResult>
 // owner on a hub with a PoW gate) on the very next load.
 export async function probeSessionScope(hubUrl: string, token: string): Promise<"member" | "lobby"> {
   try {
-    const res = await rawFetch(`${hubUrl}/lobby/status`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const status = (await res.json()) as LobbyStatus;
+    const status = await hubCallWithToken(hubUrl, token, (rest) => rest.GET("/lobby/status"));
     return status.status === "member" ? "member" : "lobby";
   } catch (e) {
     // 403 lobby_scope_confined never happens here (this route is

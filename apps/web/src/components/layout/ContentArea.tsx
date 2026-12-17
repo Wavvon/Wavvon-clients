@@ -34,7 +34,7 @@ import {
   typingForScope,
 } from "@wavvon/ui";
 import {
-  hubFetch, getPolls, createPoll, sendAppJoin,
+  hubFetch, muteUser, kickUser, banUser, unbanUser, getPolls, createPoll, sendAppJoin,
   pinMessage, unpinMessage, getPins, votePoll, deletePoll, fetchLinkPreview, reportMessage,
   forumListPosts, forumGetPost, forumCreatePost, forumEditPost, forumDeletePost,
   forumCreateReply, forumEditReply, forumDeleteReply, forumPinPost, forumLockPost,
@@ -100,8 +100,7 @@ const forumActions: ForumActions = {
 };
 
 async function moderateAuthor(kind: "mute" | "kick" | "ban", pubkey: string) {
-  const path = kind === "mute" ? "/moderation/mutes" : kind === "kick" ? "/moderation/kick" : "/moderation/bans";
-  await hubFetch(path, { method: "POST", body: JSON.stringify({ target_public_key: pubkey }) });
+  await (kind === "mute" ? muteUser : kind === "kick" ? kickUser : banUser)(pubkey);
 }
 
 const messageRowActions: MessageRowActions = {
@@ -418,7 +417,7 @@ export function ContentArea(props: Props) {
             hubName: (pk) => hubLifecycle.hubs.find((h) => h.hub_id === pk)?.hub_name ?? null,
           },
           unbanUser: hasPerm("moderation.ban")
-            ? async (pk) => { await hubFetch(`/moderation/bans/${pk}`, { method: "DELETE" }); }
+            ? unbanUser
             : undefined,
         }}
         formerMembersEnabled={activeHubSupports("members.former")}

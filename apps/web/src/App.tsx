@@ -104,6 +104,9 @@ import {
   refreshHubInfo,
   takeReinstalledHubs,
   hubFetch,
+  muteUser,
+  kickUser,
+  banUser,
   HubApiError,
   fetchWithTimeout,
   getLobbyStatus,
@@ -1036,9 +1039,9 @@ export default function App({ initialView }: AppProps = {}) {
     listUserRoles,
     assignRole: assignRoleToUser,
     removeRole: removeRoleFromUser,
-    muteUser: (pubkey) => hubFetch("/moderation/mutes", { method: "POST", body: JSON.stringify({ target_public_key: pubkey }) }).then(() => {}),
-    kickUser: (pubkey) => hubFetch("/moderation/kick", { method: "POST", body: JSON.stringify({ target_public_key: pubkey }) }).then(() => dropMember(pubkey)),
-    banUser: (pubkey) => hubFetch("/moderation/bans", { method: "POST", body: JSON.stringify({ target_public_key: pubkey }) }).then(() => dropMember(pubkey)),
+    muteUser: (pubkey) => muteUser(pubkey),
+    kickUser: (pubkey) => kickUser(pubkey).then(() => dropMember(pubkey)),
+    banUser: (pubkey) => banUser(pubkey).then(() => dropMember(pubkey)),
     dm: (user) => handleStartConversation(user.public_key),
     addFriend: (user) => {
       void sendFriendRequest(user.public_key)

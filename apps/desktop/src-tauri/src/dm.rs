@@ -335,14 +335,12 @@ pub(crate) async fn update_dm_blocks(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    #[derive(serde::Serialize)]
-    struct Payload {
-        pubkeys: Vec<String>,
-    }
-    hub.put("/identity/dm-blocks")
-        .json(&Payload { pubkeys: blocked })
-        .send_ok()
-        .await?;
+    let body = wavvon_sdk::generated::types::SetIdentityDmBlocksBody { pubkeys: blocked };
+    hub.op_ok(|api| {
+        let body = body.clone();
+        async move { api.set_identity_dm_blocks().body(body).send().await }
+    })
+    .await?;
     Ok(())
 }
 

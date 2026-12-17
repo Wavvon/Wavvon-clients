@@ -29,23 +29,26 @@ pub(crate) async fn get_audit_log(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let mut query = format!("limit={}", limit.unwrap_or(50));
-    if let Some(c) = cursor {
-        query.push_str(&format!("&cursor={c}"));
-    }
-    // Both are hex keys or dotted event names, so they need no escaping.
-    if let Some(e) = event_type {
-        query.push_str(&format!("&event_type={e}"));
-    }
-    if let Some(a) = actor {
-        query.push_str(&format!("&actor={a}"));
-    }
-    if staff_only == Some(true) {
-        query.push_str("&staff_only=true");
-    }
     let res = hub
-        .get(format!("/admin/audit-log?{query}"))
-        .send()
+        .op(|api| {
+            let (event_type, actor) = (event_type.clone(), actor.clone());
+            async move {
+                let mut req = api.list_admin_audit_log().limit(limit.unwrap_or(50));
+                if let Some(c) = cursor {
+                    req = req.cursor(c);
+                }
+                if let Some(e) = event_type {
+                    req = req.event_type(e);
+                }
+                if let Some(a) = actor {
+                    req = req.actor(a);
+                }
+                if staff_only == Some(true) {
+                    req = req.staff_only(true);
+                }
+                req.send().await
+            }
+        })
         .await
         .map_err(|e| e.to_string())?;
     if !res.status().is_success() {
