@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { hubFetch, HubApiError, uploadFile } from "@platform";
+import { listChannels, createChannel, updateChannel, deleteChannel, HubApiError, uploadFile } from "@platform";
 import type { ChannelSettingsSaveFields } from "@wavvon/ui";
 import type { HubSetupWizardCreateChannelFields } from "@wavvon/ui";
 import type { Channel } from "@shared/types";
@@ -14,7 +14,7 @@ export interface UseChannelCrudParams {
   closeHubSetupWizard: (hubId: string) => void;
 }
 
-// Channel create/edit/delete/rename CRUD against the hub's /channels routes,
+// Channel create/edit/delete/rename CRUD,
 // plus the modal/context state each of those flows owns.
 export function useChannelCrud({
   setChannels, selectedChannel, setSelectedChannel, showHubError, handleSelectChannel,
@@ -47,41 +47,28 @@ export function useChannelCrud({
     setCreateChannelLoading(true);
     setCreateChannelError(null);
     try {
-      const res = await hubFetch("/channels", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: fields.name,
-          parent_id: createChannelCtx.parentId ?? undefined,
-          is_category: isCategory ?? false,
-          channel_type: isCategory ? undefined : channelType,
-          description: fields.description || undefined,
-          spawner_name_template: !isCategory && channelType === "spawner" ? fields.spawnerNameTemplate : undefined,
-          banner_url: channelType === "banner" ? banner?.url : undefined,
-          nsfw: fields.nsfw,
-        }),
+      const created = await createChannel({
+        name: fields.name,
+        parent_id: createChannelCtx.parentId ?? undefined,
+        is_category: isCategory ?? false,
+        channel_type: isCategory ? undefined : channelType,
+        description: fields.description || undefined,
+        spawner_name_template: !isCategory && channelType === "spawner" ? fields.spawnerNameTemplate : undefined,
+        banner_url: channelType === "banner" ? banner?.url : undefined,
+        nsfw: fields.nsfw,
       });
-      const created = (await res.json()) as Channel;
       // Hub-uploaded banner (banner-channels.md §upload flow): the channel
       // must exist first, then the image is uploaded to it, then the channel
       // is patched with the returned file id.
       if (channelType === "banner" && banner?.file) {
         const uploaded = await uploadFile(created.id, banner.file);
-        await hubFetch(`/channels/${created.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ banner_file_id: uploaded.id }),
-        });
+        await updateChannel(created.id, { banner_file_id: uploaded.id });
       }
       if (fields.icon !== null || fields.color !== null || fields.customIconSvg !== null) {
-        await hubFetch(`/channels/${created.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ icon: fields.icon, color: fields.color, custom_icon_svg: fields.customIconSvg }),
-        });
+        await updateChannel(created.id, { icon: fields.icon, color: fields.color, custom_icon_svg: fields.customIconSvg });
       }
       setCreateChannelCtx(null);
-      hubFetch("/channels").then((r) => r.json() as Promise<Channel[]>).then(setChannels).catch(() => {});
+      listChannels().then(setChannels).catch(() => {});
     } catch (e) {
       setCreateChannelError(e instanceof HubApiError ? e.message : String(e));
     } finally {
@@ -93,24 +80,19 @@ export function useChannelCrud({
   // touch icon/color/banner), reusing the same POST /channels route as
   // handleCreateChannel above.
   async function createChannelForWizard(fields: HubSetupWizardCreateChannelFields): Promise<{ id: string }> {
-    const res = await hubFetch("/channels", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: fields.name,
-        parent_id: fields.parentId ?? undefined,
-        is_category: fields.isCategory,
-        channel_type: fields.isCategory ? undefined : fields.channelType,
-      }),
+    const created = await createChannel({
+      name: fields.name,
+      parent_id: fields.parentId ?? undefined,
+      is_category: fields.isCategory,
+      channel_type: fields.isCategory ? undefined : fields.channelType,
     });
-    const created = (await res.json()) as Channel;
     return { id: created.id };
   }
 
   function handleHubSetupWizardComplete(firstChannelId: string | null) {
     if (!activeHubId) return;
     closeHubSetupWizard(activeHubId);
-    hubFetch("/channels").then((r) => r.json() as Promise<Channel[]>).then((list) => {
+    listChannels().then((list) => {
       setChannels(list);
       const first = firstChannelId ? list.find((c) => c.id === firstChannelId) : undefined;
       if (first) handleSelectChannel(first);
@@ -128,28 +110,24 @@ export function useChannelCrud({
       if (fields.banner?.file) {
         bannerFileId = (await uploadFile(channelSettingsCtx.id, fields.banner.file)).id;
       }
-      await hubFetch(`/channels/${channelSettingsCtx.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        // color/icon are appearance fields (require manage_channel_icons);
-        // only sent when provided so a plain rename doesn't touch them.
-        body: JSON.stringify({
-          name: fields.name,
-          description: fields.description || null,
-          color: fields.color,
-          icon: fields.icon,
-          custom_icon_svg: fields.customIconSvg,
-          banner_url: fields.banner?.url,
-          banner_file_id: bannerFileId,
-          forum_require_tag: fields.forumRequireTag,
-          nsfw: fields.nsfw,
-          channel_type: fields.switchType,
-          slowmode_secs: fields.slowmodeSecs,
-          default_shown: fields.defaultShown,
-        }),
+      // color/icon are appearance fields (require manage_channel_icons);
+      // only sent when provided so a plain rename doesn't touch them.
+      await updateChannel(channelSettingsCtx.id, {
+        name: fields.name,
+        description: fields.description || undefined,
+        color: fields.color,
+        icon: fields.icon,
+        custom_icon_svg: fields.customIconSvg,
+        banner_url: fields.banner?.url,
+        banner_file_id: bannerFileId,
+        forum_require_tag: fields.forumRequireTag,
+        nsfw: fields.nsfw,
+        channel_type: fields.switchType,
+        slowmode_secs: fields.slowmodeSecs,
+        default_shown: fields.defaultShown,
       });
       setChannelSettingsCtx(null);
-      hubFetch("/channels").then((r) => r.json() as Promise<Channel[]>).then(setChannels).catch(() => {});
+      listChannels().then(setChannels).catch(() => {});
     } catch (e) {
       setChannelSettingsError(e instanceof HubApiError ? e.message : String(e));
     } finally {
@@ -161,11 +139,7 @@ export function useChannelCrud({
     if (!editDescChannel) return;
     const desc = editDescValue.trim() || null;
     try {
-      await hubFetch(`/channels/${editDescChannel.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ description: desc }),
-      });
+      await updateChannel(editDescChannel.id, { description: desc ?? undefined });
       setChannels((prev) => prev.map((c) => (c.id === editDescChannel.id ? { ...c, description: desc } : c)));
       if (selectedChannel?.id === editDescChannel.id) {
         setSelectedChannel({ ...selectedChannel, description: desc });
@@ -181,15 +155,11 @@ export function useChannelCrud({
     setRenameRoomSaving(true);
     setRenameRoomError(null);
     try {
-      await hubFetch(`/channels/${renameRoomCtx.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        // Name ONLY: the server's temp-room owner grant covers exactly a
-        // bare rename; any other field would require manage_channels.
-        body: JSON.stringify({ name: renameRoomName.trim() }),
-      });
+      // Name ONLY: the server's temp-room owner grant covers exactly a
+      // bare rename; any other field would require manage_channels.
+      await updateChannel(renameRoomCtx.id, { name: renameRoomName.trim() });
       setRenameRoomCtx(null);
-      hubFetch("/channels").then((r) => r.json() as Promise<Channel[]>).then(setChannels).catch(() => {});
+      listChannels().then(setChannels).catch(() => {});
     } catch (e) {
       setRenameRoomError(e instanceof HubApiError ? e.message : String(e));
     } finally {
@@ -202,10 +172,10 @@ export function useChannelCrud({
     setChannelSettingsDeleting(true);
     setChannelSettingsError(null);
     try {
-      await hubFetch(`/channels/${channelSettingsCtx.id}`, { method: "DELETE" });
+      await deleteChannel(channelSettingsCtx.id);
       if (selectedChannel?.id === channelSettingsCtx.id) setSelectedChannel(null);
       setChannelSettingsCtx(null);
-      hubFetch("/channels").then((r) => r.json() as Promise<Channel[]>).then(setChannels).catch(() => {});
+      listChannels().then(setChannels).catch(() => {});
     } catch (e) {
       setChannelSettingsError(e instanceof HubApiError ? e.message : String(e));
     } finally {
@@ -217,11 +187,7 @@ export function useChannelCrud({
   // column, so a channel that was showing an uploaded file switches cleanly.
   async function handleSaveBannerUrl(channelId: string, bannerUrl: string) {
     try {
-      await hubFetch(`/channels/${channelId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ banner_url: bannerUrl }),
-      });
+      await updateChannel(channelId, { banner_url: bannerUrl });
       setChannels((prev) =>
         prev.map((c) =>
           c.id === channelId ? { ...c, banner_url: bannerUrl, banner_file_id: null } : c,

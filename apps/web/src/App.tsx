@@ -104,6 +104,7 @@ import {
   refreshHubInfo,
   takeReinstalledHubs,
   hubFetch,
+  listChannels,
   muteUser,
   kickUser,
   banUser,
@@ -448,7 +449,7 @@ export default function App({ initialView }: AppProps = {}) {
   });
 
   // === Voice / video / whisper / voice-move UX ===
-  // The hubFetch("/channels") -> setChannels resync used when a spawner join
+  // The listChannels() -> setChannels resync used when a spawner join
   // lands in a sibling room not yet in the local channel list.
   // Browse channels (channel-browse.md): saved on the hub one channel at a
   // time, then applied locally so the sidebar and the hub's count follow.
@@ -460,7 +461,7 @@ export default function App({ initialView }: AppProps = {}) {
   }
 
   function refetchChannels() {
-    hubFetch("/channels").then((r) => r.json() as Promise<Channel[]>).then(setChannels).catch(() => {});
+    listChannels().then(setChannels).catch(() => {});
   }
   // Filled in below once useVideo/useWhisper/useVoiceMoveUx exist. useVoice
   // only ever reads extRef.current at call time (async), so it's safe for
@@ -682,7 +683,7 @@ export default function App({ initialView }: AppProps = {}) {
         return;
       }
       const [ch, usr, me, convs, cmds, voiceRoster, dmBlocks] = await Promise.allSettled([
-        hubFetch("/channels").then((r) => r.json() as Promise<Channel[]>),
+        listChannels(),
         fetchAllUsers(),
         hubFetch("/me").then((r) => r.json() as Promise<MeInfo>),
         listConversations(),
@@ -850,7 +851,7 @@ export default function App({ initialView }: AppProps = {}) {
     }
     let list = channelsRef.current;
     try {
-      list = await hubFetch("/channels").then((r) => r.json() as Promise<Channel[]>);
+      list = await listChannels();
     } catch { /* fall back to whatever is already loaded */ }
     const ch = list.find((c) => c.id === target.channelId);
     if (!ch) {

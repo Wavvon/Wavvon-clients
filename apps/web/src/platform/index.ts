@@ -175,6 +175,8 @@ export { uploadFile, getAttachmentSettings, saveAttachmentSettings } from "./com
 export { fetchLinkPreview } from "./commands/linkPreview";
 
 export { pinMessage, unpinMessage, getPins } from "./commands/pins";
+export { listChannels, createChannel, updateChannel, deleteChannel } from "./commands/channels";
+export { listHubEmojis } from "./commands/emojis";
 
 export { getUserProfile } from "./commands/profiles";
 

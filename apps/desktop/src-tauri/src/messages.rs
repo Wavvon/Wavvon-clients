@@ -746,7 +746,7 @@ pub(crate) async fn forum_create_tag(
     // The hub reads an absent position as 0, which is what the spec defaults to.
     let body = CreateChannelTagBody {
         label,
-        color,
+        color: color.map(Some),
         position: position.unwrap_or(0),
     };
     plain_json(
@@ -778,7 +778,7 @@ pub(crate) async fn forum_edit_tag(
     // omitted-vs-null trap as update_role.
     let body = UpdateTagBody {
         label,
-        color,
+        color: color.map(Some),
         position,
     };
     plain_json(

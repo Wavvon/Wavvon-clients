@@ -1,7 +1,7 @@
 import { useMemo, useRef } from "react";
 import type { RefObject } from "react";
 import {
-  activeSession, getSession, sendSetStatusTo, hubFetch, reauthorizeHub,
+  activeSession, getSession, sendSetStatusTo, listChannels, reauthorizeHub,
   refreshHubInfo, listHubs, fetchVoiceRoster, fetchAllUsers, HubApiError,
 } from "@platform";
 import type { WsHandlers } from "@platform";
@@ -295,7 +295,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
     },
     onChannelsUpdated: (hubId) => {
       if (hubId !== activeHubIdRef.current) return;
-      hubFetch("/channels").then((r) => r.json() as Promise<Channel[]>).then((list) => {
+      listChannels().then((list) => {
         setChannels(list);
       }).catch(() => {});
     },
@@ -304,7 +304,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       // An unknown number of events of any kind was dropped — resync the
       // event-maintained state that has no other healing path: channels,
       // the member roster (presence), and who's in which voice channel.
-      hubFetch("/channels").then((r) => r.json() as Promise<Channel[]>).then(setChannels).catch(() => {});
+      listChannels().then(setChannels).catch(() => {});
       fetchAllUsers().then(setUsers).catch(() => {});
       fetchVoiceRoster().then(setVoicePartByChannel).catch(() => {});
     },

@@ -64,7 +64,7 @@ pub(crate) async fn set_lobby_settings(
     let hub = crate::state::api_for(&state, &hub_url)?;
     let body = PatchAdminSettingsLobbyBody {
         lobby_enabled: Some(lobby_enabled),
-        welcome_md,
+        welcome_md: welcome_md.map(Some),
     };
     read_ok(
         hub.op(|api| {
