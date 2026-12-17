@@ -2,9 +2,9 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { setActiveAccountId, type IdentityRecord } from "../../identity/store";
 import { setSession, setActiveHubId, resetHubSessions } from "../session";
 import { stubFetch, clientFor } from "./fetchStub";
-import { hubCallAs } from "../hubFetchAs";
+import { hubCallAs } from "../hubCallAs";
 
-// hubCallAs (see platform/hubFetchAs.ts) is the mechanism behind "manage any
+// hubCallAs (see platform/hubCallAs.ts) is the mechanism behind "manage any
 // on-device account without switching": it authenticates as a SELECTED
 // account against the ACTIVE hub, caching the resulting token under that
 // account's own namespaced storage — the same place its own session would

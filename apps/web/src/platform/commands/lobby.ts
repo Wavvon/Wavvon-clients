@@ -1,5 +1,6 @@
 import type { components } from "@wavvon/sdk";
-import { hubCall, hubCallWithToken, HubApiError } from "../http";
+import { publicHub } from "@wavvon/ui";
+import { hubCall, HubApiError } from "../http";
 
 export type LobbyStatus = components["schemas"]["LobbyStatus"];
 
@@ -32,12 +33,16 @@ export async function submitLobbyPow(powProof: string): Promise<SubmitPowResult>
 // owner on a hub with a PoW gate) on the very next load.
 export async function probeSessionScope(hubUrl: string, token: string): Promise<"member" | "lobby"> {
   try {
-    const status = await hubCallWithToken(hubUrl, token, (rest) => rest.GET("/lobby/status"));
-    return status.status === "member" ? "member" : "lobby";
-  } catch (e) {
-    // 403 lobby_scope_confined never happens here (this route is
-    // lobby-allowed); a 404/network error means no lobby feature at all.
-    if (e instanceof HubApiError) return "member";
+    // One attempt bounded at 10 s, no re-login: startup restore waits on
+    // this probe for every saved hub, so a dead hub must fail fast.
+    const { data, error } = await publicHub(hubUrl, 10_000).GET("/lobby/status", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    // As before: a JSON answer is "member" only when it says so; a body that
+    // is not JSON (an older hub's 404) means no lobby feature at all.
+    if (data) return data.status === "member" ? "member" : "lobby";
+    return typeof error === "object" && error !== null ? "lobby" : "member";
+  } catch {
     return "member";
   }
 }

@@ -113,7 +113,7 @@ export function saveActiveHubId(id: string | null): void {
 // Tokens: sessionStorage by default; localStorage when rememberMe=true.
 // Namespaced under the active account (or an explicit accountId) so
 // switching accounts in the same tab can never read another account's
-// cached session token. hubFetchAs (platform/hubFetchAs.ts) passes an
+// cached session token. hubCallAs (platform/hubCallAs.ts) passes an
 // explicit accountId to cache a background-acquired token under the TARGET
 // (non-active) account's own namespace — the same place that account's own
 // session would cache it once it becomes active.

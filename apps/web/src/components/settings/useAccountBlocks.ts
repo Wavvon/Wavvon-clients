@@ -9,7 +9,7 @@ import { getActiveAccountId, type IdentityRecord } from "@identity/index";
 // The active account's blocked list lives in App state (it also drives live
 // message filtering there) and is used as it is. Managing another account
 // fetches and mutates its own copy — dm-blocks via hubCallAs (session-bound,
-// see platform/hubFetchAs.ts).
+// see platform/hubCallAs.ts).
 export function useAccountBlocks(
   account: IdentityRecord,
   activeBlocks: BlockEntry[],
