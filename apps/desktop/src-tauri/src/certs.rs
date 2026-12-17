@@ -179,23 +179,17 @@ pub(crate) async fn grant_user_badge(
 /// opening the list is how a member refreshes it. Mirrors the web
 /// `listMyCertifications`.
 #[tauri::command]
-pub(crate) async fn fetch_my_certs(
-    state: State<'_, AppState>,
-) -> Result<Vec<serde_json::Value>, String> {
+pub(crate) async fn fetch_my_certs() -> Result<Vec<serde_json::Value>, String> {
     let subject = crate::auth_creds::load_active_credentials()?.cert_subject();
     let path = cert_copy_path()?;
     let hubs: Vec<String> = crate::local_store::load_saved_hubs()
         .into_iter()
         .map(|h| h.hub_url.trim_end_matches('/').to_string())
         .collect();
-    futures_util::future::join_all(hubs.iter().map(|hub| {
-        refresh_cert_copy(
-            state.http_client.clone(),
-            hub.clone(),
-            subject.clone(),
-            path.clone(),
-        )
-    }))
+    futures_util::future::join_all(
+        hubs.iter()
+            .map(|hub| refresh_cert_copy(hub.clone(), subject.clone(), path.clone())),
+    )
     .await;
     let copy = load_cert_copy(&path);
     let mut out: Vec<serde_json::Value> = Vec::new();
@@ -209,20 +203,18 @@ pub(crate) async fn fetch_my_certs(
 
 /// A hub's certificate catalogue; public, so any hub's URL works.
 #[tauri::command]
-pub(crate) async fn list_cert_types(
-    hub_url: String,
-    state: State<'_, AppState>,
-) -> Result<serde_json::Value, String> {
-    let res = state
-        .http_client
-        .get(format!("{}/certs/types", hub_url.trim_end_matches('/')))
-        .send()
-        .await
+pub(crate) async fn list_cert_types(hub_url: String) -> Result<serde_json::Value, String> {
+    let hub = crate::http::public(&hub_url, 1, crate::http::ATTEMPT_TIMEOUT)
         .map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
-    res.json().await.map_err(|e| e.to_string())
+    let types = hub
+        .call(|api| async move { api.list_cert_types().send().await })
+        .await
+        .map_err(|e| match e {
+            wavvon_sdk::Error::Status { status, .. } => format!("HTTP {status}"),
+            other => other.to_string(),
+        })?
+        .into_inner();
+    serde_json::to_value(types).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -435,25 +427,21 @@ fn load_cert_copy(path: &std::path::Path) -> CertCopy {
 /// taken before the request so an account switch meanwhile cannot redirect
 /// the write. A failed read keeps the old list: "could not ask" is not
 /// "holds none".
-pub(crate) async fn refresh_cert_copy(
-    client: reqwest::Client,
-    hub_url: String,
-    subject: String,
-    path: std::path::PathBuf,
-) {
+pub(crate) async fn refresh_cert_copy(hub_url: String, subject: String, path: std::path::PathBuf) {
     let hub_url = hub_url.trim_end_matches('/').to_string();
-    let Ok(res) = client
-        .get(format!("{hub_url}/identity/{subject}/certs"))
-        .timeout(std::time::Duration::from_secs(10))
-        .send()
+    let Ok(hub) = crate::http::public(&hub_url, 1, std::time::Duration::from_secs(10)) else {
+        return;
+    };
+    let Ok(certs) = hub
+        .call(|api| {
+            let subject = subject.clone();
+            async move { api.list_identity_certs().pubkey(subject).send().await }
+        })
         .await
     else {
         return;
     };
-    if !res.status().is_success() {
-        return;
-    }
-    let Ok(certs) = res.json::<Vec<serde_json::Value>>().await else {
+    let Ok(serde_json::Value::Array(certs)) = serde_json::to_value(certs.into_inner()) else {
         return;
     };
     let mut copy = load_cert_copy(&path);

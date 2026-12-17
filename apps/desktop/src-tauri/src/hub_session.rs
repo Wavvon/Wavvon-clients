@@ -60,7 +60,6 @@ async fn connect_hub(
     // Off the sign-in path: the copy the next sign-in presents from.
     if let Ok(path) = crate::certs::cert_copy_path() {
         tauri::async_runtime::spawn(crate::certs::refresh_cert_copy(
-            client.clone(),
             hub_url.clone(),
             creds.cert_subject(),
             path,
@@ -321,7 +320,6 @@ pub(crate) async fn auto_connect_saved(
                 crate::certs::cert_copy_path(),
             ) {
                 tauri::async_runtime::spawn(crate::certs::refresh_cert_copy(
-                    state.http_client.clone(),
                     hub.hub_url.clone(),
                     creds.cert_subject(),
                     path,
