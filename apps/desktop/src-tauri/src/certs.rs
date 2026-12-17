@@ -210,7 +210,7 @@ pub(crate) async fn list_cert_types(hub_url: String) -> Result<serde_json::Value
         .await
         .map_err(|e| match crate::http::refused_status(&e) {
             Some(status) => format!("HTTP {}", crate::http::status_line(status)),
-            None => e.to_string(),
+            None => crate::http::failure_text(&e),
         })
 }
 

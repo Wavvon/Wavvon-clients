@@ -77,12 +77,14 @@ pub(crate) async fn fetch_public_profile(
     {
         Ok(profile) => Ok(Some(profile)),
         Err(wavvon_sdk::Error::Status { status: 404, .. }) => Ok(None),
-        Err(wavvon_sdk::Error::Decode(d)) => Err(format!("Parse response: {d}")),
+        Err(wavvon_sdk::Error::Decode(_)) => {
+            Err(format!("Parse response: {}", crate::http::UNDECODABLE))
+        }
         Err(e) if crate::http::refused_status(&e).is_some() => Err(format!(
             "Hub returned error: {}",
             crate::http::refusal_text(e)
         )),
-        Err(e) => Err(format!("Request failed: {e}")),
+        Err(e) => Err(format!("Request failed: {}", crate::http::failure_text(&e))),
     }
 }
 

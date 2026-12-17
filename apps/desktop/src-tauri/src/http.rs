@@ -79,7 +79,20 @@ pub(crate) fn refusal_text(e: Error) -> String {
             answer: Some(answer),
             ..
         } => String::from_utf8_lossy(&answer.body).into_owned(),
-        other => format!("Request failed: {other}"),
+        Error::Decode(_) => format!("Invalid response: {UNDECODABLE}"),
+        other => format!("Request failed: {}", failure_text(&other)),
+    }
+}
+
+/// A failure that is not the hub's refusal, worded as reqwest worded it:
+/// nothing answered, or what came back was not the JSON expected.
+pub(crate) fn failure_text(e: &Error) -> String {
+    match e {
+        Error::Decode(_) => UNDECODABLE.to_string(),
+        Error::Transient {
+            answer: None, last, ..
+        } => last.clone(),
+        other => other.to_string(),
     }
 }
 
