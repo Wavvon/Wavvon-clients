@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Hub } from "../types";
 import { BADGES_EARNED_CAP, BADGES_HIDE_CAP, readHubBadges, withProgramNames, type HubProfileSnapshot, type MyCertification, type ProfileDraftFields, type ProfileEditorActions, type RawHubProfile } from "@wavvon/ui";
-import { fetchWithTimeout } from "./fetchWithTimeout";
+import { readInfo } from "./publicHub";
 
 // Desktop's platform wiring for the shared ProfileEditorSection
 // (packages/ui). Mirrors web's @platform/commands/myProfile.ts + the /me
@@ -98,7 +98,7 @@ export function shapeHubProfile(raw: RawHubProfile, hidesBadges: boolean, listsE
 // Unknown reads as unsupported: the card then keeps the older behaviour.
 async function hubCapabilities(hubUrl: string): Promise<string[]> {
   try {
-    const info = (await (await fetchWithTimeout(`${hubUrl.replace(/\/+$/, "")}/info`)).json()) as { capabilities?: string[] };
+    const info = await readInfo<{ capabilities?: string[] }>(hubUrl);
     return info.capabilities ?? [];
   } catch {
     return [];

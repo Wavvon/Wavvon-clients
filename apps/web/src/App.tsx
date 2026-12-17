@@ -78,7 +78,6 @@ import { fetchMemberHistory } from "@platform";
 import { SurveyModal } from "@components/polls/SurveyModal";
 import { HubStreamsPanel, ScreenShareModal } from "@wavvon/ui";
 import { AddHubModal, HubCardContext, type HubCardActions } from "@wavvon/ui";
-import { publicJson } from "./platform/commands/crest";
 import { QuickInviteModal } from "@wavvon/ui";
 import { ChannelSettingsModal } from "@wavvon/ui";
 import { EditDescriptionModal } from "@wavvon/ui";
@@ -1117,7 +1116,6 @@ export default function App({ initialView }: AppProps = {}) {
   const sidebarView = hasNoHubs ? "dms" : view;
 
   const hubCardActions: HubCardActions = {
-    getJson: publicJson,
     isJoined: (url) => hubs.some((h) => h.hub_url.replace(/\/+$/, "") === url),
     open: (url) => {
       const hub = hubs.find((h) => h.hub_url.replace(/\/+$/, "") === url);

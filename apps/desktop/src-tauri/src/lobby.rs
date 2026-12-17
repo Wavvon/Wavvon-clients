@@ -1,4 +1,4 @@
-use crate::http::SendRetrying;
+use crate::http::{public, refusal_text, url_of, ATTEMPT_TIMEOUT, MAX_ATTEMPTS};
 use crate::state::AppState;
 use serde_json::Value;
 use tauri::State;
@@ -85,25 +85,15 @@ pub(crate) async fn set_lobby_settings(
 // =============================================================================
 
 #[tauri::command]
-pub(crate) async fn challenge_fetch(
-    hub_url: String,
-    pubkey: String,
-    state: State<'_, AppState>,
-) -> Result<Value, String> {
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .get(format!("{base}/challenge/new"))
-        .query(&[("pubkey", &pubkey)])
-        .send_retrying()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
-    }
-    resp.json()
-        .await
-        .map_err(|e| format!("Invalid response: {e}"))
+pub(crate) async fn challenge_fetch(hub_url: String, pubkey: String) -> Result<Value, String> {
+    let url = url_of(&hub_url, &format!("/challenge/new?pubkey={pubkey}"));
+    let hub = public(&hub_url, MAX_ATTEMPTS, ATTEMPT_TIMEOUT).map_err(|e| refusal_text(e, &url))?;
+    hub.call_json(|api| {
+        let pubkey = pubkey.clone();
+        async move { api.get_new_challenge().pubkey(pubkey).send().await }
+    })
+    .await
+    .map_err(|e| refusal_text(e, &url))
 }
 
 #[tauri::command]
@@ -112,22 +102,16 @@ pub(crate) async fn challenge_submit(
     id: String,
     pubkey: String,
     answer: Option<String>,
-    state: State<'_, AppState>,
 ) -> Result<Value, String> {
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .post(format!("{base}/challenge/verify"))
-        .json(&serde_json::json!({ "id": id, "pubkey": pubkey, "answer": answer }))
-        .send_retrying()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
-    }
-    resp.json()
-        .await
-        .map_err(|e| format!("Invalid response: {e}"))
+    let url = url_of(&hub_url, "/challenge/verify");
+    let hub = public(&hub_url, MAX_ATTEMPTS, ATTEMPT_TIMEOUT).map_err(|e| refusal_text(e, &url))?;
+    let body = wavvon_sdk::generated::types::VerifyChallengeBody { id, pubkey, answer };
+    hub.call_json(|api| {
+        let body = body.clone();
+        async move { api.verify_challenge().body(body).send().await }
+    })
+    .await
+    .map_err(|e| refusal_text(e, &url))
 }
 
 #[tauri::command]
@@ -208,23 +192,17 @@ pub(crate) async fn application_form(
 /// which only skips the preview, since the form comes back on the pending
 /// screen after the join.
 #[tauri::command]
-pub(crate) async fn application_preview(
-    hub_url: String,
-    state: State<'_, AppState>,
-) -> Result<Option<Value>, String> {
-    let base = hub_url.trim_end_matches('/');
-    let Ok(resp) = state
-        .http_client
-        .get(format!("{base}/application"))
-        .send_retrying()
+pub(crate) async fn application_preview(hub_url: String) -> Result<Option<Value>, String> {
+    let Ok(hub) = public(&hub_url, MAX_ATTEMPTS, ATTEMPT_TIMEOUT) else {
+        return Ok(None);
+    };
+    let Ok(survey) = hub
+        .call_json(|api| async move { api.get_application().send().await })
         .await
     else {
         return Ok(None);
     };
-    if !resp.status().is_success() {
-        return Ok(None);
-    }
-    Ok(resp.json().await.unwrap_or(None))
+    Ok((!survey.is_null()).then_some(survey))
 }
 
 #[tauri::command]

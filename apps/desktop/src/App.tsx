@@ -91,7 +91,8 @@ import { WelcomeScreen, HubSuggestions, hubInterestsOrDefault } from "@wavvon/ui
 import { UpdateBanner } from "./components/UpdateBanner";
 import { setSwitchGuard } from "./accounts/store";
 import { DisplayNamePrompt } from "@wavvon/ui";
-import { getJson, useApplySavedCrest } from "./utils/crestActions";
+import { useApplySavedCrest } from "./utils/crestActions";
+import { readInfo } from "./utils/publicHub";
 
 /** Where first-run onboarding left off: a suggested hub to join, or the directory. */
 export interface OnboardingExit {
@@ -846,7 +847,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   async function hubHasInbox(hubUrl: string): Promise<boolean> {
     const known = inboxByUrl.current.get(hubUrl);
     if (known !== undefined) return known;
-    const info = await fetchWithTimeout(`${hubUrl.replace(/\/+$/, "")}/info`).then((r) => r.json() as Promise<{ capabilities?: string[] }>);
+    const info = await readInfo<{ capabilities?: string[] }>(hubUrl);
     const has = (info.capabilities ?? []).includes("notifications.inbox");
     inboxByUrl.current.set(hubUrl, has);
     return has;
@@ -1363,7 +1364,6 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   });
 
   const hubCardActions: HubCardActions = {
-    getJson,
     isJoined: (url) => hubs.some((h) => h.hub_url.replace(/\/+$/, "") === url),
     open: (url) => {
       const hub = hubs.find((h) => h.hub_url.replace(/\/+$/, "") === url);

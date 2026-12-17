@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { loadHubTheme, type HubTheme } from "@wavvon/ui";
-import { fetchWithTimeout, getSession } from "@platform";
+import { getSession } from "@platform";
 
 /** Fetch the open hub's default theme (`hub.theme`) and hand it to the theme
  *  controller, which shows it only when the user has no theme of their own
@@ -17,7 +17,7 @@ export function useActiveHubTheme(activeHubId: string | null, setHubTheme: (pkg:
       return;
     }
     let cancelled = false;
-    loadHubTheme(hubUrl, sha, (url) => fetchWithTimeout(url))
+    loadHubTheme(hubUrl, sha)
       .then((pkg) => { if (!cancelled) setHubTheme(pkg); })
       .catch(() => { if (!cancelled) setHubTheme(null); });
     return () => { cancelled = true; };

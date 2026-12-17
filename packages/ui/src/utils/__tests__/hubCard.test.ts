@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { serveHub } from "./serveHub";
 import { createdMonth, loadHubCard, tagLabel } from "../hubCard";
 
 const H = "https://clan.example";
@@ -22,11 +23,15 @@ const info = {
   landing: { image: "/hub/landing-image", colors: null },
 };
 
-const from = (table: Record<string, unknown>) => async (url: string) => table[url] ?? null;
+
+async function cardFrom(table: Record<string, unknown>, url = H) {
+  serveHub(table);
+  return loadHubCard(url);
+}
 
 describe("loadHubCard", () => {
   it("reads the card from /info and /crest", async () => {
-    const card = await loadHubCard(`${H}/`, from({ [`${H}/info`]: info, [`${H}/crest`]: crest }));
+    const card = await cardFrom({ [`${H}/info`]: info, [`${H}/crest`]: crest }, `${H}/`);
     expect(card).toMatchObject({
       hubUrl: H,
       iconUrl: `${H}/hub/icon`,
@@ -43,9 +48,9 @@ describe("loadHubCard", () => {
   });
 
   it("reads the creation time and the tag emoji a hub serves", async () => {
-    const card = await loadHubCard(H, from({ [`${H}/info`]: { ...info, created_at: 1_700_000_000, self_tag_emoji: { fps: "🎯" } } }));
+    const card = await cardFrom({ [`${H}/info`]: { ...info, created_at: 1_700_000_000, self_tag_emoji: { fps: "🎯" } } });
     expect(card).toMatchObject({ createdAt: 1_700_000_000, tagEmoji: { fps: "🎯" } });
-    const older = await loadHubCard(H, from({ [`${H}/info`]: info }));
+    const older = await cardFrom({ [`${H}/info`]: info });
     expect(older).toMatchObject({ createdAt: null, tagEmoji: {} });
   });
 
@@ -60,27 +65,27 @@ describe("loadHubCard", () => {
 
   it("carries where message content goes, only when the hub advertises it", async () => {
     const disclosing = { ...info, capabilities: ["webhooks.disclosure"], message_disclosures: [{ host: "bot.example", channels: [{ id: "c", name: "meteo" }] }] };
-    const card = await loadHubCard(H, from({ [`${H}/info`]: disclosing }));
+    const card = await cardFrom({ [`${H}/info`]: disclosing });
     expect(card!.disclosures).toEqual([{ host: "bot.example", channels: ["meteo"], privateChannels: 0, allChannels: false }]);
-    const older = await loadHubCard(H, from({ [`${H}/info`]: { ...disclosing, capabilities: [] } }));
+    const older = await cardFrom({ [`${H}/info`]: { ...disclosing, capabilities: [] } });
     expect(older!.disclosures).toEqual([]);
   });
 
   it("follows the way in: application, invite only, showcase", async () => {
     const closed = { ...info, invite_only: true, capabilities: ["admission.application"] };
-    const apply = await loadHubCard(H, from({ [`${H}/info`]: closed, [`${H}/crest`]: crest, [`${H}/application`]: { fields: [] } }));
+    const apply = await cardFrom({ [`${H}/info`]: closed, [`${H}/crest`]: crest, [`${H}/application`]: { fields: [] } });
     expect(apply!.way).toBe("apply");
-    const inviteOnly = await loadHubCard(H, from({ [`${H}/info`]: closed, [`${H}/crest`]: crest }));
+    const inviteOnly = await cardFrom({ [`${H}/info`]: closed, [`${H}/crest`]: crest });
     expect(inviteOnly!.way).toBeNull();
-    const showcase = await loadHubCard(H, from({ [`${H}/info`]: info, [`${H}/crest`]: { ...crest, show_join_button: false } }));
+    const showcase = await cardFrom({ [`${H}/info`]: info, [`${H}/crest`]: { ...crest, show_join_button: false } });
     expect(showcase!.way).toBeNull();
   });
 
   it("is null when the hub does not answer, and has no ladder without a crest", async () => {
-    expect(await loadHubCard(H, from({}))).toBeNull();
-    const plain = await loadHubCard(H, from({ [`${H}/info`]: info }));
+    expect(await cardFrom({})).toBeNull();
+    const plain = await cardFrom({ [`${H}/info`]: info });
     expect(plain).toMatchObject({ ladder: [], memberCount: null, way: "join" });
-    const small = await loadHubCard(H, from({ [`${H}/info`]: info, [`${H}/crest`]: { ...crest, member_count_approx: 0 } }));
+    const small = await cardFrom({ [`${H}/info`]: info, [`${H}/crest`]: { ...crest, member_count_approx: 0 } });
     expect(small!.memberCount).toBeNull();
   });
 });

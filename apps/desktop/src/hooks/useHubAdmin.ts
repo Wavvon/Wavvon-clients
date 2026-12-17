@@ -9,7 +9,7 @@ import type {
   InviteInfo,
   PendingUser,
 } from "../types";
-import { askConfirm, type HubAdminTab, type NameColorMode, type SurveyResponseAdmin } from "@wavvon/ui";
+import { askConfirm, dataOrNull, publicHub, type HubAdminTab, type NameColorMode, type SurveyResponseAdmin } from "@wavvon/ui";
 import i18n from "@wavvon/i18n";
 
 interface UseHubAdminParams {
@@ -104,9 +104,8 @@ export function useHubAdmin({
     const hubUrl = activeHubUrl();
     if (hubUrl) {
       try {
-        const res = await fetch(hubUrl + "/federation/listing");
-        const data: { listed?: boolean } = await res.json();
-        if (typeof data.listed === "boolean") setHubListedState(data.listed);
+        const data = await dataOrNull(() => publicHub(hubUrl).GET("/federation/listing"));
+        if (typeof data?.listed === "boolean") setHubListedState(data.listed);
       } catch { /* ignore */ }
     }
   }

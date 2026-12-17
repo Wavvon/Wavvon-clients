@@ -66,30 +66,31 @@ pub(crate) async fn fetch_public_profile(
     hub_url: String,
     pubkey: String,
 ) -> Result<Option<serde_json::Value>, String> {
-    let client = reqwest::Client::new();
-    let hub_url = hub_url.trim_end_matches('/');
-    let resp = client
-        .get(format!("{hub_url}/profile/{pubkey}"))
-        .send()
+    let url = crate::http::url_of(&hub_url, &format!("/profile/{pubkey}"));
+    let hub = crate::http::public(&hub_url, 1, crate::http::ATTEMPT_TIMEOUT)
+        .map_err(|e| format!("Request failed: {}", crate::http::failure_text(&e, &url)))?;
+    match hub
+        .call_json(|api| {
+            let pubkey = pubkey.clone();
+            async move { api.get_profile().pubkey(pubkey).send().await }
+        })
         .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-
-    if resp.status() == reqwest::StatusCode::NOT_FOUND {
-        return Ok(None);
-    }
-
-    if !resp.status().is_success() {
-        return Err(format!(
+    {
+        Ok(profile) => Ok(Some(profile)),
+        Err(wavvon_sdk::Error::Status { status: 404, .. }) => Ok(None),
+        Err(wavvon_sdk::Error::Decode(_)) => Err(format!(
+            "Parse response: {}",
+            crate::http::undecodable(&url)
+        )),
+        Err(e) if crate::http::refused_status(&e).is_some() => Err(format!(
             "Hub returned error: {}",
-            resp.text().await.unwrap_or_default()
-        ));
+            crate::http::refusal_text(e, &url)
+        )),
+        Err(e) => Err(format!(
+            "Request failed: {}",
+            crate::http::failure_text(&e, &url)
+        )),
     }
-
-    let v: serde_json::Value = resp
-        .json()
-        .await
-        .map_err(|e| format!("Parse response: {e}"))?;
-    Ok(Some(v))
 }
 
 #[tauri::command]

@@ -181,12 +181,8 @@ impl AuthCredentials {
         }
         .map_err(|e| e.to_string())?;
 
-        let cert_http = http.clone();
-        let provider = CertificationProvider::new(move |ctx| {
-            let http = cert_http.clone();
-            async move {
-                crate::certs::presentable_certs(&http, &ctx.auth_url, &ctx.master_public_key).await
-            }
+        let provider = CertificationProvider::new(move |ctx| async move {
+            crate::certs::presentable_certs(&ctx.auth_url, &ctx.master_public_key).await
         });
         let connect = ConnectOptions {
             invite_code: opts.invite_code.map(str::to_string),

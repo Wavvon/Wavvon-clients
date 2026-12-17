@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { homeHubStatus } from "@wavvon/ui";
-import { fetchWithTimeout } from "../utils/fetchWithTimeout";
+import { readInfo } from "../utils/publicHub";
 import type { Hub } from "../types";
 
 interface Pending {
@@ -39,8 +39,7 @@ export function useRemoveHubConfirm(removeHub: (hubId: string, leave?: boolean) 
     setPending({ hubId, hubName: hub?.hub_name ?? hub?.hub_url ?? hubId });
 
     if (hub?.hub_url) {
-      void fetchWithTimeout(`${hub.hub_url.replace(/\/+$/, "")}/info`)
-        .then((r) => r.json() as Promise<HubInfoPeek>)
+      void readInfo<HubInfoPeek>(hub.hub_url)
         .then((info) => {
           // Leaving drops the roles and the invite gate is "has no roles", so
           // on an invite-only hub the return that is free today stops being.

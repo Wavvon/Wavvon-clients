@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { shareVideoConstraints, declaredQuality, type StreamLimits } from "@wavvon/ui";
-import { fetchWithTimeout } from "../utils/fetchWithTimeout";
+import { readInfo } from "../utils/publicHub";
 import { invoke } from "@tauri-apps/api/core";
 import type { ScreenShareOpts } from "../types";
 import i18n from "@wavvon/i18n";
@@ -38,8 +38,7 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
   const loadStreamLimits = useCallback(async (): Promise<StreamLimits | undefined> => {
     if (!hubId) return undefined;
     const info = await invoke<WsInfo>("get_hub_ws_info", { hubId });
-    const res = await fetchWithTimeout(`${info.hub_url.replace(/\/+$/, "")}/info`);
-    const body = (await res.json()) as { stream_limits?: StreamLimits; capabilities?: string[] };
+    const body = await readInfo<{ stream_limits?: StreamLimits; capabilities?: string[] }>(info.hub_url);
     setAudienceChoice(!!body.capabilities?.includes("screenshare.audience"));
     return body.stream_limits;
   }, [hubId]);
@@ -58,8 +57,7 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
       return;
     }
 
-    const caps = await fetchWithTimeout(`${wsInfo.hub_url.replace(/\/+$/, "")}/info`)
-      .then((r) => r.json() as Promise<{ capabilities?: string[] }>)
+    const caps = await readInfo<{ capabilities?: string[] }>(wsInfo.hub_url)
       .then((i) => i.capabilities ?? [])
       .catch(() => [] as string[]);
     if (!caps.includes("streams.webrtc")) {

@@ -1,4 +1,5 @@
 import { hubFetch, rawFetch } from "../http";
+import { readInfo, readPublic } from "../publicHub";
 import { activeHubCapabilities, activeSession } from "../session";
 import { fetchAllPages, LIST_CURSOR_ADMIN_CAP, LIST_CURSOR_CAP, LIST_MAX_PAGES, LIST_PAGE_SIZE } from "./paged";
 import type { HubDirectoryListing, MemberAdminInfo } from "@wavvon/ui";
@@ -51,7 +52,7 @@ export async function submitToDirectory(
  *  `listing` is null when the directory has never heard of the hub. */
 export async function loadDirectoryListing(directoryUrl: string): Promise<{ hubPubkey: string; listing: HubDirectoryListing | null }> {
   const { hub_url } = activeSession();
-  const info = (await rawFetch(`${hub_url.replace(/\/+$/, "")}/info`).then((r) => r.json())) as { public_key: string };
+  const info = await readInfo<{ public_key: string }>(hub_url);
   const res = await fetch(`${directoryUrl.replace(/\/+$/, "")}/api/hubs/${info.public_key}`);
   // 404 is "not listed yet"; any other failure is not an answer.
   if (res.status === 404) return { hubPubkey: info.public_key, listing: null };
@@ -146,9 +147,7 @@ export async function issueCertManual(subjectPubkey: string, certType?: string):
  *  (public, so a plain fetch reaches it). */
 export async function listCertTypes(hubUrl?: string): Promise<CertType[]> {
   if (!hubUrl) return (await hubFetch("/certs/types")).json() as Promise<CertType[]>;
-  const r = await fetch(`${hubUrl.replace(/\/$/, "")}/certs/types`);
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return r.json() as Promise<CertType[]>;
+  return readPublic<CertType[]>(hubUrl, (h) => h.GET("/certs/types"));
 }
 
 export async function createCertType(name: string, description?: string): Promise<void> {

@@ -6,7 +6,7 @@ import {
   type HubLanguagesInfo,
   type HubThemeRef,
 } from "@wavvon/ui";
-import { fetchWithTimeout } from "@platform";
+import { fetchHubInfo } from "@wavvon/ui";
 import { MULTI_HUB } from "../constants";
 
 interface ServedInfo {
@@ -18,8 +18,8 @@ interface ServedInfo {
 // The hub build reads its own hub's /info once before mount, for both primes.
 let served: Promise<ServedInfo | null> | null = null;
 function servedInfo(): Promise<ServedInfo | null> {
-  served ??= fetchWithTimeout(`${window.location.origin}/info`, undefined, 2000)
-    .then((r) => r.json() as Promise<ServedInfo>)
+  served ??= fetchHubInfo(window.location.origin, 2000)
+    .then((info) => info as unknown as ServedInfo)
     .catch(() => null);
   return served;
 }
@@ -33,7 +33,7 @@ export async function primeServedHubTheme(): Promise<void> {
   try {
     const info = await servedInfo();
     if (!info?.capabilities?.includes("hub.theme") || !info.theme) return;
-    primeHubTheme(await loadHubTheme(window.location.origin, info.theme.sha256, (url) => fetchWithTimeout(url, undefined, 3000)));
+    primeHubTheme(await loadHubTheme(window.location.origin, info.theme.sha256, 3000));
   } catch {
     // fall through to the built-in theme
   }
@@ -46,6 +46,6 @@ export async function primeServedHubLanguages(): Promise<HubLanguagesInfo["packs
   if (MULTI_HUB) return [];
   const info = await servedInfo();
   if (!info?.capabilities?.includes("hub.languages") || !info.languages) return [];
-  await registerHubLanguages(window.location.origin, info.languages, (url) => fetchWithTimeout(url, undefined, 3000)).catch(() => undefined);
+  await registerHubLanguages(window.location.origin, info.languages, 3000).catch(() => undefined);
   return info.languages.packs;
 }

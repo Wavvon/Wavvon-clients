@@ -1,3 +1,4 @@
+import { ok } from "@wavvon/sdk";
 import i18n, {
   currentLanguageId,
   languageOptions,
@@ -5,6 +6,7 @@ import i18n, {
   setLanguage,
   unregisterLanguagePack,
 } from "@wavvon/i18n";
+import { publicHub, PUBLIC_READ_TIMEOUT_MS } from "../utils/publicHub";
 import { sha256Hex } from "../themes/gallery";
 import { loadLangPack, registerLangPack, type StoredLangPack } from "./langPack";
 
@@ -15,27 +17,35 @@ export interface HubLanguagesInfo {
 
 export const LANGUAGE_CHOICE_KEY = "wavvon_language";
 
-export function hubLanguageUrl(hubUrl: string, sha256: string): string {
-  return `${hubUrl.replace(/\/+$/, "")}/hub/languages/${sha256}`;
+/** `GET /hub/languages`: what the hub offers; throws on any refusal or failure. */
+export async function readHubLanguages(hubUrl: string, timeoutMs = PUBLIC_READ_TIMEOUT_MS): Promise<HubLanguagesInfo> {
+  return ok(await publicHub(hubUrl, timeoutMs).GET("/hub/languages")) as HubLanguagesInfo;
+}
+
+/** One pack's bytes by hash, unchecked; throws on any refusal or failure. */
+export async function readHubLangPackBytes(hubUrl: string, sha256: string, timeoutMs = PUBLIC_READ_TIMEOUT_MS): Promise<Uint8Array> {
+  const res = await publicHub(hubUrl, timeoutMs).GET("/hub/languages/{sha256}", {
+    params: { path: { sha256 } },
+    parseAs: "arrayBuffer",
+  });
+  return new Uint8Array(ok(res) as unknown as ArrayBuffer);
 }
 
 // One download per hash for the life of the page, as for hub themes.
 const loaded = new Map<string, Promise<StoredLangPack>>();
 
-/** Fetch a hub pack by its hash URL, check the hash and validate it like any
+/** Fetch a hub pack by its hash, check the hash and validate it like any
  *  other pack. Rejects on any failure. */
 export function loadHubLangPack(
   hubUrl: string,
   sha256: string,
-  fetchFn: (url: string) => Promise<Response>,
+  timeoutMs = PUBLIC_READ_TIMEOUT_MS,
 ): Promise<StoredLangPack> {
-  const url = hubLanguageUrl(hubUrl, sha256);
+  const url = `${hubUrl.replace(/\/+$/, "")}#${sha256}`;
   let p = loaded.get(url);
   if (!p) {
     p = (async () => {
-      const res = await fetchFn(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const bytes = new Uint8Array(await res.arrayBuffer());
+      const bytes = await readHubLangPackBytes(hubUrl, sha256, timeoutMs);
       if ((await sha256Hex(bytes)).toLowerCase() !== sha256.toLowerCase()) {
         throw new Error("The hub language pack does not match its hash");
       }
@@ -60,10 +70,10 @@ function storedChoice(): string | null {
 export async function registerHubLanguages(
   hubUrl: string | null,
   info: HubLanguagesInfo | null,
-  fetchFn: (url: string) => Promise<Response>,
+  timeoutMs = PUBLIC_READ_TIMEOUT_MS,
 ): Promise<void> {
   const packs = hubUrl && info ? info.packs : [];
-  const results = await Promise.allSettled(packs.map((p) => loadHubLangPack(hubUrl!, p.sha256, fetchFn)));
+  const results = await Promise.allSettled(packs.map((p) => loadHubLangPack(hubUrl!, p.sha256, timeoutMs)));
   const keep = new Set<string>();
   for (const r of results) {
     if (r.status !== "fulfilled") continue;
@@ -82,9 +92,9 @@ export async function registerHubLanguages(
 export async function applyHubLanguages(
   hubUrl: string | null,
   info: HubLanguagesInfo | null,
-  fetchFn: (url: string) => Promise<Response>,
+  timeoutMs = PUBLIC_READ_TIMEOUT_MS,
 ): Promise<void> {
-  await registerHubLanguages(hubUrl, info, fetchFn);
+  await registerHubLanguages(hubUrl, info, timeoutMs);
   const choice = storedChoice();
   const want =
     choice && languageOptions().some((o) => o.id === choice)

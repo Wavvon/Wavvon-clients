@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { strToU8, zipSync } from "fflate";
 import i18n, { currentLanguageId, initI18n, languageOptions, setLanguage } from "@wavvon/i18n";
 import { sha256Hex } from "../../themes/gallery";
+import { serveHub } from "../../utils/__tests__/serveHub";
 import { applyHubLanguages, LANGUAGE_CHOICE_KEY } from "../hubLanguages";
 
 const storage: Record<string, string> = {};
@@ -14,7 +15,6 @@ vi.stubGlobal("localStorage", {
 const bytes = zipSync({
   "lang.json": strToU8(JSON.stringify({ format: "wavvon.lang", version: 1, code: "sc", name: "Sardu", strings: { "modal.cancel": "Lassa" } })),
 });
-const served = (body: Uint8Array) => async () => new Response(body as BodyInit);
 
 describe("hub languages", () => {
   beforeEach(async () => {
@@ -27,7 +27,8 @@ describe("hub languages", () => {
     const sha = await sha256Hex(bytes);
     const info = { default: "sc", packs: [{ code: "sc", name: "Sardu", sha256: sha }] };
 
-    await applyHubLanguages("https://hub.example", info, served(bytes));
+    serveHub({ [`https://hub.example/hub/languages/${sha}`]: bytes });
+    await applyHubLanguages("https://hub.example", info);
     expect(languageOptions().some((o) => o.id === `hub:${sha}` && o.source === "hub")).toBe(true);
     expect(currentLanguageId()).not.toBe(`hub:${sha}`);
 
@@ -35,19 +36,20 @@ describe("hub languages", () => {
     expect(i18n.t("modal.cancel")).toBe("Lassa");
 
     // Leaving the hub drops its packs and the language they set.
-    await applyHubLanguages(null, null, served(bytes));
+    await applyHubLanguages(null, null);
     expect(languageOptions().some((o) => o.source === "hub")).toBe(false);
     expect(currentLanguageId()).not.toBe(`hub:${sha}`);
 
     storage[LANGUAGE_CHOICE_KEY] = "it";
     await setLanguage("it");
-    await applyHubLanguages("https://hub.example", info, served(bytes));
+    await applyHubLanguages("https://hub.example", info);
     expect(currentLanguageId()).toBe("it");
   });
 
   it("leaves out a pack whose bytes do not match the listed hash", async () => {
     const info = { default: null, packs: [{ code: "sc", name: "Sardu", sha256: "00".repeat(32) }] };
-    await applyHubLanguages("https://other.example", info, served(bytes), true);
+    serveHub({ [`https://other.example/hub/languages/${"00".repeat(32)}`]: bytes });
+    await applyHubLanguages("https://other.example", info);
     expect(languageOptions().some((o) => o.source === "hub")).toBe(false);
   });
 });

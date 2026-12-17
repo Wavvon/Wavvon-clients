@@ -1,4 +1,5 @@
-import { rawFetch, hubFetch, hubFetchWithToken, HubApiError } from "../http";
+import { hubFetch, hubFetchWithToken, HubApiError } from "../http";
+import { readInfo, readPublic } from "../publicHub";
 import type { HubLanguagesInfo, HubThemeRef } from "@wavvon/ui";
 import {
   getSession,
@@ -161,8 +162,7 @@ export function isChallengeRequired(e: unknown): boolean {
 
 /** One challenge for the identity about to join `hubUrl`. */
 export async function fetchAdmissionChallenge(hubUrl: string, pubkey: string): Promise<ChallengePrompt> {
-  const r = await rawFetch(`${hubUrl}/challenge/new?pubkey=${encodeURIComponent(pubkey)}`);
-  return r.json() as Promise<ChallengePrompt>;
+  return readPublic<ChallengePrompt>(hubUrl, (h) => h.GET("/challenge/new", { params: { query: { pubkey } } }));
 }
 
 export async function submitAdmissionChallenge(
@@ -171,11 +171,7 @@ export async function submitAdmissionChallenge(
   pubkey: string,
   answer: string | null,
 ): Promise<ChallengeResult> {
-  const r = await rawFetch(`${hubUrl}/challenge/verify`, {
-    method: "POST",
-    body: JSON.stringify({ id, pubkey, answer }),
-  });
-  return r.json() as Promise<ChallengeResult>;
+  return readPublic<ChallengeResult>(hubUrl, (h) => h.POST("/challenge/verify", { body: { id, pubkey, answer: answer ?? undefined } }));
 }
 
 export async function addHub(
@@ -356,9 +352,7 @@ export async function refreshHubInfo(
   const s = getSession(hub_id);
   if (!s) return null;
   try {
-    const info = await rawFetch(`${s.hub_url}/info`).then(
-      (r) => r.json() as Promise<InfoResponse & { timezone?: string | null }>,
-    );
+    const info = await readInfo<InfoResponse & { timezone?: string | null }>(s.hub_url);
     const capabilities = info.capabilities ?? [];
 
     if (isReinstalled(info, hub_id)) {
@@ -417,7 +411,7 @@ async function verifiedMove(info: InfoResponse, hub_id: string, currentUrl: stri
   try {
     const u = new URL(target);
     if (u.protocol !== "https:" && u.protocol !== "http:") return null;
-    const there = await rawFetch(`${target}/info`).then((r) => r.json() as Promise<InfoResponse>);
+    const there = await readInfo<InfoResponse>(target);
     if (there.public_key === hub_id) return target;
   } catch {
     // Unreachable or not a hub: stay where we are.
@@ -453,7 +447,7 @@ export async function pingHub(hub_id: string): Promise<number> {
   const s = getSession(hub_id);
   if (!s) throw new Error("Hub not connected");
   const start = Date.now();
-  await rawFetch(`${s.hub_url}/health`);
+  await readPublic(s.hub_url, (h) => h.GET("/health"));
   return Date.now() - start;
 }
 
@@ -545,18 +539,19 @@ export async function verifyLanFingerprint(
   return (info.lan_fingerprint ?? "").toLowerCase() === expectedFingerprint;
 }
 
-/** The public invite preview: how the hub looks and how busy it is. Null
- *  when the hub does not answer; fields a hub is too old to send are absent. */
-export async function previewInvite(hub_url: string, code: string): Promise<{
+interface InvitePreview {
   hub_name: string;
   description?: string | null;
   member_count?: number;
   online_count?: number;
   landing?: { image?: string; colors?: [string, string] };
-} | null> {
+}
+
+/** The public invite preview: how the hub looks and how busy it is. Null
+ *  when the hub does not answer; fields a hub is too old to send are absent. */
+export async function previewInvite(hub_url: string, code: string): Promise<InvitePreview | null> {
   const url = hub_url.replace(/\/$/, "");
-  const res = await rawFetch(`${url}/join/${encodeURIComponent(code)}`, { headers: { accept: "application/json" } });
-  return res.ok ? res.json() : null;
+  return readPublic<InvitePreview>(url, (h) => h.GET("/join/{code}", { params: { path: { code } }, headers: { accept: "application/json" } }));
 }
 
 export async function previewHubInfo(hub_url: string): Promise<{
@@ -566,7 +561,7 @@ export async function previewHubInfo(hub_url: string): Promise<{
   lan_fingerprint: string | null;
 }> {
   const url = hub_url.replace(/\/$/, "");
-  const info: InfoResponse = await rawFetch(`${url}/info`).then((r) => r.json() as Promise<InfoResponse>);
+  const info = await readInfo<InfoResponse>(url);
   return {
     name: info.name,
     public_key: info.public_key,
@@ -582,9 +577,9 @@ export async function previewHubInfo(hub_url: string): Promise<{
 export async function previewApplication(hub_url: string): Promise<Survey | null> {
   const url = hub_url.replace(/\/$/, "");
   try {
-    const info: InfoResponse = await rawFetch(`${url}/info`).then((r) => r.json() as Promise<InfoResponse>);
+    const info = await readInfo<InfoResponse>(url);
     if (!info.capabilities?.includes("admission.application")) return null;
-    return await rawFetch(`${url}/application`).then((r) => r.json() as Promise<Survey | null>);
+    return await readPublic<Survey | null>(url, (h) => h.GET("/application"));
   } catch {
     return null;
   }

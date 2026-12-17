@@ -1,5 +1,6 @@
 import type { MyCertification as Certification } from "@wavvon/ui";
-import { rawFetch, hubFetch } from "../http";
+import { hubFetch } from "../http";
+import { readInfo, readPublic } from "../publicHub";
 import { loadSavedHubs } from "../storage";
 import { getScoped, setScoped } from "../../utils/accountScope";
 import { loadIdentity } from "../../identity/store";
@@ -36,7 +37,8 @@ export async function listMyCertifications(myPubkey: string): Promise<Certificat
         return (loadCertCopy(accountId)[hub.hub_url] ?? []).map((c) => ({ ...c, hub_url: hub.hub_url }));
       }
       try {
-        const certs = (await (await rawFetch(`${hub.hub_url}/identity/${myPubkey}/certs`)).json()) as Certification[];
+        const certs = await readPublic<Certification[]>(hub.hub_url, (h) =>
+          h.GET("/identity/{pubkey}/certs", { params: { path: { pubkey: myPubkey } } }));
         return certs.map((c) => ({ ...c, hub_url: hub.hub_url }));
       } catch {
         // Skip unreachable hubs — surface the rest.
@@ -71,7 +73,7 @@ function loadCertCopy(accountId: string): CertCopy {
 export async function refreshCertCopy(hubUrl: string, subject: string, accountId: string): Promise<void> {
   let certs: unknown;
   try {
-    certs = await (await rawFetch(`${hubUrl}/identity/${subject}/certs`)).json();
+    certs = await readPublic<unknown>(hubUrl, (h) => h.GET("/identity/{pubkey}/certs", { params: { path: { pubkey: subject } } }));
   } catch {
     return;
   }
@@ -105,9 +107,7 @@ export async function presentableCertifications(
   accountId: string,
 ): Promise<Certification[]> {
   type Info = { cert_requirement?: { trusted_issuers?: string[]; trusted_types?: { issuer: string }[] } | null };
-  const info = await rawFetch(`${authUrl}/info`)
-    .then((r) => r.json() as Promise<Info>)
-    .catch(() => null);
+  const info = await readInfo<Info>(authUrl).catch(() => null);
   const req = info?.cert_requirement;
   const trusted = [...(req?.trusted_issuers ?? []), ...(req?.trusted_types ?? []).map((t) => t.issuer)];
   if (trusted.length === 0) return [];

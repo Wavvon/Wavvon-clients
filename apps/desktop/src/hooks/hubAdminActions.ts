@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { knownIssuerHubs, normalizeAuditPage, readDisclosures, type ChallengeDifficulty, type ChallengeMode, type IssuerHub } from "@wavvon/ui";
-import { getJson } from "../utils/crestActions";
+import { tryHubInfo } from "@wavvon/ui";
 import type {
   RoleInfo,
   RoleCategory,
@@ -203,7 +203,7 @@ export function makeAllianceActions(hubUrl: string, people: boolean, roles: bool
     setAlliancePeopleVisible: people ? allianceActions.setAlliancePeopleVisible : undefined,
     roles: roles ? allianceRoleActions : undefined,
     ownHubKey: async () => {
-      const info = (await getJson(`${hubUrl.replace(/\/+$/, "")}/info`)) as { public_key?: string } | null;
+      const info = await tryHubInfo(hubUrl);
       if (!info?.public_key) throw new Error("no /info");
       return info.public_key;
     },
@@ -419,7 +419,7 @@ export const banlistActions: FederatedBanlistActions = {
 // field as "leave it alone" and Tauri cannot tell an omitted argument from an
 // explicit null.
 export const makeOutgoingWebhookActions = (hubUrl: string): OutgoingWebhookActions => ({
-  disclosures: () => getJson(`${hubUrl.replace(/\/+$/, "")}/info`).then(readDisclosures),
+  disclosures: () => tryHubInfo(hubUrl).then(readDisclosures),
   list: () => invoke<OutgoingWebhookSummary[]>("admin_list_outgoing_webhooks"),
   create: (url, displayName) =>
     invoke<OutgoingWebhookCreatedResult>("admin_create_outgoing_webhook", {
