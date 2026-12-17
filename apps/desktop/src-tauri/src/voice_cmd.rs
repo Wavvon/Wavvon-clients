@@ -82,18 +82,20 @@ pub(crate) async fn alliance_voice_join(
 
     // Ask the owner what it does before touching the identity: a hub that does
     // not do alliance voice gets no signature from us at all.
-    let info = crate::http::info(&owner_url, 1, crate::http::ATTEMPT_TIMEOUT)
-        .await
-        .map_err(|e| {
-            let url = crate::http::url_of(&owner_url, "/info");
-            if matches!(e, wavvon_sdk::Error::Decode(_))
-                || crate::http::refused_status(&e).is_some()
-            {
-                format!("Invalid /info: {}", crate::http::undecodable(&url))
-            } else {
-                format!("Failed: {}", crate::http::failure_text(&e, &url))
-            }
-        })?;
+    let info = crate::http::info(
+        &owner_url,
+        crate::http::MAX_ATTEMPTS,
+        crate::http::ATTEMPT_TIMEOUT,
+    )
+    .await
+    .map_err(|e| {
+        let url = crate::http::url_of(&owner_url, "/info");
+        if matches!(e, wavvon_sdk::Error::Decode(_)) || crate::http::refused_status(&e).is_some() {
+            format!("Invalid /info: {}", crate::http::undecodable(&url))
+        } else {
+            format!("Failed: {}", crate::http::failure_text(&e, &url))
+        }
+    })?;
     let supports = info["capabilities"]
         .as_array()
         .is_some_and(|caps| caps.iter().any(|c| c == "voice.alliance"));

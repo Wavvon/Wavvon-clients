@@ -68,7 +68,7 @@ pub(crate) async fn fetch_public_profile(
 ) -> Result<Option<serde_json::Value>, String> {
     let url = crate::http::url_of(&hub_url, &format!("/profile/{pubkey}"));
     let hub = crate::http::public(&hub_url, 1, crate::http::ATTEMPT_TIMEOUT)
-        .map_err(|e| format!("Request failed: {e}"))?;
+        .map_err(|e| format!("Request failed: {}", crate::http::failure_text(&e, &url)))?;
     match hub
         .call_json(|api| {
             let pubkey = pubkey.clone();

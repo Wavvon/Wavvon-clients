@@ -204,8 +204,9 @@ pub(crate) async fn fetch_my_certs() -> Result<Vec<serde_json::Value>, String> {
 /// A hub's certificate catalogue; public, so any hub's URL works.
 #[tauri::command]
 pub(crate) async fn list_cert_types(hub_url: String) -> Result<serde_json::Value, String> {
-    let hub = crate::http::public(&hub_url, 1, crate::http::ATTEMPT_TIMEOUT)
-        .map_err(|e| e.to_string())?;
+    let hub = crate::http::public(&hub_url, 1, crate::http::ATTEMPT_TIMEOUT).map_err(|e| {
+        crate::http::failure_text(&e, &crate::http::url_of(&hub_url, "/certs/types"))
+    })?;
     hub.call_json(|api| async move { api.list_cert_types().send().await })
         .await
         .map_err(|e| match crate::http::refused_status(&e) {

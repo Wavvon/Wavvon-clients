@@ -96,6 +96,7 @@ pub(crate) fn refusal_text(e: Error, url: &str) -> String {
 pub(crate) fn failure_text(e: &Error, url: &str) -> String {
     match e {
         Error::Decode(_) => undecodable(url),
+        Error::Url(_) => "builder error".to_string(),
         Error::Transient {
             answer: None, last, ..
         } => last.clone(),
