@@ -198,8 +198,6 @@ export type {
   EmbedField,
   ComponentRow,
   MessageComponent,
-  MessageButton,
-  MessageSelect,
   SelectOption,
   User,
   LinkPreview,

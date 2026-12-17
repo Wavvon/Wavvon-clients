@@ -21,13 +21,7 @@ export function crestBackground(colors: string[]): string | undefined {
 /** The synced-settings key holding the hub whose crest to wear; "" is none. */
 export const CREST_CHOICE_KEY = "wavvon.crest";
 
-type CrestLevel = components["schemas"]["CrestLevel"];
-
-export interface CrestDefinition {
-  enabled: boolean;
-  hub_name: string;
-  levels: CrestLevel[];
-}
+export type CrestDefinition = Pick<components["schemas"]["Crest"], "enabled" | "hub_name" | "levels">;
 
 /** A public JSON read; null for a 404 or a failure, which here mean the same
  *  thing: that hub offers no crest to show. */

@@ -94,50 +94,31 @@ export type StickerUsage = Sdk.components["schemas"]["StickerUsage"];
 export type StickerBlockEntry = Sdk.components["schemas"]["BlockedSticker"];
 
 /** The attachment hub settings, as GET /hub/settings returns them. */
-export interface AttachmentSettings {
-  max_attachments_per_message: number;
-  attachments_cap_bytes: number;
-  attachments_warn_percent: number;
-  attachments_retention_days: number;
-  attachments_usage: { used_bytes: number; cap_bytes: number; warning: boolean; evictions: number };
-}
+export type AttachmentSettings = Required<Pick<Sdk.components["schemas"]["HubSettings"],
+  | "max_attachments_per_message"
+  | "attachments_cap_bytes"
+  | "attachments_warn_percent"
+  | "attachments_retention_days"
+  | "attachments_usage"
+>>;
 
 /** The `stickers_*` hub settings, as GET /hub/settings returns them. */
-export interface StickerSettings {
-  stickers_max_file_bytes: number;
-  stickers_packs_cap_bytes: number;
-  stickers_packs_warn_percent: number;
-  stickers_copies_cap_bytes: number;
-  stickers_per_pack: number;
-  sticker_packs_per_hub: number;
-  stickers_orphan_gc_days: number;
-  stickers_export: boolean;
-}
+export type StickerSettings = Required<Pick<Sdk.components["schemas"]["HubSettings"],
+  | "stickers_max_file_bytes"
+  | "stickers_packs_cap_bytes"
+  | "stickers_packs_warn_percent"
+  | "stickers_copies_cap_bytes"
+  | "stickers_per_pack"
+  | "sticker_packs_per_hub"
+  | "stickers_orphan_gc_days"
+  | "stickers_export"
+>>;
 
 export type Embed = Sdk.components["schemas"]["Embed"];
 export type EmbedField = Sdk.components["schemas"]["EmbedField"];
 
-export interface ComponentRow {
-  type: "row";
-  components: MessageComponent[];
-}
-
-export type MessageComponent = MessageButton | MessageSelect;
-
-export interface MessageButton {
-  type: "button";
-  custom_id: string;
-  label: string;
-  style?: "primary" | "secondary" | "danger";
-  disabled?: boolean;
-}
-
-export interface MessageSelect {
-  type: "select";
-  custom_id: string;
-  placeholder?: string;
-  options: SelectOption[];
-}
+export type ComponentRow = Sdk.components["schemas"]["ComponentRow"];
+export type MessageComponent = Sdk.components["schemas"]["MessageComponent"];
 
 export type SelectOption = Sdk.components["schemas"]["SelectOption"];
 export type WornCrest = Sdk.components["schemas"]["WornCrest"];
@@ -357,15 +338,10 @@ export interface ProfileDraftFields {
 }
 
 /** A badge earned on one hub, as that hub's own profile read returns it. */
-export interface EarnedHubBadge {
-  id: string;
-  label: string;
-  /** Hidden from other members; only the holder's own read carries it. */
-  hidden?: boolean;
-  icon?: string | null;
-  program_pubkey?: string | null;
+export type EarnedHubBadge = Sdk.components["schemas"]["BadgeSummary"] & {
+  /** Filled in by the client from the hub's `GET /apps`. */
   program_name?: string | null;
-}
+};
 
 export interface HubProfileSnapshot extends Omit<ProfileDraftFields, "display_name"> {
   // Unlike ProfileDraftFields (a write payload, where display_name is
