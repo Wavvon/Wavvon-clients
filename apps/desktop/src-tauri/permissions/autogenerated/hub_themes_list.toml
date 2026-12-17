@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-hub-themes-list"
+description = "Enables the hub_themes_list command without any pre-configured scope."
+commands.allow = ["hub_themes_list"]
+
+[[permission]]
+identifier = "deny-hub-themes-list"
+description = "Denies the hub_themes_list command without any pre-configured scope."
+commands.deny = ["hub_themes_list"]

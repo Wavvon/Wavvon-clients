@@ -783,6 +783,30 @@
           "markdownDescription": "Enables the create_role_category command without any pre-configured scope."
         },
         {
+          "description": "Enables the crest_get command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-crest-get",
+          "markdownDescription": "Enables the crest_get command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the crest_policy_get command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-crest-policy-get",
+          "markdownDescription": "Enables the crest_policy_get command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the crest_policy_put command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-crest-policy-put",
+          "markdownDescription": "Enables the crest_policy_put command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the crest_put command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-crest-put",
+          "markdownDescription": "Enables the crest_put command without any pre-configured scope."
+        },
+        {
           "description": "Enables the decide_recovery_request command without any pre-configured scope.",
           "type": "string",
           "const": "allow-decide-recovery-request",
@@ -889,6 +913,30 @@
           "type": "string",
           "const": "allow-edit-message",
           "markdownDescription": "Enables the edit_message command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the emoji_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-emoji-delete",
+          "markdownDescription": "Enables the emoji_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the emoji_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-emoji-list",
+          "markdownDescription": "Enables the emoji_list command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the emoji_rename command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-emoji-rename",
+          "markdownDescription": "Enables the emoji_rename command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the emoji_upload command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-emoji-upload",
+          "markdownDescription": "Enables the emoji_upload command without any pre-configured scope."
         },
         {
           "description": "Enables the export_account_backup command without any pre-configured scope.",
@@ -1305,16 +1353,40 @@
           "markdownDescription": "Enables the grant_user_badge command without any pre-configured scope."
         },
         {
+          "description": "Enables the hub_language_remove command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-hub-language-remove",
+          "markdownDescription": "Enables the hub_language_remove command without any pre-configured scope."
+        },
+        {
           "description": "Enables the hub_language_upload command without any pre-configured scope.",
           "type": "string",
           "const": "allow-hub-language-upload",
           "markdownDescription": "Enables the hub_language_upload command without any pre-configured scope."
         },
         {
+          "description": "Enables the hub_settings_get command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-hub-settings-get",
+          "markdownDescription": "Enables the hub_settings_get command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the hub_settings_patch command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-hub-settings-patch",
+          "markdownDescription": "Enables the hub_settings_patch command without any pre-configured scope."
+        },
+        {
           "description": "Enables the hub_theme_package command without any pre-configured scope.",
           "type": "string",
           "const": "allow-hub-theme-package",
           "markdownDescription": "Enables the hub_theme_package command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the hub_theme_remove command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-hub-theme-remove",
+          "markdownDescription": "Enables the hub_theme_remove command without any pre-configured scope."
         },
         {
           "description": "Enables the hub_theme_save command without any pre-configured scope.",
@@ -1327,6 +1399,18 @@
           "type": "string",
           "const": "allow-hub-theme-upload",
           "markdownDescription": "Enables the hub_theme_upload command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the hub_theme_use command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-hub-theme-use",
+          "markdownDescription": "Enables the hub_theme_use command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the hub_themes_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-hub-themes-list",
+          "markdownDescription": "Enables the hub_themes_list command without any pre-configured scope."
         },
         {
           "description": "Enables the import_account_backup command without any pre-configured scope.",
@@ -2571,6 +2655,36 @@
           "markdownDescription": "Enables the vote_poll command without any pre-configured scope."
         },
         {
+          "description": "Enables the widget_create command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-widget-create",
+          "markdownDescription": "Enables the widget_create command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the widget_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-widget-list",
+          "markdownDescription": "Enables the widget_list command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the widget_preview command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-widget-preview",
+          "markdownDescription": "Enables the widget_preview command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the widget_remove command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-widget-remove",
+          "markdownDescription": "Enables the widget_remove command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the widget_update command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-widget-update",
+          "markdownDescription": "Enables the widget_update command without any pre-configured scope."
+        },
+        {
           "description": "Denies the accept_badge command without any pre-configured scope.",
           "type": "string",
           "const": "deny-accept-badge",
@@ -2967,6 +3081,30 @@
           "markdownDescription": "Denies the create_role_category command without any pre-configured scope."
         },
         {
+          "description": "Denies the crest_get command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-crest-get",
+          "markdownDescription": "Denies the crest_get command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the crest_policy_get command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-crest-policy-get",
+          "markdownDescription": "Denies the crest_policy_get command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the crest_policy_put command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-crest-policy-put",
+          "markdownDescription": "Denies the crest_policy_put command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the crest_put command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-crest-put",
+          "markdownDescription": "Denies the crest_put command without any pre-configured scope."
+        },
+        {
           "description": "Denies the decide_recovery_request command without any pre-configured scope.",
           "type": "string",
           "const": "deny-decide-recovery-request",
@@ -3073,6 +3211,30 @@
           "type": "string",
           "const": "deny-edit-message",
           "markdownDescription": "Denies the edit_message command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the emoji_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-emoji-delete",
+          "markdownDescription": "Denies the emoji_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the emoji_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-emoji-list",
+          "markdownDescription": "Denies the emoji_list command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the emoji_rename command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-emoji-rename",
+          "markdownDescription": "Denies the emoji_rename command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the emoji_upload command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-emoji-upload",
+          "markdownDescription": "Denies the emoji_upload command without any pre-configured scope."
         },
         {
           "description": "Denies the export_account_backup command without any pre-configured scope.",
@@ -3489,16 +3651,40 @@
           "markdownDescription": "Denies the grant_user_badge command without any pre-configured scope."
         },
         {
+          "description": "Denies the hub_language_remove command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-hub-language-remove",
+          "markdownDescription": "Denies the hub_language_remove command without any pre-configured scope."
+        },
+        {
           "description": "Denies the hub_language_upload command without any pre-configured scope.",
           "type": "string",
           "const": "deny-hub-language-upload",
           "markdownDescription": "Denies the hub_language_upload command without any pre-configured scope."
         },
         {
+          "description": "Denies the hub_settings_get command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-hub-settings-get",
+          "markdownDescription": "Denies the hub_settings_get command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the hub_settings_patch command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-hub-settings-patch",
+          "markdownDescription": "Denies the hub_settings_patch command without any pre-configured scope."
+        },
+        {
           "description": "Denies the hub_theme_package command without any pre-configured scope.",
           "type": "string",
           "const": "deny-hub-theme-package",
           "markdownDescription": "Denies the hub_theme_package command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the hub_theme_remove command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-hub-theme-remove",
+          "markdownDescription": "Denies the hub_theme_remove command without any pre-configured scope."
         },
         {
           "description": "Denies the hub_theme_save command without any pre-configured scope.",
@@ -3511,6 +3697,18 @@
           "type": "string",
           "const": "deny-hub-theme-upload",
           "markdownDescription": "Denies the hub_theme_upload command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the hub_theme_use command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-hub-theme-use",
+          "markdownDescription": "Denies the hub_theme_use command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the hub_themes_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-hub-themes-list",
+          "markdownDescription": "Denies the hub_themes_list command without any pre-configured scope."
         },
         {
           "description": "Denies the import_account_backup command without any pre-configured scope.",
@@ -4741,6 +4939,36 @@
           "type": "string",
           "const": "deny-vote-poll",
           "markdownDescription": "Denies the vote_poll command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the widget_create command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-widget-create",
+          "markdownDescription": "Denies the widget_create command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the widget_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-widget-list",
+          "markdownDescription": "Denies the widget_list command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the widget_preview command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-widget-preview",
+          "markdownDescription": "Denies the widget_preview command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the widget_remove command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-widget-remove",
+          "markdownDescription": "Denies the widget_remove command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the widget_update command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-widget-update",
+          "markdownDescription": "Denies the widget_update command without any pre-configured scope."
         },
         {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",

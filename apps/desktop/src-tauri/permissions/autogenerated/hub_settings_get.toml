@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-hub-settings-get"
+description = "Enables the hub_settings_get command without any pre-configured scope."
+commands.allow = ["hub_settings_get"]
+
+[[permission]]
+identifier = "deny-hub-settings-get"
+description = "Denies the hub_settings_get command without any pre-configured scope."
+commands.deny = ["hub_settings_get"]
