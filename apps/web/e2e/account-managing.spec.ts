@@ -4,7 +4,7 @@ import { injectTwoAccountSession, mockJson, HUB_URL, HUB_ID, ACCOUNT1, ACCOUNT2 
 
 // "Manage any account without switching" (the account picker in the settings
 // shell, owned by SettingsPage; see SettingsAccountPicker.tsx / AccountBlockedUsersSection.tsx /
-// platform/hubFetchAs.ts): selecting a non-active on-device account in the
+// platform/hubCallAs.ts): selecting a non-active on-device account in the
 // dropdown re-scopes the per-account sections to it — without switching,
 // without touching the active account pointer, and (for session-bound
 // hub state like dm-blocks) presenting a token acquired for that account
@@ -24,7 +24,7 @@ const ME_INFO = {
 
 async function setupBaseRoutes(page: import("@playwright/test").Page) {
   await injectTwoAccountSession(page);
-  // Pre-seed a distinct token in account 2's own namespace so hubFetchAs
+  // Pre-seed a distinct token in account 2's own namespace so hubCallAs
   // finds it cached (see storage.ts saveToken/loadToken) and the mock
   // environment never has to run a real challenge/verify dance.
   await page.addInitScript(
@@ -98,7 +98,7 @@ test("selecting a non-active account in the Managing dropdown re-scopes sections
 
   await managingSelect.selectOption(ACCOUNT2.pubkey);
 
-  // hubFetchAs (platform/hubFetchAs.ts) presented account 2's own
+  // hubCallAs (platform/hubCallAs.ts) presented account 2's own
   // pre-cached token for the session-bound dm-blocks read, not account 1's.
   const req = await dmBlocksRequestForSecondary;
   expect(req.headers()["authorization"]).toBe(`Bearer ${SECONDARY_TOKEN}`);
