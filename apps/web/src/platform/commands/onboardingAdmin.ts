@@ -1,14 +1,11 @@
+import type { components } from "@wavvon/sdk";
 import { hubFetch } from "../http";
 import { activeHubCapabilities } from "../session";
 import { fetchAllPages, LIST_CURSOR_CAP, LIST_MAX_PAGES, LIST_PAGE_SIZE } from "./paged";
 
 // --- Lobby (admin) ---
 
-export interface PendingUser {
-  public_key: string;
-  display_name: string | null;
-  first_seen_at: number;
-}
+export type PendingUser = components["schemas"]["PendingUser"];
 
 export async function setLobbySettings(lobbyEnabled: boolean, welcomeMd?: string): Promise<void> {
   await hubFetch("/admin/settings/lobby", {

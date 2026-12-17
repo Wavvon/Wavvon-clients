@@ -1,6 +1,6 @@
 import { useState, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import type { ComponentRow, MessageButton, MessageSelect } from "../../types";
+import type { ComponentRow } from "../../types";
 
 interface Props {
   rows: ComponentRow[];
@@ -36,22 +36,20 @@ export function MessageComponents({ rows, messageId, onInteract }: Props) {
         <div key={ri} className="component-row">
           {row.components.map((c, ci) => {
             if (c.type === "button") {
-              const btn = c as MessageButton;
-              const isDisabled = btn.disabled || disabledIds.has(btn.custom_id);
+              const isDisabled = c.disabled || disabledIds.has(c.custom_id);
               return (
                 <button
                   key={ci}
-                  className={`component-btn component-btn--${btn.style ?? "secondary"}`}
+                  className={`component-btn component-btn--${c.style ?? "secondary"}`}
                   disabled={isDisabled}
-                  onClick={() => fireInteraction(btn.custom_id, [])}
+                  onClick={() => fireInteraction(c.custom_id, [])}
                 >
-                  {btn.label}
+                  {c.label}
                 </button>
               );
             }
             if (c.type === "select") {
-              const sel = c as MessageSelect;
-              const isDisabled = disabledIds.has(sel.custom_id);
+              const isDisabled = disabledIds.has(c.custom_id);
               return (
                 <select
                   key={ci}
@@ -59,11 +57,11 @@ export function MessageComponents({ rows, messageId, onInteract }: Props) {
                   disabled={isDisabled}
                   defaultValue=""
                   onChange={(e) => {
-                    if (e.target.value) fireInteraction(sel.custom_id, [e.target.value]);
+                    if (e.target.value) fireInteraction(c.custom_id, [e.target.value]);
                   }}
                 >
-                  <option value="" disabled>{sel.placeholder ?? t("message.component.select")}</option>
-                  {sel.options.map((o) => (
+                  <option value="" disabled>{c.placeholder ?? t("message.component.select")}</option>
+                  {c.options?.map((o) => (
                     <option key={o.value} value={o.value}>{o.label}</option>
                   ))}
                 </select>

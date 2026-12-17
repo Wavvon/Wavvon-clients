@@ -1,20 +1,14 @@
 // Shared type definitions for the Wavvon desktop client.
 //
-// These map to the JSON shapes returned by Tauri commands and hub
-// HTTP endpoints. Keep them in sync with the Rust side; a renamed
-// field in src-tauri or server/wavvon-hub means a rename here too.
-
-// Channel is shared with the channel-tree helpers in @wavvon/utils.
-// The hub's wire shapes live in @wavvon/core so there is one copy rather than
-// three (Wavvon-clients#60). Re-exported here because every call site in this
-// app already imports from this module.
+// The hub's shapes come from @wavvon/sdk, through @wavvon/core and @wavvon/ui.
+// Re-exported here because every call site in this app imports from this module.
+// Declared here is only what the Rust side answers on its own.
+import type { WsEventOf } from "@wavvon/core";
 export type {
   RoleInfo,
   RoleCategory,
-  FavoriteHub,
   Attachment,
   PresenceStatus,
-  Reaction,
   MemberAdminInfo,
   BanInfo,
   VoiceMuteInfo,
@@ -24,159 +18,69 @@ export type {
   DmMessage,
   DmMessageFull,
   AllianceInfo,
-  AllianceMemberInfo,
   AllianceDetail,
   AllianceInvite,
-  WsScreenShareStarted,
-  WsScreenShareStopped,
   SyncResult,
   PendingAllianceInvite,
   LobbyStatus,
   ChallengePrompt,
   ChallengeResult,
-  SurveyChoice,
-  SurveyQuestion,
   Survey,
   SurveyAnswer,
   SurveySubmitResult,
-  SurveyChoiceAdmin,
-  SurveyQuestionAdmin,
   SurveyAdmin,
   SurveyResponseAdmin,
-  HubCertification,
   BlockEntry,
   AppOpenEvent,
   AppCloseEvent,
-  CertPayload,
   MeInfo,
   InviteInfo,
   AllianceSharedChannel,
-  BadgePayload,
   HubBadge,
   PendingBadgeOffer,
 } from "@wavvon/core";
 
 export type { Channel } from "@wavvon/core";
 
-export interface HubIcon {
-  id: string;
-  name: string;
-  svg_content: string;
-  uploaded_by: string;
-  created_at: number;
-}
+export type { HubIcon } from "@wavvon/ui";
 
-import type { Message } from "@wavvon/ui";
-export type { ReplyContext, Message, User } from "@wavvon/ui";
+export type { Message, User } from "@wavvon/ui";
 
 export type { NotifyMode } from "@wavvon/ui";
 export type { SoundboardClip } from "@wavvon/ui";
 
-export interface VoiceParticipant {
-  public_key: string;
-  display_name: string | null;
-}
+export type { VoiceParticipant } from "@wavvon/ui";
 
 export type { Hub } from "@wavvon/ui";
 
-import type { Friend, UserProfile, BadgeSummary, PublicHubEntry, PublicHubProfile } from "@wavvon/ui";
-export type { Friend, UserProfile, BadgeSummary, PublicHubEntry, PublicHubProfile };
+export type { Friend, UserProfile, PublicHubProfile } from "@wavvon/ui";
 
-import type { HubStreamInfo } from "@wavvon/ui";
-export type { HubStreamInfo };
+export type { HubStreamInfo } from "@wavvon/ui";
 
-export interface WsHubStreams {
-  type: "hub_streams";
-  streams: HubStreamInfo[];
-}
+export type WsHubStreams = WsEventOf<"hub_streams">;
 
 export type { ActiveStream } from "@wavvon/ui";
 
 export type { ScreenShareOpts } from "@wavvon/ui";
 
-// ---- Security Level Lobby ----
-
-// ---- Admission challenge ----
-
-// ---- Role Questionnaire / Onboarding Survey ----
-
-// ---- Rich message content ----
-
-export type {
-  Embed, EmbedField, ComponentRow, MessageComponent, MessageButton, MessageSelect, SelectOption,
-} from "@wavvon/ui";
-
 // ---- App profile ----
 
-export type { AppCommandDef, AppProfile } from "@wavvon/ui";
+export type { AppProfile } from "@wavvon/ui";
 
 // ---- Webhooks ----
 
-export interface WebhookInfo {
-  id: string;
-  display_name: string;
-  channel_id: string;
-  channel_name: string | null;
-  webhook_url: string;
-  created_by: string;
-  created_at: number;
-}
+export type { WebhookInfo } from "@wavvon/ui";
 
-export interface WebhookCreatedResult {
-  id: string;
-  webhook_url: string;
-}
-
-// ---- channel_type ----
-
-export type ChannelType = "text" | "forum" | "banner";
+export type { WebhookCreatedResult } from "@wavvon/ui";
 
 // ---- Forum ----
 
 export type {
-  ReactionCount,
-  ForumAttachment,
-  TagRef,
   ForumTagDef,
   PostSummary,
   ReplyView,
   PostDetail,
-  PostListResponse,
 } from "@wavvon/ui";
-
-// ---- Server tags / badges ----
-
-// ---- Hub certifications ----
-
-export interface IssuedCertRow {
-  id: string;
-  subject_pubkey: string;
-  subject_display: string | null;
-  issued_at: number;
-  expires_at: number;
-  standing: "good" | "revoked";
-}
-
-export interface CertSettings {
-  cert_mode: "none" | "any" | "trusted";
-  cert_auto_issue: boolean;
-  cert_min_age_days: number;
-  cert_validity_days: number;
-  cert_trusted_issuers: string[];
-  /** issuer pubkey → base URL, for issuers this hub can pull a portfolio
-   *  from (hub-certifications.md §11). Sparse: an issuer without an
-   *  address is still trusted, just not pullable. Absent from hubs that
-   *  predate the field. */
-  cert_issuer_urls?: Record<string, string>;
-}
-
-// ---- Block / Ignore / DND ----
-
-export interface DndSettings {
-  active: boolean;
-  start_hour: number | null;
-  end_hour: number | null;
-}
 
 // ---- Device list ----
 
@@ -188,45 +92,9 @@ export interface PairedDevice {
   is_this_device: boolean;
 }
 
-// ---- Admin audit log ----
-
-export interface AuditEntry {
-  id: string;
-  ts: number;
-  actor_pubkey: string;
-  action: string;
-  target: string | null;
-  detail: string | null;
-}
-
-// ---- WebRTC screen share ----
-
-export interface HubListing {
-  name: string;
-  description: string | null;
-  public_key: string;
-  hub_url: string;
-  tags: string[];
-  member_count_approx: number;
-  listed: boolean;
-}
-
-// ---- File upload result ----
-
-export interface UploadedAttachment {
-  url: string;
-  filename: string;
-  size_bytes: number;
-  mime_type: string;
-}
-
-// ---- Message pinning: shared PinnedMessageEntry in @wavvon/ui ----
-
-// ---- User profile card ----
-
 // ---- Polls ----
 
-export type { PollOption, Poll, RsvpStatus, EventRsvp, EventSlot, HubEvent, EventMoveAssignment } from "@wavvon/ui";
+export type { Poll, RsvpStatus, EventRsvp, HubEvent, EventMoveAssignment } from "@wavvon/ui";
 
 // ---- Link preview ----
 

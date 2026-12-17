@@ -18,13 +18,13 @@ export function safeRoleColor(color: string | null | undefined): string | null {
 // "Uncategorized" header). Admin role management still shows them — it edits them.
 export const IMPLICIT_ROLE_IDS = ["builtin-owner", "builtin-everyone"];
 
-export function distinguishingRoles(roles: RoleInfo[]): RoleInfo[] {
+export function distinguishingRoles<R extends { id: string }>(roles: R[]): R[] {
   return roles.filter((r) => !IMPLICIT_ROLE_IDS.includes(r.id));
 }
 
-export interface RoleCategoryGroup {
+export interface RoleCategoryGroup<R = RoleInfo> {
   category: RoleCategory | null;
-  roles: RoleInfo[];
+  roles: R[];
 }
 
 export interface GroupRolesOptions {
@@ -33,15 +33,16 @@ export interface GroupRolesOptions {
   includeEmptyCategories?: boolean;
 }
 
-export function groupRolesByCategory(
-  roles: RoleInfo[],
+/** Takes the admin's full roles and a profile's summaries alike. */
+export function groupRolesByCategory<R extends { category_id?: string | null }>(
+  roles: R[],
   categories: RoleCategory[],
   options: GroupRolesOptions = {},
-): RoleCategoryGroup[] {
+): RoleCategoryGroup<R>[] {
   const orderedCategories = categories.slice().sort((a, b) => a.position - b.position);
   const byId = new Map(orderedCategories.map((c) => [c.id, c]));
-  const bucketed = new Map<string, RoleInfo[]>();
-  const uncategorized: RoleInfo[] = [];
+  const bucketed = new Map<string, R[]>();
+  const uncategorized: R[] = [];
 
   for (const role of roles) {
     if (role.category_id && byId.has(role.category_id)) {
@@ -53,7 +54,7 @@ export function groupRolesByCategory(
     }
   }
 
-  const groups: RoleCategoryGroup[] = [];
+  const groups: RoleCategoryGroup<R>[] = [];
   for (const category of orderedCategories) {
     const bucket = bucketed.get(category.id) ?? [];
     if (bucket.length > 0 || options.includeEmptyCategories) {

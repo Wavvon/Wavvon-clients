@@ -1,23 +1,12 @@
 // The Activity panel's model: notifications from every hub plus this
 // session's whispers, newest first. Pure, so it is tested without a renderer.
 
+import type { components } from "@wavvon/sdk";
+
 export type ActivityKind = "mention" | "reply" | "role" | "everyone" | "whisper";
 
 /** One row of `GET /notifications` (capability `notifications.inbox`). */
-export interface HubNotification {
-  id: string;
-  kind: string;
-  channel_id: string;
-  channel_name: string;
-  message_id: string;
-  sender: string;
-  sender_name?: string | null;
-  excerpt: string;
-  reply_excerpt?: string | null;
-  role_name?: string | null;
-  created_at: number;
-  read: boolean;
-}
+export type HubNotification = components["schemas"]["Notification"];
 
 export interface ActivityItem {
   key: string;

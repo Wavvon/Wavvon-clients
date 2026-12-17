@@ -1,3 +1,4 @@
+import type { components } from "@wavvon/sdk";
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatPubkey, formatRelative } from "@wavvon/core";
@@ -5,18 +6,7 @@ import { FocusTrap } from "../FocusTrap";
 import { CloseIcon, PinIcon } from "../Icons";
 
 /** One entry of `GET /channels/{id}/pins` — matches the hub's `PinResponse`. */
-export interface PinnedMessageEntry {
-  message_id: string;
-  pinned_by: string;
-  pinned_at: number;
-  message: {
-    id: string;
-    content: string;
-    sender: string;
-    sender_name: string | null;
-    created_at: number;
-  };
-}
+export type PinnedMessageEntry = components["schemas"]["PinnedMessage"];
 
 interface Props {
   channelName: string;

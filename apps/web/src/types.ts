@@ -1,11 +1,8 @@
 // Type definitions for the Wavvon web client.
 //
-// These map to the JSON shapes returned by hub HTTP endpoints. The shared
-// ones live in @wavvon/core; what stays here is web-only.
-
-// The hub's wire shapes live in @wavvon/core so there is one copy rather than
-// three (Wavvon-clients#60). Re-exported here because every call site in this
-// app already imports from this module.
+// The hub's shapes come from @wavvon/sdk, through @wavvon/core and @wavvon/ui.
+// Re-exported here because every call site in this app imports from this module.
+import type * as Sdk from "@wavvon/sdk";
 export type {
   RoleInfo,
   RoleCategory,
@@ -13,7 +10,6 @@ export type {
   Attachment,
   AttachmentRef,
   PresenceStatus,
-  Reaction,
   MemberAdminInfo,
   BanInfo,
   VoiceMuteInfo,
@@ -23,12 +19,8 @@ export type {
   DmMessage,
   DmMessageFull,
   AllianceInfo,
-  AllianceMemberInfo,
   AllianceDetail,
   AllianceInvite,
-  WsScreenShareStarted,
-  WsScreenShareStopped,
-  SyncResult,
   PendingAllianceInvite,
   LobbyStatus,
   ChallengePrompt,
@@ -37,64 +29,26 @@ export type {
   SurveyQuestion,
   Survey,
   SurveyAnswer,
-  SurveySubmitResult,
-  SurveyChoiceAdmin,
-  SurveyQuestionAdmin,
   SurveyAdmin,
   SurveyResponseAdmin,
-  HubCertification,
   BlockEntry,
   AppOpenEvent,
   AppCloseEvent,
-  CertPayload,
   MeInfo,
   InviteInfo,
   AllianceSharedChannel,
-  BadgePayload,
   HubBadge,
   PendingBadgeOffer,
 } from "@wavvon/core";
 
-export interface Channel {
-  id: string;
-  name: string;
-  created_by: string;
-  parent_id: string | null;
-  is_category: boolean;
-  channel_type?: "text" | "voice" | "forum" | "banner" | "spawner";
-  banner_url?: string | null;
-  banner_file_id?: string | null;
-  display_order: number;
-  description: string | null;
-  icon: string | null;
-  color: string | null;
-  custom_icon_svg: string | null;
-  created_at: number;
-  /** True for a join-to-create personal room spawned from a spawner channel. */
-  is_temporary?: boolean;
-  /** Set only on temp channels: the joiner who owns (and may rename) it. Absent/null otherwise. */
-  owner_pubkey?: string | null;
-  /** Set only on spawner channels: the name template used for rooms it spawns. Absent/null otherwise. */
-  spawner_name_template?: string | null;
-  /** Set only on auto-spawned squad rooms (events.md §7.5): the event this room was created for. */
-  event_id?: string | null;
-  /** Forum channels only (forum.md §10.1): require at least one tag on new posts. */
-  forum_require_tag?: boolean;
-  /** Shown on arrival as set on this row (channel-browse.md, `channels.browse`):
-   *  null on a channel that inherits its category's. Absent on older hubs. */
-  default_shown?: boolean | null;
-  /** Whether the member shows this channel in the sidebar. Absent on hubs
-   *  without `channels.browse`, where every channel is shown. */
-  shown?: boolean;
-}
+export type { Channel } from "@wavvon/core";
 
 export type { PinnedMessageEntry as PinnedMessage } from "@wavvon/ui";
 
-import type { BadgeSummary, UserProfile } from "@wavvon/ui";
-export type { BadgeSummary, UserProfile };
+import type { UserProfile } from "@wavvon/ui";
+export type { UserProfile };
 
 export type {
-  PollOption,
   Poll,
   RsvpStatus,
   EventRsvp,
@@ -104,7 +58,7 @@ export type {
   VoiceParticipant,
 } from "@wavvon/ui";
 
-export type { ReplyContext, Message, User } from "@wavvon/ui";
+export type { Message, User } from "@wavvon/ui";
 
 export type { NotifyMode } from "@wavvon/ui";
 
@@ -112,55 +66,16 @@ export type { Hub } from "@wavvon/ui";
 
 export type { ChannelRoleOverwrites, ChannelRolePermissions, ChannelPermissionsResponse } from "@wavvon/ui";
 
-export interface SoundboardClip {
-  id: string;
-  name: string;
-  emoji: string | null;
-  uploader: string;
-  size_bytes: number;
-  duration_ms: number;
-  created_at: number;
-}
+export type { SoundboardClip } from "@wavvon/ui";
 
 export type { Friend } from "@wavvon/ui";
 
-// Personal-axis identity envelopes (hub/src/routes/identity.rs). Plaintext,
-// signed — no E2E decryption needed, unlike DMs and the prefs blob.
-export interface HomeHubList {
-  master_pubkey: string;
-  hubs: string[];
-  issued_at: number;
-  sequence: number;
-  signature: string;
-}
+export type HomeHubList = Sdk.components["schemas"]["HomeHubList"];
+export type SubkeyCert = Sdk.SubkeyCert;
+export type RevocationEntry = Sdk.components["schemas"]["RevocationEntry"];
+export type SignedPrefsBlob = Sdk.components["schemas"]["SignedPrefsBlob"];
 
-export interface SubkeyCert {
-  master_pubkey: string;
-  subkey_pubkey: string;
-  device_label: string;
-  issued_at: number;
-  not_after: number | null;
-  fallback_hubs: string[];
-  signature: string;
-}
-
-export interface RevocationEntry {
-  master_pubkey: string;
-  subkey_pubkey: string;
-  revoked_at: number;
-  signature: string;
-}
-
-// The hub only ever stores this ciphertext — decrypting it requires the
-// entropy-holding device's master seed (see utils/dataExport.ts).
-export interface SignedPrefsBlob {
-  master_pubkey: string;
-  blob_version: number;
-  ciphertext_hex: string;
-  signature: string;
-}
-
-export type { PublicHubEntry, PublicHubProfile } from "@wavvon/ui";
+export type { PublicHubProfile } from "@wavvon/ui";
 
 export type { ActiveStream } from "@wavvon/ui";
 
@@ -171,19 +86,6 @@ export interface ScreenShareOpts {
   includeWebcam: boolean;
   webcamDeviceId: string;
 }
-
-// ---- Security Level Lobby ----
-
-// ---- Admission challenge ----
-
-// ---- Role Questionnaire / Onboarding Survey ----
-
-// ---- Rich message content ----
-
-export type {
-  Embed, EmbedField, ComponentRow, MessageComponent, MessageButton, MessageSelect,
-  SelectOption, AppCommandDef, AppProfile,
-} from "@wavvon/ui";
 
 // ---- Webhooks ----
 
@@ -203,9 +105,6 @@ export type {
 // ---- Forum ----
 
 export type {
-  ReactionCount,
-  ForumAttachment,
-  TagRef,
   ForumTagDef,
   PostSummary,
   ReplyView,
@@ -215,11 +114,7 @@ export type {
 
 // ---- Server Tags / Badges ----
 
-export interface HubSelfTagSettings {
-  self_tags: string[];
-  nsfw: boolean;
-  emoji?: Record<string, string>;
-}
+export type { HubSelfTagSettings } from "@wavvon/ui";
 
 // ---- Hub Certifications ----
 
@@ -227,16 +122,7 @@ export type { CertIssuance, CertAdmissionSettings } from "@wavvon/ui";
 
 // ---- Identity Recovery ----
 
-import type { RecoveryContactItem } from "@wavvon/ui";
-export type { RecoveryContactItem, RecoveryAdminRequest, RecoveryRequestBundle } from "@wavvon/ui";
-
-export interface RecoverySettings {
-  owner_pubkey: string;
-  threshold: number;
-  contacts: RecoveryContactItem[];
-}
-
-// ---- Block / Ignore / DND ----
+export type { RecoveryAdminRequest } from "@wavvon/ui";
 
 // ---- Link Preview ----
 
@@ -246,39 +132,12 @@ export type { LinkPreview } from "@wavvon/ui";
 
 export type { AppLaunchEvent } from "@wavvon/ui";
 
-// ---- WebRTC Screen Share v2 ----
-
 // ---- Moderation (ME1 / ME2 / ME3) ----
 
-export interface Report {
-  id: string;
-  message_id: string;
-  message_content: string | null;
-  channel_id: string;
-  reporter_pubkey: string;
-  reason: string;
-  reported_at: number;
-  status: string;
-}
+export type { Report } from "@wavvon/ui";
 
-export interface BanlistSource {
-  url: string;
-  policy: "hard-reject" | "soft-flag";
-  added_at: number;
-  issuer_pubkey?: string;
-}
+export type { BanlistSource } from "@wavvon/ui";
 
-export interface FederatedBanEntry {
-  source_hub_pubkey: string;
-  target_master_pubkey: string;
-  reason?: string;
-  added_at: number;
-  synced_at: number;
-}
+export type { FederatedBanEntry } from "@wavvon/ui";
 
-export interface BanlistOverride {
-  target_pubkey: string;
-  override_type: "whitelist" | "blacklist";
-  reason?: string;
-  created_at: number;
-}
+export type { BanlistOverride } from "@wavvon/ui";

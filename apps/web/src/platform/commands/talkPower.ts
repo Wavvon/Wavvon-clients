@@ -1,9 +1,7 @@
+import type { components } from "@wavvon/sdk";
 import { hubFetch } from "../http";
 
-interface TalkPowerResponse {
-  channel_id: string;
-  min_talk_power: number;
-}
+type TalkPowerResponse = components["schemas"]["TalkPower"];
 
 // Minimum role talk_power required to speak in a voice channel (ADMIN to set).
 export async function getTalkPower(channelId: string): Promise<number> {

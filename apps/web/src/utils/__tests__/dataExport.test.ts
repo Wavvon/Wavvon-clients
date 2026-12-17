@@ -24,6 +24,7 @@ function makeConversation(overrides: Partial<Conversation> = {}): Conversation {
     conv_type: "dm",
     members: [MY_PUBKEY, PEER_PUBKEY],
     created_at: 1000,
+    last_activity_at: 1000,
     ...overrides,
   };
 }

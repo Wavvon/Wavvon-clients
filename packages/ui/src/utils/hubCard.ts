@@ -1,5 +1,6 @@
 import type { WornCrest } from "../types";
-import { crestLook, type CrestDefinition, type GetJson } from "./crest";
+import type { components } from "@wavvon/sdk";
+import { crestLook, type GetJson } from "./crest";
 import { readDisclosures, type MessageDisclosure } from "./messageDisclosure";
 
 /** What the hub card shows, read from the hub's public `/info` and `/crest`. */
@@ -39,11 +40,7 @@ interface Info {
   landing?: { image?: string | null; colors?: string[] | null } | null;
 }
 
-interface PublicCrest extends CrestDefinition {
-  show_join_button?: boolean;
-  member_count_approx?: number;
-  online_count?: number;
-}
+type PublicCrest = components["schemas"]["Crest"];
 
 const trim = (url: string) => url.replace(/\/+$/, "");
 const absolute = (base: string, path?: string | null) =>

@@ -1,3 +1,4 @@
+import type { components } from "@wavvon/sdk";
 import { sha256Hex } from "./gallery";
 import type { StoredPackage } from "./packageStore";
 import { loadTheme, type ThemeManifest } from "./theme";
@@ -9,16 +10,7 @@ export interface HubThemeRef {
 }
 
 /** One saved theme of the hub's collection (`hub.themes`); at most one is in use. */
-export interface HubThemeEntry {
-  id: string;
-  name: string;
-  sha256: string;
-  has_preview: boolean;
-  in_use: boolean;
-  /** RFC 3339. */
-  uploaded_at: string;
-  updated_at: string;
-}
+export type HubThemeEntry = components["schemas"]["HubTheme"];
 
 /** The hub's theme collection, each call one route of `HUB_APPEARANCE`. */
 export interface HubThemeActions {
