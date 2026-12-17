@@ -27,7 +27,7 @@ fn allowed(method: &str, path: &str) -> bool {
         ("PATCH", ["soundboard", id]) => !id.is_empty(),
         ("POST", ["channels", id, "stickers"]) => !id.is_empty(),
         ("GET", ["hub", "settings"]) | ("PATCH", ["hub"]) => true,
-        ("GET", ["info"]) | ("GET", ["crest"]) | ("PUT", ["admin", "crest"]) => true,
+        ("GET", ["crest"]) | ("PUT", ["admin", "crest"]) => true,
         ("GET" | "PUT", ["admin", "crest", "policy"]) => true,
         ("GET" | "POST", ["admin", "widgets"]) | ("POST", ["admin", "widgets", "preview"]) => true,
         ("PUT" | "DELETE", ["admin", "widgets", id]) => !id.is_empty(),
