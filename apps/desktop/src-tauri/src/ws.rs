@@ -500,8 +500,6 @@ impl Dispatcher {
                 may_speak,
                 ..
             } => {
-                let participants: Vec<crate::types::VoiceParticipantInfo> =
-                    participants.iter().filter_map(recode).collect();
                 self.emit(
                     "voice-joined",
                     serde_json::json!({
@@ -549,7 +547,6 @@ impl Dispatcher {
                 channel_id,
                 participant,
             } => {
-                let participant: Option<crate::types::VoiceParticipantInfo> = recode(&participant);
                 self.emit(
                     "voice-participant-joined",
                     serde_json::json!({ "channel_id": channel_id, "participant": participant }),

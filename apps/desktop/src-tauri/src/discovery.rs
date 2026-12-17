@@ -1,4 +1,5 @@
 use crate::state::{active_api, AppState};
+use serde_json::Value;
 use tauri::State;
 
 #[tauri::command]
@@ -44,20 +45,12 @@ pub(crate) async fn set_discovery_tags(
     Ok(())
 }
 
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
-pub(crate) struct LinkPreviewInfo {
-    pub url: String,
-    pub title: Option<String>,
-    pub description: Option<String>,
-    pub image_url: Option<String>,
-}
-
 #[tauri::command]
 pub(crate) async fn fetch_link_preview(
     hub_url: String,
     url: String,
     state: State<'_, AppState>,
-) -> Result<LinkPreviewInfo, String> {
+) -> Result<Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
     let encoded = crate::messages::urlencoding_emoji(&url);
     let resp = hub
@@ -68,7 +61,7 @@ pub(crate) async fn fetch_link_preview(
     if !resp.status().is_success() {
         return Err(format!("HTTP {}", resp.status()));
     }
-    resp.json::<LinkPreviewInfo>().map_err(|e| e.to_string())
+    resp.json::<Value>().map_err(|e| e.to_string())
 }
 
 #[tauri::command]

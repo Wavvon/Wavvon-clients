@@ -373,7 +373,7 @@ fn unreachable_text(e: &reqwest::Error) -> String {
 }
 
 #[tauri::command]
-pub(crate) async fn preview_hub_info(url: String) -> Result<InfoResponse, String> {
+pub(crate) async fn preview_hub_info(url: String) -> Result<serde_json::Value, String> {
     let base = url.trim().trim_end_matches('/');
     if base.is_empty() {
         return Err("Empty URL".to_string());

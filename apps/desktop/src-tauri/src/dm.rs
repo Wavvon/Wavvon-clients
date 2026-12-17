@@ -1,7 +1,8 @@
 use crate::auth_creds::HubIdentity;
 use crate::hub_api::HubApi;
 use crate::state::{active_api, AppState};
-use crate::types::{AttachmentInfo, ConversationInfo, DmMessageInfo, FriendInfo};
+use crate::types::{AttachmentInfo, ConversationInfo, DmMessageInfo};
+use serde_json::Value;
 use std::collections::HashMap;
 use tauri::State;
 use wavvon_sdk::dm::{MessagesPage, Via};
@@ -68,7 +69,7 @@ fn friends_api(state: &AppState) -> Result<HubApi, String> {
 }
 
 #[tauri::command]
-pub(crate) async fn list_friends(state: State<'_, AppState>) -> Result<Vec<FriendInfo>, String> {
+pub(crate) async fn list_friends(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = friends_api(&state)?;
     hub.get("/friends")
         .send()
@@ -79,9 +80,7 @@ pub(crate) async fn list_friends(state: State<'_, AppState>) -> Result<Vec<Frien
 }
 
 #[tauri::command]
-pub(crate) async fn list_pending_friends(
-    state: State<'_, AppState>,
-) -> Result<Vec<FriendInfo>, String> {
+pub(crate) async fn list_pending_friends(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = friends_api(&state)?;
     hub.get("/friends/pending")
         .send()
@@ -144,6 +143,7 @@ fn conversation_info(c: wavvon_sdk::dm::Conversation) -> ConversationInfo {
         conv_type: c.conv_type,
         members: c.members,
         created_at: c.created_at.unwrap_or_default(),
+        last_activity_at: c.last_activity_at,
     }
 }
 

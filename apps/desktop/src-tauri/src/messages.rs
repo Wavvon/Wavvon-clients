@@ -1,6 +1,6 @@
 use crate::hub_api::Multipart;
 use crate::state::{active_api, AppState};
-use crate::types::MessageInfo;
+use serde_json::Value;
 use tauri::State;
 
 pub(crate) fn urlencoding_emoji(s: &str) -> String {
@@ -24,7 +24,7 @@ pub(crate) async fn get_messages(
     channel_id: String,
     cursor: Option<String>,
     state: State<'_, AppState>,
-) -> Result<Vec<MessageInfo>, String> {
+) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     let mut query = vec![("limit", "50".to_string())];
     if let Some(cursor) = cursor {
@@ -38,7 +38,7 @@ pub(crate) async fn get_messages(
     if !resp.status().is_success() {
         return Err(resp.text());
     }
-    let mut messages: Vec<MessageInfo> = resp.json().map_err(|e| e.to_string())?;
+    let mut messages: Vec<Value> = resp.json().map_err(|e| e.to_string())?;
     messages.reverse();
     Ok(messages)
 }
@@ -106,9 +106,9 @@ pub(crate) async fn search_messages(
     channel_id: String,
     query: String,
     state: State<'_, AppState>,
-) -> Result<Vec<MessageInfo>, String> {
+) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
-    let messages: Vec<MessageInfo> = hub
+    let messages: Vec<Value> = hub
         .get(format!("/channels/{channel_id}/messages"))
         .query(&[("q", query.as_str())])
         .send()
@@ -146,7 +146,7 @@ pub(crate) async fn send_message(
     reply_to: Option<String>,
     sticker_id: Option<String>,
     state: State<'_, AppState>,
-) -> Result<MessageInfo, String> {
+) -> Result<Value, String> {
     let hub = active_api(&state)?;
     let mut body = serde_json::json!({
         "content": content,
@@ -173,7 +173,7 @@ pub(crate) async fn edit_message(
     message_id: String,
     content: String,
     state: State<'_, AppState>,
-) -> Result<MessageInfo, String> {
+) -> Result<Value, String> {
     let hub = active_api(&state)?;
     let resp = hub
         .patch(format!("/channels/{channel_id}/messages/{message_id}"))

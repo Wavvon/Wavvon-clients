@@ -1,38 +1,17 @@
 use crate::http::SendRetrying;
 use crate::state::AppState;
+use serde_json::Value;
 use tauri::State;
 
 // =============================================================================
 // Security Level Lobby
 // =============================================================================
 
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct LobbyStatusResult {
-    pub status: String,
-    pub required_level: u32,
-    pub current_level: u32,
-    pub entered_at: Option<i64>,
-    pub welcome_md: Option<String>,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct LobbySubmitResult {
-    pub promoted: bool,
-    pub new_level: u32,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct LobbyWelcome {
-    pub welcome_md: String,
-    pub hub_name: String,
-    pub required_level: u32,
-}
-
 #[tauri::command]
 pub(crate) async fn lobby_status(
     hub_url: String,
     state: State<'_, AppState>,
-) -> Result<LobbyStatusResult, String> {
+) -> Result<Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
     let resp = hub
         .get("/lobby/status")
@@ -50,7 +29,7 @@ pub(crate) async fn lobby_submit_proof(
     hub_url: String,
     pow_proof: String,
     state: State<'_, AppState>,
-) -> Result<LobbySubmitResult, String> {
+) -> Result<Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
     let resp = hub
         .post("/lobby/submit-pow")
@@ -68,7 +47,7 @@ pub(crate) async fn lobby_submit_proof(
 pub(crate) async fn lobby_get_welcome(
     hub_url: String,
     state: State<'_, AppState>,
-) -> Result<LobbyWelcome, String> {
+) -> Result<Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
     let resp = hub
         .get("/lobby/welcome")
@@ -105,29 +84,12 @@ pub(crate) async fn set_lobby_settings(
 // Admission challenge
 // =============================================================================
 
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct ChallengePrompt {
-    pub id: String,
-    pub mode: String,
-    pub prompt_svg: Option<String>,
-    pub expires_at: i64,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct ChallengeResult {
-    pub ok: bool,
-    pub token: Option<String>,
-    pub expires_at: Option<i64>,
-    pub next_challenge: Option<ChallengePrompt>,
-    pub attempts_remaining: Option<u32>,
-}
-
 #[tauri::command]
 pub(crate) async fn challenge_fetch(
     hub_url: String,
     pubkey: String,
     state: State<'_, AppState>,
-) -> Result<ChallengePrompt, String> {
+) -> Result<Value, String> {
     let base = hub_url.trim_end_matches('/');
     let resp = state
         .http_client
@@ -151,7 +113,7 @@ pub(crate) async fn challenge_submit(
     pubkey: String,
     answer: Option<String>,
     state: State<'_, AppState>,
-) -> Result<ChallengeResult, String> {
+) -> Result<Value, String> {
     let base = hub_url.trim_end_matches('/');
     let resp = state
         .http_client
@@ -195,123 +157,11 @@ pub(crate) async fn set_challenge_settings(
 // Role Questionnaire / Onboarding Survey
 // =============================================================================
 
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct SurveyChoiceTs {
-    pub id: String,
-    pub label: String,
-    pub display_order: i64,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct SurveyQuestionTs {
-    pub id: String,
-    pub prompt: String,
-    pub kind: String,
-    pub required: bool,
-    pub display_order: i64,
-    // Join-form fields (join-forms.md). Carried through rather than dropped,
-    // or an admin save from this client would erase them.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub help: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub multiline: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub max_len: Option<i32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub min_choices: Option<i32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub max_choices: Option<i32>,
-    pub choices: Option<Vec<SurveyChoiceTs>>,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct SurveyPublicTs {
-    pub id: String,
-    pub questions: Vec<SurveyQuestionTs>,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct SurveyChoiceAdminTs {
-    pub id: String,
-    pub label: String,
-    pub display_order: i64,
-    pub role_ids: Vec<String>,
-    /// Channels the choice shows (channel-browse.md); carried through so an
-    /// admin save from this client keeps them.
-    #[serde(default)]
-    pub channel_ids: Vec<String>,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct SurveyQuestionAdminTs {
-    pub id: String,
-    pub prompt: String,
-    pub kind: String,
-    pub required: bool,
-    pub display_order: i64,
-    // Join-form fields (join-forms.md). Carried through rather than dropped,
-    // or an admin save from this client would erase them.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub help: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub multiline: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub max_len: Option<i32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub min_choices: Option<i32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub max_choices: Option<i32>,
-    pub choices: Option<Vec<SurveyChoiceAdminTs>>,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct SurveyAdminTs {
-    pub id: String,
-    pub enabled: bool,
-    pub questions: Vec<SurveyQuestionAdminTs>,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct SurveyAnswer {
-    pub question_id: String,
-    pub choice_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub choice_ids: Option<Vec<String>>,
-    pub text_answer: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub checked: Option<bool>,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct SurveySubmitResult {
-    pub next_state: String,
-    pub applied_roles: Vec<String>,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct SurveyAnswerView {
-    pub question_id: String,
-    pub prompt: String,
-    pub choice_label: Option<String>,
-    pub text_answer: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub checked: Option<bool>,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct SurveyResponseAdminTs {
-    pub response_id: String,
-    pub pubkey: String,
-    pub display_name: Option<String>,
-    pub submitted_at: i64,
-    pub answers: Vec<SurveyAnswerView>,
-}
-
 #[tauri::command]
 pub(crate) async fn survey_current(
     hub_url: String,
     state: State<'_, AppState>,
-) -> Result<Option<SurveyPublicTs>, String> {
+) -> Result<Option<Value>, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
     let resp = hub
         .get("/survey/current")
@@ -328,9 +178,9 @@ pub(crate) async fn survey_current(
 pub(crate) async fn survey_submit(
     hub_url: String,
     survey_id: String,
-    answers: Vec<SurveyAnswer>,
+    answers: Vec<Value>,
     state: State<'_, AppState>,
-) -> Result<SurveySubmitResult, String> {
+) -> Result<Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
     let resp = hub
         .post("/survey/submit")
@@ -349,7 +199,7 @@ pub(crate) async fn survey_submit(
 pub(crate) async fn application_form(
     hub_url: String,
     state: State<'_, AppState>,
-) -> Result<Option<SurveyPublicTs>, String> {
+) -> Result<Option<Value>, String> {
     application_get(&state, &hub_url, "application").await
 }
 
@@ -361,7 +211,7 @@ pub(crate) async fn application_form(
 pub(crate) async fn application_preview(
     hub_url: String,
     state: State<'_, AppState>,
-) -> Result<Option<SurveyPublicTs>, String> {
+) -> Result<Option<Value>, String> {
     let base = hub_url.trim_end_matches('/');
     let Ok(resp) = state
         .http_client
@@ -377,20 +227,11 @@ pub(crate) async fn application_preview(
     Ok(resp.json().await.unwrap_or(None))
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct ApplicationStatusTs {
-    pub state: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reason: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub retry_after: Option<i64>,
-}
-
 #[tauri::command]
 pub(crate) async fn application_status(
     hub_url: String,
     state: State<'_, AppState>,
-) -> Result<ApplicationStatusTs, String> {
+) -> Result<Value, String> {
     application_get(&state, &hub_url, "application/status").await
 }
 
@@ -415,7 +256,7 @@ async fn application_get<T: serde::de::DeserializeOwned>(
 pub(crate) async fn application_submit(
     hub_url: String,
     survey_id: String,
-    answers: Vec<SurveyAnswer>,
+    answers: Vec<Value>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
@@ -446,7 +287,7 @@ pub(crate) async fn survey_admin_get(
     hub_url: String,
     form: Option<String>,
     state: State<'_, AppState>,
-) -> Result<Option<SurveyAdminTs>, String> {
+) -> Result<Option<Value>, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
     let resp = hub
         .get(format!("/admin/{}", admin_form_path(form.as_deref())?))
@@ -462,7 +303,7 @@ pub(crate) async fn survey_admin_get(
 #[tauri::command]
 pub(crate) async fn survey_admin_put(
     hub_url: String,
-    survey: SurveyAdminTs,
+    survey: Value,
     form: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
@@ -484,13 +325,13 @@ pub(crate) async fn survey_admin_responses(
     hub_url: String,
     status: String,
     state: State<'_, AppState>,
-) -> Result<Vec<SurveyResponseAdminTs>, String> {
+) -> Result<Vec<Value>, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
     crate::paging::walk_pages(
         &hub,
         "/admin/survey/responses",
         &[("status", status)],
-        |r: &SurveyResponseAdminTs| Some(r.response_id.clone()),
+        crate::paging::field("response_id"),
         "survey_admin_responses",
     )
     .await
