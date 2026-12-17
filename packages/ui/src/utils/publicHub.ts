@@ -22,7 +22,9 @@ export function tryHubInfo(hubUrl: string, timeoutMs = PUBLIC_READ_TIMEOUT_MS) {
 }
 
 /** The data of an openapi-fetch result; null for a refusal (a 404 included) or a failure. */
-export async function dataOrNull<T>(run: () => Promise<{ data?: T; response: Response }>): Promise<T | null> {
+type FetchResult<T> = { data?: T; response: Response };
+
+export async function dataOrNull<T>(run: () => Promise<FetchResult<T>>) {
   try {
     const r = await run();
     return r.response.ok ? (r.data ?? null) : null;
