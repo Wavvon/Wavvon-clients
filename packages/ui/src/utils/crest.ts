@@ -1,3 +1,4 @@
+import type { components } from "@wavvon/sdk";
 import type { WornCrest } from "../types";
 
 /** The hub sends its cached crest image as a path on itself; an `<img>`
@@ -20,22 +21,7 @@ export function crestBackground(colors: string[]): string | undefined {
 /** The synced-settings key holding the hub whose crest to wear; "" is none. */
 export const CREST_CHOICE_KEY = "wavvon.crest";
 
-interface CrestLevel {
-  level: number;
-  name: string;
-  kind: "editor" | "image";
-  icon?: string | null;
-  text?: string | null;
-  colors: string[];
-  image_url?: string | null;
-  alt?: string | null;
-}
-
-export interface CrestDefinition {
-  enabled: boolean;
-  hub_name: string;
-  levels: CrestLevel[];
-}
+export type CrestDefinition = Pick<components["schemas"]["Crest"], "enabled" | "hub_name" | "levels">;
 
 /** A public JSON read; null for a 404 or a failure, which here mean the same
  *  thing: that hub offers no crest to show. */

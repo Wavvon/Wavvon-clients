@@ -1,3 +1,4 @@
+import type { components } from "@wavvon/sdk";
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { formatDate } from "@wavvon/core";
@@ -6,15 +7,7 @@ import { SettingsCard } from "../settings/voice/SettingsCard";
 import { SettingsListRow } from "../settings/SettingsListRow";
 
 /** The hub's raid response settings (`/admin/settings/lockdown`). */
-export interface LockdownSettings {
-  enabled: boolean;
-  freeze_minutes: number;
-  raid_join_threshold: number;
-  auto_lockdown: boolean;
-  /** The most recent lockdown, on a hub with `moderation.pages`; null if
-   *  there never was one, `ended_at` null while it holds. */
-  last_lockdown?: { started_at: number; ended_at: number | null } | null;
-}
+export type LockdownSettings = components["schemas"]["LockdownSettings"] & Partial<Pick<components["schemas"]["LockdownView"], "last_lockdown">>;
 
 export interface LockdownActions {
   getLockdown: () => Promise<LockdownSettings>;

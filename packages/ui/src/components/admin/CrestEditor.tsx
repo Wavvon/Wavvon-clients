@@ -1,3 +1,4 @@
+import type { components } from "@wavvon/sdk";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { BadgeDef } from "../../types";
@@ -10,24 +11,9 @@ import { CrestLevelEditor } from "./CrestLevelEditor";
 import { thresholdText } from "./peopleFormat";
 
 /** One level as the hub returns it from `GET /crest`, image made absolute. */
-export interface OwnCrestLevel {
-  level: number;
-  name: string;
-  kind: "editor" | "image";
-  icon?: string | null;
-  text?: string | null;
-  colors: string[];
-  image_url?: string | null;
-  alt?: string | null;
-}
+export type OwnCrestLevel = components["schemas"]["CrestLevel"];
 
-export interface OwnCrest {
-  enabled: boolean;
-  hub_name: string;
-  badge_id: string | null;
-  show_join_button: boolean;
-  levels: OwnCrestLevel[];
-}
+export type OwnCrest = Pick<components["schemas"]["Crest"], "enabled" | "hub_name" | "badge_id" | "show_join_button" | "levels">;
 
 export interface CrestLevelRequest {
   level: number;

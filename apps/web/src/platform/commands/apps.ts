@@ -1,3 +1,4 @@
+import type { components } from "@wavvon/sdk";
 import { noteAppJoin } from "@wavvon/core";
 import { hubFetch } from "../http";
 import { activeSession } from "../session";
@@ -49,21 +50,9 @@ export async function adminGrantAllAppNeeds(pubkey: string): Promise<AdminApp> {
   return res.json() as Promise<AdminApp>;
 }
 
-export interface AppCommandSummary {
-  name: string;
-  description: string;
-}
+export type AppCommandSummary = components["schemas"]["AppCommandSummary"];
 
-export interface AppListEntry {
-  pubkey: string;
-  name: string;
-  avatar_url?: string | null;
-  description?: string | null;
-  /** Profile-declared game descriptor: drives a Play affordance without a
-   *  launch-card message in view. Absent = none declared. */
-  game?: GameLaunchCard | null;
-  commands: AppCommandSummary[];
-}
+export type AppListEntry = components["schemas"]["AppListEntry"];
 
 /** GET /apps — the apps registered on this hub. Any member may read it; what
  *  it returns is what each app says about itself. */

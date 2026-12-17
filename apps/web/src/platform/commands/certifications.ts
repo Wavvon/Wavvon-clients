@@ -1,30 +1,11 @@
+import type { MyCertification as Certification } from "@wavvon/ui";
 import { rawFetch, hubFetch } from "../http";
 import { loadSavedHubs } from "../storage";
 import { getScoped, setScoped } from "../../utils/accountScope";
 import { loadIdentity } from "../../identity/store";
 import { publicKeyHex } from "../../identity/master";
 
-export interface Certification {
-  payload: {
-    subject_kind: string;
-    issuer_pubkey: string;
-    issuer_url: string;
-    subject_pubkey: string;
-    member_since: number;
-    standing: "good" | "revoked";
-    pow_level: number | null;
-    issued_at: number;
-    expires_at: number;
-    capabilities: string[];
-    // Achievement badge fields (present → this cert is a named badge).
-    label?: string | null;
-    description?: string | null;
-    icon?: string | null;
-  };
-  signature: string;
-  /** Which hub this cert was read from (client-side annotation). */
-  hub_url?: string;
-}
+export type { MyCertification as Certification } from "@wavvon/ui";
 
 /** Admin: grant a named achievement badge to a member on the active hub. */
 export async function grantUserBadge(

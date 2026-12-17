@@ -1,3 +1,4 @@
+import type { components } from "@wavvon/sdk";
 import { hubFetch } from "../http";
 
 // Voice in an alliance channel (alliances.md, "Voice in alliance channels").
@@ -12,12 +13,7 @@ import { hubFetch } from "../http";
 /** Opaque to us: only the two hubs read the payload. */
 export type AllianceVoiceGrant = unknown;
 
-export interface MintedVoiceGrant {
-  grant: AllianceVoiceGrant;
-  owner_hub_url: string;
-  owner_hub_pubkey: string;
-  channel_name: string;
-}
+export type MintedVoiceGrant = components["schemas"]["MintedVoiceGrant"];
 
 /** The owning hub does not do alliance voice, so there is no room to dial. */
 export class OwnerHubUnsupportedError extends Error {

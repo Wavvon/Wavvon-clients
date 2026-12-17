@@ -8,6 +8,8 @@
 // startup and again on every `languageChanged`, so the one place that knows
 // the chosen language is the one place that answers for it — rather than four
 // call sites across two apps, each able to forget.
+import type { components } from "@wavvon/sdk";
+
 let formatLocale: string | undefined;
 
 /** Point the date/duration formatters at a locale. See `formatLocale`. */
@@ -234,10 +236,7 @@ export function formatRelativeSigned(unixSec: number): RelativeTimeResult | null
 }
 
 /** The hub's landing look as `/info` reports it; `image` only when one is set. */
-export interface HubLanding {
-  image?: string;
-  colors?: [string, string];
-}
+export type HubLanding = Omit<components["schemas"]["Landing"], "colors"> & { colors?: [string, string] };
 
 /** The banner image to load for a hub, if any. A hub that reports `landing`
  *  says whether an image exists, so the client asks only when one does; an

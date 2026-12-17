@@ -39,7 +39,6 @@ export function MemberBadgeChip({ badge, hubName, standing, onMark }: Props) {
   }, [open]);
 
   const marked = standing ?? null;
-  const style = !marked && badge.color ? { borderColor: badge.color, color: badge.color } : marked && badge.color ? { color: badge.color } : undefined;
   const className = `role-badge${marked ? ` badge-${marked}` : ""}${onMark ? " badge-markable" : ""}`;
   // The state is spoken as words too, so a screen reader hears what the
   // outline or the fill shows.
@@ -52,7 +51,7 @@ export function MemberBadgeChip({ badge, hubName, standing, onMark }: Props) {
   );
 
   if (!onMark) {
-    return <span className={className} style={style} title={hubName}>{body}</span>;
+    return <span className={className} title={hubName}>{body}</span>;
   }
   const pick = (next: HubStanding | null) => { setOpen(false); onMark(next); };
   return (
@@ -60,7 +59,6 @@ export function MemberBadgeChip({ badge, hubName, standing, onMark }: Props) {
       <button
         type="button"
         className={className}
-        style={style}
         title={hubName}
         aria-haspopup="menu"
         aria-expanded={open}

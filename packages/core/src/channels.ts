@@ -1,37 +1,13 @@
-export interface Channel {
-  id: string;
-  name: string;
-  created_by: string;
-  parent_id: string | null;
-  is_category: boolean;
-  channel_type?: "text" | "voice" | "forum" | "banner" | "spawner";
-  banner_url?: string | null;
-  banner_file_id?: string | null;
-  display_order: number;
-  description: string | null;
-  icon: string | null;
-  color: string | null;
-  custom_icon_svg: string | null;
-  created_at: number;
-  /** True for a join-to-create personal room spawned from a spawner channel. */
+import type { components } from "@wavvon/sdk";
+import type { ChannelKind } from "./hubWire";
+
+/** A channel as the hub sends it. The type is left out on a category, and null
+ *  clears what the hub would leave out. */
+export type Channel = Omit<components["schemas"]["Channel"], "channel_type" | "is_temporary" | Clearable> & {
+  channel_type?: ChannelKind;
   is_temporary?: boolean;
-  /** Set only on temp channels: the joiner who owns (and may rename) it. Absent/null otherwise. */
-  owner_pubkey?: string | null;
-  /** Set only on spawner channels: the name template used for rooms it spawns. Absent/null otherwise. */
-  spawner_name_template?: string | null;
-  /** Set only on auto-spawned squad rooms (events.md §7.5): the event this room was created for. */
-  event_id?: string | null;
-  /** Forum channels only (forum.md §10.1): require at least one tag on new posts. */
-  forum_require_tag?: boolean;
-  /** Per-channel NSFW flag, distinct from the hub-wide discovery `nsfw` tag. */
-  nsfw?: boolean;
-  /** Shown on arrival as set on this row (channel-browse.md, `channels.browse`):
-   *  null on a channel that inherits its category's. Absent on older hubs. */
-  default_shown?: boolean | null;
-  /** Whether the member shows this channel in the sidebar. Absent on hubs
-   *  without `channels.browse`, where every channel is shown. */
-  shown?: boolean;
-}
+} & { [K in Clearable]?: string | null };
+type Clearable = "banner_url" | "banner_file_id" | "owner_pubkey" | "spawner_name_template" | "event_id";
 
 export interface TreeNode {
   node: Channel;

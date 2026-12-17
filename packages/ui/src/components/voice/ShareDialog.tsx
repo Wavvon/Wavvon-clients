@@ -1,15 +1,11 @@
+import type { components } from "@wavvon/sdk";
 import React, { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FocusTrap } from "../FocusTrap";
 import { CloseIcon } from "../Icons";
 
 /** A hub's caps on a declared stream (`/info.stream_limits`); absent = no cap. */
-export interface StreamLimits {
-  max_width?: number;
-  max_height?: number;
-  max_fps?: number;
-  max_kbps?: number;
-}
+export type StreamLimits = components["schemas"]["StreamLimits"];
 
 /** What the sharer chose. No width/height means the screen's own size. */
 export interface ShareQuality {

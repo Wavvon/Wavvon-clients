@@ -406,7 +406,7 @@ export function ForumPostDetail({
           {post.is_locked && <span className="forum-badge lock" title={t("forum.detail.locked")}><LockIcon size={12} /></span>}
         </h1>
         <div className="forum-post-submeta muted">
-          {!post.is_deleted && <span className="forum-post-author">{authorLabel(users, post.author_pubkey)} {!post.author_hub && <FormerMemberPillFor pubkey={post.author_pubkey} />} · </span>}
+          {!post.is_deleted && post.author_pubkey && <span className="forum-post-author">{authorLabel(users, post.author_pubkey)} {!post.author_hub && <FormerMemberPillFor pubkey={post.author_pubkey} />} · </span>}
           {formatRelative(post.created_at)}
           {post.edited_at && ` ${t("forum.detail.edited_at", { when: formatRelative(post.edited_at) })}`}
           {post.author_hub && <span title={post.author_hub}> {t("forum.detail.via", { hub: formatPubkey(post.author_hub) })}</span>}
@@ -639,7 +639,7 @@ function ForumReplyRow({
         </div>
       )}
       <div className="forum-reply-meta muted">
-        {!reply.is_deleted && <span className="forum-post-author">{authorLabel(users, reply.author_pubkey)} {!reply.author_hub && <FormerMemberPillFor pubkey={reply.author_pubkey} />} · </span>}
+        {!reply.is_deleted && reply.author_pubkey && <span className="forum-post-author">{authorLabel(users, reply.author_pubkey)} {!reply.author_hub && <FormerMemberPillFor pubkey={reply.author_pubkey} />} · </span>}
         {formatRelative(reply.created_at)}
         {reply.edited_at && ` ${t("forum.detail.edited")}`}
         {reply.author_hub && <span title={reply.author_hub}> {t("forum.detail.via", { hub: formatPubkey(reply.author_hub) })}</span>}

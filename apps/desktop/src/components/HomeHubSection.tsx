@@ -1,19 +1,12 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
+import type { components } from "@wavvon/sdk";
 import type { Hub } from "../types";
 import { ChevronIcon, CloseIcon } from "@wavvon/ui";
 
-interface HomeHubList {
-  master_pubkey: string;
-  hubs: string[];
-  issued_at: number;
-  sequence: number;
-  signature: string;
-}
-
 interface SetHomeHubListResult {
-  designation: HomeHubList;
+  designation: components["schemas"]["HomeHubList"];
   posted_count: number;
   failures: { url: string; error: string }[];
 }
@@ -31,7 +24,7 @@ export function HomeHubSection({ hubs }: { hubs: Hub[] }) {
   const [saveStatus, setSaveStatus] = useState<SaveStatus>({ state: "idle" });
 
   useEffect(() => {
-    invoke<HomeHubList | null>("get_home_hub_list")
+    invoke<SetHomeHubListResult["designation"] | null>("get_home_hub_list")
       .then((result) => {
         setOrder(result ? result.hubs : []);
       })

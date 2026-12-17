@@ -1,3 +1,4 @@
+import type { components } from "@wavvon/sdk";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { EmojiPicker } from "../content/EmojiPicker";
@@ -16,10 +17,7 @@ import {
 } from "../../utils/soundClip";
 import { canEncodeOpus, decodeAudioFile, encodeSoundClip, type DecodedAudio } from "../../utils/encodeSoundClip";
 
-export interface SoundClipLimits {
-  max_clip_secs: number;
-  max_clip_bytes: number;
-}
+export type SoundClipLimits = components["schemas"]["SoundboardSettings"];
 
 interface Props {
   file: File;

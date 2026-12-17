@@ -1,129 +1,30 @@
-// The hub's HTTP and WebSocket response shapes, in one place.
-//
-// These were declared twice — `apps/web/src/types.ts` and
-// `apps/desktop/src/types.ts` each carried its own copy — plus a third partial
-// set in `packages/ui/src/types.ts`. 36 of the shared names were identical and
-// the rest had drifted, which matters because they describe the same hub JSON
-// and so cannot both be right (Wavvon-clients#60).
-//
-// They live in `core` rather than `ui` because they are wire shapes with no
-// React in them: reading what a hub served should not require a component
-// library. `ui` and both apps re-export from here.
-//
-// Reconciled against the hub's own serializers, not against each other. Where
-// the two copies disagreed, the web one was almost always the current shape
-// and the desktop one a subset left behind — except the badges, where both
-// were wrong; see `HubBadge` and `PendingBadgeOffer` below.
+// What a hub sends and takes, as the SDK types it: generated from the hub's API
+// spec, so a shape is corrected there and not here. The names are the clients'
+// own; `ui` and both apps re-export them. Declared in full below is only what
+// the client builds itself, or what the spec does not name yet.
+import type { components, KnownEvent } from "@wavvon/sdk";
 
-export interface RoleInfo {
-  id: string;
-  name: string;
-  permissions: string[];
-  priority: number;
-  display_separately?: boolean;
-  color: string | null;
-  icon: string | null;
-  category_id: string | null;
-  /** Whether anyone may notify its holders with `@name` (`mentions.roles`);
-   *  absent from a hub that predates it. */
-  mentionable?: boolean;
-}
+type S = components["schemas"];
+/** One frame of the hub's WebSocket. */
+export type WsEventOf<T extends KnownEvent["type"]> = Extract<KnownEvent, { type: T }>;
+export type ChannelKind = "text" | "voice" | "forum" | "banner" | "spawner";
 
-export interface RoleCategory {
-  id: string;
-  name: string;
-  color: string | null;
-  icon: string | null;
-  position: number;
-  created_at: number;
-}
-
-export interface FavoriteHub {
-  url: string;
-  name: string;
-  icon: string | null;
-}
-
-export interface Attachment {
-  name: string;
-  mime: string;
-  data_b64: string;
-}
-
-/** A file stored on the hub (capability `attachments.stored`); `url` is relative to the hub holding the message. */
-export interface AttachmentRef {
-  id: string;
-  url: string;
-  name: string;
-  mime: string;
-  kind: "image" | "file";
-  size: number;
-  width?: number | null;
-  height?: number | null;
-  state: "ok" | "removed" | "expired";
-}
+export type RoleInfo = S["Role"];
+export type RoleCategory = S["RoleCategory"];
+export type FavoriteHub = S["FavoriteHub"];
+export type Attachment = S["Attachment"];
+export type AttachmentRef = S["AttachmentRef"];
 
 // Own presence state. "invisible" = connected but shown offline to others.
 export type PresenceStatus = "online" | "away" | "dnd" | "invisible";
 
-export interface Reaction {
-  emoji: string;
-  count: number;
-  me: boolean;
-}
-
-export interface MemberAdminInfo {
-  public_key: string;
-  display_name: string | null;
-  online: boolean;
-  first_seen_at: number;
-  last_seen_at: number;
-  roles: RoleInfo[];
-}
-
-export interface BanInfo {
-  target_public_key: string;
-  banned_by: string;
-  reason: string | null;
-  created_at: number;
-}
-
-export interface VoiceMuteInfo {
-  target_public_key: string;
-  muted_by: string;
-  reason: string | null;
-  created_at: number;
-}
-
-/** A row of `GET /moderation/mutes`: a mute when `expires_at` is null, a
- *  timeout otherwise (both share one table on the hub). */
-export interface MuteInfo {
-  target_public_key: string;
-  muted_by: string;
-  reason: string | null;
-  expires_at: number | null;
-  created_at: number;
-}
-
-export interface PendingUser {
-  public_key: string;
-  display_name: string | null;
-  first_seen_at: number;
-  /** The banned identity whose last address this joiner arrived from, on a
-   *  hub with `admission.banevasion`. A hint for the moderator: a shared
-   *  address (a family, a school, a mobile carrier) produces it too. */
-  ban_evasion_match?: string | null;
-  /** They filled the hub's join application (`admission.application`). */
-  has_application?: boolean;
-}
-
-export interface Conversation {
-  id: string;
-  conv_type: string;
-  members: string[];
-  created_at: number;
-  last_activity_at?: number;
-}
+export type Reaction = S["Reaction"];
+export type MemberAdminInfo = S["MemberAdminInfo"];
+export type BanInfo = S["Ban"];
+export type VoiceMuteInfo = S["VoiceMute"];
+export type MuteInfo = S["Mute"];
+export type PendingUser = S["PendingUser"];
+export type Conversation = S["Conversation"];
 
 export interface DmMessage {
   id?: string;
@@ -151,314 +52,54 @@ export interface DmMessageFull {
   delivery_failed?: boolean;
 }
 
-export interface AllianceInfo {
-  id: string;
-  name: string;
-  created_by: string;
-  created_at: number;
-}
-
-export interface AllianceMemberInfo {
-  hub_public_key: string;
-  hub_name: string;
-  hub_url: string;
-  joined_at: number;
-}
-
-export interface AllianceDetail {
-  id: string;
-  name: string;
-  created_by: string;
-  created_at: number;
-  members: AllianceMemberInfo[];
-  people_visible?: boolean;
-}
-
-export interface AllianceInvite {
-  token: string;
-  alliance_id: string;
-  alliance_name: string;
-  hub_url: string;
-}
-
-export interface WsScreenShareStarted {
-  type: "screen_share_started";
-  channel_id: string;
-  stream_id: string;
-  sharer_pubkey: string;
-  kind: "screen" | "webcam";
-  mime: string;
-  has_audio: boolean;
-}
-
-export interface WsScreenShareStopped {
-  type: "screen_share_stopped";
-  channel_id: string;
-  stream_id: string;
-  sharer_pubkey: string;
-}
+export type AllianceInfo = S["AllianceInfo"];
+export type AllianceMemberInfo = S["AllianceMember"];
+export type AllianceDetail = S["AllianceDetail"];
+export type AllianceInvite = S["AllianceInvite"];
+export type WsScreenShareStarted = WsEventOf<"screen_share_started">;
+export type WsScreenShareStopped = WsEventOf<"screen_share_stopped">;
 
 export interface SyncResult {
   synced: boolean;
   error: string | null;
 }
 
-export interface PendingAllianceInvite {
-  id: string;
-  alliance_id: string;
-  alliance_name: string;
-  from_hub_url: string;
-  from_hub_name: string;
-  from_hub_public_key: string;
-  invite_token: string;
-  message: string | null;
-  created_at: number;
-  /** What the inviter stated about the alliance (`links.names`); null when it did not. */
-  member_hub_names?: string[] | null;
-  shared_channel_count?: number | null;
-}
-
-export interface LobbyStatus {
-  status: "lobby" | "promoted" | "member";
-  required_level: number;
-  current_level: number;
-  entered_at: number | null;
-  welcome_md: string | null;
-}
-
-export interface ChallengePrompt {
-  id: string;
-  mode: "click" | "puzzle" | "both";
-  prompt_svg: string | null;
-  expires_at: number;
-}
-
-export interface ChallengeResult {
-  ok: boolean;
-  token: string | null;
-  expires_at: number | null;
-  next_challenge: ChallengePrompt | null;
-  attempts_remaining: number | null;
-}
-
-export interface SurveyChoice {
-  id: string;
-  label: string;
-  display_order: number;
-}
-
-/** A question on either join form (join-forms.md). A required `consent` must
- *  be checked: the hub refuses an unchecked one as
- *  `consent_refused:<question id>`. `multi` and `consent` need a hub with
- *  `admission.application`. */
-export interface SurveyQuestion {
-  id: string;
-  prompt: string;
-  kind: "choice" | "text" | "multi" | "consent";
-  required: boolean;
-  display_order: number;
-  help?: string;
-  multiline?: boolean;
-  max_len?: number;
-  min_choices?: number;
-  max_choices?: number;
-  choices?: SurveyChoice[];
-}
-
-export interface Survey {
-  id: string;
-  questions: SurveyQuestion[];
-}
-
-export interface SurveyAnswer {
-  question_id: string;
-  choice_id?: string;
-  choice_ids?: string[];
-  text_answer?: string;
-  checked?: boolean;
-}
-
-/** `GET /application/status`. */
-export interface ApplicationStatus {
-  state: "none" | "submitted" | "rejected";
-  reason?: string;
-  /** Unix seconds from which a rejected applicant may apply again. */
-  retry_after?: number;
-}
-
-export interface SurveySubmitResult {
-  next_state: "approved" | "pending";
-  applied_roles: string[];
-}
-
-export interface SurveyChoiceAdmin extends SurveyChoice {
-  role_ids: string[];
-  /** Channels the choice shows to whoever picks it (`channels.browse`). */
-  channel_ids?: string[];
-}
-
-export interface SurveyQuestionAdmin extends SurveyQuestion {
-  choices?: SurveyChoiceAdmin[];
-}
-
-export interface SurveyAdmin {
-  id: string;
-  enabled: boolean;
-  questions: SurveyQuestionAdmin[];
-}
-
-export interface SurveyResponseAdmin {
-  response_id: string;
-  pubkey: string;
-  display_name: string | null;
-  submitted_at: number;
-  answers: Array<{
-    question_id: string;
-    prompt: string;
-    choice_label: string | null;
-    text_answer: string | null;
-    checked?: boolean;
-  }>;
-}
-
-export interface HubCertification {
-  payload: CertPayload;
-  signature: string;
-}
+export type PendingAllianceInvite = S["PendingAllianceInvite"];
+export type LobbyStatus = S["LobbyStatus"];
+export type ChallengePrompt = S["ChallengePrompt"];
+export type ChallengeResult = S["ChallengeResult"];
+export type SurveyChoice = S["SurveyChoice"];
+export type SurveyQuestion = S["SurveyQuestion"];
+export type Survey = S["Survey"];
+export type SurveyAnswer = S["SurveyAnswerInput"];
+export type ApplicationStatus = S["ApplicationStatus"];
+export type SurveySubmitResult = S["SurveySubmitResult"];
+export type SurveyChoiceAdmin = S["SurveyChoiceAdmin"];
+export type SurveyQuestionAdmin = S["SurveyQuestionAdmin"];
+export type SurveyAdmin = S["SurveyAdmin"];
+export type SurveyResponseAdmin = S["SurveyResponse"];
+export type HubCertification = S["Certification"];
 
 export interface BlockEntry {
   pubkey: string;
   since: number;
 }
 
-export interface AppOpenEvent {
-  type: 'app_open';
-  app_id: string;
-  channel_id: string;
-  mini_app_url: string;
-  session_token: string;
-  requires_camera: boolean;
-}
-
-export interface AppCloseEvent {
-  type: 'app_close';
-  app_id: string;
-  channel_id: string;
-}
+export type AppOpenEvent = WsEventOf<"app_open">;
+export type AppCloseEvent = WsEventOf<"app_close">;
 
 
 // --- Reconciled: the copies disagreed, these are what the hub serves --------
 
-/// `routes/certs.rs::CertPayload`. The desktop copy stopped at `capabilities`
-/// and could not see that a cert carrying `label` is an achievement badge.
-export interface CertPayload {
-  subject_kind: "user";
-  issuer_pubkey: string;
-  issuer_url: string;
-  subject_pubkey: string;
-  member_since: number;
-  standing: "good" | "revoked";
-  pow_level: number | null;
-  issued_at: number;
-  expires_at: number;
-  capabilities: string[];
-  /** Present → this cert is an achievement badge rather than a membership one. */
-  label?: string | null;
-  description?: string | null;
-  icon?: string | null;
-}
+export type CertPayload = S["CertPayload"];
+export type MeInfo = S["MeInfo"];
+export type InviteInfo = S["Invite"];
 
-/// `routes/me.rs::MeResponse`. The desktop copy had five of the fifteen
-/// fields, so everything from `bio` to `name_color` was invisible there.
-export interface MeInfo {
-  public_key: string;
-  display_name: string | null;
-  avatar: string | null;
-  bio: string | null;
-  pronouns: string | null;
-  status_message: string | null;
-  activities: string | null;
-  accent_color: string | null;
-  name_color: string | null;
-  cover: string | null;
-  favorite_hubs: FavoriteHub[];
-  show_hubs: boolean;
-  approval_status: "approved" | "pending";
-  roles: RoleInfo[];
-  birthday: string | null;
-}
-
-export interface InviteInfo {
-  code: string;
-  created_by: string;
-  max_uses: number | null;
-  uses: number;
-  expires_at: number | null;
-  created_at: number;
-  /** Role granted to the joining user in addition to `builtin-everyone`, if any. */
-  grant_role_id: string | null;
-  /** The one identity this invite admits, or null for a bearer code. Only on
-   *  hubs advertising `invites.bound`; absent reads as null. */
-  bound_pubkey: string | null;
-}
-
-export interface AllianceSharedChannel {
-  channel_id: string;
-  channel_name: string;
-  hub_public_key: string;
-  hub_name: string;
-  channel_type: "text" | "voice" | "forum" | "banner" | "spawner";
-  parent_id: string | null;
-  is_category: boolean;
-}
+export type AllianceSharedChannel = Omit<S["AllianceSharedChannel"], "channel_type"> & { channel_type: ChannelKind };
 
 // --- Badges: both copies were wrong ----------------------------------------
 
-/// What an issuer signs. `routes/badges.rs::BadgePayload` — note the
-/// timestamps are **strings** here, which is what made the flat numeric
-/// `issued_at` in the old web copy unreadable.
-export interface BadgePayload {
-  issuer_pubkey: string;
-  issuer_url: string;
-  subject_pubkey: string;
-  label: string;
-  issued_at: string;
-  expires_at: string | null;
-}
-
-/// `GET /badges` → `routes/badges.rs::HeldBadgeResponse`.
-///
-/// The web copy had flat `issued_at`/`expires_at` numbers and a top-level
-/// `signature`, none of which this endpoint serves, and no `payload` at all.
-/// The desktop copy was `BadgeEnvelope` — the `{payload, signature}` shape
-/// `/info` carries, a different endpoint entirely — so `list_badges` there was
-/// typed as something the hub never sends.
-export interface HubBadge {
-  id: string;
-  issuer_pubkey: string;
-  issuer_url: string;
-  label: string;
-  payload: BadgePayload;
-  accepted_at: number;
-  /** The issuer's name as it sent it (`links.names`). */
-  issuer_name?: string | null;
-}
-
-/// `GET /badges/pending` → `routes/badges.rs::PendingBadgeResponse`.
-///
-/// The offer names the hub it came **from**, and that is a different field
-/// name from the one on an accepted badge. Every copy of this type had
-/// `issuer_url`, so the admin screen rendered "from undefined" for every
-/// pending offer.
-export interface PendingBadgeOffer {
-  id: string;
-  from_hub_pubkey: string;
-  from_hub_url: string;
-  /** The issuer's name as it sent it (`links.names`). */
-  from_hub_name?: string | null;
-  label: string;
-  note: string | null;
-  payload: BadgePayload;
-  created_at: number;
-}
+export type BadgePayload = S["BadgePayload"];
+export type HubBadge = S["HeldBadge"];
+export type PendingBadgeOffer = S["PendingBadge"];
 

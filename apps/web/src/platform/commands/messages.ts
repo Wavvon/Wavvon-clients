@@ -1,3 +1,4 @@
+import type { components } from "@wavvon/sdk";
 import { hubFetch, hubFetchWithToken } from "../http";
 import { activeSession, allSessions, getSession } from "../session";
 import type { Message } from "@shared/types";
@@ -95,14 +96,7 @@ export async function unsubscribeChannel(channel_id: string): Promise<void> {
   activeSession().ws?.unsubscribeChannel(channel_id);
 }
 
-export interface UnreadCount {
-  channel_id: string;
-  unread_count: number;
-  /** Present on hubs with `notifications.inbox`. */
-  mention_count?: number;
-  /** False for a channel the member hid (`channels.browse`). */
-  shown?: boolean;
-}
+export type UnreadCount = components["schemas"]["UnreadCount"];
 
 export async function getUnreadCounts(): Promise<UnreadCount[]> {
   const r = await hubFetch("/channels/unread");

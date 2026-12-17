@@ -1,3 +1,4 @@
+import type { components } from "@wavvon/sdk";
 import { hubFetch } from "../http";
 import { activeHubCapabilities } from "../session";
 import { fetchAllPages, LIST_CURSOR_ADMIN_CAP, LIST_MAX_PAGES, LIST_PAGE_SIZE } from "./paged";
@@ -5,11 +6,7 @@ import type { ApplicationStatus, Survey, SurveyAnswer, SurveyResponseAdmin, Surv
 
 export type { SurveyChoice, SurveyQuestion, SurveyAdmin, SurveyResponseView };
 
-export interface SurveyAnswerInput {
-  question_id: string;
-  choice_id?: string;
-  text_answer?: string;
-}
+export type SurveyAnswerInput = components["schemas"]["SurveyAnswerInput"];
 
 // --- Admin ---
 export async function getSurveyAdmin(): Promise<SurveyAdmin | null> {

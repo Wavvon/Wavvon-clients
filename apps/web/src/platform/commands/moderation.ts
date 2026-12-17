@@ -1,3 +1,4 @@
+import type { components } from "@wavvon/sdk";
 import type { LockdownSettings } from "@wavvon/ui";
 import { hubFetch } from "../http";
 import { activeHubCapabilities } from "../session";
@@ -159,12 +160,7 @@ export async function listMutes(): Promise<MuteInfo[]> {
   });
 }
 
-export interface VoiceMuteInfo {
-  target_public_key: string;
-  muted_by: string;
-  reason: string | null;
-  created_at: number;
-}
+export type VoiceMuteInfo = components["schemas"]["VoiceMute"];
 
 export async function voiceMuteMember(targetPublicKey: string, reason: string | null): Promise<void> {
   await hubFetch("/moderation/voice-mutes", {
