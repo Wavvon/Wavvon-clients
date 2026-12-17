@@ -307,12 +307,6 @@ struct Dispatcher {
     hub_url: String,
 }
 
-/// `value` as another serde shape, for the payloads that keep the
-/// frontend's field set rather than the SDK's.
-pub(crate) fn recode<T: serde::Serialize, U: serde::de::DeserializeOwned>(value: &T) -> Option<U> {
-    serde_json::from_value(serde_json::to_value(value).ok()?).ok()
-}
-
 /// A chat message as the frontend has always received it. The hub leaves out
 /// the optional rich parts of a message that has none, so the SDK's `None`s
 /// are left out too: an absent field and a null one are not the same to a

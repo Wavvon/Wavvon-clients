@@ -13,14 +13,14 @@ pub(crate) async fn list_alliances(state: State<'_, AppState>) -> Result<Vec<Val
 pub(crate) async fn get_alliance_members(
     alliance_id: String,
     state: State<'_, AppState>,
-) -> Result<Vec<Value>, String> {
+) -> Result<Value, String> {
     let hub = active_api(&state)?;
     let resp = hub
         .get(format!("/alliances/{alliance_id}"))
         .send_ok()
         .await?;
-    let detail: Value = resp.json().map_err(|e| format!("Invalid: {e}"))?;
-    Ok(detail.members)
+    let mut detail: Value = resp.json().map_err(|e| format!("Invalid: {e}"))?;
+    Ok(detail["members"].take())
 }
 
 /// `GET /alliances/{id}/people`: one partner hub's opted-in members, paged.
