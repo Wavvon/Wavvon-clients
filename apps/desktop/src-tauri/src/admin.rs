@@ -830,17 +830,11 @@ pub(crate) async fn list_voice_mutes(state: State<'_, AppState>) -> Result<Vec<V
     hub.get("/moderation/voice-mutes").send_json().await
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct TalkPowerInfo {
-    pub channel_id: String,
-    pub min_talk_power: i64,
-}
-
 #[tauri::command]
 pub(crate) async fn get_talk_power(
     channel_id: String,
     state: State<'_, AppState>,
-) -> Result<TalkPowerInfo, String> {
+) -> Result<Value, String> {
     let hub = active_api(&state)?;
     hub.get(format!("/channels/{channel_id}/talk-power"))
         .send_json()
@@ -1284,16 +1278,6 @@ fn percent_encode(s: &str) -> String {
 // fields here would be a second place to keep in sync for no gain — the
 // section reads them in TypeScript.
 
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(crate) struct SubscriptionCount {
-    pub count: i64,
-}
-
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(crate) struct RotatedSecret {
-    pub secret: String,
-}
-
 #[tauri::command]
 pub(crate) async fn admin_list_outgoing_webhooks(
     state: State<'_, AppState>,
@@ -1402,7 +1386,7 @@ pub(crate) async fn admin_set_outgoing_webhook_subscriptions(
     id: String,
     subscriptions: Vec<Value>,
     state: State<'_, AppState>,
-) -> Result<SubscriptionCount, String> {
+) -> Result<Value, String> {
     let hub = active_api(&state)?;
     let resp = hub
         .put(format!("/admin/outgoing-webhooks/{id}/subscriptions"))
@@ -1420,7 +1404,7 @@ pub(crate) async fn admin_set_outgoing_webhook_subscriptions(
 pub(crate) async fn admin_rotate_outgoing_webhook_secret(
     id: String,
     state: State<'_, AppState>,
-) -> Result<RotatedSecret, String> {
+) -> Result<Value, String> {
     let hub = active_api(&state)?;
     let resp = hub
         .post(format!("/admin/outgoing-webhooks/{id}/rotate-secret"))

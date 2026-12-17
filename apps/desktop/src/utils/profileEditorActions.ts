@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Hub } from "../types";
-import { BADGES_EARNED_CAP, BADGES_HIDE_CAP, readHubBadges, withProgramNames, type HubProfileSnapshot, type MyCertification, type ProfileDraftFields, type ProfileEditorActions } from "@wavvon/ui";
+import { BADGES_EARNED_CAP, BADGES_HIDE_CAP, readHubBadges, withProgramNames, type HubProfileSnapshot, type MyCertification, type ProfileDraftFields, type ProfileEditorActions, type RawHubProfile } from "@wavvon/ui";
 import { fetchWithTimeout } from "./fetchWithTimeout";
 
 // Desktop's platform wiring for the shared ProfileEditorSection
@@ -73,22 +73,6 @@ function saveFollowsDefault(hubIds: string[], accountId?: string | null): void {
   } catch {
     /* storage unavailable */
   }
-}
-
-interface RawHubProfile {
-  display_name?: string | null;
-  avatar?: string | null;
-  bio?: string | null;
-  pronouns?: string | null;
-  status_message?: string | null;
-  activities?: string | null;
-  accent_color?: string | null;
-  name_color?: string | null;
-  cover?: string | null;
-  favorite_hubs?: ProfileDraftFields["favorite_hubs"];
-  show_hubs?: boolean;
-  badges?: { id: string; label: string; hidden?: boolean; icon?: string | null; program_pubkey?: string | null }[] | string[];
-  birthday?: string | null;
 }
 
 export function shapeHubProfile(raw: RawHubProfile, hidesBadges: boolean, listsEarned = false): HubProfileSnapshot {

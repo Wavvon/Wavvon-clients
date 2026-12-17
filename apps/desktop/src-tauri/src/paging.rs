@@ -28,6 +28,11 @@ pub(crate) const LIST_PAGE_SIZE: usize = 500;
 /// Bounded so a server that stops advancing the cursor cannot spin here.
 pub(crate) const LIST_MAX_PAGES: usize = 40;
 
+/// A row's cursor when it is one of its own text fields.
+pub(crate) fn field(name: &'static str) -> impl Fn(&serde_json::Value) -> Option<String> {
+    move |row| row[name].as_str().map(str::to_string)
+}
+
 /// GET `path` with `query`, following the cursor until a short page comes back.
 ///
 /// `cursor_of` gives the keyset value a row carries — the last row's value is
@@ -45,11 +50,6 @@ pub(crate) const LIST_MAX_PAGES: usize = 40;
 ///
 /// Every other failure, a transient one included, still fails the call: a
 /// list that stopped for a reason nobody named is not passed off as complete.
-/// A row's cursor when it is one of its own text fields.
-pub(crate) fn field(name: &'static str) -> impl Fn(&serde_json::Value) -> Option<String> {
-    move |row| row[name].as_str().map(str::to_string)
-}
-
 pub(crate) async fn walk_pages<T>(
     hub: &HubApi,
     path: &str,
