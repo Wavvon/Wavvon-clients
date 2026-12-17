@@ -6475,7 +6475,7 @@ dependencies = [
 [[package]]
 name = "wavvon-sdk"
 version = "0.3.0"
-source = "git+https://github.com/Wavvon/Wavvon-sdk-rust?rev=92174029ca0ec6394f0885cfadd0e19bb339319f#92174029ca0ec6394f0885cfadd0e19bb339319f"
+source = "git+https://github.com/Wavvon/Wavvon-sdk-rust?rev=97a977258500d84d0fc5a447b84f6e650bb5372f#97a977258500d84d0fc5a447b84f6e650bb5372f"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -6486,6 +6486,7 @@ dependencies = [
  "futures",
  "hex",
  "hmac 0.13.0",
+ "http",
  "progenitor-client",
  "rand 0.10.3",
  "regress",

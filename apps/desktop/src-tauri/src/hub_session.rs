@@ -3,7 +3,7 @@ use crate::local_store::{
     load_active_hub_id, load_profile, load_saved_hubs, save_active_hub_id, save_hubs_list,
 };
 use crate::state::{AppState, HubSession};
-use crate::types::{HubInfo, SavedHub};
+use crate::types::{HubInfo, InfoResponse, SavedHub};
 use crate::ws::spawn_ws_task;
 use tauri::{AppHandle, State};
 
@@ -36,10 +36,16 @@ async fn connect_hub(
     let info = crate::http::info(&hub_url, 1, crate::http::ATTEMPT_TIMEOUT)
         .await
         .map_err(|e| match e {
-            wavvon_sdk::Error::Decode(d) => format!("Invalid info response: {d}"),
-            wavvon_sdk::Error::Status { body, .. } => format!("Invalid info response: {body}"),
+            wavvon_sdk::Error::Decode(_) => {
+                format!("Invalid info response: {}", crate::http::UNDECODABLE)
+            }
+            e if crate::http::refused_status(&e).is_some() => {
+                format!("Invalid info response: {}", crate::http::UNDECODABLE)
+            }
             other => crate::http::unreachable_text(&other),
         })?;
+    let info: InfoResponse =
+        serde_json::from_value(info).map_err(|e| format!("Invalid info response: {e}"))?;
 
     let hub_id = info.public_key.clone();
     let hub_name = info.name.clone();
@@ -364,14 +370,15 @@ pub(crate) async fn preview_hub_info(url: String) -> Result<serde_json::Value, S
     if base.is_empty() {
         return Err("Empty URL".to_string());
     }
-    let info = crate::http::info(base, 1, std::time::Duration::from_secs(8))
+    crate::http::info(base, 1, std::time::Duration::from_secs(8))
         .await
         .map_err(|e| match e {
-            wavvon_sdk::Error::Status { status, .. } => format!("Hub returned {status}"),
-            wavvon_sdk::Error::Decode(d) => format!("Invalid /info: {d}"),
-            other => crate::http::unreachable_text(&other),
-        })?;
-    serde_json::to_value(info).map_err(|e| format!("Invalid /info: {e}"))
+            wavvon_sdk::Error::Decode(_) => format!("Invalid /info: {}", crate::http::UNDECODABLE),
+            e => match crate::http::refused_status(&e) {
+                Some(status) => format!("Hub returned {}", crate::http::status_line(status)),
+                None => crate::http::unreachable_text(&e),
+            },
+        })
 }
 
 #[tauri::command]

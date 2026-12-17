@@ -87,15 +87,12 @@ pub(crate) async fn set_lobby_settings(
 #[tauri::command]
 pub(crate) async fn challenge_fetch(hub_url: String, pubkey: String) -> Result<Value, String> {
     let hub = public(&hub_url, MAX_ATTEMPTS, ATTEMPT_TIMEOUT).map_err(refusal_text)?;
-    let prompt = hub
-        .call(|api| {
-            let pubkey = pubkey.clone();
-            async move { api.get_new_challenge().pubkey(pubkey).send().await }
-        })
-        .await
-        .map_err(refusal_text)?
-        .into_inner();
-    serde_json::to_value(prompt).map_err(|e| format!("Invalid response: {e}"))
+    hub.call_json(|api| {
+        let pubkey = pubkey.clone();
+        async move { api.get_new_challenge().pubkey(pubkey).send().await }
+    })
+    .await
+    .map_err(refusal_text)
 }
 
 #[tauri::command]
@@ -107,15 +104,12 @@ pub(crate) async fn challenge_submit(
 ) -> Result<Value, String> {
     let hub = public(&hub_url, MAX_ATTEMPTS, ATTEMPT_TIMEOUT).map_err(refusal_text)?;
     let body = wavvon_sdk::generated::types::VerifyChallengeBody { id, pubkey, answer };
-    let result = hub
-        .call(|api| {
-            let body = body.clone();
-            async move { api.verify_challenge().body(body).send().await }
-        })
-        .await
-        .map_err(refusal_text)?
-        .into_inner();
-    serde_json::to_value(result).map_err(|e| format!("Invalid response: {e}"))
+    hub.call_json(|api| {
+        let body = body.clone();
+        async move { api.verify_challenge().body(body).send().await }
+    })
+    .await
+    .map_err(refusal_text)
 }
 
 #[tauri::command]
@@ -201,14 +195,12 @@ pub(crate) async fn application_preview(hub_url: String) -> Result<Option<Value>
         return Ok(None);
     };
     let Ok(survey) = hub
-        .call(|api| async move { api.get_application().send().await })
+        .call_json(|api| async move { api.get_application().send().await })
         .await
     else {
         return Ok(None);
     };
-    Ok(survey
-        .into_inner()
-        .and_then(|s| serde_json::to_value(s).ok()))
+    Ok((!survey.is_null()).then_some(survey))
 }
 
 #[tauri::command]

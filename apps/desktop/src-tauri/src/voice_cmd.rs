@@ -89,7 +89,9 @@ pub(crate) async fn alliance_voice_join(
     )
     .await
     .map_err(|e| format!("Failed: {e}"))?;
-    let supports = info.capabilities.iter().any(|c| c == "voice.alliance");
+    let supports = info["capabilities"]
+        .as_array()
+        .is_some_and(|caps| caps.iter().any(|c| c == "voice.alliance"));
     if !supports {
         return Err("owner_hub_no_alliance_voice".to_string());
     }

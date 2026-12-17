@@ -68,24 +68,22 @@ pub(crate) async fn fetch_public_profile(
 ) -> Result<Option<serde_json::Value>, String> {
     let hub = crate::http::public(&hub_url, 1, crate::http::ATTEMPT_TIMEOUT)
         .map_err(|e| format!("Request failed: {e}"))?;
-    let profile = match hub
-        .call(|api| {
+    match hub
+        .call_json(|api| {
             let pubkey = pubkey.clone();
             async move { api.get_profile().pubkey(pubkey).send().await }
         })
         .await
     {
-        Ok(p) => p.into_inner(),
-        Err(wavvon_sdk::Error::Status { status: 404, .. }) => return Ok(None),
-        Err(wavvon_sdk::Error::Status { body, .. }) => {
-            return Err(format!("Hub returned error: {body}"))
-        }
-        Err(wavvon_sdk::Error::Decode(d)) => return Err(format!("Parse response: {d}")),
-        Err(e) => return Err(format!("Request failed: {e}")),
-    };
-    serde_json::to_value(profile)
-        .map(Some)
-        .map_err(|e| format!("Parse response: {e}"))
+        Ok(profile) => Ok(Some(profile)),
+        Err(wavvon_sdk::Error::Status { status: 404, .. }) => Ok(None),
+        Err(wavvon_sdk::Error::Decode(d)) => Err(format!("Parse response: {d}")),
+        Err(e) if crate::http::refused_status(&e).is_some() => Err(format!(
+            "Hub returned error: {}",
+            crate::http::refusal_text(e)
+        )),
+        Err(e) => Err(format!("Request failed: {e}")),
+    }
 }
 
 #[tauri::command]

@@ -206,15 +206,12 @@ pub(crate) async fn fetch_my_certs() -> Result<Vec<serde_json::Value>, String> {
 pub(crate) async fn list_cert_types(hub_url: String) -> Result<serde_json::Value, String> {
     let hub = crate::http::public(&hub_url, 1, crate::http::ATTEMPT_TIMEOUT)
         .map_err(|e| e.to_string())?;
-    let types = hub
-        .call(|api| async move { api.list_cert_types().send().await })
+    hub.call_json(|api| async move { api.list_cert_types().send().await })
         .await
-        .map_err(|e| match e {
-            wavvon_sdk::Error::Status { status, .. } => format!("HTTP {status}"),
-            other => other.to_string(),
-        })?
-        .into_inner();
-    serde_json::to_value(types).map_err(|e| e.to_string())
+        .map_err(|e| match crate::http::refused_status(&e) {
+            Some(status) => format!("HTTP {}", crate::http::status_line(status)),
+            None => e.to_string(),
+        })
 }
 
 #[tauri::command]
@@ -432,16 +429,13 @@ pub(crate) async fn refresh_cert_copy(hub_url: String, subject: String, path: st
     let Ok(hub) = crate::http::public(&hub_url, 1, std::time::Duration::from_secs(10)) else {
         return;
     };
-    let Ok(certs) = hub
-        .call(|api| {
+    let Ok(serde_json::Value::Array(certs)) = hub
+        .call_json(|api| {
             let subject = subject.clone();
             async move { api.list_identity_certs().pubkey(subject).send().await }
         })
         .await
     else {
-        return;
-    };
-    let Ok(serde_json::Value::Array(certs)) = serde_json::to_value(certs.into_inner()) else {
         return;
     };
     let mut copy = load_cert_copy(&path);
@@ -475,9 +469,6 @@ pub(crate) fn forget_cert_copy(hub_url: &str) {
 /// it admits anyone. Mirrors the web `presentableCertifications`.
 pub(crate) async fn presentable_certs(hub_url: &str, subject: &str) -> Vec<serde_json::Value> {
     let Ok(info) = crate::http::info(hub_url, 1, std::time::Duration::from_secs(3)).await else {
-        return Vec::new();
-    };
-    let Ok(info) = serde_json::to_value(info) else {
         return Vec::new();
     };
     let copy = cert_copy_path()

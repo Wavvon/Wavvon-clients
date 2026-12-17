@@ -36,16 +36,38 @@ pub(crate) fn public(
     )
 }
 
-/// `GET /info`, read afresh.
+/// `GET /info`, read afresh, as the hub sent it: a hub older or newer than
+/// the spec is still read.
 pub(crate) async fn info(
     hub_url: &str,
     attempts: u32,
     timeout: Duration,
-) -> Result<wavvon_sdk::generated::types::HubInfo, Error> {
-    Ok(public(hub_url, attempts, timeout)?
-        .call(|api| async move { api.get_info().send().await })
-        .await?
-        .into_inner())
+) -> Result<serde_json::Value, Error> {
+    public(hub_url, attempts, timeout)?
+        .call_json(|api| async move { api.get_info().send().await })
+        .await
+}
+
+/// What reqwest said of a body that was not the JSON expected; the texts
+/// built on it predate the SDK.
+pub(crate) const UNDECODABLE: &str = "error decoding response body";
+
+/// The status of a hub that answered and refused, including the last answer
+/// of one that kept failing.
+pub(crate) fn refused_status(e: &Error) -> Option<u16> {
+    match e {
+        Error::Status { status, .. } => Some(*status),
+        Error::Transient {
+            answer: Some(answer),
+            ..
+        } => Some(answer.status),
+        _ => None,
+    }
+}
+
+/// `404 Not Found`, as reqwest prints a status.
+pub(crate) fn status_line(status: u16) -> String {
+    reqwest::StatusCode::from_u16(status).map_or_else(|_| status.to_string(), |s| s.to_string())
 }
 
 /// What to show for a failed call: the hub's own words when it answered,
@@ -57,7 +79,7 @@ pub(crate) fn refusal_text(e: Error) -> String {
             answer: Some(answer),
             ..
         } => String::from_utf8_lossy(&answer.body).into_owned(),
-        other => other.to_string(),
+        other => format!("Request failed: {other}"),
     }
 }
 
@@ -106,6 +128,21 @@ mod tests {
             }),
         });
         assert_eq!(text, "busy");
+    }
+
+    #[test]
+    fn a_status_reads_as_reqwest_printed_it() {
+        assert_eq!(status_line(500), "500 Internal Server Error");
+        assert_eq!(status_line(404), "404 Not Found");
+        let kept_failing = Error::Transient {
+            attempts: 1,
+            last: "503".into(),
+            answer: Some(HubResponse {
+                status: 503,
+                body: Vec::new(),
+            }),
+        };
+        assert_eq!(refused_status(&kept_failing), Some(503));
     }
 
     #[test]
