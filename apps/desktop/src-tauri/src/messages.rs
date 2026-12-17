@@ -410,8 +410,6 @@ pub(crate) async fn forum_lock_post(
     )
 }
 
-// Still by hand: the generated `UpdateChannelPostBody` drops an empty
-// `tag_ids`, and `[]` is how the hub is told to clear every tag.
 #[tauri::command]
 pub(crate) async fn forum_edit_post(
     channel_id: String,
