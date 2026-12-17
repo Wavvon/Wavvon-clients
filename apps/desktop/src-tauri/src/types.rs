@@ -1,10 +1,6 @@
 use serde::{Deserialize, Serialize};
 
 // ---------------------------------------------------------------------------
-// Typed command errors
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
 // Hub / session DTOs
 // ---------------------------------------------------------------------------
 
@@ -63,55 +59,6 @@ pub(crate) fn default_birthdays_enabled() -> bool {
 }
 
 #[derive(Serialize, Deserialize, Clone)]
-pub(crate) struct RoleInfo {
-    pub id: String,
-    pub name: String,
-    pub permissions: Vec<String>,
-    pub priority: i64,
-    #[serde(default)]
-    pub display_separately: bool,
-    #[serde(default)]
-    pub color: Option<String>,
-    #[serde(default)]
-    pub icon: Option<String>,
-    #[serde(default)]
-    pub category_id: Option<String>,
-    /// Absent from a hub that predates role mentions, and kept absent so the
-    /// client can tell that apart from "not mentionable".
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mentionable: Option<bool>,
-}
-
-#[derive(Serialize, Deserialize, Clone)]
-pub(crate) struct RoleCategory {
-    pub id: String,
-    pub name: String,
-    #[serde(default)]
-    pub color: Option<String>,
-    #[serde(default)]
-    pub icon: Option<String>,
-    pub position: i64,
-    pub created_at: i64,
-}
-
-#[derive(Serialize, Deserialize, Clone)]
-pub(crate) struct MeInfo {
-    pub public_key: String,
-    pub display_name: Option<String>,
-    #[serde(default)]
-    pub avatar: Option<String>,
-    #[serde(default = "default_approval_status")]
-    pub approval_status: String,
-    pub roles: Vec<RoleInfo>,
-    #[serde(default)]
-    pub birthday: Option<String>,
-}
-
-pub(crate) fn default_approval_status() -> String {
-    "approved".to_string()
-}
-
-#[derive(Serialize, Deserialize, Clone)]
 pub(crate) struct HubBranding {
     pub name: String,
     pub description: Option<String>,
@@ -123,129 +70,12 @@ pub(crate) struct HubBranding {
 }
 
 #[derive(Serialize, Deserialize, Clone)]
-pub(crate) struct HubSettings {
-    pub require_approval: bool,
-    pub invite_only: bool,
-    pub min_security_level: u32,
-    pub max_channel_depth: u32,
-    #[serde(default)]
-    pub default_invite_role_id: Option<String>,
-    #[serde(default)]
-    pub timezone: Option<String>,
-    #[serde(default = "default_birthdays_enabled")]
-    pub birthdays_enabled: bool,
-    #[serde(default)]
-    pub afk_channel_id: Option<String>,
-    #[serde(default = "default_afk_timeout_secs")]
-    pub afk_timeout_secs: u32,
-    #[serde(default = "default_name_color_mode")]
-    pub name_color_mode: String,
-    /// On a hub with `settings.readback`.
-    #[serde(default)]
-    pub lobby_enabled: Option<bool>,
-    #[serde(default)]
-    pub challenge_difficulty: Option<String>,
-}
-
-pub(crate) fn default_afk_timeout_secs() -> u32 {
-    300
-}
-
-pub(crate) fn default_name_color_mode() -> String {
-    "role_over_user".to_string()
-}
-
-#[derive(Serialize, Deserialize, Clone)]
-pub(crate) struct PendingUser {
-    pub public_key: String,
-    pub display_name: Option<String>,
-    pub first_seen_at: i64,
-    #[serde(default)]
-    pub ban_evasion_match: Option<String>,
-    #[serde(default)]
-    pub has_application: bool,
-}
-
-#[derive(Serialize, Deserialize, Clone)]
-pub(crate) struct ChannelInfo {
-    pub id: String,
-    pub name: String,
-    pub created_by: String,
-    pub parent_id: Option<String>,
-    pub is_category: bool,
-    pub channel_type: String,
-    pub display_order: i64,
-    pub description: Option<String>,
-    pub icon: Option<String>,
-    pub color: Option<String>,
-    pub custom_icon_svg: Option<String>,
-    pub created_at: i64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub banner_url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub banner_file_id: Option<String>,
-    /// Per-channel NSFW flag (distinct from the hub-wide discovery `nsfw` tag).
-    #[serde(default)]
-    pub nsfw: bool,
-    /// Shown on arrival as set on this row (channel-browse.md); null on a
-    /// channel that inherits its category's.
-    #[serde(default)]
-    pub default_shown: Option<bool>,
-    /// Whether the member shows this channel; absent on older hubs, where
-    /// every channel is shown.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub shown: Option<bool>,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
-pub struct HubIcon {
-    pub id: String,
-    pub name: String,
-    pub svg_content: String,
-    pub uploaded_by: String,
-    pub created_at: i64,
-}
-
-#[derive(Serialize, Deserialize, Clone)]
-pub(crate) struct UserInfo {
-    pub public_key: String,
-    pub display_name: Option<String>,
-    #[serde(default)]
-    pub avatar: Option<String>,
-    pub online: bool,
-    #[serde(default)]
-    pub status: Option<String>,
-    #[serde(default)]
-    pub status_custom: Option<String>,
-    #[serde(default)]
-    pub group_role: Option<String>,
-    #[serde(default)]
-    pub is_bot: bool,
-    #[serde(default)]
-    pub birthday: Option<String>,
-    /// Final, server-resolved name color per the hub's `name_color_mode` —
-    /// rendered as-is, no client-side priority logic.
-    #[serde(default)]
-    pub name_color: Option<String>,
-    /// A crest worn from another hub; `image_url` is made absolute in
-    /// `list_users`, since a webview `<img>` cannot resolve the hub's path.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub crest: Option<serde_json::Value>,
-}
-
-#[derive(Serialize, Deserialize, Clone)]
-pub(crate) struct FriendInfo {
-    pub public_key: String,
-    pub display_name: Option<String>,
-    pub since: i64,
-}
-
-#[derive(Serialize, Deserialize, Clone)]
 pub(crate) struct ConversationInfo {
     pub id: String,
     pub conv_type: String,
     pub members: Vec<String>,
     pub created_at: i64,
+    pub last_activity_at: Option<i64>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -269,45 +99,6 @@ pub(crate) struct AttachmentInfo {
     pub name: String,
     pub mime: String,
     pub data_b64: String,
-}
-
-#[derive(Serialize, Deserialize, Clone)]
-pub(crate) struct ReactionInfo {
-    pub emoji: String,
-    pub count: i64,
-    pub me: bool,
-}
-
-#[derive(Serialize, Deserialize, Clone)]
-pub(crate) struct ReplyContextInfo {
-    pub message_id: String,
-    pub sender: String,
-    pub sender_name: Option<String>,
-    pub content_preview: String,
-}
-
-#[derive(Serialize, Deserialize, Clone)]
-pub(crate) struct MessageInfo {
-    pub id: String,
-    pub channel_id: String,
-    pub sender: String,
-    pub sender_name: Option<String>,
-    pub content: String,
-    pub created_at: i64,
-    #[serde(default)]
-    pub edited_at: Option<i64>,
-    #[serde(default)]
-    pub attachments: Vec<serde_json::Value>,
-    #[serde(default)]
-    pub reactions: Vec<ReactionInfo>,
-    #[serde(default)]
-    pub reply_to: Option<ReplyContextInfo>,
-    /// Every other field the hub sends (embeds, components, game, reply_count,
-    /// masquerade, ...), passed to the UI untouched. Without it this struct
-    /// silently dropped each one the shell does not read itself, so a desktop
-    /// reader never saw an app's embeds or buttons, or a reply count.
-    #[serde(flatten)]
-    pub rest: serde_json::Map<String, serde_json::Value>,
 }
 
 // ---------------------------------------------------------------------------
@@ -347,84 +138,4 @@ pub(crate) fn default_ref_dist() -> f64 {
 }
 pub(crate) fn default_rolloff() -> f64 {
     1.0
-}
-
-#[derive(Serialize, Deserialize, Clone)]
-pub(crate) struct VoiceParticipantInfo {
-    pub public_key: String,
-    pub display_name: Option<String>,
-    #[serde(default)]
-    pub muted: bool,
-    #[serde(default)]
-    pub deafened: bool,
-}
-
-// ---------------------------------------------------------------------------
-// Admin / moderation types
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// Alliance types
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// Invite types
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// Recovery contacts
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// Survey / questionnaire types
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// Lobby
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// Challenge
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// Webhooks
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// Uploads
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// Screen share / capture
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// Link preview
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// Public profile
-// ---------------------------------------------------------------------------
-
-#[cfg(test)]
-mod message_info_tests {
-    use super::MessageInfo;
-
-    #[test]
-    fn fields_the_shell_does_not_read_reach_the_ui() {
-        let hub = serde_json::json!({
-            "id": "m1", "channel_id": "c1", "sender": "pk", "sender_name": "Bridge",
-            "content": "hi", "created_at": 1, "reply_count": 2,
-            "embeds": [{ "title": "t" }],
-            "masquerade": { "name": "Ada" },
-        });
-        let info: MessageInfo = serde_json::from_value(hub).unwrap();
-        let ui = serde_json::to_value(&info).unwrap();
-        assert_eq!(ui["reply_count"], 2);
-        assert_eq!(ui["embeds"][0]["title"], "t");
-        assert_eq!(ui["masquerade"]["name"], "Ada");
-    }
 }

@@ -1,4 +1,5 @@
 use crate::state::{AppState, WsCommand};
+use serde_json::Value;
 use tauri::State;
 
 /// GET /apps -- the apps registered on this hub, with the slash commands
@@ -7,7 +8,7 @@ use tauri::State;
 pub(crate) async fn list_apps(
     hub_url: String,
     state: State<'_, AppState>,
-) -> Result<Vec<AppProfileResult>, String> {
+) -> Result<Vec<Value>, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
     let resp = hub
         .get("/apps")
@@ -78,50 +79,14 @@ pub(crate) async fn send_component_interaction(
 }
 
 // ---------------------------------------------------------------------------
-// App profile
-// ---------------------------------------------------------------------------
-
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(crate) struct AppCommandDef {
-    pub name: String,
-    pub description: String,
-}
-
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(crate) struct AppProfileResult {
-    pub pubkey: String,
-    pub name: String,
-    pub avatar_url: Option<String>,
-    pub description: Option<String>,
-    pub commands: Vec<AppCommandDef>,
-}
-
-// ---------------------------------------------------------------------------
 // Webhooks
 // ---------------------------------------------------------------------------
-
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct WebhookInfo {
-    pub id: String,
-    pub display_name: String,
-    pub channel_id: String,
-    pub channel_name: Option<String>,
-    pub webhook_url: String,
-    pub created_by: String,
-    pub created_at: i64,
-}
-
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(crate) struct WebhookCreatedResult {
-    pub id: String,
-    pub webhook_url: String,
-}
 
 #[tauri::command]
 pub(crate) async fn admin_list_webhooks(
     hub_url: String,
     state: State<'_, AppState>,
-) -> Result<Vec<WebhookInfo>, String> {
+) -> Result<Vec<Value>, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
     let resp = hub
         .get("/admin/webhooks")
@@ -141,7 +106,7 @@ pub(crate) async fn admin_create_webhook(
     display_name: String,
     avatar_url: Option<String>,
     state: State<'_, AppState>,
-) -> Result<WebhookCreatedResult, String> {
+) -> Result<Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
     let resp = hub
         .post("/admin/webhooks")
@@ -164,7 +129,7 @@ pub(crate) async fn admin_regenerate_webhook(
     hub_url: String,
     webhook_id: String,
     state: State<'_, AppState>,
-) -> Result<WebhookCreatedResult, String> {
+) -> Result<Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
     let resp = hub
         .patch(format!("/admin/webhooks/{webhook_id}"))

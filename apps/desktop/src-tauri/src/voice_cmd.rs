@@ -589,7 +589,7 @@ pub(crate) fn mic_test_stop(state: State<'_, AppState>) -> Result<(), String> {
 #[tauri::command]
 pub(crate) async fn voice_channel_participants(
     state: State<'_, AppState>,
-) -> Result<std::collections::HashMap<String, Vec<crate::types::VoiceParticipantInfo>>, String> {
+) -> Result<serde_json::Value, String> {
     let hub = crate::state::active_api(&state)?;
     hub.get("/voice/participants").send_json().await
 }

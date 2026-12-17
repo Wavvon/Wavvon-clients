@@ -1,9 +1,9 @@
 use crate::state::{active_api, active_ws_tx, AppState, WsCommand};
-use crate::types::ChannelInfo;
+use serde_json::Value;
 use tauri::State;
 
 #[tauri::command]
-pub(crate) async fn list_channels(state: State<'_, AppState>) -> Result<Vec<ChannelInfo>, String> {
+pub(crate) async fn list_channels(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     hub.get("/channels")
         .send()
@@ -38,7 +38,7 @@ pub(crate) async fn create_channel(
     spawner_name_template: Option<String>,
     nsfw: Option<bool>,
     state: State<'_, AppState>,
-) -> Result<ChannelInfo, String> {
+) -> Result<Value, String> {
     let hub = active_api(&state)?;
     hub.post("/channels")
         .json(&serde_json::json!({

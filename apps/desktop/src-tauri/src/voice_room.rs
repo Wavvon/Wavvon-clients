@@ -6,7 +6,7 @@
 
 use crate::local_store::load_voice_gains;
 use crate::state::{AppState, ZoneInfo};
-use crate::types::{AttenuationConfigInfo, VoiceParticipantInfo};
+use crate::types::AttenuationConfigInfo;
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, Weak};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::mpsc;
 use wavvon_sdk::error::VoiceError;
+use wavvon_sdk::events::VoiceParticipantInfo;
 use wavvon_sdk::voice::{Participant, Voice, VoiceEvent, Zone};
 use wavvon_sdk::{Error, Event, EventStream};
 use wavvon_voice::{InFrame, OutFrame};
@@ -490,6 +491,8 @@ fn info_of(p: &Participant) -> VoiceParticipantInfo {
     VoiceParticipantInfo {
         public_key: p.public_key.clone(),
         display_name: p.display_name.clone(),
+        sender_id: Some(p.sender_id),
+        visiting_from: None,
         muted: false,
         deafened: false,
     }

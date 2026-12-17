@@ -1,91 +1,9 @@
 use crate::state::{active_api, AppState};
+use serde_json::Value;
 use tauri::State;
 
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct AllianceInfo {
-    pub id: String,
-    pub name: String,
-    pub created_by: String,
-    pub created_at: i64,
-    /// The other member hubs, oldest first (`links.names`).
-    #[serde(default)]
-    pub member_hub_names: Vec<String>,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct AllianceMemberInfo {
-    pub hub_public_key: String,
-    pub hub_name: String,
-    pub hub_url: String,
-    pub joined_at: i64,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct AllianceDetail {
-    pub id: String,
-    pub name: String,
-    pub created_by: String,
-    pub created_at: i64,
-    pub members: Vec<AllianceMemberInfo>,
-    /// Whether this hub lists its opted-in members to the partners (`alliance.people`).
-    #[serde(default)]
-    pub people_visible: bool,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct AllianceInvite {
-    pub token: String,
-    pub alliance_id: String,
-    pub alliance_name: String,
-    pub hub_url: String,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct AllianceSharedChannel {
-    pub channel_id: String,
-    pub channel_name: String,
-    pub hub_public_key: String,
-    pub hub_name: String,
-    pub channel_type: String,
-    pub parent_id: Option<String>,
-    pub is_category: bool,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct PendingAllianceInvite {
-    pub id: String,
-    pub alliance_id: String,
-    pub alliance_name: String,
-    pub from_hub_url: String,
-    pub from_hub_name: String,
-    pub from_hub_public_key: String,
-    pub invite_token: String,
-    pub created_at: i64,
-    pub message: Option<String>,
-    /// What the inviter stated about the alliance (`links.names`).
-    #[serde(default)]
-    pub member_hub_names: Option<Vec<String>>,
-    #[serde(default)]
-    pub shared_channel_count: Option<i64>,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct ProxiedMessage {
-    pub id: String,
-    pub channel_id: String,
-    pub sender: String,
-    pub sender_name: Option<String>,
-    pub content: String,
-    pub created_at: i64,
-    pub edited_at: Option<i64>,
-    #[serde(default)]
-    pub attachments: Vec<serde_json::Value>,
-}
-
 #[tauri::command]
-pub(crate) async fn list_alliances(
-    state: State<'_, AppState>,
-) -> Result<Vec<AllianceInfo>, String> {
+pub(crate) async fn list_alliances(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     hub.get("/alliances").send_json().await
 }
@@ -95,14 +13,14 @@ pub(crate) async fn list_alliances(
 pub(crate) async fn get_alliance_members(
     alliance_id: String,
     state: State<'_, AppState>,
-) -> Result<Vec<AllianceMemberInfo>, String> {
+) -> Result<Value, String> {
     let hub = active_api(&state)?;
     let resp = hub
         .get(format!("/alliances/{alliance_id}"))
         .send_ok()
         .await?;
-    let detail: AllianceDetail = resp.json().map_err(|e| format!("Invalid: {e}"))?;
-    Ok(detail.members)
+    let mut detail: Value = resp.json().map_err(|e| format!("Invalid: {e}"))?;
+    Ok(detail["members"].take())
 }
 
 /// `GET /alliances/{id}/people`: one partner hub's opted-in members, paged.
@@ -134,7 +52,7 @@ pub(crate) async fn list_alliance_people(
 pub(crate) async fn get_alliance(
     alliance_id: String,
     state: State<'_, AppState>,
-) -> Result<AllianceDetail, String> {
+) -> Result<Value, String> {
     let hub = active_api(&state)?;
     hub.get(format!("/alliances/{alliance_id}"))
         .send_json()
@@ -160,7 +78,7 @@ pub(crate) async fn set_alliance_people_visible(
 pub(crate) async fn create_alliance(
     name: String,
     state: State<'_, AppState>,
-) -> Result<AllianceInfo, String> {
+) -> Result<Value, String> {
     let hub = active_api(&state)?;
     hub.post("/alliances")
         .json(&serde_json::json!({ "name": name }))
@@ -172,7 +90,7 @@ pub(crate) async fn create_alliance(
 pub(crate) async fn create_alliance_invite(
     alliance_id: String,
     state: State<'_, AppState>,
-) -> Result<AllianceInvite, String> {
+) -> Result<Value, String> {
     let hub = active_api(&state)?;
     hub.post(format!("/alliances/{alliance_id}/invite"))
         .send_json()
@@ -186,7 +104,7 @@ pub(crate) async fn join_alliance(
     invite_token: String,
     own_hub_public_url: String,
     state: State<'_, AppState>,
-) -> Result<AllianceDetail, String> {
+) -> Result<Value, String> {
     let hub = active_api(&state)?;
     hub.post("/alliances/join")
         .json(&serde_json::json!({
@@ -234,7 +152,7 @@ pub(crate) async fn send_alliance_push_invite(
 #[tauri::command]
 pub(crate) async fn list_pending_alliance_invites(
     state: State<'_, AppState>,
-) -> Result<Vec<PendingAllianceInvite>, String> {
+) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     hub.get("/alliances/pending-invites").send_json().await
 }
@@ -265,7 +183,7 @@ pub(crate) async fn respond_to_alliance_invite(
 pub(crate) async fn list_alliance_shared_channels(
     alliance_id: String,
     state: State<'_, AppState>,
-) -> Result<Vec<AllianceSharedChannel>, String> {
+) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     hub.get(format!("/alliances/{alliance_id}/channels"))
         .send_json()
@@ -278,7 +196,7 @@ pub(crate) async fn get_alliance_channel_messages(
     channel_id: String,
     cursor: Option<String>,
     state: State<'_, AppState>,
-) -> Result<Vec<ProxiedMessage>, String> {
+) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     let mut query = vec![("limit", "50".to_string())];
     if let Some(cursor) = cursor {
@@ -293,7 +211,7 @@ pub(crate) async fn get_alliance_channel_messages(
         .await?;
     // The hub pages newest first; the view, like get_messages', reads oldest
     // first.
-    let mut messages: Vec<ProxiedMessage> = resp.json().map_err(|e| format!("Invalid: {e}"))?;
+    let mut messages: Vec<Value> = resp.json().map_err(|e| format!("Invalid: {e}"))?;
     messages.reverse();
     Ok(messages)
 }

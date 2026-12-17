@@ -4,7 +4,7 @@ import { seatOf } from "../seat";
 import { getHomeHubDesignation } from "./identity";
 import { loadIdentity, masterPubkeyOf } from "../../identity/store";
 import type { FavoriteHub } from "@shared/types";
-import { BADGES_EARNED_CAP, BADGES_HIDE_CAP, readHubBadges, withProgramNames, type EarnedHubBadge } from "@wavvon/ui";
+import { BADGES_EARNED_CAP, BADGES_HIDE_CAP, readHubBadges, withProgramNames, type EarnedHubBadge, type RawHubProfile } from "@wavvon/ui";
 
 // My member profile on a specific hub — not necessarily the active one. The
 // app holds a live session (token) for every connected hub, so reading and
@@ -77,21 +77,7 @@ export async function getMyProfileOnHub(hubId: string, _accountPubkey: string): 
     hubFetchWithToken(s.hub_url, s.token, "/me"),
   ]);
   const own = (await meRes.json()) as { name_color?: string | null };
-  const p = (await res.json()) as {
-    display_name?: string | null;
-    avatar?: string | null;
-    bio?: string | null;
-    pronouns?: string | null;
-    status_message?: string | null;
-    activities?: string | null;
-    accent_color?: string | null;
-    name_color?: string | null;
-    cover?: string | null;
-    favorite_hubs?: FavoriteHub[];
-    show_hubs?: boolean;
-    badges?: { id: string; label: string; hidden?: boolean; icon?: string | null; program_pubkey?: string | null }[];
-    birthday?: string | null;
-  };
+  const p = (await res.json()) as RawHubProfile;
   const hides = hubSupports(hubId, BADGES_HIDE_CAP);
   const read = readHubBadges(p.badges, hides);
   const badges = await withProgramNames(read.badges, async () => {

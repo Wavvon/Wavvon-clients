@@ -536,7 +536,7 @@ pub fn run() {
 mod tests {
     use crate::local_store::{DefaultProfileFields, LocalProfile, StoredVoiceSettings};
     use crate::messages::urlencoding_emoji;
-    use crate::types::{default_approval_status, SavedHub};
+    use crate::types::SavedHub;
 
     #[test]
     fn urlencoding_emoji_passes_unreserved_chars_through() {
@@ -553,11 +553,6 @@ mod tests {
         assert_eq!(urlencoding_emoji("?&="), "%3F%26%3D");
         assert_eq!(urlencoding_emoji("\u{1F44D}"), "%F0%9F%91%8D");
         assert_eq!(urlencoding_emoji("\u{2764}"), "%E2%9D%A4");
-    }
-
-    #[test]
-    fn default_approval_status_is_approved() {
-        assert_eq!(default_approval_status(), "approved");
     }
 
     #[test]

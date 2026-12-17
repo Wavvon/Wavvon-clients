@@ -1,9 +1,7 @@
 use crate::hub_api::HubApi;
 use crate::state::{active_api, AppState};
-use crate::types::{
-    HubBranding, HubIcon, HubSettings, InfoResponse, MeInfo, PendingUser, RoleCategory, RoleInfo,
-    UserInfo,
-};
+use crate::types::{HubBranding, InfoResponse};
+use serde_json::Value;
 use tauri::State;
 
 // ---------------------------------------------------------------------------
@@ -13,12 +11,12 @@ use tauri::State;
 /// The full member roster of one hub, walking every page: the member list
 /// wants everyone, and stopping at one page while saying nothing is the bug the
 /// endpoint's pagination was added to fix.
-async fn all_users(hub: &HubApi) -> Result<Vec<UserInfo>, String> {
+async fn all_users(hub: &HubApi) -> Result<Vec<Value>, String> {
     let users = crate::paging::walk_pages(
         hub,
         "/users",
         &[],
-        |u: &UserInfo| Some(u.public_key.clone()),
+        crate::paging::field("public_key"),
         "list_users",
     )
     .await?;
@@ -29,7 +27,7 @@ async fn all_users(hub: &HubApi) -> Result<Vec<UserInfo>, String> {
 }
 
 #[tauri::command]
-pub(crate) async fn list_users(state: State<'_, AppState>) -> Result<Vec<UserInfo>, String> {
+pub(crate) async fn list_users(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     all_users(&active_api(&state)?).await
 }
 
@@ -39,15 +37,14 @@ pub(crate) async fn list_users(state: State<'_, AppState>) -> Result<Vec<UserInf
 pub(crate) async fn list_users_on_hub(
     hub_url: String,
     state: State<'_, AppState>,
-) -> Result<Vec<UserInfo>, String> {
+) -> Result<Vec<Value>, String> {
     all_users(&crate::state::api_for(&state, &hub_url)?).await
 }
 
 /// The hub sends a cached crest image as a path on itself.
-fn with_absolute_crest(mut user: UserInfo, hub_url: &str) -> UserInfo {
+fn with_absolute_crest(mut user: Value, hub_url: &str) -> Value {
     if let Some(url) = user
-        .crest
-        .as_mut()
+        .get_mut("crest")
         .and_then(|c| c.get_mut("image_url"))
         .filter(|u| u.as_str().is_some_and(|s| s.starts_with('/')))
     {
@@ -63,14 +60,13 @@ mod crest_tests {
 
     #[test]
     fn a_crest_image_path_becomes_a_hub_url() {
-        let user: UserInfo = serde_json::from_value(serde_json::json!({
+        let user = serde_json::json!({
             "public_key": "k", "display_name": null, "online": true,
             "crest": { "kind": "image", "image_url": "/crests/image/ab" }
-        }))
-        .unwrap();
+        });
         let user = with_absolute_crest(user, "https://hub.example/");
         assert_eq!(
-            user.crest.unwrap()["image_url"],
+            user["crest"]["image_url"],
             "https://hub.example/crests/image/ab"
         );
     }
@@ -81,7 +77,7 @@ mod crest_tests {
 // ---------------------------------------------------------------------------
 
 #[tauri::command]
-pub(crate) async fn get_me(state: State<'_, AppState>) -> Result<MeInfo, String> {
+pub(crate) async fn get_me(state: State<'_, AppState>) -> Result<Value, String> {
     let hub = active_api(&state)?;
     let res = hub
         .get("/me")
@@ -186,7 +182,7 @@ pub(crate) async fn update_hub_branding(
 // ---------------------------------------------------------------------------
 
 #[tauri::command]
-pub(crate) async fn list_roles(state: State<'_, AppState>) -> Result<Vec<RoleInfo>, String> {
+pub(crate) async fn list_roles(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     hub.get("/roles")
         .send()
@@ -207,7 +203,7 @@ pub(crate) async fn create_role(
     icon: Option<String>,
     category_id: Option<String>,
     state: State<'_, AppState>,
-) -> Result<RoleInfo, String> {
+) -> Result<Value, String> {
     let hub = active_api(&state)?;
     let mut body = serde_json::json!({
         "name": name,
@@ -246,7 +242,7 @@ pub(crate) async fn update_role(
     category_id: Option<String>,
     mentionable: Option<bool>,
     state: State<'_, AppState>,
-) -> Result<RoleInfo, String> {
+) -> Result<Value, String> {
     let hub = active_api(&state)?;
     let mut body = serde_json::json!({
         "name": name,
@@ -281,7 +277,7 @@ pub(crate) async fn update_role(
 pub(crate) async fn reorder_roles(
     role_ids: Vec<String>,
     state: State<'_, AppState>,
-) -> Result<Vec<RoleInfo>, String> {
+) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     hub.put("/roles/order")
         .json(&serde_json::json!({ "role_ids": role_ids }))
@@ -300,7 +296,7 @@ pub(crate) async fn delete_role(role_id: String, state: State<'_, AppState>) -> 
 pub(crate) async fn list_user_roles(
     target_public_key: String,
     state: State<'_, AppState>,
-) -> Result<Vec<RoleInfo>, String> {
+) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     hub.get(format!("/users/{target_public_key}/roles"))
         .send_json()
@@ -338,9 +334,7 @@ pub(crate) async fn unassign_role(
 // ---------------------------------------------------------------------------
 
 #[tauri::command]
-pub(crate) async fn list_role_categories(
-    state: State<'_, AppState>,
-) -> Result<Vec<RoleCategory>, String> {
+pub(crate) async fn list_role_categories(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     hub.get("/role-categories")
         .send()
@@ -355,7 +349,7 @@ pub(crate) async fn create_role_category(
     name: String,
     position: i64,
     state: State<'_, AppState>,
-) -> Result<RoleCategory, String> {
+) -> Result<Value, String> {
     let hub = active_api(&state)?;
     hub.post("/role-categories")
         .json(&serde_json::json!({ "name": name, "position": position }))
@@ -371,7 +365,7 @@ pub(crate) async fn update_role_category(
     icon: Option<String>,
     position: Option<i64>,
     state: State<'_, AppState>,
-) -> Result<RoleCategory, String> {
+) -> Result<Value, String> {
     let hub = active_api(&state)?;
     // Tri-state fields on the hub side (`Some(None)` clears, absent leaves
     // untouched) — Tauri collapses "omitted" and "explicit null" into the
@@ -414,15 +408,13 @@ pub(crate) async fn delete_role_category(
 // ---------------------------------------------------------------------------
 
 #[tauri::command]
-pub(crate) async fn get_hub_settings(state: State<'_, AppState>) -> Result<HubSettings, String> {
+pub(crate) async fn get_hub_settings(state: State<'_, AppState>) -> Result<Value, String> {
     let hub = active_api(&state)?;
     hub.get("/hub/settings").send_json().await
 }
 
 #[tauri::command]
-pub(crate) async fn list_pending_members(
-    state: State<'_, AppState>,
-) -> Result<Vec<PendingUser>, String> {
+pub(crate) async fn list_pending_members(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     crate::paging::fetch_all_pages_as(&hub, "/hub/pending", "public_key", "list_pending_members")
         .await
@@ -469,10 +461,10 @@ pub(crate) async fn reject_member(
 }
 
 #[tauri::command]
-pub(crate) async fn list_hub_icons(state: State<'_, AppState>) -> Result<Vec<HubIcon>, String> {
+pub(crate) async fn list_hub_icons(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     let resp = hub.get("/hub/icons").send_ok().await?;
-    resp.json::<Vec<HubIcon>>()
+    resp.json::<Vec<Value>>()
         .map_err(|e| format!("Parse error: {e}"))
 }
 
@@ -481,14 +473,14 @@ pub(crate) async fn create_hub_icon(
     name: String,
     svg_content: String,
     state: State<'_, AppState>,
-) -> Result<HubIcon, String> {
+) -> Result<Value, String> {
     let hub = active_api(&state)?;
     let resp = hub
         .post("/hub/icons")
         .json(&serde_json::json!({ "name": name, "svg_content": svg_content }))
         .send_ok()
         .await?;
-    resp.json::<HubIcon>()
+    resp.json::<Value>()
         .map_err(|e| format!("Parse error: {e}"))
 }
 
@@ -522,16 +514,6 @@ pub(crate) async fn delete_hub_icon(
 // Member admin structs + moderation
 // ---------------------------------------------------------------------------
 
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct MemberAdminInfo {
-    pub public_key: String,
-    pub display_name: Option<String>,
-    pub online: bool,
-    pub first_seen_at: i64,
-    pub last_seen_at: i64,
-    pub roles: Vec<RoleInfo>,
-}
-
 /// Public keys of the members whose display name or key matches `q`
 /// (`GET /users?q=`); the hub caps the query, this only forwards it.
 #[tauri::command]
@@ -540,27 +522,28 @@ pub(crate) async fn search_member_keys(
     state: State<'_, AppState>,
 ) -> Result<Vec<String>, String> {
     let hub = active_api(&state)?;
-    let users: Vec<UserInfo> = crate::paging::walk_pages(
+    let users: Vec<Value> = crate::paging::walk_pages(
         &hub,
         "/users",
         &[("q", q)],
-        |u: &UserInfo| Some(u.public_key.clone()),
+        crate::paging::field("public_key"),
         "search_member_keys",
     )
     .await?;
-    Ok(users.into_iter().map(|u| u.public_key).collect())
+    Ok(users
+        .iter()
+        .filter_map(crate::paging::field("public_key"))
+        .collect())
 }
 
 #[tauri::command]
-pub(crate) async fn list_hub_members(
-    state: State<'_, AppState>,
-) -> Result<Vec<MemberAdminInfo>, String> {
+pub(crate) async fn list_hub_members(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     crate::paging::walk_pages(
         &hub,
         "/hub/members",
         &[],
-        |m: &MemberAdminInfo| Some(m.public_key.clone()),
+        crate::paging::field("public_key"),
         "list_hub_members",
     )
     .await
@@ -668,19 +651,8 @@ pub(crate) async fn unmute_user_cmd(
     Ok(())
 }
 
-/// A mute when `expires_at` is null, a timeout otherwise: the hub keeps both
-/// in one table.
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct MuteInfo {
-    pub target_public_key: String,
-    pub muted_by: String,
-    pub reason: Option<String>,
-    pub expires_at: Option<i64>,
-    pub created_at: i64,
-}
-
 #[tauri::command]
-pub(crate) async fn list_mutes(state: State<'_, AppState>) -> Result<Vec<MuteInfo>, String> {
+pub(crate) async fn list_mutes(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     crate::paging::fetch_all_pages_as(&hub, "/moderation/mutes", "target_public_key", "list_mutes")
         .await
@@ -703,19 +675,6 @@ pub(crate) async fn timeout_user_cmd(
         }),
     )
     .await
-}
-
-/// Mirrors the hub's `ChannelBanByPubkeyResponse`. Desktop used to call a
-/// second set of routes under `/moderation/channels/{id}/bans` that wrote the
-/// same table under different field names and a weaker permission gate; those
-/// were folded into `/channels/{id}/bans` on the hub (2026-08-08).
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct ChannelBanInfo {
-    pub channel_id: String,
-    pub pubkey: String,
-    pub banned_by: String,
-    pub reason: Option<String>,
-    pub banned_at: i64,
 }
 
 #[tauri::command]
@@ -753,7 +712,7 @@ pub(crate) async fn channel_unban_user(
 pub(crate) async fn list_channel_bans(
     channel_id: String,
     state: State<'_, AppState>,
-) -> Result<Vec<ChannelBanInfo>, String> {
+) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     hub.get(format!("/channels/{channel_id}/bans"))
         .send_json()
@@ -764,46 +723,11 @@ pub(crate) async fn list_channel_bans(
 // Channel permission overwrites (Nested Channels §3.6)
 // ---------------------------------------------------------------------------
 
-#[derive(serde::Serialize, serde::Deserialize, Clone, Default)]
-pub(crate) struct ChannelOverwriteSet {
-    #[serde(default)]
-    pub allow: Vec<String>,
-    #[serde(default)]
-    pub deny: Vec<String>,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct ChannelRolePermissionsView {
-    pub role_id: String,
-    pub role_name: String,
-    pub overwrites: ChannelOverwriteSet,
-    pub inherited: Vec<String>,
-    pub effective: Vec<String>,
-}
-
-/// An alliance role as a channel's permissions list it (`alliance.roles`).
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct ChannelAllianceRolePermissionsView {
-    pub alliance_id: String,
-    pub alliance_name: String,
-    pub builtin: bool,
-    #[serde(flatten)]
-    pub view: ChannelRolePermissionsView,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct ChannelPermissionsResponse {
-    pub channel_id: String,
-    pub roles: Vec<ChannelRolePermissionsView>,
-    #[serde(default)]
-    pub alliance_roles: Vec<ChannelAllianceRolePermissionsView>,
-}
-
 #[tauri::command]
 pub(crate) async fn get_channel_permissions(
     channel_id: String,
     state: State<'_, AppState>,
-) -> Result<ChannelPermissionsResponse, String> {
+) -> Result<Value, String> {
     let hub = active_api(&state)?;
     hub.get(format!("/channels/{channel_id}/permissions"))
         .send_json()
@@ -817,7 +741,7 @@ pub(crate) async fn set_channel_role_permissions(
     allow: Vec<String>,
     deny: Vec<String>,
     state: State<'_, AppState>,
-) -> Result<ChannelRolePermissionsView, String> {
+) -> Result<Value, String> {
     let hub = active_api(&state)?;
     hub.put(format!("/channels/{channel_id}/permissions/{role_id}"))
         .json(&serde_json::json!({ "allow": allow, "deny": deny }))
@@ -838,20 +762,10 @@ pub(crate) async fn clear_channel_role_permissions(
     Ok(())
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct PermissionCatalogueEntry {
-    pub id: String,
-    /// `hub_and_channel` may also be set as a channel overwrite; `hub` may not,
-    /// and the hub answers 400 for one that tries.
-    pub scope: String,
-    /// Dotted prefix, so a screen groups without re-splitting the id.
-    pub group: String,
-}
-
 #[derive(serde::Deserialize)]
 struct PermissionCatalogueResponse {
     #[serde(default)]
-    permissions: Vec<PermissionCatalogueEntry>,
+    permissions: Vec<Value>,
 }
 
 /// GET /permissions — the permission catalogue this hub can express.
@@ -864,7 +778,7 @@ struct PermissionCatalogueResponse {
 #[tauri::command]
 pub(crate) async fn list_permission_catalogue(
     state: State<'_, AppState>,
-) -> Result<Vec<PermissionCatalogueEntry>, String> {
+) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     let resp = hub
         .get("/permissions")
@@ -879,14 +793,6 @@ pub(crate) async fn list_permission_catalogue(
     }
     let body: PermissionCatalogueResponse = resp.json().map_err(|e| format!("Invalid: {e}"))?;
     Ok(body.permissions)
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct VoiceMuteInfo {
-    pub target_public_key: String,
-    pub muted_by: String,
-    pub reason: Option<String>,
-    pub created_at: i64,
 }
 
 #[tauri::command]
@@ -919,24 +825,16 @@ pub(crate) async fn voice_unmute_user_cmd(
 }
 
 #[tauri::command]
-pub(crate) async fn list_voice_mutes(
-    state: State<'_, AppState>,
-) -> Result<Vec<VoiceMuteInfo>, String> {
+pub(crate) async fn list_voice_mutes(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     hub.get("/moderation/voice-mutes").send_json().await
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct TalkPowerInfo {
-    pub channel_id: String,
-    pub min_talk_power: i64,
 }
 
 #[tauri::command]
 pub(crate) async fn get_talk_power(
     channel_id: String,
     state: State<'_, AppState>,
-) -> Result<TalkPowerInfo, String> {
+) -> Result<Value, String> {
     let hub = active_api(&state)?;
     hub.get(format!("/channels/{channel_id}/talk-power"))
         .send_json()
@@ -961,16 +859,8 @@ pub(crate) async fn set_talk_power_cmd(
 // Bans + invites
 // ---------------------------------------------------------------------------
 
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct BanInfo {
-    pub target_public_key: String,
-    pub banned_by: String,
-    pub reason: Option<String>,
-    pub created_at: i64,
-}
-
 #[tauri::command]
-pub(crate) async fn list_bans(state: State<'_, AppState>) -> Result<Vec<BanInfo>, String> {
+pub(crate) async fn list_bans(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     crate::paging::fetch_all_pages_as(&hub, "/moderation/bans", "target_public_key", "list_bans")
         .await
@@ -988,20 +878,8 @@ pub(crate) async fn unban_user(
     Ok(())
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct InviteInfo {
-    pub code: String,
-    pub created_by: String,
-    pub max_uses: Option<i64>,
-    pub uses: i64,
-    pub expires_at: Option<i64>,
-    pub created_at: i64,
-    #[serde(default)]
-    pub grant_role_id: Option<String>,
-}
-
 #[tauri::command]
-pub(crate) async fn list_invites(state: State<'_, AppState>) -> Result<Vec<InviteInfo>, String> {
+pub(crate) async fn list_invites(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     crate::paging::fetch_all_pages_as(&hub, "/invites", "code", "list_invites").await
 }
@@ -1014,7 +892,7 @@ pub(crate) async fn create_invite(
     bound_pubkey: Option<String>,
     code: Option<String>,
     state: State<'_, AppState>,
-) -> Result<InviteInfo, String> {
+) -> Result<Value, String> {
     let hub = active_api(&state)?;
     let mut body = serde_json::json!({
         "max_uses": max_uses,
@@ -1086,26 +964,11 @@ pub(crate) async fn update_my_profile_on_hub(
 // `ReportsPage`, and this is the transport half.
 // ---------------------------------------------------------------------------
 
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(crate) struct Report {
-    pub id: String,
-    pub message_id: String,
-    pub message_content: Option<String>,
-    pub channel_id: String,
-    /// Who wrote the message, on a hub with `moderation.pages`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub message_author_pubkey: Option<String>,
-    pub reporter_pubkey: String,
-    pub reason: String,
-    pub reported_at: i64,
-    pub status: String,
-}
-
 #[tauri::command]
 pub(crate) async fn list_reports(
     status: Option<String>,
     state: State<'_, AppState>,
-) -> Result<Vec<Report>, String> {
+) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     // The vocabulary is ours ("pending", "reviewed"), so this validates rather
     // than escapes: anything else is a caller bug, and silently encoding it
@@ -1148,26 +1011,17 @@ pub(crate) async fn review_report(
     Ok(())
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(crate) struct MemberHistoryEntry {
-    pub source_hub_pubkey: String,
-    pub policy: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reason: Option<String>,
-    pub added_at: i64,
-}
-
 #[derive(serde::Deserialize)]
 struct MemberHistoryResponse {
     #[serde(default)]
-    entries: Vec<MemberHistoryEntry>,
+    entries: Vec<Value>,
 }
 
 #[tauri::command]
 pub(crate) async fn fetch_member_history(
     pubkey: String,
     state: State<'_, AppState>,
-) -> Result<Vec<MemberHistoryEntry>, String> {
+) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     let body: MemberHistoryResponse = hub
         .get(format!("/moderation/history/{pubkey}"))
@@ -1176,27 +1030,13 @@ pub(crate) async fn fetch_member_history(
     Ok(body.entries)
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(crate) struct BanlistFlag {
-    pub id: String,
-    pub subject_pubkey: String,
-    pub source_hub_pubkey: String,
-    /// The followed source's name, on a hub with `moderation.pages`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source_name: Option<String>,
-    pub reason: Option<String>,
-    pub listed_at: i64,
-    pub raised_at: i64,
-    pub status: String,
-}
-
 #[tauri::command]
 pub(crate) async fn list_banlist_flags(
     status: String,
     cursor: Option<String>,
     limit: Option<i64>,
     state: State<'_, AppState>,
-) -> Result<Vec<BanlistFlag>, String> {
+) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     let mut query = vec![("status", status)];
     if let Some(c) = cursor {
@@ -1230,46 +1070,6 @@ pub(crate) async fn dismiss_banlist_flag(
 // publishes its own, and the local overrides that win over both. Desktop had
 // no surface for any of it.
 // ---------------------------------------------------------------------------
-
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(crate) struct BanlistSource {
-    pub url: String,
-    pub policy: String,
-    pub added_at: i64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub issuer_pubkey: Option<String>,
-    /// The source hub's name and the entries its last sync left, on a hub
-    /// with `moderation.pages`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub entry_count: Option<i64>,
-}
-
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(crate) struct BanlistSettings {
-    pub publish_banlist: bool,
-    pub sources: Vec<BanlistSource>,
-}
-
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(crate) struct FederatedBanEntry {
-    pub source_hub_pubkey: String,
-    pub target_master_pubkey: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reason: Option<String>,
-    pub added_at: i64,
-    pub synced_at: i64,
-}
-
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(crate) struct BanlistOverride {
-    pub target_pubkey: String,
-    pub override_type: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reason: Option<String>,
-    pub created_at: i64,
-}
 
 /// Every banlist call is the same shape: admin auth on the active session, a
 /// JSON body or none, and the hub's own message on failure.
@@ -1314,9 +1114,7 @@ async fn banlist_send(
 }
 
 #[tauri::command]
-pub(crate) async fn get_banlist_settings(
-    state: State<'_, AppState>,
-) -> Result<BanlistSettings, String> {
+pub(crate) async fn get_banlist_settings(state: State<'_, AppState>) -> Result<Value, String> {
     banlist_request(
         &state,
         reqwest::Method::GET,
@@ -1330,7 +1128,7 @@ pub(crate) async fn get_banlist_settings(
 pub(crate) async fn get_banlist_entries(
     source: Option<String>,
     state: State<'_, AppState>,
-) -> Result<Vec<FederatedBanEntry>, String> {
+) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     let query: Vec<(&str, String)> = source
         .filter(|s| !s.is_empty())
@@ -1342,10 +1140,11 @@ pub(crate) async fn get_banlist_entries(
         "/admin/banlist/entries",
         &query,
         // An entry is keyed by the pair, so the cursor is too.
-        |e: &FederatedBanEntry| {
+        |e: &Value| {
             Some(format!(
                 "{}:{}",
-                e.source_hub_pubkey, e.target_master_pubkey
+                e["source_hub_pubkey"].as_str()?,
+                e["target_master_pubkey"].as_str()?
             ))
         },
         "get_banlist_entries",
@@ -1356,7 +1155,7 @@ pub(crate) async fn get_banlist_entries(
 #[tauri::command]
 pub(crate) async fn get_banlist_overrides(
     state: State<'_, AppState>,
-) -> Result<Vec<BanlistOverride>, String> {
+) -> Result<Vec<Value>, String> {
     banlist_request(
         &state,
         reqwest::Method::GET,
@@ -1479,64 +1278,10 @@ fn percent_encode(s: &str) -> String {
 // fields here would be a second place to keep in sync for no gain — the
 // section reads them in TypeScript.
 
-/// One outgoing webhook as the admin list reports it.
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(crate) struct OutgoingWebhookSummary {
-    pub id: String,
-    pub url: String,
-    pub display_name: Option<String>,
-    pub active: bool,
-    pub failure_count: i64,
-    pub last_delivery_at: Option<i64>,
-    pub last_failure_at: Option<i64>,
-    pub created_at: i64,
-    pub created_by_pubkey: String,
-    pub subscription_count: i64,
-}
-
-/// Carries the signing secret, which the hub shows once and never again.
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(crate) struct OutgoingWebhookCreatedResult {
-    pub id: String,
-    pub url: String,
-    pub display_name: Option<String>,
-    pub secret: String,
-}
-
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(crate) struct OutgoingWebhookDelivery {
-    pub id: String,
-    pub webhook_id: String,
-    pub event_type: String,
-    pub event_seq: Option<i64>,
-    pub attempted_at: i64,
-    pub attempt_number: i64,
-    pub status_code: Option<i64>,
-    pub success: bool,
-    pub error_msg: Option<String>,
-}
-
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(crate) struct EventSubscription {
-    pub event: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub channels: Option<Vec<String>>,
-}
-
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(crate) struct SubscriptionCount {
-    pub count: i64,
-}
-
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(crate) struct RotatedSecret {
-    pub secret: String,
-}
-
 #[tauri::command]
 pub(crate) async fn admin_list_outgoing_webhooks(
     state: State<'_, AppState>,
-) -> Result<Vec<OutgoingWebhookSummary>, String> {
+) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     let resp = hub
         .get("/admin/outgoing-webhooks")
@@ -1554,7 +1299,7 @@ pub(crate) async fn admin_create_outgoing_webhook(
     url: String,
     display_name: Option<String>,
     state: State<'_, AppState>,
-) -> Result<OutgoingWebhookCreatedResult, String> {
+) -> Result<Value, String> {
     let hub = active_api(&state)?;
     let resp = hub
         .post("/admin/outgoing-webhooks")
@@ -1623,7 +1368,7 @@ pub(crate) async fn admin_delete_outgoing_webhook(
 pub(crate) async fn admin_get_outgoing_webhook_subscriptions(
     id: String,
     state: State<'_, AppState>,
-) -> Result<Vec<EventSubscription>, String> {
+) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     let resp = hub
         .get(format!("/admin/outgoing-webhooks/{id}/subscriptions"))
@@ -1639,9 +1384,9 @@ pub(crate) async fn admin_get_outgoing_webhook_subscriptions(
 #[tauri::command]
 pub(crate) async fn admin_set_outgoing_webhook_subscriptions(
     id: String,
-    subscriptions: Vec<EventSubscription>,
+    subscriptions: Vec<Value>,
     state: State<'_, AppState>,
-) -> Result<SubscriptionCount, String> {
+) -> Result<Value, String> {
     let hub = active_api(&state)?;
     let resp = hub
         .put(format!("/admin/outgoing-webhooks/{id}/subscriptions"))
@@ -1659,7 +1404,7 @@ pub(crate) async fn admin_set_outgoing_webhook_subscriptions(
 pub(crate) async fn admin_rotate_outgoing_webhook_secret(
     id: String,
     state: State<'_, AppState>,
-) -> Result<RotatedSecret, String> {
+) -> Result<Value, String> {
     let hub = active_api(&state)?;
     let resp = hub
         .post(format!("/admin/outgoing-webhooks/{id}/rotate-secret"))
@@ -1699,7 +1444,7 @@ pub(crate) async fn admin_list_outgoing_webhook_deliveries(
     event_type: Option<String>,
     success: Option<bool>,
     state: State<'_, AppState>,
-) -> Result<Vec<OutgoingWebhookDelivery>, String> {
+) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     let mut query: Vec<(&str, String)> = Vec::new();
     if let Some(limit) = limit {

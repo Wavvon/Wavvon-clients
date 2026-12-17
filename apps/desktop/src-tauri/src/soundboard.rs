@@ -5,26 +5,16 @@
 //! currently running.
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
+use serde_json::Value;
 use tauri::State;
 
 use crate::hub_api::Multipart;
 use crate::state::AppState;
 
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct SoundboardClipInfo {
-    pub id: String,
-    pub name: String,
-    pub emoji: Option<String>,
-    pub uploader: String,
-    pub size_bytes: i64,
-    pub duration_ms: i64,
-    pub created_at: i64,
-}
-
 #[tauri::command]
 pub(crate) async fn soundboard_list_clips(
     state: State<'_, AppState>,
-) -> Result<Vec<SoundboardClipInfo>, String> {
+) -> Result<Vec<Value>, String> {
     // No cap on clips, so the library pages (Wavvon-server#448); a hub from
     // before that answers with all of them in one short page.
     let hub = crate::state::active_api(&state)?;
@@ -50,7 +40,7 @@ pub(crate) async fn soundboard_upload_clip(
     name: String,
     emoji: Option<String>,
     audio_b64: String,
-) -> Result<SoundboardClipInfo, String> {
+) -> Result<Value, String> {
     let hub = crate::state::active_api(&state)?;
     let bytes = B64
         .decode(audio_b64)
@@ -65,17 +55,9 @@ pub(crate) async fn soundboard_upload_clip(
     hub.post("/soundboard").multipart(form).send_json().await
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(crate) struct SoundboardSettings {
-    pub max_clip_secs: i64,
-    pub max_clip_bytes: i64,
-}
-
 /// The limits an upload is held to, on hubs with `soundboard.cliplimit`.
 #[tauri::command]
-pub(crate) async fn soundboard_get_settings(
-    state: State<'_, AppState>,
-) -> Result<SoundboardSettings, String> {
+pub(crate) async fn soundboard_get_settings(state: State<'_, AppState>) -> Result<Value, String> {
     let hub = crate::state::active_api(&state)?;
     hub.get("/soundboard/settings").send_json().await
 }
