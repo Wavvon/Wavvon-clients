@@ -1,5 +1,6 @@
 import { HubError, HubUnavailableError } from "@wavvon/sdk";
 import i18n from "@wavvon/i18n";
+import type { WavvonClient } from "@wavvon/sdk";
 import { clientForToken, type SessionClientOptions } from "./hubClients";
 import { activeSession } from "./session";
 
@@ -163,6 +164,36 @@ export async function hubFetchWithToken(
   );
   if (!response.ok) throwForStatus(response.status, response.statusText, response.url, refusal ?? "");
   return response;
+}
+
+type HubRest = WavvonClient["rest"];
+type RestResult<T> = { data?: T; error?: unknown; response: Response };
+
+/**
+ * One typed operation of the SDK against the active hub, with hubFetch's
+ * error texts: `run` gets the session's REST client and returns its
+ * `rest.GET(...)` (or POST, PUT, ...) result; a refusal throws the HubApiError
+ * hubFetch would have thrown for the same answer.
+ */
+export async function hubCall<T>(run: (rest: HubRest) => Promise<RestResult<T>>): Promise<T> {
+  const { hub_url, token } = activeSession();
+  return hubCallWithToken(hub_url, token, run);
+}
+
+/** `hubCall` against an explicit hub and token. */
+export async function hubCallWithToken<T>(
+  hub_url: string,
+  token: string,
+  run: (rest: HubRest) => Promise<RestResult<T>>,
+  who?: SessionClientOptions,
+): Promise<T> {
+  const client = await clientForToken(hub_url, token, who);
+  const { data, error, response } = await asHubApiError(hub_url, () => run(client.rest));
+  if (!response.ok) {
+    const text = typeof error === "string" ? error : error === undefined ? "" : JSON.stringify(error);
+    throwForStatus(response.status, response.statusText, response.url, text);
+  }
+  return data as T;
 }
 
 // Authenticated fetch against the active hub.

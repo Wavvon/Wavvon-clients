@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-hub-theme-remove"
+description = "Enables the hub_theme_remove command without any pre-configured scope."
+commands.allow = ["hub_theme_remove"]
+
+[[permission]]
+identifier = "deny-hub-theme-remove"
+description = "Denies the hub_theme_remove command without any pre-configured scope."
+commands.deny = ["hub_theme_remove"]

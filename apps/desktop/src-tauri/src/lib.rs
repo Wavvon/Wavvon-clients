@@ -21,6 +21,7 @@ mod home_hub;
 mod http;
 mod hub_api;
 mod hub_session;
+mod hub_settings;
 mod identity;
 mod identity_cmd;
 mod lobby;
@@ -248,6 +249,25 @@ pub fn run() {
             stickers::hub_theme_save,
             stickers::hub_theme_package,
             stickers::hub_language_upload,
+            hub_settings::hub_settings_get,
+            hub_settings::hub_settings_patch,
+            hub_settings::crest_policy_get,
+            hub_settings::crest_policy_put,
+            hub_settings::crest_get,
+            hub_settings::crest_put,
+            hub_settings::widget_list,
+            hub_settings::widget_create,
+            hub_settings::widget_update,
+            hub_settings::widget_remove,
+            hub_settings::widget_preview,
+            hub_settings::emoji_list,
+            hub_settings::emoji_upload,
+            hub_settings::emoji_delete,
+            hub_settings::emoji_rename,
+            hub_settings::hub_themes_list,
+            hub_settings::hub_theme_use,
+            hub_settings::hub_theme_remove,
+            hub_settings::hub_language_remove,
             prefs_blob::sticker_collection_get,
             prefs_blob::sticker_collection_update,
             prefs_blob::synced_setting_get,

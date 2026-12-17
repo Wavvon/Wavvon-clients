@@ -5,11 +5,11 @@ import { readInfo } from "../utils/publicHub";
 
 export function makeInviteLandingActions(hubUrl: string): InviteLandingActions {
   const base = hubUrl.replace(/\/+$/, "");
-  const patch = (body: object) => invoke("sticker_api", { method: "PATCH", path: "/hub", body }).then(() => {});
+  const patch = (body: object) => invoke("hub_settings_patch", { body }).then(() => {});
   return {
     load: async () => {
       const [s, info, crest] = (await Promise.all([
-        invoke("sticker_api", { method: "GET", path: "/hub/settings", body: null }),
+        invoke("hub_settings_get"),
         readInfo(hubUrl),
         dataOrNull(() => publicHub(hubUrl).GET("/crest")),
       ])) as [{ landing?: HubLanding }, { spoken_languages?: string[]; description?: string | null; created_at?: number }, { member_count_approx?: number; online_count?: number } | null];

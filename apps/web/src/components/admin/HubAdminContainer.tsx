@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { hubFetch, searchMemberKeys, activeHubSupports, badgeCatalogueActions, getApplicationResponse, rejectApplication, getAttachmentSettings, saveAttachmentSettings } from "@platform";
+import { hubCall, searchMemberKeys, activeHubSupports, badgeCatalogueActions, getApplicationResponse, rejectApplication, getAttachmentSettings, saveAttachmentSettings } from "@platform";
 import {
   submitToDirectory, loadDirectoryListing,
   listAdminRecoveryRequests, approveRecoveryRequest, denyRecoveryRequest,
@@ -8,6 +8,8 @@ import { HubAdminPage, SettingsModal, readDisclosures } from "@wavvon/ui";
 import { DISCOVERY_URL } from "../../constants";
 import type { InviteLandingActions, WidgetActions } from "@wavvon/ui";
 import type { HubLanding } from "@wavvon/core";
+
+type HubPatch = { landing_image?: string; landing_colors?: string[]; spoken_languages?: string[] };
 import {
   rolesActions, rolesActionsWithOrder, rolesActionsWithEveryoneOrder, memberRoleActions, serverTagsActions, inviteActions,
   webhookActions, auditLogActions,
@@ -121,13 +123,13 @@ export function HubAdminContainer({
   const inviteLandingActions = useMemo<InviteLandingActions | undefined>(() => {
     if (!activeHubUrl) return undefined;
     const base = activeHubUrl.replace(/\/+$/, "");
-    const patch = (body: object) => hubFetch("/hub", { method: "PATCH", body: JSON.stringify(body) }).then(() => {});
+    const patch = (body: HubPatch) => hubCall((rest) => rest.PATCH("/hub", { body })).then(() => {});
     return {
       load: async () => {
         const [s, info, crest] = (await Promise.all([
-          hubFetch("/hub/settings").then((r) => r.json()),
-          hubFetch("/info").then((r) => r.json()),
-          hubFetch("/crest").then((r) => r.json()).catch(() => null),
+          hubCall((rest) => rest.GET("/hub/settings")),
+          hubCall((rest) => rest.GET("/info")),
+          hubCall((rest) => rest.GET("/crest")).catch(() => null),
         ])) as [{ landing?: HubLanding }, { spoken_languages?: string[]; description?: string | null; created_at?: number }, { member_count_approx?: number; online_count?: number } | null];
         return {
           // The path never changes, so a fresh query keeps a replaced image out of the cache.
@@ -186,7 +188,7 @@ export function HubAdminContainer({
         discoveryUrl={DISCOVERY_URL ?? undefined}
         loadDirectoryListing={directoryListing}
         pendingMembers={hubAdmin.hubAdminPending}
-        onApproveMember={(pk) => hubFetch(`/hub/pending/${pk}/approve`, { method: "POST" })
+        onApproveMember={(pk) => hubCall((rest) => rest.POST("/hub/pending/{pubkey}/approve", { params: { path: { pubkey: pk } } }))
           .then(() => hubAdmin.dropPending(pk)).catch(() => {})}
         loadApplication={getApplicationResponse}
         rejectAny={activeHubSupports("admission.rejectany")}
@@ -218,12 +220,12 @@ export function HubAdminContainer({
         supportsBoundInvites={activeHubSupports("invites.bound")}
         supportsCustomInviteCode={activeHubSupports("invites.customcode")}
         onCreateInvite={(maxUses, expiresIn, grantRoleId, boundPubkey, code) =>
-          hubFetch("/invites", { method: "POST", body: JSON.stringify({ max_uses: maxUses, expires_in_seconds: expiresIn, grant_role_id: grantRoleId, bound_pubkey: boundPubkey, ...(code ? { code } : {}) }) })
-            .then((r) => r.json() as Promise<InviteInfo>)
+          hubCall((rest) => rest.POST("/invites", { body: { max_uses: maxUses, expires_in_seconds: expiresIn, grant_role_id: grantRoleId, bound_pubkey: boundPubkey, ...(code ? { code } : {}) } }))
+            .then((r) => r as InviteInfo)
             .then((inv) => { hubAdmin.addInvite(inv); return inv; })
         }
         onRevokeInvite={(code) => {
-          hubFetch(`/invites/${code}`, { method: "DELETE" }).catch(() => {});
+          hubCall((rest) => rest.DELETE("/invites/{code}", { params: { path: { code } } })).catch(() => {});
           hubAdmin.removeInvite(code);
         }}
         channels={channels}

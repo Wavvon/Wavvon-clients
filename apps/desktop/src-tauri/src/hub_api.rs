@@ -51,6 +51,70 @@ impl HubApi {
         &self.hub_url
     }
 
+    /// One typed operation of the SDK, answered as `HubRequest::send` answers:
+    /// whatever the hub said, with its status, and `NoAnswer` only when
+    /// nothing answered. `f` builds the operation on the generated client,
+    /// e.g. `|api| async move { api.get_hub_settings().send().await }`.
+    pub(crate) async fn op<T, E, F, Fut>(&self, f: F) -> Result<HubAnswer, NoAnswer>
+    where
+        F: Fn(wavvon_sdk::generated::Client) -> Fut,
+        Fut: std::future::Future<
+            Output = Result<
+                wavvon_sdk::generated::ResponseValue<T>,
+                wavvon_sdk::generated::Error<E>,
+            >,
+        >,
+        E: std::fmt::Debug,
+    {
+        let resp = self
+            .client
+            .call_raw(f)
+            .await
+            .map_err(|e| NoAnswer(sdk_error_text(&e)))?;
+        Ok(HubAnswer {
+            status: StatusCode::from_u16(resp.status).map_err(|e| NoAnswer(e.to_string()))?,
+            body: resp.body,
+        })
+    }
+
+    /// `op`, with a non-2xx status as the error, as `HubRequest::send_ok`.
+    pub(crate) async fn op_ok<T, E, F, Fut>(&self, f: F) -> Result<HubAnswer, String>
+    where
+        F: Fn(wavvon_sdk::generated::Client) -> Fut,
+        Fut: std::future::Future<
+            Output = Result<
+                wavvon_sdk::generated::ResponseValue<T>,
+                wavvon_sdk::generated::Error<E>,
+            >,
+        >,
+        E: std::fmt::Debug,
+    {
+        let resp = self.op(f).await.map_err(|e| format!("Failed: {e}"))?;
+        if !resp.status().is_success() {
+            return Err(resp.text());
+        }
+        Ok(resp)
+    }
+
+    /// `op_ok`, then the body read as `D`, as `HubRequest::send_json`. Use
+    /// `serde_json::Value` to relay an answer as the hub sent it.
+    pub(crate) async fn op_json<D: DeserializeOwned, T, E, F, Fut>(&self, f: F) -> Result<D, String>
+    where
+        F: Fn(wavvon_sdk::generated::Client) -> Fut,
+        Fut: std::future::Future<
+            Output = Result<
+                wavvon_sdk::generated::ResponseValue<T>,
+                wavvon_sdk::generated::Error<E>,
+            >,
+        >,
+        E: std::fmt::Debug,
+    {
+        self.op_ok(f)
+            .await?
+            .json()
+            .map_err(|e| format!("Invalid: {e}"))
+    }
+
     pub(crate) fn get(&self, path: impl Into<String>) -> HubRequest {
         self.request(Method::GET, path)
     }
@@ -203,6 +267,12 @@ impl HubRequest {
             .json()
             .map_err(|e| format!("Invalid: {e}"))
     }
+}
+
+/// A JSON body from the shell, read as the generated request type; one that
+/// does not fit is refused with the reason instead of being sent.
+pub(crate) fn typed_body<B: DeserializeOwned>(body: Value) -> Result<B, String> {
+    serde_json::from_value(body).map_err(|e| format!("Invalid: {e}"))
 }
 
 /// What an SDK failure says to the person using the app.

@@ -10,7 +10,7 @@ export function makeHubLanguagesActions(hubUrl: string): HubLanguagesActions {
     },
     fetch: (sha256) => withReadableErrors(hubUrl, () => readHubLangPackBytes(hubUrl, sha256)),
     remove: async (sha256) => {
-      await invoke("sticker_api", { method: "DELETE", path: `/hub/languages/${encodeURIComponent(sha256)}`, body: null });
+      await invoke("hub_language_remove", { sha256 });
     },
   };
 }

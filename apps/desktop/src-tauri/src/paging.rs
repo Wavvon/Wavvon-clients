@@ -66,6 +66,35 @@ where
         .iter()
         .map(|(k, v)| ((*k).to_string(), v.clone()))
         .collect();
+    walk_pages_with(
+        move |cursor, limit| {
+            let mut req = hub
+                .get(path.as_str())
+                .query(&query)
+                .query(&[("limit", limit.to_string())]);
+            if let Some(c) = cursor {
+                req = req.query(&[("cursor", c)]);
+            }
+            req.send_json()
+        },
+        cursor_of,
+        label,
+    )
+    .await
+}
+
+/// `walk_pages` with the page fetch supplied by the caller (a typed
+/// operation), which gets the cursor and the page size to ask for.
+pub(crate) async fn walk_pages_with<T, F, Fut>(
+    mut fetch: F,
+    cursor_of: impl Fn(&T) -> Option<String> + Send + 'static,
+    label: &str,
+) -> Result<Vec<T>, String>
+where
+    T: Send + 'static,
+    F: FnMut(Option<String>, u64) -> Fut + Send + 'static,
+    Fut: std::future::Future<Output = Result<Vec<T>, String>> + Send + 'static,
+{
     let last_page = Arc::new(AtomicUsize::new(0));
     let seen = last_page.clone();
 
@@ -77,16 +106,10 @@ where
         },
         cursor_of,
         move |cursor, limit| {
-            let mut req = hub
-                .get(path.as_str())
-                .query(&query)
-                .query(&[("limit", limit.to_string())]);
-            if let Some(c) = cursor {
-                req = req.query(&[("cursor", c)]);
-            }
+            let page = fetch(cursor, limit);
             let seen = seen.clone();
             async move {
-                let page: Vec<T> = req.send_json().await.map_err(Error::Request)?;
+                let page: Vec<T> = page.await.map_err(Error::Request)?;
                 seen.store(page.len(), Ordering::Relaxed);
                 Ok(page)
             }

@@ -1,6 +1,7 @@
 use crate::state::{active_api, AppState};
 use serde_json::Value;
 use tauri::State;
+use wavvon_sdk::generated::types::{UpdateAdminSettingsListingBody, UpdateAdminSettingsTagsBody};
 
 #[tauri::command]
 pub(crate) async fn get_discovery_settings(
@@ -8,8 +9,7 @@ pub(crate) async fn get_discovery_settings(
 ) -> Result<serde_json::Value, String> {
     let hub = active_api(&state)?;
     let res = hub
-        .get("/admin/settings/tags")
-        .send()
+        .op(|api| async move { api.get_admin_settings_tags().send().await })
         .await
         .map_err(|e| e.to_string())?;
     if !res.status().is_success() {
@@ -29,14 +29,16 @@ pub(crate) async fn set_discovery_tags(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    let mut body = serde_json::json!({ "tags": tags, "nsfw": nsfw });
-    if let Some(emoji) = emoji {
-        body["emoji"] = serde_json::json!(emoji);
-    }
+    let body = UpdateAdminSettingsTagsBody {
+        tags,
+        nsfw: Some(nsfw),
+        emoji,
+    };
     let res = hub
-        .patch("/admin/settings/tags")
-        .json(&body)
-        .send()
+        .op(|api| {
+            let body = body.clone();
+            async move { api.update_admin_settings_tags().body(body).send().await }
+        })
         .await
         .map_err(|e| e.to_string())?;
     if !res.status().is_success() {
@@ -52,10 +54,11 @@ pub(crate) async fn fetch_link_preview(
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let encoded = crate::messages::urlencoding_emoji(&url);
     let resp = hub
-        .get(format!("/preview?url={}", encoded))
-        .send()
+        .op(|api| {
+            let url = url.clone();
+            async move { api.get_preview().url(url).send().await }
+        })
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
@@ -72,9 +75,12 @@ pub(crate) async fn set_hub_listed(
 ) -> Result<(), String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
     let res = hub
-        .patch("/admin/settings/listing")
-        .json(&serde_json::json!({ "listed": listed }))
-        .send()
+        .op(|api| async move {
+            api.update_admin_settings_listing()
+                .body(UpdateAdminSettingsListingBody { listed })
+                .send()
+                .await
+        })
         .await
         .map_err(|e| e.to_string())?;
     if !res.status().is_success() {

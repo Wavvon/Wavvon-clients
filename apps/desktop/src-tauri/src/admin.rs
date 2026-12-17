@@ -1,8 +1,11 @@
-use crate::hub_api::HubApi;
+use crate::hub_api::{typed_body, HubApi};
 use crate::state::{active_api, AppState};
 use crate::types::{HubBranding, InfoResponse};
 use serde_json::Value;
 use tauri::State;
+use wavvon_sdk::generated::types::{
+    CreateHubIconBody, CreateInviteBody, RejectHubPendingBody, UpdateHubBody, UpdateHubIconBody,
+};
 
 // ---------------------------------------------------------------------------
 // User list
@@ -102,8 +105,7 @@ pub(crate) async fn get_me(state: State<'_, AppState>) -> Result<Value, String> 
 pub(crate) async fn get_hub_branding(state: State<'_, AppState>) -> Result<HubBranding, String> {
     let hub = active_api(&state)?;
     let info: InfoResponse = hub
-        .get("/info")
-        .send()
+        .op(|api| async move { api.get_info().send().await })
         .await
         .map_err(|e| format!("Failed: {e}"))?
         .json()
@@ -135,29 +137,26 @@ pub(crate) async fn update_hub_branding(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    let resp = hub
-        .patch("/hub")
-        .json(&serde_json::json!({
-            "name": name,
-            "description": description,
-            "icon": icon,
-            "require_approval": require_approval,
-            "min_security_level": min_security_level,
-            "max_channel_depth": max_channel_depth,
-            "default_invite_role_id": default_invite_role_id,
-            "timezone": timezone,
-            "birthdays_enabled": birthdays_enabled,
-            "afk_channel_id": afk_channel_id,
-            "afk_timeout_secs": afk_timeout_secs,
-            "name_color_mode": name_color_mode,
-            "max_attachment_bytes": max_attachment_bytes,
-        }))
-        .send()
-        .await
-        .map_err(|e| format!("Failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
+    let body: UpdateHubBody = typed_body(serde_json::json!({
+        "name": name,
+        "description": description,
+        "icon": icon,
+        "require_approval": require_approval,
+        "min_security_level": min_security_level,
+        "max_channel_depth": max_channel_depth,
+        "default_invite_role_id": default_invite_role_id,
+        "timezone": timezone,
+        "birthdays_enabled": birthdays_enabled,
+        "afk_channel_id": afk_channel_id,
+        "afk_timeout_secs": afk_timeout_secs,
+        "name_color_mode": name_color_mode,
+        "max_attachment_bytes": max_attachment_bytes,
+    }))?;
+    hub.op_ok(|api| {
+        let body = body.clone();
+        async move { api.update_hub().body(body).send().await }
+    })
+    .await?;
 
     if let Some(active_id) = state.active_hub.lock().unwrap().clone() {
         if let Some(s) = state.hubs.lock().unwrap().get_mut(&active_id) {
@@ -410,14 +409,34 @@ pub(crate) async fn delete_role_category(
 #[tauri::command]
 pub(crate) async fn get_hub_settings(state: State<'_, AppState>) -> Result<Value, String> {
     let hub = active_api(&state)?;
-    hub.get("/hub/settings").send_json().await
+    hub.op_json(|api| async move { api.get_hub_settings().send().await })
+        .await
 }
 
 #[tauri::command]
 pub(crate) async fn list_pending_members(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
-    crate::paging::fetch_all_pages_as(&hub, "/hub/pending", "public_key", "list_pending_members")
-        .await
+    crate::paging::walk_pages_with(
+        move |cursor, limit| {
+            let hub = hub.clone();
+            async move {
+                hub.op_json::<Vec<Value>, _, _, _, _>(|api| {
+                    let cursor = cursor.clone();
+                    async move {
+                        let mut req = api.list_hub_pending().limit(limit);
+                        if let Some(c) = cursor {
+                            req = req.cursor(c);
+                        }
+                        req.send().await
+                    }
+                })
+                .await
+            }
+        },
+        crate::paging::field("public_key"),
+        "list_pending_members",
+    )
+    .await
 }
 
 #[tauri::command]
@@ -426,9 +445,11 @@ pub(crate) async fn approve_member(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    hub.post(format!("/hub/pending/{target_public_key}/approve"))
-        .send_ok()
-        .await?;
+    hub.op_ok(|api| {
+        let key = target_public_key.clone();
+        async move { api.approve_hub_pending().pubkey(key).send().await }
+    })
+    .await?;
     Ok(())
 }
 
@@ -440,9 +461,16 @@ pub(crate) async fn application_response(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = active_api(&state)?;
-    hub.get(format!("/admin/application/responses/{target_public_key}"))
-        .send_json()
-        .await
+    hub.op_json(|api| {
+        let key = target_public_key.clone();
+        async move {
+            api.get_admin_application_response()
+                .pubkey(key)
+                .send()
+                .await
+        }
+    })
+    .await
 }
 
 /// Reject a pending joiner's application, with a reason they will read.
@@ -453,17 +481,22 @@ pub(crate) async fn reject_member(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    hub.post(format!("/hub/pending/{target_public_key}/reject"))
-        .json(&serde_json::json!({ "reason": reason }))
-        .send_ok()
-        .await?;
+    let body = RejectHubPendingBody { reason };
+    hub.op_ok(|api| {
+        let key = target_public_key.clone();
+        let body = body.clone();
+        async move { api.reject_hub_pending().pubkey(key).body(body).send().await }
+    })
+    .await?;
     Ok(())
 }
 
 #[tauri::command]
 pub(crate) async fn list_hub_icons(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
-    let resp = hub.get("/hub/icons").send_ok().await?;
+    let resp = hub
+        .op_ok(|api| async move { api.list_hub_icons().send().await })
+        .await?;
     resp.json::<Vec<Value>>()
         .map_err(|e| format!("Parse error: {e}"))
 }
@@ -475,10 +508,12 @@ pub(crate) async fn create_hub_icon(
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
     let hub = active_api(&state)?;
+    let body = CreateHubIconBody { name, svg_content };
     let resp = hub
-        .post("/hub/icons")
-        .json(&serde_json::json!({ "name": name, "svg_content": svg_content }))
-        .send_ok()
+        .op_ok(|api| {
+            let body = body.clone();
+            async move { api.create_hub_icon().body(body).send().await }
+        })
         .await?;
     resp.json::<Value>()
         .map_err(|e| format!("Parse error: {e}"))
@@ -491,10 +526,12 @@ pub(crate) async fn rename_hub_icon(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    hub.patch(format!("/hub/icons/{icon_id}"))
-        .json(&serde_json::json!({ "name": name }))
-        .send_ok()
-        .await?;
+    let body = UpdateHubIconBody { name };
+    hub.op_ok(|api| {
+        let (id, body) = (icon_id.clone(), body.clone());
+        async move { api.update_hub_icon().icon_id(id).body(body).send().await }
+    })
+    .await?;
     Ok(())
 }
 
@@ -504,9 +541,11 @@ pub(crate) async fn delete_hub_icon(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    hub.delete(format!("/hub/icons/{icon_id}"))
-        .send_ok()
-        .await?;
+    hub.op_ok(|api| {
+        let id = icon_id.clone();
+        async move { api.delete_hub_icon().icon_id(id).send().await }
+    })
+    .await?;
     Ok(())
 }
 
@@ -522,10 +561,23 @@ pub(crate) async fn search_member_keys(
     state: State<'_, AppState>,
 ) -> Result<Vec<String>, String> {
     let hub = active_api(&state)?;
-    let users: Vec<Value> = crate::paging::walk_pages(
-        &hub,
-        "/users",
-        &[("q", q)],
+    let users: Vec<Value> = crate::paging::walk_pages_with(
+        move |cursor, limit| {
+            let (hub, q) = (hub.clone(), q.clone());
+            async move {
+                hub.op_json::<Vec<Value>, _, _, _, _>(|api| {
+                    let (q, cursor) = (q.clone(), cursor.clone());
+                    async move {
+                        let mut req = api.list_users().q(q).limit(limit);
+                        if let Some(c) = cursor {
+                            req = req.cursor(c);
+                        }
+                        req.send().await
+                    }
+                })
+                .await
+            }
+        },
         crate::paging::field("public_key"),
         "search_member_keys",
     )
@@ -539,10 +591,23 @@ pub(crate) async fn search_member_keys(
 #[tauri::command]
 pub(crate) async fn list_hub_members(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
-    crate::paging::walk_pages(
-        &hub,
-        "/hub/members",
-        &[],
+    crate::paging::walk_pages_with(
+        move |cursor, limit| {
+            let hub = hub.clone();
+            async move {
+                hub.op_json::<Vec<Value>, _, _, _, _>(|api| {
+                    let cursor = cursor.clone();
+                    async move {
+                        let mut req = api.list_hub_members().limit(limit as i64);
+                        if let Some(c) = cursor {
+                            req = req.cursor(c);
+                        }
+                        req.send().await
+                    }
+                })
+                .await
+            }
+        },
         crate::paging::field("public_key"),
         "list_hub_members",
     )
@@ -881,7 +946,27 @@ pub(crate) async fn unban_user(
 #[tauri::command]
 pub(crate) async fn list_invites(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
-    crate::paging::fetch_all_pages_as(&hub, "/invites", "code", "list_invites").await
+    crate::paging::walk_pages_with(
+        move |cursor, limit| {
+            let hub = hub.clone();
+            async move {
+                hub.op_json::<Vec<Value>, _, _, _, _>(|api| {
+                    let cursor = cursor.clone();
+                    async move {
+                        let mut req = api.list_invites().limit(limit);
+                        if let Some(c) = cursor {
+                            req = req.cursor(c);
+                        }
+                        req.send().await
+                    }
+                })
+                .await
+            }
+        },
+        crate::paging::field("code"),
+        "list_invites",
+    )
+    .await
 }
 
 #[tauri::command]
@@ -894,22 +979,28 @@ pub(crate) async fn create_invite(
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
     let hub = active_api(&state)?;
-    let mut body = serde_json::json!({
+    let body: CreateInviteBody = typed_body(serde_json::json!({
         "max_uses": max_uses,
         "expires_in_seconds": expires_in_seconds,
         "grant_role_id": grant_role_id,
         "bound_pubkey": bound_pubkey,
-    });
-    if let Some(c) = code {
-        body["code"] = c.into();
-    }
-    hub.post("/invites").json(&body).send_json().await
+        "code": code,
+    }))?;
+    hub.op_json(|api| {
+        let body = body.clone();
+        async move { api.create_invite().body(body).send().await }
+    })
+    .await
 }
 
 #[tauri::command]
 pub(crate) async fn revoke_invite(code: String, state: State<'_, AppState>) -> Result<(), String> {
     let hub = active_api(&state)?;
-    hub.delete(format!("/invites/{code}")).send_ok().await?;
+    hub.op_ok(|api| {
+        let code = code.clone();
+        async move { api.delete_invite().code(code).send().await }
+    })
+    .await?;
     Ok(())
 }
 
