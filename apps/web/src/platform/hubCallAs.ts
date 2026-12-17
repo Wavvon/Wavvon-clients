@@ -1,4 +1,5 @@
-import { hubFetch, hubFetchWithToken } from "./http";
+import type { WavvonClient } from "@wavvon/sdk";
+import { hubCall, hubCallWithToken } from "./http";
 import { activeSession } from "./session";
 import { loadToken, saveToken } from "./storage";
 import { hubClient, loginToHub } from "./commands/hubAuth";
@@ -15,7 +16,7 @@ async function tokenForAccount(account: IdentityRecord, hub_url: string, hub_id:
   return res.token;
 }
 
-// Authenticated fetch against the ACTIVE hub, but presenting whichever local
+// One typed SDK operation against the ACTIVE hub, but presenting whichever local
 // account is being MANAGED rather than the one currently switched into (see
 // AccountTab.tsx's "Managing" selector). This is the mechanism behind
 // "manage any on-device account without switching" for hub-side state that
@@ -23,19 +24,18 @@ async function tokenForAccount(account: IdentityRecord, hub_url: string, hub_id:
 // signature-authoritative (home hubs, device certs — those just get signed
 // locally with the selected account's own master seed and don't need this).
 //
-// When the selected account IS the active one this is just hubFetch — no
+// When the selected account IS the active one this is just hubCall — no
 // separate token, no separate session, nothing extra cached.
-export async function hubFetchAs(
+export async function hubCallAs<T>(
   account: IdentityRecord,
-  path: string,
-  init?: RequestInit,
-): Promise<Response> {
+  run: (rest: WavvonClient["rest"]) => Promise<{ data?: T; error?: unknown; response: Response }>,
+): Promise<T> {
   if (account.id === getActiveAccountId()) {
-    return hubFetch(path, init);
+    return hubCall(run);
   }
   const { hub_url, hub_id } = activeSession();
   const token = await tokenForAccount(account, hub_url, hub_id);
-  return hubFetchWithToken(hub_url, token, path, init, {
+  return hubCallWithToken(hub_url, token, run, {
     identity: account,
     onSession: (renewed) => saveToken(hub_id, renewed.token, false, account.id),
   });

@@ -1,7 +1,13 @@
 use crate::http::{public, refusal_text, url_of, ATTEMPT_TIMEOUT, MAX_ATTEMPTS};
+use crate::hub_api::{read_answer, read_ok, typed_body};
 use crate::state::AppState;
 use serde_json::Value;
 use tauri::State;
+use wavvon_sdk::generated::types::{
+    ListAdminSurveyResponsesStatus, PatchAdminSettingsChallengeBody, PatchAdminSettingsLobbyBody,
+    SetAdminApplicationBody, SetAdminSurveyBody, SubmitApplicationBody, SubmitLobbyPowBody,
+    SubmitSurveyBody,
+};
 
 // =============================================================================
 // Security Level Lobby
@@ -13,15 +19,10 @@ pub(crate) async fn lobby_status(
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let resp = hub
-        .get("/lobby/status")
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
-    resp.json().map_err(|e| format!("Invalid response: {e}"))
+    read_answer(
+        hub.op(|api| async move { api.get_lobby_status().send().await })
+            .await,
+    )
 }
 
 #[tauri::command]
@@ -31,16 +32,14 @@ pub(crate) async fn lobby_submit_proof(
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let resp = hub
-        .post("/lobby/submit-pow")
-        .json(&serde_json::json!({ "pow_proof": pow_proof }))
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
-    resp.json().map_err(|e| format!("Invalid response: {e}"))
+    let body = SubmitLobbyPowBody { pow_proof };
+    read_answer(
+        hub.op(|api| {
+            let body = body.clone();
+            async move { api.submit_lobby_pow().body(body).send().await }
+        })
+        .await,
+    )
 }
 
 #[tauri::command]
@@ -49,15 +48,10 @@ pub(crate) async fn lobby_get_welcome(
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let resp = hub
-        .get("/lobby/welcome")
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
-    resp.json().map_err(|e| format!("Invalid response: {e}"))
+    read_answer(
+        hub.op(|api| async move { api.get_lobby_welcome().send().await })
+            .await,
+    )
 }
 
 #[tauri::command]
@@ -68,16 +62,17 @@ pub(crate) async fn set_lobby_settings(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let resp = hub
-        .patch("/admin/settings/lobby")
-        .json(&serde_json::json!({ "lobby_enabled": lobby_enabled, "welcome_md": welcome_md }))
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
-    Ok(())
+    let body = PatchAdminSettingsLobbyBody {
+        lobby_enabled: Some(lobby_enabled),
+        welcome_md,
+    };
+    read_ok(
+        hub.op(|api| {
+            let body = body.clone();
+            async move { api.patch_admin_settings_lobby().body(body).send().await }
+        })
+        .await,
+    )
 }
 
 // =============================================================================
@@ -122,19 +117,17 @@ pub(crate) async fn set_challenge_settings(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let resp = hub
-        .patch("/admin/settings/challenge")
-        .json(&serde_json::json!({
-            "challenge_mode": challenge_mode,
-            "challenge_difficulty": challenge_difficulty,
-        }))
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
-    Ok(())
+    let body: PatchAdminSettingsChallengeBody = typed_body(serde_json::json!({
+        "challenge_mode": challenge_mode,
+        "challenge_difficulty": challenge_difficulty,
+    }))?;
+    read_ok(
+        hub.op(|api| {
+            let body = body.clone();
+            async move { api.patch_admin_settings_challenge().body(body).send().await }
+        })
+        .await,
+    )
 }
 
 // =============================================================================
@@ -147,15 +140,10 @@ pub(crate) async fn survey_current(
     state: State<'_, AppState>,
 ) -> Result<Option<Value>, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let resp = hub
-        .get("/survey/current")
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
-    resp.json().map_err(|e| format!("Invalid response: {e}"))
+    read_answer(
+        hub.op(|api| async move { api.get_survey_current().send().await })
+            .await,
+    )
 }
 
 #[tauri::command]
@@ -166,16 +154,15 @@ pub(crate) async fn survey_submit(
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let resp = hub
-        .post("/survey/submit")
-        .json(&serde_json::json!({ "survey_id": survey_id, "answers": answers }))
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
-    resp.json().map_err(|e| format!("Invalid response: {e}"))
+    let body: SubmitSurveyBody =
+        typed_body(serde_json::json!({ "survey_id": survey_id, "answers": answers }))?;
+    read_answer(
+        hub.op(|api| {
+            let body = body.clone();
+            async move { api.submit_survey().body(body).send().await }
+        })
+        .await,
+    )
 }
 
 /// The hub's join application (join-forms.md), for a joiner it holds pending.
@@ -184,7 +171,11 @@ pub(crate) async fn application_form(
     hub_url: String,
     state: State<'_, AppState>,
 ) -> Result<Option<Value>, String> {
-    application_get(&state, &hub_url, "application").await
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    read_answer(
+        hub.op(|api| async move { api.get_application().send().await })
+            .await,
+    )
 }
 
 /// The join application read before joining (join-forms.md), from the public
@@ -210,24 +201,11 @@ pub(crate) async fn application_status(
     hub_url: String,
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
-    application_get(&state, &hub_url, "application/status").await
-}
-
-async fn application_get<T: serde::de::DeserializeOwned>(
-    state: &AppState,
-    hub_url: &str,
-    path: &str,
-) -> Result<T, String> {
-    let hub = crate::state::api_for(state, hub_url)?;
-    let resp = hub
-        .get(format!("/{path}"))
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
-    resp.json().map_err(|e| format!("Invalid response: {e}"))
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    read_answer(
+        hub.op(|api| async move { api.get_application_status().send().await })
+            .await,
+    )
 }
 
 #[tauri::command]
@@ -238,24 +216,24 @@ pub(crate) async fn application_submit(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let resp = hub
-        .post("/application")
-        .json(&serde_json::json!({ "survey_id": survey_id, "answers": answers }))
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
-    Ok(())
+    let body: SubmitApplicationBody =
+        typed_body(serde_json::json!({ "survey_id": survey_id, "answers": answers }))?;
+    read_ok(
+        hub.op(|api| {
+            let body = body.clone();
+            async move { api.submit_application().body(body).send().await }
+        })
+        .await,
+    )
 }
 
 /// Which join form an admin command edits: the onboarding survey when absent,
 /// the join application when asked. Anything else is a caller bug, said so.
-fn admin_form_path(form: Option<&str>) -> Result<&'static str, String> {
+/// True for the application.
+fn is_application_form(form: Option<&str>) -> Result<bool, String> {
     match form {
-        None | Some("survey") => Ok("survey"),
-        Some("application") => Ok("application"),
+        None | Some("survey") => Ok(false),
+        Some("application") => Ok(true),
         Some(other) => Err(format!("unknown join form '{other}'")),
     }
 }
@@ -267,15 +245,14 @@ pub(crate) async fn survey_admin_get(
     state: State<'_, AppState>,
 ) -> Result<Option<Value>, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let resp = hub
-        .get(format!("/admin/{}", admin_form_path(form.as_deref())?))
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
-    resp.json().map_err(|e| format!("Invalid response: {e}"))
+    let res = if is_application_form(form.as_deref())? {
+        hub.op(|api| async move { api.get_admin_application().send().await })
+            .await
+    } else {
+        hub.op(|api| async move { api.get_admin_survey().send().await })
+            .await
+    };
+    read_answer(res)
 }
 
 #[tauri::command]
@@ -286,16 +263,22 @@ pub(crate) async fn survey_admin_put(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let resp = hub
-        .put(format!("/admin/{}", admin_form_path(form.as_deref())?))
-        .json(&survey)
-        .send()
+    let res = if is_application_form(form.as_deref())? {
+        let body: SetAdminApplicationBody = typed_body(survey)?;
+        hub.op(|api| {
+            let body = body.clone();
+            async move { api.set_admin_application().body(body).send().await }
+        })
         .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
-    Ok(())
+    } else {
+        let body: SetAdminSurveyBody = typed_body(survey)?;
+        hub.op(|api| {
+            let body = body.clone();
+            async move { api.set_admin_survey().body(body).send().await }
+        })
+        .await
+    };
+    read_ok(res)
 }
 
 #[tauri::command]
@@ -305,10 +288,29 @@ pub(crate) async fn survey_admin_responses(
     state: State<'_, AppState>,
 ) -> Result<Vec<Value>, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    crate::paging::walk_pages(
-        &hub,
-        "/admin/survey/responses",
-        &[("status", status)],
+    let status: ListAdminSurveyResponsesStatus = status
+        .parse()
+        .map_err(|_| format!("unsupported response status: {status}"))?;
+    crate::paging::walk_pages_with(
+        move |cursor, limit| {
+            let hub = hub.clone();
+            async move {
+                hub.op_json::<Vec<Value>, _, _, _, _>(|api| {
+                    let cursor = cursor.clone();
+                    async move {
+                        let mut req = api
+                            .list_admin_survey_responses()
+                            .limit(limit as i64)
+                            .status(status);
+                        if let Some(c) = cursor {
+                            req = req.cursor(c);
+                        }
+                        req.send().await
+                    }
+                })
+                .await
+            }
+        },
         crate::paging::field("response_id"),
         "survey_admin_responses",
     )

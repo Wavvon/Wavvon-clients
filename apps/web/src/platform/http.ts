@@ -12,8 +12,8 @@ export class HubApiError extends Error {
 }
 
 // A hub-side per-account list (dm-blocks) 404s or
-// 403s when the account being managed (via hubFetchAs — see
-// platform/hubFetchAs.ts) has never joined the active hub. Sections managing
+// 403s when the account being managed (via hubCallAs — see
+// platform/hubCallAs.ts) has never joined the active hub. Sections managing
 // a non-active account use this to show a friendly "not a member" notice
 // instead of a raw error string.
 export function isNotMemberError(e: unknown): boolean {
@@ -128,9 +128,8 @@ export async function asHubApiError<T>(
   }
 }
 
-// Authenticated fetch against an explicit hub + token — the shared core
-// behind both hubFetch (active session) and hubFetchAs (a non-active local
-// account's background-acquired token; see platform/hubFetchAs.ts). The request
+// Authenticated fetch against an explicit hub + token, the core behind
+// hubFetch (active session). The request
 // goes through the hub's SDK client: bearer, reads retried, writes retried only
 // on a 429, one re-login on a 401.
 export async function hubFetchWithToken(

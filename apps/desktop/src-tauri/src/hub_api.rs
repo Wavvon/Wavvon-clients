@@ -269,6 +269,28 @@ impl HubRequest {
     }
 }
 
+/// The answer of an `op`, read the way the commands that predate it read their
+/// own: "Request failed: ..." when nothing answered, the hub's words on a
+/// refusal, "Invalid response: ..." on a body that does not parse.
+pub(crate) fn read_answer<T: DeserializeOwned>(
+    res: Result<HubAnswer, NoAnswer>,
+) -> Result<T, String> {
+    let resp = res.map_err(|e| format!("Request failed: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(resp.text());
+    }
+    resp.json().map_err(|e| format!("Invalid response: {e}"))
+}
+
+/// `read_answer` for a call whose answer nobody reads.
+pub(crate) fn read_ok(res: Result<HubAnswer, NoAnswer>) -> Result<(), String> {
+    let resp = res.map_err(|e| format!("Request failed: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(resp.text());
+    }
+    Ok(())
+}
+
 /// A JSON body from the shell, read as the generated request type; one that
 /// does not fit is refused with the reason instead of being sent.
 pub(crate) fn typed_body<B: DeserializeOwned>(body: Value) -> Result<B, String> {
@@ -522,6 +544,25 @@ mod tests {
             "{sent}"
         );
         assert!(sent.ends_with("--\r\n"), "{sent}");
+    }
+
+    #[tokio::test]
+    async fn an_op_is_read_as_the_older_commands_read_theirs() {
+        let (hub, _) = hub(vec![(403, "not yours"), (200, "{}"), (200, "nope")]).await;
+        let status = |hub: &HubApi| {
+            let hub = hub.clone();
+            async move {
+                hub.op(|api| async move { api.get_lobby_status().send().await })
+                    .await
+            }
+        };
+        assert_eq!(
+            read_answer::<Value>(status(&hub).await).unwrap_err(),
+            "not yours"
+        );
+        assert!(read_ok(status(&hub).await).is_ok());
+        let err = read_answer::<Value>(status(&hub).await).unwrap_err();
+        assert!(err.starts_with("Invalid response: "), "{err}");
     }
 
     #[tokio::test]

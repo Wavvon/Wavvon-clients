@@ -10,7 +10,7 @@ import { refreshHubInfo, listHubs } from "../commands/hubs";
 // version comes from whichever hub served the page, so what a hub can do has
 // to be asked, per hub, and never derived from a version string.
 
-// No DOM environment here (see hubFetchAs.test.ts, same shim) — the
+// No DOM environment here (see hubCallAs.test.ts, same shim) — the
 // last-known-capabilities fallback reads localStorage through storage.ts.
 const localStorageData: Record<string, string> = {};
 vi.stubGlobal("localStorage", {

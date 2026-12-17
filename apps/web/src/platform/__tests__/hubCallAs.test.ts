@@ -2,9 +2,9 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { setActiveAccountId, type IdentityRecord } from "../../identity/store";
 import { setSession, setActiveHubId, resetHubSessions } from "../session";
 import { stubFetch, clientFor } from "./fetchStub";
-import { hubFetchAs } from "../hubFetchAs";
+import { hubCallAs } from "../hubCallAs";
 
-// hubFetchAs (see platform/hubFetchAs.ts) is the mechanism behind "manage any
+// hubCallAs (see platform/hubCallAs.ts) is the mechanism behind "manage any
 // on-device account without switching": it authenticates as a SELECTED
 // account against the ACTIVE hub, caching the resulting token under that
 // account's own namespaced storage — the same place its own session would
@@ -73,16 +73,16 @@ beforeEach(async () => {
   await clientFor(HUB_URL, "active-token");
 });
 
-describe("hubFetchAs", () => {
-  it("is just hubFetch (the active session's own token) when the selected account IS active", async () => {
+describe("hubCallAs", () => {
+  it("is just hubCall (the active session's own token) when the selected account IS active", async () => {
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-      expect(url).toBe(`${HUB_URL}/some/path`);
+      expect(url).toBe(`${HUB_URL}/lobby/status`);
       expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer active-token");
       return new Response("{}", { status: 200 });
     });
     stubFetch(fetchMock);
 
-    await hubFetchAs(activeAccount, "/some/path");
+    await hubCallAs(activeAccount, (rest) => rest.GET("/lobby/status"));
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -97,15 +97,14 @@ describe("hubFetchAs", () => {
       if (url === `${HUB_URL}/auth/verify`) {
         return new Response(JSON.stringify({ token: "token-for-other" }), { status: 200 });
       }
-      if (url === `${HUB_URL}/some/path`) {
+      if (url === `${HUB_URL}/lobby/status`) {
         return new Response("{}", { status: 200 });
       }
       throw new Error(`unexpected fetch ${url}`);
     });
     stubFetch(fetchMock);
 
-    const res = await hubFetchAs(otherAccount, "/some/path");
-    expect(res.ok).toBe(true);
+    await hubCallAs(otherAccount, (rest) => rest.GET("/lobby/status"));
 
     // Cached under wavvon:acct:<otherAccount.id>:wavvon:token:<hub_id> — the
     // exact key that account's own session would use once it becomes active
@@ -125,7 +124,7 @@ describe("hubFetchAs", () => {
     sessionStorageData[cachedKey] = "already-cached-token";
 
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-      if (url === `${HUB_URL}/some/path`) {
+      if (url === `${HUB_URL}/lobby/status`) {
         expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer already-cached-token");
         return new Response("{}", { status: 200 });
       }
@@ -133,7 +132,7 @@ describe("hubFetchAs", () => {
     });
     stubFetch(fetchMock);
 
-    await hubFetchAs(otherAccount, "/some/path");
+    await hubCallAs(otherAccount, (rest) => rest.GET("/lobby/status"));
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
