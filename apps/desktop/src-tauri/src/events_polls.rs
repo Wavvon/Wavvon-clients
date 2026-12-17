@@ -1,6 +1,11 @@
+use crate::hub_api::{plain_json, typed_body};
 use crate::state::{active_api, AppState};
 use serde::Deserialize;
+use serde_json::Value;
 use tauri::State;
+use wavvon_sdk::generated::types::{
+    CreateChannelPollBody, CreateEventBody, CreateEventSquadRoomBody, RsvpEventBody, VotePollBody,
+};
 
 // =============================================================================
 // Events
@@ -15,6 +20,9 @@ pub(crate) struct EventSlotInput {
     capacity: Option<i64>,
 }
 
+// The answers of delete, RSVP, create and the plain reads below are not
+// looked at for a status: a refusal has always read as the parse failure (or
+// as nothing) here, and still does.
 #[tauri::command]
 pub(crate) async fn delete_event(
     hub_url: String,
@@ -22,8 +30,12 @@ pub(crate) async fn delete_event(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let url = format!("/events/{}", event_id);
-    hub.delete(&url).send().await.map_err(|e| e.to_string())?;
+    hub.op(|api| {
+        let event_id = event_id.clone();
+        async move { api.delete_event().event_id(event_id).send().await }
+    })
+    .await
+    .map_err(String::from)?;
     Ok(())
 }
 
@@ -34,21 +46,21 @@ pub(crate) async fn get_hub_events(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let mut query = vec![
-        ("upcoming", "true".to_string()),
-        ("limit", "50".to_string()),
-    ];
-    // A hub that predates the filter ignores it and answers the hub-wide list.
-    if let Some(id) = channel_id {
-        query.push(("channel_id", id));
-    }
-    let res = hub
-        .get("/events")
-        .query(&query)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    res.json().map_err(|e| e.to_string())
+    hub.op(|api| {
+        let channel_id = channel_id.clone();
+        async move {
+            let mut req = api.list_events().upcoming(true).limit(50);
+            // A hub that predates the filter ignores it and answers the
+            // hub-wide list.
+            if let Some(id) = channel_id {
+                req = req.channel_id(id);
+            }
+            req.send().await
+        }
+    })
+    .await
+    .map_err(String::from)?
+    .json()
 }
 
 #[tauri::command]
@@ -60,11 +72,14 @@ pub(crate) async fn rsvp_event_hub(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    hub.post(format!("/events/{}/rsvp", event_id))
-        .json(&serde_json::json!({ "status": status, "slot_id": slot_id }))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
+    let body: RsvpEventBody =
+        typed_body(serde_json::json!({ "status": status, "slot_id": slot_id }))?;
+    hub.op(|api| {
+        let (event_id, body) = (event_id.clone(), body.clone());
+        async move { api.rsvp_event().event_id(event_id).body(body).send().await }
+    })
+    .await
+    .map_err(String::from)?;
     Ok(())
 }
 
@@ -116,13 +131,14 @@ pub(crate) async fn create_event_hub(
     if let Some(p) = propagate_to_children {
         body["propagate_to_children"] = serde_json::Value::Bool(p);
     }
-    let res = hub
-        .post("/events")
-        .json(&body)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    res.json().map_err(|e| e.to_string())
+    let body: CreateEventBody = typed_body(body)?;
+    hub.op(|api| {
+        let body = body.clone();
+        async move { api.create_event().body(body).send().await }
+    })
+    .await
+    .map_err(String::from)?
+    .json()
 }
 
 #[tauri::command]
@@ -132,9 +148,13 @@ pub(crate) async fn get_event(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let url = format!("/events/{}", event_id);
-    let res = hub.get(&url).send().await.map_err(|e| e.to_string())?;
-    res.json().map_err(|e| e.to_string())
+    hub.op(|api| {
+        let event_id = event_id.clone();
+        async move { api.get_event().event_id(event_id).send().await }
+    })
+    .await
+    .map_err(String::from)?
+    .json()
 }
 
 /// GET /events/:id/assignments — staging-panel data surface (events.md
@@ -146,9 +166,13 @@ pub(crate) async fn get_event_assignments(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let url = format!("/events/{}/assignments", event_id);
-    let res = hub.get(&url).send().await.map_err(|e| e.to_string())?;
-    res.json().map_err(|e| e.to_string())
+    hub.op(|api| {
+        let event_id = event_id.clone();
+        async move { api.list_event_assignments().event_id(event_id).send().await }
+    })
+    .await
+    .map_err(String::from)?
+    .json()
 }
 
 /// GET /events/:id/rsvps — full RSVP list (events.md §7.5 "Unassigned"
@@ -160,9 +184,13 @@ pub(crate) async fn get_event_rsvps(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let url = format!("/events/{}/rsvps", event_id);
-    let res = hub.get(&url).send().await.map_err(|e| e.to_string())?;
-    res.json().map_err(|e| e.to_string())
+    hub.op(|api| {
+        let event_id = event_id.clone();
+        async move { api.list_event_rsvps().event_id(event_id).send().await }
+    })
+    .await
+    .map_err(String::from)?
+    .json()
 }
 
 /// POST /events/:id/squad-rooms — auto-spawned squad channels (events.md
@@ -176,17 +204,24 @@ pub(crate) async fn create_event_squad_rooms(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let url = format!("/events/{}/squad-rooms", event_id);
-    let res = hub
-        .post(&url)
-        .json(&serde_json::json!({ "count": count, "name_prefix": name_prefix }))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        return Err(res.text());
+    let mut body = serde_json::json!({ "count": count });
+    if let Some(prefix) = name_prefix {
+        body["name_prefix"] = Value::String(prefix);
     }
-    res.json().map_err(|e| e.to_string())
+    let body: CreateEventSquadRoomBody = typed_body(body)?;
+    plain_json(
+        hub.op(|api| {
+            let (event_id, body) = (event_id.clone(), body.clone());
+            async move {
+                api.create_event_squad_room()
+                    .event_id(event_id)
+                    .body(body)
+                    .send()
+                    .await
+            }
+        })
+        .await,
+    )
 }
 
 // =============================================================================
@@ -200,11 +235,13 @@ pub(crate) async fn vote_poll(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = active_api(&state)?;
-    hub.post(format!("/polls/{poll_id}/vote"))
-        .json(&serde_json::json!({ "option_ids": option_ids }))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
+    let body = VotePollBody { option_ids };
+    hub.op(|api| {
+        let (poll_id, body) = (poll_id.clone(), body.clone());
+        async move { api.vote_poll().poll_id(poll_id).body(body).send().await }
+    })
+    .await
+    .map_err(String::from)?;
 
     // The vote endpoint returns 204 with no body, but MessageRowActions'
     // `votePoll` needs the updated `Poll` back for optimistic UI (same
@@ -213,12 +250,14 @@ pub(crate) async fn vote_poll(
     // the body, `options` as a JSON-encoded string, plus separate
     // `totals`/`your_vote`) and reshape
     // into the flat `Poll` client type.
-    let res = hub
-        .get(format!("/polls/{poll_id}"))
-        .send()
+    let raw: serde_json::Value = hub
+        .op(|api| {
+            let poll_id = poll_id.clone();
+            async move { api.get_poll().poll_id(poll_id).send().await }
+        })
         .await
-        .map_err(|e| e.to_string())?;
-    let raw: serde_json::Value = res.json().map_err(|e| e.to_string())?;
+        .map_err(String::from)?
+        .json()?;
 
     let poll = raw.clone();
     let raw_options: Vec<serde_json::Value> = match poll.get("options") {
@@ -287,7 +326,6 @@ pub(crate) async fn create_poll(
     // /channels/{channel_id}/polls — there is no bare /polls create route),
     // and the hub's CreatePollRequest wants `{id, text}` option objects plus
     // `ends_at`, not a bare string array / `closes_at`.
-    let url = format!("/channels/{}/polls", channel_id);
     let option_objects: Vec<serde_json::Value> = options
         .iter()
         .enumerate()
@@ -300,13 +338,20 @@ pub(crate) async fn create_poll(
     if let Some(ts) = closes_at {
         body["ends_at"] = serde_json::Value::Number(ts.into());
     }
-    let res = hub
-        .post(&url)
-        .json(&body)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    res.json().map_err(|e| e.to_string())
+    let body: CreateChannelPollBody = typed_body(body)?;
+    hub.op(|api| {
+        let (channel_id, body) = (channel_id.clone(), body.clone());
+        async move {
+            api.create_channel_poll()
+                .channel_id(channel_id)
+                .body(body)
+                .send()
+                .await
+        }
+    })
+    .await
+    .map_err(String::from)?
+    .json()
 }
 
 #[tauri::command]
@@ -320,8 +365,27 @@ pub(crate) async fn get_channel_polls(
     // /channels/{channel_id}/polls) — there is no bare /polls?channel_id=
     // listing route. The response shape (PollListItem) already matches the
     // client's flat `Poll`/`PollOption` types field-for-field.
-    let url = format!("/channels/{}/polls", channel_id);
-    let rows = crate::paging::fetch_all_pages(&hub, &url, "id", "list_polls").await?;
+    let rows = crate::paging::walk_pages_with(
+        move |cursor, limit| {
+            let (hub, channel_id) = (hub.clone(), channel_id.clone());
+            async move {
+                hub.op_json::<Vec<Value>, _, _, _, _>(|api| {
+                    let (channel_id, cursor) = (channel_id.clone(), cursor.clone());
+                    async move {
+                        let mut req = api.list_channel_polls().channel_id(channel_id).limit(limit);
+                        if let Some(c) = cursor {
+                            req = req.cursor(c);
+                        }
+                        req.send().await
+                    }
+                })
+                .await
+            }
+        },
+        crate::paging::field("id"),
+        "list_polls",
+    )
+    .await?;
     Ok(serde_json::Value::Array(rows))
 }
 
@@ -332,7 +396,11 @@ pub(crate) async fn delete_poll(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let url = format!("/polls/{}", poll_id);
-    hub.delete(&url).send().await.map_err(|e| e.to_string())?;
+    hub.op(|api| {
+        let poll_id = poll_id.clone();
+        async move { api.delete_poll().poll_id(poll_id).send().await }
+    })
+    .await
+    .map_err(String::from)?;
     Ok(())
 }

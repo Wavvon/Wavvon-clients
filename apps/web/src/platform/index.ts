@@ -53,6 +53,8 @@ export {
   addReaction,
   removeReaction,
   searchMessages,
+  searchHub,
+  getThreadReplies,
   subscribeChannel,
   unsubscribeChannel,
   getUnreadCounts,

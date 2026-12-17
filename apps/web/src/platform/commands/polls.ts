@@ -1,6 +1,6 @@
-import { hubFetch } from "../http";
+import { hubCall } from "../http";
 import { activeHubCapabilities } from "../session";
-import { fetchAllPages, LIST_CURSOR_CAP, LIST_MAX_PAGES, LIST_PAGE_SIZE } from "./paged";
+import { fetchAllPages, LIST_CURSOR_CAP, LIST_MAX_PAGES, LIST_PAGE_SIZE, pageQuery } from "./paged";
 import type { Poll } from "@shared/types";
 
 export async function createPoll(
@@ -10,11 +10,12 @@ export async function createPoll(
   endsAt?: number,
 ): Promise<Poll> {
   const optionObjects = options.map((text, i) => ({ id: String(i), text }));
-  const res = await hubFetch(`/channels/${channelId}/polls`, {
-    method: "POST",
-    body: JSON.stringify({ question, options: optionObjects, ends_at: endsAt ?? null }),
-  });
-  const raw = await res.json() as Record<string, unknown>;
+  const raw = (await hubCall((rest) =>
+    rest.POST("/channels/{channel_id}/polls", {
+      params: { path: { channel_id: channelId } },
+      body: { question, options: optionObjects, ends_at: endsAt ?? null },
+    }),
+  )) as unknown as Record<string, unknown>;
   const rawOptions: Array<{ id: string; text: string }> =
     typeof raw.options === "string" ? JSON.parse(raw.options as string) : (raw.options as Array<{ id: string; text: string }>);
   const poll: Poll = {
@@ -39,20 +40,25 @@ export async function getPolls(channelId: string): Promise<Poll[]> {
     maxPages: LIST_MAX_PAGES,
     cursorOf: (p) => p.id,
     fetchPage: async (params) =>
-      (await (
-        await hubFetch(`/channels/${channelId}/polls${params ? `?${params}` : ""}`)
-      ).json()) as Poll[],
+      (await hubCall((rest) =>
+        rest.GET("/channels/{channel_id}/polls", {
+          params: { path: { channel_id: channelId }, query: pageQuery(params) },
+        }),
+      )) as unknown as Poll[],
     label: "getPolls",
   });
 }
 
 export async function votePoll(pollId: string, optionId: string): Promise<Poll> {
-  await hubFetch(`/polls/${pollId}/vote`, {
-    method: "POST",
-    body: JSON.stringify({ option_ids: [optionId] }),
-  });
-  const updated = await hubFetch(`/polls/${pollId}`);
-  const raw = await updated.json() as Record<string, unknown>;
+  await hubCall((rest) =>
+    rest.POST("/polls/{poll_id}/vote", {
+      params: { path: { poll_id: pollId } },
+      body: { option_ids: [optionId] },
+    }),
+  );
+  const raw = (await hubCall((rest) =>
+    rest.GET("/polls/{poll_id}", { params: { path: { poll_id: pollId } } }),
+  )) as unknown as Record<string, unknown>;
   // The hub flattens the poll into the response body (PollWithTotals).
   const rawPoll = raw;
   const rawOptions: Array<{ id: string; text: string }> =
@@ -80,5 +86,5 @@ export async function votePoll(pollId: string, optionId: string): Promise<Poll> 
 }
 
 export async function deletePoll(pollId: string): Promise<void> {
-  await hubFetch(`/polls/${pollId}`, { method: "DELETE" });
+  await hubCall((rest) => rest.DELETE("/polls/{poll_id}", { params: { path: { poll_id: pollId } } }));
 }

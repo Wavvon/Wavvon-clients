@@ -1,18 +1,25 @@
 import { forumPage, FORUM_PAGE_SIZE } from "@wavvon/ui";
-import { hubFetch } from "../http";
+import { hubCall } from "../http";
 import type { PostListResponse, PostSummary, PostDetail, ReplyView, ForumTagDef } from "../../types";
 
 export async function forumListPosts(channelId: string, cursor?: string, tagId?: string): Promise<PostListResponse> {
-  const params = new URLSearchParams({ limit: String(FORUM_PAGE_SIZE) });
-  if (cursor) params.set("cursor", cursor);
-  if (tagId) params.set("tag", tagId);
-  const r = await hubFetch(`/channels/${channelId}/posts?${params.toString()}`);
-  return forumPage((await r.json()) as PostSummary[]);
+  const posts = await hubCall((rest) =>
+    rest.GET("/channels/{channel_id}/posts", {
+      params: {
+        path: { channel_id: channelId },
+        query: { limit: FORUM_PAGE_SIZE, cursor: cursor || undefined, tag: tagId || undefined },
+      },
+    }),
+  );
+  return forumPage(posts as unknown as PostSummary[]);
 }
 
 export async function forumGetPost(channelId: string, postId: string, after?: string): Promise<PostDetail> {
-  const r = await hubFetch(`/channels/${channelId}/posts/${postId}${after ? `?after=${encodeURIComponent(after)}` : ""}`);
-  return r.json() as Promise<PostDetail>;
+  return (await hubCall((rest) =>
+    rest.GET("/channels/{channel_id}/posts/{post_id}", {
+      params: { path: { channel_id: channelId, post_id: postId }, query: after ? { after } : undefined },
+    }),
+  )) as unknown as PostDetail;
 }
 
 export async function forumCreatePost(
@@ -22,11 +29,12 @@ export async function forumCreatePost(
   tagIds?: string[],
   attachmentIds?: string[],
 ): Promise<{ id: string }> {
-  const r = await hubFetch(`/channels/${channelId}/posts`, {
-    method: "POST",
-    body: JSON.stringify({ title, body, tag_ids: tagIds, attachment_ids: attachmentIds }),
-  });
-  return r.json() as Promise<{ id: string }>;
+  return (await hubCall((rest) =>
+    rest.POST("/channels/{channel_id}/posts", {
+      params: { path: { channel_id: channelId } },
+      body: { title, body, tag_ids: tagIds, attachment_ids: attachmentIds },
+    }),
+  )) as { id: string };
 }
 
 // tagIds omitted means "unchanged" (forum.md §10.2 -- the omitted-vs-null
@@ -38,17 +46,18 @@ export async function forumEditPost(
   body?: string,
   tagIds?: string[],
 ): Promise<void> {
-  const body_: Record<string, unknown> = { title, body };
-  if (tagIds !== undefined) body_.tag_ids = tagIds;
-  await hubFetch(`/channels/${channelId}/posts/${postId}`, {
-    method: "PATCH",
-    body: JSON.stringify(body_),
-  });
+  await hubCall((rest) =>
+    rest.PATCH("/channels/{channel_id}/posts/{post_id}", {
+      params: { path: { channel_id: channelId, post_id: postId } },
+      body: { title, body, ...(tagIds !== undefined ? { tag_ids: tagIds } : {}) },
+    }),
+  );
 }
 
 export async function forumListTags(channelId: string): Promise<ForumTagDef[]> {
-  const r = await hubFetch(`/channels/${channelId}/tags`);
-  return r.json() as Promise<ForumTagDef[]>;
+  return (await hubCall((rest) =>
+    rest.GET("/channels/{channel_id}/tags", { params: { path: { channel_id: channelId } } }),
+  )) as unknown as ForumTagDef[];
 }
 
 export async function forumCreateTag(
@@ -57,30 +66,33 @@ export async function forumCreateTag(
   color?: string | null,
   position?: number,
 ): Promise<ForumTagDef> {
-  const r = await hubFetch(`/channels/${channelId}/tags`, {
-    method: "POST",
-    body: JSON.stringify({ label, color, position }),
-  });
-  return r.json() as Promise<ForumTagDef>;
+  return (await hubCall((rest) =>
+    rest.POST("/channels/{channel_id}/tags", {
+      params: { path: { channel_id: channelId } },
+      body: { label, color, position },
+    }),
+  )) as unknown as ForumTagDef;
 }
 
 export async function forumEditTag(
   tagId: string,
   updates: { label?: string; color?: string | null; position?: number },
 ): Promise<ForumTagDef> {
-  const r = await hubFetch(`/tags/${tagId}`, {
-    method: "PATCH",
-    body: JSON.stringify(updates),
-  });
-  return r.json() as Promise<ForumTagDef>;
+  return (await hubCall((rest) =>
+    rest.PATCH("/tags/{tag_id}", { params: { path: { tag_id: tagId } }, body: updates }),
+  )) as unknown as ForumTagDef;
 }
 
 export async function forumDeleteTag(tagId: string): Promise<void> {
-  await hubFetch(`/tags/${tagId}`, { method: "DELETE" });
+  await hubCall((rest) => rest.DELETE("/tags/{tag_id}", { params: { path: { tag_id: tagId } } }));
 }
 
 export async function forumDeletePost(channelId: string, postId: string): Promise<void> {
-  await hubFetch(`/channels/${channelId}/posts/${postId}`, { method: "DELETE" });
+  await hubCall((rest) =>
+    rest.DELETE("/channels/{channel_id}/posts/{post_id}", {
+      params: { path: { channel_id: channelId, post_id: postId } },
+    }),
+  );
 }
 
 export async function forumCreateReply(
@@ -90,53 +102,72 @@ export async function forumCreateReply(
   replyToId?: string,
   attachmentIds?: string[],
 ): Promise<{ id: string }> {
-  const r = await hubFetch(`/channels/${channelId}/posts/${postId}/replies`, {
-    method: "POST",
-    body: JSON.stringify({ body, reply_to_id: replyToId, attachment_ids: attachmentIds }),
-  });
-  return r.json() as Promise<{ id: string }>;
+  return (await hubCall((rest) =>
+    rest.POST("/channels/{channel_id}/posts/{post_id}/replies", {
+      params: { path: { channel_id: channelId, post_id: postId } },
+      body: { body, reply_to_id: replyToId, attachment_ids: attachmentIds },
+    }),
+  )) as { id: string };
 }
 
 export async function forumEditReply(channelId: string, postId: string, replyId: string, body: string): Promise<void> {
-  await hubFetch(`/channels/${channelId}/posts/${postId}/replies/${replyId}`, {
-    method: "PATCH",
-    body: JSON.stringify({ body }),
-  });
+  await hubCall((rest) =>
+    rest.PATCH("/channels/{channel_id}/posts/{post_id}/replies/{reply_id}", {
+      params: { path: { channel_id: channelId, post_id: postId, reply_id: replyId } },
+      body: { body },
+    }),
+  );
 }
 
 export async function forumDeleteReply(channelId: string, postId: string, replyId: string): Promise<void> {
-  await hubFetch(`/channels/${channelId}/posts/${postId}/replies/${replyId}`, { method: "DELETE" });
+  await hubCall((rest) =>
+    rest.DELETE("/channels/{channel_id}/posts/{post_id}/replies/{reply_id}", {
+      params: { path: { channel_id: channelId, post_id: postId, reply_id: replyId } },
+    }),
+  );
 }
 
 export async function forumPinPost(channelId: string, postId: string, pin: boolean): Promise<void> {
-  await hubFetch(`/channels/${channelId}/posts/${postId}/pin`, {
-    method: pin ? "POST" : "DELETE",
-    body: JSON.stringify({}),
-  });
+  const params = { path: { channel_id: channelId, post_id: postId } };
+  await hubCall((rest) =>
+    pin
+      ? rest.POST("/channels/{channel_id}/posts/{post_id}/pin", { params })
+      : rest.DELETE("/channels/{channel_id}/posts/{post_id}/pin", { params }),
+  );
 }
 
 export async function forumLockPost(channelId: string, postId: string, lock: boolean): Promise<void> {
-  await hubFetch(`/channels/${channelId}/posts/${postId}/lock`, {
-    method: lock ? "POST" : "DELETE",
-    body: JSON.stringify({}),
-  });
+  const params = { path: { channel_id: channelId, post_id: postId } };
+  await hubCall((rest) =>
+    lock
+      ? rest.POST("/channels/{channel_id}/posts/{post_id}/lock", { params })
+      : rest.DELETE("/channels/{channel_id}/posts/{post_id}/lock", { params }),
+  );
 }
 
 export async function markPostRead(channelId: string, postId: string): Promise<void> {
-  await hubFetch(`/channels/${channelId}/posts/${postId}/read`, { method: "POST" });
+  await hubCall((rest) =>
+    rest.POST("/channels/{channel_id}/posts/{post_id}/read", {
+      params: { path: { channel_id: channelId, post_id: postId } },
+    }),
+  );
 }
 
 export async function forumAddPostReaction(channelId: string, postId: string, emoji: string): Promise<void> {
-  await hubFetch(`/channels/${channelId}/posts/${postId}/reactions`, {
-    method: "POST",
-    body: JSON.stringify({ emoji }),
-  });
+  await hubCall((rest) =>
+    rest.POST("/channels/{channel_id}/posts/{post_id}/reactions", {
+      params: { path: { channel_id: channelId, post_id: postId } },
+      body: { emoji },
+    }),
+  );
 }
 
 export async function forumRemovePostReaction(channelId: string, postId: string, emoji: string): Promise<void> {
-  await hubFetch(`/channels/${channelId}/posts/${postId}/reactions/${encodeURIComponent(emoji)}`, {
-    method: "DELETE",
-  });
+  await hubCall((rest) =>
+    rest.DELETE("/channels/{channel_id}/posts/{post_id}/reactions/{emoji}", {
+      params: { path: { channel_id: channelId, post_id: postId, emoji } },
+    }),
+  );
 }
 
 export async function forumAddReplyReaction(
@@ -145,10 +176,12 @@ export async function forumAddReplyReaction(
   replyId: string,
   emoji: string,
 ): Promise<void> {
-  await hubFetch(`/channels/${channelId}/posts/${postId}/replies/${replyId}/reactions`, {
-    method: "POST",
-    body: JSON.stringify({ emoji }),
-  });
+  await hubCall((rest) =>
+    rest.POST("/channels/{channel_id}/posts/{post_id}/replies/{reply_id}/reactions", {
+      params: { path: { channel_id: channelId, post_id: postId, reply_id: replyId } },
+      body: { emoji },
+    }),
+  );
 }
 
 export async function forumRemoveReplyReaction(
@@ -157,9 +190,10 @@ export async function forumRemoveReplyReaction(
   replyId: string,
   emoji: string,
 ): Promise<void> {
-  await hubFetch(
-    `/channels/${channelId}/posts/${postId}/replies/${replyId}/reactions/${encodeURIComponent(emoji)}`,
-    { method: "DELETE" },
+  await hubCall((rest) =>
+    rest.DELETE("/channels/{channel_id}/posts/{post_id}/replies/{reply_id}/reactions/{emoji}", {
+      params: { path: { channel_id: channelId, post_id: postId, reply_id: replyId, emoji } },
+    }),
   );
 }
 
@@ -169,11 +203,15 @@ export async function getAllianceChannelPosts(
   cursor?: string,
   tagId?: string,
 ): Promise<PostListResponse> {
-  const params = new URLSearchParams({ limit: String(FORUM_PAGE_SIZE) });
-  if (cursor) params.set("cursor", cursor);
-  if (tagId) params.set("tag", tagId);
-  const r = await hubFetch(`/alliances/${allianceId}/channels/${channelId}/posts?${params.toString()}`);
-  return forumPage((await r.json()) as PostSummary[]);
+  const posts = await hubCall((rest) =>
+    rest.GET("/alliances/{alliance_id}/channels/{channel_id}/posts", {
+      params: {
+        path: { alliance_id: allianceId, channel_id: channelId },
+        query: { limit: FORUM_PAGE_SIZE, cursor: cursor || undefined, tag: tagId || undefined },
+      },
+    }),
+  );
+  return forumPage(posts as unknown as PostSummary[]);
 }
 
 export async function getAllianceChannelPost(
@@ -182,10 +220,14 @@ export async function getAllianceChannelPost(
   postId: string,
   after?: string,
 ): Promise<PostDetail> {
-  const params = new URLSearchParams();
-  if (after) params.set("after", after);
-  const r = await hubFetch(`/alliances/${allianceId}/channels/${channelId}/posts/${postId}?${params.toString()}`);
-  return r.json() as Promise<PostDetail>;
+  return (await hubCall((rest) =>
+    rest.GET("/alliances/{alliance_id}/channels/{channel_id}/posts/{post_id}", {
+      params: {
+        path: { alliance_id: allianceId, channel_id: channelId, post_id: postId },
+        query: after ? { after } : undefined,
+      },
+    }),
+  )) as unknown as PostDetail;
 }
 
 // Requester-side alliance forum writes (forum federation phase 2). A
@@ -201,11 +243,12 @@ export async function createAllianceChannelPost(
   title: string,
   body: string,
 ): Promise<{ id: string }> {
-  const r = await hubFetch(`/alliances/${allianceId}/channels/${channelId}/posts`, {
-    method: "POST",
-    body: JSON.stringify({ title, body }),
-  });
-  return r.json() as Promise<{ id: string }>;
+  return (await hubCall((rest) =>
+    rest.POST("/alliances/{alliance_id}/channels/{channel_id}/posts", {
+      params: { path: { alliance_id: allianceId, channel_id: channelId } },
+      body: { title, body },
+    }),
+  )) as { id: string };
 }
 
 export async function createAllianceChannelReply(
@@ -215,11 +258,12 @@ export async function createAllianceChannelReply(
   body: string,
   replyToId?: string,
 ): Promise<ReplyView> {
-  const r = await hubFetch(`/alliances/${allianceId}/channels/${channelId}/posts/${postId}/replies`, {
-    method: "POST",
-    body: JSON.stringify({ body, reply_to_id: replyToId }),
-  });
-  return r.json() as Promise<ReplyView>;
+  return (await hubCall((rest) =>
+    rest.POST("/alliances/{alliance_id}/channels/{channel_id}/posts/{post_id}/replies", {
+      params: { path: { alliance_id: allianceId, channel_id: channelId, post_id: postId } },
+      body: { body, reply_to_id: replyToId },
+    }),
+  )) as unknown as ReplyView;
 }
 
 /** Adds (`add`) or takes back a reaction on a post, or on one of its replies,
@@ -233,13 +277,29 @@ export async function reactAllianceForum(
   emoji: string,
   add: boolean,
 ): Promise<void> {
-  const base = `/alliances/${allianceId}/channels/${channelId}/posts/${postId}`
-    + (replyId ? `/replies/${replyId}` : "") + "/reactions";
-  if (add) {
-    await hubFetch(base, { method: "POST", body: JSON.stringify({ emoji }) });
-  } else {
-    await hubFetch(`${base}/${encodeURIComponent(emoji)}`, { method: "DELETE" });
-  }
+  const path = { alliance_id: allianceId, channel_id: channelId, post_id: postId };
+  await hubCall((rest) => {
+    if (replyId) {
+      const withReply = { ...path, reply_id: replyId };
+      return add
+        ? rest.POST("/alliances/{alliance_id}/channels/{channel_id}/posts/{post_id}/replies/{reply_id}/reactions", {
+            params: { path: withReply },
+            body: { emoji },
+          })
+        : rest.DELETE(
+            "/alliances/{alliance_id}/channels/{channel_id}/posts/{post_id}/replies/{reply_id}/reactions/{emoji}",
+            { params: { path: { ...withReply, emoji } } },
+          );
+    }
+    return add
+      ? rest.POST("/alliances/{alliance_id}/channels/{channel_id}/posts/{post_id}/reactions", {
+          params: { path },
+          body: { emoji },
+        })
+      : rest.DELETE("/alliances/{alliance_id}/channels/{channel_id}/posts/{post_id}/reactions/{emoji}", {
+          params: { path: { ...path, emoji } },
+        });
+  });
 }
 
 const FORUM_WRITE_ERROR_CODES = [

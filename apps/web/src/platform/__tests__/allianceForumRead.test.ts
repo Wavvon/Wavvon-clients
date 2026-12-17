@@ -85,7 +85,7 @@ describe("getAllianceChannelPost", () => {
       ],
     };
     const fetchMock = vi.fn(async (url: string) => {
-      expect(url).toBe(`${HUB_URL}/alliances/all-1/channels/chan-1/posts/post-1?`);
+      expect(url).toBe(`${HUB_URL}/alliances/all-1/channels/chan-1/posts/post-1`);
       return new Response(JSON.stringify(body), { status: 200 });
     });
     stubFetch(fetchMock);
