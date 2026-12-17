@@ -1,11 +1,20 @@
+use crate::hub_api::{typed_body, HubApi};
 use crate::state::{active_api, AppState};
 use serde_json::Value;
 use tauri::State;
+use wavvon_sdk::generated::types::{
+    AcceptPendingAllianceInviteBody, CreateAllianceBody, CreateAllianceChannelBody,
+    CreateAllianceChannelMessageBody, CreateAllianceChannelPostBody,
+    CreateAllianceChannelPostReactionBody, CreateAllianceChannelPostReplyBody,
+    CreateAllianceChannelReplyReactionBody, CreateAlliancePushInviteBody, CreateAllianceRoleBody,
+    JoinAllianceWithInviteBody, SetAlliancePeopleVisibilityBody, UpdateAllianceRoleBody,
+};
 
 #[tauri::command]
 pub(crate) async fn list_alliances(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
-    hub.get("/alliances").send_json().await
+    hub.op_json(|api| async move { api.list_alliances().send().await })
+        .await
 }
 
 /// The hubs in one alliance, for offering them as certification issuers.
@@ -15,12 +24,16 @@ pub(crate) async fn get_alliance_members(
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
     let hub = active_api(&state)?;
-    let resp = hub
-        .get(format!("/alliances/{alliance_id}"))
-        .send_ok()
-        .await?;
-    let mut detail: Value = resp.json().map_err(|e| format!("Invalid: {e}"))?;
+    let mut detail: Value = get_alliance_detail(&hub, alliance_id).await?;
     Ok(detail["members"].take())
+}
+
+async fn get_alliance_detail(hub: &HubApi, alliance_id: String) -> Result<Value, String> {
+    hub.op_json(|api| {
+        let alliance_id = alliance_id.clone();
+        async move { api.get_alliance().alliance_id(alliance_id).send().await }
+    })
+    .await
 }
 
 /// `GET /alliances/{id}/people`: one partner hub's opted-in members, paged.
@@ -34,17 +47,26 @@ pub(crate) async fn list_alliance_people(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let api = active_api(&state)?;
-    let mut query = vec![("hub", hub), ("limit", limit.to_string())];
-    if let Some(q) = q.filter(|q| !q.is_empty()) {
-        query.push(("q", q));
-    }
-    if let Some(c) = cursor {
-        query.push(("cursor", c));
-    }
-    api.get(format!("/alliances/{alliance_id}/people"))
-        .query(&query)
-        .send_json()
-        .await
+    let q = q.filter(|q| !q.is_empty());
+    api.op_json(|api| {
+        let (alliance_id, hub, q, cursor) =
+            (alliance_id.clone(), hub.clone(), q.clone(), cursor.clone());
+        async move {
+            let mut op = api
+                .list_alliance_people()
+                .alliance_id(alliance_id)
+                .hub(hub)
+                .limit(i64::from(limit));
+            if let Some(q) = q {
+                op = op.q(q);
+            }
+            if let Some(cursor) = cursor {
+                op = op.cursor(cursor);
+            }
+            op.send().await
+        }
+    })
+    .await
 }
 
 /// One alliance: its member hubs with the day each joined, and the people switch.
@@ -54,9 +76,7 @@ pub(crate) async fn get_alliance(
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
     let hub = active_api(&state)?;
-    hub.get(format!("/alliances/{alliance_id}"))
-        .send_json()
-        .await
+    get_alliance_detail(&hub, alliance_id).await
 }
 
 /// `PUT /alliances/{id}/people-visibility`: the alliance-wide people switch.
@@ -67,10 +87,18 @@ pub(crate) async fn set_alliance_people_visible(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    hub.put(format!("/alliances/{alliance_id}/people-visibility"))
-        .json(&serde_json::json!({ "visible": visible }))
-        .send_ok()
-        .await?;
+    let body = SetAlliancePeopleVisibilityBody { visible };
+    hub.op_ok(|api| {
+        let (alliance_id, body) = (alliance_id.clone(), body.clone());
+        async move {
+            api.set_alliance_people_visibility()
+                .alliance_id(alliance_id)
+                .body(body)
+                .send()
+                .await
+        }
+    })
+    .await?;
     Ok(())
 }
 
@@ -80,10 +108,12 @@ pub(crate) async fn create_alliance(
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
     let hub = active_api(&state)?;
-    hub.post("/alliances")
-        .json(&serde_json::json!({ "name": name }))
-        .send_json()
-        .await
+    let body = CreateAllianceBody { name };
+    hub.op_json(|api| {
+        let body = body.clone();
+        async move { api.create_alliance().body(body).send().await }
+    })
+    .await
 }
 
 #[tauri::command]
@@ -92,9 +122,16 @@ pub(crate) async fn create_alliance_invite(
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
     let hub = active_api(&state)?;
-    hub.post(format!("/alliances/{alliance_id}/invite"))
-        .send_json()
-        .await
+    hub.op_json(|api| {
+        let alliance_id = alliance_id.clone();
+        async move {
+            api.invite_to_alliance()
+                .alliance_id(alliance_id)
+                .send()
+                .await
+        }
+    })
+    .await
 }
 
 #[tauri::command]
@@ -106,15 +143,17 @@ pub(crate) async fn join_alliance(
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
     let hub = active_api(&state)?;
-    hub.post("/alliances/join")
-        .json(&serde_json::json!({
-            "inviter_hub_url": inviter_hub_url,
-            "alliance_id": alliance_id,
-            "invite_token": invite_token,
-            "own_hub_url": own_hub_public_url,
-        }))
-        .send_json()
-        .await
+    let body = JoinAllianceWithInviteBody {
+        inviter_hub_url,
+        alliance_id,
+        invite_token,
+        own_hub_url: own_hub_public_url,
+    };
+    hub.op_json(|api| {
+        let body = body.clone();
+        async move { api.join_alliance_with_invite().body(body).send().await }
+    })
+    .await
 }
 
 #[tauri::command]
@@ -123,9 +162,11 @@ pub(crate) async fn leave_alliance(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    hub.delete(format!("/alliances/{alliance_id}/leave"))
-        .send_ok()
-        .await?;
+    hub.op_ok(|api| {
+        let alliance_id = alliance_id.clone();
+        async move { api.leave_alliance().alliance_id(alliance_id).send().await }
+    })
+    .await?;
     Ok(())
 }
 
@@ -138,14 +179,22 @@ pub(crate) async fn send_alliance_push_invite(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    hub.post(format!("/alliances/{alliance_id}/push-invite"))
-        .json(&serde_json::json!({
-            "target_hub_url": target_hub_url,
-            "own_hub_url": own_hub_url,
-            "message": message,
-        }))
-        .send_ok()
-        .await?;
+    let body = CreateAlliancePushInviteBody {
+        target_hub_url,
+        own_hub_url,
+        message,
+    };
+    hub.op_ok(|api| {
+        let (alliance_id, body) = (alliance_id.clone(), body.clone());
+        async move {
+            api.create_alliance_push_invite()
+                .alliance_id(alliance_id)
+                .body(body)
+                .send()
+                .await
+        }
+    })
+    .await?;
     Ok(())
 }
 
@@ -154,7 +203,8 @@ pub(crate) async fn list_pending_alliance_invites(
     state: State<'_, AppState>,
 ) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
-    hub.get("/alliances/pending-invites").send_json().await
+    hub.op_json(|api| async move { api.list_pending_alliance_invites().send().await })
+        .await
 }
 
 #[tauri::command]
@@ -166,15 +216,31 @@ pub(crate) async fn respond_to_alliance_invite(
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
     if accept {
-        let url_val = own_hub_url.unwrap_or_default();
-        hub.post(format!("/alliances/pending-invites/{invite_id}/accept"))
-            .json(&serde_json::json!({ "own_hub_url": url_val }))
-            .send_ok()
-            .await?;
+        let body = AcceptPendingAllianceInviteBody {
+            own_hub_url: own_hub_url.unwrap_or_default(),
+        };
+        hub.op_ok(|api| {
+            let (invite_id, body) = (invite_id.clone(), body.clone());
+            async move {
+                api.accept_pending_alliance_invite()
+                    .invite_id(invite_id)
+                    .body(body)
+                    .send()
+                    .await
+            }
+        })
+        .await?;
     } else {
-        hub.delete(format!("/alliances/pending-invites/{invite_id}"))
-            .send_ok()
-            .await?;
+        hub.op_ok(|api| {
+            let invite_id = invite_id.clone();
+            async move {
+                api.decline_pending_alliance_invite()
+                    .invite_id(invite_id)
+                    .send()
+                    .await
+            }
+        })
+        .await?;
     }
     Ok(())
 }
@@ -185,9 +251,16 @@ pub(crate) async fn list_alliance_shared_channels(
     state: State<'_, AppState>,
 ) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
-    hub.get(format!("/alliances/{alliance_id}/channels"))
-        .send_json()
-        .await
+    hub.op_json(|api| {
+        let alliance_id = alliance_id.clone();
+        async move {
+            api.list_alliance_channels()
+                .alliance_id(alliance_id)
+                .send()
+                .await
+        }
+    })
+    .await
 }
 
 #[tauri::command]
@@ -198,20 +271,25 @@ pub(crate) async fn get_alliance_channel_messages(
     state: State<'_, AppState>,
 ) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
-    let mut query = vec![("limit", "50".to_string())];
-    if let Some(cursor) = cursor {
-        query.push(("cursor", cursor));
-    }
-    let resp = hub
-        .get(format!(
-            "/alliances/{alliance_id}/channels/{channel_id}/messages"
-        ))
-        .query(&query)
-        .send_ok()
-        .await?;
     // The hub pages newest first; the view, like get_messages', reads oldest
     // first.
-    let mut messages: Vec<Value> = resp.json().map_err(|e| format!("Invalid: {e}"))?;
+    let mut messages: Vec<Value> = hub
+        .op_json(|api| {
+            let (alliance_id, channel_id, cursor) =
+                (alliance_id.clone(), channel_id.clone(), cursor.clone());
+            async move {
+                let mut op = api
+                    .list_alliance_channel_messages()
+                    .alliance_id(alliance_id)
+                    .channel_id(channel_id)
+                    .limit(50);
+                if let Some(cursor) = cursor {
+                    op = op.cursor(cursor);
+                }
+                op.send().await
+            }
+        })
+        .await?;
     messages.reverse();
     Ok(messages)
 }
@@ -224,11 +302,20 @@ pub(crate) async fn send_alliance_channel_message(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    hub.post(format!(
-        "/alliances/{alliance_id}/channels/{channel_id}/messages"
-    ))
-    .json(&serde_json::json!({ "content": content }))
-    .send_ok()
+    let body: CreateAllianceChannelMessageBody =
+        typed_body(serde_json::json!({ "content": content }))?;
+    hub.op_ok(|api| {
+        let (alliance_id, channel_id, body) =
+            (alliance_id.clone(), channel_id.clone(), body.clone());
+        async move {
+            api.create_alliance_channel_message()
+                .alliance_id(alliance_id)
+                .channel_id(channel_id)
+                .body(body)
+                .send()
+                .await
+        }
+    })
     .await?;
     Ok(())
 }
@@ -244,19 +331,25 @@ pub(crate) async fn alliance_forum_list_posts(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = active_api(&state)?;
-    // Matches FORUM_PAGE_SIZE in packages/ui, as forum_list_posts does.
-    let mut query = vec![("limit", "50".to_string())];
-    if let Some(c) = cursor {
-        query.push(("cursor", c));
-    }
-    if let Some(t) = tag_id {
-        query.push(("tag", t));
-    }
-    hub.get(format!(
-        "/alliances/{alliance_id}/channels/{channel_id}/posts"
-    ))
-    .query(&query)
-    .send_json()
+    hub.op_json(|api| {
+        let (alliance_id, channel_id) = (alliance_id.clone(), channel_id.clone());
+        let (cursor, tag_id) = (cursor.clone(), tag_id.clone());
+        async move {
+            // Matches FORUM_PAGE_SIZE in packages/ui, as forum_list_posts does.
+            let mut req = api
+                .list_alliance_channel_posts()
+                .alliance_id(alliance_id)
+                .channel_id(channel_id)
+                .limit(50);
+            if let Some(c) = cursor {
+                req = req.cursor(c);
+            }
+            if let Some(t) = tag_id {
+                req = req.tag(t);
+            }
+            req.send().await
+        }
+    })
     .await
 }
 
@@ -269,13 +362,22 @@ pub(crate) async fn alliance_forum_get_post(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = active_api(&state)?;
-    let mut req = hub.get(format!(
-        "/alliances/{alliance_id}/channels/{channel_id}/posts/{post_id}"
-    ));
-    if let Some(after) = after {
-        req = req.query(&[("after", after)]);
-    }
-    req.send_json().await
+    hub.op_json(|api| {
+        let (alliance_id, channel_id) = (alliance_id.clone(), channel_id.clone());
+        let (post_id, after) = (post_id.clone(), after.clone());
+        async move {
+            let mut req = api
+                .get_alliance_channel_post()
+                .alliance_id(alliance_id)
+                .channel_id(channel_id)
+                .post_id(post_id);
+            if let Some(after) = after {
+                req = req.after(after);
+            }
+            req.send().await
+        }
+    })
+    .await
 }
 
 /// Remote writes carry no tags and no attachments (forum.md §10.4).
@@ -288,11 +390,20 @@ pub(crate) async fn alliance_forum_create_post(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = active_api(&state)?;
-    hub.post(format!(
-        "/alliances/{alliance_id}/channels/{channel_id}/posts"
-    ))
-    .json(&serde_json::json!({ "title": title, "body": body }))
-    .send_json()
+    let body: CreateAllianceChannelPostBody =
+        typed_body(serde_json::json!({ "title": title, "body": body }))?;
+    hub.op_json(|api| {
+        let (alliance_id, channel_id, body) =
+            (alliance_id.clone(), channel_id.clone(), body.clone());
+        async move {
+            api.create_alliance_channel_post()
+                .alliance_id(alliance_id)
+                .channel_id(channel_id)
+                .body(body)
+                .send()
+                .await
+        }
+    })
     .await
 }
 
@@ -306,11 +417,25 @@ pub(crate) async fn alliance_forum_create_reply(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = active_api(&state)?;
-    hub.post(format!(
-        "/alliances/{alliance_id}/channels/{channel_id}/posts/{post_id}/replies"
-    ))
-    .json(&serde_json::json!({ "body": body, "reply_to_id": reply_to_id }))
-    .send_json()
+    let body: CreateAllianceChannelPostReplyBody =
+        typed_body(serde_json::json!({ "body": body, "reply_to_id": reply_to_id }))?;
+    hub.op_json(|api| {
+        let (alliance_id, channel_id, post_id, body) = (
+            alliance_id.clone(),
+            channel_id.clone(),
+            post_id.clone(),
+            body.clone(),
+        );
+        async move {
+            api.create_alliance_channel_post_reply()
+                .alliance_id(alliance_id)
+                .channel_id(channel_id)
+                .post_id(post_id)
+                .body(body)
+                .send()
+                .await
+        }
+    })
     .await
 }
 
@@ -325,18 +450,99 @@ pub(crate) async fn alliance_forum_react(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    let mut url = format!("/alliances/{alliance_id}/channels/{channel_id}/posts/{post_id}");
-    if let Some(reply_id) = reply_id {
-        url.push_str(&format!("/replies/{reply_id}"));
-    }
-    url.push_str("/reactions");
-    let request = if add {
-        hub.post(url).json(&serde_json::json!({ "emoji": emoji }))
-    } else {
-        let encoded = crate::messages::urlencoding_emoji(&emoji);
-        hub.delete(format!("{url}/{encoded}"))
+    let post_body = CreateAllianceChannelPostReactionBody {
+        emoji: emoji.clone(),
     };
-    request.send_ok().await?;
+    let reply_body = CreateAllianceChannelReplyReactionBody {
+        emoji: emoji.clone(),
+    };
+    // Four operations, one per (post or reply) x (add or take back).
+    match (reply_id, add) {
+        (None, true) => {
+            hub.op_ok(|api| {
+                let (alliance_id, channel_id, post_id, body) = (
+                    alliance_id.clone(),
+                    channel_id.clone(),
+                    post_id.clone(),
+                    post_body.clone(),
+                );
+                async move {
+                    api.create_alliance_channel_post_reaction()
+                        .alliance_id(alliance_id)
+                        .channel_id(channel_id)
+                        .post_id(post_id)
+                        .body(body)
+                        .send()
+                        .await
+                }
+            })
+            .await?
+        }
+        (None, false) => {
+            hub.op_ok(|api| {
+                let (alliance_id, channel_id, post_id, emoji) = (
+                    alliance_id.clone(),
+                    channel_id.clone(),
+                    post_id.clone(),
+                    emoji.clone(),
+                );
+                async move {
+                    api.delete_alliance_channel_post_reaction()
+                        .alliance_id(alliance_id)
+                        .channel_id(channel_id)
+                        .post_id(post_id)
+                        .emoji(emoji)
+                        .send()
+                        .await
+                }
+            })
+            .await?
+        }
+        (Some(reply_id), true) => {
+            hub.op_ok(|api| {
+                let (alliance_id, channel_id, post_id, reply_id, body) = (
+                    alliance_id.clone(),
+                    channel_id.clone(),
+                    post_id.clone(),
+                    reply_id.clone(),
+                    reply_body.clone(),
+                );
+                async move {
+                    api.create_alliance_channel_reply_reaction()
+                        .alliance_id(alliance_id)
+                        .channel_id(channel_id)
+                        .post_id(post_id)
+                        .reply_id(reply_id)
+                        .body(body)
+                        .send()
+                        .await
+                }
+            })
+            .await?
+        }
+        (Some(reply_id), false) => {
+            hub.op_ok(|api| {
+                let (alliance_id, channel_id, post_id, reply_id, emoji) = (
+                    alliance_id.clone(),
+                    channel_id.clone(),
+                    post_id.clone(),
+                    reply_id.clone(),
+                    emoji.clone(),
+                );
+                async move {
+                    api.delete_alliance_channel_reply_reaction()
+                        .alliance_id(alliance_id)
+                        .channel_id(channel_id)
+                        .post_id(post_id)
+                        .reply_id(reply_id)
+                        .emoji(emoji)
+                        .send()
+                        .await
+                }
+            })
+            .await?
+        }
+    };
     Ok(())
 }
 
@@ -348,13 +554,21 @@ pub(crate) async fn share_channel_with_alliance(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    hub.post(format!("/alliances/{alliance_id}/channels"))
-        .json(&serde_json::json!({
-            "channel_id": channel_id,
-            "include_descendants": include_descendants.unwrap_or(false),
-        }))
-        .send_ok()
-        .await?;
+    let body = CreateAllianceChannelBody {
+        channel_id,
+        include_descendants: include_descendants.unwrap_or(false),
+    };
+    hub.op_ok(|api| {
+        let (alliance_id, body) = (alliance_id.clone(), body.clone());
+        async move {
+            api.create_alliance_channel()
+                .alliance_id(alliance_id)
+                .body(body)
+                .send()
+                .await
+        }
+    })
+    .await?;
     Ok(())
 }
 
@@ -365,9 +579,17 @@ pub(crate) async fn unshare_channel_from_alliance(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    hub.delete(format!("/alliances/{alliance_id}/channels/{channel_id}"))
-        .send_ok()
-        .await?;
+    hub.op_ok(|api| {
+        let (alliance_id, channel_id) = (alliance_id.clone(), channel_id.clone());
+        async move {
+            api.delete_alliance_channel()
+                .alliance_id(alliance_id)
+                .channel_id(channel_id)
+                .send()
+                .await
+        }
+    })
+    .await?;
     Ok(())
 }
 
@@ -381,15 +603,51 @@ pub(crate) async fn alliance_managers(
     state: State<'_, AppState>,
 ) -> Result<Option<Vec<serde_json::Value>>, String> {
     let hub = crate::state::active_api(&state)?;
-    let base = format!("/alliances/{alliance_id}/managers");
     let role = || role_id.clone().ok_or("role_id required".to_string());
-    let req = match action.as_str() {
-        "list" => hub.get(&base),
-        "grant" => hub.put(format!("{base}/{}", role()?)),
-        "revoke" => hub.delete(format!("{base}/{}", role()?)),
+    let resp = match action.as_str() {
+        "list" => {
+            hub.op(|api| {
+                let alliance_id = alliance_id.clone();
+                async move {
+                    api.list_alliance_managers()
+                        .alliance_id(alliance_id)
+                        .send()
+                        .await
+                }
+            })
+            .await
+        }
+        "grant" => {
+            let role_id = role()?;
+            hub.op(|api| {
+                let (alliance_id, role_id) = (alliance_id.clone(), role_id.clone());
+                async move {
+                    api.set_alliance_manager()
+                        .alliance_id(alliance_id)
+                        .role_id(role_id)
+                        .send()
+                        .await
+                }
+            })
+            .await
+        }
+        "revoke" => {
+            let role_id = role()?;
+            hub.op(|api| {
+                let (alliance_id, role_id) = (alliance_id.clone(), role_id.clone());
+                async move {
+                    api.delete_alliance_manager()
+                        .alliance_id(alliance_id)
+                        .role_id(role_id)
+                        .send()
+                        .await
+                }
+            })
+            .await
+        }
         other => return Err(format!("unknown action: {other}")),
-    };
-    let resp = req.send().await.map_err(|e| format!("Failed: {e}"))?;
+    }
+    .map_err(|e| format!("Failed: {e}"))?;
     if action == "list" && resp.status() == reqwest::StatusCode::NOT_FOUND {
         return Ok(None);
     }
@@ -419,7 +677,6 @@ pub(crate) async fn alliance_roles(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = active_api(&state)?;
-    let base = format!("/alliances/{alliance_id}/roles");
     let role = || role_id.clone().ok_or("role_id required".to_string());
     let key = || pubkey.clone().ok_or("pubkey required".to_string());
     let mut body = serde_json::Map::new();
@@ -429,18 +686,119 @@ pub(crate) async fn alliance_roles(
     if let Some(c) = &colour {
         body.insert("colour".into(), c.clone().into());
     }
-    let req = match action.as_str() {
-        "list" => hub.get(&base),
-        "list_local" => hub.get(&base).query(&[("local_only", "true")]),
-        "create" => hub.post(&base).json(&body),
-        "update" => hub.put(format!("{base}/{}", role()?)).json(&body),
-        "delete" => hub.delete(format!("{base}/{}", role()?)),
-        "holders" => hub.get(format!("{base}/{}/holders", role()?)),
-        "add_holder" => hub.put(format!("{base}/{}/holders/{}", role()?, key()?)),
-        "remove_holder" => hub.delete(format!("{base}/{}/holders/{}", role()?, key()?)),
+    let resp = match action.as_str() {
+        "list" | "list_local" => {
+            let local_only = action == "list_local";
+            hub.op(|api| {
+                let alliance_id = alliance_id.clone();
+                async move {
+                    let op = api.list_alliance_roles().alliance_id(alliance_id);
+                    if local_only {
+                        op.local_only(true).send().await
+                    } else {
+                        op.send().await
+                    }
+                }
+            })
+            .await
+        }
+        "create" => {
+            let body: CreateAllianceRoleBody = typed_body(body.into())?;
+            hub.op(|api| {
+                let (alliance_id, body) = (alliance_id.clone(), body.clone());
+                async move {
+                    api.create_alliance_role()
+                        .alliance_id(alliance_id)
+                        .body(body)
+                        .send()
+                        .await
+                }
+            })
+            .await
+        }
+        "update" => {
+            let role_id = role()?;
+            let body: UpdateAllianceRoleBody = typed_body(body.into())?;
+            hub.op(|api| {
+                let (alliance_id, role_id, body) =
+                    (alliance_id.clone(), role_id.clone(), body.clone());
+                async move {
+                    api.update_alliance_role()
+                        .alliance_id(alliance_id)
+                        .role_id(role_id)
+                        .body(body)
+                        .send()
+                        .await
+                }
+            })
+            .await
+        }
+        "delete" => {
+            let role_id = role()?;
+            hub.op(|api| {
+                let (alliance_id, role_id) = (alliance_id.clone(), role_id.clone());
+                async move {
+                    api.delete_alliance_role()
+                        .alliance_id(alliance_id)
+                        .role_id(role_id)
+                        .send()
+                        .await
+                }
+            })
+            .await
+        }
+        "holders" => {
+            let role_id = role()?;
+            hub.op(|api| {
+                let (alliance_id, role_id) = (alliance_id.clone(), role_id.clone());
+                async move {
+                    api.list_alliance_role_holders()
+                        .alliance_id(alliance_id)
+                        .role_id(role_id)
+                        .send()
+                        .await
+                }
+            })
+            .await
+        }
+        "add_holder" => {
+            let (role_id, pubkey) = (role()?, key()?);
+            hub.op(|api| {
+                let (alliance_id, role_id, pubkey) =
+                    (alliance_id.clone(), role_id.clone(), pubkey.clone());
+                async move {
+                    api.add_alliance_role_holder()
+                        .alliance_id(alliance_id)
+                        .role_id(role_id)
+                        .pubkey(pubkey)
+                        .send()
+                        .await
+                }
+            })
+            .await
+        }
+        "remove_holder" => {
+            let (role_id, pubkey) = (role()?, key()?);
+            hub.op(|api| {
+                let (alliance_id, role_id, pubkey) =
+                    (alliance_id.clone(), role_id.clone(), pubkey.clone());
+                async move {
+                    api.remove_alliance_role_holder()
+                        .alliance_id(alliance_id)
+                        .role_id(role_id)
+                        .pubkey(pubkey)
+                        .send()
+                        .await
+                }
+            })
+            .await
+        }
         other => return Err(format!("unknown action: {other}")),
-    };
-    let resp = req.send_ok().await?;
+    }
+    .map_err(|e| format!("Failed: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(resp.text());
+    }
     if matches!(action.as_str(), "list" | "list_local" | "holders") {
         resp.json().map_err(|e| format!("Invalid: {e}"))
     } else {
