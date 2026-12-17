@@ -32,7 +32,7 @@ pub(crate) async fn set_discovery_tags(
     let body = UpdateAdminSettingsTagsBody {
         tags,
         nsfw: Some(nsfw),
-        emoji,
+        emoji: emoji.map(Some),
     };
     let res = hub
         .op(|api| {

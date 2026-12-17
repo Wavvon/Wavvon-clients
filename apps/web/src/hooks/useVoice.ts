@@ -53,7 +53,7 @@ export interface UseVoiceParams {
   publicKeyRef: RefObject<string | null>;
   meInfoRef: RefObject<MeInfo | null>;
   showHubError: (msg: string) => void;
-  // The hubFetch("/channels") -> setChannels resync used when a spawner join
+  // The listChannels() -> setChannels resync used when a spawner join
   // lands in a sibling room not yet in the local channel list.
   refetchChannels: () => void;
   extRef: RefObject<VoiceExtDeps>;

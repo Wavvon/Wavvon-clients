@@ -829,7 +829,7 @@ pub(crate) async fn channel_ban_user(
     let hub = active_api(&state)?;
     let body = CreateChannelBanBody {
         pubkey: target_public_key,
-        reason,
+        reason: reason.map(Some),
     };
     hub.op_ok(|api| {
         let (channel_id, body) = (channel_id.clone(), body.clone());

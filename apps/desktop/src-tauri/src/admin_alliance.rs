@@ -182,7 +182,7 @@ pub(crate) async fn send_alliance_push_invite(
     let body = CreateAlliancePushInviteBody {
         target_hub_url,
         own_hub_url,
-        message,
+        message: message.map(Some),
     };
     hub.op_ok(|api| {
         let (alliance_id, body) = (alliance_id.clone(), body.clone());

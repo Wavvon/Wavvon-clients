@@ -26,14 +26,13 @@ import {
   type CreateEventPayload,
   type HubEvent,
   type RsvpStatus,
-  type HubEmoji,
   type SoundboardChip,
   PinnedMessagesModal,
   ConnectionStatus,
   typingForScope,
 } from "@wavvon/ui";
 import {
-  hubFetch, getThreadReplies, muteUser, kickUser, banUser, unbanUser, getPolls, createPoll, sendAppJoin,
+  listHubEmojis, getThreadReplies, muteUser, kickUser, banUser, unbanUser, getPolls, createPoll, sendAppJoin,
   pinMessage, unpinMessage, getPins, votePoll, deletePoll, fetchLinkPreview, reportMessage,
   forumListPosts, forumGetPost, forumCreatePost, forumEditPost, forumDeletePost,
   forumCreateReply, forumEditReply, forumDeleteReply, forumPinPost, forumLockPost,
@@ -111,10 +110,6 @@ const messageRowActions: MessageRowActions = {
   kickUser: (pubkey) => moderateAuthor("kick", pubkey),
   banUser: (pubkey) => moderateAuthor("ban", pubkey),
 };
-
-function loadHubEmojis(): Promise<HubEmoji[]> {
-  return hubFetch("/emojis").then((r) => r.json());
-}
 
 function loadExpandedThreads(channelId: string): Set<string> {
   try {
@@ -424,7 +419,7 @@ export function ContentArea(props: Props) {
         }}
         stickerActions={stickerActions}
         onSendVoice={channelMessages.handleSendVoice}
-        loadHubEmojis={loadHubEmojis}
+        loadHubEmojis={listHubEmojis}
         loadChannelPolls={getPolls}
         loadThreadReplies={getThreadReplies}
         loadExpandedThreads={loadExpandedThreads}
