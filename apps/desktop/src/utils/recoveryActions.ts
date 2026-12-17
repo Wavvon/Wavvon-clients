@@ -1,18 +1,14 @@
+import type { components } from "@wavvon/sdk";
 import { invoke } from "@tauri-apps/api/core";
 import type {
   RecoveryContactsSectionActions,
-  RecoveryContactItem,
   RecoveryRequestBundle,
   RecoveryRequestToAttest,
   RecoveryPerson,
 } from "@wavvon/ui";
 import type { Friend, User } from "../types";
 
-interface RecoveryContactsResponse {
-  owner_pubkey: string;
-  contacts: RecoveryContactItem[];
-  threshold: number;
-}
+type RecoveryContactsResponse = components["schemas"]["RecoveryContacts"];
 
 /** The Tauri side of the Recupero page: your own contacts, asking and vouching. */
 export function buildRecoveryActions(hubUrl: string): RecoveryContactsSectionActions {

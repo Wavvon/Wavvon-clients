@@ -1,3 +1,5 @@
+import type { components } from "@wavvon/sdk";
+
 export const WIDGET_MODES = ["counts", "names", "voice"] as const;
 export type WidgetMode = (typeof WIDGET_MODES)[number];
 export const WIDGET_THEMES = ["light", "dark", "auto"] as const;
@@ -23,40 +25,10 @@ export const WIDGET_SIZE_MAX = 1200;
 export const DEFAULT_ACCENT = "#d99a2b";
 
 /** A widget's configuration as the hub takes it (create, replace, preview). */
-export interface WidgetInput {
-  name: string;
-  mode: WidgetMode;
-  show_banner: boolean;
-  avatars: boolean;
-  max_names: number;
-  /** Channel ids; null shows every voice room a plain member can see. */
-  voice_rooms: string[] | null;
-  invite_code: string | null;
-  button_label: string | null;
-  /** The word after the online count; null is "online". */
-  online_label: string | null;
-  /** The word after "+N"; null is "more". */
-  more_label: string | null;
-  /** `#rrggbb`; null is the default amber. */
-  accent: string | null;
-  theme: WidgetTheme;
-  /** The three parts top to bottom. */
-  order: PartId[];
-  align: WidgetAlign;
-  button_place: WidgetButtonPlace;
-  density: WidgetDensity;
-  /** The admin's own note; never part of the widget. */
-  note: string | null;
-  width: number;
-  height: number;
-}
+export type WidgetInput = Omit<components["schemas"]["Widget"], "id" | "created_at" | "updated_at">;
 
 /** A widget the hub holds (`/admin/widgets`); times are unix seconds. */
-export interface SavedWidget extends WidgetInput {
-  id: string;
-  created_at: number;
-  updated_at: number;
-}
+export type SavedWidget = components["schemas"]["Widget"];
 
 export interface WidgetActions {
   /** Oldest first, at most 50. */

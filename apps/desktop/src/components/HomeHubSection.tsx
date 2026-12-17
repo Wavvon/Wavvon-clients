@@ -110,7 +110,7 @@ export function HomeHubSection({ hubs }: { hubs: Hub[] }) {
                 onClick={() => moveUp(i)}
                 disabled={i === 0}
                 title={t("settings.account.home_hubs.move_up_aria")}
-              >
+              >
                 <ChevronIcon size={12} dir="up" />
               </button>
               <button
@@ -118,14 +118,14 @@ export function HomeHubSection({ hubs }: { hubs: Hub[] }) {
                 onClick={() => moveDown(i)}
                 disabled={i === order.length - 1}
                 title={t("settings.account.home_hubs.move_down_aria")}
-              >
+              >
                 <ChevronIcon size={12} dir="down" />
               </button>
               <button
                 className="btn-secondary"
                 onClick={() => remove(url)}
                 title={t("settings.account.home_hubs.remove_button")}
-              >
+              >
                 <CloseIcon size={13} />
               </button>
             </li>

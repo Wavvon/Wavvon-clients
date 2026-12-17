@@ -1,3 +1,4 @@
+import type { components } from "@wavvon/sdk";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatDate } from "@wavvon/core";
@@ -21,10 +22,7 @@ export interface ServerTagsSectionActions {
   grantBadge: (targetHubUrl: string, label: string) => Promise<void>;
 }
 
-export interface CrestPolicy {
-  policy: "all" | "allies" | "none";
-  blocklist: string[];
-}
+export type CrestPolicy = Required<components["schemas"]["CrestPolicy"]>;
 
 export interface CrestPolicyActions {
   get: () => Promise<CrestPolicy>;

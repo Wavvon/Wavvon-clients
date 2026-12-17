@@ -1,17 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
-import type { SubkeyCert } from "@wavvon/sdk";
+import type { PairingOffer, SubkeyCert } from "@wavvon/sdk";
 import type { SyncResult } from "../types";
-
-interface PairingOffer {
-  master_pubkey: string;
-  home_hubs: string[];
-  pairing_token: string;
-  issued_at: number;
-  expires_at: number;
-  signature: string;
-}
 
 type PairingStatus =
   | { state: "pending" }
