@@ -1,6 +1,8 @@
+use crate::hub_api::{read_answer, read_ok, typed_body};
 use crate::state::{AppState, WsCommand};
 use serde_json::Value;
 use tauri::State;
+use wavvon_sdk::generated::types::{AppNeed, CreateAdminWebhookBody};
 
 /// GET /apps -- the apps registered on this hub, with the slash commands
 /// each one answers. Readable by any member; registering is the gated act.
@@ -10,15 +12,10 @@ pub(crate) async fn list_apps(
     state: State<'_, AppState>,
 ) -> Result<Vec<Value>, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let resp = hub
-        .get("/apps")
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
-    resp.json().map_err(|e| format!("Invalid response: {e}"))
+    read_answer(
+        hub.op(|api| async move { api.list_apps().send().await })
+            .await,
+    )
 }
 
 /// The admin side of programs (`apps.needs`, roles.manage): `list` is
@@ -38,15 +35,38 @@ pub(crate) async fn admin_apps(
             .filter(|k| !k.is_empty() && k.chars().all(|c| c.is_ascii_hexdigit()))
             .ok_or("pubkey required".to_string())
     };
-    let req = match action.as_str() {
-        "list" => hub.get("/admin/apps"),
-        "grant" => hub
-            .post(format!("/admin/apps/{}/needs/grant", key()?))
-            .json(&need.clone().ok_or("need required".to_string())?),
-        "grant_all" => hub.post(format!("/admin/apps/{}/needs/grant-all", key()?)),
-        other => return Err(format!("unknown action: {other}")),
-    };
-    req.send_json().await
+    match action.as_str() {
+        "list" => {
+            hub.op_json::<Value, _, _, _, _>(
+                |api| async move { api.admin_list_apps().send().await },
+            )
+            .await
+        }
+        "grant" => {
+            let key = key()?;
+            let need: AppNeed = typed_body(need.ok_or("need required".to_string())?)?;
+            hub.op_json::<Value, _, _, _, _>(|api| {
+                let (key, need) = (key.clone(), need.clone());
+                async move {
+                    api.admin_grant_app_need()
+                        .pubkey(key)
+                        .body(need)
+                        .send()
+                        .await
+                }
+            })
+            .await
+        }
+        "grant_all" => {
+            let key = key()?;
+            hub.op_json::<Value, _, _, _, _>(|api| {
+                let key = key.clone();
+                async move { api.admin_grant_all_app_needs().pubkey(key).send().await }
+            })
+            .await
+        }
+        other => Err(format!("unknown action: {other}")),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -88,15 +108,10 @@ pub(crate) async fn admin_list_webhooks(
     state: State<'_, AppState>,
 ) -> Result<Vec<Value>, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let resp = hub
-        .get("/admin/webhooks")
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
-    resp.json().map_err(|e| format!("Invalid response: {e}"))
+    read_answer(
+        hub.op(|api| async move { api.list_admin_webhooks().send().await })
+            .await,
+    )
 }
 
 #[tauri::command]
@@ -108,20 +123,18 @@ pub(crate) async fn admin_create_webhook(
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let resp = hub
-        .post("/admin/webhooks")
-        .json(&serde_json::json!({
-            "channel_id": channel_id,
-            "display_name": display_name,
-            "avatar_url": avatar_url,
-        }))
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
-    resp.json().map_err(|e| format!("Invalid response: {e}"))
+    let body: CreateAdminWebhookBody = typed_body(serde_json::json!({
+        "channel_id": channel_id,
+        "display_name": display_name,
+        "avatar_url": avatar_url,
+    }))?;
+    read_answer(
+        hub.op(|api| {
+            let body = body.clone();
+            async move { api.create_admin_webhook().body(body).send().await }
+        })
+        .await,
+    )
 }
 
 #[tauri::command]
@@ -131,16 +144,13 @@ pub(crate) async fn admin_regenerate_webhook(
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let resp = hub
-        .patch(format!("/admin/webhooks/{webhook_id}"))
-        .json(&serde_json::json!({}))
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
-    resp.json().map_err(|e| format!("Invalid response: {e}"))
+    read_answer(
+        hub.op(|api| {
+            let id = webhook_id.clone();
+            async move { api.regenerate_admin_webhook().id(id).send().await }
+        })
+        .await,
+    )
 }
 
 #[tauri::command]
@@ -150,13 +160,11 @@ pub(crate) async fn admin_delete_webhook(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let resp = hub
-        .delete(format!("/admin/webhooks/{webhook_id}"))
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
-    Ok(())
+    read_ok(
+        hub.op(|api| {
+            let id = webhook_id.clone();
+            async move { api.delete_admin_webhook().id(id).send().await }
+        })
+        .await,
+    )
 }
