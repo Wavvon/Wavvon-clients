@@ -485,20 +485,11 @@ pub(crate) fn forget_cert_copy(hub_url: &str) {
 /// Badges are left out: a badge never opens a door, and the hub refuses one.
 /// Presenting is a hint, not the proof: the hub asks the issuer itself before
 /// it admits anyone. Mirrors the web `presentableCertifications`.
-pub(crate) async fn presentable_certs(
-    client: &reqwest::Client,
-    hub_url: &str,
-    subject: &str,
-) -> Vec<serde_json::Value> {
-    let Ok(res) = client
-        .get(format!("{}/info", hub_url.trim_end_matches('/')))
-        .timeout(std::time::Duration::from_secs(3))
-        .send()
-        .await
-    else {
+pub(crate) async fn presentable_certs(hub_url: &str, subject: &str) -> Vec<serde_json::Value> {
+    let Ok(info) = crate::http::info(hub_url, 1, std::time::Duration::from_secs(3)).await else {
         return Vec::new();
     };
-    let Ok(info) = res.json::<serde_json::Value>().await else {
+    let Ok(info) = serde_json::to_value(info) else {
         return Vec::new();
     };
     let copy = cert_copy_path()

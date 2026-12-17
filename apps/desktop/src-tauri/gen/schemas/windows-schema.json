@@ -891,12 +891,6 @@
           "markdownDescription": "Enables the edit_message command without any pre-configured scope."
         },
         {
-          "description": "Enables the encrypt_dm_dr command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-encrypt-dm-dr",
-          "markdownDescription": "Enables the encrypt_dm_dr command without any pre-configured scope."
-        },
-        {
           "description": "Enables the export_account_backup command without any pre-configured scope.",
           "type": "string",
           "const": "allow-export-account-backup",
@@ -1339,12 +1333,6 @@
           "type": "string",
           "const": "allow-import-account-backup",
           "markdownDescription": "Enables the import_account_backup command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the init_dr_session command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-init-dr-session",
-          "markdownDescription": "Enables the init_dr_session command without any pre-configured scope."
         },
         {
           "description": "Enables the install_update command without any pre-configured scope.",
@@ -3087,12 +3075,6 @@
           "markdownDescription": "Denies the edit_message command without any pre-configured scope."
         },
         {
-          "description": "Denies the encrypt_dm_dr command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-encrypt-dm-dr",
-          "markdownDescription": "Denies the encrypt_dm_dr command without any pre-configured scope."
-        },
-        {
           "description": "Denies the export_account_backup command without any pre-configured scope.",
           "type": "string",
           "const": "deny-export-account-backup",
@@ -3535,12 +3517,6 @@
           "type": "string",
           "const": "deny-import-account-backup",
           "markdownDescription": "Denies the import_account_backup command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the init_dr_session command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-init-dr-session",
-          "markdownDescription": "Denies the init_dr_session command without any pre-configured scope."
         },
         {
           "description": "Denies the install_update command without any pre-configured scope.",

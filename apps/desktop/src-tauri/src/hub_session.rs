@@ -3,7 +3,7 @@ use crate::local_store::{
     load_active_hub_id, load_profile, load_saved_hubs, save_active_hub_id, save_hubs_list,
 };
 use crate::state::{AppState, HubSession};
-use crate::types::{HubInfo, InfoResponse, SavedHub};
+use crate::types::{HubInfo, SavedHub};
 use crate::ws::spawn_ws_task;
 use tauri::{AppHandle, State};
 
@@ -33,14 +33,13 @@ async fn connect_hub(
 
     let client = state.http_client.clone();
 
-    let info: InfoResponse = client
-        .get(format!("{hub_url}/info"))
-        .send()
+    let info = crate::http::info(&hub_url, 1, crate::http::ATTEMPT_TIMEOUT)
         .await
-        .map_err(|e| unreachable_text(&e))?
-        .json()
-        .await
-        .map_err(|e| format!("Invalid info response: {e}"))?;
+        .map_err(|e| match e {
+            wavvon_sdk::Error::Decode(d) => format!("Invalid info response: {d}"),
+            wavvon_sdk::Error::Status { body, .. } => format!("Invalid info response: {body}"),
+            other => crate::http::unreachable_text(&other),
+        })?;
 
     let hub_id = info.public_key.clone();
     let hub_name = info.name.clone();
@@ -173,17 +172,15 @@ pub(crate) async fn ping_hub(hub_id: String, state: State<'_, AppState>) -> Resu
     }
     .ok_or("Hub not connected")?;
 
-    let client = state.http_client.clone();
-    let start = std::time::Instant::now();
-    let resp = client
-        .get(format!("{hub_url}/health"))
-        .timeout(std::time::Duration::from_secs(3))
-        .send()
-        .await
+    let hub = crate::http::public(&hub_url, 1, std::time::Duration::from_secs(3))
         .map_err(|e| format!("Failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(format!("HTTP {}", resp.status()));
-    }
+    let start = std::time::Instant::now();
+    hub.call(|api| async move { api.get_health().send().await })
+        .await
+        .map_err(|e| match e {
+            wavvon_sdk::Error::Status { status, .. } => format!("HTTP {status}"),
+            other => format!("Failed: {other}"),
+        })?;
     Ok(start.elapsed().as_millis() as u64)
 }
 
@@ -363,34 +360,20 @@ pub(crate) async fn reconnect_hub(
     Ok(())
 }
 
-/// Why `/info` got no answer, in words for the person who typed the address.
-fn unreachable_text(e: &reqwest::Error) -> String {
-    if e.is_builder() {
-        return "This is not a hub address".to_string();
-    }
-    eprintln!("[hub] no answer: {e}");
-    "Cannot reach this hub: check the address and your connection".to_string()
-}
-
 #[tauri::command]
 pub(crate) async fn preview_hub_info(url: String) -> Result<serde_json::Value, String> {
     let base = url.trim().trim_end_matches('/');
     if base.is_empty() {
         return Err("Empty URL".to_string());
     }
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(8))
-        .build()
-        .map_err(|e| format!("client: {e}"))?;
-    let resp = client
-        .get(format!("{base}/info"))
-        .send()
+    let info = crate::http::info(base, 1, std::time::Duration::from_secs(8))
         .await
-        .map_err(|e| unreachable_text(&e))?;
-    if !resp.status().is_success() {
-        return Err(format!("Hub returned {}", resp.status()));
-    }
-    resp.json().await.map_err(|e| format!("Invalid /info: {e}"))
+        .map_err(|e| match e {
+            wavvon_sdk::Error::Status { status, .. } => format!("Hub returned {status}"),
+            wavvon_sdk::Error::Decode(d) => format!("Invalid /info: {d}"),
+            other => crate::http::unreachable_text(&other),
+        })?;
+    serde_json::to_value(info).map_err(|e| format!("Invalid /info: {e}"))
 }
 
 #[tauri::command]

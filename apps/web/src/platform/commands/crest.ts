@@ -1,10 +1,7 @@
-import { applyCrestChoice, CREST_CHOICE_KEY, loadCrestOptions, type CrestChoiceActions, type GetJson } from "@wavvon/ui";
+import { applyCrestChoice, CREST_CHOICE_KEY, loadCrestOptions, type CrestChoiceActions } from "@wavvon/ui";
 import { getScoped, setScoped } from "../../utils/accountScope";
-import { hubFetchWithToken, rawFetch } from "../http";
+import { hubFetchWithToken } from "../http";
 import { allSessions } from "../session";
-
-/** A public JSON read; null for a 404 or a failure. */
-export const publicJson: GetJson = (url) => rawFetch(url).then((r) => r.json()).catch(() => null);
 
 async function patchMe(hubUrl: string, body: { crest_hub_url: string }): Promise<void> {
   const session = allSessions().find((s) => s.hub_url === hubUrl);
@@ -16,11 +13,11 @@ const hubUrls = () => allSessions().map((s) => s.hub_url);
 
 export function crestChoiceActions(memberKey: string): CrestChoiceActions {
   return {
-    loadOptions: () => loadCrestOptions(hubUrls(), memberKey, publicJson),
+    loadOptions: () => loadCrestOptions(hubUrls(), memberKey),
     getChoice: async () => getScoped(CREST_CHOICE_KEY),
     setChoice: async (url) => {
       setScoped(CREST_CHOICE_KEY, url);
-      await applyCrestChoice(hubUrls(), url, publicJson, patchMe);
+      await applyCrestChoice(hubUrls(), url, patchMe);
     },
   };
 }
@@ -31,5 +28,5 @@ export function crestChoiceActions(memberKey: string): CrestChoiceActions {
 export function applySavedCrest(hubUrl: string): void {
   const choice = getScoped(CREST_CHOICE_KEY);
   if (choice === null) return;
-  void applyCrestChoice([hubUrl], choice, publicJson, patchMe);
+  void applyCrestChoice([hubUrl], choice, patchMe);
 }

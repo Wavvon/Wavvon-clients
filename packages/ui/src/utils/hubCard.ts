@@ -1,6 +1,7 @@
 import type { WornCrest } from "../types";
 import type { components } from "@wavvon/sdk";
-import { crestLook, type GetJson } from "./crest";
+import { crestLook } from "./crest";
+import { dataOrNull, publicHub, tryHubInfo } from "./publicHub";
 import { readDisclosures, type MessageDisclosure } from "./messageDisclosure";
 
 /** What the hub card shows, read from the hub's public `/info` and `/crest`. */
@@ -47,17 +48,18 @@ const absolute = (base: string, path?: string | null) =>
   !path ? null : /^(https?:|data:)/.test(path) ? path : base + path;
 
 /** Reads the card from the hub itself; null when it does not answer. */
-export async function loadHubCard(hubUrl: string, getJson: GetJson): Promise<HubCardData | null> {
+export async function loadHubCard(hubUrl: string): Promise<HubCardData | null> {
   const base = trim(hubUrl);
+  const hub = publicHub(base);
   const [info, crest] = await Promise.all([
-    getJson(`${base}/info`) as Promise<Info | null>,
-    getJson(`${base}/crest`) as Promise<PublicCrest | null>,
+    tryHubInfo(base) as Promise<Info | null>,
+    dataOrNull(() => hub.GET("/crest")) as Promise<PublicCrest | null>,
   ]);
   if (!info?.name) return null;
   const takesApplication =
     !!info.invite_only &&
     !!info.capabilities?.includes("admission.application") &&
-    (await getJson(`${base}/application`)) !== null;
+    (await dataOrNull(() => hub.GET("/application"))) !== null;
   const showJoin = crest?.show_join_button ?? true;
   const colors = info.landing?.colors;
   return {

@@ -1,7 +1,6 @@
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { publicJson } from "../../platform/commands/crest";
 import {
   claimPairingOffer,
   parsePairingCode,
@@ -119,7 +118,7 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
     // the counts, which /crest publishes only while the hub gives a crest.
     const code = inviteCodeFromPath(window.location.pathname)!;
     const origin = window.location.origin;
-    Promise.all([loadHubCard(origin, publicJson), previewInvite(origin, code).catch(() => null)])
+    Promise.all([loadHubCard(origin), previewInvite(origin, code).catch(() => null)])
       .then(([card, p]) => {
         if (cancelled || !card) return;
         setInvitingHub({

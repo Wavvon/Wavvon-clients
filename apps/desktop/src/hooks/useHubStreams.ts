@@ -4,7 +4,7 @@ import type { ActiveStream, HubStreamInfo, WsHubStreams } from "../types";
 import type { ScreenShareViewerRef } from "@wavvon/ui";
 import { StreamRtc, type EventStream } from "@wavvon/sdk";
 import { openHubStream } from "../utils/hubStream";
-import { fetchWithTimeout } from "../utils/fetchWithTimeout";
+import { readInfo } from "../utils/publicHub";
 
 interface WsInfo {
   hub_url: string;
@@ -54,8 +54,7 @@ export function useHubStreams(
 
     (async () => {
       const info = await invoke<WsInfo>("get_hub_ws_info", { hubId: activeHubId });
-      const caps = await fetchWithTimeout(`${info.hub_url.replace(/\/+$/, "")}/info`)
-        .then((r) => r.json() as Promise<{ capabilities?: string[] }>)
+      const caps = await readInfo<{ capabilities?: string[] }>(info.hub_url)
         .then((i) => i.capabilities ?? [])
         .catch(() => [] as string[]);
       if (cancelled) return;

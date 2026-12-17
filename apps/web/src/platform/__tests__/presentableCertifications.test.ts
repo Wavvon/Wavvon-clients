@@ -18,13 +18,16 @@ const cert = (sig: string, payload: Record<string, unknown>) => ({
   payload: { issuer_pubkey: TRUSTED, subject_pubkey: "me", standing: "good", ...payload },
 });
 
+const urlOf = (input: unknown) => (input instanceof Request ? input.url : String(input));
+
 let homeAnswers = true;
 let kicked = false;
 
 function stubFetch(info: unknown) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string) => {
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
       if (url === "https://hub.example/info") return new Response(JSON.stringify(info));
       if (url === "https://home.example/identity/me/certs") {
         if (!homeAnswers) throw new TypeError("Failed to fetch");
@@ -72,7 +75,7 @@ describe("presentableCertifications", () => {
     const fetchMock = vi.mocked(fetch);
     fetchMock.mockClear();
     expect((await presentableCertifications("https://hub.example", "me", "acct")).length).toBe(1);
-    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual(["https://hub.example/info"]);
+    expect(fetchMock.mock.calls.map((c) => urlOf(c[0]))).toEqual(["https://hub.example/info"]);
   });
 
   it("keeps the copy when a refresh cannot reach the hub", async () => {

@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 import { loadHubTheme, type HubTheme } from "@wavvon/ui";
-import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { useHubInfo } from "./useHubCapabilities";
 
 /** Fetch the open hub's default theme (`hub.theme`) and hand it to the theme
@@ -15,7 +14,7 @@ export function useActiveHubTheme(hubUrl: string | null, setHubTheme: (pkg: HubT
       return;
     }
     let cancelled = false;
-    loadHubTheme(hubUrl, sha, (url) => fetchWithTimeout(url))
+    loadHubTheme(hubUrl, sha)
       .then((pkg) => { if (!cancelled) setHubTheme(pkg); })
       .catch(() => { if (!cancelled) setHubTheme(null); });
     return () => { cancelled = true; };

@@ -34,7 +34,7 @@ import {
   listAllianceManagers, grantAllianceManager, revokeAllianceManager,
   listAllianceRoles, createAllianceRole, updateAllianceRole, deleteAllianceRole,
   listAllianceRoleHolders, addAllianceRoleHolder, removeAllianceRoleHolder,
-  getAllianceMembers, listHubs, getActiveHubId, rawFetch,
+  getAllianceMembers, listHubs, getActiveHubId, readInfo,
 } from "@platform";
 import { knownIssuerHubs, type AllianceRoleActions, type IssuerHub, type StickerPacksActions, type StickerStorageActions, type StickerSettingsActions } from "@wavvon/ui";
 import {
@@ -141,7 +141,7 @@ export const auditLogActions = { getAuditLog } as AuditLogSectionActions;
 /** A hub's `/info`, as an issuer the user can trust by address. */
 export async function lookupIssuerHub(url: string): Promise<IssuerHub> {
   const base = url.trim().replace(/\/$/, "");
-  const info = (await (await rawFetch(`${base}/info`)).json()) as { name: string; icon?: string | null; public_key: string };
+  const info = await readInfo<{ name: string; icon?: string | null; public_key: string }>(base);
   return { pubkey: info.public_key, name: info.name, url: base, icon: info.icon ?? null };
 }
 

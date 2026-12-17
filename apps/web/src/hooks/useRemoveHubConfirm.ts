@@ -1,7 +1,6 @@
 import { useCallback, useState } from "react";
 import { loadIdentity, masterPubkeyOf } from "@identity/index";
-import { getHomeHubDesignation, leaveHub, hubSupports } from "@platform";
-import { rawFetch } from "../platform/http";
+import { getHomeHubDesignation, leaveHub, hubSupports, readInfo } from "@platform";
 import { homeHubStatus } from "@wavvon/ui";
 import type { Hub } from "@shared/types";
 
@@ -38,8 +37,7 @@ export function useRemoveHubConfirm(removeHub: (hubId: string) => Promise<void>)
     setPending({ hubId, hubName: hub?.hub_name ?? hub?.hub_url ?? hubId });
 
     if (hub?.hub_url) {
-      void rawFetch(`${hub.hub_url.replace(/\/+$/, "")}/info`)
-        .then((r) => r.json() as Promise<{ invite_only?: boolean }>)
+      void readInfo<{ invite_only?: boolean }>(hub.hub_url)
         .then((info) => {
           // Leaving drops the roles and the invite gate is "has no roles", so
           // on an invite-only hub the return that is free today stops being.

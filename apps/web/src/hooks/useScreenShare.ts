@@ -3,7 +3,7 @@ import type { ScreenShareOpts, ScreenShareViewerRef, StreamLimits } from "@wavvo
 import { shareVideoConstraints, declaredQuality } from "@wavvon/ui";
 import { StreamRtc, type SharedStream } from "@wavvon/sdk";
 import i18n from "@wavvon/i18n";
-import { activeSession, allSessions, getSession, hubSupports } from "@platform";
+import { activeSession, allSessions, getSession, hubSupports, readInfo } from "@platform";
 import type { ActiveStream, HubStreamInfo } from "../types";
 
 interface UseScreenShareParams {
@@ -121,8 +121,7 @@ export function useScreenShare({ activeHubIdRef, showHubError, room }: UseScreen
   // Stable, so the dialog fetches once per opening.
   const loadStreamLimits = useCallback(async (): Promise<StreamLimits | undefined> => {
     const hubUrl = roomRef.current?.hubUrl ?? activeSession().hub_url;
-    const res = await fetch(`${hubUrl.replace(/\/+$/, "")}/info`);
-    return ((await res.json()) as { stream_limits?: StreamLimits }).stream_limits;
+    return (await readInfo<{ stream_limits?: StreamLimits }>(hubUrl)).stream_limits;
   }, []);
 
   async function handleShareChosen({ quality, includeWebcam, webcamDeviceId }: ScreenShareOpts) {
