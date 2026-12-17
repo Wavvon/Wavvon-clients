@@ -1,6 +1,6 @@
 import { useState } from "react";
 import i18n from "@wavvon/i18n";
-import { hubFetch } from "@platform";
+import { hubCall } from "@platform";
 import { getHubSettings, saveHubSettings, getHubListingStatus, setHubListed as setHubListedRemote } from "@platform";
 import { muteMember, unmuteMember, listMutes, timeoutMember, voiceMuteMember, voiceUnmuteMember, listVoiceMutes } from "@platform";
 import { listBans, listInvites, listPendingUsers, listHubMembers } from "@platform";
@@ -69,7 +69,7 @@ export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdm
     } catch { /* prefill skipped */ }
     try {
       // The four paged lists go through their platform commands rather than a
-      // raw hubFetch: each walks to exhaustion, and an admin table showing a
+      // raw call: each walks to exhaustion, and an admin table showing a
       // first page while saying nothing is the truncation the paging exists to
       // avoid.
       const [members, bans, invites, pending] = await Promise.allSettled([
@@ -114,19 +114,19 @@ export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdm
   }
 
   async function handleKickMember(publicKey: string) {
-    await hubFetch("/moderation/kick", { method: "POST", body: JSON.stringify({ target_public_key: publicKey }) });
+    await hubCall((rest) => rest.POST("/moderation/kick", { body: { target_public_key: publicKey } }));
     await removeMember(publicKey);
   }
 
   async function handleBanMember(publicKey: string) {
-    await hubFetch("/moderation/bans", { method: "POST", body: JSON.stringify({ target_public_key: publicKey }) });
+    await hubCall((rest) => rest.POST("/moderation/bans", { body: { target_public_key: publicKey } }));
     await removeMember(publicKey);
     listBans().then(setHubAdminBans).catch(() => {});
   }
 
   // Throws on failure: the Ban page shows the hub's message.
   async function handleUnban(publicKey: string) {
-    await hubFetch(`/moderation/bans/${publicKey}`, { method: "DELETE" });
+    await hubCall((rest) => rest.DELETE("/moderation/bans/{pubkey}", { params: { path: { pubkey: publicKey } } }));
     setHubAdminBans(await listBans());
   }
 

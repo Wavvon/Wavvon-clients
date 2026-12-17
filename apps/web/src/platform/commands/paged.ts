@@ -79,3 +79,9 @@ export const LIST_CURSOR_CAP = "list.cursor.lists";
 
 /** The capability gating limit + cursor on the admin lists that grow with the hub. */
 export const LIST_CURSOR_ADMIN_CAP = "list.cursor.admin";
+
+/** The typed `limit` + `cursor` query for one page; undefined for the un-paged call. */
+export function pageQuery(params: URLSearchParams | null): { limit: number; cursor?: string } | undefined {
+  if (!params) return undefined;
+  return { limit: Number(params.get("limit")), cursor: params.get("cursor") ?? undefined };
+}

@@ -1,5 +1,5 @@
 export { activeSession, getActiveHubId, setActiveHubId, resetHubSessions, getSession, allSessions, hubSupports, activeHubCapabilities, activeHubSupports } from "./session";
-export { hubFetch, rawFetch, HubApiError, asHubApiError, fetchWithTimeout, isNotMemberError } from "./http";
+export { hubFetch, hubCall, rawFetch, HubApiError, asHubApiError, fetchWithTimeout, isNotMemberError } from "./http";
 export { readPublic, readInfo } from "./publicHub";
 export { hubFetchAs } from "./hubFetchAs";
 export { HubWebSocket } from "./ws";
