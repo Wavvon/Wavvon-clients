@@ -218,7 +218,7 @@ mod tests {
         assert!(!allowed("GET", "/admin/emojis"));
         assert!(allowed("GET", "/soundboard/settings"));
         assert!(allowed("PATCH", "/soundboard/settings"));
-        assert!(allowed("GET", "/info"));
+        assert!(!allowed("GET", "/info"));
         assert!(allowed("GET", "/crest"));
         assert!(allowed("GET", "/admin/widgets"));
         assert!(allowed("POST", "/admin/widgets/preview"));
