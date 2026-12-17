@@ -4,7 +4,9 @@ use crate::types::{HubBranding, InfoResponse};
 use serde_json::Value;
 use tauri::State;
 use wavvon_sdk::generated::types::{
-    CreateHubIconBody, CreateInviteBody, RejectHubPendingBody, UpdateHubBody, UpdateHubIconBody,
+    CreateHubIconBody, CreateInviteBody, CreateRoleBody, CreateRoleCategoryBody,
+    RejectHubPendingBody, ReorderRolesBody, SetChannelPermissionBody, SetChannelTalkPowerBody,
+    UpdateHubBody, UpdateHubIconBody, UpdateRoleBody, UpdateRoleCategoryBody,
 };
 
 // ---------------------------------------------------------------------------
@@ -183,8 +185,7 @@ pub(crate) async fn update_hub_branding(
 #[tauri::command]
 pub(crate) async fn list_roles(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
-    hub.get("/roles")
-        .send()
+    hub.op(|api| async move { api.list_roles().send().await })
         .await
         .map_err(|e| format!("Failed: {e}"))?
         .json()
@@ -225,7 +226,12 @@ pub(crate) async fn create_role(
     if let Some(c) = category_id {
         obj.insert("category_id".to_string(), serde_json::Value::String(c));
     }
-    hub.post("/roles").json(&body).send_json().await
+    let body: CreateRoleBody = typed_body(body)?;
+    hub.op_json(|api| {
+        let body = body.clone();
+        async move { api.create_role().body(body).send().await }
+    })
+    .await
 }
 
 #[tauri::command]
@@ -264,10 +270,13 @@ pub(crate) async fn update_role(
     if let Some(c) = category_id {
         obj.insert("category_id".to_string(), serde_json::Value::String(c));
     }
-    hub.patch(format!("/roles/{role_id}"))
-        .json(&body)
-        .send_json()
-        .await
+    let body: UpdateRoleBody = typed_body(body)?;
+    hub.op_json(|api| {
+        let role_id = role_id.clone();
+        let body = body.clone();
+        async move { api.update_role().role_id(role_id).body(body).send().await }
+    })
+    .await
 }
 
 /// PUT /roles/order: every role the caller may move, highest first, in one
@@ -278,16 +287,22 @@ pub(crate) async fn reorder_roles(
     state: State<'_, AppState>,
 ) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
-    hub.put("/roles/order")
-        .json(&serde_json::json!({ "role_ids": role_ids }))
-        .send_json()
-        .await
+    let body: ReorderRolesBody = typed_body(serde_json::json!({ "role_ids": role_ids }))?;
+    hub.op_json(|api| {
+        let body = body.clone();
+        async move { api.reorder_roles().body(body).send().await }
+    })
+    .await
 }
 
 #[tauri::command]
 pub(crate) async fn delete_role(role_id: String, state: State<'_, AppState>) -> Result<(), String> {
     let hub = active_api(&state)?;
-    hub.delete(format!("/roles/{role_id}")).send_ok().await?;
+    hub.op_ok(|api| {
+        let role_id = role_id.clone();
+        async move { api.delete_role().role_id(role_id).send().await }
+    })
+    .await?;
     Ok(())
 }
 
@@ -297,9 +312,11 @@ pub(crate) async fn list_user_roles(
     state: State<'_, AppState>,
 ) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
-    hub.get(format!("/users/{target_public_key}/roles"))
-        .send_json()
-        .await
+    hub.op_json(|api| {
+        let key = target_public_key.clone();
+        async move { api.list_user_roles().pubkey(key).send().await }
+    })
+    .await
 }
 
 #[tauri::command]
@@ -309,9 +326,18 @@ pub(crate) async fn assign_role(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    hub.put(format!("/users/{target_public_key}/roles/{role_id}"))
-        .send_ok()
-        .await?;
+    hub.op_ok(|api| {
+        let key = target_public_key.clone();
+        let role_id = role_id.clone();
+        async move {
+            api.set_user_role()
+                .pubkey(key)
+                .role_id(role_id)
+                .send()
+                .await
+        }
+    })
+    .await?;
     Ok(())
 }
 
@@ -322,9 +348,18 @@ pub(crate) async fn unassign_role(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    hub.delete(format!("/users/{target_public_key}/roles/{role_id}"))
-        .send_ok()
-        .await?;
+    hub.op_ok(|api| {
+        let key = target_public_key.clone();
+        let role_id = role_id.clone();
+        async move {
+            api.delete_user_role()
+                .pubkey(key)
+                .role_id(role_id)
+                .send()
+                .await
+        }
+    })
+    .await?;
     Ok(())
 }
 
@@ -335,8 +370,7 @@ pub(crate) async fn unassign_role(
 #[tauri::command]
 pub(crate) async fn list_role_categories(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
-    hub.get("/role-categories")
-        .send()
+    hub.op(|api| async move { api.list_role_categories().send().await })
         .await
         .map_err(|e| format!("Failed: {e}"))?
         .json()
@@ -350,10 +384,13 @@ pub(crate) async fn create_role_category(
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
     let hub = active_api(&state)?;
-    hub.post("/role-categories")
-        .json(&serde_json::json!({ "name": name, "position": position }))
-        .send_json()
-        .await
+    let body: CreateRoleCategoryBody =
+        typed_body(serde_json::json!({ "name": name, "position": position }))?;
+    hub.op_json(|api| {
+        let body = body.clone();
+        async move { api.create_role_category().body(body).send().await }
+    })
+    .await
 }
 
 #[tauri::command]
@@ -384,10 +421,19 @@ pub(crate) async fn update_role_category(
     if let Some(p) = position {
         obj.insert("position".to_string(), serde_json::json!(p));
     }
-    hub.patch(format!("/role-categories/{category_id}"))
-        .json(&body)
-        .send_json()
-        .await
+    let body: UpdateRoleCategoryBody = typed_body(body)?;
+    hub.op_json(|api| {
+        let category_id = category_id.clone();
+        let body = body.clone();
+        async move {
+            api.update_role_category()
+                .category_id(category_id)
+                .body(body)
+                .send()
+                .await
+        }
+    })
+    .await
 }
 
 #[tauri::command]
@@ -396,9 +442,16 @@ pub(crate) async fn delete_role_category(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    hub.delete(format!("/role-categories/{category_id}"))
-        .send_ok()
-        .await?;
+    hub.op_ok(|api| {
+        let category_id = category_id.clone();
+        async move {
+            api.delete_role_category()
+                .category_id(category_id)
+                .send()
+                .await
+        }
+    })
+    .await?;
     Ok(())
 }
 
@@ -794,9 +847,16 @@ pub(crate) async fn get_channel_permissions(
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
     let hub = active_api(&state)?;
-    hub.get(format!("/channels/{channel_id}/permissions"))
-        .send_json()
-        .await
+    hub.op_json(|api| {
+        let channel_id = channel_id.clone();
+        async move {
+            api.list_channel_permissions()
+                .channel_id(channel_id)
+                .send()
+                .await
+        }
+    })
+    .await
 }
 
 #[tauri::command]
@@ -808,10 +868,22 @@ pub(crate) async fn set_channel_role_permissions(
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
     let hub = active_api(&state)?;
-    hub.put(format!("/channels/{channel_id}/permissions/{role_id}"))
-        .json(&serde_json::json!({ "allow": allow, "deny": deny }))
-        .send_json()
-        .await
+    let body: SetChannelPermissionBody =
+        typed_body(serde_json::json!({ "allow": allow, "deny": deny }))?;
+    hub.op_json(|api| {
+        let channel_id = channel_id.clone();
+        let role_id = role_id.clone();
+        let body = body.clone();
+        async move {
+            api.set_channel_permission()
+                .channel_id(channel_id)
+                .role_id(role_id)
+                .body(body)
+                .send()
+                .await
+        }
+    })
+    .await
 }
 
 #[tauri::command]
@@ -821,9 +893,18 @@ pub(crate) async fn clear_channel_role_permissions(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    hub.delete(format!("/channels/{channel_id}/permissions/{role_id}"))
-        .send_ok()
-        .await?;
+    hub.op_ok(|api| {
+        let channel_id = channel_id.clone();
+        let role_id = role_id.clone();
+        async move {
+            api.delete_channel_permission()
+                .channel_id(channel_id)
+                .role_id(role_id)
+                .send()
+                .await
+        }
+    })
+    .await?;
     Ok(())
 }
 
@@ -846,8 +927,7 @@ pub(crate) async fn list_permission_catalogue(
 ) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     let resp = hub
-        .get("/permissions")
-        .send()
+        .op(|api| async move { api.list_permissions().send().await })
         .await
         .map_err(|e| format!("Failed: {e}"))?;
     if resp.status() == reqwest::StatusCode::NOT_FOUND {
@@ -901,9 +981,16 @@ pub(crate) async fn get_talk_power(
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
     let hub = active_api(&state)?;
-    hub.get(format!("/channels/{channel_id}/talk-power"))
-        .send_json()
-        .await
+    hub.op_json(|api| {
+        let channel_id = channel_id.clone();
+        async move {
+            api.get_channel_talk_power()
+                .channel_id(channel_id)
+                .send()
+                .await
+        }
+    })
+    .await
 }
 
 #[tauri::command]
@@ -913,10 +1000,20 @@ pub(crate) async fn set_talk_power_cmd(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    hub.post(format!("/channels/{channel_id}/talk-power"))
-        .json(&serde_json::json!({ "min_talk_power": min_talk_power }))
-        .send_ok()
-        .await?;
+    let body: SetChannelTalkPowerBody =
+        typed_body(serde_json::json!({ "min_talk_power": min_talk_power }))?;
+    hub.op_ok(|api| {
+        let channel_id = channel_id.clone();
+        let body = body.clone();
+        async move {
+            api.set_channel_talk_power()
+                .channel_id(channel_id)
+                .body(body)
+                .send()
+                .await
+        }
+    })
+    .await?;
     Ok(())
 }
 

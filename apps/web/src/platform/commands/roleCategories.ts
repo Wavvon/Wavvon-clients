@@ -1,9 +1,8 @@
-import { hubFetch } from "../http";
+import { hubCall } from "../http";
 import type { RoleCategory } from "../../types";
 
 export async function listRoleCategories(): Promise<RoleCategory[]> {
-  const r = await hubFetch("/role-categories");
-  return r.json() as Promise<RoleCategory[]>;
+  return (await hubCall((rest) => rest.GET("/role-categories"))) as RoleCategory[];
 }
 
 export interface RoleCategoryCreateInput {
@@ -14,11 +13,7 @@ export interface RoleCategoryCreateInput {
 }
 
 export async function createRoleCategory(input: RoleCategoryCreateInput): Promise<RoleCategory> {
-  const r = await hubFetch("/role-categories", {
-    method: "POST",
-    body: JSON.stringify(input),
-  });
-  return r.json() as Promise<RoleCategory>;
+  return (await hubCall((rest) => rest.POST("/role-categories", { body: input }))) as RoleCategory;
 }
 
 export interface RoleCategoryUpdateInput {
@@ -40,13 +35,14 @@ export function buildRoleCategoryUpdateBody(updates: RoleCategoryUpdateInput): R
 }
 
 export async function updateRoleCategory(id: string, updates: RoleCategoryUpdateInput): Promise<RoleCategory> {
-  const r = await hubFetch(`/role-categories/${id}`, {
-    method: "PATCH",
-    body: JSON.stringify(buildRoleCategoryUpdateBody(updates)),
-  });
-  return r.json() as Promise<RoleCategory>;
+  const body = buildRoleCategoryUpdateBody(updates);
+  return (await hubCall((rest) =>
+    rest.PATCH("/role-categories/{category_id}", { params: { path: { category_id: id } }, body }),
+  )) as RoleCategory;
 }
 
 export async function deleteRoleCategory(id: string): Promise<void> {
-  await hubFetch(`/role-categories/${id}`, { method: "DELETE" });
+  await hubCall((rest) =>
+    rest.DELETE("/role-categories/{category_id}", { params: { path: { category_id: id } } }),
+  );
 }

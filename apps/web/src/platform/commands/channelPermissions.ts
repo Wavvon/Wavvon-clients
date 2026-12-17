@@ -1,5 +1,5 @@
 import type { components } from "@wavvon/sdk";
-import { hubFetch } from "../http";
+import { hubCall } from "../http";
 import type {
   ChannelPermissionsResponse,
   ChannelRoleOverwrites,
@@ -7,8 +7,9 @@ import type {
 } from "@wavvon/ui";
 
 export async function getChannelPermissions(channelId: string): Promise<ChannelPermissionsResponse> {
-  const r = await hubFetch(`/channels/${channelId}/permissions`);
-  return r.json() as Promise<ChannelPermissionsResponse>;
+  return (await hubCall((rest) =>
+    rest.GET("/channels/{channel_id}/permissions", { params: { path: { channel_id: channelId } } }),
+  )) as unknown as ChannelPermissionsResponse;
 }
 
 export type MyChannelPermissions = components["schemas"]["MyChannelPermissions"];
@@ -17,8 +18,9 @@ export type MyChannelPermissions = components["schemas"]["MyChannelPermissions"]
  * getChannelPermissions this needs no manage_roles, so plain members can
  * gate UI affordances (soundboard button, composer, settings gear) on it. */
 export async function getMyChannelPermissions(channelId: string): Promise<MyChannelPermissions> {
-  const r = await hubFetch(`/channels/${channelId}/my-permissions`);
-  return r.json() as Promise<MyChannelPermissions>;
+  return hubCall((rest) =>
+    rest.GET("/channels/{channel_id}/my-permissions", { params: { path: { channel_id: channelId } } }),
+  );
 }
 
 export async function setChannelRolePermissions(
@@ -26,15 +28,20 @@ export async function setChannelRolePermissions(
   roleId: string,
   overwrites: ChannelRoleOverwrites,
 ): Promise<ChannelRolePermissions> {
-  const r = await hubFetch(`/channels/${channelId}/permissions/${roleId}`, {
-    method: "PUT",
-    body: JSON.stringify(overwrites),
-  });
-  return r.json() as Promise<ChannelRolePermissions>;
+  return (await hubCall((rest) =>
+    rest.PUT("/channels/{channel_id}/permissions/{role_id}", {
+      params: { path: { channel_id: channelId, role_id: roleId } },
+      body: overwrites,
+    }),
+  )) as ChannelRolePermissions;
 }
 
 export async function clearChannelRolePermissions(channelId: string, roleId: string): Promise<void> {
-  await hubFetch(`/channels/${channelId}/permissions/${roleId}`, { method: "DELETE" });
+  await hubCall((rest) =>
+    rest.DELETE("/channels/{channel_id}/permissions/{role_id}", {
+      params: { path: { channel_id: channelId, role_id: roleId } },
+    }),
+  );
 }
 
 export type PermissionCatalogueEntry = components["schemas"]["PermissionCatalogueEntry"];
@@ -46,7 +53,6 @@ export type PermissionCatalogueEntry = components["schemas"]["PermissionCatalogu
  *  which shares no spelling with these.
  */
 export async function listPermissionCatalogue(): Promise<PermissionCatalogueEntry[]> {
-  const r = await hubFetch("/permissions");
-  const body = (await r.json()) as { permissions: PermissionCatalogueEntry[] };
+  const body = (await hubCall((rest) => rest.GET("/permissions"))) as { permissions?: PermissionCatalogueEntry[] };
   return body.permissions ?? [];
 }
