@@ -116,7 +116,6 @@ function loadHubEmojis(): Promise<HubEmoji[]> {
   return hubFetch("/emojis").then((r) => r.json());
 }
 
-
 function loadExpandedThreads(channelId: string): Set<string> {
   try {
     const raw = getScoped(`wavvon.threads.${channelId}`);

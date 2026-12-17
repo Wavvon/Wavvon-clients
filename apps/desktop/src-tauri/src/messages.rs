@@ -1,4 +1,4 @@
-use crate::hub_api::{plain_json, plain_ok, typed_body, Multipart};
+use crate::hub_api::{plain_json, plain_ok, typed_body};
 use crate::state::{active_api, AppState};
 use serde_json::Value;
 use tauri::State;
@@ -8,6 +8,7 @@ use wavvon_sdk::generated::types::{
     CreateChannelTagBody, MarkChannelReadBody, UpdateChannelMessageBody, UpdateChannelPostBody,
     UpdateChannelPostReplyBody, UpdateTagBody,
 };
+use wavvon_sdk::FilePart;
 
 #[tauri::command]
 pub(crate) async fn get_messages(
@@ -910,18 +911,12 @@ pub(crate) async fn upload_file(
     let mime_type = mime_guess::from_path(path)
         .first_or_octet_stream()
         .to_string();
-    let form = Multipart::new().file("file", &filename, Some(&mime_type), &bytes)?;
-    let url = format!("/channels/{}/upload", channel_id);
-    let res = hub
-        .post(&url)
-        .multipart(form)
-        .send()
+    let part = FilePart::new(filename.clone(), bytes).mime(mime_type.clone());
+    let json: serde_json::Value = hub
+        .client()
+        .upload_channel_file(&channel_id, &part, false)
         .await
-        .map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        return Err(format!("Upload failed: HTTP {}", res.status()));
-    }
-    let json: serde_json::Value = res.json().map_err(|e| e.to_string())?;
+        .map_err(|e| upload_refusal(e, false))?;
     Ok(UploadResult {
         url: json["url"].as_str().unwrap_or("").to_string(),
         filename: json["name"].as_str().unwrap_or(&filename).to_string(),
@@ -947,18 +942,12 @@ pub(crate) async fn upload_file_bytes(
     let hub = crate::state::api_for(&state, &hub_url)?;
     let bytes = B64.decode(&bytes_b64).map_err(|e| e.to_string())?;
     let size_bytes = bytes.len() as u64;
-    let form = Multipart::new().file("file", &filename, Some(&mime_type), &bytes)?;
-    let url = format!("/channels/{}/upload", channel_id);
-    let res = hub
-        .post(&url)
-        .multipart(form)
-        .send()
+    let part = FilePart::new(filename.clone(), bytes).mime(mime_type.clone());
+    let json: serde_json::Value = hub
+        .client()
+        .upload_channel_file(&channel_id, &part, false)
         .await
-        .map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        return Err(format!("Upload failed: HTTP {}", res.status()));
-    }
-    let json: serde_json::Value = res.json().map_err(|e| e.to_string())?;
+        .map_err(|e| upload_refusal(e, false))?;
     Ok(UploadResult {
         url: json["url"].as_str().unwrap_or("").to_string(),
         filename: json["name"].as_str().unwrap_or(&filename).to_string(),
@@ -982,25 +971,34 @@ pub(crate) async fn upload_attachment(
     use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
     let hub = active_api(&state)?;
     let bytes = B64.decode(&bytes_b64).map_err(|e| e.to_string())?;
-    let mut form = Multipart::new().file("file", &filename, Some(&mime_type), &bytes)?;
-    if as_file {
-        form = form.text("as_file", "true");
-    }
-    let res = hub
-        .post(format!("/channels/{channel_id}/upload"))
-        .multipart(form)
-        .send()
+    let part = FilePart::new(filename, bytes).mime(mime_type);
+    hub.client()
+        .upload_channel_file(&channel_id, &part, as_file)
         .await
-        .map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        let status = res.status();
-        let body = res.text();
-        // The hub's own words when it gave any.
-        return Err(if body.trim().is_empty() {
-            format!("Upload failed: HTTP {status}")
-        } else {
-            body
-        });
+        .map_err(|e| upload_refusal(e, true))
+}
+
+/// The upload commands' old texts: "Upload failed: HTTP <status>" for a
+/// refusal (the attachment upload gives the hub's own words when it has
+/// some), the parse error as is, and the usual text when nothing answered.
+fn upload_refusal(e: wavvon_sdk::Error, own_words: bool) -> String {
+    use wavvon_sdk::Error;
+    let (status, body) = match e {
+        Error::Status { status, body } => (status, body),
+        Error::Transient {
+            answer: Some(last), ..
+        } => (
+            last.status,
+            String::from_utf8_lossy(&last.body).into_owned(),
+        ),
+        Error::Decode(why) => return why,
+        other => return crate::hub_api::sdk_error_text(&other),
+    };
+    if own_words && !body.trim().is_empty() {
+        return body;
     }
-    res.json().map_err(|e| e.to_string())
+    match reqwest::StatusCode::from_u16(status) {
+        Ok(code) => format!("Upload failed: HTTP {code}"),
+        Err(_) => format!("Upload failed: HTTP {status}"),
+    }
 }
