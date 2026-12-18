@@ -512,7 +512,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
     attachments: needs("hub.settings"),
     channelicons: needs("hub.appearance"),
     alliances: showAlliances ? undefined : needs("alliances.manage", "roles.manage"),
-    otherhubs: props.crestPolicyActions ? undefined : needs("hub.settings"),
+    otherhubs: props.crestPolicyActions ? undefined : needs("hub.settings", "badges.manage"),
     programs: (props.programsActions && props.canManageRoles) || (can("invites.manage") && props.supportsBoundInvites)
       ? undefined
       : programPerms.length === 0 ? noCap : needs(...programPerms),
@@ -645,7 +645,12 @@ export function HubAdminPage(props: HubAdminPageProps) {
         )}
 
         {section === "other-hubs" && (
-          <OtherHubsPage crest={props.crestPolicyActions} badges={props.serverTagsActions} />
+          <OtherHubsPage
+            crest={props.crestPolicyActions}
+            crestReason={props.hubSupports("hub.crest") ? needs("hub.settings") ?? noCap : noCap}
+            badges={props.serverTagsActions}
+            badgesReason={needs("badges.manage")}
+          />
         )}
         {section === "programs" && (
           <ProgramsPage

@@ -166,15 +166,33 @@ pub(crate) async fn revoke_cert(
     status_answer(res).map(|_| ())
 }
 
+/// An achievement badge as the admin typed it. An empty description or icon
+/// is left out, as web sends it, so the hub keeps its own default.
+fn badge_body(
+    label: String,
+    description: Option<String>,
+    icon: Option<String>,
+) -> serde_json::Value {
+    let mut body = serde_json::json!({ "label": label });
+    for (key, value) in [("description", description), ("icon", icon)] {
+        if let Some(value) = value.filter(|v| !v.is_empty()) {
+            body[key] = value.into();
+        }
+    }
+    body
+}
+
 #[tauri::command]
 pub(crate) async fn grant_user_badge(
     hub_url: String,
     subject_pubkey: String,
     label: String,
+    description: Option<String>,
+    icon: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let body: CreateAdminCertBadgeBody = typed_body(serde_json::json!({ "label": label }))?;
+    let body: CreateAdminCertBadgeBody = typed_body(badge_body(label, description, icon))?;
     let res = hub
         .op(|api| {
             let (pubkey, body) = (subject_pubkey.clone(), body.clone());
@@ -573,5 +591,33 @@ mod cert_copy_tests {
             .collect();
         assert_eq!(sigs, vec![serde_json::json!("ok")]);
         assert!(usable_certs(&serde_json::json!({}), &copy, "me").is_empty());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::badge_body;
+
+    #[test]
+    fn a_badge_carries_its_description_and_icon() {
+        let body = badge_body(
+            "Helper".into(),
+            Some("Answered 100 questions".into()),
+            Some("star".into()),
+        );
+        assert_eq!(
+            body,
+            serde_json::json!({
+                "label": "Helper",
+                "description": "Answered 100 questions",
+                "icon": "star",
+            })
+        );
+    }
+
+    #[test]
+    fn an_empty_description_or_icon_is_left_out() {
+        let body = badge_body("Helper".into(), Some(String::new()), None);
+        assert_eq!(body, serde_json::json!({ "label": "Helper" }));
     }
 }

@@ -202,6 +202,7 @@ export function AppModals(p: AppModalsProps) {
   const canManageRoles = isAdmin || myRoles.some((r) => r.permissions?.includes("roles.manage"));
   const canEditChannelPermissions =
     canManageRoles || myRoles.some((r) => r.permissions?.includes("channels.permissions"));
+  const canManageChannels = isAdmin || myRoles.some((r) => r.permissions?.includes("channels.manage"));
   const challenge = addHub.admissionChallenge;
 
   return (
@@ -349,8 +350,8 @@ export function AppModals(p: AppModalsProps) {
           onCreateChannelIn={(parentId) => channelCrud.openCreateChannelUnder(parentId)}
           onCreateChannel={isAdmin ? () => channelCrud.openCreateChannelUnder(null) : undefined}
           onCreateCategory={isAdmin ? () => channelCrud.openCreateChannelUnder(null, true) : undefined}
-          onEditChannel={channelCrud.setChannelSettingsModal}
-          onDeleteChannel={(channel) => channelCrud.handleDeleteChannel(channel.id)}
+          onEditChannel={canManageChannels || canEditChannelPermissions ? channelCrud.setChannelSettingsModal : undefined}
+          onDeleteChannel={canManageChannels ? (channel) => channelCrud.handleDeleteChannel(channel.id) : undefined}
         />
       )}
 
@@ -391,6 +392,7 @@ export function AppModals(p: AppModalsProps) {
           error={channelCrud.channelSettingsModal ? channelCrud.channelSettingsError : channelCrud.createChannelError}
           canEditChannelPermissions={canEditChannelPermissions}
           isAdmin={isAdmin}
+          canManageChannel={canManageChannels}
           myMaxPriority={myMaxPriority}
           hubUrl={hubs.find((h) => h.hub_id === activeHubId)?.hub_url}
           voiceChannels={hubCaps.includes("channels.voice")}

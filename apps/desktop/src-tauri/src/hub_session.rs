@@ -391,20 +391,16 @@ pub(crate) async fn preview_hub_info(url: String) -> Result<serde_json::Value, S
         })
 }
 
+/// The base URL of a connected hub. Never the session token: the webview's
+/// own sockets take a URL from `get_hub_socket_url` instead.
 #[tauri::command]
-pub(crate) async fn get_hub_ws_info(
+pub(crate) async fn get_hub_url(
     hub_id: String,
     state: State<'_, AppState>,
-) -> Result<serde_json::Value, String> {
+) -> Result<String, String> {
     let hubs = state.hubs.lock().unwrap();
     let s = hubs.get(&hub_id).ok_or("Hub not connected")?;
-    Ok(serde_json::json!({
-        "hub_id": s.hub_id,
-        "hub_name": s.hub_name,
-        "hub_url": s.hub_url,
-        "hub_icon": s.hub_icon,
-        "token": s.token(),
-    }))
+    Ok(s.hub_url.clone())
 }
 
 /// The socket URL the SDK would open for this hub's session: a single-use

@@ -65,11 +65,6 @@ impl HubSession {
         HubApi::new(self.client.clone(), &self.hub_url)
     }
 
-    /// The session token, for what the webview does itself (media, uploads).
-    pub(crate) fn token(&self) -> String {
-        self.client.session().map(|s| s.token).unwrap_or_default()
-    }
-
     /// The identity this hub attributes our actions to, as /auth/verify
     /// reported it. Not always this device's own pubkey: an entropy-holding
     /// identity presents a self-signed cert at auth, and a hub that has never

@@ -235,15 +235,18 @@ export function ContentArea(props: Props) {
   } = props;
   const [showPinned, setShowPinned] = useState(false);
   const [pinsVersion, setPinsVersion] = useState(0);
-  // The shared forum list reloads on this window event, as on web.
+  // The shared forum list reloads on this window event, as on web, and only
+  // for the open hub: channel ids are per hub, so another hub's change could
+  // name the same id (#1000).
   useEffect(() => {
     let cancelled = false;
     let unlisten: (() => void) | undefined;
-    void listen<{ channel_id: string }>("forum-event", (event) => {
+    void listen<{ hub_id: string; channel_id: string }>("forum-event", (event) => {
+      if (event.payload.hub_id !== activeHubId) return;
       window.dispatchEvent(new CustomEvent(FORUM_CHANGED, { detail: event.payload.channel_id }));
     }).then((fn) => { if (cancelled) fn(); else unlisten = fn; });
     return () => { cancelled = true; unlisten?.(); };
-  }, []);
+  }, [activeHubId]);
   const pinsChannelId = showPinned ? selectedChannel?.id : undefined;
   // An open pins modal reloads on every pin or unpin in its channel (#775).
   useEffect(() => {

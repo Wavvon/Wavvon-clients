@@ -109,7 +109,10 @@ export function ChannelSidebarContainer({
   const canOpenChannelSettings =
     isAdmin ||
     myRoles.some(
-      (r) => r.permissions?.includes("roles.manage") || r.permissions?.includes("channels.permissions"),
+      (r) =>
+        r.permissions?.includes("roles.manage") ||
+        r.permissions?.includes("channels.permissions") ||
+        r.permissions?.includes("channels.manage"),
     );
   const canCreateInvites = isAdmin || myRoles.some((r) => r.permissions?.includes("channels.manage"));
   const canDo = (p: string) => isAdmin || myRoles.some((r) => r.permissions?.includes(p));

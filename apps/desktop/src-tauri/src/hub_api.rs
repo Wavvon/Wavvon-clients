@@ -159,12 +159,18 @@ pub(crate) fn plain_ok(res: Result<HubAnswer, NoAnswer>) -> Result<(), String> {
     Ok(())
 }
 
-/// The answer of an `op` for the commands that report a refusal only as
-/// `HTTP <status>`, and a missing answer as it is.
+/// The answer of an `op`, a missing answer as it is. A refusal is the hub's
+/// own words, as web shows them (#961); `HTTP <status>` only when the hub
+/// gave none.
 pub(crate) fn status_answer(res: Result<HubAnswer, NoAnswer>) -> Result<HubAnswer, String> {
     let resp = res.map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        return Err(format!("HTTP {}", resp.status()));
+        let text = resp.text();
+        return Err(if text.trim().is_empty() {
+            format!("HTTP {}", resp.status())
+        } else {
+            text
+        });
     }
     Ok(resp)
 }
@@ -354,5 +360,25 @@ mod tests {
         assert!(read_ok(status(&hub).await).is_ok());
         let err = read_answer::<Value>(status(&hub).await).unwrap_err();
         assert!(err.starts_with("Invalid response: "), "{err}");
+    }
+
+    #[tokio::test]
+    async fn an_admin_refusal_is_the_hubs_words_or_its_status() {
+        let (hub, _) = hub(vec![(403, "Missing permission: audit.read"), (403, "")]).await;
+        let log = |hub: &HubApi| {
+            let hub = hub.clone();
+            async move {
+                hub.op(|api| async move { api.list_admin_audit_log().send().await })
+                    .await
+            }
+        };
+        assert_eq!(
+            status_answer(log(&hub).await).err().unwrap(),
+            "Missing permission: audit.read"
+        );
+        assert_eq!(
+            status_answer(log(&hub).await).err().unwrap(),
+            "HTTP 403 Forbidden"
+        );
     }
 }

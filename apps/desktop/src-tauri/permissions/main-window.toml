@@ -13,7 +13,7 @@ commands.allow = [
   "auto_connect_saved",
   "reconnect_hub",
   "preview_hub_info",
-  "get_hub_ws_info",
+  "get_hub_url",
   "get_hub_socket_url",
   "list_channels",
   "list_hub_emojis",
