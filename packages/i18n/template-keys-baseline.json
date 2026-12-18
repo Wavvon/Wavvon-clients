@@ -1,5 +1,5 @@
 {
-  "total": 53,
+  "total": 52,
   "calls": [
     "packages/ui/src/components/HubCardPopover.tsx :: hub_card.${way}",
     "packages/ui/src/components/KeyboardShortcuts.tsx :: shortcuts.action.${s.id}",
@@ -45,7 +45,6 @@
     "packages/ui/src/components/layout/UserMenu.tsx :: presence.${p.status}",
     "packages/ui/src/components/layout/UserMenu.tsx :: presence.${s}",
     "packages/ui/src/components/settings/appearance/AppearancePage.tsx :: settings.appearance.layout.${m || \"classic\"}",
-    "packages/ui/src/components/settings/help/HelpPage.tsx :: settings.help.faq.${k}.a",
     "packages/ui/src/components/settings/help/HelpPage.tsx :: settings.help.faq.${k}.q",
     "packages/ui/src/components/settings/notifications/NotificationsSettings.tsx :: settings.notif.system_desc.${permission}",
     "packages/ui/src/components/settings/notifications/NotificationsSettings.tsx :: settings.notif.system_desc_app.${permission}",

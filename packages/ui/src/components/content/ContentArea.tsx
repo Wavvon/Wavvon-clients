@@ -117,7 +117,7 @@ interface Props {
   messagesEndChannelRef: React.RefObject<HTMLLIElement | null>;
   messagesContainerRef: React.RefObject<HTMLOListElement | null>;
   messageInputRef: React.RefObject<HTMLInputElement | null>;
-  onReconnect: () => void;
+  onReconnect: () => void | Promise<void>;
   onToggleReaction: (messageId: string, emoji: string) => void;
   onSetReplyTarget: (message: Message | null) => void;
   onSaveEdit: () => void;

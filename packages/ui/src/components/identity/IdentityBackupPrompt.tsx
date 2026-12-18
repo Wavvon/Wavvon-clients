@@ -3,6 +3,8 @@ import { FocusTrap } from "../FocusTrap";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 
 interface Props {
+  /** Where this client keeps the key: a browser's storage or an installed app's. */
+  place: "browser" | "app";
   onShowPhrase: () => void;
   onLater: () => void;
 }
@@ -15,7 +17,7 @@ interface Props {
 // "Later" is a real answer: it leaves the marker on the settings gear rather
 // than making the reminder disappear, which is the difference between this and
 // a toast.
-export function IdentityBackupPrompt({ onShowPhrase, onLater }: Props) {
+export function IdentityBackupPrompt({ place, onShowPhrase, onLater }: Props) {
   const { t } = useTranslation();
   useCloseOnEscape(onLater);
   return (
@@ -30,7 +32,7 @@ export function IdentityBackupPrompt({ onShowPhrase, onLater }: Props) {
           onClick={(e) => e.stopPropagation()}
         >
           <h3 id="identity-backup-prompt-title">{t("identity_backup.prompt.title")}</h3>
-          <p className="muted" style={{ marginBottom: "var(--space-4)" }}>{t("identity_backup.prompt.body")}</p>
+          <p className="muted" style={{ marginBottom: "var(--space-4)" }}>{t(place === "app" ? "identity_backup.prompt.body_app" : "identity_backup.prompt.body")}</p>
           <div className="modal-actions" style={{ marginTop: "var(--space-4)" }}>
             <button className="btn-primary" onClick={onShowPhrase}>
               {t("identity_backup.prompt.show_phrase")}
