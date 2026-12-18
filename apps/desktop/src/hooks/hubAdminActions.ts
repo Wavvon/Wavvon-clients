@@ -78,6 +78,7 @@ export const rolesActions: RolesSectionActions = {
       permissions: input.permissions,
       priority: input.priority,
       displaySeparately: input.display_separately,
+      talkPower: input.talk_power ?? null,
     }),
   updateRole: (roleId, updates) =>
     invoke<RoleInfo>("update_role", {
@@ -90,6 +91,7 @@ export const rolesActions: RolesSectionActions = {
       icon: updates.icon ?? null,
       categoryId: updates.category_id ?? null,
       mentionable: updates.mentionable ?? null,
+      talkPower: updates.talk_power ?? null,
     }),
   deleteRole: (roleId) => invoke("delete_role", { roleId }),
   assignRoleToUser: (pubkey, roleId) => invoke("assign_role", { targetPublicKey: pubkey, roleId }),
@@ -113,6 +115,19 @@ export const rolesActions: RolesSectionActions = {
 
 export const rolesActionsWithOrder: RolesSectionActions = { ...rolesActions, reorderRoles };
 export const rolesActionsWithEveryoneOrder: RolesSectionActions = { ...rolesActionsWithOrder, everyoneMovable: true };
+
+const talkPowerVariants = new WeakMap<RolesSectionActions, RolesSectionActions>();
+
+/** `actions` on a hub advertising `roles.talkpower`. One object per input,
+ *  so the roles section, which reloads when its actions change, does not. */
+export function withTalkPower(actions: RolesSectionActions): RolesSectionActions {
+  let variant = talkPowerVariants.get(actions);
+  if (!variant) {
+    variant = { ...actions, talkPower: true };
+    talkPowerVariants.set(actions, variant);
+  }
+  return variant;
+}
 
 export const memberRoleActions: MemberRoleManagerActions = {
   listRoles: () => invoke<RoleInfo[]>("list_roles"),

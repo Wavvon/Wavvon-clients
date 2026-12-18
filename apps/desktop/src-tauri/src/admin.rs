@@ -223,6 +223,7 @@ pub(crate) async fn create_role(
     color: Option<String>,
     icon: Option<String>,
     category_id: Option<String>,
+    talk_power: Option<i64>,
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
     let hub = active_api(&state)?;
@@ -247,6 +248,9 @@ pub(crate) async fn create_role(
     if let Some(c) = category_id {
         obj.insert("category_id".to_string(), serde_json::Value::String(c));
     }
+    if let Some(p) = talk_power {
+        obj.insert("talk_power".to_string(), p.into());
+    }
     let body: CreateRoleBody = typed_body(body)?;
     hub.op_json(|api| {
         let body = body.clone();
@@ -267,6 +271,7 @@ pub(crate) async fn update_role(
     icon: Option<String>,
     category_id: Option<String>,
     mentionable: Option<bool>,
+    talk_power: Option<i64>,
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
     let hub = active_api(&state)?;
@@ -276,6 +281,7 @@ pub(crate) async fn update_role(
         "priority": priority,
         "display_separately": display_separately,
         "mentionable": mentionable,
+        "talk_power": talk_power,
     });
     // See create_role: only send appearance keys the caller actually set —
     // Tauri collapses "omitted" and "explicit null" into the same `None`

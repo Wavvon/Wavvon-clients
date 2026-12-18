@@ -1,11 +1,12 @@
 import { useMemo } from "react";
 import { useHubCapabilities } from "../hooks/useHubCapabilities";
-import { HubAdminPage, type HubAdminPageProps, type RecoveryAdminRequest } from "@wavvon/ui";
+import { HubAdminPage, type HubAdminPageProps, type RecoveryAdminRequest, type RolesSectionActions } from "@wavvon/ui";
 import type { Hub, RoleInfo } from "../types";
 import {
   rolesActions,
   rolesActionsWithOrder,
   rolesActionsWithEveryoneOrder,
+  withTalkPower,
   memberRoleActions,
   serverTagsActions,
   inviteActions,
@@ -181,7 +182,9 @@ export function HubAdminContainer({
       hubLanguagesActions={hubCaps.includes("hub.languages") && isAdmin && hubLanguagesActions ? hubLanguagesActions : undefined}
       clientVersion={import.meta.env.VITE_APP_VERSION}
       canManageHubAlliances={canManageHubAlliances}
-      rolesActions={hubCaps.includes("roles.order.everyone") ? rolesActionsWithEveryoneOrder : hubCaps.includes("roles.order") ? rolesActionsWithOrder : rolesActions}
+      rolesActions={(hubCaps.includes("roles.talkpower") ? withTalkPower : (a: RolesSectionActions) => a)(
+        hubCaps.includes("roles.order.everyone") ? rolesActionsWithEveryoneOrder : hubCaps.includes("roles.order") ? rolesActionsWithOrder : rolesActions,
+      )}
       memberRoleActions={memberRoleActions}
       serverTagsActions={serverTagsActions}
       inviteActions={inviteActions}

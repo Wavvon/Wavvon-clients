@@ -19,6 +19,8 @@ interface Props {
   /** null for @everyone. */
   memberCount: number | null;
   showAppearance: boolean;
+  /** The hub has `roles.talkpower`; without it the field is shown disabled with the reason. */
+  talkPower: boolean;
   /** Absent on a hub without role categories. */
   categories?: RoleCategory[];
   onDraft: (patch: RoleDraft) => void;
@@ -35,10 +37,20 @@ interface Props {
   onDelete?: () => void;
 }
 
+/** The hub's bound for a role's talk power (`MAX_TALK_POWER`). */
+export const MAX_TALK_POWER = 1_000_000;
+
+/** A typed value as a talk power the hub accepts: a whole number within its bounds. */
+export function clampTalkPower(text: string): number {
+  const n = Math.floor(Number(text));
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.min(n, MAX_TALK_POWER);
+}
+
 const nameOf = (m: MemberAdminInfo) => m.display_name || m.public_key.slice(0, 8);
 
 /** H-Ruolo: one role, second level of Ruoli. Everything here is part of the draft. */
-export function RolePage({ role, memberCount, showAppearance, categories, onDraft, permissionIds, catalogue, membersPanel, onDelete }: Props) {
+export function RolePage({ role, memberCount, showAppearance, talkPower, categories, onDraft, permissionIds, catalogue, membersPanel, onDelete }: Props) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const color = safeRoleColor(role.color);
@@ -111,6 +123,21 @@ export function RolePage({ role, memberCount, showAppearance, categories, onDraf
                 checked={!!role.mentionable}
                 disabled={role.mentionable === undefined}
                 onChange={(v) => onDraft({ mentionable: v })}
+              />
+            </SettingsListRow>
+            <SettingsListRow
+              title={t("hub.admin.people.role.talk_power")}
+              description={talkPower ? t("hub.admin.people.role.talk_power_desc") : t("hub.admin.people.role.talk_power_unsupported")}
+            >
+              <input
+                type="number"
+                min={0}
+                max={MAX_TALK_POWER}
+                step={1}
+                aria-label={t("hub.admin.people.role.talk_power")}
+                value={role.talk_power ?? 0}
+                disabled={!talkPower}
+                onChange={(e) => onDraft({ talk_power: clampTalkPower(e.target.value) })}
               />
             </SettingsListRow>
           </SettingsCard>
