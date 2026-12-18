@@ -74,6 +74,7 @@ const allianceActionsByCaps = [
 ];
 import { adminListApps, adminGrantAppNeed, adminGrantAllAppNeeds } from "../../platform/commands/apps";
 import { outgoingWebhookActions } from "./outgoingWebhookActions";
+import { inviteClientsActions } from "../../platform/commands/inviteClients";
 import { getCrestPolicy, getOwnCrest, saveCrestPolicy, saveOwnCrest } from "../../platform/commands/crestPolicy";
 import type { useHubAdmin } from "../../hooks/useHubAdmin";
 import type { Channel, Hub, InviteInfo, User } from "@shared/types";
@@ -247,6 +248,7 @@ export function HubAdminContainer({
         attachmentSettingsActions={activeHubSupports("attachments.stored") && canDo("hub.settings")
           ? { getSettings: getAttachmentSettings, saveSettings: saveAttachmentSettings }
           : undefined}
+        inviteClientsActions={activeHubSupports("invite.clients") && canDo("hub.settings") ? inviteClientsActions : undefined}
         widgetActions={activeHubSupports("hub.widgets") && canDo("hub.settings") ? (activeHubSupports("hub.widgets.layout") ? widgetActions : widgetActionsOldHub) : undefined}
         crestPolicyActions={activeHubSupports("hub.crest") && canDo("hub.settings") ? crestPolicyActions : undefined}
         hubThemeActions={activeHubSupports("hub.themes") && canDo("hub.appearance") ? hubThemeActions : undefined}

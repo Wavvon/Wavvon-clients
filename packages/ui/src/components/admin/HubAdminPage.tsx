@@ -29,6 +29,7 @@ import { SoundboardAdminSection, type SoundboardAdminSectionActions } from "./So
 import { StickersPage, type StickerPacksActions, type StickerSettingsActions } from "./StickersPage";
 import type { StickerStorageActions } from "./StickerStorageSection";
 import { AttachmentSettingsSection, type AttachmentSettingsActions } from "./AttachmentSettingsSection";
+import { InviteClientsSection, type InviteClientsActions } from "./InviteClientsSection";
 import { HubVisibilityPage, type HubDirectoryListing } from "./HubVisibilityPage";
 import type { WidgetActions } from "./widgets/widgetModel";
 import { HubThemeLanguagesPage, type HubLanguagesActions } from "./HubThemeLanguagesPage";
@@ -213,6 +214,8 @@ export interface HubAdminPageProps {
   };
   /** Present only on a hub advertising `attachments.stored`, for a viewer holding `hub.settings`. */
   attachmentSettingsActions?: AttachmentSettingsActions;
+  /** "Open with...": present only on a hub advertising `invite.clients`, for a viewer holding `hub.settings`. */
+  inviteClientsActions?: InviteClientsActions;
   /** Present only on a hub advertising `hub.widgets`, for a viewer holding `hub.settings`. */
   widgetActions?: WidgetActions;
   /** Present only on a hub advertising `hub.themes`, for a viewer holding `hub.appearance`. */
@@ -479,6 +482,9 @@ export function HubAdminPage(props: HubAdminPageProps) {
   const widgetReason = props.widgetActions
     ? undefined
     : !props.hubSupports("hub.widgets") ? noCap : needs("hub.settings") ?? noCap;
+  const inviteClientsReason = props.inviteClientsActions
+    ? undefined
+    : !props.hubSupports("invite.clients") ? noCap : needs("hub.settings") ?? noCap;
   const themeReason = props.hubThemeActions
     ? undefined
     : !props.hubSupports("hub.themes") ? noCap : needs("hub.appearance") ?? noCap;
@@ -493,7 +499,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
     theme: both(themeReason, languagesReason),
     visibility: both(directoryReason, widgetReason),
     entry: needs("hub.admission"),
-    invites: needs("invites.manage"),
+    invites: needs("invites.manage", "hub.settings"),
     survey: needs("surveys.manage"),
     requests: needs("hub.admission"),
     members: needs("members.read"),
@@ -528,7 +534,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
       theme: [t("hub.admin.look.theme_section"), t("translations.new_link")],
       visibility: [t("hub.admin.visibility.directory"), t("hub.admin.visibility.list"), t("hub.admin.visibility.share"), t("hub.admin.visibility.widget"), t("hub.admin.widgets.code"), t("hub.admin.widgets.new")],
       entry: [t("hub.admin.entry.min_level"), t("hub.admin.join.challenge"), t("hub.admin.join.lobby"), t("hub.admin.join.welcome"), t("hub.admin.entry.approval"), t("hub.admin.join.cert_hubs"), t("hub.admin.join.cert_types"), t("hub.admin.join.cert_invite"), t("hub.admin.join.others")],
-      invites: [t("hub.admin.join.invites.code"), t("hub.admin.join.invites.uses"), t("hub.admin.join.invites.expires"), t("hub.admin.join.invites.role"), t("hub.admin.join.invites.bound"), t("hub.admin.join.invites.default_role")],
+      invites: [t("hub.admin.join.invites.code"), t("hub.admin.join.invites.uses"), t("hub.admin.join.invites.expires"), t("hub.admin.join.invites.role"), t("hub.admin.join.invites.bound"), t("hub.admin.join.invites.default_role"), t("hub.admin.invite_clients.title")],
       survey: [t("hub.admin.join.survey.before_toggle"), t("hub.admin.join.survey.after_toggle")],
       bans: [t("hub.admin.mod.bans.ours"), t("hub.admin.mod.bans.lists"), t("hub.admin.mod.bans.exceptions"), t("hub.admin.mod.bans.publish")],
       reports: [t("hub.admin.mod.reports.messages_label"), t("hub.admin.mod.reports.listed_label")],
@@ -708,7 +714,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
           />
         )}
 
-        {section === "invites" && (
+        {section === "invites" && can("invites.manage") && (
           <InviteManager
             invites={props.invites}
             usedBy={invitesInUse}
@@ -721,6 +727,10 @@ export function HubAdminPage(props: HubAdminPageProps) {
             onRevokeInvite={props.onRevokeInvite}
             actions={props.inviteActions}
           />
+        )}
+
+        {section === "invites" && (
+          <InviteClientsSection actions={props.inviteClientsActions} disabledReason={inviteClientsReason} />
         )}
 
         {section === "roles" && <RolesSection key={roleToOpen ?? "list"} initialOpenId={roleToOpen} actions={props.rolesActions} myMaxPriority={props.myMaxPriority} members={props.members} onMemberRolesChanged={props.onMemberRolesChanged} emojisPermission={props.emojisPermission} />}

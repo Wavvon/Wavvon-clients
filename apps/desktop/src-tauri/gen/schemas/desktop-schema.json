@@ -1413,6 +1413,36 @@
           "markdownDescription": "Enables the install_update command without any pre-configured scope."
         },
         {
+          "description": "Enables the invite_client_create command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-invite-client-create",
+          "markdownDescription": "Enables the invite_client_create command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the invite_client_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-invite-client-delete",
+          "markdownDescription": "Enables the invite_client_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the invite_client_update command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-invite-client-update",
+          "markdownDescription": "Enables the invite_client_update command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the invite_clients_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-invite-clients-list",
+          "markdownDescription": "Enables the invite_clients_list command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the invite_clients_reorder command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-invite-clients-reorder",
+          "markdownDescription": "Enables the invite_clients_reorder command without any pre-configured scope."
+        },
+        {
           "description": "Enables the issue_cert command without any pre-configured scope.",
           "type": "string",
           "const": "allow-issue-cert",
@@ -3793,6 +3823,36 @@
           "type": "string",
           "const": "deny-install-update",
           "markdownDescription": "Denies the install_update command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the invite_client_create command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-invite-client-create",
+          "markdownDescription": "Denies the invite_client_create command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the invite_client_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-invite-client-delete",
+          "markdownDescription": "Denies the invite_client_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the invite_client_update command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-invite-client-update",
+          "markdownDescription": "Denies the invite_client_update command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the invite_clients_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-invite-clients-list",
+          "markdownDescription": "Denies the invite_clients_list command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the invite_clients_reorder command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-invite-clients-reorder",
+          "markdownDescription": "Denies the invite_clients_reorder command without any pre-configured scope."
         },
         {
           "description": "Denies the issue_cert command without any pre-configured scope.",

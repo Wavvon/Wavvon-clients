@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-invite-client-update"
+description = "Enables the invite_client_update command without any pre-configured scope."
+commands.allow = ["invite_client_update"]
+
+[[permission]]
+identifier = "deny-invite-client-update"
+description = "Denies the invite_client_update command without any pre-configured scope."
+commands.deny = ["invite_client_update"]

@@ -24,6 +24,7 @@ mod hub_session;
 mod hub_settings;
 mod identity;
 mod identity_cmd;
+mod invite_clients;
 mod lobby;
 mod local_store;
 mod messages;
@@ -267,6 +268,11 @@ pub fn run() {
             stickers::hub_theme_package,
             stickers::hub_language_upload,
             hub_settings::hub_settings_get,
+            invite_clients::invite_clients_list,
+            invite_clients::invite_client_create,
+            invite_clients::invite_client_update,
+            invite_clients::invite_client_delete,
+            invite_clients::invite_clients_reorder,
             hub_settings::hub_settings_patch,
             hub_settings::crest_policy_get,
             hub_settings::crest_policy_put,
