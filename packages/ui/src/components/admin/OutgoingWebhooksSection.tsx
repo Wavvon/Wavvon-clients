@@ -8,7 +8,7 @@ import type {
   OutgoingWebhookDelivery,
   OutgoingWebhookSummary,
 } from "../../types";
-import { EventSubscriptionEditor, eventSubscriptionsAreValid } from "../events/EventSubscriptionEditor";
+import { EventSubscriptionEditor, eventSubscriptionsAreValid, isWebhookEventType } from "../events/EventSubscriptionEditor";
 import { useConfirm } from "../ConfirmDialog";
 import { ChevronIcon } from "../Icons";
 import { useDraftSection } from "../settings/SettingsDraft";
@@ -125,7 +125,7 @@ export function OutgoingWebhooksSection({ channels, actions }: Props) {
       const list = await actions.list();
       setWebhooks(list);
       const known = await Promise.all(list.map((wh) => actions.getSubscriptions(wh.id).then(
-        (subs) => [wh.id, subs.some((x) => x.event.startsWith("message.") && x.event !== "message.mention_bot")] as const,
+        (subs) => [wh.id, subs.some((x) => x.event.startsWith("message.") && x.event !== "message.mention")] as const,
         () => null,
       )));
       setSendsMessages(Object.fromEntries(known.filter((k) => k !== null)));
