@@ -8,7 +8,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useHubCapabilities } from "../hooks/useHubCapabilities";
 import { useStickers } from "../hooks/useStickers";
 import { useFriendKeys } from "../hooks/useFriendKeys";
-import { saveDraft } from "../utils/drafts";
+import { saveDraft, allianceDraftKey } from "../utils/drafts";
 import type { Channel, User, RoleInfo } from "../types";
 import type { useVoice } from "../hooks/useVoice";
 import type { useHubLifecycle } from "../hooks/useHubLifecycle";
@@ -265,7 +265,10 @@ export function ContentAreaContainer({
         onInputTextChange={(v: string) => {
           if (view === "dms") { dms.setInputText(v); return; }
           channelMessages.setInputText(v);
-          if (activeHubId && selectedChannel) saveDraft(`${activeHubId}/${selectedChannel.id}`, v);
+          if (!activeHubId) return;
+          const alliance = channelMessages.selectedAllianceChannel;
+          if (selectedChannel) saveDraft(`${activeHubId}/${selectedChannel.id}`, v);
+          else if (alliance) saveDraft(allianceDraftKey(activeHubId, alliance.alliance_id, alliance.channel.channel_id), v);
         }}
         onKeyDown={channelMessages.handleKeyDown}
         slashCommands={slashCommands}

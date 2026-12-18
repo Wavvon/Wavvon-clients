@@ -30,3 +30,8 @@ export function hasDraft(key: string): boolean {
 export function loadAllDrafts(): Record<string, string> {
   return load();
 }
+
+/** An allied channel's draft sits beside the local ones and never collides with a channel id. */
+export function allianceDraftKey(hubId: string, allianceId: string, channelId: string): string {
+  return `alliance:${hubId}/${allianceId}/${channelId}`;
+}
