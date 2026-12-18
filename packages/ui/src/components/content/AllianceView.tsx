@@ -6,6 +6,8 @@ import { formatPubkey, colorForKey, formatFullTimestamp, formatRelative } from "
 import { Avatar } from "../Avatar";
 import { MessageContent } from "../MessageContent";
 import { MessageAttachments } from "../Attachments";
+import { MessageReactions } from "./MessageReactions";
+import { MessageEmbeds } from "./MessageEmbeds";
 import { AlliancePeoplePanel, type AlliancePeopleActions } from "./AlliancePeoplePanel";
 import { allianceChannelIcon } from "../layout/channelSidebarLayout";
 
@@ -122,6 +124,8 @@ export function AllianceView({
                 {m.attachments && m.attachments.length > 0 && (
                   <MessageAttachments items={m.attachments} hubUrl={hubUrl} onImageClick={onOpenImage} />
                 )}
+                {m.reactions && m.reactions.length > 0 && <MessageReactions reactions={m.reactions} />}
+                {m.embeds && m.embeds.length > 0 && <MessageEmbeds embeds={m.embeds} />}
               </span>
             </div>
           );

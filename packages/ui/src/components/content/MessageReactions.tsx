@@ -6,7 +6,8 @@ export function MessageReactions({
   onToggle,
 }: {
   reactions: Reaction[];
-  onToggle: (emoji: string) => void;
+  /** Absent where the viewer cannot react (an allied channel): the chips only show the counts. */
+  onToggle?: (emoji: string) => void;
 }) {
   const { t } = useTranslation();
   if (!reactions || reactions.length === 0) return null;
@@ -16,8 +17,9 @@ export function MessageReactions({
         <button
           key={r.emoji}
           className={`reaction-chip ${r.me ? "mine" : ""}`}
-          onClick={() => onToggle(r.emoji)}
-          title={r.me ? t("message.reaction.remove") : t("message.reaction.add")}
+          disabled={!onToggle}
+          onClick={() => onToggle?.(r.emoji)}
+          title={onToggle ? (r.me ? t("message.reaction.remove") : t("message.reaction.add")) : undefined}
         >
           <span className="reaction-emoji">{r.emoji}</span>
           <span className="reaction-count">{r.count}</span>
