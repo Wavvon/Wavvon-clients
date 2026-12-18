@@ -6,12 +6,12 @@ import {
 } from "@platform";
 import { HubAdminPage, SettingsModal, readDisclosures } from "@wavvon/ui";
 import { DISCOVERY_URL } from "../../constants";
-import type { InviteLandingActions, WidgetActions } from "@wavvon/ui";
+import type { InviteLandingActions, RolesSectionActions, WidgetActions } from "@wavvon/ui";
 import type { HubLanding } from "@wavvon/core";
 
 type HubPatch = { landing_image?: string; landing_colors?: string[]; spoken_languages?: string[] };
 import {
-  rolesActions, rolesActionsWithOrder, rolesActionsWithEveryoneOrder, memberRoleActions, serverTagsActions, inviteActions,
+  rolesActions, rolesActionsWithOrder, rolesActionsWithEveryoneOrder, withTalkPower, memberRoleActions, serverTagsActions, inviteActions,
   webhookActions, auditLogActions,
   memberCertActions, entryActions, badgeActions, soundboardActions, allianceActions, allianceRoleActions,
   hubIconActions, surveyActions, surveyActionsWithChannels, applicationActions,
@@ -230,7 +230,9 @@ export function HubAdminContainer({
           hubAdmin.removeInvite(code);
         }}
         channels={channels}
-        rolesActions={activeHubSupports("roles.order.everyone") ? rolesActionsWithEveryoneOrder : activeHubSupports("roles.order") ? rolesActionsWithOrder : rolesActions}
+        rolesActions={(activeHubSupports("roles.talkpower") ? withTalkPower : (a: RolesSectionActions) => a)(
+          activeHubSupports("roles.order.everyone") ? rolesActionsWithEveryoneOrder : activeHubSupports("roles.order") ? rolesActionsWithOrder : rolesActions,
+        )}
         memberRoleActions={memberRoleActions}
         serverTagsActions={serverTagsActions}
         inviteActions={inviteActions}

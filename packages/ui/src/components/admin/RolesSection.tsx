@@ -99,6 +99,8 @@ export interface RoleUpdateInput {
   icon?: string | null;
   category_id?: string | null;
   mentionable?: boolean;
+  /** 0 to 1,000,000; a hub with `roles.talkpower`. */
+  talk_power?: number;
 }
 
 export interface RoleCategoryUpdate {
@@ -121,6 +123,7 @@ export interface RolesSectionActions extends Partial<RoleCategoryManagerActions>
     permissions: string[];
     priority: number;
     display_separately: boolean;
+    talk_power?: number;
   }) => Promise<RoleInfo>;
   updateRole: (roleId: string, updates: RoleUpdateInput) => Promise<RoleInfo>;
   deleteRole: (roleId: string) => Promise<void>;
@@ -135,6 +138,8 @@ export interface RolesSectionActions extends Partial<RoleCategoryManagerActions>
   reorderRoles?: (roleIdsHighestFirst: string[]) => Promise<RoleInfo[]>;
   /** The hub orders `everyone` like any other role (`roles.order.everyone`). */
   everyoneMovable?: boolean;
+  /** The hub gives roles a talk power (`roles.talkpower`). */
+  talkPower?: boolean;
   /** A role's members. Both absent means the members of a role are not shown. */
   assignRoleToUser?: (pubkey: string, roleId: string) => Promise<void>;
   removeRoleFromUser?: (pubkey: string, roleId: string) => Promise<void>;
@@ -299,6 +304,7 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
       category_id: d.category_id !== undefined ? d.category_id : r.category_id,
       display_separately: d.display_separately ?? r.display_separately,
       mentionable: d.mentionable ?? r.mentionable,
+      talk_power: d.talk_power ?? r.talk_power,
       permissions: d.permissions ?? r.permissions,
     };
   });
@@ -317,6 +323,7 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
           role={role}
           memberCount={open.id === "builtin-everyone" ? null : holderCount(open.id)}
           showAppearance={!builtin}
+          talkPower={!!actions.talkPower}
           categories={supportsCategories ? effectiveCategories : undefined}
           onDraft={(patch) => setRoleDrafts((d) => ({ ...d, [open.id]: { ...d[open.id], ...patch } }))}
           permissionIds={roleEditorIds(offered, open.permissions.filter((p) => emojisPermission || p !== "emojis.manage"))}

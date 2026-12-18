@@ -120,6 +120,19 @@ export const rolesActions = {
 export const rolesActionsWithOrder: RolesSectionActions = { ...rolesActions, reorderRoles };
 export const rolesActionsWithEveryoneOrder: RolesSectionActions = { ...rolesActionsWithOrder, everyoneMovable: true };
 
+const talkPowerVariants = new WeakMap<RolesSectionActions, RolesSectionActions>();
+
+/** `actions` on a hub advertising `roles.talkpower`. One object per input,
+ *  so the roles section, which reloads when its actions change, does not. */
+export function withTalkPower(actions: RolesSectionActions): RolesSectionActions {
+  let variant = talkPowerVariants.get(actions);
+  if (!variant) {
+    variant = { ...actions, talkPower: true };
+    talkPowerVariants.set(actions, variant);
+  }
+  return variant;
+}
+
 export const memberRoleActions = { listRoles, listUserRoles, assignRoleToUser, removeRoleFromUser } as MemberRoleManagerActions;
 
 export const serverTagsActions = {

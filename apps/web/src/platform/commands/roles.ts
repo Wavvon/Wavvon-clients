@@ -13,6 +13,7 @@ export interface RoleCreateInput {
   color?: string | null;
   icon?: string | null;
   category_id?: string | null;
+  talk_power?: number;
 }
 
 export async function createRole(input: RoleCreateInput): Promise<RoleInfo> {
@@ -29,6 +30,7 @@ export interface RoleUpdateInput {
   icon?: string | null;
   category_id?: string | null;
   mentionable?: boolean;
+  talk_power?: number;
 }
 
 // Only keys actually present on `updates` (including explicit nulls) are sent —
