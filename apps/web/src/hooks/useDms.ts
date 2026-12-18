@@ -52,10 +52,11 @@ export function useDms({
     selectedConvRef.current = selectedConversation;
   }, [selectedConversation]);
 
+  // Asked again on every message that arrives in the open conversation, so a
+  // key that changes while it is open shows without a reload.
   async function checkPeerKey(conv: Conversation) {
-    setKeyChangedPeer(null);
     const peer = await dmPeerKeyChanged(conv);
-    if (peer && selectedConvRef.current?.id === conv.id) setKeyChangedPeer(peer);
+    if (selectedConvRef.current?.id === conv.id) setKeyChangedPeer(peer);
   }
 
   async function handleAcceptKeyChange() {
@@ -71,6 +72,7 @@ export function useDms({
   async function handleSelectConversation(conv: Conversation) {
     setSelectedConversation(conv);
     selectedConvRef.current = conv;
+    setKeyChangedPeer(null);
     void checkPeerKey(conv);
     onConversationSelected();
     setUnreadDms((prev) => { const n = { ...prev }; delete n[conv.id]; return n; });
@@ -152,6 +154,7 @@ export function useDms({
     // WS gives plaintext (or "[encrypted]" placeholder for encrypted).
     // Reload conversation messages so the browser client can auto-decrypt.
     if (convId === selectedConvRef.current?.id) {
+      void checkPeerKey(selectedConvRef.current);
       getDmMessages(convId).then((msgs) => {
         setDmMessages((prev) => ({ ...prev, [convId]: toDmMessages(msgs) }));
       }).catch(() => {});

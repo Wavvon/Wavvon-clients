@@ -6,6 +6,7 @@ import { getScoped, removeScoped, setScoped } from "../utils/accountScope";
 // ratchet sessions, pins and own plaintext from before the SDK keep reading:
 //
 //   dr/<conv>      wavvon_dr_<conv>          the ratchet session, same JSON
+//   dr-alt/<conv>  wavvon_dralt_<conv>       sessions set aside, and when the current one was last used
 //   peer/<conv>    wavvon_dm_peer_<conv>     the pinned peer
 //   dh-pin/<pk>    one entry of wavvon_dh_pins (a JSON map pubkey -> DH key)
 //   own/<id>       wavvon_dm_own_<id> (the text) + the attachments in IndexedDB
@@ -33,6 +34,7 @@ function slot(key: string): { prefix: string; name: string } {
 
 const PLAIN_KEYS: Record<string, string> = {
   dr: "wavvon_dr_",
+  "dr-alt": "wavvon_dralt_",
   peer: "wavvon_dm_peer_",
   master: "wavvon_dm_master_",
 };

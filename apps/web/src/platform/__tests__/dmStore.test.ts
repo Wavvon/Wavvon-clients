@@ -79,4 +79,14 @@ describe("the SDK store over the web client's own keys", () => {
     expect(attachments.get("m3")).toHaveLength(1);
     expect(local.get(ls("wavvon_dm_rx_m4"))).toBe("theirs");
   });
+
+  it("keeps the sessions the SDK sets aside for a conversation", async () => {
+    const store = createDmStore();
+    const kept = JSON.stringify({ last: 7, alts: [OLD_SESSION_A] });
+    await store.set(`dr-alt/${CONV}`, kept);
+    expect(await store.get(`dr-alt/${CONV}`)).toBe(kept);
+    expect(await store.get(`dr/${CONV}`)).toBeUndefined();
+    await store.delete!(`dr-alt/${CONV}`);
+    expect(await store.get(`dr-alt/${CONV}`)).toBeUndefined();
+  });
 });
