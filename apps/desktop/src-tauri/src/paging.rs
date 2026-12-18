@@ -20,8 +20,6 @@ use futures_util::StreamExt;
 use wavvon_sdk::pager::{pager_with, PagerOptions};
 use wavvon_sdk::Error;
 
-use crate::hub_api::HubApi;
-
 /// The hub clamps every one of these lists to 500.
 pub(crate) const LIST_PAGE_SIZE: usize = 500;
 
@@ -33,14 +31,13 @@ pub(crate) fn field(name: &'static str) -> impl Fn(&serde_json::Value) -> Option
     move |row| row[name].as_str().map(str::to_string)
 }
 
-/// GET `path` with `query`, following the cursor until a short page comes back.
+/// Every page of a list, fetched by `fetch` (a typed operation), which gets
+/// the cursor and the page size to ask for. `cursor_of` gives the keyset value
+/// a row carries; the last row's value is sent back as the next cursor.
 ///
-/// `cursor_of` gives the keyset value a row carries — the last row's value is
-/// sent back as the next `cursor`. A row without one ends the walk.
-///
-/// The SDK stops with an error in two cases, and the callers here (about
-/// twenty, several of which swallow errors into an empty panel) are better
-/// served by the rows already read plus a log line than by nothing:
+/// The SDK stops with an error in two cases, and the callers here (several of
+/// which swallow errors into an empty panel) are better served by the rows
+/// already read plus a log line than by nothing:
 ///
 /// - the page cap: the list is longer than `LIST_MAX_PAGES` pages, and what
 ///   was read is a real, if partial, list;
@@ -50,41 +47,6 @@ pub(crate) fn field(name: &'static str) -> impl Fn(&serde_json::Value) -> Option
 ///
 /// Every other failure, a transient one included, still fails the call: a
 /// list that stopped for a reason nobody named is not passed off as complete.
-pub(crate) async fn walk_pages<T>(
-    hub: &HubApi,
-    path: &str,
-    query: &[(&str, String)],
-    cursor_of: impl Fn(&T) -> Option<String> + Send + 'static,
-    label: &str,
-) -> Result<Vec<T>, String>
-where
-    T: serde::de::DeserializeOwned + Send + 'static,
-{
-    let hub = hub.clone();
-    let path = path.to_string();
-    let query: Vec<(String, String)> = query
-        .iter()
-        .map(|(k, v)| ((*k).to_string(), v.clone()))
-        .collect();
-    walk_pages_with(
-        move |cursor, limit| {
-            let mut req = hub
-                .get(path.as_str())
-                .query(&query)
-                .query(&[("limit", limit.to_string())]);
-            if let Some(c) = cursor {
-                req = req.query(&[("cursor", c)]);
-            }
-            req.send_json()
-        },
-        cursor_of,
-        label,
-    )
-    .await
-}
-
-/// `walk_pages` with the page fetch supplied by the caller (a typed
-/// operation), which gets the cursor and the page size to ask for.
 pub(crate) async fn walk_pages_with<T, F, Fut>(
     mut fetch: F,
     cursor_of: impl Fn(&T) -> Option<String> + Send + 'static,

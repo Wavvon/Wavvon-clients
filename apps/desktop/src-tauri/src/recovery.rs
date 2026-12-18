@@ -1,5 +1,4 @@
 use crate::state::AppState;
-use reqwest::Method;
 use tauri::State;
 use wavvon_sdk::recovery::{RecoveryRequestBundle, RecoverySettings};
 use wavvon_sdk::{Error, HubCallOptions};
@@ -87,7 +86,7 @@ pub(crate) async fn list_admin_recovery_requests(
 ) -> Result<serde_json::Value, String> {
     let client = crate::state::api_for(&state, &hub_url)?.client().clone();
     client
-        .request(Method::GET, "/admin/recovery/pending", &[], None)
+        .call_raw(|api| async move { api.list_admin_recovery_pending().send().await })
         .await
         .and_then(|r| r.json())
         .map_err(hub_error)
@@ -110,12 +109,22 @@ pub(crate) async fn decide_recovery_request(
         return Err("invalid request id".into());
     }
     let client = crate::state::api_for(&state, &hub_url)?.client().clone();
-    let verb = if approve { "approve" } else { "deny" };
-    let path = format!("/admin/recovery/{request_id}/{verb}");
-    let resp = client
-        .request(Method::POST, &path, &[], None)
-        .await
-        .map_err(hub_error)?;
+    let resp = if approve {
+        client
+            .call_raw(|api| {
+                let id = request_id.clone();
+                async move { api.approve_admin_recovery().id(id).send().await }
+            })
+            .await
+    } else {
+        client
+            .call_raw(|api| {
+                let id = request_id.clone();
+                async move { api.deny_admin_recovery().id(id).send().await }
+            })
+            .await
+    }
+    .map_err(hub_error)?;
     if resp.is_success() {
         Ok(())
     } else {
