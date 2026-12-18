@@ -32,6 +32,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { stickerPacksActions, stickerPacksActionsWithEdit, stickerStorageActions, stickerSettingsActions } from "../hooks/stickerActions";
 import { emojiActions, emojiActionsWithRename, saveSoundboardSettings, updateSoundboardClipEmoji } from "../hooks/emojiActions";
 import { attachmentSettingsActions } from "../hooks/attachmentActions";
+import { inviteClientsActions } from "../hooks/inviteClientsActions";
 import { widgetActions, widgetActionsOldHub } from "../hooks/widgetActions";
 import { hubThemeActions } from "../hooks/hubThemeActions";
 import { makeHubLanguagesActions } from "../hooks/hubLanguagesActions";
@@ -173,6 +174,7 @@ export function HubAdminContainer({
       stickersAdmin={stickersAdmin}
       attachmentSettingsActions={hubCaps.includes("attachments.stored") && can("hub.settings") ? attachmentSettingsActions : undefined}
       widgetActions={hubCaps.includes("hub.widgets") && can("hub.settings") ? (hubCaps.includes("hub.widgets.layout") ? widgetActions : widgetActionsOldHub) : undefined}
+      inviteClientsActions={hubCaps.includes("invite.clients") && can("hub.settings") ? inviteClientsActions : undefined}
       crestPolicyActions={hubCaps.includes("hub.crest") && can("hub.settings") && crestPolicyActions ? crestPolicyActions : undefined}
       hubThemeActions={hubCaps.includes("hub.themes") && can("hub.appearance") ? hubThemeActions : undefined}
       inviteLandingActions={hubCaps.includes("hub.landing") && can("hub.settings") && inviteLandingActions ? inviteLandingActions : undefined}

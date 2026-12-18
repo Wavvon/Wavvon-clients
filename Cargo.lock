@@ -6476,8 +6476,7 @@ dependencies = [
 [[package]]
 name = "wavvon-sdk"
 version = "0.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bbb3f3c1cb7c60fee1a600adf7032f3ccccad62372187bf29b9cc59bbc48a1cb"
+source = "git+https://github.com/Wavvon/Wavvon-sdk-rust?rev=9eb0219e53669d58f5f22009e8e77366cb70cb4f#9eb0219e53669d58f5f22009e8e77366cb70cb4f"
 dependencies = [
  "aes-gcm",
  "argon2",

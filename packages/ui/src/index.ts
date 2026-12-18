@@ -498,6 +498,8 @@ export { StickerStorageSection } from "./components/admin/StickerStorageSection"
 export type { StickerStorageActions } from "./components/admin/StickerStorageSection";
 export { AttachmentSettingsSection } from "./components/admin/AttachmentSettingsSection";
 export type { AttachmentSettingsActions } from "./components/admin/AttachmentSettingsSection";
+export { InviteClientsSection, MAX_INVITE_CLIENTS } from "./components/admin/InviteClientsSection";
+export type { InviteClient, InviteClientInput, InviteClientsActions } from "./components/admin/InviteClientsSection";
 export { HubVisibilityPage, directoryHubPage } from "./components/admin/HubVisibilityPage";
 export type { HubDirectoryActions, HubDirectoryListing } from "./components/admin/HubVisibilityPage";
 export { widgetEmbedCode } from "./components/admin/widgets/widgetModel";
