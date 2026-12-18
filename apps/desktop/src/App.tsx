@@ -1066,6 +1066,10 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
         return;
       }
 
+      // Past the lobby and the pending screen: a session the hub refused a
+      // socket while it was in either gets one now (no-op otherwise).
+      if (activeHub) invoke("open_parked_socket", { hubId: activeHub.hub_id }).catch(() => {});
+
       invoke<{ timezone?: string | null }>("get_hub_branding")
         .then((b) => { if (!superseded()) setActiveHubTimezone(b.timezone ?? null); })
         .catch(() => { if (!superseded()) setActiveHubTimezone(null); });

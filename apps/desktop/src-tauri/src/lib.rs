@@ -149,6 +149,7 @@ pub fn run() {
             hub_session::reconnect_hub,
             hub_session::preview_hub_info,
             hub_session::get_hub_url,
+            hub_session::open_parked_socket,
             hub_session::get_hub_socket_url,
             // Channels
             channels::list_channels,

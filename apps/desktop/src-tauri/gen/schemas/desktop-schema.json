@@ -1797,6 +1797,12 @@
           "markdownDescription": "Enables the open_mini_app command without any pre-configured scope."
         },
         {
+          "description": "Enables the open_parked_socket command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-parked-socket",
+          "markdownDescription": "Enables the open_parked_socket command without any pre-configured scope."
+        },
+        {
           "description": "Enables the open_pip_window command without any pre-configured scope.",
           "type": "string",
           "const": "allow-open-pip-window",
@@ -4165,6 +4171,12 @@
           "type": "string",
           "const": "deny-open-mini-app",
           "markdownDescription": "Denies the open_mini_app command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_parked_socket command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-parked-socket",
+          "markdownDescription": "Denies the open_parked_socket command without any pre-configured scope."
         },
         {
           "description": "Denies the open_pip_window command without any pre-configured scope.",

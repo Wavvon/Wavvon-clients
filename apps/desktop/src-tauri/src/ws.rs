@@ -57,6 +57,27 @@ fn frame_of(cmd: WsCommand) -> Option<serde_json::Value> {
     }
 }
 
+/// A hub session and the task that carries its socket.
+pub(crate) struct WsTask {
+    pub client: Client,
+    pub cmd_tx: mpsc::UnboundedSender<WsCommand>,
+    pub task: JoinHandle<()>,
+    /// The hub refused this session a socket (a lobby-scoped or
+    /// pending-approval session): it is seated without one, its REST calls
+    /// work, and `open_parked_socket` tries again once the frontend sees it
+    /// promoted or approved.
+    pub parked: bool,
+}
+
+/// Whether the socket ended on the hub's 403: a session the hub confines to
+/// the lobby or to its pending application, which no retry will change.
+async fn refused_a_socket(stream: &mut EventStream) -> bool {
+    matches!(
+        tokio::time::timeout(std::time::Duration::from_secs(1), stream.next()).await,
+        Ok(Some(Err(wavvon_sdk::Error::Status { status: 403, .. })))
+    )
+}
+
 /// Opens the hub socket on the SDK's event stream and forwards what comes
 /// off it to the webview, under the event names and payloads the frontend
 /// listens to. The SDK reconnects on its own and logs in again when the
@@ -66,7 +87,7 @@ pub(crate) async fn spawn_ws_task(
     hub_url: String,
     session: AuthSession,
     app: AppHandle,
-) -> Result<(Client, mpsc::UnboundedSender<WsCommand>, JoinHandle<()>), String> {
+) -> Result<WsTask, String> {
     let creds = crate::auth_creds::load_active_credentials()?;
     let client = creds
         .adopt_session(
@@ -78,11 +99,22 @@ pub(crate) async fn spawn_ws_task(
         .await
         .map_err(|e| format!("WebSocket connect failed: {e}"))?;
 
-    let stream = client.events(stream_options());
-    stream
-        .when_open(OPEN_TIMEOUT)
-        .await
-        .map_err(|e| format!("WebSocket connect failed: {e}"))?;
+    let mut stream = client.events(stream_options());
+    if let Err(e) = stream.when_open(OPEN_TIMEOUT).await {
+        // The web client holds the socket back for these sessions; failing
+        // here kept the hub from being added at all, so the lobby and the
+        // pending screen never showed (#962, #954).
+        if refused_a_socket(&mut stream).await {
+            let (cmd_tx, _) = mpsc::unbounded_channel();
+            return Ok(WsTask {
+                client,
+                cmd_tx,
+                task: tokio::spawn(async {}),
+                parked: true,
+            });
+        }
+        return Err(format!("WebSocket connect failed: {e}"));
+    }
 
     let (cmd_tx, mut cmd_rx) = mpsc::unbounded_channel::<WsCommand>();
     let mut sender = stream.sender();
@@ -238,7 +270,12 @@ pub(crate) async fn spawn_ws_task(
         dispatch.status(false);
     });
 
-    Ok((held, cmd_tx, task))
+    Ok(WsTask {
+        client: held,
+        cmd_tx,
+        task,
+        parked: false,
+    })
 }
 
 /// Whether the socket is open, each time that changes. Read from the socket
@@ -1032,17 +1069,17 @@ pub(crate) async fn reauth_session(
     };
     old_task.abort();
 
-    let (new_client, new_cmd_tx, new_task) =
-        spawn_ws_task(hub_id_clone.clone(), hub_url, reauth, app.clone())
-            .await
-            .map_err(|e| format!("ws reconnect: {e}"))?;
+    let ws = spawn_ws_task(hub_id_clone.clone(), hub_url, reauth, app.clone())
+        .await
+        .map_err(|e| format!("ws reconnect: {e}"))?;
 
     {
         let mut hubs = state.hubs.lock().unwrap();
         if let Some(session) = hubs.get_mut(hub_id) {
-            session.client = new_client;
-            session.ws_tx = new_cmd_tx;
-            session.ws_task = new_task;
+            session.client = ws.client;
+            session.ws_tx = ws.cmd_tx;
+            session.ws_task = ws.task;
+            session.socket_parked = ws.parked;
         }
     }
 
@@ -1136,6 +1173,65 @@ pub(crate) fn evaluate_attenuation(cfg: &AttenuationConfigInfo, d: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A hub that answers /info and refuses every socket upgrade with `status`.
+    async fn refusing_hub(status: u16) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((mut sock, _)) = listener.accept().await {
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let (code, body) = if buf[..n].starts_with(b"GET /info ") {
+                    (
+                        200,
+                        r#"{"name":"t","public_key":"k","version":"0","capabilities":[]}"#,
+                    )
+                } else {
+                    (status, "refused")
+                };
+                let reply = format!(
+                    "HTTP/1.1 {code} X\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = sock.write_all(reply.as_bytes()).await;
+            }
+        });
+        url
+    }
+
+    async fn socket_on(url: &str) -> EventStream {
+        let client = Client::connect(
+            url,
+            wavvon_sdk::Identity::from_seed([7; 32]),
+            wavvon_sdk::ConnectOptions {
+                session: Some(AuthSession {
+                    token: "tok".into(),
+                    scope: "lobby".into(),
+                    canonical_pubkey: "me".into(),
+                }),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let stream = client.events(stream_options());
+        assert!(stream.when_open(OPEN_TIMEOUT).await.is_err());
+        stream
+    }
+
+    #[tokio::test]
+    async fn a_socket_the_hub_refuses_parks_the_session() {
+        let url = refusing_hub(403).await;
+        assert!(refused_a_socket(&mut socket_on(&url).await).await);
+    }
+
+    #[tokio::test]
+    async fn any_other_end_is_still_a_failure() {
+        let url = refusing_hub(404).await;
+        assert!(!refused_a_socket(&mut socket_on(&url).await).await);
+    }
 
     #[test]
     fn a_message_without_rich_parts_reaches_the_ui_without_them() {

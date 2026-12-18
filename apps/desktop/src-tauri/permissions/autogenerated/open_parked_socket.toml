@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-open-parked-socket"
+description = "Enables the open_parked_socket command without any pre-configured scope."
+commands.allow = ["open_parked_socket"]
+
+[[permission]]
+identifier = "deny-open-parked-socket"
+description = "Denies the open_parked_socket command without any pre-configured scope."
+commands.deny = ["open_parked_socket"]
