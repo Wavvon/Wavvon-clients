@@ -1,8 +1,8 @@
-import type { SavedSticker } from "@wavvon/sdk";
+import { stickerUrl, type SavedSticker } from "@wavvon/sdk";
 import type { Sticker } from "../types";
 
 export function stickerSrc(hubUrl: string, sha256: string): string {
-  return `${hubUrl.replace(/\/+$/, "")}/stickers/${sha256}`;
+  return stickerUrl(hubUrl, sha256);
 }
 
 /** Only http(s) origins become links: the URL is the hub's own record of where

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { Channel } from "@wavvon/core";
+import { uploadUrl } from "@wavvon/sdk";
 import type { SoundboardChip, VoiceParticipant } from "../types";
 import { ChannelIcon, VolumeIcon, GearIcon, PlusIcon, CloseIcon, ChevronIcon, ExpandIcon, BellOffIcon, CameraOnIcon, MicOffIcon, DeafenIcon } from "./Icons";
 import { Avatar } from "./Avatar";
@@ -272,7 +273,7 @@ export function SortableChannelItem({
   const bannerSrc = channel.banner_url
     ? channel.banner_url
     : channel.banner_file_id && hubUrl
-      ? `${hubUrl}/uploads/${channel.banner_file_id}`
+      ? uploadUrl(hubUrl, channel.banner_file_id)
       : undefined;
 
   if (isBanner) {
