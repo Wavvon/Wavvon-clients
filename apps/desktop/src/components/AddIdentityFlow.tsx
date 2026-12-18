@@ -6,6 +6,7 @@ import { seedToPhrase, validatePhrase } from "@wavvon/sdk";
 import { OnboardingFrame } from "@wavvon/ui";
 import { createAccount, listAccounts, renameAccount, type AccountSummary } from "../accounts/store";
 import { PairingSection } from "./PairingSection";
+import { markIdentityBackedUp } from "../utils/identityBackup";
 
 type Step = "choose" | "generated" | "recover" | "label" | "pair";
 
@@ -69,12 +70,15 @@ export function AddIdentityFlow({ variant, onDone, onCancel }: {
 
   const finishCreate = () => run(async () => {
     const account = await createAccount({ phrase: generated, label: label.trim().slice(0, 48) });
+    markIdentityBackedUp(account.id);
     onDone(account);
   });
 
   // A recovered identity that is already here keeps its name; a new one asks
   // for one, as web does.
   async function afterResolve(account: AccountSummary, isNew: boolean) {
+    // Recovered from the phrase or a backup file: the person holds a copy (#937).
+    markIdentityBackedUp(account.id);
     if (!isNew) {
       onDone(account);
       return;

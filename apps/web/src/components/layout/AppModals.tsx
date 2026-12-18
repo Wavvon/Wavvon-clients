@@ -168,6 +168,7 @@ export function AppModals(p: AppModalsProps) {
 
       {showBackupPrompt && (
         <IdentityBackupPrompt
+          place="browser"
           onShowPhrase={onBackupPromptShowPhrase}
           onLater={onBackupPromptLater}
         />

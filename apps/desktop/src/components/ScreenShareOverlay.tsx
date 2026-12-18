@@ -69,10 +69,28 @@ interface Props {
   streams: ActiveStream[];
   mediaOutputDeviceId?: string;
   hubId?: string | null;
+  /** The sharer's name for the tile's title. */
+  nameFor: (pubkey: string) => string;
+}
+
+const TILE = { w: 420, h: 260 };
+
+/** Where a tile first opens: the top right of the content area, under its
+ *  header, so the room's control bar at the bottom stays clear (#927). Each
+ *  further sharer steps down and left. */
+function initialTilePos(index: number) {
+  const area = document.querySelector("main.content")?.getBoundingClientRect();
+  const right = area ? area.right : window.innerWidth;
+  const top = area ? area.top : 0;
+  return {
+    x: Math.max(16, right - TILE.w - 16 - index * 30),
+    y: top + 64 + index * 30,
+  };
 }
 
 function SharerWindow({
   sharerPubkey,
+  sharerName,
   streams,
   mediaOutputDeviceId,
   viewerRef,
@@ -80,6 +98,7 @@ function SharerWindow({
   hubId,
 }: {
   sharerPubkey: string;
+  sharerName: string;
   streams: ActiveStream[];
   mediaOutputDeviceId?: string;
   hubId?: string | null;
@@ -87,17 +106,12 @@ function SharerWindow({
   defaultIndex: number;
 }) {
   const { t } = useTranslation();
-  const [pos, setPos] = useState(() => ({
-    x: window.innerWidth - 500 - 16 - defaultIndex * 30,
-    y: window.innerHeight - 310 - 16 - defaultIndex * 30,
-  }));
-  const [size, setSize] = useState({ w: 500, h: 310 });
+  const [pos, setPos] = useState(() => initialTilePos(defaultIndex));
+  const [size, setSize] = useState(TILE);
   const [minimized, setMinimized] = useState(false);
 
   const dragOffset = useRef({ x: 0, y: 0 });
   const resizeStart = useRef({ x: 0, y: 0, w: 0, h: 0 });
-
-  const label = sharerPubkey.length > 8 ? sharerPubkey.slice(0, 8) : sharerPubkey;
 
   const relays = useRef<Map<string, () => void>>(new Map());
   const stopRelay = useCallback((key: string) => {
@@ -169,7 +183,7 @@ function SharerWindow({
         onPointerUp={onHeaderPointerUp}
       >
         <span className="ss-overlay__drag-icon">⠿</span>
-        <span className="ss-overlay__title">{label}</span>
+        <span className="ss-overlay__title" title={sharerPubkey}>{sharerName}</span>
         <div className="ss-overlay__spacer" />
         <button
           className="ss-overlay__btn"
@@ -206,7 +220,7 @@ function SharerWindow({
 }
 
 export const ScreenShareOverlay = forwardRef<ScreenShareViewerRef, Props>(
-  ({ streams, mediaOutputDeviceId, hubId }, ref) => {
+  ({ streams, mediaOutputDeviceId, hubId, nameFor }, ref) => {
     const viewerRefsMap = useRef<Map<string, React.RefObject<ScreenShareViewerRef | null>>>(new Map());
 
     // Group streams by sharer.
@@ -251,6 +265,7 @@ export const ScreenShareOverlay = forwardRef<ScreenShareViewerRef, Props>(
             <SharerWindow
               key={sharerPubkey}
               sharerPubkey={sharerPubkey}
+              sharerName={nameFor(sharerPubkey)}
               streams={sharerStreams}
               mediaOutputDeviceId={mediaOutputDeviceId}
               viewerRef={viewerRef}
