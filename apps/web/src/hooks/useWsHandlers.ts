@@ -2,11 +2,11 @@ import { useMemo, useRef } from "react";
 import type { RefObject } from "react";
 import {
   activeSession, getSession, sendSetStatusTo, listChannels, reauthorizeHub,
-  refreshHubInfo, listHubs, fetchVoiceRoster, fetchAllUsers, HubApiError,
+  refreshHubInfo, listHubs, fetchVoiceRoster, fetchAllUsers, getMessages, HubApiError,
 } from "@platform";
 import type { WsHandlers } from "@platform";
 import { classifyHubRefusal, playMentionPing, playSound, takeAppJoin, appSessionKey } from "@wavvon/core";
-import { addressedToMe, notifyDelivery } from "@wavvon/ui";
+import { addressedToMe, mergeMissedMessages, notifyDelivery } from "@wavvon/ui";
 import type { Channel, Message, User, Hub, MeInfo, VoiceParticipant, NotifyMode } from "@shared/types";
 import type { AppCloseEvent, AppLaunchEvent, AppOpenEvent, PresenceStatus } from "../types";
 import i18n from "@wavvon/i18n";
@@ -223,6 +223,13 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       }
       if (connected && hubId === activeHubIdRef.current) {
         fetchAllUsers().then(setUsers).catch(() => {});
+        // Messages written while the socket was down never come over it.
+        const open = selectedChannelRef.current;
+        if (open) {
+          getMessages(open.id).then((fresh) => {
+            if (selectedChannelRef.current?.id === open.id) setMessages((prev) => mergeMissedMessages(prev, fresh));
+          }).catch(() => {});
+        }
         try { activeSession().ws?.requestStreamList(); } catch {}
       }
     },

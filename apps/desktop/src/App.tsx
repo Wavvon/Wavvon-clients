@@ -23,7 +23,7 @@ import type {
   LobbyStatus,
   Message,
 } from "./types";
-import { SavedMessagesModal, notifyReminder, type SavedMessage, HubCardContext, type HubCardActions } from "@wavvon/ui";
+import { SavedMessagesModal, mergeMissedMessages, notifyReminder, type SavedMessage, HubCardContext, type HubCardActions } from "@wavvon/ui";
 import { TakenKeysProvider, useKeysInUse } from "@wavvon/ui";
 import { useKeybindings, formatBinding, KEYBINDS_SETTING, type KeybindStorage } from "@wavvon/ui";
 import { useSavedList } from "./hooks/useSavedList";
@@ -926,7 +926,14 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     clearDmTyping,
     onDmEvent,
     onDmMemberChanged,
-    onHubReconnected,
+    onHubReconnected: (hubId) => {
+      onHubReconnected(hubId);
+      const openId = selectedChannelIdRef.current;
+      if (hubId !== activeHubIdRef.current || !openId) return;
+      invoke<Message[]>("get_messages", { channelId: openId }).then((fresh) => {
+        if (selectedChannelIdRef.current === openId) channelMessages.setMessages((prev) => mergeMissedMessages(prev, fresh));
+      }).catch(() => {});
+    },
     scheduleReconnect,
     cancelAllReconnectTimers,
     onVoiceJoined: voice.onVoiceJoined,
