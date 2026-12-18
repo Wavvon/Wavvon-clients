@@ -371,10 +371,11 @@ mod tests {
     fn sticker() -> SavedSticker {
         SavedSticker {
             sha256: "ab".repeat(32),
-            name: "wave".into(),
+            name: Some("wave".into()),
             origin_hub_url: "https://a.example".into(),
-            origin_hub_name: "A".into(),
-            saved_at: 1700000000,
+            origin_hub_name: Some("A".into()),
+            saved_at: Some(1700000000),
+            extra: Default::default(),
         }
     }
 

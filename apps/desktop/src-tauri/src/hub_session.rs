@@ -408,7 +408,8 @@ pub(crate) async fn get_hub_ws_info(
 }
 
 /// The socket URL the SDK would open for this hub's session: a single-use
-/// ticket where the hub offers one, else the token. The webview's second
+/// ticket where the hub offers one (an error if that request fails, never a
+/// fallback to the token), else the token. The webview's second
 /// socket (streams, screen share) connects with it; ask again per connection.
 #[tauri::command]
 pub(crate) async fn get_hub_socket_url(
@@ -419,7 +420,7 @@ pub(crate) async fn get_hub_socket_url(
         let hubs = state.hubs.lock().unwrap();
         hubs.get(&hub_id).ok_or("Hub not connected")?.client.clone()
     };
-    Ok(client.socket_url().await)
+    client.socket_url().await.map_err(|e| e.to_string())
 }
 
 /// What the connection chip shows: latency to the active hub with its

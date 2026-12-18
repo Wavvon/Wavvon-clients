@@ -468,9 +468,9 @@ export type BanlistSource = Sdk.components["schemas"]["BanlistSource"];
 export type FederatedBanEntry = Sdk.components["schemas"]["FederatedBan"];
 export type BanlistOverride = Sdk.components["schemas"]["BanlistOverride"];
 
-// ---- Event subscriptions (shared shape: bots and outgoing webhooks) ----
+// ---- Event subscriptions of an outgoing webhook ----
 
-export type EventSubscription = Sdk.components["schemas"]["AppSubscription"];
+export type EventSubscription = Sdk.components["schemas"]["WebhookSubscriptionDto"];
 
 // ---- Outgoing webhooks ----
 
