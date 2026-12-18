@@ -110,17 +110,20 @@ export function useDms({
 
   const isKeyChange = (e: unknown) => String(e).includes("dh_key_changed");
 
+  // Asked again on every message that arrives in the open conversation, so a
+  // key that changes while it is open shows without a reload.
   async function checkPeerKey(conv: Conversation) {
-    setKeyChangedPeer(null);
     const peer = conv.members.find((k) => k !== publicKeyRef.current);
     const hub = getActiveHub();
     if (!peer || !hub) return;
+    let changed: string | null = null;
     try {
       await invoke<string | null>("fetch_dh_key", { pubkey: peer, hubUrl: hub.hub_url });
     } catch (e) {
       // A failed lookup is not a change: sending checks again and refuses then.
-      if (isKeyChange(e) && selectedConversationIdRef.current === conv.id) setKeyChangedPeer(peer);
+      if (isKeyChange(e)) changed = peer;
     }
+    if (selectedConversationIdRef.current === conv.id) setKeyChangedPeer(changed);
   }
 
   async function handleAcceptKeyChange() {
@@ -168,6 +171,7 @@ export function useDms({
 
   async function selectConversation(conv: Conversation) {
     setSelectedConversation(conv);
+    setKeyChangedPeer(null);
     void checkPeerKey(conv);
     clearAllDmTyping();
     setUnreadDms((prev) => {
@@ -337,6 +341,8 @@ export function useDms({
       // Reload the open conversation instead of appending the frame, as web
       // does: an encrypted DM arrives as a placeholder only.
       if (selectedConversationIdRef.current === conversationId) {
+        const open = conversationsRef.current.find((c) => c.id === conversationId);
+        if (open) void checkPeerKey(open);
         void loadHistory(conversationId);
       }
     },
