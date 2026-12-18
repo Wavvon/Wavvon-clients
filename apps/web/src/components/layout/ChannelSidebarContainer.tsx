@@ -98,6 +98,8 @@ export function ChannelSidebarContainer({
   onDragEnd, onSetChannelShown, onChangeSurveyAnswers,
 }: ChannelSidebarContainerProps) {
   const { t } = useTranslation();
+  // Inviting and editing a channel are the same grant on the hub: channels.manage.
+  const canManageChannels = canCreateInvites;
   const [hubDropdownOpen, setHubDropdownOpen] = useState(false);
   const [showWhisperPanel, setShowWhisperPanel] = useState(false);
   // Our hub has to sign the grant, so its capability decides whether the
@@ -178,7 +180,7 @@ export function ChannelSidebarContainer({
       }}
       onSelectChannel={handleSelectChannel}
       onChannelContextMenu={onChannelContextMenu}
-      canOpenChannelSettings={isAdmin || canEditChannelPermissions}
+      canOpenChannelSettings={isAdmin || canEditChannelPermissions || canManageChannels}
       onOpenChannelSettings={(channel) => {
         channelCrud.setCreateChannelCtx(null);
         channelCrud.setChannelSettingsCtx(channel);

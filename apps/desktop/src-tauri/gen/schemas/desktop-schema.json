@@ -1215,10 +1215,10 @@
           "markdownDescription": "Enables the get_hub_socket_url command without any pre-configured scope."
         },
         {
-          "description": "Enables the get_hub_ws_info command without any pre-configured scope.",
+          "description": "Enables the get_hub_url command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-get-hub-ws-info",
-          "markdownDescription": "Enables the get_hub_ws_info command without any pre-configured scope."
+          "const": "allow-get-hub-url",
+          "markdownDescription": "Enables the get_hub_url command without any pre-configured scope."
         },
         {
           "description": "Enables the get_lockdown command without any pre-configured scope.",
@@ -3591,10 +3591,10 @@
           "markdownDescription": "Denies the get_hub_socket_url command without any pre-configured scope."
         },
         {
-          "description": "Denies the get_hub_ws_info command without any pre-configured scope.",
+          "description": "Denies the get_hub_url command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-get-hub-ws-info",
-          "markdownDescription": "Denies the get_hub_ws_info command without any pre-configured scope."
+          "const": "deny-get-hub-url",
+          "markdownDescription": "Denies the get_hub_url command without any pre-configured scope."
         },
         {
           "description": "Denies the get_lockdown command without any pre-configured scope.",

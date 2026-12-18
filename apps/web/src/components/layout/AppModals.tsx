@@ -217,6 +217,7 @@ export function AppModals(p: AppModalsProps) {
           error={channelSettingsCtx ? channelSettingsError : createChannelError}
           canEditChannelPermissions={canEditChannelPermissions}
           isAdmin={isAdmin}
+          canManageChannel={canDo("channels.manage")}
           myMaxPriority={myMaxPriority}
           hubUrl={hubs.find((h) => h.hub_id === activeHubId)?.hub_url}
           onSave={channelSettingsCtx ? handleSaveChannelSettings : handleCreateChannel}
@@ -285,8 +286,8 @@ export function AppModals(p: AppModalsProps) {
           onCreateChannelIn={isAdmin ? (parentId) => { setChannelSettingsCtx(null); setCreateChannelCtx({ parentId, isCategory: false }); setCreateChannelError(null); } : undefined}
           onCreateChannel={isAdmin ? () => { setChannelSettingsCtx(null); setCreateChannelCtx({ parentId: null, isCategory: false }); setCreateChannelError(null); } : undefined}
           onCreateCategory={isAdmin ? () => { setChannelSettingsCtx(null); setCreateChannelCtx({ parentId: null, isCategory: true }); setCreateChannelError(null); } : undefined}
-          onEditChannel={isAdmin ? (channel) => { setCreateChannelCtx(null); setChannelSettingsCtx(channel); setChannelSettingsError(null); } : undefined}
-          onDeleteChannel={isAdmin ? (channel) => { setCreateChannelCtx(null); setChannelSettingsCtx(channel); setChannelSettingsError(null); } : undefined}
+          onEditChannel={canDo("channels.manage") || canEditChannelPermissions ? (channel) => { setCreateChannelCtx(null); setChannelSettingsCtx(channel); setChannelSettingsError(null); } : undefined}
+          onDeleteChannel={canDo("channels.manage") ? (channel) => { setCreateChannelCtx(null); setChannelSettingsCtx(channel); setChannelSettingsError(null); } : undefined}
         />
       )}
 

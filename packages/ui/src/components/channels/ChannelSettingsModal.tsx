@@ -94,11 +94,12 @@ interface Props {
    * from hub-wide role management is the point of having both
    * (permissions.md §3, Channels). */
   canEditChannelPermissions: boolean;
-  /** Rename/appearance/delete are admin-only; a member who only holds
-   * `channels.permissions` opens straight into the Permissions tab and never
-   * sees the settings form (the server rejects those actions for them
-   * anyway). */
+  /** The owner: the talk-power and alliance tabs are theirs alone. */
   isAdmin: boolean;
+  /** Rename/appearance/delete: `channels.manage` (#967). A member without it
+   * opens straight into the Permissions tab and never sees the settings form
+   * (the hub rejects those actions for them anyway). Defaults to `isAdmin`. */
+  canManageChannel?: boolean;
   /** Viewer's highest role priority — rows at/above it render read-only in
    * the Permissions tab (the hub rejects those edits). */
   myMaxPriority?: number;
@@ -139,7 +140,7 @@ interface Props {
 
 export function ChannelSettingsModal({
   channel, createParentId, createParentName, createInitialIsCategory,
-  saving, deleting, error, canEditChannelPermissions, isAdmin, myMaxPriority, hubUrl,
+  saving, deleting, error, canEditChannelPermissions, isAdmin, canManageChannel = isAdmin, myMaxPriority, hubUrl,
   onSave, onDelete, onClose,
   permissionsActions, bansActions, bansUsers, bansSupportReason, talkPowerActions, allianceActions, listHubIcons,
   bannerUploadSupported = true,
@@ -148,7 +149,13 @@ export function ChannelSettingsModal({
   useCloseOnEscape(onClose);
   const { t } = useTranslation();
   const isCreate = channel === null;
-  const [tab, setTab] = useState<Tab>(isAdmin ? "settings" : "permissions");
+  const [tab, setTab] = useState<Tab>(canManageChannel ? "settings" : "permissions");
+  // Shown disabled with the reason, never hidden, to a channel manager without it.
+  const permissionsReason = canEditChannelPermissions
+    ? undefined
+    : t("hub.admin.locked.permission", {
+      permission: t("hub.admin.roles.perm.channels.permissions"),
+    });
   const [name, setName] = useState(channel?.name ?? "");
   const [description, setDescription] = useState(channel?.description ?? "");
   const [color, setColor] = useState<string | null>(channel?.color ?? null);
@@ -322,9 +329,9 @@ export function ChannelSettingsModal({
               : channel.is_category ? t("channel.settings.title_category") : t("channel.settings.title_channel")}
           </h3>
 
-          {!isCreate && canEditChannelPermissions && (
+          {!isCreate && (canEditChannelPermissions || canManageChannel) && (
             <div style={{ display: "flex", gap: 8, marginBottom: "var(--space-3)", flexWrap: "wrap" }}>
-              {isAdmin && (
+              {canManageChannel && (
                 <button
                   className={tab === "settings" ? "btn-primary" : "btn-secondary"}
                   onClick={() => setTab("settings")}
@@ -336,6 +343,8 @@ export function ChannelSettingsModal({
                 <button
                   className={tab === "permissions" ? "btn-primary" : "btn-secondary"}
                   onClick={() => setTab("permissions")}
+                  disabled={!!permissionsReason}
+                  title={permissionsReason}
                 >
                   {t("channel.settings.tab_permissions")}
                 </button>
@@ -344,6 +353,8 @@ export function ChannelSettingsModal({
                 <button
                   className={tab === "bans" ? "btn-primary" : "btn-secondary"}
                   onClick={() => setTab("bans")}
+                  disabled={!!permissionsReason}
+                  title={permissionsReason}
                 >
                   {t("channel.settings.tab_bans")}
                 </button>
@@ -382,7 +393,7 @@ export function ChannelSettingsModal({
             />
           ) : !isCreate && tab === "moderation" && talkPowerActions && isAdmin && !channel.is_category ? (
             <ChannelTalkPowerTab channelId={channel.id} actions={talkPowerActions} />
-          ) : !isCreate && (tab === "permissions" || !isAdmin) && permissionsActions && canEditChannelPermissions ? (
+          ) : !isCreate && (tab === "permissions" || !canManageChannel) && permissionsActions && canEditChannelPermissions ? (
             <ChannelPermissionsTab channelId={channel.id} actions={permissionsActions} myMaxPriority={myMaxPriority} />
           ) : (
             <>
