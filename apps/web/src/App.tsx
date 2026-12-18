@@ -915,7 +915,7 @@ export default function App({ initialView }: AppProps = {}) {
 
   // addHub only points the session's active hub at the new one when there was
   // none, so for a second hub the React state said "new hub" while every
-  // hubFetch kept answering from the old one (the new header over the old
+  // hub call kept answering from the old one (the new header over the old
   // hub's channels and messages). The selection reset is the same as a switch:
   // loadHubData only auto-selects a channel when nothing is selected.
   function activateJoinedHub(hubId: string) {

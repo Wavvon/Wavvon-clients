@@ -735,12 +735,6 @@
           "markdownDescription": "Enables the create_conversation command without any pre-configured scope."
         },
         {
-          "description": "Enables the create_event command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-create-event",
-          "markdownDescription": "Enables the create_event command without any pre-configured scope."
-        },
-        {
           "description": "Enables the create_event_hub command without any pre-configured scope.",
           "type": "string",
           "const": "allow-create-event-hub",
@@ -1245,12 +1239,6 @@
           "markdownDescription": "Enables the get_messages command without any pre-configured scope."
         },
         {
-          "description": "Enables the get_my_pubkey command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-get-my-pubkey",
-          "markdownDescription": "Enables the get_my_pubkey command without any pre-configured scope."
-        },
-        {
           "description": "Enables the get_my_public_key command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-my-public-key",
@@ -1393,12 +1381,6 @@
           "type": "string",
           "const": "allow-hub-theme-save",
           "markdownDescription": "Enables the hub_theme_save command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the hub_theme_upload command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-hub-theme-upload",
-          "markdownDescription": "Enables the hub_theme_upload command without any pre-configured scope."
         },
         {
           "description": "Enables the hub_theme_use command without any pre-configured scope.",
@@ -3123,12 +3105,6 @@
           "markdownDescription": "Denies the create_conversation command without any pre-configured scope."
         },
         {
-          "description": "Denies the create_event command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-create-event",
-          "markdownDescription": "Denies the create_event command without any pre-configured scope."
-        },
-        {
           "description": "Denies the create_event_hub command without any pre-configured scope.",
           "type": "string",
           "const": "deny-create-event-hub",
@@ -3633,12 +3609,6 @@
           "markdownDescription": "Denies the get_messages command without any pre-configured scope."
         },
         {
-          "description": "Denies the get_my_pubkey command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-get-my-pubkey",
-          "markdownDescription": "Denies the get_my_pubkey command without any pre-configured scope."
-        },
-        {
           "description": "Denies the get_my_public_key command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-my-public-key",
@@ -3781,12 +3751,6 @@
           "type": "string",
           "const": "deny-hub-theme-save",
           "markdownDescription": "Denies the hub_theme_save command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the hub_theme_upload command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-hub-theme-upload",
-          "markdownDescription": "Denies the hub_theme_upload command without any pre-configured scope."
         },
         {
           "description": "Denies the hub_theme_use command without any pre-configured scope.",

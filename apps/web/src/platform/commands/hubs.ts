@@ -271,7 +271,7 @@ export async function addHub(
 
   const isActive = getActiveHubId() === info.public_key;
 
-  // Only for the hub that ends up active: hubFetch inside targets the active
+  // Only for the hub that ends up active: the calls inside target the active
   // hub, so these read from — and publish to — this very hub. Fire and forget;
   // a hub too old to serve either must not fail a join, and Settings can always
   // publish both by hand.
