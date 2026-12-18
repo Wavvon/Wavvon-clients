@@ -5,6 +5,12 @@ import { getActiveHubId, redeemInvite } from "@platform";
 import { MULTI_HUB } from "../constants";
 import { handoffTargetUrl } from "../utils/handoffTarget";
 
+const INVALID_KEY = {
+  malformed: "hub.invite_param.malformed",
+  scheme: "hub.invite_param.scheme",
+  no_code: "hub.invite_param.no_code",
+} as const;
+
 /** An invite link is `https://hub.example/join/<code>`, and the hub serves
  *  this client there. Pick the code out of our own address and open the
  *  add-hub flow prefilled, so clicking the link a friend sent lands on the
@@ -54,7 +60,7 @@ export function usePathInviteHandoff({
       paramRef.current = null;
       window.history.replaceState({}, "", "/");
       if (!param.ok) {
-        showHubError(t(`hub.invite_param.${param.reason}`));
+        showHubError(t(INVALID_KEY[param.reason]));
         return;
       }
       if (MULTI_HUB) {
