@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-sticker-unblock"
+description = "Enables the sticker_unblock command without any pre-configured scope."
+commands.allow = ["sticker_unblock"]
+
+[[permission]]
+identifier = "deny-sticker-unblock"
+description = "Denies the sticker_unblock command without any pre-configured scope."
+commands.deny = ["sticker_unblock"]

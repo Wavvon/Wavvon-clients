@@ -46,7 +46,10 @@ export function StoredAttachment({
       </button>
     );
   }
-  if (isVoiceMessage(a.name)) return <VoiceMessagePlayer url={url} name={a.name} />;
+  if (isVoiceMessage(a.name)) {
+    const uploadId = /^\/uploads\/([^/?#]+)$/.exec(a.url)?.[1] ?? null;
+    return <VoiceMessagePlayer url={url} name={a.name} hubUrl={hubUrl} uploadId={uploadId && decodeURIComponent(uploadId)} />;
+  }
   return <DownloadLink href={url} name={a.name} newTab />;
 }
 

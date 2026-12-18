@@ -144,22 +144,25 @@ pub(crate) struct RendererSections {
     languages: Value,
 }
 
-/// GET against the active hub, where 404 is the one answer that means "none":
+/// A read of the active hub, where 404 is the one answer that means "none":
 /// anything else that is not a success aborts, so a hiccup never produces an
-/// archive silently missing a section.
-async fn hub_get(hub: &HubApi, path: &str) -> Result<Option<Value>, String> {
-    let resp = hub
-        .get(path)
-        .send()
-        .await
-        .map_err(|e| format!("{path}: {e}"))?;
+/// archive silently missing a section. `what` names the read in an error.
+async fn hub_get<T, E, F, Fut>(hub: &HubApi, what: &str, f: F) -> Result<Option<Value>, String>
+where
+    F: Fn(wavvon_sdk::generated::Client) -> Fut,
+    Fut: std::future::Future<
+        Output = Result<wavvon_sdk::generated::ResponseValue<T>, wavvon_sdk::generated::Error<E>>,
+    >,
+    E: std::fmt::Debug,
+{
+    let resp = hub.op(f).await.map_err(|e| format!("{what}: {e}"))?;
     if resp.status() == reqwest::StatusCode::NOT_FOUND {
         return Ok(None);
     }
     if !resp.status().is_success() {
-        return Err(format!("{path}: HTTP {}", resp.status()));
+        return Err(format!("{what}: HTTP {}", resp.status()));
     }
-    resp.json().map(Some).map_err(|e| format!("{path}: {e}"))
+    resp.json().map(Some).map_err(|e| format!("{what}: {e}"))
 }
 
 #[tauri::command]
@@ -215,8 +218,12 @@ pub(crate) async fn export_full_archive(
 
     let hub = active_api(&state)?;
     let hub_url = hub.hub_url().to_string();
-    let base = format!("/identity/{master_pubkey}");
-    let designation = hub_get(&hub, &format!("{base}/designation")).await?;
+    let what = |part: &str| format!("/identity/{master_pubkey}/{part}");
+    let designation = hub_get(&hub, &what("designation"), |api| {
+        let pubkey = master_pubkey.clone();
+        async move { api.get_identity_designation().pubkey(pubkey).send().await }
+    })
+    .await?;
     let opts = HubCallOptions::default();
     let subkey_certs = list_device_certs(&hub_url, &master_pubkey, &opts)
         .await
@@ -227,7 +234,12 @@ pub(crate) async fn export_full_archive(
 
     let (hub_synced, gap_note) = match blob_key {
         None => (Value::Null, json!(PAIRED_GAP_NOTE)),
-        Some(key) => match hub_get(&hub, &format!("{base}/prefs")).await? {
+        Some(key) => match hub_get(&hub, &what("prefs"), |api| {
+            let pubkey = master_pubkey.clone();
+            async move { api.get_identity_prefs().pubkey(pubkey).send().await }
+        })
+        .await?
+        {
             None => (Value::Null, Value::Null),
             Some(raw) => {
                 let blob: SignedPrefsBlob =

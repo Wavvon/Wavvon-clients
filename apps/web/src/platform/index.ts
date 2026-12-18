@@ -209,7 +209,6 @@ export {
   uploadSoundboardClip,
   deleteSoundboardClip,
   markSoundboardPlayed,
-  soundboardAudioPath,
   fetchSoundboardAudioBytes,
 } from "./commands/soundboard";
 
