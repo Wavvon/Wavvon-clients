@@ -16,8 +16,21 @@ vi.mock("../../identity/store", () => ({ loadIdentity: async () => null, masterP
 vi.mock("../http", () => ({
   hubFetchWithToken: async (_url: string, _token: string, path: string, init?: { body?: string }) => {
     calls.push({ path, body: init?.body });
-    return new Response(JSON.stringify(path === "/me" ? meRead : path === "/apps" ? appsRead : profileRead));
+    return new Response(JSON.stringify(path === "/me" ? meRead : profileRead));
   },
+  hubCallWithToken: async (
+    _url: string,
+    _token: string,
+    run: (rest: { GET: (path: string) => Promise<{ data: unknown }> }) => Promise<{ data: unknown }>,
+  ) =>
+    (
+      await run({
+        GET: async (path: string) => {
+          calls.push({ path });
+          return { data: appsRead };
+        },
+      })
+    ).data,
 }));
 
 import { getMyProfileOnHub, updateMyProfileOnHub } from "../commands/myProfile";

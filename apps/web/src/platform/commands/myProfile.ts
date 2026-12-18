@@ -1,4 +1,4 @@
-import { hubFetchWithToken } from "../http";
+import { hubCallWithToken, hubFetchWithToken } from "../http";
 import { getSession, hubSupports } from "../session";
 import { seatOf } from "../seat";
 import { getHomeHubDesignation } from "./identity";
@@ -81,8 +81,7 @@ export async function getMyProfileOnHub(hubId: string, _accountPubkey: string): 
   const hides = hubSupports(hubId, BADGES_HIDE_CAP);
   const read = readHubBadges(p.badges, hides);
   const badges = await withProgramNames(read.badges, async () => {
-    const r = await hubFetchWithToken(s.hub_url, s.token, "/apps");
-    return (await r.json()) as { pubkey: string; name: string }[];
+    return hubCallWithToken(s.hub_url, s.token, (rest) => rest.GET("/apps"));
   });
   return {
     display_name: p.display_name ?? null,

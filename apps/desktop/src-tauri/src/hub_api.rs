@@ -123,10 +123,6 @@ impl HubApi {
         self.request(Method::POST, path)
     }
 
-    pub(crate) fn put(&self, path: impl Into<String>) -> HubRequest {
-        self.request(Method::PUT, path)
-    }
-
     pub(crate) fn patch(&self, path: impl Into<String>) -> HubRequest {
         self.request(Method::PATCH, path)
     }

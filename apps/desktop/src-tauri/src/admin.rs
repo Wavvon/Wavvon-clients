@@ -4,14 +4,15 @@ use crate::types::{HubBranding, InfoResponse};
 use serde_json::Value;
 use tauri::State;
 use wavvon_sdk::generated::types::{
-    CreateAdminBanlistOverrideBody, CreateAdminBanlistSourceBody, CreateChannelBanBody,
-    CreateHubIconBody, CreateInviteBody, CreateModerationBanBody, CreateModerationMuteBody,
-    CreateModerationVoiceMuteBody, CreateRoleBody, CreateRoleCategoryBody,
-    DeleteAdminBanlistSourcesBody, KickUserBody, ListAdminReportsStatus, ListBanlistFlagsStatus,
-    LockdownSettings, RejectHubPendingBody, ReorderRolesBody, ReportMessageBody,
-    ReviewAdminReportBody, SetChannelPermissionBody, SetChannelTalkPowerBody, TimeoutUserBody,
-    UpdateAdminBanlistSourcesBody, UpdateAdminSettingsBanlistBody, UpdateHubBody,
-    UpdateHubIconBody, UpdateRoleBody, UpdateRoleCategoryBody,
+    CreateAdminBanlistOverrideBody, CreateAdminBanlistSourceBody, CreateAdminOutgoingWebhookBody,
+    CreateChannelBanBody, CreateHubIconBody, CreateInviteBody, CreateModerationBanBody,
+    CreateModerationMuteBody, CreateModerationVoiceMuteBody, CreateRoleBody,
+    CreateRoleCategoryBody, DeleteAdminBanlistSourcesBody, KickUserBody, ListAdminReportsStatus,
+    ListBanlistFlagsStatus, LockdownSettings, RejectHubPendingBody, ReorderRolesBody,
+    ReportMessageBody, ReviewAdminReportBody, SetAdminOutgoingWebhookSubscriptionsBody,
+    SetChannelPermissionBody, SetChannelTalkPowerBody, TimeoutUserBody,
+    UpdateAdminBanlistSourcesBody, UpdateAdminOutgoingWebhookBody, UpdateAdminSettingsBanlistBody,
+    UpdateHubBody, UpdateHubIconBody, UpdateRoleBody, UpdateRoleCategoryBody,
 };
 
 // ---------------------------------------------------------------------------
@@ -1507,26 +1508,20 @@ pub(crate) async fn set_banlist_publish(
 
 // ── Outgoing webhooks (webhooks.md "Outgoing webhooks") ─────────────────────
 //
-// The last section of the admin surface that was web-only. Nine routes, all
-// on the active session like the rest of the moderation tab. Shapes are
-// deserialized straight through: the hub owns them, and re-declaring the
-// fields here would be a second place to keep in sync for no gain — the
-// section reads them in TypeScript.
+// Nine routes, all on the active session like the rest of the moderation tab.
+// Answers are relayed as the hub sent them: the section reads the shapes in
+// TypeScript, and re-declaring the fields here would be a second place to keep
+// in sync for no gain.
 
 #[tauri::command]
 pub(crate) async fn admin_list_outgoing_webhooks(
     state: State<'_, AppState>,
 ) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
-    let resp = hub
-        .get("/admin/outgoing-webhooks")
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
-    resp.json().map_err(|e| format!("Invalid response: {e}"))
+    read_answer(
+        hub.op(|api| async move { api.list_admin_outgoing_webhooks().send().await })
+            .await,
+    )
 }
 
 #[tauri::command]
@@ -1536,21 +1531,21 @@ pub(crate) async fn admin_create_outgoing_webhook(
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
     let hub = active_api(&state)?;
-    let resp = hub
-        .post("/admin/outgoing-webhooks")
-        .json(&serde_json::json!({ "url": url, "display_name": display_name }))
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
-    resp.json().map_err(|e| format!("Invalid response: {e}"))
+    let body: CreateAdminOutgoingWebhookBody =
+        typed_body(serde_json::json!({ "url": url, "display_name": display_name }))?;
+    read_answer(
+        hub.op(|api| {
+            let body = body.clone();
+            async move { api.create_admin_outgoing_webhook().body(body).send().await }
+        })
+        .await,
+    )
 }
 
-/// PATCH with a hand-built body: Tauri gives the same `None` for an omitted argument and an explicit
-/// null, and this endpoint reads an absent field as "leave it alone". Sending
-/// nulls for the two fields the caller did not touch would clear them.
+/// Tauri gives the same `None` for an omitted argument and an explicit null,
+/// and this endpoint reads an absent field as "leave it alone": only the
+/// fields that were given are sent, so the two the caller did not touch are
+/// not cleared.
 #[tauri::command]
 pub(crate) async fn admin_update_outgoing_webhook(
     id: String,
@@ -1560,26 +1555,24 @@ pub(crate) async fn admin_update_outgoing_webhook(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    let mut body = serde_json::Map::new();
-    if let Some(url) = url {
-        body.insert("url".into(), serde_json::Value::String(url));
-    }
-    if let Some(name) = display_name {
-        body.insert("display_name".into(), serde_json::Value::String(name));
-    }
-    if let Some(active) = active {
-        body.insert("active".into(), serde_json::Value::Bool(active));
-    }
-    let resp = hub
-        .patch(format!("/admin/outgoing-webhooks/{id}"))
-        .json(&serde_json::Value::Object(body))
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
-    Ok(())
+    let body = UpdateAdminOutgoingWebhookBody {
+        url,
+        display_name,
+        active,
+    };
+    read_ok(
+        hub.op(|api| {
+            let (id, body) = (id.clone(), body.clone());
+            async move {
+                api.update_admin_outgoing_webhook()
+                    .id(id)
+                    .body(body)
+                    .send()
+                    .await
+            }
+        })
+        .await,
+    )
 }
 
 #[tauri::command]
@@ -1588,15 +1581,13 @@ pub(crate) async fn admin_delete_outgoing_webhook(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    let resp = hub
-        .delete(format!("/admin/outgoing-webhooks/{id}"))
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
-    Ok(())
+    read_ok(
+        hub.op(|api| {
+            let id = id.clone();
+            async move { api.delete_admin_outgoing_webhook().id(id).send().await }
+        })
+        .await,
+    )
 }
 
 #[tauri::command]
@@ -1605,15 +1596,18 @@ pub(crate) async fn admin_get_outgoing_webhook_subscriptions(
     state: State<'_, AppState>,
 ) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
-    let resp = hub
-        .get(format!("/admin/outgoing-webhooks/{id}/subscriptions"))
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
-    resp.json().map_err(|e| format!("Invalid response: {e}"))
+    read_answer(
+        hub.op(|api| {
+            let id = id.clone();
+            async move {
+                api.list_admin_outgoing_webhook_subscriptions()
+                    .id(id)
+                    .send()
+                    .await
+            }
+        })
+        .await,
+    )
 }
 
 #[tauri::command]
@@ -1623,16 +1617,21 @@ pub(crate) async fn admin_set_outgoing_webhook_subscriptions(
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
     let hub = active_api(&state)?;
-    let resp = hub
-        .put(format!("/admin/outgoing-webhooks/{id}/subscriptions"))
-        .json(&serde_json::json!({ "subscriptions": subscriptions }))
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
-    resp.json().map_err(|e| format!("Invalid response: {e}"))
+    let body: SetAdminOutgoingWebhookSubscriptionsBody =
+        typed_body(serde_json::json!({ "subscriptions": subscriptions }))?;
+    read_answer(
+        hub.op(|api| {
+            let (id, body) = (id.clone(), body.clone());
+            async move {
+                api.set_admin_outgoing_webhook_subscriptions()
+                    .id(id)
+                    .body(body)
+                    .send()
+                    .await
+            }
+        })
+        .await,
+    )
 }
 
 #[tauri::command]
@@ -1641,16 +1640,18 @@ pub(crate) async fn admin_rotate_outgoing_webhook_secret(
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
     let hub = active_api(&state)?;
-    let resp = hub
-        .post(format!("/admin/outgoing-webhooks/{id}/rotate-secret"))
-        .json(&serde_json::json!({}))
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
-    resp.json().map_err(|e| format!("Invalid response: {e}"))
+    read_answer(
+        hub.op(|api| {
+            let id = id.clone();
+            async move {
+                api.rotate_admin_outgoing_webhook_secret()
+                    .id(id)
+                    .send()
+                    .await
+            }
+        })
+        .await,
+    )
 }
 
 #[tauri::command]
@@ -1659,16 +1660,13 @@ pub(crate) async fn admin_enable_outgoing_webhook(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    let resp = hub
-        .post(format!("/admin/outgoing-webhooks/{id}/enable"))
-        .json(&serde_json::json!({}))
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
-    Ok(())
+    read_ok(
+        hub.op(|api| {
+            let id = id.clone();
+            async move { api.enable_admin_outgoing_webhook().id(id).send().await }
+        })
+        .await,
+    )
 }
 
 #[tauri::command]
@@ -1681,29 +1679,28 @@ pub(crate) async fn admin_list_outgoing_webhook_deliveries(
     state: State<'_, AppState>,
 ) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
-    let mut query: Vec<(&str, String)> = Vec::new();
-    if let Some(limit) = limit {
-        query.push(("limit", limit.to_string()));
-    }
-    if let Some(cursor) = cursor {
-        query.push(("cursor", cursor));
-    }
-    if let Some(event_type) = event_type.as_deref() {
-        query.push(("event_type", event_type.to_string()));
-    }
-    if let Some(success) = success {
-        query.push(("success", success.to_string()));
-    }
-    let resp = hub
-        .get(format!("/admin/outgoing-webhooks/{id}/deliveries"))
-        .query(&query)
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text());
-    }
-    resp.json().map_err(|e| format!("Invalid response: {e}"))
+    read_answer(
+        hub.op(|api| {
+            let (id, cursor, event_type) = (id.clone(), cursor.clone(), event_type.clone());
+            async move {
+                let mut req = api.list_admin_outgoing_webhook_deliveries().id(id);
+                if let Some(limit) = limit {
+                    req = req.limit(i64::from(limit));
+                }
+                if let Some(cursor) = cursor {
+                    req = req.cursor(cursor);
+                }
+                if let Some(event_type) = event_type {
+                    req = req.event_type(event_type);
+                }
+                if let Some(success) = success {
+                    req = req.success(success);
+                }
+                req.send().await
+            }
+        })
+        .await,
+    )
 }
 
 /// The hub's raid lockdown settings, as `/admin/settings/lockdown` returns them.

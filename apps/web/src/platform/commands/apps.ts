@@ -1,13 +1,12 @@
 import type { components } from "@wavvon/sdk";
 import { noteAppJoin } from "@wavvon/core";
-import { hubFetch } from "../http";
+import { hubCall } from "../http";
 import { activeSession } from "../session";
 import type { WebhookInfo, WebhookCreatedResult, AdminApp, AppNeed } from "@wavvon/ui";
 import type { GameLaunchCard } from "@wavvon/core";
 
 export async function adminListWebhooks(): Promise<WebhookInfo[]> {
-  const res = await hubFetch("/admin/webhooks");
-  return res.json() as Promise<WebhookInfo[]>;
+  return hubCall((rest) => rest.GET("/admin/webhooks"));
 }
 
 export async function adminCreateWebhook(
@@ -15,39 +14,36 @@ export async function adminCreateWebhook(
   displayName: string,
   avatarUrl: string | null,
 ): Promise<WebhookCreatedResult> {
-  const res = await hubFetch("/admin/webhooks", {
-    method: "POST",
-    body: JSON.stringify({ channel_id: channelId, display_name: displayName, avatar_url: avatarUrl }),
-  });
-  return res.json() as Promise<WebhookCreatedResult>;
+  return hubCall((rest) =>
+    rest.POST("/admin/webhooks", {
+      body: { channel_id: channelId, display_name: displayName, avatar_url: avatarUrl },
+    }),
+  );
 }
 
 export async function adminRegenerateWebhook(webhookId: string): Promise<WebhookCreatedResult> {
-  const res = await hubFetch(`/admin/webhooks/${webhookId}`, {
-    method: "PATCH",
-    body: JSON.stringify({}),
-  });
-  return res.json() as Promise<WebhookCreatedResult>;
+  return hubCall((rest) => rest.PATCH("/admin/webhooks/{id}", { params: { path: { id: webhookId } } }));
 }
 
 export async function adminDeleteWebhook(webhookId: string): Promise<void> {
-  await hubFetch(`/admin/webhooks/${webhookId}`, { method: "DELETE" });
+  await hubCall((rest) => rest.DELETE("/admin/webhooks/{id}", { params: { path: { id: webhookId } } }));
 }
 
 /** Every program with what it needs (`apps.needs`, roles.manage). */
 export async function adminListApps(): Promise<AdminApp[]> {
-  const res = await hubFetch("/admin/apps");
-  return res.json() as Promise<AdminApp[]>;
+  return hubCall((rest) => rest.GET("/admin/apps"));
 }
 
 export async function adminGrantAppNeed(pubkey: string, need: AppNeed): Promise<AdminApp> {
-  const res = await hubFetch(`/admin/apps/${pubkey}/needs/grant`, { method: "POST", body: JSON.stringify(need) });
-  return res.json() as Promise<AdminApp>;
+  return hubCall((rest) =>
+    rest.POST("/admin/apps/{pubkey}/needs/grant", { params: { path: { pubkey } }, body: need }),
+  );
 }
 
 export async function adminGrantAllAppNeeds(pubkey: string): Promise<AdminApp> {
-  const res = await hubFetch(`/admin/apps/${pubkey}/needs/grant-all`, { method: "POST" });
-  return res.json() as Promise<AdminApp>;
+  return hubCall((rest) =>
+    rest.POST("/admin/apps/{pubkey}/needs/grant-all", { params: { path: { pubkey } } }),
+  );
 }
 
 export type AppCommandSummary = components["schemas"]["AppCommandSummary"];
@@ -57,8 +53,7 @@ export type AppListEntry = components["schemas"]["AppListEntry"];
 /** GET /apps — the apps registered on this hub. Any member may read it; what
  *  it returns is what each app says about itself. */
 export async function listApps(): Promise<AppListEntry[]> {
-  const res = await hubFetch("/apps");
-  return res.json() as Promise<AppListEntry[]>;
+  return hubCall((rest) => rest.GET("/apps"));
 }
 
 /** The slash commands offered while typing, flattened across every app. */
