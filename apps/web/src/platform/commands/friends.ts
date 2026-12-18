@@ -1,4 +1,4 @@
-import { dmFetch } from "../dmHub";
+import { dmCall } from "../dmHub";
 import type { Friend } from "../../types";
 
 // Friends are personal-axis state, so they live on the home hub, routed like
@@ -9,26 +9,21 @@ import type { Friend } from "../../types";
 // POST /friends/{from}/accept, DELETE /friends/{target}.
 
 export async function listFriends(): Promise<Friend[]> {
-  const r = await dmFetch("/friends");
-  return r.json() as Promise<Friend[]>;
+  return (await dmCall((rest) => rest.GET("/friends"))) as Friend[];
 }
 
 export async function listPendingFriendRequests(): Promise<Friend[]> {
-  const r = await dmFetch("/friends/pending");
-  return r.json() as Promise<Friend[]>;
+  return (await dmCall((rest) => rest.GET("/friends/pending"))) as Friend[];
 }
 
 export async function sendFriendRequest(targetPublicKey: string, hubUrl?: string): Promise<void> {
-  await dmFetch("/friends", {
-    method: "POST",
-    body: JSON.stringify({ target_public_key: targetPublicKey, hub_url: hubUrl ?? null }),
-  });
+  await dmCall((rest) => rest.POST("/friends", { body: { target_public_key: targetPublicKey, hub_url: hubUrl } }));
 }
 
 export async function acceptFriendRequest(fromPublicKey: string): Promise<void> {
-  await dmFetch(`/friends/${fromPublicKey}/accept`, { method: "POST" });
+  await dmCall((rest) => rest.POST("/friends/{pubkey}/accept", { params: { path: { pubkey: fromPublicKey } } }));
 }
 
 export async function removeFriend(targetPublicKey: string): Promise<void> {
-  await dmFetch(`/friends/${targetPublicKey}`, { method: "DELETE" });
+  await dmCall((rest) => rest.DELETE("/friends/{pubkey}", { params: { path: { pubkey: targetPublicKey } } }));
 }

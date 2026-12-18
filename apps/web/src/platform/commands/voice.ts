@@ -1,9 +1,8 @@
-import { hubCall, hubFetch } from "../http";
+import { hubCall } from "../http";
 import type { VoiceParticipant } from "../../types";
 
 export async function fetchVoiceRoster(): Promise<Record<string, VoiceParticipant[]>> {
-  const res = await hubFetch("/voice/participants");
-  return res.json() as Promise<Record<string, VoiceParticipant[]>>;
+  return (await hubCall((rest) => rest.GET("/voice/participants"))) as Record<string, VoiceParticipant[]>;
 }
 
 /** Removes someone from the voice room only (`voice.kick`); they may rejoin at once. */

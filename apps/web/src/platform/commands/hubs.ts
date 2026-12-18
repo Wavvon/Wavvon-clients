@@ -1,4 +1,4 @@
-import { hubFetch, hubFetchWithToken, HubApiError } from "../http";
+import { hubCall, hubCallWithToken, HubApiError } from "../http";
 import { readInfo, readPublic } from "../publicHub";
 import type { HubLanguagesInfo, HubThemeRef } from "@wavvon/ui";
 import {
@@ -305,7 +305,7 @@ export async function addHub(
  *  route that auto-approves and applies the invite's role grant
  *  (`routes/invites.rs::join_with_invite`). Answers with a bare status. */
 export async function redeemInvite(code: string): Promise<void> {
-  await hubFetch(`/join/${encodeURIComponent(code)}`, { method: "POST" });
+  await hubCall((rest) => rest.POST("/join/{code}", { params: { path: { code } } }));
 }
 
 /** Back into a hub that has turned this identity away: sign in again with the
@@ -765,6 +765,6 @@ export async function restorePersistedHubs(handlers: WsHandlers): Promise<Hub[]>
 export async function leaveHub(hub_id: string): Promise<void> {
   const s = getSession(hub_id);
   if (!s) throw new Error("Hub not connected");
-  await hubFetchWithToken(s.hub_url, s.token, "/me", { method: "DELETE" });
+  await hubCallWithToken(s.hub_url, s.token, (rest) => rest.DELETE("/me"));
   await removeHub(hub_id);
 }

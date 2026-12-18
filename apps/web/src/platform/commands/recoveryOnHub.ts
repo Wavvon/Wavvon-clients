@@ -14,12 +14,12 @@ import {
   removeRecoveryContact,
   setRecoveryContacts,
 } from "@wavvon/sdk";
-import { asHubApiError, hubFetchWithToken } from "../http";
+import { asHubApiError, hubCallWithToken } from "../http";
 import { clientForToken, SESSION_RETRY } from "../hubClients";
 import { loadIdentity } from "../../identity/store";
 import { getSession, hubCapabilities } from "../session";
 import { NO_HUB_SESSION } from "./myProfile";
-import { fetchAllPages } from "./paged";
+import { fetchAllPages, pageQuery } from "./paged";
 import { listFriends } from "./friends";
 
 const PAGE_SIZE = 500;
@@ -32,10 +32,6 @@ export function recoveryActionsOnHub(hub: Hub): RecoveryContactsSectionActions {
     const s = getSession(hub.hub_id);
     if (!s) throw new Error(NO_HUB_SESSION);
     return s;
-  };
-  const call = (path: string, init?: RequestInit) => {
-    const s = session();
-    return hubFetchWithToken(s.hub_url, s.token, path, init);
   };
   const client = () => {
     const s = session();
@@ -64,7 +60,10 @@ export function recoveryActionsOnHub(hub: Hub): RecoveryContactsSectionActions {
           pageSize: PAGE_SIZE,
           maxPages: MAX_PAGES,
           cursorOf: (u) => u.public_key,
-          fetchPage: async (params) => (await call(params ? `/users?${params}` : "/users")).json() as Promise<User[]>,
+          fetchPage: async (params) => {
+            const s = session();
+            return (await hubCallWithToken(s.hub_url, s.token, (rest) => rest.GET("/users", { params: { query: pageQuery(params) } }))) as User[];
+          },
           label: "recoveryPeople",
         }).then((list) => list.map((u) => absoluteCrest(u, hub.hub_url))),
         listFriends().catch(() => []),

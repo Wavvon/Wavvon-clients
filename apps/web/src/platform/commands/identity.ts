@@ -24,7 +24,7 @@ import {
   type PairingOffer,
 } from "@wavvon/sdk";
 import { saveIdentity, holdsMasterSeed, type IdentityRecord } from "@identity/index";
-import { hubFetch, asHubApiError, HubApiError } from "../http";
+import { hubCall, asHubApiError, HubApiError } from "../http";
 import { clientForToken, SESSION_RETRY } from "../hubClients";
 import { activeSession, allSessions } from "../session";
 
@@ -48,8 +48,7 @@ export function getHomeHubDesignation(pubkey: string): Promise<HomeHubList | nul
  *  the hubs they chose to list. Null when they publish none. */
 export async function fetchPublicProfile(pubkey: string): Promise<PublicHubProfile | null> {
   try {
-    const res = await hubFetch(`/profile/${encodeURIComponent(pubkey)}`);
-    return (await res.json()) as PublicHubProfile;
+    return (await hubCall((rest) => rest.GET("/profile/{pubkey}", { params: { path: { pubkey } } }))) as PublicHubProfile;
   } catch (e) {
     if (e instanceof HubApiError && e.status === 404) return null;
     throw e;

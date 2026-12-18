@@ -1,4 +1,5 @@
-import { hubCallWithToken, hubFetchWithToken } from "../http";
+import { hubCallWithToken } from "../http";
+import type { MePatch } from "./profiles";
 import { getSession, hubSupports } from "../session";
 import { seatOf } from "../seat";
 import { getHomeHubDesignation } from "./identity";
@@ -72,12 +73,11 @@ export async function getMyProfileOnHub(hubId: string, _accountPubkey: string): 
   // see, which a colored role overrides. Read from the profile, a role color
   // made such a hub "have its own" card and was saved back as the member's.
   const me = await seatOf(s);
-  const [res, meRes] = await Promise.all([
-    hubFetchWithToken(s.hub_url, s.token, `/users/${me}/profile`),
-    hubFetchWithToken(s.hub_url, s.token, "/me"),
+  const [profile, own] = await Promise.all([
+    hubCallWithToken(s.hub_url, s.token, (rest) => rest.GET("/users/{pubkey}/profile", { params: { path: { pubkey: me } } })),
+    hubCallWithToken(s.hub_url, s.token, (rest) => rest.GET("/me")),
   ]);
-  const own = (await meRes.json()) as { name_color?: string | null };
-  const p = (await res.json()) as RawHubProfile;
+  const p = profile as RawHubProfile;
   const hides = hubSupports(hubId, BADGES_HIDE_CAP);
   const read = readHubBadges(p.badges, hides);
   const badges = await withProgramNames(read.badges, async () => {
@@ -114,16 +114,14 @@ export async function patchMyProfileOnHub(
   const s = sessionOf(hubId);
   const body: Record<string, string> = {};
   for (const [k, v] of Object.entries(fields)) body[k] = v ?? "";
-  await hubFetchWithToken(s.hub_url, s.token, "/me", { method: "PATCH", body: JSON.stringify(body) });
+  await patchMeOn(s, body as MePatch);
 }
 
 export async function updateMyProfileOnHub(hubId: string, profile: MyProfileUpdate): Promise<void> {
   const s = sessionOf(hubId);
   // PATCH semantics on the hub: absent = unchanged, "" = clear. Map null to
   // "" so emptying a field in the editor actually clears it hub-side.
-  await hubFetchWithToken(s.hub_url, s.token, "/me", {
-    method: "PATCH",
-    body: JSON.stringify({
+  await patchMeOn(s, {
       display_name: profile.display_name,
       avatar: profile.avatar ?? "",
       bio: profile.bio ?? "",
@@ -137,32 +135,34 @@ export async function updateMyProfileOnHub(hubId: string, profile: MyProfileUpda
       show_hubs: profile.show_hubs,
       birthday: profile.birthday ?? "",
       ...(profile.hidden_badges ? { hidden_badges: profile.hidden_badges } : {}),
-    }),
   });
+}
+
+function patchMeOn(s: { hub_url: string; token: string }, body: MePatch): Promise<unknown> {
+  return hubCallWithToken(s.hub_url, s.token, (rest) => rest.PATCH("/me", { body }));
+}
+
+function meOn(s: { hub_url: string; token: string }) {
+  return hubCallWithToken(s.hub_url, s.token, (rest) => rest.GET("/me"));
 }
 
 // null = the hub has no online widget; the toggle hides.
 export async function getWidgetHidden(hubId: string): Promise<boolean | null> {
   if (!hubSupports(hubId, "hub.widget")) return null;
   const s = sessionOf(hubId);
-  const res = await hubFetchWithToken(s.hub_url, s.token, "/me");
-  return ((await res.json()) as { widget_hidden?: boolean }).widget_hidden ?? false;
+  return (await meOn(s)).widget_hidden ?? false;
 }
 
 export async function setWidgetHidden(hubId: string, value: boolean): Promise<void> {
   const s = sessionOf(hubId);
-  await hubFetchWithToken(s.hub_url, s.token, "/me", {
-    method: "PATCH",
-    body: JSON.stringify({ widget_hidden: value }),
-  });
+  await patchMeOn(s, { widget_hidden: value });
 }
 
 // null = the hub does not offer alliance member discovery; the toggle hides.
 export async function getFindableByAllies(hubId: string): Promise<boolean | null> {
   if (!hubSupports(hubId, "alliance.people")) return null;
   const s = sessionOf(hubId);
-  const res = await hubFetchWithToken(s.hub_url, s.token, "/me");
-  return ((await res.json()) as { findable_by_allies?: boolean }).findable_by_allies ?? false;
+  return (await meOn(s)).findable_by_allies ?? false;
 }
 
 // Turning it on also hands that hub the signed home-hub list it will be
@@ -175,14 +175,10 @@ export async function setFindableByAllies(hubId: string, value: boolean): Promis
     const identity = await loadIdentity();
     const list = identity ? await getHomeHubDesignation(masterPubkeyOf(identity)) : null;
     if (list) {
-      await hubFetchWithToken(s.hub_url, s.token, `/identity/${list.master_pubkey}/designation`, {
-        method: "POST",
-        body: JSON.stringify(list),
-      });
+      await hubCallWithToken(s.hub_url, s.token, (rest) =>
+        rest.POST("/identity/{pubkey}/designation", { params: { path: { pubkey: list.master_pubkey } }, body: list }),
+      );
     }
   }
-  await hubFetchWithToken(s.hub_url, s.token, "/me", {
-    method: "PATCH",
-    body: JSON.stringify({ findable_by_allies: value }),
-  });
+  await patchMeOn(s, { findable_by_allies: value });
 }
