@@ -5815,6 +5815,15 @@ select:focus-visible {
   border-color: var(--accent);
 }
 
+.reaction-chip:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.reaction-chip:disabled:hover {
+  border-color: var(--border);
+}
+
 .reaction-chip.mine {
   background: color-mix(in srgb, var(--accent) 18%, transparent);
   border-color: var(--accent);

@@ -14,7 +14,7 @@ import {
   uploadFile,
 } from "@platform";
 import { firstUnreadId as findFirstUnread, takeText, useOlderPages, usePendingFiles } from "@wavvon/ui";
-import { saveDraft, loadDraft, clearDraft } from "../utils/drafts";
+import { saveDraft, loadDraft, clearDraft, allianceDraftKey } from "../utils/drafts";
 import type { SelectedAllianceChannel } from "./useAlliances";
 import type { Channel, Message, Attachment, AllianceInfo, AllianceSharedChannel } from "@shared/types";
 
@@ -191,7 +191,7 @@ export function useChannelMessages({
     setSelectedChannel(null);
     clearConversationSelection();
     setView("channels");
-    setInputText("");
+    setInputText(activeHubId ? loadDraft(allianceDraftKey(activeHubId, alliance.id, channel.channel_id)) : "");
     setReplyTarget(null);
     setEditingMessageId(null);
     void selectAllianceChannel(alliance, channel);
@@ -201,7 +201,10 @@ export function useChannelMessages({
     if (!selectedAllianceChannel || !inputText.trim()) return;
     // Clear on success only: this used to empty the box first, so a refused
     // send (an alliance revoked, a hub down) took the message with it.
-    if (await sendAllianceMessage(inputText)) setInputText("");
+    if (await sendAllianceMessage(inputText)) {
+      setInputText("");
+      if (activeHubId) clearDraft(allianceDraftKey(activeHubId, selectedAllianceChannel.alliance_id, selectedAllianceChannel.channel.channel_id));
+    }
   }
 
   async function handleSend() {
@@ -337,7 +340,9 @@ export function useChannelMessages({
 
   function handleInputTextChange(v: string) {
     setInputText(v);
-    if (activeHubId && selectedChannel) saveDraft(`${activeHubId}/${selectedChannel.id}`, v);
+    if (!activeHubId) return;
+    if (selectedChannel) saveDraft(`${activeHubId}/${selectedChannel.id}`, v);
+    else if (selectedAllianceChannel) saveDraft(allianceDraftKey(activeHubId, selectedAllianceChannel.alliance_id, selectedAllianceChannel.channel.channel_id), v);
   }
 
   function handleCloseSearch() {

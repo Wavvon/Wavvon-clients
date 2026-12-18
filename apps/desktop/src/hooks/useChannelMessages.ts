@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, type RefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { playMentionPing, playSound, slowmodeRetryAfter } from "@wavvon/core";
-import { saveDraft, loadDraft, clearDraft } from "../utils/drafts";
+import { saveDraft, loadDraft, clearDraft, allianceDraftKey } from "../utils/drafts";
 import { MAX_ATTACHMENT_BYTES } from "../constants";
 import { takeText, addressedToMe, askConfirm, firstUnreadId as findFirstUnread, notifyDelivery, readFileAsB64, useOlderPages, usePendingFiles, type PendingFilesState, type SelectedAllianceChannel } from "@wavvon/ui";
 import { uploadAttachment } from "../utils/uploadAttachment";
@@ -461,7 +461,8 @@ export function useChannelMessages({
       setSelectedChannel(null);
     }
     // The box held the channel's draft, which is saved under that channel.
-    setInputText("");
+    const hubId = activeHubIdRef.current;
+    setInputText(hubId ? loadDraft(allianceDraftKey(hubId, alliance.id, ch.channel_id)) : "");
     await selectSharedAllianceChannel(alliance, ch);
   }
 
@@ -537,6 +538,8 @@ export function useChannelMessages({
     const seq = openSeqRef.current;
     if (await sendAllianceMessage(inputText)) {
       if (seq === openSeqRef.current) setInputText("");
+      const hubId = activeHubIdRef.current;
+      if (hubId) clearDraft(allianceDraftKey(hubId, selectedAllianceChannel.alliance_id, selectedAllianceChannel.channel.channel_id));
       onMessageSent?.();
     }
   }

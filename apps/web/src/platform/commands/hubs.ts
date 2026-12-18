@@ -753,7 +753,7 @@ export async function restorePersistedHubs(handlers: WsHandlers): Promise<Hub[]>
 }
 
 /** Leave a hub for real: the hub clears this identity's profile and roles
- *  (`DELETE /me`), then the client forgets it locally like any removal.
+ *  (`DELETE /me`). The caller then forgets the hub locally like any removal.
  *
  *  Distinct from `removeHub`, which only forgets. Gated on the `hub.leave`
  *  capability at the call site — a hub without it answers 404, and offering
@@ -766,5 +766,4 @@ export async function leaveHub(hub_id: string): Promise<void> {
   const s = getSession(hub_id);
   if (!s) throw new Error("Hub not connected");
   await hubCallWithToken(s.hub_url, s.token, (rest) => rest.DELETE("/me"));
-  await removeHub(hub_id);
 }
