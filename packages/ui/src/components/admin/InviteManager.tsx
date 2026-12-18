@@ -52,7 +52,8 @@ interface Props {
 
 const plural = (n: number) => ({ count: n });
 
-/** H-Inviti: a new link, the valid ones, and the role everyone gets. */
+/** H-Inviti: the role everyone gets, a new link, and the valid ones. The
+ *  fixed setting comes first so a long list never pushes it out of reach. */
 export function InviteManager(props: Props) {
   const { t } = useTranslation();
   const { actions } = props;
@@ -153,6 +154,21 @@ export function InviteManager(props: Props) {
     <section>
       <h1>{t("settings.menu.hub.invites")}</h1>
       <p className="st-lead">{t("hub.admin.join.invites.lead")}</p>
+
+      <div className="vs-group">
+        <h2 className="vs-group-title">{t("hub.admin.join.invites.everyone")}</h2>
+        <SettingsCard>
+          <SettingsListRow
+            title={t("hub.admin.join.invites.default_role")}
+            description={props.isAdmin ? t("hub.admin.join.invites.default_role_hint") : t("hub.admin.join.invites.default_role_admin_only")}
+          >
+            <select aria-label={t("hub.admin.join.invites.default_role")} disabled={!props.isAdmin} value={defaultRoleId} onChange={(e) => setDefaultRoleId(e.target.value)}>
+              <option value="">{t("hub.admin.join.invites.no_role")}</option>
+              {defaultOptions.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+            </select>
+          </SettingsListRow>
+        </SettingsCard>
+      </div>
 
       <div className="vs-group">
         <h2 className="vs-group-title">{t("hub.admin.join.invites.new")}</h2>
@@ -275,20 +291,6 @@ export function InviteManager(props: Props) {
         </SettingsCard>
       </div>
 
-      <div className="vs-group">
-        <h2 className="vs-group-title">{t("hub.admin.join.invites.everyone")}</h2>
-        <SettingsCard>
-          <SettingsListRow
-            title={t("hub.admin.join.invites.default_role")}
-            description={props.isAdmin ? t("hub.admin.join.invites.default_role_hint") : t("hub.admin.join.invites.default_role_admin_only")}
-          >
-            <select aria-label={t("hub.admin.join.invites.default_role")} disabled={!props.isAdmin} value={defaultRoleId} onChange={(e) => setDefaultRoleId(e.target.value)}>
-              <option value="">{t("hub.admin.join.invites.no_role")}</option>
-              {defaultOptions.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-            </select>
-          </SettingsListRow>
-        </SettingsCard>
-      </div>
     </section>
   );
 }
