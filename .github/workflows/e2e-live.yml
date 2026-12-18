@@ -80,7 +80,6 @@ jobs:
           WAVVON_HTTP_PORT: ${{ env.HUB_HTTP_PORT }}
           WAVVON_VOICE_UDP_PORT: ${{ env.HUB_VOICE_UDP_PORT }}
           WAVVON_PUBLIC_URL: http://localhost:${{ env.HUB_HTTP_PORT }}
-          WAVVON_WEB_CLIENT_DIR: ""
           WAVVON_AUTH_RATE_BURST: "200"
           WAVVON_AUTH_RATE_PER_SEC: "50"
         run: |
