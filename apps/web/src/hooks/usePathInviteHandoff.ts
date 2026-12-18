@@ -1,8 +1,15 @@
 import { useEffect, useRef } from "react";
-import { inviteCodeFromPath } from "@wavvon/core";
+import { displayHubAddress, inviteCodeFromPath, inviteFromSearch } from "@wavvon/core";
+import { useTranslation } from "react-i18next";
 import { getActiveHubId, redeemInvite } from "@platform";
 import { MULTI_HUB } from "../constants";
 import { handoffTargetUrl } from "../utils/handoffTarget";
+
+const INVALID_KEY = {
+  malformed: "hub.invite_param.malformed",
+  scheme: "hub.invite_param.scheme",
+  no_code: "hub.invite_param.no_code",
+} as const;
 
 /** An invite link is `https://hub.example/join/<code>`, and the hub serves
  *  this client there. Pick the code out of our own address and open the
@@ -25,6 +32,7 @@ export function usePathInviteHandoff({
   showHubError: (msg: string) => void;
   setHomeHubUrl: (url: string) => void;
 }) {
+  const { t } = useTranslation();
   const pathInviteRef = useRef<string | null>(null);
   const pathInviteHandledRef = useRef(false);
   if (pathInviteRef.current === null) {
@@ -41,7 +49,35 @@ export function usePathInviteHandoff({
     const hub = params.get("hub")?.trim() ?? "";
     handoffRef.current = hub ? { hub, code: params.get("code")?.trim() ?? "" } : null;
   }
+  // `?invite=<full invite link>`: the form for a client that is not the
+  // hub's own, e.g. one an admin lists for their hub.
+  const paramRef = useRef<ReturnType<typeof inviteFromSearch>>(undefined as never);
+  if (paramRef.current === undefined) paramRef.current = inviteFromSearch(window.location.search);
+
   useEffect(() => {
+    const param = paramRef.current;
+    if (param && publicKey) {
+      paramRef.current = null;
+      window.history.replaceState({}, "", "/");
+      if (!param.ok) {
+        showHubError(t(INVALID_KEY[param.reason]));
+        return;
+      }
+      if (MULTI_HUB) {
+        pathInviteHandledRef.current = true;
+        handleHubUrlInput(handoffTargetUrl(param.hubUrl, param.inviteCode));
+        setShowAddHub(true);
+        return;
+      }
+      // The hub build shows one hub: an invite for another is refused, not
+      // forwarded, because there is no second hub for it to join. This hub's
+      // own invite continues exactly as a /join/<code> address does.
+      if (new URL(param.hubUrl).origin !== window.location.origin) {
+        showHubError(t("hub.invite_param.other_hub", { hub: displayHubAddress(param.hubUrl) }));
+        return;
+      }
+      pathInviteRef.current = param.inviteCode;
+    }
     const code = pathInviteRef.current;
     const handoff = handoffRef.current;
     if ((!code && !handoff) || pathInviteHandledRef.current || !publicKey) return;
