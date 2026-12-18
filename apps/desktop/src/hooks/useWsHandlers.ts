@@ -431,9 +431,7 @@ export function useWsHandlers({
         listen<{ hub_id: string; hub_name: string }>("hub-session-lost", async (event) => {
           const { hub_id, hub_name } = event.payload;
           onSessionLost(hub_id);
-          setToast(
-            `Couldn't authenticate with "${hub_name}". The hub may be offline, or you may have been banned. Use Reconnect to retry, or right-click to remove.`
-          );
+          setToast(i18n.t("toast.session_lost", { hub: hub_name }));
         })
       );
 

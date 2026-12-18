@@ -159,6 +159,7 @@ export function ChannelSidebarContainer({
       isAdmin={isAdmin}
       canOpenChannelSettings={canOpenChannelSettings}
       canCreateInvites={canCreateInvites}
+      canCreateChannels={canDo("channels.manage")}
       canOpenHubAdmin={canOpenHubAdmin(canDo)}
       canOpenHubAdminInvites={canDo("invites.manage")}
       hasDraft={hasDraft}

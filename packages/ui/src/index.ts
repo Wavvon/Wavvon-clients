@@ -646,6 +646,7 @@ export type { AllianceDeps, AlliancesReturn, SelectedAllianceChannel } from "./h
 export { applyWhisperLogEvent, pickReplyPubkey } from "./utils/whisperInbox";
 export type { InboundWhisperEntry } from "./utils/whisperInbox";
 export { ChannelContextMenu } from "./components/channels/ChannelContextMenu";
+export { createChannelsReason } from "./components/layout/HubMenuItems";
 export type { ChannelContextMenuProps } from "./components/channels/ChannelContextMenu";
 
 export { BackgroundProcessor, loadBgMode, loadBgSource, saveBg } from "./utils/backgroundProcessor";

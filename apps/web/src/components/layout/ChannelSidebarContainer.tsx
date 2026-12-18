@@ -140,6 +140,7 @@ export function ChannelSidebarContainer({
       hubBannerUrl={hubBannerUrl(activeHubUrl, activeHubSupports("hub.landing"), activeHubLanding())}
       isAdmin={isAdmin}
       canCreateInvites={canCreateInvites}
+      canCreateChannels={canManageChannels}
       canOpenHubAdmin={canOpenHubAdmin}
       canOpenHubAdminInvites={canOpenHubAdminInvites}
       hubNotifyMode={notifyPrefs.hubNotifyMode}

@@ -1550,6 +1550,7 @@
   "toast.local_data_cleared": "Local data cleared — reloading…",
   "errors.copy_failed": "Failed to copy: {error}",
   "toast.reconnected": "Reconnected",
+  "toast.session_lost": "Couldn't authenticate with \"{hub}\". The hub may be offline, or you may have been banned. Use Reconnect to retry, or right-click to remove it.",
   "toast.undo": "Undo",
   "notify.mentioned_you": "{name} mentioned you",
   "notify.someone": "Someone",
