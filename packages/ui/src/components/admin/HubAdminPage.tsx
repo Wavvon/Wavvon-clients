@@ -724,7 +724,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
           <section>
             <h1>{t("settings.menu.hub.integrations")}</h1>
             <p className="st-lead">{t("hub.admin.links.integrations.lead")}</p>
-            {can("webhooks.incoming.manage") && <WebhooksSection channels={props.channels} actions={props.webhookActions} />}
+            {can("webhooks.incoming.manage") && <WebhooksSection channels={props.channels} actions={props.webhookActions} hubUrl={props.activeHubUrl} />}
             {can("webhooks.outgoing.manage") && props.outgoingWebhookActions && (
               <OutgoingWebhooksSection channels={props.channels} actions={props.outgoingWebhookActions} />
             )}

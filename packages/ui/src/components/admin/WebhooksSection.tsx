@@ -5,6 +5,7 @@ import type { WebhookInfo, WebhookCreatedResult } from "../../types";
 import { useConfirm } from "../ConfirmDialog";
 import { SettingsListRow } from "../settings/SettingsListRow";
 import { SettingsCard } from "../settings/voice/SettingsCard";
+import { resolveHubUrl } from "../../utils/resolveHubUrl";
 
 export interface WebhooksSectionActions {
   loadWebhooks: () => Promise<WebhookInfo[]>;
@@ -16,6 +17,7 @@ export interface WebhooksSectionActions {
 interface Props {
   channels: Channel[];
   actions: WebhooksSectionActions;
+  hubUrl: string;
 }
 
 function UrlReveal({ warning, url, onDismiss }: { warning: string; url: string; onDismiss: () => void }) {
@@ -36,7 +38,7 @@ function UrlReveal({ warning, url, onDismiss }: { warning: string; url: string; 
 }
 
 /** H-Integrazioni, "Webhook in entrata". Everything here happens at once. */
-export function WebhooksSection({ channels, actions }: Props) {
+export function WebhooksSection({ channels, actions, hubUrl }: Props) {
   const { t } = useTranslation();
   const { confirm, dialog } = useConfirm();
   const [webhooks, setWebhooks] = useState<WebhookInfo[]>([]);
@@ -67,7 +69,7 @@ export function WebhooksSection({ channels, actions }: Props) {
     setCreated(null);
     try {
       const result = await actions.createWebhook(channelId, displayName.trim(), avatarUrl.trim() || null);
-      setCreated(result.webhook_url);
+      setCreated(resolveHubUrl(result.webhook_url, hubUrl));
       setChannelId("");
       setDisplayName("");
       setAvatarUrl("");
@@ -83,7 +85,7 @@ export function WebhooksSection({ channels, actions }: Props) {
     setError(null);
     try {
       const result = await actions.regenerateWebhook(id);
-      setRegenerated({ id, url: result.webhook_url });
+      setRegenerated({ id, url: resolveHubUrl(result.webhook_url, hubUrl) });
       await loadWebhooks();
     } catch (e) {
       setError(String(e));
