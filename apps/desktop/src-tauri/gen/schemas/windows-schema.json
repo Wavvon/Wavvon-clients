@@ -1209,6 +1209,12 @@
           "markdownDescription": "Enables the get_hub_settings command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_hub_socket_url command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-hub-socket-url",
+          "markdownDescription": "Enables the get_hub_socket_url command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_hub_ws_info command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-hub-ws-info",
@@ -3577,6 +3583,12 @@
           "type": "string",
           "const": "deny-get-hub-settings",
           "markdownDescription": "Denies the get_hub_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_hub_socket_url command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-hub-socket-url",
+          "markdownDescription": "Denies the get_hub_socket_url command without any pre-configured scope."
         },
         {
           "description": "Denies the get_hub_ws_info command without any pre-configured scope.",

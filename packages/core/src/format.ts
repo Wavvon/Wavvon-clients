@@ -8,7 +8,7 @@
 // startup and again on every `languageChanged`, so the one place that knows
 // the chosen language is the one place that answers for it — rather than four
 // call sites across two apps, each able to forget.
-import type { components } from "@wavvon/sdk";
+import { hubLandingImageUrl, type components } from "@wavvon/sdk";
 
 let formatLocale: string | undefined;
 
@@ -248,7 +248,6 @@ export function hubBannerUrl(
   landing: HubLanding | undefined,
 ): string | undefined {
   if (!hubUrl || !supportsLanding) return undefined;
-  const base = hubUrl.replace(/\/+$/, "");
-  if (landing === undefined) return `${base}/hub/landing-image`;
-  return landing.image ? `${base}${landing.image}` : undefined;
+  if (landing === undefined) return hubLandingImageUrl(hubUrl);
+  return landing.image ? `${hubUrl.replace(/\/+$/, "")}${landing.image}` : undefined;
 }

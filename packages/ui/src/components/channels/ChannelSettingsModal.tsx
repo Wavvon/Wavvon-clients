@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SLOWMODE_STEPS } from "@wavvon/core";
+import { uploadUrl } from "@wavvon/sdk";
 import { FocusTrap } from "../FocusTrap";
 import { EmojiPicker } from "../content/EmojiPicker";
 import { ChannelIcon, CHANNEL_ICONS, ChannelIconGlyph, CloseIcon } from "../Icons";
@@ -202,7 +203,7 @@ export function ChannelSettingsModal({
   const currentBannerSrc = channel?.banner_url
     ? channel.banner_url
     : channel?.banner_file_id && hubUrl
-      ? `${hubUrl}/uploads/${channel.banner_file_id}`
+      ? uploadUrl(hubUrl, channel.banner_file_id)
       : undefined;
 
   const bannerDirty =

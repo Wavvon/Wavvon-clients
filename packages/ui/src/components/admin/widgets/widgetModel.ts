@@ -1,4 +1,4 @@
-import type { components } from "@wavvon/sdk";
+import { hubLandingImageUrl, type components } from "@wavvon/sdk";
 
 export const WIDGET_MODES = ["counts", "names", "voice"] as const;
 export type WidgetMode = (typeof WIDGET_MODES)[number];
@@ -119,7 +119,7 @@ export function widgetEmbedCode(hubUrl: string, widget: Pick<SavedWidget, "id" |
 
 /** The hub serves the banner from a root-relative path, which means nothing inside a srcdoc. */
 export function previewDocument(html: string, hubUrl: string): string {
-  return html.replace('src="/hub/landing-image"', `src="${hubUrl.replace(/\/+$/, "")}/hub/landing-image"`);
+  return html.replace('src="/hub/landing-image"', `src="${hubLandingImageUrl(hubUrl)}"`);
 }
 
 /**
