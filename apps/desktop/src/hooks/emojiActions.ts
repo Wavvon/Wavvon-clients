@@ -14,13 +14,8 @@ export const emojiActionsWithRename: HubEmojiActions = {
   renameEmoji: (id, name) => invoke<void>("emoji_rename", { id, name }),
 };
 
-// The soundboard routes stay on the content pass-through.
-function api<T>(method: string, path: string, body?: unknown): Promise<T> {
-  return invoke<T>("sticker_api", { method, path, body: body ?? null });
-}
-
 export const saveSoundboardSettings = (maxClipSecs: number) =>
-  api<{ max_clip_secs: number; max_clip_bytes: number }>("PATCH", "/soundboard/settings", { max_clip_secs: maxClipSecs });
+  invoke<{ max_clip_secs: number; max_clip_bytes: number }>("soundboard_save_settings", { maxClipSecs });
 
 export const updateSoundboardClipEmoji = (id: string, emoji: string | null) =>
-  api<unknown>("PATCH", `/soundboard/${encodeURIComponent(id)}`, { emoji });
+  invoke<unknown>("soundboard_set_clip_emoji", { id, emoji });

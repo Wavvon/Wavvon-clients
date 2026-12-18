@@ -8,7 +8,6 @@ use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use serde_json::Value;
 use tauri::State;
 
-use crate::hub_api::Multipart;
 use crate::state::AppState;
 
 #[tauri::command]
@@ -18,7 +17,27 @@ pub(crate) async fn soundboard_list_clips(
     // No cap on clips, so the library pages (Wavvon-server#448); a hub from
     // before that answers with all of them in one short page.
     let hub = crate::state::active_api(&state)?;
-    crate::paging::fetch_all_pages_as(&hub, "/soundboard", "id", "soundboard_list_clips").await
+    crate::paging::walk_pages_with(
+        move |cursor, limit| {
+            let hub = hub.clone();
+            async move {
+                hub.op_json::<Vec<Value>, _, _, _, _>(|api| {
+                    let cursor = cursor.clone();
+                    async move {
+                        let mut req = api.list_soundboard_sounds().limit(limit);
+                        if let Some(c) = cursor {
+                            req = req.cursor(c);
+                        }
+                        req.send().await
+                    }
+                })
+                .await
+            }
+        },
+        crate::paging::field("id"),
+        "soundboard_list_clips",
+    )
+    .await
 }
 
 /// Fetches a clip's raw audio bytes as base64 -- used only by the admin
@@ -46,20 +65,36 @@ pub(crate) async fn soundboard_upload_clip(
         .decode(audio_b64)
         .map_err(|e| format!("Bad audio data: {e}"))?;
 
-    let mut form = Multipart::new().text("name", &name);
-    if let Some(e) = emoji {
-        form = form.text("emoji", &e);
-    }
-    let form = form.file("audio", "clip.ogg", Some("audio/ogg"), &bytes)?;
+    let audio = wavvon_sdk::FilePart::new("clip.ogg", bytes).mime("audio/ogg");
+    hub.client()
+        .create_soundboard_sound::<Value>(&name, emoji.as_deref(), &audio)
+        .await
+        .map_err(sent_json_error)
+}
 
-    hub.post("/soundboard").multipart(form).send_json().await
+/// An SDK failure read as `HubRequest::send_json` reads its own: the hub's
+/// words on a refusal, "Invalid: ..." on a body that does not parse, and
+/// "Failed: ..." when nothing answered.
+fn sent_json_error(e: wavvon_sdk::Error) -> String {
+    use wavvon_sdk::Error;
+    match e {
+        Error::Status { body, .. } => body,
+        Error::Transient {
+            answer: Some(last), ..
+        } => String::from_utf8_lossy(&last.body).into_owned(),
+        Error::Decode(why) => format!("Invalid: {why}"),
+        other => format!("Failed: {}", crate::hub_api::sdk_error_text(&other)),
+    }
 }
 
 /// The limits an upload is held to, on hubs with `soundboard.cliplimit`.
 #[tauri::command]
 pub(crate) async fn soundboard_get_settings(state: State<'_, AppState>) -> Result<Value, String> {
     let hub = crate::state::active_api(&state)?;
-    hub.get("/soundboard/settings").send_json().await
+    hub.op_json::<Value, _, _, _, _>(
+        |api| async move { api.get_soundboard_settings().send().await },
+    )
+    .await
 }
 
 #[tauri::command]
@@ -68,17 +103,21 @@ pub(crate) async fn soundboard_delete_clip(
     clip_id: String,
 ) -> Result<(), String> {
     let hub = crate::state::active_api(&state)?;
-    hub.delete(format!("/soundboard/{clip_id}"))
-        .send_ok()
-        .await?;
+    hub.op_ok(|api| {
+        let id = clip_id.clone();
+        async move { api.delete_soundboard_sound().id(id).send().await }
+    })
+    .await?;
     Ok(())
 }
 
 async fn fetch_clip_bytes(state: &State<'_, AppState>, clip_id: &str) -> Result<Vec<u8>, String> {
     let hub = crate::state::active_api(state)?;
     let resp = hub
-        .get(format!("/soundboard/{clip_id}/audio"))
-        .send_ok()
+        .op_ok(|api| {
+            let id = clip_id.to_string();
+            async move { api.get_soundboard_sound_audio().id(id).send().await }
+        })
         .await?;
     Ok(resp.into_bytes())
 }
@@ -123,9 +162,16 @@ pub(crate) async fn soundboard_play_clip(
     // web client not blocking playback on it.
     let hub = crate::state::active_api(&state)?;
     let _ = hub
-        .post(format!("/soundboard/{clip_id}/played"))
-        .json(&serde_json::json!({ "channel_id": channel_id }))
-        .send()
+        .op(|api| {
+            let (id, channel_id) = (clip_id.clone(), channel_id.clone());
+            async move {
+                api.mark_soundboard_sound_played()
+                    .id(id)
+                    .body_map(|b| b.channel_id(channel_id))
+                    .send()
+                    .await
+            }
+        })
         .await;
 
     Ok(())

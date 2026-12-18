@@ -146,10 +146,6 @@ impl HubApi {
 enum Body {
     None,
     Json(Value),
-    Bytes {
-        content_type: String,
-        bytes: Vec<u8>,
-    },
 }
 
 #[must_use]
@@ -178,19 +174,6 @@ impl HubRequest {
         self
     }
 
-    pub(crate) fn bytes(mut self, content_type: &str, bytes: Vec<u8>) -> Self {
-        self.body = Ok(Body::Bytes {
-            content_type: content_type.to_string(),
-            bytes,
-        });
-        self
-    }
-
-    pub(crate) fn multipart(self, form: Multipart) -> Self {
-        let (content_type, bytes) = form.finish();
-        self.bytes(&content_type, bytes)
-    }
-
     /// The hub's answer, whatever its status: a 429 or 5xx that outlasted the
     /// retries comes back too, so a slowmode refusal keeps saying how long to
     /// wait.
@@ -207,24 +190,6 @@ impl HubRequest {
         let resp = match self.body.map_err(NoAnswer)? {
             Body::None => client.request(method, path, &query, None).await,
             Body::Json(v) => client.request(method, path, &query, Some(&v)).await,
-            Body::Bytes {
-                content_type,
-                bytes,
-            } => {
-                let first = client
-                    .request_raw(method.clone(), path, &query, &content_type, bytes.clone())
-                    .await;
-                match first {
-                    // The SDK has logged in again by now, but leaves sending
-                    // the body a second time to the caller.
-                    Ok(r) if r.status == StatusCode::UNAUTHORIZED.as_u16() => {
-                        client
-                            .request_raw(method, path, &query, &content_type, bytes)
-                            .await
-                    }
-                    other => other,
-                }
-            }
         };
         let resp = match resp {
             Ok(resp) => resp,
@@ -362,80 +327,6 @@ impl HubAnswer {
     }
 }
 
-/// A `multipart/form-data` body held in memory, so it can be sent again after
-/// a re-login (`reqwest`'s own form is a stream and goes out once).
-pub(crate) struct Multipart {
-    boundary: String,
-    body: Vec<u8>,
-}
-
-/// A quoted header parameter. The hub keeps what it reads, so a quote is escaped
-/// with a backslash, which it undoes, and not as `%22`, which it does not.
-fn param(value: &str) -> String {
-    value
-        .replace('\\', "\\\\")
-        .replace('"', "\\\"")
-        .replace('\r', "%0D")
-        .replace('\n', "%0A")
-}
-
-impl Multipart {
-    pub(crate) fn new() -> Self {
-        Self {
-            boundary: format!("wavvon-{:032x}", rand::random::<u128>()),
-            body: Vec::new(),
-        }
-    }
-
-    pub(crate) fn text(mut self, name: &str, value: &str) -> Self {
-        self.open(name, "");
-        self.body.extend_from_slice(value.as_bytes());
-        self.body.extend_from_slice(b"\r\n");
-        self
-    }
-
-    /// A file part. Fails on a `mime` that is not one, before anything is sent.
-    pub(crate) fn file(
-        mut self,
-        name: &str,
-        filename: &str,
-        mime: Option<&str>,
-        bytes: &[u8],
-    ) -> Result<Self, String> {
-        let mut rest = format!("; filename=\"{}\"", param(filename));
-        if let Some(mime) = mime {
-            mime.parse::<mime_guess::Mime>()
-                .map_err(|e| e.to_string())?;
-            rest.push_str("\r\nContent-Type: ");
-            rest.push_str(mime);
-        }
-        self.open(name, &rest);
-        self.body.extend_from_slice(bytes);
-        self.body.extend_from_slice(b"\r\n");
-        Ok(self)
-    }
-
-    fn open(&mut self, name: &str, rest: &str) {
-        self.body.extend_from_slice(
-            format!(
-                "--{}\r\nContent-Disposition: form-data; name=\"{}\"{rest}\r\n\r\n",
-                self.boundary,
-                param(name)
-            )
-            .as_bytes(),
-        );
-    }
-
-    fn finish(mut self) -> (String, Vec<u8>) {
-        self.body
-            .extend_from_slice(format!("--{}--\r\n", self.boundary).as_bytes());
-        (
-            format!("multipart/form-data; boundary={}", self.boundary),
-            self.body,
-        )
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -551,27 +442,6 @@ mod tests {
             (503, "full")
         );
         assert_eq!(seen.lock().unwrap().len(), 1);
-    }
-
-    #[tokio::test]
-    async fn an_upload_is_a_form_with_every_part() {
-        let (hub, seen) = hub(vec![(200, "")]).await;
-        let form = Multipart::new()
-            .text("name", "wave")
-            .file("file", "a\"b.png", Some("image/png"), b"PIXELS")
-            .unwrap();
-        hub.post("/up").multipart(form).send_ok().await.unwrap();
-        let sent = seen.lock().unwrap()[0].clone();
-        assert!(
-            sent.contains("multipart/form-data; boundary=wavvon-"),
-            "{sent}"
-        );
-        assert!(sent.contains("name=\"name\"\r\n\r\nwave\r\n"), "{sent}");
-        assert!(
-            sent.contains("name=\"file\"; filename=\"a\\\"b.png\"\r\nContent-Type: image/png\r\n\r\nPIXELS\r\n"),
-            "{sent}"
-        );
-        assert!(sent.ends_with("--\r\n"), "{sent}");
     }
 
     #[tokio::test]

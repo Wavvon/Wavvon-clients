@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatClock, waveformPeaks } from "../utils/voiceMessage";
+import { publicHub } from "../utils/publicHub";
 
 const BARS = 48;
 const SPEEDS = [1, 1.5, 2] as const;
 
 /** Inline player for a voice message: play/pause, a waveform that doubles as
- *  the seek bar, the time, and playback speed. */
-export function VoiceMessagePlayer({ url, name }: { url: string; name: string }) {
+ *  the seek bar, the time, and playback speed. `url` plays it; the waveform
+ *  reads the same upload through the hub's public `GET /uploads/{id}`. */
+export function VoiceMessagePlayer({ url, name, hubUrl, uploadId }: { url: string; name: string; hubUrl: string; uploadId: string | null }) {
   const { t } = useTranslation();
   const audioRef = useRef<HTMLAudioElement>(null);
   const [peaks, setPeaks] = useState<number[] | null>(null);
@@ -19,9 +21,11 @@ export function VoiceMessagePlayer({ url, name }: { url: string; name: string })
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
 
   useEffect(() => {
+    if (!uploadId) return;
     let cancelled = false;
-    fetch(url)
-      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+    publicHub(hubUrl, 30_000)
+      .GET("/uploads/{id}", { params: { path: { id: uploadId } }, parseAs: "arrayBuffer" })
+      .then(({ data }) => (data ? (data as unknown as ArrayBuffer) : Promise.reject(new Error("no voice message"))))
       .then((buf) => new OfflineAudioContext(1, 1, 48_000).decodeAudioData(buf))
       .then((audio) => {
         if (cancelled) return;
@@ -30,7 +34,7 @@ export function VoiceMessagePlayer({ url, name }: { url: string; name: string })
       })
       .catch(() => { /* no waveform: the bars stay flat and the element still plays */ });
     return () => { cancelled = true; };
-  }, [url]);
+  }, [hubUrl, uploadId]);
 
   useEffect(() => { if (audioRef.current) audioRef.current.playbackRate = speed; }, [speed]);
 

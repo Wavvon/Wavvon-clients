@@ -18,7 +18,7 @@ use crate::state::{active_api, AppState};
 use crate::stickers::status_error;
 
 /// The body of a 2xx answer, or the refusal as `<status>:<body>`.
-async fn relayed<T, E, F, Fut>(hub: &HubApi, f: F) -> Result<String, String>
+pub(crate) async fn relayed<T, E, F, Fut>(hub: &HubApi, f: F) -> Result<String, String>
 where
     F: Fn(wavvon_sdk::generated::Client) -> Fut,
     Fut: std::future::Future<
@@ -36,7 +36,7 @@ where
 }
 
 /// `relayed`, with the body as the hub sent it; an empty body is `null`.
-async fn relayed_json<T, E, F, Fut>(hub: &HubApi, f: F) -> Result<Value, String>
+pub(crate) async fn relayed_json<T, E, F, Fut>(hub: &HubApi, f: F) -> Result<Value, String>
 where
     F: Fn(wavvon_sdk::generated::Client) -> Fut,
     Fut: std::future::Future<

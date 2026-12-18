@@ -1,6 +1,8 @@
-import { hubFetch } from "../http";
+import { hubCall } from "../http";
 import type { AttachmentRef } from "@shared/types";
 import type { AttachmentSettings } from "@wavvon/ui";
+
+const keepBody = (b: unknown) => b as BodyInit;
 
 export async function uploadFile(
   channelId: string,
@@ -10,14 +12,19 @@ export async function uploadFile(
   const form = new FormData();
   form.append("file", file);
   if (asFile) form.append("as_file", "true");
-  const res = await hubFetch(`/channels/${channelId}/upload`, { method: "POST", body: form });
-  return res.json() as Promise<AttachmentRef>;
+  return (await hubCall((rest) =>
+    rest.POST("/channels/{channel_id}/upload", {
+      params: { path: { channel_id: channelId } },
+      body: form as never,
+      bodySerializer: keepBody,
+    }),
+  )) as AttachmentRef;
 }
 
 export async function getAttachmentSettings(): Promise<AttachmentSettings> {
-  return (await hubFetch("/hub/settings")).json() as Promise<AttachmentSettings>;
+  return (await hubCall((rest) => rest.GET("/hub/settings"))) as AttachmentSettings;
 }
 
 export async function saveAttachmentSettings(patch: Partial<AttachmentSettings>): Promise<void> {
-  await hubFetch("/hub", { method: "PATCH", body: JSON.stringify(patch) });
+  await hubCall((rest) => rest.PATCH("/hub", { body: patch }));
 }

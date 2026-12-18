@@ -12,23 +12,21 @@ import type {
   StickerUsage,
 } from "@wavvon/ui";
 
-// The shell adds the session token and refuses anything that is not a sticker
-// route; a failure rejects with "<status>:<body>", which the shared UI maps.
-function api<T>(method: string, path: string, body?: unknown): Promise<T> {
-  return invoke<T>("sticker_api", { method, path, body: body ?? null });
-}
+// Each shell command is one typed operation of the SDK and adds the session
+// token; a failure rejects with "<status>:<body>", which the shared UI maps.
 
-export const listStickerPacks = () => api<StickerPack[]>("GET", "/stickers/packs");
+export const listStickerPacks = () => invoke<StickerPack[]>("sticker_packs_list");
 
 export const ensureChannelSticker = (channelId: string, entry: SavedSticker) =>
-  api<Sticker>("POST", `/channels/${channelId}/stickers`, {
+  invoke<Sticker>("sticker_ensure_in_channel", {
+    channelId,
     sha256: entry.sha256,
-    origin_hub_url: entry.origin_hub_url,
+    originHubUrl: entry.origin_hub_url,
     name: entry.name.slice(0, 32),
   });
 
 export const addCopyToStickerPack = (packId: string, sha256: string) =>
-  api<Sticker>("POST", `/stickers/packs/${packId}/stickers`, { sha256 });
+  invoke<Sticker>("sticker_copy_to_pack", { packId, sha256 });
 
 async function fileToBase64(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -41,34 +39,33 @@ async function fileToBase64(file: File): Promise<string> {
 
 export const stickerPacksActions: StickerPacksActions = {
   listPacks: listStickerPacks,
-  createPack: (name) => api<StickerPack>("POST", "/stickers/packs", { name }),
-  renamePack: (packId, name) => api<void>("PATCH", `/stickers/packs/${packId}`, { name }),
-  deletePack: (packId) => api<void>("DELETE", `/stickers/packs/${packId}`),
+  createPack: (name) => invoke<StickerPack>("sticker_pack_create", { name }),
+  renamePack: (packId, name) => invoke<void>("sticker_pack_rename", { packId, name }),
+  deletePack: (packId) => invoke<void>("sticker_pack_delete", { packId }),
   uploadSticker: async (packId, name, file) =>
     invoke<Sticker>("sticker_upload", { packId, name, fileB64: await fileToBase64(file) }),
-  removeSticker: (packId, stickerId) => api<void>("DELETE", `/stickers/packs/${packId}/stickers/${stickerId}`),
+  removeSticker: (packId, stickerId) => invoke<void>("sticker_remove", { packId, stickerId }),
 };
 
 /** On hubs with `content.edit`: sticker names edit in place, and the size limit reads without hub.settings. */
 export const stickerPacksActionsWithEdit: StickerPacksActions = {
   ...stickerPacksActions,
-  renameSticker: (packId, stickerId, name) => api<Sticker>("PATCH", `/stickers/packs/${packId}/stickers/${stickerId}`, { name }),
-  getLimits: () => api<{ stickers_max_file_bytes: number }>("GET", "/stickers/limits"),
+  renameSticker: (packId, stickerId, name) => invoke<Sticker>("sticker_rename", { packId, stickerId, name }),
+  getLimits: () => invoke<{ stickers_max_file_bytes: number }>("sticker_limits"),
 };
 
 export const stickerStorageActions: StickerStorageActions = {
-  listStored: ({ sort, limit, cursor }) => {
-    const p = new URLSearchParams({ sort, limit: String(limit) });
-    if (cursor) p.set("cursor", cursor);
-    return api<AdminSticker[]>("GET", `/admin/stickers?${p}`);
-  },
-  getUsage: () => api<StickerUsage>("GET", "/admin/stickers/usage"),
-  deleteSticker: (id, block) => api<void>("DELETE", `/admin/stickers/${id}${block ? "?block=true" : ""}`),
-  listBlocklist: () => api<StickerBlockEntry[]>("GET", "/admin/stickers/blocklist"),
-  unblock: (sha256) => api<void>("DELETE", `/admin/stickers/blocklist/${sha256}`),
+  listStored: ({ sort, limit, cursor }) =>
+    invoke<AdminSticker[]>("sticker_stored_list", { sort, limit, cursor: cursor ?? null }),
+  getUsage: () => invoke<StickerUsage>("sticker_usage"),
+  deleteSticker: (id, block) => invoke<void>("sticker_stored_delete", { id, block }),
+  listBlocklist: () => invoke<StickerBlockEntry[]>("sticker_blocklist"),
+  unblock: (sha256) => invoke<void>("sticker_unblock", { sha256 }),
 };
 
 export const stickerSettingsActions: StickerSettingsActions = {
-  getSettings: () => api<StickerSettings>("GET", "/hub/settings"),
-  saveSettings: (patch) => api<void>("PATCH", "/hub", patch),
+  getSettings: () => invoke<StickerSettings>("hub_settings_get"),
+  saveSettings: async (patch) => {
+    await invoke("hub_settings_patch", { body: patch });
+  },
 };

@@ -138,32 +138,3 @@ where
     }
     Ok(all)
 }
-
-/// `walk_pages` over raw JSON rows, keyed on the string field `cursor_field`.
-pub(crate) async fn fetch_all_pages(
-    hub: &HubApi,
-    path: &str,
-    cursor_field: &str,
-    label: &str,
-) -> Result<Vec<serde_json::Value>, String> {
-    let field = cursor_field.to_string();
-    walk_pages(
-        hub,
-        path,
-        &[],
-        move |row: &serde_json::Value| row.get(&field)?.as_str().map(str::to_string),
-        label,
-    )
-    .await
-}
-
-/// `fetch_all_pages`, deserialized into the caller's row type.
-pub(crate) async fn fetch_all_pages_as<T: serde::de::DeserializeOwned>(
-    hub: &HubApi,
-    path: &str,
-    cursor_field: &str,
-    label: &str,
-) -> Result<Vec<T>, String> {
-    let rows = fetch_all_pages(hub, path, cursor_field, label).await?;
-    serde_json::from_value(serde_json::Value::Array(rows)).map_err(|e| format!("Invalid: {e}"))
-}

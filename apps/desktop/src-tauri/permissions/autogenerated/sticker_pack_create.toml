@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-sticker-pack-create"
+description = "Enables the sticker_pack_create command without any pre-configured scope."
+commands.allow = ["sticker_pack_create"]
+
+[[permission]]
+identifier = "deny-sticker-pack-create"
+description = "Denies the sticker_pack_create command without any pre-configured scope."
+commands.deny = ["sticker_pack_create"]
