@@ -48,6 +48,7 @@ export { generateAvatarDataUrl, randomAvatarSeed } from "./utils/avatarGenerator
 export { MessageAttachments, PendingAttachments } from "./components/Attachments";
 export { PendingFiles } from "./components/PendingFiles";
 export { takeText } from "./utils/unsentText";
+export { mergeMissedMessages } from "./utils/mergeMissedMessages";
 export { useDmDrafts, type DmDraft } from "./hooks/useDmDrafts";
 export { usePendingFiles } from "./hooks/usePendingFiles";
 export type { PendingFile, PendingFilesState, TakenFiles } from "./hooks/usePendingFiles";

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import type { RefObject } from "react";
 import type { VoiceEvent } from "@wavvon/sdk";
-import { activeSession, allSessions, activeHubSupports, hubSupports, getMyChannelPermissions, fetchSoundboardAudioBytes, markSoundboardPlayed, HubApiError } from "@platform";
+import { activeSession, allSessions, activeHubSupports, hubSupports, getMyChannelPermissions, fetchSoundboardAudioBytes, markSoundboardPlayed, fetchVoiceRoster, HubApiError } from "@platform";
 import type { MyChannelPermissions } from "@platform";
 import { playSound, playVoiceTone, formatPubkey, isVoiceJoinNotGranted } from "@wavvon/core";
 import { useBatchedAnnouncement, ROOM_MAP_ATTENUATION, heardSpeakers } from "@wavvon/ui";
@@ -559,6 +559,17 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     // The room (the SDK) answers `voice_joined`; what it says is read off it once joined.
     if (m.type === "voice_joined") {
       setJoins((n) => n + 1);
+      // The room's own roster carries no mute state, so who is already muted comes from the hub.
+      if (voiceVisitRef.current === null) {
+        fetchVoiceRoster().then((roster) => {
+          const known = new Map((roster[channelId] ?? []).map((p) => [p.public_key, p]));
+          setVoicePartByChannel((prev) => {
+            const list = prev[channelId];
+            if (!list) return prev;
+            return { ...prev, [channelId]: list.map((p) => { const k = known.get(p.public_key); return k ? { ...p, muted: k.muted, deafened: k.deafened } : p; }) };
+          });
+        }).catch(() => {});
+      }
       return;
     }
     if (m.type === "voice_pins") {
