@@ -82,7 +82,7 @@ const UNROUTED_404_BODY = "Not Found";
 
 function throwForStatus(status: number, statusText: string, url: string, text: string): never {
   if (import.meta.env.DEV && status >= 400 && status < 500) {
-    console.warn(`[hubFetch] ${status} ${url} — ${text || statusText}`);
+    console.warn(`[hub] ${status} ${url} — ${text || statusText}`);
   }
   if (status === 404 && (text === UNROUTED_404_BODY || text === "")) {
     throw new HubApiError(
@@ -128,51 +128,14 @@ export async function asHubApiError<T>(
   }
 }
 
-// Authenticated fetch against an explicit hub + token, the core behind
-// hubFetch (active session). The request
-// goes through the hub's SDK client: bearer, reads retried, writes retried only
-// on a 429, one re-login on a 401.
-export async function hubFetchWithToken(
-  hub_url: string,
-  token: string,
-  path: string,
-  init?: RequestInit,
-  who?: SessionClientOptions,
-): Promise<Response> {
-  const client = await clientForToken(hub_url, token, who);
-  const headers: Record<string, string | null> = { ...(init?.headers as Record<string, string>) };
-  const body = init?.body ?? undefined;
-  if (typeof body === "string") headers["Content-Type"] = "application/json";
-  else if (body !== undefined && !(body instanceof FormData)) headers["Content-Type"] ??= null;
-
-  let refusal: string | undefined;
-  const { response } = await asHubApiError(hub_url, () =>
-    client.rest.request((init?.method ?? "GET") as never, path as never, {
-      headers,
-      body: body as never,
-      bodySerializer: (b: unknown) => b as BodyInit,
-      parseAs: "stream",
-      middleware: [
-        {
-          onResponse: async ({ response: res }: { response: Response }) => {
-            if (!res.ok) refusal = await res.clone().text().catch(() => "");
-          },
-        },
-      ],
-    } as never),
-  );
-  if (!response.ok) throwForStatus(response.status, response.statusText, response.url, refusal ?? "");
-  return response;
-}
-
 type HubRest = WavvonClient["rest"];
 type RestResult<T> = { data?: T; error?: unknown; response: Response };
 
 /**
- * One typed operation of the SDK against the active hub, with hubFetch's
+ * One typed operation of the SDK against the active hub, with the app's
  * error texts: `run` gets the session's REST client and returns its
  * `rest.GET(...)` (or POST, PUT, ...) result; a refusal throws the HubApiError
- * hubFetch would have thrown for the same answer.
+ * the app has always thrown for the same answer.
  */
 export async function hubCall<T>(run: (rest: HubRest) => Promise<RestResult<T>>): Promise<T> {
   const { hub_url, token } = activeSession();
@@ -195,23 +158,13 @@ export async function hubCallWithToken<T>(
   return data as T;
 }
 
-// Authenticated fetch against the active hub.
-export async function hubFetch(
-  path: string,
-  init?: RequestInit,
-): Promise<Response> {
-  const { hub_url, token } = activeSession();
-  return hubFetchWithToken(hub_url, token, path, init);
-}
-
-// Unauthenticated fetch to any URL (used during hub add).
-export async function rawFetch(url: string, init?: RequestInit): Promise<Response> {
-  const headers: Record<string, string> = {
-    ...(init?.headers as Record<string, string>),
-  };
-  if (init?.body && typeof init.body === "string") {
-    headers["Content-Type"] = "application/json";
-  }
-  const res = await fetchWithTimeout(url, { ...init, headers });
-  return checkResponse(res);
+/** A JSON POST to the invite directory, which is not a hub: its refusal reads
+ *  as a HubApiError with the directory's own words. */
+export async function postToDirectory(url: string, body: unknown): Promise<void> {
+  const res = await fetchWithTimeout(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  await checkResponse(res);
 }

@@ -20,7 +20,7 @@ export interface ForumAllianceContext {
 
 /** Data-access surface for the forum area, supplied by the app so this
  * package stays platform-free -- desktop wires these to invoke(), web wires
- * them to its hubFetch-based platform layer. Every non-alliance op takes
+ * them to its SDK-based platform layer. Every non-alliance op takes
  * channelId (the hub's REST routes are channel-scoped) even where the
  * caller already knows it locally, so a single consistent shape works for
  * both platforms. */

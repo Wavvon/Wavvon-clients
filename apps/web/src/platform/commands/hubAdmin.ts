@@ -1,4 +1,4 @@
-import { hubCall, rawFetch } from "../http";
+import { hubCall, postToDirectory } from "../http";
 import { readInfo, readPublic } from "../publicHub";
 import { activeHubCapabilities, activeSession } from "../session";
 import { fetchAllPages, LIST_CURSOR_ADMIN_CAP, LIST_CURSOR_CAP, LIST_MAX_PAGES, LIST_PAGE_SIZE, pageQuery } from "./paged";
@@ -52,10 +52,7 @@ export async function submitToDirectory(
   const { hub_url } = activeSession();
   const listing = { hub_url, tags, languages, bio, invite_code: inviteCode };
   const signed = (await hubCall((rest) => rest.POST("/admin/directory-sign", { body: listing }))) as DirectorySignature;
-  await rawFetch(`${directoryUrl.replace(/\/+$/, "")}/api/hubs`, {
-    method: "POST",
-    body: JSON.stringify({ ...listing, ...signed }),
-  });
+  await postToDirectory(`${directoryUrl.replace(/\/+$/, "")}/api/hubs`, { ...listing, ...signed });
 }
 
 /** This hub's key, and what the directory at `directoryUrl` holds for it;
