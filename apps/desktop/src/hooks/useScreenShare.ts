@@ -7,11 +7,6 @@ import i18n from "@wavvon/i18n";
 import { StreamRtc, type EventStream, type SharedStream } from "@wavvon/sdk";
 import { openHubStream } from "../utils/hubStream";
 
-interface WsInfo {
-  hub_url: string;
-  token: string;
-}
-
 // Each stream goes to the hub over WebRTC (screen-share-sfu.md), as web sends it.
 export function useScreenShare(hubId: string | null, channelId: string | null) {
   const [sharing, setSharing] = useState(false);
@@ -37,8 +32,8 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
   const [audienceChoice, setAudienceChoice] = useState(false);
   const loadStreamLimits = useCallback(async (): Promise<StreamLimits | undefined> => {
     if (!hubId) return undefined;
-    const info = await invoke<WsInfo>("get_hub_ws_info", { hubId });
-    const body = await readInfo<{ stream_limits?: StreamLimits; capabilities?: string[] }>(info.hub_url);
+    const hubUrl = await invoke<string>("get_hub_url", { hubId });
+    const body = await readInfo<{ stream_limits?: StreamLimits; capabilities?: string[] }>(hubUrl);
     setAudienceChoice(!!body.capabilities?.includes("screenshare.audience"));
     return body.stream_limits;
   }, [hubId]);
@@ -49,15 +44,15 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
     const attempt = ++attemptRef.current;
     const left = () => attemptRef.current !== attempt;
 
-    let wsInfo: WsInfo;
+    let hubUrl: string;
     try {
-      wsInfo = await invoke<WsInfo>("get_hub_ws_info", { hubId });
+      hubUrl = await invoke<string>("get_hub_url", { hubId });
     } catch (e) {
       setError(String(e));
       return;
     }
 
-    const caps = await readInfo<{ capabilities?: string[] }>(wsInfo.hub_url)
+    const caps = await readInfo<{ capabilities?: string[] }>(hubUrl)
       .then((i) => i.capabilities ?? [])
       .catch(() => [] as string[]);
     if (!caps.includes("streams.webrtc")) {

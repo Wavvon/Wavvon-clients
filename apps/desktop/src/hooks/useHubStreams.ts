@@ -6,11 +6,6 @@ import { StreamRtc, type EventStream } from "@wavvon/sdk";
 import { openHubStream } from "../utils/hubStream";
 import { readInfo } from "../utils/publicHub";
 
-interface WsInfo {
-  hub_url: string;
-  token: string;
-}
-
 /**
  * Every live on the active hub, and the ones this viewer opened. Nothing opens
  * by itself (#259): opening a live is a receive-only WebRTC connection through
@@ -53,8 +48,8 @@ export function useHubStreams(
     let events: EventStream | null = null;
 
     (async () => {
-      const info = await invoke<WsInfo>("get_hub_ws_info", { hubId: activeHubId });
-      const caps = await readInfo<{ capabilities?: string[] }>(info.hub_url)
+      const hubUrl = await invoke<string>("get_hub_url", { hubId: activeHubId });
+      const caps = await readInfo<{ capabilities?: string[] }>(hubUrl)
         .then((i) => i.capabilities ?? [])
         .catch(() => [] as string[]);
       if (cancelled) return;

@@ -285,8 +285,8 @@ export function makeMemberCertActions(getHubUrl: () => string): MemberCertAction
 
 export function makeBadgeActions(getHubUrl: () => string): BadgesSectionActions {
   return {
-    grantUserBadge: (subjectPubkey, label) =>
-      invoke("grant_user_badge", { hubUrl: getHubUrl(), subjectPubkey, label }),
+    grantUserBadge: (subjectPubkey, label, description, icon) =>
+      invoke("grant_user_badge", { hubUrl: getHubUrl(), subjectPubkey, label, description, icon }),
     badgeCatalogue: {
       listBadgeDefs: () => invoke<BadgeDef[]>("list_badge_defs", { hubUrl: getHubUrl() }),
       previewBadgeDef: (request) => invoke<Record<string, number>>("preview_badge_def", { hubUrl: getHubUrl(), request }),
