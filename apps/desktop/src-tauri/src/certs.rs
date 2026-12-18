@@ -525,6 +525,17 @@ mod cert_copy_tests {
     use super::*;
 
     #[test]
+    fn emptied_trust_lists_are_sent_so_the_hub_clears_them() {
+        let emptied = serde_json::json!({
+            "cert_trusted_issuers": [],
+            "cert_trusted_types": [],
+            "cert_issuer_urls": {},
+        });
+        let body: UpdateAdminSettingsCertsBody = typed_body(emptied.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&body).unwrap(), emptied);
+    }
+
+    #[test]
     fn presents_only_good_unlabelled_certs_of_the_subject_from_a_trusted_issuer() {
         let trusted = "11".repeat(32);
         let cert = |sig: &str, extra: serde_json::Value| {
