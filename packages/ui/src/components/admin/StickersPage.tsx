@@ -152,7 +152,7 @@ export function StickersPage({ hubUrl, packs: packActions, settings: settingsAct
       try {
         if (Object.keys(patch).length > 0) await settingsActions!.saveSettings(patch);
       } catch (e) {
-        throw new Error(t(stickerErrorKey(e, "manage")));
+        throw new Error(t(stickerErrorKey(e, "settings")));
       }
       if (externalChanged) {
         try {

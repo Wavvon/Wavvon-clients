@@ -17,6 +17,11 @@ const base: Sticker = {
 };
 
 describe("stickerErrorKey", () => {
+  it("does not call a refused settings value a bad image", () => {
+    expect(stickerErrorKey("400:limit", "settings")).toBe("stickers.error.bad_value");
+    expect(stickerErrorKey("400:limit", "manage")).toBe("stickers.error.bad_image");
+  });
+
   it("reads a web HubApiError by status", () => {
     expect(stickerErrorKey({ status: 502, message: "origin_hash_mismatch" })).toBe("stickers.error.unavailable");
   });

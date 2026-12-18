@@ -76,6 +76,7 @@ export function ChannelContextMenu({
 
   const item = (label: string, onPick: () => void, danger = false) => (
     <button
+      key={label}
       className={danger ? "context-menu-item danger" : "context-menu-item"}
       onClick={() => { onClose(); onPick(); }}
     >

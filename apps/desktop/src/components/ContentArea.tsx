@@ -301,8 +301,12 @@ export function ContentArea(props: Props) {
     unbanUser: isAdmin || myRoles.some((r) => r.permissions?.includes("moderation.ban"))
       ? (pubkey) => invoke("unban_user", { targetPublicKey: pubkey })
       : undefined,
+    // PATCH /me reads null as "unchanged" and "" as "clear".
     saveMyProfile: (_hubId, fields) =>
-      invoke<void>("update_my_profile_on_hub", { hubUrl: activeHub?.hub_url ?? "", profile: fields }),
+      invoke<void>("update_my_profile_on_hub", {
+        hubUrl: activeHub?.hub_url ?? "",
+        profile: Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v ?? ""])),
+      }),
   };
 
   function loadHubEmojis(): Promise<HubEmoji[]> {

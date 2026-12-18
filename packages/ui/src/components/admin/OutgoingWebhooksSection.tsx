@@ -111,6 +111,7 @@ export function OutgoingWebhooksSection({ channels, actions }: Props) {
   const [rotated, setRotated] = useState<{ id: string; secret: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [disclosures, setDisclosures] = useState<MessageDisclosure[] | null>(null);
+  const [sendsMessages, setSendsMessages] = useState<Record<string, boolean>>({});
   const [eventsOpen, setEventsOpen] = useState<string | null>(null);
   const [logOpen, setLogOpen] = useState<string | null>(null);
   const [savedSubs, setSavedSubs] = useState<Record<string, EventSubscription[]>>({});
@@ -121,7 +122,13 @@ export function OutgoingWebhooksSection({ channels, actions }: Props) {
 
   async function loadWebhooks() {
     try {
-      setWebhooks(await actions.list());
+      const list = await actions.list();
+      setWebhooks(list);
+      const known = await Promise.all(list.map((wh) => actions.getSubscriptions(wh.id).then(
+        (subs) => [wh.id, subs.some((x) => x.event.startsWith("message.") && x.event !== "message.mention_bot")] as const,
+        () => null,
+      )));
+      setSendsMessages(Object.fromEntries(known.filter((k) => k !== null)));
       setDisclosures(await actions.disclosures().catch(() => null));
     } catch (e) {
       setError(errorMessage(e));
@@ -212,7 +219,7 @@ export function OutgoingWebhooksSection({ channels, actions }: Props) {
 
   function description(wh: OutgoingWebhookSummary): string {
     const host = hostOf(wh.url);
-    const disclosed = disclosures?.find((d) => d.host === host && (d.channels.length > 0 || d.allChannels));
+    const disclosed = sendsMessages[wh.id] === false ? undefined : disclosures?.find((d) => d.host === host && (d.channels.length > 0 || d.allChannels));
     const events = disclosed
       ? t("hub.admin.links.integrations.events_including", {
           count: wh.subscription_count,
