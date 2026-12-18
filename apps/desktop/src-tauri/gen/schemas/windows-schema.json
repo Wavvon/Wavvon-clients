@@ -2337,6 +2337,18 @@
           "markdownDescription": "Enables the soundboard_play_clip command without any pre-configured scope."
         },
         {
+          "description": "Enables the soundboard_save_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-soundboard-save-settings",
+          "markdownDescription": "Enables the soundboard_save_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the soundboard_set_clip_emoji command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-soundboard-set-clip-emoji",
+          "markdownDescription": "Enables the soundboard_set_clip_emoji command without any pre-configured scope."
+        },
+        {
           "description": "Enables the soundboard_upload_clip command without any pre-configured scope.",
           "type": "string",
           "const": "allow-soundboard-upload-clip",
@@ -2355,10 +2367,10 @@
           "markdownDescription": "Enables the start_whisper command without any pre-configured scope."
         },
         {
-          "description": "Enables the sticker_api command without any pre-configured scope.",
+          "description": "Enables the sticker_blocklist command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-sticker-api",
-          "markdownDescription": "Enables the sticker_api command without any pre-configured scope."
+          "const": "allow-sticker-blocklist",
+          "markdownDescription": "Enables the sticker_blocklist command without any pre-configured scope."
         },
         {
           "description": "Enables the sticker_collection_get command without any pre-configured scope.",
@@ -2373,10 +2385,88 @@
           "markdownDescription": "Enables the sticker_collection_update command without any pre-configured scope."
         },
         {
+          "description": "Enables the sticker_copy_to_pack command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sticker-copy-to-pack",
+          "markdownDescription": "Enables the sticker_copy_to_pack command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sticker_ensure_in_channel command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sticker-ensure-in-channel",
+          "markdownDescription": "Enables the sticker_ensure_in_channel command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sticker_limits command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sticker-limits",
+          "markdownDescription": "Enables the sticker_limits command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sticker_pack_create command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sticker-pack-create",
+          "markdownDescription": "Enables the sticker_pack_create command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sticker_pack_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sticker-pack-delete",
+          "markdownDescription": "Enables the sticker_pack_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sticker_pack_rename command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sticker-pack-rename",
+          "markdownDescription": "Enables the sticker_pack_rename command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sticker_packs_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sticker-packs-list",
+          "markdownDescription": "Enables the sticker_packs_list command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sticker_remove command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sticker-remove",
+          "markdownDescription": "Enables the sticker_remove command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sticker_rename command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sticker-rename",
+          "markdownDescription": "Enables the sticker_rename command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sticker_stored_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sticker-stored-delete",
+          "markdownDescription": "Enables the sticker_stored_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sticker_stored_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sticker-stored-list",
+          "markdownDescription": "Enables the sticker_stored_list command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sticker_unblock command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sticker-unblock",
+          "markdownDescription": "Enables the sticker_unblock command without any pre-configured scope."
+        },
+        {
           "description": "Enables the sticker_upload command without any pre-configured scope.",
           "type": "string",
           "const": "allow-sticker-upload",
           "markdownDescription": "Enables the sticker_upload command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sticker_usage command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sticker-usage",
+          "markdownDescription": "Enables the sticker_usage command without any pre-configured scope."
         },
         {
           "description": "Enables the stop_whisper command without any pre-configured scope.",
@@ -4623,6 +4713,18 @@
           "markdownDescription": "Denies the soundboard_play_clip command without any pre-configured scope."
         },
         {
+          "description": "Denies the soundboard_save_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-soundboard-save-settings",
+          "markdownDescription": "Denies the soundboard_save_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the soundboard_set_clip_emoji command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-soundboard-set-clip-emoji",
+          "markdownDescription": "Denies the soundboard_set_clip_emoji command without any pre-configured scope."
+        },
+        {
           "description": "Denies the soundboard_upload_clip command without any pre-configured scope.",
           "type": "string",
           "const": "deny-soundboard-upload-clip",
@@ -4641,10 +4743,10 @@
           "markdownDescription": "Denies the start_whisper command without any pre-configured scope."
         },
         {
-          "description": "Denies the sticker_api command without any pre-configured scope.",
+          "description": "Denies the sticker_blocklist command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-sticker-api",
-          "markdownDescription": "Denies the sticker_api command without any pre-configured scope."
+          "const": "deny-sticker-blocklist",
+          "markdownDescription": "Denies the sticker_blocklist command without any pre-configured scope."
         },
         {
           "description": "Denies the sticker_collection_get command without any pre-configured scope.",
@@ -4659,10 +4761,88 @@
           "markdownDescription": "Denies the sticker_collection_update command without any pre-configured scope."
         },
         {
+          "description": "Denies the sticker_copy_to_pack command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sticker-copy-to-pack",
+          "markdownDescription": "Denies the sticker_copy_to_pack command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sticker_ensure_in_channel command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sticker-ensure-in-channel",
+          "markdownDescription": "Denies the sticker_ensure_in_channel command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sticker_limits command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sticker-limits",
+          "markdownDescription": "Denies the sticker_limits command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sticker_pack_create command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sticker-pack-create",
+          "markdownDescription": "Denies the sticker_pack_create command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sticker_pack_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sticker-pack-delete",
+          "markdownDescription": "Denies the sticker_pack_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sticker_pack_rename command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sticker-pack-rename",
+          "markdownDescription": "Denies the sticker_pack_rename command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sticker_packs_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sticker-packs-list",
+          "markdownDescription": "Denies the sticker_packs_list command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sticker_remove command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sticker-remove",
+          "markdownDescription": "Denies the sticker_remove command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sticker_rename command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sticker-rename",
+          "markdownDescription": "Denies the sticker_rename command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sticker_stored_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sticker-stored-delete",
+          "markdownDescription": "Denies the sticker_stored_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sticker_stored_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sticker-stored-list",
+          "markdownDescription": "Denies the sticker_stored_list command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sticker_unblock command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sticker-unblock",
+          "markdownDescription": "Denies the sticker_unblock command without any pre-configured scope."
+        },
+        {
           "description": "Denies the sticker_upload command without any pre-configured scope.",
           "type": "string",
           "const": "deny-sticker-upload",
           "markdownDescription": "Denies the sticker_upload command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sticker_usage command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sticker-usage",
+          "markdownDescription": "Denies the sticker_usage command without any pre-configured scope."
         },
         {
           "description": "Denies the stop_whisper command without any pre-configured scope.",
