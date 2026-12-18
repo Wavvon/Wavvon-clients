@@ -157,7 +157,7 @@ export function SettingsPage(props: SettingsPageProps) {
 
         {section === "keybinds" && <KeybindsPage keybindings={props.keybindings} />}
 
-        {section === "help" && <HelpPage version={import.meta.env.VITE_APP_VERSION} />}
+        {section === "help" && <HelpPage version={import.meta.env.VITE_APP_VERSION} place="browser" />}
       </>
     );
   }

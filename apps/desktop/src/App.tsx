@@ -966,6 +966,9 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       invoke<Hub[]>("list_hubs").then(setHubs).catch(() => {});
     },
     onSoundboardPlayed: receiveSoundboardPlayed,
+    onSessionLost: (hubId) => {
+      if (hubId === activeHubIdRef.current) void loadHubDataRef.current();
+    },
   });
 
   // get_me reports a hub's answer as {"status","message"}; anything else is a
@@ -982,6 +985,9 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   // Only the latest load may write: one still running for the hub just left
   // would put that hub's channels under the new one.
   const loadSeqRef = useRef(0);
+  // For the socket handlers, which are bound once.
+  const loadHubDataRef = useRef<() => Promise<void>>(async () => {});
+  loadHubDataRef.current = loadHubData;
 
   async function loadHubData() {
     const seq = ++loadSeqRef.current;
@@ -1752,6 +1758,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                 )}
                 {identityBackup.showBackupPrompt && (
                   <IdentityBackupPrompt
+                    place="app"
                     onShowPhrase={() => {
                       identityBackup.setShowBackupPrompt(false);
                       settingsProfile.setSettingsTab("account");

@@ -491,6 +491,7 @@ export function AppModals(p: AppModalsProps) {
         streams={voice.openedStreams}
         mediaOutputDeviceId={voice.mediaOutputDeviceId || undefined}
         hubId={activeHubId}
+        nameFor={(pk) => users.find((u) => u.public_key === pk)?.display_name || pk.slice(0, 8)}
       />
 
       {voice.showSharePicker && (

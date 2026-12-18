@@ -58,6 +58,9 @@ export interface WsHandlersParams {
   onRolesChanged: () => void;
   /// A `soundboard_played` payload, forwarded raw to the shared chip hook.
   onSoundboardPlayed: (raw: unknown) => void;
+  /// Signing in to this hub again was refused (a ban, a removed key): its
+  /// data is read again, so the refusal screen comes up at once (#922).
+  onSessionLost: (hubId: string) => void;
 }
 
 export function useWsHandlers({
@@ -100,6 +103,7 @@ export function useWsHandlers({
   onHubBrandingChanged,
   onRolesChanged,
   onSoundboardPlayed,
+  onSessionLost,
 }: WsHandlersParams) {
   useEffect(() => {
     const scope = listenerScope();
@@ -425,7 +429,8 @@ export function useWsHandlers({
 
       scope.add(
         listen<{ hub_id: string; hub_name: string }>("hub-session-lost", async (event) => {
-          const { hub_name } = event.payload;
+          const { hub_id, hub_name } = event.payload;
+          onSessionLost(hub_id);
           setToast(
             `Couldn't authenticate with "${hub_name}". The hub may be offline, or you may have been banned. Use Reconnect to retry, or right-click to remove.`
           );
