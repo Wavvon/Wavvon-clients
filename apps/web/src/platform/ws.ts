@@ -67,7 +67,7 @@ export interface WsHandlers {
 // dropped quietly.
 const IGNORED: ReadonlySet<string> = new Set([
   "voice_key_received", "voice_key_request", "voice_rtc_answer",
-  "hello", "access_changed", "hub_event", "replay_complete", "replay_unavailable",
+  "hello", "hub_event", "replay_complete", "replay_unavailable",
   "recovery_attestation_requested", "webhook_disabled", "mini_app_message",
 ]);
 
@@ -173,7 +173,7 @@ export class HubWebSocket {
       // The hub dropped an unknown number of events of ANY kind for this
       // socket (broadcast buffer overflow) — full resync, not just channels.
       h.onLagged?.(this.hub_id);
-    } else if (type === "channels_updated") {
+    } else if (type === "channels_updated" || type === "access_changed") {
       h.onChannelsUpdated?.(this.hub_id);
     } else if (type === "hub_updated") {
       h.onHubUpdated?.(this.hub_id);
