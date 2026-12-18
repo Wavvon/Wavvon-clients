@@ -142,14 +142,17 @@ Desktop Rust shell only:
 cd apps/desktop/src-tauri && cargo check && cargo test
 ```
 
-**The SDKs.** The clients are moving onto
-[Wavvon-sdk-js](https://github.com/Wavvon/Wavvon-sdk-js) and
-[Wavvon-sdk-rust](https://github.com/Wavvon/Wavvon-sdk-rust), area by area
-(the docs wiki's `clients-on-sdks.md`). While that runs, `@wavvon/sdk` comes
-from GitHub at a pinned commit, not npm. Move it with
-`node scripts/pin-sdk.mjs <sha> && pnpm install`: pnpm 11 builds a git
-dependency only if `pnpm-workspace.yaml`'s `allowBuilds` names the exact
-tarball, so the dependency and that line change together.
+**The SDKs.** Every call to a hub goes through
+[Wavvon-sdk-js](https://github.com/Wavvon/Wavvon-sdk-js) (`@wavvon/sdk` on
+npm) or [Wavvon-sdk-rust](https://github.com/Wavvon/Wavvon-sdk-rust)
+(`wavvon-sdk` on crates.io), with `wavvon-identity` from crates.io (the docs
+wiki's `clients-on-sdks.md`). A release of the clients takes registry versions
+only, so the SDKs are released first. Between releases `develop` may pin an
+unreleased SDK commit while a change needs it: `node scripts/pin-sdk.mjs <sha>
+&& pnpm install` for JS (pnpm 11 builds a git dependency only if
+`pnpm-workspace.yaml`'s `allowBuilds` names the exact tarball, so the script
+moves both), a `git`/`rev` dependency in `apps/desktop/src-tauri/Cargo.toml`
+for Rust.
 
 To actually run and drive the web client, use the **`run-web`** skill in
 `.claude/skills/`; for two-client voice testing, **`voice-e2e`**. You need a hub:
