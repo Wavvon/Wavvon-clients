@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { hubFetch, fetchAllUsers, getActiveHubId, HubApiError } from "@platform";
+import { getMe, patchMe, fetchAllUsers, getActiveHubId, HubApiError } from "@platform";
 import { loadDefaultProfile, saveDefaultProfile, type DefaultProfile } from "../utils/profiles";
 import type { MeInfo, User } from "@shared/types";
 
@@ -21,9 +21,7 @@ export function useMeProfile({ meInfo, setMeInfo, setUsers, activeHubId, showHub
   // scoped storage at use time — no App state to go stale.
   async function handleUpdateHubProfile(profile: DefaultProfile) {
     try {
-      await hubFetch("/me", {
-        method: "PATCH",
-        body: JSON.stringify({
+      await patchMe({
           display_name: profile.display_name,
           avatar: profile.avatar ?? "",
           bio: profile.bio ?? "",
@@ -36,9 +34,8 @@ export function useMeProfile({ meInfo, setMeInfo, setUsers, activeHubId, showHub
           favorite_hubs: profile.favorite_hubs,
           show_hubs: profile.show_hubs,
           birthday: profile.birthday ?? "",
-        }),
       });
-      hubFetch("/me").then((r) => r.json() as Promise<MeInfo>).then(setMeInfo).catch(() => {});
+      getMe().then(setMeInfo).catch(() => {});
       fetchAllUsers().then(setUsers).catch(() => {});
     } catch (e) {
       showHubError(e instanceof HubApiError ? e.message : String(e));
@@ -49,7 +46,7 @@ export function useMeProfile({ meInfo, setMeInfo, setUsers, activeHubId, showHub
   // session); App only needs to refresh its active-hub mirrors afterwards.
   function handleHubProfileSaved(hubId: string) {
     if (hubId !== activeHubId) return;
-    hubFetch("/me").then((r) => r.json() as Promise<MeInfo>).then(setMeInfo).catch(() => {});
+    getMe().then(setMeInfo).catch(() => {});
     fetchAllUsers().then(setUsers).catch(() => {});
   }
 
@@ -107,7 +104,7 @@ export function useMeProfile({ meInfo, setMeInfo, setUsers, activeHubId, showHub
     const name = typed.trim();
     if (!name) { setShowDisplayNamePrompt(false); return; }
     try {
-      await hubFetch("/me", { method: "PATCH", body: JSON.stringify({ display_name: name }) });
+      await patchMe({ display_name: name });
       setMeInfo((prev) => prev ? { ...prev, display_name: name } : prev);
     } catch { /* non-critical, ignore */ }
     setShowDisplayNamePrompt(false);

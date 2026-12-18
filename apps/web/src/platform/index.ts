@@ -178,7 +178,7 @@ export { pinMessage, unpinMessage, getPins } from "./commands/pins";
 export { listChannels, createChannel, updateChannel, deleteChannel } from "./commands/channels";
 export { listHubEmojis } from "./commands/emojis";
 
-export { getUserProfile } from "./commands/profiles";
+export { getUserProfile, getMe, patchMe, type MePatch } from "./commands/profiles";
 
 export { getMyProfileOnHub, updateMyProfileOnHub, patchMyProfileOnHub, getFindableByAllies, setFindableByAllies, getWidgetHidden, setWidgetHidden, NO_HUB_SESSION, type MyHubProfile } from "./commands/myProfile";
 export { listWidgets, createWidget, updateWidget, deleteWidget, previewWidget } from "./commands/widget";

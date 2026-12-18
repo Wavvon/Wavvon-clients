@@ -1,6 +1,6 @@
-import { hubFetch } from "../http";
+import { hubCall } from "../http";
 import { activeHubCapabilities, activeSession } from "../session";
-import { fetchAllPages } from "./paged";
+import { fetchAllPages, pageQuery } from "./paged";
 import { absoluteCrest, type User } from "@wavvon/ui";
 
 /** The hub's `USERS_MAX_LIMIT`. Asking for more is clamped server-side. */
@@ -45,7 +45,7 @@ export async function fetchAllUsers(): Promise<User[]> {
     maxPages: MAX_PAGES,
     cursorOf: (u) => u.public_key,
     fetchPage: async (params) =>
-      (await (await hubFetch(params ? `/users?${params}` : "/users")).json()) as User[],
+      (await hubCall((rest) => rest.GET("/users", { params: { query: pageQuery(params) } }))) as User[],
     label: "fetchAllUsers",
   });
   return users.map((u) => absoluteCrest(u, hubUrl));
@@ -53,7 +53,6 @@ export async function fetchAllUsers(): Promise<User[]> {
 
 /** Public keys matching `q` by display name or key; the hub caps the query length. */
 export async function searchMemberKeys(q: string): Promise<string[]> {
-  const params = new URLSearchParams({ q, limit: String(PAGE_SIZE) });
-  const users = (await (await hubFetch(`/users?${params}`)).json()) as User[];
+  const users = (await hubCall((rest) => rest.GET("/users", { params: { query: { q, limit: PAGE_SIZE } } }))) as User[];
   return users.map((u) => u.public_key);
 }

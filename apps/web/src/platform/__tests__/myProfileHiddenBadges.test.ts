@@ -13,25 +13,22 @@ vi.mock("../session", () => ({
 vi.mock("../seat", () => ({ seatOf: async () => "me" }));
 vi.mock("../commands/identity", () => ({ getHomeHubDesignation: async () => null }));
 vi.mock("../../identity/store", () => ({ loadIdentity: async () => null, masterPubkeyOf: () => "me" }));
-vi.mock("../http", () => ({
-  hubFetchWithToken: async (_url: string, _token: string, path: string, init?: { body?: string }) => {
-    calls.push({ path, body: init?.body });
-    return new Response(JSON.stringify(path === "/me" ? meRead : profileRead));
-  },
-  hubCallWithToken: async (
-    _url: string,
-    _token: string,
-    run: (rest: { GET: (path: string) => Promise<{ data: unknown }> }) => Promise<{ data: unknown }>,
-  ) =>
-    (
-      await run({
-        GET: async (path: string) => {
-          calls.push({ path });
-          return { data: appsRead };
-        },
-      })
-    ).data,
-}));
+type Init = { params?: { path?: Record<string, string> }; body?: unknown };
+vi.mock("../http", () => {
+  // The typed route with its path parameters filled in, answered by what the test set up.
+  const answer = async (route: string, init?: Init) => {
+    const path = route.replace(/\{(\w+)\}/g, (_, k: string) => init?.params?.path?.[k] ?? "");
+    calls.push({ path, body: init?.body === undefined ? undefined : JSON.stringify(init.body) });
+    return { data: path === "/me" ? meRead : path === "/apps" ? appsRead : profileRead };
+  };
+  return {
+    hubCallWithToken: async (
+      _url: string,
+      _token: string,
+      run: (rest: { GET: typeof answer; PATCH: typeof answer }) => Promise<{ data: unknown }>,
+    ) => (await run({ GET: answer, PATCH: answer })).data,
+  };
+});
 
 import { getMyProfileOnHub, updateMyProfileOnHub } from "../commands/myProfile";
 

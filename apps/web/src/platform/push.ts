@@ -1,4 +1,4 @@
-import { hubFetchWithToken } from "./http";
+import { hubCallWithToken } from "./http";
 import { getSession, hubSupports } from "./session";
 
 // Web Push for a closed tab (Wavvon-server push.web). A browser registration
@@ -71,7 +71,7 @@ export async function enablePush(account: string, hubId: string, prefs: PushPref
   const scope = scopeFor(account, hubId);
   const reg = await navigator.serviceWorker.register(`${appBase()}push-sw.js`, { scope });
   await activated(reg);
-  const { public_key } = await (await hubFetchWithToken(s.hub_url, s.token, "/push/vapid-key")).json() as { public_key: string };
+  const { public_key } = await hubCallWithToken(s.hub_url, s.token, (rest) => rest.GET("/push/vapid-key"));
   const key = b64urlToBytes(public_key);
   let sub = await reg.pushManager.getSubscription();
   if (sub && !sameKey(sub, key)) {
@@ -80,10 +80,9 @@ export async function enablePush(account: string, hubId: string, prefs: PushPref
   }
   sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
   const { endpoint, keys } = sub.toJSON();
-  await hubFetchWithToken(s.hub_url, s.token, "/push/subscriptions", {
-    method: "PUT",
-    body: JSON.stringify({ endpoint, keys, notify: prefs }),
-  });
+  await hubCallWithToken(s.hub_url, s.token, (rest) =>
+    rest.PUT("/push/subscriptions", { body: { endpoint: endpoint ?? "", keys: { p256dh: keys?.p256dh ?? "", auth: keys?.auth ?? "" }, notify: prefs } }),
+  );
   const cache = await caches.open(META_CACHE);
   await cache.put(`${scope}meta`, new Response(JSON.stringify({
     hubId,
@@ -100,10 +99,9 @@ async function drop(reg: ServiceWorkerRegistration, hubId: string | null): Promi
     // service answers 410 and the hub drops the row on its own.
     const s = hubId ? getSession(hubId) : undefined;
     if (s?.token) {
-      await hubFetchWithToken(s.hub_url, s.token, "/push/subscriptions", {
-        method: "DELETE",
-        body: JSON.stringify({ endpoint: sub.endpoint }),
-      }).catch(() => {});
+      await hubCallWithToken(s.hub_url, s.token, (rest) =>
+        rest.DELETE("/push/subscriptions", { body: { endpoint: sub.endpoint } }),
+      ).catch(() => {});
     }
     await sub.unsubscribe().catch(() => false);
   }
