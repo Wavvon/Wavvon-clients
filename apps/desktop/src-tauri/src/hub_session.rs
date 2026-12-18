@@ -80,17 +80,17 @@ async fn connect_hub(
     // resolve is a list nobody looks up.
     crate::home_hub::ensure_designation(&hub_url, &client).await;
 
-    let (hub_client, cmd_tx, ws_task) =
-        spawn_ws_task(hub_id.clone(), hub_url.clone(), auth, app.clone()).await?;
+    let ws = spawn_ws_task(hub_id.clone(), hub_url.clone(), auth, app.clone()).await?;
 
     let session = HubSession {
         hub_id: hub_id.clone(),
         hub_name: hub_name.clone(),
         hub_url: hub_url.clone(),
         hub_icon: hub_icon.clone(),
-        client: hub_client,
-        ws_tx: cmd_tx,
-        ws_task,
+        client: ws.client,
+        ws_tx: ws.cmd_tx,
+        ws_task: ws.task,
+        socket_parked: ws.parked,
     };
 
     let profile = load_profile();
@@ -389,6 +389,25 @@ pub(crate) async fn preview_hub_info(url: String) -> Result<serde_json::Value, S
                 None => crate::http::unreachable_text(&e),
             },
         })
+}
+
+/// Opens the socket of a session the hub refused one (`WsTask::parked`), once
+/// the frontend has seen it leave the lobby or get approved. Does nothing for
+/// a session that has its socket, so it can be called on every load.
+#[tauri::command]
+pub(crate) async fn open_parked_socket(
+    hub_id: String,
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<(), String> {
+    let parked = {
+        let hubs = state.hubs.lock().unwrap();
+        hubs.get(&hub_id).is_some_and(|s| s.socket_parked)
+    };
+    if parked {
+        crate::ws::reauth_session(&state, &app, &hub_id).await?;
+    }
+    Ok(())
 }
 
 /// The base URL of a connected hub. Never the session token: the webview's

@@ -58,6 +58,8 @@ pub(crate) struct HubSession {
     pub client: wavvon_sdk::Client,
     pub ws_tx: mpsc::UnboundedSender<WsCommand>,
     pub ws_task: JoinHandle<()>,
+    /// Seated without a socket: the hub refused one (`ws::WsTask::parked`).
+    pub socket_parked: bool,
 }
 
 impl HubSession {
