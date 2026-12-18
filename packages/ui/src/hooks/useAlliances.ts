@@ -1,8 +1,9 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { isAllianceReadNotGranted } from "@wavvon/core";
 import { useOlderPages } from "./useOlderPages";
 import type { AllianceInfo, AllianceSharedChannel, Message } from "../types";
 import { sendToAllianceChannel, errorText } from "../utils/allianceSend";
+import { mergeMissedMessages } from "../utils/mergeMissedMessages";
 
 // The alliance axis of a hub: which alliances this hub is in, which channels
 // each one shares, and — for a channel hosted on the *other* hub — reading and
@@ -65,6 +66,8 @@ export interface AllianceScrollback {
   ref: React.RefObject<HTMLDivElement | null>;
   onScroll: () => void;
 }
+
+const ALLIANCE_POLL_MS = 8000;
 
 export function useAlliances(deps: AllianceDeps): AlliancesReturn {
   const [userAlliances, setUserAlliances] = useState<AllianceInfo[]>([]);
@@ -154,6 +157,23 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
       else deps.onError(errorText(e));
     }
   }
+
+  // The other hub has no socket to this client, so the open channel is asked
+  // again now and then.
+  const openKey = selectedAllianceChannel ? `${selectedAllianceChannel.alliance_id}/${selectedAllianceChannel.channel.channel_id}` : null;
+  useEffect(() => {
+    if (!openKey || allianceReadRefused) return;
+    const [allianceId, channelId] = openKey.split("/");
+    const seq = openSeqRef.current;
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      deps.getChannelMessages(allianceId, channelId)
+        .then((fresh) => { if (seq === openSeqRef.current) setAllianceMessages((prev) => mergeMissedMessages(prev, fresh)); })
+        .catch(() => {});
+    }, ALLIANCE_POLL_MS);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openKey, allianceReadRefused]);
 
   async function sendAllianceMessage(content: string): Promise<boolean> {
     if (!selectedAllianceChannel) return false;
