@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseHubInput, buildInviteLink, inviteCodeFromPath } from "./parseHubInput";
+import { parseHubInput, buildInviteLink, inviteCodeFromPath, inviteFromSearch } from "./parseHubInput";
 
 describe("parseHubInput — invite links carrying a hub serial", () => {
   it("parses wavvon://host/i/<serial>/<code> into hubUrl + serial + code", () => {
@@ -287,5 +287,43 @@ describe("inviteCodeFromPath", () => {
   it("round-trips a link built by buildInviteLink", () => {
     const link = buildInviteLink("hub.example", "zz99");
     expect(inviteCodeFromPath(new URL(link).pathname)).toBe("zz99");
+  });
+});
+
+describe("inviteFromSearch", () => {
+  it("is null without the parameter", () => {
+    expect(inviteFromSearch("")).toBeNull();
+    expect(inviteFromSearch("?hub=https://x.example")).toBeNull();
+  });
+
+  it("takes a browser invite link", () => {
+    const q = "?invite=" + encodeURIComponent("https://hub.example/join/ABC123");
+    expect(inviteFromSearch(q)).toEqual({ ok: true, hubUrl: "https://hub.example", inviteCode: "ABC123" });
+  });
+
+  it("keeps a path-hosted hub's prefix and a port", () => {
+    const q = "?invite=" + encodeURIComponent("https://host.example:8443/hub/pippo/join/XYZ");
+    expect(inviteFromSearch(q)).toEqual({ ok: true, hubUrl: "https://host.example:8443/hub/pippo", inviteCode: "XYZ" });
+  });
+
+  it("takes the serial form and the unencoded value", () => {
+    expect(inviteFromSearch("?invite=https://hub.example/i/SERIAL/CODE")).toEqual({
+      ok: true, hubUrl: "https://hub.example", inviteCode: "CODE",
+    });
+  });
+
+  it("refuses a non-http(s) value", () => {
+    expect(inviteFromSearch("?invite=" + encodeURIComponent("wavvon://hub.example/CODE"))).toEqual({ ok: false, reason: "scheme" });
+    expect(inviteFromSearch("?invite=ftp%3A%2F%2Fhub.example%2Fjoin%2Fx")).toEqual({ ok: false, reason: "scheme" });
+    expect(inviteFromSearch("?invite=javascript%3Aalert(1)")).toEqual({ ok: false, reason: "scheme" });
+  });
+
+  it("refuses garbage and an empty value", () => {
+    expect(inviteFromSearch("?invite=nonsense")).toEqual({ ok: false, reason: "malformed" });
+    expect(inviteFromSearch("?invite=")).toEqual({ ok: false, reason: "malformed" });
+  });
+
+  it("refuses a link with no code", () => {
+    expect(inviteFromSearch("?invite=" + encodeURIComponent("https://hub.example/"))).toEqual({ ok: false, reason: "no_code" });
   });
 });
