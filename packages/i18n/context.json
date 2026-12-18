@@ -2967,6 +2967,12 @@
       "date": "the day the ban ends"
     }
   },
+  "errors.hub.missing_permission": {
+    "note": "Shown when the hub refuses an action for lack of a permission.",
+    "placeholders": {
+      "permission": "the permission's name, as shown in the role editor"
+    }
+  },
   "hub.admin.mod.bans.who_reason": {
     "note": "Title of a ban in the list of bans.",
     "placeholders": {

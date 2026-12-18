@@ -21,7 +21,7 @@ interface Pending {
  *  A lookup that fails leaves `homeHub` null and the dialog silent on the
  *  subject. Guessing "not a home hub" would be the wrong way to be wrong: the
  *  warning exists precisely because nothing else would mention it. */
-export function useRemoveHubConfirm(removeHub: (hubId: string) => Promise<void>) {
+export function useRemoveHubConfirm(removeHub: (hubId: string) => Promise<void>, onError: (message: string) => void) {
   const [pending, setPending] = useState<Pending | null>(null);
   const [homeHub, setHomeHub] = useState<{ isHomeHub: boolean; isLast: boolean } | null>(null);
   const [canLeave, setCanLeave] = useState(false);
@@ -67,8 +67,16 @@ export function useRemoveHubConfirm(removeHub: (hubId: string) => Promise<void>)
     const { hubId } = pending;
     setPending(null);
     setHomeHub(null);
-    await leaveHub(hubId);
-  }, [pending]);
+    // The hub answers first; only then does the app forget it, through the
+    // same path as a plain removal so the hub list and the open hub follow.
+    try {
+      await leaveHub(hubId);
+    } catch (e) {
+      onError(e instanceof Error ? e.message : String(e));
+      return;
+    }
+    await removeHub(hubId);
+  }, [pending, removeHub, onError]);
 
   const cancel = useCallback(() => {
     setPending(null);

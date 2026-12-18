@@ -23,7 +23,7 @@ import type {
   LobbyStatus,
   Message,
 } from "./types";
-import { SavedMessagesModal, mergeMissedMessages, notifyReminder, type SavedMessage, HubCardContext, type HubCardActions } from "@wavvon/ui";
+import { SavedMessagesModal, hubErrorText, mergeMissedMessages, notifyReminder, type SavedMessage, HubCardContext, type HubCardActions } from "@wavvon/ui";
 import { TakenKeysProvider, useKeysInUse } from "@wavvon/ui";
 import { useKeybindings, formatBinding, KEYBINDS_SETTING, type KeybindStorage } from "@wavvon/ui";
 import { useSavedList } from "./hooks/useSavedList";
@@ -1429,7 +1429,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       )}
       {notice && <NoticeToast notice={notice} onDismiss={dismissNotice} />}
       {error && !errorShownInPlace && (
-        <div className="hub-error-toast" role="alert" onClick={() => setError(null)}>{error}</div>
+        <div className="hub-error-toast" role="alert" onClick={() => setError(null)}>{hubErrorText(error)}</div>
       )}
       {toast && (
         <div className="toast" onClick={() => setToast(null)}>

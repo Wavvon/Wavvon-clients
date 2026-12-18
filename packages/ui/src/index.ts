@@ -674,3 +674,4 @@ export {
   serializeStatusColours,
 } from "./themes/statusColours";
 export type { StatusColours } from "./themes/statusColours";
+export { hubErrorText } from "./utils/hubErrorText";

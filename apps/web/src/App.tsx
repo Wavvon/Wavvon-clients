@@ -46,7 +46,7 @@ import type {
   Conversation,
   Message,
 } from "@shared/types";
-import { SavedMessagesModal, notifyReminder, type SavedMessage } from "@wavvon/ui";
+import { SavedMessagesModal, hubErrorText, notifyReminder, type SavedMessage } from "@wavvon/ui";
 import { useSavedList } from "./hooks/useSavedList";
 import type { AppLaunchEvent, AppOpenEvent } from "./types";
 import { TakenKeysProvider, useKeysInUse } from "@wavvon/ui";
@@ -203,7 +203,7 @@ export default function App({ initialView }: AppProps = {}) {
   // Removing a hub is local and reversible, but a removed *home* hub keeps
   // receiving this user's DMs — so the sidebar asks first rather than acting
   // (decisions.md, "Leave hub does not leave").
-  const removeHubConfirm = useRemoveHubConfirm(handleRemoveHub);
+  const removeHubConfirm = useRemoveHubConfirm(handleRemoveHub, showHubError);
   const [hubLayout, setHubLayout] = useHubLayout(
     () => getScoped("wavvon.hubLayout"),
     useCallback((raw: string) => setScoped("wavvon.hubLayout", raw), []),
@@ -1185,7 +1185,7 @@ export default function App({ initialView }: AppProps = {}) {
       )}
 
       {hubErrorToast && (
-        <div className="hub-error-toast" role="alert">{hubErrorToast}</div>
+        <div className="hub-error-toast" role="alert">{hubErrorText(hubErrorToast)}</div>
       )}
 
       {notice && <NoticeToast notice={notice} onDismiss={dismissNotice} />}
