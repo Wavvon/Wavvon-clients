@@ -69,6 +69,7 @@ export function InviteManager(props: Props) {
   const [roles, setRoles] = useState<RoleInfo[]>([]);
   const [defaultRoleId, setDefaultRoleId] = useState("");
   const [savedDefaultRoleId, setSavedDefaultRoleId] = useState("");
+  const [defaultKnown, setDefaultKnown] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -78,14 +79,13 @@ export function InviteManager(props: Props) {
   }, []);
 
   useEffect(() => {
-    if (!props.isAdmin) return;
     let cancelled = false;
     actions.getHubSettings()
-      .then((s) => { if (!cancelled) { setDefaultRoleId(s.default_invite_role_id ?? ""); setSavedDefaultRoleId(s.default_invite_role_id ?? ""); } })
+      .then((s) => { if (!cancelled) { setDefaultKnown(true); setDefaultRoleId(s.default_invite_role_id ?? ""); setSavedDefaultRoleId(s.default_invite_role_id ?? ""); } })
       .catch(() => {});
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.isAdmin]);
+  }, []);
 
   useDraftSection(
     "invite-default-role",
@@ -101,7 +101,7 @@ export function InviteManager(props: Props) {
   const rolesById = new Map(roles.map((r) => [r.id, r]));
   const grantable = grantableRoles(roles, props.myMaxPriority);
   const defaultOptions = defaultInviteRoleOptions(roles);
-  const defaultName = rolesById.get(savedDefaultRoleId)?.name ?? t("hub.admin.join.invites.no_role");
+  const defaultName = rolesById.get(savedDefaultRoleId)?.name ?? t(defaultKnown ? "hub.admin.join.invites.no_role" : "hub.admin.join.invites.hub_default");
 
   const selectedRole = grantRoleId ? rolesById.get(grantRoleId) : undefined;
   const bound = boundPubkey.trim();
@@ -163,7 +163,7 @@ export function InviteManager(props: Props) {
             description={props.isAdmin ? t("hub.admin.join.invites.default_role_hint") : t("hub.admin.join.invites.default_role_admin_only")}
           >
             <select aria-label={t("hub.admin.join.invites.default_role")} disabled={!props.isAdmin} value={defaultRoleId} onChange={(e) => setDefaultRoleId(e.target.value)}>
-              <option value="">{t("hub.admin.join.invites.no_role")}</option>
+              <option value="">{defaultKnown ? t("hub.admin.join.invites.no_role") : t("hub.admin.join.invites.hub_default")}</option>
               {defaultOptions.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
             </select>
           </SettingsListRow>

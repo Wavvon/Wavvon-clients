@@ -1914,8 +1914,8 @@ button.crest-mark { cursor: pointer; }
 }
 
 .channel-item.selected .channel-temp-badge {
-  color: var(--accent-text);
-  border-color: var(--accent-text);
+  color: var(--text);
+  border-color: var(--text);
 }
 
 .channel-draft-badge {
@@ -1927,8 +1927,7 @@ button.crest-mark { cursor: pointer; }
 }
 
 .channel-item.selected .channel-draft-badge {
-  color: var(--accent-text);
-  opacity: 0.85;
+  color: var(--text);
 }
 
 .channel-settings-btn {

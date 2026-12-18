@@ -1,4 +1,4 @@
-import { hubCallWithToken } from "../http";
+import { HubApiError, hubCallWithToken } from "../http";
 import type { MePatch } from "./profiles";
 import { getSession, hubSupports } from "../session";
 import { seatOf } from "../seat";
@@ -175,9 +175,10 @@ export async function setFindableByAllies(hubId: string, value: boolean): Promis
     const identity = await loadIdentity();
     const list = identity ? await getHomeHubDesignation(masterPubkeyOf(identity)) : null;
     if (list) {
+      // 409: the hub already holds this very list, which is all this step is for.
       await hubCallWithToken(s.hub_url, s.token, (rest) =>
         rest.POST("/identity/{pubkey}/designation", { params: { path: { pubkey: list.master_pubkey } }, body: list }),
-      );
+      ).catch((e) => { if (!(e instanceof HubApiError && e.status === 409)) throw e; });
     }
   }
   await patchMeOn(s, { findable_by_allies: value });

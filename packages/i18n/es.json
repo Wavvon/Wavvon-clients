@@ -3361,6 +3361,7 @@
   "hub.admin.join.invites.expiry_option.30d": "En 30 días",
   "hub.admin.join.invites.role": "Rol que recibe quien entra con este enlace",
   "hub.admin.join.invites.no_role": "Ningún rol",
+  "hub.admin.join.invites.hub_default": "Predeterminado del hub",
   "hub.admin.join.invites.bound": "Solo para una persona",
   "hub.admin.join.invites.bound_hint": "Opcional: solo funciona para esta clave.",
   "hub.admin.join.invites.bound_placeholder": "Clave pública",

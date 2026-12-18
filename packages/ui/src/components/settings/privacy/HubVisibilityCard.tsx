@@ -49,13 +49,21 @@ export function HubVisibilityCard({ hubs, actions }: { hubs: { id: string; name:
     (Object.keys(e) as (keyof Row)[]).filter((k) => e[k] !== saved[id]?.[k]).map((k) => [id, k] as const));
 
   async function save() {
+    let failure: unknown = null;
+    const left: Record<string, Partial<Row>> = {};
     for (const [id, k] of changes) {
       const v = edits[id]![k] as boolean;
-      if (k === "findable") await actions.saveFindableByAllies?.(id, v);
-      else await actions.saveWidgetHidden?.(id, !v);
+      try {
+        if (k === "findable") await actions.saveFindableByAllies?.(id, v);
+        else await actions.saveWidgetHidden?.(id, !v);
+      } catch (e) {
+        failure ??= e;
+        left[id] = { ...left[id], [k]: v };
+      }
     }
-    setEdits({});
+    setEdits(left);
     await load();
+    if (failure !== null) throw failure;
   }
 
   useDraftSection("hub-visibility", changes.length, save, () => setEdits({}));
