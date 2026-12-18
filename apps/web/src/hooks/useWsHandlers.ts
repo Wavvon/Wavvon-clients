@@ -6,7 +6,7 @@ import {
 } from "@platform";
 import type { WsHandlers } from "@platform";
 import { classifyHubRefusal, playMentionPing, playSound, takeAppJoin, appSessionKey } from "@wavvon/core";
-import { addressedToMe, mergeMissedMessages, notifyDelivery } from "@wavvon/ui";
+import { addressedToMe, FORUM_CHANGED, mergeMissedMessages, notifyDelivery } from "@wavvon/ui";
 import type { Channel, Message, User, Hub, MeInfo, VoiceParticipant, NotifyMode } from "@shared/types";
 import type { AppCloseEvent, AppLaunchEvent, AppOpenEvent, PresenceStatus } from "../types";
 import i18n from "@wavvon/i18n";
@@ -157,6 +157,10 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
         if (m.channel_id !== selectedChannelRef.current?.id) return;
         const id = m.message_id as string;
         if (id) setMessages((prev) => prev.filter((x) => x.id !== id));
+      } else if (type === "forum_event") {
+        if (msgHubId === activeHub && typeof m.channel_id === "string") {
+          window.dispatchEvent(new CustomEvent(FORUM_CHANGED, { detail: m.channel_id }));
+        }
       } else if (type === "reactions_updated") {
         if (msgHubId !== activeHub) return;
         if (m.channel_id !== selectedChannelRef.current?.id) return;

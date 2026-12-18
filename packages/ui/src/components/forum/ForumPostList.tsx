@@ -9,6 +9,7 @@ import { FormerAvatar } from "../users/FormerAvatar";
 import { FormerMemberPill } from "../users/FormerMemberPill";
 import { useFormerMember } from "../../hooks/useFormerMembers";
 import { markdownToPlain } from "../../utils/plainText";
+import { FORUM_CHANGED } from "../../utils/forumChanged";
 
 type ForumLayout = "list" | "grid";
 // A member's choice for every forum, kept on this device.
@@ -73,6 +74,15 @@ export function ForumPostList({ channelId, channelName, channelDescription, canC
   useEffect(() => {
     void load(true, undefined, activeTagId);
   }, [load, activeTagId]);
+
+  useEffect(() => {
+    if (allianceId) return;
+    const onChanged = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === channelId) void load(true, undefined, activeTagId);
+    };
+    window.addEventListener(FORUM_CHANGED, onChanged);
+    return () => window.removeEventListener(FORUM_CHANGED, onChanged);
+  }, [load, activeTagId, channelId, allianceId]);
 
   useEffect(() => {
     if (!actions.listTags) return;
