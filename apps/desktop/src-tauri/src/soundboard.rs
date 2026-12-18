@@ -72,7 +72,7 @@ pub(crate) async fn soundboard_upload_clip(
         .map_err(sent_json_error)
 }
 
-/// An SDK failure read as `HubRequest::send_json` reads its own: the hub's
+/// An SDK failure read as `HubApi::op_json` reads its own: the hub's
 /// words on a refusal, "Invalid: ..." on a body that does not parse, and
 /// "Failed: ..." when nothing answered.
 fn sent_json_error(e: wavvon_sdk::Error) -> String {

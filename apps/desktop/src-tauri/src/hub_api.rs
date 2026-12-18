@@ -50,9 +50,9 @@ impl HubApi {
         &self.hub_url
     }
 
-    /// One typed operation of the SDK, answered as `HubRequest::send` answers:
-    /// whatever the hub said, with its status, and `NoAnswer` only when
-    /// nothing answered. `f` builds the operation on the generated client,
+    /// One typed operation of the SDK: whatever the hub said, with its status
+    /// (a refused re-login included), and `NoAnswer` only when nothing
+    /// answered. `f` builds the operation on the generated client,
     /// e.g. `|api| async move { api.get_hub_settings().send().await }`.
     pub(crate) async fn op<T, E, F, Fut>(&self, f: F) -> Result<HubAnswer, NoAnswer>
     where
@@ -65,24 +65,18 @@ impl HubApi {
         >,
         E: std::fmt::Debug,
     {
-        let resp = match self.client.call_raw(f).await {
-            Ok(resp) => resp,
-            // The hub refused to sign us in again: its words answer this call.
-            Err(Error::Status { status, body }) => {
-                return Ok(HubAnswer {
-                    status: StatusCode::from_u16(status).map_err(|e| NoAnswer(e.to_string()))?,
-                    body: body.into(),
-                })
-            }
-            Err(e) => return Err(NoAnswer(sdk_error_text(&e))),
-        };
+        let resp = self
+            .client
+            .call_raw(f)
+            .await
+            .map_err(|e| NoAnswer(sdk_error_text(&e)))?;
         Ok(HubAnswer {
             status: StatusCode::from_u16(resp.status).map_err(|e| NoAnswer(e.to_string()))?,
             body: resp.body,
         })
     }
 
-    /// `op`, with a non-2xx status as the error, as `HubRequest::send_ok`.
+    /// `op`, with a non-2xx status as the error: the hub's own words.
     pub(crate) async fn op_ok<T, E, F, Fut>(&self, f: F) -> Result<HubAnswer, String>
     where
         F: Fn(wavvon_sdk::generated::Client) -> Fut,
@@ -101,7 +95,7 @@ impl HubApi {
         Ok(resp)
     }
 
-    /// `op_ok`, then the body read as `D`, as `HubRequest::send_json`. Use
+    /// `op_ok`, then the body read as `D`. Use
     /// `serde_json::Value` to relay an answer as the hub sent it.
     pub(crate) async fn op_json<D: DeserializeOwned, T, E, F, Fut>(&self, f: F) -> Result<D, String>
     where
