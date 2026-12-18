@@ -71,8 +71,7 @@ fn friends_api(state: &AppState) -> Result<HubApi, String> {
 #[tauri::command]
 pub(crate) async fn list_friends(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = friends_api(&state)?;
-    hub.get("/friends")
-        .send()
+    hub.op(|api| async move { api.list_friends().send().await })
         .await
         .map_err(|e| format!("Failed: {e}"))?
         .json()
@@ -82,8 +81,7 @@ pub(crate) async fn list_friends(state: State<'_, AppState>) -> Result<Vec<Value
 #[tauri::command]
 pub(crate) async fn list_pending_friends(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = friends_api(&state)?;
-    hub.get("/friends/pending")
-        .send()
+    hub.op(|api| async move { api.list_pending_friends().send().await })
         .await
         .map_err(|e| format!("Failed: {e}"))?
         .json()
@@ -98,14 +96,16 @@ pub(crate) async fn send_friend_request(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = friends_api(&state)?;
-    hub.post("/friends")
-        .json(&serde_json::json!({
-            "target_public_key": target_public_key,
-            "hub_url": friend_hub_url,
-            "display_name": display_name,
-        }))
-        .send_ok()
-        .await?;
+    let body = wavvon_sdk::generated::types::CreateFriendBody {
+        target_public_key,
+        hub_url: friend_hub_url,
+        display_name,
+    };
+    hub.op_ok(|api| {
+        let body = body.clone();
+        async move { api.create_friend().body(body).send().await }
+    })
+    .await?;
     Ok(())
 }
 
@@ -115,9 +115,11 @@ pub(crate) async fn accept_friend(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = friends_api(&state)?;
-    hub.post(format!("/friends/{from_public_key}/accept"))
-        .send_ok()
-        .await?;
+    hub.op_ok(|api| {
+        let pubkey = from_public_key.clone();
+        async move { api.accept_friend().pubkey(pubkey).send().await }
+    })
+    .await?;
     Ok(())
 }
 
@@ -127,9 +129,11 @@ pub(crate) async fn remove_friend(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = friends_api(&state)?;
-    hub.delete(format!("/friends/{target_public_key}"))
-        .send_ok()
-        .await?;
+    hub.op_ok(|api| {
+        let pubkey = target_public_key.clone();
+        async move { api.delete_friend().pubkey(pubkey).send().await }
+    })
+    .await?;
     Ok(())
 }
 

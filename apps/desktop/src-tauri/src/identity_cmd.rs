@@ -105,16 +105,18 @@ pub(crate) async fn submit_to_directory(
     let hub = active_api(&state)?;
     let hub_url = hub.hub_url().to_string();
 
+    let body = wavvon_sdk::generated::types::SignAdminDirectoryListingBody {
+        hub_url: hub_url.clone(),
+        tags: tags.clone(),
+        languages: languages.clone(),
+        bio: bio.clone(),
+        invite_code: Some(invite_code.clone()),
+    };
     let sign_resp = hub
-        .post("/admin/directory-sign")
-        .json(&serde_json::json!({
-            "hub_url": hub_url,
-            "tags": tags,
-            "languages": languages,
-            "bio": bio,
-            "invite_code": invite_code,
-        }))
-        .send()
+        .op(|api| {
+            let body = body.clone();
+            async move { api.sign_admin_directory_listing().body(body).send().await }
+        })
         .await
         .map_err(|e| format!("Sign request failed: {e}"))?;
 

@@ -604,7 +604,10 @@ pub(crate) async fn voice_channel_participants(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = crate::state::active_api(&state)?;
-    hub.get("/voice/participants").send_json().await
+    hub.op_json::<serde_json::Value, _, _, _, _>(|api| async move {
+        api.list_voice_participants().send().await
+    })
+    .await
 }
 
 /// The room the SDK carries, if the session has one by now.

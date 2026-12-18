@@ -23,10 +23,26 @@ use wavvon_sdk::generated::types::{
 /// wants everyone, and stopping at one page while saying nothing is the bug the
 /// endpoint's pagination was added to fix.
 async fn all_users(hub: &HubApi) -> Result<Vec<Value>, String> {
-    let users = crate::paging::walk_pages(
-        hub,
-        "/users",
-        &[],
+    let api = hub.clone();
+    let users = crate::paging::walk_pages_with(
+        move |cursor, limit| {
+            let hub = api.clone();
+            async move {
+                hub.op_json::<Vec<Value>, _, _, _, _>(|api| {
+                    let cursor = cursor.clone();
+                    async move {
+                        let mut req = api.list_users().limit(
+                            std::num::NonZeroU64::new(limit).unwrap_or(std::num::NonZeroU64::MIN),
+                        );
+                        if let Some(c) = cursor {
+                            req = req.cursor(c);
+                        }
+                        req.send().await
+                    }
+                })
+                .await
+            }
+        },
         crate::paging::field("public_key"),
         "list_users",
     )
@@ -91,8 +107,7 @@ mod crest_tests {
 pub(crate) async fn get_me(state: State<'_, AppState>) -> Result<Value, String> {
     let hub = active_api(&state)?;
     let res = hub
-        .get("/me")
-        .send()
+        .op(|api| async move { api.get_me().send().await })
         .await
         .map_err(|e| format!("Failed: {e}"))?;
     // The status and the hub's own words, so the shell can tell a hub that
@@ -1181,8 +1196,13 @@ pub(crate) async fn get_user_profile(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let url = format!("/users/{}/profile", pubkey);
-    let res = hub.get(&url).send().await.map_err(|e| e.to_string())?;
+    let res = hub
+        .op(|api| {
+            let pubkey = pubkey.clone();
+            async move { api.get_user_profile().pubkey(pubkey).send().await }
+        })
+        .await
+        .map_err(|e| e.to_string())?;
     res.json().map_err(|e| e.to_string())
 }
 
@@ -1194,7 +1214,9 @@ pub(crate) async fn get_me_on_hub(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let resp = hub.get("/me").send_ok().await?;
+    let resp = hub
+        .op_ok(|api| async move { api.get_me().send().await })
+        .await?;
     resp.json().map_err(|e| e.to_string())
 }
 
@@ -1208,7 +1230,12 @@ pub(crate) async fn update_my_profile_on_hub(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    hub.patch("/me").json(&profile).send_ok().await?;
+    let body: wavvon_sdk::generated::types::UpdateMeBody = typed_body(profile)?;
+    hub.op_ok(|api| {
+        let body = body.clone();
+        async move { api.update_me().body(body).send().await }
+    })
+    .await?;
     Ok(())
 }
 
@@ -1728,4 +1755,25 @@ pub(crate) async fn put_lockdown(
         })
         .await?;
     resp.json().map_err(|e| format!("Invalid response: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wavvon_sdk::generated::types::UpdateMeBody;
+
+    #[test]
+    fn an_emptied_badge_or_hub_list_is_sent_so_the_hub_clears_it() {
+        let body: UpdateMeBody = typed_body(serde_json::json!({
+            "hidden_badges": [],
+            "favorite_hubs": [],
+            "bio": "",
+        }))
+        .unwrap();
+        let sent = serde_json::to_value(&body).unwrap();
+        assert_eq!(sent["hidden_badges"], serde_json::json!([]));
+        assert_eq!(sent["favorite_hubs"], serde_json::json!([]));
+        assert_eq!(sent["bio"], "");
+        assert!(sent.get("widget_hidden").is_none());
+    }
 }

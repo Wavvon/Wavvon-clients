@@ -96,7 +96,7 @@ async fn connect_hub(
     let profile = load_profile();
     if let Some(default_profile) = profile.default_profile.clone() {
         let hub = session.api();
-        if let Ok(me_resp) = hub.get("/me").send().await {
+        if let Ok(me_resp) = hub.op(|api| async move { api.get_me().send().await }).await {
             if let Ok(me) = me_resp.json::<serde_json::Value>() {
                 let mut patch = serde_json::Map::new();
                 let has_name = me
@@ -125,11 +125,15 @@ async fn connect_hub(
                         }
                     }
                 }
-                if !patch.is_empty() {
+                let body = crate::hub_api::typed_body::<wavvon_sdk::generated::types::UpdateMeBody>(
+                    serde_json::Value::Object(patch.clone()),
+                );
+                if let (false, Ok(body)) = (patch.is_empty(), body) {
                     let _ = hub
-                        .patch("/me")
-                        .json(&serde_json::Value::Object(patch))
-                        .send()
+                        .op(|api| {
+                            let body = body.clone();
+                            async move { api.update_me().body(body).send().await }
+                        })
                         .await;
                 }
             }
@@ -233,7 +237,8 @@ pub(crate) async fn leave_hub(hub_id: String, state: State<'_, AppState>) -> Res
         let hubs = state.hubs.lock().unwrap();
         hubs.get(&hub_id).ok_or("Hub not connected")?.api()
     };
-    hub.delete("/me").send_ok().await?;
+    hub.op_ok(|api| async move { api.delete_me().send().await })
+        .await?;
     remove_hub(hub_id, state)
 }
 

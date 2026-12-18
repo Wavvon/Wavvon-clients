@@ -5,9 +5,8 @@
 //! what is not a session call (a probe before login, the directory site, the
 //! updater) builds its own `reqwest` request.
 
-use reqwest::{Method, StatusCode};
+use reqwest::StatusCode;
 use serde::de::DeserializeOwned;
-use serde::Serialize;
 use serde_json::Value;
 use wavvon_sdk::{Client, Error};
 
@@ -66,11 +65,17 @@ impl HubApi {
         >,
         E: std::fmt::Debug,
     {
-        let resp = self
-            .client
-            .call_raw(f)
-            .await
-            .map_err(|e| NoAnswer(sdk_error_text(&e)))?;
+        let resp = match self.client.call_raw(f).await {
+            Ok(resp) => resp,
+            // The hub refused to sign us in again: its words answer this call.
+            Err(Error::Status { status, body }) => {
+                return Ok(HubAnswer {
+                    status: StatusCode::from_u16(status).map_err(|e| NoAnswer(e.to_string()))?,
+                    body: body.into(),
+                })
+            }
+            Err(e) => return Err(NoAnswer(sdk_error_text(&e))),
+        };
         Ok(HubAnswer {
             status: StatusCode::from_u16(resp.status).map_err(|e| NoAnswer(e.to_string()))?,
             body: resp.body,
@@ -110,120 +115,6 @@ impl HubApi {
         E: std::fmt::Debug,
     {
         self.op_ok(f)
-            .await?
-            .json()
-            .map_err(|e| format!("Invalid: {e}"))
-    }
-
-    pub(crate) fn get(&self, path: impl Into<String>) -> HubRequest {
-        self.request(Method::GET, path)
-    }
-
-    pub(crate) fn post(&self, path: impl Into<String>) -> HubRequest {
-        self.request(Method::POST, path)
-    }
-
-    pub(crate) fn patch(&self, path: impl Into<String>) -> HubRequest {
-        self.request(Method::PATCH, path)
-    }
-
-    pub(crate) fn delete(&self, path: impl Into<String>) -> HubRequest {
-        self.request(Method::DELETE, path)
-    }
-
-    /// `path` is the route on the hub, starting with `/`.
-    pub(crate) fn request(&self, method: Method, path: impl Into<String>) -> HubRequest {
-        HubRequest {
-            client: self.client.clone(),
-            method,
-            path: path.into(),
-            query: Vec::new(),
-            body: Ok(Body::None),
-        }
-    }
-}
-
-enum Body {
-    None,
-    Json(Value),
-}
-
-#[must_use]
-pub(crate) struct HubRequest {
-    client: Client,
-    method: Method,
-    path: String,
-    query: Vec<(String, String)>,
-    body: Result<Body, String>,
-}
-
-impl HubRequest {
-    pub(crate) fn query<K: AsRef<str>, V: ToString>(mut self, pairs: &[(K, V)]) -> Self {
-        self.query.extend(
-            pairs
-                .iter()
-                .map(|(k, v)| (k.as_ref().to_string(), v.to_string())),
-        );
-        self
-    }
-
-    pub(crate) fn json<T: Serialize + ?Sized>(mut self, body: &T) -> Self {
-        self.body = serde_json::to_value(body)
-            .map(Body::Json)
-            .map_err(|e| e.to_string());
-        self
-    }
-
-    /// The hub's answer, whatever its status: a 429 or 5xx that outlasted the
-    /// retries comes back too, so a slowmode refusal keeps saying how long to
-    /// wait.
-    pub(crate) async fn send(self) -> Result<HubAnswer, NoAnswer> {
-        if !self.path.starts_with('/') {
-            return Err(NoAnswer(format!("not a hub route: {}", self.path)));
-        }
-        let query: Vec<(&str, String)> = self
-            .query
-            .iter()
-            .map(|(k, v)| (k.as_str(), v.clone()))
-            .collect();
-        let (client, method, path) = (&self.client, self.method, &self.path);
-        let resp = match self.body.map_err(NoAnswer)? {
-            Body::None => client.request(method, path, &query, None).await,
-            Body::Json(v) => client.request(method, path, &query, Some(&v)).await,
-        };
-        let resp = match resp {
-            Ok(resp) => resp,
-            Err(Error::Transient {
-                answer: Some(last), ..
-            }) => last,
-            // The hub refused to sign us in again: its words answer this call.
-            Err(Error::Status { status, body }) => {
-                return Ok(HubAnswer {
-                    status: StatusCode::from_u16(status).map_err(|e| NoAnswer(e.to_string()))?,
-                    body: body.into(),
-                })
-            }
-            Err(e) => return Err(NoAnswer(sdk_error_text(&e))),
-        };
-        Ok(HubAnswer {
-            status: StatusCode::from_u16(resp.status).map_err(|e| NoAnswer(e.to_string()))?,
-            body: resp.body,
-        })
-    }
-
-    /// `send`, with a non-2xx status as the error: the body the hub explained
-    /// itself in.
-    pub(crate) async fn send_ok(self) -> Result<HubAnswer, String> {
-        let resp = self.send().await.map_err(|e| format!("Failed: {e}"))?;
-        if !resp.status().is_success() {
-            return Err(resp.text());
-        }
-        Ok(resp)
-    }
-
-    /// `send_ok`, then the body deserialized as `T`.
-    pub(crate) async fn send_json<T: DeserializeOwned>(self) -> Result<T, String> {
-        self.send_ok()
             .await?
             .json()
             .map_err(|e| format!("Invalid: {e}"))
@@ -399,12 +290,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_call_carries_the_session_token_and_its_query() {
+    async fn an_op_carries_the_session_token_and_its_query() {
         let (hub, seen) = hub(vec![(200, "[]")]).await;
         let _: Vec<Value> = hub
-            .get("/users")
-            .query(&[("q", "a b&c")])
-            .send_json()
+            .op_json(|api| async move { api.list_users().q("a b&c").send().await })
             .await
             .unwrap();
         let sent = seen.lock().unwrap()[0].to_ascii_lowercase();
@@ -415,7 +304,11 @@ mod tests {
     #[tokio::test]
     async fn a_refusal_is_the_hubs_own_words() {
         let (hub, seen) = hub(vec![(403, "not yours")]).await;
-        let err = hub.delete("/x").send_ok().await.err().unwrap();
+        let err = hub
+            .op_ok(|api| async move { api.delete_me().send().await })
+            .await
+            .err()
+            .unwrap();
         assert_eq!(err, "not yours");
         assert_eq!(seen.lock().unwrap().len(), 1);
     }
@@ -423,7 +316,10 @@ mod tests {
     #[tokio::test]
     async fn a_refused_login_answers_in_the_hubs_own_words() {
         let (hub, _) = hub(vec![(401, ""), (403, "User is banned")]).await;
-        let answer = hub.get("/me").send().await.unwrap();
+        let answer = hub
+            .op(|api| async move { api.get_me().send().await })
+            .await
+            .unwrap();
         assert_eq!(answer.status(), 403);
         assert_eq!(answer.text(), "User is banned");
     }
@@ -432,9 +328,12 @@ mod tests {
     async fn a_write_is_not_repeated_after_a_5xx_and_keeps_the_answer() {
         let (hub, seen) = hub(vec![(503, "full"), (200, "")]).await;
         let resp = hub
-            .post("/x")
-            .json(&serde_json::json!({}))
-            .send()
+            .op(|api| async move {
+                api.update_me()
+                    .body(wavvon_sdk::generated::types::UpdateMeBody::default())
+                    .send()
+                    .await
+            })
             .await
             .unwrap();
         assert_eq!(
@@ -461,12 +360,5 @@ mod tests {
         assert!(read_ok(status(&hub).await).is_ok());
         let err = read_answer::<Value>(status(&hub).await).unwrap_err();
         assert!(err.starts_with("Invalid response: "), "{err}");
-    }
-
-    #[tokio::test]
-    async fn a_whole_url_is_refused() {
-        let (hub, seen) = hub(vec![(200, "")]).await;
-        assert!(hub.get("https://elsewhere.test/x").send().await.is_err());
-        assert!(seen.lock().unwrap().is_empty());
     }
 }
