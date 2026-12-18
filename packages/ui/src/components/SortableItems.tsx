@@ -468,6 +468,7 @@ export function SortableCategoryItem({
   onContextMenu,
   onKeyDown,
   onAdd,
+  addDisabledReason,
   onSettings,
   onFocusSubtree,
   focusSubtreeLabel,
@@ -488,6 +489,8 @@ export function SortableCategoryItem({
   onContextMenu: (e: React.MouseEvent) => void;
   onKeyDown?: (e: React.KeyboardEvent) => void;
   onAdd: () => void;
+  /** Set when the viewer cannot create a channel here: the "+" is disabled and says why. */
+  addDisabledReason?: string;
   onSettings?: (e: React.MouseEvent) => void;
   /** Provided only past DRILL_DEPTH — re-roots the sidebar to this category (§2.2 drill-in). */
   onFocusSubtree?: () => void;
@@ -565,7 +568,8 @@ export function SortableCategoryItem({
         <button
           className="btn-icon-small"
           onClick={(e) => { e.stopPropagation(); onAdd(); }}
-          title={t("channel.sidebar.add")}
+          disabled={!!addDisabledReason}
+          title={addDisabledReason ?? t("channel.sidebar.add")}
         >
           <PlusIcon size={13} />
         </button>

@@ -23,7 +23,7 @@ import {
   type HubEvent,
   type HubIcon,
   type Poll,
-  EncryptionWarningModal, ScreenShareModal, ChannelPalette } from "@wavvon/ui";
+  EncryptionWarningModal, ScreenShareModal, ChannelPalette, createChannelsReason } from "@wavvon/ui";
 import type {
   Channel,
   ChallengePrompt,
@@ -347,9 +347,10 @@ export function AppModals(p: AppModalsProps) {
               : undefined
           }
           onEditBanner={channelCrud.setBannerEditChannel}
-          onCreateChannelIn={(parentId) => channelCrud.openCreateChannelUnder(parentId)}
-          onCreateChannel={isAdmin ? () => channelCrud.openCreateChannelUnder(null) : undefined}
-          onCreateCategory={isAdmin ? () => channelCrud.openCreateChannelUnder(null, true) : undefined}
+          onCreateChannelIn={canManageChannels ? (parentId) => channelCrud.openCreateChannelUnder(parentId) : undefined}
+          onCreateChannel={canManageChannels ? () => channelCrud.openCreateChannelUnder(null) : undefined}
+          onCreateCategory={canManageChannels ? () => channelCrud.openCreateChannelUnder(null, true) : undefined}
+          createDisabledReason={canManageChannels ? undefined : createChannelsReason(t)}
           onEditChannel={canManageChannels || canEditChannelPermissions ? channelCrud.setChannelSettingsModal : undefined}
           onDeleteChannel={canManageChannels ? (channel) => channelCrud.handleDeleteChannel(channel.id) : undefined}
         />
@@ -406,6 +407,7 @@ export function AppModals(p: AppModalsProps) {
           }}
           permissionsActions={channelCrud.channelPermissionsTabActions}
           bansActions={channelCrud.channelBansTabActions}
+          canBanInChannel={isAdmin || myRoles.some((r) => r.permissions?.includes("moderation.ban.permanent"))}
           bansUsers={users}
           bansSupportReason
           talkPowerActions={channelCrud.channelTalkPowerTabActions}

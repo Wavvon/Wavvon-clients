@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { ChannelSettingsModal } from "../ChannelSettingsModal";
 import type { ChannelPermissionsTabActions } from "../ChannelPermissionsTab";
+import type { ChannelBansTabActions } from "../ChannelBansTab";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -12,7 +13,7 @@ const channel = {
   custom_icon_svg: null, is_category: false,
 };
 
-async function mount(canEditChannelPermissions: boolean, canManageChannel: boolean) {
+async function mount(canEditChannelPermissions: boolean, canManageChannel: boolean, canBanInChannel?: boolean) {
   const pending = vi.fn(() => new Promise(() => {}));
   const permissionsActions = new Proxy({}, { get: () => pending }) as ChannelPermissionsTabActions;
   const host = document.createElement("div");
@@ -31,6 +32,8 @@ async function mount(canEditChannelPermissions: boolean, canManageChannel: boole
         onDelete={() => {}}
         onClose={() => {}}
         permissionsActions={permissionsActions}
+        bansActions={permissionsActions as unknown as ChannelBansTabActions}
+        canBanInChannel={canBanInChannel}
       />,
     );
   });
@@ -55,5 +58,11 @@ describe("ChannelSettingsModal tabs (#967)", () => {
     const host = await mount(true, false);
     expect(tabs(host).map((x) => x.label)).not.toContain("channel.settings.tab_settings");
     expect(tabs(host)[0]).toEqual({ label: "channel.settings.tab_permissions", disabled: false });
+  });
+
+  it("the Bans tab follows moderation.ban.permanent, not channels.permissions (#1011)", async () => {
+    const bans = (host: HTMLElement) => tabs(host).find((x) => x.label === "channel.settings.tab_bans");
+    expect(bans(await mount(true, true, false))).toEqual({ label: "channel.settings.tab_bans", disabled: true });
+    expect(bans(await mount(false, true, true))).toEqual({ label: "channel.settings.tab_bans", disabled: false });
   });
 });

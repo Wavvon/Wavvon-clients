@@ -23,6 +23,8 @@ export interface HubMenuItemsProps {
   /** Holds invites.manage: Invite people opens the admin Invites page. Falls back to isAdmin. */
   canOpenHubAdminInvites?: boolean;
   canCreateInvites?: boolean;
+  /** `channels.manage`, the hub's gate for creating a channel. Falls back to isAdmin. */
+  canCreateChannels?: boolean;
   hideSilenced?: boolean;
   hubNotifyMode: Record<string, NotifyMode>;
   /** Deadlines of timed hub mutes, by hub id. */
@@ -50,6 +52,11 @@ export interface HubMenuItemsProps {
 // starts: an entry added to one and not the other, with nothing to notice.
 // One control, one set of items, two gestures (future-features.md,
 // "Right-click a hub").
+/** Why a viewer without `channels.manage` cannot create a channel. */
+export function createChannelsReason(t: (key: string, values?: Record<string, unknown>) => string): string {
+  return t("hub.admin.locked.permission", { permission: t("hub.admin.roles.perm.channels.manage") });
+}
+
 export function HubMenuItems({
   variant,
   onDone,
@@ -59,6 +66,7 @@ export function HubMenuItems({
   canOpenHubAdmin,
   canOpenHubAdminInvites,
   canCreateInvites,
+  canCreateChannels,
   hideSilenced,
   hubNotifyMode,
   hubMuteUntil,
@@ -84,6 +92,7 @@ export function HubMenuItems({
     !!activeHubId && Object.keys(unreadByChannel[activeHubId] ?? {}).length > 0;
 
   const invitesPage = canOpenHubAdminInvites ?? isAdmin;
+  const createReason = canCreateChannels ?? isAdmin ? undefined : createChannelsReason(t);
 
   return (
     <>
@@ -106,11 +115,14 @@ export function HubMenuItems({
         </button>
       )}
 
-      {isAdmin && (
-        <button className={item} onClick={() => { onDone(); onOpenCreateChannel(null, false); }}>
-          {t("hub.create_channel")}
-        </button>
-      )}
+      <button
+        className={item}
+        disabled={!!createReason}
+        title={createReason}
+        onClick={() => { onDone(); onOpenCreateChannel(null, false); }}
+      >
+        {t("hub.create_channel")}
+      </button>
 
       <HoverSubmenu
         trigger={<button className={`${item} ${submenuTrigger}`}>{t("hub.notifications")} ▸</button>}

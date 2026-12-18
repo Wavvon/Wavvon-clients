@@ -36,7 +36,7 @@ import type {
 import { PhoneOffIcon, ChannelIcon, MicOnIcon, MicOffIcon, DeafenIcon, ScreenShareIcon, CameraOnIcon, CameraOffIcon, SpeakerIcon, WhisperIcon, ChevronIcon } from "../Icons";
 import { HubClock } from "../HubClock";
 import { SortableCategoryItem, SortableChannelItem } from "../SortableItems";
-import { HubMenuItems } from "./HubMenuItems";
+import { HubMenuItems, createChannelsReason } from "./HubMenuItems";
 import { SoundboardPopover } from "../voice/SoundboardPopover";
 import { WhisperPanel } from "../voice/WhisperPanel";
 import { MicBelowGateWarning } from "../voice/MicBelowGateWarning";
@@ -134,6 +134,10 @@ interface Props {
    *  member can create invites too, just via the compact quick-invite modal
    *  rather than the full admin panel. Falls back to isAdmin when omitted. */
   canCreateInvites?: boolean;
+  /** `channels.manage`, the hub's gate for creating a channel: the hub menu's
+   *  "Create…" and a category's "+" are disabled with the reason without it.
+   *  Falls back to isAdmin when omitted. */
+  canCreateChannels?: boolean;
   /** Gate for the per-channel settings gear. Wider than isAdmin: a
    * manage_roles member may open channel settings (Permissions tab).
    * Falls back to isAdmin when omitted. */
@@ -241,7 +245,7 @@ export function ChannelSidebar({
   view, activeHubId, hubs, channels, selectedChannel,
   unreadByChannel, mentionsByChannel, collapsedCategories,
   voicePartByChannel, voiceChannelId, voiceChannelNameHint, selfMuted, selfDeafened, micBelowGate, onOpenVoiceSettings,
-  users, dmPeerNames, publicKey, pingByHub, hubBannerUrl, isAdmin, canOpenHubAdmin, canOpenHubAdminInvites, canCreateInvites, canOpenChannelSettings, hubNotifyMode, hubMuteUntil, hubDropdownOpen,
+  users, dmPeerNames, publicKey, pingByHub, hubBannerUrl, isAdmin, canOpenHubAdmin, canOpenHubAdminInvites, canCreateInvites, canCreateChannels, canOpenChannelSettings, hubNotifyMode, hubMuteUntil, hubDropdownOpen,
   hubTimezone,
   hideSilenced, silencedChannelIds,
   userAlliances, allianceChannels, selectedAllianceChannel,
@@ -388,6 +392,7 @@ export function ChannelSidebar({
   }
 
   const { t } = useTranslation();
+  const createReason = canCreateChannels ?? isAdmin ? undefined : createChannelsReason(t);
 
   function handleFocusSubtree(node: Channel) {
     setFocusedSubtreeId(node.id);
@@ -547,6 +552,7 @@ export function ChannelSidebar({
                 canOpenHubAdmin={canOpenHubAdmin}
                 canOpenHubAdminInvites={canOpenHubAdminInvites}
                 canCreateInvites={canCreateInvites}
+                canCreateChannels={canCreateChannels}
                 hideSilenced={hideSilenced}
                 hubNotifyMode={hubNotifyMode}
                 hubMuteUntil={hubMuteUntil}
@@ -655,6 +661,7 @@ export function ChannelSidebar({
                         onContextMenu={(e) => { e.stopPropagation(); onChannelContextMenu(e, n.node); }}
                         onKeyDown={(e) => handleChannelKeyDown(e, index)}
                         onAdd={() => onOpenCreateChannel(n.node.id, false)}
+                        addDisabledReason={createReason}
                         onSettings={(canOpenChannelSettings ?? isAdmin) && onOpenChannelSettings ? (_e) => onOpenChannelSettings!(n.node) : undefined}
                         onFocusSubtree={n.depth >= DRILL_DEPTH ? () => handleFocusSubtree(n.node) : undefined}
                         focusSubtreeLabel={t("channel.sidebar.drill_in", { name: n.node.name })}
@@ -863,6 +870,7 @@ export function ChannelSidebar({
               canOpenHubAdmin={canOpenHubAdmin}
               canOpenHubAdminInvites={canOpenHubAdminInvites}
               canCreateInvites={canCreateInvites}
+              canCreateChannels={canCreateChannels}
               hideSilenced={hideSilenced}
               hubNotifyMode={hubNotifyMode}
               hubMuteUntil={hubMuteUntil}

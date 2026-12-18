@@ -15,6 +15,7 @@ import {
   Lightbox,
   BannerEditModal,
   IdentityBackupPrompt,
+  createChannelsReason,
 } from "@wavvon/ui";
 import {
   createEvent,
@@ -229,6 +230,7 @@ export function AppModals(p: AppModalsProps) {
           }}
           permissionsActions={channelPermissionsTabActions}
           bansActions={channelBansTabActions}
+          canBanInChannel={canDo("moderation.ban.permanent")}
           bansUsers={users}
           talkPowerActions={channelTalkPowerTabActions}
           allianceActions={allianceActions}
@@ -284,9 +286,10 @@ export function AppModals(p: AppModalsProps) {
                 }
               : undefined
           }
-          onCreateChannelIn={isAdmin ? (parentId) => { setChannelSettingsCtx(null); setCreateChannelCtx({ parentId, isCategory: false }); setCreateChannelError(null); } : undefined}
-          onCreateChannel={isAdmin ? () => { setChannelSettingsCtx(null); setCreateChannelCtx({ parentId: null, isCategory: false }); setCreateChannelError(null); } : undefined}
-          onCreateCategory={isAdmin ? () => { setChannelSettingsCtx(null); setCreateChannelCtx({ parentId: null, isCategory: true }); setCreateChannelError(null); } : undefined}
+          onCreateChannelIn={canDo("channels.manage") ? (parentId) => { setChannelSettingsCtx(null); setCreateChannelCtx({ parentId, isCategory: false }); setCreateChannelError(null); } : undefined}
+          onCreateChannel={canDo("channels.manage") ? () => { setChannelSettingsCtx(null); setCreateChannelCtx({ parentId: null, isCategory: false }); setCreateChannelError(null); } : undefined}
+          onCreateCategory={canDo("channels.manage") ? () => { setChannelSettingsCtx(null); setCreateChannelCtx({ parentId: null, isCategory: true }); setCreateChannelError(null); } : undefined}
+          createDisabledReason={canDo("channels.manage") ? undefined : createChannelsReason(t)}
           onEditChannel={canDo("channels.manage") || canEditChannelPermissions ? (channel) => { setCreateChannelCtx(null); setChannelSettingsCtx(channel); setChannelSettingsError(null); } : undefined}
           onDeleteChannel={canDo("channels.manage") ? (channel) => { setCreateChannelCtx(null); setChannelSettingsCtx(channel); setChannelSettingsError(null); } : undefined}
         />

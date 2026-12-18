@@ -118,6 +118,9 @@ interface Props {
   onClose: () => void;
   permissionsActions?: ChannelPermissionsTabActions;
   bansActions?: ChannelBansTabActions;
+  /** `moderation.ban.permanent`, the hub's gate for channel bans. Without
+   *  it the Bans tab is shown disabled with the reason. */
+  canBanInChannel?: boolean;
   bansUsers?: ChannelBansTabUser[];
   /** True only where the ban action actually persists a reason. */
   bansSupportReason?: boolean;
@@ -142,7 +145,7 @@ export function ChannelSettingsModal({
   channel, createParentId, createParentName, createInitialIsCategory,
   saving, deleting, error, canEditChannelPermissions, isAdmin, canManageChannel = isAdmin, myMaxPriority, hubUrl,
   onSave, onDelete, onClose,
-  permissionsActions, bansActions, bansUsers, bansSupportReason, talkPowerActions, allianceActions, listHubIcons,
+  permissionsActions, bansActions, canBanInChannel, bansUsers, bansSupportReason, talkPowerActions, allianceActions, listHubIcons,
   bannerUploadSupported = true,
   forumTagsActions, listForumTags, voiceChannels = false, slowmode = false, browse = false,
 }: Props) {
@@ -155,6 +158,11 @@ export function ChannelSettingsModal({
     ? undefined
     : t("hub.admin.locked.permission", {
       permission: t("hub.admin.roles.perm.channels.permissions"),
+    });
+  const bansReason = canBanInChannel
+    ? undefined
+    : t("hub.admin.locked.permission", {
+      permission: t("hub.admin.roles.perm.moderation.ban.permanent"),
     });
   const [name, setName] = useState(channel?.name ?? "");
   const [description, setDescription] = useState(channel?.description ?? "");
@@ -353,8 +361,8 @@ export function ChannelSettingsModal({
                 <button
                   className={tab === "bans" ? "btn-primary" : "btn-secondary"}
                   onClick={() => setTab("bans")}
-                  disabled={!!permissionsReason}
-                  title={permissionsReason}
+                  disabled={!!bansReason}
+                  title={bansReason}
                 >
                   {t("channel.settings.tab_bans")}
                 </button>
@@ -384,7 +392,7 @@ export function ChannelSettingsModal({
               isCategory={channel.is_category}
               actions={allianceActions}
             />
-          ) : !isCreate && tab === "bans" && bansActions && canEditChannelPermissions && !channel.is_category ? (
+          ) : !isCreate && tab === "bans" && bansActions && canBanInChannel && !channel.is_category ? (
             <ChannelBansTab
               channelId={channel.id}
               actions={bansActions}

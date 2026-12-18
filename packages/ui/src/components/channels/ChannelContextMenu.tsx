@@ -32,6 +32,9 @@ export interface ChannelContextMenuProps {
   onCreateChannelIn?: (parentId: string) => void;
   onCreateChannel?: () => void;
   onCreateCategory?: () => void;
+  /** Why the viewer cannot create a channel (no `channels.manage`): the
+   *  create entries are then shown disabled with it instead of the callbacks. */
+  createDisabledReason?: string;
   onEditChannel?: (channel: Channel) => void;
   onDeleteChannel?: (channel: Channel) => void;
 }
@@ -45,7 +48,7 @@ const NOTIFY_MODES: NotifyMode[] = ["all", "mentions", "silent"];
 export function ChannelContextMenu({
   menu, activeHubId, effectiveNotifyMode, onSetNotifyMode, onClose, muteUntil, onMuteUntil,
   onCopyLink, onOpenInDesktop, onGetDesktop, onCreateEvent, onCreatePoll, onRenameTempRoom, onEditBanner,
-  onCreateChannelIn, onCreateChannel, onCreateCategory,
+  onCreateChannelIn, onCreateChannel, onCreateCategory, createDisabledReason,
   onEditChannel, onDeleteChannel,
 }: ChannelContextMenuProps) {
   const { t } = useTranslation();
@@ -129,12 +132,24 @@ export function ChannelContextMenu({
       item(t("channel.ctx.edit_banner"), () => onEditBanner(channel)),
   ].filter(Boolean);
 
-  const createEntries = [
-    channel.is_category && onCreateChannelIn &&
-      item(t("channel.ctx.create_in", { name: channel.name }), () => onCreateChannelIn(channel.id)),
-    onCreateChannel && item(t("channel.create.button"), onCreateChannel),
-    onCreateCategory && item(t("channel.ctx.create_category"), onCreateCategory),
-  ].filter(Boolean);
+  const unavailable = (label: string) => (
+    <button key={label} className="context-menu-item" disabled title={createDisabledReason}>
+      {label}
+    </button>
+  );
+
+  const createEntries = createDisabledReason
+    ? [
+        channel.is_category && unavailable(t("channel.ctx.create_in", { name: channel.name })),
+        unavailable(t("channel.create.button")),
+        unavailable(t("channel.ctx.create_category")),
+      ].filter(Boolean)
+    : [
+        channel.is_category && onCreateChannelIn &&
+          item(t("channel.ctx.create_in", { name: channel.name }), () => onCreateChannelIn(channel.id)),
+        onCreateChannel && item(t("channel.create.button"), onCreateChannel),
+        onCreateCategory && item(t("channel.ctx.create_category"), onCreateCategory),
+      ].filter(Boolean);
 
   const manageEntries = [
     onEditChannel &&
