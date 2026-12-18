@@ -170,7 +170,10 @@ export function BansPage({ bans, onUnban, banlist, names }: Props) {
                       : nameOf(b.target_public_key)}
                   </span>
                   <span role="cell" title={b.banned_by}>{nameOf(b.banned_by)}</span>
-                  <span role="cell">{day(b.created_at)}</span>
+                  <span role="cell">
+                    {day(b.created_at)}
+                    <span className="muted"> · {b.expires_at ? t("hub.admin.mod.bans.until", { date: day(b.expires_at) }) : t("hub.admin.mod.bans.permanent")}</span>
+                  </span>
                   <span role="cell" className="md-cell-action">
                     {onUnban && (
                       <button type="button" className="btn-small" disabled={busy === b.target_public_key} onClick={() => void unban(b.target_public_key)}>

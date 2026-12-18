@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { errorText } from "../../utils/allianceSend";
 
 export interface ChannelTalkPowerTabActions {
   getTalkPower: (channelId: string) => Promise<number>;
@@ -16,6 +17,7 @@ export function ChannelTalkPowerTab({ channelId, actions }: Props) {
   const [talkPower, setTalkPowerState] = useState(0);
   const [talkPowerInput, setTalkPowerInput] = useState("0");
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     actions
@@ -32,12 +34,15 @@ export function ChannelTalkPowerTab({ channelId, actions }: Props) {
     const n = Number(talkPowerInput);
     if (!Number.isFinite(n) || n < 0) return;
     const val = Math.floor(n);
+    setError(null);
     try {
       await actions.setTalkPower(channelId, val);
       setTalkPowerState(val);
       setSaved(true);
       setTimeout(() => setSaved(false), 1500);
-    } catch { /* left as-is; the save button stays available to retry */ }
+    } catch (e) {
+      setError(errorText(e));
+    }
   }
 
   return (
@@ -57,6 +62,7 @@ export function ChannelTalkPowerTab({ channelId, actions }: Props) {
         />
         <button onClick={handleSave}>{saved ? t("channel.talk_power.saved") : t("channel.talk_power.save")}</button>
       </div>
+      {error && <p className="error-text" role="alert">{error}</p>}
       <p className="muted">Current: {talkPower}</p>
     </div>
   );

@@ -11,6 +11,7 @@ import { RolePage } from "./RolePage";
 import { draftChangeCount, effectiveDraft, type RoleDraft } from "./roleDraft";
 import { movableRoles } from "./RoleOrderEditor";
 import { roleName } from "./peopleFormat";
+import { errorText } from "../../utils/allianceSend";
 
 /** Permission ids this build ships a label for.
  *
@@ -182,7 +183,7 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
       setRoles(r);
       setCategories(c);
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
     }
   }
 
@@ -270,7 +271,7 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
     try {
       await fn();
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
     }
   }
 

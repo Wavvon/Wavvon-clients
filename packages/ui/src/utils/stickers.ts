@@ -64,7 +64,7 @@ export function withoutSaved(collection: SavedSticker[], sha256: string): SavedS
   return collection.filter((s) => s.sha256 !== sha256);
 }
 
-export type StickerErrorContext = "send" | "manage";
+export type StickerErrorContext = "send" | "manage" | "settings";
 
 /** Web's HubApiError carries `status`; desktop's shell rejects with
  *  `<status>:<body>`. No status at all means the request never got an answer,
@@ -84,7 +84,7 @@ export function stickerErrorKey(e: unknown, ctx: StickerErrorContext = "send"): 
   const { status, body } = parseHubError(e);
   switch (status) {
     case 400:
-      return "stickers.error.bad_image";
+      return ctx === "settings" ? "stickers.error.bad_value" : "stickers.error.bad_image";
     case 403:
       if (body.includes("sticker_blocked")) return "stickers.error.blocked";
       if (body.includes("sticker_removed")) return "stickers.error.removed";

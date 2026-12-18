@@ -2961,6 +2961,12 @@
       "page": "name of the Integrations page"
     }
   },
+  "hub.admin.mod.bans.until": {
+    "note": "After the ban date in the list of bans: when a temporary ban ends.",
+    "placeholders": {
+      "date": "the day the ban ends"
+    }
+  },
   "hub.admin.mod.bans.who_reason": {
     "note": "Title of a ban in the list of bans.",
     "placeholders": {
