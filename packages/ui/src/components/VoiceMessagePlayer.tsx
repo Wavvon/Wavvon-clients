@@ -66,7 +66,8 @@ export function VoiceMessagePlayer({ url, name, hubUrl, uploadId }: { url: strin
         onEnded={() => { setPlaying(false); setCurrent(0); }}
         onTimeUpdate={(e) => setCurrent(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => {
-          if (Number.isFinite(e.currentTarget.duration)) setDuration((d) => d ?? e.currentTarget.duration);
+          const d = e.currentTarget.duration;
+          if (Number.isFinite(d)) setDuration((prev) => prev ?? d);
           e.currentTarget.playbackRate = speed;
         }}
       />
