@@ -309,6 +309,16 @@ pub(crate) fn plain_ok(res: Result<HubAnswer, NoAnswer>) -> Result<(), String> {
     Ok(())
 }
 
+/// The answer of an `op` for the commands that report a refusal only as
+/// `HTTP <status>`, and a missing answer as it is.
+pub(crate) fn status_answer(res: Result<HubAnswer, NoAnswer>) -> Result<HubAnswer, String> {
+    let resp = res.map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("HTTP {}", resp.status()));
+    }
+    Ok(resp)
+}
+
 /// A JSON body from the shell, read as the generated request type; one that
 /// does not fit is refused with the reason instead of being sent.
 pub(crate) fn typed_body<B: DeserializeOwned>(body: Value) -> Result<B, String> {

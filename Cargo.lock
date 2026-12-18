@@ -6475,7 +6475,7 @@ dependencies = [
 [[package]]
 name = "wavvon-sdk"
 version = "0.3.0"
-source = "git+https://github.com/Wavvon/Wavvon-sdk-rust?rev=75e50d608228871581149d1a7f9443a9c5a846d6#75e50d608228871581149d1a7f9443a9c5a846d6"
+source = "git+https://github.com/Wavvon/Wavvon-sdk-rust?rev=b7fa34c842e45663db0875a0e311df288d4a36d8#b7fa34c842e45663db0875a0e311df288d4a36d8"
 dependencies = [
  "aes-gcm",
  "argon2",

@@ -1,5 +1,10 @@
+use crate::hub_api::{status_answer, typed_body, HubAnswer, NoAnswer};
 use crate::state::AppState;
 use tauri::State;
+use wavvon_sdk::generated::types::{
+    BadgeDefRequest, CreateAdminCertBadgeBody, CreateCertTypeBody, GrantBadgeBody,
+    IssueAdminCertBody, UpdateAdminSettingsCertsBody, UpdateBadgeDefBody,
+};
 
 #[tauri::command]
 pub(crate) async fn get_cert_settings(
@@ -7,15 +12,11 @@ pub(crate) async fn get_cert_settings(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let res = hub
-        .get("/admin/settings/certs")
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
-    res.json::<serde_json::Value>().map_err(|e| e.to_string())
+    status_answer(
+        hub.op(|api| async move { api.list_admin_settings_certs().send().await })
+            .await,
+    )?
+    .json::<serde_json::Value>()
 }
 
 #[tauri::command]
@@ -49,12 +50,8 @@ pub(crate) async fn get_audit_log(
                 req.send().await
             }
         })
-        .await
-        .map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
-    res.json::<serde_json::Value>().map_err(|e| e.to_string())
+        .await;
+    status_answer(res)?.json::<serde_json::Value>()
 }
 
 #[tauri::command]
@@ -63,11 +60,24 @@ pub(crate) async fn list_issued_certs(
     state: State<'_, AppState>,
 ) -> Result<Vec<serde_json::Value>, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let rows: Vec<serde_json::Value> = crate::paging::walk_pages(
-        &hub,
-        "/admin/certs",
-        &[],
-        |r: &serde_json::Value| r["id"].as_str().map(str::to_string),
+    let rows: Vec<serde_json::Value> = crate::paging::walk_pages_with(
+        move |cursor, limit| {
+            let hub = hub.clone();
+            async move {
+                hub.op_json::<Vec<serde_json::Value>, _, _, _, _>(|api| {
+                    let cursor = cursor.clone();
+                    async move {
+                        let mut req = api.list_admin_certs().limit(limit as i64);
+                        if let Some(c) = cursor {
+                            req = req.cursor(c);
+                        }
+                        req.send().await
+                    }
+                })
+                .await
+            }
+        },
+        crate::paging::field("id"),
         "list_issued_certs",
     )
     .await?;
@@ -97,17 +107,14 @@ pub(crate) async fn save_cert_settings(
     let hub = crate::state::api_for(&state, &hub_url)?;
     // The settings go through whole, as the web client sends them: picking
     // fields one by one is how the issuer URLs were dropped here unseen.
-    let body = settings;
+    let body: UpdateAdminSettingsCertsBody = typed_body(settings)?;
     let res = hub
-        .patch("/admin/settings/certs")
-        .json(&body)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
-    Ok(())
+        .op(|api| {
+            let body = body.clone();
+            async move { api.update_admin_settings_certs().body(body).send().await }
+        })
+        .await;
+    status_answer(res).map(|_| ())
 }
 
 #[tauri::command]
@@ -118,15 +125,20 @@ pub(crate) async fn issue_cert(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    let mut req = hub.post(format!("/admin/certs/{}", subject_pubkey));
-    if let Some(t) = cert_type {
-        req = req.json(&serde_json::json!({ "cert_type": t }));
-    }
-    let res = req.send().await.map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
-    let cert: serde_json::Value = res.json().map_err(|e| e.to_string())?;
+    let body: IssueAdminCertBody = typed_body(serde_json::json!({ "cert_type": cert_type }))?;
+    let res = hub
+        .op(|api| {
+            let (pubkey, body) = (subject_pubkey.clone(), body.clone());
+            async move {
+                api.issue_admin_cert()
+                    .pubkey(pubkey)
+                    .body(body)
+                    .send()
+                    .await
+            }
+        })
+        .await;
+    let cert: serde_json::Value = status_answer(res)?.json()?;
     let p = &cert["payload"];
     Ok(serde_json::json!({
         "id": p["subject_pubkey"],
@@ -146,14 +158,12 @@ pub(crate) async fn revoke_cert(
 ) -> Result<(), String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
     let res = hub
-        .delete(format!("/admin/certs/{}", subject_pubkey))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
-    Ok(())
+        .op(|api| {
+            let pubkey = subject_pubkey.clone();
+            async move { api.revoke_admin_cert().pubkey(pubkey).send().await }
+        })
+        .await;
+    status_answer(res).map(|_| ())
 }
 
 #[tauri::command]
@@ -164,16 +174,20 @@ pub(crate) async fn grant_user_badge(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
+    let body: CreateAdminCertBadgeBody = typed_body(serde_json::json!({ "label": label }))?;
     let res = hub
-        .post(format!("/admin/certs/{}/badge", subject_pubkey))
-        .json(&serde_json::json!({ "label": label }))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
-    Ok(())
+        .op(|api| {
+            let (pubkey, body) = (subject_pubkey.clone(), body.clone());
+            async move {
+                api.create_admin_cert_badge()
+                    .pubkey(pubkey)
+                    .body(body)
+                    .send()
+                    .await
+            }
+        })
+        .await;
+    status_answer(res).map(|_| ())
 }
 
 /// The member's own certificates, read from every saved hub by the subject
@@ -226,16 +240,15 @@ pub(crate) async fn create_cert_type(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
+    let body: CreateCertTypeBody =
+        typed_body(serde_json::json!({ "name": name, "description": description }))?;
     let res = hub
-        .post("/admin/cert-types")
-        .json(&serde_json::json!({ "name": name, "description": description }))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
-    Ok(())
+        .op(|api| {
+            let body = body.clone();
+            async move { api.create_cert_type().body(body).send().await }
+        })
+        .await;
+    status_answer(res).map(|_| ())
 }
 
 #[tauri::command]
@@ -246,33 +259,18 @@ pub(crate) async fn delete_cert_type(
 ) -> Result<(), String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
     let res = hub
-        .delete(format!("/admin/cert-types/{id}"))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
-    Ok(())
+        .op(|api| {
+            let id = id.clone();
+            async move { api.delete_cert_type().id(id).send().await }
+        })
+        .await;
+    status_answer(res).map(|_| ())
 }
 
-async fn badge_request(
-    state: &AppState,
-    hub_url: &str,
-    method: reqwest::Method,
-    path: &str,
-    body: Option<serde_json::Value>,
-) -> Result<serde_json::Value, String> {
-    let hub = crate::state::api_for(state, hub_url)?;
-    let mut req = hub.request(method, path);
-    if let Some(b) = body {
-        req = req.json(&b);
-    }
-    let res = req.send().await.map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
-    let text = res.text();
+/// A badge-catalogue answer: its JSON, or null when the hub answered with an
+/// empty body.
+fn badge_answer(res: Result<HubAnswer, NoAnswer>) -> Result<serde_json::Value, String> {
+    let text = status_answer(res)?.text();
     if text.is_empty() {
         return Ok(serde_json::Value::Null);
     }
@@ -284,7 +282,11 @@ pub(crate) async fn list_badge_defs(
     hub_url: String,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    badge_request(&state, &hub_url, reqwest::Method::GET, "/badges/defs", None).await
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    badge_answer(
+        hub.op(|api| async move { api.list_badge_defs().send().await })
+            .await,
+    )
 }
 
 #[tauri::command]
@@ -293,14 +295,15 @@ pub(crate) async fn preview_badge_def(
     request: serde_json::Value,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    badge_request(
-        &state,
-        &hub_url,
-        reqwest::Method::POST,
-        "/admin/badge-defs/preview",
-        Some(request),
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let body: BadgeDefRequest = typed_body(request)?;
+    badge_answer(
+        hub.op(|api| {
+            let body = body.clone();
+            async move { api.preview_badge_def().body(body).send().await }
+        })
+        .await,
     )
-    .await
 }
 
 #[tauri::command]
@@ -309,14 +312,15 @@ pub(crate) async fn create_badge_def(
     request: serde_json::Value,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    badge_request(
-        &state,
-        &hub_url,
-        reqwest::Method::POST,
-        "/admin/badge-defs",
-        Some(request),
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let body: BadgeDefRequest = typed_body(request)?;
+    badge_answer(
+        hub.op(|api| {
+            let body = body.clone();
+            async move { api.create_badge_def().body(body).send().await }
+        })
+        .await,
     )
-    .await
 }
 
 #[tauri::command]
@@ -326,14 +330,15 @@ pub(crate) async fn set_badge_def_hidden(
     hidden: bool,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    badge_request(
-        &state,
-        &hub_url,
-        reqwest::Method::PATCH,
-        &format!("/admin/badge-defs/{id}"),
-        Some(serde_json::json!({ "hidden": hidden })),
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let body: UpdateBadgeDefBody = typed_body(serde_json::json!({ "hidden": hidden }))?;
+    badge_answer(
+        hub.op(|api| {
+            let (id, body) = (id.clone(), body.clone());
+            async move { api.update_badge_def().id(id).body(body).send().await }
+        })
+        .await,
     )
-    .await
     .map(|_| ())
 }
 
@@ -343,14 +348,14 @@ pub(crate) async fn delete_badge_def(
     id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    badge_request(
-        &state,
-        &hub_url,
-        reqwest::Method::DELETE,
-        &format!("/admin/badge-defs/{id}"),
-        None,
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    badge_answer(
+        hub.op(|api| {
+            let id = id.clone();
+            async move { api.delete_badge_def().id(id).send().await }
+        })
+        .await,
     )
-    .await
     .map(|_| ())
 }
 
@@ -360,14 +365,14 @@ pub(crate) async fn list_badge_awards(
     id: String,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    badge_request(
-        &state,
-        &hub_url,
-        reqwest::Method::GET,
-        &format!("/admin/badge-defs/{id}/awards"),
-        None,
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    badge_answer(
+        hub.op(|api| {
+            let id = id.clone();
+            async move { api.list_badge_awards().id(id).send().await }
+        })
+        .await,
     )
-    .await
 }
 
 #[tauri::command]
@@ -378,14 +383,16 @@ pub(crate) async fn grant_badge_def(
     level: Option<i64>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    badge_request(
-        &state,
-        &hub_url,
-        reqwest::Method::POST,
-        &format!("/admin/badge-defs/{id}/grant"),
-        Some(serde_json::json!({ "subjects": subjects, "level": level })),
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let body: GrantBadgeBody =
+        typed_body(serde_json::json!({ "subjects": subjects, "level": level }))?;
+    badge_answer(
+        hub.op(|api| {
+            let (id, body) = (id.clone(), body.clone());
+            async move { api.grant_badge().id(id).body(body).send().await }
+        })
+        .await,
     )
-    .await
     .map(|_| ())
 }
 
@@ -396,14 +403,14 @@ pub(crate) async fn revoke_badge_award(
     pubkey: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    badge_request(
-        &state,
-        &hub_url,
-        reqwest::Method::DELETE,
-        &format!("/admin/badge-defs/{id}/awards/{pubkey}"),
-        None,
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    badge_answer(
+        hub.op(|api| {
+            let (id, pubkey) = (id.clone(), pubkey.clone());
+            async move { api.revoke_badge_award().id(id).pubkey(pubkey).send().await }
+        })
+        .await,
     )
-    .await
     .map(|_| ())
 }
 
@@ -516,6 +523,17 @@ fn usable_certs(
 #[cfg(test)]
 mod cert_copy_tests {
     use super::*;
+
+    #[test]
+    fn emptied_trust_lists_are_sent_so_the_hub_clears_them() {
+        let emptied = serde_json::json!({
+            "cert_trusted_issuers": [],
+            "cert_trusted_types": [],
+            "cert_issuer_urls": {},
+        });
+        let body: UpdateAdminSettingsCertsBody = typed_body(emptied.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&body).unwrap(), emptied);
+    }
 
     #[test]
     fn presents_only_good_unlabelled_certs_of_the_subject_from_a_trusted_issuer() {

@@ -1,12 +1,12 @@
 import { applyCrestChoice, CREST_CHOICE_KEY, loadCrestOptions, type CrestChoiceActions } from "@wavvon/ui";
 import { getScoped, setScoped } from "../../utils/accountScope";
-import { hubFetchWithToken } from "../http";
+import { hubCallWithToken } from "../http";
 import { allSessions } from "../session";
 
 async function patchMe(hubUrl: string, body: { crest_hub_url: string }): Promise<void> {
   const session = allSessions().find((s) => s.hub_url === hubUrl);
   if (!session) return;
-  await hubFetchWithToken(hubUrl, session.token, "/me", { method: "PATCH", body: JSON.stringify(body) });
+  await hubCallWithToken(hubUrl, session.token, (rest) => rest.PATCH("/me", { body }));
 }
 
 const hubUrls = () => allSessions().map((s) => s.hub_url);

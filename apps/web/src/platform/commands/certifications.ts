@@ -1,5 +1,5 @@
 import type { MyCertification as Certification } from "@wavvon/ui";
-import { hubFetch } from "../http";
+import { hubCall } from "../http";
 import { readInfo, readPublic } from "../publicHub";
 import { loadSavedHubs } from "../storage";
 import { getScoped, setScoped } from "../../utils/accountScope";
@@ -15,10 +15,10 @@ export async function grantUserBadge(
   description?: string,
   icon?: string,
 ): Promise<void> {
-  await hubFetch(`/admin/certs/${subjectPubkey}/badge`, {
-    method: "POST",
-    body: JSON.stringify({ label, description: description || null, icon: icon || null }),
-  });
+  await hubCall((rest) => rest.POST("/admin/certs/{pubkey}/badge", {
+    params: { path: { pubkey: subjectPubkey } },
+    body: { label, description: description || undefined, icon: icon || undefined },
+  }));
 }
 
 // A member's own earned certifications, read from every saved hub (the

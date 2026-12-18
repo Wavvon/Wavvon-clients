@@ -1,7 +1,10 @@
+use crate::hub_api::status_answer;
 use crate::state::{active_api, AppState};
 use serde_json::Value;
 use tauri::State;
-use wavvon_sdk::generated::types::{UpdateAdminSettingsListingBody, UpdateAdminSettingsTagsBody};
+use wavvon_sdk::generated::types::{
+    IssueAdminBadgeBody, UpdateAdminSettingsListingBody, UpdateAdminSettingsTagsBody,
+};
 
 #[tauri::command]
 pub(crate) async fn get_discovery_settings(
@@ -96,11 +99,11 @@ pub(crate) async fn set_hub_listed(
 #[tauri::command]
 pub(crate) async fn list_badges(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
     let hub = active_api(&state)?;
-    let res = hub.get("/badges").send().await.map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
-    res.json::<serde_json::Value>().map_err(|e| e.to_string())
+    status_answer(
+        hub.op(|api| async move { api.list_badges().send().await })
+            .await,
+    )?
+    .json::<serde_json::Value>()
 }
 
 #[tauri::command]
@@ -108,15 +111,11 @@ pub(crate) async fn list_pending_badges(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = active_api(&state)?;
-    let res = hub
-        .get("/badges/pending")
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
-    res.json::<serde_json::Value>().map_err(|e| e.to_string())
+    status_answer(
+        hub.op(|api| async move { api.list_pending_badges().send().await })
+            .await,
+    )?
+    .json::<serde_json::Value>()
 }
 
 #[tauri::command]
@@ -126,14 +125,12 @@ pub(crate) async fn accept_badge(
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
     let res = hub
-        .post(format!("/badges/pending/{}/accept", badge_id))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
-    Ok(())
+        .op(|api| {
+            let id = badge_id.clone();
+            async move { api.accept_pending_badge().id(id).send().await }
+        })
+        .await;
+    status_answer(res).map(|_| ())
 }
 
 #[tauri::command]
@@ -143,14 +140,12 @@ pub(crate) async fn decline_badge(
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
     let res = hub
-        .post(format!("/badges/pending/{}/decline", badge_id))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
-    Ok(())
+        .op(|api| {
+            let id = badge_id.clone();
+            async move { api.decline_pending_badge().id(id).send().await }
+        })
+        .await;
+    status_answer(res).map(|_| ())
 }
 
 #[tauri::command]
@@ -160,14 +155,12 @@ pub(crate) async fn remove_badge(
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
     let res = hub
-        .delete(format!("/badges/{}", badge_id))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
-    Ok(())
+        .op(|api| {
+            let id = badge_id.clone();
+            async move { api.delete_badge().id(id).send().await }
+        })
+        .await;
+    status_answer(res).map(|_| ())
 }
 
 #[tauri::command]
@@ -177,14 +170,14 @@ pub(crate) async fn grant_badge(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
+    let body: IssueAdminBadgeBody = crate::hub_api::typed_body(
+        serde_json::json!({ "recipient_hub_url": target_hub_url, "label": label }),
+    )?;
     let res = hub
-        .post("/admin/badges/issued")
-        .json(&serde_json::json!({ "recipient_hub_url": target_hub_url, "label": label }))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
-    Ok(())
+        .op(|api| {
+            let body = body.clone();
+            async move { api.issue_admin_badge().body(body).send().await }
+        })
+        .await;
+    status_answer(res).map(|_| ())
 }
