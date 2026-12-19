@@ -44,7 +44,9 @@ test("build a survey, a member submits it, admin sees the response", async ({ pa
   await saveDraft();
 
   // A fresh member is shown the survey on load and submits it.
-  const { context, page: member } = await newMemberPage(browser, uniqueName("Recruit"));
+  // No home hub: the survey modal is up the moment it joins, and this spec
+  // needs neither DMs nor voice.
+  const { context, page: member } = await newMemberPage(browser, uniqueName("Recruit"), undefined, undefined, { homeHub: false });
   try {
     const modal = member.getByRole("dialog", { name: "A few questions before you join" });
     await expect(modal).toBeVisible({ timeout: 20000 });
