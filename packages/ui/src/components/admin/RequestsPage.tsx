@@ -8,10 +8,10 @@ import { PendingHistoryMark } from "./PendingHistoryMark";
 import { useNames, type NameSource } from "./useNames";
 import { formatPubkey } from "@wavvon/core";
 
+/** The recoveries this hub's admin is a guardian for (identity-recovery-guardians.md §2). */
 export interface RecoveryQueueActions {
   list: () => Promise<RecoveryAdminRequest[]>;
-  approve: (id: string) => Promise<void>;
-  deny: (id: string) => Promise<void>;
+  decide: (r: RecoveryAdminRequest, decision: "approve" | "decline") => Promise<void>;
 }
 
 interface Props {
@@ -109,11 +109,11 @@ export function RequestsPage({ pending, onApprove, onReject, rejectAny, loadAppl
   useEffect(() => { void reload(); }, [recovery]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { onLoaded?.(requests.length); }, [requests.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const nameOf = useNames(requests.map((r) => r.new_pubkey), names);
+  const nameOf = useNames(requests.map((r) => r.identity_id), names);
 
-  async function decide(id: string, approve: boolean) {
+  async function decide(r: RecoveryAdminRequest, approve: boolean) {
     try {
-      await (approve ? recovery!.approve(id) : recovery!.deny(id));
+      await recovery!.decide(r, approve ? "approve" : "decline");
       await reload();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -170,22 +170,21 @@ export function RequestsPage({ pending, onApprove, onReject, rejectAny, loadAppl
           {error && <p className="vs-row-desc jn-reason error-text">{error}</p>}
           {recovery && requests.length === 0 && !error && <p className="md-empty">{t("recovery.queue.empty")}</p>}
           {requests.map((r) => {
-            const name = nameOf(r.new_pubkey);
+            const name = nameOf(r.identity_id);
             return (
               <SettingsListRow
-                key={r.id}
-                lead={person(r.new_pubkey, name)}
-                title={t("hub.admin.join.requests.new_account", { name })}
+                key={`${r.request_hash}:${r.factor_id}`}
+                lead={person(r.identity_id, name)}
+                title={t("hub.admin.join.requests.recovering", { name, device: r.device_label || t("identity.recovery_banner.unknown_device") })}
                 description={
                   <>
-                    {r.threshold
-                      ? t("hub.admin.join.requests.confirmations", { count: r.attestation_count, total: r.threshold })
-                      : t("hub.admin.join.requests.confirmations_open", { count: r.attestation_count })}
-                    {r.reason && <span className="jn-line">{r.reason}</span>}
+                    {t("hub.admin.join.requests.recovery_opened", { date: new Date(r.opened_at * 1000).toLocaleString() })}
+                    <span className="jn-line">{t("hub.admin.join.requests.recovery_proven", { count: r.proven_factor_ids.length })}</span>
+                    {r.decision && <span className="jn-line">{t(r.decision === "approve" ? "hub.admin.join.requests.recovery_decided_approve" : "hub.admin.join.requests.recovery_decided_decline")}</span>}
                   </>
                 }
               >
-                <Decision onReject={() => void decide(r.id, false)} onApprove={() => void decide(r.id, true)} />
+                {!r.decision && <Decision onReject={() => void decide(r, false)} onApprove={() => void decide(r, true)} />}
               </SettingsListRow>
             );
           })}

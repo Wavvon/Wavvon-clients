@@ -11,25 +11,24 @@ import {
   fetchWithTimeout,
 } from "@platform";
 import {
-  generateSubkeySeed,
-  seedToPhrase,
-  phraseToSeed,
-  validatePhrase,
-  resolveOrCreateAccount,
+  getActiveAccountId,
+  saveIdentityKeys,
   setActiveAccountId,
   saveIdentity,
   listAccounts,
+  takeDroppedIdentities,
 } from "@identity/index";
 import type { IdentityRecord } from "@identity/index";
-import type { PairingOffer } from "@wavvon/sdk";
-import { ProfileEditorSection } from "@wavvon/ui";
+import { IdentityKeys, type PairingOffer } from "@wavvon/sdk";
+import { ProfileEditorSection, RecoverIdentityFlow, type RecoveryAttemptView } from "@wavvon/ui";
 import { profileEditorActions } from "../../utils/profileEditorActions";
-import { decryptBackup, encryptBackup, suggestBackupFilename } from "@wavvon/sdk";
 import { inviteCodeFromPath } from "@wavvon/core";
 import { DESKTOP_DOWNLOAD_URL, DISCOVERY_URL, MULTI_HUB, USER_CLIENT_URL } from "../../constants";
 import { clearMigrated, migratedPubkey } from "../../utils/migrated";
-import { markIdentityBackedUp } from "../../utils/identityBackup";
-import { passphraseStrength, PASSPHRASE_STRENGTH_KEY, OnboardingFrame, InterestsStep, HubSuggestions, hubInterestsOrDefault, saveHubInterests, loadHubCard, type HubCardData, type HubInterests } from "@wavvon/ui";
+import { currentRecoveryAttempt, recoverActions } from "../../platform/commands/recovery";
+import { rememberPairedHistory } from "../../platform/identityStatus";
+import { browserDeviceLabel } from "../../utils/deviceLabel";
+import { OnboardingFrame, InterestsStep, HubSuggestions, hubInterestsOrDefault, saveHubInterests, loadHubCard, type HubCardData, type HubInterests } from "@wavvon/ui";
 import { onboardingSteps, type SetupStep } from "./onboardingSteps";
 
 export interface IdentitySetupCompletion {
@@ -75,14 +74,7 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
   const { t, i18n } = useTranslation();
   const [step, setStep] = useState<SetupStep>("choose");
   const [interests, setInterests] = useState<HubInterests>(() => hubInterestsOrDefault(i18n.language));
-  const [generatedPhrase, setGeneratedPhrase] = useState("");
-  const [generatedSeed, setGeneratedSeed] = useState("");
   const [generatedAccountId, setGeneratedAccountId] = useState("");
-  const [showHexBackup, setShowHexBackup] = useState(false);
-  const [phrase, setPhrase] = useState("");
-  const [hexInput, setHexInput] = useState("");
-  const [restoreFile, setRestoreFile] = useState<File | null>(null);
-  const [restorePassphrase, setRestorePassphrase] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pairCode, setPairCode] = useState("");
   const [pairLabel, setPairLabel] = useState("");
@@ -93,15 +85,23 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
   const [pendingAccount, setPendingAccount] = useState<IdentityRecord | null>(null);
   const [labelDraft, setLabelDraft] = useState("");
   const [existingAccountCount, setExistingAccountCount] = useState(0);
-  const [showBackupForm, setShowBackupForm] = useState(false);
-  const [backupPassphrase, setBackupPassphrase] = useState("");
-  const [backupConfirm, setBackupConfirm] = useState("");
-  const [backupWorking, setBackupWorking] = useState(false);
-  const [backupError, setBackupError] = useState<string | null>(null);
-  const [backupDone, setBackupDone] = useState(false);
   const [invitedToHub, setInvitedToHub] = useState<string | null>(null);
-  const [skippedPhrase, setSkippedPhrase] = useState(false);
+  const [skippedLabel, setSkippedLabel] = useState(false);
   const [invitingHub, setInvitingHub] = useState<HubCardData | null>(null);
+  // The identities an update removed (identity-control-rollout.md §1), said once.
+  const [dropped, setDropped] = useState<string[] | null>(null);
+  // A recovery running on this device opens its status page straight away.
+  const [attempt, setAttempt] = useState<RecoveryAttemptView | null>(null);
+  const recover = useRef(recoverActions());
+
+  useEffect(() => {
+    void takeDroppedIdentities().then(setDropped);
+    void currentRecoveryAttempt().then((a) => {
+      if (!a) return;
+      setAttempt(a);
+      setStep("recover");
+    });
+  }, []);
 
   // Someone arriving on an invite link is here because of a place, not
   // because of Wavvon. Name the place. Only the hub build can: it is served by
@@ -142,7 +142,7 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
   const arrivedInvited = !!(invitingHub || invitedToHub || inviteCodeFromPath(window.location.pathname)
     || new URLSearchParams(window.location.search).has("hub"));
   const withDirectory = !!DISCOVERY_URL && variant === "initial" && !arrivedInvited;
-  const { total: totalSteps, stepOf } = onboardingSteps(!!(invitingHub || invitedToHub), step, skippedPhrase, withDirectory);
+  const { total: totalSteps, stepOf } = onboardingSteps(!!(invitingHub || invitedToHub), step, skippedLabel, withDirectory);
   const frame = (children: React.ReactNode) => (
     <OnboardingFrame hub={invitingHub} step={variant === "add" ? undefined : stepOf[step]} total={totalSteps}>
       {children}
@@ -153,16 +153,10 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
     return t("identity_setup.label.suggestion", { n: existingAccountCount + 1 });
   }
 
-  // `backedUp` records whether the user has actually been handed their key.
-  // True for every path here: the create flow shows the phrase and asks them
-  // to confirm it, recover means they typed it, and a paired device holds a
-  // subkey it can never reveal a phrase for, so nagging it would be a lie.
-  // The one false is the invite fast path, which skips the phrase screen.
-  function finishWithAccount(accountId: string, backedUp = true) {
+  function finishWithAccount(accountId: string) {
     // An identity exists on this origin again, by the user's own doing — the
     // "you moved to the user client" notice has to stop claiming otherwise.
     clearMigrated();
-    if (backedUp) markIdentityBackedUp(accountId);
     if (variant === "add") {
       onComplete({ accountId });
     } else {
@@ -176,7 +170,7 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
     }
   }
 
-  // Every "bring an identity onto this device" path (recover, pair)
+  // Every "bring an identity onto this device" path (create, pair)
   // funnels through here: a dedupe hit (isNew=false) skips
   // straight to finishing and keeps that account's existing label untouched
   // — only a genuinely new row requires labeling first.
@@ -236,12 +230,9 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
       // cert for this device's subkey; a forged or mixed-up one would show as
       // paired and then fail authentication everywhere.
       const paired = await waitForPairingComplete(claimed, waiting.signal);
-      const { account, isNew } = await resolveOrCreateAccount(paired.subkeySeed, {
-        master_pubkey: paired.cert.master_pubkey,
-        device_label: claimed.deviceLabel,
-        subkey_cert: paired.cert,
-        canonical_dh_priv_hex: paired.dhScalar,
-      });
+      const { account, isNew } = await saveIdentityKeys(paired.keys);
+      // The history the master sent is imported once this device reaches its home hub.
+      if (paired.history?.length) await rememberPairedHistory(account.id, paired.history);
       proceedAfterResolve(account, isNew);
     } catch (e) {
       if (!(e instanceof PairingError && e.kind === "aborted")) {
@@ -251,202 +242,27 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
     }
   }
 
-  // Someone who followed an invite link came to read a room, not to be handed
-  // 24 words and a warning about losing them — at that moment they have
-  // nothing to lose yet, which is exactly when nobody writes anything down.
-  // Create the identity, go straight in, and let the unsaved-key state on the
-  // settings gear (utils/identityBackup.ts) ask afterwards, when it means
-  // something. The phrase is not gone: it is one click away in Settings, and
-  // the seed is the same seed either way.
-  async function doGenerateForInvite() {
-    const seedHex = generateSubkeySeed();
-    const { account } = await resolveOrCreateAccount(seedHex);
-    const labelled = { ...account, account_label: suggestedLabel() };
-    await saveIdentity(labelled);
-    setSkippedPhrase(true);
-    finishWithAccount(labelled.id, false);
-  }
-
+  // Creating an identity makes its keys and nothing else: no phrase, no home
+  // hub, no recovery (identity-control-ux.md §1). Those are the user's own
+  // choices later, in Settings → Identity & recovery, which says what is
+  // missing. Someone who followed an invite goes straight in.
   async function doGenerate() {
-    if (variant === "initial" && inviteCodeFromPath(window.location.pathname)) {
-      await doGenerateForInvite();
-      return;
-    }
-    const seedHex = generateSubkeySeed();
-    const { account } = await resolveOrCreateAccount(seedHex);
-    setGeneratedSeed(account.seed_hex);
-    setGeneratedPhrase(seedToPhrase(account.seed_hex));
-    setGeneratedAccountId(account.id);
-    setPendingAccount(account);
-    setLabelDraft(suggestedLabel());
-    setStep("generated");
-  }
-
-  // Optional safety net offered right where the phrase is shown: encrypts
-  // only the account just created (not the whole device's accounts, unlike
-  // the Settings export) into the unified `.wavvon-backup` envelope
-  // (settings-ia.md §4a — same format the Settings export/import and desktop
-  // both read and write).
-  async function doDownloadBackup() {
-    if (!pendingAccount) return;
-    if (backupPassphrase !== backupConfirm) { setBackupError(t("settings.account.full_archive.error_mismatch")); return; }
-    if (!backupPassphrase) { setBackupError(t("settings.account.full_archive.error_empty")); return; }
-    setBackupWorking(true);
-    setBackupError(null);
+    setError(null);
     try {
-      const label = labelDraft.trim() || suggestedLabel();
-      const envelope = await encryptBackup({ label, secret_key_hex: pendingAccount.seed_hex }, backupPassphrase);
-      const blob = new Blob([JSON.stringify(envelope)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const filename = suggestBackupFilename(label);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
-
-      markIdentityBackedUp(pendingAccount.id);
-      setShowBackupForm(false);
-      setBackupPassphrase("");
-      setBackupConfirm("");
-      setBackupDone(true);
+      const keys = await IdentityKeys.create({ deviceLabel: browserDeviceLabel() });
+      if (variant === "initial" && inviteCodeFromPath(window.location.pathname)) {
+        const { account } = await saveIdentityKeys(keys, { account_label: suggestedLabel() });
+        setSkippedLabel(true);
+        finishWithAccount(account.id);
+        return;
+      }
+      const { account } = await saveIdentityKeys(keys);
+      setPendingAccount(account);
+      setLabelDraft(suggestedLabel());
+      setStep("label");
     } catch (e) {
-      setBackupError(String(e));
-    } finally {
-      setBackupWorking(false);
+      setError(e instanceof Error ? e.message : String(e));
     }
-  }
-
-  async function doRecoverPhrase() {
-    setError(null);
-    if (!validatePhrase(phrase)) { setError(t("identity_setup.recover.error_invalid_phrase")); return; }
-    try {
-      const hex = phraseToSeed(phrase);
-      const { account, isNew } = await resolveOrCreateAccount(hex);
-      proceedAfterResolve(account, isNew);
-    } catch (e) { setError(String(e)); }
-  }
-
-  async function doRecoverFile() {
-    if (!restoreFile) return;
-    setError(null);
-    try {
-      const backup = await decryptBackup(await restoreFile.text(), restorePassphrase);
-      const { account, isNew } = await resolveOrCreateAccount(backup.secret_key_hex, { account_label: backup.label });
-      proceedAfterResolve(account, isNew);
-    } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
-      setError(t(message === "unsupported_backup_format"
-        ? "settings.account.identity_backup.error_unsupported"
-        : "settings.account.identity_backup.error_decrypt"));
-    }
-  }
-
-  async function doRecoverHex() {
-    setError(null);
-    if (!/^[0-9a-fA-F]{64}$/.test(hexInput)) { setError(t("identity_setup.recover.error_invalid_hex")); return; }
-    try {
-      const { account, isNew } = await resolveOrCreateAccount(hexInput.toLowerCase());
-      proceedAfterResolve(account, isNew);
-    } catch (e) { setError(String(e)); }
-  }
-
-  if (step === "generated") {
-    return frame(
-      <>
-        <h2>{t("identity_setup.generated.title")}</h2>
-        <p className="onboarding-lede">{t("identity_setup.generated.hint")}</p>
-        <div className="recovery-phrase">
-          {generatedPhrase.split(/\s+/).filter(Boolean).map((word, i) => (
-            <span key={`${i}-${word}`}>{word}</span>
-          ))}
-        </div>
-        <p className="muted" style={{ fontSize: "var(--text-sm)" }}>
-          <button
-            className="btn-ghost"
-            style={{ fontSize: "inherit", padding: 0, textDecoration: "underline" }}
-            onClick={() => setShowHexBackup((v) => !v)}
-          >
-            {showHexBackup ? t("identity_setup.generated.hide_hex") : t("identity_setup.generated.show_hex")}
-          </button>
-          {showHexBackup && <code style={{ display: "block", marginTop: 4, wordBreak: "break-all" }}>{generatedSeed}</code>}
-        </p>
-
-        <div className="onboarding-block">
-          <span className="onboarding-block-title">{t("identity_setup.backup.label")}</span>
-          <p className="muted" style={{ fontSize: "var(--text-sm)" }}>{t("identity_setup.backup.hint")}</p>
-
-          {backupDone && (
-            <p className="muted" style={{ fontSize: "var(--text-sm)" }}>{t("identity_setup.backup.success")}</p>
-          )}
-
-          {!showBackupForm && (
-            <button className="btn-secondary" onClick={() => { setShowBackupForm(true); setBackupDone(false); }}>
-              {backupDone ? t("identity_setup.backup.download_again_button") : t("identity_setup.backup.reveal_button")}
-            </button>
-          )}
-
-          {showBackupForm && (
-            <div>
-              <input
-                type="password"
-                placeholder={t("settings.account.full_archive.passphrase")}
-                aria-label={t("settings.account.full_archive.passphrase")}
-                value={backupPassphrase}
-                onChange={(e) => setBackupPassphrase(e.target.value)}
-                style={{ width: "100%", marginBottom: 4 }}
-              />
-              {backupPassphrase && (
-                <span className={`passphrase-strength ${passphraseStrength(backupPassphrase)}`}>
-                  {t("settings.account.full_archive.strength", { strength: t(PASSPHRASE_STRENGTH_KEY[passphraseStrength(backupPassphrase)]) })}
-                </span>
-              )}
-              {passphraseStrength(backupPassphrase) === "weak" && backupPassphrase && (
-                <p className="muted" style={{ color: "var(--warning, orange)", fontSize: "var(--text-xs)" }}>
-                  {t("settings.account.identity_backup.weak_warning")}
-                </p>
-              )}
-              <input
-                type="password"
-                placeholder={t("settings.account.full_archive.confirm_passphrase")}
-                aria-label={t("settings.account.full_archive.confirm_passphrase")}
-                value={backupConfirm}
-                onChange={(e) => setBackupConfirm(e.target.value)}
-                style={{ width: "100%", margin: "4px 0 8px" }}
-              />
-              {backupError && <p className="error-text">{backupError}</p>}
-              <div className="settings-row">
-                <button onClick={() => void doDownloadBackup()} disabled={backupWorking}>
-                  {backupWorking ? t("identity_setup.backup.downloading") : t("identity_setup.backup.download_button")}
-                </button>
-                <button className="btn-secondary" onClick={() => { setShowBackupForm(false); setBackupError(null); }}>
-                  {t("modal.cancel")}
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="onboarding-field">
-          <label htmlFor="account-label">{t("identity_setup.label.field_label")}</label>
-          <input
-            id="account-label"
-            type="text"
-            value={labelDraft}
-            onChange={(e) => setLabelDraft(e.target.value)}
-            placeholder={t("identity_setup.label.placeholder")}
-            maxLength={48}
-          />
-        </div>
-        <button
-          className="btn-primary"
-          onClick={() => void finalizeNewAccountLabel()}
-          disabled={!labelDraft.trim()}
-        >
-          {t("identity_setup.generated.continue")}
-        </button>
-      </>
-    );
   }
 
   if (step === "label" && pendingAccount) {
@@ -532,22 +348,16 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
 
   if (step === "recover") {
     return frame(
-      <>
-        <h2>{t("identity_setup.recover.title")}</h2>
-        <label className="onboarding-field-label">{t("identity_setup.recover.phrase_label")}</label>
-        <textarea rows={3} value={phrase} onChange={(e) => setPhrase(e.target.value)} placeholder={t("identity_setup.recover.phrase_placeholder")} style={{ width: "100%", marginBottom: 8 }} />
-        <button onClick={doRecoverPhrase} style={{ marginBottom: 16 }}>{t("identity_setup.recover.from_phrase")}</button>
-        <label className="onboarding-field-label">{t("identity_setup.recover.hex_label")}</label>
-        <input type="text" value={hexInput} onChange={(e) => setHexInput(e.target.value)} placeholder={t("identity_setup.recover.hex_placeholder")} style={{ width: "100%", fontFamily: "monospace", marginBottom: 8 }} />
-        <button onClick={doRecoverHex} style={{ marginBottom: 16 }}>{t("identity_setup.recover.from_hex")}</button>
-        <label className="onboarding-field-label">{t("identity_setup.recover.file_label")}</label>
-        <input type="file" accept=".wavvon-backup,application/json" onChange={(e) => setRestoreFile(e.target.files?.[0] ?? null)} style={{ width: "100%", marginBottom: 8 }} />
-        <input type="password" value={restorePassphrase} onChange={(e) => setRestorePassphrase(e.target.value)} placeholder={t("settings.account.full_archive.passphrase")} aria-label={t("settings.account.full_archive.passphrase")} style={{ width: "100%", marginBottom: 8 }} />
-        <button onClick={doRecoverFile} disabled={!restoreFile} style={{ marginBottom: 8 }}>{t("identity_setup.recover.from_file")}</button>
-        {error && <p style={{ color: "var(--danger)" }}>{error}</p>}
-        <br />
-        <button className="btn-ghost" onClick={() => { setStep("choose"); setError(null); }}>{t("modal.back")}</button>
-      </>
+      <RecoverIdentityFlow
+        actions={recover.current}
+        attempt={attempt}
+        defaultDeviceLabel={browserDeviceLabel()}
+        onBack={() => { setStep("choose"); setError(null); }}
+        onDone={() => {
+          const id = getActiveAccountId();
+          if (id) finishWithAccount(id);
+        }}
+      />,
     );
   }
 
@@ -607,6 +417,11 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
             : t("identity_setup.choose.headline")}
       </h1>
       <p className="onboarding-lede">{variant === "add" ? t("identity_setup.add.hint") : t("identity_setup.choose.hint")}</p>
+      {dropped && dropped.length > 0 && (
+        <p className="identity-banner identity-banner-info" role="status">
+          {t("identity.notice.upgrade_unlinked", { list: dropped.join(", ") })}
+        </p>
+      )}
       {/* This origin was left for the user client. Say so instead of
           silently offering a fresh start, which is how one person ends up
           as two users on one hub. Not an automatic redirect: sending
@@ -622,7 +437,7 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
       )}
       {/* Each option says what it does to your keys — that is the only
           difference between them, and the one thing worth reading here. */}
-      <button className="choice primary" onClick={doGenerate}>
+      <button className="choice primary" onClick={() => void doGenerate()}>
         <span className="choice-title">{t("identity_setup.choose.create")}</span>
         <span className="choice-hint">{t("identity_setup.choose.create_hint")}</span>
       </button>

@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useHubCapabilities } from "../hooks/useHubCapabilities";
-import { HubAdminPage, type HubAdminPageProps, type RecoveryAdminRequest, type RolesSectionActions } from "@wavvon/ui";
+import { HubAdminPage, type HubAdminPageProps, type RolesSectionActions } from "@wavvon/ui";
+import { adminRecoveryQueue } from "../identity/recovery";
 import type { Hub, RoleInfo } from "../types";
 import {
   rolesActions,
@@ -85,13 +86,7 @@ export function HubAdminContainer({
   const hubCaps = useHubCapabilities(activeHubUrl || null);
   const settingsReadback = hubCaps.includes("settings.readback");
   const entryActions = useMemo(() => makeEntryActions(() => activeHubUrl, settingsReadback), [activeHubUrl, settingsReadback]);
-  const recoveryQueue = useMemo(() => (isAdmin && activeHubUrl
-    ? {
-        list: () => invoke<RecoveryAdminRequest[]>("list_admin_recovery_requests", { hubUrl: activeHubUrl }),
-        approve: (requestId: string) => invoke<void>("decide_recovery_request", { hubUrl: activeHubUrl, requestId, approve: true }),
-        deny: (requestId: string) => invoke<void>("decide_recovery_request", { hubUrl: activeHubUrl, requestId, approve: false }),
-      }
-    : undefined), [isAdmin, activeHubUrl]);
+  const recoveryQueue = useMemo(() => (isAdmin && activeHubUrl ? adminRecoveryQueue(activeHubUrl) : undefined), [isAdmin, activeHubUrl]);
   const badgeActions = useMemo(() => makeBadgeActions(() => activeHubUrl), [activeHubUrl]);
   const surveyBrowse = hubCaps.includes("channels.browse");
   const surveyActions = useMemo(() => makeSurveyActions(getActiveHubUrl, surveyBrowse), [activeHubUrl, surveyBrowse]);

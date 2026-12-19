@@ -1,9 +1,9 @@
 import { decryptArchive, encryptArchive, suggestArchiveFilename } from "@wavvon/sdk";
-import type { SubkeyCert } from "@wavvon/sdk";
 import { parseArchiveDocument, planRestore, type FullArchiveSectionActions } from "@wavvon/ui";
-import { listAccounts, resolveOrCreateAccount, switchAccount, SWITCH_BLOCKED_COOLDOWN } from "@identity/index";
+import { findAccountByPubkey, listAccounts, switchAccount, SWITCH_BLOCKED_COOLDOWN } from "@identity/index";
+import i18n from "@wavvon/i18n";
 import { assembleArchive } from "./dataExport";
-import { applyRestorePlan, readExistingAccountSnapshot, type ArchiveIdentityInput } from "./archiveRestore";
+import { applyRestorePlan, readExistingAccountSnapshot } from "./archiveRestore";
 import { newPackageId } from "@wavvon/ui";
 
 function download(text: string, filename: string) {
@@ -40,13 +40,10 @@ export function buildFullArchiveActions(cooldownMessage: string): FullArchiveSec
     async restoreArchive(source, passphrase) {
       const archive = parseArchiveDocument(await decryptArchive(source, passphrase));
       const wasFirstAccount = (await listAccounts()).length === 0;
-      const identity = archive.identity as unknown as ArchiveIdentityInput;
-      const { account } = await resolveOrCreateAccount(identity.seed_hex, {
-        master_pubkey: identity.master_pubkey,
-        device_label: identity.device_label,
-        subkey_cert: identity.subkey_cert as SubkeyCert | undefined,
-        account_label: identity.account_label,
-      });
+      // The archive carries data, not the identity: it restores into the
+      // identity when this device holds it (created, linked or recovered here).
+      const account = await findAccountByPubkey(archive.identity.identity_id);
+      if (!account) throw new Error(i18n.t("archive.restore.identity_missing"));
       const plan = planRestore(archive, await readExistingAccountSnapshot(account.id), newPackageId);
       await applyRestorePlan(account.id, plan);
       return { accountId: account.id, summary: plan.summary, wasFirstAccount };

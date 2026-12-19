@@ -82,16 +82,6 @@ export type {
   PostDetail,
 } from "@wavvon/ui";
 
-// ---- Device list ----
-
-export interface PairedDevice {
-  subkey_pubkey: string;
-  device_label: string;
-  issued_at: number;
-  not_after: number | null;
-  is_this_device: boolean;
-}
-
 // ---- Polls ----
 
 export type { Poll, RsvpStatus, EventRsvp, HubEvent, EventMoveAssignment } from "@wavvon/ui";

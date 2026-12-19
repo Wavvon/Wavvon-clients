@@ -1,60 +1,49 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { openSettingsSection } from "../helpers/settings";
-import { expectInHub, HUB_URL } from "./helpers/live";
+import { expectInHub, HUB_URL, newMemberPage, uniqueName } from "./helpers/live";
 
-// P27 — home-hub designation write. The owner publishes a master-signed
-// HomeHubList to the hub and it round-trips back on reload (proving the signed
-// envelope was accepted and stored). Previously web could only read it.
+// P27 — the home hub. Nothing picks one: the identity starts with none, and
+// until the user chooses one, direct messages, linking and recovery are shown
+// disabled with the reason (identity-control-ux.md §1-2). The owner chose this
+// hub during setup (helpers/live.ts chooseHomeHub), signed by its master
+// device; the page reads it back from the hub.
 
-async function openHomeHubs(page: import("@playwright/test").Page) {
+async function openIdentity(page: Page) {
   await page.locator(".user-menu-trigger:visible").click();
-
   await page.getByRole("menu").getByRole("menuitem", { name: "Profile", exact: true }).click();
-  await openSettingsSection(page, "Home hubs");
-  const section = page.locator(".home-hubs-section");
-  await expect(section).toBeVisible({ timeout: 10000 });
-  return section;
-}
-
-async function saveHomeHubs(page: import("@playwright/test").Page) {
-  const notice = page.locator(".settings-save-notice");
-  await notice.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(notice.getByText("Saved")).toBeVisible({ timeout: 10000 });
+  await openSettingsSection(page, "Identity & recovery");
+  await expect(page.getByRole("heading", { name: "Identity & recovery" })).toBeVisible({ timeout: 10000 });
 }
 
 const HUB_HOST = new URL(HUB_URL).host;
 
-test("publish a home-hub list and read it back", async ({ page }) => {
+test("the chosen home hub is read back from the hub", async ({ page }) => {
   await page.goto("/");
   await expectInHub(page);
+  await openIdentity(page);
+  await expect(page.getByText(HUB_HOST).first()).toBeVisible({ timeout: 10000 });
+  await expect(page.getByRole("button", { name: "Choose a home hub" })).toHaveCount(0);
 
-  let section = await openHomeHubs(page);
-
-  // Signing in publishes this hub as the first home hub on its own, so there
-  // is no first write left to make and no "Add this hub" button to click.
-  // The round-trip is proven by emptying the published list and putting it
-  // back: every assertion below reads what the hub serves, since the section
-  // loads from getHomeHubDesignation rather than from local state.
-  await expect(section.getByText(HUB_HOST, { exact: false }).first()).toBeVisible({ timeout: 10000 });
-  await section.getByRole("button", { name: "Remove" }).first().click();
-  await saveHomeHubs(page);
-
-  // An emptied list stays empty — nothing is added back on the next load.
+  // Not a local echo: a reload reads the signed list from the hub again.
   await page.reload();
   await expectInHub(page);
-  section = await openHomeHubs(page);
-  await expect(section.getByText(HUB_HOST, { exact: false })).toHaveCount(0);
+  await openIdentity(page);
+  await expect(page.getByText(HUB_HOST).first()).toBeVisible({ timeout: 10000 });
+});
 
-  // Put it back, so the DM specs later in the file still have a home hub.
-  await section.getByRole("combobox", { name: "Home hub URL" }).fill(HUB_URL);
-  await section.getByRole("button", { name: "Add", exact: true }).click();
-  await saveHomeHubs(page);
+test("an identity with no home hub is told what is off and why", async ({ browser }) => {
+  test.setTimeout(90000);
+  const { context, page } = await newMemberPage(browser, uniqueName("Homeless"), undefined, undefined, { homeHub: false });
+  try {
+    await openIdentity(page);
+    await expect(page.getByText(/You have no home hub\. Direct messages, linked devices and recovery are off/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Choose a home hub" }).first()).toBeEnabled();
 
-  // Reload: the hub must serve it again, marked main, which only
-  // happens if the signed write stuck.
-  await page.reload();
-  await expectInHub(page);
-  section = await openHomeHubs(page);
-  await expect(section.getByText(HUB_HOST, { exact: false }).first()).toBeVisible({ timeout: 10000 });
-  await expect(section.getByText("· main", { exact: false }).first()).toBeVisible();
+    // Devices: linking is shown, disabled, with the reason.
+    await openSettingsSection(page, "Devices");
+    await expect(page.getByRole("button", { name: "Link a device" })).toBeDisabled();
+    await expect(page.getByText("Choose a home hub first.").first()).toBeVisible();
+  } finally {
+    await context.close();
+  }
 });

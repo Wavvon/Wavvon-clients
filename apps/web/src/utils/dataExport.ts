@@ -1,23 +1,17 @@
-import type {
-  Conversation,
-  DmMessageFull,
-  HomeHubList,
-  RevocationEntry,
-  SignedPrefsBlob,
-  SubkeyCert,
-} from "@shared/types";
+import type { Conversation, DmMessageFull, HomeHubList, RevocationEntry, SubkeyCert } from "@shared/types";
 import type { SavedHub } from "@platform";
 import {
   getDmMessages as platformGetDmMessages,
   getHomeHubDesignation as platformGetHomeHubDesignation,
-  getPrefsBlob as platformGetPrefsBlob,
   listConversations as platformListConversations,
-  listDeviceCerts as platformListDeviceCerts,
-  listDeviceRevocations as platformListDeviceRevocations,
+  listOwnDevices,
+  NoHomeHubError,
+  NotOnHomeHubError,
   loadSavedHubs as platformLoadSavedHubs,
+  readOwnHomeHubs,
 } from "@platform";
-import { loadIdentity as platformLoadIdentity, publicKeyHex, masterPublicKeyHex, masterSeedHex } from "@identity/index";
-import { decryptPrefsBlob, derivePrefsBlobKey, verifyPrefsBlob, type PrefsBlobContents } from "@wavvon/sdk";
+import { activeIdentityKeys, loadIdentity as platformLoadIdentity, type IdentityRecord } from "@identity/index";
+import { PrefsBlobSync, type PrefsBlobContents } from "@wavvon/sdk";
 import {
   ARCHIVE_DOCUMENT_VERSION,
   ARCHIVE_KIND,
@@ -64,36 +58,13 @@ export function buildLocalPrefsSnapshot(loadSavedHubs: () => SavedHub[] = platfo
   };
 }
 
-/** Resolves the identity/master pubkey the hub keys designation, device, and
- * prefs-blob records under — a paired device's own seed is a subkey seed, not
- * the entropy the master keypair is HKDF-derived from (see HomeHubsSection.tsx). */
-export function resolveMasterPubkey(identity: ArchiveIdentity): string {
-  if (identity.subkey_cert && identity.master_pubkey) return identity.master_pubkey;
-  return masterPublicKeyHex(identity.seed_hex);
-}
-
-// Fetches and decrypts the E2E-encrypted hub-synced prefs blob. Returns null
-// (not an abort) for the two expected empty cases: a paired device with no
-// local entropy to derive the blob key, or no blob published yet (404).
-export async function resolveHubSyncedPrefs(
-  identity: ArchiveIdentity,
-  masterPubkey: string,
-  getPrefsBlob: (masterPubkey: string) => Promise<SignedPrefsBlob | null>,
-): Promise<PrefsBlobContents | null> {
-  if (identity.subkey_cert) return null;
-  const blob = await getPrefsBlob(masterPubkey);
-  if (!blob) return null;
-  if (!verifyPrefsBlob(blob)) throw new Error("Prefs blob signature verification failed.");
-  const blobKey = derivePrefsBlobKey(masterSeedHex(identity.seed_hex));
-  return decryptPrefsBlob(blob.ciphertext_hex, blobKey);
-}
-
 export interface ArchiveFetchers {
-  loadIdentity: () => Promise<ArchiveIdentity | null>;
-  getHomeHubDesignation: (pubkey: string) => Promise<HomeHubList | null>;
-  listDeviceCerts: (pubkey: string) => Promise<SubkeyCert[]>;
-  listDeviceRevocations: (pubkey: string) => Promise<RevocationEntry[]>;
-  getPrefsBlob: (masterPubkey: string) => Promise<SignedPrefsBlob | null>;
+  loadIdentity: () => Promise<IdentityRecord | null>;
+  getHomeHubDesignation: (identityId: string) => Promise<HomeHubList | null>;
+  /** The device certs and revocations the home hubs hold; empty with no home hub. */
+  listDevices: () => Promise<{ certs: SubkeyCert[]; revocations: RevocationEntry[] }>;
+  /** The synced preferences, decrypted with the blob key; null when there are none. */
+  readPrefs: () => Promise<PrefsBlobContents | null>;
   listConversations: () => Promise<Conversation[]>;
   getDmMessages: (conversationId: string) => Promise<DmMessageFull[]>;
   loadSavedHubs: () => SavedHub[];
@@ -101,12 +72,31 @@ export interface ArchiveFetchers {
   listLanguages: () => Promise<ArchiveLanguage[]>;
 }
 
+async function listDevices(): Promise<{ certs: SubkeyCert[]; revocations: RevocationEntry[] }> {
+  try {
+    const list = await listOwnDevices(true);
+    return { certs: list.devices.map((d) => d.record.signer_cert), revocations: [] };
+  } catch (e) {
+    // No home hub, or none reachable from here: there is no device list to export.
+    if (e instanceof NoHomeHubError || e instanceof NotOnHomeHubError) return { certs: [], revocations: [] };
+    throw e;
+  }
+}
+
+async function readPrefs(): Promise<PrefsBlobContents | null> {
+  const keys = await activeIdentityKeys();
+  if (!keys?.blobKey) return null;
+  const targets = await readOwnHomeHubs().catch(() => [] as string[]);
+  if (!targets.length) return null;
+  const pulled = await new PrefsBlobSync({ keys, targets }).pull();
+  return pulled?.contents ?? null;
+}
+
 export const defaultArchiveFetchers: ArchiveFetchers = {
   loadIdentity: platformLoadIdentity,
   getHomeHubDesignation: platformGetHomeHubDesignation,
-  listDeviceCerts: platformListDeviceCerts,
-  listDeviceRevocations: platformListDeviceRevocations,
-  getPrefsBlob: platformGetPrefsBlob,
+  listDevices,
+  readPrefs,
   listConversations: platformListConversations,
   getDmMessages: platformGetDmMessages,
   loadSavedHubs: platformLoadSavedHubs,
@@ -126,18 +116,16 @@ export async function assembleArchive(
   opts: AssembleArchiveOptions = {},
   fetchers: ArchiveFetchers = defaultArchiveFetchers,
 ): Promise<ArchiveDocument> {
-  const identity = await fetchers.loadIdentity();
-  if (!identity) throw new Error("No identity found on this device.");
-  // DM conversations are addressed by the device/canonical pubkey; the
-  // designation, device-cert, and prefs-blob records are keyed by the
-  // (HKDF-derived, distinct) master pubkey — see resolveMasterPubkey().
-  const myPubkey = publicKeyHex(identity.seed_hex);
-  const masterPubkey = resolveMasterPubkey(identity);
+  const record = await fetchers.loadIdentity();
+  if (!record) throw new Error("No identity found on this device.");
+  // Everything is keyed by the identity id: DMs, the home hub list, devices
+  // and the prefs blob (identity-control.md §3).
+  const myPubkey = record.id;
+  const identity: ArchiveIdentity = { identity_id: record.id, account_label: record.account_label, device_label: record.keys.device_label };
 
-  const designation = await fetchers.getHomeHubDesignation(masterPubkey);
-  const subkeyCerts = await fetchers.listDeviceCerts(masterPubkey);
-  const revocations = await fetchers.listDeviceRevocations(masterPubkey);
-  const hubSyncedPrefs = await resolveHubSyncedPrefs(identity, masterPubkey, fetchers.getPrefsBlob);
+  const designation = await fetchers.getHomeHubDesignation(myPubkey);
+  const { certs: subkeyCerts, revocations } = await fetchers.listDevices();
+  const hubSyncedPrefs = await fetchers.readPrefs();
 
   const conversations = await fetchers.listConversations();
   const dms: DmArchiveConversation[] = [];
@@ -153,10 +141,6 @@ export async function assembleArchive(
   if (hubSyncedPrefs) {
     prefs.hub_synced = hubSyncedPrefs;
     prefs.gap_note = null;
-  } else if (identity.subkey_cert) {
-    prefs.gap_note =
-      "This is a paired device — hub-synced preferences (blocked users, cross-device voice " +
-      "settings) can only be decrypted from the entropy-holding device that set them up.";
   }
 
   return {

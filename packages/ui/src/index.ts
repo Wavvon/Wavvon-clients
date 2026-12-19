@@ -88,7 +88,6 @@ export { ErrorRetry } from "./components/ErrorRetry";
 export { HubRefusedPanel } from "./components/HubRefusedPanel";
 export { DisplayNamePrompt } from "./components/DisplayNamePrompt";
 export { FocusTrap } from "./components/FocusTrap";
-export { IdentityBackupPrompt } from "./components/identity/IdentityBackupPrompt";
 export { JoinForm } from "./components/JoinForm";
 export { ApplicationPanel } from "./components/ApplicationPanel";
 export { ApplicationPreview } from "./components/ApplicationPreview";
@@ -548,13 +547,8 @@ export type {
   TrustedCertType,
   ChallengeMode,
   ChallengeDifficulty,
-  RecoveryContactItem,
   RecoveryAdminRequest,
-  RecoveryRequestBundle,
-  RecoveryRequestToAttest,
-  RecoveryPerson,
 } from "./types";
-export type { RecoveryContactsSectionActions } from "./components/settings/RecoveryContactsSection";
 
 // Shared app-orchestration hooks (used by both web and desktop App.tsx).
 export { useNoticeToast } from "./hooks/useNoticeToast";
@@ -609,10 +603,16 @@ export type { SettingRowProps } from "./components/SettingRow";
 export { AppearanceSettings } from "./components/settings/appearance/AppearanceSettings";
 export { AccountPage } from "./components/settings/account/AccountPage";
 export type { AccountRowData } from "./components/settings/account/AccountRows";
-export { RecoveryPage } from "./components/settings/recovery/RecoveryPage";
 export { DevicesPage } from "./components/settings/devices/DevicesPage";
-export type { DeviceRowData } from "./components/settings/devices/DevicesPage";
-export { HomeHubsPage } from "./components/settings/homehubs/HomeHubsPage";
+export { IdentityRecoveryPage, WarningTriangle } from "./components/identity/IdentityRecoveryPage";
+export { RecoverySetupWizard } from "./components/identity/RecoverySetupWizard";
+export type { DraftGuardian, HubOption, PolicyReview, RecoverySetupActions } from "./components/identity/RecoverySetupWizard";
+export { RecoveryInProgressBanner, IdentityNoticesBar, IdentityBannerStack, guardianKindList } from "./components/identity/IdentityBanners";
+export { RecoverIdentityFlow } from "./components/identity/RecoverIdentityFlow";
+export type { RecoverActions, RecoveryAttemptView, RecoveryFactorState, BackupHint } from "./components/identity/RecoverIdentityFlow";
+export { FriendApprovalCard } from "./components/identity/FriendApprovalCard";
+export { QrCode } from "./components/identity/QrCode";
+export { identityErrorText } from "./utils/identityErrorText";
 export { PrivacyPage } from "./components/settings/privacy/PrivacyPage";
 export type { BlockedRow } from "./components/settings/privacy/BlockedCard";
 export type { DirectoryActions } from "./components/settings/privacy/DirectoryCard";
@@ -679,3 +679,5 @@ export {
 export type { StatusColours } from "./themes/statusColours";
 export { hubErrorText } from "./utils/hubErrorText";
 export { FORUM_CHANGED } from "./utils/forumChanged";
+
+export * from "./identityTypes";

@@ -59,6 +59,10 @@ export interface WsHandlers {
   onVoiceMove?: (e: object) => void;
   /** The hub dropped us from a voice room (`voice.kick`); it has already removed us. */
   onVoiceKicked?: (e: object) => void;
+  /** The identity layer: a chain moved, a recovery was opened, a friend's
+   *  approval is asked, a device list changed. The device layer also reads
+   *  these straight off the stream. */
+  onIdentityEvent?: (e: { type: string } & Record<string, unknown>, hubId: string) => void;
 }
 
 // Frames the hub sends that this client has no use for here. The voice key
@@ -68,7 +72,7 @@ export interface WsHandlers {
 const IGNORED: ReadonlySet<string> = new Set([
   "voice_key_received", "voice_key_request", "voice_rtc_answer",
   "hello", "hub_event", "replay_complete", "replay_unavailable",
-  "recovery_attestation_requested", "webhook_disabled", "mini_app_message",
+  "webhook_disabled", "mini_app_message",
 ]);
 
 /**
@@ -212,6 +216,11 @@ export class HubWebSocket {
       h.onVoiceMove?.(tagged);
     } else if (type === "voice_kicked") {
       h.onVoiceKicked?.(tagged);
+    } else if (
+      type === "identity_control_changed" || type === "identity_recovery_requested"
+      || type === "recovery_approval_requested" || type === "dm_devices_changed"
+    ) {
+      h.onIdentityEvent?.(tagged as { type: string } & Record<string, unknown>, this.hub_id);
     } else if (type !== "pong" && !IGNORED.has(type)) {
       console.warn(`[ws] frame "${type}" from ${this.hub_id} has no handler`, ev);
     }

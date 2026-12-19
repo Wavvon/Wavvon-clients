@@ -60,6 +60,7 @@ interface Props {
   canMoveMembers: boolean;
   openFriends: () => void;
   openVoiceSettings: () => void;
+  onChooseHomeHub?: () => void;
   onDragEnd: (event: DragEndEvent) => void;
   onSetChannelShown?: (channelIds: string[], shown: boolean) => Promise<void>;
   onChangeSurveyAnswers?: () => void;
@@ -98,7 +99,7 @@ export function ChannelSidebarContainer({
   openHubAdmin, openHubAdminInvites, setShowQuickInvite,
   openCreateChannelUnder, onChannelContextMenu,
   setShowCreateChannel, setChannelSettingsModal,
-  leaveVoiceChannel, canMoveMembers, openFriends, openVoiceSettings, onDragEnd,
+  leaveVoiceChannel, canMoveMembers, openFriends, openVoiceSettings, onChooseHomeHub, onDragEnd,
   onSetChannelShown, onChangeSurveyAnswers,
   showWhisperPanel, setShowWhisperPanel, soundboardChipsByChannel,
   whisperReplyBind, onSetWhisperReplyBind,
@@ -151,6 +152,7 @@ export function ChannelSidebarContainer({
       selfDeafened={voice.selfDeafened}
       micBelowGate={voice.micBelowGate}
       onOpenVoiceSettings={openVoiceSettings}
+      onChooseHomeHub={onChooseHomeHub}
       users={users}
       dmPeerNames={dms.peerNames}
       publicKey={publicKey}

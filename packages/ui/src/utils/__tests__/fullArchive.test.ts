@@ -27,7 +27,7 @@ function makeArchive(overrides: Partial<ArchiveDocument> = {}): ArchiveDocument 
     version: ARCHIVE_DOCUMENT_VERSION,
     kind: ARCHIVE_KIND,
     exported_at: 1700000000,
-    identity: { seed_hex: "aa".repeat(32), security_nonce: 0, security_level: 0 },
+    identity: { identity_id: "aa".repeat(32), account_label: "Me", device_label: "Laptop" },
     home_hubs: { designations: [] },
     devices: { subkey_certs: [], revocations: [] },
     prefs: {
@@ -54,7 +54,7 @@ function without(key: string): string {
 describe("parseArchiveDocument", () => {
   it("accepts a well-formed archive", () => {
     const archive = makeArchive();
-    expect(parseArchiveDocument(JSON.stringify(archive)).identity.seed_hex).toBe(archive.identity.seed_hex);
+    expect(parseArchiveDocument(JSON.stringify(archive)).identity.identity_id).toBe(archive.identity.identity_id);
   });
 
   it("names what is wrong with a file it refuses", () => {

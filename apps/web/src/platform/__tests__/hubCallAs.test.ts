@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import { IdentityKeys } from "@wavvon/sdk";
+import { TEST_KEYS, testRecord } from "./testKeys";
 import { setActiveAccountId, type IdentityRecord } from "../../identity/store";
 import { setSession, setActiveHubId, resetHubSessions } from "../session";
 import { stubFetch, clientFor } from "./fetchStub";
@@ -37,19 +39,9 @@ const HUB_ID = "hub-pub-key";
 const ACTIVE_ID = "active-acct";
 const OTHER_ID = "other-acct";
 
-const activeAccount: IdentityRecord = {
-  id: ACTIVE_ID,
-  seed_hex: "aa".repeat(32),
-  security_nonce: 0,
-  security_level: 0,
-};
+const activeAccount: IdentityRecord = testRecord(TEST_KEYS, { id: ACTIVE_ID });
 
-const otherAccount: IdentityRecord = {
-  id: OTHER_ID,
-  seed_hex: "ff".repeat(32),
-  security_nonce: 0,
-  security_level: 0,
-};
+const otherAccount: IdentityRecord = testRecord(await IdentityKeys.create(), { id: OTHER_ID });
 
 function resetStorages() {
   for (const k of Object.keys(localStorageData)) delete localStorageData[k];

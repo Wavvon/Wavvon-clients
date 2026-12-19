@@ -49,10 +49,10 @@ export function useRemoveHubConfirm(removeHub: (hubId: string, leave?: boolean) 
         .catch(() => {});
     }
 
-    void invoke<{ hubs: string[] } | null>("get_home_hub_list")
-      .then((designation) => {
-        if (!designation) return;
-        setHomeHub(homeHubStatus(designation.hubs, hub?.hub_url ?? ""));
+    void invoke<string[]>("identity_home_hubs", { fresh: false })
+      .then((hubs) => {
+        if (hubs.length === 0) return;
+        setHomeHub(homeHubStatus(hubs, hub?.hub_url ?? ""));
       })
       .catch(() => {
         /* leave it null — the dialog then says nothing about home hubs */

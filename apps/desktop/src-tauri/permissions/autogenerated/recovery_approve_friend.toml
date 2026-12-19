@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-recovery-approve-friend"
+description = "Enables the recovery_approve_friend command without any pre-configured scope."
+commands.allow = ["recovery_approve_friend"]
+
+[[permission]]
+identifier = "deny-recovery-approve-friend"
+description = "Denies the recovery_approve_friend command without any pre-configured scope."
+commands.deny = ["recovery_approve_friend"]

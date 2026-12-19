@@ -3,7 +3,7 @@ import type { MePatch } from "./profiles";
 import { getSession, hubSupports } from "../session";
 import { seatOf } from "../seat";
 import { getHomeHubDesignation } from "./identity";
-import { loadIdentity, masterPubkeyOf } from "../../identity/store";
+import { loadIdentity } from "../../identity/store";
 import type { FavoriteHub } from "@shared/types";
 import { BADGES_EARNED_CAP, BADGES_HIDE_CAP, readHubBadges, withProgramNames, type EarnedHubBadge, type RawHubProfile } from "@wavvon/ui";
 
@@ -173,11 +173,11 @@ export async function setFindableByAllies(hubId: string, value: boolean): Promis
   const s = sessionOf(hubId);
   if (value) {
     const identity = await loadIdentity();
-    const list = identity ? await getHomeHubDesignation(masterPubkeyOf(identity)) : null;
+    const list = identity ? await getHomeHubDesignation(identity.id) : null;
     if (list) {
       // 409: the hub already holds this very list, which is all this step is for.
       await hubCallWithToken(s.hub_url, s.token, (rest) =>
-        rest.POST("/identity/{pubkey}/designation", { params: { path: { pubkey: list.master_pubkey } }, body: list }),
+        rest.POST("/identity/{pubkey}/designation", { params: { path: { pubkey: list.identity_id } }, body: list }),
       ).catch((e) => { if (!(e instanceof HubApiError && e.status === 409)) throw e; });
     }
   }

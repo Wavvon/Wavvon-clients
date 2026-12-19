@@ -1,34 +1,27 @@
-import {
-  WavvonClient,
-  deviceIdentity,
-  dhScalarFromSeed,
-  identityFromSeed,
-  type Identity,
-  type RetryOptions,
-  type Session,
-} from "@wavvon/sdk";
-import { loadIdentity } from "../identity/store";
-import { dmStore } from "./dmStore";
+import { WavvonClient, type IdentityKeys, type RetryOptions, type Session } from "@wavvon/sdk";
+import { identityKeys, loadIdentity, type IdentityRecord } from "../identity/store";
+import { keyStoreFor } from "./keyStore";
 import { allSessions, getSessionClient, setSession, setSessionClient } from "./session";
 import { loadSavedHubs, saveToken } from "./storage";
 
+/** What a login needs: the device's keys (they present the cert and the
+ *  control chain) and the proof of work, plus whose key store the device
+ *  layer uses. */
 export interface HubLoginIdentity {
-  seed_hex: string;
+  accountId: string;
+  keys: IdentityKeys;
   security_nonce: number;
   security_level: number;
-  subkey_cert?: unknown;
-  /** A paired device's unwrapped canonical DH scalar. */
-  canonical_dh_priv_hex?: string;
 }
 
-export function sdkIdentity(id: HubLoginIdentity): Identity {
-  return id.subkey_cert
-    ? deviceIdentity({
-        seed: id.seed_hex,
-        subkeyCert: id.subkey_cert as Parameters<typeof deviceIdentity>[0]["subkeyCert"],
-        dhScalar: id.canonical_dh_priv_hex ?? dhScalarFromSeed(id.seed_hex),
-      })
-    : identityFromSeed(id.seed_hex);
+/** The login identity of a stored account. */
+export async function loginIdentity(record: IdentityRecord): Promise<HubLoginIdentity> {
+  return {
+    accountId: record.id,
+    keys: await identityKeys(record),
+    security_nonce: record.security_nonce,
+    security_level: record.security_level,
+  };
 }
 
 // A person is waiting on every call: three attempts at most, each bounded by
@@ -69,18 +62,22 @@ export async function clientForToken(
   const known = getSessionClient(hubUrl, token);
   if (known) return known;
 
-  const identity = opts.identity ?? (await loadIdentity());
-  if (!identity) throw new Error("No identity");
+  let identity = opts.identity;
+  if (!identity) {
+    const record = await loadIdentity();
+    if (!record) throw new Error("No identity");
+    identity = await loginIdentity(record);
+  }
 
   let current = token;
   const capabilities = allSessions().find((s) => s.hub_url === hubUrl && s.token === token)?.capabilities;
   const client = new WavvonClient({
     hubUrl,
-    identity: sdkIdentity(identity),
+    identity: identity.keys,
     session: { token, scope: "member", canonicalPubkey: "" },
     retry: SESSION_RETRY,
     capabilities,
-    dhPins: dmStore(),
+    keyStore: keyStoreFor(identity.accountId),
     securityNonce: identity.security_nonce,
     securityLevel: identity.security_level,
     onSession: (session) => {
@@ -91,5 +88,16 @@ export async function clientForToken(
     },
   });
   setSessionClient(hubUrl, token, client);
+  // Every client of the account has its own device layer over one key store:
+  // the first one makes this install's device DM key, the rest must find it
+  // rather than each make one.
+  let made = deviceKeyMade.get(identity.accountId);
+  if (!made) {
+    made = client.devices().ownKey().catch(() => undefined);
+    deviceKeyMade.set(identity.accountId, made);
+  }
+  await made;
   return client;
 }
+
+const deviceKeyMade = new Map<string, Promise<unknown>>();

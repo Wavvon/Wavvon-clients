@@ -1,7 +1,8 @@
 import { vi } from "vitest";
 import { clientForToken } from "../hubClients";
+import { testLogin } from "./testKeys";
 
-export const TEST_IDENTITY = { seed_hex: "ab".repeat(32), security_nonce: 0, security_level: 0 };
+export const TEST_IDENTITY = testLogin();
 
 type Handler = (url: string, init?: RequestInit) => unknown;
 

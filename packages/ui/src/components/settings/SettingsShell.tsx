@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { CloseIcon } from "../Icons";
+import { WarningTriangle } from "../identity/IdentityRecoveryPage";
 import { searchSettings } from "./settingsSearch";
 import { SaveNotice } from "./SaveNotice";
 import { useCloseGuard } from "./CloseGuard";
@@ -15,6 +16,8 @@ export interface SettingsMenuItem<TId extends string = string> {
   count?: number;
   /** Accessible label for a dot: something here needs the user. */
   attention?: string;
+  /** Accessible label for a yellow warning triangle: something here is not set up and it costs the user. */
+  warning?: string;
   /** Why the viewer cannot open this page: the entry is drawn greyed, with the
    *  reason as its tooltip, and cannot be selected. It carries no badge, and
    *  the search lists it marked the same way. */
@@ -97,13 +100,14 @@ export function SettingsShell<TId extends string>({
           type="button"
           className={`settings-menu-item${current ? " active" : ""}`}
           aria-current={current ? "page" : undefined}
-          title={i.disabled ?? i.attention}
+          title={i.disabled ?? i.warning ?? i.attention}
           aria-disabled={i.disabled !== undefined || undefined}
           onClick={() => i.disabled === undefined && go(i.id)}
         >
           <span className="settings-menu-label">{i.label}</span>
           {!i.disabled && i.count !== undefined && i.count > 0 && <span className="settings-menu-count">{i.count}</span>}
           {!i.disabled && i.attention && <span className="settings-nav-dot" role="img" aria-label={i.attention} />}
+          {!i.disabled && i.warning && <WarningTriangle label={i.warning} />}
         </button>
       </li>
     );

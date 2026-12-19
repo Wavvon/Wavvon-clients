@@ -11,11 +11,10 @@ import {
   switchCooldownRemainingMs,
   SWITCH_BLOCKED_COOLDOWN,
   setAccountOrder,
-  holdsMasterSeed,
-  seedToPhrase,
+  isMasterDevice,
   type IdentityRecord,
 } from "@identity/index";
-import { identityNeedsBackup, markIdentityBackedUp } from "../../utils/identityBackup";
+import { readOwnHomeHubs } from "@platform";
 import { downloadFile } from "../../utils/downloadFile";
 import { IdentitySetupScreen } from "@components/identity/IdentitySetupScreen";
 import { AccountPage, ExportIdentityModal, IdentityModal, type FullArchiveSectionActions } from "@wavvon/ui";
@@ -31,29 +30,22 @@ function shortFingerprint(id: string): string {
 const UNDO_MS = 8000;
 
 interface Props {
-  recoveryPhrase: string | null;
-  onShowRecovery: () => void;
   canExportArchive: boolean;
   archiveActions: FullArchiveSectionActions;
   // Whether this device's active account is currently joined to a voice
   // channel — switching is blocked outright while true (not auto-left).
   inVoice?: boolean;
-  onBackedUp?: () => void;
 }
 
 // Accounts are device-local: this list is just every row in the identity
 // store (see identity/store.ts) — there is no server-side account registry
 // and nothing here is ever synced to a hub.
-export function AccountsSwitcherSection({ inVoice = false, onBackedUp, recoveryPhrase, onShowRecovery, canExportArchive, archiveActions }: Props) {
+export function AccountsSwitcherSection({ inVoice = false, canExportArchive, archiveActions }: Props) {
   const { t } = useTranslation();
   const [accounts, setAccounts] = useState<IdentityRecord[] | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [removeConfirmText, setRemoveConfirmText] = useState("");
-  // An identity that never left this device: its phrase shown inline, or the
-  // user's explicit choice to delete it anyway.
-  const [removePhrase, setRemovePhrase] = useState<string | null>(null);
-  const [removeAnyway, setRemoveAnyway] = useState(false);
   const [pendingRemoval, setPendingRemoval] = useState<IdentityRecord | null>(null);
   const pendingRef = useRef<{ id: string; wasActive: boolean; timer: ReturnType<typeof setTimeout> } | null>(null);
   const [showAdd, setShowAdd] = useState(false);
@@ -93,13 +85,15 @@ export function AccountsSwitcherSection({ inVoice = false, onBackedUp, recoveryP
     }
   }
 
-  // One account, encrypted in the browser and downloaded as a .wavvon-backup.
+  // One account as a .wavvon-backup: the identity id, its label and its home
+  // hubs, encrypted in the browser. It holds no key: importing it fills in the
+  // recovery screen (identity-control-ux.md §9).
   async function exportBackup(account: IdentityRecord, passphrase: string) {
     const label = account.account_label || formatPubkey(account.id);
-    const envelope = await encryptBackup({ label, secret_key_hex: account.seed_hex }, passphrase);
+    // Read from every hub this account is on, not only the active one.
+    const homeHubs = account.id === activeId ? await readOwnHomeHubs(true) : [];
+    const envelope = await encryptBackup({ label, identity_id: account.id, home_hubs: homeHubs }, passphrase);
     downloadFile(JSON.stringify(envelope), suggestBackupFilename(label));
-    markIdentityBackedUp(account.id);
-    onBackedUp?.();
   }
 
   async function renameTo(account: IdentityRecord, label: string) {
@@ -110,14 +104,6 @@ export function AccountsSwitcherSection({ inVoice = false, onBackedUp, recoveryP
   function startRemove(id: string) {
     setRemovingId(id);
     setRemoveConfirmText("");
-    setRemovePhrase(null);
-    setRemoveAnyway(false);
-  }
-
-  function showPhraseBeforeRemoval(account: IdentityRecord) {
-    setRemovePhrase(seedToPhrase(account.seed_hex));
-    markIdentityBackedUp(account.id);
-    onBackedUp?.();
   }
 
   // The delete is written only once the undo window closes, so an undo just
@@ -126,7 +112,6 @@ export function AccountsSwitcherSection({ inVoice = false, onBackedUp, recoveryP
     if (removeConfirmText.trim().toLowerCase() !== shortFingerprint(account.id)) return;
     void commitRemoval();
     setRemovingId(null);
-    setRemovePhrase(null);
     pendingRef.current = {
       id: account.id,
       wasActive: account.id === activeId,
@@ -167,14 +152,13 @@ export function AccountsSwitcherSection({ inVoice = false, onBackedUp, recoveryP
   const removingAccount = accounts?.find((a) => a.id === removingId) ?? null;
   const exportingAccount = accounts?.find((a) => a.id === exportingId) ?? null;
 
-  const activeRecord = accounts?.find((a) => a.id === activeId);
   const rows = (accounts ?? []).filter((a) => a.id !== pendingRemoval?.id).map((a) => ({
     id: a.id,
     label: a.account_label || null,
     name: a.account_label || formatPubkey(a.canonical_pubkey ?? a.id),
     publicKey: a.canonical_pubkey ?? a.id,
     active: a.id === activeId,
-    exportable: holdsMasterSeed(a),
+    exportable: true,
   }));
 
   return (
@@ -187,10 +171,6 @@ export function AccountsSwitcherSection({ inVoice = false, onBackedUp, recoveryP
       onRemove={startRemove}
       onReorder={(ids) => void persistOrder(ids)}
       onAdd={() => setShowAdd(true)}
-      needsBackup={identityNeedsBackup(activeRecord)}
-      recoveryPhrase={recoveryPhrase}
-      phraseHeldElsewhere={activeRecord ? !holdsMasterSeed(activeRecord) : false}
-      onShowPhrase={onShowRecovery}
       fullArchive={{ canExport: canExportArchive, actions: archiveActions }}
       accountNotices={
         <>
@@ -206,59 +186,34 @@ export function AccountsSwitcherSection({ inVoice = false, onBackedUp, recoveryP
           {removingAccount && (() => {
         const account = removingAccount;
         const fp = shortFingerprint(account.id);
-        const unsaved = identityNeedsBackup(account);
-        const paired = !holdsMasterSeed(account);
+        const master = isMasterDevice(account);
         return (
           <div className="account-remove-panel" role="group" aria-label={t("settings.account.accounts.remove_title", { label: account.account_label || formatPubkey(account.id) })}>
             <strong>{t("settings.account.accounts.remove_title", { label: account.account_label || formatPubkey(account.id) })}</strong>
-
-              {removePhrase ? (
-                <>
-                  <p className="muted" style={{ margin: 0 }}>{t("settings.account.accounts.remove_phrase_hint")}</p>
-                  <code style={{ display: "block", margin: "6px 0", userSelect: "all" }}>{removePhrase}</code>
-                </>
-              ) : unsaved ? (
-                <p className="error-text" style={{ margin: 0 }}>{t("settings.account.accounts.remove_unsaved_warning")}</p>
-              ) : (
-                <p className="muted" style={{ margin: 0 }}>
-                  {t(paired ? "settings.account.accounts.remove_paired_hint" : "settings.account.accounts.remove_backed_up_hint")}{" "}
-                  {t("settings.account.accounts.remove_type_fingerprint")}
-                </p>
-              )}
-              {unsaved && !removePhrase && !removeAnyway ? (
-                <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginTop: 6 }}>
-                  <button type="button" className="btn-small" onClick={() => showPhraseBeforeRemoval(account)}>
-                    {t("settings.account.accounts.remove_show_phrase")}
-                  </button>
-                  <button type="button" className="btn-small btn-secondary" onClick={() => setRemovingId(null)}>
-                    {t("settings.account.accounts.remove_cancel")}
-                  </button>
-                  <button type="button" className="btn-small btn-danger" onClick={() => setRemoveAnyway(true)}>
-                    {t("settings.account.accounts.remove_anyway")}
-                  </button>
-                </div>
-              ) : (
-                <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginTop: 6 }}>
-                  <input
-                    type="text"
-                    value={removeConfirmText}
-                    onChange={(e) => setRemoveConfirmText(e.target.value)}
-                    placeholder={t("settings.account.accounts.remove_confirm_placeholder", { fingerprint: fp })}
-                    style={{ fontFamily: "monospace" }}
-                  />
-                  <button
-                    type="button"
-                    className="btn-small btn-secondary"
-                    disabled={removeConfirmText.trim().toLowerCase() !== fp}
-                    onClick={() => confirmRemove(account)}
-                  >
-                    {t("settings.account.accounts.remove_confirm_button")}
-                  </button>
-                  <button type="button" className="btn-small btn-secondary" onClick={() => setRemovingId(null)}>
-                    {t("settings.account.accounts.remove_cancel")}
-                  </button>
-                </div>
-              )}
+            <p className={master ? "error-text" : "muted"} style={{ margin: 0 }}>
+              {t(master ? "settings.account.accounts.remove_master_warning" : "settings.account.accounts.remove_paired_hint")}{" "}
+              {t("settings.account.accounts.remove_type_fingerprint")}
+            </p>
+            <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginTop: 6 }}>
+              <input
+                type="text"
+                value={removeConfirmText}
+                onChange={(e) => setRemoveConfirmText(e.target.value)}
+                placeholder={t("settings.account.accounts.remove_confirm_placeholder", { fingerprint: fp })}
+                style={{ fontFamily: "monospace" }}
+              />
+              <button
+                type="button"
+                className="btn-small btn-secondary"
+                disabled={removeConfirmText.trim().toLowerCase() !== fp}
+                onClick={() => confirmRemove(account)}
+              >
+                {t("settings.account.accounts.remove_confirm_button")}
+              </button>
+              <button type="button" className="btn-small btn-secondary" onClick={() => setRemovingId(null)}>
+                {t("settings.account.accounts.remove_cancel")}
+              </button>
+            </div>
           </div>
         );
       })()}

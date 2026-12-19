@@ -48,7 +48,7 @@ function makeArchive(overrides: Partial<ArchiveDocument> = {}): ArchiveDocument 
     version: ARCHIVE_DOCUMENT_VERSION,
     kind: ARCHIVE_KIND,
     exported_at: 1700000000,
-    identity: { seed_hex: "aa".repeat(32), security_nonce: 0, security_level: 0 },
+    identity: { identity_id: "aa".repeat(32) },
     home_hubs: { designations: [] },
     devices: { subkey_certs: [], revocations: [] },
     prefs: {

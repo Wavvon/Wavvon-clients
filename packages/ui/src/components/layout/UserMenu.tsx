@@ -22,7 +22,8 @@ export interface UserMenuProps {
   /** Opens settings on a tab id: profile, accounts, devices, privacy,
    *  notifications, appearance, voice, help, about. */
   onOpenSettings: (tab: string) => void;
-  /** The account has no backup yet: marked on the trigger and its entry. */
+  /** The identity has no home hub, no recovery, or a review pending: marked
+   *  on the trigger and on the Identity & recovery entry. */
   settingsNeedsAttention?: boolean;
   accounts?: MenuAccount[];
   onSwitchAccount?: (id: string) => void;
@@ -44,6 +45,7 @@ const STATUS_HINT: Partial<Record<PresenceStatus, string>> = {
 
 const SECTIONS = [
   { tab: "account", key: "settings.menu.user.account", device: false },
+  { tab: "recovery", key: "settings.menu.user.recovery", device: false },
   { tab: "devices", key: "settings.tabs.devices", device: false },
   { tab: "privacy", key: "settings.menu.user.privacy", device: false },
   { tab: "notifications", key: "settings.tabs.notifications", device: true },
@@ -120,7 +122,7 @@ export function UserMenu(p: UserMenuProps) {
       >
         <Avatar src={p.avatar} name={p.name} pubkey={p.publicKey} size={32} self />
         <span className={`user-status-dot status-${p.status}`} />
-        {p.settingsNeedsAttention && <span className="gear-attention-dot" aria-label={t("settings.identity_backup.badge")} />}
+        {p.settingsNeedsAttention && <span className="gear-attention-dot" aria-label={t("identity.attention.badge")} />}
       </button>
 
       {open && (
@@ -182,10 +184,10 @@ export function UserMenu(p: UserMenuProps) {
               <button key={s.tab} type="button" role="menuitem" className="user-menu-item" onClick={() => act(() => p.onOpenSettings(s.tab))}>
                 <Glyph d={ICON[s.tab]} className="user-menu-icon" />
                 <span className="user-menu-item-label">{t(s.key)}</span>
-                {s.tab === "account" && p.settingsNeedsAttention && (
+                {s.tab === "recovery" && p.settingsNeedsAttention && (
                   <>
-                    <span className="user-menu-attention">{t("user_menu.backup_now")}</span>
-                    <span className="settings-nav-dot" aria-label={t("settings.identity_backup.badge")} />
+                    <span className="user-menu-attention">{t("user_menu.identity_attention")}</span>
+                    <span className="settings-nav-dot" aria-label={t("identity.attention.badge")} />
                   </>
                 )}
                 {s.device && <span className="user-menu-hint">{t("user_menu.this_device")}</span>}

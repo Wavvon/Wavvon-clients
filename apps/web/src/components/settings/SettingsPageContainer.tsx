@@ -49,8 +49,6 @@ export function SettingsPageContainer({
           settingsProfile.setMentionPingEnabled(v);
           try { setScoped("wavvon.mentionPing", v ? "1" : "0"); } catch {}
         }}
-        recoveryPhrase={settingsProfile.recoveryPhrase}
-        onShowRecovery={settingsProfile.handleShowRecovery}
         blocks={Array.from(blockedUsers).map((p) => ({ pubkey: p, since: 0 }))}
         onUnblock={onUnblock}
         knownNames={knownNames}

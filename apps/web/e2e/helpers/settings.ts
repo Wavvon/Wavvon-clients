@@ -13,15 +13,16 @@ const USER_ENTRY: Record<string, string> = {
   "About & credits": "Help and information",
   "Help & FAQ": "Help and information",
   "Manage accounts": "Account and backup",
-  Recovery: "Recovery",
+  Recovery: "Identity & recovery",
+  "Identity & recovery": "Identity & recovery",
   Devices: "Devices",
-  "Home hubs": "Home hubs",
   "Blocked users": "Privacy and blocks",
 };
 
-// A count pill is part of the accessible name ("Requests 2").
+// A count pill is part of the accessible name ("Requests 2"), and so is the
+// label of a warning triangle ("Identity & recovery Needs a home hub…").
 function menuName(entry: string) {
-  return new RegExp("^" + entry + "( \\d+)?$");
+  return new RegExp("^" + entry.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "( \\d+)?( [A-Z].*)?$");
 }
 
 /** Opens a user-settings page by its menu entry (the settings must already be open). */

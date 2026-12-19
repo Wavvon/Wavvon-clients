@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { getDmMessages, sendDm, createConversation, getConversation, HubApiError, acceptDhKey, dmPeerKeyChanged, DhKeyChangedError } from "@platform";
-import { useDmDrafts, type EncryptionWarning } from "@wavvon/ui";
+import { getDmMessages, sendDm, createConversation, getConversation, HubApiError, acceptDeviceKey, acceptIdentityHead, dmSecurityState, onDmNotice } from "@platform";
+import { useDmDrafts, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
 import { loadDmPeerNames, rememberDmPeerName } from "../utils/dmPeerNames";
 import type { Conversation, DmMessage } from "@shared/types";
 
@@ -44,36 +44,49 @@ export function useDms({
   const { draft, setText, setAttachments, attachFiles, clearDraft } =
     useDmDrafts(selectedConversation?.id ?? null, DM_ATTACHMENTS_CAP_B64, showHubError);
   const [encryptionWarning, setEncryptionWarning] = useState<EncryptionWarning | null>(null);
-  // The peer of the open conversation whose DH key changed since we pinned
-  // it; sending is refused until the user accepts the new key.
-  const [keyChangedPeer, setKeyChangedPeer] = useState<string | null>(null);
+  // What the open conversation shows about devices: an identity conflict
+  // (blocks it whole), devices left out because their key changed (only
+  // those), and the device notices (multi-device-dms.md §7).
+  const [dmSecurity, setDmSecurity] = useState<DmSecurityState | null>(null);
   const selectedConvRef = useRef<Conversation | null>(null);
   useEffect(() => {
     selectedConvRef.current = selectedConversation;
   }, [selectedConversation]);
 
-  // Asked again on every message that arrives in the open conversation, so a
-  // key that changes while it is open shows without a reload.
-  async function checkPeerKey(conv: Conversation) {
-    const peer = await dmPeerKeyChanged(conv);
-    if (selectedConvRef.current?.id === conv.id) setKeyChangedPeer(peer);
+  // Asked again on every message and device notice, so a change while the
+  // conversation is open shows without a reload.
+  async function checkSecurity(conv: Conversation) {
+    try {
+      const state = await dmSecurityState(conv);
+      if (selectedConvRef.current?.id === conv.id) setDmSecurity(state);
+    } catch {
+      // no home hub, or offline: sending checks again and says why
+    }
   }
 
-  async function handleAcceptKeyChange() {
-    if (!keyChangedPeer) return;
+  useEffect(() => onDmNotice(() => {
+    const conv = selectedConvRef.current;
+    if (conv) void checkSecurity(conv);
+  }), []);
+
+  async function accept(run: () => Promise<void>) {
     try {
-      await acceptDhKey(keyChangedPeer);
-      setKeyChangedPeer(null);
+      await run();
+      const conv = selectedConvRef.current;
+      if (conv) await checkSecurity(conv);
     } catch (e) {
       showHubError(e instanceof HubApiError ? e.message : String(e));
     }
   }
 
+  const handleAcceptIdentity = (identityId: string) => accept(() => acceptIdentityHead(identityId));
+  const handleAcceptDevice = (identityId: string, deviceId: string) => accept(() => acceptDeviceKey(identityId, deviceId));
+
   async function handleSelectConversation(conv: Conversation) {
     setSelectedConversation(conv);
     selectedConvRef.current = conv;
-    setKeyChangedPeer(null);
-    void checkPeerKey(conv);
+    setDmSecurity(null);
+    void checkSecurity(conv);
     onConversationSelected();
     setUnreadDms((prev) => { const n = { ...prev }; delete n[conv.id]; return n; });
     if (!dmMessages[conv.id]) {
@@ -89,7 +102,7 @@ export function useDms({
   // even if a conversation with this member already exists locally.
   async function handleStartConversation(
     pubkey: string,
-    via?: { hubUrl: string; masterPubkey?: string; displayName?: string | null },
+    via?: { hubUrl: string; identityId?: string; displayName?: string | null },
   ) {
     try {
       const conv = await createConversation(pubkey, via);
@@ -127,10 +140,7 @@ export function useDms({
       // was typed where the user left it.
       if ((await sendDm(convId, text, attachments, { confirmUnencrypted })) === "cancelled") return;
     } catch (e) {
-      if (e instanceof DhKeyChangedError) {
-        setKeyChangedPeer(e.pubkey);
-        return;
-      }
+      void checkSecurity(selectedConversation);
       showHubError(e instanceof HubApiError ? e.message : String(e));
       return;
     }
@@ -154,7 +164,7 @@ export function useDms({
     // WS gives plaintext (or "[encrypted]" placeholder for encrypted).
     // Reload conversation messages so the browser client can auto-decrypt.
     if (convId === selectedConvRef.current?.id) {
-      void checkPeerKey(selectedConvRef.current);
+      void checkSecurity(selectedConvRef.current);
       getDmMessages(convId).then((msgs) => {
         setDmMessages((prev) => ({ ...prev, [convId]: toDmMessages(msgs) }));
       }).catch(() => {});
@@ -190,8 +200,9 @@ export function useDms({
     selectedConvRef,
     encryptionWarning,
     handleSelectConversation,
-    keyChangedPeer,
-    handleAcceptKeyChange,
+    dmSecurity,
+    handleAcceptIdentity,
+    handleAcceptDevice,
     handleStartConversation,
     peerNames,
     handleSendDm,

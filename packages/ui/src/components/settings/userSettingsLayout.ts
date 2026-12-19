@@ -9,21 +9,22 @@ export type UserSettingsSection =
   | "account"
   | "recovery"
   | "devices"
-  | "homehubs"
   | "privacy"
   | "help";
 
 // The user settings menu (settings redesign, Wavvon-clients#580), one list for
 // both apps so they cannot drift: which groups there are, in what order, and
 // which page each entry opens. `accountAttention` puts the dot on Account e
-// backup while no backup exists.
-export function userSettingsLayout(t: (key: string) => string, accountAttention?: string): {
+// backup while no backup exists; `identityWarning` the yellow triangle on
+// Identity & recovery while there is no home hub or no recovery
+// (identity-control-ux.md §2). The home hubs live on that page.
+export function userSettingsLayout(t: (key: string) => string, accountAttention?: string, identityWarning?: string): {
   groups: SettingsMenuGroup<UserSettingsSection>[];
   pinned: SettingsMenuItem<UserSettingsSection>;
   deviceWide: UserSettingsSection[];
 } {
-  const item = (id: UserSettingsSection, keywords?: string[], attention?: string): SettingsMenuItem<UserSettingsSection> =>
-    ({ id, label: t(`settings.menu.user.${id}`), keywords, attention });
+  const item = (id: UserSettingsSection, keywords?: string[], attention?: string, warning?: string): SettingsMenuItem<UserSettingsSection> =>
+    ({ id, label: t(`settings.menu.user.${id}`), keywords, attention, warning });
   return {
     groups: [
       { id: "me", label: t("settings.menu.group.me"), items: [
@@ -37,9 +38,8 @@ export function userSettingsLayout(t: (key: string) => string, accountAttention?
       ] },
       { id: "account", label: t("settings.menu.group.account"), items: [
         item("account", [t("settings.account.identity_backup.label"), t("settings.account.full_archive.label"), t("settings.account.local_data.label")], accountAttention),
-        item("recovery", [t("settings.security.recovery.label")]),
-        item("devices", [t("settings.account.devices.pair_label")]),
-        item("homehubs", [t("settings.account.home_hubs.label")]),
+        item("recovery", [t("identity.page.home_hubs"), t("identity.page.recovery"), t("identity.page.regenerate_phrase")], undefined, identityWarning),
+        item("devices", [t("devices.link.button"), t("devices.make_master")]),
         item("privacy", [t("settings.account.blocked_users.title"), t("settings.privacy.trusted_issuers.label")]),
       ] },
     ],

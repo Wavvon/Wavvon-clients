@@ -43,6 +43,8 @@ export interface HubTopBarProps {
    *  carries no count of its own; the hubs' tabs do. */
   onOpenActivity: () => void;
   activityOpen: boolean;
+  /** Something in Activity waits for the user to decide (a friend's recovery approval). */
+  activityAttention?: boolean;
   /** Leaves the DM view for the active hub's channels, keeping the selected channel. */
   onBackToChannels: () => void;
   onSwitchHub: (hubId: string) => void;
@@ -250,6 +252,7 @@ export function HubTopBar(p: HubTopBarProps) {
       >
         <BellIcon size={15} />
         <span className="top-bar-label">{t("activity.button")}</span>
+        {p.activityAttention && <span className="gear-attention-dot" aria-label={t("activity.attention")} />}
       </button>
 
       {/* The hub build has no tabs, so its one hub gets a plain tab: without

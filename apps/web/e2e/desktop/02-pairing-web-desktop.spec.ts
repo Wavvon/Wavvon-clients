@@ -47,15 +47,15 @@ test.describe("web → desktop pairing", () => {
     await createDesktopIdentity(desktop.page, desktopName);
     await joinHub(desktop.page, desktopName, inviteLink(HUB_URL, invite.code));
 
-    // Web: Settings → Devices → Start pairing, and read the code it shows.
+    // Web (the master): Settings → Devices → Link a device, and read the code.
     await page.locator(".user-menu-trigger:visible").click();
 
     await page.getByRole("menu").getByRole("menuitem", { name: "Profile", exact: true }).click();
     await page.getByRole("button", { name: "Devices", exact: true }).click();
-    const devices = page;
-    await expect(page.getByText("Link a new device")).toBeVisible({ timeout: 15_000 });
+    const devices = page.locator(".settings-content");
+    await devices.getByRole("button", { name: "Link a device" }).click();
     await devices.getByRole("button", { name: "Show the code" }).click();
-    const codeBox = devices.getByLabel("Pairing code");
+    const codeBox = devices.getByRole("textbox", { name: "Pairing code" });
     await expect(codeBox).toBeVisible({ timeout: 15_000 });
     let code = "";
     await expect(async () => {
@@ -66,8 +66,8 @@ test.describe("web → desktop pairing", () => {
     // It is the signed offer, not a pointer to one — the property the desktop
     // side depends on, asserted here so a regression names itself rather than
     // failing as "the paste was rejected".
-    const offer = JSON.parse(code) as { master_pubkey: string; home_hubs: string[]; signature: string };
-    expect(offer.master_pubkey).toMatch(/^[0-9a-f]{64}$/);
+    const offer = JSON.parse(code) as { identity_id: string; home_hubs: string[]; signature: string };
+    expect(offer.identity_id).toMatch(/^[0-9a-f]{64}$/);
     expect(offer.signature).toMatch(/^[0-9a-f]{128}$/);
     expect(offer.home_hubs.length).toBeGreaterThan(0);
 
@@ -78,25 +78,26 @@ test.describe("web → desktop pairing", () => {
     await desktop.page.getByRole("menu").getByRole("menuitem", { name: "Profile", exact: true }).click();
     await desktop.page.getByRole("button", { name: /^Account and backup/ }).click();
     await desktop.page.getByRole("button", { name: "+ Add an account" }).click();
-    await desktop.page.getByRole("button", { name: "Pair with an existing device" }).click();
-    await desktop.page.getByPlaceholder("Paste pairing code here…").fill(code);
-    await desktop.page.getByPlaceholder("e.g. My Laptop").fill("Paired desktop");
-    await desktop.page.getByRole("button", { name: "Pair this device", exact: true }).click();
+    await desktop.page.getByRole("button", { name: /^Link to a device/ }).click();
+    await desktop.page.getByRole("textbox", { name: "Pairing code" }).fill(code);
+    await desktop.page.getByRole("textbox", { name: "Device name" }).fill("Paired desktop");
+    await desktop.page.getByRole("button", { name: "Link this device", exact: true }).click();
 
     // Web: the claim arrives, and approving it issues the cert.
     await expect(devices.getByRole("button", { name: "Confirm pairing" })).toBeVisible({ timeout: 60_000 });
     await devices.getByRole("button", { name: "Confirm pairing" }).click();
 
-    // Desktop: paired, and paired to *this* identity — the hub attributes it
-    // to the web client's canonical pubkey rather than seating it as a second
-    // member.
-    await expect(desktop.page.getByText("✅ This device is now paired.")).toBeVisible({
+    // Desktop: linked, so the new account is named, and linked to *this*
+    // identity: its subkey cert hangs off the web client's identity id rather
+    // than seating it as a second member.
+    await expect(desktop.page.getByRole("heading", { name: "Name this account" })).toBeVisible({
       timeout: 60_000,
     });
+    await desktop.page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(async () => {
       const certs = await hubApi<{ device_label: string }[]>(
         page,
-        `/identity/${offer.master_pubkey}/devices`,
+        `/identity/${offer.identity_id}/devices`,
       );
       expect(certs.map((c) => c.device_label)).toContain("Paired desktop");
     }).toPass({ timeout: 30_000 });
@@ -107,7 +108,7 @@ test.describe("web → desktop pairing", () => {
         (window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string) => Promise<{ kind: string }[]> } })
           .__TAURI_INTERNALS__.invoke("list_accounts"),
       );
-      expect(accounts.map((a) => a.kind).sort()).toEqual(["owned", "paired"]);
+      expect(accounts.map((a) => a.kind).sort()).toEqual(["linked", "master"]);
     }).toPass({ timeout: 15_000 });
   });
 });

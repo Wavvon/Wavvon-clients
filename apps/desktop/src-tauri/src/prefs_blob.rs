@@ -1,24 +1,20 @@
-// The hub-synced prefs blob. The protocol (key derivation, envelope, AES-GCM
-// layout, picking the highest verified version, the version race) is the Rust
-// SDK's `wavvon_sdk::prefs_blob`; what stays here is what only the desktop
-// knows: which local files feed the blob, the highest version this account has
-// seen, and the commands the UI calls.
+// The hub-synced prefs blob. The protocol (envelope, AES-GCM layout, picking
+// the highest verified version, the version race) is the Rust SDK's
+// `wavvon_sdk::prefs_blob`; the key is the identity's blob key, which the
+// master makes and pairing hands to every linked device, so any of them reads
+// and writes. The blob lives on the home hubs and nowhere else: with none
+// chosen there is no sync (identity-control-ux.md §1). What stays here is what
+// only the desktop knows: which local files feed the blob, the highest version
+// this account has seen, and the commands the UI calls.
 
 use serde_json::{Map, Value};
-use wavvon_sdk::master::{derive_prefs_blob_key, master_seed_from_entropy};
 use wavvon_sdk::prefs_blob::{
     get_prefs_blob, PrefsBlobContents, PrefsBlobSync, PrefsSnapshot, SavedSticker,
 };
 use wavvon_sdk::HubCallOptions;
-use zeroize::Zeroizing;
 
-use crate::http::hub_call_opts;
-
-/// The key the blob is encrypted under, derived from the identity's entropy.
-pub fn blob_key_for(entropy: &[u8; 32]) -> Result<[u8; 32], String> {
-    let master_seed = Zeroizing::new(master_seed_from_entropy(entropy).map_err(|e| e.to_string())?);
-    Ok(derive_prefs_blob_key(&master_seed))
-}
+use crate::identity_layer::{call_opts, read_own_home_hubs, NO_HOME_HUB};
+use crate::state::AppState;
 
 // ---- Hub I/O ----
 
@@ -55,8 +51,24 @@ fn refuse_replay(version: u64, floor: u64) -> Result<(), String> {
     Ok(())
 }
 
-/// The newest verified blob across every home hub, through the SDK's pull.
-///
+/// The sync over the active identity and its home hubs. `None` when there is
+/// nothing to sync with: no home hub chosen, or no blob key on this device.
+async fn active_sync(state: &AppState) -> Result<Option<(PrefsBlobSync, Vec<String>)>, String> {
+    let identity = crate::accounts::active_identity()?;
+    if identity.blob_key().is_none() {
+        return Ok(None);
+    }
+    let hubs = match read_own_home_hubs(state, false).await {
+        Ok(h) if !h.is_empty() => h,
+        Ok(_) => return Ok(None),
+        Err(e) if e == NO_HOME_HUB => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let sync = PrefsBlobSync::new(identity, None, hubs.clone(), call_opts(state))
+        .map_err(|e| e.to_string())?;
+    Ok(Some((sync, hubs)))
+}
+
 /// The SDK's pull answers `Ok(None)` for both "no blob anywhere" and "nothing
 /// readable on the hubs that answered" (a blob that does not open, a hub down
 /// next to one that 404s), and a caller that wrote on the second reading would
@@ -77,33 +89,13 @@ async fn pull_checked(
     if floor > 0 {
         return Err("no home hub returned the prefs blob this account has already seen".into());
     }
+    let id = sync.identity_id();
     for hub in hubs {
-        if !matches!(
-            get_prefs_blob(hub, sync.master_pubkey(), opts).await,
-            Ok(None)
-        ) {
+        if !matches!(get_prefs_blob(hub, &id, opts).await, Ok(None)) {
             return Err("no home hub answered with a current prefs blob".to_string());
         }
     }
     Ok(None)
-}
-
-/// Ok(None) means every hub answered and none holds a blob; Err means that
-/// could not be established, which callers must not read as "empty".
-async fn read_latest(
-    master_pubkey: &str,
-    hubs: &[String],
-    blob_key: &[u8; 32],
-    client: &reqwest::Client,
-) -> Result<Option<PrefsSnapshot>, String> {
-    let opts = hub_call_opts(client);
-    let mut sync = PrefsBlobSync::read_only(
-        *blob_key,
-        master_pubkey.to_owned(),
-        hubs.to_vec(),
-        opts.clone(),
-    );
-    pull_checked(&mut sync, hubs, &opts).await
 }
 
 /// One key of the generic settings map, set to a raw stored string.
@@ -135,22 +127,18 @@ fn apply_edit(
     }
 }
 
-/// Sign and PUT the prefs blob to every home hub in the list. `stickers`
-/// replaces the collection when given; None keeps the one on the hub. `setting`
-/// sets one key of the settings map. Returns whether at least one hub took it.
-pub async fn push_prefs_blob(
-    entropy: &[u8; 32],
-    home_hubs: &[String],
-    client: &reqwest::Client,
+/// Signs and PUTs the next blob to every home hub. `stickers` replaces the
+/// collection when given; None keeps the one on the hub. `setting` sets one key
+/// of the settings map. Returns whether at least one hub took it.
+async fn push(
+    sync: &mut PrefsBlobSync,
+    hubs: &[String],
+    opts: &HubCallOptions,
     stickers: Option<Vec<SavedSticker>>,
     setting: Option<SettingEdit<'_>>,
 ) -> Result<bool, String> {
-    let opts = hub_call_opts(client);
-    let mut sync = PrefsBlobSync::from_entropy(entropy, home_hubs.to_vec(), opts.clone())
-        .map_err(|e| e.to_string())?;
-    let current = pull_checked(&mut sync, home_hubs, &opts).await?;
+    let current = pull_checked(sync, hubs, opts).await?;
     let version = current.map_or(0, |s| s.version) + 1;
-
     let blocked = crate::local_store::load_blocked_users().ok();
     let voice = serde_json::to_value(crate::local_store::load_voice_settings())
         .map_err(|e| e.to_string())?;
@@ -164,91 +152,54 @@ pub async fn push_prefs_blob(
     Ok(accepted)
 }
 
-/// The newest verified blob across the home hubs, decrypted.
-pub async fn pull_prefs_blob(
-    master_pubkey: &str,
-    home_hubs: &[String],
-    blob_key: &[u8; 32],
-    client: &reqwest::Client,
-) -> Result<PrefsBlobContents, String> {
-    read_latest(master_pubkey, home_hubs, blob_key, client)
+/// The newest verified blob across the home hubs, decrypted, when there is
+/// anything to sync with.
+pub(crate) async fn pull_prefs_blob(state: &AppState) -> Result<Option<PrefsBlobContents>, String> {
+    let Some((mut sync, hubs)) = active_sync(state).await? else {
+        return Ok(None);
+    };
+    let opts = call_opts(state);
+    Ok(pull_checked(&mut sync, &hubs, &opts)
         .await?
-        .map(|s| s.contents)
-        .ok_or_else(|| "no home hub holds a prefs blob".to_string())
+        .map(|s| s.contents))
 }
 
 // ---- Saved-sticker collection ----
 
 #[derive(serde::Serialize)]
 pub(crate) struct StickerCollection {
-    /// Only a device holding the master seed can write the blob (v1,
-    /// stickers.md section 2). A paired desktop gets an empty, read-only list.
+    /// False while there is nothing to sync with (no home hub chosen yet).
     editable: bool,
     stickers: Vec<serde_json::Value>,
 }
 
-/// The entropy of this device's identity, when it holds one: a paired device
-/// holds a subkey only and can neither read nor write the blob here.
-fn owner_entropy() -> Result<Zeroizing<[u8; 32]>, String> {
-    if crate::pairing::load_paired_identity().is_some() {
-        return Err("this device is paired".to_string());
-    }
-    crate::identity::active_seed().map_err(|e| e.to_string())
-}
-
-fn own_master_pubkey(entropy: &[u8; 32]) -> Result<String, String> {
-    wavvon_sdk::master::master_public_key(entropy).map_err(|e| e.to_string())
-}
-
-/// The designated home hubs, and only those: the blob also holds the block
-/// list and synced settings, so it is never written to a hub just because it
-/// is the active one.
-fn collection_hubs() -> Vec<String> {
-    crate::home_hub::read_cached_designation()
-        .map(|d| d.hubs)
-        .unwrap_or_default()
+fn sticker_values(contents: Option<&PrefsBlobContents>) -> Result<Vec<serde_json::Value>, String> {
+    contents
+        .and_then(|c| c.stickers.as_ref())
+        .map(|list| {
+            list.iter()
+                .map(|s| serde_json::to_value(s).map_err(|e| e.to_string()))
+                .collect()
+        })
+        .unwrap_or_else(|| Ok(Vec::new()))
 }
 
 /// An unreachable hub is an error, never an empty list: a caller that read
 /// "empty" for "could not ask" would save over the real collection.
-async fn read_stickers(
-    master_pubkey: &str,
-    hubs: &[String],
-    blob_key: &[u8; 32],
-    client: &reqwest::Client,
-) -> Result<Vec<serde_json::Value>, String> {
-    let stickers = read_latest(master_pubkey, hubs, blob_key, client)
-        .await?
-        .and_then(|s| s.contents.stickers)
-        .unwrap_or_default();
-    stickers
-        .iter()
-        .map(|s| serde_json::to_value(s).map_err(|e| e.to_string()))
-        .collect()
-}
-
 #[tauri::command]
 pub(crate) async fn sticker_collection_get(
-    state: tauri::State<'_, crate::state::AppState>,
+    state: tauri::State<'_, AppState>,
 ) -> Result<StickerCollection, String> {
-    let hubs = collection_hubs();
-    let (Ok(entropy), false) = (owner_entropy(), hubs.is_empty()) else {
+    let Some((mut sync, hubs)) = active_sync(&state).await? else {
         return Ok(StickerCollection {
             editable: false,
             stickers: Vec::new(),
         });
     };
-    let key = blob_key_for(&entropy)?;
-    let stickers = read_stickers(
-        &own_master_pubkey(&entropy)?,
-        &hubs,
-        &key,
-        &state.http_client,
-    )
-    .await?;
+    let snapshot = pull_checked(&mut sync, &hubs, &call_opts(&state)).await?;
     Ok(StickerCollection {
         editable: true,
-        stickers,
+        stickers: sticker_values(snapshot.as_ref().map(|s| &s.contents))?,
     })
 }
 
@@ -275,29 +226,19 @@ fn apply_collection_op(
 pub(crate) async fn sticker_collection_update(
     add: Option<serde_json::Value>,
     remove: Option<String>,
-    state: tauri::State<'_, crate::state::AppState>,
+    state: tauri::State<'_, AppState>,
 ) -> Result<Vec<serde_json::Value>, String> {
-    let entropy = owner_entropy()?;
-    let hubs = collection_hubs();
-    if hubs.is_empty() {
-        return Err("no home hub designated".to_string());
-    }
-    let key = blob_key_for(&entropy)?;
-    let current = read_stickers(
-        &own_master_pubkey(&entropy)?,
-        &hubs,
-        &key,
-        &state.http_client,
-    )
-    .await?;
+    let (mut sync, hubs) = active_sync(&state).await?.ok_or(NO_HOME_HUB)?;
+    let opts = call_opts(&state);
+    let snapshot = pull_checked(&mut sync, &hubs, &opts).await?;
+    let current = sticker_values(snapshot.as_ref().map(|s| &s.contents))?;
     let next = apply_collection_op(current, add, remove.as_deref());
     let typed = next
         .iter()
         .map(|v| serde_json::from_value::<SavedSticker>(v.clone()))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| format!("sticker entry: {e}"))?;
-    let accepted = push_prefs_blob(&entropy, &hubs, &state.http_client, Some(typed), None).await?;
-    if !accepted {
+    if !push(&mut sync, &hubs, &opts, Some(typed), None).await? {
         return Err("no home hub accepted the collection".to_string());
     }
     Ok(next)
@@ -306,52 +247,39 @@ pub(crate) async fn sticker_collection_update(
 // ---- Synced settings (the generic map web shares) ----
 
 /// One key of the synced settings map, as the newest blob holds it. None when
-/// this device cannot read the blob (paired, or no home hub) or the key is
-/// unset; an unreachable hub is an error, so the caller keeps its local value.
+/// there is nothing to sync with or the key is unset; an unreachable hub is an
+/// error, so the caller keeps its local value.
 #[tauri::command]
 pub(crate) async fn synced_setting_get(
     key: String,
-    state: tauri::State<'_, crate::state::AppState>,
+    state: tauri::State<'_, AppState>,
 ) -> Result<Option<String>, String> {
-    let hubs = collection_hubs();
-    let (Ok(entropy), false) = (owner_entropy(), hubs.is_empty()) else {
-        return Ok(None);
-    };
-    let blob_key = blob_key_for(&entropy)?;
-    let latest = read_latest(
-        &own_master_pubkey(&entropy)?,
-        &hubs,
-        &blob_key,
-        &state.http_client,
-    )
-    .await?;
-    Ok(latest
-        .and_then(|s| s.contents.settings)
+    Ok(pull_prefs_blob(&state)
+        .await?
+        .and_then(|c| c.settings)
         .and_then(|map| map.get(&key)?.as_str().map(str::to_owned)))
 }
 
 /// Write one key of the synced settings map to the home hubs, last writer
-/// wins like every other synced value. A device that cannot write the blob
-/// keeps the value locally only.
+/// wins like every other synced value. With no home hub the value stays local.
 #[tauri::command]
 pub(crate) async fn synced_setting_set(
     key: String,
     value: String,
-    state: tauri::State<'_, crate::state::AppState>,
+    state: tauri::State<'_, AppState>,
 ) -> Result<(), String> {
-    let hubs = collection_hubs();
-    let (Ok(entropy), false) = (owner_entropy(), hubs.is_empty()) else {
+    let Some((mut sync, hubs)) = active_sync(&state).await? else {
         return Ok(());
     };
-    let accepted = push_prefs_blob(
-        &entropy,
+    if !push(
+        &mut sync,
         &hubs,
-        &state.http_client,
+        &call_opts(&state),
         None,
         Some((&key, &value)),
     )
-    .await?;
-    if !accepted {
+    .await?
+    {
         return Err("no home hub accepted the setting".to_string());
     }
     Ok(())
@@ -360,13 +288,6 @@ pub(crate) async fn synced_setting_set(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aes_gcm::{
-        aead::{Aead, AeadCore, KeyInit, OsRng},
-        Aes256Gcm,
-    };
-    use hkdf::Hkdf;
-    use sha2::Sha256;
-    use wavvon_sdk::prefs_blob::decrypt_prefs_blob;
 
     fn sticker() -> SavedSticker {
         SavedSticker {
@@ -385,44 +306,6 @@ mod tests {
         s: Option<SettingEdit>,
     ) {
         apply_edit(contents, Some(vec![]), serde_json::json!({}), stickers, s);
-    }
-
-    /// The writer this module replaced: HKDF over the master seed, then
-    /// `nonce || AES-256-GCM(json)`. A blob it wrote must still open.
-    fn legacy_encrypt(key: &[u8; 32], json: &str) -> String {
-        let cipher = Aes256Gcm::new_from_slice(key).unwrap();
-        let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
-        let mut out = nonce.to_vec();
-        out.extend(cipher.encrypt(&nonce, json.as_bytes()).unwrap());
-        hex::encode(out)
-    }
-
-    #[test]
-    fn the_blob_key_is_the_one_the_old_derivation_produced() {
-        let entropy = [9u8; 32];
-        let master = wavvon_identity::MasterIdentity::derive_from_entropy(&entropy).unwrap();
-        let mut old = [0u8; 32];
-        Hkdf::<Sha256>::new(None, master.secret_seed().as_ref())
-            .expand(b"wavvon/prefs-blob-key/v1", &mut old)
-            .unwrap();
-        assert_eq!(blob_key_for(&entropy).unwrap(), old);
-    }
-
-    #[test]
-    fn a_blob_written_by_the_old_desktop_opens_and_keeps_what_the_sdk_does_not_model() {
-        let key = blob_key_for(&[9u8; 32]).unwrap();
-        let json = r#"{"blocked_users":["aa"],"voice_settings":{"vad_threshold":0.05},
-            "settings":{"wavvon.ptt":"x"},"from_a_newer_client":{"n":1}}"#;
-        let contents = decrypt_prefs_blob(&legacy_encrypt(&key, json), &key).unwrap();
-        assert_eq!(contents.blocked_users, vec!["aa".to_string()]);
-        assert_eq!(
-            contents.settings.as_ref().unwrap()["wavvon.ptt"],
-            serde_json::json!("x")
-        );
-        assert_eq!(
-            contents.extra["from_a_newer_client"],
-            serde_json::json!({"n": 1})
-        );
     }
 
     #[test]

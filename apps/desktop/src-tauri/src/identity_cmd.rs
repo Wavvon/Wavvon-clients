@@ -1,60 +1,12 @@
-use crate::identity::Identity;
 use crate::state::{active_api, AppState};
-use tauri::{AppHandle, State};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri::State;
 
+/// Who we are on every hub: the identity id (identity-control.md §3). The
+/// roster, message authors and conversations all name it, whichever device
+/// signed in.
 #[tauri::command]
-pub(crate) async fn get_recovery_phrase(app: AppHandle) -> Result<String, String> {
-    let confirmed = app
-        .dialog()
-        .message(
-            "Your recovery phrase unlocks every identity on this device. \
-             Reveal it only if nobody can see your screen.",
-        )
-        .title("Reveal recovery phrase?")
-        .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::OkCancelCustom(
-            "Reveal".into(),
-            "Cancel".into(),
-        ))
-        .blocking_show();
-    if !confirmed {
-        return Err("Cancelled".to_string());
-    }
-    let path = crate::identity::default_path().map_err(|e| e.to_string())?;
-    let identity = Identity::load(&path).map_err(|e| e.to_string())?;
-    Ok(identity.recovery_phrase().to_string())
-}
-
-/// Recovering a phrase brings that identity onto this device as an account of
-/// its own (or finds it, if it is already here) and returns its id; the caller
-/// switches to it. It never touches the active account: overwriting its
-/// `identity.json` destroyed a seed that might never have been backed up,
-/// and left the registry id naming a key the account no longer held.
-#[tauri::command]
-pub(crate) fn recover_identity_from_phrase(phrase: String) -> Result<String, String> {
-    crate::accounts::account_from_phrase(&phrase)
-}
-
-/// This device's own signing pubkey, whatever any hub calls us.
-pub(crate) fn device_public_key() -> Result<String, String> {
-    let path = crate::identity::default_path().map_err(|e| e.to_string())?;
-    let (identity, _) = Identity::load_or_create(&path).map_err(|e| e.to_string())?;
-    Ok(identity.public_key_hex())
-}
-
-/// Who we are *to the hub we are looking at* — the pubkey that appears in its
-/// roster, authors our messages and names our conversations. It is this
-/// device's own key on most hubs and the master on any hub that first met this
-/// identity through its self-signed cert (see HubSession::canonical_pubkey),
-/// so the UI cannot use the device key to answer "is this mine". Web does the
-/// same thing with IdentityRecord::canonical_pubkey (App.tsx).
-#[tauri::command]
-pub(crate) fn get_my_public_key(state: State<'_, AppState>) -> Result<String, String> {
-    if let Some(canonical) = crate::state::active_canonical_pubkey(&state) {
-        return Ok(canonical);
-    }
-    device_public_key()
+pub(crate) fn get_my_public_key() -> Result<String, String> {
+    crate::accounts::active_identity_id()
 }
 
 // ---------------------------------------------------------------------------

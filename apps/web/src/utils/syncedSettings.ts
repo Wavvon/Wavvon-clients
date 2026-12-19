@@ -52,6 +52,9 @@ export const SYNCED_KEYS: SyncedKey[] = [
   { key: "wavvon.statusColours", scoped: true },
   { key: "wavvon.hubLayout", scoped: true },
   { key: "wavvon.savedMessages", scoped: true },
+  // Labels and "where will you keep it?" of each recovery guardian: used for
+  // the same-place warnings only (identity-control-ux.md §3).
+  { key: "wavvon.recoveryGuardians", scoped: true },
 ];
 
 function read(k: SyncedKey): string | null {

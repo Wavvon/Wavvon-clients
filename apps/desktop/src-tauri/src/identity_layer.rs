@@ -1,0 +1,569 @@
+//! The identity as every screen reads it (identity-control-ux.md §1-§6): the
+//! home hubs the user chose, the control chain, the device layer on the home
+//! hub connection, and what the status store of the frontend is built from.
+//! The web client does the same in `platform/identityStatus.ts` and
+//! `platform/commands/identity.ts`; the protocol is the SDK's.
+//!
+//! Nothing here chooses a home hub. An identity has one only once the user
+//! picks it; until then DMs, linking, synced preferences and recovery say
+//! "Choose a home hub first" (`NO_HOME_HUB`).
+
+use std::sync::Mutex;
+
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, State};
+use wavvon_sdk::recovery::{get_recovery_policy, list_recovery_requests, RequestState};
+use wavvon_sdk::{Client, DeviceEvent, Devices, HubCallOptions, Identity};
+
+use crate::state::AppState;
+
+/// The error text for "this identity has no home hub": the frontend shows
+/// "Choose a home hub first" for it.
+pub(crate) const NO_HOME_HUB: &str = "no_home_hub";
+/// The identity has home hubs, but this client is signed in to none of them.
+pub(crate) const NOT_ON_HOME_HUB: &str = "not_on_home_hub";
+
+pub(crate) fn trim(u: &str) -> String {
+    u.trim().trim_end_matches('/').to_string()
+}
+
+pub(crate) fn call_opts(state: &AppState) -> HubCallOptions {
+    crate::http::hub_call_opts(&state.http_client)
+}
+
+/// The SDK's refusals in the words the frontend matches on.
+pub(crate) fn sdk_err(e: wavvon_sdk::Error) -> String {
+    match e {
+        wavvon_sdk::Error::NoHomeHub => NO_HOME_HUB.to_string(),
+        other => crate::hub_api::sdk_error_text(&other),
+    }
+}
+
+/// Every hub this account has a session on: where its chain and home hub list
+/// can be read before any home hub is known.
+pub(crate) fn session_hubs(state: &AppState) -> Vec<String> {
+    let hubs = state.hubs.lock().unwrap();
+    let mut out: Vec<String> = Vec::new();
+    for s in hubs.values() {
+        let u = trim(&s.hub_url);
+        if !out.contains(&u) {
+            out.push(u);
+        }
+    }
+    out
+}
+
+/// The client of a session on `hub_url`, when this account has one.
+pub(crate) fn client_on(state: &AppState, hub_url: &str) -> Option<Client> {
+    let want = trim(hub_url);
+    let hubs = state.hubs.lock().unwrap();
+    hubs.values()
+        .find(|s| trim(&s.hub_url) == want)
+        .map(|s| s.client.clone())
+}
+
+// ---- home hubs (identity-control-ux.md §1-§3) ----
+
+// The answer is the same for every screen and every DM call, and asking means
+// a read per hub: kept until the user changes it or the chain moves.
+static OWN_HOME_HUBS: Mutex<Option<(String, Vec<String>)>> = Mutex::new(None);
+
+pub(crate) fn reset_own_home_hubs() {
+    *OWN_HOME_HUBS.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
+fn set_own_home_hubs(identity_id: &str, hubs: Vec<String>) {
+    *OWN_HOME_HUBS.lock().unwrap_or_else(|e| e.into_inner()) =
+        Some((identity_id.to_string(), hubs));
+}
+
+/// The identity's own home hubs, read from every hub this account is on and
+/// checked against its chain; empty when none holds a list. Errors when no hub
+/// could be asked at all, which is "unknown", never "none".
+pub(crate) async fn read_own_home_hubs(
+    state: &AppState,
+    fresh: bool,
+) -> Result<Vec<String>, String> {
+    let identity = crate::accounts::active_identity()?;
+    let id = identity.identity_id();
+    if !fresh {
+        if let Some((held, hubs)) = OWN_HOME_HUBS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+        {
+            if *held == id {
+                return Ok(hubs.clone());
+            }
+        }
+    }
+    let hubs = session_hubs(state);
+    // A master on no hub at all cannot have chosen one: home hubs are picked
+    // among joined hubs. A linked device always arrives with them, so for it
+    // no hub to ask stays "unknown".
+    if hubs.is_empty() && identity.is_master() {
+        return Ok(Vec::new());
+    }
+    if hubs.is_empty() {
+        return Err("no hub to ask".into());
+    }
+    let chain = identity.chain().ok_or("no identity")?;
+    let list = wavvon_sdk::read_home_hubs(&hubs, &chain, &call_opts(state))
+        .await
+        .map_err(sdk_err)?;
+    let out: Vec<String> = list
+        .map(|l| l.hubs.iter().map(|h| trim(h)).collect())
+        .unwrap_or_default();
+    set_own_home_hubs(&id, out.clone());
+    Ok(out)
+}
+
+/// The SDK client of the first connected home hub: devices, DMs and recovery
+/// run on it.
+pub(crate) async fn home_hub_client(state: &AppState) -> Result<Client, String> {
+    let hubs = read_own_home_hubs(state, false).await?;
+    if hubs.is_empty() {
+        return Err(NO_HOME_HUB.into());
+    }
+    for url in &hubs {
+        if let Some(c) = client_on(state, url) {
+            return Ok(c);
+        }
+    }
+    Err(NOT_ON_HOME_HUB.into())
+}
+
+/// The master signs the home hub list the user chose and writes it to every
+/// hub in it (identity-control-ux.md §3 step 1). Each hub must have met the
+/// identity, so only hubs this account is on can be chosen.
+pub(crate) async fn choose_home_hubs(state: &AppState, urls: &[String]) -> Result<(), String> {
+    let identity = crate::accounts::active_identity()?;
+    let id = identity.identity_id();
+    let mut previous = OWN_HOME_HUBS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .filter(|(held, _)| *held == id)
+        .map(|(_, h)| h.clone())
+        .unwrap_or_default();
+    let joined = session_hubs(state);
+    previous.extend(joined.iter().cloned());
+    let urls: Vec<String> = urls.iter().map(|u| trim(u)).collect();
+    // A hub must have met the identity to hold its list: one added by address
+    // is joined first, and the list is not signed with a hub this client is not on.
+    let unjoined: Vec<&str> = urls
+        .iter()
+        .filter(|u| !joined.contains(u))
+        .map(String::as_str)
+        .collect();
+    if !unjoined.is_empty() {
+        return Err(format!("join_first:{}", unjoined.join(", ")));
+    }
+    let out = wavvon_sdk::publish_home_hubs(&identity, &urls, &previous, &call_opts(state))
+        .await
+        .map_err(sdk_err)?;
+    if out.fan_out.accepted.is_empty() {
+        return Err(out
+            .fan_out
+            .failed
+            .into_iter()
+            .next()
+            .map_or_else(|| "no hub took the list".to_string(), |(_, e)| sdk_err(e)));
+    }
+    set_own_home_hubs(&id, out.list.hubs.iter().map(|h| trim(h)).collect());
+    Ok(())
+}
+
+// ---- the chain (identity-control.md §6) ----
+
+#[derive(Serialize, Default)]
+pub(crate) struct ChainChangeView {
+    changed: bool,
+    transfer: bool,
+    recovery: bool,
+    became_master: bool,
+    lost_master: bool,
+    unlinked: bool,
+}
+
+/// Reads the chain from every home hub and hub this account is on, adopts the
+/// longest valid one, and re-publishes it where a hub is behind.
+pub(crate) async fn refresh_own_control(state: &AppState) -> Result<ChainChangeView, String> {
+    let identity = crate::accounts::active_identity()?;
+    let mut hubs = read_own_home_hubs(state, false).await.unwrap_or_default();
+    for h in session_hubs(state) {
+        if !hubs.contains(&h) {
+            hubs.push(h);
+        }
+    }
+    if hubs.is_empty() {
+        return Ok(ChainChangeView::default());
+    }
+    let out = wavvon_sdk::refresh_control(&identity, &hubs, &call_opts(state))
+        .await
+        .map_err(sdk_err)?;
+    let c = out.change;
+    let changed = c.verdict != wavvon_sdk::ChainVerdict::Same;
+    if changed {
+        reset_own_home_hubs();
+    }
+    Ok(ChainChangeView {
+        changed,
+        transfer: c.transfer,
+        recovery: c.recovery,
+        became_master: c.became_master,
+        lost_master: c.lost_master,
+        unlinked: c.unlinked,
+    })
+}
+
+// ---- the device layer on the home hub connection ----
+
+struct Layer {
+    account_id: String,
+    devices: Devices,
+    forward: tokio::task::JoinHandle<()>,
+}
+
+static LAYER: Mutex<Option<Layer>> = Mutex::new(None);
+
+/// The device layer of the running account, while it runs.
+pub(crate) fn devices() -> Option<Devices> {
+    LAYER
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .map(|l| l.devices.clone())
+}
+
+pub(crate) fn stop() {
+    if let Some(l) = LAYER.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        l.devices.stop();
+        l.forward.abort();
+    }
+    reset_own_home_hubs();
+}
+
+/// One device notice, as the frontend's `onDeviceEvent` reads it (the shape of
+/// the JS SDK's `DeviceEvent`, so both apps handle it the same way).
+fn event_json(e: &DeviceEvent) -> serde_json::Value {
+    use serde_json::json;
+    use wavvon_sdk::device_keys::RemovedReason;
+    match e {
+        DeviceEvent::DeviceAdded {
+            identity_id,
+            own,
+            record,
+        } => {
+            json!({ "type": "device_added", "identityId": identity_id, "own": own, "label": record.label })
+        }
+        DeviceEvent::DeviceRemoved {
+            identity_id,
+            own,
+            label,
+            reason,
+            idle_days,
+            ..
+        } => json!({
+            "type": "device_removed", "identityId": identity_id, "own": own, "label": label,
+            "reason": match reason { RemovedReason::Retired => "retired", RemovedReason::Detached => "detached", RemovedReason::Gone => "gone" },
+            "idleDays": idle_days,
+        }),
+        DeviceEvent::DeviceKeyChanged {
+            identity_id,
+            own,
+            label,
+            ..
+        } => {
+            json!({ "type": "device_key_changed", "identityId": identity_id, "own": own, "label": label })
+        }
+        DeviceEvent::IdentityChanged {
+            identity_id,
+            own,
+            kind,
+            vouched_by,
+            ..
+        } => json!({
+            "type": "identity_changed", "identityId": identity_id, "own": own,
+            "kind": match kind { wavvon_sdk::ControlMove::Transfer => "transfer", wavvon_sdk::ControlMove::Recovery => "recovery" },
+            "vouchedBy": vouched_by,
+        }),
+        DeviceEvent::IdentityConflict { identity_id, .. } => {
+            json!({ "type": "identity_conflict", "identityId": identity_id })
+        }
+        DeviceEvent::ControlBehind {
+            identity_id,
+            hub_url,
+            ..
+        } => json!({ "type": "control_behind", "identityId": identity_id, "hubUrl": hub_url }),
+        DeviceEvent::DeviceDetached { idle_days, .. } => {
+            json!({ "type": "device_detached", "idleDays": idle_days })
+        }
+        DeviceEvent::DeviceIdleWarning {
+            label, detaches_at, ..
+        } => json!({ "type": "device_idle_warning", "label": label, "detachesAt": detaches_at }),
+        DeviceEvent::DeviceRevoked { label, .. } => {
+            json!({ "type": "device_revoked", "label": label })
+        }
+        DeviceEvent::IdleLimitSet { device_id, days } => {
+            json!({ "type": "idle_limit_set", "deviceId": device_id, "days": days })
+        }
+        DeviceEvent::DevicesChanged { identity_id } => {
+            json!({ "type": "devices_changed", "identityId": identity_id })
+        }
+    }
+}
+
+/// Imports the history the master sent at linking, once this device reaches
+/// its home hub, where its DM layer lives.
+fn import_pending_history(account_id: &str, client: &Client) {
+    let Ok(path) = crate::accounts::pending_history_path(account_id) else {
+        return;
+    };
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return;
+    };
+    let Ok(history) = serde_json::from_str::<Vec<wavvon_sdk::HistoryMessage>>(&text) else {
+        return;
+    };
+    if crate::dm::dms_on(client).import_history(&history).is_ok() {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+/// Starts the SDK's device layer on the first connected home hub: publishes
+/// this device's DM key, reports it as used, and follows device and chain
+/// changes. Safe to call on every connect; with no home hub it does nothing
+/// (DMs, linking and synced preferences then show the reason instead).
+pub(crate) async fn start(state: &AppState, app: &AppHandle) -> Result<(), String> {
+    let account_id = crate::accounts::active_identity_id()?;
+    if LAYER
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .is_some_and(|l| l.account_id == account_id)
+    {
+        return Ok(());
+    }
+    stop();
+    // A transfer or recovery while this device was closed: adopt the chain first.
+    let _ = refresh_own_control(state).await;
+    let Ok(client) = home_hub_client(state).await else {
+        return Ok(());
+    };
+    let devices = client.devices();
+    let mut rx = devices.subscribe();
+    let emitter = app.clone();
+    let forward = tokio::spawn(async move {
+        loop {
+            match rx.recv().await {
+                Ok(e) => {
+                    let _ = emitter.emit("identity-device-event", event_json(&e));
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(_) => return,
+            }
+        }
+    });
+    *LAYER.lock().unwrap_or_else(|e| e.into_inner()) = Some(Layer {
+        account_id: account_id.clone(),
+        devices: devices.clone(),
+        forward,
+    });
+    import_pending_history(&account_id, &client);
+    match devices.start().await {
+        Ok(_) | Err(wavvon_sdk::Error::DeviceDetached { .. }) => Ok(()),
+        Err(e) => Err(sdk_err(e)),
+    }
+}
+
+/// The socket's identity frames, from every hub session: the device layer
+/// follows the ones it models, and the frontend's status store hears all of
+/// them (web: `onIdentitySocketEvent`).
+pub(crate) fn on_socket_event(app: &AppHandle, event: &wavvon_sdk::Event) {
+    use wavvon_sdk::Event;
+    let frame = match event {
+        Event::DmDevicesChanged { master } => {
+            serde_json::json!({ "type": "dm_devices_changed", "identity_id": master })
+        }
+        Event::IdentityControlChanged {
+            identity_id,
+            sequence,
+        } => {
+            serde_json::json!({ "type": "identity_control_changed", "identity_id": identity_id, "sequence": sequence })
+        }
+        Event::IdentityRecoveryRequested { identity_id, .. } => {
+            serde_json::json!({ "type": "identity_recovery_requested", "identity_id": identity_id })
+        }
+        Event::RecoveryApprovalRequested {
+            identity_id,
+            request_id,
+            request_hash,
+            factor_id,
+            salt,
+            running_hub_url,
+            device_label,
+            opened_at,
+            ..
+        } => serde_json::json!({
+            "type": "recovery_approval_requested", "identity_id": identity_id,
+            "request_id": request_id, "request_hash": request_hash, "factor_id": factor_id,
+            "salt": salt, "running_hub_url": running_hub_url, "device_label": device_label,
+            "opened_at": opened_at,
+        }),
+        _ => return,
+    };
+    if let Some(devices) = devices() {
+        let event = event.clone();
+        tokio::spawn(async move { devices.handle_event(&event).await });
+    }
+    let _ = app.emit("identity-socket-event", frame);
+}
+
+// ---- what the status store is built from ----
+
+#[derive(Serialize)]
+pub(crate) struct IdentityInfo {
+    identity_id: String,
+    is_master: bool,
+    device_label: String,
+    recovery_review: bool,
+    /// This device holds the prefs-blob key: synced preferences can work.
+    has_blob_key: bool,
+}
+
+fn info_of(identity: &Identity) -> IdentityInfo {
+    IdentityInfo {
+        identity_id: identity.identity_id(),
+        is_master: identity.is_master(),
+        device_label: identity.device_label(),
+        recovery_review: crate::accounts::active_recovery_review(),
+        has_blob_key: identity.blob_key().is_some(),
+    }
+}
+
+#[derive(Serialize)]
+pub(crate) struct RecoveryRequestOnHub {
+    running_hub: String,
+    #[serde(flatten)]
+    view: wavvon_sdk::recovery::RecoveryRequestView,
+}
+
+/// Everything the status store reads from the hubs, in one go: the home hubs
+/// (null while unknown), the newest policy (`policy_known` false while no home
+/// hub answered), the home hubs that did not answer, the open recoveries, and
+/// the master's device name on a linked device.
+#[derive(Serialize)]
+pub(crate) struct IdentityState {
+    info: IdentityInfo,
+    home_hubs: Option<Vec<String>>,
+    policy_known: bool,
+    policy: Option<wavvon_identity::RecoveryPolicy>,
+    unreachable: Vec<String>,
+    recoveries: Vec<RecoveryRequestOnHub>,
+    master_label: Option<String>,
+}
+
+async fn read_state(state: &AppState) -> Result<IdentityState, String> {
+    let identity = crate::accounts::active_identity()?;
+    let id = identity.identity_id();
+    let home_hubs = read_own_home_hubs(state, true).await.ok();
+    let opts = call_opts(state);
+    let mut policy: Option<wavvon_identity::RecoveryPolicy> = None;
+    let mut policy_known = home_hubs.is_some();
+    let mut unreachable = Vec::new();
+    let mut recoveries: Vec<RecoveryRequestOnHub> = Vec::new();
+    if let Some(hubs) = home_hubs.as_ref().filter(|h| !h.is_empty()) {
+        let mut answered = false;
+        for hub in hubs {
+            match get_recovery_policy(hub, &id, &opts).await {
+                Ok(p) => {
+                    answered = true;
+                    if let Some(p) = p {
+                        if policy.as_ref().is_none_or(|b| p.sequence > b.sequence) {
+                            policy = Some(p);
+                        }
+                    }
+                }
+                Err(_) => unreachable.push(hub.clone()),
+            }
+        }
+        policy_known = answered;
+        for hub in hubs {
+            if unreachable.contains(hub) {
+                continue;
+            }
+            // Another home hub answers for the same requests.
+            let Ok(list) = list_recovery_requests(hub, &id, &opts).await else {
+                continue;
+            };
+            for v in list {
+                if v.state == RequestState::Open
+                    && !recoveries
+                        .iter()
+                        .any(|r| r.view.request_hash == v.request_hash)
+                {
+                    recoveries.push(RecoveryRequestOnHub {
+                        running_hub: hub.clone(),
+                        view: v,
+                    });
+                }
+            }
+        }
+    }
+    let mut master_label = identity.is_master().then(|| identity.device_label());
+    if !identity.is_master() && home_hubs.as_ref().is_some_and(|h| !h.is_empty()) {
+        if let Ok(client) = home_hub_client(state).await {
+            if let Ok(list) = client
+                .devices()
+                .list(&id, &wavvon_sdk::ListOptions::default())
+                .await
+            {
+                master_label = list
+                    .devices
+                    .iter()
+                    .find(|d| d.is_master)
+                    .map(|d| d.record.label.clone());
+            }
+        }
+    }
+    Ok(IdentityState {
+        info: info_of(&identity),
+        home_hubs,
+        policy_known,
+        policy,
+        unreachable,
+        recoveries,
+        master_label,
+    })
+}
+
+// ---- Tauri commands ----
+
+#[tauri::command]
+pub(crate) async fn identity_state(state: State<'_, AppState>) -> Result<IdentityState, String> {
+    read_state(&state).await
+}
+
+#[tauri::command]
+pub(crate) async fn identity_home_hubs(
+    fresh: bool,
+    state: State<'_, AppState>,
+) -> Result<Vec<String>, String> {
+    read_own_home_hubs(&state, fresh).await
+}
+
+#[tauri::command]
+pub(crate) async fn identity_refresh_control(
+    state: State<'_, AppState>,
+) -> Result<ChainChangeView, String> {
+    refresh_own_control(&state).await
+}
+
+#[tauri::command]
+pub(crate) async fn identity_start_layer(
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<(), String> {
+    start(&state, &app).await
+}

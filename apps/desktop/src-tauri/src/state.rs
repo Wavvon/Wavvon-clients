@@ -168,13 +168,6 @@ pub(crate) fn active_api(state: &AppState) -> Result<HubApi, String> {
     Ok(s.api())
 }
 
-/// The canonical pubkey of the active session, if a hub has told us one.
-pub(crate) fn active_canonical_pubkey(state: &AppState) -> Option<String> {
-    let active_id = state.active_hub.lock().unwrap().clone()?;
-    let hubs = state.hubs.lock().unwrap();
-    hubs.get(&active_id).map(HubSession::canonical_pubkey)
-}
-
 /// The session for `hub_url` when given, else the active one: for commands
 /// that usually act on the open hub but may reach another (Activity, counts).
 pub(crate) fn api_or_active(state: &AppState, hub_url: Option<String>) -> Result<HubApi, String> {

@@ -1,0 +1,367 @@
+import {
+  DeviceDetachedError,
+  type HistoryMessage,
+  getRecoveryPolicy,
+  listRecoveryRequests,
+  parsePasskeyDatum,
+  type DeviceEvent,
+  type Devices,
+  type RecoveryPolicy,
+  type RecoveryRequestView,
+} from "@wavvon/sdk";
+import type {
+  FriendApprovalView,
+  GuardianKind,
+  GuardianView,
+  IdentityNotice,
+  IdentityStatus,
+  PendingRecoveryView,
+} from "@wavvon/ui";
+import { identityDb, identityKeys, KEY_STORE, loadIdentity, onAccountsChanged } from "../identity/store";
+import { getScoped, setScoped } from "../utils/accountScope";
+import { recordDeviceEvent } from "./commands/dms";
+import { homeHubSession, listOwnDevices, readOwnHomeHubs, refreshOwnControl, resetOwnHomeHubs } from "./commands/identity";
+import { clientForToken, SESSION_RETRY } from "./hubClients";
+
+// The identity as every screen reads it (identity-control-ux.md §2-§6): the
+// home hubs, the recovery policy, recoveries running, who the master is, and
+// the notices each device shows once. One copy per page, refreshed on the
+// events that change it; the settings dot, the banners and the Identity &
+// recovery page all read this.
+
+const CALL = { retry: SESSION_RETRY };
+const NOTICES_KEY = "wavvon.identityNotices";
+const APPROVALS_KEY = "wavvon.friendApprovals";
+const GUARDIANS_KEY = "wavvon.recoveryGuardians";
+
+let status: IdentityStatus | null = null;
+const listeners = new Set<(s: IdentityStatus | null) => void>();
+
+export function currentIdentityStatus(): IdentityStatus | null {
+  return status;
+}
+
+export function onIdentityStatus(fn: (s: IdentityStatus | null) => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+function publish(next: IdentityStatus | null): void {
+  status = next;
+  for (const fn of listeners) fn(next);
+}
+
+// ---- the guardians' notes, riding the synced prefs blob ----
+
+export interface GuardianNote {
+  label?: string;
+  place?: string;
+  addedAt?: number;
+  friendId?: string;
+}
+
+export function guardianNotes(): Record<string, GuardianNote> {
+  try {
+    return JSON.parse(getScoped(GUARDIANS_KEY) ?? "{}") as Record<string, GuardianNote>;
+  } catch {
+    return {};
+  }
+}
+
+export function saveGuardianNotes(notes: Record<string, GuardianNote>): void {
+  setScoped(GUARDIANS_KEY, JSON.stringify(notes));
+}
+
+// ---- notices shown once on this device ----
+
+function readList<T>(key: string): T[] {
+  try {
+    return JSON.parse(getScoped(key) ?? "[]") as T[];
+  } catch {
+    return [];
+  }
+}
+
+export function addIdentityNotice(notice: IdentityNotice): void {
+  const list = readList<IdentityNotice>(NOTICES_KEY).filter((n) => n.kind !== notice.kind || n.kind === "idle_warning");
+  setScoped(NOTICES_KEY, JSON.stringify([...list, notice].slice(-20)));
+  if (status) publish({ ...status, notices: readList<IdentityNotice>(NOTICES_KEY) });
+}
+
+export function dismissIdentityNotice(id: string): void {
+  setScoped(NOTICES_KEY, JSON.stringify(readList<IdentityNotice>(NOTICES_KEY).filter((n) => n.id !== id)));
+  if (status) publish({ ...status, notices: readList<IdentityNotice>(NOTICES_KEY) });
+}
+
+// ---- friends' recoveries waiting for this user ----
+
+export interface StoredApproval extends FriendApprovalView {
+  requestId: string;
+  factorId: string;
+  salt: string;
+}
+
+export function pendingApprovals(): StoredApproval[] {
+  return readList<StoredApproval>(APPROVALS_KEY);
+}
+
+export function dropApproval(requestHash: string): void {
+  setScoped(APPROVALS_KEY, JSON.stringify(pendingApprovals().filter((a) => a.requestHash !== requestHash)));
+  if (status) publish({ ...status, approvals: pendingApprovals() });
+}
+
+function rememberApproval(a: StoredApproval): void {
+  const list = pendingApprovals().filter((x) => x.requestHash !== a.requestHash);
+  setScoped(APPROVALS_KEY, JSON.stringify([...list, a]));
+  if (status) publish({ ...status, approvals: pendingApprovals() });
+}
+
+// ---- reading the state ----
+
+function policyView(policy: RecoveryPolicy, unreachable: Set<string>): IdentityStatus["policy"] {
+  const notes = guardianNotes();
+  const urlOf = new Map(policy.home_hubs.map((h) => [h.hub_pubkey, h.url]));
+  const guardians: GuardianView[] = policy.factors.map((f) => {
+    const note = notes[f.factor_id] ?? {};
+    const view: GuardianView = { factorId: f.factor_id, kind: f.kind, label: note.label, place: note.place, addedAt: note.addedAt, friendId: note.friendId };
+    if (f.kind === "passkey") {
+      const hubs = f.public_data.map((d) => {
+        try {
+          return urlOf.get(parsePasskeyDatum(d).hub_pubkey) ?? "";
+        } catch {
+          return "";
+        }
+      }).filter(Boolean);
+      view.passkeyHubs = hubs;
+      view.unreachableHubs = hubs.filter((h) => unreachable.has(h));
+    }
+    if (f.kind === "admin" && f.admin_hub) view.adminHubUrl = urlOf.get(f.admin_hub);
+    return view;
+  });
+  return {
+    threshold: policy.threshold,
+    waitDays: Math.round(policy.wait_seconds / 86_400),
+    guardians,
+    homeHubs: policy.home_hubs.map((h) => h.url),
+    issuedAt: policy.issued_at,
+  };
+}
+
+function kindsOf(policy: RecoveryPolicy | null, ids: string[]): GuardianKind[] {
+  return ids.map((id) => policy?.factors.find((f) => f.factor_id === id)?.kind).filter((k): k is GuardianKind => !!k);
+}
+
+function recoveryView(v: RecoveryRequestView, policy: RecoveryPolicy | null, runningHub: string): PendingRecoveryView {
+  return {
+    requestId: v.request.request_id,
+    requestHash: v.request_hash,
+    runningHub,
+    deviceLabel: v.request.device_label,
+    openedAt: v.request.opened_at,
+    waitEndsAt: v.wait_ends_at ?? null,
+    provenKinds: kindsOf(policy, v.proven_factor_ids),
+    locked: v.locked,
+  };
+}
+
+let reading: Promise<IdentityStatus | null> | null = null;
+
+/** Reads everything again and tells every screen. Concurrent calls share one read. */
+export function refreshIdentityStatus(): Promise<IdentityStatus | null> {
+  if (!reading) reading = read().finally(() => { reading = null; });
+  return reading;
+}
+
+async function read(): Promise<IdentityStatus | null> {
+  const rec = await loadIdentity();
+  if (!rec) {
+    publish(null);
+    return null;
+  }
+  const keys = await identityKeys(rec);
+  const homeHubs = await readOwnHomeHubs(true).catch(() => null);
+  let policy: RecoveryPolicy | null | undefined = homeHubs ? null : undefined;
+  const unreachable = new Set<string>();
+  const recoveries = new Map<string, PendingRecoveryView>();
+  if (homeHubs?.length) {
+    let answered = false;
+    for (const hub of homeHubs) {
+      try {
+        const p = await getRecoveryPolicy(hub, keys.identityId, CALL);
+        answered = true;
+        if (p && (!policy || p.sequence > policy.sequence)) policy = p;
+      } catch {
+        unreachable.add(hub);
+      }
+    }
+    if (!answered) policy = undefined;
+    for (const hub of homeHubs) {
+      if (unreachable.has(hub)) continue;
+      try {
+        for (const v of await listRecoveryRequests(hub, keys.identityId, CALL)) {
+          if (v.state === "open" && !recoveries.has(v.request_hash)) recoveries.set(v.request_hash, recoveryView(v, policy ?? null, hub));
+        }
+      } catch {
+        // another home hub answers for the same requests
+      }
+    }
+  }
+  let masterLabel: string | null = keys.isMaster ? keys.deviceLabel : null;
+  if (!keys.isMaster && homeHubs?.length) {
+    try {
+      const list = await listOwnDevices();
+      masterLabel = list.devices.find((d) => d.isMaster)?.record.label ?? null;
+    } catch {
+      // unknown until the home hub answers
+    }
+  }
+  const next: IdentityStatus = {
+    identityId: rec.id,
+    isMaster: keys.isMaster,
+    deviceLabel: keys.deviceLabel,
+    masterLabel,
+    homeHubs,
+    policy: policy === undefined ? undefined : policy ? policyView(policy, unreachable) : null,
+    reviewPending: !!rec.recovery_review,
+    recoveries: [...recoveries.values()],
+    notices: readList<IdentityNotice>(NOTICES_KEY),
+    approvals: pendingApprovals(),
+  };
+  // An account switch during the read: the newer read wins.
+  if ((await loadIdentity())?.id === rec.id) publish(next);
+  return next;
+}
+
+// ---- history handed over at linking ----
+
+const historyKey = (accountId: string) => `${accountId}\u0000pending-history`;
+
+/** The history the master sent when this device was linked: imported once
+ *  the device reaches its home hub, where its DM layer lives. */
+export async function rememberPairedHistory(accountId: string, history: HistoryMessage[]): Promise<void> {
+  const db = await identityDb();
+  await db.put(KEY_STORE, history, historyKey(accountId));
+}
+
+async function importPendingHistory(accountId: string, dms: { importHistory: (h: HistoryMessage[]) => Promise<number> }): Promise<void> {
+  const db = await identityDb();
+  const pending = (await db.get(KEY_STORE, historyKey(accountId))) as HistoryMessage[] | undefined;
+  if (!pending?.length) return;
+  await dms.importHistory(pending);
+  await db.delete(KEY_STORE, historyKey(accountId));
+}
+
+// ---- the device layer on the home hub connection ----
+
+let layer: { accountId: string; devices: Devices; off: () => void } | null = null;
+let starting: Promise<void> | null = null;
+
+/**
+ * Starts the SDK's device layer on the first connected home hub: publishes
+ * this device's DM key, reports it as used, and follows device and chain
+ * changes. Safe to call on every connect; with no home hub it does nothing
+ * (DMs, linking and synced preferences then show the reason instead).
+ */
+export function startIdentityLayer(): Promise<void> {
+  if (!starting) starting = start().finally(() => { starting = null; });
+  return starting;
+}
+
+async function start(): Promise<void> {
+  const rec = await loadIdentity();
+  if (!rec) return;
+  if (layer?.accountId === rec.id) {
+    void refreshIdentityStatus();
+    return;
+  }
+  stopIdentityLayer();
+  // A transfer or recovery while this device was closed: adopt the chain first.
+  await refreshOwnControl().catch(() => undefined);
+  let session;
+  try {
+    session = await homeHubSession();
+  } catch {
+    void refreshIdentityStatus();
+    return;
+  }
+  const client = await clientForToken(session.hub_url, session.token);
+  const devices = client.devices();
+  const accountId = rec.id;
+  const off = devices.onEvent((e) => onDeviceEvent(accountId, e));
+  layer = { accountId, devices, off };
+  await importPendingHistory(accountId, client.dms({ canonicalPubkey: accountId })).catch(() => undefined);
+  try {
+    await devices.start(session.ws ? await session.ws.eventStream() : undefined);
+  } catch (e) {
+    if (!(e instanceof DeviceDetachedError)) console.warn("[identity] device layer:", e);
+  }
+  void refreshIdentityStatus();
+}
+
+export function stopIdentityLayer(): void {
+  layer?.off();
+  layer?.devices.stop();
+  layer = null;
+}
+
+onAccountsChanged(() => {
+  stopIdentityLayer();
+  resetOwnHomeHubs();
+  publish(null);
+});
+
+function onDeviceEvent(accountId: string, e: DeviceEvent): void {
+  recordDeviceEvent(accountId, e);
+  switch (e.type) {
+    case "identity_changed":
+      if (!e.own) return;
+      void refreshOwnControl().catch(() => undefined).then(async () => {
+        const before = status?.isMaster;
+        const next = await refreshIdentityStatus();
+        if (e.kind === "transfer" && next) {
+          const label = next.isMaster ? next.deviceLabel : next.masterLabel;
+          if (label && before !== undefined) addIdentityNotice({ id: crypto.randomUUID(), kind: "master_changed", masterLabel: label });
+        }
+      });
+      return;
+    case "device_idle_warning":
+      addIdentityNotice({ id: crypto.randomUUID(), kind: "idle_warning", label: e.label, detachesAt: e.detachesAt });
+      return;
+    case "device_detached":
+      addIdentityNotice({ id: crypto.randomUUID(), kind: "device_detached", idleDays: e.idleDays });
+      stopIdentityLayer();
+      return;
+    case "devices_changed":
+      if (e.identityId === status?.identityId) void refreshIdentityStatus();
+      return;
+    default:
+      return;
+  }
+}
+
+/** The socket's identity frames (ws.ts `onIdentityEvent`). */
+export function onIdentitySocketEvent(e: { type: string } & Record<string, unknown>): void {
+  const own = status?.identityId;
+  switch (e.type) {
+    case "identity_control_changed":
+      if (e.identity_id === own) void refreshOwnControl().catch(() => undefined).then(() => refreshIdentityStatus());
+      return;
+    case "identity_recovery_requested":
+      if (e.identity_id === own) void refreshIdentityStatus();
+      return;
+    case "recovery_approval_requested":
+      rememberApproval({
+        requestHash: String(e.request_hash),
+        requestId: String(e.request_id),
+        identityId: String(e.identity_id),
+        factorId: String(e.factor_id),
+        salt: String(e.salt),
+        runningHubUrl: String(e.running_hub_url),
+        deviceLabel: String(e.device_label ?? ""),
+        openedAt: Number(e.opened_at ?? 0),
+      });
+      return;
+    default:
+      return;
+  }
+}

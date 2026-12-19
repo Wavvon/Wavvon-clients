@@ -1,9 +1,14 @@
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { createPrivateKey, createPublicKey, randomBytes } from "node:crypto";
+import type { IdentityKeyFile } from "@wavvon/sdk";
+import { openSettingsSection } from "../../helpers/settings";
+import { identityIdOfSeed, identityRow, keyFileFromSeed } from "../../helpers/identity";
 
-// Live-hub test constants. The owner seed is deterministic: its pubkey is
-// passed to the hub as WAVVON_OWNER_PUBKEY so the recovered identity lands
-// as builtin-owner. See e2e/live/README.md for the launch recipe.
+export { identityIdOfSeed, keyFileFromSeed };
+
+// Live-hub test constants. The owner seed is deterministic: it is the genesis
+// key of the owner's identity, so the identity id is its pubkey, which is
+// passed to the hub as WAVVON_OWNER_PUBKEY and lands as builtin-owner. See e2e/live/README.md for the launch recipe.
 // The hub this suite drives, and the app origin it drives it from. Both are
 // overridable so the suite is not tied to one machine: CI starts its own hub
 // and its own vite, and pointing WAVVON_E2E_HUB_URL at a path-hosted
@@ -25,8 +30,6 @@ export function uniqueName(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
-// Walk the first-run flow with a recovered identity, join the local hub,
-// and dismiss the display-name prompt if it appears.
 // The app reloads itself once per page load when the prefs pull brings back a
 // setting that is only read at boot (App.tsx PREFS_RELOAD_FLAG, language and
 // theme). The pull lands a few round trips after the hub header renders, so
@@ -43,41 +46,66 @@ export async function claimPrefsReload(page: Page): Promise<void> {
   await page.evaluate(claim).catch(() => { /* nothing loaded yet */ });
 }
 
+/** Puts an identity on this browser the way the app stores one, and makes it active. */
+export async function installIdentity(page: Page, file: IdentityKeyFile, label = "E2E"): Promise<void> {
+  const row = identityRow(file, label, 0);
+  await page.evaluate(async ({ row }) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open("wavvon");
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("identity", "readwrite");
+      tx.objectStore("identity").put(row);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+    localStorage.setItem("wavvon:active_account_id", row.id);
+  }, { row });
+}
+
+/**
+ * Settings → Identity & recovery → Choose a home hub: the joined hub becomes
+ * the identity's home hub, which DMs, voice and linking need. Nothing picks
+ * one by itself any more (identity-control-ux.md §1).
+ */
+export async function chooseHomeHub(page: Page, hubUrl: string = HUB_URL): Promise<void> {
+  await page.locator(".user-menu-trigger:visible").click();
+  await page.getByRole("menu").getByRole("menuitem", { name: "Profile", exact: true }).click();
+  await openSettingsSection(page, "Recovery");
+  await page.locator(".settings-content").getByRole("button", { name: "Choose a home hub" }).first().click();
+  const wizard = page.locator(".recovery-wizard");
+  await wizard.getByRole("checkbox", { name: new URL(hubUrl).host }).check();
+  await wizard.getByRole("button", { name: "Save home hubs" }).click();
+  // Saving the hubs alone signs the list; the wizard then moves on to guardians,
+  // which the specs leave unset.
+  await expect(wizard.getByRole("heading", { name: "Guardians" })).toBeVisible({ timeout: 20000 });
+  await page.keyboard.press("Escape");
+}
+
+// Puts the identity of `seedHex` on this browser, joins the hub, dismisses
+// the display-name prompt if it appears, and makes the hub the identity's
+// home hub unless `opts.homeHub` is false.
 export async function onboardWithSeed(
   page: Page,
   seedHex: string,
   displayName: string,
   inviteCode?: string,
   hubUrl: string = HUB_URL,
+  opts: { homeHub?: boolean } = {},
 ): Promise<void> {
   await page.goto("/");
   await claimPrefsReload(page);
   try {
-    await page
-      .getByRole("button", { name: /^Recover from/ })
-      .click({ timeout: 20000 });
+    await page.getByRole("button", { name: /^Create a/ }).waitFor({ timeout: 20000 });
   } catch (e) {
     const body = await page.locator("body").innerText().catch(() => "<no body>");
     throw new Error(`Identity setup screen never appeared. Body text: ${body.slice(0, 400)}`, { cause: e });
   }
-  await page.getByPlaceholder(/a1b2c3d4/).fill(seedHex);
-  await page.getByRole("button", { name: "Recover from hex" }).click();
-
-  // Every first-time recover hits two mandatory local-only steps before the
-  // WelcomeScreen: a required account label (clients f93e8c0, 2026-07-11)
-  // and a local profile setup step — neither talks to a hub yet, so a fresh
-  // IndexedDB (every test's browser context) hits both on every run.
-  const labelStep = page.getByRole("heading", { name: "Name this account" });
-  await labelStep.waitFor({ state: "visible", timeout: 10000 }).catch(() => {});
-  if (await labelStep.isVisible()) {
-    await page.getByRole("button", { name: "Continue", exact: true }).click();
-  }
-  const profileStep = page.getByRole("heading", { name: "Set up your profile" });
-  await profileStep.waitFor({ state: "visible", timeout: 10000 }).catch(() => {});
-  if (await profileStep.isVisible()) {
-    await page.getByPlaceholder("Display name").fill(displayName);
-    await page.getByRole("button", { name: "Continue", exact: true }).click();
-  }
+  await installIdentity(page, await keyFileFromSeed(seedHex));
+  await page.reload();
 
   // WelcomeScreen: single URL input + "Join hub". The main layout is
   // rendered *behind* the welcome overlay, so wait for the overlay itself
@@ -112,6 +140,7 @@ export async function onboardWithSeed(
   // Only the owner is an admin here, and only an admin is offered the wizard —
   // so only the owner pays the wait for it.
   await dismissHubSetupWizard(page, seedHex === OWNER_SEED_HEX ? 10000 : 0);
+  if (opts.homeHub !== false) await chooseHomeHub(page, hubUrl);
 }
 
 // A hub with no channels greets whoever can create them with the first-boot
@@ -190,6 +219,7 @@ export async function newMemberPage(
   displayName: string,
   hub?: { url: string; inviteCode: string },
   seed: string = randomSeedHex(),
+  opts: { homeHub?: boolean } = {},
 ): Promise<{ context: BrowserContext; page: Page }> {
   // @playwright/test applies the project's use{} options (including the
   // owner storageState!) to browser.newContext — override with a blank
@@ -200,7 +230,7 @@ export async function newMemberPage(
   });
   const page = await context.newPage();
   const inviteCode = hub ? hub.inviteCode : await ensureInviteCode(browser);
-  await onboardWithSeed(page, seed, displayName, inviteCode, hub?.url);
+  await onboardWithSeed(page, seed, displayName, inviteCode, hub?.url, opts);
   return { context, page };
 }
 

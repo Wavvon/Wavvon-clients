@@ -26,7 +26,6 @@ import { join } from "node:path";
 // (`discover-search-bar`) the day that constant gets a value.
 const USER_ONLY = [
   "add-hub-title", // AddHubModal
-  "home-hubs-section", // HomeHubsSection — the home-hub editor
   "handover-adopt", // AdoptScreen — the user build receives a handover
 ];
 

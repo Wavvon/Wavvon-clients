@@ -7,15 +7,15 @@ vi.mock("../../utils/accountScope", () => ({
 }));
 
 vi.mock("../storage", () => ({ loadSavedHubs: () => [{ hub_url: "https://home.example" }] }));
-vi.mock("../../identity/store", () => ({ loadIdentity: async () => ({ seed_hex: "seed", subkey_cert: { master_pubkey: "me" } }) }));
-vi.mock("../../identity/master", () => ({ publicKeyHex: () => "acct" }));
+// The account id is the identity id, which is also the certs' subject.
+vi.mock("../../identity/store", () => ({ loadIdentity: async () => ({ id: "acct" }) }));
 
 import { listMyCertifications, presentableCertifications, refreshCertCopy } from "../commands/certifications";
 
 const TRUSTED = "11".repeat(32);
 const cert = (sig: string, payload: Record<string, unknown>) => ({
   signature: sig,
-  payload: { issuer_pubkey: TRUSTED, subject_pubkey: "me", standing: "good", ...payload },
+  payload: { issuer_pubkey: TRUSTED, subject_pubkey: "acct", standing: "good", ...payload },
 });
 
 const urlOf = (input: unknown) => (input instanceof Request ? input.url : String(input));
@@ -29,7 +29,7 @@ function stubFetch(info: unknown) {
     vi.fn(async (input: RequestInfo | URL) => {
       const url = urlOf(input);
       if (url === "https://hub.example/info") return new Response(JSON.stringify(info));
-      if (url === "https://home.example/identity/me/certs") {
+      if (url === "https://home.example/identity/acct/certs") {
         if (!homeAnswers) throw new TypeError("Failed to fetch");
         if (kicked) return new Response("[]");
         return new Response(
@@ -56,45 +56,45 @@ describe("presentableCertifications", () => {
 
   it("drops what a hub revoked once the member refreshes their list", async () => {
     stubFetch({ cert_requirement: { trusted_issuers: [TRUSTED] } });
-    await refreshCertCopy("https://home.example", "me", "acct");
+    await refreshCertCopy("https://home.example", "acct", "acct");
     kicked = true;
-    expect(await listMyCertifications("me")).toEqual([]);
-    expect(await presentableCertifications("https://hub.example", "me", "acct")).toEqual([]);
+    expect(await listMyCertifications("acct")).toEqual([]);
+    expect(await presentableCertifications("https://hub.example", "acct", "acct")).toEqual([]);
   });
 
   it("presents from the local copy: good, unlabelled, from an issuer the hub trusts", async () => {
     stubFetch({ cert_requirement: { trusted_issuers: [TRUSTED] } });
-    await refreshCertCopy("https://home.example", "me", "acct");
-    const certs = await presentableCertifications("https://hub.example", "me", "acct");
+    await refreshCertCopy("https://home.example", "acct", "acct");
+    const certs = await presentableCertifications("https://hub.example", "acct", "acct");
     expect(certs.map((c) => c.signature)).toEqual(["ok"]);
   });
 
   it("asks no saved hub while signing in", async () => {
     stubFetch({ cert_requirement: { trusted_issuers: [TRUSTED] } });
-    await refreshCertCopy("https://home.example", "me", "acct");
+    await refreshCertCopy("https://home.example", "acct", "acct");
     const fetchMock = vi.mocked(fetch);
     fetchMock.mockClear();
-    expect((await presentableCertifications("https://hub.example", "me", "acct")).length).toBe(1);
+    expect((await presentableCertifications("https://hub.example", "acct", "acct")).length).toBe(1);
     expect(fetchMock.mock.calls.map((c) => urlOf(c[0]))).toEqual(["https://hub.example/info"]);
   });
 
   it("keeps the copy when a refresh cannot reach the hub", async () => {
     stubFetch({ cert_requirement: { trusted_issuers: [TRUSTED] } });
-    await refreshCertCopy("https://home.example", "me", "acct");
+    await refreshCertCopy("https://home.example", "acct", "acct");
     homeAnswers = false;
-    await refreshCertCopy("https://home.example", "me", "acct");
-    expect((await presentableCertifications("https://hub.example", "me", "acct")).length).toBe(1);
+    await refreshCertCopy("https://home.example", "acct", "acct");
+    expect((await presentableCertifications("https://hub.example", "acct", "acct")).length).toBe(1);
   });
 
   it("keeps one account's copy from another", async () => {
     stubFetch({ cert_requirement: { trusted_issuers: [TRUSTED] } });
-    await refreshCertCopy("https://home.example", "me", "acct");
-    expect(await presentableCertifications("https://hub.example", "me", "other")).toEqual([]);
+    await refreshCertCopy("https://home.example", "acct", "acct");
+    expect(await presentableCertifications("https://hub.example", "acct", "other")).toEqual([]);
   });
 
   it("presents nothing to a hub that trusts no issuer", async () => {
     stubFetch({});
-    await refreshCertCopy("https://home.example", "me", "acct");
-    expect(await presentableCertifications("https://hub.example", "me", "acct")).toEqual([]);
+    await refreshCertCopy("https://home.example", "acct", "acct");
+    expect(await presentableCertifications("https://hub.example", "acct", "acct")).toEqual([]);
   });
 });

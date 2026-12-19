@@ -505,9 +505,6 @@
   "handover.adopt.hub_label": {
     "note": "Label of the hub the offered identity was last used on, on the screen that receives an identity from another app."
   },
-  "handover.adopt.identity_label": {
-    "note": "Label of the fingerprint of the identity offered, on the screen that receives an identity from another app."
-  },
   "hub.admin.banlist.col.policy": {
     "note": "Column header of the table of ban list sources: what the hub does with the members of that list."
   },
@@ -922,22 +919,6 @@
   "reconnect.button": {
     "note": "Button of the banner shown when the connection to the hub was lost: tries to connect again."
   },
-  "recovery.request.progress": {
-    "note": "Progress of an account recovery, seen by the person who asked for it.",
-    "placeholders": {
-      "count": "contacts who confirmed so far",
-      "threshold": "confirmations needed",
-      "status": "state of the request"
-    }
-  },
-  "recovery.vouch.progress": {
-    "note": "Progress line on a recovery request that a contact is asked to confirm.",
-    "placeholders": {
-      "count": "confirmations so far",
-      "threshold": "confirmations needed",
-      "status": "state of the request"
-    }
-  },
   "settings.account.accounts.remove_confirm_placeholder": {
     "note": "Placeholder of the field where the person types the account fingerprint to confirm removal.",
     "placeholders": {
@@ -1045,18 +1026,6 @@
   "settings.account.full_archive.strength_strong": {
     "note": "Word for a strong passphrase, shown after \"Strength:\"."
   },
-  "settings.account.home_hubs.paired_read_only": {
-    "note": "Notice in the home hubs settings.",
-    "placeholders": {
-      "label": "name of the account; \"this account\" when none"
-    }
-  },
-  "settings.account.home_hubs.saved_count": {
-    "note": "Confirmation after the home hub list was saved.",
-    "placeholders": {
-      "count": "number of hubs the list was sent to"
-    }
-  },
   "settings.account.identity_backup.restore_now": {
     "note": "Button that restores an account from the backup file chosen."
   },
@@ -1085,27 +1054,6 @@
     "note": "Name of a camera that reports no name, in the camera picker.",
     "placeholders": {
       "num": "position in the list, from 1"
-    }
-  },
-  "settings.pairing.confirm_prompt": {
-    "note": "Asked on the device that scanned a pairing code.",
-    "placeholders": {
-      "label": "name the new device gave itself"
-    }
-  },
-  "settings.pairing.deny_button": {
-    "note": "Button that refuses the pairing request of another device."
-  },
-  "settings.pairing.device_added": {
-    "note": "Line under a device in the list of paired devices.",
-    "placeholders": {
-      "when": "how long ago the device was added"
-    }
-  },
-  "settings.pairing.sync_skipped_reason": {
-    "note": "Result shown after pairing when the preferences could not be copied.",
-    "placeholders": {
-      "reason": "why it was skipped"
     }
   },
   "settings.profile.fields.activities_label": {
@@ -1642,19 +1590,6 @@
       "label": "name of the account to make active"
     }
   },
-  "recovery.request.progress_sentence": {
-    "note": "Progress sentence of an account recovery.",
-    "placeholders": {
-      "count": "contacts who confirmed so far",
-      "threshold": "confirmations needed"
-    }
-  },
-  "recovery.vouch.asks": {
-    "note": "Message to a recovery contact who is asked to confirm that a person who lost their key is who they say.",
-    "placeholders": {
-      "name": "name of the person asking"
-    }
-  },
   "voice.stage.dismiss": {
     "note": "Button next to a raised hand in a stage channel: the moderator puts the hand down without giving the floor."
   },
@@ -2026,12 +1961,6 @@
   "hub.admin.crest.preview_name": {
     "note": "Example member name used in the preview of a crest."
   },
-  "dm.key_changed.body": {
-    "note": "Warning in a direct conversation when the other person's encryption key is not the one seen before.",
-    "placeholders": {
-      "name": "display name of the other person"
-    }
-  },
   "hub.admin.roles.section.count": {
     "note": "Counter on a group of permissions in the role editor.",
     "placeholders": {
@@ -2263,12 +2192,6 @@
       "fps": "frames per second"
     }
   },
-  "settings.account.identity_backup.error_other": {
-    "note": "Error when restoring a backup file fails for an unexpected reason.",
-    "placeholders": {
-      "error": "the error text"
-    }
-  },
   "settings.account.identity_backup.export_title": {
     "note": "Title of the dialog that exports an account to a file.",
     "placeholders": {
@@ -2457,7 +2380,7 @@
     "note": "Heading of the settings group about the person's account and security."
   },
   "settings.menu.user.recovery": {
-    "note": "Settings page about getting an account back after losing access to the device."
+    "note": "Settings page name: the identity home hubs, its recovery guardians and policy. Also the user-menu entry that carries the attention mark."
   },
   "settings.menu.hub_group.entry": {
     "note": "Heading of the group of hub admin pages about how people join."
@@ -2596,31 +2519,6 @@
     "note": "Title of the confirmation for deleting a theme.",
     "placeholders": {
       "name": "name of the theme"
-    }
-  },
-  "settings.account.page.alert_title": {
-    "note": "Alert at the top of the account page when there is no backup.",
-    "placeholders": {
-      "name": "name of the account"
-    }
-  },
-  "settings.recovery.page.search": {
-    "note": "Placeholder of the search box that picks recovery contacts.",
-    "placeholders": {
-      "hub": "name of the hub whose members are searched"
-    }
-  },
-  "settings.recovery.page.of": {
-    "note": "Option of the picker for how many contacts must confirm a recovery.",
-    "placeholders": {
-      "n": "confirmations needed",
-      "total": "contacts picked"
-    }
-  },
-  "settings.devices.page.this_device": {
-    "note": "Mark on the device the person is using right now.",
-    "placeholders": {
-      "platform": "name of the operating system"
     }
   },
   "settings.privacy.page.blocked_on": {
@@ -3486,25 +3384,6 @@
       "count": "number of requests"
     }
   },
-  "hub.admin.join.requests.new_account": {
-    "note": "Title of a request from someone who recovered their account under a new key.",
-    "placeholders": {
-      "name": "name they gave"
-    }
-  },
-  "hub.admin.join.requests.confirmations": {
-    "note": "Detail of a recovery request.",
-    "placeholders": {
-      "count": "confirmations so far",
-      "total": "confirmations needed"
-    }
-  },
-  "hub.admin.join.requests.confirmations_open": {
-    "note": "Detail of a recovery request with no fixed number of confirmations.",
-    "placeholders": {
-      "count": "confirmations so far"
-    }
-  },
   "hub.admin.join.form.many_roles": {
     "note": "Option of the role picker of a join question when several roles are granted.",
     "placeholders": {
@@ -3808,5 +3687,348 @@
   },
   "hub.admin.icons.add_needs": {
     "note": "Hub settings > Channel icons: shown beside the disabled Add button until the icon has a name and an image."
+  },
+  "identity.page.managed_by": {
+    "placeholders": {
+      "master": "name of the user's master device, e.g. Laptop"
+    }
+  },
+  "identity.page.only_master_setup": {
+    "placeholders": {
+      "master": "name of the user's master device"
+    }
+  },
+  "identity.page.this_is_linked": {
+    "placeholders": {
+      "master": "name of the user's master device"
+    }
+  },
+  "identity.page.remove_below_k": {
+    "placeholders": {
+      "k": "how many guardians must agree"
+    }
+  },
+  "identity.guardian.kept": {
+    "placeholders": {
+      "place": "where the user keeps it, e.g. 'Paper' or a password manager's name"
+    }
+  },
+  "identity.guardian.added": {
+    "placeholders": {
+      "date": "a date"
+    }
+  },
+  "identity.guardian.registered_on": {
+    "placeholders": {
+      "list": "hub addresses, comma-separated"
+    }
+  },
+  "identity.guardian.unreachable": {
+    "placeholders": {
+      "hub": "a hub address"
+    }
+  },
+  "identity.guardian.passkey_hubs": {
+    "placeholders": {
+      "count": "hubs the passkey is registered on",
+      "total": "all home hubs"
+    }
+  },
+  "identity.badge.master": {
+    "note": "Badge for the one device that manages the identity. The user chose 'Master' in Italian too."
+  },
+  "identity.badge.linked": {
+    "note": "Badge for any other device of the identity (Italian: 'Collegato')."
+  },
+  "identity.wizard.threshold.lead": {
+    "placeholders": {
+      "count": "number of guardians"
+    }
+  },
+  "identity.wizard.wait.days": {
+    "placeholders": {
+      "count": "days"
+    }
+  },
+  "identity.wizard.review.summary": {
+    "placeholders": {
+      "k": "guardians that must agree",
+      "n": "all guardians",
+      "days": "waiting days",
+      "hubs": "hub addresses"
+    }
+  },
+  "identity.wizard.review.same_place": {
+    "placeholders": {
+      "list": "guardian names",
+      "place": "where they are kept"
+    }
+  },
+  "identity.wizard.review.refused": {
+    "placeholders": {
+      "reason": "why, a sentence"
+    }
+  },
+  "identity.wizard.review.single_hub": {
+    "placeholders": {
+      "hub": "a hub address"
+    }
+  },
+  "identity.wizard.phrase.word_n": {
+    "placeholders": {
+      "n": "word position, 1-24"
+    }
+  },
+  "identity.wizard.passkey.no_session": {
+    "placeholders": {
+      "hub": "a hub address"
+    }
+  },
+  "recover.backup_read": {
+    "placeholders": {
+      "label": "the identity's label"
+    }
+  },
+  "recover.factor.passkey_open": {
+    "placeholders": {
+      "n": "page number"
+    }
+  },
+  "recover.status.request": {
+    "placeholders": {
+      "id": "short identity id",
+      "fingerprint": "short code to compare"
+    }
+  },
+  "recover.status.progress": {
+    "placeholders": {
+      "proven": "guardians proven",
+      "k": "guardians needed",
+      "n": "all guardians"
+    }
+  },
+  "recover.status.moves_on": {
+    "placeholders": {
+      "when": "a date and time"
+    }
+  },
+  "recover.friend.aria": {
+    "placeholders": {
+      "name": "the friend's name"
+    }
+  },
+  "recover.friend.body": {
+    "placeholders": {
+      "name": "the friend's name",
+      "device": "name of the new device",
+      "hub": "a hub address"
+    }
+  },
+  "recover.friend.only_if": {
+    "placeholders": {
+      "name": "the friend's name"
+    }
+  },
+  "devices.page.slave": {
+    "placeholders": {
+      "master": "name of the master device"
+    }
+  },
+  "devices.last_used": {
+    "placeholders": {
+      "when": "relative time, e.g. '3 days ago'"
+    }
+  },
+  "devices.linked_at": {
+    "placeholders": {
+      "date": "a date"
+    }
+  },
+  "devices.idle.label": {
+    "placeholders": {
+      "value": "e.g. '90 days' or 'Never'"
+    }
+  },
+  "devices.idle.days": {
+    "placeholders": {
+      "count": "days"
+    }
+  },
+  "devices.idle.aria": {
+    "placeholders": {
+      "device": "device name"
+    }
+  },
+  "devices.become_master.lead": {
+    "placeholders": {
+      "master": "name of the master device"
+    }
+  },
+  "devices.transfer.ask": {
+    "placeholders": {
+      "device": "device name"
+    }
+  },
+  "devices.transfer.compare": {
+    "placeholders": {
+      "device": "device name"
+    }
+  },
+  "devices.transfer.confirm": {
+    "placeholders": {
+      "device": "device name"
+    }
+  },
+  "dm.identity_conflict.body": {
+    "placeholders": {
+      "name": "the contact's name"
+    }
+  },
+  "dm.key_changed.own_body": {
+    "placeholders": {
+      "device": "device name"
+    }
+  },
+  "dm.key_changed.device_body": {
+    "placeholders": {
+      "name": "the contact's name",
+      "device": "device name"
+    }
+  },
+  "dm.notice.own.device_added": {
+    "placeholders": {
+      "device": "device name"
+    }
+  },
+  "dm.notice.own.device_detached": {
+    "placeholders": {
+      "device": "device name",
+      "days": "days"
+    }
+  },
+  "dm.notice.own.device_removed": {
+    "placeholders": {
+      "device": "device name"
+    }
+  },
+  "dm.notice.own.key_changed": {
+    "placeholders": {
+      "device": "device name"
+    }
+  },
+  "dm.notice.own.recovered": {
+    "placeholders": {
+      "hub": "the hub that vouched"
+    }
+  },
+  "dm.notice.peer.device_added": {
+    "placeholders": {
+      "name": "the contact's name",
+      "device": "device name"
+    }
+  },
+  "dm.notice.peer.device_detached": {
+    "placeholders": {
+      "name": "the contact's name",
+      "device": "device name",
+      "days": "days"
+    }
+  },
+  "dm.notice.peer.device_removed": {
+    "placeholders": {
+      "name": "the contact's name",
+      "device": "device name"
+    }
+  },
+  "dm.notice.peer.key_changed": {
+    "placeholders": {
+      "name": "the contact's name",
+      "device": "device name"
+    }
+  },
+  "dm.notice.peer.recovered": {
+    "placeholders": {
+      "name": "the contact's name",
+      "hub": "the hub that vouched"
+    }
+  },
+  "hub.admin.join.requests.recovering": {
+    "placeholders": {
+      "name": "member name",
+      "device": "name of the new device"
+    }
+  },
+  "hub.admin.join.requests.recovery_opened": {
+    "placeholders": {
+      "date": "date and time"
+    }
+  },
+  "hub.admin.join.requests.recovery_proven": {
+    "placeholders": {
+      "count": "guardians proven"
+    }
+  },
+  "identity.recovery_banner.body": {
+    "placeholders": {
+      "device": "name of the new device",
+      "hub": "hub address",
+      "since": "date"
+    }
+  },
+  "identity.recovery_banner.proven": {
+    "placeholders": {
+      "list": "guardian kinds, comma-separated"
+    }
+  },
+  "identity.recovery_banner.locked": {
+    "placeholders": {
+      "when": "date and time"
+    }
+  },
+  "identity.recovery_banner.slave": {
+    "placeholders": {
+      "master": "name of the master device"
+    }
+  },
+  "identity.notice.master_changed": {
+    "placeholders": {
+      "device": "device name"
+    }
+  },
+  "identity.notice.recovery_cancelled": {
+    "placeholders": {
+      "list": "guardian kinds, comma-separated"
+    }
+  },
+  "identity.notice.idle_warning": {
+    "placeholders": {
+      "device": "device name",
+      "date": "date"
+    }
+  },
+  "identity.notice.detached_idle": {
+    "placeholders": {
+      "days": "days"
+    }
+  },
+  "identity.notice.upgrade_unlinked": {
+    "placeholders": {
+      "list": "identity labels"
+    }
+  },
+  "settings.account.accounts.remove_master_warning": {
+    "note": "Shown in the confirm dialog when the user removes, from this device, an identity whose master device this is. Master device = the one device that holds control of the identity (link devices, home hubs, recovery). Devices = the settings page name."
+  },
+  "identity.error.not_on_home_hub": {
+    "note": "Shown when the identity has home hubs but this device has no session on any of them."
+  },
+  "identity.error.no_hub_accepted": {
+    "note": "Shown when every home hub refused or could not be reached while publishing a signed record (policy, transfer, cancel)."
+  },
+  "user_menu.identity_attention": {
+    "note": "Short tag beside 'Identity & recovery' in the user menu while the identity has no home hub, no recovery, or a review pending."
+  },
+  "identity.error.join_first": {
+    "note": "Shown when the user tries to make a hub their home hub without having joined it. {hubs} = the hub addresses, comma-separated."
   }
 }

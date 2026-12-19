@@ -5,15 +5,12 @@ import { AccountSwitcherSection } from "../AccountSwitcherSection";
 
 interface Props {
   activeHubUrl: string;
-  recoveryPhrase: string | null;
-  onShowRecovery: () => void;
   onClearLocalData: () => void;
-  onBackedUp: () => void;
 }
 
-// The accounts on this device and their backups. The full archive goes through
-// Rust commands so the secret key never enters the renderer.
-export function ManageAccountsTab({ activeHubUrl, recoveryPhrase, onShowRecovery, onClearLocalData, onBackedUp }: Props) {
+// The accounts on this device and their backups: the .wavvon-backup (identity
+// id, label, home hubs) and the full archive, both written by Rust commands.
+export function ManageAccountsTab({ activeHubUrl, onClearLocalData }: Props) {
   const { t } = useTranslation();
   const archiveActions = useMemo(
     () => buildFullArchiveActions(t("settings.account.full_archive.file_filter"), t("settings.account.accounts.switch_cooldown")),
@@ -21,9 +18,6 @@ export function ManageAccountsTab({ activeHubUrl, recoveryPhrase, onShowRecovery
   );
   return (
     <AccountSwitcherSection
-      onBackedUp={onBackedUp}
-      recoveryPhrase={recoveryPhrase}
-      onShowRecovery={onShowRecovery}
       onClearLocalData={onClearLocalData}
       canExportArchive={!!activeHubUrl}
       archiveActions={archiveActions}

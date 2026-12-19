@@ -1,208 +1,773 @@
-use crate::state::AppState;
+//! Recovery by guardians (identity-recovery-guardians.md,
+//! identity-recovery-flow.md, identity-control-ux.md §3-§7): the master sets
+//! up the guardians and signs the policy, cancels a recovery it did not ask
+//! for; a friend approves; a hub admin decides; a new device recovers. The
+//! protocol is the SDK's `wavvon_sdk::recovery`; this holds what the wizard
+//! keeps between steps and the commands the shared screens call (the web
+//! client's `platform/commands/recovery.ts`).
+
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+use serde::{Deserialize, Serialize};
 use tauri::State;
-use wavvon_sdk::recovery::{RecoveryRequestBundle, RecoverySettings};
-use wavvon_sdk::{Error, HubCallOptions};
+use wavvon_identity::{Factor, FactorKind, RecoveryPolicy};
+use wavvon_sdk::recovery::{
+    admin_factor, approve_as_friend, cancel_recovery, confirm_recovery_totp, decide_admin_recovery,
+    enrol_recovery_totp, get_recovery_guardians, get_recovery_policy, hub_pubkey,
+    list_admin_recovery_requests, list_recovery_passkeys, lookup_recovery_phrase, passkey_factor,
+    phrase_factor, policy_hubs, publish_recovery_policy, replicate_recovery_totp,
+    start_passkey_registration, start_recovery, totp_factor, AdminDecision, ApprovalRequest,
+    PolicyDraft, RecoveryAttempt, RecoveryPhrase, RecoveryRequestView, StartRecovery,
+};
 
-// This module used to be `farm.rs`. The farm commands went with the
-// hub-creation flow — a client has no farm concept — but the identity
-// recovery and key-rotation commands had only ever been filed here by
-// accident, and they stay.
+use crate::identity_layer::{
+    call_opts, client_on, home_hub_client, read_own_home_hubs, sdk_err, trim,
+};
+use crate::state::AppState;
 
-// =============================================================================
-// Recovery contacts + key rotation
-// =============================================================================
+fn random_id() -> String {
+    use rand::RngCore;
+    let mut b = [0u8; 16];
+    rand::thread_rng().fill_bytes(&mut b);
+    hex::encode(b)
+}
 
-/// What the frontend reads: the hub's own explanation of a refusal, not the
-/// SDK's wrapper around it.
-fn hub_error(e: Error) -> String {
-    match e {
-        Error::Status { body, .. } => body,
-        other => other.to_string(),
+async fn current_policy(
+    state: &AppState,
+    identity_id: &str,
+    hubs: &[String],
+) -> Option<RecoveryPolicy> {
+    let opts = call_opts(state);
+    let mut best: Option<RecoveryPolicy> = None;
+    for h in hubs {
+        if let Ok(Some(p)) = get_recovery_policy(h, identity_id, &opts).await {
+            if best.as_ref().is_none_or(|b| p.sequence > b.sequence) {
+                best = Some(p);
+            }
+        }
+    }
+    best
+}
+
+// ---- the master's setup (identity-control-ux.md §3) ----
+
+/// What the wizard holds for a guardian being added until the policy is
+/// signed: its factor, or for a passkey the credentials each home hub held
+/// before the ceremony, so the new one can be told apart.
+#[derive(Default)]
+struct Pending {
+    factor: Option<Factor>,
+    baseline: HashMap<String, Vec<String>>,
+}
+
+static PENDING: Mutex<Option<HashMap<String, Pending>>> = Mutex::new(None);
+
+fn with_pending<T>(f: impl FnOnce(&mut HashMap<String, Pending>) -> T) -> T {
+    f(PENDING
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get_or_insert_with(HashMap::new))
+}
+
+/// One guardian of the wizard's draft, as the frontend sends it.
+#[derive(Deserialize)]
+pub(crate) struct DraftGuardian {
+    #[serde(rename = "factorId")]
+    factor_id: String,
+    kind: String,
+}
+
+async fn factors_for(state: &AppState, guardians: &[DraftGuardian]) -> Result<Vec<Factor>, String> {
+    let identity = crate::accounts::active_identity()?;
+    let hubs = read_own_home_hubs(state, false).await?;
+    let published = current_policy(state, &identity.identity_id(), &hubs).await;
+    guardians
+        .iter()
+        .map(|g| {
+            if let Some(f) = with_pending(|p| p.get(&g.factor_id).and_then(|x| x.factor.clone())) {
+                return Ok(f);
+            }
+            if g.kind == "totp" {
+                return Ok(totp_factor(&g.factor_id));
+            }
+            published
+                .as_ref()
+                .and_then(|p| p.factor(&g.factor_id).cloned())
+                .ok_or_else(|| "lost_guardian".to_string())
+        })
+        .collect()
+}
+
+async fn draft(
+    state: &AppState,
+    guardians: &[DraftGuardian],
+    threshold: u32,
+    wait_days: u64,
+) -> Result<PolicyDraft, String> {
+    let hubs = read_own_home_hubs(state, false).await?;
+    Ok(PolicyDraft {
+        threshold,
+        wait_seconds: wait_days * 86_400,
+        home_hubs: policy_hubs(&hubs, &call_opts(state))
+            .await
+            .map_err(sdk_err)?,
+        factors: factors_for(state, guardians).await?,
+        sequence: None,
+        issued_at: None,
+    })
+}
+
+/// Step 1: the home hubs. Signs the list, turns on DMs, linking and synced
+/// preferences, and copies the authenticator secret to a home hub added later
+/// (identity-recovery-guardians.md §2).
+#[tauri::command]
+pub(crate) async fn recovery_save_home_hubs(
+    urls: Vec<String>,
+    state: State<'_, AppState>,
+    app: tauri::AppHandle,
+) -> Result<(), String> {
+    crate::identity_layer::choose_home_hubs(&state, &urls).await?;
+    let identity = crate::accounts::active_identity()?;
+    let id = identity.identity_id();
+    if let Some(policy) = current_policy(&state, &id, &urls).await {
+        if let Ok(client) = home_hub_client(&state).await {
+            for f in policy.factors.iter().filter(|f| f.kind == FactorKind::Totp) {
+                let _ = replicate_recovery_totp(&client, &id, &f.factor_id).await;
+            }
+        }
+    }
+    crate::identity_layer::start(&state, &app).await
+}
+
+/// Which of `urls` offer an admin guardian (`recovery.admin.guardian`).
+#[tauri::command]
+pub(crate) async fn recovery_admin_hubs(
+    urls: Vec<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<String>, String> {
+    let id = crate::accounts::active_identity_id()?;
+    let mut out = Vec::new();
+    for url in urls {
+        let Some(client) = client_on(&state, &url) else {
+            continue;
+        };
+        if let Ok(g) = get_recovery_guardians(&client, &id).await {
+            if g.offers_admin_guardian {
+                out.push(url);
+            }
+        }
+    }
+    Ok(out)
+}
+
+#[derive(Serialize)]
+pub(crate) struct NewPhrase {
+    #[serde(rename = "factorId")]
+    factor_id: String,
+    words: Vec<String>,
+}
+
+/// A fresh recovery phrase guardian: 24 words, shown once.
+#[tauri::command]
+pub(crate) fn recovery_new_phrase() -> NewPhrase {
+    let phrase = RecoveryPhrase::generate();
+    let factor_id = random_id();
+    let factor = phrase_factor(&factor_id, &phrase);
+    with_pending(|p| {
+        p.insert(
+            factor_id.clone(),
+            Pending {
+                factor: Some(factor),
+                ..Default::default()
+            },
+        )
+    });
+    NewPhrase {
+        factor_id,
+        words: phrase.words().split(' ').map(str::to_string).collect(),
     }
 }
 
-/// `GET /recovery/contacts` — the full owner designation (threshold +
-/// contact list) in one shot, matching the shared `RecoveryContactsSection`
-/// UI's bulk-textarea-and-threshold editing model.
-#[tauri::command]
-pub(crate) async fn get_recovery_contacts(
-    hub_url: String,
-    state: State<'_, AppState>,
-) -> Result<RecoverySettings, String> {
-    let client = crate::state::api_for(&state, &hub_url)?.client().clone();
-    wavvon_sdk::recovery::get_recovery_contacts(&client)
-        .await
-        .map_err(hub_error)
+#[derive(Serialize)]
+pub(crate) struct TotpStart {
+    #[serde(rename = "factorId")]
+    factor_id: String,
+    #[serde(rename = "otpauthUri")]
+    otpauth_uri: String,
+    secret: String,
 }
 
-/// `GET /recovery/requests/to-attest` — open requests naming this account as
-/// a recovery contact. `None` when the hub lacks `recovery.attest.requests`, so the
-/// caller keeps the request-id field instead of reading a 404 as "none".
 #[tauri::command]
-pub(crate) async fn list_recovery_requests_to_attest(
-    hub_url: String,
-    state: State<'_, AppState>,
-) -> Result<Option<serde_json::Value>, String> {
-    let client = crate::state::api_for(&state, &hub_url)?.client().clone();
-    let requests = wavvon_sdk::recovery::list_recovery_requests_to_attest(&client)
-        .await
-        .map_err(hub_error)?;
-    requests
-        .map(|r| serde_json::to_value(r).map_err(|e| e.to_string()))
-        .transpose()
+pub(crate) async fn recovery_enrol_totp(state: State<'_, AppState>) -> Result<TotpStart, String> {
+    let id = crate::accounts::active_identity_id()?;
+    let client = home_hub_client(&state).await?;
+    let e = enrol_recovery_totp(&client, &id).await.map_err(sdk_err)?;
+    let factor = totp_factor(&e.factor_id);
+    with_pending(|p| {
+        p.insert(
+            e.factor_id.clone(),
+            Pending {
+                factor: Some(factor),
+                ..Default::default()
+            },
+        )
+    });
+    Ok(TotpStart {
+        factor_id: e.factor_id,
+        otpauth_uri: e.otpauth_uri,
+        secret: e.secret_base32,
+    })
 }
 
-/// `PUT /recovery/contacts` — replaces the whole contact list + threshold.
 #[tauri::command]
-pub(crate) async fn set_recovery_contacts(
+pub(crate) async fn recovery_confirm_totp(
+    factor_id: String,
+    code: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let id = crate::accounts::active_identity_id()?;
+    let client = home_hub_client(&state).await?;
+    confirm_recovery_totp(&client, &id, &factor_id, &code)
+        .await
+        .map(|_| ())
+        .map_err(sdk_err)
+}
+
+/// A passkey guardian: what each home hub holds now, so the registration that
+/// follows can be found.
+#[tauri::command]
+pub(crate) async fn recovery_start_passkey(state: State<'_, AppState>) -> Result<String, String> {
+    let id = crate::accounts::active_identity_id()?;
+    let factor_id = random_id();
+    let mut baseline = HashMap::new();
+    for hub in read_own_home_hubs(&state, false).await? {
+        let Some(client) = client_on(&state, &hub) else {
+            continue;
+        };
+        let list = list_recovery_passkeys(&client, &id)
+            .await
+            .unwrap_or_default();
+        baseline.insert(
+            hub,
+            list.into_iter()
+                .map(|p| p.credential.credential_id_hex)
+                .collect(),
+        );
+    }
+    with_pending(|p| {
+        p.insert(
+            factor_id.clone(),
+            Pending {
+                factor: None,
+                baseline,
+            },
+        )
+    });
+    Ok(factor_id)
+}
+
+/// The ceremony page of `hub_url`, opened by the frontend in the system
+/// browser (identity-control-ux.md §3: one ceremony per home hub).
+#[tauri::command]
+pub(crate) async fn recovery_register_passkey(
     hub_url: String,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let id = crate::accounts::active_identity_id()?;
+    let client = client_on(&state, &hub_url).ok_or_else(|| format!("no_session:{hub_url}"))?;
+    start_passkey_registration(&client, &id)
+        .await
+        .map(|r| r.page_url)
+        .map_err(sdk_err)
+}
+
+/// The home hubs the new passkey is registered on so far.
+#[tauri::command]
+pub(crate) async fn recovery_passkey_hubs(
+    factor_id: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<String>, String> {
+    let id = crate::accounts::active_identity_id()?;
+    let Some(baseline) = with_pending(|p| p.get(&factor_id).map(|x| x.baseline.clone())) else {
+        return Ok(Vec::new());
+    };
+    let mut data = Vec::new();
+    let mut hubs = Vec::new();
+    for hub in read_own_home_hubs(&state, false).await? {
+        let Some(client) = client_on(&state, &hub) else {
+            continue;
+        };
+        let known = baseline.get(&hub).cloned().unwrap_or_default();
+        let list = list_recovery_passkeys(&client, &id)
+            .await
+            .unwrap_or_default();
+        if let Some(fresh) = list
+            .into_iter()
+            .find(|p| !known.contains(&p.credential.credential_id_hex))
+        {
+            data.push(fresh);
+            hubs.push(hub);
+        }
+    }
+    if !data.is_empty() {
+        let factor = passkey_factor(&factor_id, &data);
+        with_pending(|p| {
+            if let Some(entry) = p.get_mut(&factor_id) {
+                entry.factor = Some(factor);
+            }
+        });
+    }
+    Ok(hubs)
+}
+
+#[tauri::command]
+pub(crate) async fn recovery_admin_guardian(
+    hub_url: String,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let factor_id = random_id();
+    let key = hub_pubkey(&hub_url, &call_opts(&state))
+        .await
+        .map_err(sdk_err)?;
+    let factor = admin_factor(&factor_id, &key);
+    with_pending(|p| {
+        p.insert(
+            factor_id.clone(),
+            Pending {
+                factor: Some(factor),
+                ..Default::default()
+            },
+        )
+    });
+    Ok(factor_id)
+}
+
+#[derive(Serialize)]
+pub(crate) struct PolicyCheck {
+    /// The hub that could complete a recovery alone, the one refusal a user
+    /// can meet (identity-recovery-guardians.md §4); the frontend words it.
+    single_hub: Option<String>,
+    /// Any other refusal, in the identity crate's words.
+    refusal: Option<String>,
+    /// The factors as they would be signed: the frontend reads the same-place
+    /// warnings from them with the SDK's `recoveryPolicyWarnings`.
+    factors: Vec<Factor>,
+}
+
+/// Step 5: what the hubs would refuse, before anything is signed.
+#[tauri::command]
+pub(crate) async fn recovery_review(
+    guardians: Vec<DraftGuardian>,
     threshold: u32,
-    contacts: Vec<String>,
+    wait_days: u64,
+    state: State<'_, AppState>,
+) -> Result<PolicyCheck, String> {
+    let identity = crate::accounts::active_identity()?;
+    let d = draft(&state, &guardians, threshold, wait_days).await?;
+    let candidate = RecoveryPolicy {
+        identity_id: identity.identity_id(),
+        control_seq: identity.chain().map(|c| c.sequence()).unwrap_or(0),
+        sequence: 1,
+        threshold: d.threshold,
+        wait_seconds: d.wait_seconds,
+        home_hubs: d.home_hubs.clone(),
+        factors: d.factors.clone(),
+        issued_at: 0,
+        signature: String::new(),
+    };
+    let (single_hub, refusal) = match candidate.validate() {
+        Ok(()) => (None, None),
+        Err(e) => {
+            let message = e.to_string();
+            match message
+                .strip_prefix("home hub ")
+                .and_then(|rest| rest.split_once(" could reach the threshold alone"))
+            {
+                Some((hub, _)) => (Some(hub.to_string()), None),
+                None => (None, Some(message)),
+            }
+        }
+    };
+    Ok(PolicyCheck {
+        single_hub,
+        refusal,
+        factors: d.factors,
+    })
+}
+
+/// The master signs the policy and writes it to every home hub.
+#[tauri::command]
+pub(crate) async fn recovery_sign(
+    guardians: Vec<DraftGuardian>,
+    threshold: u32,
+    wait_days: u64,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let client = crate::state::api_for(&state, &hub_url)?.client().clone();
-    wavvon_sdk::recovery::set_recovery_contacts(&client, threshold, &contacts)
+    let identity = crate::accounts::active_identity()?;
+    let d = draft(&state, &guardians, threshold, wait_days).await?;
+    let (_, fan) = publish_recovery_policy(&identity, d, &call_opts(&state))
         .await
-        .map_err(hub_error)
+        .map_err(sdk_err)?;
+    if fan.accepted.is_empty() {
+        return Err(fan.failed.into_iter().next().map_or_else(
+            || "no home hub took the policy".to_string(),
+            |(_, e)| sdk_err(e),
+        ));
+    }
+    with_pending(|p| {
+        for g in &guardians {
+            p.remove(&g.factor_id);
+        }
+    });
+    crate::accounts::set_recovery_review(&identity.identity_id(), false)
 }
 
+// ---- the master's answer to a recovery (identity-control-ux.md §6) ----
+
 #[tauri::command]
-pub(crate) async fn remove_recovery_contact(
-    hub_url: String,
-    pubkey: String,
+pub(crate) async fn recovery_cancel(
+    request_hash: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let client = crate::state::api_for(&state, &hub_url)?.client().clone();
-    wavvon_sdk::recovery::remove_recovery_contact(&client, &pubkey)
+    let identity = crate::accounts::active_identity()?;
+    let hubs = read_own_home_hubs(&state, false).await?;
+    let (_, fan) = cancel_recovery(&identity, &request_hash, &hubs, None, &call_opts(&state))
         .await
-        .map_err(hub_error)
+        .map_err(sdk_err)?;
+    if fan.accepted.is_empty() {
+        return Err(fan.failed.into_iter().next().map_or_else(
+            || "no home hub took the cancel".to_string(),
+            |(_, e)| sdk_err(e),
+        ));
+    }
+    Ok(())
 }
 
-/// `GET /admin/recovery/pending`: the recovery requests an admin decides.
-#[tauri::command]
-pub(crate) async fn list_admin_recovery_requests(
-    hub_url: String,
-    state: State<'_, AppState>,
-) -> Result<serde_json::Value, String> {
-    let client = crate::state::api_for(&state, &hub_url)?.client().clone();
-    client
-        .call_raw(|api| async move { api.list_admin_recovery_pending().send().await })
-        .await
-        .and_then(|r| r.json())
-        .map_err(hub_error)
-}
+// ---- a friend's approval (identity-control-ux.md §6) ----
 
-/// `POST /admin/recovery/{id}/approve` or `/deny`.
-#[tauri::command]
-pub(crate) async fn decide_recovery_request(
-    hub_url: String,
+#[derive(Deserialize)]
+pub(crate) struct FriendApproval {
+    #[serde(rename = "identityId")]
+    identity_id: String,
+    #[serde(rename = "requestId")]
     request_id: String,
+    #[serde(rename = "requestHash")]
+    request_hash: String,
+    #[serde(rename = "factorId")]
+    factor_id: String,
+    salt: String,
+    #[serde(rename = "runningHubUrl")]
+    running_hub_url: String,
+}
+
+#[tauri::command]
+pub(crate) async fn recovery_approve_friend(
+    approval: FriendApproval,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let identity = crate::accounts::active_identity()?;
+    approve_as_friend(
+        &identity,
+        &ApprovalRequest {
+            identity_id: approval.identity_id,
+            request_id: approval.request_id,
+            request_hash: approval.request_hash,
+            factor_id: approval.factor_id,
+            salt: approval.salt,
+            running_hub_url: approval.running_hub_url,
+        },
+        None,
+        &call_opts(&state),
+    )
+    .await
+    .map(|_| ())
+    .map_err(sdk_err)
+}
+
+// ---- a hub admin's queue (identity-recovery-guardians.md §2) ----
+
+/// The JS SDK's `AdminRecoveryItem`, which the shared queue renders.
+#[derive(Serialize)]
+pub(crate) struct AdminRecoveryRow {
+    identity_id: String,
+    request_id: String,
+    request_hash: String,
+    factor_id: String,
+    device_label: String,
+    opened_at: u64,
+    wait_ends_at: Option<u64>,
+    proven_factor_ids: Vec<String>,
+    decision: Option<String>,
+}
+
+#[tauri::command]
+pub(crate) async fn recovery_admin_list(
+    hub_url: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<AdminRecoveryRow>, String> {
+    let client = crate::state::api_for(&state, &hub_url)?.client().clone();
+    let list = list_admin_recovery_requests(&client)
+        .await
+        .map_err(sdk_err)?;
+    Ok(list
+        .into_iter()
+        .map(|r| AdminRecoveryRow {
+            identity_id: r.identity_id,
+            request_id: r.request_id,
+            request_hash: r.request_hash,
+            factor_id: r.factor_id,
+            device_label: r.device_label,
+            opened_at: r.opened_at,
+            wait_ends_at: r.wait_ends_at,
+            proven_factor_ids: r.proven_factor_ids,
+            decision: r.decision,
+        })
+        .collect())
+}
+
+#[tauri::command]
+pub(crate) async fn recovery_admin_decide(
+    hub_url: String,
+    request_hash: String,
+    factor_id: String,
     approve: bool,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    // The id goes into the path.
-    if request_id.is_empty()
-        || !request_id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-    {
-        return Err("invalid request id".into());
-    }
     let client = crate::state::api_for(&state, &hub_url)?.client().clone();
-    let resp = if approve {
-        client
-            .call_raw(|api| {
-                let id = request_id.clone();
-                async move { api.approve_admin_recovery().id(id).send().await }
-            })
-            .await
+    let decision = if approve {
+        AdminDecision::Approve
     } else {
-        client
-            .call_raw(|api| {
-                let id = request_id.clone();
-                async move { api.deny_admin_recovery().id(id).send().await }
-            })
-            .await
-    }
-    .map_err(hub_error)?;
-    if resp.is_success() {
-        Ok(())
-    } else {
-        Err(resp.text())
+        AdminDecision::Decline
+    };
+    decide_admin_recovery(&client, &request_hash, &factor_id, decision)
+        .await
+        .map(|_| ())
+        .map_err(sdk_err)
+}
+
+// ---- the recovering device (identity-control-ux.md §7) ----
+
+fn load_attempt() -> Option<RecoveryAttempt> {
+    let path = crate::accounts::recovery_attempt_path().ok()?;
+    let text = std::fs::read_to_string(path).ok()?;
+    RecoveryAttempt::from_json(&text).ok()
+}
+
+fn save_attempt(a: Option<&RecoveryAttempt>) -> Result<(), String> {
+    let path = crate::accounts::recovery_attempt_path()?;
+    match a {
+        Some(a) => {
+            if let Some(dir) = path.parent() {
+                std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            }
+            std::fs::write(&path, a.to_json()).map_err(|e| e.to_string())
+        }
+        None => match std::fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e.to_string()),
+        },
     }
 }
 
-// The hub knows a user (and records their designated recovery contacts) by
-// the pubkey they authenticate with — the identity key, NOT the derived
-// multi-device master. Signing recovery envelopes with the master produced
-// pubkeys the hub had never seen (attester rejected, wrong "new key"), so
-// recovery operations use the active identity's seed itself.
-fn active_recovery_seed() -> Result<zeroize::Zeroizing<[u8; 32]>, String> {
-    crate::identity::active_seed().map_err(|e| format!("Load identity: {e}"))
+fn current() -> Result<RecoveryAttempt, String> {
+    load_attempt().ok_or_else(|| "no recovery in progress".to_string())
 }
 
-/// `POST /recovery/rotate-key` — this device's active identity is always the
-/// **new** key (identity-recovery.md: "O-new opens a rotation request").
-/// `old_pubkey` is the lost identity the caller remembers/enters; unlike the
-/// old inline-attestations shape, the hub now requires a `new_key_signature`
-/// proof and rejects a non-empty `attestations` field outright.
+fn kind_name(kind: &FactorKind) -> String {
+    serde_json::to_value(kind)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_string))
+        .unwrap_or_default()
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct FactorState {
+    factor_id: String,
+    kind: String,
+    proven: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    passkey_pages: Option<usize>,
+}
+
+/// The shared `RecoveryAttemptView`: the status page of §6.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AttemptView {
+    identity_id: String,
+    running_hub: String,
+    threshold: u32,
+    factors: Vec<FactorState>,
+    state: String,
+    wait_ends_at: Option<u64>,
+    vouched: bool,
+    fingerprint: String,
+}
+
+fn attempt_view(a: &RecoveryAttempt, v: Option<&RecoveryRequestView>) -> AttemptView {
+    AttemptView {
+        identity_id: a.identity_id().to_string(),
+        running_hub: a.state().running_hub_url.clone(),
+        threshold: v.map_or(a.state().policy.threshold, |v| v.threshold),
+        factors: a
+            .factors()
+            .iter()
+            .map(|f| FactorState {
+                factor_id: f.factor_id.clone(),
+                kind: kind_name(&f.kind),
+                proven: v.is_some_and(|v| v.proven_factor_ids.contains(&f.factor_id)),
+                passkey_pages: (f.kind == FactorKind::Passkey)
+                    .then(|| a.passkey_pages(&f.factor_id).map(|p| p.len()).unwrap_or(0)),
+            })
+            .collect(),
+        state: v.map_or_else(
+            || "open".to_string(),
+            |v| {
+                serde_json::to_value(v.state)
+                    .ok()
+                    .and_then(|s| s.as_str().map(str::to_string))
+                    .unwrap_or_default()
+            },
+        ),
+        wait_ends_at: v.and_then(|v| v.wait_ends_at),
+        vouched: v.is_some_and(|v| v.vouch.is_some()),
+        fingerprint: wavvon_sdk::pairing::device_fingerprint(a.new_controller()),
+    }
+}
+
+/// The attempt running on this device, as its status page shows it.
 #[tauri::command]
-pub(crate) async fn submit_rotation_request(
+pub(crate) async fn recovery_current(
+    state: State<'_, AppState>,
+) -> Result<Option<AttemptView>, String> {
+    let Some(a) = load_attempt() else {
+        return Ok(None);
+    };
+    let v = a.status(&call_opts(&state)).await.ok();
+    Ok(Some(attempt_view(&a, v.as_ref())))
+}
+
+/// The identities whose policy holds this phrase, asked at `hub_url`.
+#[tauri::command]
+pub(crate) async fn recovery_find_by_phrase(
     hub_url: String,
-    old_pubkey: String,
-    reason: Option<String>,
-) -> Result<RecoveryRequestBundle, String> {
-    let seed = active_recovery_seed()?;
-    wavvon_sdk::recovery::open_rotation_request(
-        &hub_url,
-        &seed,
-        &old_pubkey,
-        reason.as_deref(),
-        &HubCallOptions::default(),
+    words: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<String>, String> {
+    let phrase = RecoveryPhrase::from_words(words.trim()).map_err(|e| e.to_string())?;
+    let hits = lookup_recovery_phrase(
+        &trim(&hub_url),
+        &phrase.public_key_hex(),
+        &call_opts(&state),
     )
     .await
-    .map_err(hub_error)
+    .map_err(sdk_err)?;
+    Ok(hits.into_iter().map(|h| h.identity_id).collect())
 }
 
-/// `GET /recovery/rotation-request/:id` — no auth. Used both by the
-/// requester (status polling) and by a contact reviewing a pasted-in id.
 #[tauri::command]
-pub(crate) async fn get_rotation_request_bundle(
-    hub_url: String,
-    id: String,
-) -> Result<RecoveryRequestBundle, String> {
-    wavvon_sdk::recovery::get_rotation_request_bundle(&hub_url, &id, &HubCallOptions::default())
-        .await
-        .map_err(hub_error)
-}
-
-/// `POST /recovery/rotation-request/:id/attest` — this device's active
-/// identity signs the bundle as the attesting contact. Crypto stays in Rust
-/// (the master seed never enters the renderer).
-#[tauri::command]
-pub(crate) async fn attest_rotation_request(
-    hub_url: String,
-    id: String,
+pub(crate) async fn recovery_start(
+    identity_id: String,
+    hubs: Vec<String>,
+    device_label: String,
+    words: Option<String>,
     state: State<'_, AppState>,
-) -> Result<(), String> {
-    let base = hub_url.trim_end_matches('/');
-    let opts = HubCallOptions::default();
-    let bundle = wavvon_sdk::recovery::get_rotation_request_bundle(base, &id, &opts)
-        .await
-        .map_err(hub_error)?;
+) -> Result<AttemptView, String> {
+    let opts = call_opts(&state);
+    let hubs: Vec<String> = hubs.iter().map(|h| trim(h)).collect();
+    let a = start_recovery(
+        &identity_id,
+        &hubs,
+        StartRecovery {
+            device_label,
+            ..Default::default()
+        },
+        &opts,
+    )
+    .await
+    .map_err(sdk_err)?;
+    save_attempt(Some(&a))?;
+    let mut view = a.status(&opts).await.ok();
+    if let Some(words) = words {
+        // The phrase found the identity but may not be its guardian any more:
+        // then the rest are proven instead.
+        if let Ok(phrase) = RecoveryPhrase::from_words(words.trim()) {
+            if let Ok(v) = a.prove_phrase(&phrase, &opts).await {
+                view = Some(v);
+            }
+        }
+    }
+    Ok(attempt_view(&a, view.as_ref()))
+}
 
-    // Sign the key of the hub we authenticated to, never the one the
-    // hub-supplied request carries (the SDK refuses a mismatch).
-    let known = state
-        .hubs
-        .lock()
-        .map_err(|e| e.to_string())?
-        .values()
-        .find(|h| h.hub_url.trim_end_matches('/') == base)
-        .map(|h| h.hub_id.clone());
-
-    let seed = active_recovery_seed()?;
-    wavvon_sdk::recovery::attest_rotation_request(base, &seed, known.as_deref(), &bundle, &opts)
+#[tauri::command]
+pub(crate) async fn recovery_prove_phrase(
+    words: String,
+    state: State<'_, AppState>,
+) -> Result<AttemptView, String> {
+    let a = current()?;
+    let phrase = RecoveryPhrase::from_words(words.trim()).map_err(|e| e.to_string())?;
+    let v = a
+        .prove_phrase(&phrase, &call_opts(&state))
         .await
-        .map_err(hub_error)
+        .map_err(sdk_err)?;
+    Ok(attempt_view(&a, Some(&v)))
+}
+
+#[tauri::command]
+pub(crate) async fn recovery_prove_totp(
+    factor_id: String,
+    code: String,
+    state: State<'_, AppState>,
+) -> Result<AttemptView, String> {
+    let a = current()?;
+    let v = a
+        .prove_totp(&factor_id, &code, &call_opts(&state))
+        .await
+        .map_err(sdk_err)?;
+    Ok(attempt_view(&a, Some(&v)))
+}
+
+/// The ceremony page of one home hub for a passkey guardian, opened by the
+/// frontend in the system browser.
+#[tauri::command]
+pub(crate) fn recovery_passkey_page(
+    factor_id: String,
+    index: usize,
+) -> Result<Option<String>, String> {
+    let a = current()?;
+    Ok(a.passkey_pages(&factor_id)
+        .map_err(sdk_err)?
+        .into_iter()
+        .nth(index))
+}
+
+#[tauri::command]
+pub(crate) async fn recovery_refresh(state: State<'_, AppState>) -> Result<AttemptView, String> {
+    let a = current()?;
+    let v = a.status(&call_opts(&state)).await.map_err(sdk_err)?;
+    Ok(attempt_view(&a, Some(&v)))
+}
+
+/// Completes the recovery: this device becomes the master of the identity,
+/// as an account of its own, with the post-recovery review pending.
+#[tauri::command]
+pub(crate) async fn recovery_complete(
+    state: State<'_, AppState>,
+) -> Result<crate::accounts::AccountSummary, String> {
+    let a = current()?;
+    let out = a
+        .complete(None, &call_opts(&state))
+        .await
+        .map_err(sdk_err)?;
+    let (summary, _) = crate::accounts::save_identity(&out.identity, None, true)?;
+    save_attempt(None)?;
+    Ok(summary)
+}
+
+#[tauri::command]
+pub(crate) fn recovery_abandon() -> Result<(), String> {
+    save_attempt(None)
 }

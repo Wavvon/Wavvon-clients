@@ -24,7 +24,11 @@ import { useChannelCrud } from "./hooks/useChannelCrud";
 import { useHubLifecycle } from "./hooks/useHubLifecycle";
 import { useChannelMessages } from "./hooks/useChannelMessages";
 import { useAppKeybinds } from "./hooks/useAppKeybinds";
-import { useIdentityBackup } from "./hooks/useIdentityBackup";
+import { useIdentityStatus } from "./hooks/useIdentityStatus";
+import { FriendApprovals } from "./components/identity/FriendApprovals";
+import { homeHubMissing, identityNeedsAttention } from "@wavvon/ui";
+import { IdentityBanners } from "@components/identity/IdentityBanners";
+import { startIdentityLayer } from "./platform/identityStatus";
 import { useBlockedUsers } from "./hooks/useBlockedUsers";
 import { useHubErrorToast } from "./hooks/useHubErrorToast";
 import { useMeProfile } from "./hooks/useMeProfile";
@@ -121,10 +125,7 @@ import {
   fetchPublicProfile,
   subscribeChannel,
 } from "@platform";
-import {
-  publishDhKey,
-} from "@platform";
-import { getActiveAccountId, loadIdentity, publicKeyHex, setSwitchGuard } from "@identity/index";
+import { getActiveAccountId, loadIdentity, setSwitchGuard } from "@identity/index";
 import { useWebPush } from "./hooks/useWebPush";
 import { IdentitySetupScreen, type IdentitySetupCompletion } from "@components/identity/IdentitySetupScreen";
 import type { HubInputResult } from "@wavvon/core";
@@ -183,9 +184,9 @@ export default function App({ initialView }: AppProps = {}) {
   // through to SettingsPageContainer/ChannelSidebarContainer as one grouped
   // prop (state-access-design.md Phase 1) — App still pulls out the handful
   // of fields it needs directly (useAppKeybinds, the mention-ping ref).
-  const settingsProfile = useSettingsProfile(setPublicKey, initialView);
+  const settingsProfile = useSettingsProfile(initialView);
   const { showSettings, setShowSettings, mentionPingEnabled } = settingsProfile;
-  const { backupNeeded, showBackupPrompt, setShowBackupPrompt, handleOwnMessageSent } = useIdentityBackup(publicKey, showSettings);
+  const identityStatus = useIdentityStatus();
 
   // === Hubs ===
   const hubLifecycle = useHubLifecycle({ loadHubData, resetChannelSelectionState, goToChannelsView });
@@ -259,7 +260,6 @@ export default function App({ initialView }: AppProps = {}) {
     clearSelectedAllianceChannel,
     selectAllianceChannel,
     sendAllianceMessage,
-    onMessageSent: handleOwnMessageSent,
     onError: showHubError,
   });
   const {
@@ -445,7 +445,7 @@ export default function App({ initialView }: AppProps = {}) {
     onOpenSettings: (tab) => { if (tab) settingsProfile.setSettingsTab(tab as SettingsTab); setShowSettings(true); },
     onOpenShortcuts: () => setShowKeyboardShortcuts(true),
     shortcutsBinding: formatBinding(keybindings.bindings.cheatsheet),
-    settingsNeedsAttention: backupNeeded,
+    settingsNeedsAttention: identityNeedsAttention(identityStatus),
   });
 
   // === Voice / video / whisper / voice-move UX ===
@@ -524,7 +524,7 @@ export default function App({ initialView }: AppProps = {}) {
   useEffect(() => {
     loadIdentity().then((rec) => {
       if (rec) {
-        setPublicKey(rec.canonical_pubkey ?? publicKeyHex(rec.seed_hex));
+        setPublicKey(rec.id);
         setReady("ok");
       } else {
         setReady("setup");
@@ -534,7 +534,7 @@ export default function App({ initialView }: AppProps = {}) {
 
   function handleIdentityComplete(result: IdentitySetupCompletion) {
     loadIdentity().then((rec) => {
-      if (rec) setPublicKey(rec.canonical_pubkey ?? publicKeyHex(rec.seed_hex));
+      if (rec) setPublicKey(rec.id);
       setReady("ok");
       // Onboarding's suggestions end where the directory's own join does.
       if (result.join) {
@@ -831,7 +831,7 @@ export default function App({ initialView }: AppProps = {}) {
     connectHubWebSocket(hubId, stableHandlersRef.current);
     if (hubId === activeHubIdRef.current) {
       await loadHubData();
-      publishDhKey().catch(() => {});
+      void startIdentityLayer();
     }
     const hubName = hubsRef.current.find((h) => h.hub_id === hubId)?.hub_name ?? t("app.the_hub");
     showNotice(t("lobby.welcome", { hub: hubName }));
@@ -1044,6 +1044,7 @@ export default function App({ initialView }: AppProps = {}) {
     kickUser: (pubkey) => kickUser(pubkey).then(() => dropMember(pubkey)),
     banUser: (pubkey) => banUser(pubkey).then(() => dropMember(pubkey)),
     dm: (user) => handleStartConversation(user.public_key),
+    dmDisabledReason: homeHubMissing(identityStatus) ? t("identity.needs_home_hub") : undefined,
     addFriend: (user) => {
       void sendFriendRequest(user.public_key)
         .then(() => showNotice(`Friend request sent to ${user.display_name ?? user.public_key.slice(0, 8)}`))
@@ -1139,6 +1140,7 @@ export default function App({ initialView }: AppProps = {}) {
     <HubCardContext.Provider value={hubCardActions}>
     <div className="main-layout">
       {reinstalledDialog}
+      <IdentityBanners onOpenIdentitySettings={() => { settingsProfile.setSettingsTab("recovery"); setShowSettings(true); }} />
       <div
         role="alert"
         aria-live="assertive"
@@ -1181,6 +1183,9 @@ export default function App({ initialView }: AppProps = {}) {
           onMarkAllRead={activity.markAllRead}
           onRetry={activity.retry}
           onClose={activity.close}
+          pinned={identityStatus?.approvals.length ? (
+            <FriendApprovals approvals={identityStatus.approvals} nameOf={whisperName} />
+          ) : undefined}
         />
       )}
 
@@ -1375,6 +1380,7 @@ export default function App({ initialView }: AppProps = {}) {
         onSwitchToDms={() => { if (activeHubId) setView("dms"); }}
         onOpenActivity={() => (activity.open ? activity.close() : activity.openPanel())}
         activityOpen={activity.open}
+        activityAttention={!!identityStatus?.approvals.length}
         onBackToChannels={goToChannelsView}
         onSwitchHub={handleSwitchHub}
         onRemoveHub={(hubId: string) => removeHubConfirm.requestRemoveHub(hubId, hubs)}
@@ -1429,6 +1435,7 @@ export default function App({ initialView }: AppProps = {}) {
         onChannelContextMenu={(e, channel) => { e.preventDefault(); setChannelCtxMenu({ channel, x: e.clientX, y: e.clientY }); }}
         onOpenFriends={() => setShowFriends(true)}
         onOpenVoiceSettings={() => { settingsProfile.setSettingsTab("voice"); setShowSettings(true); }}
+        onChooseHomeHub={homeHubMissing(identityStatus) ? () => { settingsProfile.setSettingsTab("recovery"); setShowSettings(true); } : undefined}
         onDragEnd={handleChannelDragEnd}
         onSetChannelShown={activeHubSupports("channels.browse") ? handleSetChannelShown : undefined}
         onChangeSurveyAnswers={activeSurvey ? () => setSurveyToShow(activeSurvey) : undefined}
@@ -1470,7 +1477,7 @@ export default function App({ initialView }: AppProps = {}) {
               // it a first-run user has no DH key on their first hub until
               // the next reload, so DMs to them fall back to plaintext and
               // their encrypted sends can't be decrypted by the peer.
-              publishDhKey().catch(() => {});
+              void startIdentityLayer();
               void loadHubData().then(() => {
                 if (target) return applyDeepLinkTarget(hub.hub_id, target);
               });
@@ -1604,16 +1611,9 @@ export default function App({ initialView }: AppProps = {}) {
         encryptionWarning={dms.encryptionWarning}
         onOpenHomeHubSettings={() => {
           removeHubConfirm.cancel();
-          settingsProfile.setSettingsTab("homehubs");
+          settingsProfile.setSettingsTab("recovery");
           setShowSettings(true);
         }}
-        showBackupPrompt={showBackupPrompt}
-        onBackupPromptShowPhrase={() => {
-          setShowBackupPrompt(false);
-          settingsProfile.setSettingsTab("account");
-          setShowSettings(true);
-        }}
-        onBackupPromptLater={() => setShowBackupPrompt(false)}
         activeHubId={activeHubId}
         addHubError={addHubError}
         addingHub={addingHub}

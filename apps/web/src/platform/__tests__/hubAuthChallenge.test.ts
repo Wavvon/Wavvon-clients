@@ -6,17 +6,16 @@ import {
   authChallengeSigningBytes,
 } from "@wavvon/sdk";
 import { hexToBytes } from "@wavvon/core";
-import { publicKeyHex } from "../../identity/master";
+import { IdentityKeys } from "@wavvon/sdk";
+import { testLogin } from "./testKeys";
 import { hubClient, loginToHub } from "../commands/hubAuth";
 
 const HUB = "https://hub.example";
 const infoReply = (url: string) =>
   url === `${HUB}/info` ? new Response(JSON.stringify({ public_key: "ef".repeat(32) }), { status: 200 }) : null;
 
-function acquireHubToken(seed: string) {
-  return loginToHub(
-    hubClient({ hubUrl: HUB, identity: { seed_hex: seed, security_nonce: 0, security_level: 0 } }),
-  );
+function acquireHubToken(keys: IdentityKeys) {
+  return loginToHub(hubClient({ hubUrl: HUB, identity: testLogin(keys) }));
 }
 
 // The identity key signs envelopes, messages and certs as well. Signing
@@ -34,7 +33,7 @@ describe("acquireHubToken", () => {
       throw new Error(`unexpected fetch: ${url}`);
     });
     vi.stubGlobal("fetch", fetchMock);
-    await expect(acquireHubToken("cd".repeat(32))).rejects.toThrow(/32|36-byte/);
+    await expect(acquireHubToken(await IdentityKeys.create())).rejects.toThrow(/32|36-byte/);
     // Nothing was signed and sent: no /auth/verify.
     expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith("/auth/verify"))).toBe(false);
   });
@@ -44,7 +43,7 @@ describe("acquireHubToken with a server that names the tagged scheme", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("signs the domain-tagged bytes, not the raw challenge", async () => {
-    const seed = "cd".repeat(32);
+    const keys = await IdentityKeys.create();
     const challenge = "ab".repeat(32);
     let verifyBody: Record<string, string> = {};
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
@@ -55,9 +54,9 @@ describe("acquireHubToken with a server that names the tagged scheme", () => {
       verifyBody = JSON.parse(String(init?.body));
       return new Response(JSON.stringify({ token: "t", scope: "member" }), { status: 200 });
     }));
-    await acquireHubToken(seed);
+    await acquireHubToken(keys);
     const tagged = authChallengeSigningBytes(hexToBytes(challenge), AUTH_CHALLENGE_SCHEME);
-    expect(ed25519.verify(hexToBytes(verifyBody.signature), tagged, hexToBytes(publicKeyHex(seed)))).toBe(true);
+    expect(ed25519.verify(hexToBytes(verifyBody.signature), tagged, hexToBytes(keys.publicKey))).toBe(true);
   });
 });
 
@@ -73,7 +72,7 @@ describe("acquireHubToken with a server that names no scheme", () => {
       throw new Error(`unexpected fetch: ${url}`);
     });
     vi.stubGlobal("fetch", fetchMock);
-    await expect(acquireHubToken("cd".repeat(32))).rejects.toThrow(/scheme/);
+    await expect(acquireHubToken(await IdentityKeys.create())).rejects.toThrow(/scheme/);
     // Nothing was signed and sent: no /auth/verify.
     expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith("/auth/verify"))).toBe(false);
   });
@@ -85,7 +84,7 @@ describe("acquireHubToken with a server that names the bound scheme", () => {
   // The answer names the server at the address we are talking to, from its own
   // /info: relayed to another server it names the wrong one (Wavvon-server#294).
   it("binds the answer to the key that server's /info presents", async () => {
-    const seed = "cd".repeat(32);
+    const keys = await IdentityKeys.create();
     const challenge = "ab".repeat(32);
     const hubKey = "ef".repeat(32);
     let verifyBody: Record<string, string> = {};
@@ -99,8 +98,8 @@ describe("acquireHubToken with a server that names the bound scheme", () => {
       verifyBody = JSON.parse(String(init?.body));
       return new Response(JSON.stringify({ token: "t", scope: "member" }), { status: 200 });
     }));
-    await acquireHubToken(seed);
+    await acquireHubToken(keys);
     const bound = authChallengeSigningBytes(hexToBytes(challenge), BOUND_AUTH_CHALLENGE_SCHEME, hubKey);
-    expect(ed25519.verify(hexToBytes(verifyBody.signature), bound, hexToBytes(publicKeyHex(seed)))).toBe(true);
+    expect(ed25519.verify(hexToBytes(verifyBody.signature), bound, hexToBytes(keys.publicKey))).toBe(true);
   });
 });

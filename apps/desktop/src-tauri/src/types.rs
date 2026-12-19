@@ -85,6 +85,10 @@ pub(crate) struct DmMessageInfo {
     pub sender: String,
     pub sender_name: Option<String>,
     pub content: String,
+    /// For an encrypted message this device could not read: the i18n key
+    /// that says why. `content` is empty then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unreadable: Option<String>,
     pub created_at: i64,
     #[serde(default)]
     pub attachments: Vec<AttachmentInfo>,

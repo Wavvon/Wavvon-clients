@@ -1,10 +1,11 @@
 import { useRef, useState } from "react";
+import { startIdentityLayer } from "../platform/identityStatus";
 import type { RefObject } from "react";
 import { parseHubInput } from "@wavvon/core";
 import type { HubInputResult } from "@wavvon/core";
 import {
   addHub, listHubs, previewHubInfo, previewApplication, verifyLanFingerprint,
-  publishDhKey, HubApiError, ChallengeRequiredError,
+  HubApiError, ChallengeRequiredError,
 } from "@platform";
 import type { WsHandlers } from "@platform";
 import type { Hub } from "@shared/types";
@@ -131,7 +132,7 @@ export function useAddHubFlow({
       setInviteCode("");
       setHubPreview({ state: "idle" });
       await loadHubData();
-      publishDhKey().catch(() => {});
+      void startIdentityLayer();
       const target = pendingDeepLinkTargetRef.current;
       if (target) {
         pendingDeepLinkTargetRef.current = null;

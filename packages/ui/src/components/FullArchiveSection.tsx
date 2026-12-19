@@ -37,7 +37,6 @@ const ERROR_KEYS: Record<string, string> = {
   unsupported_archive_format: "settings.account.full_archive.error_unsupported",
   archive_too_new: "settings.account.full_archive.error_too_new",
   malformed_archive: "settings.account.full_archive.error_malformed",
-  archive_paired_device: "settings.account.full_archive.error_paired_device",
   decrypt_failed: "settings.account.identity_backup.error_decrypt",
 };
 

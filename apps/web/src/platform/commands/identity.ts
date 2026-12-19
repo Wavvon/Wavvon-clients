@@ -1,47 +1,68 @@
-import type { HomeHubList, RevocationEntry, SignedPrefsBlob, SubkeyCert } from "@shared/types";
+import type { HomeHubList, SignedPrefsBlob } from "@shared/types";
 import type { PublicHubProfile } from "@wavvon/ui";
 import {
+  NoHomeHubError,
   PairingError,
   approvePairing,
   awaitPairingClaim,
   awaitPairingComplete,
   claimPairing,
+  controllerCandidates,
   createPairingOffer,
-  ensureHomeHubDesignation as ensureHomeHubDesignationOnHub,
-  ensureSelfDeviceCert as ensureSelfDeviceCertOnHub,
+  deviceFingerprint,
   getHomeHubDesignation as getHomeHubDesignationOnHub,
   getPrefsBlob as getPrefsBlobOnHub,
-  listDeviceCerts as listDeviceCertsOnHub,
-  listDeviceRevocations as listDeviceRevocationsOnHub,
+  offerToBecomeMaster,
   parsePairingCode,
-  putHomeHubDesignation as putHomeHubDesignationOnHub,
-  registerDeviceCert as registerDeviceCertOnHub,
-  revokeDevice as revokeDeviceOnHub,
+  publishHomeHubs,
+  readHomeHubs,
+  refreshControl,
+  transferControl,
   type ClaimedPairing,
+  type ControllerCandidate,
+  type DeviceList,
+  type IdentityKeys,
   type PairedDevice,
   type PairingClaimInfo,
   type PairingHost,
   type PairingOffer,
+  type RefreshControlResult,
+  type WavvonClient,
 } from "@wavvon/sdk";
-import { saveIdentity, holdsMasterSeed, type IdentityRecord } from "@identity/index";
+import { activeIdentityKeys, loadIdentity } from "@identity/index";
 import { hubCall, asHubApiError, HubApiError } from "../http";
 import { clientForToken, SESSION_RETRY } from "../hubClients";
-import { activeSession, allSessions } from "../session";
+import { activeKeyStore } from "../keyStore";
+import { activeSession, allSessions, type HubSession } from "../session";
 
 const CALL = { retry: SESSION_RETRY };
 
-// Reads and writes for the personal-axis identity envelopes
-// (hub/src/routes/identity.rs). These are plaintext, signed records — not E2E
-// ciphertext — so no client-side decryption is needed, unlike DMs and the prefs
-// blob. Every write is self-authenticating: the hub verifies the envelope's
-// signature, so no session token is required (pairing's new device has none).
+const trim = (u: string) => u.trim().replace(/\/+$/, "");
 
-/** The designation the active hub holds for `pubkey`, or null when it holds
- *  none (404). A transient failure throws: it is never "no designation", which
- *  a caller would answer by publishing a fresh list over the real one. */
-export function getHomeHubDesignation(pubkey: string): Promise<HomeHubList | null> {
+async function ownKeys(): Promise<IdentityKeys> {
+  const keys = await activeIdentityKeys();
+  if (!keys) throw new Error("No identity");
+  return keys;
+}
+
+/** Every hub this account has a session on: where its chain and home hub
+ *  list can be read before any home hub is known. */
+function sessionHubs(): string[] {
+  return [...new Set(allSessions().map((s) => trim(s.hub_url)))];
+}
+
+function memberSessions(): HubSession[] {
+  return allSessions().filter((s) => s.scope !== "lobby");
+}
+
+// ---- home hubs (identity-control-ux.md §1-§3) ----
+
+/** The list the active hub holds for `identityId`, checked against the chain
+ *  that hub serves; null when it holds none (404). A transient failure throws:
+ *  it is never "no home hub". */
+export function getHomeHubDesignation(identityId: string): Promise<HomeHubList | null> {
   const { hub_url } = activeSession();
-  return asHubApiError(hub_url, () => getHomeHubDesignationOnHub(hub_url, pubkey, CALL));
+  return asHubApiError(hub_url, () => getHomeHubDesignationOnHub(hub_url, identityId, CALL));
 }
 
 /** A member's signed public profile on the active hub (`GET /profile/{pk}`):
@@ -55,91 +76,177 @@ export async function fetchPublicProfile(pubkey: string): Promise<PublicHubProfi
   }
 }
 
-/** Publish a master-signed HomeHubList to the active hub. */
-export function putHomeHubDesignation(list: HomeHubList): Promise<void> {
+// The answer is the same for every screen and every DM call, and asking means
+// a read per hub: kept until the user changes it or the chain moves.
+let ownHomeHubs: { identityId: string; hubs: string[] } | null = null;
+const homeHubListeners = new Set<(hubs: string[]) => void>();
+
+/** Called when this account's home hub list changes (chosen here, or read anew). */
+export function onOwnHomeHubs(fn: (hubs: string[]) => void): () => void {
+  homeHubListeners.add(fn);
+  return () => homeHubListeners.delete(fn);
+}
+
+function setOwnHomeHubs(identityId: string, hubs: string[]): void {
+  const changed = !ownHomeHubs || ownHomeHubs.identityId !== identityId || ownHomeHubs.hubs.join("\n") !== hubs.join("\n");
+  ownHomeHubs = { identityId, hubs };
+  if (changed) for (const fn of homeHubListeners) fn(hubs);
+}
+
+/** Forget what was read: an account switch, or the chain moved. */
+export function resetOwnHomeHubs(): void {
+  ownHomeHubs = null;
+}
+
+/**
+ * The identity's own home hubs, read from every hub this account is on and
+ * checked against its chain; `[]` when none holds a list. Nothing is chosen
+ * here: a home hub exists only once the user picks it. Throws when no hub
+ * could be asked at all, which is "unknown", never "none".
+ */
+export async function readOwnHomeHubs(fresh = false): Promise<string[]> {
+  const keys = await ownKeys();
+  if (!fresh && ownHomeHubs?.identityId === keys.identityId) return ownHomeHubs.hubs;
+  const hubs = sessionHubs();
+  // A master on no hub at all cannot have chosen one: home hubs are picked
+  // among joined hubs. A linked device always arrives with them, so for it
+  // no hub to ask stays "unknown".
+  if (!hubs.length && keys.isMaster) return [];
+  if (!hubs.length) throw new Error("no hub to ask");
+  const list = await readHomeHubs(hubs, keys.chain, CALL);
+  const out = (list?.hubs ?? []).map(trim);
+  setOwnHomeHubs(keys.identityId, out);
+  return out;
+}
+
+/**
+ * The master signs the home hub list the user chose and writes it to every
+ * hub in it (identity-control-ux.md §3 step 1). Each hub must have met the
+ * identity, so only hubs this account is on can be chosen.
+ */
+export async function chooseHomeHubs(urls: string[]): Promise<{ accepted: string[]; failed: string[] }> {
+  const keys = await ownKeys();
+  // A hub must have met the identity to hold its list: one added by address is
+  // joined first, and the list is not signed with a hub this client is not on.
+  const joined = new Set(sessionHubs());
+  const unjoined = urls.map(trim).filter((u) => !joined.has(u));
+  if (unjoined.length) throw new Error(`join_first:${unjoined.join(", ")}`);
+  const previous = ownHomeHubs?.identityId === keys.identityId ? ownHomeHubs.hubs : [];
+  const out = await publishHomeHubs(keys, urls.map(trim), { ...CALL, previous: [...previous, ...sessionHubs()] });
+  if (!out.accepted.length) throw out.failed[0]?.error ?? new Error("no hub took the list");
+  setOwnHomeHubs(keys.identityId, out.list.hubs.map(trim));
+  return { accepted: out.accepted, failed: out.failed.map((f) => f.hubUrl) };
+}
+
+/** The session on the first home hub this client is connected to as a member. */
+export async function homeHubSession(): Promise<HubSession> {
+  const hubs = await readOwnHomeHubs();
+  if (!hubs.length) throw new NoHomeHubError();
+  for (const url of hubs) {
+    const s = memberSessions().find((x) => trim(x.hub_url) === url);
+    if (s) return s;
+  }
+  throw new NotOnHomeHubError(hubs);
+}
+
+/** The identity has home hubs, but this client is not signed in to any of them. */
+export class NotOnHomeHubError extends Error {
+  constructor(readonly hubs: string[]) {
+    super("not connected to a home hub");
+    this.name = "NotOnHomeHubError";
+  }
+}
+
+/** The SDK client of the first connected home hub: devices, DMs and recovery run on it. */
+export async function homeHubClient(): Promise<WavvonClient> {
+  const s = await homeHubSession();
+  return clientForToken(s.hub_url, s.token);
+}
+
+/** Fetch the identity's E2E-encrypted prefs blob from the active hub — the hub holds ciphertext only. */
+export function getPrefsBlob(identityId: string): Promise<SignedPrefsBlob | null> {
   const { hub_url } = activeSession();
-  return asHubApiError(hub_url, () => putHomeHubDesignationOnHub(hub_url, list, CALL));
+  return asHubApiError(hub_url, () => getPrefsBlobOnHub(hub_url, identityId, CALL));
 }
 
-/** The first hub an account signs in to becomes its home hub. Personal-axis
- *  state (the prefs blob, the DM inbox) needs a published list to live in, and
- *  a list only ever created by hand in Settings stays empty for almost
- *  everyone — which leaves the hub list unsynced and a wiped browser with
- *  nothing to restore from. No-op once a designation exists, including a
- *  deliberately emptied one, so this never overrides the user's own choice.
- *  A paired device is skipped: a subkey cannot sign a HomeHubList. */
-export async function ensureHomeHubDesignation(
-  identity: { seed_hex: string; master_pubkey?: string; subkey_cert?: SubkeyCert },
-  hubUrl: string,
-): Promise<void> {
-  if (!holdsMasterSeed(identity)) return;
-  const base = hubUrl.replace(/\/+$/, "");
-  await asHubApiError(base, () => ensureHomeHubDesignationOnHub(base, identity.seed_hex, CALL));
+// ---- the chain (identity-control.md §6) ----
+
+/** Reads the chain from every home hub and hub this account is on, adopts the
+ *  longest valid one, and re-publishes it where a hub is behind. */
+export async function refreshOwnControl(): Promise<RefreshControlResult> {
+  const keys = await ownKeys();
+  const home = await readOwnHomeHubs().catch(() => [] as string[]);
+  const result = await refreshControl(keys, [...new Set([...home, ...sessionHubs()])], CALL);
+  if (result.change.verdict !== "same") resetOwnHomeHubs();
+  return result;
 }
 
-/** Every identity gets a device cert the first time it authenticates, not the
- *  first time its owner opens Settings: the cert is the only link between a
- *  roster pubkey and the master a home hub list is stored under (decisions.md,
- *  multi-device). No-op once a cert exists, which also covers a paired device. */
-export async function ensureSelfDeviceCert(identity: IdentityRecord, hubUrl: string): Promise<void> {
-  if (identity.subkey_cert) return;
-  const base = hubUrl.replace(/\/+$/, "");
-  const session = allSessions().find((s) => s.hub_url.replace(/\/+$/, "") === base) ?? activeSession();
-  const client = await clientForToken(session.hub_url, session.token, { identity });
-  await asHubApiError(session.hub_url, () =>
-    ensureSelfDeviceCertOnHub(client, identity.seed_hex, {
-      existing: identity.subkey_cert,
-      deviceLabel: identity.device_label,
-      // Persisted before registering: a hub that rejects the cert must not leave
-      // this device without one, since auth presents it from here on.
-      persist: (cert) =>
-        saveIdentity({ ...identity, master_pubkey: cert.master_pubkey, device_label: cert.device_label, subkey_cert: cert }),
-    }),
-  );
+// ---- devices (identity-control-ux.md §5) ----
+
+/** This identity's devices as its home hubs report them, checked against the chain. */
+export async function listOwnDevices(fresh = false): Promise<DeviceList> {
+  const client = await homeHubClient();
+  const keys = await ownKeys();
+  return asHubApiError(client.hubUrl, () => client.devices().list(keys.identityId, { fresh }));
 }
 
-export function listDeviceCerts(pubkey: string): Promise<SubkeyCert[]> {
-  const { hub_url } = activeSession();
-  return asHubApiError(hub_url, () => listDeviceCertsOnHub(hub_url, pubkey, CALL));
+/** Master: unlinks a device (revokes its subkey on every home hub, retires its DM key). */
+export async function unlinkDevice(subkeyPubkey: string): Promise<void> {
+  const client = await homeHubClient();
+  await asHubApiError(client.hubUrl, () => client.devices().unlink(subkeyPubkey));
 }
 
-/** Register a master-signed device cert on the active hub; the active session must be this device's. */
-export async function registerDeviceCert(cert: SubkeyCert): Promise<void> {
-  const { hub_url, token } = activeSession();
-  const client = await clientForToken(hub_url, token);
-  await asHubApiError(hub_url, () => registerDeviceCertOnHub(client, cert));
+/** Master: how long a linked device may go unused before its home hubs detach it (0 = never). */
+export async function setDeviceIdleDays(deviceId: string, days: number): Promise<void> {
+  const client = await homeHubClient();
+  await asHubApiError(client.hubUrl, () => client.devices().setIdleDays(deviceId, days));
 }
 
-export function listDeviceRevocations(pubkey: string): Promise<RevocationEntry[]> {
-  const { hub_url } = activeSession();
-  return asHubApiError(hub_url, () => listDeviceRevocationsOnHub(hub_url, pubkey, CALL));
+/** Any device: "Remove this device" signs its own retirement. The caller then
+ *  deletes the account locally. */
+export async function retireThisDevice(): Promise<void> {
+  const client = await homeHubClient();
+  await asHubApiError(client.hubUrl, () => client.devices().retire());
 }
 
-/** Sign and publish the revocation of one of this identity's devices on the active hub. */
-export async function revokeDevice(entropyHex: string, subkeyPubkey: string): Promise<void> {
-  const { hub_url } = activeSession();
-  await asHubApiError(hub_url, () => revokeDeviceOnHub(hub_url, entropyHex, subkeyPubkey, CALL));
+// ---- linking a device (multi-device.md, identity-control.md §8) ----
+// The offer and claim carry their own signatures and the token gates the
+// rest, so the new device, which has no session yet, can use them.
+
+/** Master, step 1: an offer against the head, posted to every home hub. */
+export async function createPairingHost(): Promise<PairingHost> {
+  const keys = await ownKeys();
+  const hubs = await readOwnHomeHubs();
+  return createPairingOffer(keys, hubs, CALL);
 }
-
-/** Fetch the master's E2E-encrypted prefs blob — the hub holds ciphertext only. */
-export function getPrefsBlob(masterPubkey: string): Promise<SignedPrefsBlob | null> {
-  const { hub_url } = activeSession();
-  return asHubApiError(hub_url, () => getPrefsBlobOnHub(hub_url, masterPubkey, CALL));
-}
-
-// --- Pairing (hub/src/routes/pairing.rs) ---
-// Unauthenticated: the offer and claim carry their own signatures and the token
-// gates the rest, so the new device, which has no session yet, can use them.
-// The hub is named explicitly; none of this touches the active session.
-
-export const createPairingHost = (hubUrl: string, entropyHex: string): Promise<PairingHost> =>
-  asHubApiError(hubUrl, () => createPairingOffer(hubUrl, entropyHex, CALL));
 
 export const waitForPairingClaim = (host: PairingHost, signal?: AbortSignal): Promise<PairingClaimInfo> =>
   awaitPairingClaim(host, { ...CALL, signal });
 
-export const approvePairingClaim = (host: PairingHost, entropyHex: string, claim: Pick<PairingClaimInfo, "subkeyPubkey" | "deviceLabel">): Promise<SubkeyCert> =>
-  asHubApiError(host.hubUrl, () => approvePairing(host, entropyHex, claim, CALL));
+export interface ApproveLinkOptions {
+  /** The idle limit chosen in the link dialog (0 = never). */
+  idleDays: number;
+  /** "Transfer message history?" */
+  history: boolean;
+}
+
+/** Master, step 3, after the fingerprints matched: the cert, the idle limit
+ *  and, when chosen, the history this device can show. */
+export async function approvePairingClaim(
+  host: PairingHost,
+  claim: Pick<PairingClaimInfo, "subkeyPubkey" | "deviceLabel">,
+  opts: ApproveLinkOptions,
+): Promise<void> {
+  const keys = await ownKeys();
+  let history: Awaited<ReturnType<ReturnType<WavvonClient["dms"]>["exportHistory"]>> | undefined;
+  if (opts.history) {
+    const client = await homeHubClient();
+    history = await client.dms().exportHistory();
+  }
+  await asHubApiError(host.hubUrl, () =>
+    approvePairing(host, keys, claim, { ...CALL, idleDays: opts.idleDays, history, store: activeKeyStore() }),
+  );
+}
 
 export const claimPairingOffer = (offer: PairingOffer, deviceLabel: string): Promise<ClaimedPairing> =>
   claimPairing(offer, deviceLabel, CALL);
@@ -147,5 +254,45 @@ export const claimPairingOffer = (offer: PairingOffer, deviceLabel: string): Pro
 export const waitForPairingComplete = (claimed: ClaimedPairing, signal?: AbortSignal): Promise<PairedDevice> =>
   awaitPairingComplete(claimed, { ...CALL, signal });
 
-export { PairingError, parsePairingCode };
+// ---- transfer, "trasloco" (identity-control.md §7) ----
+
+/** On a linked device: a fresh controller key, offered to the master on every home hub. */
+export async function offerToTakeMaster(): Promise<{ fingerprint: string }> {
+  const keys = await ownKeys();
+  const hubs = await readOwnHomeHubs();
+  const out = await offerToBecomeMaster(keys, hubs, CALL);
+  if (!out.accepted.length) throw out.failed[0]?.error ?? new Error("no home hub took the offer");
+  return { fingerprint: deviceFingerprint(out.candidate.candidate_pubkey) };
+}
+
+export interface MasterCandidate {
+  candidate: ControllerCandidate;
+  /** The fingerprint both screens show. */
+  fingerprint: string;
+}
+
+/** On the master: the offers waiting at the home hubs. */
+export async function listMasterCandidates(): Promise<MasterCandidate[]> {
+  const keys = await ownKeys();
+  const hubs = await readOwnHomeHubs();
+  return (await controllerCandidates(keys, hubs, CALL)).map((candidate) => ({
+    candidate,
+    fingerprint: deviceFingerprint(candidate.candidate_pubkey),
+  }));
+}
+
+/** On the master, after the user matched the fingerprints: hands the role over. */
+export async function transferMaster(candidate: ControllerCandidate): Promise<void> {
+  const keys = await ownKeys();
+  const hubs = await readOwnHomeHubs();
+  await transferControl(keys, candidate, hubs, CALL);
+}
+
+/** The label this device carries in other devices' lists. */
+export async function ownDeviceLabel(): Promise<string> {
+  const rec = await loadIdentity();
+  return rec?.keys.device_label ?? "";
+}
+
+export { NoHomeHubError, PairingError, parsePairingCode };
 export type { ClaimedPairing, PairedDevice, PairingClaimInfo, PairingHost };

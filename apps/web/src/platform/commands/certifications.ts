@@ -4,7 +4,6 @@ import { readInfo, readPublic } from "../publicHub";
 import { loadSavedHubs } from "../storage";
 import { getScoped, setScoped } from "../../utils/accountScope";
 import { loadIdentity } from "../../identity/store";
-import { publicKeyHex } from "../../identity/master";
 
 export type { MyCertification as Certification } from "@wavvon/ui";
 
@@ -28,8 +27,8 @@ export async function grantUserBadge(
 // the list is how a member refreshes it. Mirrors the desktop `fetch_my_certs`.
 export async function listMyCertifications(myPubkey: string): Promise<Certification[]> {
   const identity = await loadIdentity();
-  const accountId = identity ? publicKeyHex(identity.seed_hex) : null;
-  const ownSubject = identity && (identity.subkey_cert?.master_pubkey ?? accountId) === myPubkey;
+  const accountId = identity?.id ?? null;
+  const ownSubject = accountId === myPubkey;
   const lists = await Promise.all(
     loadSavedHubs().map(async (hub) => {
       if (ownSubject && accountId) {

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-recovery-review"
+description = "Enables the recovery_review command without any pre-configured scope."
+commands.allow = ["recovery_review"]
+
+[[permission]]
+identifier = "deny-recovery-review"
+description = "Denies the recovery_review command without any pre-configured scope."
+commands.deny = ["recovery_review"]

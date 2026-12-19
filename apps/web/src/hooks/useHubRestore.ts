@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { restorePersistedHubs, listHubs, getActiveHubId, getSession, loadSavedHubs, publishDhKey } from "@platform";
+import { restorePersistedHubs, listHubs, getActiveHubId, getSession, loadSavedHubs, onOwnHomeHubs } from "@platform";
 import { startPrefsSync } from "../utils/prefsSync";
+import { startIdentityLayer } from "../platform/identityStatus";
 
 type WsHandlers = Parameters<typeof restorePersistedHubs>[0];
 
@@ -61,6 +62,10 @@ export function useHubRestore({
     if (hubsRestored && hubCount > 0) ensurePrefsSync();
   }, [hubsRestored, hubCount]);
 
+  // Settings sync through the home hubs, and nothing picks one: the sync that
+  // found none at startup starts once the user chooses one.
+  useEffect(() => onOwnHomeHubs((hubs) => { if (hubs.length) ensurePrefsSync(); }), []);
+
   useEffect(() => {
     if (ready !== "ok") return;
     let cancelled = false;
@@ -74,8 +79,8 @@ export function useHubRestore({
       if (id) {
         setActiveHubIdState(id);
         await loadHubData();
-        publishDhKey().catch(() => {});
       }
+      void startIdentityLayer();
       // The path-invite effect needs "restored, and this is what we've
       // got" — hubs.length alone cannot tell that apart from "not yet run".
       setHubsRestored(true);

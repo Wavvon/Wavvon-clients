@@ -78,6 +78,7 @@ export interface ChannelSidebarContainerProps {
   onChannelContextMenu: (e: React.MouseEvent, channel: Channel) => void;
   onOpenFriends: () => void;
   onOpenVoiceSettings: () => void;
+  onChooseHomeHub?: () => void;
   onDragEnd: (event: DragEndEvent) => void;
   onSetChannelShown?: (channelIds: string[], shown: boolean) => Promise<void>;
   onChangeSurveyAnswers?: () => void;
@@ -94,7 +95,7 @@ export function ChannelSidebarContainer({
   view, channels, channelTree, users, publicKey, isAdmin, canCreateInvites, canOpenHubAdmin, canOpenHubAdminInvites,
   canManageRoles, canEditChannelPermissions, canMoveMembers, canUseSoundboard, canScreenShare, canUseCamera, silencedChannelIds,
   soundboardChipsByChannel, whisperReplyBind, onSetWhisperReplyBind,
-  onOpenQuickInvite, onOpenSetupTemplates, onChannelContextMenu, onOpenFriends, onOpenVoiceSettings,
+  onOpenQuickInvite, onOpenSetupTemplates, onChannelContextMenu, onOpenFriends, onOpenVoiceSettings, onChooseHomeHub,
   onDragEnd, onSetChannelShown, onChangeSurveyAnswers,
 }: ChannelSidebarContainerProps) {
   const { t } = useTranslation();
@@ -133,6 +134,7 @@ export function ChannelSidebarContainer({
       selfDeafened={voice.selfDeafened}
       micBelowGate={voice.micBelowGate}
       onOpenVoiceSettings={onOpenVoiceSettings}
+      onChooseHomeHub={onChooseHomeHub}
       users={users}
       dmPeerNames={dms.peerNames}
       publicKey={publicKey}

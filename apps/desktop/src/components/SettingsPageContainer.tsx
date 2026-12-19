@@ -46,8 +46,6 @@ export function SettingsPageContainer({
       voice={voice}
       mentionPingEnabled={channelMessages.mentionPingEnabled}
       onMentionPingChange={channelMessages.setMentionPingEnabled}
-      recoveryPhrase={settingsProfile.recoveryPhrase}
-      onShowRecovery={settingsProfile.handleShowRecovery}
       onClearLocalData={settingsProfile.handleClearLocalData}
       blocks={Array.from(blockedUsers).map((p) => ({ pubkey: p, since: 0 }))}
       onUnblock={onUnblock}

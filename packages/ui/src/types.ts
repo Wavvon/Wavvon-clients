@@ -444,21 +444,9 @@ export type CertAdmissionSettings = Sdk.components["schemas"]["CertSettings"];
 export type ChallengeMode = "off" | "click" | "puzzle" | "both";
 export type ChallengeDifficulty = "easy" | "medium";
 
-// ---- Recovery contacts / rotation-attestation (recovery-attestation.md) ----
+// ---- Identity recovery: a hub admin's guardian queue (identity-recovery-guardians.md §2) ----
 
-export type RecoveryContactItem = Sdk.RecoveryContact;
-export type RecoveryRequestToAttest = Sdk.RecoveryRequestToAttest;
-
-/** Someone who can be picked as a recovery contact, or as the account you
- *  were: this hub's members and your friends. */
-export interface RecoveryPerson {
-  pubkey: string;
-  display_name: string | null;
-  avatar?: string | null;
-}
-
-export type RecoveryAdminRequest = Sdk.components["schemas"]["PendingRotationRequest"];
-export type RecoveryRequestBundle = Sdk.RecoveryRequestBundle;
+export type RecoveryAdminRequest = Sdk.AdminRecoveryItem;
 export type MemberHistoryEntry = Sdk.components["schemas"]["ModerationHistoryEntry"];
 export type Report = Sdk.components["schemas"]["Report"];
 

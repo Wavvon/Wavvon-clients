@@ -1,8 +1,10 @@
 import { useMemo } from "react";
+import { adminRecoveryQueue } from "../../platform/commands/recovery";
+import { clientForToken } from "../../platform/hubClients";
+import { activeSession } from "../../platform/session";
 import { hubCall, searchMemberKeys, activeHubSupports, badgeCatalogueActions, getApplicationResponse, rejectApplication, getAttachmentSettings, saveAttachmentSettings } from "@platform";
 import {
   submitToDirectory, loadDirectoryListing,
-  listAdminRecoveryRequests, approveRecoveryRequest, denyRecoveryRequest,
 } from "@platform";
 import { HubAdminPage, SettingsModal, readDisclosures } from "@wavvon/ui";
 import { DISCOVERY_URL } from "../../constants";
@@ -57,7 +59,8 @@ const hubLanguagesActions = { list: listHubLanguages, upload: uploadHubLanguage,
 const crestPolicyActions = { get: getCrestPolicy, save: saveCrestPolicy };
 const crestEditorActions = { get: getOwnCrest, save: saveOwnCrest };
 const contentReportActions = { listReports, reviewReport };
-const recoveryQueue = { list: listAdminRecoveryRequests, approve: approveRecoveryRequest, deny: denyRecoveryRequest };
+// The recoveries this hub's admin is a guardian for, on the hub being administered.
+const recoveryQueue = adminRecoveryQueue(() => { const s = activeSession(); return clientForToken(s.hub_url, s.token); });
 const entryActionsWithReadback = { ...entryActions, getEntrySettings };
 const lockdownActions = { getLockdown, putLockdown };
 const banlistFlagActions = { listFlags: listBanlistFlags, dismissFlag: dismissBanlistFlag };
@@ -280,7 +283,7 @@ export function HubAdminContainer({
         outgoingWebhookActions={outgoingWebhookActions}
         programsActions={activeHubSupports("apps.needs") ? programsActions : undefined}
         boundSeatsApproved={activeHubSupports("apps.boundinvite")}
-        recoveryQueue={isAdmin ? recoveryQueue : undefined}
+        recoveryQueue={isAdmin && activeHubSupports("recovery.admin.guardian") ? recoveryQueue : undefined}
       />
     </SettingsModal>
   );

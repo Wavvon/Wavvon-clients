@@ -1,7 +1,5 @@
 import { openDB, type IDBPDatabase } from "idb";
-import { bytesToHex, hexToBytes, type Attachment } from "@wavvon/core";
-import type { SubkeyCert } from "@wavvon/sdk";
-import { masterPublicKeyHex, publicKeyHex } from "./master";
+import { IdentityKeys, type IdentityKeyFile } from "@wavvon/sdk";
 import { sortAccountsByOrder, renumberAccountOrder, nextAccountOrder } from "./accountOrder";
 
 // Accounts are device-local: this file is the only place that reads/writes
@@ -9,40 +7,29 @@ import { sortAccountsByOrder, renumberAccountOrder, nextAccountOrder } from "./a
 // ever talks to a hub or touches personal-axis (hub-synced) state.
 
 export interface IdentityRecord {
-  // The account id is the identity's own Ed25519 public key (hex), derived
-  // from seed_hex — stable, collision-free, and derivable offline without a
-  // second source of truth. A paired subkey device gets its own row keyed by
-  // its own subkey pubkey; canonical_pubkey below is what the hub attributes
-  // its actions to.
+  // The identity id (identity-control.md §3): stable across every transfer
+  // and recovery, so one identity has one row on a device whatever happens to
+  // its controller key or this device's subkey.
   id: string;
-  seed_hex: string;
+  // This device's keys as the SDK persists them: its subkey and cert, the
+  // control chain as last seen, and on the master device the controller key.
+  // Secrets: they never leave this device.
+  keys: IdentityKeyFile;
   security_nonce: number;
   security_level: number;
-  // Multi-device: once the user opts into pairing, we persist the master
-  // pubkey and this device's own subkey cert. When present, the cert is sent
-  // at auth so the hub resolves this device to the shared canonical identity.
-  master_pubkey?: string;
-  device_label?: string;
-  subkey_cert?: SubkeyCert;
-  // The canonical identity the hub attributes this device's actions to. For a
-  // paired device this differs from publicKeyHex(seed_hex); the UI uses it to
-  // self-identify. Learned from the auth/verify response.
+  // The identity the hub attributes this device's actions to, as /auth/verify
+  // answered. The identity id for every device of a controlled identity.
   canonical_pubkey?: string;
-  // Paired device only: the canonical (subkey-0/entropy) DM DH X25519
-  // *private scalar*, unwrapped at pairing completion from
-  // `PairingComplete.wrapped_dh_seed_hex` (decisions.md "DH capability via a
-  // wrapped canonical scalar"). Lets this device agree on E2E DM keys as the
-  // canonical identity without ever holding a signing seed. Hex-encoded.
-  canonical_dh_priv_hex?: string;
   // Purely local nickname shown in the account switcher so multiple accounts
   // on one device are easy to tell apart. Never sent to a hub.
   account_label?: string;
   // Purely local display position in the account switcher/backup lists.
   // Same nature as account_label: device-local, never synced to a hub.
-  // Missing on accounts created before this field existed — those sort last
-  // (see accountOrder.ts) until the user drags them or a new account bumps
-  // past them.
   account_order?: number;
+  // This device completed a recovery and the user has not yet signed a new
+  // recovery policy: the yellow "regenerate the phrase, check the guardians"
+  // warning stays until they do (identity-control-ux.md §4).
+  recovery_review?: boolean;
 }
 
 // Single source of truth for "which account is active" — deliberately plain
@@ -50,6 +37,11 @@ export interface IdentityRecord {
 // per-account localStorage key (see utils/accountScope.ts) can resolve it
 // synchronously without awaiting a DB open.
 const ACTIVE_ACCOUNT_KEY = "wavvon:active_account_id";
+
+// Set by the schema step that drops the identities made before identity
+// control (identity-control-rollout.md §1): the labels of what was dropped,
+// read once by the first-run screen to say so.
+export const DROPPED_IDENTITIES_KEY = "wavvon:identities_dropped";
 
 // Notified whenever the account roster itself changes (add/rename/remove/
 // reorder) — not on switching the active account, which already remounts
@@ -70,34 +62,76 @@ function notifyAccountsChanged(): void {
 
 let _db: IDBPDatabase | null = null;
 
-// The attachments of our own encrypted DMs, which the ratchet cannot decrypt
-// back (see saveOwnPlaintext in platform/commands/dms.ts). Kept here rather
-// than beside that text in localStorage, whose ~5 MB quota a few files fill.
-// Keyed "<accountId>:<messageId>".
-const OWN_DM_ATTACHMENTS = "dm_own_attachments";
+// The SDK's key store (KeyStore, which DMs use too): this install's device DM
+// key, the pins of every identity and device seen, the ratchet sessions and
+// the plaintext of every DM this device has read or sent. Keyed
+// "<accountId>\u0000<sdk key>", so one account is one key range.
+export const KEY_STORE = "keystore";
+
+function purgeAccountLocalStorage(id: string): void {
+  try {
+    const prefix = `wavvon:acct:${id}:`;
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(prefix)) localStorage.removeItem(key);
+    }
+  } catch {
+    // storage unavailable
+  }
+}
 
 async function getDb(): Promise<IDBPDatabase> {
   if (!_db) {
-    _db = await openDB("wavvon", 3, {
-      upgrade(db, oldVersion) {
-        // v1 kept a single row hardcoded to id "main". That id has no
-        // relationship to an account's actual pubkey, so it can't be
-        // reinterpreted as an account id — the store is recreated empty and
-        // the device falls back to the identity setup screen, same as any
-        // other fresh install. No carry-over is attempted.
-        if (oldVersion < 2 && db.objectStoreNames.contains("identity")) {
+    _db = await openDB("wavvon", 4, {
+      async upgrade(db, oldVersion, _newVersion, tx) {
+        // v1 kept a single row hardcoded to id "main"; v2 and v3 held
+        // phrase-derived identities. None of them can be carried over: an
+        // identity is now a stable id whose genesis key is gone, and
+        // everybody creates a new one (identity-control-rollout.md §1). The
+        // rows go with every account's local data; the labels are kept for
+        // the notice on the first-run screen.
+        if (oldVersion > 0 && oldVersion < 4 && db.objectStoreNames.contains("identity")) {
+          const old = (await tx.objectStore("identity").getAll()) as { id?: string; account_label?: string }[];
+          if (old.length) {
+            try {
+              localStorage.setItem(DROPPED_IDENTITIES_KEY, JSON.stringify(old.map((r) => r.account_label ?? "")));
+              localStorage.removeItem(ACTIVE_ACCOUNT_KEY);
+            } catch {
+              // storage unavailable: the notice is lost, the drop is not
+            }
+            for (const r of old) if (r.id) purgeAccountLocalStorage(r.id);
+          }
           db.deleteObjectStore("identity");
         }
+        if (db.objectStoreNames.contains("dm_own_attachments")) db.deleteObjectStore("dm_own_attachments");
         if (!db.objectStoreNames.contains("identity")) {
           db.createObjectStore("identity", { keyPath: "id" });
         }
-        if (!db.objectStoreNames.contains(OWN_DM_ATTACHMENTS)) {
-          db.createObjectStore(OWN_DM_ATTACHMENTS);
+        if (!db.objectStoreNames.contains(KEY_STORE)) {
+          db.createObjectStore(KEY_STORE);
         }
       },
     });
   }
   return _db;
+}
+
+/** The database the key store lives in, shared so one connection serves both. */
+export function identityDb(): Promise<IDBPDatabase> {
+  return getDb();
+}
+
+/** The labels of the identities the identity-control upgrade dropped, once. */
+export async function takeDroppedIdentities(): Promise<string[] | null> {
+  await getDb();
+  try {
+    const raw = localStorage.getItem(DROPPED_IDENTITIES_KEY);
+    if (raw === null) return null;
+    localStorage.removeItem(DROPPED_IDENTITIES_KEY);
+    return JSON.parse(raw) as string[];
+  } catch {
+    return null;
+  }
 }
 
 export function getActiveAccountId(): string | null {
@@ -172,28 +206,48 @@ export async function saveIdentity(record: IdentityRecord): Promise<void> {
   notifyAccountsChanged();
 }
 
-// This account's master pubkey — the identity that signature-authoritative
-// personal-axis envelopes (home hub designation, device certs) are keyed by.
-// A device that was paired in via QR only holds a subkey seed (its own
-// seed_hex can't derive the master), so it must fall back to the
-// master_pubkey learned from its cert; every other account can derive it
-// directly from its own seed.
-export function masterPubkeyOf(rec: IdentityRecord): string {
-  if (rec.subkey_cert && rec.master_pubkey) return rec.master_pubkey;
-  return masterPublicKeyHex(rec.seed_hex);
+/** Changes some fields of a stored account, reading the row fresh so a stale
+ *  copy never writes over a newer key file. */
+export async function updateIdentity(id: string, patch: Partial<Omit<IdentityRecord, "id">>): Promise<IdentityRecord | null> {
+  const db = await getDb();
+  const current = (await db.get("identity", id)) as IdentityRecord | undefined;
+  if (!current) return null;
+  const next = { ...current, ...patch };
+  await db.put("identity", next);
+  notifyAccountsChanged();
+  return next;
 }
 
-// Can this device sign as the master — issue certs, revocations, a home hub
-// list? Only the device holding the entropy the master seed derives from can.
-//
-// Holding a cert does NOT answer this: every device self-certifies at first
-// auth now, so the entropy-holding device has one too. What separates them is
-// whose master the cert names — a paired device was handed a cert for a master
-// its own seed cannot derive, while a self-issued cert names the very master
-// its own seed produces.
-export function holdsMasterSeed(rec: Pick<IdentityRecord, "seed_hex" | "subkey_cert">): boolean {
-  if (!rec.subkey_cert) return true;
-  return rec.subkey_cert.master_pubkey === masterPublicKeyHex(rec.seed_hex);
+// One live IdentityKeys per account: every hub client of the account signs
+// with it, and a chain it adopts (a transfer, a recovery, the master role
+// moving here or away) is written back to the row through onChange.
+const liveKeys = new Map<string, Promise<IdentityKeys>>();
+
+/** The account's keys, loaded once and persisted on every change. */
+export function identityKeys(record: Pick<IdentityRecord, "id" | "keys">): Promise<IdentityKeys> {
+  let p = liveKeys.get(record.id);
+  if (!p) {
+    p = IdentityKeys.load(record.keys).then((keys) => {
+      keys.onChange((k) => {
+        void updateIdentity(record.id, { keys: k.toJSON() });
+      });
+      return keys;
+    });
+    p.catch(() => liveKeys.delete(record.id));
+    liveKeys.set(record.id, p);
+  }
+  return p;
+}
+
+/** The active account's keys, or null without an identity. */
+export async function activeIdentityKeys(): Promise<IdentityKeys | null> {
+  const rec = await loadIdentity();
+  return rec ? identityKeys(rec) : null;
+}
+
+/** Whether this device holds the account's controller key (the master device). */
+export function isMasterDevice(rec: Pick<IdentityRecord, "keys">): boolean {
+  return !!rec.keys.controller_seed_hex;
 }
 
 export async function findAccountByPubkey(pubkey: string): Promise<IdentityRecord | null> {
@@ -202,39 +256,38 @@ export async function findAccountByPubkey(pubkey: string): Promise<IdentityRecor
   return rec ?? null;
 }
 
-// Used by every "bring an identity onto this device" path (recover phrase,
-// restore from backup, pair). If that identity is
-// already on this device, returns the existing row instead of duplicating it
-// — the caller just switches to it.
-export async function resolveOrCreateAccount(
-  seedHex: string,
-  extra?: Partial<Omit<IdentityRecord, "id" | "seed_hex">>,
+/**
+ * Every "bring an identity onto this device" path (create, link, recover)
+ * ends here with the SDK's keys. An identity already on this device keeps
+ * its row (label, order) and takes the new keys: an install linked again
+ * after a recovery has a new subkey for the same id.
+ */
+export async function saveIdentityKeys(
+  keys: IdentityKeys,
+  extra?: Partial<Omit<IdentityRecord, "id" | "keys">>,
 ): Promise<{ account: IdentityRecord; isNew: boolean }> {
-  const id = publicKeyHex(seedHex);
+  const id = keys.identityId;
   const existing = await findAccountByPubkey(id);
-  if (existing) return { account: existing, isNew: false };
+  liveKeys.set(id, Promise.resolve(keys));
+  keys.onChange((k) => {
+    void updateIdentity(id, { keys: k.toJSON() });
+  });
+  if (existing) {
+    const account = { ...existing, ...extra, keys: keys.toJSON(), canonical_pubkey: id };
+    await saveIdentity(account);
+    return { account, isNew: false };
+  }
   const account: IdentityRecord = {
     id,
-    seed_hex: seedHex,
+    keys: keys.toJSON(),
     security_nonce: 0,
     security_level: 0,
+    canonical_pubkey: id,
     account_order: nextAccountOrder(await listAccounts()),
     ...extra,
   };
   await saveIdentity(account);
   return { account, isNew: true };
-}
-
-export async function saveOwnDmAttachments(messageId: string, attachments: Attachment[]): Promise<void> {
-  const acct = getActiveAccountId();
-  if (!acct || attachments.length === 0) return;
-  await (await getDb()).put(OWN_DM_ATTACHMENTS, attachments, `${acct}:${messageId}`);
-}
-
-export async function loadOwnDmAttachments(messageId: string): Promise<Attachment[] | undefined> {
-  const acct = getActiveAccountId();
-  if (!acct) return undefined;
-  return (await (await getDb()).get(OWN_DM_ATTACHMENTS, `${acct}:${messageId}`)) as Attachment[] | undefined;
 }
 
 export async function removeAccount(id: string): Promise<void> {
@@ -243,25 +296,18 @@ export async function removeAccount(id: string): Promise<void> {
   await import("../platform/push").then((m) => m.disableAllPush(id)).catch(() => {});
   const db = await getDb();
   await db.delete("identity", id);
-  // ";" sorts right after ":", so this range is exactly this account's keys.
+  liveKeys.delete(id);
+  // "\u0001" sorts right after the separator, so this range is exactly this
+  // account's keys: device DM key, pins, sessions and kept plaintext go too.
   try {
-    await db.delete(OWN_DM_ATTACHMENTS, IDBKeyRange.bound(`${id}:`, `${id};`, false, true));
+    await db.delete(KEY_STORE, IDBKeyRange.bound(`${id}\u0000`, `${id}\u0001`, false, true));
   } catch {
     // storage unavailable
   }
   // Purge the account's namespaced localStorage (prefix must match
   // utils/accountScope.ts accountKey) — leaving it behind would keep live
-  // session tokens and DM ratchet state for an identity the user just
-  // removed from this device.
-  try {
-    const prefix = `wavvon:acct:${id}:`;
-    for (let i = localStorage.length - 1; i >= 0; i--) {
-      const key = localStorage.key(i);
-      if (key?.startsWith(prefix)) localStorage.removeItem(key);
-    }
-  } catch {
-    // storage unavailable
-  }
+  // session tokens for an identity the user just removed from this device.
+  purgeAccountLocalStorage(id);
   if (getActiveAccountId() === id) {
     const remaining = await listAccounts();
     setActiveAccountId(remaining[0]?.id ?? null);
@@ -366,7 +412,3 @@ const postSwitchReturnValue: string | null = (() => {
 export function getPostSwitchReturn(): string | null {
   return postSwitchReturnValue;
 }
-
-export { generateSubkeySeed } from "@wavvon/sdk";
-
-export { bytesToHex, hexToBytes } from "@wavvon/core";

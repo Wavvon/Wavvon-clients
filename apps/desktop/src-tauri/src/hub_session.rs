@@ -74,12 +74,6 @@ async fn connect_hub(
         ));
     }
 
-    // Auth just told this hub which master we are (the cert rides on
-    // /auth/verify), so the list is now findable — publish it if the identity
-    // has none. Order matters: a designation stored under a master no hub can
-    // resolve is a list nobody looks up.
-    crate::home_hub::ensure_designation(&hub_url, &client).await;
-
     let ws = spawn_ws_task(hub_id.clone(), hub_url.clone(), auth, app.clone()).await?;
 
     let session = HubSession {
@@ -154,6 +148,17 @@ async fn connect_hub(
             *active = Some(hub_id.clone());
         }
     }
+
+    // The device layer runs on a home hub: this one may be the first of them
+    // this client reached. Nothing here picks a home hub (identity-control-ux.md §1).
+    let layer_app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        use tauri::Manager;
+        let state = layer_app.state::<AppState>();
+        if let Err(e) = crate::identity_layer::start(&state, &layer_app).await {
+            eprintln!("identity: the device layer did not start: {e}");
+        }
+    });
 
     let mut saved = load_saved_hubs();
     if !saved.iter().any(|h| h.hub_id == hub_id) {

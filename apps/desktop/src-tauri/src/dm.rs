@@ -1,76 +1,74 @@
-use crate::auth_creds::HubIdentity;
+//! Direct messages and friends on the identity's home hub
+//! (multi-device-dms.md, home-hub.md "DM delivery"): every linked device reads
+//! and writes every conversation. The SDK seals one body per message and wraps
+//! its key for every device of both sides; this maps its answers to the shapes
+//! and refusal codes the frontend translates.
+//!
+//! There is no fallback hub. An identity with no home hub has no DMs and no
+//! friends: the frontend shows them disabled with the reason
+//! (identity-control-ux.md §1).
+
 use crate::hub_api::HubApi;
+use crate::identity_layer::{home_hub_client, read_own_home_hubs, NOT_ON_HOME_HUB, NO_HOME_HUB};
 use crate::state::{active_api, AppState};
 use crate::types::{AttachmentInfo, ConversationInfo, DmMessageInfo};
+use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
 use tauri::State;
 use wavvon_sdk::dm::{MessagesPage, Via};
-use wavvon_sdk::{DmMessage, DmPlaintext, Dms, DmsOptions, Error, StateStore};
+use wavvon_sdk::{DmError, DmMessage, DmPlaintext, Dms, DmsOptions, Error};
 
-/// The active hub's DMs over the account's store.
-async fn active_dms(state: &AppState) -> Result<(Dms, wavvon_sdk::Client, String), String> {
-    let client = active_api(state)?.client().clone();
-    let canonical = client.canonical_pubkey().ok_or("no session on this hub")?;
-    let dms = Dms::new(
-        &client,
+/// The DMs of the active identity on `client`, which must be a home hub.
+pub(crate) fn dms_on(client: &wavvon_sdk::Client) -> Dms {
+    Dms::new(
+        client,
         DmsOptions {
-            store: Some(crate::dm_store::active()?),
-            canonical_pubkey: Some(canonical.clone()),
-            key_client: None,
+            canonical_pubkey: crate::accounts::active_identity_id().ok(),
         },
-    );
-    Ok((dms, client, canonical))
+    )
 }
 
-/// The error text the frontend matches on: a changed peer key is its own
-/// answer, everything else is the SDK's message.
+async fn home_dms(state: &AppState) -> Result<(Dms, String), String> {
+    let client = home_hub_client(state).await?;
+    let me = crate::accounts::active_identity_id()?;
+    Ok((dms_on(&client), me))
+}
+
+/// The refusal codes the frontend translates; anything else is the SDK's text.
 fn dm_err(e: Error) -> String {
     match e {
-        Error::DhKeyChanged { .. } => "dh_key_changed".to_string(),
+        Error::RecipientHasNoDevices { .. } => "dm:recipient_has_no_devices".into(),
+        Error::IdentityConflict { .. } | Error::Dm(DmError::IdentityConflict) => {
+            "dm:identity_conflict".into()
+        }
+        Error::Dm(DmError::NoPeer) => "dm:no_peer".into(),
+        Error::Dm(DmError::PeerChanged) => "dm:peer_changed".into(),
+        Error::NoHomeHub => NO_HOME_HUB.into(),
         other => crate::hub_api::sdk_error_text(&other),
     }
-}
-
-/// The key that signs a DH record: whichever one the hub seated us as. A
-/// self-certified identity is seated as its master, so the record is signed
-/// by that, not by the device key.
-fn dh_signer(me: &HubIdentity) -> Result<wavvon_sdk::Identity, String> {
-    let seed: [u8; 32] = match me {
-        HubIdentity::Device(id) => hex::decode(id.secret_key_hex().as_str())
-            .map_err(|e| format!("decode secret: {e}"))?
-            .try_into()
-            .map_err(|_| "secret must be 32 bytes".to_string())?,
-        HubIdentity::Master(m) => *m.secret_seed(),
-        HubIdentity::Paired { .. } => return Err("a paired device cannot sign a DH record".into()),
-    };
-    Ok(wavvon_sdk::Identity::from_seed(seed))
 }
 
 // ---------------------------------------------------------------------------
 // Friends
 // ---------------------------------------------------------------------------
 
-/// The hub the friend list lives on. Friends are personal-axis state, so the
-/// list belongs on a home hub, not on whichever hub is on screen: the first
-/// hub of the cached designation this client has a session with, else the
-/// active hub (Wavvon-clients#279). Reads and writes go to the same hub, so a
-/// friend added once is found again from any hub.
-fn friends_api(state: &AppState) -> Result<HubApi, String> {
-    let home = crate::home_hub::read_cached_designation()
-        .map(|d| d.hubs)
-        .unwrap_or_default();
-    for url in &home {
-        if let Ok(hub) = crate::state::api_for(state, url) {
-            return Ok(hub);
-        }
+/// The hub the friend list lives on: the first home hub this client has a
+/// session with. Friends are personal-axis state, so a friend added once is
+/// found again from any hub (Wavvon-clients#279).
+async fn friends_api(state: &AppState) -> Result<HubApi, String> {
+    let hubs = read_own_home_hubs(state, false).await?;
+    if hubs.is_empty() {
+        return Err(NO_HOME_HUB.into());
     }
-    active_api(state)
+    hubs.iter()
+        .find_map(|url| crate::state::api_for(state, url).ok())
+        .ok_or_else(|| NOT_ON_HOME_HUB.to_string())
 }
 
 #[tauri::command]
 pub(crate) async fn list_friends(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
-    let hub = friends_api(&state)?;
+    let hub = friends_api(&state).await?;
     hub.op(|api| async move { api.list_friends().send().await })
         .await
         .map_err(|e| format!("Failed: {e}"))?
@@ -80,7 +78,7 @@ pub(crate) async fn list_friends(state: State<'_, AppState>) -> Result<Vec<Value
 
 #[tauri::command]
 pub(crate) async fn list_pending_friends(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
-    let hub = friends_api(&state)?;
+    let hub = friends_api(&state).await?;
     hub.op(|api| async move { api.list_pending_friends().send().await })
         .await
         .map_err(|e| format!("Failed: {e}"))?
@@ -95,7 +93,7 @@ pub(crate) async fn send_friend_request(
     display_name: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let hub = friends_api(&state)?;
+    let hub = friends_api(&state).await?;
     let body = wavvon_sdk::generated::types::CreateFriendBody {
         target_public_key,
         hub_url: friend_hub_url,
@@ -114,7 +112,7 @@ pub(crate) async fn accept_friend(
     from_public_key: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let hub = friends_api(&state)?;
+    let hub = friends_api(&state).await?;
     hub.op_ok(|api| {
         let pubkey = from_public_key.clone();
         async move { api.accept_friend().pubkey(pubkey).send().await }
@@ -128,7 +126,7 @@ pub(crate) async fn remove_friend(
     target_public_key: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let hub = friends_api(&state)?;
+    let hub = friends_api(&state).await?;
     hub.op_ok(|api| {
         let pubkey = target_public_key.clone();
         async move { api.delete_friend().pubkey(pubkey).send().await }
@@ -155,7 +153,7 @@ fn conversation_info(c: wavvon_sdk::dm::Conversation) -> ConversationInfo {
 pub(crate) async fn list_conversations(
     state: State<'_, AppState>,
 ) -> Result<Vec<ConversationInfo>, String> {
-    let (dms, _, _) = active_dms(&state).await?;
+    let (dms, _) = home_dms(&state).await?;
     Ok(dms
         .conversations()
         .await
@@ -165,52 +163,23 @@ pub(crate) async fn list_conversations(
         .collect())
 }
 
+/// `member_hubs` is for a person found through an alliance: a stranger to
+/// our hub, so the conversation needs their hub's URL to deliver to.
 #[tauri::command]
 pub(crate) async fn create_conversation(
     members: Vec<String>,
     member_hubs: Option<HashMap<String, String>>,
-    member_masters: Option<HashMap<String, String>>,
     state: State<'_, AppState>,
 ) -> Result<ConversationInfo, String> {
     let [member] = members.as_slice() else {
-        return Err("a direct message has exactly one other member".to_string());
+        return Err("dm:no_peer".to_string());
     };
-    let (dms, _, _) = active_dms(&state).await?;
-    let hub_url = member_hubs.and_then(|mut hubs| hubs.remove(member));
-    let created = match hub_url {
-        Some(hub_url) => {
-            let master_pubkey = member_masters.and_then(|mut m| m.remove(member));
-            dms.create_conversation_via(
-                member,
-                &Via {
-                    hub_url,
-                    master_pubkey,
-                },
-            )
-            .await
-        }
+    let (dms, _) = home_dms(&state).await?;
+    let created = match member_hubs.and_then(|mut hubs| hubs.remove(member)) {
+        Some(hub_url) => dms.create_conversation_via(member, &Via { hub_url }).await,
         None => dms.create_conversation(member).await,
     };
     created.map(conversation_info).map_err(dm_err)
-}
-
-const UNREADABLE: &str = "[decryption failed]";
-
-fn plain_key(message_id: &str) -> String {
-    format!("plain/{message_id}")
-}
-
-/// A ratchet key opens one message once, so what was read has to be kept to
-/// be read again after a restart. Own sends are kept by the SDK (`own/<id>`).
-fn remember_received(store: &dyn StateStore, message_id: &str, plain: &DmPlaintext) {
-    if let Ok(bytes) = serde_json::to_vec(plain) {
-        let _ = store.put(&plain_key(message_id), &bytes);
-    }
-}
-
-fn recall_received(store: &dyn StateStore, message_id: &str) -> Option<DmPlaintext> {
-    let bytes = store.get(&plain_key(message_id)).ok()??;
-    serde_json::from_slice(&bytes).ok()
 }
 
 fn attachment_infos(values: &[serde_json::Value]) -> Vec<AttachmentInfo> {
@@ -227,110 +196,96 @@ fn attachment_values(attachments: &[AttachmentInfo]) -> Vec<serde_json::Value> {
         .collect()
 }
 
-fn shown(store: &dyn StateStore, m: &DmMessage, me: &str) -> (String, Vec<AttachmentInfo>) {
-    let received = m.encrypted && m.sender != me;
-    match &m.content {
-        Ok(plain) => {
-            if received {
-                remember_received(store, &m.id, plain);
-            }
-            (plain.content.clone(), attachment_infos(&plain.attachments))
+/// Which i18n key explains an encrypted message this device could not read.
+/// One with no slot for this device was sent before it was linked: only the
+/// history handed over at linking brings those, and that is not breakage.
+fn unreadable_key(e: &Error) -> &'static str {
+    match e {
+        Error::Dm(DmError::NotForThisDevice) => "dm.not_for_this_device",
+        Error::Dm(DmError::DeviceBlocked) => "dm.device_blocked",
+        Error::Dm(DmError::IdentityConflict) | Error::IdentityConflict { .. } => {
+            "dm.identity_conflict.unreadable"
         }
-        Err(_) => match received.then(|| recall_received(store, &m.id)).flatten() {
-            Some(plain) => (plain.content, attachment_infos(&plain.attachments)),
-            None => (UNREADABLE.to_string(), Vec::new()),
-        },
+        _ => "dm.decryption_failed",
+    }
+}
+
+fn message_info(m: DmMessage) -> DmMessageInfo {
+    let (content, attachments, unreadable) = match m.content {
+        Ok(plain) => (plain.content, attachment_infos(&plain.attachments), None),
+        Err(e) => (
+            String::new(),
+            Vec::new(),
+            Some(unreadable_key(&e).to_string()),
+        ),
+    };
+    DmMessageInfo {
+        id: m.id,
+        conversation_id: m.conversation_id,
+        sender: m.sender,
+        sender_name: m.sender_name,
+        content,
+        unreadable,
+        created_at: m.created_at,
+        attachments,
+        is_encrypted: m.encrypted,
+        delivery_failed: m.delivery_failed,
     }
 }
 
 #[tauri::command]
 pub(crate) async fn get_dm_messages(
     conversation_id: String,
+    before: Option<String>,
+    limit: Option<u32>,
     state: State<'_, AppState>,
 ) -> Result<Vec<DmMessageInfo>, String> {
-    let (dms, _, me) = active_dms(&state).await?;
-    let store = crate::dm_store::active()?;
+    let (dms, _) = home_dms(&state).await?;
     let messages = dms
-        .messages(&conversation_id, &MessagesPage::default())
+        .messages(
+            &conversation_id,
+            &MessagesPage {
+                limit: Some(limit.unwrap_or(50)),
+                cursor: before,
+            },
+        )
         .await
         .map_err(dm_err)?;
-    Ok(messages
-        .into_iter()
-        .map(|m| {
-            let (content, attachments) = shown(store.as_ref(), &m, &me);
-            DmMessageInfo {
-                id: m.id,
-                conversation_id: m.conversation_id,
-                sender: m.sender,
-                sender_name: m.sender_name,
-                content,
-                created_at: m.created_at,
-                attachments,
-                is_encrypted: m.encrypted,
-                delivery_failed: m.delivery_failed,
-            }
-        })
-        .collect())
+    Ok(messages.into_iter().map(message_info).collect())
 }
 
-// A random (v4) UUID, the id a v2 plaintext DM is signed under.
-pub(crate) fn random_uuid() -> String {
-    use rand::RngCore;
-    let mut b = [0u8; 16];
-    rand::thread_rng().fill_bytes(&mut b);
-    b[6] = (b[6] & 0x0f) | 0x40;
-    b[8] = (b[8] & 0x3f) | 0x80;
-    let h = hex::encode(b);
-    format!(
-        "{}-{}-{}-{}-{}",
-        &h[0..8],
-        &h[8..12],
-        &h[12..16],
-        &h[16..20],
-        &h[20..32]
-    )
-}
-
-/// Sends a DM. With `plaintext` it is encrypted (double ratchet, to the
-/// peer's published key) and never leaves in the clear: a missing or changed
-/// key is a refusal. Without it, `content` goes as the explicit signed
-/// plaintext DM, which the frontend only asks for after the user confirmed.
-/// `attachments` ride inside the ciphertext in the first case.
+/// Sends a DM, encrypted to every device of both sides. Only when the peer
+/// has no device at all, and only with `allow_plaintext` (the user confirmed
+/// after a first `dm:recipient_has_no_devices`), does it go as the signed
+/// plaintext DM. A lookup that merely failed never takes the clear path.
 #[tauri::command]
 pub(crate) async fn send_dm(
     conversation_id: String,
-    content: Option<String>,
+    content: String,
     attachments: Option<Vec<AttachmentInfo>>,
-    plaintext: Option<String>,
+    allow_plaintext: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (dms, _, _) = active_dms(&state).await?;
+    let (dms, _) = home_dms(&state).await?;
     let attachments = attachment_values(&attachments.unwrap_or_default());
-    let plaintext_given = plaintext.is_some();
-    let sent = match plaintext {
-        Some(text) => {
-            dms.send(
-                &conversation_id,
-                &DmPlaintext {
-                    content: text,
-                    attachments,
-                },
-            )
+    match dms
+        .send(
+            &conversation_id,
+            &DmPlaintext {
+                content: content.clone(),
+                attachments: attachments.clone(),
+            },
+        )
+        .await
+    {
+        Ok(_) => Ok(()),
+        Err(Error::RecipientHasNoDevices { .. }) if allow_plaintext == Some(true) => dms
+            .send_plaintext_with(&conversation_id, &content, &attachments)
             .await
-        }
-        None => {
-            dms.send_plaintext_with(&conversation_id, &content.unwrap_or_default(), &attachments)
-                .await
-        }
+            .map(|_| ())
+            .map_err(dm_err),
+        Err(e) => Err(dm_err(e)),
     }
-    .map_err(dm_err)?;
-    if plaintext_given && !sent.stashed {
-        eprintln!(
-            "DM {} sent, but its readable copy could not be stored",
-            sent.id
-        );
-    }
-    Ok(())
 }
 
 #[tauri::command]
@@ -349,145 +304,113 @@ pub(crate) async fn update_dm_blocks(
 }
 
 // ---------------------------------------------------------------------------
-// DH keys
+// What a conversation shows about devices (multi-device-dms.md §7)
 // ---------------------------------------------------------------------------
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BlockedDevice {
+    identity_id: String,
+    device_id: String,
+    label: String,
+    own: bool,
+}
+
+/// The shared `DmSecurityState` without its notices, which the frontend keeps.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DmSecurity {
+    peer: Option<String>,
+    conflict: bool,
+    blocked_devices: Vec<BlockedDevice>,
+}
+
+/// Whether the peer's identity is in conflict (the whole conversation is
+/// blocked) and which devices are left out because their key changed. A
+/// failed lookup blocks nothing here: sending checks again and refuses then.
 #[tauri::command]
-pub(crate) async fn publish_dh_key(state: State<'_, AppState>) -> Result<(), String> {
-    // Per hub, not once for all of them: the hub verifies the record against
-    // the pubkey in the URL and that must be the identity *it* seated us as,
-    // which is not the same on every hub (see HubSession::canonical_pubkey).
-    // Published under the wrong one the row fails its foreign key and nobody
-    // can encrypt to this device at all.
-    let clients: Vec<wavvon_sdk::Client> = {
-        let sessions = state.hubs.lock().unwrap();
-        sessions.values().map(|s| s.client.clone()).collect()
+pub(crate) async fn dm_security_state(
+    members: Vec<String>,
+    state: State<'_, AppState>,
+) -> Result<DmSecurity, String> {
+    let (dms, me) = home_dms(&state).await?;
+    let peer = members.into_iter().find(|m| *m != me);
+    let mut out = DmSecurity {
+        peer: peer.clone(),
+        conflict: false,
+        blocked_devices: Vec::new(),
     };
-    for client in clients {
-        let _ = publish_dh_key_to(&client).await;
+    for id in peer.iter().chain(std::iter::once(&me)) {
+        match dms
+            .devices()
+            .list(id, &wavvon_sdk::ListOptions::default())
+            .await
+        {
+            Ok(list) => {
+                for d in list.devices.into_iter().filter(|d| d.blocked) {
+                    out.blocked_devices.push(BlockedDevice {
+                        identity_id: id.clone(),
+                        device_id: d.record.device_id,
+                        label: d.record.label,
+                        own: *id == me,
+                    });
+                }
+            }
+            Err(Error::IdentityConflict { .. }) if Some(id) == peer.as_ref() => {
+                out.conflict = true;
+            }
+            Err(_) => {}
+        }
     }
-    Ok(())
+    Ok(out)
 }
 
-/// Publish this device's DH key on one hub, under the identity that hub
-/// seated us as. Fails only when the hub refused it or could not be asked.
-pub(crate) async fn publish_dh_key_to(client: &wavvon_sdk::Client) -> Result<(), String> {
-    let canonical = client.canonical_pubkey().ok_or("no session on this hub")?;
-    let me = crate::auth_creds::hub_identity(Some(&canonical))?;
-    // A paired device holds a subkey, and a DH record carries no cert to
-    // chain it — only the device that holds the canonical seed can sign
-    // one. The enrolling device already published it. (Web skips for the
-    // same reason: canPublishDhKey in platform/commands/dms.ts.)
-    if matches!(me, HubIdentity::Paired { .. }) || me.pubkey() != canonical {
-        return Ok(());
-    }
-    let signer = dh_signer(&me)?;
-    client
-        .publish_dh_key_as(&signer)
-        .await
-        .map(|_| ())
-        .map_err(|e| format!("DH key publish: {e}"))
-}
-
-// The user checked with the peer and accepts the key the hub now holds.
+/// The user checked with the peer out of band and accepts the identity served now.
 #[tauri::command]
-pub(crate) async fn accept_dh_key(
-    pubkey: String,
-    hub_url: String,
+pub(crate) async fn dm_accept_identity(
+    identity_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let client = crate::state::api_for(&state, &hub_url)?.client().clone();
-    match client.accept_dh_key(&pubkey).await {
-        Ok(()) | Err(Error::RecipientHasNoKey { .. }) => Ok(()),
-        Err(e) => Err(dm_err(e)),
-    }
+    let (dms, _) = home_dms(&state).await?;
+    dms.accept_identity_head(&identity_id).await.map_err(dm_err)
 }
 
-/// The pinned-checked key: `Err("dh_key_changed")` when it differs from the
-/// one first seen for this peer, `None` when the hub holds none. A failed
-/// lookup is an error, never "no key".
+/// The user checked and accepts one device's new key.
 #[tauri::command]
-pub(crate) async fn fetch_dh_key(
-    pubkey: String,
-    hub_url: String,
+pub(crate) async fn dm_accept_device(
+    identity_id: String,
+    device_id: String,
     state: State<'_, AppState>,
-) -> Result<Option<String>, String> {
-    let client = crate::state::api_for(&state, &hub_url)?.client().clone();
-    match client.peer_dh_key(&pubkey).await {
-        Ok(key) => Ok(Some(hex::encode(key))),
-        Err(Error::RecipientHasNoKey { .. }) => Ok(None),
-        Err(e) => Err(dm_err(e)),
-    }
+) -> Result<(), String> {
+    let (dms, _) = home_dms(&state).await?;
+    dms.accept_device_key(&identity_id, &device_id)
+        .map_err(dm_err)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wavvon_sdk::MemoryStore;
 
     #[test]
-    fn a_received_message_reads_again_from_the_store() {
-        let store = MemoryStore::default();
-        let plain = DmPlaintext::text("hello");
-        assert!(recall_received(&store, "m1").is_none());
-        remember_received(&store, "m1", &plain);
-        assert_eq!(recall_received(&store, "m1"), Some(plain));
-    }
-
-    fn message(
-        sender: &str,
-        encrypted: bool,
-        content: wavvon_sdk::Result<DmPlaintext>,
-    ) -> DmMessage {
-        DmMessage {
-            id: "m1".into(),
-            conversation_id: "c".into(),
-            sender: sender.into(),
-            sender_name: None,
-            created_at: 0,
-            encrypted,
-            content,
-            delivery_failed: false,
-        }
+    fn an_unreadable_message_says_why() {
+        assert_eq!(
+            unreadable_key(&Error::Dm(DmError::NotForThisDevice)),
+            "dm.not_for_this_device"
+        );
+        assert_eq!(
+            unreadable_key(&Error::Dm(DmError::DeviceBlocked)),
+            "dm.device_blocked"
+        );
+        assert_eq!(
+            unreadable_key(&Error::Dm(DmError::DecryptionFailed)),
+            "dm.decryption_failed"
+        );
     }
 
     #[test]
-    fn a_received_message_survives_the_ratchet_refusing_it_the_second_time() {
-        let store = MemoryStore::default();
-        let first = message("peer", true, Ok(DmPlaintext::text("secret")));
-        assert_eq!(shown(&store, &first, "me").0, "secret");
-        // After a restart the SDK's own cache is empty and the spent key fails.
-        let again = message(
-            "peer",
-            true,
-            Err(Error::Dm(wavvon_sdk::DmError::DecryptionFailed)),
-        );
-        assert_eq!(shown(&store, &again, "me").0, "secret");
-        let unknown = DmMessage {
-            id: "other".into(),
-            ..message(
-                "peer",
-                true,
-                Err(Error::Dm(wavvon_sdk::DmError::DecryptionFailed)),
-            )
-        };
-        assert_eq!(shown(&store, &unknown, "me").0, UNREADABLE);
-    }
-
-    #[test]
-    fn nothing_but_a_received_message_is_kept_or_recalled() {
-        let store = MemoryStore::default();
-        shown(
-            &store,
-            &message("me", true, Ok(DmPlaintext::text("mine"))),
-            "me",
-        );
-        shown(
-            &store,
-            &message("peer", false, Ok(DmPlaintext::text("clear"))),
-            "me",
-        );
-        assert!(recall_received(&store, "m1").is_none());
+    fn a_peer_with_no_device_is_its_own_refusal() {
+        let e = Error::RecipientHasNoDevices { pubkey: "p".into() };
+        assert_eq!(dm_err(e), "dm:recipient_has_no_devices");
     }
 
     #[test]

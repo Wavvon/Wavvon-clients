@@ -94,7 +94,7 @@ pub(crate) async fn spawn_ws_task(
             &hub_url,
             session,
             Some(hub_id.as_str()),
-            crate::dm_store::active()?,
+            crate::key_store::active()?,
         )
         .await
         .map_err(|e| format!("WebSocket connect failed: {e}"))?;
@@ -212,24 +212,8 @@ pub(crate) async fn spawn_ws_task(
                             );
                             continue;
                         };
-                        let signer = match crate::auth_creds::voice_signer(&client) {
-                            Ok(signer) => signer,
-                            Err(e) => {
-                                emit.emit(
-                                    "hub-error",
-                                    serde_json::json!({ "context": "voice_join", "message": e }),
-                                );
-                                stream = Some(lent);
-                                continue;
-                            }
-                        };
                         match client
-                            .join_voice_on_as(
-                                &request.channel_id,
-                                lent,
-                                signer.as_ref(),
-                                VoiceOptions::default(),
-                            )
+                            .join_voice_on(&request.channel_id, lent, VoiceOptions::default())
                             .await
                         {
                             Ok(voice) => room = RoomRun::start(&emit, voice, *request).await,
@@ -969,6 +953,14 @@ impl Dispatcher {
                     "public_key": public_key,
                 }),
             ),
+            // The identity frames (identity-control.md §5-§6): the device
+            // layer and the identity status screens act on them.
+            e @ (Event::DmDevicesChanged { .. }
+            | Event::IdentityControlChanged { .. }
+            | Event::IdentityRecoveryRequested { .. }
+            | Event::RecoveryApprovalRequested { .. }) => {
+                crate::identity_layer::on_socket_event(app, &e);
+            }
             // A frame the SDK does not model, or a known one whose fields do
             // not fit: name it, and the fields it carried (never their
             // values, which can be message text), so it shows up in the log.

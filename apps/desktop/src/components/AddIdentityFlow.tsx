@@ -1,50 +1,81 @@
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
-import { seedToPhrase, validatePhrase } from "@wavvon/sdk";
-import { OnboardingFrame } from "@wavvon/ui";
-import { createAccount, listAccounts, renameAccount, type AccountSummary } from "../accounts/store";
-import { PairingSection } from "./PairingSection";
-import { markIdentityBackedUp } from "../utils/identityBackup";
+import { OnboardingFrame, RecoverIdentityFlow, type RecoveryAttemptView } from "@wavvon/ui";
+import {
+  createAccount,
+  listAccounts,
+  renameAccount,
+  switchAccountGuarded,
+  takeDroppedIdentities,
+  type AccountSummary,
+} from "../accounts/store";
+import { currentRecoveryAttempt, recoverActions } from "../identity/recovery";
+import { desktopDeviceLabel } from "../utils/deviceLabel";
 
-type Step = "choose" | "generated" | "recover" | "label" | "pair";
+type Step = "choose" | "recover" | "label" | "pair";
 
-interface ImportedAccount extends AccountSummary {
+interface Linked extends AccountSummary {
   is_new: boolean;
 }
 
-function randomSeedHex(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-}
+/** The words for a pairing refusal (pairing.rs `pairing_err`). */
+const PAIR_ERROR_KEY: Record<string, string> = {
+  "pairing:expired": "identity_setup.pair.error_expired",
+  "pairing:unreachable": "identity_setup.pair.error_unreachable",
+  "pairing:timeout": "identity_setup.pair.error_expired_unapproved",
+  "pairing:wrong_identity": "identity_setup.pair.error_wrong_identity",
+  "pairing:invalid_code": "identity_setup.pair.error_invalid_code",
+};
 
 /**
- * Bringing an identity onto this device: create one, recover one from its
- * phrase or a backup file, or pair with a device that has it. The same steps,
- * words and look as web's IdentitySetupScreen; the work is the desktop's own
- * accounts.rs commands. "initial" is the first account of a fresh install,
- * "add" one more beside the others (with a way back out).
+ * Bringing an identity onto this device: create one, recover one with its
+ * guardians, or link this device from one that has it. The same steps, words
+ * and look as web's IdentitySetupScreen; the work is the Rust shell's.
+ * Creating makes keys only: no phrase, no home hub, no recovery
+ * (identity-control-ux.md §1); those are chosen later in Settings → Identity &
+ * recovery, which says what is missing. "initial" is the first account of a
+ * fresh install, "add" one more beside the others (with a way back out).
  */
 export function AddIdentityFlow({ variant, onDone, onCancel }: {
   variant: "initial" | "add";
-  /** The account brought here; null after pairing, which reports its own. */
-  onDone: (account: AccountSummary | null) => void;
+  onDone: (account: AccountSummary) => void;
   onCancel?: () => void;
 }) {
   const { t } = useTranslation();
   const [step, setStep] = useState<Step>("choose");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [phrase, setPhrase] = useState("");
-  const [generated, setGenerated] = useState("");
   const [label, setLabel] = useState("");
   const [pending, setPending] = useState<AccountSummary | null>(null);
-  const [backupPath, setBackupPath] = useState<string | null>(null);
-  const [backupPassphrase, setBackupPassphrase] = useState("");
+  const [pairCode, setPairCode] = useState("");
+  const [pairLabel, setPairLabel] = useState(desktopDeviceLabel);
+  const [pairStatus, setPairStatus] = useState<"idle" | "claiming" | "waiting">("idle");
+  const [pairFingerprint, setPairFingerprint] = useState("");
+  // The identities an update removed (identity-control-rollout.md §1), said once.
+  const [dropped, setDropped] = useState<string[] | null>(null);
+  // A recovery running on this device opens its status page straight away.
+  const [attempt, setAttempt] = useState<RecoveryAttemptView | null>(null);
+  const pairing = useRef(false);
+
+  useEffect(() => {
+    void takeDroppedIdentities().then(setDropped).catch(() => undefined);
+    void currentRecoveryAttempt().then((a) => {
+      if (!a) return;
+      setAttempt(a);
+      setStep("recover");
+    });
+    return () => {
+      if (pairing.current) void invoke("pairing_cancel");
+    };
+  }, []);
+
+  const recover = useMemo(() => recoverActions((account) => {
+    void switchAccountGuarded(account.id).finally(() => onDone(account));
+  }), [onDone]);
 
   async function suggestedLabel(): Promise<string> {
-    const n = (await listAccounts().catch(() => [])).length + 1;
+    const n = (await listAccounts().catch(() => [])).length;
     return t("identity_setup.label.suggestion", { n });
   }
 
@@ -60,25 +91,8 @@ export function AddIdentityFlow({ variant, onDone, onCancel }: {
     }
   }
 
-  // The phrase is shown before anything is written: the account is created
-  // from it only once it has a name, so nothing nameless ever lands here.
-  async function startCreate() {
-    setGenerated(seedToPhrase(randomSeedHex()));
-    setLabel(await suggestedLabel());
-    setStep("generated");
-  }
-
-  const finishCreate = () => run(async () => {
-    const account = await createAccount({ phrase: generated, label: label.trim().slice(0, 48) });
-    markIdentityBackedUp(account.id);
-    onDone(account);
-  });
-
-  // A recovered identity that is already here keeps its name; a new one asks
-  // for one, as web does.
+  // A new row asks for a name; an identity already here keeps its own.
   async function afterResolve(account: AccountSummary, isNew: boolean) {
-    // Recovered from the phrase or a backup file: the person holds a copy (#937).
-    markIdentityBackedUp(account.id);
     if (!isNew) {
       onDone(account);
       return;
@@ -88,76 +102,47 @@ export function AddIdentityFlow({ variant, onDone, onCancel }: {
     setStep("label");
   }
 
-  const recoverPhrase = () => run(async () => {
-    if (!validatePhrase(phrase.trim())) {
-      setError(t("identity_setup.recover.error_invalid_phrase"));
-      return;
-    }
-    const before = new Set((await listAccounts()).map((a) => a.id));
-    const id = await invoke<string>("recover_identity_from_phrase", { phrase: phrase.trim() });
-    const account = (await listAccounts()).find((a) => a.id === id);
-    if (account) await afterResolve(account, !before.has(id));
-  });
-
-  async function pickBackup() {
-    const path = await open({
-      multiple: false,
-      filters: [{ name: t("settings.account.identity_backup.file_filter"), extensions: ["wavvon-backup"] }],
-    });
-    if (typeof path === "string") setBackupPath(path);
-  }
-
-  const recoverFile = () => run(async () => {
-    if (!backupPath) return;
-    try {
-      const imported = await invoke<ImportedAccount>("import_account_backup", { path: backupPath, passphrase: backupPassphrase });
-      await afterResolve(imported, imported.is_new);
-    } catch (e) {
-      const msg = String(e);
-      setError(msg === "unsupported_backup_format"
-        ? t("settings.account.identity_backup.error_unsupported")
-        : msg === "decrypt_failed"
-          ? t("settings.account.identity_backup.error_decrypt")
-          : t("settings.account.identity_backup.error_other", { error: msg }));
-    }
+  const create = () => run(async () => {
+    const account = await createAccount({ deviceLabel: desktopDeviceLabel() });
+    await afterResolve(account, true);
   });
 
   const finishLabel = () => run(async () => {
     if (!pending) return;
-    const named = await renameAccount(pending.id, label.trim().slice(0, 48));
-    onDone(named);
+    onDone(await renameAccount(pending.id, label.trim().slice(0, 48)));
   });
 
-  const back = <button className="btn-ghost" onClick={() => { setStep("choose"); setError(null); }}>{t("modal.back")}</button>;
-  const err = error && <p style={{ color: "var(--danger)" }}>{error}</p>;
-
-  if (step === "generated") {
-    return (
-      <OnboardingFrame>
-        <h2>{t("identity_setup.generated.title")}</h2>
-        <p className="onboarding-lede">{t("identity_setup.generated.hint")}</p>
-        <div className="recovery-phrase">
-          {generated.split(/\s+/).filter(Boolean).map((word, i) => <span key={`${i}-${word}`}>{word}</span>)}
-        </div>
-        <div className="onboarding-field">
-          <label htmlFor="account-label">{t("identity_setup.label.field_label")}</label>
-          <input
-            id="account-label"
-            type="text"
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            placeholder={t("identity_setup.label.placeholder")}
-            maxLength={48}
-          />
-        </div>
-        {err}
-        <button className="btn-primary" onClick={() => void finishCreate()} disabled={busy || !label.trim()}>
-          {t("identity_setup.generated.continue")}
-        </button>
-        {back}
-      </OnboardingFrame>
-    );
+  // The new device's side of linking: the code is the master-signed offer
+  // itself, so the identity arrives over the channel the user trusts (their
+  // other device's screen), not from whichever hub answers.
+  async function pair() {
+    setError(null);
+    setPairStatus("claiming");
+    pairing.current = true;
+    try {
+      const claimed = await invoke<{ fingerprint: string }>("pairing_claim", { code: pairCode.trim(), deviceLabel: pairLabel.trim() });
+      setPairFingerprint(claimed.fingerprint);
+      setPairStatus("waiting");
+      const linked = await invoke<Linked>("pairing_wait_complete");
+      pairing.current = false;
+      await afterResolve(linked, linked.is_new);
+    } catch (e) {
+      pairing.current = false;
+      const code = String(e);
+      if (code !== "pairing:aborted") setError(PAIR_ERROR_KEY[code] ? t(PAIR_ERROR_KEY[code]) : code);
+      setPairStatus("idle");
+    }
   }
+
+  function leavePairing() {
+    if (pairing.current) void invoke("pairing_cancel");
+    pairing.current = false;
+    setPairStatus("idle");
+    setStep("choose");
+    setError(null);
+  }
+
+  const err = error && <p style={{ color: "var(--danger)" }}>{error}</p>;
 
   if (step === "label" && pending) {
     return (
@@ -187,19 +172,13 @@ export function AddIdentityFlow({ variant, onDone, onCancel }: {
   if (step === "recover") {
     return (
       <OnboardingFrame>
-        <h2>{t("identity_setup.recover.title")}</h2>
-        <label className="onboarding-field-label">{t("identity_setup.recover.phrase_label")}</label>
-        <textarea rows={3} value={phrase} onChange={(e) => setPhrase(e.target.value)} placeholder={t("identity_setup.recover.phrase_placeholder")} style={{ width: "100%", marginBottom: 8 }} />
-        <button onClick={() => void recoverPhrase()} disabled={busy} style={{ marginBottom: 16 }}>{t("identity_setup.recover.from_phrase")}</button>
-        <label className="onboarding-field-label">{t("identity_setup.recover.file_label")}</label>
-        <button className="btn-secondary" disabled={busy} onClick={() => void pickBackup()} style={{ marginBottom: 8 }}>
-          {backupPath ?? t("settings.account.identity_backup.choose_file")}
-        </button>
-        <input type="password" value={backupPassphrase} onChange={(e) => setBackupPassphrase(e.target.value)} placeholder={t("settings.account.full_archive.passphrase")} aria-label={t("settings.account.full_archive.passphrase")} style={{ width: "100%", marginBottom: 8 }} />
-        <button onClick={() => void recoverFile()} disabled={busy || !backupPath} style={{ marginBottom: 8 }}>{t("identity_setup.recover.from_file")}</button>
-        {err}
-        <br />
-        {back}
+        <RecoverIdentityFlow
+          actions={recover}
+          attempt={attempt}
+          defaultDeviceLabel={desktopDeviceLabel()}
+          onBack={() => { setStep("choose"); setError(null); }}
+          onDone={() => undefined}
+        />
       </OnboardingFrame>
     );
   }
@@ -207,7 +186,40 @@ export function AddIdentityFlow({ variant, onDone, onCancel }: {
   if (step === "pair") {
     return (
       <OnboardingFrame>
-        <PairingSection onCancel={() => setStep("choose")} onPaired={() => onDone(null)} />
+        <h2>{t("identity_setup.pair.title")}</h2>
+        <p className="muted" style={{ fontSize: "var(--text-sm)" }}>{t("identity_setup.pair.hint")}</p>
+        <label className="onboarding-field-label">{t("identity_setup.pair.device_name_label")}</label>
+        <input
+          type="text"
+          value={pairLabel}
+          onChange={(e) => setPairLabel(e.target.value)}
+          placeholder={t("identity_setup.pair.device_name_placeholder")}
+          aria-label={t("identity_setup.pair.device_name_label")}
+          style={{ width: "100%", marginBottom: 8 }}
+        />
+        <label className="onboarding-field-label">{t("identity_setup.pair.code_label")}</label>
+        <textarea
+          rows={3}
+          value={pairCode}
+          onChange={(e) => setPairCode(e.target.value)}
+          placeholder={t("identity_setup.pair.code_placeholder")}
+          aria-label={t("identity_setup.pair.code_label")}
+          style={{ width: "100%", marginBottom: 8, fontFamily: "monospace" }}
+        />
+        <button className="btn-primary" onClick={() => void pair()} disabled={pairStatus !== "idle" || !pairCode.trim() || !pairLabel.trim()}>
+          {pairStatus === "waiting" ? t("identity_setup.pair.waiting") : pairStatus === "claiming" ? t("identity_setup.pair.linking") : t("identity_setup.pair.submit")}
+        </button>
+        {pairStatus === "waiting" && (
+          <p className="muted" style={{ fontSize: "var(--text-sm)", marginTop: 8 }}>{t("identity_setup.pair.waiting_hint")}</p>
+        )}
+        {pairStatus === "waiting" && pairFingerprint && (
+          <p style={{ fontSize: "var(--text-sm)", marginTop: 8 }}>
+            {t("settings.pairing.own_fingerprint", { fingerprint: pairFingerprint })}
+          </p>
+        )}
+        {err}
+        <br />
+        <button className="btn-ghost" onClick={leavePairing}>{t("modal.back")}</button>
       </OnboardingFrame>
     );
   }
@@ -216,9 +228,14 @@ export function AddIdentityFlow({ variant, onDone, onCancel }: {
     <OnboardingFrame>
       <h1>{variant === "add" ? t("identity_setup.add.title") : t("identity_setup.choose.headline")}</h1>
       <p className="onboarding-lede">{variant === "add" ? t("identity_setup.add.hint") : t("identity_setup.choose.hint")}</p>
+      {dropped && dropped.length > 0 && (
+        <p className="identity-banner identity-banner-info" role="status">
+          {t("identity.notice.upgrade_unlinked", { list: dropped.join(", ") })}
+        </p>
+      )}
       {/* Each option says what it does to your keys: that is the only
           difference between them. */}
-      <button className="choice primary" onClick={() => void startCreate()}>
+      <button className="choice primary" disabled={busy} onClick={() => void create()}>
         <span className="choice-title">{t("identity_setup.choose.create")}</span>
         <span className="choice-hint">{t("identity_setup.choose.create_hint")}</span>
       </button>

@@ -41,14 +41,13 @@ export interface LocalPrefsSnapshot {
   gap_note: string | null;
 }
 
+/** Which identity the archive belongs to. No key: an archive restores data
+ *  into an identity already on the device, never the identity itself
+ *  (identity-control-ux.md §9). */
 export interface ArchiveIdentity {
-  seed_hex: string;
-  security_nonce: number;
-  security_level: number;
-  // A paired device's seed_hex is its own subkey seed, not the entropy the
-  // master keypair derives from.
-  master_pubkey?: string;
-  subkey_cert?: unknown;
+  identity_id: string;
+  account_label?: string;
+  device_label?: string;
 }
 
 export interface ArchiveDocument {
@@ -105,8 +104,8 @@ export function parseArchiveDocument(json: string): ArchiveDocument {
   const prefs = d.prefs as Record<string, unknown> | undefined;
   if (
     !identity ||
-    typeof identity.seed_hex !== "string" ||
-    !identity.seed_hex ||
+    typeof identity.identity_id !== "string" ||
+    !identity.identity_id ||
     !Array.isArray(d.dms) ||
     !Array.isArray(d.themes) ||
     !d.drafts ||

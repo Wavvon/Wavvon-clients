@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { loadIdentity, masterPubkeyOf } from "@identity/index";
+import { loadIdentity } from "@identity/index";
 import { getHomeHubDesignation, leaveHub, hubSupports, readInfo } from "@platform";
 import { homeHubStatus } from "@wavvon/ui";
 import type { Hub } from "@shared/types";
@@ -50,7 +50,7 @@ export function useRemoveHubConfirm(removeHub: (hubId: string) => Promise<void>,
       try {
         const identity = await loadIdentity();
         if (!identity) return;
-        const designation = await getHomeHubDesignation(masterPubkeyOf(identity));
+        const designation = await getHomeHubDesignation(identity.id);
         if (!designation) return;
         setHomeHub(homeHubStatus(designation.hubs, hub?.hub_url ?? ""));
       } catch {

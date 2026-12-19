@@ -7,7 +7,6 @@ import type {
   HubSelfTagSettings,
   HubBadge,
   PendingBadgeOffer,
-  RecoveryAdminRequest,
   InviteInfo,
 } from "../../types";
 import type { CertIssuance, CertAdmissionSettings, CertType, NameColorMode } from "@wavvon/ui";
@@ -160,20 +159,6 @@ export async function deleteCertType(id: string): Promise<void> {
 
 export async function revokeCert(subjectPubkey: string): Promise<void> {
   await hubCall((rest) => rest.DELETE("/admin/certs/{pubkey}", { params: { path: { pubkey: subjectPubkey } } }));
-}
-
-// ---- Recovery: admin queue ----
-
-export async function listAdminRecoveryRequests(): Promise<RecoveryAdminRequest[]> {
-  return (await hubCall((rest) => rest.GET("/admin/recovery/pending"))) as RecoveryAdminRequest[];
-}
-
-export async function approveRecoveryRequest(requestId: string): Promise<void> {
-  await hubCall((rest) => rest.POST("/admin/recovery/{id}/approve", { params: { path: { id: requestId } } }));
-}
-
-export async function denyRecoveryRequest(requestId: string): Promise<void> {
-  await hubCall((rest) => rest.POST("/admin/recovery/{id}/deny", { params: { path: { id: requestId } } }));
 }
 
 // ---- Block / DM-blocks ----

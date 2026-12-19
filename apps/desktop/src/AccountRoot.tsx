@@ -7,6 +7,7 @@ import { fetchWithTimeout } from "./utils/fetchWithTimeout";
 import { AddIdentityFlow } from "./components/AddIdentityFlow";
 import { listAccounts, setInPlaceSwitchHandler, type AccountSummary } from "./accounts/store";
 import { buildProfileEditorActions, loadDefaultProfileAsync } from "./utils/profileEditorActions";
+import { listenIdentityEvents, resetIdentityStatus } from "./identity/status";
 
 // Account switching is a key-remount, not a reload -- the desktop analogue
 // of web's AccountRoot.tsx (decisions.md "Account switching is an in-place
@@ -39,7 +40,9 @@ export default function AccountRoot() {
   }
 
   useEffect(() => {
-    setInPlaceSwitchHandler(({ id }) => { setOnboardingExit(undefined); setActiveAccountId(id); });
+    // The shell's identity events reach the status store for whichever account is active.
+    listenIdentityEvents();
+    setInPlaceSwitchHandler(({ id }) => { resetIdentityStatus(); setOnboardingExit(undefined); setActiveAccountId(id); });
     refresh().catch((e) => setError(String(e)));
     return () => setInPlaceSwitchHandler(null);
   }, []);
