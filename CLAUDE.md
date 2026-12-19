@@ -109,7 +109,7 @@ pnpm typecheck      # tsc --noEmit across every project — run this before decl
 Shared package suites:
 
 ```bash
-cd packages/core && pnpm test    # incl. wire-format + backup test vectors
+cd packages/core && pnpm test    # parsing, formatting, hub wire types
 cd packages/ui && pnpm test      # component/util suites
 ```
 
@@ -256,18 +256,18 @@ vectors, which the Rust tests here still assert; it is synced only by
 `node scripts/sync-wire-vectors.mjs [ref]` and held to `wire-vectors/SOURCE` by
 CI. Use the **`wire-format-change`** skill.
 
-**Recovery/attestation envelopes are signed with the roster identity key** — the
-key the hub knows the user by — NOT the derived multi-device master key. The
-master signs only multi-device material (subkey certs, etc.). Getting this
-backwards was a real bug on both clients.
+**Every device holds a subkey cert; only the master holds the controller key.**
+"Is this the master?" is `isMaster` on the SDK's `IdentityKeys` (the key file
+carries `controller_seed_hex` on the master only), never "has a cert". Only
+the master signs certs, unlinks, the home hub list, the recovery policy,
+transfers and cancels; a linked device shows those controls disabled with
+"Only your master device (…) can …", never hidden.
 
-**Holding a `subkey_cert` does NOT mean "this is a paired device".** Every
-device self-certifies at its first hub auth (`ensureSelfDeviceCert`), so the
-entropy-holding device has one too. Use `holdsMasterSeed(account)` — a paired
-device's seed derives a *different* master than the cert it was handed names.
-`!!account.subkey_cert` was the old proxy in four places, and it inverts under
-the new behaviour: read as "paired", it would silently stop every identity from
-publishing a home hub designation.
+**Nothing picks a home hub.** An identity starts with none; until the user
+chooses one in Settings → Identity & recovery, DMs, linking, synced prefs and
+recovery are shown disabled with "Choose a home hub first". Do not add an
+automatic designation back — it was removed on purpose
+(Wavvon-docs `identity-control-ux.md` §1-2).
 
 **Tauri command shape**: `#[tauri::command]`, return `Result<T, String>`, never
 unwrap inside. JS calls use camelCase. **Omitted-vs-null trap**: Tauri collapses
@@ -338,16 +338,18 @@ on community hubs. Personal-axis state (prefs, DM history, block/mute/ignore,
 home hub list, custom themes, drafts) lives on the user's home hub(s). Don't mix
 them.
 
-**Identity is a keypair, not an account.** No email, password, or username.
-Identity = Ed25519 public key (hex). Multi-device via BIP39 master phrase +
-signed subkey certs (QR pairing). A device certifies **itself** on its first
-hub connect and publishes a `HomeHubList` naming that hub if it has none —
-`ensureSelfDeviceCert` then `ensureHomeHubDesignation`, in that order, since
-the roster→master link has to exist before the list it points at. Naming a
-device in Settings is cosmetic and just re-issues the cert. Recovery = phrase
-import (canonical), `.wavvon-backup` file (secondary, works cross-client), or
-per-hub recovery contacts (vouch -> admin decides). Both clients are
-multi-account; account lists are device-local and never synced to a hub.
+**Identity is a key-controlled stable id, not an account.** No email, no
+password, no username. One master device holds the controller key and signs a
+sequence-numbered control chain kept on the user's home hubs; linked devices
+hold signed subkey certs; recovery is by guardians the user picks (at least
+two), verified at any home hub. The phrase is one guardian, not the identity
+(decisions.md, "Identity control: a stable id, one master device, recovery by
+guardians"). Devices link by QR/code (`createPairingOffer` → claim → the
+master approves after comparing fingerprints, with an idle limit and optional
+DM history). `.wavvon-backup` holds only the identity id, its label and the
+home hub list: importing it fills in the recover screen, it restores nothing.
+Both clients are multi-account; the account id is the identity id, and
+account lists are device-local and never synced to a hub.
 
 ---
 

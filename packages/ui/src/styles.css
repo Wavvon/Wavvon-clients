@@ -4012,19 +4012,6 @@ select:focus-visible {
   background: var(--surface-hover);
 }
 
-.recovery-input {
-  width: 100%;
-  background: var(--bg-sunken);
-  color: var(--text);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  line-height: var(--leading-normal);
-  resize: vertical;
-}
-
 .error-text {
   color: var(--danger);
   font-size: var(--text-sm);
@@ -4059,16 +4046,6 @@ select:focus-visible {
 
 .passphrase-strength.strong {
   color: var(--success);
-}
-
-.recovery-input:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--ring);
-}
-
-.recovery-input:focus-visible {
-  outline: none;
 }
 
 
@@ -7086,27 +7063,6 @@ select:focus-visible {
 /* ============================================================
    PAIRING
    ============================================================ */
-
-.pairing-hub-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin: var(--space-3) 0;
-}
-
-.pairing-code-area {
-  width: 100%;
-  box-sizing: border-box;
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  background: var(--surface);
-  color: var(--text);
-  resize: vertical;
-  margin-bottom: var(--space-2);
-}
 
 .pairing-fingerprint {
   font-family: var(--font-mono);

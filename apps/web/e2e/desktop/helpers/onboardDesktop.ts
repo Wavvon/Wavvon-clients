@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { HUB_URL } from "../../live/helpers/live";
+import { chooseHomeHub, HUB_URL } from "../../live/helpers/live";
 
 // Getting the desktop app from a blank account store to "in the hub".
 //
@@ -9,27 +9,22 @@ import { HUB_URL } from "../../live/helpers/live";
 // WelcomeScreen that joins a hub. Both screens are shared components, so the
 // text below is what `packages/i18n` says, not desktop-only copy.
 
-/** Create a fresh identity in the account gate. */
+/**
+ * Create a fresh identity in the account gate. It starts with no phrase, no
+ * recovery and no home hub (identity-control-ux.md §1).
+ */
 export async function createDesktopIdentity(page: Page, displayName?: string): Promise<void> {
-  await expect(page.getByRole("button", { name: /^Create a new identity/ })).toBeVisible({
+  await expect(page.getByRole("button", { name: /^Create an identity/ })).toBeVisible({
     timeout: 60_000,
   });
-  await page.getByRole("button", { name: /^Create a new identity/ }).click();
+  await page.getByRole("button", { name: /^Create an identity/ }).click();
   await dismissSetupSteps(page, displayName);
 }
 
-/** Import an existing identity from its 24-word phrase. */
-export async function importDesktopIdentity(page: Page, phrase: string): Promise<void> {
-  await expect(page.getByRole("button", { name: /^Create a new identity/ })).toBeVisible({
-    timeout: 60_000,
-  });
-  await page.locator("textarea.recovery-input").fill(phrase);
-  await page.getByRole("button", { name: "Import" }).click();
-  await dismissSetupSteps(page);
-}
-
 /**
- * Join the hub the live suite is pointed at.
+ * Join the hub the live suite is pointed at, then make it the identity's home
+ * hub unless `opts.homeHub` is false: DMs, voice and linking a device all need
+ * one, and nothing picks it by itself.
  *
  * Desktop does not land on the WelcomeScreen the way web does: with an
  * identity but no hubs it shows its own empty state ("No hubs connected") and
@@ -40,6 +35,7 @@ export async function joinHub(
   page: Page,
   displayName: string,
   address: string = HUB_URL,
+  opts: { homeHub?: boolean } = {},
 ): Promise<void> {
   await submitHubAddress(page, address);
 
@@ -53,6 +49,7 @@ export async function joinHub(
   }
   await expect(page.getByText("No hubs connected.")).toBeHidden({ timeout: 60_000 });
   await expect(page.locator(".hub-header-button")).toBeVisible({ timeout: 60_000 });
+  if (opts.homeHub !== false) await chooseHomeHub(page, address);
 }
 
 /**
@@ -66,14 +63,10 @@ export async function joinHub(
  * `display_name` and shows up in the member list as a pubkey.
  */
 async function dismissSetupSteps(page: Page, displayName?: string): Promise<void> {
-  // A new identity shows its phrase with the account label beside it; an
-  // imported one goes straight to the label.
-  const saved = page.getByRole("button", { name: "I saved my phrase — Continue" });
+  // A new identity is named first; there is no phrase to save any more.
   const label = page.getByRole("heading", { name: "Name this account" });
-  await saved.or(label).first().waitFor({ state: "visible", timeout: 20_000 }).catch(() => {});
-  if (await saved.isVisible().catch(() => false)) {
-    await saved.click();
-  } else if (await label.isVisible().catch(() => false)) {
+  await label.waitFor({ state: "visible", timeout: 20_000 }).catch(() => {});
+  if (await label.isVisible().catch(() => false)) {
     await page.getByRole("button", { name: "Continue", exact: true }).click();
   }
   const profile = page.getByRole("heading", { name: "Set up your profile" });
