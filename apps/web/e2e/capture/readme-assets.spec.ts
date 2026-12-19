@@ -207,22 +207,19 @@ test("capture join-flow video", async ({ browser }) => {
   });
   const page = await context.newPage();
 
-  // The flow the GIF shows: create an identity, save the phrase, pick a name,
-  // join the hub by URL, land in the community.
-  //
-  // The name is typed on the profile screen now, before the hub is named. It
-  // used to be a prompt the hub raised after the join — the create path asks
-  // for the account label on the phrase screen itself, so there is no
-  // separate "Name this account" step here the way there is after a recovery.
+  // The flow the GIF shows: create an identity (keys only, no phrase), name
+  // the account, pick a display name, join the hub by URL, land in the
+  // community.
   await page.goto("/");
   await page.waitForTimeout(1500);
-  await page.getByRole("button", { name: /^Create a new identity/ }).click();
-  await page.waitForTimeout(3000); // linger on the recovery phrase
-  await page.getByRole("button", { name: /I saved my phrase/ }).click();
-  await page.waitForTimeout(1200);
+  await page.getByRole("button", { name: /^Create an identity/ }).click();
+  await expect(page.getByRole("heading", { name: "Name this account" })).toBeVisible({ timeout: 15000 });
+  await page.waitForTimeout(1200); // linger on the suggested account name
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Set up your profile" })).toBeVisible({ timeout: 15000 });
   await page.getByPlaceholder("Display name").pressSequentially("kestrel", { delay: 120 });
   await page.waitForTimeout(600);
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.waitForTimeout(1000);
   await page.getByPlaceholder(/hub\.example\.com/).fill(HUB_URL);
   await page.waitForTimeout(800);
