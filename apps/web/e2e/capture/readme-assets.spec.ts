@@ -1,6 +1,8 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
+import { IDENTITY_KEYS_FORMAT, IdentityKeys, publishHomeHubs, type ControlRecord, type IdentityKeyFile, type SubkeyCert } from "@wavvon/sdk";
+import { identityRow, IDENTITY_DB_VERSION } from "../helpers/identity";
 
 // Captures the README marketing assets (screenshots, join-flow video and the
 // animated tour) against a demo-seeded hub. Not part of the regular suites — run it
@@ -42,12 +44,18 @@ const OUT_DIR = process.env.CAPTURE_OUT ?? "";
 const HUB2_URL = process.env.CAPTURE_HUB2_URL ?? "http://localhost:3200";
 const CREDS2_PATH = process.env.CAPTURE_CREDS2 ?? "";
 
+// What demo-seed writes per identity (Wavvon-server crates/demo-seed): the
+// identity id, its master device's controller and device keys, the device's
+// name, the control chain and the device's cert.
 interface DemoIdentity {
   display_name: string;
   public_key: string;
-  secret_key_hex: string;
+  controller_secret_hex: string;
+  device_secret_hex: string;
+  device_label: string;
+  control_chain: ControlRecord[];
+  subkey_cert: SubkeyCert;
   session_token: string;
-  recovery_phrase: string;
 }
 interface DemoCreds {
   hub_url: string;
@@ -66,22 +74,49 @@ function identityByName(creds: DemoCreds, name: string): DemoIdentity {
   return found;
 }
 
-// First-run onboarding with a recovered identity, then join the demo hub.
-// demo-seed writes recovery phrases (not seed hex), so we recover through the
-// 24-word phrase path.
-//
-// Two screens sit between recovery and the hub prompt that did not exist when
-// this was written: "Name this account" (device-local, multi-account) and
-// "Set up your profile". The profile one is skipped — the demo hub already
-// knows each identity's display name, and typing it again would overwrite the
-// roster with the same string.
-async function onboard(page: Page, recoveryPhrase: string, hubUrl = HUB_URL): Promise<void> {
+/** The key file of the demo identity's master device, checked as the app checks it. */
+async function keysOf(identity: DemoIdentity): Promise<IdentityKeys> {
+  const file: IdentityKeyFile = {
+    format: IDENTITY_KEYS_FORMAT,
+    v: 1,
+    identity_id: identity.public_key,
+    device_label: identity.device_label,
+    subkey_seed_hex: identity.device_secret_hex,
+    cert: identity.subkey_cert,
+    control: identity.control_chain,
+    controller_seed_hex: identity.controller_secret_hex,
+  };
+  return IdentityKeys.load(file);
+}
+
+// Puts the demo identity on this browser (no UI signs in with someone else's
+// keys, so the row goes straight into the app's store), then joins the demo
+// hub. The demo hub already knows each identity's display name. demo-seed
+// picks no home hub, and voice needs one, so the hub is made the identity's
+// home hub first, signed with the controller key the credentials carry.
+async function onboard(page: Page, identity: DemoIdentity, hubUrl = HUB_URL): Promise<void> {
   await page.goto("/");
-  await page.getByRole("button", { name: /^Recover from/ }).click({ timeout: 20000 });
-  await page.getByPlaceholder(/word1 word2/).fill(recoveryPhrase);
-  await page.getByRole("button", { name: "Recover from phrase" }).click();
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("button", { name: "Skip for now" }).click();
+  await page.getByRole("button", { name: /^Create a/ }).waitFor({ timeout: 20000 });
+  const keys = await keysOf(identity);
+  const published = await publishHomeHubs(keys, [hubUrl]);
+  if (!published.accepted.length) throw new Error(`${hubUrl} refused ${identity.display_name}'s home hub list`);
+  const row = identityRow(keys.toJSON(), identity.display_name, 0);
+  await page.evaluate(async ({ row, version }) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open("wavvon", version);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("identity", "readwrite");
+      tx.objectStore("identity").put(row);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+    localStorage.setItem("wavvon:active_account_id", row.id);
+  }, { row, version: IDENTITY_DB_VERSION });
+  await page.reload();
   await page.getByPlaceholder(/hub\.example\.com/).fill(hubUrl);
   await page.getByRole("button", { name: "Join hub" }).click();
   await expect(page.getByRole("button", { name: "Join hub" })).toBeHidden({ timeout: 20000 });
@@ -102,7 +137,7 @@ async function newIdentityContext(
     viewport,
   });
   const page = await context.newPage();
-  await onboard(page, identity.recovery_phrase);
+  await onboard(page, identity);
   return { context, page };
 }
 
@@ -172,22 +207,19 @@ test("capture join-flow video", async ({ browser }) => {
   });
   const page = await context.newPage();
 
-  // The flow the GIF shows: create an identity, save the phrase, pick a name,
-  // join the hub by URL, land in the community.
-  //
-  // The name is typed on the profile screen now, before the hub is named. It
-  // used to be a prompt the hub raised after the join — the create path asks
-  // for the account label on the phrase screen itself, so there is no
-  // separate "Name this account" step here the way there is after a recovery.
+  // The flow the GIF shows: create an identity (keys only, no phrase), name
+  // the account, pick a display name, join the hub by URL, land in the
+  // community.
   await page.goto("/");
   await page.waitForTimeout(1500);
-  await page.getByRole("button", { name: /^Create a new identity/ }).click();
-  await page.waitForTimeout(3000); // linger on the recovery phrase
-  await page.getByRole("button", { name: /I saved my phrase/ }).click();
-  await page.waitForTimeout(1200);
+  await page.getByRole("button", { name: /^Create an identity/ }).click();
+  await expect(page.getByRole("heading", { name: "Name this account" })).toBeVisible({ timeout: 15000 });
+  await page.waitForTimeout(1200); // linger on the suggested account name
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Set up your profile" })).toBeVisible({ timeout: 15000 });
   await page.getByPlaceholder("Display name").pressSequentially("kestrel", { delay: 120 });
   await page.waitForTimeout(600);
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.waitForTimeout(1000);
   await page.getByPlaceholder(/hub\.example\.com/).fill(HUB_URL);
   await page.waitForTimeout(800);
@@ -249,7 +281,7 @@ test("capture README tour video", async ({ browser }) => {
     for (const name of ["Nova", "kira.dev", "MidnightOwl"]) {
       const context2 = await browser.newContext({ baseURL: APP_URL, locale: "en-US", storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 800 } });
       voiceContexts.push(context2);
-      await onboard(await context2.newPage(), identityByName(creds2, name).recovery_phrase, HUB2_URL);
+      await onboard(await context2.newPage(), identityByName(creds2, name), HUB2_URL);
     }
   }
 
@@ -266,7 +298,7 @@ test("capture README tour video", async ({ browser }) => {
 
   // Setup the viewer never shows: sign in, join a second hub, pin both so
   // they are top-bar tabs. The video is trimmed to start after this.
-  await onboard(page, patches.recovery_phrase);
+  await onboard(page, patches);
   await page.getByRole("button", { name: /^Hubs/ }).click();
   await page.getByRole("button", { name: /Join a hub/ }).click();
   await page.getByPlaceholder(/hub\.example\.com/).fill(HUB2_URL);
