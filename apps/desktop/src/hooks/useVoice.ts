@@ -12,7 +12,7 @@ function voiceSoundsOn(): boolean {
 import { playSound, playVoiceTone, INITIAL_SUB_GATE_STATE, nextSubGateState, createPositionCoalescer, isVoiceJoinNotGranted, type PositionCoalescer } from "@wavvon/core";
 import i18n from "@wavvon/i18n";
 import type { ScreenShareViewerRef, StoredVoiceValues } from "@wavvon/ui";
-import { voiceTransportFailure, ROOM_MAP_ATTENUATION, heardSpeakers } from "@wavvon/ui";
+import { identityErrorText, voiceTransportFailure, ROOM_MAP_ATTENUATION, heardSpeakers } from "@wavvon/ui";
 
 interface UseVoiceParams {
   activeHubId: string | null;
@@ -409,7 +409,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
         },
       });
     } catch (e) {
-      setError(String(e));
+      setError(identityErrorText(e));
       throw e;
     }
   }

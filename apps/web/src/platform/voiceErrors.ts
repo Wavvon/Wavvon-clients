@@ -1,6 +1,6 @@
 import i18n from "@wavvon/i18n";
 import { UnsupportedByHubError, VoiceError } from "@wavvon/sdk";
-import { voiceTransportFailure } from "@wavvon/ui";
+import { identityErrorText, voiceTransportFailure } from "@wavvon/ui";
 import { HubApiError } from "./http";
 
 /** The voice transport never became ready. `elapsedMs` is from the join to
@@ -38,6 +38,8 @@ export function classifyVoiceFailure(e: unknown): VoiceFailure {
  *  technical detail goes to the console, where an operator can ask for it. */
 export function voiceErrorMessage(e: unknown): string {
   console.warn("[voice]", e);
+  // Voice keys come from the identity layer, which runs on a home hub.
+  if (e instanceof Error && (e.name === "NoHomeHubError" || e.name === "NotOnHomeHubError")) return identityErrorText(e);
   switch (classifyVoiceFailure(e)) {
     case "transport": {
       const { key, params } = voiceTransportFailure((e as VoiceTransportError).url, (e as VoiceTransportError).elapsedMs);

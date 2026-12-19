@@ -12805,7 +12805,7 @@ button.activity-item:hover, button.activity-item:focus-visible { background: var
   color: var(--text-muted);
 }
 .recovery-word-check { display: flex; align-items: center; gap: var(--space-2); }
-.recover-how { display: flex; flex-direction: column; gap: var(--space-2); }
+.recover-how { display: flex; flex-direction: column; gap: var(--space-2); border: none; margin: 0; padding: 0; min-width: 0; }
 .recover-field,
 .recover-factor-input { display: flex; flex-direction: column; gap: var(--space-1); }
 

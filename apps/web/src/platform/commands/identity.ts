@@ -108,6 +108,10 @@ export async function readOwnHomeHubs(fresh = false): Promise<string[]> {
   const keys = await ownKeys();
   if (!fresh && ownHomeHubs?.identityId === keys.identityId) return ownHomeHubs.hubs;
   const hubs = sessionHubs();
+  // A master on no hub at all cannot have chosen one: home hubs are picked
+  // among joined hubs. A linked device always arrives with them, so for it
+  // no hub to ask stays "unknown".
+  if (!hubs.length && keys.isMaster) return [];
   if (!hubs.length) throw new Error("no hub to ask");
   const list = await readHomeHubs(hubs, keys.chain, CALL);
   const out = (list?.hubs ?? []).map(trim);

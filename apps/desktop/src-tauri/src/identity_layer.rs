@@ -98,6 +98,12 @@ pub(crate) async fn read_own_home_hubs(
         }
     }
     let hubs = session_hubs(state);
+    // A master on no hub at all cannot have chosen one: home hubs are picked
+    // among joined hubs. A linked device always arrives with them, so for it
+    // no hub to ask stays "unknown".
+    if hubs.is_empty() && identity.is_master() {
+        return Ok(Vec::new());
+    }
     if hubs.is_empty() {
         return Err("no hub to ask".into());
     }
