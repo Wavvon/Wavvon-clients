@@ -1,3 +1,4 @@
+import type React from "react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatRelative } from "@wavvon/core";
@@ -14,8 +15,10 @@ const FIRST_PAGE = 20;
  * The hubs keep the notifications; the apps fetch them and pass them in.
  */
 export function ActivityPanel({
-  items, failures, loading, onOpen, onMarkAllRead, onRetry, onClose,
+  items, failures, loading, onOpen, onMarkAllRead, onRetry, onClose, pinned,
 }: {
+  /** Requests that wait for the user's decision, above the list (a friend's recovery approval). */
+  pinned?: React.ReactNode;
   items: ActivityItem[];
   /** Hubs that did not answer: named, with a retry, so a gap is never silent. */
   failures: ActivityFailure[];
@@ -101,6 +104,7 @@ export function ActivityPanel({
             </label>
           </div>
           <div className="activity-body">
+            {pinned && <div className="activity-pinned">{pinned}</div>}
             <h3 className="hub-drawer-heading">
               {unreadOnly ? t("activity.heading_unread", { count: unread }) : t("activity.heading_all")}
             </h3>

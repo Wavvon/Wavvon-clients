@@ -1,21 +1,21 @@
 import {
   HubUnavailableError,
   PrefsBlobSync,
-  resolvePrefsTargets,
   type PrefsBlobContents,
   type SavedSticker,
 } from "@wavvon/sdk";
-import { masterPublicKeyHex } from "../identity/master";
-import { holdsMasterSeed, loadIdentity, type IdentityRecord } from "../identity/store";
+import { identityKeys, loadIdentity } from "../identity/store";
 import { SESSION_RETRY } from "../platform/hubClients";
-import { activeSession, allSessions } from "../platform/session";
+import { readOwnHomeHubs } from "../platform/commands/identity";
 import { collectSyncedSettings, applySyncedSettings, markSavedHubsSynced } from "./syncedSettings";
 
 // Cross-device settings, riding the encrypted prefs blob the home-hub layer
 // already defines (docs/docs/home-hub.md "Prefs blob"). The hub stores
-// ciphertext and a version counter and verifies nothing but the master
-// signature; the key is HKDF'd from the master seed, so the hub cannot read
-// what it holds.
+// ciphertext and a version counter and verifies the signing device's cert;
+// the key is random, made by the master and handed to every device at
+// linking, so the hub cannot read what it holds. Every linked device reads
+// and writes it. It lives on the home hubs only: with none chosen, synced
+// preferences are off (identity-control-ux.md §1).
 //
 // The desktop client has had a push/pull round trip since multi-device
 // landed; the web client only ever read the blob (for the backup export).
@@ -37,27 +37,6 @@ const PUSH_POLL_MS = 5_000;
 // a JSON.stringify every 5s, and the network is touched only on a real change.
 // Swap for an explicit notifier if the write sites ever consolidate.
 
-/** Where this identity's blob lives: the hubs it designated as home, or —
- *  with no designation published — whatever hubs this session is connected
- *  to, so the sync works before the user has set anything up. */
-function resolveTargets(masterPubkey: string): Promise<string[]> {
-  const active = activeSession().hub_url;
-  return resolvePrefsTargets(active, masterPubkey, {
-    retry: SESSION_RETRY,
-    fallbackHubs: allSessions().map((s) => s.hub_url),
-    preferred: active,
-  });
-}
-
-/** A paired device holds a subkey seed, not the entropy the master key is
- *  derived from, so it cannot derive the blob key at all (the wrapped-key
- *  handoff at pairing is not implemented on web yet — see
- *  docs/docs/client-parity.md). Such a device syncs nothing rather than
- *  silently writing a blob nobody else can read. */
-function canSync(identity: IdentityRecord): boolean {
-  return holdsMasterSeed(identity);
-}
-
 export interface StickerCollectionApi {
   get: () => SavedSticker[];
   /** Applies `fn` to the newest list and pushes it. A refused push (another
@@ -74,8 +53,7 @@ export interface PrefsSyncHandle {
 let activeCollection: StickerCollectionApi | null = null;
 const collectionListeners = new Set<() => void>();
 
-/** Null on a device that cannot sync: only the device holding the master seed
- *  can write the blob (stickers.md, v1). */
+/** Null while preferences cannot sync: no home hub, or no blob key. */
 export function getStickerCollection(): StickerCollectionApi | null {
   return activeCollection;
 }
@@ -95,11 +73,13 @@ function setCollection(api: StickerCollectionApi | null): void {
  *  Returns null when this device cannot sync. */
 export async function startPrefsSync(onPulledChange: () => void): Promise<PrefsSyncHandle | null> {
   const identity = await loadIdentity();
-  if (!identity || !canSync(identity)) return null;
+  if (!identity) return null;
+  const keys = await identityKeys(identity);
+  if (!keys.blobKey) return null;
 
-  const targets = await resolveTargets(masterPublicKeyHex(identity.seed_hex));
+  const targets = await readOwnHomeHubs().catch(() => [] as string[]);
   if (targets.length === 0) return null;
-  const sync = new PrefsBlobSync({ entropy: identity.seed_hex, targets, retry: SESSION_RETRY });
+  const sync = new PrefsBlobSync({ keys, targets, retry: SESSION_RETRY });
 
   // --- Pull ---
   // Anything the blob already held that this client does not manage (desktop's

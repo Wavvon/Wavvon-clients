@@ -14,7 +14,6 @@ import {
   EncryptionWarningModal,
   Lightbox,
   BannerEditModal,
-  IdentityBackupPrompt,
   createChannelsReason,
 } from "@wavvon/ui";
 import {
@@ -121,9 +120,6 @@ export function AppModals(p: AppModalsProps) {
     showHubAdmin,
     showHubError,
     showHubSetupWizard,
-    showBackupPrompt,
-    onBackupPromptShowPhrase,
-    onBackupPromptLater,
     showQuickInvite,
     users,
   } = p;
@@ -164,14 +160,6 @@ export function AppModals(p: AppModalsProps) {
           }}
           onBrowse={DISCOVERY_URL ? () => { setShowAddHub(false); setShowDiscover(true); } : undefined}
           directoryUnavailable={MULTI_HUB && !DISCOVERY_URL}
-        />
-      )}
-
-      {showBackupPrompt && (
-        <IdentityBackupPrompt
-          place="browser"
-          onShowPhrase={onBackupPromptShowPhrase}
-          onLater={onBackupPromptLater}
         />
       )}
 

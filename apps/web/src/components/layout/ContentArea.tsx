@@ -363,8 +363,9 @@ export function ContentArea(props: Props) {
         onDeleteMessage={channelMessages.handleDeleteMessage}
         onSend={channelMessages.handleSend}
         onSendDm={dms.handleSendDm}
-        dmKeyChangedPeer={dms.keyChangedPeer}
-        onAcceptDmKeyChange={dms.handleAcceptKeyChange}
+        dmSecurity={dms.dmSecurity}
+        onAcceptDmIdentity={dms.handleAcceptIdentity}
+        onAcceptDmDevice={dms.handleAcceptDevice}
         onSendAllianceMessage={() => void channelMessages.handleSendAllianceMessage()}
         onPingTyping={typing.pingTyping}
         onPingDmTyping={typing.pingDmTyping}

@@ -24,9 +24,9 @@ import {
   clearToken,
   type SavedHub,
 } from "../storage";
-import { loadIdentity, saveIdentity } from "../../identity/store";
+import { loadIdentity } from "../../identity/store";
+import { loginIdentity } from "../hubClients";
 import { type HubLanding, classifyHubRefusal, type ChallengePrompt, type ChallengeResult } from "@wavvon/core";
-import { publicKeyHex } from "../../identity/master";
 import { HubIdentityChangedError, rotationAppliesTo, type HubKeyRotation, type WavvonClient } from "@wavvon/sdk";
 import type { Hub } from "@shared/types";
 import type { Survey } from "@wavvon/ui";
@@ -34,7 +34,6 @@ import { probeSessionScope } from "./lobby";
 import { hubClient, loginToHub, readHubInfo, type HubTokenResult } from "./hubAuth";
 import { forgetCertCopy, refreshCertCopy } from "./certifications";
 import { applySavedCrest } from "./crest";
-import { ensureHomeHubDesignation, ensureSelfDeviceCert } from "./identity";
 
 interface InfoResponse {
   public_key: string;
@@ -184,9 +183,10 @@ export async function addHub(
   const identity = await loadIdentity();
   if (!identity) throw new Error("No identity — generate one first");
 
+  const login = await loginIdentity(identity);
   const client = hubClient({
     hubUrl: url,
-    identity,
+    identity: login,
     inviteCode: opts?.invite_code,
     challengeToken: opts?.challenge_token,
   });
@@ -198,26 +198,14 @@ export async function addHub(
   const res = await loginToHub(client).catch((e: unknown) => {
     if (!opts?.challenge_token && isChallengeRequired(e)) {
       // The hub binds the token to the key /auth/verify presents, which is
-      // this device's own — not the canonical identity a paired device shows.
-      throw new ChallengeRequiredError(url, publicKeyHex(identity.seed_hex));
+      // this device's own subkey — not the identity id.
+      throw new ChallengeRequiredError(url, login.keys.publicKey);
     }
     throw e;
   });
   const token = res.token;
   const scope = res.scope;
   const canonical = res.canonicalPubkey || undefined;
-
-  // Paired device: persist the canonical identity the hub attributes our
-  // actions to, so the UI self-identifies as the shared user rather than
-  // this device's own subkey pubkey.
-  if (
-    identity.subkey_cert &&
-    res.canonicalPubkey &&
-    res.canonicalPubkey !== publicKeyHex(identity.seed_hex) &&
-    identity.canonical_pubkey !== res.canonicalPubkey
-  ) {
-    await saveIdentity({ ...identity, canonical_pubkey: res.canonicalPubkey });
-  }
 
   const rememberMe = opts?.rememberMe ?? false;
   saveToken(info.public_key, token, rememberMe);
@@ -246,10 +234,6 @@ export async function addHub(
   };
   setSession(info.public_key, session);
 
-  // Read before upsertSavedHub below: "does this identity already know a hub"
-  // is the question, and a moment later this hub is one of them.
-  const isFirstHub = !loadSavedHubs().some((h) => h.hub_id !== info.public_key);
-
   if (!getActiveHubId()) {
     setActiveHubId(info.public_key);
     saveActiveHubId(info.public_key);
@@ -266,29 +250,9 @@ export async function addHub(
   };
   upsertSavedHub(saved);
   if (scope !== "lobby") applySavedCrest(url);
-  const pubkeyHex = publicKeyHex(identity.seed_hex);
-  void refreshCertCopy(url, identity.subkey_cert?.master_pubkey ?? pubkeyHex, pubkeyHex);
+  void refreshCertCopy(url, identity.id, identity.id);
 
   const isActive = getActiveHubId() === info.public_key;
-
-  // Only for the hub that ends up active: the calls inside target the active
-  // hub, so these read from — and publish to — this very hub. Fire and forget;
-  // a hub too old to serve either must not fail a join, and Settings can always
-  // publish both by hand.
-  //
-  // The cert goes first: it is what lets this hub (and every hub it federates
-  // to) resolve our roster pubkey to the master the designation is stored
-  // under, so publishing the designation before the link exists would leave a
-  // list nobody can look up.
-  if (isActive && scope !== "lobby") {
-    void loadIdentity()
-      .then(async (id) => {
-        if (!id) return;
-        await ensureSelfDeviceCert(id, url).catch(() => {});
-        if (isFirstHub) await ensureHomeHubDesignation(id, url);
-      })
-      .catch(() => {});
-  }
 
   return {
     hub_id: info.public_key,
@@ -451,31 +415,6 @@ export async function pingHub(hub_id: string): Promise<number> {
   return Date.now() - start;
 }
 
-// Re-authenticate the active hub presenting the stored subkey cert, refreshing
-// the session token in place (the existing WebSocket stays valid). Called right
-// after enabling multi-device so the hub records the master on this user's row
-// immediately — a prerequisite for a newly paired device to resolve to the same
-// canonical identity. No-op if the identity has no cert or no active hub.
-export async function upgradeActiveHubIdentity(): Promise<void> {
-  const identity = await loadIdentity();
-  if (!identity?.subkey_cert) return;
-  const hub_id = getActiveHubId();
-  if (!hub_id) return;
-  const s = getSession(hub_id);
-  if (!s) return;
-
-  const res = await loginToHub(hubClient({ hubUrl: s.hub_url, identity }));
-  saveToken(hub_id, res.token, true);
-  setSession(hub_id, { ...s, token: res.token, canonical_pubkey: res.canonicalPubkey || s.canonical_pubkey });
-  if (
-    res.canonicalPubkey &&
-    res.canonicalPubkey !== publicKeyHex(identity.seed_hex) &&
-    identity.canonical_pubkey !== res.canonicalPubkey
-  ) {
-    await saveIdentity({ ...identity, canonical_pubkey: res.canonicalPubkey });
-  }
-}
-
 export async function reauthorizeHub(
   hub_id: string,
   handlers: WsHandlers,
@@ -486,7 +425,7 @@ export async function reauthorizeHub(
   const identity = await loadIdentity();
   if (!identity) throw new Error("No identity");
 
-  const client = hubClient({ hubUrl: s.hub_url, identity, hubPublicKey: hub_id });
+  const client = hubClient({ hubUrl: s.hub_url, identity: await loginIdentity(identity), hubPublicKey: hub_id });
   try {
     await readHubInfo<InfoResponse>(client);
   } catch (e) {
@@ -629,14 +568,12 @@ export async function restorePersistedHubs(handlers: WsHandlers): Promise<Hub[]>
   const identity = await loadIdentity();
   if (!identity) return [];
 
-  const seedHex = identity.seed_hex;
-  const pubkeyHex = publicKeyHex(seedHex);
+  const login = await loginIdentity(identity);
   const savedActiveId = loadActiveHubId();
   // Every saved hub, including one that no longer lets us in: the read is
   // public, and a hub that removed us answers without its certificates, so
   // the copy stops claiming them (Wavvon-clients#565).
-  const certSubject = identity.subkey_cert?.master_pubkey ?? pubkeyHex;
-  for (const hub of saved) void refreshCertCopy(hub.hub_url, certSubject, pubkeyHex);
+  for (const hub of saved) void refreshCertCopy(hub.hub_url, identity.id, identity.id);
 
   for (const hub of saved) {
     try {
@@ -651,7 +588,7 @@ export async function restorePersistedHubs(handlers: WsHandlers): Promise<Hub[]>
         // unfollowed rotation would file the same hub a second time.
         const client = hubClient({
           hubUrl: hub.hub_url,
-          identity,
+          identity: login,
           hubPublicKey: hub.hub_id,
           onHubKeyRotation: (oldId, newId) => {
             hub.hub_id = moveToRotatedKey(oldId, newId);
@@ -668,14 +605,6 @@ export async function restorePersistedHubs(handlers: WsHandlers): Promise<Hub[]>
         token = authRes.token;
         scope = authRes.scope;
         canonical = authRes.canonicalPubkey || undefined;
-        if (
-          identity.subkey_cert &&
-          authRes.canonicalPubkey &&
-          authRes.canonicalPubkey !== pubkeyHex &&
-          identity.canonical_pubkey !== authRes.canonicalPubkey
-        ) {
-          await saveIdentity({ ...identity, canonical_pubkey: authRes.canonicalPubkey });
-        }
         saveToken(hub.hub_id, token, hub.remember_token);
       } else {
         scope = await probeSessionScope(hub.hub_url, token);

@@ -120,7 +120,7 @@ export function UserMenu(p: UserMenuProps) {
       >
         <Avatar src={p.avatar} name={p.name} pubkey={p.publicKey} size={32} self />
         <span className={`user-status-dot status-${p.status}`} />
-        {p.settingsNeedsAttention && <span className="gear-attention-dot" aria-label={t("settings.identity_backup.badge")} />}
+        {p.settingsNeedsAttention && <span className="gear-attention-dot" aria-label={t("identity.attention.badge")} />}
       </button>
 
       {open && (

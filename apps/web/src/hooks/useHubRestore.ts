@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { restorePersistedHubs, listHubs, getActiveHubId, getSession, loadSavedHubs, publishDhKey } from "@platform";
+import { restorePersistedHubs, listHubs, getActiveHubId, getSession, loadSavedHubs } from "@platform";
 import { startPrefsSync } from "../utils/prefsSync";
+import { startIdentityLayer } from "../platform/identityStatus";
 
 type WsHandlers = Parameters<typeof restorePersistedHubs>[0];
 
@@ -74,8 +75,8 @@ export function useHubRestore({
       if (id) {
         setActiveHubIdState(id);
         await loadHubData();
-        publishDhKey().catch(() => {});
       }
+      void startIdentityLayer();
       // The path-invite effect needs "restored, and this is what we've
       // got" — hubs.length alone cannot tell that apart from "not yet run".
       setHubsRestored(true);

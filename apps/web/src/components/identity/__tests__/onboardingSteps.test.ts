@@ -13,9 +13,9 @@ describe("onboardingSteps", () => {
     expect([stepOf.recover, stepOf.profile, total]).toEqual([2, 3, 3]);
   });
 
-  it("counts a create without an invite as three steps, phrase included", () => {
-    const { total, stepOf } = onboardingSteps(false, "generated", false);
-    expect([stepOf.generated, stepOf.profile, total]).toEqual([2, 3, 3]);
+  it("counts a create without an invite as three steps, label included", () => {
+    const { total, stepOf } = onboardingSteps(false, "label", false);
+    expect([stepOf.label, stepOf.profile, total]).toEqual([2, 3, 3]);
   });
 
   it("adds interests and suggestions after the profile when there is a directory", () => {

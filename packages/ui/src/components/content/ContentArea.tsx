@@ -126,9 +126,10 @@ interface Props {
   onDeleteMessage: (messageId: string) => void;
   onSend: () => void;
   onSendDm: () => void;
-  /** The DM peer whose encryption key changed; see DmView. */
-  dmKeyChangedPeer?: string | null;
-  onAcceptDmKeyChange?: () => void;
+  /** What the open conversation shows about devices; see DmView. */
+  dmSecurity?: import("../../identityTypes").DmSecurityState | null;
+  onAcceptDmIdentity?: (identityId: string) => void;
+  onAcceptDmDevice?: (identityId: string, deviceId: string) => void;
   onSendAllianceMessage: () => void;
   onPingTyping: () => void;
   onPingDmTyping: () => void;
@@ -170,7 +171,7 @@ interface Props {
   pinnedMessageIds?: Set<string>;
   onPinToggle?: (messageId: string, isPinned: boolean) => void;
   alliancePeopleActions?: AlliancePeopleActions;
-  onStartConversation?: (pubkey: string, via?: { hubUrl: string; masterPubkey: string; displayName?: string | null }) => void;
+  onStartConversation?: (pubkey: string, via?: { hubUrl: string; identityId: string; displayName?: string | null }) => void;
   /** See dmPeerLabel. */
   dmPeerNames?: Record<string, string>;
   onShowPinned: () => void;
@@ -224,7 +225,7 @@ export function ContentArea({
   messagesEndRef, messagesEndChannelRef, messagesContainerRef, messageInputRef,
   onReconnect, onToggleReaction, onSetReplyTarget,
   onSaveEdit, onCancelEdit, onStartEdit, onDeleteMessage,
-  onSend, onSendDm, dmKeyChangedPeer, onAcceptDmKeyChange, onSendAllianceMessage,
+  onSend, onSendDm, dmSecurity, onAcceptDmIdentity, onAcceptDmDevice, onSendAllianceMessage,
   onPingTyping, onPingDmTyping,
   onSetPendingAttachments, onAttachFiles,
   onOpenEditDescription, onShowChannel, firstNotifyingMessageId, onClearFirstNotify, firstUnreadId, onMarkRead, onScrollToMessage,
@@ -534,8 +535,9 @@ export function ContentArea({
               onPingDmTyping={onPingDmTyping}
               onSendDm={onSendDm}
               onOpenImage={onOpenImage}
-              keyChangedPeer={dmKeyChangedPeer}
-              onAcceptKeyChange={onAcceptDmKeyChange}
+              security={dmSecurity}
+              onAcceptIdentity={onAcceptDmIdentity}
+              onAcceptDevice={onAcceptDmDevice}
             />
           ) : (
             <div className="no-channel"><p>{t("dm.no_selection")}</p></div>
@@ -734,7 +736,7 @@ export function ContentArea({
             people={alliancePeopleActions && onStartConversation ? {
               actions: alliancePeopleActions,
               ownHubId: activeHubId,
-              onMessage: (p, hubUrl) => onStartConversation(p.public_key, { hubUrl, masterPubkey: p.master_pubkey, displayName: p.display_name }),
+              onMessage: (p, hubUrl) => onStartConversation(p.public_key, { hubUrl, identityId: p.identity_id, displayName: p.display_name }),
             } : undefined}
           />
         ) : (

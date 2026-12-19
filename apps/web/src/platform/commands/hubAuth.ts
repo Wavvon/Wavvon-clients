@@ -1,7 +1,7 @@
 import { WavvonClient } from "@wavvon/sdk";
 import { resolveSessionScope } from "@wavvon/ui";
 import { asHubApiError } from "../http";
-import { sdkIdentity, type HubLoginIdentity } from "../hubClients";
+import { type HubLoginIdentity } from "../hubClients";
 import { presentableCertifications } from "./certifications";
 
 // Login for every path that needs a hub token (add, restore, re-auth, a
@@ -32,7 +32,7 @@ export interface HubClientOptions {
 export function hubClient(opts: HubClientOptions): WavvonClient {
   return new WavvonClient({
     hubUrl: opts.hubUrl,
-    identity: sdkIdentity(opts.identity),
+    identity: opts.identity.keys,
     inviteCode: opts.inviteCode,
     challengeToken: opts.challengeToken,
     allianceVoiceGrant: opts.allianceVoiceGrant,
@@ -40,7 +40,7 @@ export function hubClient(opts: HubClientOptions): WavvonClient {
     onHubKeyRotation: opts.onHubKeyRotation,
     securityNonce: opts.identity.security_nonce,
     securityLevel: opts.identity.security_level,
-    certifications: (ctx) => presentableCertifications(ctx.authUrl, ctx.masterPubkey, ctx.publicKey),
+    certifications: (ctx) => presentableCertifications(ctx.authUrl, ctx.identityId, opts.identity.accountId),
     retry: { maxAttempts: 1 },
   });
 }

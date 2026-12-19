@@ -1,26 +1,28 @@
 import {
-  DhKeyChangedError,
-  Dms,
   DmError,
-  RecipientHasNoKeyError,
+  IdentityConflictError,
+  RecipientHasNoDevicesError,
+  type DeviceEvent,
+  type Dms,
   type DmMessage as SdkDmMessage,
 } from "@wavvon/sdk";
 import i18n from "@wavvon/i18n";
-import { dmClient, dmSession } from "../dmHub";
-import { dmStore } from "../dmStore";
+import type { DmSecurityState } from "@wavvon/ui";
+import { dmClient } from "../dmHub";
 import { asHubApiError } from "../http";
-import { seatOf } from "../seat";
+import { loadIdentity } from "../../identity/store";
 import type { Conversation, DmMessageFull, Attachment } from "@shared/types";
 
-export { DhKeyChangedError };
+// Direct messages on the identity's home hub (multi-device-dms.md): every
+// linked device reads and writes every conversation. The SDK seals one body
+// per message and wraps its key for every device of both sides; this file
+// only maps its answers to the app's shapes and words.
 
 async function dms(): Promise<{ dms: Dms; me: string; hubUrl: string }> {
-  const session = await dmSession();
   const client = await dmClient();
-  // Who this hub seated us as, not one name for every hub: the first one
-  // joined may hold the device key and the next the master.
-  const me = await seatOf(session);
-  return { dms: new Dms(client, { store: dmStore(), canonicalPubkey: me }), me, hubUrl: session.hub_url };
+  const me = (await loadIdentity())?.id;
+  if (!me) throw new Error("No identity");
+  return { dms: client.dms({ canonicalPubkey: me }), me, hubUrl: client.hubUrl };
 }
 
 async function onDmHub<T>(run: (d: Dms, me: string) => Promise<T>): Promise<T> {
@@ -38,21 +40,25 @@ function presentable(e: unknown): unknown {
     if (e.kind === "not_direct") return new Error(i18n.t("dm.not_direct"));
     if (e.kind === "no_peer") return new Error(i18n.t("dm.encryption_warning.no_peer"));
     if (e.kind === "peer_changed") return new Error(i18n.t("dm.encryption_warning.peer_changed"));
+    if (e.kind === "identity_conflict") return new Error(i18n.t("dm.identity_conflict.send_refused"));
   }
+  if (e instanceof IdentityConflictError) return new Error(i18n.t("dm.identity_conflict.send_refused"));
   return e;
 }
 
 /** Which message to show for an encrypted DM this device could not read.
  *
- *  A message *we* sent is not a failure: a ratchet cannot decrypt its own
- *  envelopes, so the only readable copy is the one the sending device stashed
- *  locally. Without one it was sent from another device, or this one's storage
- *  was cleared; neither is breakage. Someone else's message that will not open
- *  *is* a failure and says so, as does one whose signature did not verify. */
+ *  A message with no slot for this device was sent before it was linked (or
+ *  before the update that gave every device its own key): only a history
+ *  transfer at linking brings those over, and that is not breakage. One that
+ *  did not verify, or will not open, is a failure and says so. */
 export function unreadableDmKey(error: Error | null): string {
-  return error instanceof DmError && error.kind === "own_message"
-    ? "dm.own_message_other_device"
-    : "dm.decryption_failed";
+  if (error instanceof DmError) {
+    if (error.kind === "not_for_this_device") return "dm.not_for_this_device";
+    if (error.kind === "device_blocked") return "dm.device_blocked";
+    if (error.kind === "identity_conflict") return "dm.identity_conflict.unreadable";
+  }
+  return "dm.decryption_failed";
 }
 
 export async function listConversations(): Promise<Conversation[]> {
@@ -60,11 +66,10 @@ export async function listConversations(): Promise<Conversation[]> {
 }
 
 /** `via` is for a person found through an alliance: they are a stranger to our
- *  hub, so it needs their hub's URL to deliver to and their master key to look
- *  their home hubs up by. */
+ *  hub, so it needs their hub's URL to deliver to. */
 export async function createConversation(
   member: string,
-  via?: { hubUrl: string; masterPubkey?: string },
+  via?: { hubUrl: string },
 ): Promise<Conversation> {
   return (await onDmHub((d) => d.createConversation(member, via))) as unknown as Conversation;
 }
@@ -75,29 +80,8 @@ export async function getConversation(conversation_id: string): Promise<Conversa
   return (await onDmHub((d) => d.conversation(conversation_id))) as unknown as Conversation;
 }
 
-// A ratchet key is single-use: the first read of a received message spends it.
-// The plaintext is kept per message id so the message reads again after a
-// reload; the SDK itself only remembers it in memory.
-let reading: Promise<unknown> = Promise.resolve();
-
-function rxKey(id: string): string {
-  return `rx/${id}`;
-}
-
-async function present(m: SdkDmMessage, me: string): Promise<DmMessageFull> {
-  const store = dmStore();
-  let plain = m.content;
-  const received = m.encrypted && m.sender !== me;
-  if (received) {
-    if (plain) {
-      if ((await store.get(rxKey(m.id))) === undefined) {
-        await store.set(rxKey(m.id), JSON.stringify({ content: plain.content, attachments: plain.attachments }));
-      }
-    } else {
-      const kept = await store.get(rxKey(m.id));
-      if (kept !== undefined) plain = JSON.parse(kept) as NonNullable<SdkDmMessage["content"]>;
-    }
-  }
+function present(m: SdkDmMessage): DmMessageFull {
+  const plain = m.content;
   return {
     id: m.id,
     conversation_id: m.conversationId,
@@ -116,14 +100,7 @@ export async function getDmMessages(
   before?: string,
   limit = 50,
 ): Promise<DmMessageFull[]> {
-  const run = reading.then(() =>
-    onDmHub(async (d, me) => {
-      const msgs = await d.messages(conversation_id, { limit, cursor: before });
-      return Promise.all(msgs.map((m) => present(m, me)));
-    }),
-  );
-  reading = run.catch(() => {});
-  return run;
+  return onDmHub(async (d) => (await d.messages(conversation_id, { limit, cursor: before })).map(present));
 }
 
 export interface SendDmOptions {
@@ -148,10 +125,10 @@ export async function sendDm(
       await d.send(conversation_id, { content, attachments });
       return "sent";
     } catch (e) {
-      // A real absence of a key, and the user's call to make: the message would
-      // reach their hub readable. A lookup that merely failed is another error
-      // and is never offered the clear path.
-      if (!(e instanceof RecipientHasNoKeyError)) throw e;
+      // A real absence of any device of the peer, and the user's call to
+      // make: the message would reach their hub readable. A lookup that
+      // merely failed is another error and is never offered the clear path.
+      if (!(e instanceof RecipientHasNoDevicesError)) throw e;
     }
     if (!opts?.confirmUnencrypted || !(await opts.confirmUnencrypted())) return "cancelled";
     await d.sendPlaintext(conversation_id, content, attachments);
@@ -159,21 +136,97 @@ export async function sendDm(
   });
 }
 
-/** The user checked with the peer and accepts the key the hub now holds. */
-export async function acceptDhKey(pubkey: string): Promise<void> {
-  await onDmHub((d) => d.acceptDhKey(pubkey).catch((e) => {
-    if (!(e instanceof RecipientHasNoKeyError)) throw e;
-  }));
-}
+// ---- what the conversation shows about devices (multi-device-dms.md §7) ----
 
-/** The 1:1 peer whose key changed since we pinned it, for the warning shown
- *  on opening a conversation; null otherwise. A failed lookup is not a
- *  change: sending checks again and refuses then. */
-export async function dmPeerKeyChanged(conversation: Pick<Conversation, "conv_type" | "members" | "id">): Promise<string | null> {
+type Notice = DmSecurityState["notices"][number];
+const NOTICE_KEY = "wavvon:dm_notices";
+const NOTICE_CAP = 50;
+
+function noticeStore(accountId: string): Record<string, Notice[]> {
   try {
-    return await onDmHub((d) => d.peerKeyChanged(conversation as never));
+    return JSON.parse(localStorage.getItem(`wavvon:acct:${accountId}:${NOTICE_KEY}`) ?? "{}") as Record<string, Notice[]>;
   } catch {
-    return null;
+    return {};
   }
 }
 
+const noticeListeners = new Set<(identityId: string) => void>();
+
+/** Called when a notice is recorded for `identityId`'s conversations. */
+export function onDmNotice(fn: (identityId: string) => void): () => void {
+  noticeListeners.add(fn);
+  return () => noticeListeners.delete(fn);
+}
+
+function recordNotice(accountId: string, identityId: string, notice: Omit<Notice, "id" | "at">): void {
+  const all = noticeStore(accountId);
+  const list = [...(all[identityId] ?? []), { ...notice, id: crypto.randomUUID(), at: Math.floor(Date.now() / 1000) }].slice(-NOTICE_CAP);
+  all[identityId] = list;
+  try {
+    localStorage.setItem(`wavvon:acct:${accountId}:${NOTICE_KEY}`, JSON.stringify(all));
+  } catch {
+    // storage full: the notice is shown this session only
+  }
+  for (const fn of noticeListeners) fn(identityId);
+}
+
+/**
+ * Turns the SDK's device notices into lines in the conversations they concern:
+ * a device appeared or went, an identity was recovered (a transfer shows
+ * nothing to contacts). Own devices are recorded under the own identity and
+ * shown in every conversation.
+ */
+export function recordDeviceEvent(accountId: string, e: DeviceEvent): void {
+  switch (e.type) {
+    case "device_added":
+      recordNotice(accountId, e.identityId, { kind: "device_added", own: e.own, label: e.record.label });
+      break;
+    case "device_removed":
+      recordNotice(accountId, e.identityId, { kind: "device_removed", own: e.own, label: e.label, reason: e.reason, idleDays: e.idleDays });
+      break;
+    case "identity_changed":
+      if (e.kind === "recovery") recordNotice(accountId, e.identityId, { kind: "recovered", own: e.own, vouchedBy: e.vouchedBy });
+      break;
+    case "device_key_changed":
+      recordNotice(accountId, e.identityId, { kind: "key_changed", own: e.own, label: e.label });
+      break;
+    default:
+      break;
+  }
+}
+
+/**
+ * What the conversation's banner and notice lines show: whether the peer's
+ * identity is in conflict (two transfers: the whole conversation is blocked),
+ * which devices are left out because their key changed (only those, until
+ * accepted), and the notices about the peer's and our own devices. A failed
+ * lookup blocks nothing here: sending checks again and refuses then.
+ */
+export async function dmSecurityState(conversation: Pick<Conversation, "id" | "members" | "conv_type">): Promise<DmSecurityState> {
+  const { dms: d, me } = await dms();
+  const peer = conversation.members.find((m) => m !== me) ?? null;
+  const all = noticeStore(me);
+  const notices = [...(peer ? (all[peer] ?? []) : []), ...(all[me] ?? [])].sort((a, b) => a.at - b.at);
+  const state: DmSecurityState = { peer, conflict: false, blockedDevices: [], notices };
+  for (const id of peer ? [peer, me] : [me]) {
+    try {
+      const list = await d.devices.list(id);
+      for (const dev of list.devices) {
+        if (dev.blocked) state.blockedDevices.push({ identityId: id, deviceId: dev.record.device_id, label: dev.record.label, own: id === me });
+      }
+    } catch (e) {
+      if (e instanceof IdentityConflictError && id === peer) state.conflict = true;
+    }
+  }
+  return state;
+}
+
+/** The user checked with the peer out of band and accepts the identity served now. */
+export async function acceptIdentityHead(identityId: string): Promise<void> {
+  await onDmHub((d) => d.acceptIdentityHead(identityId));
+}
+
+/** The user checked and accepts one device's new key. */
+export async function acceptDeviceKey(identityId: string, deviceId: string): Promise<void> {
+  await onDmHub((d) => d.acceptDeviceKey(identityId, deviceId));
+}

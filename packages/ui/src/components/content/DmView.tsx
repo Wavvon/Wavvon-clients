@@ -1,6 +1,7 @@
 import React, { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { DmMessage, Attachment, User, Conversation } from "../../types";
+import type { DmNotice, DmSecurityState } from "../../identityTypes";
 import { formatPubkey, meAction, colorForKey, formatFullTimestamp, formatRelative } from "@wavvon/core";
 import { MessageAttachments, PendingAttachments } from "../Attachments";
 import { MessageContent } from "../MessageContent";
@@ -32,10 +33,45 @@ interface Props {
   onPingDmTyping: () => void;
   onSendDm: () => void;
   onOpenImage: (src: string, alt: string) => void;
-  /** The peer whose encryption key changed since it was first seen; sending
-   *  stays off until the user accepts the new key. */
-  keyChangedPeer?: string | null;
-  onAcceptKeyChange?: () => void;
+  /** What the conversation shows about devices: an identity conflict blocks
+   *  it whole until accepted; a device whose key changed is left out until
+   *  accepted; notices are lines in the conversation. */
+  security?: DmSecurityState | null;
+  onAcceptIdentity?: (identityId: string) => void;
+  onAcceptDevice?: (identityId: string, deviceId: string) => void;
+}
+
+const NOTICE_KEY = {
+  own: {
+    device_added: "dm.notice.own.device_added",
+    device_detached: "dm.notice.own.device_detached",
+    device_removed: "dm.notice.own.device_removed",
+    key_changed: "dm.notice.own.key_changed",
+    recovered: "dm.notice.own.recovered",
+  },
+  peer: {
+    device_added: "dm.notice.peer.device_added",
+    device_detached: "dm.notice.peer.device_detached",
+    device_removed: "dm.notice.peer.device_removed",
+    key_changed: "dm.notice.peer.key_changed",
+    recovered: "dm.notice.peer.recovered",
+  },
+} as const;
+
+function noticeText(t: (k: string, o?: Record<string, unknown>) => string, n: DmNotice, name: string): string {
+  const keys = NOTICE_KEY[n.own ? "own" : "peer"];
+  switch (n.kind) {
+    case "device_added":
+      return t(keys.device_added, { name, device: n.label ?? "" });
+    case "device_removed":
+      return n.reason === "detached"
+        ? t(keys.device_detached, { name, device: n.label ?? "", days: n.idleDays ?? 0 })
+        : t(keys.device_removed, { name, device: n.label ?? "" });
+    case "key_changed":
+      return t(keys.key_changed, { name, device: n.label ?? "" });
+    case "recovered":
+      return t(keys.recovered, { name, hub: n.vouchedBy ? formatPubkey(n.vouchedBy) : "" });
+  }
 }
 
 export function DmView({
@@ -57,8 +93,9 @@ export function DmView({
   onPingDmTyping,
   onSendDm,
   onOpenImage,
-  keyChangedPeer,
-  onAcceptKeyChange,
+  security,
+  onAcceptIdentity,
+  onAcceptDevice,
 }: Props) {
   const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -81,13 +118,37 @@ export function DmView({
             .join(", ")}
         </h3>
       </div>
-      {keyChangedPeer && (
+      {security?.conflict && security.peer && (
         <div className="dm-group-banner error-text" role="alert">
-          <p>{t("dm.key_changed.body", { name: dmPeerLabel(keyChangedPeer, users, peerNames) })}</p>
-          {onAcceptKeyChange && (
-            <button className="btn-danger btn-small" onClick={onAcceptKeyChange}>{t("dm.key_changed.accept")}</button>
+          <p>{t("dm.identity_conflict.body", { name: dmPeerLabel(security.peer, users, peerNames) })}</p>
+          {onAcceptIdentity && (
+            <button className="btn-danger btn-small" onClick={() => onAcceptIdentity(security.peer!)}>{t("dm.identity_conflict.accept")}</button>
           )}
         </div>
+      )}
+      {security?.blockedDevices.map((d) => (
+        <div key={`${d.identityId}:${d.deviceId}`} className="dm-group-banner error-text" role="alert">
+          <p>
+            {d.own
+              ? t("dm.key_changed.own_body", { device: d.label })
+              : t("dm.key_changed.device_body", { name: dmPeerLabel(d.identityId, users, peerNames), device: d.label })}
+          </p>
+          {onAcceptDevice && (
+            <button className="btn-danger btn-small" onClick={() => onAcceptDevice(d.identityId, d.deviceId)}>{t("dm.key_changed.accept")}</button>
+          )}
+        </div>
+      ))}
+      {!!security?.notices.length && (
+        <ul className="dm-notices" aria-label={t("dm.notice.aria")}>
+          {security.notices.map((n) => (
+            <li key={n.id} className="dm-notice muted">
+              {noticeText(t, n, n.own ? (myDisplayName ?? "") : dmPeerLabel(security.peer ?? "", users, peerNames))}
+              <span className="message-time" title={formatFullTimestamp(n.at)}>
+                {formatRelative(n.at)}
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
       <div className="messages">
         {(dmMessages[selectedConversation.id] || [])
@@ -205,7 +266,7 @@ export function DmView({
           }}
           placeholder={t("composer.dm_placeholder")}
         />
-        <button onClick={onSendDm} disabled={!!keyChangedPeer}>{t("composer.send")}</button>
+        <button onClick={onSendDm} disabled={!!security?.conflict}>{t("composer.send")}</button>
       </div>
     </>
   );

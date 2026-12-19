@@ -1,4 +1,5 @@
 import { useMemo, useRef } from "react";
+import { onIdentitySocketEvent } from "../platform/identityStatus";
 import type { RefObject } from "react";
 import {
   activeSession, getSession, sendSetStatusTo, listChannels, reauthorizeHub,
@@ -193,6 +194,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       if (m._hub_id !== activeHubIdRef.current) return;
       onVoiceMovePush(raw);
     },
+    onIdentityEvent: (e) => onIdentitySocketEvent(e),
     onVoiceKicked: (raw) => {
       const m = raw as { _hub_id?: string };
       if (m._hub_id !== activeHubIdRef.current) return;

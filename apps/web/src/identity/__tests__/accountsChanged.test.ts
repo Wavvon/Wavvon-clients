@@ -19,10 +19,11 @@ vi.mock("idb", () => {
   };
 });
 
-import { saveIdentity, removeAccount, onAccountsChanged } from "../store";
+import type { IdentityKeyFile } from "@wavvon/sdk";
+import { saveIdentity, removeAccount, onAccountsChanged, type IdentityRecord } from "../store";
 
-function record(id: string) {
-  return { id, seed_hex: `seed-${id}`, security_nonce: 0, security_level: 0 };
+function record(id: string): IdentityRecord {
+  return { id, keys: {} as IdentityKeyFile, security_nonce: 0, security_level: 0 };
 }
 
 // No localStorage in this test's environment (node, not jsdom) — store.ts

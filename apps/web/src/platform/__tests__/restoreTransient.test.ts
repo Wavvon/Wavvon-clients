@@ -40,14 +40,11 @@ vi.mock("../ws", () => ({
 
 vi.mock("../../identity/store", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../identity/store")>();
+  const { TEST_KEYS, testRecord } = await import("./testKeys");
   return {
     ...actual,
-    loadIdentity: async () => ({
-      id: "acct",
-      seed_hex: "aa".repeat(32),
-      security_nonce: 0,
-      security_level: 0,
-    }),
+    loadIdentity: async () => testRecord(TEST_KEYS, { id: "acct" }),
+    identityKeys: async () => TEST_KEYS,
     saveIdentity: async () => {},
   };
 });

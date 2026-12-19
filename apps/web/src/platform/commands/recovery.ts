@@ -1,0 +1,394 @@
+import {
+  RecoveryAttempt,
+  RecoveryPhrase,
+  adminFactor,
+  approveAsFriend,
+  cancelRecovery,
+  confirmRecoveryTotp,
+  decideAdminRecovery,
+  decryptBackup,
+  deviceFingerprint,
+  enrolRecoveryTotp,
+  getRecoveryGuardians,
+  getRecoveryPolicy,
+  hubPubkey,
+  listAdminRecoveryRequests,
+  listRecoveryPasskeys,
+  lookupRecoveryPhrase,
+  passkeyFactor,
+  policyHubs,
+  publishRecoveryPolicy,
+  recoveryPolicyWarnings,
+  replicateRecoveryTotp,
+  startPasskeyRegistration,
+  startRecovery,
+  totpFactor,
+  validateRecoveryPolicy,
+  type Factor,
+  type RecoveryAttemptState,
+  type RecoveryPolicy,
+  type RecoveryRequestView,
+  type WavvonClient,
+} from "@wavvon/sdk";
+import i18n from "@wavvon/i18n";
+import type {
+  BackupHint,
+  DraftGuardian,
+  PolicyReview,
+  RecoverActions,
+  RecoveryAttemptView,
+  RecoveryQueueActions,
+  RecoverySetupActions,
+} from "@wavvon/ui";
+import { activeIdentityKeys, identityDb, KEY_STORE, saveIdentityKeys, setActiveAccountId, updateIdentity } from "@identity/index";
+import { clientForToken, SESSION_RETRY } from "../hubClients";
+import { allSessions } from "../session";
+import { addIdentityNotice, dropApproval, guardianNotes, refreshIdentityStatus, saveGuardianNotes, startIdentityLayer, type StoredApproval } from "../identityStatus";
+import { chooseHomeHubs, homeHubClient, readOwnHomeHubs } from "./identity";
+
+const CALL = { retry: SESSION_RETRY };
+const trim = (u: string) => u.trim().replace(/\/+$/, "");
+const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+
+async function ownKeys() {
+  const keys = await activeIdentityKeys();
+  if (!keys) throw new Error("No identity");
+  return keys;
+}
+
+/** A client on `hubUrl` for this account, when it has a session there. */
+async function clientOn(hubUrl: string): Promise<WavvonClient | null> {
+  const s = allSessions().find((x) => trim(x.hub_url) === trim(hubUrl) && x.scope !== "lobby");
+  return s ? clientForToken(s.hub_url, s.token) : null;
+}
+
+async function currentPolicy(identityId: string, hubs: string[]): Promise<RecoveryPolicy | null> {
+  let best: RecoveryPolicy | null = null;
+  for (const h of hubs) {
+    const p = await getRecoveryPolicy(h, identityId, CALL).catch(() => null);
+    if (p && (!best || p.sequence > best.sequence)) best = p;
+  }
+  return best;
+}
+
+// ---- the master's setup (identity-control-ux.md §3) ----
+
+/** The actions behind the setup wizard. One object per wizard: it holds the
+ *  secrets of the guardians being added (the phrase, passkey baselines)
+ *  until the policy is signed. */
+export function recoverySetupActions(): RecoverySetupActions {
+  const pending = new Map<string, { factor?: Factor; baseline?: Map<string, Set<string>>; hubs?: string[] }>();
+
+  async function factorsFor(guardians: DraftGuardian[]): Promise<Factor[]> {
+    const keys = await ownKeys();
+    const hubs = await readOwnHomeHubs();
+    const published = await currentPolicy(keys.identityId, hubs);
+    return guardians.map((g) => {
+      const fresh = pending.get(g.factorId)?.factor;
+      if (fresh) return fresh;
+      if (g.kind === "totp") return totpFactor(g.factorId);
+      const old = published?.factors.find((f) => f.factor_id === g.factorId);
+      if (!old) throw new Error(i18n.t("identity.wizard.error.lost_guardian"));
+      return old;
+    });
+  }
+
+  async function body(guardians: DraftGuardian[], threshold: number, waitDays: number) {
+    const keys = await ownKeys();
+    const hubs = await readOwnHomeHubs();
+    return {
+      keys,
+      body: {
+        threshold,
+        wait_seconds: waitDays * 86_400,
+        home_hubs: await policyHubs(hubs, CALL),
+        factors: await factorsFor(guardians),
+      },
+    };
+  }
+
+  return {
+    async saveHomeHubs(urls) {
+      await chooseHomeHubs(urls);
+      // A home hub added later gets the authenticator secret too (identity-recovery-guardians.md §2).
+      const keys = await ownKeys();
+      const policy = await currentPolicy(keys.identityId, urls);
+      if (policy) {
+        const client = await homeHubClient();
+        for (const f of policy.factors.filter((x) => x.kind === "totp")) {
+          await replicateRecoveryTotp(client, keys.identityId, f.factor_id).catch(() => undefined);
+        }
+      }
+      await startIdentityLayer();
+      await refreshIdentityStatus();
+    },
+    async adminHubs(urls) {
+      const keys = await ownKeys();
+      const out: string[] = [];
+      for (const url of urls) {
+        const client = await clientOn(url);
+        if (!client) continue;
+        const g = await getRecoveryGuardians(client, keys.identityId).catch(() => null);
+        if (g?.offers_admin_guardian) out.push(url);
+      }
+      return out;
+    },
+    async newPhrase() {
+      const phrase = RecoveryPhrase.generate();
+      const factorId = randomId();
+      pending.set(factorId, { factor: phrase.factor(factorId) });
+      return { factorId, words: phrase.words.split(" ") };
+    },
+    async enrolTotp() {
+      const keys = await ownKeys();
+      const client = await homeHubClient();
+      const e = await enrolRecoveryTotp(client, keys.identityId);
+      pending.set(e.factor_id, { factor: totpFactor(e.factor_id) });
+      return { factorId: e.factor_id, otpauthUri: e.otpauth_uri, secret: e.secret_base32 };
+    },
+    async confirmTotp(factorId, code) {
+      const keys = await ownKeys();
+      const client = await homeHubClient();
+      await confirmRecoveryTotp(client, keys.identityId, factorId, code);
+    },
+    async startPasskey() {
+      const keys = await ownKeys();
+      const factorId = randomId();
+      const baseline = new Map<string, Set<string>>();
+      for (const hub of await readOwnHomeHubs()) {
+        const client = await clientOn(hub);
+        if (!client) continue;
+        const list = await listRecoveryPasskeys(client, keys.identityId).catch(() => []);
+        baseline.set(hub, new Set(list.map((p) => p.credential.credential_id_hex)));
+      }
+      pending.set(factorId, { baseline, hubs: [] });
+      return factorId;
+    },
+    async registerPasskey(_factorId, hubUrl) {
+      const keys = await ownKeys();
+      const client = await clientOn(hubUrl);
+      if (!client) throw new Error(i18n.t("identity.wizard.passkey.no_session", { hub: hubUrl }));
+      const reg = await startPasskeyRegistration(client, keys.identityId);
+      window.open(reg.page_url, "_blank", "noopener");
+    },
+    async passkeyHubs(factorId) {
+      const keys = await ownKeys();
+      const entry = pending.get(factorId);
+      if (!entry?.baseline) return [];
+      const data: string[] = [];
+      const hubs: string[] = [];
+      for (const hub of await readOwnHomeHubs()) {
+        const client = await clientOn(hub);
+        if (!client) continue;
+        const known = entry.baseline.get(hub) ?? new Set<string>();
+        const fresh = (await listRecoveryPasskeys(client, keys.identityId).catch(() => [])).find((p) => !known.has(p.credential.credential_id_hex));
+        if (fresh) {
+          data.push(fresh.datum);
+          hubs.push(hub);
+        }
+      }
+      if (data.length) pending.set(factorId, { ...entry, factor: passkeyFactor(factorId, data), hubs });
+      return hubs;
+    },
+    async adminGuardian(hubUrl) {
+      const factorId = randomId();
+      pending.set(factorId, { factor: adminFactor(factorId, await hubPubkey(hubUrl, CALL)) });
+      return factorId;
+    },
+    friendUnavailable: i18n.t("identity.wizard.friend.unavailable"),
+    async review(guardians, threshold, waitDays): Promise<PolicyReview> {
+      const { keys, body: b } = await body(guardians, threshold, waitDays);
+      let refusal: string | null = null;
+      try {
+        validateRecoveryPolicy({ ...b, identity_id: keys.identityId, control_seq: keys.chain.sequence, sequence: 1, issued_at: 0 });
+      } catch (e) {
+        const message = e instanceof Error ? e.message : String(e);
+        // The one refusal a user can meet: a single home hub could complete
+        // a recovery alone (identity-recovery-guardians.md §4). Say what to add.
+        const alone = /^home hub (\S+) could reach the threshold alone/.exec(message);
+        refusal = alone ? i18n.t("identity.wizard.review.single_hub", { hub: alone[1].replace(/^https?:\/\//, "") }) : message;
+      }
+      const places = Object.fromEntries(guardians.map((g) => [g.factorId, g.place]));
+      const samePlace = recoveryPolicyWarnings({ threshold, factors: b.factors }, places)
+        .flatMap((w) => (w.kind === "same_place" ? [{ factorIds: w.factorIds, place: w.place }] : []));
+      return { refusal, samePlace };
+    },
+    async sign(guardians, threshold, waitDays) {
+      const { keys, body: b } = await body(guardians, threshold, waitDays);
+      const out = await publishRecoveryPolicy(keys, b, CALL);
+      if (!out.accepted.length) throw out.failed[0]?.error ?? new Error("no home hub took the policy");
+      const notes = guardianNotes();
+      const next: typeof notes = {};
+      for (const g of guardians) {
+        next[g.factorId] = { ...notes[g.factorId], label: g.label, place: g.place, addedAt: g.addedAt ?? notes[g.factorId]?.addedAt, friendId: g.friendId };
+      }
+      saveGuardianNotes(next);
+      await updateIdentity(keys.identityId, { recovery_review: false });
+      await refreshIdentityStatus();
+    },
+  };
+}
+
+// ---- the master's answer to a recovery (identity-control-ux.md §6) ----
+
+export async function cancelOwnRecovery(requestHash: string, provenKinds: import("@wavvon/ui").GuardianKind[]): Promise<void> {
+  const keys = await ownKeys();
+  const out = await cancelRecovery(keys, requestHash, await readOwnHomeHubs(), CALL);
+  if (!out.accepted.length) throw out.failed[0]?.error ?? new Error("no home hub took the cancel");
+  if (provenKinds.length) addIdentityNotice({ id: crypto.randomUUID(), kind: "recovery_cancelled", provenKinds });
+  await refreshIdentityStatus();
+}
+
+// ---- a friend's approval (identity-control-ux.md §6) ----
+
+export async function approveFriendRecovery(a: StoredApproval): Promise<void> {
+  const keys = await ownKeys();
+  await approveAsFriend(keys, {
+    identity_id: a.identityId,
+    request_id: a.requestId,
+    request_hash: a.requestHash,
+    factor_id: a.factorId,
+    salt: a.salt,
+    running_hub_url: a.runningHubUrl,
+  }, CALL);
+  dropApproval(a.requestHash);
+}
+
+export function declineFriendRecovery(requestHash: string): void {
+  dropApproval(requestHash);
+}
+
+// ---- a hub admin's queue (identity-recovery-guardians.md §2) ----
+
+export function adminRecoveryQueue(client: () => Promise<WavvonClient>): RecoveryQueueActions {
+  return {
+    list: async () => listAdminRecoveryRequests(await client()),
+    decide: async (r, decision) => {
+      await decideAdminRecovery(await client(), r.request_hash, r.factor_id, decision);
+    },
+  };
+}
+
+// ---- the recovering device (identity-control-ux.md §7) ----
+
+const ATTEMPT_KEY = "\u0000recovery-attempt";
+
+async function loadAttempt(): Promise<RecoveryAttempt | null> {
+  const db = await identityDb();
+  const raw = (await db.get(KEY_STORE, ATTEMPT_KEY)) as RecoveryAttemptState | undefined;
+  return raw ? RecoveryAttempt.fromJSON(raw) : null;
+}
+
+async function saveAttempt(a: RecoveryAttempt | null): Promise<void> {
+  const db = await identityDb();
+  if (a) await db.put(KEY_STORE, a.toJSON(), ATTEMPT_KEY);
+  else await db.delete(KEY_STORE, ATTEMPT_KEY);
+}
+
+function attemptView(a: RecoveryAttempt, v: RecoveryRequestView): RecoveryAttemptView {
+  return {
+    identityId: a.identityId,
+    runningHub: a.state.running_hub_url,
+    threshold: v.threshold,
+    factors: a.factors.map((f) => ({
+      factorId: f.factor_id,
+      kind: f.kind,
+      proven: v.proven_factor_ids.includes(f.factor_id),
+      passkeyPages: f.kind === "passkey" ? a.passkeyPages(f.factor_id).length : undefined,
+    })),
+    state: v.state,
+    waitEndsAt: v.wait_ends_at ?? null,
+    vouched: !!v.vouch,
+    fingerprint: deviceFingerprint(a.newController),
+  };
+}
+
+/** The attempt running on this device, as its status page shows it; null when there is none. */
+export async function currentRecoveryAttempt(): Promise<RecoveryAttemptView | null> {
+  const a = await loadAttempt();
+  if (!a) return null;
+  try {
+    return attemptView(a, await a.status(CALL));
+  } catch {
+    return {
+      identityId: a.identityId,
+      runningHub: a.state.running_hub_url,
+      threshold: a.state.policy.threshold,
+      factors: a.factors.map((f) => ({ factorId: f.factor_id, kind: f.kind, proven: false })),
+      state: "open",
+      waitEndsAt: null,
+      vouched: false,
+      fingerprint: deviceFingerprint(a.newController),
+    };
+  }
+}
+
+function pickFile(accept: string): Promise<File | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = accept;
+    input.onchange = () => resolve(input.files?.[0] ?? null);
+    input.click();
+  });
+}
+
+export function recoverActions(): RecoverActions {
+  async function current(): Promise<RecoveryAttempt> {
+    const a = await loadAttempt();
+    if (!a) throw new Error("no recovery in progress");
+    return a;
+  }
+  return {
+    async openBackup(password): Promise<BackupHint | null> {
+      const file = await pickFile(".wavvon-backup,application/json");
+      if (!file) return null;
+      const account = await decryptBackup(await file.text(), password);
+      return { identityId: account.identity_id, label: account.label, homeHubs: account.home_hubs.map(trim) };
+    },
+    async findByPhrase(hubUrl, words) {
+      const phrase = RecoveryPhrase.fromWords(words);
+      return (await lookupRecoveryPhrase(trim(hubUrl), phrase, CALL)).map((h) => h.identity_id);
+    },
+    async start(identityId, hubs, deviceLabel, words) {
+      const a = await startRecovery(identityId, hubs.map(trim), { ...CALL, deviceLabel });
+      await saveAttempt(a);
+      let view = await a.status(CALL);
+      if (words) {
+        try {
+          view = await a.provePhrase(RecoveryPhrase.fromWords(words), CALL);
+        } catch {
+          // the phrase found the identity but is not its guardian any more: prove the rest
+        }
+      }
+      return attemptView(a, view);
+    },
+    async provePhrase(words) {
+      const a = await current();
+      return attemptView(a, await a.provePhrase(RecoveryPhrase.fromWords(words), CALL));
+    },
+    async proveTotp(factorId, code) {
+      const a = await current();
+      return attemptView(a, await a.proveTotp(factorId, code, CALL));
+    },
+    async openPasskeyPage(factorId, index) {
+      const a = await current();
+      const url = a.passkeyPages(factorId)[index];
+      if (url) window.open(url, "_blank", "noopener");
+    },
+    async refresh() {
+      const a = await current();
+      return attemptView(a, await a.status(CALL));
+    },
+    async complete() {
+      const a = await current();
+      const { keys } = await a.complete(CALL);
+      const { account } = await saveIdentityKeys(keys, { recovery_review: true });
+      setActiveAccountId(account.id);
+      await saveAttempt(null);
+    },
+    async abandon() {
+      await saveAttempt(null);
+    },
+  };
+}
