@@ -1,5 +1,6 @@
 import { identityErrorText } from "../../utils/identityErrorText";
 import { useState } from "react";
+import i18n from "@wavvon/i18n";
 import { useTranslation } from "react-i18next";
 import { GUARDIAN_KIND_KEY, type GuardianKind, type IdentityNotice, type IdentityStatus, type PendingRecoveryView } from "../../identityTypes";
 
@@ -10,11 +11,11 @@ export function guardianKindList(t: (k: string) => string, kinds: GuardianKind[]
 
 function when(unix: number | null): string {
   if (!unix) return "";
-  return new Date(unix * 1000).toLocaleString(undefined, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+  return new Date(unix * 1000).toLocaleString(i18n.language, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 }
 
 function day(unix: number): string {
-  return new Date(unix * 1000).toLocaleDateString(undefined, { day: "numeric", month: "long" });
+  return new Date(unix * 1000).toLocaleDateString(i18n.language, { day: "numeric", month: "long" });
 }
 
 function hostOf(url: string): string {

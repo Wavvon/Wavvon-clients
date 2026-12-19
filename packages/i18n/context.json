@@ -4027,5 +4027,8 @@
   },
   "user_menu.identity_attention": {
     "note": "Short tag beside 'Identity & recovery' in the user menu while the identity has no home hub, no recovery, or a review pending."
+  },
+  "identity.error.join_first": {
+    "note": "Shown when the user tries to make a hub their home hub without having joined it. {hubs} = the hub addresses, comma-separated."
   }
 }

@@ -3440,7 +3440,7 @@
   "identity.recovery_banner.slave": "Solo {master} può annullarlo. Se non sei stato tu, apri {master} subito.",
   "identity.recovery_banner.cancel": "Annulla questo recupero",
   "identity.recovery_banner.its_me": "Sono io",
-  "identity.master_unknown": "il tuo dispositivo master",
+  "identity.master_unknown": "un dispositivo senza nome",
   "identity.notice.master_changed": "{device} ora è il tuo dispositivo master.",
   "identity.notice.recovery_cancelled": "Sostituisci {list}: qualcuno li ha usati.",
   "identity.notice.open_guardians": "Apri i garanti",
@@ -3500,7 +3500,7 @@
   "identity.wizard.hubs.none_joined": "Non sei ancora entrato in nessun hub.",
   "identity.wizard.hubs.address": "Indirizzo dell'hub",
   "identity.wizard.hubs.add": "Aggiungi",
-  "identity.wizard.hubs.must_join": "Un hub aggiunto per indirizzo va prima raggiunto: questo client deve esservi connesso.",
+  "identity.wizard.hubs.must_join": "Un hub aggiunto per indirizzo deve essere uno in cui sei entrato: questo client deve esservi connesso.",
   "identity.wizard.next": "Avanti",
   "identity.wizard.back": "Indietro",
   "identity.wizard.hubs.save": "Salva gli hub di casa",
@@ -3674,5 +3674,6 @@
   "archive.restore.identity_missing": "Questo archivio appartiene a un'identità che non è su questo dispositivo. Collega o recupera prima quell'identità, poi ripristina.",
   "identity.error.not_on_home_hub": "Questo dispositivo non è connesso a nessuno dei tuoi hub di casa. Entra in uno di essi da qui, poi riprova.",
   "identity.error.no_hub_accepted": "Nessuno dei tuoi hub di casa l'ha accettato. Controlla che siano online e riprova.",
-  "user_menu.identity_attention": "Da sistemare"
+  "user_menu.identity_attention": "Da sistemare",
+  "identity.error.join_first": "Entra prima in {hubs}: un hub di casa deve essere un hub in cui questo dispositivo è entrato."
 }

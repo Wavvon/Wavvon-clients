@@ -14,7 +14,7 @@ import {
   isMasterDevice,
   type IdentityRecord,
 } from "@identity/index";
-import { getHomeHubDesignation } from "@platform";
+import { readOwnHomeHubs } from "@platform";
 import { downloadFile } from "../../utils/downloadFile";
 import { IdentitySetupScreen } from "@components/identity/IdentitySetupScreen";
 import { AccountPage, ExportIdentityModal, IdentityModal, type FullArchiveSectionActions } from "@wavvon/ui";
@@ -90,8 +90,9 @@ export function AccountsSwitcherSection({ inVoice = false, canExportArchive, arc
   // recovery screen (identity-control-ux.md §9).
   async function exportBackup(account: IdentityRecord, passphrase: string) {
     const label = account.account_label || formatPubkey(account.id);
-    const list = account.id === activeId ? await getHomeHubDesignation(account.id).catch(() => null) : null;
-    const envelope = await encryptBackup({ label, identity_id: account.id, home_hubs: list?.hubs ?? [] }, passphrase);
+    // Read from every hub this account is on, not only the active one.
+    const homeHubs = account.id === activeId ? await readOwnHomeHubs(true) : [];
+    const envelope = await encryptBackup({ label, identity_id: account.id, home_hubs: homeHubs }, passphrase);
     downloadFile(JSON.stringify(envelope), suggestBackupFilename(label));
   }
 

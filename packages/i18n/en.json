@@ -3440,7 +3440,7 @@
   "identity.recovery_banner.slave": "Only {master} can cancel this. If it wasn't you, open {master} now.",
   "identity.recovery_banner.cancel": "Cancel this recovery",
   "identity.recovery_banner.its_me": "It's me",
-  "identity.master_unknown": "your master device",
+  "identity.master_unknown": "an unnamed device",
   "identity.notice.master_changed": "{device} is now your master device.",
   "identity.notice.recovery_cancelled": "Replace the {list}: someone used them.",
   "identity.notice.open_guardians": "Open guardians",
@@ -3500,7 +3500,7 @@
   "identity.wizard.hubs.none_joined": "You have not joined any hub yet.",
   "identity.wizard.hubs.address": "Hub address",
   "identity.wizard.hubs.add": "Add",
-  "identity.wizard.hubs.must_join": "A hub added by address is joined first: this client has to be signed in to it.",
+  "identity.wizard.hubs.must_join": "A hub added by address has to be one you have joined: this client has to be signed in to it.",
   "identity.wizard.next": "Next",
   "identity.wizard.back": "Back",
   "identity.wizard.hubs.save": "Save home hubs",
@@ -3674,5 +3674,6 @@
   "archive.restore.identity_missing": "This archive belongs to an identity that is not on this device. Link or recover that identity first, then restore.",
   "identity.error.not_on_home_hub": "This device is not signed in to any of your home hubs. Join one of them here, then try again.",
   "identity.error.no_hub_accepted": "None of your home hubs accepted it. Check that they are online and try again.",
-  "user_menu.identity_attention": "Needs attention"
+  "user_menu.identity_attention": "Needs attention",
+  "identity.error.join_first": "Join {hubs} first: a home hub has to be a hub this device is in."
 }

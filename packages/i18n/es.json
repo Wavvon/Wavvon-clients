@@ -3440,7 +3440,7 @@
   "identity.recovery_banner.slave": "Solo {master} puede cancelarlo. Si no fuiste tú, abre {master} ahora.",
   "identity.recovery_banner.cancel": "Cancelar esta recuperación",
   "identity.recovery_banner.its_me": "Soy yo",
-  "identity.master_unknown": "tu dispositivo maestro",
+  "identity.master_unknown": "un dispositivo sin nombre",
   "identity.notice.master_changed": "{device} es ahora tu dispositivo maestro.",
   "identity.notice.recovery_cancelled": "Reemplaza {list}: alguien los usó.",
   "identity.notice.open_guardians": "Abrir garantes",
@@ -3500,7 +3500,7 @@
   "identity.wizard.hubs.none_joined": "Aún no te has unido a ningún hub.",
   "identity.wizard.hubs.address": "Dirección del hub",
   "identity.wizard.hubs.add": "Añadir",
-  "identity.wizard.hubs.must_join": "Un hub añadido por dirección se une primero: este cliente tiene que haber iniciado sesión en él.",
+  "identity.wizard.hubs.must_join": "Un hub añadido por dirección tiene que ser uno al que te hayas unido: este cliente tiene que haber iniciado sesión en él.",
   "identity.wizard.next": "Siguiente",
   "identity.wizard.back": "Atrás",
   "identity.wizard.hubs.save": "Guardar hubs principales",
@@ -3674,5 +3674,6 @@
   "archive.restore.identity_missing": "Este archivo pertenece a una identidad que no está en este dispositivo. Vincula o recupera primero esa identidad y luego restaura.",
   "identity.error.not_on_home_hub": "Este dispositivo no ha iniciado sesión en ninguno de tus hubs principales. Únete a uno desde aquí y vuelve a intentarlo.",
   "identity.error.no_hub_accepted": "Ninguno de tus hubs principales lo aceptó. Comprueba que estén en línea y vuelve a intentarlo.",
-  "user_menu.identity_attention": "Requiere atención"
+  "user_menu.identity_attention": "Requiere atención",
+  "identity.error.join_first": "Únete primero a {hubs}: un hub principal tiene que ser un hub en el que esté este dispositivo."
 }

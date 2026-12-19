@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { identityErrorText } from "../../utils/identityErrorText";
+import i18n from "@wavvon/i18n";
 import { useTranslation } from "react-i18next";
 import { formatPubkey } from "@wavvon/core";
 import { GUARDIAN_KIND_KEY, type GuardianKind } from "../../identityTypes";
@@ -144,7 +145,7 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
             <p>{t("recover.status.progress", { proven, k: attempt.threshold, n: attempt.factors.length })}</p>
             {attempt.waitEndsAt && (
               <p className="identity-warning-text">
-                {t("recover.status.moves_on", { when: new Date(attempt.waitEndsAt * 1000).toLocaleString(undefined, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) })}
+                {t("recover.status.moves_on", { when: new Date(attempt.waitEndsAt * 1000).toLocaleString(i18n.language, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) })}
               </p>
             )}
             <ul className="recovery-guardian-list">

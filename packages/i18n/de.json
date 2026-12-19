@@ -3440,7 +3440,7 @@
   "identity.recovery_banner.slave": "Nur {master} kann das abbrechen. Wenn du es nicht warst, öffne jetzt {master}.",
   "identity.recovery_banner.cancel": "Diese Wiederherstellung abbrechen",
   "identity.recovery_banner.its_me": "Das bin ich",
-  "identity.master_unknown": "dein Master-Gerät",
+  "identity.master_unknown": "ein unbenanntes Gerät",
   "identity.notice.master_changed": "{device} ist jetzt dein Master-Gerät.",
   "identity.notice.recovery_cancelled": "Ersetze {list}: Jemand hat sie benutzt.",
   "identity.notice.open_guardians": "Bürgen öffnen",
@@ -3500,7 +3500,7 @@
   "identity.wizard.hubs.none_joined": "Du bist noch keinem Hub beigetreten.",
   "identity.wizard.hubs.address": "Hub-Adresse",
   "identity.wizard.hubs.add": "Hinzufügen",
-  "identity.wizard.hubs.must_join": "Einem per Adresse hinzugefügten Hub wird zuerst beigetreten: Dieser Client muss dort angemeldet sein.",
+  "identity.wizard.hubs.must_join": "Ein per Adresse hinzugefügter Hub muss einer sein, dem du beigetreten bist: Dieser Client muss dort angemeldet sein.",
   "identity.wizard.next": "Weiter",
   "identity.wizard.back": "Zurück",
   "identity.wizard.hubs.save": "Heimat-Hubs speichern",
@@ -3674,5 +3674,6 @@
   "archive.restore.identity_missing": "Dieses Archiv gehört zu einer Identität, die nicht auf diesem Gerät ist. Verknüpfe oder stelle diese Identität zuerst wieder her, dann stelle das Archiv wieder her.",
   "identity.error.not_on_home_hub": "Dieses Gerät ist bei keinem deiner Heimat-Hubs angemeldet. Tritt hier einem davon bei und versuche es erneut.",
   "identity.error.no_hub_accepted": "Keiner deiner Heimat-Hubs hat es angenommen. Prüfe, ob sie online sind, und versuche es erneut.",
-  "user_menu.identity_attention": "Braucht Aufmerksamkeit"
+  "user_menu.identity_attention": "Braucht Aufmerksamkeit",
+  "identity.error.join_first": "Tritt zuerst {hubs} bei: Ein Heimat-Hub muss ein Hub sein, in dem dieses Gerät ist."
 }

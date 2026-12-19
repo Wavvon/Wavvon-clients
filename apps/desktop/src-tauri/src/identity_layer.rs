@@ -146,8 +146,19 @@ pub(crate) async fn choose_home_hubs(state: &AppState, urls: &[String]) -> Resul
         .filter(|(held, _)| *held == id)
         .map(|(_, h)| h.clone())
         .unwrap_or_default();
-    previous.extend(session_hubs(state));
+    let joined = session_hubs(state);
+    previous.extend(joined.iter().cloned());
     let urls: Vec<String> = urls.iter().map(|u| trim(u)).collect();
+    // A hub must have met the identity to hold its list: one added by address
+    // is joined first, and the list is not signed with a hub this client is not on.
+    let unjoined: Vec<&str> = urls
+        .iter()
+        .filter(|u| !joined.contains(u))
+        .map(String::as_str)
+        .collect();
+    if !unjoined.is_empty() {
+        return Err(format!("join_first:{}", unjoined.join(", ")));
+    }
     let out = wavvon_sdk::publish_home_hubs(&identity, &urls, &previous, &call_opts(state))
         .await
         .map_err(sdk_err)?;

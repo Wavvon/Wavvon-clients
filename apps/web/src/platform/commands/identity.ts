@@ -126,6 +126,11 @@ export async function readOwnHomeHubs(fresh = false): Promise<string[]> {
  */
 export async function chooseHomeHubs(urls: string[]): Promise<{ accepted: string[]; failed: string[] }> {
   const keys = await ownKeys();
+  // A hub must have met the identity to hold its list: one added by address is
+  // joined first, and the list is not signed with a hub this client is not on.
+  const joined = new Set(sessionHubs());
+  const unjoined = urls.map(trim).filter((u) => !joined.has(u));
+  if (unjoined.length) throw new Error(`join_first:${unjoined.join(", ")}`);
   const previous = ownHomeHubs?.identityId === keys.identityId ? ownHomeHubs.hubs : [];
   const out = await publishHomeHubs(keys, urls.map(trim), { ...CALL, previous: [...previous, ...sessionHubs()] });
   if (!out.accepted.length) throw out.failed[0]?.error ?? new Error("no hub took the list");
