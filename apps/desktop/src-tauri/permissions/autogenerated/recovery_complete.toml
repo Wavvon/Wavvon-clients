@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-recovery-complete"
+description = "Enables the recovery_complete command without any pre-configured scope."
+commands.allow = ["recovery_complete"]
+
+[[permission]]
+identifier = "deny-recovery-complete"
+description = "Denies the recovery_complete command without any pre-configured scope."
+commands.deny = ["recovery_complete"]

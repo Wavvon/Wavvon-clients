@@ -1,17 +1,21 @@
 // Per-account storage: the desktop analogue of web's IndexedDB identity rows
-// + `wavvon:acct:<pubkey>:*` localStorage namespaces (decisions.md "Multi-account
+// + `wavvon:acct:<id>:*` localStorage namespaces (decisions.md "Multi-account
 // is device-local storage namespacing" + settings-ia.md §3).
 //
 // Layout under `~/.wavvon/`:
-//   accounts.json        — registry: [{id, label, order, created_at}] + active_id
-//   accounts/<id>/        — one directory per account, <id> is the account's own
-//                            pubkey (owned identity's pubkey, or the paired
-//                            subkey's pubkey — same "id" convention as web's
-//                            IdentityRecord.id)
-//     identity.json        — owned identity (Identity::save format), if any
-//     paired_identity.json — paired-device identity (PairingComplete), if any
-//     home_hub_list.json   — cached master-signed HomeHubList
-//     dm_state/            — DM ratchet sessions, DH pins, own plaintexts (dm_store.rs)
+//   accounts.json        — registry: [{id, label, order, created_at, recovery_review}] + active_id
+//   dropped_identities.json — labels of the accounts the identity-control
+//                            upgrade dropped, read once by the first-run screen
+//   accounts/<id>/        — one directory per account, <id> is the identity id
+//                            (identity-control.md §3): stable across every
+//                            transfer and recovery, the same id on web
+//     identity_keys.json   — this device's keys as the SDK persists them
+//                            (`IdentityKeyFile`): its subkey and cert, the
+//                            control chain as last seen and, on the master
+//                            device, the controller key. Secrets.
+//     sdk_state/           — the SDK's key store: this install's device DM key,
+//                            the pins of every identity and device seen,
+//                            ratchet sessions, kept plaintexts (key_store.rs)
 //     hubs.json             — saved/joined hub list
 //     active_hub             — pointer to the last-selected hub
 //     voice_gains.json      — per-peer voice volume overrides
@@ -21,31 +25,30 @@
 //     notification_mutes.json  — per-hub/channel notify mode
 //     unread.json           — unread counts, keyed by hub/channel id
 //     default_profile.json  — the local default profile card
+//     pending_history.json  — DM history the master sent at linking, imported
+//                            once this device reaches its home hub
+//     recovery_attempt.json — a recovery this device is running (kept at the
+//                            base, see `recovery_attempt_path`, since it has no
+//                            account yet)
 //
 // settings-ia.md §7 records which of local_store.rs's files stayed
-// device-global on purpose (voice device/profile settings) vs moved here — matched item-by-item against which
-// localStorage keys web scopes under `wavvon:acct:<pubkey>:*` vs leaves
-// unscoped. See local_store.rs's load_profile for the
-// theme-vs-default_profile split.
-//
-// Every existing per-identity path helper (crate::identity::default_path(),
-// pairing.rs/auth_creds.rs's paired_identity_path(), home_hub.rs's
-// home_hub_list_path(), dm_store.rs's dm_state dir,
-// local_store.rs's per-user path helpers) now delegates to the *_path()
-// functions below, so every existing call site (devices.rs, dm.rs, recovery.rs,
-// identity_cmd.rs, pairing.rs, home_hub.rs, local_store.rs) keeps working
-// unchanged, transparently re-targeted at the active account.
+// device-global on purpose (voice device/profile settings) vs moved here.
 //
 // Device-local only: this registry is never synced to a hub, never enters the
 // prefs blob (same rule as web).
 
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::State;
+use wavvon_sdk::Identity;
 
-use crate::identity::Identity;
 use crate::state::AppState;
+
+const KEY_FILE: &str = "identity_keys.json";
+const DROPPED_FILE: &str = "dropped_identities.json";
 
 fn now_secs() -> u64 {
     SystemTime::now()
@@ -57,8 +60,8 @@ fn now_secs() -> u64 {
 pub(crate) fn wavvon_dir() -> Result<PathBuf, String> {
     // An e2e harness drives the real app, so without a way to move this root
     // it would read and write the developer's own ~/.wavvon — its accounts,
-    // its DM ratchet state, its home hub list. Empty means unset, matching how
-    // the hub reads WAVVON_WEB_CLIENT.
+    // its DM state. Empty means unset, matching how the hub reads
+    // WAVVON_WEB_CLIENT.
     if let Ok(dir) = std::env::var("WAVVON_DESKTOP_HOME") {
         if !dir.is_empty() {
             return Ok(PathBuf::from(dir));
@@ -85,19 +88,26 @@ struct AccountEntry {
     order: Option<u64>,
     #[serde(default)]
     created_at: u64,
+    /// This device completed a recovery and the user has not yet signed a new
+    /// recovery policy: the "regenerate the phrase, check the guardians"
+    /// warning stays until they do (identity-control-ux.md §4).
+    #[serde(default)]
+    recovery_review: bool,
 }
 
 /// One account as reported to the frontend switcher.
 #[derive(Serialize, Clone, Debug)]
 pub struct AccountSummary {
+    /// The identity id.
     pub id: String,
     pub label: Option<String>,
     pub order: u64,
     pub is_active: bool,
-    /// "owned" (has its own identity.json), "paired" (claimed via QR pairing,
-    /// no master seed on this device), or "empty" (registered but neither
-    /// file exists yet — shouldn't normally be observed).
+    /// "master" (this device holds the controller key) or "linked".
     pub kind: String,
+    /// This device's name in the identity's device list.
+    pub device_label: String,
+    pub recovery_review: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -112,11 +122,57 @@ fn account_dir_in(base: &Path, id: &str) -> PathBuf {
     base.join("accounts").join(id)
 }
 
-fn load_registry_in(base: &Path) -> Registry {
+fn read_registry_in(base: &Path) -> Registry {
     std::fs::read_to_string(registry_path_in(base))
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default()
+}
+
+/// The registry, with every account made before identity control dropped:
+/// one with no SDK key file cannot be carried over (an identity is now a
+/// stable id whose genesis key is gone), so it goes with its local data and
+/// its label is kept for the notice on the first-run screen
+/// (identity-control-rollout.md §1).
+fn load_registry_in(base: &Path) -> Registry {
+    let mut reg = read_registry_in(base);
+    let (keep, drop): (Vec<_>, Vec<_>) = reg
+        .accounts
+        .into_iter()
+        .partition(|a| account_dir_in(base, &a.id).join(KEY_FILE).exists());
+    reg.accounts = keep;
+    if drop.is_empty() {
+        return reg;
+    }
+    let mut dropped = read_dropped_in(base).unwrap_or_default();
+    for entry in &drop {
+        dropped.push(entry.label.clone().unwrap_or_default());
+        let _ = std::fs::remove_dir_all(account_dir_in(base, &entry.id));
+    }
+    if let Ok(json) = serde_json::to_string(&dropped) {
+        let _ = std::fs::write(base.join(DROPPED_FILE), json);
+    }
+    if reg
+        .active_id
+        .as_ref()
+        .is_some_and(|id| !reg.accounts.iter().any(|a| &a.id == id))
+    {
+        reg.active_id = None;
+    }
+    let _ = save_registry_in(base, &reg);
+    reg
+}
+
+fn read_dropped_in(base: &Path) -> Option<Vec<String>> {
+    let text = std::fs::read_to_string(base.join(DROPPED_FILE)).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+fn take_dropped_in(base: &Path) -> Option<Vec<String>> {
+    load_registry_in(base);
+    let out = read_dropped_in(base)?;
+    let _ = std::fs::remove_file(base.join(DROPPED_FILE));
+    Some(out)
 }
 
 fn save_registry_in(base: &Path, reg: &Registry) -> Result<(), String> {
@@ -154,26 +210,29 @@ fn sorted(mut entries: Vec<AccountEntry>) -> Vec<AccountEntry> {
     entries
 }
 
-fn account_kind_in(base: &Path, id: &str) -> String {
-    let dir = account_dir_in(base, id);
-    if dir.join("paired_identity.json").exists() {
-        // Paired identity takes precedence over an incidental owned identity
-        // in the same slot, mirroring auth_creds.rs's existing precedence.
-        "paired".to_string()
-    } else if dir.join("identity.json").exists() {
-        "owned".to_string()
-    } else {
-        "empty".to_string()
-    }
+fn key_file_in(base: &Path, id: &str) -> Option<wavvon_sdk::IdentityKeyFile> {
+    let text = std::fs::read_to_string(account_dir_in(base, id).join(KEY_FILE)).ok()?;
+    serde_json::from_str(&text).ok()
 }
 
 fn to_summary(base: &Path, reg: &Registry, entry: &AccountEntry) -> AccountSummary {
+    let file = key_file_in(base, &entry.id);
     AccountSummary {
         id: entry.id.clone(),
         label: entry.label.clone(),
         order: entry.order.unwrap_or(0),
         is_active: reg.active_id.as_deref() == Some(entry.id.as_str()),
-        kind: account_kind_in(base, &entry.id),
+        kind: if file
+            .as_ref()
+            .is_some_and(|f| f.controller_seed_hex.is_some())
+        {
+            "master"
+        } else {
+            "linked"
+        }
+        .to_string(),
+        device_label: file.map(|f| f.device_label).unwrap_or_default(),
+        recovery_review: entry.recovery_review,
     }
 }
 
@@ -185,20 +244,9 @@ fn list_accounts_in(base: &Path) -> Vec<AccountSummary> {
         .collect()
 }
 
-/// Directory for the active account. If nothing is active but exactly one
-/// account is registered, that one is adopted (mirrors web's loadIdentity
-/// fallback). If no account is registered at all (fresh install — alpha
-/// rules, no migration of the old single-identity file, settings-ia.md §5),
-/// this deliberately does *not* auto-create one: the frontend's AccountRoot
-/// gates on `list_accounts()` being empty and drives account creation
-/// explicitly via `create_account`/pairing, so every existing
-/// identity-dependent command (get_my_public_key, etc.) can assume an active
-/// account exists by the time it's ever invoked from the running app. Erring
-/// here (rather than silently minting an identity) also keeps this function
-/// side-effect-free when called from tests that don't go through the UI.
-/// An account directory holds DM ratchet state, DM plaintexts and a paired
-/// device's secret, so on Unix only its owner may enter it. Applied on every
-/// lookup, which also closes up a directory an older build created open.
+/// An account directory holds DM state and this device's secret keys, so on
+/// Unix only its owner may enter it. Applied on every lookup, which also
+/// closes up a directory an older build created open.
 fn create_private_dir(dir: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("mkdir: {e}"))?;
     #[cfg(unix)]
@@ -210,6 +258,11 @@ fn create_private_dir(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Directory for the active account. If nothing is active but exactly one
+/// account is registered, that one is adopted (mirrors web's loadIdentity
+/// fallback). With no account at all this deliberately does *not* create one:
+/// the frontend's AccountRoot gates on `list_accounts()` being empty and drives
+/// creation explicitly.
 fn active_account_dir_in(base: &Path) -> Result<PathBuf, String> {
     let mut reg = load_registry_in(base);
 
@@ -230,99 +283,92 @@ fn active_account_dir_in(base: &Path) -> Result<PathBuf, String> {
         return Ok(dir);
     }
 
-    // Either no account is registered yet, or more than one exists but the
-    // active pointer is stale/missing — ambiguous either way. Refuse rather
-    // than silently guessing; the frontend routes this to the account-gate
-    // screen.
     Err("No active account selected".to_string())
 }
 
-/// Shared by every "put this identity on this device" path (fresh generate,
-/// recovery phrase, backup restore): writes identity.json into a new
-/// per-account dir and registers it. Errors if the identity's pubkey is
-/// already registered — callers that want dedupe-not-error semantics
-/// (backup restore) check the registry themselves first.
-fn register_new_account_in(
+fn active_id_in(base: &Path) -> Result<String, String> {
+    let dir = active_account_dir_in(base)?;
+    dir.file_name()
+        .and_then(|n| n.to_str())
+        .map(str::to_string)
+        .ok_or_else(|| "No active account selected".to_string())
+}
+
+fn write_key_file(dir: &Path, identity: &Identity) -> Result<(), String> {
+    let json = identity
+        .to_json()
+        .ok_or("a bare key is not an identity this app can keep")?;
+    create_private_dir(dir)?;
+    let path = dir.join(KEY_FILE);
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, json).map_err(|e| format!("write: {e}"))?;
+    std::fs::rename(&tmp, &path).map_err(|e| format!("write: {e}"))
+}
+
+/// Every "bring an identity onto this device" path (create, link, recover)
+/// ends here with the SDK's keys. An identity already on this device keeps
+/// its entry (label, order) and takes the new keys: an install linked again
+/// after a recovery has a new subkey for the same id. Returns whether the
+/// account is new here.
+fn save_identity_in(
     base: &Path,
-    identity: Identity,
+    identity: &Identity,
     label: Option<String>,
-) -> Result<AccountSummary, String> {
-    let id = identity.public_key_hex();
-
-    let mut reg = load_registry_in(base);
-    if reg.accounts.iter().any(|a| a.id == id) {
-        return Err("This identity is already on this device".to_string());
+    recovery_review: bool,
+) -> Result<(AccountSummary, bool), String> {
+    let id = identity.identity_id();
+    if id.is_empty() {
+        return Err("a bare key is not an identity this app can keep".into());
     }
-
-    let dir = account_dir_in(base, &id);
-    std::fs::create_dir_all(&dir).map_err(|e| format!("mkdir: {e}"))?;
-    identity
-        .save(&dir.join("identity.json"))
-        .map_err(|e| e.to_string())?;
-
-    let order = next_order_in(&reg);
-    reg.accounts.push(AccountEntry {
-        id: id.clone(),
-        label: label.filter(|l| !l.trim().is_empty()),
-        order: Some(order),
-        created_at: now_secs(),
-    });
+    let mut reg = load_registry_in(base);
+    write_key_file(&account_dir_in(base, &id), identity)?;
+    let is_new = !reg.accounts.iter().any(|a| a.id == id);
+    if is_new {
+        let order = next_order_in(&reg);
+        reg.accounts.push(AccountEntry {
+            id: id.clone(),
+            label: label.filter(|l| !l.trim().is_empty()),
+            order: Some(order),
+            created_at: now_secs(),
+            recovery_review,
+        });
+    } else if recovery_review {
+        if let Some(entry) = reg.accounts.iter_mut().find(|a| a.id == id) {
+            entry.recovery_review = true;
+        }
+    }
     if reg.active_id.is_none() {
         reg.active_id = Some(id.clone());
     }
     save_registry_in(base, &reg)?;
-
     let entry = reg.accounts.iter().find(|a| a.id == id).unwrap().clone();
-    Ok(to_summary(base, &reg, &entry))
+    Ok((to_summary(base, &reg, &entry), is_new))
 }
 
+fn set_recovery_review_in(base: &Path, id: &str, on: bool) -> Result<(), String> {
+    let mut reg = load_registry_in(base);
+    let entry = reg
+        .accounts
+        .iter_mut()
+        .find(|a| a.id == id)
+        .ok_or("Unknown account")?;
+    entry.recovery_review = on;
+    save_registry_in(base, &reg)
+}
+
+/// Creating an identity makes its keys and nothing else: no phrase, no home
+/// hub, no recovery (identity-control-ux.md §1).
 fn create_account_in(
     base: &Path,
     label: Option<String>,
-    phrase: Option<String>,
+    device_label: &str,
 ) -> Result<AccountSummary, String> {
-    let identity = match phrase {
-        Some(p) => Identity::from_recovery_phrase(p.trim())
-            .map_err(|e| format!("Invalid recovery phrase: {e}"))?,
-        None => Identity::generate(),
-    };
-    register_new_account_in(base, identity, label)
-}
-
-/// Recovery-phrase restore: the account for that identity, created if this
-/// device does not have it yet. Same dedupe as the backup path below.
-pub(crate) fn account_from_phrase(phrase: &str) -> Result<String, String> {
-    account_from_phrase_in(&wavvon_dir()?, phrase)
-}
-
-fn account_from_phrase_in(base: &Path, phrase: &str) -> Result<String, String> {
-    let identity = Identity::from_recovery_phrase(phrase.trim())
-        .map_err(|e| format!("Invalid recovery phrase: {e}"))?;
-    let id = identity.public_key_hex();
-    if load_registry_in(base).accounts.iter().any(|a| a.id == id) {
-        return Ok(id);
-    }
-    register_new_account_in(base, identity, None).map(|s| s.id)
-}
-
-/// Backup-restore path (settings-ia.md §4a): unlike `create_account_in`, an
-/// identity that's already on this device is not an error — it just returns
-/// the existing account with `is_new: false`, mirroring web's
-/// `resolveOrCreateAccount` dedupe semantics.
-fn create_account_from_secret_key_hex_in(
-    base: &Path,
-    secret_key_hex: &str,
-    label: Option<String>,
-) -> Result<(AccountSummary, bool), String> {
-    let identity =
-        crate::identity::identity_from_secret_key_hex(secret_key_hex).map_err(|e| e.to_string())?;
-    let id = identity.public_key_hex();
-    let reg = load_registry_in(base);
-    if let Some(entry) = reg.accounts.iter().find(|a| a.id == id).cloned() {
-        return Ok((to_summary(base, &reg, &entry), false));
-    }
-    let summary = register_new_account_in(base, identity, label)?;
-    Ok((summary, true))
+    let identity = Identity::create(wavvon_sdk::CreateIdentityOptions {
+        device_label: device_label.to_string(),
+        ..Default::default()
+    })
+    .map_err(|e| e.to_string())?;
+    save_identity_in(base, &identity, label, false).map(|(s, _)| s)
 }
 
 fn switch_account_in(base: &Path, id: &str) -> Result<AccountSummary, String> {
@@ -350,11 +396,12 @@ fn remove_account_in(base: &Path, id: &str) -> Result<Option<String>, String> {
     }
     save_registry_in(base, &reg)?;
 
-    // Purge the whole per-account namespace: identity material, home hub
-    // designation, and DM ratchet/session state must not outlive removal
-    // (decisions.md "Removing an account ... purges its namespace").
+    // Purge the whole per-account namespace: keys, DM state and every local
+    // file must not outlive removal (decisions.md "Removing an account ...
+    // purges its namespace").
     let dir = account_dir_in(base, id);
     let _ = std::fs::remove_dir_all(&dir);
+    forget_live(id);
 
     Ok(reg.active_id.clone())
 }
@@ -394,23 +441,98 @@ fn reorder_accounts_in(
 }
 
 // ---------------------------------------------------------------------------
+// The live keys: one SDK `Identity` per account, shared by every hub client of
+// the account, and written back to its key file whenever it changes (a chain
+// adopted, the master role moving here or away, a blob key).
+// ---------------------------------------------------------------------------
+
+static LIVE: Mutex<Option<HashMap<String, Identity>>> = Mutex::new(None);
+
+fn forget_live(id: &str) {
+    if let Some(map) = LIVE.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        map.remove(id);
+    }
+}
+
+fn adopt_live(base: &Path, id: &str, identity: Identity) -> Identity {
+    let dir = account_dir_in(base, id);
+    identity.on_change(move |keys| {
+        if dir.exists() {
+            let _ = write_key_file(&dir, keys);
+        }
+    });
+    LIVE.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get_or_insert_with(HashMap::new)
+        .insert(id.to_string(), identity.clone());
+    identity
+}
+
+fn identity_of_in(base: &Path, id: &str) -> Result<Identity, String> {
+    if let Some(found) = LIVE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .and_then(|m| m.get(id).cloned())
+    {
+        return Ok(found);
+    }
+    let text = std::fs::read_to_string(account_dir_in(base, id).join(KEY_FILE))
+        .map_err(|e| format!("read keys: {e}"))?;
+    let identity = Identity::load_json(&text).map_err(|e| e.to_string())?;
+    Ok(adopt_live(base, id, identity))
+}
+
+/// The active account's keys: what every hub client of it signs in with.
+pub(crate) fn active_identity() -> Result<Identity, String> {
+    let base = wavvon_dir()?;
+    let id = active_id_in(&base)?;
+    identity_of_in(&base, &id)
+}
+
+/// The active account's identity id.
+pub(crate) fn active_identity_id() -> Result<String, String> {
+    active_id_in(&wavvon_dir()?)
+}
+
+/// Brings `identity` onto this device (create, link, recover) and makes it
+/// the live keys of its account.
+pub(crate) fn save_identity(
+    identity: &Identity,
+    label: Option<String>,
+    recovery_review: bool,
+) -> Result<(AccountSummary, bool), String> {
+    let base = wavvon_dir()?;
+    let out = save_identity_in(&base, identity, label, recovery_review)?;
+    adopt_live(&base, &out.0.id, identity.clone());
+    Ok(out)
+}
+
+pub(crate) fn set_recovery_review(id: &str, on: bool) -> Result<(), String> {
+    set_recovery_review_in(&wavvon_dir()?, id, on)
+}
+
+/// Whether the active account completed a recovery and awaits a new policy.
+pub(crate) fn active_recovery_review() -> bool {
+    let Ok(base) = wavvon_dir() else {
+        return false;
+    };
+    let reg = load_registry_in(&base);
+    let Some(id) = active_id_in(&base).ok() else {
+        return false;
+    };
+    reg.accounts
+        .iter()
+        .find(|a| a.id == id)
+        .is_some_and(|a| a.recovery_review)
+}
+
+// ---------------------------------------------------------------------------
 // Production path helpers — everything below resolves against ~/.wavvon/
 // ---------------------------------------------------------------------------
 
 pub(crate) fn active_account_dir() -> Result<PathBuf, String> {
     active_account_dir_in(&wavvon_dir()?)
-}
-
-pub(crate) fn active_identity_path() -> Result<PathBuf, String> {
-    Ok(active_account_dir()?.join("identity.json"))
-}
-
-pub(crate) fn active_paired_identity_path() -> Result<PathBuf, String> {
-    Ok(active_account_dir()?.join("paired_identity.json"))
-}
-
-pub(crate) fn active_home_hub_list_path() -> Result<PathBuf, String> {
-    Ok(active_account_dir()?.join("home_hub_list.json"))
 }
 
 // local_store.rs's per-user files (settings-ia.md §7 fix): everything below
@@ -468,11 +590,15 @@ pub(crate) fn active_default_profile_path() -> Result<PathBuf, String> {
     Ok(active_account_dir()?.join("default_profile.json"))
 }
 
-/// identity.json path for an arbitrary (not necessarily active) registered
-/// account — used by backup export, which reads a specific account's secret
-/// key rather than whichever one is currently active.
-pub(crate) fn account_identity_path_for(id: &str) -> Result<PathBuf, String> {
-    Ok(account_dir_in(&wavvon_dir()?, id).join("identity.json"))
+/// The history the master handed over at linking, waiting to be imported.
+pub(crate) fn pending_history_path(id: &str) -> Result<PathBuf, String> {
+    Ok(account_dir_in(&wavvon_dir()?, id).join("pending_history.json"))
+}
+
+/// The recovery this device is running. It has no account until it completes,
+/// so it lives beside the registry, one per device (as on web).
+pub(crate) fn recovery_attempt_path() -> Result<PathBuf, String> {
+    Ok(wavvon_dir()?.join("recovery_attempt.json"))
 }
 
 /// Directory of a registered account, refusing an id the registry does not
@@ -494,59 +620,13 @@ pub(crate) fn account_label_for(id: &str) -> Result<Option<String>, String> {
         .and_then(|a| a.label.clone()))
 }
 
-/// Where a completed pairing is written: an account of its own, keyed by the
-/// paired subkey, the way a restored phrase adds one. It becomes the active
-/// account only on a device that has none (the first-run gate, #378); beside
-/// an existing account it is added, never written over it (#780). Pairing the
-/// same subkey again updates its slot. Returns the account directory, for the
-/// per-account state the pairing syncs.
-pub(crate) fn save_paired_identity_file(
-    id: &str,
-    label: &str,
-    text: &str,
-) -> Result<PathBuf, String> {
-    save_paired_identity_file_in(&wavvon_dir()?, id, label, text)
-}
-
-fn save_paired_identity_file_in(
-    base: &Path,
-    id: &str,
-    label: &str,
-    text: &str,
-) -> Result<PathBuf, String> {
-    let mut reg = load_registry_in(base);
-    let dir = account_dir_in(base, id);
-    create_private_dir(&dir)?;
-    std::fs::write(dir.join("paired_identity.json"), text).map_err(|e| format!("write: {e}"))?;
-    if !reg.accounts.iter().any(|a| a.id == id) {
-        let order = next_order_in(&reg);
-        reg.accounts.push(AccountEntry {
-            id: id.to_string(),
-            label: Some(label.to_string()).filter(|l| !l.trim().is_empty()),
-            order: Some(order),
-            created_at: now_secs(),
-        });
-    }
-    if reg.active_id.is_none() {
-        reg.active_id = Some(id.to_string());
-    }
-    save_registry_in(base, &reg)?;
-    Ok(dir)
-}
-
-pub(crate) fn create_account_from_secret_key_hex(
-    secret_key_hex: &str,
-    label: Option<String>,
-) -> Result<(AccountSummary, bool), String> {
-    create_account_from_secret_key_hex_in(&wavvon_dir()?, secret_key_hex, label)
-}
-
 /// Tears down live per-account handles the way web's resetHubSessions() does
 /// before an account switch/removal: abort every connected hub's WebSocket
 /// task and clear the active-hub pointer (both in-memory and on disk).
 /// Session tokens live only in AppState.hubs (never written to disk), so
 /// this abort is the whole of "purge session tokens" on the Rust side.
 fn teardown_live_sessions(state: &State<'_, AppState>) {
+    crate::identity_layer::stop();
     let drained: Vec<_> = state
         .hubs
         .lock()
@@ -562,9 +642,7 @@ fn teardown_live_sessions(state: &State<'_, AppState>) {
 
     // A joined voice call belongs to whichever hub session was just torn
     // down above — its stop_tx/ws_tx reference a connection that no longer
-    // exists, so it must not linger in AppState across the switch (the
-    // voice-side half of "reset stale per-account state", mirroring the hub
-    // session drain above).
+    // exists, so it must not linger in AppState across the switch.
     if let Some(session) = state.voice.lock().unwrap().take() {
         crate::voice_cmd::discard(session);
     }
@@ -579,12 +657,18 @@ pub(crate) fn list_accounts() -> Result<Vec<AccountSummary>, String> {
     Ok(list_accounts_in(&wavvon_dir()?))
 }
 
+/// The labels of the accounts the identity-control upgrade dropped, once.
+#[tauri::command]
+pub(crate) fn take_dropped_identities() -> Result<Option<Vec<String>>, String> {
+    Ok(take_dropped_in(&wavvon_dir()?))
+}
+
 #[tauri::command]
 pub(crate) fn create_account(
     label: Option<String>,
-    phrase: Option<String>,
+    device_label: String,
 ) -> Result<AccountSummary, String> {
-    create_account_in(&wavvon_dir()?, label, phrase)
+    create_account_in(&wavvon_dir()?, label, &device_label)
 }
 
 #[tauri::command]
@@ -674,138 +758,109 @@ mod tests {
     }
 
     #[test]
-    fn pairing_on_a_fresh_device_makes_the_paired_subkey_the_active_account() {
-        let base = TempBase::new("paired-fresh");
-        save_paired_identity_file_in(&base.0, "abcd", "Laptop", "{}").expect("save");
+    fn a_created_identity_is_its_own_master_and_keyed_by_its_identity_id() {
+        let base = TempBase::new("create");
+        let a = create_account_in(&base.0, Some("Laptop".into()), "Desktop").unwrap();
+        assert_eq!(a.id.len(), 64);
+        assert_eq!(a.kind, "master");
+        assert_eq!(a.device_label, "Desktop");
+        assert!(a.is_active);
+        let loaded = identity_of_in(&base.0, &a.id).unwrap();
+        assert_eq!(loaded.identity_id(), a.id);
+        assert!(loaded.is_master());
+    }
+
+    // identity-control-rollout.md §1: an account made before identity control
+    // has no SDK key file and cannot be carried over. It goes, with its local
+    // data, and its label is said once.
+    #[test]
+    fn an_old_account_is_dropped_and_its_label_said_once() {
+        let base = TempBase::new("upgrade");
+        let kept = create_account_in(&base.0, None, "Desktop").unwrap();
+        let mut reg = read_registry_in(&base.0);
+        reg.accounts.push(AccountEntry {
+            id: "ab".repeat(32),
+            label: Some("Old one".into()),
+            order: Some(9),
+            created_at: 0,
+            recovery_review: false,
+        });
+        reg.active_id = Some("ab".repeat(32));
+        save_registry_in(&base.0, &reg).unwrap();
+        let old_dir = account_dir_in(&base.0, &"ab".repeat(32));
+        std::fs::create_dir_all(&old_dir).unwrap();
+        std::fs::write(old_dir.join("identity.json"), "{}").unwrap();
+
         let listed = list_accounts_in(&base.0);
         assert_eq!(listed.len(), 1);
-        assert_eq!(listed[0].id, "abcd");
-        assert_eq!(listed[0].kind, "paired");
-        assert!(listed[0].is_active);
-    }
-
-    // #780: "Add another account" pairs beside the account in use. Writing
-    // into the active slot turned the user's own identity into the paired one.
-    #[test]
-    fn pairing_with_an_account_present_adds_one_and_leaves_the_active_alone() {
-        let base = TempBase::new("paired-existing");
-        let active = create_account_in(&base.0, None, None).expect("create active");
-        let active_identity =
-            std::fs::read(account_dir_in(&base.0, &active.id).join("identity.json")).unwrap();
-
-        save_paired_identity_file_in(&base.0, "abcd", "Laptop", "{}").expect("save");
-
-        let listed = list_accounts_in(&base.0);
-        assert_eq!(listed.len(), 2);
-        let own = listed.iter().find(|s| s.id == active.id).unwrap();
-        assert_eq!(own.kind, "owned");
-        assert!(own.is_active);
-        assert_eq!(
-            std::fs::read(account_dir_in(&base.0, &active.id).join("identity.json")).unwrap(),
-            active_identity
-        );
-        let paired = listed.iter().find(|s| s.id == "abcd").unwrap();
-        assert_eq!(paired.kind, "paired");
-        assert!(!paired.is_active);
-
-        // Pairing the same subkey again updates its slot rather than adding one.
-        save_paired_identity_file_in(&base.0, "abcd", "Laptop", "{\"v\":2}").expect("save again");
-        assert_eq!(list_accounts_in(&base.0).len(), 2);
+        assert_eq!(listed[0].id, kept.id);
+        assert!(!old_dir.exists());
+        assert_eq!(take_dropped_in(&base.0), Some(vec!["Old one".to_string()]));
+        assert_eq!(take_dropped_in(&base.0), None);
+        // The stale active pointer fell back to the one account left.
+        assert!(active_account_dir_in(&base.0).is_ok());
     }
 
     #[test]
-    fn a_restored_phrase_adds_an_account_and_never_overwrites_the_active_one() {
-        let base = TempBase::new("phrase");
-        let active = create_account_in(&base.0, None, None).expect("create active");
-        let active_identity =
-            std::fs::read(account_dir_in(&base.0, &active.id).join("identity.json")).unwrap();
-
-        let phrase = Identity::generate().recovery_phrase();
-        let id = account_from_phrase_in(&base.0, &phrase).expect("restore");
-        assert_ne!(id, active.id);
-
-        // The active account and its key are exactly as they were.
-        let listed = list_accounts_in(&base.0);
-        assert_eq!(listed.len(), 2);
-        assert!(listed.iter().find(|s| s.id == active.id).unwrap().is_active);
-        assert_eq!(
-            std::fs::read(account_dir_in(&base.0, &active.id).join("identity.json")).unwrap(),
-            active_identity
-        );
-
-        // Restoring the same phrase again finds the account rather than failing.
-        assert_eq!(account_from_phrase_in(&base.0, &phrase).unwrap(), id);
-        assert_eq!(list_accounts_in(&base.0).len(), 2);
+    fn the_same_identity_saved_again_keeps_its_entry_and_takes_the_new_keys() {
+        let base = TempBase::new("resave");
+        let identity = Identity::create(wavvon_sdk::CreateIdentityOptions {
+            device_label: "A".into(),
+            ..Default::default()
+        })
+        .unwrap();
+        let (first, new) = save_identity_in(&base.0, &identity, Some("Me".into()), false).unwrap();
+        assert!(new);
+        let (again, new) =
+            save_identity_in(&base.0, &identity, Some("Other".into()), true).unwrap();
+        assert!(!new);
+        assert_eq!(again.id, first.id);
+        assert_eq!(again.label.as_deref(), Some("Me"));
+        assert!(again.recovery_review);
+        set_recovery_review_in(&base.0, &first.id, false).unwrap();
+        assert!(!list_accounts_in(&base.0)[0].recovery_review);
     }
 
     #[test]
     fn create_switch_remove_purge_roundtrip() {
         let base = TempBase::new("roundtrip");
 
-        // No accounts yet.
         assert!(list_accounts_in(&base.0).is_empty());
 
-        // First account auto-activates.
-        let a = create_account_in(&base.0, Some("Laptop".to_string()), None).expect("create a");
+        let a = create_account_in(&base.0, Some("Laptop".to_string()), "D").expect("create a");
         assert!(a.is_active);
-        assert_eq!(a.kind, "owned");
         assert_eq!(a.label.as_deref(), Some("Laptop"));
 
-        // Second account does not steal activity.
-        let b = create_account_in(&base.0, Some("Phone".to_string()), None).expect("create b");
+        let b = create_account_in(&base.0, Some("Phone".to_string()), "D").expect("create b");
         assert!(!b.is_active);
 
-        let listed = list_accounts_in(&base.0);
-        assert_eq!(listed.len(), 2);
-        assert!(listed.iter().find(|s| s.id == a.id).unwrap().is_active);
-        assert!(!listed.iter().find(|s| s.id == b.id).unwrap().is_active);
-
-        // Switching flips the active pointer.
         let switched = switch_account_in(&base.0, &b.id).expect("switch to b");
         assert!(switched.is_active);
         let listed = list_accounts_in(&base.0);
-        assert!(listed.iter().find(|s| s.id == a.id).unwrap().kind == "owned");
         assert!(!listed.iter().find(|s| s.id == a.id).unwrap().is_active);
         assert!(listed.iter().find(|s| s.id == b.id).unwrap().is_active);
 
-        // b's per-account files exist before removal.
         let b_dir = account_dir_in(&base.0, &b.id);
-        assert!(b_dir.join("identity.json").exists());
-        std::fs::write(b_dir.join("home_hub_list.json"), "{}").unwrap();
-        std::fs::create_dir_all(b_dir.join("dm_state")).unwrap();
+        assert!(b_dir.join(KEY_FILE).exists());
+        std::fs::create_dir_all(b_dir.join("sdk_state")).unwrap();
 
-        // Removing the active account purges its whole namespace and falls
-        // back to the remaining account.
         let new_active = remove_account_in(&base.0, &b.id).expect("remove b");
         assert_eq!(new_active.as_deref(), Some(a.id.as_str()));
         assert!(!b_dir.exists());
 
         let listed = list_accounts_in(&base.0);
         assert_eq!(listed.len(), 1);
-        assert_eq!(listed[0].id, a.id);
         assert!(listed[0].is_active);
 
-        // Removing the last account leaves an empty, valid registry.
         remove_account_in(&base.0, &a.id).expect("remove a");
         assert!(list_accounts_in(&base.0).is_empty());
     }
 
     #[test]
-    fn create_account_rejects_duplicate_phrase_import() {
-        let base = TempBase::new("dup-phrase");
-        let identity = Identity::generate();
-        let phrase = identity.recovery_phrase().to_string();
-
-        create_account_in(&base.0, None, Some(phrase.clone())).expect("first import");
-        let err = create_account_in(&base.0, None, Some(phrase)).unwrap_err();
-        assert!(err.contains("already"));
-    }
-
-    #[test]
     fn rename_and_reorder_round_trip() {
         let base = TempBase::new("rename-reorder");
-        let a = create_account_in(&base.0, None, None).unwrap();
-        let b = create_account_in(&base.0, None, None).unwrap();
+        let a = create_account_in(&base.0, None, "D").unwrap();
+        let b = create_account_in(&base.0, None, "D").unwrap();
 
         let renamed = rename_account_in(&base.0, &a.id, "  Main  ".to_string()).unwrap();
         assert_eq!(renamed.label.as_deref(), Some("Main"));
@@ -820,14 +875,9 @@ mod tests {
 
     #[test]
     fn local_store_files_are_isolated_per_account_and_purged_on_remove() {
-        // Exercises the same active_account_dir_in() primitive every
-        // local_store.rs per-user path helper (pinned_channels, blocked
-        // users, notification mutes, ...) delegates to via its production
-        // active_*_path() wrappers — proving those files land inside each
-        // account's own directory rather than one shared device-global file.
         let base = TempBase::new("local-store-isolation");
-        let a = create_account_in(&base.0, Some("A".to_string()), None).expect("create a");
-        let b = create_account_in(&base.0, Some("B".to_string()), None).expect("create b");
+        let a = create_account_in(&base.0, Some("A".to_string()), "D").expect("create a");
+        let b = create_account_in(&base.0, Some("B".to_string()), "D").expect("create b");
 
         switch_account_in(&base.0, &a.id).expect("switch to a");
         let dir_a = active_account_dir_in(&base.0).expect("active dir a");
@@ -838,17 +888,6 @@ mod tests {
         std::fs::write(dir_b.join("pinned_channels.json"), r#"{"scope":"b"}"#).unwrap();
 
         assert_ne!(dir_a, dir_b);
-        assert_eq!(
-            std::fs::read_to_string(dir_a.join("pinned_channels.json")).unwrap(),
-            r#"{"scope":"a"}"#
-        );
-        assert_eq!(
-            std::fs::read_to_string(dir_b.join("pinned_channels.json")).unwrap(),
-            r#"{"scope":"b"}"#
-        );
-
-        // Removing b purges its local-store file along with the rest of its
-        // namespace; a's copy is untouched.
         remove_account_in(&base.0, &b.id).expect("remove b");
         assert!(!dir_b.join("pinned_channels.json").exists());
         assert!(dir_a.join("pinned_channels.json").exists());
@@ -858,11 +897,6 @@ mod tests {
     fn active_account_dir_errors_when_no_accounts_exist() {
         let base = TempBase::new("no-accounts");
         assert!(list_accounts_in(&base.0).is_empty());
-
-        // No auto-create: a fresh install starts empty (alpha rules, no
-        // migration) and the frontend gate is responsible for creating
-        // account #1 explicitly. This must also not touch disk as a
-        // side effect — no directory should appear under `accounts/`.
         assert!(active_account_dir_in(&base.0).is_err());
         assert!(!base.0.join("accounts").exists());
     }

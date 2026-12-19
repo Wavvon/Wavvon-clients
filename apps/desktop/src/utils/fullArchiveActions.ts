@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { type Conversation, type DmMessageFull } from "@wavvon/core";
 import { suggestArchiveFilename } from "@wavvon/sdk";
+import i18n from "@wavvon/i18n";
 import {
   buildDmArchiveConversation,
   planRestore,
@@ -30,7 +31,6 @@ interface ArchiveStores {
 
 interface OpenedArchive {
   account_id: string;
-  was_first_account: boolean;
   archive: RestorableArchive;
   existing: ArchiveStores;
 }
@@ -80,7 +80,12 @@ export function buildFullArchiveActions(fileFilterName: string, cooldownMessage:
       return { name: path.split(/[\\/]/).pop() || path, source: path };
     },
     async restoreArchive(path, passphrase) {
-      const { account_id, was_first_account, archive, existing } = await invoke<OpenedArchive>("open_full_archive", { path, passphrase });
+      // The archive carries data, not the identity: it restores into the
+      // identity when this device holds it (created, linked or recovered here).
+      const opened = await invoke<OpenedArchive>("open_full_archive", { path, passphrase }).catch((e: unknown) => {
+        throw new Error(String(e) === "archive_identity_missing" ? i18n.t("archive.restore.identity_missing") : String(e));
+      });
+      const { account_id, archive, existing } = opened;
       const plan = planRestore(
         archive,
         {
@@ -101,7 +106,7 @@ export function buildFullArchiveActions(fileFilterName: string, cooldownMessage:
       await restoreLanguages(plan.newLanguages, deviceLanguageStore);
       saveAllDrafts(plan.drafts);
       if (plan.mentionPingEnabled !== null) localStorage.setItem(MENTION_PING_KEY, plan.mentionPingEnabled ? "1" : "0");
-      return { accountId: account_id, summary: plan.summary, wasFirstAccount: was_first_account };
+      return { accountId: account_id, summary: plan.summary, wasFirstAccount: false };
     },
     async switchAccount(id) {
       const refused = await switchAccountGuarded(id);

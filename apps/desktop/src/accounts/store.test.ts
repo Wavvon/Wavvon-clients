@@ -27,7 +27,7 @@ describe("switchAccountGuarded", () => {
   });
 
   it("refuses within the cooldown window after a successful switch", async () => {
-    invokeMock.mockResolvedValue({ id: "acct-1", label: null, order: 1, is_active: true, kind: "owned" });
+    invokeMock.mockResolvedValue({ id: "acct-1", label: null, order: 1, is_active: true, kind: "master", device_label: "Desktop", recovery_review: false });
     const first = await switchAccountGuarded("acct-1", 10_000);
     expect(first).toBeNull();
     expect(invokeMock).toHaveBeenCalledTimes(1);
@@ -38,7 +38,7 @@ describe("switchAccountGuarded", () => {
   });
 
   it("allows a switch again once the cooldown has elapsed", async () => {
-    invokeMock.mockResolvedValue({ id: "acct-1", label: null, order: 1, is_active: true, kind: "owned" });
+    invokeMock.mockResolvedValue({ id: "acct-1", label: null, order: 1, is_active: true, kind: "master", device_label: "Desktop", recovery_review: false });
     await switchAccountGuarded("acct-1", 20_000);
     const later = await switchAccountGuarded("acct-2", 24_001); // just past 4000ms
     expect(later).toBeNull();

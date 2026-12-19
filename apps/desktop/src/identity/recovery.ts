@@ -1,0 +1,161 @@
+import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-shell";
+import { recoveryPolicyWarnings, type Factor } from "@wavvon/sdk";
+import i18n from "@wavvon/i18n";
+import type {
+  BackupHint,
+  DraftGuardian,
+  GuardianKind,
+  PolicyReview,
+  RecoverActions,
+  RecoveryAdminRequest,
+  RecoveryAttemptView,
+  RecoveryQueueActions,
+  RecoverySetupActions,
+} from "@wavvon/ui";
+import type { AccountSummary } from "../accounts/store";
+import {
+  addIdentityNotice,
+  dropApproval,
+  guardianNotes,
+  refreshIdentityStatus,
+  saveGuardianNotes,
+  type StoredApproval,
+} from "./status";
+
+// The recovery screens' actions over the Rust shell's recovery.rs, the
+// desktop half of web's platform/commands/recovery.ts. The secrets of the
+// guardians being added (a new phrase, passkey baselines) stay in Rust until
+// the policy is signed.
+
+const noScheme = (u: string) => u.replace(/^https?:\/\//, "");
+
+function guardianArgs(guardians: DraftGuardian[]) {
+  return guardians.map((g) => ({ factorId: g.factorId, kind: g.kind }));
+}
+
+interface PolicyCheck {
+  single_hub: string | null;
+  refusal: string | null;
+  factors: Factor[];
+}
+
+// ---- the master's setup (identity-control-ux.md §3) ----
+
+export function recoverySetupActions(): RecoverySetupActions {
+  return {
+    async saveHomeHubs(urls) {
+      await invoke("recovery_save_home_hubs", { urls });
+      await refreshIdentityStatus();
+    },
+    adminHubs: (urls) => invoke<string[]>("recovery_admin_hubs", { urls }),
+    newPhrase: () => invoke<{ factorId: string; words: string[] }>("recovery_new_phrase"),
+    enrolTotp: () => invoke<{ factorId: string; otpauthUri: string; secret: string }>("recovery_enrol_totp"),
+    async confirmTotp(factorId, code) {
+      await invoke("recovery_confirm_totp", { factorId, code });
+    },
+    startPasskey: () => invoke<string>("recovery_start_passkey"),
+    // The ceremony runs on the hub's own page, in the system browser.
+    async registerPasskey(_factorId, hubUrl) {
+      const page = await invoke<string>("recovery_register_passkey", { hubUrl }).catch((e: unknown) => {
+        throw new Error(String(e).startsWith("no_session") ? i18n.t("identity.wizard.passkey.no_session", { hub: hubUrl }) : String(e));
+      });
+      await open(page);
+    },
+    passkeyHubs: (factorId) => invoke<string[]>("recovery_passkey_hubs", { factorId }),
+    adminGuardian: (hubUrl) => invoke<string>("recovery_admin_guardian", { hubUrl }),
+    friendUnavailable: i18n.t("identity.wizard.friend.unavailable"),
+    async review(guardians, threshold, waitDays): Promise<PolicyReview> {
+      const check = await invoke<PolicyCheck>("recovery_review", { guardians: guardianArgs(guardians), threshold, waitDays });
+      // The one refusal a user can meet: a single home hub could complete a
+      // recovery alone (identity-recovery-guardians.md §4). Say what to add.
+      const refusal = check.single_hub
+        ? i18n.t("identity.wizard.review.single_hub", { hub: noScheme(check.single_hub) })
+        : check.refusal;
+      const places = Object.fromEntries(guardians.map((g) => [g.factorId, g.place]));
+      const samePlace = recoveryPolicyWarnings({ threshold, factors: check.factors }, places)
+        .flatMap((w) => (w.kind === "same_place" ? [{ factorIds: w.factorIds, place: w.place }] : []));
+      return { refusal, samePlace };
+    },
+    async sign(guardians, threshold, waitDays) {
+      await invoke("recovery_sign", { guardians: guardianArgs(guardians), threshold, waitDays });
+      const notes = guardianNotes();
+      const next: typeof notes = {};
+      for (const g of guardians) {
+        next[g.factorId] = { ...notes[g.factorId], label: g.label, place: g.place, addedAt: g.addedAt ?? notes[g.factorId]?.addedAt, friendId: g.friendId };
+      }
+      saveGuardianNotes(next);
+      await refreshIdentityStatus();
+    },
+  };
+}
+
+// ---- the master's answer to a recovery (identity-control-ux.md §6) ----
+
+export async function cancelOwnRecovery(requestHash: string, provenKinds: GuardianKind[]): Promise<void> {
+  await invoke("recovery_cancel", { requestHash });
+  if (provenKinds.length) addIdentityNotice({ id: crypto.randomUUID(), kind: "recovery_cancelled", provenKinds });
+  await refreshIdentityStatus();
+}
+
+// ---- a friend's approval (identity-control-ux.md §6) ----
+
+export async function approveFriendRecovery(a: StoredApproval): Promise<void> {
+  await invoke("recovery_approve_friend", {
+    approval: {
+      identityId: a.identityId,
+      requestId: a.requestId,
+      requestHash: a.requestHash,
+      factorId: a.factorId,
+      salt: a.salt,
+      runningHubUrl: a.runningHubUrl,
+    },
+  });
+  dropApproval(a.requestHash);
+}
+
+export function declineFriendRecovery(requestHash: string): void {
+  dropApproval(requestHash);
+}
+
+// ---- a hub admin's queue (identity-recovery-guardians.md §2) ----
+
+export function adminRecoveryQueue(hubUrl: string): RecoveryQueueActions {
+  return {
+    list: () => invoke<RecoveryAdminRequest[]>("recovery_admin_list", { hubUrl }),
+    decide: async (r, decision) => {
+      await invoke("recovery_admin_decide", { hubUrl, requestHash: r.request_hash, factorId: r.factor_id, approve: decision === "approve" });
+    },
+  };
+}
+
+// ---- the recovering device (identity-control-ux.md §7) ----
+
+/** The attempt running on this device, as its status page shows it; null when there is none. */
+export function currentRecoveryAttempt(): Promise<RecoveryAttemptView | null> {
+  return invoke<RecoveryAttemptView | null>("recovery_current").catch(() => null);
+}
+
+/** `onRecovered` gets the new account: the caller switches to it. */
+export function recoverActions(onRecovered: (account: AccountSummary) => void): RecoverActions {
+  return {
+    openBackup: (password): Promise<BackupHint | null> =>
+      invoke<BackupHint | null>("open_account_backup", { passphrase: password, filterName: i18n.t("settings.account.identity_backup.file_filter") }),
+    findByPhrase: (hubUrl, words) => invoke<string[]>("recovery_find_by_phrase", { hubUrl, words }),
+    start: (identityId, hubs, deviceLabel, words) =>
+      invoke<RecoveryAttemptView>("recovery_start", { identityId, hubs, deviceLabel, words: words ?? null }),
+    provePhrase: (words) => invoke<RecoveryAttemptView>("recovery_prove_phrase", { words }),
+    proveTotp: (factorId, code) => invoke<RecoveryAttemptView>("recovery_prove_totp", { factorId, code }),
+    async openPasskeyPage(factorId, index) {
+      const url = await invoke<string | null>("recovery_passkey_page", { factorId, index });
+      if (url) await open(url);
+    },
+    refresh: () => invoke<RecoveryAttemptView>("recovery_refresh"),
+    async complete() {
+      onRecovered(await invoke<AccountSummary>("recovery_complete"));
+    },
+    async abandon() {
+      await invoke("recovery_abandon");
+    },
+  };
+}

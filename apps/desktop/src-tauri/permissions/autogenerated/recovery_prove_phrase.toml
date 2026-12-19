@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-recovery-prove-phrase"
+description = "Enables the recovery_prove_phrase command without any pre-configured scope."
+commands.allow = ["recovery_prove_phrase"]
+
+[[permission]]
+identifier = "deny-recovery-prove-phrase"
+description = "Denies the recovery_prove_phrase command without any pre-configured scope."
+commands.deny = ["recovery_prove_phrase"]

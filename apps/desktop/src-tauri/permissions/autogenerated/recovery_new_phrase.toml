@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-recovery-new-phrase"
+description = "Enables the recovery_new_phrase command without any pre-configured scope."
+commands.allow = ["recovery_new_phrase"]
+
+[[permission]]
+identifier = "deny-recovery-new-phrase"
+description = "Denies the recovery_new_phrase command without any pre-configured scope."
+commands.deny = ["recovery_new_phrase"]

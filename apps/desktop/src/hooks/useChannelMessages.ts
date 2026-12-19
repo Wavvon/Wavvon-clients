@@ -28,8 +28,6 @@ export interface ChannelMessagesParams {
   clearAllTyping: () => void;
   setError: (msg: string) => void;
   setToast: (msg: string) => void;
-  /** Your own message reached the hub (text, voice note or sticker). */
-  onMessageSent?: () => void;
   // The alliance axis lives in useAlliances (packages/ui) on both clients;
   // this hook only wires it to the composer and the channel selection.
   selectedAllianceChannel: SelectedAllianceChannel | null;
@@ -104,7 +102,6 @@ type PendingNotifEntry = {
 };
 
 export function useChannelMessages({
-  onMessageSent,
   activeHubIdRef,
   publicKeyRef,
   myDisplayNameRef,
@@ -470,7 +467,6 @@ export function useChannelMessages({
   async function handleSendSticker(channelId: string, stickerId: string) {
     const msg = await invoke<Message>("send_message", { channelId, content: "", stickerId });
     setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
-    onMessageSent?.();
   }
 
   async function handleSend() {
@@ -501,7 +497,6 @@ export function useChannelMessages({
         if (prev.some((m) => m.id === msg.id)) return prev;
         return [...prev, msg];
       });
-      onMessageSent?.();
     } catch (e) {
       const wait = slowmodeRetryAfter(String(e));
       setError(wait === null ? String(e) : i18n.t("channel.slowmode_wait", { seconds: wait }));
@@ -530,7 +525,6 @@ export function useChannelMessages({
     });
     setReplyTarget(null);
     setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
-    onMessageSent?.();
   }
 
   async function handleSendAllianceMessage() {
@@ -540,7 +534,6 @@ export function useChannelMessages({
       if (seq === openSeqRef.current) setInputText("");
       const hubId = activeHubIdRef.current;
       if (hubId) clearDraft(allianceDraftKey(hubId, selectedAllianceChannel.alliance_id, selectedAllianceChannel.channel.channel_id));
-      onMessageSent?.();
     }
   }
 

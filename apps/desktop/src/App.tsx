@@ -29,13 +29,16 @@ import { useKeybindings, formatBinding, KEYBINDS_SETTING, type KeybindStorage } 
 import { useSavedList } from "./hooks/useSavedList";
 import { PendingApplication } from "./components/PendingApplication";
 import { AppLaunchCard, DiscoverPage, Lobby, type CreateEventPayload, type HubEvent, type Poll, ClockIcon, HubRefusedPanel, SettingsModal } from "@wavvon/ui";
-import { useConfirm, useNoticeToast, useVoiceKickedUx, NoticeToast, VoiceMoveMenu, VoiceMoveToast, VoiceMovePromptModal, IdentityBackupPrompt, SearchBar, moveChannelOptions } from "@wavvon/ui";
+import { useConfirm, useNoticeToast, useVoiceKickedUx, NoticeToast, VoiceMoveMenu, VoiceMoveToast, VoiceMovePromptModal, SearchBar, identityNeedsAttention, moveChannelOptions } from "@wavvon/ui";
 import { useVoiceMoveUx, usePresenceStatus, useHubSetupWizardGate, useSoundboardChips } from "@wavvon/ui";
 import { WhisperToasts, ActivityPanel, useActivity, useAwaySummary, AwaySummaryNotice, folderOf, whisperActivity, type HubNotification, type MentionRole, type RoleInfo } from "@wavvon/ui";
 import type { GlobalSearchResult } from "@wavvon/ui";
 import { useWhisperReply } from "./hooks/useWhisperReply";
 import { useCollapsedCategories } from "./hooks/useCollapsedCategories";
-import { useIdentityBackup } from "./hooks/useIdentityBackup";
+import { useIdentityStatus } from "./hooks/useIdentityStatus";
+import { IdentityBanners } from "./components/identity/IdentityBanners";
+import { FriendApprovals } from "./components/identity/FriendApprovals";
+import { startIdentityLayer } from "./identity/status";
 import { useSyncedFlag } from "./hooks/useSyncedFlag";
 import { useHubTrustSync } from "./hooks/useHubTrust";
 import { useStatusColoursSync } from "./hooks/useStatusColours";
@@ -405,7 +408,6 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     publicKeyRef,
     activeHubIdRef,
     selectedConversationForTypingRef,
-    getActiveHub: () => hubs.find((h) => h.is_active),
     setError,
     clearAllDmTyping,
     unreadDms,
@@ -435,13 +437,9 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   // lives here, the way it always has on web.
   const alliances = useAlliances(setError);
 
-  // Set once useIdentityBackup exists below; it needs the settings state,
-  // which is created after the message hooks.
-  const ownMessageSentRef = useRef<() => void>(() => {});
   const myMentionRolesRef = useRef<string[]>([]);
   myMentionRolesRef.current = myRoles.filter((r) => r.mentionable).map((r) => r.name);
   const channelMessages = useChannelMessages({
-    onMessageSent: () => ownMessageSentRef.current(),
     activeHubIdRef,
     publicKeyRef,
     myDisplayNameRef,
@@ -750,10 +748,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   const {
     showSettings,
     setShowSettings,
-    setRecoveryPhrase,
   } = settingsProfile;
-  const identityBackup = useIdentityBackup(accountId, showSettings);
-  ownMessageSentRef.current = identityBackup.handleOwnMessageSent;
+  const identityStatus = useIdentityStatus();
   useActiveHubTheme(hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? null, settingsProfile.themes.setHubTheme);
   useActiveHubLanguages(hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? null);
 
@@ -1160,9 +1156,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
         const link = await invoke<string | null>("get_pending_deep_link");
         if (link) routeDeepLinkRef.current(link, hubsRef.current);
       } catch { /* no launch link */ }
-      invoke("publish_dh_key").catch((e) =>
-        console.warn("Failed to publish DH key:", e)
-      );
+      // The device layer runs on a home hub, once one is connected.
+      void startIdentityLayer();
     })();
   }, []);
 
@@ -1246,7 +1241,6 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
 
   async function openSettings() {
     setShowSettings(true);
-    setRecoveryPhrase(null);
     await voice.loadVoiceSettings();
   }
 
@@ -1377,7 +1371,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     onOpenSettings: (tab) => { if (tab) settingsProfile.setSettingsTab(tab as SettingsTab); void openSettings(); },
     onOpenShortcuts: () => setShowKeyboardShortcuts(true),
     shortcutsBinding: formatBinding(keybindings.bindings.cheatsheet),
-    settingsNeedsAttention: identityBackup.backupNeeded,
+    settingsNeedsAttention: identityNeedsAttention(identityStatus),
   });
 
   const hubCardActions: HubCardActions = {
@@ -1394,6 +1388,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     <HubCardContext.Provider value={hubCardActions}>
     <div className="app">
       {reinstalledDialog}
+      <IdentityBanners onOpenIdentitySettings={() => { settingsProfile.setSettingsTab("recovery"); void openSettings(); }} />
       <div
         role="alert"
         aria-live="assertive"
@@ -1435,6 +1430,9 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
           onMarkAllRead={activity.markAllRead}
           onRetry={activity.retry}
           onClose={activity.close}
+          pinned={identityStatus?.approvals.length ? (
+            <FriendApprovals approvals={identityStatus.approvals} nameOf={whisperName} />
+          ) : undefined}
         />
       )}
       {notice && <NoticeToast notice={notice} onDismiss={dismissNotice} />}
@@ -1564,6 +1562,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
               onSwitchToDms={() => { if (!hasActiveHub) return; setView("dms"); loadConversations(); }}
               onOpenActivity={() => (activity.open ? activity.close() : activity.openPanel())}
               activityOpen={activity.open}
+              activityAttention={!!identityStatus?.approvals.length}
               onBackToChannels={() => setView("channels")}
               onSwitchHub={(hubId) => { handleSwitchHub(hubId); setView("channels"); setShowDiscover(false); }}
               onRemoveHub={(hubId: string) => removeHubConfirm.requestRemoveHub(hubId, hubs)}
@@ -1756,17 +1755,6 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                     onDismiss={dismissVoiceMoveToast}
                   />
                 )}
-                {identityBackup.showBackupPrompt && (
-                  <IdentityBackupPrompt
-                    place="app"
-                    onShowPhrase={() => {
-                      identityBackup.setShowBackupPrompt(false);
-                      settingsProfile.setSettingsTab("account");
-                      void openSettings();
-                    }}
-                    onLater={() => identityBackup.setShowBackupPrompt(false)}
-                  />
-                )}
                 {voiceMovePrompt && (
                   <VoiceMovePromptModal
                     channelName={voiceMovePrompt.targetChannelName}
@@ -1867,7 +1855,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
           removeHubConfirm={removeHubConfirm}
           onOpenHomeHubSettings={() => {
             removeHubConfirm.cancel();
-            settingsProfile.setSettingsTab("homehubs");
+            settingsProfile.setSettingsTab("recovery");
             setShowSettings(true);
           }}
           addHub={addHubFlow}

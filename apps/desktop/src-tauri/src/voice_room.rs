@@ -490,6 +490,8 @@ fn split_refusal(text: &str) -> (&str, &str) {
 fn info_of(p: &Participant) -> VoiceParticipantInfo {
     VoiceParticipantInfo {
         public_key: p.public_key.clone(),
+        device_record: None,
+        device_chain: None,
         display_name: p.display_name.clone(),
         sender_id: Some(p.sender_id),
         visiting_from: None,
@@ -543,6 +545,7 @@ mod tests {
         Participant {
             public_key: public_key.to_string(),
             sender_id,
+            device_id: None,
             display_name: Some(public_key.to_uppercase()),
         }
     }

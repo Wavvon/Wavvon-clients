@@ -1,552 +1,634 @@
-// The identity wire types and crypto are the server's `wavvon-identity` crate
-// (the same copy the Rust SDK pins); this module re-exports it and adds the few
-// things that only exist on the desktop, because they read desktop state.
+//! The desktop's wire-format conformance (wire-format.md): the identity types
+//! are the server's `wavvon-identity` crate through the Rust SDK, so what is
+//! checked here is that the pinned crate and SDK produce, byte for byte, what
+//! `wire-vectors/wire-vectors.json` (vendored from the server) says. Ported
+//! from the Rust SDK's `tests/conformance.rs`, against the vendored copy.
 
-use anyhow::{anyhow, Context, Result};
-use zeroize::Zeroizing;
+use ed25519_dalek::{Signer, SigningKey};
+use serde_json::Value;
+use wavvon_identity::{
+    auth_challenge_signing_bytes, bound_auth_challenge_signing_bytes,
+    federated_plaintext_dm_signing_bytes, federated_plaintext_dm_v2_signing_bytes,
+};
+use wavvon_sdk::Identity;
 
-pub use wavvon_identity::*;
-
-/// Resolves to the *active account's* identity.json (see `accounts.rs`).
-/// Kept as one function so every call site transparently re-targets to
-/// per-account storage.
-pub fn default_path() -> Result<std::path::PathBuf> {
-    crate::accounts::active_identity_path().map_err(|e| anyhow!(e))
+struct Vectors {
+    root: &'static Value,
 }
 
-/// The 32-byte seed behind an identity: what `Identity::secret_key_hex()` spells.
-/// The SDK takes this where it says "entropy" (the master derives from it).
-pub fn identity_seed(identity: &Identity) -> Result<Zeroizing<[u8; 32]>> {
-    seed_from_hex(identity.secret_key_hex().as_str())
+impl Vectors {
+    fn load() -> Self {
+        Vectors {
+            root: crate::wire_vectors::root(),
+        }
+    }
+
+    fn resolve(&self, v: &Value) -> Value {
+        match v {
+            Value::String(s) if s.starts_with('@') => self.root["fixtures"][&s[1..]].clone(),
+            Value::Object(m) => Value::Object(
+                m.iter()
+                    .map(|(k, v)| (k.clone(), self.resolve(v)))
+                    .collect(),
+            ),
+            Value::Array(a) => Value::Array(a.iter().map(|v| self.resolve(v)).collect()),
+            other => other.clone(),
+        }
+    }
+
+    fn vector(&self, name: &str) -> Value {
+        assert!(!self.root["vectors"][name].is_null(), "no vector {name}");
+        self.resolve(&self.root["vectors"][name])
+    }
 }
 
-/// The seed of the active account's identity.json.
-pub fn active_seed() -> Result<Zeroizing<[u8; 32]>> {
-    identity_seed(&Identity::load(&default_path()?)?)
+fn s(v: &Value) -> &str {
+    v.as_str().expect("string")
 }
 
-fn seed_from_hex(hex_str: &str) -> Result<Zeroizing<[u8; 32]>> {
-    let bytes = Zeroizing::new(hex::decode(hex_str).context("Invalid secret key hex")?);
-    <[u8; 32]>::try_from(bytes.as_slice())
-        .map(Zeroizing::new)
-        .map_err(|_| anyhow!("Secret key must be exactly 32 bytes"))
+fn unhex(v: &Value) -> Vec<u8> {
+    hex::decode(s(v)).expect("hex")
 }
 
-/// Reconstruct an identity from the raw secret key hex produced by
-/// `Identity::secret_key_hex()` (backup restore path). The crate only builds
-/// an identity from a recovery phrase, and the phrase is the BIP39 encoding of
-/// these same 32 bytes, so the key goes through that.
-pub fn identity_from_secret_key_hex(hex_str: &str) -> Result<Identity> {
-    let seed = seed_from_hex(hex_str)?;
-    Identity::from_recovery_phrase(&Zeroizing::new(wavvon_sdk::phrase::seed_to_phrase(&seed)))
+fn seed32(v: &Value) -> [u8; 32] {
+    unhex(v).try_into().expect("32 bytes")
 }
 
-#[cfg(test)]
-mod wire_vector_tests {
-    use super::*;
-    use crate::wire_vectors::{arr, fixture, inp, n, out, s, strings, vector};
-    use ed25519_dalek::{Signer, SigningKey};
+/// Signs `sb` with the vector's `signer_seed` and checks both the signing
+/// bytes and the signature against the vector.
+fn assert_signed(vectors: &Vectors, name: &str, sb: &[u8]) {
+    let v = vectors.vector(name);
+    assert_eq!(
+        hex::encode(sb),
+        s(&v["signing_bytes"]),
+        "{name}.signing_bytes"
+    );
+    let key = SigningKey::from_bytes(&seed32(&v["inputs"]["signer_seed"]));
+    assert_eq!(
+        hex::encode(key.sign(sb).to_bytes()),
+        s(&v["signature"]),
+        "{name}.signature"
+    );
+}
 
-    fn key(seed_hex: &str) -> SigningKey {
-        SigningKey::from_bytes(&arr::<32>(seed_hex))
+#[test]
+fn auth_challenge_matches_the_server_vector() {
+    let vectors = Vectors::load();
+    let v = vectors.vector("auth_challenge");
+    let sb = auth_challenge_signing_bytes(&unhex(&v["inputs"]["challenge"])).unwrap();
+    assert_signed(&vectors, "auth_challenge", &sb);
+}
+
+#[test]
+fn bound_auth_challenge_matches_the_server_vector() {
+    let vectors = Vectors::load();
+    let v = vectors.vector("bound_auth_challenge");
+    let i = &v["inputs"];
+    let sb = bound_auth_challenge_signing_bytes(s(&i["server_pubkey"]), &unhex(&i["challenge"]))
+        .unwrap();
+    assert_signed(&vectors, "bound_auth_challenge", &sb);
+}
+
+#[test]
+fn federated_plaintext_dm_v2_matches_the_server_vector() {
+    let vectors = Vectors::load();
+    let v = vectors.vector("federated_plaintext_dm_v2");
+    let i = &v["inputs"];
+    let members: Vec<String> = i["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| s(m).to_string())
+        .collect();
+    let sb = federated_plaintext_dm_v2_signing_bytes(
+        s(&i["conversation_id"]),
+        s(&i["kind"]),
+        s(&i["content"]),
+        s(&i["message_id"]),
+        i["created_at"].as_u64().unwrap(),
+        &members,
+    );
+    assert_signed(&vectors, "federated_plaintext_dm_v2", &sb);
+}
+
+#[test]
+fn federated_plaintext_dm_matches_the_server_vector() {
+    let vectors = Vectors::load();
+    let v = vectors.vector("federated_plaintext_dm");
+    let i = &v["inputs"];
+    let sb = federated_plaintext_dm_signing_bytes(
+        s(&i["conversation_id"]),
+        s(&i["kind"]),
+        s(&i["content"]),
+    );
+    assert_signed(&vectors, "federated_plaintext_dm", &sb);
+}
+
+fn record_of(
+    vectors: &Vectors,
+    name: &str,
+    carried: Vec<String>,
+) -> wavvon_identity::ControlRecord {
+    let v = vectors.vector(name);
+    let i = &v["inputs"];
+    wavvon_identity::ControlRecord {
+        identity_id: s(&i["identity_id"]).into(),
+        sequence: i["sequence"].as_u64().unwrap(),
+        prev_hash: i["prev"]
+            .as_str()
+            .map(|p| s(&vectors.root["vectors"][p]["record_hash"]).to_string())
+            .unwrap_or_default(),
+        kind: match s(&i["kind"]) {
+            "genesis" => wavvon_identity::ControlKind::Genesis,
+            "transfer" => wavvon_identity::ControlKind::Transfer,
+            _ => wavvon_identity::ControlKind::Recovery,
+        },
+        controller_pubkey: s(&i["controller_pubkey"]).into(),
+        controller_subkey: s(&i["controller_subkey"]).into(),
+        carried_subkeys: i["carried_subkeys"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|k| s(k).to_string())
+            .collect(),
+        carried_records: carried,
+        issued_at: i["issued_at"].as_u64().unwrap(),
+        evidence_hash: String::new(),
+        signature: s(&v["signature"]).into(),
+        evidence: None,
     }
+}
 
-    fn master_key() -> SigningKey {
-        key(&fixture("master_seed"))
+fn vector_chain(vectors: &Vectors) -> Vec<wavvon_identity::ControlRecord> {
+    let idle = vectors.vector("device_idle");
+    let i = &idle["inputs"];
+    let policy = wavvon_identity::DeviceIdlePolicy {
+        identity_id: s(&i["identity_id"]).into(),
+        control_seq: i["control_seq"].as_u64().unwrap(),
+        device_id: s(&i["device_id"]).into(),
+        max_idle_days: i["max_idle_days"].as_u64().unwrap() as u32,
+        sequence: i["sequence"].as_u64().unwrap(),
+        issued_at: i["issued_at"].as_u64().unwrap(),
+        signature: s(&idle["signature"]).into(),
+    };
+    vec![
+        record_of(vectors, "control_genesis", vec![]),
+        record_of(
+            vectors,
+            "control_transfer",
+            vec![policy.record_hash().unwrap()],
+        ),
+    ]
+}
+
+/// The master device of the vectors' identity at its transfer era: the
+/// controller key of the head, and the first device's subkey and cert.
+fn vector_master(vectors: &Vectors) -> Identity {
+    let f = &vectors.root["fixtures"];
+    let cert: wavvon_identity::SubkeyCert =
+        serde_json::from_value(subkey_cert_json(vectors)).unwrap();
+    Identity::load(&wavvon_sdk::IdentityKeyFile {
+        format: wavvon_sdk::IDENTITY_KEYS_FORMAT.into(),
+        v: 1,
+        identity_id: s(&f["genesis_pub"]).into(),
+        device_label: "laptop".into(),
+        subkey_seed_hex: s(&f["subkey_seed"]).into(),
+        cert,
+        control: vector_chain(vectors),
+        controller_seed_hex: Some(s(&f["controller2_seed"]).into()),
+        candidate_seed_hex: None,
+        blob_key_hex: None,
+        program: false,
+    })
+    .unwrap()
+}
+
+fn subkey_cert_json(vectors: &Vectors) -> Value {
+    let v = vectors.vector("subkey_cert");
+    let i = &v["inputs"];
+    serde_json::json!({
+        "identity_id": i["identity_id"],
+        "control_seq": i["control_seq"],
+        "subkey_pubkey": i["subkey_pubkey"],
+        "device_label": i["device_label"],
+        "issued_at": i["issued_at"],
+        "not_after": i["not_after"],
+        "fallback_hubs": i["fallback_hubs"],
+        "signature": v["signature"],
+    })
+}
+
+#[test]
+fn the_vector_chain_verifies_and_its_master_is_the_head_controller() {
+    let vectors = Vectors::load();
+    let chain = wavvon_sdk::control::chain_of(
+        s(&vectors.root["fixtures"]["genesis_pub"]),
+        &vector_chain(&vectors),
+    )
+    .unwrap();
+    assert_eq!(chain.sequence(), 1);
+    for (name, rec) in ["control_genesis", "control_transfer"]
+        .iter()
+        .zip(chain.records())
+    {
+        let v = vectors.vector(name);
+        assert_eq!(rec.hash().unwrap(), s(&v["record_hash"]));
     }
+    let me = vector_master(&vectors);
+    assert!(me.is_master());
+    assert_eq!(
+        me.identity_id(),
+        s(&vectors.root["fixtures"]["genesis_pub"])
+    );
+    assert_eq!(
+        me.public_key_hex(),
+        s(&vectors.root["fixtures"]["subkey_pub"])
+    );
+}
 
-    fn subkey_signing_key() -> SigningKey {
-        key(&fixture("subkey_seed"))
-    }
+#[test]
+fn subkey_cert_verifies_live_under_the_head() {
+    use wavvon_sdk::identity_wire::verify_subkey_cert;
+    let vectors = Vectors::load();
+    let chain = vector_master(&vectors).chain().unwrap();
+    let v = vectors.vector("subkey_cert");
+    let cert: wavvon_identity::SubkeyCert =
+        serde_json::from_value(subkey_cert_json(&vectors)).unwrap();
+    assert_eq!(hex::encode(cert.to_signing_bytes()), s(&v["signing_bytes"]));
+    assert!(verify_subkey_cert(&cert, &chain));
+    let mut other = cert;
+    other.device_label = "other".into();
+    assert!(!verify_subkey_cert(&other, &chain));
+}
 
-    fn hex_pubkey(k: &SigningKey) -> String {
-        hex::encode(k.verifying_key().as_bytes())
-    }
-
-    /// Signs `sb` with the vector's `signer_seed` and asserts the result
-    /// against its `field`; returns the signature hex.
-    fn assert_signed(name: &str, field: &str, sb: &[u8]) -> String {
-        let v = vector(name);
-        let sig = key(&s(v, "signer_seed")).sign(sb);
-        assert_eq!(hex::encode(sig.to_bytes()), out(v, field), "{name}.{field}");
-        out(v, field)
-    }
-
-    fn assert_signing_bytes(name: &str, sb: &[u8]) {
-        assert_eq!(
-            hex::encode(sb),
-            out(vector(name), "signing_bytes"),
-            "{name}.signing_bytes"
-        );
-    }
-
-    /// The master a phrase leads to (HKDF of the entropy), which signs every
-    /// device cert: the one derivation the shell does itself that no other
-    /// vector here reached.
-    #[test]
-    fn master_from_entropy_vector() {
-        let v = vector("master_from_entropy");
-        assert_eq!(s(v, "hkdf_info"), "wavvon/master/v1");
-        let master = MasterIdentity::derive_from_entropy(&arr(&s(v, "entropy"))).unwrap();
-        assert_eq!(master.public_key_hex(), out(v, "public_key"));
-    }
-
-    #[test]
-    fn master_pubkey_vector() {
-        let v = vector("master_pubkey");
-        assert_eq!(hex_pubkey(&key(&s(v, "seed"))), out(v, "public_key"));
-    }
-
-    #[test]
-    fn subkey_pubkey_vector() {
-        let v = vector("subkey_pubkey");
-        assert_eq!(hex_pubkey(&key(&s(v, "seed"))), out(v, "public_key"));
-    }
-
-    fn home_hub_list_sb() -> Vec<u8> {
-        let v = vector("home_hub_list");
-        HomeHubList::signing_bytes(
-            &s(v, "master_pubkey"),
-            &strings(v, "hubs"),
-            n(v, "issued_at"),
-            n(v, "sequence"),
-        )
-    }
-
-    #[test]
-    fn home_hub_list_signing_bytes_vector() {
-        assert_signing_bytes("home_hub_list", &home_hub_list_sb());
-    }
-
-    #[test]
-    fn home_hub_list_signature_and_verify_vector() {
-        let v = vector("home_hub_list");
-        let signature = assert_signed("home_hub_list", "signature", &home_hub_list_sb());
-        let entry = HomeHubList {
-            master_pubkey: s(v, "master_pubkey"),
-            hubs: strings(v, "hubs"),
-            issued_at: n(v, "issued_at"),
-            sequence: n(v, "sequence"),
-            signature,
-        };
-        assert!(entry.verify().is_ok());
-    }
-
-    fn subkey_cert_sb() -> Vec<u8> {
-        let v = vector("subkey_cert");
-        assert!(inp(v, "not_after").is_null());
-        assert!(strings(v, "fallback_hubs").is_empty());
-        SubkeyCert::signing_bytes(
-            &s(v, "master_pubkey"),
-            &s(v, "subkey_pubkey"),
-            &s(v, "device_label"),
-            n(v, "issued_at"),
-            None,
-            &[],
-        )
-    }
-
-    #[test]
-    fn subkey_cert_signing_bytes_vector() {
-        assert_signing_bytes("subkey_cert", &subkey_cert_sb());
-    }
-
-    #[test]
-    fn subkey_cert_signature_and_verify_vector() {
-        let v = vector("subkey_cert");
-        let signature = assert_signed("subkey_cert", "signature", &subkey_cert_sb());
-        let cert = SubkeyCert {
-            master_pubkey: s(v, "master_pubkey"),
-            subkey_pubkey: s(v, "subkey_pubkey"),
-            device_label: s(v, "device_label"),
-            issued_at: n(v, "issued_at"),
-            not_after: None,
-            fallback_hubs: vec![],
-            signature,
-        };
-        assert!(cert.verify().is_ok());
-    }
-
-    fn revocation_sb() -> Vec<u8> {
-        let v = vector("revocation");
-        RevocationEntry::signing_bytes(
-            &s(v, "master_pubkey"),
-            &s(v, "subkey_pubkey"),
-            n(v, "revoked_at"),
-        )
-    }
-
-    #[test]
-    fn revocation_signing_bytes_vector() {
-        assert_signing_bytes("revocation", &revocation_sb());
-    }
-
-    #[test]
-    fn revocation_signature_and_verify_vector() {
-        let v = vector("revocation");
-        let signature = assert_signed("revocation", "signature", &revocation_sb());
-        let entry = RevocationEntry {
-            master_pubkey: s(v, "master_pubkey"),
-            subkey_pubkey: s(v, "subkey_pubkey"),
-            revoked_at: n(v, "revoked_at"),
-            signature,
-        };
-        assert!(entry.verify().is_ok());
-    }
-
-    fn prefs_blob_sb() -> Vec<u8> {
-        let v = vector("prefs_blob");
-        SignedPrefsBlob::signing_bytes(
-            &s(v, "master_pubkey"),
-            n(v, "blob_version"),
-            &hex::decode(s(v, "ciphertext")).unwrap(),
-        )
-    }
-
-    #[test]
-    fn prefs_blob_signing_bytes_vector() {
-        assert_signing_bytes("prefs_blob", &prefs_blob_sb());
-    }
-
-    #[test]
-    fn prefs_blob_signature_and_verify_vector() {
-        let v = vector("prefs_blob");
-        let signature = assert_signed("prefs_blob", "signature", &prefs_blob_sb());
-        let blob = SignedPrefsBlob {
-            master_pubkey: s(v, "master_pubkey"),
-            blob_version: n(v, "blob_version"),
-            ciphertext_hex: s(v, "ciphertext"),
-            signature,
-        };
-        assert!(blob.verify().is_ok());
-    }
-
-    fn pairing_offer_sb() -> Vec<u8> {
-        let v = vector("pairing_offer");
-        PairingOffer::signing_bytes(
-            &s(v, "master_pubkey"),
-            &strings(v, "home_hubs"),
-            &s(v, "pairing_token"),
-            n(v, "issued_at"),
-            n(v, "expires_at"),
-        )
-    }
-
-    #[test]
-    fn pairing_offer_signing_bytes_vector() {
-        assert_signing_bytes("pairing_offer", &pairing_offer_sb());
-    }
-
-    #[test]
-    fn pairing_offer_signature_and_verify_vector() {
-        let v = vector("pairing_offer");
-        let signature = assert_signed("pairing_offer", "signature", &pairing_offer_sb());
-        let offer = PairingOffer {
-            master_pubkey: s(v, "master_pubkey"),
-            home_hubs: strings(v, "home_hubs"),
-            pairing_token: s(v, "pairing_token"),
-            issued_at: n(v, "issued_at"),
-            expires_at: n(v, "expires_at"),
-            signature,
-        };
-        assert!(offer.verify().is_ok());
-    }
-
-    fn pairing_claim_sb() -> Vec<u8> {
-        let v = vector("pairing_claim");
-        PairingClaim::signing_bytes(
-            &s(v, "pairing_token"),
-            &s(v, "subkey_pubkey"),
-            &s(v, "device_label"),
-        )
-    }
-
-    #[test]
-    fn pairing_claim_signing_bytes_vector() {
-        assert_signing_bytes("pairing_claim", &pairing_claim_sb());
-    }
-
-    #[test]
-    fn pairing_claim_proof_and_verify_vector() {
-        let v = vector("pairing_claim");
-        let proof = assert_signed("pairing_claim", "proof", &pairing_claim_sb());
-        let claim = PairingClaim {
-            pairing_token: s(v, "pairing_token"),
-            subkey_pubkey: s(v, "subkey_pubkey"),
-            device_label: s(v, "device_label"),
-            proof,
-        };
-        assert!(claim.verify().is_ok());
-    }
-
-    // -----------------------------------------------------------------------
-    // DhKeyRecord + DM-envelope vectors
-    // -----------------------------------------------------------------------
-
-    /// Standard ed25519→x25519 derivation: SHA-512(seed)[0..32] → clamp.
-    /// Mirrors `Identity::dh_keypair()`; replicated here so the derivation
-    /// itself is pinned by the master_dh_pubkey vector.
-    fn dh_pub_hex(seed: &[u8; 32]) -> String {
-        use sha2::{Digest, Sha512};
-        let hash = Sha512::digest(seed);
-        let mut scalar = [0u8; 32];
-        scalar.copy_from_slice(&hash[..32]);
-        scalar[0] &= 248;
-        scalar[31] &= 127;
-        scalar[31] |= 64;
-        let secret = x25519_dalek::StaticSecret::from(scalar);
-        hex::encode(x25519_dalek::PublicKey::from(&secret).as_bytes())
-    }
-
-    #[test]
-    fn master_dh_pubkey_vector() {
-        let v = vector("master_dh_pubkey");
-        assert_eq!(dh_pub_hex(&arr(&s(v, "seed"))), out(v, "dh_pubkey"));
-    }
-
-    fn dh_key_record_sb() -> Vec<u8> {
-        let v = vector("dh_key_record");
-        DhKeyRecord::signing_bytes(&s(v, "pubkey"), &s(v, "dh_pubkey"))
-    }
-
-    #[test]
-    fn dh_key_record_signing_bytes_vector() {
-        assert_signing_bytes("dh_key_record", &dh_key_record_sb());
-    }
-
-    // The `verify()` half of this is gone with the method: the shell publishes
-    // its own DH key and never checks anybody else's, so nothing but this
-    // assertion ever called it. What is left is the part that pins a byte
-    // layout the shell does use.
-    #[test]
-    fn dh_key_record_signature_vector() {
-        assert_signed("dh_key_record", "signature", &dh_key_record_sb());
-    }
-
-    #[test]
-    fn dr_envelope_vector() {
-        let v = vector("dr_envelope");
-        let sb = dr_envelope_signing_bytes(
-            &s(v, "conversation_id"),
-            n(v, "message_index") as u32,
-            n(v, "prev_count") as u32,
-            &s(v, "ciphertext"),
-            &s(v, "dh_pubkey"),
-        );
-        assert_signing_bytes("dr_envelope", &sb);
-        assert_signed("dr_envelope", "signature", &sb);
-    }
-
-    #[test]
-    fn ecies_wrap_vector() {
-        let v = vector("ecies_wrap");
-        let wrapped = wrap_blob_key_with(
-            &arr(&s(v, "blob_key")),
-            &s(v, "recipient_pubkey"),
-            arr(&s(v, "eph_secret")),
-            arr(&s(v, "nonce")),
+#[test]
+fn home_hub_list_signed_by_the_master_matches() {
+    use wavvon_sdk::home_hub::verify_home_hub_list;
+    let vectors = Vectors::load();
+    let me = vector_master(&vectors);
+    let v = vectors.vector("home_hub_list");
+    let i = &v["inputs"];
+    let list = me
+        .sign_home_hub_list(
+            i["hubs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|h| s(h).to_string())
+                .collect(),
+            i["sequence"].as_u64().unwrap(),
+            i["issued_at"].as_u64(),
         )
         .unwrap();
-        assert_eq!(wrapped, out(v, "wrapped"));
-        let unwrapped = unwrap_blob_key(&wrapped, &arr(&fixture("subkey_seed"))).unwrap();
-        assert_eq!(hex::encode(unwrapped), s(v, "blob_key"));
-    }
+    assert_eq!(list.signature, s(&v["signature"]));
+    assert!(verify_home_hub_list(&list, &me.chain().unwrap()));
+    let mut forged = list;
+    forged.hubs = vec!["https://evil.example".into()];
+    assert!(!verify_home_hub_list(&forged, &me.chain().unwrap()));
+}
 
-    // -----------------------------------------------------------------------
-    // Recovery-attestation bundle (docs/recovery-attestation.md §2, §4).
-    // -----------------------------------------------------------------------
+#[test]
+fn revocation_signed_by_the_master_matches() {
+    use wavvon_sdk::identity_wire::verify_revocation;
+    let vectors = Vectors::load();
+    let me = vector_master(&vectors);
+    let v = vectors.vector("revocation");
+    let i = &v["inputs"];
+    let entry = me
+        .sign_revocation(s(&i["subkey_pubkey"]), i["revoked_at"].as_u64())
+        .unwrap();
+    assert_eq!(entry.signature, s(&v["signature"]));
+    assert!(verify_revocation(&entry, &me.chain().unwrap()));
+    let mut late = entry;
+    late.revoked_at += 1;
+    assert!(!verify_revocation(&late, &me.chain().unwrap()));
+}
 
-    fn recovery_request_sb() -> Vec<u8> {
-        let v = vector("recovery_request");
-        recovery_request_signing_bytes(
-            &s(v, "hub_pubkey"),
-            &s(v, "old_pubkey"),
-            &s(v, "new_pubkey"),
-        )
-    }
-
-    fn recovery_attestation_sb() -> Vec<u8> {
-        let v = vector("recovery_attestation");
-        recovery_attestation_signing_bytes(
-            &s(v, "hub_pubkey"),
-            &s(v, "old_pubkey"),
-            &s(v, "new_pubkey"),
-            &s(v, "request_nonce"),
-        )
-    }
-
-    #[test]
-    fn recovery_request_signing_bytes_vector() {
-        let v = vector("recovery_request");
-        // The new key is the one the recovery vectors rotate to.
-        assert_eq!(
-            hex_pubkey(&key(&s(v, "signer_seed"))),
-            out(vector("new_key_pubkey"), "public_key")
-        );
-        assert_signing_bytes("recovery_request", &recovery_request_sb());
-    }
-
-    #[test]
-    fn recovery_request_proof_vector() {
-        assert_signed("recovery_request", "proof", &recovery_request_sb());
-    }
-
-    #[test]
-    fn recovery_attestation_signing_bytes_vector() {
-        assert_signing_bytes("recovery_attestation", &recovery_attestation_sb());
-    }
-
-    #[test]
-    fn recovery_attestation_signature_vector() {
-        assert_signed(
-            "recovery_attestation",
-            "signature",
-            &recovery_attestation_sb(),
-        );
-    }
-
-    #[test]
-    fn recovery_request_and_attestation_bytes_differ() {
-        let v = vector("recovery_attestation");
-        let (hub, old, new) = (s(v, "hub_pubkey"), s(v, "old_pubkey"), s(v, "new_pubkey"));
-        assert_ne!(
-            recovery_request_signing_bytes(&hub, &old, &new),
-            recovery_attestation_sb()
-        );
-    }
-
-    // -----------------------------------------------------------------
-    // Pairing Mechanism A (multi-device.md): the canonical DM DH scalar
-    // travels to a paired device ECIES-wrapped for its subkey. Mirrors
-    // identity/tests/wire_vectors.rs's
-    // `wrapped_dh_scalar_round_trips_through_existing_ecies_primitive`
-    // and packages/core's wire.test.ts equivalent.
-    // -----------------------------------------------------------------
-
-    #[test]
-    fn pairing_complete_without_wrapped_dh_seed_parses_as_none() {
-        // JSON from an enrolling device that predates the field must still
-        // deserialize — pairing against an older peer degrades to "no E2E",
-        // it does not fail.
-        let v = vector("subkey_cert");
-        let json = serde_json::json!({
-            "pairing_token": "tok123",
-            "cert": {
-                "master_pubkey": s(v, "master_pubkey"),
-                "subkey_pubkey": s(v, "subkey_pubkey"),
-                "device_label": s(v, "device_label"),
-                "issued_at": n(v, "issued_at"),
-                "not_after": null,
-                "fallback_hubs": [],
-                "signature": out(v, "signature"),
-            },
-            "wrapped_blob_key_hex": "deadbeef",
-        });
-        let complete: PairingComplete = serde_json::from_value(json).unwrap();
-        assert_eq!(complete.wrapped_dh_seed_hex, None);
-    }
-
-    /// The property that actually matters: what the claiming device unwraps
-    /// must be the *X25519 scalar* behind the enrolling device's published
-    /// DH key — not its Ed25519 seed. Wrapping the wrong one still
-    /// round-trips 32 bytes and still "works", but every shared secret comes
-    /// out different and messages simply fail to decrypt.
-    #[test]
-    fn unwrapped_canonical_scalar_reproduces_the_published_dh_pubkey() {
-        let enrolling =
-            identity_from_secret_key_hex(&hex::encode(master_key().to_bytes())).unwrap();
-        let (canonical_secret, canonical_pub) = enrolling.dh_keypair();
-
-        let subkey = subkey_signing_key();
-        let subkey_pubkey_hex = hex_pubkey(&subkey);
-
-        let wrapped = wrap_blob_key(&canonical_secret.to_bytes(), &subkey_pubkey_hex)
-            .expect("wrapping the canonical DH scalar");
-        let unwrapped = unwrap_blob_key(&wrapped, &subkey.to_bytes()).expect("unwrapping it");
-
-        let recovered = x25519_dalek::StaticSecret::from(unwrapped);
-        assert_eq!(
-            x25519_dalek::PublicKey::from(&recovered).as_bytes(),
-            canonical_pub.as_bytes(),
-            "paired device must derive the same DH pubkey peers fetch for the roster identity",
-        );
-    }
-
-    /// A paired device holding the canonical scalar and the enrolling device
-    /// must agree on the same static-static shared secret with any third
-    /// party — that agreement is the whole point of Mechanism A.
-    #[test]
-    fn paired_device_agrees_with_enrolling_device_on_the_shared_secret() {
-        let enrolling =
-            identity_from_secret_key_hex(&hex::encode(master_key().to_bytes())).unwrap();
-        let (canonical_secret, _) = enrolling.dh_keypair();
-        let subkey = subkey_signing_key();
-
-        let wrapped = wrap_blob_key(&canonical_secret.to_bytes(), &hex_pubkey(&subkey)).unwrap();
-        let paired_scalar = x25519_dalek::StaticSecret::from(
-            unwrap_blob_key(&wrapped, &subkey.to_bytes()).unwrap(),
-        );
-
-        let peer = identity_from_secret_key_hex(&hex::encode([7u8; 32])).unwrap();
-        let (peer_secret, peer_pub) = peer.dh_keypair();
-
-        assert_eq!(
-            paired_scalar.diffie_hellman(&peer_pub).as_bytes(),
-            canonical_secret.diffie_hellman(&peer_pub).as_bytes(),
-            "paired device must reach the peer's shared secret",
-        );
-        // And the peer reaches the same one from its side.
-        let (_, canonical_pub) = enrolling.dh_keypair();
-        assert_eq!(
-            peer_secret.diffie_hellman(&canonical_pub).as_bytes(),
-            paired_scalar.diffie_hellman(&peer_pub).as_bytes(),
-        );
-    }
-
-    #[test]
-    fn auth_challenge_matches_the_server_vector() {
-        let v = vector("auth_challenge");
-        let sb = auth_challenge_signing_bytes(&hex::decode(s(v, "challenge")).unwrap()).unwrap();
-        assert_signing_bytes("auth_challenge", &sb);
-        assert_signed("auth_challenge", "signature", &sb);
-    }
-
-    #[test]
-    fn bound_auth_challenge_matches_the_server_vector() {
-        let v = vector("bound_auth_challenge");
-        let sb = bound_auth_challenge_signing_bytes(
-            &s(v, "server_pubkey"),
-            &hex::decode(s(v, "challenge")).unwrap(),
+#[test]
+fn pairing_offer_and_claim_match() {
+    use wavvon_sdk::identity_wire::{
+        build_pairing_claim, verify_pairing_claim, verify_pairing_offer,
+    };
+    let vectors = Vectors::load();
+    let me = vector_master(&vectors);
+    let v = vectors.vector("pairing_offer");
+    let i = &v["inputs"];
+    let offer = me
+        .sign_pairing_offer(
+            i["home_hubs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|h| s(h).to_string())
+                .collect(),
+            s(&i["pairing_token"]),
+            i["issued_at"].as_u64().unwrap(),
+            i["expires_at"].as_u64().unwrap(),
         )
         .unwrap();
-        assert_signing_bytes("bound_auth_challenge", &sb);
-        assert_signed("bound_auth_challenge", "signature", &sb);
-    }
+    assert_eq!(offer.signature, s(&v["signature"]));
+    assert!(verify_pairing_offer(&offer, &me.chain().unwrap()));
+    let mut forged = offer;
+    forged.home_hubs = vec!["https://evil.example".into()];
+    assert!(!verify_pairing_offer(&forged, &me.chain().unwrap()));
 
-    #[test]
-    fn federated_plaintext_dm_v2_matches_the_server_vector() {
-        let v = vector("federated_plaintext_dm_v2");
-        let sb = federated_plaintext_dm_v2_signing_bytes(
-            &s(v, "conversation_id"),
-            &s(v, "kind"),
-            &s(v, "content"),
-            &s(v, "message_id"),
-            n(v, "created_at"),
-            &strings(v, "members"),
-        );
-        assert_signing_bytes("federated_plaintext_dm_v2", &sb);
-        assert_signed("federated_plaintext_dm_v2", "signature", &sb);
-    }
+    let v = vectors.vector("pairing_claim");
+    let i = &v["inputs"];
+    let claim = build_pairing_claim(
+        &seed32(&i["signer_seed"]),
+        s(&i["pairing_token"]),
+        s(&i["subkey_pubkey"]),
+        s(&i["device_label"]),
+    );
+    assert_eq!(claim.proof, s(&v["proof"]));
+    assert!(verify_pairing_claim(&claim));
+}
 
-    #[test]
-    fn federated_plaintext_dm_matches_the_server_vector() {
-        let v = vector("federated_plaintext_dm");
-        let sb = federated_plaintext_dm_signing_bytes(
-            &s(v, "conversation_id"),
-            &s(v, "kind"),
-            &s(v, "content"),
-        );
-        assert_signing_bytes("federated_plaintext_dm", &sb);
-        assert_signed("federated_plaintext_dm", "signature", &sb);
+#[test]
+fn device_retirement_signed_by_the_master_or_the_device_matches() {
+    let vectors = Vectors::load();
+    let me = vector_master(&vectors);
+    let v = vectors.vector("device_retire");
+    let i = &v["inputs"];
+    let by_master = me
+        .sign_retirement(s(&i["device_id"]), false, i["retired_at"].as_u64())
+        .unwrap();
+    assert_eq!(by_master.signature, s(&v["signature"]));
+    let by_device = me
+        .sign_retirement(s(&i["device_id"]), true, i["retired_at"].as_u64())
+        .unwrap();
+    assert_eq!(by_device.signature, s(&v["signature_by_device"]));
+}
+
+#[test]
+fn prefs_blob_signed_by_a_linked_device_matches() {
+    use wavvon_sdk::prefs_blob::{build_prefs_blob, verify_prefs_blob};
+    let vectors = Vectors::load();
+    let me = vector_master(&vectors);
+    let v = vectors.vector("prefs_blob");
+    let i = &v["inputs"];
+    let blob = build_prefs_blob(
+        &me,
+        i["blob_version"].as_u64().unwrap(),
+        s(&i["ciphertext"]),
+    )
+    .unwrap();
+    assert_eq!(blob.signature, s(&v["signature"]));
+    assert!(verify_prefs_blob(&blob, &me.chain().unwrap()));
+    let mut forged = blob;
+    forged.blob_version += 1;
+    assert!(!verify_prefs_blob(&forged, &me.chain().unwrap()));
+}
+
+#[test]
+fn the_controller_candidate_offered_by_a_device_matches() {
+    let vectors = Vectors::load();
+    let f = &vectors.root["fixtures"];
+    let v = vectors.vector("controller_candidate");
+    let i = &v["inputs"];
+    let signature = {
+        use ed25519_dalek::Signer;
+        let key = SigningKey::from_bytes(&seed32(&i["signer_seed"]));
+        hex::encode(key.sign(&unhex(&v["signing_bytes"])).to_bytes())
+    };
+    assert_eq!(signature, s(&v["signature"]));
+    assert_eq!(s(&f["new_pub"]), s(&i["candidate_pubkey"]));
+}
+
+#[test]
+fn recovery_policy_signed_by_the_master_matches() {
+    use wavvon_identity::{Factor, FactorKind, PasskeyCredential, PolicyHub};
+    let vectors = Vectors::load();
+    let me = vector_master(&vectors);
+    let v = vectors.vector("recovery_policy");
+    let i = &v["inputs"];
+    let factors = i["factors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| {
+            let kind = match s(&f["kind"]) {
+                "phrase" => FactorKind::Phrase,
+                "totp" => FactorKind::Totp,
+                _ => FactorKind::Passkey,
+            };
+            let public_data = match f["passkeys"].as_array() {
+                Some(pks) => pks
+                    .iter()
+                    .map(|p| {
+                        PasskeyCredential {
+                            hub_pubkey: s(&p["hub_pubkey"]).into(),
+                            rp_id: s(&p["rp_id"]).into(),
+                            credential_id_hex: s(&p["credential_id"]).into(),
+                            alg: p["alg"].as_i64().unwrap() as i32,
+                            public_key_hex: s(&p["public_key"]).into(),
+                        }
+                        .to_datum()
+                    })
+                    .collect(),
+                None => f["public_data"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|d| s(d).to_string())
+                    .collect(),
+            };
+            Factor {
+                factor_id: s(&f["factor_id"]).into(),
+                kind,
+                admin_hub: None,
+                public_data,
+            }
+        })
+        .collect();
+    let policy = me
+        .sign_recovery_policy(wavvon_sdk::RecoveryPolicyBody {
+            sequence: i["sequence"].as_u64().unwrap(),
+            threshold: i["threshold"].as_u64().unwrap() as u32,
+            wait_seconds: i["wait_seconds"].as_u64().unwrap(),
+            home_hubs: i["home_hubs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|h| PolicyHub {
+                    url: s(&h["url"]).into(),
+                    hub_pubkey: s(&h["hub_pubkey"]).into(),
+                })
+                .collect(),
+            factors,
+            issued_at: i["issued_at"].as_u64().unwrap(),
+        })
+        .unwrap();
+    assert_eq!(policy.signature, s(&v["signature"]));
+    assert_eq!(policy.record_hash().unwrap(), s(&v["record_hash"]));
+}
+
+#[test]
+fn recovery_cancel_signed_by_the_master_matches() {
+    let vectors = Vectors::load();
+    let me = vector_master(&vectors);
+    let v = vectors.vector("recovery_cancel");
+    let hash = s(&vectors.root["vectors"]["recovery_request"]["request_hash"]).to_string();
+    let cancel = me
+        .sign_recovery_cancel(&hash, v["inputs"]["cancelled_at"].as_u64())
+        .unwrap();
+    assert_eq!(cancel.signature, s(&v["signature"]));
+    assert!(cancel.verify(&me.chain().unwrap()).is_ok());
+}
+
+#[test]
+fn the_recovery_phrase_proves_a_factor_as_the_vector_does() {
+    use wavvon_sdk::recovery::RecoveryPhrase;
+    let vectors = Vectors::load();
+    let v = vectors.vector("recovery_phrase");
+    let phrase = RecoveryPhrase::from_entropy(seed32(&v["inputs"]["entropy"]));
+    assert_eq!(&*phrase.words(), s(&v["words"]));
+    assert_eq!(phrase.public_key_hex(), s(&v["ed_public_key"]));
+    assert_eq!(phrase.dh_public_key_hex(), s(&v["dh_public_key"]));
+    let request_hash = s(&vectors.root["vectors"]["recovery_request"]["request_hash"]);
+    let proof = phrase.prove(request_hash, s(&v["inputs"]["factor_id"]));
+    match proof {
+        wavvon_identity::FactorProof::Phrase { signature, .. } => {
+            assert_eq!(signature, s(&v["proof_signature"]))
+        }
+        other => panic!("not a phrase proof: {other:?}"),
     }
+    assert!(RecoveryPhrase::from_words(&phrase.words()).is_ok());
+    let factor = wavvon_sdk::recovery::phrase_factor("f-phrase", &phrase);
+    let policy = vectors.vector("recovery_policy");
+    assert_eq!(
+        serde_json::to_value(&factor.public_data).unwrap(),
+        policy["inputs"]["factors"][0]["public_data"]
+    );
+}
+
+fn vector_device_record(vectors: &Vectors) -> wavvon_identity::DeviceKeyRecord {
+    let v = vectors.vector("device_dh_key");
+    let i = &v["inputs"];
+    let me = vector_master(vectors);
+    wavvon_sdk::device_keys::build_device_key_record(
+        &me,
+        me.subkey_cert().unwrap(),
+        s(&i["device_id"]),
+        s(&i["dh_pubkey"]),
+        s(&i["label"]),
+        i["issued_at"].as_u64().unwrap(),
+    )
+}
+
+#[test]
+fn device_dh_key_record_matches_and_verifies_under_the_chain() {
+    use wavvon_sdk::device_keys::verify_device_record;
+    let vectors = Vectors::load();
+    let v = vectors.vector("device_dh_key");
+    let chain = vector_master(&vectors).chain().unwrap();
+    let record = vector_device_record(&vectors);
+    assert_eq!(record.signature, s(&v["signature"]));
+    assert!(verify_device_record(&record, &chain, 0));
+    let mut relabelled = record.clone();
+    relabelled.label = "phone".into();
+    assert!(!verify_device_record(&relabelled, &chain, 0));
+    let mut foreign = record;
+    foreign.signer_cert.signature = s(&v["signature"]).into();
+    assert!(!verify_device_record(&foreign, &chain, 0));
+}
+
+#[test]
+fn device_idle_policy_of_the_old_era_verifies_under_the_chain() {
+    let vectors = Vectors::load();
+    let chain = vector_master(&vectors).chain().unwrap();
+    let v = vectors.vector("device_idle");
+    let i = &v["inputs"];
+    let policy = wavvon_identity::DeviceIdlePolicy {
+        identity_id: s(&i["identity_id"]).into(),
+        control_seq: i["control_seq"].as_u64().unwrap(),
+        device_id: s(&i["device_id"]).into(),
+        max_idle_days: i["max_idle_days"].as_u64().unwrap() as u32,
+        sequence: i["sequence"].as_u64().unwrap(),
+        issued_at: i["issued_at"].as_u64().unwrap(),
+        signature: s(&v["signature"]).into(),
+    };
+    policy.verify(&chain).unwrap();
+    let mut changed = policy;
+    changed.max_idle_days = 7;
+    assert!(changed.verify(&chain).is_err());
+}
+
+#[test]
+fn a_key_file_whose_cert_is_not_live_under_the_chain_does_not_load() {
+    let vectors = Vectors::load();
+    let f = &vectors.root["fixtures"];
+    let mut cert: wavvon_identity::SubkeyCert =
+        serde_json::from_value(subkey_cert_json(&vectors)).unwrap();
+    cert.device_label = "tablet".into();
+    let file = wavvon_sdk::IdentityKeyFile {
+        format: wavvon_sdk::IDENTITY_KEYS_FORMAT.into(),
+        v: 1,
+        identity_id: s(&f["genesis_pub"]).into(),
+        device_label: "laptop".into(),
+        subkey_seed_hex: s(&f["subkey_seed"]).into(),
+        cert,
+        control: vector_chain(&vectors),
+        controller_seed_hex: None,
+        candidate_seed_hex: None,
+        blob_key_hex: None,
+        program: false,
+    };
+    assert!(Identity::load(&file).is_err());
+}
+
+#[test]
+fn a_friends_acceptance_and_the_policy_commitment_match() {
+    use wavvon_identity::{ControlRecord, ControllerKey, SubkeyCert};
+    use wavvon_sdk::recovery::{accept_guardian_role, friend_factor, friend_guardian};
+    let vectors = Vectors::load();
+    let f = &vectors.root["fixtures"];
+    let genesis =
+        wavvon_identity::Identity::from_secret_key_bytes(&seed32(&f["friend_genesis_seed"]));
+    let record = ControlRecord::genesis(
+        &genesis,
+        s(&f["friend_controller_pub"]),
+        s(&f["friend_subkey_pub"]),
+        1_700_000_000,
+    )
+    .unwrap();
+    let cert = SubkeyCert::issue(
+        &ControllerKey::from_secret_bytes(&seed32(&f["friend_controller_seed"])),
+        s(&f["friend_genesis_pub"]),
+        0,
+        s(&f["friend_subkey_pub"]),
+        "friend phone",
+        1_700_000_000,
+        None,
+        vec![],
+    );
+    let friend = Identity::load(&wavvon_sdk::IdentityKeyFile {
+        format: wavvon_sdk::IDENTITY_KEYS_FORMAT.into(),
+        v: 1,
+        identity_id: s(&f["friend_genesis_pub"]).into(),
+        device_label: "friend phone".into(),
+        subkey_seed_hex: s(&f["friend_subkey_seed"]).into(),
+        cert,
+        control: vec![record],
+        controller_seed_hex: None,
+        candidate_seed_hex: None,
+        blob_key_hex: None,
+        program: false,
+    })
+    .unwrap();
+
+    let acc = vectors.vector("guardian_acceptance");
+    let ai = &acc["inputs"];
+    let acceptance =
+        accept_guardian_role(&friend, s(&ai["identity_id"]), ai["accepted_at"].as_u64()).unwrap();
+    assert_eq!(acceptance.signature, s(&acc["signature"]));
+    acceptance.verify().unwrap();
+
+    let guardian = friend_guardian(s(&ai["identity_id"]), acceptance, vec![]).unwrap();
+    assert!(friend_guardian(&"00".repeat(32), guardian.acceptance.clone(), vec![]).is_err());
+    let mut named = guardian;
+    let ap = vectors.vector("guardian_approval");
+    named.salt = s(&ap["inputs"]["salt"]).to_string();
+    let factor = friend_factor("f-friend", &named).unwrap();
+    assert_eq!(factor.public_data, vec![s(&ap["commitment"]).to_string()]);
 }

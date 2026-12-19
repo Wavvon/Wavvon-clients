@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-recovery-sign"
+description = "Enables the recovery_sign command without any pre-configured scope."
+commands.allow = ["recovery_sign"]
+
+[[permission]]
+identifier = "deny-recovery-sign"
+description = "Denies the recovery_sign command without any pre-configured scope."
+commands.deny = ["recovery_sign"]

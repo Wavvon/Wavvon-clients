@@ -1026,12 +1026,6 @@
   "settings.account.full_archive.strength_strong": {
     "note": "Word for a strong passphrase, shown after \"Strength:\"."
   },
-  "settings.account.home_hubs.saved_count": {
-    "note": "Confirmation after the home hub list was saved.",
-    "placeholders": {
-      "count": "number of hubs the list was sent to"
-    }
-  },
   "settings.account.identity_backup.restore_now": {
     "note": "Button that restores an account from the backup file chosen."
   },
@@ -1060,27 +1054,6 @@
     "note": "Name of a camera that reports no name, in the camera picker.",
     "placeholders": {
       "num": "position in the list, from 1"
-    }
-  },
-  "settings.pairing.confirm_prompt": {
-    "note": "Asked on the device that scanned a pairing code.",
-    "placeholders": {
-      "label": "name the new device gave itself"
-    }
-  },
-  "settings.pairing.deny_button": {
-    "note": "Button that refuses the pairing request of another device."
-  },
-  "settings.pairing.device_added": {
-    "note": "Line under a device in the list of paired devices.",
-    "placeholders": {
-      "when": "how long ago the device was added"
-    }
-  },
-  "settings.pairing.sync_skipped_reason": {
-    "note": "Result shown after pairing when the preferences could not be copied.",
-    "placeholders": {
-      "reason": "why it was skipped"
     }
   },
   "settings.profile.fields.activities_label": {
@@ -2219,12 +2192,6 @@
       "fps": "frames per second"
     }
   },
-  "settings.account.identity_backup.error_other": {
-    "note": "Error when restoring a backup file fails for an unexpected reason.",
-    "placeholders": {
-      "error": "the error text"
-    }
-  },
   "settings.account.identity_backup.export_title": {
     "note": "Title of the dialog that exports an account to a file.",
     "placeholders": {
@@ -2552,12 +2519,6 @@
     "note": "Title of the confirmation for deleting a theme.",
     "placeholders": {
       "name": "name of the theme"
-    }
-  },
-  "settings.devices.page.this_device": {
-    "note": "Mark on the device the person is using right now.",
-    "placeholders": {
-      "platform": "name of the operating system"
     }
   },
   "settings.privacy.page.blocked_on": {
@@ -4054,5 +4015,8 @@
     "placeholders": {
       "list": "identity labels"
     }
+  },
+  "settings.account.accounts.remove_master_warning": {
+    "note": "Shown in the confirm dialog when the user removes, from this device, an identity whose master device this is. Master device = the one device that holds control of the identity (link devices, home hubs, recovery). Devices = the settings page name."
   }
 }

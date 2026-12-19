@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-identity-home-hubs"
+description = "Enables the identity_home_hubs command without any pre-configured scope."
+commands.allow = ["identity_home_hubs"]
+
+[[permission]]
+identifier = "deny-identity-home-hubs"
+description = "Denies the identity_home_hubs command without any pre-configured scope."
+commands.deny = ["identity_home_hubs"]

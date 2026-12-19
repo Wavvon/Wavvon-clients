@@ -1,8 +1,27 @@
-import { useState, useRef, useCallback, type RefObject } from "react";
+import { useState, useRef, useCallback, useEffect, type RefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { checkDmPeer, useDmDrafts, type EncryptionWarning } from "@wavvon/ui";
+import i18n from "@wavvon/i18n";
+import { useDmDrafts, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
 import { MAX_ATTACHMENT_BYTES } from "../constants";
-import type { Conversation, DmMessage, DmMessageFull, Attachment, Hub } from "../types";
+import { dmNotices, onDmNotice, NO_HOME_HUB, NOT_ON_HOME_HUB } from "../identity/status";
+import type { Conversation, DmMessage, DmMessageFull, Attachment } from "../types";
+
+/** A stored message as the shell returns it: `unreadable` names the i18n key
+ *  for an encrypted message this device could not open. */
+type ShellDmMessage = DmMessageFull & { unreadable?: string | null };
+
+/** The refusals the user reads, in words (the shell returns codes). */
+function presentDmError(e: unknown): string {
+  const code = String(e);
+  switch (code) {
+    case "dm:no_peer": return i18n.t("dm.encryption_warning.no_peer");
+    case "dm:peer_changed": return i18n.t("dm.encryption_warning.peer_changed");
+    case "dm:identity_conflict": return i18n.t("dm.identity_conflict.send_refused");
+    case NO_HOME_HUB:
+    case NOT_ON_HOME_HUB: return i18n.t("identity.needs_home_hub");
+    default: return code;
+  }
+}
 
 
 export interface DmsParams {
@@ -11,7 +30,6 @@ export interface DmsParams {
   publicKeyRef: RefObject<string | null>;
   activeHubIdRef: RefObject<string | null>;
   selectedConversationForTypingRef: RefObject<Conversation | null>;
-  getActiveHub: () => Hub | undefined;
   setError: (msg: string) => void;
   clearAllDmTyping: () => void;
   // DM unread lives with channel unread in the shared useUnreadCounts, not
@@ -41,7 +59,7 @@ export interface DmsReturn {
    *  a person on an allied hub's People list: `via` says where they live. */
   handleStartConversation: (
     pubkey: string,
-    via?: { hubUrl: string; masterPubkey: string; displayName?: string | null },
+    via?: { hubUrl: string; identityId: string; displayName?: string | null },
   ) => Promise<void>;
   /** Names of DM peers who are not members of the hub being viewed. */
   peerNames: Record<string, string>;
@@ -52,10 +70,12 @@ export interface DmsReturn {
   setPendingAttachments: (attachments: Attachment[]) => void;
   attachFiles: (files: FileList | null) => Promise<void>;
   handleSendDm: () => Promise<void>;
-  /** The 1:1 peer whose DH key changed since it was pinned; sending is
-   *  refused until the user accepts the new key. */
-  keyChangedPeer: string | null;
-  handleAcceptKeyChange: () => Promise<void>;
+  /** What the open conversation shows about devices: an identity conflict,
+   *  devices left out because their key changed, and the device notices
+   *  (multi-device-dms.md §7). */
+  dmSecurity: DmSecurityState | null;
+  handleAcceptIdentity: (identityId: string) => Promise<void>;
+  handleAcceptDevice: (identityId: string, deviceId: string) => Promise<void>;
   onDmEvent: (conversationId: string, msg: DmMessage, hubId: string) => void;
   onDmMemberChanged: (payload: {
     hub_id: string;
@@ -70,7 +90,6 @@ export function useDms({
   publicKeyRef,
   activeHubIdRef,
   selectedConversationForTypingRef,
-  getActiveHub,
   setError,
   clearAllDmTyping,
   unreadDms,
@@ -106,36 +125,42 @@ export function useDms({
 
   const [dmMessages, setDmMessages] = useState<Record<string, DmMessage[]>>({});
   const [encryptionWarning, setEncryptionWarning] = useState<EncryptionWarning | null>(null);
-  const [keyChangedPeer, setKeyChangedPeer] = useState<string | null>(null);
+  const [dmSecurity, setDmSecurity] = useState<DmSecurityState | null>(null);
 
-  const isKeyChange = (e: unknown) => String(e).includes("dh_key_changed");
-
-  // Asked again on every message that arrives in the open conversation, so a
-  // key that changes while it is open shows without a reload.
-  async function checkPeerKey(conv: Conversation) {
-    const peer = conv.members.find((k) => k !== publicKeyRef.current);
-    const hub = getActiveHub();
-    if (!peer || !hub) return;
-    let changed: string | null = null;
+  // Asked again on every message and device notice, so a change while the
+  // conversation is open shows without a reload.
+  async function checkSecurity(conv: Conversation) {
     try {
-      await invoke<string | null>("fetch_dh_key", { pubkey: peer, hubUrl: hub.hub_url });
-    } catch (e) {
-      // A failed lookup is not a change: sending checks again and refuses then.
-      if (isKeyChange(e)) changed = peer;
-    }
-    if (selectedConversationIdRef.current === conv.id) setKeyChangedPeer(changed);
-  }
-
-  async function handleAcceptKeyChange() {
-    const hub = getActiveHub();
-    if (!keyChangedPeer || !hub) return;
-    try {
-      await invoke("accept_dh_key", { pubkey: keyChangedPeer, hubUrl: hub.hub_url });
-      setKeyChangedPeer(null);
-    } catch (e) {
-      setError(String(e));
+      const state = await invoke<Omit<DmSecurityState, "notices">>("dm_security_state", { members: conv.members });
+      const all = dmNotices();
+      const me = publicKeyRef.current ?? "";
+      const notices = [...(state.peer ? (all[state.peer] ?? []) : []), ...(all[me] ?? [])].sort((a, b) => a.at - b.at);
+      if (selectedConversationIdRef.current === conv.id) setDmSecurity({ ...state, notices });
+    } catch {
+      // no home hub, or offline: sending checks again and says why
     }
   }
+
+  useEffect(() => onDmNotice(() => {
+    const id = selectedConversationIdRef.current;
+    const conv = id ? conversationsRef.current.find((c) => c.id === id) : undefined;
+    if (conv) void checkSecurity(conv);
+  }), []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function accept(run: () => Promise<unknown>) {
+    try {
+      await run();
+      const id = selectedConversationIdRef.current;
+      const conv = id ? conversationsRef.current.find((c) => c.id === id) : undefined;
+      if (conv) await checkSecurity(conv);
+    } catch (e) {
+      setError(presentDmError(e));
+    }
+  }
+
+  const handleAcceptIdentity = (identityId: string) => accept(() => invoke("dm_accept_identity", { identityId }));
+  const handleAcceptDevice = (identityId: string, deviceId: string) =>
+    accept(() => invoke("dm_accept_device", { identityId, deviceId }));
 
   async function loadConversations() {
     try {
@@ -151,28 +176,28 @@ export function useDms({
   // "[encrypted]" placeholder.
   async function loadHistory(conversationId: string) {
     try {
-      const history = await invoke<DmMessageFull[]>("get_dm_messages", { conversationId });
+      const history = await invoke<ShellDmMessage[]>("get_dm_messages", { conversationId });
       setDmMessages((prev) => ({
         ...prev,
         [conversationId]: history.map((m) => ({
           id: m.id,
           sender: m.sender,
           sender_name: m.sender_name,
-          content: m.content,
+          content: m.unreadable ? i18n.t(m.unreadable) : m.content,
           timestamp: m.created_at,
           attachments: m.attachments,
           delivery_failed: m.delivery_failed,
         })),
       }));
     } catch (e) {
-      setError(String(e));
+      setError(presentDmError(e));
     }
   }
 
   async function selectConversation(conv: Conversation) {
     setSelectedConversation(conv);
-    setKeyChangedPeer(null);
-    void checkPeerKey(conv);
+    setDmSecurity(null);
+    void checkSecurity(conv);
     clearAllDmTyping();
     setUnreadDms((prev) => {
       if (!prev[conv.id]) return prev;
@@ -200,27 +225,22 @@ export function useDms({
   }
 
   async function startDmWith(targetKey: string, targetHubUrl?: string | null) {
-    await openDm(targetKey, targetHubUrl ? { [targetKey]: targetHubUrl } : {}, {});
+    await openDm(targetKey, targetHubUrl ? { [targetKey]: targetHubUrl } : {});
   }
 
   async function handleStartConversation(
     pubkey: string,
-    via?: { hubUrl: string; masterPubkey: string; displayName?: string | null },
+    via?: { hubUrl: string; identityId: string; displayName?: string | null },
   ) {
     if (via?.displayName) rememberPeerName(pubkey, via.displayName);
-    await openDm(
-      pubkey,
-      via ? { [pubkey]: via.hubUrl } : {},
-      via ? { [pubkey]: via.masterPubkey } : {},
-    );
+    await openDm(via?.identityId ?? pubkey, via ? { [via.identityId]: via.hubUrl } : {});
   }
 
-  async function openDm(targetKey: string, memberHubs: Record<string, string>, memberMasters: Record<string, string>) {
+  async function openDm(targetKey: string, memberHubs: Record<string, string>) {
     try {
       const conv = await invoke<Conversation>("create_conversation", {
         members: [targetKey],
         memberHubs,
-        memberMasters,
       });
       setConversations((prev) => {
         if (prev.some((c) => c.id === conv.id)) return prev;
@@ -236,6 +256,17 @@ export function useDms({
   const { draft, setText, setAttachments, attachFiles, clearDraft } =
     useDmDrafts(selectedConversation?.id ?? null, MAX_ATTACHMENT_BYTES, setError);
 
+  // Resolved by whichever button the user presses in EncryptionWarningModal.
+  function confirmUnencrypted(): Promise<boolean> {
+    return new Promise<boolean>((resolve) => {
+      setEncryptionWarning({
+        messageKey: "dm.encryption_warning.no_key",
+        onConfirm: () => { setEncryptionWarning(null); resolve(true); },
+        onCancel: () => { setEncryptionWarning(null); resolve(false); },
+      });
+    });
+  }
+
   async function handleSendDm() {
     const convId = selectedConversationIdRef.current;
     const conv = convId ? conversationsRef.current.find((c) => c.id === convId) ?? null : null;
@@ -243,90 +274,33 @@ export function useDms({
 
     const { text: content, attachments } = draft;
     if (!content.trim() && attachments.length === 0) return;
+    const send = (allowPlaintext: boolean) => invoke("send_dm", {
+      conversationId: conv.id,
+      content,
+      attachments: attachments.length > 0 ? attachments : undefined,
+      allowPlaintext,
+    });
 
-    const publicKey = publicKeyRef.current;
-
-    // Throws when nothing was sent, with the draft still in the box. An
-    // encrypted send is refused, never downgraded, on a missing or changed key
-    // or a failed lookup; the shell does the encrypting and keeps what it
-    // sent so history reloads can render it.
-    const doSend = async (encrypted: boolean) => {
-      await invoke("send_dm", {
-        conversationId: conv.id,
-        content: encrypted ? undefined : content,
-        attachments: attachments.length > 0 ? attachments : undefined,
-        plaintext: encrypted ? content : undefined,
-      });
-      clearDraft(conv.id);
-      setDmMessages((prev) => {
-        const list = prev[conv.id] || [];
-        return {
-          ...prev,
-          [conv.id]: [
-            ...list,
-            {
-              sender: publicKey || "",
-              sender_name: null,
-              content,
-              timestamp: Math.floor(Date.now() / 1000),
-              attachments,
-              is_encrypted: encrypted,
-            },
-          ],
-        };
-      });
-    };
-
-    // Neither a list naming nobody else nor a missing hub is a reason to
-    // send in the clear: both used to, without asking (Wavvon-clients#546).
-    const notSent = (messageKey: string) =>
-      setEncryptionWarning({ messageKey, onCancel: () => setEncryptionWarning(null) });
-    // localStorage is device-wide here, so the pin carries the account.
-    const pinKey = `wavvon:dm-peer:${publicKey}:${conv.id}`;
-    const check = checkDmPeer(conv.members, publicKey ?? "", publicKey ? localStorage.getItem(pinKey) : null);
-    if (!publicKey || "refused" in check) {
-      notSent(`dm.encryption_warning.${"refused" in check ? check.refused : "failed"}`);
+    // The shell encrypts to every device of both identities. Only a peer with
+    // no device at all is offered the clear path, and only after asking: a
+    // lookup that merely failed is another error and never sends in the
+    // clear. A refused send leaves what was typed in the box.
+    try {
+      try {
+        await send(false);
+      } catch (e) {
+        if (String(e) !== "dm:recipient_has_no_devices") throw e;
+        if (!(await confirmUnencrypted())) return;
+        await send(true);
+      }
+    } catch (e) {
+      void checkSecurity(conv);
+      setError(presentDmError(e));
       return;
     }
-    localStorage.setItem(pinKey, check.peer);
-    const otherKey = check.peer;
-
-    const activeHub = getActiveHub();
-    if (!activeHub) { notSent("dm.encryption_warning.failed"); return; }
-
-    try {
-      const dhPubkey = await invoke<string | null>("fetch_dh_key", {
-        pubkey: otherKey,
-        hubUrl: activeHub.hub_url,
-      });
-
-      if (!dhPubkey) {
-        setEncryptionWarning({
-          messageKey: "dm.encryption_warning.no_key",
-          onConfirm: async () => {
-            setEncryptionWarning(null);
-            try {
-              await doSend(false);
-            } catch (e) {
-              setError(String(e));
-            }
-          },
-          onCancel: () => setEncryptionWarning(null),
-        });
-        return;
-      }
-
-      await doSend(true);
-    } catch (e) {
-      if (isKeyChange(e)) {
-        setKeyChangedPeer(otherKey);
-        return;
-      }
-      setEncryptionWarning({
-        messageKey: "dm.encryption_warning.failed",
-        onCancel: () => setEncryptionWarning(null),
-      });
-    }
+    clearDraft(conv.id);
+    // The hub never echoes a DM back to its sender, so reload the log.
+    void loadHistory(conv.id);
   }
 
   const onDmEvent = useCallback(
@@ -342,7 +316,7 @@ export function useDms({
       // does: an encrypted DM arrives as a placeholder only.
       if (selectedConversationIdRef.current === conversationId) {
         const open = conversationsRef.current.find((c) => c.id === conversationId);
-        if (open) void checkPeerKey(open);
+        if (open) void checkSecurity(open);
         void loadHistory(conversationId);
       }
     },
@@ -392,8 +366,9 @@ export function useDms({
     setPendingAttachments: setAttachments,
     attachFiles,
     handleSendDm,
-    keyChangedPeer,
-    handleAcceptKeyChange,
+    dmSecurity,
+    handleAcceptIdentity,
+    handleAcceptDevice,
     onDmEvent,
     onDmMemberChanged,
   };

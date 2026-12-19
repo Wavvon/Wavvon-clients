@@ -113,14 +113,13 @@ pub(crate) async fn alliance_voice_join(
 
     let creds = crate::auth_creds::load_active_credentials()?;
     let visit_id = format!("alliance-visit:{owner_url}");
-    let store = crate::dm_store::active()?;
+    let store = crate::key_store::active()?;
     let visitor = creds
         .visitor_client(&owner_url, &minted, &client, store)
         .await?;
-    let signer = crate::auth_creds::voice_signer(&visitor)?;
     let mut audio = start_audio(&state, &app)?;
     let voice = match visitor
-        .join_voice_as(&channel_id, signer.as_ref(), VoiceOptions::default())
+        .join_voice_with(&channel_id, VoiceOptions::default())
         .await
     {
         Ok(voice) => voice,
@@ -150,6 +149,24 @@ pub(crate) async fn alliance_voice_join(
         }),
     ));
     Ok(visit_id)
+}
+
+/// A random (v4) UUID: a zone id.
+fn random_uuid() -> String {
+    use rand::RngCore;
+    let mut b = [0u8; 16];
+    rand::thread_rng().fill_bytes(&mut b);
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    let h = hex::encode(b);
+    format!(
+        "{}-{}-{}-{}-{}",
+        &h[0..8],
+        &h[8..12],
+        &h[12..16],
+        &h[16..20],
+        &h[20..32]
+    )
 }
 
 /// The join the ws task (or the visit's pump) runs, with what it needs from
@@ -792,7 +809,7 @@ pub(crate) async fn voice_room_map_enable(
     if let Some(room) = current_room(&state) {
         return room
             .create_zone(
-                &crate::dm::random_uuid(),
+                &random_uuid(),
                 "room",
                 "2d",
                 attenuation,

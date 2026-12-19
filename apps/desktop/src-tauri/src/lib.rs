@@ -15,16 +15,17 @@ mod devices;
 mod directory_identity;
 mod discovery;
 mod dm;
-mod dm_store;
 mod events_polls;
-mod home_hub;
 mod http;
 mod hub_api;
 mod hub_session;
 mod hub_settings;
+#[cfg(test)]
 mod identity;
 mod identity_cmd;
+mod identity_layer;
 mod invite_clients;
+mod key_store;
 mod lobby;
 mod local_store;
 mod messages;
@@ -414,21 +415,18 @@ pub fn run() {
             accounts::remove_account,
             accounts::rename_account,
             accounts::reorder_accounts,
+            accounts::take_dropped_identities,
             // Identity backup (unified .wavvon-backup, settings-ia.md §4a)
             backup::export_account_backup,
-            backup::import_account_backup,
+            backup::open_account_backup,
             archive::export_full_archive,
             archive::open_full_archive,
             archive::apply_full_archive_restore,
             // Identity
-            identity_cmd::get_recovery_phrase,
-            identity_cmd::recover_identity_from_phrase,
             identity_cmd::get_my_public_key,
             identity_cmd::fetch_public_profile,
             identity_cmd::submit_to_directory,
             directory_identity::directory_identity_get,
-            directory_identity::directory_identity_publish,
-            directory_identity::directory_identity_unpublish,
             // DM / friends / E2E crypto
             dm::list_friends,
             dm::list_pending_friends,
@@ -440,9 +438,9 @@ pub fn run() {
             dm::get_dm_messages,
             dm::send_dm,
             dm::update_dm_blocks,
-            dm::publish_dh_key,
-            dm::fetch_dh_key,
-            dm::accept_dh_key,
+            dm::dm_security_state,
+            dm::dm_accept_identity,
+            dm::dm_accept_device,
             // Apps / webhooks
             apps::list_apps,
             apps::admin_apps,
@@ -479,15 +477,30 @@ pub fn run() {
             lobby::survey_admin_put,
             lobby::survey_admin_responses,
             // Identity recovery + key rotation
-            recovery::get_recovery_contacts,
-            recovery::list_recovery_requests_to_attest,
-            recovery::set_recovery_contacts,
-            recovery::remove_recovery_contact,
-            recovery::list_admin_recovery_requests,
-            recovery::decide_recovery_request,
-            recovery::submit_rotation_request,
-            recovery::get_rotation_request_bundle,
-            recovery::attest_rotation_request,
+            recovery::recovery_save_home_hubs,
+            recovery::recovery_admin_hubs,
+            recovery::recovery_new_phrase,
+            recovery::recovery_enrol_totp,
+            recovery::recovery_confirm_totp,
+            recovery::recovery_start_passkey,
+            recovery::recovery_register_passkey,
+            recovery::recovery_passkey_hubs,
+            recovery::recovery_admin_guardian,
+            recovery::recovery_review,
+            recovery::recovery_sign,
+            recovery::recovery_cancel,
+            recovery::recovery_approve_friend,
+            recovery::recovery_admin_list,
+            recovery::recovery_admin_decide,
+            recovery::recovery_current,
+            recovery::recovery_find_by_phrase,
+            recovery::recovery_start,
+            recovery::recovery_prove_phrase,
+            recovery::recovery_prove_totp,
+            recovery::recovery_passkey_page,
+            recovery::recovery_refresh,
+            recovery::recovery_complete,
+            recovery::recovery_abandon,
             // Events and polls
             events_polls::vote_poll,
             events_polls::create_poll,
@@ -548,20 +561,24 @@ pub fn run() {
             updater::set_tray_unread,
             // Deep links
             deep_link::get_pending_deep_link,
-            // Pairing / home hub / devices
-            home_hub::set_home_hub_list,
-            home_hub::get_home_hub_list,
-            home_hub::fetch_home_hub_list,
-            pairing::start_pairing_offer,
-            pairing::poll_pairing_status,
-            pairing::complete_pairing,
-            pairing::fingerprint_pubkey,
-            pairing::parse_pairing_offer,
-            pairing::claim_pairing_offer,
-            pairing::save_paired_identity,
-            pairing::get_paired_identity,
+            // Identity control: home hubs, linking, devices
+            identity_layer::identity_state,
+            identity_layer::identity_home_hubs,
+            identity_layer::identity_refresh_control,
+            identity_layer::identity_start_layer,
+            pairing::pairing_host_start,
+            pairing::pairing_host_wait_claim,
+            pairing::pairing_host_approve,
+            pairing::pairing_cancel,
+            pairing::pairing_claim,
+            pairing::pairing_wait_complete,
             devices::device_list,
-            devices::device_revoke,
+            devices::device_unlink,
+            devices::device_set_idle_days,
+            devices::device_retire_this,
+            devices::device_offer_master,
+            devices::device_master_candidates,
+            devices::device_transfer_master,
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")

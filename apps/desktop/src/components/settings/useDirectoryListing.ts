@@ -4,38 +4,35 @@ import { invoke } from "@tauri-apps/api/core";
 import type { IdentityListingDoc } from "@wavvon/core";
 import type { DirectoryActions } from "@wavvon/ui";
 
-/** The invite-directory listing of this identity: the
- *  shell builds it, signs it with the master key and talks to the directory. Null
- *  until the home hub is known. */
+/** The invite-directory listing of this identity, routed to its first home
+ *  hub. Null until the home hub is known.
+ *
+ *  A listing is signed by the key its URL names, and an identity id is the
+ *  public half of a genesis key that no longer exists (identity-control.md
+ *  §3): until the directory takes a controller signature with the chain,
+ *  publishing is off with that reason, and an existing listing still reads. */
 export function useDirectoryListing(directoryUrl: string | null) {
   const { t } = useTranslation();
-  const [state, setState] = useState<{ master: string | null; homeHub: string | null; paired: boolean } | null>(null);
+  const [homeHub, setHomeHub] = useState<string | null | undefined>(undefined);
 
   useEffect(() => {
     if (!directoryUrl) return;
     let cancelled = false;
-    Promise.all([
-      invoke<{ master_pubkey: string; hubs: string[] } | null>("get_home_hub_list").catch(() => null),
-      invoke<unknown | null>("get_paired_identity").catch(() => null),
-    ]).then(([list, paired]) => {
-      if (!cancelled) setState({ master: list?.master_pubkey ?? null, homeHub: list?.hubs[0] ?? null, paired: !!paired });
-    });
+    invoke<string[]>("identity_home_hubs", { fresh: false })
+      .catch(() => [] as string[])
+      .then((hubs) => { if (!cancelled) setHomeHub(hubs[0] ?? null); });
     return () => { cancelled = true; };
   }, [directoryUrl]);
 
   return useMemo(() => {
-    if (!directoryUrl || !state) return null;
+    if (!directoryUrl || homeHub === undefined) return null;
+    const unavailable = () => Promise.reject(new Error(t("findable.unavailable")));
     const actions: DirectoryActions = {
       load: () => invoke<IdentityListingDoc | null>("directory_identity_get", { directoryUrl }),
-      publish: (fields) => invoke<void>("directory_identity_publish", {
-        directoryUrl,
-        listing: { ...fields, home_hub: state.homeHub! },
-      }),
-      unpublish: () => invoke<void>("directory_identity_unpublish", { directoryUrl }),
+      publish: unavailable,
+      unpublish: unavailable,
     };
-    const disabledReason = state.paired
-      ? t("findable.no_master")
-      : !state.homeHub || !state.master ? t("findable.no_home_hub") : null;
-    return { actions, homeHub: state.homeHub, disabledReason };
-  }, [directoryUrl, state, t]);
+    const disabledReason = !homeHub ? t("findable.no_home_hub") : t("findable.unavailable");
+    return { actions, homeHub, disabledReason };
+  }, [directoryUrl, homeHub, t]);
 }

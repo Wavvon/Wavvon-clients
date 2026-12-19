@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-recovery-confirm-totp"
+description = "Enables the recovery_confirm_totp command without any pre-configured scope."
+commands.allow = ["recovery_confirm_totp"]
+
+[[permission]]
+identifier = "deny-recovery-confirm-totp"
+description = "Denies the recovery_confirm_totp command without any pre-configured scope."
+commands.deny = ["recovery_confirm_totp"]

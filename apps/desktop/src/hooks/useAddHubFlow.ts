@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { parseHubInput } from "@wavvon/core";
 import type { Hub, LobbyStatus, Survey } from "../types";
 import i18n from "@wavvon/i18n";
+import { startIdentityLayer } from "../identity/status";
 
 export type HubPreviewState =
   | { state: "idle" }
@@ -146,11 +147,9 @@ export function useAddHubFlow({
       setHubUrl("");
       setInviteCode("");
       setAdmissionChallenge(null);
-      // Publish to every connected hub (the command loops all sessions) —
-      // the startup-only publish misses hubs joined mid-session, leaving
-      // DMs on them plaintext-inbound / undecryptable-outbound until the
-      // next app restart (same bug class as web's welcome-join, 2026-07-26).
-      invoke("publish_dh_key").catch(() => {});
+      // A joined hub may be a home hub: start the device layer there too,
+      // not only at startup (same bug class as web's welcome-join, 2026-07-26).
+      void startIdentityLayer();
 
       try {
         const status = await invoke<LobbyStatus>("lobby_status", { hubUrl: resolvedUrl });

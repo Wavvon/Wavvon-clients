@@ -7087,26 +7087,6 @@ select:focus-visible {
    PAIRING
    ============================================================ */
 
-.pairing-action-row {
-  display: flex;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-  margin-top: var(--space-3);
-}
-
-.pairing-flow {
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  padding: var(--space-4);
-  margin-top: var(--space-4);
-}
-
-.pairing-flow h3 {
-  margin: 0 0 var(--space-3) 0;
-  font-size: var(--text-md);
-  font-weight: var(--weight-bold);
-}
-
 .pairing-hub-list {
   display: flex;
   flex-direction: column;
@@ -7136,10 +7116,6 @@ select:focus-visible {
   padding: var(--space-1) var(--space-2);
   border-radius: var(--r-sm);
   border: 1px solid var(--border);
-}
-
-.pairing-waiting {
-  margin-top: var(--space-3);
 }
 
 /* ============================================================

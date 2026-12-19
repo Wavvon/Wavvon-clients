@@ -1,8 +1,6 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import i18n from "@wavvon/i18n";
-import { listAccounts } from "../accounts/store";
-import { markIdentityBackedUp } from "../utils/identityBackup";
 import { askConfirm, deviceThemeStore, useThemes } from "@wavvon/ui";
 import type { SettingsTab } from "../components/SettingsPage";
 
@@ -15,21 +13,7 @@ export function useSettingsProfile({ setError, setToast }: UseSettingsProfilePar
   const [showSettings, setShowSettings] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("profile");
   const themes = useThemes(deviceThemeStore);
-  const [recoveryPhrase, setRecoveryPhrase] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState(false);
-
-  async function handleShowRecovery() {
-    try {
-      const phrase = await invoke<string>("get_recovery_phrase");
-      setRecoveryPhrase(phrase);
-      // Reading the words is when they can be written down.
-      const active = (await listAccounts()).find((a) => a.is_active);
-      markIdentityBackedUp(active?.id);
-    } catch (e) {
-      // Declining the native confirmation is a choice, not an error.
-      if (String(e) !== "Cancelled") setError(String(e));
-    }
-  }
 
   async function handleClearLocalData() {
     const ok = await askConfirm({
@@ -71,10 +55,7 @@ export function useSettingsProfile({ setError, setToast }: UseSettingsProfilePar
     settingsTab,
     setSettingsTab,
     themes,
-    recoveryPhrase,
-    setRecoveryPhrase,
     copiedKey,
-    handleShowRecovery,
     handleClearLocalData,
     copyPublicKey,
   };

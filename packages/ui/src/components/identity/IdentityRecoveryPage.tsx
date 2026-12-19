@@ -29,7 +29,7 @@ export function WarningTriangle({ label }: { label: string }) {
   return (
     <svg className="identity-triangle" role="img" aria-label={label} width="14" height="14" viewBox="0 0 16 16">
       <path d="M8 1.5 15 14H1z" fill="currentColor" />
-      <path d="M8 6v4M8 11.6v.8" stroke="var(--bg, #000)" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M8 6v4M8 11.6v.8" stroke="var(--bg)" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   );
 }

@@ -160,13 +160,9 @@ export function buildProfileEditorActions(hubs: Hub[]): ProfileEditorActions {
       const me = await invoke<{ findable_by_allies?: boolean }>("get_me_on_hub", { hubUrl: hubUrlFor(hubId) });
       return me.findable_by_allies ?? null;
     },
-    // Turning it on also hands the hubs the signed home-hub list an ally looks
-    // this member up by; a paired device cannot sign one, and the switch still goes.
+    // An ally finds this member through the home-hub list the controller
+    // publishes when the home hubs are chosen, so the switch is all there is.
     async saveFindableByAllies(hubId, value) {
-      if (value) {
-        const list = await invoke<{ hubs: string[] } | null>("get_home_hub_list").catch(() => null);
-        if (list) await invoke("set_home_hub_list", { urls: list.hubs }).catch(() => {});
-      }
       await invoke("update_my_profile_on_hub", { hubUrl: hubUrlFor(hubId), profile: { findable_by_allies: value } });
     },
     // A hub without the widget never sends the field, which hides the switch.

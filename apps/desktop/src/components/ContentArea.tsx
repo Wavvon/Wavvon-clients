@@ -48,7 +48,7 @@ import {
   type StickerActions,
   PinnedMessagesModal,
 } from "@wavvon/ui";
-import type { AlliancePeopleActions, AllianceScrollback, PendingFilesState } from "@wavvon/ui";
+import type { AlliancePeopleActions, AllianceScrollback, DmSecurityState, PendingFilesState } from "@wavvon/ui";
 import { absoluteCrest, withProgramNames } from "@wavvon/ui";
 
 function domainOf(url: string): string {
@@ -178,8 +178,10 @@ interface Props {
   onDeleteMessage: (messageId: string) => void;
   onSend: () => void;
   onSendDm: () => void;
-  dmKeyChangedPeer?: string | null;
-  onAcceptDmKeyChange?: () => void;
+  /** What the open conversation shows about devices; see DmView. */
+  dmSecurity?: DmSecurityState | null;
+  onAcceptDmIdentity?: (identityId: string) => void;
+  onAcceptDmDevice?: (identityId: string, deviceId: string) => void;
   onDmAddPeople?: (pubkeys: string[]) => void;
   onDmLeaveGroup?: () => void;
   onSendAllianceMessage: () => void;

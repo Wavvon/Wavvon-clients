@@ -3,13 +3,14 @@
 // `wavvon_sdk::archive` and must match the JS SDK's byte-for-byte (see the `shared_test_vector_matches_typescript` test), and
 // the document inside is packages/ui's `ArchiveDocument`.
 //
-// The archive carries the identity, so the halves that touch the seed live
-// here: export adds identity + hub-synced prefs + the Rust-held stores to
-// what the renderer gathered (DMs, drafts), and restore decrypts, puts the
-// identity on the device, and hands the renderer the document *without* its
-// identity to plan the merge with the shared planRestore.
+// The archive names its identity but carries no key (identity-control-ux.md
+// §9): export adds the identity id, the home hub list, the devices and the
+// hub-synced prefs + the Rust-held stores to what the renderer gathered (DMs,
+// drafts); restore decrypts, finds the identity among this device's accounts
+// and hands the renderer the document to plan the merge with the shared
+// planRestore. An identity not on this device is refused: it is recovered or
+// linked first.
 
-use crate::hub_api::HubApi;
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -17,22 +18,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::State;
 use wavvon_sdk::archive::{decrypt_archive, encrypt_archive};
-use wavvon_sdk::devices::{list_device_certs, list_device_revocations};
-use wavvon_sdk::master::master_public_key;
-use wavvon_sdk::prefs_blob::decrypt_prefs_blob;
-use wavvon_sdk::HubCallOptions;
+use wavvon_sdk::ListOptions;
 
 use crate::accounts::{self, SAVED_HUBS_FILE, VOICE_GAINS_FILE};
 use crate::backup::backup_error_code;
-use crate::identity::{Identity, SignedPrefsBlob};
-use crate::state::{active_api, AppState};
+use crate::state::AppState;
 use crate::types::SavedHub;
 
 const ARCHIVE_KIND: &str = "full-archive";
 const ARCHIVE_DOCUMENT_VERSION: u64 = 1;
-
-// Same words web's assembleArchive writes: the note is part of the document.
-const PAIRED_GAP_NOTE: &str = "This is a paired device — hub-synced preferences (blocked users, cross-device voice settings) can only be decrypted from the entropy-holding device that set them up.";
 
 /// Mirrors packages/ui's parseArchiveDocument, error codes included.
 fn validate_document(doc: &Value) -> Result<(), String> {
@@ -47,10 +41,10 @@ fn validate_document(doc: &Value) -> Result<(), String> {
         Some(v) if v <= ARCHIVE_DOCUMENT_VERSION as f64 => {}
         _ => return Err("archive_too_new".to_string()),
     }
-    let seed_ok = doc["identity"]["seed_hex"]
+    let identity_ok = doc["identity"]["identity_id"]
         .as_str()
         .is_some_and(|s| !s.is_empty());
-    if !seed_ok
+    if !identity_ok
         || !doc["dms"].is_array()
         || !doc["themes"].is_array()
         || !doc["drafts"].is_object()
@@ -59,22 +53,6 @@ fn validate_document(doc: &Value) -> Result<(), String> {
         return Err(malformed());
     }
     Ok(())
-}
-
-/// A paired device's archive carries its subkey seed: restored as an owned
-/// account it would be a different identity from the one the hubs know.
-fn is_paired_archive(identity: &Value) -> Result<bool, String> {
-    let Some(master) = identity["master_pubkey"].as_str() else {
-        return Ok(false);
-    };
-    if identity["subkey_cert"].is_null() {
-        return Ok(false);
-    }
-    let seed = identity["seed_hex"].as_str().unwrap_or_default();
-    let own = crate::identity::identity_from_secret_key_hex(seed)
-        .map_err(|_| "malformed_archive".to_string())?;
-    let entropy = crate::identity::identity_seed(&own).map_err(|e| e.to_string())?;
-    Ok(master_public_key(&entropy).map_err(|e| e.to_string())? != master)
 }
 
 // ---------------------------------------------------------------------------
@@ -144,27 +122,6 @@ pub(crate) struct RendererSections {
     languages: Value,
 }
 
-/// A read of the active hub, where 404 is the one answer that means "none":
-/// anything else that is not a success aborts, so a hiccup never produces an
-/// archive silently missing a section. `what` names the read in an error.
-async fn hub_get<T, E, F, Fut>(hub: &HubApi, what: &str, f: F) -> Result<Option<Value>, String>
-where
-    F: Fn(wavvon_sdk::generated::Client) -> Fut,
-    Fut: std::future::Future<
-        Output = Result<wavvon_sdk::generated::ResponseValue<T>, wavvon_sdk::generated::Error<E>>,
-    >,
-    E: std::fmt::Debug,
-{
-    let resp = hub.op(f).await.map_err(|e| format!("{what}: {e}"))?;
-    if resp.status() == reqwest::StatusCode::NOT_FOUND {
-        return Ok(None);
-    }
-    if !resp.status().is_success() {
-        return Err(format!("{what}: HTTP {}", resp.status()));
-    }
-    resp.json().map(Some).map_err(|e| format!("{what}: {e}"))
-}
-
 #[tauri::command]
 pub(crate) async fn export_full_archive(
     app: tauri::AppHandle,
@@ -176,83 +133,53 @@ pub(crate) async fn export_full_archive(
 ) -> Result<(), String> {
     let path = crate::backup::choose_save_path(&app, &suggested_name, &filter_name, "enc").await?;
     let account_dir = accounts::active_account_dir()?;
-    let account_id = account_dir
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or_default()
-        .to_string();
-
-    // A paired account's own file takes precedence, as everywhere else.
-    let (mut identity, master_pubkey, blob_key) = match crate::pairing::load_paired_identity() {
-        Some(p) => {
-            let mut id = json!({
-                "seed_hex": p.subkey_secret_hex,
-                "security_nonce": 0,
-                "security_level": 0,
-                "master_pubkey": p.master_pubkey,
-                "subkey_cert": p.cert,
-                "device_label": p.device_label,
-            });
-            if let Some(dh) = p.canonical_dh_scalar_hex {
-                id["canonical_dh_priv_hex"] = json!(dh);
-            }
-            (id, p.master_pubkey, None)
-        }
-        None => {
-            let owned = Identity::load(&account_dir.join("identity.json"))
-                .map_err(|_| "No identity found on this device.".to_string())?;
-            let entropy = crate::identity::identity_seed(&owned).map_err(|e| e.to_string())?;
-            let master_pubkey = master_public_key(&entropy).map_err(|e| e.to_string())?;
-            let id = json!({
-                "seed_hex": *owned.secret_key_hex(),
-                "security_nonce": owned.security_nonce,
-                "security_level": owned.security_level,
-            });
-            let key = crate::prefs_blob::blob_key_for(&entropy)?;
-            (id, master_pubkey, Some(key))
-        }
-    };
-    if let Some(label) = accounts::account_label_for(&account_id)? {
-        identity["account_label"] = json!(label);
+    let identity = accounts::active_identity()?;
+    let identity_id = identity.identity_id();
+    let mut identity_doc = json!({
+        "identity_id": identity_id,
+        "device_label": identity.device_label(),
+    });
+    if let Some(label) = accounts::account_label_for(&identity_id)? {
+        identity_doc["account_label"] = json!(label);
     }
 
-    let hub = active_api(&state)?;
-    let hub_url = hub.hub_url().to_string();
-    let what = |part: &str| format!("/identity/{master_pubkey}/{part}");
-    let designation = hub_get(&hub, &what("designation"), |api| {
-        let pubkey = master_pubkey.clone();
-        async move { api.get_identity_designation().pubkey(pubkey).send().await }
-    })
-    .await?;
-    let opts = HubCallOptions::default();
-    let subkey_certs = list_device_certs(&hub_url, &master_pubkey, &opts)
-        .await
-        .map_err(|e| format!("/devices: {e}"))?;
-    let revocations = list_device_revocations(&hub_url, &master_pubkey, &opts)
-        .await
-        .map_err(|e| format!("/revocations: {e}"))?;
-
-    let (hub_synced, gap_note) = match blob_key {
-        None => (Value::Null, json!(PAIRED_GAP_NOTE)),
-        Some(key) => match hub_get(&hub, &what("prefs"), |api| {
-            let pubkey = master_pubkey.clone();
-            async move { api.get_identity_prefs().pubkey(pubkey).send().await }
-        })
-        .await?
-        {
-            None => (Value::Null, Value::Null),
-            Some(raw) => {
-                let blob: SignedPrefsBlob =
-                    serde_json::from_value(raw).map_err(|e| format!("prefs blob: {e}"))?;
-                blob.verify()
-                    .map_err(|_| "Prefs blob signature verification failed.".to_string())?;
-                let contents =
-                    decrypt_prefs_blob(&blob.ciphertext_hex, &key).map_err(|e| e.to_string())?;
-                let prefs = serde_json::to_value(contents).map_err(|e| e.to_string())?;
-                (prefs, Value::Null)
+    // With no home hub there is no list, no device list and no synced prefs
+    // to export; one that cannot be reached is an error, never "none".
+    let (designation, subkey_certs, hub_synced) =
+        match crate::identity_layer::home_hub_client(&state).await {
+            Err(e) if e == crate::identity_layer::NO_HOME_HUB => (None, Vec::new(), Value::Null),
+            Err(e) => return Err(e),
+            Ok(client) => {
+                let hubs = crate::identity_layer::read_own_home_hubs(&state, false).await?;
+                let chain = identity.chain().ok_or("no identity")?;
+                // The signed list itself, as the home hubs serve it.
+                let designation = wavvon_sdk::read_home_hubs(
+                    &hubs,
+                    &chain,
+                    &crate::identity_layer::call_opts(&state),
+                )
+                .await
+                .map_err(crate::identity_layer::sdk_err)?
+                .map(|l| serde_json::to_value(l).map_err(|e| e.to_string()))
+                .transpose()?;
+                let certs: Vec<Value> = client
+                    .devices()
+                    .list(&identity_id, &ListOptions::fresh())
+                    .await
+                    .map_err(crate::identity_layer::sdk_err)?
+                    .devices
+                    .into_iter()
+                    .filter_map(|d| serde_json::to_value(d.record.signer_cert).ok())
+                    .collect();
+                let prefs = crate::prefs_blob::pull_prefs_blob(&state)
+                    .await?
+                    .map(|c| serde_json::to_value(c).map_err(|e| e.to_string()))
+                    .transpose()?
+                    .unwrap_or(Value::Null);
+                (designation, certs, prefs)
             }
-        },
-    };
+        };
+    let revocations: Vec<Value> = Vec::new();
 
     let stores = read_stores(&account_dir);
     // Desktop keeps no icon or token flag per hub; web reads both as optional
@@ -279,7 +206,7 @@ pub(crate) async fn export_full_archive(
         "version": ARCHIVE_DOCUMENT_VERSION,
         "kind": ARCHIVE_KIND,
         "exported_at": exported_at,
-        "identity": identity,
+        "identity": identity_doc,
         "home_hubs": { "designations": designation.into_iter().collect::<Vec<_>>() },
         "devices": { "subkey_certs": subkey_certs, "revocations": revocations },
         "prefs": {
@@ -288,7 +215,7 @@ pub(crate) async fn export_full_archive(
             "voice_gains": stores.voice_gains,
             "mention_ping_enabled": sections.mention_ping_enabled,
             "hub_synced": hub_synced,
-            "gap_note": gap_note,
+            "gap_note": null,
         },
         "dms": sections.dms,
         "themes": sections.themes,
@@ -315,44 +242,34 @@ pub(crate) async fn export_full_archive(
 #[derive(Serialize)]
 pub(crate) struct OpenedArchive {
     account_id: String,
-    was_first_account: bool,
-    /// The document minus `identity`, which stays here.
     archive: Value,
     existing: ArchiveStores,
 }
 
-/// Decrypts the archive and resolves its identity to an account — the
-/// existing one when the device has it (merge), a new one otherwise (create).
+/// Decrypts the archive and finds its identity among this device's accounts.
+/// `archive_identity_missing` when it is not here: it is recovered or linked
+/// first, then the archive restores into it.
 #[tauri::command]
 pub(crate) fn open_full_archive(path: String, passphrase: String) -> Result<OpenedArchive, String> {
     let raw = std::fs::read_to_string(&path).map_err(|e| format!("Cannot read archive: {e}"))?;
-    let mut doc: Value = serde_json::from_str(
+    let doc: Value = serde_json::from_str(
         &decrypt_archive(&raw, &passphrase).map_err(|e| backup_error_code(e).to_string())?,
     )
     .map_err(|_| "malformed_archive".to_string())?;
     validate_document(&doc)?;
-
-    let identity = doc
-        .as_object_mut()
-        .and_then(|o| o.remove("identity"))
-        .unwrap_or_default();
-    let seed = identity["seed_hex"].as_str().unwrap_or_default();
-    let pubkey = crate::identity::identity_from_secret_key_hex(seed)
-        .map_err(|_| "malformed_archive".to_string())?
-        .public_key_hex();
-
-    let prior = accounts::list_accounts()?;
-    let on_device = prior.iter().any(|a| a.id == pubkey);
-    if !on_device && is_paired_archive(&identity)? {
-        return Err("archive_paired_device".to_string());
+    let identity_id = doc["identity"]["identity_id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    if !accounts::list_accounts()?
+        .iter()
+        .any(|a| a.id == identity_id)
+    {
+        return Err("archive_identity_missing".to_string());
     }
-    let label = identity["account_label"].as_str().map(str::to_string);
-    let (summary, _) = accounts::create_account_from_secret_key_hex(seed, label)?;
-
-    let existing = read_stores(&accounts::registered_account_dir(&summary.id)?);
+    let existing = read_stores(&accounts::registered_account_dir(&identity_id)?);
     Ok(OpenedArchive {
-        account_id: summary.id,
-        was_first_account: prior.is_empty(),
+        account_id: identity_id,
         archive: doc,
         existing,
     })
@@ -432,7 +349,7 @@ mod tests {
     fn minimal_document() -> Value {
         json!({
             "version": 1, "kind": "full-archive", "exported_at": 0,
-            "identity": { "seed_hex": "a1".repeat(32), "security_nonce": 0, "security_level": 0 },
+            "identity": { "identity_id": "a1".repeat(32) },
             "home_hubs": { "designations": [] },
             "devices": { "subkey_certs": [], "revocations": [] },
             "prefs": { "hub_list": [], "theme": "dark", "voice_gains": {},
@@ -458,24 +375,6 @@ mod tests {
             bad.as_object_mut().unwrap().remove(key);
             assert_eq!(validate_document(&bad).unwrap_err(), "malformed_archive");
         }
-    }
-
-    #[test]
-    fn tells_a_paired_device_archive_from_an_entropy_holders() {
-        let seed = "a1".repeat(32);
-        let own_master = crate::identity::identity_from_secret_key_hex(&seed)
-            .unwrap()
-            .master()
-            .unwrap()
-            .public_key_hex();
-        let plain = json!({ "seed_hex": seed });
-        let self_certified =
-            json!({ "seed_hex": seed, "master_pubkey": own_master, "subkey_cert": {} });
-        let paired =
-            json!({ "seed_hex": seed, "master_pubkey": "b2".repeat(32), "subkey_cert": {} });
-        assert!(!is_paired_archive(&plain).unwrap());
-        assert!(!is_paired_archive(&self_certified).unwrap());
-        assert!(is_paired_archive(&paired).unwrap());
     }
 
     #[test]

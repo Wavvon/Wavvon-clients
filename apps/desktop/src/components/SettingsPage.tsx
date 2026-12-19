@@ -18,6 +18,7 @@ import {
   type KeybindingsState,
   KeybindsPage,
   userSettingsLayout,
+  identityNeedsAttention,
   type UserSettingsSection,
   type PerAccountProps,
   type ProfileAccountRef,
@@ -26,10 +27,9 @@ import { listAccounts, switchAccountGuarded, SWITCH_BLOCKED_COOLDOWN, type Accou
 import { buildProfileEditorActions, loadDefaultProfileAsync } from "../utils/profileEditorActions";
 import { buildCrestChoiceActions } from "../utils/crestActions";
 import { ManageAccountsTab } from "./settings/ManageAccountsTab";
-import { RecoveryTab } from "./settings/RecoveryTab";
-import { HomeHubsTab } from "./settings/HomeHubsTab";
-import { identityNeedsBackup } from "../utils/identityBackup";
+import { IdentityTab } from "./settings/IdentityTab";
 import { DevicesTab } from "./settings/DevicesTab";
+import { useIdentityStatus } from "../hooks/useIdentityStatus";
 import { VoiceTab } from "./settings/VoiceTab";
 import type { useVoice } from "../hooks/useVoice";
 import { PrivacyTab } from "./settings/PrivacyTab";
@@ -53,8 +53,6 @@ export interface SettingsPageProps {
   voice: ReturnType<typeof useVoice>;
   mentionPingEnabled: boolean;
   onMentionPingChange: (v: boolean) => void;
-  recoveryPhrase: string | null;
-  onShowRecovery: () => void;
   onClearLocalData: () => void;
   blocks: BlockEntry[];
   onUnblock: (pubkey: string) => void;
@@ -78,12 +76,6 @@ export function SettingsPage(props: SettingsPageProps) {
   const [accounts, setAccounts] = useState<AccountSummary[] | null>(null);
   const [managingId, setManagingId] = useState<string | null>(null);
   const activeId = accounts?.find((a) => a.is_active)?.id ?? null;
-  // Bumped when a backup is exported, so the tab marker clears at once;
-  // revealing the phrase already re-renders through the recoveryPhrase prop.
-  const [, setBackupTick] = useState(0);
-  const accountsAttention = identityNeedsBackup(accounts?.find((a) => a.is_active))
-    ? t("settings.identity_backup.badge")
-    : undefined;
 
   useEffect(() => {
     listAccounts()
@@ -113,16 +105,18 @@ export function SettingsPage(props: SettingsPageProps) {
 
   // Loaded per account, so switching identity switches whom you believe.
 
-  const { groups, pinned, deviceWide } = userSettingsLayout(t, accountsAttention);
+  const identity = useIdentityStatus();
+  const identityWarning = identityNeedsAttention(identity) ? t("identity.page.attention") : undefined;
+  const { groups, pinned, deviceWide } = userSettingsLayout(t, undefined, identityWarning);
   const drafts = useDraftRegistry();
 
   function renderSection(section: SettingsTab) {
     return (
       <>
-        {/* Desktop's Manage accounts, Devices and Privacy act on the active
+        {/* Desktop's Manage accounts, Identity & recovery, Devices and Privacy act on the active
             account only (their Tauri commands are scoped to it), so picking
             another account says so, once at the top of each of their pages. */}
-        {managing && managing.id !== activeId && (section === "account" || section === "privacy") && (
+        {managing && managing.id !== activeId && (section === "account" || section === "privacy" || section === "recovery" || section === "devices") && (
           <ActiveAccountOnlyNotice
             label={managing.account_label || managing.id.slice(0, 12)}
             onSwitch={() => {
@@ -146,20 +140,15 @@ export function SettingsPage(props: SettingsPageProps) {
         {section === "account" && accounts && (
           <ManageAccountsTab
             activeHubUrl={props.activeHubUrl}
-            recoveryPhrase={props.recoveryPhrase}
-            onShowRecovery={props.onShowRecovery}
             onClearLocalData={props.onClearLocalData}
-            onBackedUp={() => setBackupTick((n) => n + 1)}
           />
         )}
 
-        {section === "recovery" && <RecoveryTab hubs={props.hubs} activeHubUrl={props.activeHubUrl} refuseChange={drafts.refuseLeave} />}
+        {section === "recovery" && <IdentityTab hubs={props.hubs} />}
 
         {section === "devices" && (
-          <DevicesTab hubs={props.hubs} accountId={activeId} />
+          <DevicesTab accountId={activeId} onOpenIdentity={() => props.onTab("recovery")} />
         )}
-
-        {section === "homehubs" && <HomeHubsTab hubs={props.hubs} activeHubUrl={props.activeHubUrl} />}
 
         {section === "privacy" && (
           <PrivacyTab
