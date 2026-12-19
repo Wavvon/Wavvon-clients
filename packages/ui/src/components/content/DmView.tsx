@@ -70,7 +70,7 @@ function noticeText(t: (k: string, o?: Record<string, unknown>) => string, n: Dm
     case "key_changed":
       return t(keys.key_changed, { name, device: n.label ?? "" });
     case "recovered":
-      return t(keys.recovered, { name, hub: n.vouchedBy ? formatPubkey(n.vouchedBy) : "" });
+      return t(keys.recovered, { name, hub: n.vouchedByName ?? (n.vouchedBy ? formatPubkey(n.vouchedBy) : "") });
   }
 }
 

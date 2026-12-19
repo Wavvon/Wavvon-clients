@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import {
   DevicesPage,
+  identityErrorText,
   QrCode,
   loadDeviceAliases,
   saveDeviceAlias,
@@ -58,7 +59,7 @@ export function DevicesTab({ accountId, onOpenIdentity }: Props) {
       setDevices(await invoke<DeviceView[]>("device_list"));
       setError(null);
     } catch (e) {
-      setError(String(e));
+      setError(identityErrorText(e));
     }
   }, [hasHub]);
 
@@ -76,7 +77,7 @@ export function DevicesTab({ accountId, onOpenIdentity }: Props) {
       await f();
       await reload();
     } catch (e) {
-      setError(String(e));
+      setError(identityErrorText(e));
     } finally {
       setBusy(false);
     }
@@ -92,11 +93,11 @@ export function DevicesTab({ accountId, onOpenIdentity }: Props) {
         (e: unknown) => {
           const code = String(e);
           if (code === "pairing:aborted") return;
-          setLink({ phase: "error", message: code === "pairing:expired" || code === "pairing:timeout" ? t("settings.account.devices.error_expired") : code });
+          setLink({ phase: "error", message: code === "pairing:expired" || code === "pairing:timeout" ? t("settings.account.devices.error_expired") : identityErrorText(code) });
         },
       );
     } catch (e) {
-      setLink({ phase: "error", message: String(e) });
+      setLink({ phase: "error", message: identityErrorText(e) });
     }
   }
 
@@ -109,7 +110,7 @@ export function DevicesTab({ accountId, onOpenIdentity }: Props) {
       setLink({ phase: "done", label });
       await reload();
     } catch (e) {
-      setLink({ phase: "error", message: String(e) });
+      setLink({ phase: "error", message: identityErrorText(e) });
     }
   }
 
@@ -133,7 +134,7 @@ export function DevicesTab({ accountId, onOpenIdentity }: Props) {
         }
       } catch (e) {
         waitingTransfer.current = false;
-        setTransfer({ phase: "error", message: String(e) });
+        setTransfer({ phase: "error", message: identityErrorText(e) });
         return;
       }
       await new Promise((r) => setTimeout(r, 4000));

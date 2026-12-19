@@ -5,6 +5,7 @@ import type { Hub } from "@shared/types";
 import {
   ActiveAccountOnlyNotice,
   DevicesPage,
+  identityErrorText,
   QrCode,
   loadDeviceAliases,
   saveDeviceAlias,
@@ -51,9 +52,7 @@ type Transfer =
   | { phase: "offered"; fingerprint: string }
   | { phase: "error"; message: string };
 
-function errText(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
+const errText = identityErrorText;
 
 function toViews(list: DeviceList, ownSubkey: string | undefined): DeviceView[] {
   return list.devices.map((d) => ({

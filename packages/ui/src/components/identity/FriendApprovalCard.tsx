@@ -1,3 +1,4 @@
+import { identityErrorText } from "../../utils/identityErrorText";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { FriendApprovalView } from "../../identityTypes";
@@ -28,7 +29,7 @@ export function FriendApprovalCard({ approval, name, onApprove, onDecline }: {
     try {
       await onApprove();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(identityErrorText(e));
     } finally {
       setBusy(false);
     }

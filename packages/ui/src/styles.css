@@ -12703,7 +12703,7 @@ button.activity-item:hover, button.activity-item:focus-visible { background: var
   color: var(--text-muted);
   vertical-align: middle;
 }
-.device-badge-master { border-color: var(--accent); color: var(--accent-text); background: var(--accent-wash); }
+.device-badge-master { border-color: var(--accent); color: var(--text); background: var(--accent-wash); }
 
 .devices-link-dialog,
 .devices-transfer {

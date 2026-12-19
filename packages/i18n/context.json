@@ -2380,7 +2380,7 @@
     "note": "Heading of the settings group about the person's account and security."
   },
   "settings.menu.user.recovery": {
-    "note": "Settings page about getting an account back after losing access to the device."
+    "note": "Settings page name: the identity home hubs, its recovery guardians and policy. Also the user-menu entry that carries the attention mark."
   },
   "settings.menu.hub_group.entry": {
     "note": "Heading of the group of hub admin pages about how people join."
@@ -4018,5 +4018,14 @@
   },
   "settings.account.accounts.remove_master_warning": {
     "note": "Shown in the confirm dialog when the user removes, from this device, an identity whose master device this is. Master device = the one device that holds control of the identity (link devices, home hubs, recovery). Devices = the settings page name."
+  },
+  "identity.error.not_on_home_hub": {
+    "note": "Shown when the identity has home hubs but this device has no session on any of them."
+  },
+  "identity.error.no_hub_accepted": {
+    "note": "Shown when every home hub refused or could not be reached while publishing a signed record (policy, transfer, cancel)."
+  },
+  "user_menu.identity_attention": {
+    "note": "Short tag beside 'Identity & recovery' in the user menu while the identity has no home hub, no recovery, or a review pending."
   }
 }

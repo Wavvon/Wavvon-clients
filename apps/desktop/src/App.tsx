@@ -29,7 +29,7 @@ import { useKeybindings, formatBinding, KEYBINDS_SETTING, type KeybindStorage } 
 import { useSavedList } from "./hooks/useSavedList";
 import { PendingApplication } from "./components/PendingApplication";
 import { AppLaunchCard, DiscoverPage, Lobby, type CreateEventPayload, type HubEvent, type Poll, ClockIcon, HubRefusedPanel, SettingsModal } from "@wavvon/ui";
-import { useConfirm, useNoticeToast, useVoiceKickedUx, NoticeToast, VoiceMoveMenu, VoiceMoveToast, VoiceMovePromptModal, SearchBar, identityNeedsAttention, moveChannelOptions } from "@wavvon/ui";
+import { useConfirm, useNoticeToast, useVoiceKickedUx, NoticeToast, VoiceMoveMenu, VoiceMoveToast, VoiceMovePromptModal, SearchBar, homeHubMissing, identityNeedsAttention, moveChannelOptions } from "@wavvon/ui";
 import { useVoiceMoveUx, usePresenceStatus, useHubSetupWizardGate, useSoundboardChips } from "@wavvon/ui";
 import { WhisperToasts, ActivityPanel, useActivity, useAwaySummary, AwaySummaryNotice, folderOf, whisperActivity, type HubNotification, type MentionRole, type RoleInfo } from "@wavvon/ui";
 import type { GlobalSearchResult } from "@wavvon/ui";
@@ -1712,6 +1712,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                   canMoveMembers={canMoveMembers || canKickVoice}
                   openFriends={openFriends}
                   openVoiceSettings={() => { settingsProfile.setSettingsTab("voice"); void openSettings(); }}
+                  onChooseHomeHub={homeHubMissing(identityStatus) ? () => { settingsProfile.setSettingsTab("recovery"); void openSettings(); } : undefined}
                   onDragEnd={handleDragEnd}
                   onSetChannelShown={channelBrowse ? handleSetChannelShown : undefined}
                   onChangeSurveyAnswers={activeHubHasSurvey && activeHubId ? () => setPendingSurveyHubId(activeHubId) : undefined}

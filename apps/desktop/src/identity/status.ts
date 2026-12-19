@@ -324,7 +324,12 @@ function recordDeviceEvent(e: DeviceEventJson): void {
       recordDmNotice(e.identityId, { kind: "device_removed", own: e.own, label: e.label, reason: e.reason, idleDays: e.idleDays ?? undefined });
       break;
     case "identity_changed":
-      if (e.kind === "recovery") recordDmNotice(e.identityId, { kind: "recovered", own: e.own, vouchedBy: e.vouchedBy ?? undefined });
+      if (e.kind === "recovery") {
+        const vouchedBy = e.vouchedBy ?? undefined;
+        const { identityId, own } = e;
+        void invoke<{ hub_id: string; hub_name: string }[]>("list_hubs").catch(() => []).then((hubs) =>
+          recordDmNotice(identityId, { kind: "recovered", own, vouchedBy, vouchedByName: hubs.find((h) => h.hub_id === vouchedBy)?.hub_name }));
+      }
       break;
     case "device_key_changed":
       recordDmNotice(e.identityId, { kind: "key_changed", own: e.own, label: e.label });

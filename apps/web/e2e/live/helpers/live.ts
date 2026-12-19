@@ -75,7 +75,7 @@ export async function chooseHomeHub(page: Page, hubUrl: string = HUB_URL): Promi
   await page.locator(".user-menu-trigger:visible").click();
   await page.getByRole("menu").getByRole("menuitem", { name: "Profile", exact: true }).click();
   await openSettingsSection(page, "Recovery");
-  await page.getByRole("button", { name: "Choose a home hub" }).first().click();
+  await page.locator(".settings-content").getByRole("button", { name: "Choose a home hub" }).first().click();
   const wizard = page.locator(".recovery-wizard");
   await wizard.getByRole("checkbox", { name: new URL(hubUrl).host }).check();
   await wizard.getByRole("button", { name: "Save home hubs" }).click();

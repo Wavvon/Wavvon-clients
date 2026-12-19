@@ -120,6 +120,9 @@ interface Props {
   /** Unmuted with VAD on, signal present, threshold never crossed. */
   micBelowGate?: boolean;
   onOpenVoiceSettings?: () => void;
+  /** Set while the identity has no home hub: DMs are off, and the DM list says
+   *  so with a way to choose one (identity-control-ux.md §1). */
+  onChooseHomeHub?: () => void;
   users: User[];
   /** See dmPeerLabel. */
   dmPeerNames?: Record<string, string>;
@@ -244,7 +247,7 @@ interface Props {
 export function ChannelSidebar({
   view, activeHubId, hubs, channels, selectedChannel,
   unreadByChannel, mentionsByChannel, collapsedCategories,
-  voicePartByChannel, voiceChannelId, voiceChannelNameHint, selfMuted, selfDeafened, micBelowGate, onOpenVoiceSettings,
+  voicePartByChannel, voiceChannelId, voiceChannelNameHint, selfMuted, selfDeafened, micBelowGate, onOpenVoiceSettings, onChooseHomeHub,
   users, dmPeerNames, publicKey, pingByHub, hubBannerUrl, isAdmin, canOpenHubAdmin, canOpenHubAdminInvites, canCreateInvites, canCreateChannels, canOpenChannelSettings, hubNotifyMode, hubMuteUntil, hubDropdownOpen,
   hubTimezone,
   hideSilenced, silencedChannelIds,
@@ -843,7 +846,13 @@ export function ChannelSidebar({
                   );
                 })}
             </ul>
-            {conversations.length === 0 && (
+            {onChooseHomeHub && (
+              <p className="muted" role="status">
+                {t("identity.needs_home_hub")}{" "}
+                <button type="button" className="btn-small" onClick={onChooseHomeHub}>{t("identity.page.choose_hub")}</button>
+              </p>
+            )}
+            {!onChooseHomeHub && conversations.length === 0 && (
               <p className="muted">{t("dm.no_conversations")}</p>
             )}
           </>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { identityErrorText } from "../../utils/identityErrorText";
 import { useTranslation } from "react-i18next";
 import { formatPubkey } from "@wavvon/core";
 import { GUARDIAN_KIND_KEY, type GuardianKind } from "../../identityTypes";
@@ -85,9 +86,7 @@ const ATTEMPT_STATE_KEY = {
   expired: "recover.status.state.expired",
 } as const;
 
-function errText(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
+const errText = identityErrorText;
 
 const ID_RE = /\b([0-9a-f]{64})\b/i;
 

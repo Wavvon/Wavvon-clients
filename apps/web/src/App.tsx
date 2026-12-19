@@ -26,7 +26,7 @@ import { useChannelMessages } from "./hooks/useChannelMessages";
 import { useAppKeybinds } from "./hooks/useAppKeybinds";
 import { useIdentityStatus } from "./hooks/useIdentityStatus";
 import { FriendApprovals } from "./components/identity/FriendApprovals";
-import { identityNeedsAttention } from "@wavvon/ui";
+import { homeHubMissing, identityNeedsAttention } from "@wavvon/ui";
 import { IdentityBanners } from "@components/identity/IdentityBanners";
 import { startIdentityLayer } from "./platform/identityStatus";
 import { useBlockedUsers } from "./hooks/useBlockedUsers";
@@ -1044,6 +1044,7 @@ export default function App({ initialView }: AppProps = {}) {
     kickUser: (pubkey) => kickUser(pubkey).then(() => dropMember(pubkey)),
     banUser: (pubkey) => banUser(pubkey).then(() => dropMember(pubkey)),
     dm: (user) => handleStartConversation(user.public_key),
+    dmDisabledReason: homeHubMissing(identityStatus) ? t("identity.needs_home_hub") : undefined,
     addFriend: (user) => {
       void sendFriendRequest(user.public_key)
         .then(() => showNotice(`Friend request sent to ${user.display_name ?? user.public_key.slice(0, 8)}`))
@@ -1434,6 +1435,7 @@ export default function App({ initialView }: AppProps = {}) {
         onChannelContextMenu={(e, channel) => { e.preventDefault(); setChannelCtxMenu({ channel, x: e.clientX, y: e.clientY }); }}
         onOpenFriends={() => setShowFriends(true)}
         onOpenVoiceSettings={() => { settingsProfile.setSettingsTab("voice"); setShowSettings(true); }}
+        onChooseHomeHub={homeHubMissing(identityStatus) ? () => { settingsProfile.setSettingsTab("recovery"); setShowSettings(true); } : undefined}
         onDragEnd={handleChannelDragEnd}
         onSetChannelShown={activeHubSupports("channels.browse") ? handleSetChannelShown : undefined}
         onChangeSurveyAnswers={activeSurvey ? () => setSurveyToShow(activeSurvey) : undefined}

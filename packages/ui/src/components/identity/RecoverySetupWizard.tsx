@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { identityErrorText } from "../../utils/identityErrorText";
 import { useTranslation } from "react-i18next";
 import { formatPubkey } from "@wavvon/core";
 import type { GuardianKind, RecoveryPolicyView } from "../../identityTypes";
@@ -108,9 +109,7 @@ function hostOf(url: string): string {
   }
 }
 
-function errText(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
+const errText = identityErrorText;
 
 export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, start, openKind, drop, actions, onClose }: Props) {
   const { t } = useTranslation();

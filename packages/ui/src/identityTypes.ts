@@ -152,6 +152,8 @@ export interface DmNotice {
   idleDays?: number;
   /** A recovery: the key of the hub that vouched for it. */
   vouchedBy?: string;
+  /** That hub's name, when this client knows it. */
+  vouchedByName?: string;
 }
 
 export const IDLE_DAY_CHOICES = [7, 30, 90, 180, 365, 0] as const;

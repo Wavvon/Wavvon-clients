@@ -16,6 +16,8 @@ export interface UserContextMenuActions {
   kickUser: (pubkey: string) => Promise<void>;
   banUser: (pubkey: string) => Promise<void>;
   dm?: (user: User) => void;
+  /** Why DMs are off for this identity (no home hub): the entry stays, disabled, with the reason. */
+  dmDisabledReason?: string;
   addFriend?: (user: User) => void;
   toggleBlock?: (pubkey: string) => void;
   fetchPublicProfile?: (pubkey: string) => Promise<PublicHubProfile | null>;
@@ -213,8 +215,14 @@ export function UserContextMenu({
         </div>
 
         {!isSelf && !former && actions.dm && (
-          <button className="context-menu-item" onClick={() => { actions.dm!(user); onClose(); }}>
+          <button
+            className="context-menu-item"
+            disabled={!!actions.dmDisabledReason}
+            title={actions.dmDisabledReason}
+            onClick={() => { actions.dm!(user); onClose(); }}
+          >
             {t("user.ctx.dm")}
+            {actions.dmDisabledReason && <span className="muted"> · {actions.dmDisabledReason}</span>}
           </button>
         )}
         {!isSelf && !former && actions.addFriend && (

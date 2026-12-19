@@ -9,6 +9,7 @@ import {
 import i18n from "@wavvon/i18n";
 import type { DmSecurityState } from "@wavvon/ui";
 import { dmClient } from "../dmHub";
+import { allSessions } from "../session";
 import { asHubApiError } from "../http";
 import { loadIdentity } from "../../identity/store";
 import type { Conversation, DmMessageFull, Attachment } from "@shared/types";
@@ -185,7 +186,12 @@ export function recordDeviceEvent(accountId: string, e: DeviceEvent): void {
       recordNotice(accountId, e.identityId, { kind: "device_removed", own: e.own, label: e.label, reason: e.reason, idleDays: e.idleDays });
       break;
     case "identity_changed":
-      if (e.kind === "recovery") recordNotice(accountId, e.identityId, { kind: "recovered", own: e.own, vouchedBy: e.vouchedBy });
+      if (e.kind === "recovery") recordNotice(accountId, e.identityId, {
+        kind: "recovered",
+        own: e.own,
+        vouchedBy: e.vouchedBy,
+        vouchedByName: e.vouchedBy ? allSessions().find((s) => s.hub_pubkey === e.vouchedBy)?.hub_name : undefined,
+      });
       break;
     case "device_key_changed":
       recordNotice(accountId, e.identityId, { kind: "key_changed", own: e.own, label: e.label });

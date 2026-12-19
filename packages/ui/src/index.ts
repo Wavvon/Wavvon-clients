@@ -612,6 +612,7 @@ export { RecoverIdentityFlow } from "./components/identity/RecoverIdentityFlow";
 export type { RecoverActions, RecoveryAttemptView, RecoveryFactorState, BackupHint } from "./components/identity/RecoverIdentityFlow";
 export { FriendApprovalCard } from "./components/identity/FriendApprovalCard";
 export { QrCode } from "./components/identity/QrCode";
+export { identityErrorText } from "./utils/identityErrorText";
 export { PrivacyPage } from "./components/settings/privacy/PrivacyPage";
 export type { BlockedRow } from "./components/settings/privacy/BlockedCard";
 export type { DirectoryActions } from "./components/settings/privacy/DirectoryCard";

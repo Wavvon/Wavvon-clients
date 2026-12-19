@@ -5,4 +5,6 @@ ignore = [
     { id = "RUSTSEC-2026-0370", reason = "zvariant is unmaintained (merged into zbus 6); transitive via zbus 5, which tauri-plugin-single-instance uses for D-Bus on Linux" },
     { id = "RUSTSEC-2026-0372", reason = "zvariant_derive is unmaintained (merged into zbus 6); transitive via zbus 5, which tauri-plugin-single-instance uses for D-Bus on Linux" },
     { id = "RUSTSEC-2026-0371", reason = "zbus_names is unmaintained (merged into zbus 6); transitive via zbus 5, which tauri-plugin-single-instance uses for D-Bus on Linux" },
+    { id = "RUSTSEC-2023-0071", reason = "Marvin attack on rsa private-key operations; wavvon-identity uses rsa only to verify passkey RS256 signatures (a public-key operation), never to sign or decrypt. No patched release exists" },
+    { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 timing leaks; transitive via elliptic-curve 0.13 in p256, which wavvon-identity uses only to verify passkey ES256 signatures over public data. 0.5 has no patched release" },
 ]

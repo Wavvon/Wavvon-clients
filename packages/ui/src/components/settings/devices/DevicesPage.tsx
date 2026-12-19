@@ -72,7 +72,7 @@ export function DevicesPage(props: Props) {
       <div className="vs-group">
         <h2 className="vs-group-title">{t("settings.devices.page.linked")}</h2>
         <SettingsCard>
-          {!noHub && devices === null && <p className="muted vs-row">{t("modal.loading")}</p>}
+          {!noHub && devices === null && !error && <p className="muted vs-row">{t("modal.loading")}</p>}
           {devices?.map((d) => (
             <SettingsListRow
               key={d.deviceId}

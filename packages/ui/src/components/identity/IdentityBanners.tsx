@@ -1,3 +1,4 @@
+import { identityErrorText } from "../../utils/identityErrorText";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { GUARDIAN_KIND_KEY, type GuardianKind, type IdentityNotice, type IdentityStatus, type PendingRecoveryView } from "../../identityTypes";
@@ -53,7 +54,7 @@ export function RecoveryInProgressBanner({ status, onCancel, onItsMe, acknowledg
     try {
       await onCancel(r.requestHash);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(identityErrorText(e));
     } finally {
       setBusy(null);
     }
