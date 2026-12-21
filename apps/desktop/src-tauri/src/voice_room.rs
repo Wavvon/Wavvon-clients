@@ -547,6 +547,7 @@ mod tests {
             sender_id,
             device_id: None,
             display_name: Some(public_key.to_uppercase()),
+            visiting_from: None,
         }
     }
 

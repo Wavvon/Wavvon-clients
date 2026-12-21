@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { adminRecoveryQueue } from "../../platform/commands/recovery";
 import { clientForToken } from "../../platform/hubClients";
 import { activeSession } from "../../platform/session";
-import { hubCall, searchMemberKeys, activeHubSupports, badgeCatalogueActions, getApplicationResponse, rejectApplication, getAttachmentSettings, saveAttachmentSettings } from "@platform";
+import { hubCall, searchMemberKeys, activeHubSupports, badgeCatalogueActions, getApplicationResponse, rejectApplication, getAttachmentSettings, saveAttachmentSettings, getRecoveryAdminText, saveRecoveryAdminText } from "@platform";
 import {
   submitToDirectory, loadDirectoryListing,
 } from "@platform";
@@ -105,6 +105,8 @@ export interface HubAdminContainerProps {
 // stay as render props since they need `channels`) and forwards the dynamic
 // admin state App/useHubAdmin own. Per-app action-wiring wrappers are
 // explicitly allowed to live outside packages/ui (decisions.md 2026-07-18/20).
+const recoveryAdminTextActions = { get: getRecoveryAdminText, save: saveRecoveryAdminText };
+
 export function HubAdminContainer({
   hubAdmin, channels, users, hubs, activeHubId, publicKey,
   isAdmin, canDo, canManageRoles, canManageSoundboard, canManageHubAlliances, myMaxPriority, onClose,
@@ -285,6 +287,7 @@ export function HubAdminContainer({
         boundSeatsApproved={activeHubSupports("apps.boundinvite")}
         // Whoever holds the permission decides, as the hub itself checks; the
         // hub tells exactly those members that a request waits.
+        recoveryAdminTextActions={activeHubSupports("recovery.admin.guardiantext") && canDo("hub.settings") ? recoveryAdminTextActions : undefined}
         recoveryQueue={canDo("identity.recovery.approve") && activeHubSupports("recovery.admin.guardian") ? recoveryQueue : undefined}
       />
     </SettingsModal>

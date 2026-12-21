@@ -178,12 +178,12 @@ export function recoverySetupActions(): RecoverySetupActions {
     },
     async adminHubs(urls) {
       const keys = await ownKeys();
-      const out: string[] = [];
+      const out: { url: string; text: string | null }[] = [];
       for (const url of urls) {
         const client = await clientOn(url);
         if (!client) continue;
         const g = await getRecoveryGuardians(client, keys.identityId).catch(() => null);
-        if (g?.offers_admin_guardian) out.push(url);
+        if (g?.offers_admin_guardian) out.push({ url, text: g.admin_guardian_text ?? null });
       }
       return out;
     },
