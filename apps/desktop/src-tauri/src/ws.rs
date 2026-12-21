@@ -928,6 +928,7 @@ impl Dispatcher {
                 display_name,
                 avatar,
                 name_color,
+                ..
             } => self.emit(
                 "member-updated",
                 serde_json::json!({

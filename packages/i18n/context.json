@@ -3789,6 +3789,33 @@
       "label": "the identity's label"
     }
   },
+  "recover.passkey.needs_hub": {
+    "note": "Reason shown beside the disabled 'With a passkey' choice on 'Recover an identity' when no home hub address is typed yet. Lowercase, shown in parentheses."
+  },
+  "recover.passkey.not_offered": {
+    "note": "Reason beside the disabled 'With a passkey' choice: the typed hub does not support finding an identity by passkey. Lowercase, in parentheses."
+  },
+  "recover.passkey.checking": {
+    "note": "Reason beside the briefly disabled 'With a passkey' choice while the app asks the typed hub what it supports. Lowercase, in parentheses."
+  },
+  "recover.passkey.lead": {
+    "note": "Explanation under 'With a passkey' before starting: the home hub opens a web page in the browser where the user uses their passkey; the hub then reports which identity it belongs to."
+  },
+  "recover.passkey.after": {
+    "note": "Explanation once the passkey page was opened: use it, come back; if no identity was found, reopen and try another passkey."
+  },
+  "recover.passkey.open": {
+    "note": "Button: opens the home hub's passkey page in the browser."
+  },
+  "recover.passkey.open_again": {
+    "note": "Button: opens the passkey page again (a new lookup)."
+  },
+  "recover.passkey.used": {
+    "note": "Button pressed after using the passkey on the hub's page: asks the hub which identity it found."
+  },
+  "recover.passkey.nothing_yet": {
+    "note": "Error after 'I've used my passkey' when the hub found nothing: the page was not finished, or the passkey used is not a recovery guardian at this hub."
+  },
   "recover.factor.passkey_open": {
     "placeholders": {
       "n": "page number"

@@ -47,6 +47,12 @@ export interface RecoverActions {
   openBackup: (password: string) => Promise<BackupHint | null>;
   /** The identities whose policy holds this phrase, asked at `hubUrl`. */
   findByPhrase: (hubUrl: string, words: string) => Promise<string[]>;
+  /** Whether `hubUrl` can find an identity by a passkey (capability `recovery.passkey.lookup`). */
+  passkeyLookupAvailable: (hubUrl: string) => Promise<boolean>;
+  /** Starts a passkey lookup at `hubUrl` and opens its page in a browser; returns the lookup id. */
+  startPasskeyLookup: (hubUrl: string) => Promise<string>;
+  /** What that lookup found: null until the page ran with a passkey that names someone. */
+  readPasskeyLookup: (hubUrl: string, lookupId: string) => Promise<string[] | null>;
   /** Opens the request at the home hubs; `deviceLabel` is how the master's banner names this device. */
   start: (identityId: string, hubs: string[], deviceLabel: string, phrase?: string) => Promise<RecoveryAttemptView>;
   provePhrase: (words: string) => Promise<RecoveryAttemptView>;
@@ -70,9 +76,14 @@ interface Props {
   onDone: () => void;
 }
 
-type How = "phrase" | "backup" | "link";
+type How = "phrase" | "passkey" | "backup" | "link";
 
-const HOW_KEY = { phrase: "recover.how_phrase", backup: "recover.how_backup", link: "recover.how_link" } as const satisfies Record<How, string>;
+const HOW_KEY = {
+  phrase: "recover.how_phrase",
+  passkey: "recover.how_passkey",
+  backup: "recover.how_backup",
+  link: "recover.how_link",
+} as const satisfies Record<How, string>;
 const FACTOR_HOW_KEY = {
   phrase: "recover.factor.how.phrase",
   totp: "recover.factor.how.totp",
@@ -103,6 +114,10 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
   const [found, setFound] = useState<string[] | null>(null);
   const [label, setLabel] = useState(defaultDeviceLabel);
   const [codes, setCodes] = useState<Record<string, string>>({});
+  // A passkey lookup: the one started at the hub, and whether that hub offers it.
+  const [lookup, setLookup] = useState<{ hub: string; id: string } | null>(null);
+  const [lookupEmpty, setLookupEmpty] = useState(false);
+  const [passkeyOffered, setPasskeyOffered] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -129,6 +144,33 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
   }, [attempt?.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hubs = backup?.homeHubs.length ? backup.homeHubs : hubUrl.trim() ? [hubUrl.trim().replace(/\/+$/, "")] : [];
+  const firstHub = hubs[0] ?? "";
+
+  // Asks the typed hub whether it can find an identity by a passkey; a
+  // moment after the typing stops, so a half-typed address is not asked.
+  useEffect(() => {
+    setPasskeyOffered(null);
+    setLookup(null);
+    setLookupEmpty(false);
+    if (!firstHub) return;
+    let stale = false;
+    const timer = setTimeout(() => {
+      actions.passkeyLookupAvailable(firstHub).then((ok) => { if (!stale) setPasskeyOffered(ok); }, () => { if (!stale) setPasskeyOffered(false); });
+    }, 400);
+    return () => { stale = true; clearTimeout(timer); };
+  }, [firstHub]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (how === "passkey" && passkeyOffered === false) setHow(null);
+  }, [how, passkeyOffered]);
+
+  const passkeyReason = !firstHub
+    ? t("recover.passkey.needs_hub")
+    : passkeyOffered === false
+      ? t("recover.passkey.not_offered")
+      : passkeyOffered === null
+        ? t("recover.passkey.checking")
+        : null;
 
   async function begin(identityId: string) {
     await run(async () => setAttempt(await actions.start(identityId, hubs, label.trim(), how === "phrase" ? words : undefined)));
@@ -230,14 +272,15 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
 
       <fieldset className="recover-how">
         <legend>{t("recover.how")}</legend>
-        {(["phrase", "backup", "link"] as How[]).map((h) => (
-          <label key={h} className="recovery-choice">
-            <input type="radio" name="recover-how" checked={how === h} onChange={() => { setHow(h); setFound(null); }} /> {t(HOW_KEY[h])}
-          </label>
-        ))}
-        <label className="recovery-choice" title={t("recover.how_passkey_unavailable")}>
-          <input type="radio" name="recover-how" disabled /> {t("recover.how_passkey")} <span className="muted">({t("recover.how_passkey_unavailable")})</span>
-        </label>
+        {(["phrase", "passkey", "backup", "link"] as How[]).map((h) => {
+          const reason = h === "passkey" ? passkeyReason : null;
+          return (
+            <label key={h} className="recovery-choice" title={reason ?? undefined}>
+              <input type="radio" name="recover-how" checked={how === h} disabled={!!reason} onChange={() => { setHow(h); setFound(null); }} /> {t(HOW_KEY[h])}
+              {reason && <span className="muted"> ({reason})</span>}
+            </label>
+          );
+        })}
       </fieldset>
 
       {how === "phrase" && (
@@ -248,6 +291,40 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
               {t("recover.find")}
             </button>
           </div>
+        </>
+      )}
+      {how === "passkey" && (
+        <>
+          <p className="muted">{t(lookup ? "recover.passkey.after" : "recover.passkey.lead")}</p>
+          <div className="st-actions">
+            <button
+              type="button"
+              className={`btn-small${lookup ? "" : " btn-primary"}`}
+              disabled={busy || !firstHub}
+              onClick={() => void run(async () => {
+                setFound(null);
+                setLookupEmpty(false);
+                setLookup({ hub: firstHub, id: await actions.startPasskeyLookup(firstHub) });
+              })}
+            >
+              {t(lookup ? "recover.passkey.open_again" : "recover.passkey.open")}
+            </button>
+            {lookup && (
+              <button
+                type="button"
+                className="btn-small btn-primary"
+                disabled={busy}
+                onClick={() => void run(async () => {
+                  const ids = await actions.readPasskeyLookup(lookup.hub, lookup.id);
+                  setLookupEmpty(ids === null);
+                  if (ids) setFound(ids);
+                })}
+              >
+                {t("recover.passkey.used")}
+              </button>
+            )}
+          </div>
+          {lookupEmpty && <p className="error-text">{t("recover.passkey.nothing_yet")}</p>}
         </>
       )}
       {how === "backup" && (
