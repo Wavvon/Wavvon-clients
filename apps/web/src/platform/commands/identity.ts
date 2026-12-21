@@ -112,8 +112,10 @@ export async function readOwnHomeHubs(fresh = false): Promise<string[]> {
   const hubs = sessionHubs();
   // A master on no hub at all cannot have chosen one: home hubs are picked
   // among joined hubs. A linked device always arrives with them, so for it
-  // no hub to ask stays "unknown".
-  if (!hubs.length && keys.isMaster) return [];
+  // no hub to ask stays "unknown". Neither is a master whose saved hubs have
+  // no session yet (just after a load): "none" there would let the wizard
+  // start empty and replace the list.
+  if (!hubs.length && keys.isMaster && !loadSavedHubs().length) return [];
   if (!hubs.length) throw new Error("no hub to ask");
   const list = await readHomeHubs(hubs, keys.chain, CALL);
   const out = (list?.hubs ?? []).map(trim);

@@ -46,7 +46,9 @@ export function recoverySetupActions(): RecoverySetupActions {
   return {
     async saveHomeHubs(urls) {
       await invoke("recovery_save_home_hubs", { urls });
-      await refreshIdentityStatus();
+      // Not awaited: the refresh asks every home hub, and one that is down
+      // would hold the wizard on a list that is already signed.
+      void refreshIdentityStatus();
     },
     adminHubs: (urls) => invoke<string[]>("recovery_admin_hubs", { urls }),
     newPhrase: () => invoke<{ factorId: string; words: string[] }>("recovery_new_phrase"),
