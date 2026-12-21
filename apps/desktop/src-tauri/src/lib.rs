@@ -11,6 +11,7 @@ mod backup;
 mod certs;
 mod channels;
 mod deep_link;
+mod device_duties;
 mod devices;
 mod directory_identity;
 mod discovery;
@@ -483,6 +484,7 @@ pub fn run() {
             recovery::recovery_enrol_totp,
             recovery::recovery_confirm_totp,
             recovery::recovery_start_passkey,
+            recovery::recovery_extend_passkey,
             recovery::recovery_register_passkey,
             recovery::recovery_passkey_hubs,
             recovery::recovery_admin_guardian,

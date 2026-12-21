@@ -137,6 +137,9 @@ export function IdentityNoticesBar({ notices, onDismiss, onOpenGuardians, onRemo
           case "upgrade_unlinked":
             text = t("identity.notice.upgrade_unlinked", { list: n.labels.join(", ") });
             break;
+          case "devices_unlinked":
+            text = t("identity.notice.devices_unlinked", { list: n.labels.join(", ") });
+            break;
         }
         return (
           <div key={n.id} className={`identity-banner ${danger ? "identity-banner-danger" : "identity-banner-info"}`} role="status">

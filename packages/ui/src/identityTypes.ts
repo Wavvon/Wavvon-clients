@@ -66,7 +66,9 @@ export type IdentityNotice =
   | { id: string; kind: "idle_warning"; label: string; detachesAt: number }
   /** This device was unlinked (by the master, for being unused, or by a recovery): it must be linked again. */
   | { id: string; kind: "device_detached"; idleDays?: number }
-  | { id: string; kind: "upgrade_unlinked"; labels: string[] };
+  | { id: string; kind: "upgrade_unlinked"; labels: string[] }
+  /** On the master: the devices its home hubs detached for going unused, now unlinked for good. */
+  | { id: string; kind: "devices_unlinked"; labels: string[] };
 
 /** The identity as the settings and the banners read it. */
 export interface IdentityStatus {
@@ -100,10 +102,20 @@ export interface FriendApprovalView {
   openedAt: number;
 }
 
-/** The attention dot on the Settings entry: no home hub, no recovery, or the post-recovery review. */
+/** The attention dot on the Settings entry: no home hub, no recovery, the post-recovery review, or a policy naming other home hubs. */
 export function identityNeedsAttention(s: IdentityStatus | null | undefined): boolean {
   if (!s) return false;
-  return (s.homeHubs !== null && s.homeHubs.length === 0) || s.policy === null || s.reviewPending;
+  return (s.homeHubs !== null && s.homeHubs.length === 0) || s.policy === null || s.reviewPending || policyNamesOtherHubs(s);
+}
+
+/** The signed policy names other home hubs than the chosen ones, so recovery
+ *  would run where the user no longer wants it (identity-recovery-guardians.md §3). */
+export function policyNamesOtherHubs(s: IdentityStatus | null | undefined): boolean {
+  if (!s?.policy || !s.homeHubs) return false;
+  const norm = (u: string) => u.replace(/\/+$/, "");
+  const named = new Set(s.policy.homeHubs.map(norm));
+  const chosen = new Set(s.homeHubs.map(norm));
+  return named.size !== chosen.size || [...chosen].some((u) => !named.has(u));
 }
 
 /** Why something that needs a home hub is off, or null when it is on. */

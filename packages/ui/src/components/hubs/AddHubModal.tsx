@@ -32,7 +32,7 @@ export function AddHubModal({ hubUrl, onHubUrlChange, hubPreview, loading, error
   // address already carries one.
   const carriesInvite = !!parseHubInput(hubUrl)?.inviteCode;
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div className="modal-overlay join-flow-overlay" onClick={onClose}>
       <FocusTrap>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="add-hub-title" onClick={(e) => e.stopPropagation()}>
         <h3 id="add-hub-title">{t("hub.add_modal.title")}</h3>
