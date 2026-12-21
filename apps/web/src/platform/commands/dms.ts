@@ -5,6 +5,7 @@ import {
   type DeviceEvent,
   type Dms,
   type DmMessage as SdkDmMessage,
+  type DmPlaintext,
 } from "@wavvon/sdk";
 import i18n from "@wavvon/i18n";
 import type { DmSecurityState } from "@wavvon/ui";
@@ -93,6 +94,7 @@ function present(m: SdkDmMessage): DmMessageFull {
     attachments: plain?.attachments,
     is_encrypted: m.encrypted,
     delivery_failed: m.deliveryFailed,
+    guardian: plain?.guardian,
   };
 }
 
@@ -134,6 +136,19 @@ export async function sendDm(
     if (!opts?.confirmUnencrypted || !(await opts.confirmUnencrypted())) return "cancelled";
     await d.sendPlaintext(conversation_id, content, attachments);
     return "sent";
+  });
+}
+
+/** A message that must go encrypted or not at all (a guardian invitation or
+ *  its answer: the signature in it is for the other side only). */
+export async function sendDmMessage(conversation_id: string, plaintext: DmPlaintext): Promise<void> {
+  await onDmHub(async (d) => {
+    try {
+      await d.send(conversation_id, plaintext);
+    } catch (e) {
+      if (e instanceof RecipientHasNoDevicesError) throw new Error(i18n.t("identity.guardian_invite.no_devices"));
+      throw e;
+    }
   });
 }
 

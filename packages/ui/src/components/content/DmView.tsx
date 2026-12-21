@@ -9,6 +9,7 @@ import { TypingIndicator } from "../TypingIndicator";
 import { dmPeerLabel } from "../../utils/dmPeerLabel";
 import { PaperclipIcon, LockIcon } from "../Icons";
 import { Avatar } from "../Avatar";
+import { GuardianInviteCard } from "../identity/GuardianInviteCard";
 
 interface TypingEntry { name: string; ts: number }
 
@@ -39,6 +40,10 @@ interface Props {
   security?: DmSecurityState | null;
   onAcceptIdentity?: (identityId: string) => void;
   onAcceptDevice?: (identityId: string, deviceId: string) => void;
+  /** How this identity answered each friend who asked it to be a recovery guardian. */
+  guardianAnswers?: Record<string, "accepted" | "declined">;
+  /** Answers the invitation of `inviterId`; without it an invitation reads as its text only. */
+  onGuardianAnswer?: (inviterId: string, accept: boolean) => Promise<void>;
 }
 
 const NOTICE_KEY = {
@@ -96,6 +101,8 @@ export function DmView({
   security,
   onAcceptIdentity,
   onAcceptDevice,
+  guardianAnswers,
+  onGuardianAnswer,
 }: Props) {
   const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -216,6 +223,15 @@ export function DmView({
                   </span>
                   {m.attachments && m.attachments.length > 0 && (
                     <MessageAttachments items={m.attachments} onImageClick={onOpenImage} />
+                  )}
+                  {/* An invitation counts only from the identity it names: anyone
+                      else's would ask us to guard a third person. */}
+                  {onGuardianAnswer && m.is_encrypted && m.guardian?.type === "invitation" && m.sender !== publicKey && m.guardian.identity_id === m.sender && (
+                    <GuardianInviteCard
+                      name={senderLabel}
+                      answered={guardianAnswers?.[m.sender]}
+                      onAnswer={(accept) => onGuardianAnswer(m.sender, accept)}
+                    />
                   )}
                   {failedBadge}
                 </span>

@@ -66,7 +66,18 @@ export type IdentityNotice =
   | { id: string; kind: "idle_warning"; label: string; detachesAt: number }
   /** This device was unlinked (by the master, for being unused, or by a recovery): it must be linked again. */
   | { id: string; kind: "device_detached"; idleDays?: number }
-  | { id: string; kind: "upgrade_unlinked"; labels: string[] };
+  | { id: string; kind: "upgrade_unlinked"; labels: string[] }
+  /** A friend answered the invitation to be a recovery guardian. */
+  | { id: string; kind: "guardian_answered"; name: string; accepted: boolean };
+
+/** A friend asked to be a recovery guardian, as the master's wizard shows them. */
+export interface GuardianInvite {
+  friendId: string;
+  name: string;
+  invitedAt: number;
+  /** Their signed acceptance arrived and verified: they can go in the policy. */
+  accepted: boolean;
+}
 
 /** The identity as the settings and the banners read it. */
 export interface IdentityStatus {
