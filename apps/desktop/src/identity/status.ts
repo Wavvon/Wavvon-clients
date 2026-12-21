@@ -156,9 +156,20 @@ export function addIdentityNotice(notice: IdentityNotice): void {
     const prev = before.find((n) => n.kind === "devices_unlinked");
     if (prev?.kind === "devices_unlinked") notice = { ...notice, labels: [...new Set([...prev.labels, ...notice.labels])] };
   }
-  const list = before.filter((n) => n.kind !== notice.kind || n.kind === "idle_warning");
+  // An idle warning about a device that is now gone says nothing any more.
+  const gone = notice.kind === "devices_unlinked" ? new Set(notice.labels) : null;
+  const list = before.filter((n) => (n.kind !== notice.kind || n.kind === "idle_warning") && !(gone && n.kind === "idle_warning" && gone.has(n.label)));
   writeJson(NOTICES_KEY, [...list, notice].slice(-20));
   if (status) publish({ ...status, notices: readList<IdentityNotice>(NOTICES_KEY) });
+}
+
+/** A device of this identity is gone: its idle warning goes with it. */
+function dropIdleWarning(label: string): void {
+  const before = readList<IdentityNotice>(NOTICES_KEY);
+  const list = before.filter((n) => !(n.kind === "idle_warning" && n.label === label));
+  if (list.length === before.length) return;
+  writeJson(NOTICES_KEY, list);
+  if (status) publish({ ...status, notices: list });
 }
 
 export function dismissIdentityNotice(id: string): void {
@@ -329,6 +340,7 @@ function recordDeviceEvent(e: DeviceEventJson): void {
       break;
     case "device_removed":
       recordDmNotice(e.identityId, { kind: "device_removed", own: e.own, label: e.label, reason: e.reason, idleDays: e.idleDays ?? undefined });
+      if (e.own) dropIdleWarning(e.label);
       break;
     case "identity_changed":
       if (e.kind === "recovery") {
