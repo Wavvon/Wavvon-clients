@@ -916,6 +916,18 @@
       "hub": "name of the hub"
     }
   },
+  "push.identity_recovery": {
+    "note": "System notification title (web push, or the app in the background) when a recovery of the user's own identity was opened somewhere. Short: a notification title."
+  },
+  "push.recovery_approval": {
+    "note": "System notification title when a friend who named this user as recovery guardian is recovering and needs this user's approval."
+  },
+  "push.identity_recovery_admin": {
+    "note": "System notification title for a member who decides as the admin of hub {hub}: a recovery names that hub's admins as guardian and waits. {hub} is the hub name.",
+    "placeholders": {
+      "hub": "name of the hub"
+    }
+  },
   "reconnect.button": {
     "note": "Button of the banner shown when the connection to the hub was lost: tries to connect again."
   },
@@ -3795,6 +3807,36 @@
       "label": "the identity's label"
     }
   },
+  "recover.passkey.needs_hub": {
+    "note": "Reason shown beside the disabled 'With a passkey' choice on 'Recover an identity' when no home hub address is typed yet. Lowercase, shown in parentheses."
+  },
+  "recover.passkey.not_offered": {
+    "note": "Reason beside the disabled 'With a passkey' choice: the typed hub does not support finding an identity by passkey. Lowercase, in parentheses."
+  },
+  "recover.passkey.checking": {
+    "note": "Reason beside the briefly disabled 'With a passkey' choice while the app asks the typed hub what it supports. Lowercase, in parentheses."
+  },
+  "recover.passkey.unreachable": {
+    "note": "Reason beside the disabled 'With a passkey' choice when the typed hub did not answer at all (down or wrong address); the app asks again every few seconds. Lowercase, in parentheses."
+  },
+  "recover.passkey.lead": {
+    "note": "Explanation under 'With a passkey' before starting: the home hub opens a web page in the browser where the user uses their passkey; the hub then reports which identity it belongs to."
+  },
+  "recover.passkey.after": {
+    "note": "Explanation once the passkey page was opened: use it, come back; if no identity was found, reopen and try another passkey."
+  },
+  "recover.passkey.open": {
+    "note": "Button: opens the home hub's passkey page in the browser."
+  },
+  "recover.passkey.open_again": {
+    "note": "Button: opens the passkey page again (a new lookup)."
+  },
+  "recover.passkey.used": {
+    "note": "Button pressed after using the passkey on the hub's page: asks the hub which identity it found."
+  },
+  "recover.passkey.nothing_yet": {
+    "note": "Error after 'I've used my passkey' when the hub found nothing: the page was not finished, or the passkey used is not a recovery guardian at this hub."
+  },
   "recover.factor.passkey_open": {
     "placeholders": {
       "n": "page number"
@@ -4022,6 +4064,15 @@
     "placeholders": {
       "list": "device labels, comma-separated"
     }
+  },
+  "identity.notice.recovery_admin_pending": {
+    "note": "In-app banner for a hub admin: someone's identity recovery names the admins of {hub} as a guardian and waits for their approve/refuse decision. {hub} is the hub name.",
+    "placeholders": {
+      "hub": "name of the hub"
+    }
+  },
+  "identity.notice.open_recovery_queue": {
+    "note": "Button on that banner: opens the hub's admin page on its Requests section, where the recovery is decided."
   },
   "identity.notice.upgrade_unlinked": {
     "placeholders": {

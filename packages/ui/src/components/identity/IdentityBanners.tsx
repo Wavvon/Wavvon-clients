@@ -105,11 +105,13 @@ interface NoticesProps {
   onOpenGuardians: () => void;
   /** This device was unlinked: removes the account from this device. */
   onRemoveAccount: () => void;
+  /** Opens that hub's recovery requests in its admin page. */
+  onOpenRecoveryQueue: (hubId: string) => void;
 }
 
 /** The notices each device shows once: the master changed, a device about to
  *  be detached, this device unlinked, a recovery that was cancelled. */
-export function IdentityNoticesBar({ notices, onDismiss, onOpenGuardians, onRemoveAccount }: NoticesProps) {
+export function IdentityNoticesBar({ notices, onDismiss, onOpenGuardians, onRemoveAccount, onOpenRecoveryQueue }: NoticesProps) {
   const { t } = useTranslation();
   if (!notices.length) return null;
   return (
@@ -139,6 +141,10 @@ export function IdentityNoticesBar({ notices, onDismiss, onOpenGuardians, onRemo
             break;
           case "devices_unlinked":
             text = t("identity.notice.devices_unlinked", { list: n.labels.join(", ") });
+            break;
+          case "recovery_admin_pending":
+            text = t("identity.notice.recovery_admin_pending", { hub: n.hubName });
+            action = { label: t("identity.notice.open_recovery_queue"), run: () => { onOpenRecoveryQueue(n.hubId); onDismiss(n.id); } };
             break;
         }
         return (

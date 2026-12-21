@@ -1239,6 +1239,13 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     setShowFriends(false);
   }
 
+  /** A hub's recovery requests waiting for its admins, in its admin page. */
+  async function openRecoveryQueue(hubId: string) {
+    if (activeHubIdRef.current !== hubId) await handleSwitchHub(hubId);
+    await openHubAdmin();
+    setHubAdminTab("requests");
+  }
+
   async function openSettings() {
     setShowSettings(true);
     await voice.loadVoiceSettings();
@@ -1393,7 +1400,10 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     <HubCardContext.Provider value={hubCardActions}>
     <div className="app">
       {reinstalledDialog}
-      <IdentityBanners onOpenIdentitySettings={() => { settingsProfile.setSettingsTab("recovery"); void openSettings(); }} />
+      <IdentityBanners
+        onOpenIdentitySettings={() => { settingsProfile.setSettingsTab("recovery"); void openSettings(); }}
+        onOpenRecoveryQueue={(hubId) => void openRecoveryQueue(hubId)}
+      />
       <div
         role="alert"
         aria-live="assertive"
