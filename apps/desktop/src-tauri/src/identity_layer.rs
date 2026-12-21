@@ -164,7 +164,16 @@ pub(crate) async fn choose_home_hubs(state: &AppState, urls: &[String]) -> Resul
     if !unjoined.is_empty() {
         return Err(format!("join_first:{}", unjoined.join(", ")));
     }
-    let out = wavvon_sdk::publish_home_hubs(&identity, &urls, &previous, &call_opts(state))
+    // The user waits on this: a hub that does not answer gets one retry, not
+    // the six a background call gets, and the others take the list anyway.
+    let opts = wavvon_sdk::HubCallOptions {
+        retry: wavvon_sdk::retry::RetryPolicy {
+            max_attempts: 2,
+            ..Default::default()
+        },
+        ..call_opts(state)
+    };
+    let out = wavvon_sdk::publish_home_hubs(&identity, &urls, &previous, &opts)
         .await
         .map_err(sdk_err)?;
     if out.fan_out.accepted.is_empty() {

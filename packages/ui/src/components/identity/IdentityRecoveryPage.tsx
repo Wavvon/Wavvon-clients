@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatPubkey } from "@wavvon/core";
 import type { GuardianKind, GuardianView, IdentityStatus } from "../../identityTypes";
@@ -36,9 +36,21 @@ export function WarningTriangle({ label }: { label: string }) {
 
 /** Settings → Identity & recovery (identity-control-ux.md §2-§4): every device
  *  sees it; only the master edits. */
+const HUBS_LATE_MS = 3000;
+
 export function IdentityRecoveryPage({ status, joined, actions }: Props) {
   const { t } = useTranslation();
   const [wizard, setWizard] = useState<Wizard>(null);
+  // The list is unreadable for a moment after a load, while the sessions come
+  // back: that is loading, and only a list still unread after a while is a failure.
+  const hubsUnread = status?.homeHubs === null;
+  const [hubsLate, setHubsLate] = useState(false);
+  useEffect(() => {
+    setHubsLate(false);
+    if (!hubsUnread) return;
+    const timer = setTimeout(() => setHubsLate(true), HUBS_LATE_MS);
+    return () => clearTimeout(timer);
+  }, [hubsUnread]);
 
   if (!status) {
     return (
@@ -173,7 +185,7 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
       <div className="vs-group">
         <h2 className="vs-group-title">{t("identity.page.home_hubs")}</h2>
         <SettingsCard>
-          {status.homeHubs === null && <p className="muted vs-row">{t("identity.page.hubs_unknown")}</p>}
+          {status.homeHubs === null && <p className="muted vs-row">{t(hubsLate ? "identity.page.hubs_unknown" : "modal.loading")}</p>}
           {status.homeHubs?.length === 0 && <p className="md-empty">{t("identity.page.hubs_none")}</p>}
           {status.homeHubs?.map((h, i) => (
             <SettingsListRow key={h} title={hostOf(h)} description={i === 0 ? `${h} · ${t("identity.page.main_hub")}` : h} />
