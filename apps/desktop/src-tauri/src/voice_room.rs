@@ -494,7 +494,7 @@ fn info_of(p: &Participant) -> VoiceParticipantInfo {
         device_chain: None,
         display_name: p.display_name.clone(),
         sender_id: Some(p.sender_id),
-        visiting_from: None,
+        visiting_from: p.visiting_from.clone(),
         muted: false,
         deafened: false,
     }
@@ -549,6 +549,16 @@ mod tests {
             display_name: Some(public_key.to_uppercase()),
             visiting_from: None,
         }
+    }
+
+    #[test]
+    fn a_visitor_keeps_the_hub_that_vouched_for_them() {
+        let visitor = Participant {
+            visiting_from: Some("Officina".into()),
+            ..person("peer", 2)
+        };
+        assert_eq!(info_of(&visitor).visiting_from.as_deref(), Some("Officina"));
+        assert_eq!(info_of(&person("me", 1)).visiting_from, None);
     }
 
     fn known(people: &[Participant]) -> HashMap<String, Participant> {
