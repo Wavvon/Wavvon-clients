@@ -68,7 +68,7 @@ export async function installIdentity(page: Page, file: IdentityKeyFile, label =
 
 /**
  * Settings → Identity & recovery → Choose a home hub: the joined hub becomes
- * the identity's home hub, which DMs, voice and linking need. Nothing picks
+ * the identity's home hub, which DMs and linking need (voice does not). Nothing picks
  * one by itself any more (identity-control-ux.md §1).
  */
 export async function chooseHomeHub(page: Page, hubUrl: string = HUB_URL): Promise<void> {

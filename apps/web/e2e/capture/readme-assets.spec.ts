@@ -92,8 +92,10 @@ async function keysOf(identity: DemoIdentity): Promise<IdentityKeys> {
 // Puts the demo identity on this browser (no UI signs in with someone else's
 // keys, so the row goes straight into the app's store), then joins the demo
 // hub. The demo hub already knows each identity's display name. demo-seed
-// picks no home hub, and voice needs one, so the hub is made the identity's
-// home hub first, signed with the controller key the credentials carry.
+// picks no home hub, and without one the screenshots would show the
+// "choose a home hub" notices in DMs and settings, so the hub is made the
+// identity's home hub first, signed with the controller key the credentials
+// carry.
 async function onboard(page: Page, identity: DemoIdentity, hubUrl = HUB_URL): Promise<void> {
   await page.goto("/");
   await page.getByRole("button", { name: /^Create a/ }).waitFor({ timeout: 20000 });
