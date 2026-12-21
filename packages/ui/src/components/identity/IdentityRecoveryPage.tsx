@@ -55,6 +55,17 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
   const locked = status.recoveries.some((r) => r.locked);
   const editReason = !status.isMaster ? t("identity.page.managed_by", { master }) : locked ? t("identity.page.locked") : null;
 
+  // The wizard starts from the home hubs: opened before they are read, it
+  // would start from none, and saving would replace them.
+  if (wizard && status.isMaster && status.homeHubs === null) {
+    return (
+      <section>
+        <h1>{t("identity.page.title")}</h1>
+        <p className="muted">{t("modal.loading")}</p>
+      </section>
+    );
+  }
+
   if (wizard && status.isMaster) {
     return (
       <section>

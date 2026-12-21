@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{Emitter, Manager, State};
 use wavvon_identity::{Factor, FactorKind, PasskeyCredential, PolicyHub, RecoveryPolicy};
 use wavvon_sdk::recovery::{
     admin_factor, approve_as_friend, cancel_recovery, confirm_recovery_totp, decide_admin_recovery,
@@ -180,26 +180,52 @@ pub(crate) async fn recovery_save_home_hubs(
             asked.push(u.clone());
         }
     }
-    if let Some(policy) = current_policy(&state, &id, &asked).await {
-        remember_policy_seq(&state, policy.sequence).await;
+    // The list is signed: the wizard moves on now. Following the policy to the
+    // new hubs talks to every hub old and new, and one that is down costs
+    // seconds per step; the page is told when it is done, and shows the
+    // review banner if it could not be.
+    let worker = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = worker.state::<AppState>();
+        follow_home_hubs(&state, &identity, &id, &asked, &urls).await;
+        let _ = worker.emit("identity-recovery-policy-followed", ());
+    });
+    crate::identity_layer::start(&state, &app).await
+}
+
+/// After the home hubs change: copy the authenticator secret to the new ones
+/// and sign the policy again over the new list.
+async fn follow_home_hubs(
+    state: &AppState,
+    identity: &wavvon_sdk::Identity,
+    id: &str,
+    asked: &[String],
+    urls: &[String],
+) {
+    if let Some(policy) = current_policy(state, id, asked).await {
+        remember_policy_seq(state, policy.sequence).await;
         // The secret is copied from the first home hub that answers: the first
         // in the list may be the one that is down.
         for f in policy.factors.iter().filter(|f| f.kind == FactorKind::Totp) {
-            for hub in &urls {
-                let Some(client) = client_on(&state, hub) else {
+            for hub in urls {
+                let Some(client) = client_on(state, hub) else {
                     continue;
                 };
                 if let Some(Ok(_)) =
-                    bounded(replicate_recovery_totp(&client, &id, &f.factor_id)).await
+                    bounded(replicate_recovery_totp(&client, id, &f.factor_id)).await
                 {
                     break;
                 }
             }
         }
+        // The user may have signed a policy in the wizard meanwhile: that one
+        // is newer than the one being followed and must not be replaced.
+        if known_policy_seq(state).await > policy.sequence {
+            return;
+        }
         // When this fails the page shows the policy naming other hubs.
-        resign_for_hubs(&state, &identity, &policy, &urls).await;
+        resign_for_hubs(state, identity, &policy, urls).await;
     }
-    crate::identity_layer::start(&state, &app).await
 }
 
 /// After the home hubs change, the policy is signed again over the new list
