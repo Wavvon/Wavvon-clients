@@ -3819,9 +3819,6 @@
   "recover.passkey.unreachable": {
     "note": "Reason beside the disabled 'With a passkey' choice when the typed hub did not answer at all (down or wrong address); the app asks again every few seconds. Lowercase, in parentheses."
   },
-  "identity.wizard.admin.no_text": {
-    "note": "Under a home hub in the recovery setup wizard's 'Hub admin' guardian list, when that hub's admins wrote no text on how they decide."
-  },
   "hub.admin.recovery_text.group": {
     "note": "Group heading in Hub admin › Behaviour for the text below."
   },

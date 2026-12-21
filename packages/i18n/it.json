@@ -3579,7 +3579,6 @@
   "identity.wizard.passkey.no_session": "Entra prima in {hub}: questo client non vi è connesso.",
   "identity.wizard.admin.lead": "Gli admin dell'hub scelto approvano o rifiutano il tuo recupero, secondo le proprie regole.",
   "identity.wizard.admin.not_offered": "non lo offre",
-  "identity.wizard.admin.no_text": "I suoi admin non hanno scritto come decidono.",
   "identity.wizard.admin.pick": "Scegli",
   "identity.wizard.error.lost_guardian": "Quel garante non è più nella tua configurazione.",
   "recover.title": "Recupera un'identità",

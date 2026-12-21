@@ -9,7 +9,7 @@ import { RecoverySetupWizard, type RecoverySetupActions } from "../RecoverySetup
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
 
 describe("choosing a hub's admins as guardian", () => {
-  it("shows each hub's own text on how its admins decide, and says when there is none", async () => {
+  it("shows each hub's own text on how its admins decide, and nothing for a hub without one", async () => {
     const actions = {
       adminHubs: vi.fn(async () => [
         { url: "https://a.example", text: "We call you on the number in your profile." },
@@ -40,7 +40,8 @@ describe("choosing a hub's admins as guardian", () => {
     const rows = [...host.querySelectorAll(".recovery-hub-list li")];
     expect(rows).toHaveLength(3);
     expect(rows[0]!.querySelector(".recovery-admin-text")!.textContent).toBe("We call you on the number in your profile.");
-    expect(rows[1]!.querySelector(".recovery-admin-text")!.textContent).toBe("identity.wizard.admin.no_text");
+    expect(rows[1]!.querySelector(".recovery-admin-text")).toBeNull();
+    expect(rows[1]!.querySelector("button")!.disabled).toBe(false);
     expect(rows[2]!.querySelector(".recovery-admin-text")).toBeNull();
     expect(rows[2]!.textContent).toContain("identity.wizard.admin.not_offered");
     expect(rows[2]!.querySelector("button")!.disabled).toBe(true);

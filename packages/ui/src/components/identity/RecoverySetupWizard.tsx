@@ -750,9 +750,7 @@ function EnrolGuardian({ kind, identityId, homeHubs, adminOffered, actions, onAd
                 <li key={h} className="recovery-admin-hub">
                   <span>
                     {hostOf(h)} {!offered && <span className="muted">{t("identity.wizard.admin.not_offered")}</span>}
-                    {offer && (offer.text
-                      ? <span className="recovery-admin-text">{offer.text}</span>
-                      : <span className="recovery-admin-text muted">{t("identity.wizard.admin.no_text")}</span>)}
+                    {offer?.text && <span className="recovery-admin-text">{offer.text}</span>}
                   </span>
                   <button
                     type="button"

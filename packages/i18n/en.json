@@ -3579,7 +3579,6 @@
   "identity.wizard.passkey.no_session": "Join {hub} first: this client is not signed in there.",
   "identity.wizard.admin.lead": "The admins of the hub you pick approve or decline your recovery, by their own rules.",
   "identity.wizard.admin.not_offered": "does not offer this",
-  "identity.wizard.admin.no_text": "Its admins have not written how they decide.",
   "identity.wizard.admin.pick": "Choose",
   "identity.wizard.error.lost_guardian": "That guardian is no longer in your policy.",
   "recover.title": "Recover an identity",

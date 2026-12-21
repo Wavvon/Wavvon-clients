@@ -3579,7 +3579,6 @@
   "identity.wizard.passkey.no_session": "Tritt zuerst {hub} bei: Dieser Client ist dort nicht angemeldet.",
   "identity.wizard.admin.lead": "Die Admins des gewählten Hubs bestätigen oder lehnen deine Wiederherstellung nach eigenen Regeln ab.",
   "identity.wizard.admin.not_offered": "bietet das nicht an",
-  "identity.wizard.admin.no_text": "Seine Admins haben nicht beschrieben, wie sie entscheiden.",
   "identity.wizard.admin.pick": "Wählen",
   "identity.wizard.error.lost_guardian": "Dieser Bürge ist nicht mehr in deiner Einstellung.",
   "recover.title": "Identität wiederherstellen",
