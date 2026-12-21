@@ -680,5 +680,6 @@ export {
 export type { StatusColours } from "./themes/statusColours";
 export { hubErrorText } from "./utils/hubErrorText";
 export { FORUM_CHANGED } from "./utils/forumChanged";
+export { RECOVERY_QUEUE_CHANGED } from "./utils/recoveryQueueChanged";
 
 export * from "./identityTypes";

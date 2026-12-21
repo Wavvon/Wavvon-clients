@@ -18,7 +18,7 @@ import type {
   IdentityStatus,
   PendingRecoveryView,
 } from "@wavvon/ui";
-import { systemNotice } from "@wavvon/ui";
+import { RECOVERY_QUEUE_CHANGED, systemNotice } from "@wavvon/ui";
 import i18n from "@wavvon/i18n";
 import { identityDb, identityKeys, KEY_STORE, loadIdentity, onAccountsChanged } from "../identity/store";
 import { getScoped, setScoped } from "../utils/accountScope";
@@ -477,6 +477,7 @@ export function onIdentitySocketEvent(e: { type: string } & Record<string, unkno
       // This user decides as the admin of `hubId` (identity-control-ux.md §6):
       // one notice per hub, which opens that hub's queue.
       if (hubId) {
+        window.dispatchEvent(new CustomEvent(RECOVERY_QUEUE_CHANGED, { detail: hubId }));
         const hubName = listHubs().find((h) => h.hub_id === hubId)?.hub_name ?? hubId;
         addIdentityNotice({ id: crypto.randomUUID(), kind: "recovery_admin_pending", hubId, hubName });
         systemNotice(i18n.t("push.identity_recovery_admin", { hub: hubName }), `identity_recovery_admin:${hubId}`);

@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { parsePasskeyDatum } from "@wavvon/sdk";
 import i18n from "@wavvon/i18n";
-import { systemNotice } from "@wavvon/ui";
+import { RECOVERY_QUEUE_CHANGED, systemNotice } from "@wavvon/ui";
 import type {
   DmNotice,
   FriendApprovalView,
@@ -423,6 +423,7 @@ function onSocketEvent(e: { type: string } & Record<string, unknown>): void {
       // one notice per hub, which opens that hub's queue.
       const hubId = String(e.hub_id ?? "");
       if (!hubId) return;
+      window.dispatchEvent(new CustomEvent(RECOVERY_QUEUE_CHANGED, { detail: hubId }));
       void invoke<{ hub_id: string; hub_name: string }[]>("list_hubs")
         .catch(() => [])
         .then((hubs) => {
