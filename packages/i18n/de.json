@@ -3586,6 +3586,7 @@
   "recover.passkey.needs_hub": "gib zuerst deinen Heimat-Hub ein",
   "recover.passkey.not_offered": "dieser Hub kann keine Identität über einen Passkey finden",
   "recover.passkey.checking": "frage den Hub…",
+  "recover.passkey.unreachable": "dieser Hub antwortet nicht; neuer Versuch läuft",
   "recover.passkey.lead": "Dein Heimat-Hub öffnet im Browser eine Seite, auf der du den dort registrierten Passkey benutzt. Danach sagt er dieser Seite, zu welcher Identität er gehört.",
   "recover.passkey.after": "Benutze deinen Passkey auf der geöffneten Seite und komm dann hierher zurück. Wenn niemand gefunden wurde, öffne die Seite erneut und versuche einen anderen Passkey.",
   "recover.passkey.open": "Passkey-Seite öffnen",

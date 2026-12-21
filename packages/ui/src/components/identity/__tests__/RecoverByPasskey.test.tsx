@@ -27,7 +27,7 @@ function actions(over: Partial<RecoverActions>): RecoverActions {
   };
 }
 
-async function mount(a: RecoverActions) {
+async function mount(a: RecoverActions, keepFakeTimers = false) {
   vi.useFakeTimers();
   const host = document.createElement("div");
   const root = createRoot(host);
@@ -44,7 +44,7 @@ async function mount(a: RecoverActions) {
     hub.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await act(async () => { await vi.advanceTimersByTimeAsync(500); });
-  vi.useRealTimers();
+  if (!keepFakeTimers) vi.useRealTimers();
   const passkeyRadio = () => [...host.querySelectorAll<HTMLLabelElement>(".recovery-choice")].find((l) => l.textContent?.includes("With a passkey"))!.querySelector("input")!;
   const button = (text: string) => [...host.querySelectorAll("button")].find((b) => b.textContent === text);
   return { host, root, passkeyRadio, button };
@@ -73,6 +73,23 @@ describe("recovering an identity with a passkey", () => {
     const { host, root, passkeyRadio } = await mount(actions({ passkeyLookupAvailable: async () => false }));
     expect(passkeyRadio().disabled).toBe(true);
     expect(host.textContent).toContain("this hub can't find an identity by a passkey");
+    root.unmount();
+  });
+
+  it("says a hub that does not answer is unreachable, and asks it again", async () => {
+    let up = false;
+    const available = vi.fn(async () => { if (!up) throw new Error("connection refused"); return true; });
+    const { host, root, passkeyRadio } = await mount(actions({ passkeyLookupAvailable: available }), true);
+    expect(passkeyRadio().disabled).toBe(true);
+    expect(host.textContent).toContain("this hub does not answer");
+    expect(host.textContent).not.toContain("can't find an identity by a passkey");
+    up = true;
+    await act(async () => { await vi.advanceTimersByTimeAsync(5500); });
+    // The retry renders, then asks again on its own timer.
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    vi.useRealTimers();
+    expect(available.mock.calls.length).toBeGreaterThan(1);
+    expect(passkeyRadio().disabled).toBe(false);
     root.unmount();
   });
 });

@@ -3586,6 +3586,7 @@
   "recover.passkey.needs_hub": "type your home hub first",
   "recover.passkey.not_offered": "this hub can't find an identity by a passkey",
   "recover.passkey.checking": "asking the hub…",
+  "recover.passkey.unreachable": "this hub does not answer; trying again",
   "recover.passkey.lead": "Your home hub opens a page in the browser where you use the passkey you registered there. It then tells this page which identity the passkey belongs to.",
   "recover.passkey.after": "Use your passkey on the page that opened, then come back here. If it named nobody, open the page again and try another passkey.",
   "recover.passkey.open": "Open the passkey page",

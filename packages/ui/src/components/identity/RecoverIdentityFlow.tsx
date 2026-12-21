@@ -117,7 +117,8 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
   // A passkey lookup: the one started at the hub, and whether that hub offers it.
   const [lookup, setLookup] = useState<{ hub: string; id: string } | null>(null);
   const [lookupEmpty, setLookupEmpty] = useState(false);
-  const [passkeyOffered, setPasskeyOffered] = useState<boolean | null>(null);
+  const [passkeyOffered, setPasskeyOffered] = useState<boolean | "unreachable" | null>(null);
+  const [passkeyRetry, setPasskeyRetry] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -146,28 +147,41 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
   const hubs = backup?.homeHubs.length ? backup.homeHubs : hubUrl.trim() ? [hubUrl.trim().replace(/\/+$/, "")] : [];
   const firstHub = hubs[0] ?? "";
 
-  // Asks the typed hub whether it can find an identity by a passkey; a
-  // moment after the typing stops, so a half-typed address is not asked.
   useEffect(() => {
     setPasskeyOffered(null);
     setLookup(null);
     setLookupEmpty(false);
+    setPasskeyRetry(0);
+  }, [firstHub]);
+
+  // Asks the typed hub whether it can find an identity by a passkey; a
+  // moment after the typing stops, so a half-typed address is not asked.
+  // A hub that did not answer is not a hub without the feature: say so, and
+  // ask again a little later.
+  useEffect(() => {
     if (!firstHub) return;
     let stale = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const timer = setTimeout(() => {
-      actions.passkeyLookupAvailable(firstHub).then((ok) => { if (!stale) setPasskeyOffered(ok); }, () => { if (!stale) setPasskeyOffered(false); });
-    }, 400);
-    return () => { stale = true; clearTimeout(timer); };
-  }, [firstHub]); // eslint-disable-line react-hooks/exhaustive-deps
+      actions.passkeyLookupAvailable(firstHub).then((ok) => { if (!stale) setPasskeyOffered(ok); }, () => {
+        if (stale) return;
+        setPasskeyOffered("unreachable");
+        retryTimer = setTimeout(() => setPasskeyRetry((n) => n + 1), 5000);
+      });
+    }, passkeyRetry ? 0 : 400);
+    return () => { stale = true; clearTimeout(timer); clearTimeout(retryTimer); };
+  }, [firstHub, passkeyRetry]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (how === "passkey" && passkeyOffered === false) setHow(null);
+    if (how === "passkey" && (passkeyOffered === false || passkeyOffered === "unreachable")) setHow(null);
   }, [how, passkeyOffered]);
 
   const passkeyReason = !firstHub
     ? t("recover.passkey.needs_hub")
     : passkeyOffered === false
       ? t("recover.passkey.not_offered")
+      : passkeyOffered === "unreachable"
+        ? t("recover.passkey.unreachable")
       : passkeyOffered === null
         ? t("recover.passkey.checking")
         : null;

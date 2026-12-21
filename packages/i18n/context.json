@@ -3816,6 +3816,9 @@
   "recover.passkey.checking": {
     "note": "Reason beside the briefly disabled 'With a passkey' choice while the app asks the typed hub what it supports. Lowercase, in parentheses."
   },
+  "recover.passkey.unreachable": {
+    "note": "Reason beside the disabled 'With a passkey' choice when the typed hub did not answer at all (down or wrong address); the app asks again every few seconds. Lowercase, in parentheses."
+  },
   "recover.passkey.lead": {
     "note": "Explanation under 'With a passkey' before starting: the home hub opens a web page in the browser where the user uses their passkey; the hub then reports which identity it belongs to."
   },
