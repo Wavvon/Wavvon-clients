@@ -189,8 +189,14 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
                 const dead = g.kind === "passkey" && g.passkeyHubs && g.passkeyHubs.length > 0 && g.unreachableHubs?.length === g.passkeyHubs.length;
                 // A home hub added since the passkey was registered: the design
                 // asks to register it there too (identity-recovery-guardians.md §4).
-                const missing = g.kind === "passkey" && g.passkeyHubs
-                  ? (status.homeHubs ?? []).filter((h) => !g.passkeyHubs!.some((p) => p.replace(/\/+$/, "") === h.replace(/\/+$/, "")))
+                const same = (a: string, b: string) => a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
+                const home = status.homeHubs ?? [];
+                // Extending needs the passkey on a home hub still in the list: one
+                // held only by hubs that left is gone from the next policy, and
+                // the page asks for a review instead.
+                const kept = g.passkeyHubs?.some((p) => home.some((h) => same(p, h))) ?? false;
+                const missing = g.kind === "passkey" && g.passkeyHubs && kept
+                  ? home.filter((h) => !g.passkeyHubs!.some((p) => same(p, h)))
                   : [];
                 return (
                   <SettingsListRow

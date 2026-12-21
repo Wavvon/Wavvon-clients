@@ -1,5 +1,6 @@
 import type { HomeHubList, SignedPrefsBlob } from "@shared/types";
 import type { PublicHubProfile } from "@wavvon/ui";
+import { loadSavedHubs } from "../storage";
 import {
   NoHomeHubError,
   PairingError,
@@ -129,7 +130,9 @@ export async function chooseHomeHubs(urls: string[]): Promise<{ accepted: string
   const keys = await ownKeys();
   // A hub must have met the identity to hold its list: one added by address is
   // joined first, and the list is not signed with a hub this client is not on.
-  const joined = new Set(sessionHubs());
+  // A joined hub that is down right now is still joined: it just misses the
+  // list, like any hub that does not answer.
+  const joined = new Set([...sessionHubs(), ...loadSavedHubs().map((h) => trim(h.hub_url))]);
   const unjoined = urls.map(trim).filter((u) => !joined.has(u));
   if (unjoined.length) throw new Error(`join_first:${unjoined.join(", ")}`);
   const previous = ownHomeHubs?.identityId === keys.identityId ? ownHomeHubs.hubs : [];

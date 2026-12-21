@@ -41,7 +41,7 @@ async fn current_policy(
     let opts = call_opts(state);
     let mut best: Option<RecoveryPolicy> = None;
     for h in hubs {
-        if let Ok(Some(p)) = get_recovery_policy(h, identity_id, &opts).await {
+        if let Some(Ok(Some(p))) = bounded(get_recovery_policy(h, identity_id, &opts)).await {
             if best.as_ref().is_none_or(|b| p.sequence > b.sequence) {
                 best = Some(p);
             }
@@ -50,15 +50,23 @@ async fn current_policy(
     best
 }
 
+/// How long one hub may take to answer a step that follows a change the user
+/// already made: a home hub that is down must not hold the wizard.
+const HUB_STEP: std::time::Duration = std::time::Duration::from_secs(10);
+
+async fn bounded<T>(step: impl std::future::Future<Output = T>) -> Option<T> {
+    tokio::time::timeout(HUB_STEP, step).await.ok()
+}
+
 /// The synced key holding the highest recovery policy sequence seen. A hub
 /// that left the home hubs keeps an older policy: the next one signed is
 /// numbered above every policy seen, so the sequence never goes back.
 const POLICY_SEQ_KEY: &str = "wavvon.recoveryPolicySeq";
 
 async fn known_policy_seq(state: &AppState) -> u64 {
-    crate::prefs_blob::setting_get(state, POLICY_SEQ_KEY)
+    bounded(crate::prefs_blob::setting_get(state, POLICY_SEQ_KEY))
         .await
-        .ok()
+        .and_then(Result::ok)
         .flatten()
         .and_then(|v| v.parse().ok())
         .unwrap_or(0)
@@ -66,7 +74,13 @@ async fn known_policy_seq(state: &AppState) -> u64 {
 
 async fn remember_policy_seq(state: &AppState, sequence: u64) {
     if sequence > known_policy_seq(state).await {
-        let _ = crate::prefs_blob::setting_set(state, POLICY_SEQ_KEY, &sequence.to_string()).await;
+        let value = sequence.to_string();
+        let _ = bounded(crate::prefs_blob::setting_set(
+            state,
+            POLICY_SEQ_KEY,
+            &value,
+        ))
+        .await;
     }
 }
 
@@ -168,9 +182,18 @@ pub(crate) async fn recovery_save_home_hubs(
     }
     if let Some(policy) = current_policy(&state, &id, &asked).await {
         remember_policy_seq(&state, policy.sequence).await;
-        if let Ok(client) = home_hub_client(&state).await {
-            for f in policy.factors.iter().filter(|f| f.kind == FactorKind::Totp) {
-                let _ = replicate_recovery_totp(&client, &id, &f.factor_id).await;
+        // The secret is copied from the first home hub that answers: the first
+        // in the list may be the one that is down.
+        for f in policy.factors.iter().filter(|f| f.kind == FactorKind::Totp) {
+            for hub in &urls {
+                let Some(client) = client_on(&state, hub) else {
+                    continue;
+                };
+                if let Some(Ok(_)) =
+                    bounded(replicate_recovery_totp(&client, &id, &f.factor_id)).await
+                {
+                    break;
+                }
             }
         }
         // When this fails the page shows the policy naming other hubs.
@@ -224,7 +247,7 @@ async fn resign_for_hubs(
         return true;
     }
     let opts = call_opts(state);
-    let Ok(home_hubs) = policy_hubs(urls, &opts).await else {
+    let Some(Ok(home_hubs)) = bounded(policy_hubs(urls, &opts)).await else {
         return false;
     };
     // A passkey credential or an admin guardian on a hub that left the list
@@ -239,8 +262,8 @@ async fn resign_for_hubs(
         sequence: Some(policy.sequence.max(known_policy_seq(state).await) + 1),
         issued_at: None,
     };
-    match publish_recovery_policy(identity, draft, &opts).await {
-        Ok((signed, fan)) if !fan.accepted.is_empty() => {
+    match bounded(publish_recovery_policy(identity, draft, &opts)).await {
+        Some(Ok((signed, fan))) if !fan.accepted.is_empty() => {
             remember_policy_seq(state, signed.sequence).await;
             fan.failed.is_empty()
         }

@@ -24,7 +24,7 @@ export function DisplayNamePrompt({ onSave, onSkip }: Props) {
   const trimmed = name.trim();
 
   return (
-    <div className="modal-overlay" onClick={onSkip}>
+    <div className="modal-overlay join-flow-overlay" onClick={onSkip}>
       <FocusTrap>
         <div className="modal" style={{ maxWidth: 400 }} onClick={(e) => e.stopPropagation()}>
           <h3>{t("onboarding.display_name.title")}</h3>
