@@ -127,17 +127,61 @@ pub(crate) async fn recovery_save_home_hubs(
     state: State<'_, AppState>,
     app: tauri::AppHandle,
 ) -> Result<(), String> {
-    crate::identity_layer::choose_home_hubs(&state, &urls).await?;
     let identity = crate::accounts::active_identity()?;
     let id = identity.identity_id();
-    if let Some(policy) = current_policy(&state, &id, &urls).await {
+    let before = read_own_home_hubs(&state, false).await.unwrap_or_default();
+    crate::identity_layer::choose_home_hubs(&state, &urls).await?;
+    let mut asked = before;
+    for u in &urls {
+        if !asked.contains(u) {
+            asked.push(u.clone());
+        }
+    }
+    if let Some(policy) = current_policy(&state, &id, &asked).await {
         if let Ok(client) = home_hub_client(&state).await {
             for f in policy.factors.iter().filter(|f| f.kind == FactorKind::Totp) {
                 let _ = replicate_recovery_totp(&client, &id, &f.factor_id).await;
             }
         }
+        // When this fails the page shows the policy naming other hubs.
+        resign_for_hubs(&state, &identity, &policy, &urls).await;
     }
     crate::identity_layer::start(&state, &app).await
+}
+
+/// After the home hubs change, the policy is signed again over the new list
+/// with the same guardians, threshold and wait, so recovery runs at the hubs
+/// the user now chose (identity-recovery-guardians.md §3). False when that
+/// could not be done everywhere.
+async fn resign_for_hubs(
+    state: &AppState,
+    identity: &wavvon_sdk::Identity,
+    policy: &RecoveryPolicy,
+    urls: &[String],
+) -> bool {
+    let norm = |u: &str| u.trim_end_matches('/').to_string();
+    let named: std::collections::BTreeSet<String> =
+        policy.home_hubs.iter().map(|h| norm(&h.url)).collect();
+    let wanted: std::collections::BTreeSet<String> = urls.iter().map(|u| norm(u)).collect();
+    if named == wanted {
+        return true;
+    }
+    let opts = call_opts(state);
+    let Ok(home_hubs) = policy_hubs(urls, &opts).await else {
+        return false;
+    };
+    let draft = PolicyDraft {
+        threshold: policy.threshold,
+        wait_seconds: policy.wait_seconds,
+        home_hubs,
+        factors: policy.factors.clone(),
+        sequence: None,
+        issued_at: None,
+    };
+    matches!(
+        publish_recovery_policy(identity, draft, &opts).await,
+        Ok((_, fan)) if fan.failed.is_empty() && !fan.accepted.is_empty()
+    )
 }
 
 /// Which of `urls` offer an admin guardian (`recovery.admin.guardian`).

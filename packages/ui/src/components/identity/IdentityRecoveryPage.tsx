@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatPubkey } from "@wavvon/core";
 import type { GuardianKind, GuardianView, IdentityStatus } from "../../identityTypes";
-import { GUARDIAN_KIND_KEY, identityNeedsAttention } from "../../identityTypes";
+import { GUARDIAN_KIND_KEY, identityNeedsAttention, policyNamesOtherHubs } from "../../identityTypes";
 import { SettingsCard } from "../settings/voice/SettingsCard";
 import { SettingsListRow } from "../settings/SettingsListRow";
 import { RecoverySetupWizard, type HubOption, type RecoverySetupActions } from "./RecoverySetupWizard";
@@ -118,6 +118,16 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
           <div className="identity-banner-actions">
             <button type="button" className="btn-small" disabled={!status.isMaster} onClick={() => setWizard({ start: "hubs" })}>
               {t("identity.page.setup_recovery")}
+            </button>
+          </div>
+        </div>
+      )}
+      {!status.reviewPending && policyNamesOtherHubs(status) && (
+        <div className="identity-banner identity-banner-warning" role="status">
+          <p className="identity-banner-text">{t("identity.page.policy_old_hubs")}</p>
+          <div className="identity-banner-actions">
+            <button type="button" className="btn-small" disabled={!status.isMaster || locked} onClick={() => setWizard({ start: "guardians" })}>
+              {t("identity.page.review")}
             </button>
           </div>
         </div>

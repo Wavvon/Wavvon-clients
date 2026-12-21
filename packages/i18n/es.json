@@ -3465,6 +3465,7 @@
   "identity.page.no_recovery": "La recuperación no está configurada. Si pierdes este dispositivo pierdes esta identidad, y nadie puede devolvértela.",
   "identity.page.only_master_setup": "Solo tu dispositivo maestro ({master}) puede configurar la recuperación.",
   "identity.page.setup_recovery": "Configurar la recuperación",
+  "identity.page.policy_old_hubs": "Tu recuperación todavía nombra tus home hubs anteriores. Revísala y fírmala de nuevo para que la recuperación ocurra en los hubs que elegiste ahora.",
   "identity.page.after_recovery": "Acabas de recuperar el acceso. Regenera tu frase de recuperación y revisa tus garantes: quien ayudó, o lo intentó, puede tenerlos todavía.",
   "identity.page.review": "Revisar la recuperación",
   "identity.page.identity": "Identidad",

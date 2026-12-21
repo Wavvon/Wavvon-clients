@@ -25,6 +25,7 @@ import {
   totpFactor,
   validateRecoveryPolicy,
   type Factor,
+  type IdentityKeys,
   type RecoveryAttemptState,
   type RecoveryPolicy,
   type RecoveryRequestView,
@@ -71,6 +72,30 @@ async function currentPolicy(identityId: string, hubs: string[]): Promise<Recove
   return best;
 }
 
+/**
+ * After the home hubs change, the policy is signed again over the new list
+ * with the same guardians, threshold and wait, so recovery runs at the hubs
+ * the user now chose (identity-recovery-guardians.md §3). False when that
+ * could not be done everywhere.
+ */
+async function resignForHubs(keys: IdentityKeys, policy: RecoveryPolicy, urls: string[]): Promise<boolean> {
+  const norm = (u: string) => u.replace(/\/+$/, "");
+  const named = new Set(policy.home_hubs.map((h) => norm(h.url)));
+  const wanted = new Set(urls.map(norm));
+  if (named.size === wanted.size && [...wanted].every((u) => named.has(u))) return true;
+  try {
+    const out = await publishRecoveryPolicy(keys, {
+      threshold: policy.threshold,
+      wait_seconds: policy.wait_seconds,
+      home_hubs: await policyHubs(urls, CALL),
+      factors: policy.factors,
+    }, CALL);
+    return out.failed.length === 0 && out.accepted.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 // ---- the master's setup (identity-control-ux.md §3) ----
 
 /** The actions behind the setup wizard. One object per wizard: it holds the
@@ -109,15 +134,18 @@ export function recoverySetupActions(): RecoverySetupActions {
 
   return {
     async saveHomeHubs(urls) {
-      await chooseHomeHubs(urls);
-      // A home hub added later gets the authenticator secret too (identity-recovery-guardians.md §2).
       const keys = await ownKeys();
-      const policy = await currentPolicy(keys.identityId, urls);
+      const before = await readOwnHomeHubs().catch(() => [] as string[]);
+      await chooseHomeHubs(urls);
+      const policy = await currentPolicy(keys.identityId, [...new Set([...before, ...urls])]);
       if (policy) {
+        // A home hub added later gets the authenticator secret too (identity-recovery-guardians.md §2).
         const client = await homeHubClient();
         for (const f of policy.factors.filter((x) => x.kind === "totp")) {
           await replicateRecoveryTotp(client, keys.identityId, f.factor_id).catch(() => undefined);
         }
+        // When this fails the page shows the policy naming other hubs.
+        await resignForHubs(keys, policy, urls);
       }
       await startIdentityLayer();
       await refreshIdentityStatus();
