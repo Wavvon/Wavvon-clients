@@ -30,6 +30,8 @@
   "admin.members.ban": "Banna",
   "admin.members.kick": "Espelli",
   "alliance.view.empty": "Nessun messaggio in questo canale dell'alleanza.",
+  "alliance.view.hosted_on": "{alliance} · ospitato su {hub}",
+  "alliance.view.placeholder": "Scrivi a {hub} · #{channel}",
   "alliance.view.read_not_granted": "Questo canale non è aperto a te: l’hub che lo condivide non lascia leggerlo a chi arriva dal tuo hub con i tuoi ruoli dell’alleanza.",
   "alliance.voice.confirm.body": "La connessione va diretta a {hub}, quindi chi gestisce quell’hub vede il tuo indirizzo IP.",
   "alliance.voice.confirm.join": "Entra in voce",

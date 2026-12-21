@@ -30,6 +30,8 @@
   "admin.members.ban": "Sperren",
   "admin.members.kick": "Rauswerfen",
   "alliance.view.empty": "Noch keine Nachrichten in diesem Allianz-Kanal.",
+  "alliance.view.hosted_on": "{alliance} · gehostet auf {hub}",
+  "alliance.view.placeholder": "Nachricht an {hub} · #{channel}",
   "alliance.view.read_not_granted": "Dieser Kanal ist für dich nicht offen: Der Hub, der ihn teilt, lässt Leute von deinem Hub mit deinen Allianzrollen nicht mitlesen.",
   "alliance.voice.confirm.body": "Die Verbindung geht direkt an {hub}, dessen Betreiber sieht also deine IP-Adresse.",
   "alliance.voice.confirm.join": "Sprachkanal betreten",

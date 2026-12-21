@@ -89,8 +89,7 @@ export function AllianceView({
         <div className="channel-header-info">
           <h3>{allianceChannelIcon(selectedAllianceChannel.channel)} {selectedAllianceChannel.channel.channel_name}</h3>
           <p className="channel-description">
-            🤝 {selectedAllianceChannel.alliance_name} · hosted on{" "}
-            {selectedAllianceChannel.channel.hub_name}
+            🤝 {t("alliance.view.hosted_on", { alliance: selectedAllianceChannel.alliance_name, hub: selectedAllianceChannel.channel.hub_name })}
           </p>
         </div>
         {people && (
@@ -169,7 +168,7 @@ export function AllianceView({
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); onSendAllianceMessage(); }
           }}
-          placeholder={`Message ${selectedAllianceChannel.channel.hub_name} · #${selectedAllianceChannel.channel.channel_name}`}
+          placeholder={t("alliance.view.placeholder", { hub: selectedAllianceChannel.channel.hub_name, channel: selectedAllianceChannel.channel.channel_name })}
         />
         <button onClick={onSendAllianceMessage}>{t("composer.send")}</button>
       </div>
