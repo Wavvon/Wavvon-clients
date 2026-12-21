@@ -33,6 +33,7 @@ import { activeIdentityKeys, loadIdentity } from "@identity/index";
 import { hubCall, asHubApiError, HubApiError } from "../http";
 import { clientForToken, SESSION_RETRY } from "../hubClients";
 import { activeKeyStore } from "../keyStore";
+import { rememberLinkIdleDays } from "../deviceDuties";
 import { activeSession, allSessions, type HubSession } from "../session";
 
 const CALL = { retry: SESSION_RETRY };
@@ -243,9 +244,9 @@ export async function approvePairingClaim(
     const client = await homeHubClient();
     history = await client.dms().exportHistory();
   }
-  await asHubApiError(host.hubUrl, () =>
-    approvePairing(host, keys, claim, { ...CALL, idleDays: opts.idleDays, history, store: activeKeyStore() }),
-  );
+  // Signed by the device layer once the new device has published its record.
+  await rememberLinkIdleDays(activeKeyStore(), claim.subkeyPubkey, opts.idleDays);
+  await asHubApiError(host.hubUrl, () => approvePairing(host, keys, claim, { ...CALL, history }));
 }
 
 export const claimPairingOffer = (offer: PairingOffer, deviceLabel: string): Promise<ClaimedPairing> =>

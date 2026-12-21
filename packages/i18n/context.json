@@ -4011,6 +4011,12 @@
       "days": "days"
     }
   },
+  "identity.notice.devices_unlinked": {
+    "note": "Banner on the master device after it revoked the subkeys of devices that are gone: detached by its home hubs for going unused, or retired.",
+    "placeholders": {
+      "list": "device labels, comma-separated"
+    }
+  },
   "identity.notice.upgrade_unlinked": {
     "placeholders": {
       "list": "identity labels"

@@ -137,6 +137,9 @@ export function IdentityNoticesBar({ notices, onDismiss, onOpenGuardians, onRemo
           case "upgrade_unlinked":
             text = t("identity.notice.upgrade_unlinked", { list: n.labels.join(", ") });
             break;
+          case "devices_unlinked":
+            text = t("identity.notice.devices_unlinked", { list: n.labels.join(", ") });
+            break;
           case "guardian_answered":
             text = t(n.accepted ? "identity.notice.guardian_accepted" : "identity.notice.guardian_declined", { name: n.name });
             if (n.accepted) action = { label: t("identity.notice.open_guardians"), run: onOpenGuardians };
