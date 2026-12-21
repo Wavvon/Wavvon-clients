@@ -38,6 +38,18 @@ const CALL = { retry: SESSION_RETRY };
 const NOTICES_KEY = "wavvon.identityNotices";
 const APPROVALS_KEY = "wavvon.friendApprovals";
 const GUARDIANS_KEY = "wavvon.recoveryGuardians";
+const POLICY_SEQ_KEY = "wavvon.recoveryPolicySeq";
+
+/** The highest recovery policy sequence this identity has been seen at. */
+export function knownPolicySeq(): number {
+  return Number(getScoped(POLICY_SEQ_KEY) ?? 0) || 0;
+}
+
+/** A hub that left the home hubs keeps an older policy: the next one signed
+ *  is numbered above every policy seen, so the sequence never goes back. */
+export function rememberPolicySeq(sequence: number): void {
+  if (sequence > knownPolicySeq()) setScoped(POLICY_SEQ_KEY, String(sequence));
+}
 
 let status: IdentityStatus | null = null;
 const listeners = new Set<(s: IdentityStatus | null) => void>();
@@ -160,6 +172,7 @@ function policyView(policy: RecoveryPolicy, unreachable: Set<string>): IdentityS
     if (f.kind === "admin" && f.admin_hub) view.adminHubUrl = urlOf.get(f.admin_hub);
     return view;
   });
+  rememberPolicySeq(policy.sequence);
   return {
     threshold: policy.threshold,
     waitDays: Math.round(policy.wait_seconds / 86_400),
