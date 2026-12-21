@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { parseHubInput } from "@wavvon/core";
+import { parseHubInput, joinRefusalKey } from "@wavvon/core";
 import type { Hub, LobbyStatus, Survey } from "../types";
 import i18n from "@wavvon/i18n";
 import { startIdentityLayer } from "../identity/status";
@@ -175,7 +175,10 @@ export function useAddHubFlow({
         return;
       }
       // An address typed meanwhile is not the one that failed.
-      if (hubUrlRef.current === hubUrl) setError(String(e));
+      if (hubUrlRef.current === hubUrl) {
+        const key = joinRefusalKey(e);
+        setError(key ? i18n.t(key) : String(e));
+      }
     } finally {
       setLoading(false);
     }

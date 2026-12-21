@@ -30,6 +30,8 @@
   "admin.members.ban": "Ban",
   "admin.members.kick": "Kick",
   "alliance.view.empty": "No messages yet in this alliance channel.",
+  "alliance.view.hosted_on": "{alliance} · hosted on {hub}",
+  "alliance.view.placeholder": "Message {hub} · #{channel}",
   "alliance.view.read_not_granted": "This channel is not open to you: the hub sharing it does not let people from your hub read it with your alliance roles.",
   "alliance.voice.confirm.body": "Your connection goes straight to {hub}, so that hub's operator sees your IP address.",
   "alliance.voice.confirm.join": "Join voice",

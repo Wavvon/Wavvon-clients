@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
@@ -15,7 +15,7 @@ beforeAll(async () => {
   await i18n.changeLanguage("en");
 });
 
-function status(homeHubs: string[]): IdentityStatus {
+function status(homeHubs: string[] | null): IdentityStatus {
   return {
     identityId: "id",
     isMaster: true,
@@ -63,5 +63,28 @@ describe("a passkey on the identity page", () => {
     const r = await render(status(["https://a.example"]));
     expect(r.text).not.toContain(i18n.t("identity.wizard.passkey.extend"));
     r.done();
+  });
+});
+
+describe("the home hubs on the identity page", () => {
+  it("read as loading at first, and as a failure only when still unread", async () => {
+    vi.useFakeTimers();
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    await act(async () => {
+      root.render(
+        <I18nextProvider i18n={i18n}>
+          <IdentityRecoveryPage status={status(null)} joined={[]} actions={{} as RecoverySetupActions} />
+        </I18nextProvider>,
+      );
+    });
+    expect(host.textContent).not.toContain(i18n.t("identity.page.hubs_unknown"));
+    expect(host.textContent).toContain(i18n.t("modal.loading"));
+    await act(async () => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(host.textContent).toContain(i18n.t("identity.page.hubs_unknown"));
+    root.unmount();
+    vi.useRealTimers();
   });
 });

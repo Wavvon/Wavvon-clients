@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyHubRefusal, isVoiceJoinNotGranted, isAllianceReadNotGranted } from "./hubRefusal";
+import { classifyHubRefusal, isVoiceJoinNotGranted, isAllianceReadNotGranted, joinRefusalKey } from "./hubRefusal";
 
 describe("classifyHubRefusal", () => {
   it("reads the invite gate", () => {
@@ -40,5 +40,13 @@ describe("isAllianceReadNotGranted", () => {
     expect(isAllianceReadNotGranted("Peer returned HTTP 403 Forbidden: alliance_read_not_granted")).toBe(true);
     expect(isAllianceReadNotGranted(new Error("403:Missing permission: messages.read"))).toBe(false);
     expect(isAllianceReadNotGranted(new Error("502:Failed to fetch messages from peer"))).toBe(false);
+  });
+});
+
+describe("joinRefusalKey", () => {
+  it("names the invite refusal however it arrives, and nothing else", () => {
+    expect(joinRefusalKey(new Error("This hub requires an invite code"))).toBe("hub.refused.reason_invite_required");
+    expect(joinRefusalKey("Failed to join: 403 This hub requires an invite code")).toBe("hub.refused.reason_invite_required");
+    expect(joinRefusalKey(new Error("Hub unreachable"))).toBeNull();
   });
 });

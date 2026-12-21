@@ -68,13 +68,37 @@ pub(crate) fn client_on(state: &AppState, hub_url: &str) -> Option<Client> {
 // a read per hub: kept until the user changes it or the chain moves.
 static OWN_HOME_HUBS: Mutex<Option<(String, Vec<String>)>> = Mutex::new(None);
 
+// Bumped on every save and reset. A read that started before one of them may
+// end long after (a home hub that never answers holds it for its timeout and
+// retries) and must not put back the list it read then.
+static OWN_HOME_HUBS_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 pub(crate) fn reset_own_home_hubs() {
-    *OWN_HOME_HUBS.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    let mut held = OWN_HOME_HUBS.lock().unwrap_or_else(|e| e.into_inner());
+    OWN_HOME_HUBS_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    *held = None;
 }
 
 fn set_own_home_hubs(identity_id: &str, hubs: Vec<String>) {
-    *OWN_HOME_HUBS.lock().unwrap_or_else(|e| e.into_inner()) =
-        Some((identity_id.to_string(), hubs));
+    let mut held = OWN_HOME_HUBS.lock().unwrap_or_else(|e| e.into_inner());
+    OWN_HOME_HUBS_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    *held = Some((identity_id.to_string(), hubs));
+}
+
+/// Keeps what a read found, unless the list was saved or reset since the read
+/// started: then the newer answer stands and is returned instead.
+fn keep_read_home_hubs(identity_id: &str, hubs: Vec<String>, started: u64) -> Vec<String> {
+    let mut held = OWN_HOME_HUBS.lock().unwrap_or_else(|e| e.into_inner());
+    if OWN_HOME_HUBS_GEN.load(std::sync::atomic::Ordering::SeqCst) != started {
+        if let Some((who, newer)) = held.as_ref() {
+            if who == identity_id {
+                return newer.clone();
+            }
+        }
+        return hubs;
+    }
+    *held = Some((identity_id.to_string(), hubs.clone()));
+    hubs
 }
 
 /// The identity's own home hubs, read from every hub this account is on and
@@ -97,6 +121,7 @@ pub(crate) async fn read_own_home_hubs(
             }
         }
     }
+    let started = OWN_HOME_HUBS_GEN.load(std::sync::atomic::Ordering::SeqCst);
     let hubs = session_hubs(state);
     // A master on no hub at all cannot have chosen one: home hubs are picked
     // among joined hubs. A linked device always arrives with them, so for it
@@ -114,28 +139,27 @@ pub(crate) async fn read_own_home_hubs(
     let out: Vec<String> = list
         .map(|l| l.hubs.iter().map(|h| trim(h)).collect())
         .unwrap_or_default();
-    set_own_home_hubs(&id, out.clone());
-    Ok(out)
+    Ok(keep_read_home_hubs(&id, out, started))
 }
 
-/// The SDK client of the first connected home hub: devices, DMs and recovery
-/// run on it.
+/// The SDK client of the home hub the device layer runs on, else of the
+/// first connected home hub: devices, DMs and recovery run on it.
 pub(crate) async fn home_hub_client(state: &AppState) -> Result<Client, String> {
     home_hub_client_and_url(state).await.map(|(c, _)| c)
 }
 
 /// `home_hub_client`, with the home hub's url.
 async fn home_hub_client_and_url(state: &AppState) -> Result<(Client, String), String> {
-    let hubs = read_own_home_hubs(state, false).await?;
-    if hubs.is_empty() {
-        return Err(NO_HOME_HUB.into());
+    let running = LAYER
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .map(|l| l.hub_url.clone());
+    let mut on = home_hubs_on(state).await?;
+    if let Some(i) = running.and_then(|r| on.iter().position(|(_, u)| *u == r)) {
+        return Ok(on.swap_remove(i));
     }
-    for url in &hubs {
-        if let Some(c) = client_on(state, url) {
-            return Ok((c, url.clone()));
-        }
-    }
-    Err(NOT_ON_HOME_HUB.into())
+    Ok(on.swap_remove(0))
 }
 
 /// The master signs the home hub list the user chose and writes it to every
@@ -164,7 +188,23 @@ pub(crate) async fn choose_home_hubs(state: &AppState, urls: &[String]) -> Resul
     if !unjoined.is_empty() {
         return Err(format!("join_first:{}", unjoined.join(", ")));
     }
-    let out = wavvon_sdk::publish_home_hubs(&identity, &urls, &previous, &call_opts(state))
+    // The user waits on this: a hub that does not answer gets one retry, not
+    // the six a background call gets, each cut short, and the others take
+    // the list anyway. A list and a chain are small: a hub that is up answers
+    // well inside the limit.
+    let quick = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(3))
+        .timeout(std::time::Duration::from_secs(3))
+        .build()
+        .unwrap_or_else(|_| state.http_client.clone());
+    let opts = wavvon_sdk::HubCallOptions {
+        http: Some(quick),
+        retry: wavvon_sdk::retry::RetryPolicy {
+            max_attempts: 2,
+            ..Default::default()
+        },
+    };
+    let out = wavvon_sdk::publish_home_hubs(&identity, &urls, &previous, &opts)
         .await
         .map_err(sdk_err)?;
     if out.fan_out.accepted.is_empty() {
@@ -226,6 +266,7 @@ pub(crate) async fn refresh_own_control(state: &AppState) -> Result<ChainChangeV
 
 struct Layer {
     account_id: String,
+    hub_url: String,
     devices: Devices,
     forward: tokio::task::JoinHandle<()>,
 }
@@ -348,7 +389,9 @@ pub(crate) async fn start(state: &AppState, app: &AppHandle) -> Result<(), Strin
     {
         return Ok(());
     }
-    stop();
+    if LAYER.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
+        stop();
+    }
     // A linked device that gave itself up stays out until it is linked again
     // (a new link is a new subkey): starting would publish a fresh DM key
     // under the old subkey and seat it again (multi-device-dms-plan.md §2).
@@ -358,8 +401,8 @@ pub(crate) async fn start(state: &AppState, app: &AppHandle) -> Result<(), Strin
     }
     // A transfer or recovery while this device was closed: adopt the chain first.
     let _ = refresh_own_control(state).await;
-    let (client, hub_url) = match home_hub_client_and_url(state).await {
-        Ok(c) => c,
+    let hubs = match home_hubs_on(state).await {
+        Ok(h) => h,
         Err(_) => {
             if !is_master {
                 check_detached_while_away(state, app).await;
@@ -367,6 +410,65 @@ pub(crate) async fn start(state: &AppState, app: &AppHandle) -> Result<(), Strin
             return Ok(());
         }
     };
+    // The first home hub may be the one that is down: the layer runs on the
+    // first that answers, and tries again later if none does.
+    let mut last = None;
+    for (client, hub_url) in hubs {
+        match run_on(app, &account_id, client, hub_url).await {
+            Ok(()) => return Ok(()),
+            Err(e) => last = Some(e),
+        }
+    }
+    retry_later(app);
+    Err(last.unwrap_or_else(|| NOT_ON_HOME_HUB.to_string()))
+}
+
+/// The home hubs this client has a session on, in the list's order.
+async fn home_hubs_on(state: &AppState) -> Result<Vec<(Client, String)>, String> {
+    let hubs = read_own_home_hubs(state, false).await?;
+    if hubs.is_empty() {
+        return Err(NO_HOME_HUB.into());
+    }
+    let on: Vec<(Client, String)> = hubs
+        .iter()
+        .filter_map(|u| client_on(state, u).map(|c| (c, u.clone())))
+        .collect();
+    if on.is_empty() {
+        return Err(NOT_ON_HOME_HUB.into());
+    }
+    Ok(on)
+}
+
+/// Runs `start` again after a while, while the layer is still not running.
+fn retry_later(app: &AppHandle) {
+    static PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if PENDING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+        PENDING.store(false, std::sync::atomic::Ordering::SeqCst);
+        if LAYER.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
+            return;
+        }
+        use tauri::Manager;
+        let state = app.state::<AppState>();
+        if let Err(e) = start(&state, &app).await {
+            eprintln!("identity: the device layer did not start: {e}");
+        }
+    });
+}
+
+/// Starts the device layer on one home hub. On failure nothing is left
+/// running, so the next home hub, or a later try, starts clean.
+async fn run_on(
+    app: &AppHandle,
+    account_id: &str,
+    client: Client,
+    hub_url: String,
+) -> Result<(), String> {
+    let account_id = account_id.to_string();
     let devices = client.devices();
     let mut rx = devices.subscribe();
     let emitter = app.clone();
@@ -398,6 +500,7 @@ pub(crate) async fn start(state: &AppState, app: &AppHandle) -> Result<(), Strin
     });
     *LAYER.lock().unwrap_or_else(|e| e.into_inner()) = Some(Layer {
         account_id: account_id.clone(),
+        hub_url: hub_url.clone(),
         devices: devices.clone(),
         forward,
     });
@@ -406,7 +509,13 @@ pub(crate) async fn start(state: &AppState, app: &AppHandle) -> Result<(), Strin
     spawn_duties(app, &devices, &account_id, &hub_url);
     match started {
         Ok(_) | Err(wavvon_sdk::Error::DeviceDetached { .. }) => Ok(()),
-        Err(e) => Err(sdk_err(e)),
+        Err(e) => {
+            if let Some(l) = LAYER.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                l.devices.stop();
+                l.forward.abort();
+            }
+            Err(sdk_err(e))
+        }
     }
 }
 
@@ -743,4 +852,24 @@ pub(crate) async fn identity_start_layer(
     app: AppHandle,
 ) -> Result<(), String> {
     start(&state, &app).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_read_that_started_before_a_save_does_not_put_back_its_list() {
+        let id = "a-read-started-before-a-save";
+        let started = OWN_HOME_HUBS_GEN.load(std::sync::atomic::Ordering::SeqCst);
+        set_own_home_hubs(id, vec!["https://c".into(), "https://b".into()]);
+        let out = keep_read_home_hubs(id, Vec::new(), started);
+        assert_eq!(out, vec!["https://c".to_string(), "https://b".to_string()]);
+        let held = OWN_HOME_HUBS.lock().unwrap().clone();
+        assert_eq!(held.map(|(_, h)| h.len()), Some(2));
+
+        let started = OWN_HOME_HUBS_GEN.load(std::sync::atomic::Ordering::SeqCst);
+        let out = keep_read_home_hubs(id, vec!["https://b".into()], started);
+        assert_eq!(out, vec!["https://b".to_string()]);
+    }
 }

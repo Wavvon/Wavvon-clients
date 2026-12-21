@@ -172,7 +172,11 @@ pub(crate) async fn recovery_save_home_hubs(
 ) -> Result<(), String> {
     let identity = crate::accounts::active_identity()?;
     let id = identity.identity_id();
-    let before = read_own_home_hubs(&state, false).await.unwrap_or_default();
+    // Bounded: a home hub that is down must not hold the save.
+    let before = bounded(read_own_home_hubs(&state, false))
+        .await
+        .and_then(Result::ok)
+        .unwrap_or_default();
     crate::identity_layer::choose_home_hubs(&state, &urls).await?;
     let mut asked = before;
     for u in &urls {
@@ -190,7 +194,16 @@ pub(crate) async fn recovery_save_home_hubs(
         follow_home_hubs(&state, &identity, &id, &asked, &urls).await;
         let _ = worker.emit("identity-recovery-policy-followed", ());
     });
-    crate::identity_layer::start(&state, &app).await
+    // Starting the device layer reads the chain, the preferences and the
+    // devices from the home hubs, a step at a time: off the save as well.
+    let starter = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = starter.state::<AppState>();
+        if let Err(e) = crate::identity_layer::start(&state, &starter).await {
+            eprintln!("identity layer: {e}");
+        }
+    });
+    Ok(())
 }
 
 /// After the home hubs change: copy the authenticator secret to the new ones

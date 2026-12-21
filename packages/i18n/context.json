@@ -3837,6 +3837,12 @@
   "hub.admin.recovery_text.too_long": {
     "note": "Error when saving a text over the hub's limit. Placeholder: max."
   },
+  "alliance.view.hosted_on": {
+    "note": "Line under an allied channel's name: the alliance it is shared through and the hub that owns the channel. Placeholders: alliance, hub (names, not translated)."
+  },
+  "alliance.view.placeholder": {
+    "note": "Placeholder of the message box in an allied channel. Placeholders: hub (the owning hub's name), channel (the channel name)."
+  },
   "recover.passkey.lead": {
     "note": "Explanation under 'With a passkey' before starting: the home hub opens a web page in the browser where the user uses their passkey; the hub then reports which identity it belongs to."
   },

@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import { startIdentityLayer } from "../platform/identityStatus";
 import type { RefObject } from "react";
-import { parseHubInput } from "@wavvon/core";
+import { joinRefusalKey, parseHubInput } from "@wavvon/core";
+import i18n from "@wavvon/i18n";
 import type { HubInputResult } from "@wavvon/core";
 import {
   addHub, listHubs, previewHubInfo, previewApplication, verifyLanFingerprint,
@@ -140,7 +141,10 @@ export function useAddHubFlow({
       }
     } catch (e) {
       if (e instanceof ChallengeRequiredError) setAdmissionChallenge({ hubUrl: e.hubUrl, pubkey: e.pubkey });
-      else setAddHubError(e instanceof Error ? e.message : String(e));
+      else {
+        const key = joinRefusalKey(e);
+        setAddHubError(key ? i18n.t(key) : e instanceof Error ? e.message : String(e));
+      }
     } finally {
       setAddingHub(false);
     }
