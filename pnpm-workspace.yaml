@@ -5,7 +5,6 @@ packages:
 
 allowBuilds:
   '@wavvon/sdk@https://codeload.github.com/Wavvon/Wavvon-sdk-js/tar.gz/d260396ee82ca980b6d1efa0b5ac305f4a951b61': true
-  '@wavvon/sdk@https://codeload.github.com/Wavvon/Wavvon-sdk-js/tar.gz/fdaeae55b1419c3660c9b5a391cb0f0c1300757b': set this to true or false
   esbuild: true
 
 minimumReleaseAgeExclude:
