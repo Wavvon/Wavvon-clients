@@ -25,11 +25,11 @@ struct KnownDevice {
     label: String,
 }
 
-/// The hub's words for a session refused to a detached device
-/// (Wavvon-server auth/handlers.rs).
+/// The hub's words for a session refused to a detached device, or to one the
+/// master already unlinked (Wavvon-server auth/handlers.rs).
 pub(crate) fn is_detached_refusal(body: &str) -> bool {
-    body.to_ascii_lowercase()
-        .contains("detached after being unused")
+    let body = body.to_ascii_lowercase();
+    body.contains("detached after being unused") || body.contains("key has been revoked")
 }
 
 /// The idle limit chosen in the link dialog, signed once the new device
@@ -163,6 +163,7 @@ mod tests {
         assert!(is_detached_refusal(
             "Device was detached after being unused"
         ));
+        assert!(is_detached_refusal("Key has been revoked"));
         assert!(!is_detached_refusal("Invalid cert: expired"));
     }
 

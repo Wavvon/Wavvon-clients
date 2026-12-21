@@ -125,6 +125,9 @@ describe("device duties (multi-device-dms-plan.md §2)", () => {
     const away = make(async () => { throw new HubError(401, "Device was detached after being unused"); });
     expect(await retireIfDetachedWhileAway(away.client)).toEqual({ mustRelink: true });
     expect(away.retire).toHaveBeenCalledOnce();
+    // Unlinked by the master while it was closed: the hub says revoked first.
+    const unlinked = make(async () => { throw new HubError(401, "Key has been revoked"); });
+    expect(await retireIfDetachedWhileAway(unlinked.client)).toEqual({ mustRelink: true });
     for (const login of [async () => ({}), async () => { throw new HubError(401, "Invalid cert"); }, async () => { throw new HubError(503, "detached after being unused"); }]) {
       const other = make(login);
       expect(await retireIfDetachedWhileAway(other.client)).toBeNull();

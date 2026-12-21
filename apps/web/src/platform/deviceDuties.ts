@@ -78,11 +78,13 @@ export async function runOwnDeviceDuties(devices: Devices, store: KeyStore, iden
 }
 
 /**
- * This device was detached while it was closed: its home hub ended its
- * sessions and refuses it a new one, so no socket will ever announce it. The
- * refusal says so; the device then retires, as it would on the announcement.
- * Only for a home hub this device had joined before: signing in anywhere else
- * could seat it as a new member. Returns what the notice needs, or null.
+ * This device was detached (or unlinked) while it was closed: its home hub
+ * ended its sessions and refuses it a new one, so no socket will ever
+ * announce it. The refusal says so; the device then retires, as it would on
+ * the announcement (an unlinked one may be refused that too: its DM key goes
+ * with the retirement when the hub takes it). Only for a hub this device had
+ * joined before: signing in anywhere else could seat it as a new member.
+ * Returns what the notice needs, or null.
  */
 export async function retireIfDetachedWhileAway(client: WavvonClient): Promise<{ mustRelink: boolean } | null> {
   try {
@@ -96,8 +98,9 @@ export async function retireIfDetachedWhileAway(client: WavvonClient): Promise<{
   return { mustRelink: !devices.isMaster };
 }
 
-/** The hub's words for a session refused to a detached device (Wavvon-server auth/handlers.rs). */
-const DETACHED_REFUSAL = /detached after being unused/i;
+/** The hub's words for a session refused to a detached device, or to one the
+ *  master already unlinked (Wavvon-server auth/handlers.rs). */
+const DETACHED_REFUSAL = /detached after being unused|key has been revoked/i;
 
 /** This device was told it is detached: it gives itself up with its own
  *  signature, which also deletes its DM key. */

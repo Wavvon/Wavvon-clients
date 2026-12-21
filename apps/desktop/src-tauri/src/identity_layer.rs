@@ -349,12 +349,19 @@ pub(crate) async fn start(state: &AppState, app: &AppHandle) -> Result<(), Strin
         return Ok(());
     }
     stop();
+    // A linked device that gave itself up stays out until it is linked again
+    // (a new link is a new subkey): starting would publish a fresh DM key
+    // under the old subkey and seat it again (multi-device-dms-plan.md §2).
+    let is_master = crate::accounts::active_identity().is_ok_and(|i| i.is_master());
+    if !is_master && gave_itself_up() {
+        return Ok(());
+    }
     // A transfer or recovery while this device was closed: adopt the chain first.
     let _ = refresh_own_control(state).await;
     let (client, hub_url) = match home_hub_client_and_url(state).await {
         Ok(c) => c,
-        Err(e) => {
-            if e == NOT_ON_HOME_HUB {
+        Err(_) => {
+            if !is_master {
                 check_detached_while_away(state, app).await;
             }
             return Ok(());
@@ -439,17 +446,43 @@ fn spawn_duties(app: &AppHandle, devices: &Devices, identity_id: &str, hub_url: 
 /// home hub this device had joined says so when asked for a session; the
 /// device then retires as it would on the announcement. Never a hub it had not
 /// joined: signing in there could seat it as a new member. Once per subkey.
+/// The key-store marker of a linked device that gave itself up; per subkey,
+/// so a device linked again (a new subkey) starts clean.
+fn gave_up_key() -> Option<(std::sync::Arc<dyn wavvon_sdk::StateStore>, String)> {
+    let creds = crate::auth_creds::load_active_credentials().ok()?;
+    let store = crate::key_store::active().ok()?;
+    Some((
+        store,
+        format!("client/detached-retired/{}", creds.subkey_pubkey()),
+    ))
+}
+
+fn gave_itself_up() -> bool {
+    gave_up_key().is_some_and(|(store, key)| store.get(&key).ok().flatten().is_some())
+}
+
+fn mark_given_up() {
+    if let Some((store, key)) = gave_up_key() {
+        let _ = store.put(&key, b"1");
+    }
+}
+
+/// Signed in to no home hub: maybe because they detached (or unlinked) this
+/// device while it was closed, which also ends its sessions. Asked at the
+/// home hubs when they are known, else at every hub this device had joined:
+/// signing in anywhere else could seat it as a new member.
 async fn check_detached_while_away(state: &AppState, app: &AppHandle) {
-    let Ok(hubs) = read_own_home_hubs(state, false).await else {
-        return;
-    };
-    let joined: Vec<String> = crate::local_store::load_saved_hubs()
-        .iter()
-        .map(|h| trim(&h.hub_url))
-        .collect();
-    let Some(hub_url) = hubs.iter().find(|h| joined.contains(&trim(h))).cloned() else {
-        return;
-    };
+    let home = read_own_home_hubs(state, false).await.ok();
+    let mut candidates: Vec<String> = Vec::new();
+    for h in crate::local_store::load_saved_hubs() {
+        let url = trim(&h.hub_url);
+        let wanted = home
+            .as_ref()
+            .is_none_or(|hs| hs.iter().any(|x| trim(x) == url));
+        if wanted && !candidates.contains(&url) {
+            candidates.push(url);
+        }
+    }
     let (Ok(creds), Ok(store), Ok(id)) = (
         crate::auth_creds::load_active_credentials(),
         crate::key_store::active(),
@@ -457,39 +490,40 @@ async fn check_detached_while_away(state: &AppState, app: &AppHandle) {
     ) else {
         return;
     };
-    let done = format!("client/detached-retired/{}", creds.subkey_pubkey());
-    if store.get(&done).ok().flatten().is_some() {
+    if gave_itself_up() {
         return;
     }
-    match creds
-        .authenticate(&hub_url, &state.http_client, Default::default())
-        .await
-    {
-        Err(crate::auth_creds::LoginError::Failed(body))
-            if crate::device_duties::is_detached_refusal(&body) => {}
-        _ => return,
-    }
-    let session = wavvon_sdk::AuthSession {
-        token: String::new(),
-        scope: "member".into(),
-        canonical_pubkey: id,
-    };
-    let Ok(client) = creds
-        .adopt_session(&hub_url, session, None, store.clone())
-        .await
-    else {
+    for hub_url in candidates {
+        match creds
+            .authenticate(&hub_url, &state.http_client, Default::default())
+            .await
+        {
+            Err(crate::auth_creds::LoginError::Failed(body))
+                if crate::device_duties::is_detached_refusal(&body) => {}
+            _ => continue,
+        }
+        mark_given_up();
+        let session = wavvon_sdk::AuthSession {
+            token: String::new(),
+            scope: "member".into(),
+            canonical_pubkey: id.clone(),
+        };
+        // An unlinked device may be refused the retirement too; its DM key is
+        // then never published again, since the layer no longer starts.
+        if let Ok(client) = creds
+            .adopt_session(&hub_url, session, None, store.clone())
+            .await
+        {
+            if let Err(e) = client.devices().retire(None).await {
+                eprintln!("[identity] could not retire this detached device: {e}");
+            }
+        }
+        let _ = app.emit(
+            "identity-device-event",
+            serde_json::json!({ "type": "device_detached", "mustRelink": true }),
+        );
         return;
-    };
-    let devices = client.devices();
-    if let Err(e) = devices.retire(None).await {
-        eprintln!("[identity] could not retire this detached device: {e}");
-        return;
     }
-    let _ = store.put(&done, b"1");
-    let _ = app.emit(
-        "identity-device-event",
-        serde_json::json!({ "type": "device_detached", "mustRelink": !devices.is_master() }),
-    );
 }
 
 /// This device was told it is detached: it gives itself up with its own
@@ -497,6 +531,11 @@ async fn check_detached_while_away(state: &AppState, app: &AppHandle) {
 /// device; any other device has to be linked again (the frontend's notice).
 fn on_detached(app: &AppHandle, devices: &Devices, must_relink: bool) {
     let (app, devices) = (app.clone(), devices.clone());
+    // Marked before the retirement goes out, so no restart in between
+    // publishes a fresh key under this subkey.
+    if must_relink {
+        mark_given_up();
+    }
     tokio::spawn(async move {
         if let Err(e) = devices.retire(None).await {
             eprintln!("[identity] could not retire this detached device: {e}");

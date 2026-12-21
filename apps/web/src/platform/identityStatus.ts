@@ -286,13 +286,21 @@ async function start(): Promise<void> {
     return;
   }
   stopIdentityLayer();
+  // A linked device that gave itself up stays out until it is linked again
+  // (a new link is a new subkey): starting would publish a fresh DM key under
+  // the old subkey and seat it again (multi-device-dms-plan.md §2).
+  const keys = await identityKeys(rec);
+  if (!keys.isMaster && getScoped(relinkKey(keys.publicKey))) {
+    void refreshIdentityStatus();
+    return;
+  }
   // A transfer or recovery while this device was closed: adopt the chain first.
   await refreshOwnControl().catch(() => undefined);
   let session;
   try {
     session = await homeHubSession();
   } catch (e) {
-    if (e instanceof NotOnHomeHubError) await checkDetachedWhileAway(rec, e.hubs);
+    if (!keys.isMaster) await checkDetachedWhileAway(rec, e instanceof NotOnHomeHubError ? e.hubs : null);
     void refreshIdentityStatus();
     return;
   }
@@ -311,22 +319,29 @@ async function start(): Promise<void> {
   void refreshIdentityStatus();
 }
 
-/** Signed in to no home hub: maybe because they detached this device while it
- *  was closed, which also ends its sessions. Asked without a session. */
-async function checkDetachedWhileAway(rec: NonNullable<Awaited<ReturnType<typeof loadIdentity>>>, hubs: string[]): Promise<void> {
-  const joined = new Set(loadSavedHubs().map((h) => h.hub_url.replace(/\/+$/, "")));
-  const hubUrl = hubs.find((h) => joined.has(h.replace(/\/+$/, "")));
-  if (!hubUrl) return;
+/** Set once this linked device gave itself up; per subkey, so a device
+ *  linked again (a new subkey) starts clean. */
+const relinkKey = (subkey: string) => `wavvon.detachedRetired.${subkey}`;
+
+/** Signed in to no home hub: maybe because they detached (or unlinked) this
+ *  device while it was closed, which also ends its sessions. Asked at the
+ *  home hubs when they are known, else at every hub this device had joined:
+ *  signing in anywhere else could seat it as a new member. */
+async function checkDetachedWhileAway(rec: NonNullable<Awaited<ReturnType<typeof loadIdentity>>>, hubs: string[] | null): Promise<void> {
+  const trimmed = (u: string) => u.replace(/\/+$/, "");
+  const wanted = hubs ? new Set(hubs.map(trimmed)) : null;
+  const candidates = loadSavedHubs().map((h) => trimmed(h.hub_url)).filter((u) => !wanted || wanted.has(u));
   try {
     const login = await loginIdentity(rec);
-    // Once per subkey: a device linked again has a new one.
-    const done = `wavvon.detachedRetired.${login.keys.publicKey}`;
-    if (getScoped(done)) return;
-    const client = new WavvonClient({ hubUrl, identity: login.keys, retry: SESSION_RETRY, keyStore: keyStoreFor(login.accountId) });
-    const found = await retireIfDetachedWhileAway(client);
-    if (!found) return;
-    setScoped(done, "1");
-    if (found.mustRelink) addIdentityNotice({ id: crypto.randomUUID(), kind: "device_detached" });
+    if (getScoped(relinkKey(login.keys.publicKey))) return;
+    for (const hubUrl of [...new Set(candidates)]) {
+      const client = new WavvonClient({ hubUrl, identity: login.keys, retry: SESSION_RETRY, keyStore: keyStoreFor(login.accountId) });
+      const found = await retireIfDetachedWhileAway(client).catch(() => null);
+      if (!found) continue;
+      setScoped(relinkKey(login.keys.publicKey), "1");
+      addIdentityNotice({ id: crypto.randomUUID(), kind: "device_detached" });
+      return;
+    }
   } catch (e) {
     console.warn("[identity] could not check whether this device was detached:", e);
   }
@@ -376,7 +391,11 @@ function onDeviceEvent(accountId: string, e: DeviceEvent): void {
       return;
     case "device_detached": {
       const devices = layer?.devices;
+      const subkey = devices?.ownCert().subkey_pubkey;
       stopIdentityLayer();
+      // Marked before the retirement goes out, so no restart in between
+      // publishes a fresh key under this subkey.
+      if (e.mustRelink && subkey) setScoped(relinkKey(subkey), "1");
       void (devices ? retireDetachedSelf(devices) : Promise.resolve()).then(() => {
         // The master gives up the detached device and publishes a fresh one;
         // any other device has to be linked again.
