@@ -86,7 +86,10 @@ export function HubAdminContainer({
   const hubCaps = useHubCapabilities(activeHubUrl || null);
   const settingsReadback = hubCaps.includes("settings.readback");
   const entryActions = useMemo(() => makeEntryActions(() => activeHubUrl, settingsReadback), [activeHubUrl, settingsReadback]);
-  const recoveryQueue = useMemo(() => (isAdmin && activeHubUrl ? adminRecoveryQueue(activeHubUrl) : undefined), [isAdmin, activeHubUrl]);
+  // Whoever holds the permission decides, as the hub itself checks; the hub
+  // tells exactly those members that a request waits.
+  const mayDecide = isAdmin || myRoles.some((r) => r.permissions?.includes("identity.recovery.approve"));
+  const recoveryQueue = useMemo(() => (mayDecide && activeHubUrl ? adminRecoveryQueue(activeHubUrl) : undefined), [mayDecide, activeHubUrl]);
   const badgeActions = useMemo(() => makeBadgeActions(() => activeHubUrl), [activeHubUrl]);
   const surveyBrowse = hubCaps.includes("channels.browse");
   const surveyActions = useMemo(() => makeSurveyActions(getActiveHubUrl, surveyBrowse), [activeHubUrl, surveyBrowse]);

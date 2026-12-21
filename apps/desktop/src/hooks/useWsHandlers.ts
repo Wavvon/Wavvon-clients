@@ -202,6 +202,8 @@ export function useWsHandlers({
           display_name: string | null;
           avatar: string | null;
           name_color: string | null;
+          /** Absent from a hub that does not send it: keep the crest as it was. */
+          crest?: User["crest"] | null;
         }>("member-updated", (event) => {
           const p = event.payload;
           if (p.hub_id !== activeHubIdRef.current) return;
@@ -215,7 +217,13 @@ export function useWsHandlers({
             }
             return prev.map((u) =>
               u.public_key === p.public_key
-                ? { ...u, display_name: p.display_name, avatar: p.avatar, name_color: p.name_color }
+                ? {
+                    ...u,
+                    display_name: p.display_name,
+                    avatar: p.avatar,
+                    name_color: p.name_color,
+                    ...(p.crest !== undefined ? { crest: p.crest ?? undefined } : {}),
+                  }
                 : u,
             );
           });
