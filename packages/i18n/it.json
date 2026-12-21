@@ -3449,7 +3449,7 @@
   "identity.notice.detached_idle": "Questo dispositivo è stato scollegato dopo {days} giorni senza uso. Collegalo di nuovo dal dispositivo master.",
   "identity.notice.remove_account": "Rimuovi da questo dispositivo",
   "identity.notice.upgrade_unlinked": "Questo aggiornamento ha cambiato il funzionamento delle identità. Queste identità sono state rimosse da questo dispositivo: {list}. Collega di nuovo questo dispositivo dal dispositivo master.",
-  "identity.notice.devices_unlinked": "Scollegati definitivamente dopo un periodo senza uso: {list}. Collegali di nuovo da questo dispositivo se li usi ancora.",
+  "identity.notice.devices_unlinked": "Scollegati definitivamente, perché non erano più in uso: {list}. Collegali di nuovo da questo dispositivo se li usi ancora.",
   "identity.notice.dismiss": "Chiudi",
   "identity.page.title": "Identità e recupero",
   "identity.page.attention": "Serve un hub di casa o il recupero",

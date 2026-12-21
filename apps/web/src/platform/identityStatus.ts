@@ -1,5 +1,6 @@
 import {
   DeviceDetachedError,
+  WavvonClient,
   type HistoryMessage,
   getRecoveryPolicy,
   listRecoveryRequests,
@@ -20,9 +21,11 @@ import type {
 import { identityDb, identityKeys, KEY_STORE, loadIdentity, onAccountsChanged } from "../identity/store";
 import { getScoped, setScoped } from "../utils/accountScope";
 import { recordDeviceEvent } from "./commands/dms";
-import { homeHubSession, listOwnDevices, readOwnHomeHubs, refreshOwnControl, resetOwnHomeHubs } from "./commands/identity";
-import { clientForToken, SESSION_RETRY } from "./hubClients";
-import { retireDetachedSelf, runOwnDeviceDuties } from "./deviceDuties";
+import { homeHubSession, listOwnDevices, NotOnHomeHubError, readOwnHomeHubs, refreshOwnControl, resetOwnHomeHubs } from "./commands/identity";
+import { clientForToken, loginIdentity, SESSION_RETRY } from "./hubClients";
+import { retireDetachedSelf, retireIfDetachedWhileAway, runOwnDeviceDuties } from "./deviceDuties";
+import { keyStoreFor } from "./keyStore";
+import { loadSavedHubs } from "./storage";
 import { activeKeyStore } from "./keyStore";
 
 // The identity as every screen reads it (identity-control-ux.md §2-§6): the
@@ -85,7 +88,13 @@ function readList<T>(key: string): T[] {
 }
 
 export function addIdentityNotice(notice: IdentityNotice): void {
-  const list = readList<IdentityNotice>(NOTICES_KEY).filter((n) => n.kind !== notice.kind || n.kind === "idle_warning");
+  const before = readList<IdentityNotice>(NOTICES_KEY);
+  // A second unlink before the first banner was read adds to it, never hides it.
+  if (notice.kind === "devices_unlinked") {
+    const prev = before.find((n) => n.kind === "devices_unlinked");
+    if (prev?.kind === "devices_unlinked") notice = { ...notice, labels: [...new Set([...prev.labels, ...notice.labels])] };
+  }
+  const list = before.filter((n) => n.kind !== notice.kind || n.kind === "idle_warning");
   setScoped(NOTICES_KEY, JSON.stringify([...list, notice].slice(-20)));
   if (status) publish({ ...status, notices: readList<IdentityNotice>(NOTICES_KEY) });
 }
@@ -255,7 +264,7 @@ async function importPendingHistory(accountId: string, dms: { importHistory: (h:
 
 // ---- the device layer on the home hub connection ----
 
-let layer: { accountId: string; devices: Devices; off: () => void } | null = null;
+let layer: { accountId: string; devices: Devices; off: () => void; hubUrl: string } | null = null;
 let starting: Promise<void> | null = null;
 
 /**
@@ -282,7 +291,8 @@ async function start(): Promise<void> {
   let session;
   try {
     session = await homeHubSession();
-  } catch {
+  } catch (e) {
+    if (e instanceof NotOnHomeHubError) await checkDetachedWhileAway(rec, e.hubs);
     void refreshIdentityStatus();
     return;
   }
@@ -290,7 +300,7 @@ async function start(): Promise<void> {
   const devices = client.devices();
   const accountId = rec.id;
   const off = devices.onEvent((e) => onDeviceEvent(accountId, e));
-  layer = { accountId, devices, off };
+  layer = { accountId, devices, off, hubUrl: session.hub_url };
   await importPendingHistory(accountId, client.dms({ canonicalPubkey: accountId })).catch(() => undefined);
   try {
     await devices.start(session.ws ? await session.ws.eventStream() : undefined);
@@ -301,12 +311,33 @@ async function start(): Promise<void> {
   void refreshIdentityStatus();
 }
 
+/** Signed in to no home hub: maybe because they detached this device while it
+ *  was closed, which also ends its sessions. Asked without a session. */
+async function checkDetachedWhileAway(rec: NonNullable<Awaited<ReturnType<typeof loadIdentity>>>, hubs: string[]): Promise<void> {
+  const joined = new Set(loadSavedHubs().map((h) => h.hub_url.replace(/\/+$/, "")));
+  const hubUrl = hubs.find((h) => joined.has(h.replace(/\/+$/, "")));
+  if (!hubUrl) return;
+  try {
+    const login = await loginIdentity(rec);
+    // Once per subkey: a device linked again has a new one.
+    const done = `wavvon.detachedRetired.${login.keys.publicKey}`;
+    if (getScoped(done)) return;
+    const client = new WavvonClient({ hubUrl, identity: login.keys, retry: SESSION_RETRY, keyStore: keyStoreFor(login.accountId) });
+    const found = await retireIfDetachedWhileAway(client);
+    if (!found) return;
+    setScoped(done, "1");
+    if (found.mustRelink) addIdentityNotice({ id: crypto.randomUUID(), kind: "device_detached" });
+  } catch (e) {
+    console.warn("[identity] could not check whether this device was detached:", e);
+  }
+}
+
 /** The master's steps on its own list (deviceDuties.ts); one run at a time. */
 let duties: Promise<void> | null = null;
 function runDuties(accountId: string): void {
   const current = layer;
   if (!current || current.accountId !== accountId || duties) return;
-  duties = runOwnDeviceDuties(current.devices, activeKeyStore(), accountId)
+  duties = runOwnDeviceDuties(current.devices, activeKeyStore(), accountId, current.hubUrl)
     .then((labels) => {
       if (labels.length) addIdentityNotice({ id: crypto.randomUUID(), kind: "devices_unlinked", labels });
     })

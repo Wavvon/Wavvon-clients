@@ -150,7 +150,13 @@ async function pullGuardianNotes(): Promise<void> {
 // ---- notices shown once on this device ----
 
 export function addIdentityNotice(notice: IdentityNotice): void {
-  const list = readList<IdentityNotice>(NOTICES_KEY).filter((n) => n.kind !== notice.kind || n.kind === "idle_warning");
+  const before = readList<IdentityNotice>(NOTICES_KEY);
+  // A second unlink before the first banner was read adds to it, never hides it.
+  if (notice.kind === "devices_unlinked") {
+    const prev = before.find((n) => n.kind === "devices_unlinked");
+    if (prev?.kind === "devices_unlinked") notice = { ...notice, labels: [...new Set([...prev.labels, ...notice.labels])] };
+  }
+  const list = before.filter((n) => n.kind !== notice.kind || n.kind === "idle_warning");
   writeJson(NOTICES_KEY, [...list, notice].slice(-20));
   if (status) publish({ ...status, notices: readList<IdentityNotice>(NOTICES_KEY) });
 }

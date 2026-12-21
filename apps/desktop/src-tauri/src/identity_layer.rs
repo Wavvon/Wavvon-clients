@@ -121,13 +121,18 @@ pub(crate) async fn read_own_home_hubs(
 /// The SDK client of the first connected home hub: devices, DMs and recovery
 /// run on it.
 pub(crate) async fn home_hub_client(state: &AppState) -> Result<Client, String> {
+    home_hub_client_and_url(state).await.map(|(c, _)| c)
+}
+
+/// `home_hub_client`, with the home hub's url.
+async fn home_hub_client_and_url(state: &AppState) -> Result<(Client, String), String> {
     let hubs = read_own_home_hubs(state, false).await?;
     if hubs.is_empty() {
         return Err(NO_HOME_HUB.into());
     }
     for url in &hubs {
         if let Some(c) = client_on(state, url) {
-            return Ok(c);
+            return Ok((c, url.clone()));
         }
     }
     Err(NOT_ON_HOME_HUB.into())
@@ -346,14 +351,21 @@ pub(crate) async fn start(state: &AppState, app: &AppHandle) -> Result<(), Strin
     stop();
     // A transfer or recovery while this device was closed: adopt the chain first.
     let _ = refresh_own_control(state).await;
-    let Ok(client) = home_hub_client(state).await else {
-        return Ok(());
+    let (client, hub_url) = match home_hub_client_and_url(state).await {
+        Ok(c) => c,
+        Err(e) => {
+            if e == NOT_ON_HOME_HUB {
+                check_detached_while_away(state, app).await;
+            }
+            return Ok(());
+        }
     };
     let devices = client.devices();
     let mut rx = devices.subscribe();
     let emitter = app.clone();
     let own_devices = devices.clone();
     let own_id = account_id.clone();
+    let own_hub = hub_url.clone();
     let forward = tokio::spawn(async move {
         loop {
             match rx.recv().await {
@@ -361,10 +373,10 @@ pub(crate) async fn start(state: &AppState, app: &AppHandle) -> Result<(), Strin
                     let _ = emitter.emit("identity-device-event", event_json(&e));
                     match &e {
                         DeviceEvent::DeviceAdded { own: true, .. } => {
-                            spawn_duties(&emitter, &own_devices, &own_id)
+                            spawn_duties(&emitter, &own_devices, &own_id, &own_hub)
                         }
                         DeviceEvent::DevicesChanged { identity_id } if *identity_id == own_id => {
-                            spawn_duties(&emitter, &own_devices, &own_id)
+                            spawn_duties(&emitter, &own_devices, &own_id, &own_hub)
                         }
                         DeviceEvent::DeviceDetached { must_relink, .. } => {
                             on_detached(&emitter, &own_devices, *must_relink)
@@ -384,7 +396,7 @@ pub(crate) async fn start(state: &AppState, app: &AppHandle) -> Result<(), Strin
     });
     import_pending_history(&account_id, &client);
     let started = devices.start().await;
-    spawn_duties(app, &devices, &account_id);
+    spawn_duties(app, &devices, &account_id, &hub_url);
     match started {
         Ok(_) | Err(wavvon_sdk::Error::DeviceDetached { .. }) => Ok(()),
         Err(e) => Err(sdk_err(e)),
@@ -394,15 +406,23 @@ pub(crate) async fn start(state: &AppState, app: &AppHandle) -> Result<(), Strin
 static DUTIES_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The master's steps on its own list (device_duties.rs), one run at a time.
-fn spawn_duties(app: &AppHandle, devices: &Devices, identity_id: &str) {
+fn spawn_duties(app: &AppHandle, devices: &Devices, identity_id: &str, hub_url: &str) {
     use std::sync::atomic::Ordering;
+    use tauri::Manager;
     if DUTIES_RUNNING.swap(true, Ordering::SeqCst) {
         return;
     }
-    let (app, devices, identity_id) = (app.clone(), devices.clone(), identity_id.to_string());
+    let (app, devices, identity_id, hub_url) = (
+        app.clone(),
+        devices.clone(),
+        identity_id.to_string(),
+        hub_url.to_string(),
+    );
     tokio::spawn(async move {
         if let Ok(store) = crate::key_store::active() {
-            let labels = crate::device_duties::run(&devices, &store, &identity_id).await;
+            let opts = call_opts(&app.state::<AppState>());
+            let labels =
+                crate::device_duties::run(&devices, &store, &identity_id, &hub_url, &opts).await;
             if !labels.is_empty() {
                 let _ = app.emit(
                     "identity-device-event",
@@ -412,6 +432,64 @@ fn spawn_duties(app: &AppHandle, devices: &Devices, identity_id: &str) {
         }
         DUTIES_RUNNING.store(false, Ordering::SeqCst);
     });
+}
+
+/// Signed in to no home hub: maybe because they detached this device while it
+/// was closed, which ends its sessions, so no socket will ever announce it. A
+/// home hub this device had joined says so when asked for a session; the
+/// device then retires as it would on the announcement. Never a hub it had not
+/// joined: signing in there could seat it as a new member. Once per subkey.
+async fn check_detached_while_away(state: &AppState, app: &AppHandle) {
+    let Ok(hubs) = read_own_home_hubs(state, false).await else {
+        return;
+    };
+    let joined: Vec<String> = crate::local_store::load_saved_hubs()
+        .iter()
+        .map(|h| trim(&h.hub_url))
+        .collect();
+    let Some(hub_url) = hubs.iter().find(|h| joined.contains(&trim(h))).cloned() else {
+        return;
+    };
+    let (Ok(creds), Ok(store), Ok(id)) = (
+        crate::auth_creds::load_active_credentials(),
+        crate::key_store::active(),
+        crate::accounts::active_identity_id(),
+    ) else {
+        return;
+    };
+    let done = format!("client/detached-retired/{}", creds.subkey_pubkey());
+    if store.get(&done).ok().flatten().is_some() {
+        return;
+    }
+    match creds
+        .authenticate(&hub_url, &state.http_client, Default::default())
+        .await
+    {
+        Err(crate::auth_creds::LoginError::Failed(body))
+            if crate::device_duties::is_detached_refusal(&body) => {}
+        _ => return,
+    }
+    let session = wavvon_sdk::AuthSession {
+        token: String::new(),
+        scope: "member".into(),
+        canonical_pubkey: id,
+    };
+    let Ok(client) = creds
+        .adopt_session(&hub_url, session, None, store.clone())
+        .await
+    else {
+        return;
+    };
+    let devices = client.devices();
+    if let Err(e) = devices.retire(None).await {
+        eprintln!("[identity] could not retire this detached device: {e}");
+        return;
+    }
+    let _ = store.put(&done, b"1");
+    let _ = app.emit(
+        "identity-device-event",
+        serde_json::json!({ "type": "device_detached", "mustRelink": !devices.is_master() }),
+    );
 }
 
 /// This device was told it is detached: it gives itself up with its own

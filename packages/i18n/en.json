@@ -3449,7 +3449,7 @@
   "identity.notice.detached_idle": "This device was unlinked after {days} days without use. Link it again from your master device.",
   "identity.notice.remove_account": "Remove from this device",
   "identity.notice.upgrade_unlinked": "This update changed how identities work. These identities were removed from this device: {list}. Link this device again from your master device.",
-  "identity.notice.devices_unlinked": "Unlinked for good after going unused: {list}. Link them again from this device if you still use them.",
+  "identity.notice.devices_unlinked": "Unlinked for good, as they were no longer in use: {list}. Link them again from this device if you still use them.",
   "identity.notice.dismiss": "Dismiss",
   "identity.page.title": "Identity & recovery",
   "identity.page.attention": "Needs a home hub or recovery",
