@@ -66,7 +66,9 @@ export type IdentityNotice =
   | { id: string; kind: "idle_warning"; label: string; detachesAt: number }
   /** This device was unlinked (by the master, for being unused, or by a recovery): it must be linked again. */
   | { id: string; kind: "device_detached"; idleDays?: number }
-  | { id: string; kind: "upgrade_unlinked"; labels: string[] };
+  | { id: string; kind: "upgrade_unlinked"; labels: string[] }
+  /** On the master: the devices its home hubs detached for going unused, now unlinked for good. */
+  | { id: string; kind: "devices_unlinked"; labels: string[] };
 
 /** The identity as the settings and the banners read it. */
 export interface IdentityStatus {

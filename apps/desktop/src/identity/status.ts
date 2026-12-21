@@ -150,9 +150,26 @@ async function pullGuardianNotes(): Promise<void> {
 // ---- notices shown once on this device ----
 
 export function addIdentityNotice(notice: IdentityNotice): void {
-  const list = readList<IdentityNotice>(NOTICES_KEY).filter((n) => n.kind !== notice.kind || n.kind === "idle_warning");
+  const before = readList<IdentityNotice>(NOTICES_KEY);
+  // A second unlink before the first banner was read adds to it, never hides it.
+  if (notice.kind === "devices_unlinked") {
+    const prev = before.find((n) => n.kind === "devices_unlinked");
+    if (prev?.kind === "devices_unlinked") notice = { ...notice, labels: [...new Set([...prev.labels, ...notice.labels])] };
+  }
+  // An idle warning about a device that is now gone says nothing any more.
+  const gone = notice.kind === "devices_unlinked" ? new Set(notice.labels) : null;
+  const list = before.filter((n) => (n.kind !== notice.kind || n.kind === "idle_warning") && !(gone && n.kind === "idle_warning" && gone.has(n.label)));
   writeJson(NOTICES_KEY, [...list, notice].slice(-20));
   if (status) publish({ ...status, notices: readList<IdentityNotice>(NOTICES_KEY) });
+}
+
+/** A device of this identity is gone: its idle warning goes with it. */
+function dropIdleWarning(label: string): void {
+  const before = readList<IdentityNotice>(NOTICES_KEY);
+  const list = before.filter((n) => !(n.kind === "idle_warning" && n.label === label));
+  if (list.length === before.length) return;
+  writeJson(NOTICES_KEY, list);
+  if (status) publish({ ...status, notices: list });
 }
 
 export function dismissIdentityNotice(id: string): void {
@@ -285,10 +302,11 @@ type DeviceEventJson =
   | { type: "device_removed"; identityId: string; own: boolean; label: string; reason: "retired" | "detached" | "gone"; idleDays?: number | null }
   | { type: "device_key_changed"; identityId: string; own: boolean; label: string }
   | { type: "identity_changed"; identityId: string; own: boolean; kind: "transfer" | "recovery"; vouchedBy?: string | null }
-  | { type: "device_detached"; idleDays?: number | null }
+  | { type: "device_detached"; idleDays?: number | null; mustRelink: boolean }
+  | { type: "devices_unlinked"; labels: string[] }
   | { type: "device_idle_warning"; label: string; detachesAt: number }
   | { type: "devices_changed"; identityId: string }
-  | { type: "identity_conflict" | "control_behind" | "device_revoked" | "idle_limit_set" };
+  | { type: "identity_conflict" | "control_behind" };
 
 const dmNoticeListeners = new Set<(identityId: string) => void>();
 
@@ -322,6 +340,7 @@ function recordDeviceEvent(e: DeviceEventJson): void {
       break;
     case "device_removed":
       recordDmNotice(e.identityId, { kind: "device_removed", own: e.own, label: e.label, reason: e.reason, idleDays: e.idleDays ?? undefined });
+      if (e.own) dropIdleWarning(e.label);
       break;
     case "identity_changed":
       if (e.kind === "recovery") {
@@ -357,7 +376,12 @@ function onDeviceEvent(e: DeviceEventJson): void {
       addIdentityNotice({ id: crypto.randomUUID(), kind: "idle_warning", label: e.label, detachesAt: e.detachesAt });
       return;
     case "device_detached":
-      addIdentityNotice({ id: crypto.randomUUID(), kind: "device_detached", idleDays: e.idleDays ?? undefined });
+      // The shell retires this device; the master then publishes a fresh one,
+      // any other device has to be linked again.
+      if (e.mustRelink) addIdentityNotice({ id: crypto.randomUUID(), kind: "device_detached", idleDays: e.idleDays ?? undefined });
+      return;
+    case "devices_unlinked":
+      addIdentityNotice({ id: crypto.randomUUID(), kind: "devices_unlinked", labels: e.labels });
       return;
     case "devices_changed":
       if (e.identityId === status?.identityId) void refreshIdentityStatus();

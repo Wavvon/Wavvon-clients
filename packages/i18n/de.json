@@ -3449,6 +3449,7 @@
   "identity.notice.detached_idle": "Dieses Gerät wurde nach {days} Tagen ohne Nutzung getrennt. Verknüpfe es erneut von deinem Master-Gerät aus.",
   "identity.notice.remove_account": "Von diesem Gerät entfernen",
   "identity.notice.upgrade_unlinked": "Dieses Update hat geändert, wie Identitäten funktionieren. Diese Identitäten wurden von diesem Gerät entfernt: {list}. Verknüpfe dieses Gerät erneut von deinem Master-Gerät aus.",
+  "identity.notice.devices_unlinked": "Endgültig getrennt, da sie nicht mehr genutzt wurden: {list}. Verknüpfe sie erneut von diesem Gerät aus, wenn du sie noch nutzt.",
   "identity.notice.dismiss": "Schließen",
   "identity.page.title": "Identität & Wiederherstellung",
   "identity.page.attention": "Braucht einen Heimat-Hub oder Wiederherstellung",

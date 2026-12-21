@@ -11,6 +11,7 @@ mod backup;
 mod certs;
 mod channels;
 mod deep_link;
+mod device_duties;
 mod devices;
 mod directory_identity;
 mod discovery;

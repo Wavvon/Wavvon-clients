@@ -54,6 +54,11 @@ impl From<LoginError> for String {
 }
 
 impl AuthCredentials {
+    /// This device's subkey: what a hub sees it sign with.
+    pub fn subkey_pubkey(&self) -> String {
+        self.identity.public_key_hex()
+    }
+
     /// Who this identity's certificates are issued to: the identity id.
     pub fn cert_subject(&self) -> String {
         self.identity.identity_id()
