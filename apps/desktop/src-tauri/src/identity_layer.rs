@@ -552,7 +552,7 @@ fn on_detached(app: &AppHandle, devices: &Devices, must_relink: bool) {
 /// The socket's identity frames, from every hub session: the device layer
 /// follows the ones it models, and the frontend's status store hears all of
 /// them (web: `onIdentitySocketEvent`).
-pub(crate) fn on_socket_event(app: &AppHandle, event: &wavvon_sdk::Event) {
+pub(crate) fn on_socket_event(app: &AppHandle, hub_id: &str, event: &wavvon_sdk::Event) {
     use wavvon_sdk::Event;
     let frame = match event {
         Event::DmDevicesChanged { master } => {
@@ -582,6 +582,11 @@ pub(crate) fn on_socket_event(app: &AppHandle, event: &wavvon_sdk::Event) {
             "request_id": request_id, "request_hash": request_hash, "factor_id": factor_id,
             "salt": salt, "running_hub_url": running_hub_url, "device_label": device_label,
             "opened_at": opened_at,
+        }),
+        // Per hub: this user decides as that hub's admin guardian.
+        Event::RecoveryAdminDecisionNeeded { request_hash, .. } => serde_json::json!({
+            "type": "recovery_admin_decision_needed", "hub_id": hub_id,
+            "request_hash": request_hash,
         }),
         _ => return,
     };

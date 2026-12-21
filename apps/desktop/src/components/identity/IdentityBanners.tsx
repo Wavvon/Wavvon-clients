@@ -18,7 +18,10 @@ function loadAck(): Set<string> {
 
 // The red recovery banner and the identity notices, on every screen
 // (identity-control-ux.md §5-§6).
-export function IdentityBanners({ onOpenIdentitySettings }: { onOpenIdentitySettings: () => void }) {
+export function IdentityBanners({ onOpenIdentitySettings, onOpenRecoveryQueue }: {
+  onOpenIdentitySettings: () => void;
+  onOpenRecoveryQueue: (hubId: string) => void;
+}) {
   const status = useIdentityStatus();
   // "It's me" hides the banner on this device for this session only: the
   // request is still open on the hubs and comes back on the next start.
@@ -35,6 +38,7 @@ export function IdentityBanners({ onOpenIdentitySettings }: { onOpenIdentitySett
       }}
       onDismiss={dismissIdentityNotice}
       onOpenGuardians={onOpenIdentitySettings}
+      onOpenRecoveryQueue={onOpenRecoveryQueue}
       // A device that was unlinked: its account here is of no use any more.
       onRemoveAccount={() => {
         void invoke<string>("get_my_public_key")
