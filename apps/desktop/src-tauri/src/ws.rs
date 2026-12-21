@@ -928,15 +928,21 @@ impl Dispatcher {
                 display_name,
                 avatar,
                 name_color,
-            } => self.emit(
-                "member-updated",
-                serde_json::json!({
+                crest,
+            } => {
+                let mut fields = serde_json::json!({
                     "public_key": public_key,
                     "display_name": display_name,
                     "avatar": avatar,
                     "name_color": name_color,
-                }),
-            ),
+                });
+                // Absent from a hub that does not send it: the webview keeps
+                // the crest it has. Null when the member took it off.
+                if let Some(crest) = crest {
+                    fields["crest"] = serde_json::to_value(crest).unwrap_or_default();
+                }
+                self.emit("member-updated", fields)
+            }
             Event::SoundboardPlayed {
                 channel_id,
                 clip_id,
