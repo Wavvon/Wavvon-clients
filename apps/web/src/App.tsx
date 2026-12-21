@@ -1129,8 +1129,10 @@ export default function App({ initialView }: AppProps = {}) {
     // The hub build has no Add-hub flow: the other hub serves its own client.
     join: (url) => {
       if (!MULTI_HUB) return void window.open(url, "_blank", "noopener");
-      setHubUrl(url);
+      // What the user typed goes through the same reading as the Add-hub
+      // field: a bare host gets its scheme, an invite link its code.
       setInviteCode("");
+      handleHubUrlInput(url);
       setShowAddHub(true);
     },
   };

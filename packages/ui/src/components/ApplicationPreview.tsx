@@ -19,7 +19,7 @@ export function ApplicationPreview({ hubName, form, onJoin, onCancel }: Props) {
   useCloseOnEscape(onCancel);
   const questions = form.questions.slice().sort((a, b) => a.display_order - b.display_order);
   return (
-    <div className="modal-overlay">
+    <div className="modal-overlay join-flow-overlay">
       <FocusTrap>
         <div className="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="application-preview-title">
           <h3 id="application-preview-title">{t("application.preview_title", { hub: hubName })}</h3>
