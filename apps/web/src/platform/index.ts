@@ -176,7 +176,7 @@ export {
 } from "./commands/forum";
 export type { AllianceForumWriteErrorCode } from "./commands/forum";
 
-export { uploadFile, getAttachmentSettings, saveAttachmentSettings } from "./commands/uploads";
+export { uploadFile, getAttachmentSettings, saveAttachmentSettings, getRecoveryAdminText, saveRecoveryAdminText } from "./commands/uploads";
 
 export { fetchLinkPreview } from "./commands/linkPreview";
 

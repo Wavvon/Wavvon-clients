@@ -7,6 +7,7 @@ import { Switch } from "../settings/Switch";
 import { SettingsCard } from "../settings/voice/SettingsCard";
 import { SettingsListRow } from "../settings/SettingsListRow";
 import { timeZoneOptions } from "../../utils/timeZones";
+import { RecoveryAdminTextSection, type RecoveryAdminTextActions } from "./RecoveryAdminTextSection";
 
 const AFK_TIMEOUTS = [60, 300, 600, 900, 1800, 3600];
 const NAME_COLOR_MODES: NameColorMode[] = ["role_over_user", "user_over_role", "role_only", "user_only", "none"];
@@ -25,6 +26,8 @@ interface Props {
   onAfkTimeoutSecsChange: (v: number) => void;
   maxChannelDepth: number;
   onMaxChannelDepthChange: (v: number) => void;
+  /** On a hub advertising `recovery.admin.guardiantext`: how its admins decide a recovery. */
+  recoveryText?: RecoveryAdminTextActions;
 }
 
 /** H-Comportamento: everyday behaviour of the hub. Every field is part of the page's draft. */
@@ -94,6 +97,14 @@ export function HubBehaviourPage(p: Props) {
         </SettingsCard>
       </div>
 
+      {p.recoveryText && (
+        <div className="vs-group">
+          <h2 className="vs-group-title">{t("hub.admin.recovery_text.group")}</h2>
+          <SettingsCard>
+            <RecoveryAdminTextSection actions={p.recoveryText} />
+          </SettingsCard>
+        </div>
+      )}
     </section>
   );
 }

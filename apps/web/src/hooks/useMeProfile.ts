@@ -63,17 +63,17 @@ export function useMeProfile({ meInfo, setMeInfo, setUsers, activeHubId, showHub
     if (loadDefaultProfile()) return;
     saveDefaultProfile({
       display_name: meInfo.display_name,
-      avatar: meInfo.avatar,
-      bio: meInfo.bio,
-      pronouns: meInfo.pronouns,
-      status_message: meInfo.status_message,
-      activities: meInfo.activities,
-      accent_color: meInfo.accent_color,
-      name_color: meInfo.name_color,
-      cover: meInfo.cover,
-      favorite_hubs: meInfo.favorite_hubs,
-      show_hubs: meInfo.show_hubs,
-      birthday: meInfo.birthday,
+      avatar: meInfo.avatar ?? null,
+      bio: meInfo.bio ?? null,
+      pronouns: meInfo.pronouns ?? null,
+      status_message: meInfo.status_message ?? null,
+      activities: meInfo.activities ?? null,
+      accent_color: meInfo.accent_color ?? null,
+      name_color: meInfo.name_color ?? null,
+      cover: meInfo.cover ?? null,
+      favorite_hubs: meInfo.favorite_hubs ?? [],
+      show_hubs: meInfo.show_hubs ?? false,
+      birthday: meInfo.birthday ?? null,
     });
   }, [meInfo]);
 

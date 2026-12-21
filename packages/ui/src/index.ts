@@ -177,6 +177,8 @@ export type { HubIconsSectionActions } from "./components/admin/HubIconsSection"
 export type { SurveyAdminSectionActions } from "./components/admin/SurveyPage";
 export type { JoinFormActions } from "./components/admin/JoinFormBox";
 export type { RecoveryQueueActions } from "./components/admin/RequestsPage";
+export { RecoveryAdminTextSection, RECOVERY_ADMIN_TEXT_MAX } from "./components/admin/RecoveryAdminTextSection";
+export type { RecoveryAdminTextActions } from "./components/admin/RecoveryAdminTextSection";
 export { SearchBar } from "./components/layout/SearchBar";
 export type { GlobalSearchResult } from "./types";
 export type { Report, ReportAction, BanlistSource, FederatedBanEntry, BanlistOverride } from "./types";
@@ -606,7 +608,7 @@ export type { AccountRowData } from "./components/settings/account/AccountRows";
 export { DevicesPage } from "./components/settings/devices/DevicesPage";
 export { IdentityRecoveryPage, WarningTriangle } from "./components/identity/IdentityRecoveryPage";
 export { RecoverySetupWizard } from "./components/identity/RecoverySetupWizard";
-export type { DraftGuardian, HubOption, PolicyReview, RecoverySetupActions } from "./components/identity/RecoverySetupWizard";
+export type { AdminGuardianHub, DraftGuardian, HubOption, PolicyReview, RecoverySetupActions } from "./components/identity/RecoverySetupWizard";
 export { RecoveryInProgressBanner, IdentityNoticesBar, IdentityBannerStack, guardianKindList } from "./components/identity/IdentityBanners";
 export { RecoverIdentityFlow } from "./components/identity/RecoverIdentityFlow";
 export type { RecoverActions, RecoveryAttemptView, RecoveryFactorState, BackupHint } from "./components/identity/RecoverIdentityFlow";
