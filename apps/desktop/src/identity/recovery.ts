@@ -147,6 +147,13 @@ export function recoverActions(onRecovered: (account: AccountSummary) => void): 
     openBackup: (password): Promise<BackupHint | null> =>
       invoke<BackupHint | null>("open_account_backup", { passphrase: password, filterName: i18n.t("settings.account.identity_backup.file_filter") }),
     findByPhrase: (hubUrl, words) => invoke<string[]>("recovery_find_by_phrase", { hubUrl, words }),
+    passkeyLookupAvailable: (hubUrl) => invoke<boolean>("recovery_passkey_lookup_available", { hubUrl }),
+    async startPasskeyLookup(hubUrl) {
+      const l = await invoke<{ lookup_id: string; page_url: string }>("recovery_passkey_lookup_start", { hubUrl });
+      await open(l.page_url);
+      return l.lookup_id;
+    },
+    readPasskeyLookup: (hubUrl, lookupId) => invoke<string[] | null>("recovery_passkey_lookup_read", { hubUrl, lookupId }),
     start: (identityId, hubs, deviceLabel, words) =>
       invoke<RecoveryAttemptView>("recovery_start", { identityId, hubs, deviceLabel, words: words ?? null }),
     provePhrase: (words) => invoke<RecoveryAttemptView>("recovery_prove_phrase", { words }),
