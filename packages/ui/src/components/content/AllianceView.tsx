@@ -10,6 +10,17 @@ import { MessageReactions } from "./MessageReactions";
 import { MessageEmbeds } from "./MessageEmbeds";
 import { AlliancePeoplePanel, type AlliancePeopleActions } from "./AlliancePeoplePanel";
 import { allianceChannelIcon } from "../layout/channelSidebarLayout";
+import { StickerMessage } from "../stickers/StickerMessage";
+import { ReplyIcon } from "../Icons";
+import { markdownToPlain } from "../../utils/plainText";
+
+/** The hub whose sticker bytes a message names: read through the alliance, the
+ *  hub that owns the channel answers with an absolute URL; its own messages
+ *  are read from this hub. */
+export function stickerHub(url: string, hubUrl: string | undefined): string | undefined {
+  const at = url.lastIndexOf("/stickers/");
+  return /^https?:\/\//.test(url) && at > 0 ? url.slice(0, at) : hubUrl;
+}
 
 interface SelectedAllianceChannel {
   alliance_id: string;
@@ -108,6 +119,13 @@ export function AllianceView({
             // the body. A flat row in .message's grid put the text in the
             // 54px avatar column, one word per line.
             <div key={m.id} className="message">
+              {m.reply_to && (
+                <div className="message-reply-preview">
+                  <span className="reply-arrow" aria-hidden="true"><ReplyIcon size={12} /></span>
+                  <span className="reply-author">{m.reply_to.sender_name || formatPubkey(m.reply_to.sender)}</span>
+                  <span className="reply-snippet">{markdownToPlain(m.reply_to.content_preview)}</span>
+                </div>
+              )}
               <span className="message-avatar">
                 <Avatar src={null} name={senderLabel} pubkey={m.sender} size={40} />
               </span>
@@ -118,9 +136,14 @@ export function AllianceView({
                 </span>
               </span>
               <span className="message-main">
-                <span className="message-content">
-                  <MessageContent content={m.content} knownNames={knownDisplayNames} myName={myDisplayName} />
-                </span>
+                {m.content && (
+                  <span className="message-content">
+                    <MessageContent content={m.content} knownNames={knownDisplayNames} myName={myDisplayName} />
+                  </span>
+                )}
+                {m.sticker && stickerHub(m.sticker.url, hubUrl) && (
+                  <StickerMessage sticker={m.sticker} hubUrl={stickerHub(m.sticker.url, hubUrl) as string} onError={() => undefined} />
+                )}
                 {m.attachments && m.attachments.length > 0 && (
                   <MessageAttachments items={m.attachments} hubUrl={hubUrl} onImageClick={onOpenImage} />
                 )}
