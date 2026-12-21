@@ -14,12 +14,13 @@ import { StickerMessage } from "../stickers/StickerMessage";
 import { ReplyIcon } from "../Icons";
 import { markdownToPlain } from "../../utils/plainText";
 
-/** The hub whose sticker bytes a message names: read through the alliance, the
- *  hub that owns the channel answers with an absolute URL; its own messages
- *  are read from this hub. */
-export function stickerHub(url: string, hubUrl: string | undefined): string | undefined {
+/** The hub whose sticker bytes a message names. An allied channel is always
+ *  another hub's, and a relaying hub that knows sends an absolute URL; an older
+ *  one passes the owner's path on as is, and that path names no hub this view
+ *  knows, so there is none to ask. */
+export function stickerHub(url: string): string | undefined {
   const at = url.lastIndexOf("/stickers/");
-  return /^https?:\/\//.test(url) && at > 0 ? url.slice(0, at) : hubUrl;
+  return /^https?:\/\//.test(url) && at > 0 ? url.slice(0, at) : undefined;
 }
 
 interface SelectedAllianceChannel {
@@ -141,9 +142,9 @@ export function AllianceView({
                     <MessageContent content={m.content} knownNames={knownDisplayNames} myName={myDisplayName} />
                   </span>
                 )}
-                {m.sticker && stickerHub(m.sticker.url, hubUrl) && (
-                  <StickerMessage sticker={m.sticker} hubUrl={stickerHub(m.sticker.url, hubUrl) as string} onError={() => undefined} />
-                )}
+                {m.sticker && (stickerHub(m.sticker.url)
+                  ? <StickerMessage sticker={m.sticker} hubUrl={stickerHub(m.sticker.url) as string} onError={() => undefined} />
+                  : <span className="muted">{t("stickers.unavailable_now")}</span>)}
                 {m.attachments && m.attachments.length > 0 && (
                   <MessageAttachments items={m.attachments} hubUrl={hubUrl} onImageClick={onOpenImage} />
                 )}

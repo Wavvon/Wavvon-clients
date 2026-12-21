@@ -57,7 +57,8 @@ describe("an alliance channel message", () => {
   });
 
   it("reads a sticker path against this hub and an absolute URL against its own hub", () => {
-    expect(stickerHub(`/stickers/${SHA}`, "https://mine.example")).toBe("https://mine.example");
-    expect(stickerHub(`https://farm.example/hub/x/stickers/${SHA}`, "https://mine.example")).toBe("https://farm.example/hub/x");
+    // A path from an older relaying hub names no hub this view knows.
+    expect(stickerHub(`/stickers/${SHA}`)).toBeUndefined();
+    expect(stickerHub(`https://farm.example/hub/x/stickers/${SHA}`)).toBe("https://farm.example/hub/x");
   });
 });
