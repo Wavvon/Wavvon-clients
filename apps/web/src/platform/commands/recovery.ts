@@ -10,7 +10,9 @@ import {
   deviceFingerprint,
   enrolRecoveryTotp,
   getRecoveryGuardians,
+  getPasskeyLookup,
   getRecoveryPolicy,
+  hubInfo,
   hubPubkey,
   listAdminRecoveryRequests,
   listRecoveryPasskeys,
@@ -20,6 +22,7 @@ import {
   publishRecoveryPolicy,
   recoveryPolicyWarnings,
   replicateRecoveryTotp,
+  startPasskeyLookup,
   startPasskeyRegistration,
   startRecovery,
   totpFactor,
@@ -400,6 +403,27 @@ export function recoverActions(): RecoverActions {
     async findByPhrase(hubUrl, words) {
       const phrase = RecoveryPhrase.fromWords(words);
       return (await lookupRecoveryPhrase(trim(hubUrl), phrase, CALL)).map((h) => h.identity_id);
+    },
+    async passkeyLookupAvailable(hubUrl) {
+      return ((await hubInfo(trim(hubUrl), CALL)).capabilities ?? []).includes("recovery.passkey.lookup");
+    },
+    async startPasskeyLookup(hubUrl) {
+      // The tab opens before the call so a popup blocker sees the click.
+      const tab = window.open("", "_blank");
+      // The hub's page gets no handle on this app's tab.
+      if (tab) tab.opener = null;
+      try {
+        const l = await startPasskeyLookup(trim(hubUrl), CALL);
+        if (tab) tab.location.href = l.page_url;
+        else window.open(l.page_url, "_blank", "noopener");
+        return l.lookup_id;
+      } catch (e) {
+        tab?.close();
+        throw e;
+      }
+    },
+    async readPasskeyLookup(hubUrl, lookupId) {
+      return (await getPasskeyLookup(trim(hubUrl), lookupId, CALL)).identity_ids;
     },
     async start(identityId, hubs, deviceLabel, words) {
       const a = await startRecovery(identityId, hubs.map(trim), { ...CALL, deviceLabel });

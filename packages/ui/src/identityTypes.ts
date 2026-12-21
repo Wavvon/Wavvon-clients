@@ -68,7 +68,9 @@ export type IdentityNotice =
   | { id: string; kind: "device_detached"; idleDays?: number }
   | { id: string; kind: "upgrade_unlinked"; labels: string[] }
   /** On the master: the devices its home hubs detached for going unused, now unlinked for good. */
-  | { id: string; kind: "devices_unlinked"; labels: string[] };
+  | { id: string; kind: "devices_unlinked"; labels: string[] }
+  /** A recovery waits for this user's decision as the admin of a hub it names as guardian. */
+  | { id: string; kind: "recovery_admin_pending"; hubId: string; hubName: string };
 
 /** The identity as the settings and the banners read it. */
 export interface IdentityStatus {

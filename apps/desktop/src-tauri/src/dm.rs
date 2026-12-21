@@ -274,6 +274,7 @@ pub(crate) async fn send_dm(
             &DmPlaintext {
                 content: content.clone(),
                 attachments: attachments.clone(),
+                ..Default::default()
             },
         )
         .await

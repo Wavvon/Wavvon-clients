@@ -8,6 +8,8 @@ import type { MuteDeadlines } from "@wavvon/ui";
 const OPT_IN_KEY = "wavvon.webPush";
 
 export interface PushOpenTarget {
+  /** The hub's push kind: mention, reply, dm, identity_recovery, recovery_approval, identity_recovery_admin. */
+  kind?: string;
   hubId?: string;
   channelId?: string;
   conversationId?: string;
@@ -64,6 +66,9 @@ export function useWebPush({ accountId, hubs, hubNotifyMode, channelNotifyMode, 
           mention: i18n.t("push.mention", { hub: h.hub_name }),
           reply: i18n.t("push.reply", { hub: h.hub_name }),
           dm: i18n.t("push.dm", { hub: h.hub_name }),
+          identity_recovery: i18n.t("push.identity_recovery"),
+          recovery_approval: i18n.t("push.recovery_approval"),
+          identity_recovery_admin: i18n.t("push.identity_recovery_admin", { hub: h.hub_name }),
         };
         enablePush(accountId, h.hub_id, {
           hub: hubNotifyMode[h.hub_id],

@@ -194,7 +194,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       if (m._hub_id !== activeHubIdRef.current) return;
       onVoiceMovePush(raw);
     },
-    onIdentityEvent: (e) => onIdentitySocketEvent(e),
+    onIdentityEvent: (e, hubId) => onIdentitySocketEvent(e, hubId),
     onVoiceKicked: (raw) => {
       const m = raw as { _hub_id?: string };
       if (m._hub_id !== activeHubIdRef.current) return;
@@ -354,7 +354,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       if (hubId !== activeHubIdRef.current) return;
       setUsers((prev) => prev.map((u) => u.public_key === publicKey ? { ...u, online: false } : u));
     },
-    onMemberUpdated: (publicKey, displayName, avatar, nameColor, hubId) => {
+    onMemberUpdated: (publicKey, displayName, avatar, nameColor, hubId, crest) => {
       if (hubId !== activeHubIdRef.current) return;
       // Update the member's name/avatar in place so the member list and every
       // message author (names resolve from this map) refresh live. If we've
@@ -365,7 +365,9 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
           return prev;
         }
         return prev.map((u) =>
-          u.public_key === publicKey ? { ...u, display_name: displayName, avatar, name_color: nameColor } : u,
+          u.public_key === publicKey
+            ? { ...u, display_name: displayName, avatar, name_color: nameColor, ...(crest !== undefined ? { crest: crest ?? undefined } : {}) }
+            : u,
         );
       });
     },

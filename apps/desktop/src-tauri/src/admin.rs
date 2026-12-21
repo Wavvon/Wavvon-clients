@@ -69,7 +69,7 @@ pub(crate) async fn list_users_on_hub(
 }
 
 /// The hub sends a cached crest image as a path on itself.
-fn with_absolute_crest(mut user: Value, hub_url: &str) -> Value {
+pub(crate) fn with_absolute_crest(mut user: Value, hub_url: &str) -> Value {
     if let Some(url) = user
         .get_mut("crest")
         .and_then(|c| c.get_mut("image_url"))

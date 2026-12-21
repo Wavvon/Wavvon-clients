@@ -18,9 +18,12 @@ import type {
   IdentityStatus,
   PendingRecoveryView,
 } from "@wavvon/ui";
+import { RECOVERY_QUEUE_CHANGED, systemNotice } from "@wavvon/ui";
+import i18n from "@wavvon/i18n";
 import { identityDb, identityKeys, KEY_STORE, loadIdentity, onAccountsChanged } from "../identity/store";
 import { getScoped, setScoped } from "../utils/accountScope";
 import { recordDeviceEvent } from "./commands/dms";
+import { listHubs } from "./commands/hubs";
 import { homeHubSession, listOwnDevices, NotOnHomeHubError, readOwnHomeHubs, refreshOwnControl, resetOwnHomeHubs } from "./commands/identity";
 import { clientForToken, loginIdentity, SESSION_RETRY } from "./hubClients";
 import { retireDetachedSelf, retireIfDetachedWhileAway, runOwnDeviceDuties } from "./deviceDuties";
@@ -108,7 +111,9 @@ export function addIdentityNotice(notice: IdentityNotice): void {
   }
   // An idle warning about a device that is now gone says nothing any more.
   const gone = notice.kind === "devices_unlinked" ? new Set(notice.labels) : null;
-  const list = before.filter((n) => (n.kind !== notice.kind || n.kind === "idle_warning") && !(gone && n.kind === "idle_warning" && gone.has(n.label)));
+  // One admin notice per hub; every other kind keeps its newest only.
+  const otherHub = (n: IdentityNotice) => n.kind === "recovery_admin_pending" && notice.kind === "recovery_admin_pending" && n.hubId !== notice.hubId;
+  const list = before.filter((n) => (n.kind !== notice.kind || n.kind === "idle_warning" || otherHub(n)) && !(gone && n.kind === "idle_warning" && gone.has(n.label)));
   setScoped(NOTICES_KEY, JSON.stringify([...list, notice].slice(-20)));
   if (status) publish({ ...status, notices: readList<IdentityNotice>(NOTICES_KEY) });
 }
@@ -446,7 +451,7 @@ function onDeviceEvent(accountId: string, e: DeviceEvent): void {
 }
 
 /** The socket's identity frames (ws.ts `onIdentityEvent`). */
-export function onIdentitySocketEvent(e: { type: string } & Record<string, unknown>): void {
+export function onIdentitySocketEvent(e: { type: string } & Record<string, unknown>, hubId?: string): void {
   const own = status?.identityId;
   switch (e.type) {
     case "identity_control_changed":
@@ -466,6 +471,17 @@ export function onIdentitySocketEvent(e: { type: string } & Record<string, unkno
         deviceLabel: String(e.device_label ?? ""),
         openedAt: Number(e.opened_at ?? 0),
       });
+      systemNotice(i18n.t("push.recovery_approval"), `recovery_approval:${String(e.request_hash)}`);
+      return;
+    case "recovery_admin_decision_needed":
+      // This user decides as the admin of `hubId` (identity-control-ux.md §6):
+      // one notice per hub, which opens that hub's queue.
+      if (hubId) {
+        window.dispatchEvent(new CustomEvent(RECOVERY_QUEUE_CHANGED, { detail: hubId }));
+        const hubName = listHubs().find((h) => h.hub_id === hubId)?.hub_name ?? hubId;
+        addIdentityNotice({ id: crypto.randomUUID(), kind: "recovery_admin_pending", hubId, hubName });
+        systemNotice(i18n.t("push.identity_recovery_admin", { hub: hubName }), `identity_recovery_admin:${hubId}`);
+      }
       return;
     default:
       return;
