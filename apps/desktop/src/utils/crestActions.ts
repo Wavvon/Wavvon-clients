@@ -6,10 +6,6 @@ import type { Hub } from "../types";
 const patchMe = (hubUrl: string, body: { crest_hub_url: string }) =>
   invoke<void>("update_my_profile_on_hub", { hubUrl, profile: body });
 
-/** This device's copy of the choice, per account: the synced settings live on
- *  the home hubs, and an account without one still wears and takes off a crest. */
-const localKey = (memberKey: string) => `${CREST_CHOICE_KEY}:${memberKey}`;
-
 /** The crest the hubs say this member wears, by the hub that gives it: what
  *  an earlier build or another client left on, which this device never saw. */
 async function wornOnHubs(hubUrls: string[], memberKey: string): Promise<string | null> {
@@ -20,12 +16,11 @@ async function wornOnHubs(hubUrls: string[], memberKey: string): Promise<string 
   return null;
 }
 
-/** The choice synced through the home hubs, else what the hubs report as
- *  worn, else this device's own copy (a choice of none: no hub shows one). The
- *  hubs come before the copy, which a killed app may not have written. */
+/** The choice synced through the home hubs (or kept on this device, for an
+ *  account with none), else what the hubs report as worn. */
 export async function readCrestChoice(memberKey: string, hubUrls: string[] = []): Promise<string | null> {
-  const synced = await invoke<string | null>("synced_setting_get", { key: CREST_CHOICE_KEY }).catch(() => null);
-  return synced ?? (await wornOnHubs(hubUrls, memberKey)) ?? localStorage.getItem(localKey(memberKey));
+  const chosen = await invoke<string | null>("synced_setting_get", { key: CREST_CHOICE_KEY }).catch(() => null);
+  return chosen ?? (await wornOnHubs(hubUrls, memberKey));
 }
 
 export function buildCrestChoiceActions(hubs: Hub[], memberKey: string): CrestChoiceActions {
@@ -34,7 +29,6 @@ export function buildCrestChoiceActions(hubs: Hub[], memberKey: string): CrestCh
     loadOptions: () => loadCrestOptions(urls, memberKey),
     getChoice: () => readCrestChoice(memberKey, urls),
     setChoice: async (url) => {
-      localStorage.setItem(localKey(memberKey), url);
       await invoke("synced_setting_set", { key: CREST_CHOICE_KEY, value: url });
       await applyCrestChoice(urls, url, patchMe);
     },

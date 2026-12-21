@@ -258,15 +258,45 @@ pub(crate) async fn synced_setting_get(
 }
 
 pub(crate) async fn setting_get(state: &AppState, key: &str) -> Result<Option<String>, String> {
-    Ok(pull_prefs_blob(state)
-        .await?
-        .and_then(|c| c.settings)
-        .and_then(|map| map.get(key)?.as_str().map(str::to_owned)))
+    let pulled = pull_prefs_blob(state).await;
+    let local = local_settings().remove(key);
+    let synced = match pulled {
+        Ok(blob) => blob
+            .and_then(|c| c.settings)
+            .and_then(|map| map.get(key)?.as_str().map(str::to_owned)),
+        // Home hubs that do not answer: this device's copy, if it has one.
+        Err(e) if local.is_none() => return Err(e),
+        Err(_) => None,
+    };
+    Ok(synced.or(local))
+}
+
+/// This device's copy of the synced settings, per account: what an account
+/// with no home hub reads back.
+fn local_settings() -> std::collections::HashMap<String, String> {
+    crate::accounts::active_local_settings_path()
+        .ok()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+/// Written before the setting goes anywhere, so an app killed right after
+/// still reads it back.
+fn keep_local_setting(key: &str, value: &str) -> Result<(), String> {
+    let path = crate::accounts::active_local_settings_path()?;
+    let mut map = local_settings();
+    map.insert(key.to_owned(), value.to_owned());
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let text = serde_json::to_string(&map).map_err(|e| e.to_string())?;
+    std::fs::write(&path, text).map_err(|e| e.to_string())
 }
 
 /// Write one key of the synced settings map to the home hubs, last writer
-/// wins like every other synced value. With no home hub nothing is kept here:
-/// a caller that must work without one keeps its own copy on this device.
+/// wins like every other synced value. This device keeps a copy too, which is
+/// all there is for an account with no home hub.
 #[tauri::command]
 pub(crate) async fn synced_setting_set(
     key: String,
@@ -277,6 +307,7 @@ pub(crate) async fn synced_setting_set(
 }
 
 pub(crate) async fn setting_set(state: &AppState, key: &str, value: &str) -> Result<(), String> {
+    keep_local_setting(key, value)?;
     let Some((mut sync, hubs)) = active_sync(state).await? else {
         return Ok(());
     };

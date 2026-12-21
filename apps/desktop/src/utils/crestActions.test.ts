@@ -9,20 +9,15 @@ import { buildCrestChoiceActions, readCrestChoice } from "./crestActions";
 const ME = "aa".repeat(32);
 
 describe("the crest choice on desktop", () => {
-  beforeEach(() => {
-    localStorage.clear();
-    invokeMock.mockReset();
-  });
+  beforeEach(() => invokeMock.mockReset());
 
-  it("without a home hub, a choice made is read back, so None can take it off", async () => {
-    // No home hub: the synced set keeps nothing and the get reads null.
-    invokeMock.mockImplementation(async (cmd: string) => (cmd === "synced_setting_get" ? null : undefined));
-    // No hubs to tell: applying the choice to hubs is the shared helper's, tested in @wavvon/ui.
-    const actions = buildCrestChoiceActions([], ME);
-    await actions.setChoice("https://a.example");
-    expect(await actions.getChoice()).toBe("https://a.example");
-    await actions.setChoice("");
-    expect(await actions.getChoice()).toBe("");
+  it("a choice kept on this device wins over a hub that missed it, None included", async () => {
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === "synced_setting_get") return "";
+      if (cmd === "get_user_profile") return { crest: { hub_url: "https://a.example" } };
+      return undefined;
+    });
+    expect(await readCrestChoice(ME, ["https://b.example"])).toBe("");
   });
 
   it("with nothing chosen on this device, reads the crest the hubs say is worn", async () => {
@@ -35,11 +30,9 @@ describe("the crest choice on desktop", () => {
     expect(await actions.getChoice()).toBe("https://a.example");
   });
 
-  it("prefers the value synced through the home hubs, and keeps accounts apart", async () => {
-    localStorage.setItem(`wavvon.crest:${ME}`, "https://old.example");
-    invokeMock.mockResolvedValue("https://synced.example");
-    expect(await readCrestChoice(ME)).toBe("https://synced.example");
-    invokeMock.mockResolvedValue(null);
-    expect(await readCrestChoice("bb".repeat(32))).toBeNull();
+  it("stores the choice before telling the hubs", async () => {
+    invokeMock.mockResolvedValue(undefined);
+    await buildCrestChoiceActions([], ME).setChoice("");
+    expect(invokeMock).toHaveBeenCalledWith("synced_setting_set", { key: "wavvon.crest", value: "" });
   });
 });
