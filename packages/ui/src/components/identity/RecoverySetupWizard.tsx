@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { identityErrorText } from "../../utils/identityErrorText";
 import { useTranslation } from "react-i18next";
 import { formatPubkey } from "@wavvon/core";
 import type { GuardianKind, RecoveryPolicyView } from "../../identityTypes";
 import { GUARDIAN_KIND_KEY, WAIT_DAY_CHOICES } from "../../identityTypes";
 import { QrCode } from "./QrCode";
+import { HubCardContext } from "../HubCardPopover";
 
 // The recovery setup of identity-control-ux.md §3, master only: home hubs,
 // guardians, how many must agree, the wait, and a review that signs. Every
@@ -117,6 +118,10 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
   const [hubs, setHubs] = useState<string[]>(homeHubs.map(clean));
   const [savedHubs, setSavedHubs] = useState<string[]>(homeHubs.map(clean));
   const [address, setAddress] = useState("");
+  // A hub typed by address that is being joined through the app's own join
+  // flow (invite included); it is ticked once it shows up among the joined.
+  const [joining, setJoining] = useState<string | null>(null);
+  const hubCard = useContext(HubCardContext);
   const [guardians, setGuardians] = useState<DraftGuardian[]>(() =>
     (policy?.guardians ?? [])
       .filter((g) => g.factorId !== drop)
@@ -183,6 +188,30 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
     setEnrolling(null);
   }
 
+  useEffect(() => {
+    if (joining && joined.some((j) => clean(j.url) === joining)) {
+      setHubs((list) => (list.includes(joining) ? list : [...list, joining]));
+      setJoining(null);
+    }
+  }, [joined, joining]);
+
+  function addAddress() {
+    const u = clean(address);
+    setAddress("");
+    if (!u || hubs.includes(u)) return;
+    if (joined.some((j) => clean(j.url) === u) || homeHubs.some((h) => clean(h) === u)) {
+      setHubs([...hubs, u]);
+      return;
+    }
+    if (!hubCard) {
+      setError(t("identity.wizard.hubs.must_join"));
+      return;
+    }
+    setError(null);
+    setJoining(u);
+    hubCard.join(u);
+  }
+
   const guardianName = (g: DraftGuardian) => g.label || t(GUARDIAN_KIND_KEY[g.kind]);
   const hubsDirty = hubs.length !== savedHubs.length || hubs.some((h) => !savedHubs.includes(h));
   const steps: Step[] = ["hubs", "guardians", "threshold", "wait", "review"];
@@ -226,12 +255,16 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
               type="button"
               className="btn-small"
               disabled={!address.trim()}
-              onClick={() => { const u = clean(address); if (u && !hubs.includes(u)) setHubs([...hubs, u]); setAddress(""); }}
+              onClick={addAddress}
             >
               {t("identity.wizard.hubs.add")}
             </button>
           </div>
-          <p className="muted">{t("identity.wizard.hubs.must_join")}</p>
+          {joining ? (
+            <p className="muted" role="status">{t("identity.wizard.hubs.joining", { hub: hostOf(joining) })}</p>
+          ) : (
+            <p className="muted">{t("identity.wizard.hubs.must_join")}</p>
+          )}
           {error && <p className="error-text" role="alert">{error}</p>}
           <div className="st-actions">
             <button type="button" className="btn-small" onClick={onClose}>{t("modal.cancel")}</button>
