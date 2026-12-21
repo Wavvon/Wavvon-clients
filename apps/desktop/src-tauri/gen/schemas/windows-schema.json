@@ -1989,6 +1989,24 @@
           "markdownDescription": "Enables the recovery_passkey_hubs command without any pre-configured scope."
         },
         {
+          "description": "Enables the recovery_passkey_lookup_available command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-passkey-lookup-available",
+          "markdownDescription": "Enables the recovery_passkey_lookup_available command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_passkey_lookup_read command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-passkey-lookup-read",
+          "markdownDescription": "Enables the recovery_passkey_lookup_read command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_passkey_lookup_start command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-passkey-lookup-start",
+          "markdownDescription": "Enables the recovery_passkey_lookup_start command without any pre-configured scope."
+        },
+        {
           "description": "Enables the recovery_passkey_page command without any pre-configured scope.",
           "type": "string",
           "const": "allow-recovery-passkey-page",
@@ -4489,6 +4507,24 @@
           "type": "string",
           "const": "deny-recovery-passkey-hubs",
           "markdownDescription": "Denies the recovery_passkey_hubs command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_passkey_lookup_available command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-passkey-lookup-available",
+          "markdownDescription": "Denies the recovery_passkey_lookup_available command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_passkey_lookup_read command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-passkey-lookup-read",
+          "markdownDescription": "Denies the recovery_passkey_lookup_read command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_passkey_lookup_start command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-passkey-lookup-start",
+          "markdownDescription": "Denies the recovery_passkey_lookup_start command without any pre-configured scope."
         },
         {
           "description": "Denies the recovery_passkey_page command without any pre-configured scope.",
