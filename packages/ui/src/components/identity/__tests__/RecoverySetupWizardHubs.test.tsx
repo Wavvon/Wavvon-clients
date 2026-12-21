@@ -48,4 +48,35 @@ describe("the wizard after a home hub left the list", () => {
     expect(host.querySelectorAll(".recovery-guardian-list li").length).toBe(2);
     root.unmount();
   });
+
+  it("opens the passkey registration on the new home hubs straight away when asked", async () => {
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    const extended: string[] = [];
+    await act(async () => {
+      root.render(
+        <I18nextProvider i18n={i18n}>
+          <RecoverySetupWizard
+            identityId="id"
+            joined={[{ url: "https://a.example", name: "A" }, { url: "https://b.example", name: "B" }]}
+            homeHubs={["https://a.example", "https://b.example"]}
+            policy={{
+              threshold: 1,
+              waitDays: 7,
+              issuedAt: 1,
+              homeHubs: ["https://a.example"],
+              guardians: [{ factorId: "p", kind: "passkey", label: "Key", passkeyHubs: ["https://a.example"] }],
+            }}
+            start="guardians"
+            extend="p"
+            actions={{ adminHubs: async () => [], passkeyHubs: async () => [], extendPasskey: async (id: string) => void extended.push(id) } as unknown as RecoverySetupActions}
+            onClose={() => undefined}
+          />
+        </I18nextProvider>,
+      );
+    });
+    expect(extended).toEqual(["p"]);
+    expect(host.textContent ?? "").toContain("b.example");
+    root.unmount();
+  });
 });

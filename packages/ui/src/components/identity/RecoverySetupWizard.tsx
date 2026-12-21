@@ -99,6 +99,8 @@ interface Props {
   openKind?: GuardianKind;
   /** A guardian to drop from the draft first (Replace, Remove). */
   drop?: string;
+  /** A passkey guardian to register on the new home hubs straight away. */
+  extend?: string;
   actions: RecoverySetupActions;
   onClose: () => void;
 }
@@ -134,7 +136,7 @@ function onHubs(list: DraftGuardian[], hubs: string[]): DraftGuardian[] {
   });
 }
 
-export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, start, openKind, drop, actions, onClose }: Props) {
+export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, start, openKind, drop, extend, actions, onClose }: Props) {
   const { t } = useTranslation();
   const [step, setStep] = useState<Step>(start);
   const [hubs, setHubs] = useState<string[]>(homeHubs.map(clean));
@@ -164,7 +166,7 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
   const [waitDays, setWaitDays] = useState<number | null>(policy?.waitDays ?? null);
   const [enrolling, setEnrolling] = useState<GuardianKind | null>(openKind ?? null);
   // A passkey guardian being registered on home hubs added since it was made.
-  const [extending, setExtending] = useState<DraftGuardian | null>(null);
+  const [extending, setExtending] = useState<DraftGuardian | null>(() => (extend ? guardians.find((g) => g.factorId === extend) ?? null : null));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [review, setReview] = useState<PolicyReview | null>(null);
@@ -300,7 +302,10 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
             </button>
           </div>
           {joining ? (
-            <p className="muted" role="status">{t("identity.wizard.hubs.joining", { hub: hostOf(joining) })}</p>
+            <p className="muted" role="status">
+              {t("identity.wizard.hubs.joining", { hub: hostOf(joining) })}{" "}
+              <button type="button" className="btn-link" onClick={() => setJoining(null)}>{t("identity.wizard.hubs.stop_waiting")}</button>
+            </p>
           ) : (
             <p className="muted">{t("identity.wizard.hubs.must_join")}</p>
           )}

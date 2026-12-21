@@ -4048,5 +4048,8 @@
     "placeholders": {
       "hub": "the host name of the hub being joined"
     }
+  },
+  "identity.wizard.hubs.stop_waiting": {
+    "note": "Recovery setup wizard, home hubs step: link after the joining message, for when the user closed the join dialog and stops waiting for that hub."
   }
 }

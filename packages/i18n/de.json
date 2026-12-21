@@ -3505,6 +3505,7 @@
   "identity.wizard.hubs.add": "Hinzufügen",
   "identity.wizard.hubs.must_join": "Ein per Adresse hinzugefügter Hub wird zuerst beigetreten, mit einer Einladung, falls er eine verlangt; hier wird er angehakt, sobald du drin bist.",
   "identity.wizard.hubs.joining": "Trete {hub} bei… Schließe den Beitritt ab, dann wird er hier angehakt.",
+  "identity.wizard.hubs.stop_waiting": "Nicht beitreten",
   "identity.wizard.next": "Weiter",
   "identity.wizard.back": "Zurück",
   "identity.wizard.hubs.save": "Heimat-Hubs speichern",

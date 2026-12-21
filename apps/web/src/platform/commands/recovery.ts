@@ -45,7 +45,7 @@ import type {
 import { activeIdentityKeys, identityDb, KEY_STORE, saveIdentityKeys, setActiveAccountId, updateIdentity } from "@identity/index";
 import { clientForToken, SESSION_RETRY } from "../hubClients";
 import { allSessions } from "../session";
-import { addIdentityNotice, dropApproval, guardianNotes, refreshIdentityStatus, saveGuardianNotes, startIdentityLayer, type StoredApproval } from "../identityStatus";
+import { addIdentityNotice, dropApproval, guardianNotes, knownPolicySeq, refreshIdentityStatus, rememberPolicySeq, saveGuardianNotes, startIdentityLayer, type StoredApproval } from "../identityStatus";
 import { chooseHomeHubs, homeHubClient, readOwnHomeHubs } from "./identity";
 
 const CALL = { retry: SESSION_RETRY };
@@ -87,6 +87,7 @@ async function resignForHubs(keys: IdentityKeys, policy: RecoveryPolicy, urls: s
   try {
     const home_hubs = await policyHubs(urls, CALL);
     const out = await publishRecoveryPolicy(keys, {
+      sequence: Math.max(policy.sequence, knownPolicySeq()) + 1,
       threshold: policy.threshold,
       wait_seconds: policy.wait_seconds,
       home_hubs,
@@ -95,6 +96,7 @@ async function resignForHubs(keys: IdentityKeys, policy: RecoveryPolicy, urls: s
       // policy is refused and the page asks for a review.
       factors: factorsForHubs(policy.factors, home_hubs),
     }, CALL);
+    if (out.accepted.length) rememberPolicySeq(out.policy.sequence);
     return out.failed.length === 0 && out.accepted.length > 0;
   } catch {
     return false;
@@ -139,9 +141,12 @@ export function recoverySetupActions(): RecoverySetupActions {
   async function body(guardians: DraftGuardian[], threshold: number, waitDays: number) {
     const keys = await ownKeys();
     const home_hubs = await policyHubs(await readOwnHomeHubs(), CALL);
+    let seen = knownPolicySeq();
+    for (const h of home_hubs) seen = Math.max(seen, (await getRecoveryPolicy(h.url, keys.identityId, CALL).catch(() => null))?.sequence ?? 0);
     return {
       keys,
       body: {
+        sequence: seen + 1,
         threshold,
         wait_seconds: waitDays * 86_400,
         home_hubs,
@@ -262,6 +267,7 @@ export function recoverySetupActions(): RecoverySetupActions {
       const { keys, body: b } = await body(guardians, threshold, waitDays);
       const out = await publishRecoveryPolicy(keys, b, CALL);
       if (!out.accepted.length) throw out.failed[0]?.error ?? new Error("no home hub took the policy");
+      rememberPolicySeq(out.policy.sequence);
       const notes = guardianNotes();
       const next: typeof notes = {};
       for (const g of guardians) {

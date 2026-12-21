@@ -14,7 +14,7 @@ interface Props {
   actions: RecoverySetupActions;
 }
 
-type Wizard = { start: "hubs" | "guardians"; openKind?: GuardianKind; drop?: string } | null;
+type Wizard = { start: "hubs" | "guardians"; openKind?: GuardianKind; drop?: string; extend?: string } | null;
 
 function hostOf(url: string): string {
   try {
@@ -67,6 +67,7 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
           start={wizard.start}
           openKind={wizard.openKind}
           drop={wizard.drop}
+          extend={wizard.extend}
           actions={actions}
           onClose={() => setWizard(null)}
         />
@@ -209,7 +210,7 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
                     }
                   >
                     {missing.length > 0 && (
-                      <button type="button" className="btn-small" disabled={!!editReason} title={editReason ?? undefined} onClick={() => setWizard({ start: "guardians" })}>
+                      <button type="button" className="btn-small" disabled={!!editReason} title={editReason ?? undefined} onClick={() => setWizard({ start: "guardians", extend: g.factorId })}>
                         {t("identity.wizard.passkey.extend")}
                       </button>
                     )}

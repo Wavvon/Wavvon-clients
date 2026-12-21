@@ -50,6 +50,26 @@ async fn current_policy(
     best
 }
 
+/// The synced key holding the highest recovery policy sequence seen. A hub
+/// that left the home hubs keeps an older policy: the next one signed is
+/// numbered above every policy seen, so the sequence never goes back.
+const POLICY_SEQ_KEY: &str = "wavvon.recoveryPolicySeq";
+
+async fn known_policy_seq(state: &AppState) -> u64 {
+    crate::prefs_blob::setting_get(state, POLICY_SEQ_KEY)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0)
+}
+
+async fn remember_policy_seq(state: &AppState, sequence: u64) {
+    if sequence > known_policy_seq(state).await {
+        let _ = crate::prefs_blob::setting_set(state, POLICY_SEQ_KEY, &sequence.to_string()).await;
+    }
+}
+
 // ---- the master's setup (identity-control-ux.md §3) ----
 
 /// What the wizard holds for a guardian being added until the policy is
@@ -112,12 +132,17 @@ async fn draft(
     let home_hubs = policy_hubs(&hubs, &call_opts(state))
         .await
         .map_err(sdk_err)?;
+    let id = crate::accounts::active_identity_id()?;
+    let seen = current_policy(state, &id, &hubs)
+        .await
+        .map_or(0, |p| p.sequence)
+        .max(known_policy_seq(state).await);
     Ok(PolicyDraft {
         threshold,
         wait_seconds: wait_days * 86_400,
         home_hubs: home_hubs.clone(),
         factors: factors_for_hubs(factors_for(state, guardians).await?, &home_hubs),
-        sequence: None,
+        sequence: Some(seen + 1),
         issued_at: None,
     })
 }
@@ -142,6 +167,7 @@ pub(crate) async fn recovery_save_home_hubs(
         }
     }
     if let Some(policy) = current_policy(&state, &id, &asked).await {
+        remember_policy_seq(&state, policy.sequence).await;
         if let Ok(client) = home_hub_client(&state).await {
             for f in policy.factors.iter().filter(|f| f.kind == FactorKind::Totp) {
                 let _ = replicate_recovery_totp(&client, &id, &f.factor_id).await;
@@ -210,13 +236,16 @@ async fn resign_for_hubs(
         wait_seconds: policy.wait_seconds,
         home_hubs,
         factors,
-        sequence: None,
+        sequence: Some(policy.sequence.max(known_policy_seq(state).await) + 1),
         issued_at: None,
     };
-    matches!(
-        publish_recovery_policy(identity, draft, &opts).await,
-        Ok((_, fan)) if fan.failed.is_empty() && !fan.accepted.is_empty()
-    )
+    match publish_recovery_policy(identity, draft, &opts).await {
+        Ok((signed, fan)) if !fan.accepted.is_empty() => {
+            remember_policy_seq(state, signed.sequence).await;
+            fan.failed.is_empty()
+        }
+        _ => false,
+    }
 }
 
 /// Which of `urls` offer an admin guardian (`recovery.admin.guardian`).
@@ -525,7 +554,7 @@ pub(crate) async fn recovery_sign(
 ) -> Result<(), String> {
     let identity = crate::accounts::active_identity()?;
     let d = draft(&state, &guardians, threshold, wait_days).await?;
-    let (_, fan) = publish_recovery_policy(&identity, d, &call_opts(&state))
+    let (signed, fan) = publish_recovery_policy(&identity, d, &call_opts(&state))
         .await
         .map_err(sdk_err)?;
     if fan.accepted.is_empty() {
@@ -534,6 +563,7 @@ pub(crate) async fn recovery_sign(
             |(_, e)| sdk_err(e),
         ));
     }
+    remember_policy_seq(&state, signed.sequence).await;
     with_pending(|p| {
         for g in &guardians {
             p.remove(&g.factor_id);
