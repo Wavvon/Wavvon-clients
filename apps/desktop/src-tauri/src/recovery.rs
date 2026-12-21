@@ -865,6 +865,47 @@ pub(crate) async fn recovery_find_by_phrase(
     Ok(hits.into_iter().map(|h| h.identity_id).collect())
 }
 
+/// Whether `hub_url` can find an identity by a passkey (`recovery.passkey.lookup`).
+#[tauri::command]
+pub(crate) async fn recovery_passkey_lookup_available(
+    hub_url: String,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    let info = wavvon_sdk::hub_info(&trim(&hub_url), &call_opts(&state))
+        .await
+        .map_err(sdk_err)?;
+    Ok(info
+        .capabilities
+        .iter()
+        .any(|c| c == "recovery.passkey.lookup"))
+}
+
+/// Starts a passkey lookup at `hub_url`: the page to open and the lookup id.
+#[tauri::command]
+pub(crate) async fn recovery_passkey_lookup_start(
+    hub_url: String,
+    state: State<'_, AppState>,
+) -> Result<wavvon_sdk::recovery::PasskeyLookupStart, String> {
+    wavvon_sdk::recovery::start_passkey_lookup(&trim(&hub_url), &call_opts(&state))
+        .await
+        .map_err(sdk_err)
+}
+
+/// What a passkey lookup found: `None` until the page ran with a passkey
+/// that names someone.
+#[tauri::command]
+pub(crate) async fn recovery_passkey_lookup_read(
+    hub_url: String,
+    lookup_id: String,
+    state: State<'_, AppState>,
+) -> Result<Option<Vec<String>>, String> {
+    let l =
+        wavvon_sdk::recovery::get_passkey_lookup(&trim(&hub_url), &lookup_id, &call_opts(&state))
+            .await
+            .map_err(sdk_err)?;
+    Ok(l.identity_ids)
+}
+
 #[tauri::command]
 pub(crate) async fn recovery_start(
     identity_id: String,
