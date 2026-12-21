@@ -254,10 +254,14 @@ pub(crate) async fn synced_setting_get(
     key: String,
     state: tauri::State<'_, AppState>,
 ) -> Result<Option<String>, String> {
-    Ok(pull_prefs_blob(&state)
+    setting_get(&state, &key).await
+}
+
+pub(crate) async fn setting_get(state: &AppState, key: &str) -> Result<Option<String>, String> {
+    Ok(pull_prefs_blob(state)
         .await?
         .and_then(|c| c.settings)
-        .and_then(|map| map.get(&key)?.as_str().map(str::to_owned)))
+        .and_then(|map| map.get(key)?.as_str().map(str::to_owned)))
 }
 
 /// Write one key of the synced settings map to the home hubs, last writer
@@ -268,15 +272,19 @@ pub(crate) async fn synced_setting_set(
     value: String,
     state: tauri::State<'_, AppState>,
 ) -> Result<(), String> {
-    let Some((mut sync, hubs)) = active_sync(&state).await? else {
+    setting_set(&state, &key, &value).await
+}
+
+pub(crate) async fn setting_set(state: &AppState, key: &str, value: &str) -> Result<(), String> {
+    let Some((mut sync, hubs)) = active_sync(state).await? else {
         return Ok(());
     };
     if !push(
         &mut sync,
         &hubs,
-        &call_opts(&state),
+        &call_opts(state),
         None,
-        Some((&key, &value)),
+        Some((key, value)),
     )
     .await?
     {

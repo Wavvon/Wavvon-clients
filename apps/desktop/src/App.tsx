@@ -60,7 +60,7 @@ import {
   formatPubkey,
   buildChannelTree,
 } from "@wavvon/core";
-import { appSessionKey, channelPath, classifyHubRefusal, type HubRefusal } from "@wavvon/core";
+import { appSessionKey, channelPath, classifyHubRefusal, parseHubInput, type HubRefusal } from "@wavvon/core";
 import { useNotificationPrefs } from "./hooks/useNotificationPrefs";
 import { useUnreadCounts, useBatchedAnnouncement, withShown } from "@wavvon/ui";
 import { unreadPersistence } from "./unreadPersistence";
@@ -1380,7 +1380,12 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       const hub = hubs.find((h) => h.hub_url.replace(/\/+$/, "") === url);
       if (hub) { handleSwitchHub(hub.hub_id); setView("channels"); }
     },
-    join: (url) => handleDiscoverJoin(url, ""),
+    // What the user typed is read like the Add-hub field: a bare host gets
+    // its scheme, an invite link its code.
+    join: (url) => {
+      const p = parseHubInput(url);
+      handleDiscoverJoin(p?.hubUrl ?? url, p?.inviteCode ?? "");
+    },
   };
 
   return (

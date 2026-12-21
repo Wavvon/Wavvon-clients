@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatPubkey } from "@wavvon/core";
 import type { GuardianKind, GuardianView, IdentityStatus } from "../../identityTypes";
-import { GUARDIAN_KIND_KEY, identityNeedsAttention } from "../../identityTypes";
+import { GUARDIAN_KIND_KEY, identityNeedsAttention, policyNamesOtherHubs } from "../../identityTypes";
 import { SettingsCard } from "../settings/voice/SettingsCard";
 import { SettingsListRow } from "../settings/SettingsListRow";
 import { RecoverySetupWizard, type HubOption, type RecoverySetupActions } from "./RecoverySetupWizard";
@@ -14,7 +14,7 @@ interface Props {
   actions: RecoverySetupActions;
 }
 
-type Wizard = { start: "hubs" | "guardians"; openKind?: GuardianKind; drop?: string } | null;
+type Wizard = { start: "hubs" | "guardians"; openKind?: GuardianKind; drop?: string; extend?: string } | null;
 
 function hostOf(url: string): string {
   try {
@@ -55,6 +55,17 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
   const locked = status.recoveries.some((r) => r.locked);
   const editReason = !status.isMaster ? t("identity.page.managed_by", { master }) : locked ? t("identity.page.locked") : null;
 
+  // The wizard starts from the home hubs: opened before they are read, it
+  // would start from none, and saving would replace them.
+  if (wizard && status.isMaster && status.homeHubs === null) {
+    return (
+      <section>
+        <h1>{t("identity.page.title")}</h1>
+        <p className="muted">{t("modal.loading")}</p>
+      </section>
+    );
+  }
+
   if (wizard && status.isMaster) {
     return (
       <section>
@@ -67,6 +78,7 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
           start={wizard.start}
           openKind={wizard.openKind}
           drop={wizard.drop}
+          extend={wizard.extend}
           actions={actions}
           onClose={() => setWizard(null)}
         />
@@ -118,6 +130,16 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
           <div className="identity-banner-actions">
             <button type="button" className="btn-small" disabled={!status.isMaster} onClick={() => setWizard({ start: "hubs" })}>
               {t("identity.page.setup_recovery")}
+            </button>
+          </div>
+        </div>
+      )}
+      {!status.reviewPending && policyNamesOtherHubs(status) && (
+        <div className="identity-banner identity-banner-warning" role="status">
+          <p className="identity-banner-text">{t("identity.page.policy_old_hubs")}</p>
+          <div className="identity-banner-actions">
+            <button type="button" className="btn-small" disabled={!status.isMaster || locked} onClick={() => setWizard({ start: "guardians" })}>
+              {t("identity.page.review")}
             </button>
           </div>
         </div>
@@ -176,6 +198,17 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
             <SettingsCard>
               {policy.guardians.map((g) => {
                 const dead = g.kind === "passkey" && g.passkeyHubs && g.passkeyHubs.length > 0 && g.unreachableHubs?.length === g.passkeyHubs.length;
+                // A home hub added since the passkey was registered: the design
+                // asks to register it there too (identity-recovery-guardians.md §4).
+                const same = (a: string, b: string) => a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
+                const home = status.homeHubs ?? [];
+                // Extending needs the passkey on a home hub still in the list: one
+                // held only by hubs that left is gone from the next policy, and
+                // the page asks for a review instead.
+                const kept = g.passkeyHubs?.some((p) => home.some((h) => same(p, h))) ?? false;
+                const missing = g.kind === "passkey" && g.passkeyHubs && kept
+                  ? home.filter((h) => !g.passkeyHubs!.some((p) => same(p, h)))
+                  : [];
                 return (
                   <SettingsListRow
                     key={g.factorId}
@@ -187,9 +220,17 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
                           <span key={h} className="identity-warning-text jn-line">{t("identity.guardian.unreachable", { hub: hostOf(h) })}</span>
                         ))}
                         {dead && <span className="error-text jn-line">{t("identity.guardian.unusable")}</span>}
+                        {missing.length > 0 && (
+                          <span className="identity-warning-text jn-line">{t("identity.guardian.not_registered_on", { list: missing.map(hostOf).join(", ") })}</span>
+                        )}
                       </>
                     }
                   >
+                    {missing.length > 0 && (
+                      <button type="button" className="btn-small" disabled={!!editReason} title={editReason ?? undefined} onClick={() => setWizard({ start: "guardians", extend: g.factorId })}>
+                        {t("identity.wizard.passkey.extend")}
+                      </button>
+                    )}
                     <button type="button" className="btn-small" disabled={!!editReason} title={editReason ?? undefined} onClick={() => setWizard({ start: "guardians", openKind: g.kind, drop: g.factorId })}>
                       {t("identity.guardian.replace")}
                     </button>

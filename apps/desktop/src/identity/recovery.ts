@@ -46,7 +46,9 @@ export function recoverySetupActions(): RecoverySetupActions {
   return {
     async saveHomeHubs(urls) {
       await invoke("recovery_save_home_hubs", { urls });
-      await refreshIdentityStatus();
+      // Not awaited: the refresh asks every home hub, and one that is down
+      // would hold the wizard on a list that is already signed.
+      void refreshIdentityStatus();
     },
     adminHubs: (urls) => invoke<string[]>("recovery_admin_hubs", { urls }),
     newPhrase: () => invoke<{ factorId: string; words: string[] }>("recovery_new_phrase"),
@@ -63,6 +65,9 @@ export function recoverySetupActions(): RecoverySetupActions {
       await open(page);
     },
     passkeyHubs: (factorId) => invoke<string[]>("recovery_passkey_hubs", { factorId }),
+    async extendPasskey(factorId) {
+      await invoke("recovery_extend_passkey", { factorId });
+    },
     adminGuardian: (hubUrl) => invoke<string>("recovery_admin_guardian", { hubUrl }),
     friendUnavailable: i18n.t("identity.wizard.friend.unavailable"),
     async review(guardians, threshold, waitDays): Promise<PolicyReview> {
