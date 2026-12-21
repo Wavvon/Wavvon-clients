@@ -90,6 +90,7 @@ import { useUserMenu } from "./hooks/useUserMenu";
 import { ChannelSidebarContainer } from "./components/ChannelSidebarContainer";
 import { ContentAreaContainer } from "./components/ContentAreaContainer";
 import { fetchWithTimeout } from "./utils/fetchWithTimeout";
+import { conversationsOrNone } from "./utils/conversationsOrNone";
 import { WelcomeScreen, HubSuggestions, hubInterestsOrDefault } from "@wavvon/ui";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { setSwitchGuard } from "./accounts/store";
@@ -1077,7 +1078,10 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       const u = await invoke<User[]>("list_users");
       if (superseded()) return;
       setUsers(u);
-      const c = await invoke<Conversation[]>("list_conversations");
+      const c = await conversationsOrNone(
+        () => invoke<Conversation[]>("list_conversations"),
+        (m) => { if (!superseded()) setError(m); },
+      );
       if (superseded()) return;
       setConversations(c);
       if (activeHub) {
