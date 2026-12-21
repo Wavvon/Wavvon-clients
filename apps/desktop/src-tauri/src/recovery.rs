@@ -10,9 +10,10 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{Emitter, Manager, State};
 use wavvon_identity::{
-    verify_control_chain, Factor, FactorKind, GuardianAcceptance, RecoveryPolicy,
+    verify_control_chain, Factor, FactorKind, GuardianAcceptance, PasskeyCredential, PolicyHub,
+    RecoveryPolicy,
 };
 use wavvon_sdk::recovery::{
     accept_guardian_role, admin_factor, approve_as_friend, cancel_recovery, confirm_recovery_totp,
@@ -45,13 +46,47 @@ async fn current_policy(
     let opts = call_opts(state);
     let mut best: Option<RecoveryPolicy> = None;
     for h in hubs {
-        if let Ok(Some(p)) = get_recovery_policy(h, identity_id, &opts).await {
+        if let Some(Ok(Some(p))) = bounded(get_recovery_policy(h, identity_id, &opts)).await {
             if best.as_ref().is_none_or(|b| p.sequence > b.sequence) {
                 best = Some(p);
             }
         }
     }
     best
+}
+
+/// How long one hub may take to answer a step that follows a change the user
+/// already made: a home hub that is down must not hold the wizard.
+const HUB_STEP: std::time::Duration = std::time::Duration::from_secs(10);
+
+async fn bounded<T>(step: impl std::future::Future<Output = T>) -> Option<T> {
+    tokio::time::timeout(HUB_STEP, step).await.ok()
+}
+
+/// The synced key holding the highest recovery policy sequence seen. A hub
+/// that left the home hubs keeps an older policy: the next one signed is
+/// numbered above every policy seen, so the sequence never goes back.
+const POLICY_SEQ_KEY: &str = "wavvon.recoveryPolicySeq";
+
+async fn known_policy_seq(state: &AppState) -> u64 {
+    bounded(crate::prefs_blob::setting_get(state, POLICY_SEQ_KEY))
+        .await
+        .and_then(Result::ok)
+        .flatten()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0)
+}
+
+async fn remember_policy_seq(state: &AppState, sequence: u64) {
+    if sequence > known_policy_seq(state).await {
+        let value = sequence.to_string();
+        let _ = bounded(crate::prefs_blob::setting_set(
+            state,
+            POLICY_SEQ_KEY,
+            &value,
+        ))
+        .await;
+    }
 }
 
 // ---- the master's setup (identity-control-ux.md §3) ----
@@ -63,6 +98,9 @@ async fn current_policy(
 struct Pending {
     factor: Option<Factor>,
     baseline: HashMap<String, Vec<String>>,
+    /// The credentials a passkey already published, when it is being
+    /// registered on home hubs added since.
+    keep: Vec<String>,
 }
 
 static PENDING: Mutex<Option<HashMap<String, Pending>>> = Mutex::new(None);
@@ -110,14 +148,20 @@ async fn draft(
     wait_days: u64,
 ) -> Result<PolicyDraft, String> {
     let hubs = read_own_home_hubs(state, false).await?;
+    let home_hubs = policy_hubs(&hubs, &call_opts(state))
+        .await
+        .map_err(sdk_err)?;
+    let id = crate::accounts::active_identity_id()?;
+    let seen = current_policy(state, &id, &hubs)
+        .await
+        .map_or(0, |p| p.sequence)
+        .max(known_policy_seq(state).await);
     Ok(PolicyDraft {
         threshold,
         wait_seconds: wait_days * 86_400,
-        home_hubs: policy_hubs(&hubs, &call_opts(state))
-            .await
-            .map_err(sdk_err)?,
-        factors: factors_for(state, guardians).await?,
-        sequence: None,
+        home_hubs: home_hubs.clone(),
+        factors: factors_for_hubs(factors_for(state, guardians).await?, &home_hubs),
+        sequence: Some(seen + 1),
         issued_at: None,
     })
 }
@@ -131,17 +175,131 @@ pub(crate) async fn recovery_save_home_hubs(
     state: State<'_, AppState>,
     app: tauri::AppHandle,
 ) -> Result<(), String> {
-    crate::identity_layer::choose_home_hubs(&state, &urls).await?;
     let identity = crate::accounts::active_identity()?;
     let id = identity.identity_id();
-    if let Some(policy) = current_policy(&state, &id, &urls).await {
-        if let Ok(client) = home_hub_client(&state).await {
-            for f in policy.factors.iter().filter(|f| f.kind == FactorKind::Totp) {
-                let _ = replicate_recovery_totp(&client, &id, &f.factor_id).await;
-            }
+    let before = read_own_home_hubs(&state, false).await.unwrap_or_default();
+    crate::identity_layer::choose_home_hubs(&state, &urls).await?;
+    let mut asked = before;
+    for u in &urls {
+        if !asked.contains(u) {
+            asked.push(u.clone());
         }
     }
+    // The list is signed: the wizard moves on now. Following the policy to the
+    // new hubs talks to every hub old and new, and one that is down costs
+    // seconds per step; the page is told when it is done, and shows the
+    // review banner if it could not be.
+    let worker = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = worker.state::<AppState>();
+        follow_home_hubs(&state, &identity, &id, &asked, &urls).await;
+        let _ = worker.emit("identity-recovery-policy-followed", ());
+    });
     crate::identity_layer::start(&state, &app).await
+}
+
+/// After the home hubs change: copy the authenticator secret to the new ones
+/// and sign the policy again over the new list.
+async fn follow_home_hubs(
+    state: &AppState,
+    identity: &wavvon_sdk::Identity,
+    id: &str,
+    asked: &[String],
+    urls: &[String],
+) {
+    if let Some(policy) = current_policy(state, id, asked).await {
+        remember_policy_seq(state, policy.sequence).await;
+        // The secret is copied from the first home hub that answers: the first
+        // in the list may be the one that is down.
+        for f in policy.factors.iter().filter(|f| f.kind == FactorKind::Totp) {
+            for hub in urls {
+                let Some(client) = client_on(state, hub) else {
+                    continue;
+                };
+                if let Some(Ok(_)) =
+                    bounded(replicate_recovery_totp(&client, id, &f.factor_id)).await
+                {
+                    break;
+                }
+            }
+        }
+        // The user may have signed a policy in the wizard meanwhile: that one
+        // is newer than the one being followed and must not be replaced.
+        if known_policy_seq(state).await > policy.sequence {
+            return;
+        }
+        // When this fails the page shows the policy naming other hubs.
+        resign_for_hubs(state, identity, &policy, urls).await;
+    }
+}
+
+/// After the home hubs change, the policy is signed again over the new list
+/// with the same guardians, threshold and wait, so recovery runs at the hubs
+/// the user now chose (identity-recovery-guardians.md §3). False when that
+/// could not be done everywhere.
+/// The guardians a policy can still name once its home hubs are `hubs`: a
+/// passkey keeps the credentials registered on those hubs and is dropped when
+/// none is left; an admin guardian goes with its hub. Every other kind does
+/// not depend on the hubs.
+fn factors_for_hubs(factors: Vec<Factor>, hubs: &[PolicyHub]) -> Vec<Factor> {
+    let keys: std::collections::HashSet<&str> =
+        hubs.iter().map(|h| h.hub_pubkey.as_str()).collect();
+    factors
+        .into_iter()
+        .filter_map(|mut f| match f.kind {
+            FactorKind::Admin => f
+                .admin_hub
+                .as_deref()
+                .is_some_and(|h| keys.contains(h))
+                .then_some(f),
+            FactorKind::Passkey => {
+                f.public_data.retain(|d| {
+                    PasskeyCredential::from_datum(d)
+                        .is_ok_and(|c| keys.contains(c.hub_pubkey.as_str()))
+                });
+                (!f.public_data.is_empty()).then_some(f)
+            }
+            _ => Some(f),
+        })
+        .collect()
+}
+
+async fn resign_for_hubs(
+    state: &AppState,
+    identity: &wavvon_sdk::Identity,
+    policy: &RecoveryPolicy,
+    urls: &[String],
+) -> bool {
+    let norm = |u: &str| u.trim_end_matches('/').to_string();
+    let named: std::collections::BTreeSet<String> =
+        policy.home_hubs.iter().map(|h| norm(&h.url)).collect();
+    let wanted: std::collections::BTreeSet<String> = urls.iter().map(|u| norm(u)).collect();
+    if named == wanted {
+        return true;
+    }
+    let opts = call_opts(state);
+    let Some(Ok(home_hubs)) = bounded(policy_hubs(urls, &opts)).await else {
+        return false;
+    };
+    // A passkey credential or an admin guardian on a hub that left the list
+    // goes with it; if that leaves fewer guardians than the threshold, the
+    // policy is refused and the page asks for a review.
+    let factors = factors_for_hubs(policy.factors.clone(), &home_hubs);
+    let draft = PolicyDraft {
+        threshold: policy.threshold,
+        wait_seconds: policy.wait_seconds,
+        home_hubs,
+        factors,
+        sequence: Some(policy.sequence.max(known_policy_seq(state).await) + 1),
+        issued_at: None,
+    };
+    match bounded(publish_recovery_policy(identity, draft, &opts)).await {
+        Some(Ok((signed, fan))) if !fan.accepted.is_empty() => {
+            remember_policy_seq(state, signed.sequence).await;
+            fan.failed.is_empty()
+        }
+        _ => false,
+    }
 }
 
 /// Which of `urls` offer an admin guardian (`recovery.admin.guardian`).
@@ -244,12 +402,57 @@ pub(crate) async fn recovery_confirm_totp(
 pub(crate) async fn recovery_start_passkey(state: State<'_, AppState>) -> Result<String, String> {
     let id = crate::accounts::active_identity_id()?;
     let factor_id = random_id();
+    let baseline = passkey_baseline(&state, &id).await?;
+    with_pending(|p| {
+        p.insert(
+            factor_id.clone(),
+            Pending {
+                baseline,
+                ..Default::default()
+            },
+        )
+    });
+    Ok(factor_id)
+}
+
+/// A passkey guardian of the published policy, to be registered on home hubs
+/// added since: its credentials are kept and the new ones join them.
+#[tauri::command]
+pub(crate) async fn recovery_extend_passkey(
+    factor_id: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let id = crate::accounts::active_identity_id()?;
+    let hubs = read_own_home_hubs(&state, false).await?;
+    let keep = current_policy(&state, &id, &hubs)
+        .await
+        .and_then(|p| p.factor(&factor_id).map(|f| f.public_data.clone()))
+        .unwrap_or_default();
+    let baseline = passkey_baseline(&state, &id).await?;
+    with_pending(|p| {
+        p.insert(
+            factor_id,
+            Pending {
+                baseline,
+                keep,
+                ..Default::default()
+            },
+        )
+    });
+    Ok(())
+}
+
+/// The credentials each home hub holds now, so a new one can be told apart.
+async fn passkey_baseline(
+    state: &AppState,
+    id: &str,
+) -> Result<HashMap<String, Vec<String>>, String> {
     let mut baseline = HashMap::new();
-    for hub in read_own_home_hubs(&state, false).await? {
-        let Some(client) = client_on(&state, &hub) else {
+    for hub in read_own_home_hubs(state, false).await? {
+        let Some(client) = client_on(state, &hub) else {
             continue;
         };
-        let list = list_recovery_passkeys(&client, &id)
+        let list = list_recovery_passkeys(&client, id)
             .await
             .unwrap_or_default();
         baseline.insert(
@@ -259,16 +462,7 @@ pub(crate) async fn recovery_start_passkey(state: State<'_, AppState>) -> Result
                 .collect(),
         );
     }
-    with_pending(|p| {
-        p.insert(
-            factor_id.clone(),
-            Pending {
-                factor: None,
-                baseline,
-            },
-        )
-    });
-    Ok(factor_id)
+    Ok(baseline)
 }
 
 /// The ceremony page of `hub_url`, opened by the frontend in the system
@@ -293,7 +487,10 @@ pub(crate) async fn recovery_passkey_hubs(
     state: State<'_, AppState>,
 ) -> Result<Vec<String>, String> {
     let id = crate::accounts::active_identity_id()?;
-    let Some(baseline) = with_pending(|p| p.get(&factor_id).map(|x| x.baseline.clone())) else {
+    let Some((baseline, keep)) = with_pending(|p| {
+        p.get(&factor_id)
+            .map(|x| (x.baseline.clone(), x.keep.clone()))
+    }) else {
         return Ok(Vec::new());
     };
     let mut data = Vec::new();
@@ -315,7 +512,8 @@ pub(crate) async fn recovery_passkey_hubs(
         }
     }
     if !data.is_empty() {
-        let factor = passkey_factor(&factor_id, &data);
+        let mut factor = passkey_factor(&factor_id, &data);
+        factor.public_data.splice(0..0, keep);
         with_pending(|p| {
             if let Some(entry) = p.get_mut(&factor_id) {
                 entry.factor = Some(factor);
@@ -478,7 +676,7 @@ pub(crate) async fn recovery_sign(
             .await
             .map_err(sdk_err)?;
     }
-    let (_, fan) = publish_recovery_policy(&identity, d, &call_opts(&state))
+    let (signed, fan) = publish_recovery_policy(&identity, d, &call_opts(&state))
         .await
         .map_err(sdk_err)?;
     if fan.accepted.is_empty() {
@@ -487,6 +685,7 @@ pub(crate) async fn recovery_sign(
             |(_, e)| sdk_err(e),
         ));
     }
+    remember_policy_seq(&state, signed.sequence).await;
     with_pending(|p| {
         for g in &guardians {
             p.remove(&g.factor_id);
@@ -842,4 +1041,47 @@ pub(crate) async fn recovery_complete(
 #[tauri::command]
 pub(crate) fn recovery_abandon() -> Result<(), String> {
     save_attempt(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn factor(kind: FactorKind, admin_hub: Option<&str>, data: &[&str]) -> Factor {
+        Factor {
+            factor_id: format!("{kind:?}"),
+            kind,
+            admin_hub: admin_hub.map(str::to_string),
+            public_data: data.iter().map(|d| d.to_string()).collect(),
+        }
+    }
+
+    fn hub(key: &str) -> PolicyHub {
+        PolicyHub {
+            url: format!("https://{key}.example"),
+            hub_pubkey: key.to_string(),
+        }
+    }
+
+    #[test]
+    fn a_hub_leaving_takes_its_passkey_credential_and_admin_guardian_with_it() {
+        let factors = vec![
+            factor(FactorKind::Totp, None, &[]),
+            factor(
+                FactorKind::Passkey,
+                None,
+                &["a|rp|01|-7|aa", "b|rp|02|-7|bb"],
+            ),
+            factor(FactorKind::Admin, Some("a"), &[]),
+        ];
+        let kept = factors_for_hubs(factors.clone(), &[hub("b")]);
+        assert_eq!(kept.len(), 2);
+        assert_eq!(kept[1].public_data, vec!["b|rp|02|-7|bb".to_string()]);
+        // A passkey with no credential left goes too.
+        let kept = factors_for_hubs(factors, &[hub("c")]);
+        assert_eq!(
+            kept.iter().map(|f| f.kind).collect::<Vec<_>>(),
+            vec![FactorKind::Totp]
+        );
+    }
 }

@@ -447,4 +447,6 @@ export function listenIdentityEvents(): void {
   listening = true;
   void listen<DeviceEventJson>("identity-device-event", (ev) => onDeviceEvent(ev.payload));
   void listen<{ type: string } & Record<string, unknown>>("identity-socket-event", (ev) => onSocketEvent(ev.payload));
+  // The policy followed a home hub change in the background (recovery.rs).
+  void listen("identity-recovery-policy-followed", () => void refreshIdentityStatus());
 }

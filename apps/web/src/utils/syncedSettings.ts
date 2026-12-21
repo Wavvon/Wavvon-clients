@@ -60,6 +60,9 @@ export const SYNCED_KEYS: SyncedKey[] = [
   // direct message").
   { key: "wavvon.guardianInvites", scoped: true },
   { key: "wavvon.guardianAnswers", scoped: true },
+  // The highest recovery policy sequence seen: a hub that left the home hubs
+  // keeps an older policy, and a policy signed there must not go back.
+  { key: "wavvon.recoveryPolicySeq", scoped: true },
 ];
 
 function read(k: SyncedKey): string | null {

@@ -333,6 +333,7 @@ commands.allow = [
   "recovery_enrol_totp",
   "recovery_confirm_totp",
   "recovery_start_passkey",
+  "recovery_extend_passkey",
   "recovery_register_passkey",
   "recovery_passkey_hubs",
   "recovery_admin_guardian",
