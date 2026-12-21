@@ -4036,5 +4036,56 @@
   },
   "identity.error.join_first": {
     "note": "Shown when the user tries to make a hub their home hub without having joined it. {hubs} = the hub addresses, comma-separated."
+  },
+  "identity.guardian_invite.dm.invitation": {
+    "note": "Text of the direct message that carries a recovery guardian invitation; the receiving app shows Accept/Decline under it."
+  },
+  "identity.guardian_invite.card.body": {
+    "note": "Card under a guardian invitation in a direct message.",
+    "placeholders": {
+      "name": "the inviter's display name"
+    }
+  },
+  "identity.guardian_invite.card.aria": {
+    "placeholders": {
+      "name": "the inviter's display name"
+    }
+  },
+  "identity.guardian_invite.card.only_if": {
+    "placeholders": {
+      "name": "the inviter's display name"
+    }
+  },
+  "identity.guardian_invite.card.accept": {
+    "note": "Button: accept to be a recovery guardian."
+  },
+  "identity.guardian_invite.card.decline": {
+    "note": "Button: decline to be a recovery guardian."
+  },
+  "identity.notice.guardian_accepted": {
+    "placeholders": {
+      "name": "the friend's display name"
+    }
+  },
+  "identity.notice.guardian_declined": {
+    "placeholders": {
+      "name": "the friend's display name"
+    }
+  },
+  "identity.wizard.friend.waiting": {
+    "placeholders": {
+      "name": "the friend's display name"
+    }
+  },
+  "identity.wizard.friend.accepted": {
+    "placeholders": {
+      "name": "the friend's display name"
+    }
+  },
+  "identity.wizard.friend.add": {
+    "note": "Button in the recovery wizard: put a friend who accepted into the guardians."
+  },
+  "identity.wizard.friend.pick": {
+    "note": "Label of the friend picker in the recovery wizard."
   }
 }

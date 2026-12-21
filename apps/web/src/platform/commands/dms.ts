@@ -142,14 +142,16 @@ export async function sendDm(
 /** A message that must go encrypted or not at all (a guardian invitation or
  *  its answer: the signature in it is for the other side only). */
 export async function sendDmMessage(conversation_id: string, plaintext: DmPlaintext): Promise<void> {
-  await onDmHub(async (d) => {
+  const sent = await onDmHub(async (d) => {
     try {
       await d.send(conversation_id, plaintext);
+      return true;
     } catch (e) {
-      if (e instanceof RecipientHasNoDevicesError) throw new Error(i18n.t("identity.guardian_invite.no_devices"));
+      if (e instanceof RecipientHasNoDevicesError) return false;
       throw e;
     }
   });
+  if (!sent) throw new Error(i18n.t("identity.guardian_invite.no_devices"));
 }
 
 // ---- what the conversation shows about devices (multi-device-dms.md §7) ----

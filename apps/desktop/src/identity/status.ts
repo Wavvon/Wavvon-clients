@@ -137,13 +137,34 @@ export function saveGuardianNotes(notes: Record<string, GuardianNote>): void {
   invoke("synced_setting_set", { key: GUARDIANS_KEY, value: raw }).catch(() => undefined);
 }
 
-async function pullGuardianNotes(): Promise<void> {
-  const raw = await invoke<string | null>("synced_setting_get", { key: GUARDIANS_KEY }).catch(() => null);
-  if (raw === null) return;
+/** The friends asked to be a guardian and their verified acceptances, and how
+ *  this identity answered others (guardianInvites.ts). */
+export const GUARDIAN_INVITES_KEY = "wavvon.guardianInvites";
+export const GUARDIAN_ANSWERS_KEY = "wavvon.guardianAnswers";
+
+/** A per-account map kept locally and in the synced settings map. */
+export function readSynced<T>(key: string): Record<string, T> {
   try {
-    localStorage.setItem(scoped(GUARDIANS_KEY), raw);
+    return JSON.parse(localStorage.getItem(scoped(key)) ?? "{}") as Record<string, T>;
   } catch {
-    // keep the local copy
+    return {};
+  }
+}
+
+export function writeSynced<T>(key: string, value: Record<string, T>): void {
+  writeJson(key, value);
+  invoke("synced_setting_set", { key, value: JSON.stringify(value) }).catch(() => undefined);
+}
+
+async function pullGuardianNotes(): Promise<void> {
+  for (const key of [GUARDIANS_KEY, GUARDIAN_INVITES_KEY, GUARDIAN_ANSWERS_KEY]) {
+    const raw = await invoke<string | null>("synced_setting_get", { key }).catch(() => null);
+    if (raw === null) continue;
+    try {
+      localStorage.setItem(scoped(key), raw);
+    } catch {
+      // keep the local copy
+    }
   }
 }
 

@@ -11,14 +11,18 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use tauri::State;
-use wavvon_identity::{Factor, FactorKind, RecoveryPolicy};
+use wavvon_identity::{
+    verify_control_chain, Factor, FactorKind, GuardianAcceptance, RecoveryPolicy,
+};
 use wavvon_sdk::recovery::{
-    admin_factor, approve_as_friend, cancel_recovery, confirm_recovery_totp, decide_admin_recovery,
-    enrol_recovery_totp, get_recovery_guardians, get_recovery_policy, hub_pubkey,
-    list_admin_recovery_requests, list_recovery_passkeys, lookup_recovery_phrase, passkey_factor,
-    phrase_factor, policy_hubs, publish_recovery_policy, replicate_recovery_totp,
+    accept_guardian_role, admin_factor, approve_as_friend, cancel_recovery, confirm_recovery_totp,
+    decide_admin_recovery, enrol_recovery_totp, friend_factor, friend_guardian,
+    get_recovery_guardians, get_recovery_policy, hub_pubkey, list_admin_recovery_requests,
+    list_recovery_passkeys, lookup_recovery_phrase, passkey_factor, phrase_factor, policy_hubs,
+    publish_recovery_policy, put_recovery_friends, replicate_recovery_totp,
     start_passkey_registration, start_recovery, totp_factor, AdminDecision, ApprovalRequest,
-    PolicyDraft, RecoveryAttempt, RecoveryPhrase, RecoveryRequestView, StartRecovery,
+    FriendGuardian, PolicyDraft, RecoveryAttempt, RecoveryPhrase, RecoveryRequestView,
+    StartRecovery,
 };
 
 use crate::identity_layer::{
@@ -343,6 +347,64 @@ pub(crate) async fn recovery_admin_guardian(
     Ok(factor_id)
 }
 
+// ---- a friend as a guardian (decisions.md, "A guardian invitation is a direct message") ----
+
+/// The friend side: this identity's signed consent to guard `inviter_id`,
+/// sent back in the DM the invitation came in.
+#[tauri::command]
+pub(crate) fn recovery_accept_guardian(inviter_id: String) -> Result<GuardianAcceptance, String> {
+    let identity = crate::accounts::active_identity()?;
+    accept_guardian_role(&identity, &inviter_id, None).map_err(sdk_err)
+}
+
+/// The master: checks a friend's acceptance and picks the salt. The friend's
+/// home hubs, where a recovery's approval request must reach them, are read
+/// from any of ours that holds them and checked against the friend's chain.
+#[tauri::command]
+pub(crate) async fn recovery_friend_guardian(
+    acceptance: GuardianAcceptance,
+    state: State<'_, AppState>,
+) -> Result<FriendGuardian, String> {
+    let identity = crate::accounts::active_identity()?;
+    let mut friend_hubs = Vec::new();
+    if let Ok(chain) = verify_control_chain(&acceptance.friend_id, &acceptance.signer_chain) {
+        let opts = call_opts(&state);
+        for hub in read_own_home_hubs(&state, false).await.unwrap_or_default() {
+            if let Ok(Some(list)) = wavvon_sdk::home_hub::get_home_hub_designation(
+                &hub,
+                &acceptance.friend_id,
+                Some(&chain),
+                &opts,
+            )
+            .await
+            {
+                if !list.hubs.is_empty() {
+                    friend_hubs = list.hubs;
+                    break;
+                }
+            }
+        }
+    }
+    friend_guardian(&identity.identity_id(), acceptance, friend_hubs).map_err(sdk_err)
+}
+
+/// A friend who accepted, as a guardian of the policy being written.
+#[tauri::command]
+pub(crate) fn recovery_friend_add(friend: FriendGuardian) -> Result<String, String> {
+    let factor_id = random_id();
+    let factor = friend_factor(&factor_id, &friend).map_err(sdk_err)?;
+    with_pending(|p| {
+        p.insert(
+            factor_id.clone(),
+            Pending {
+                factor: Some(factor),
+                ..Default::default()
+            },
+        )
+    });
+    Ok(factor_id)
+}
+
 #[derive(Serialize)]
 pub(crate) struct PolicyCheck {
     /// The hub that could complete a recovery alone, the one refusal a user
@@ -396,16 +458,26 @@ pub(crate) async fn recovery_review(
     })
 }
 
-/// The master signs the policy and writes it to every home hub.
+/// The master signs the policy and writes it to every home hub. The hubs
+/// refuse a policy naming a friend their table does not hold, and the table
+/// is replaced whole, so every friend of this policy is written first.
 #[tauri::command]
 pub(crate) async fn recovery_sign(
     guardians: Vec<DraftGuardian>,
     threshold: u32,
     wait_days: u64,
+    friends: Option<Vec<FriendGuardian>>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let identity = crate::accounts::active_identity()?;
     let d = draft(&state, &guardians, threshold, wait_days).await?;
+    let friends = friends.unwrap_or_default();
+    for hub in read_own_home_hubs(&state, false).await? {
+        let client = client_on(&state, &hub).ok_or_else(|| format!("no_session:{hub}"))?;
+        put_recovery_friends(&client, &identity.identity_id(), &friends)
+            .await
+            .map_err(sdk_err)?;
+    }
     let (_, fan) = publish_recovery_policy(&identity, d, &call_opts(&state))
         .await
         .map_err(sdk_err)?;

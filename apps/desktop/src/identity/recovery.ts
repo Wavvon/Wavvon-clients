@@ -14,6 +14,8 @@ import type {
   RecoverySetupActions,
 } from "@wavvon/ui";
 import type { AccountSummary } from "../accounts/store";
+import type { Friend } from "../types";
+import { acceptedFriend, forgetGuardianInvite, guardianInvites, inviteGuardian, onGuardianInvitesChanged } from "./guardianInvites";
 import {
   addIdentityNotice,
   dropApproval,
@@ -64,7 +66,21 @@ export function recoverySetupActions(): RecoverySetupActions {
     },
     passkeyHubs: (factorId) => invoke<string[]>("recovery_passkey_hubs", { factorId }),
     adminGuardian: (hubUrl) => invoke<string>("recovery_admin_guardian", { hubUrl }),
-    friendUnavailable: i18n.t("identity.wizard.friend.unavailable"),
+    friendUnavailable: null,
+    friends: {
+      async candidates() {
+        return (await invoke<Friend[]>("list_friends")).map((f) => ({ id: f.public_key, name: f.display_name || f.public_key.slice(0, 8) }));
+      },
+      invites: guardianInvites,
+      invite: inviteGuardian,
+      forget: forgetGuardianInvite,
+      async add(friendId) {
+        const friend = acceptedFriend(friendId);
+        if (!friend) throw new Error(i18n.t("identity.wizard.error.lost_guardian"));
+        return invoke<string>("recovery_friend_add", { friend });
+      },
+      subscribe: onGuardianInvitesChanged,
+    },
     async review(guardians, threshold, waitDays): Promise<PolicyReview> {
       const check = await invoke<PolicyCheck>("recovery_review", { guardians: guardianArgs(guardians), threshold, waitDays });
       // The one refusal a user can meet: a single home hub could complete a
@@ -78,7 +94,14 @@ export function recoverySetupActions(): RecoverySetupActions {
       return { refusal, samePlace };
     },
     async sign(guardians, threshold, waitDays) {
-      await invoke("recovery_sign", { guardians: guardianArgs(guardians), threshold, waitDays });
+      // The hubs refuse a policy naming a friend their table does not hold,
+      // and the table is replaced whole: the shell writes every friend first.
+      const friends = guardians.filter((g) => g.kind === "friend").map((g) => {
+        const f = g.friendId ? acceptedFriend(g.friendId) : null;
+        if (!f) throw new Error(i18n.t("identity.wizard.error.lost_guardian"));
+        return f;
+      });
+      await invoke("recovery_sign", { guardians: guardianArgs(guardians), threshold, waitDays, friends });
       const notes = guardianNotes();
       const next: typeof notes = {};
       for (const g of guardians) {

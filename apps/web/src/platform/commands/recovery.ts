@@ -9,6 +9,7 @@ import {
   decryptBackup,
   deviceFingerprint,
   enrolRecoveryTotp,
+  friendFactor,
   getRecoveryGuardians,
   getRecoveryPolicy,
   hubPubkey,
@@ -18,6 +19,7 @@ import {
   passkeyFactor,
   policyHubs,
   publishRecoveryPolicy,
+  putRecoveryFriends,
   recoveryPolicyWarnings,
   replicateRecoveryTotp,
   startPasskeyRegistration,
@@ -25,6 +27,7 @@ import {
   totpFactor,
   validateRecoveryPolicy,
   type Factor,
+  type FriendGuardian,
   type RecoveryAttemptState,
   type RecoveryPolicy,
   type RecoveryRequestView,
@@ -45,6 +48,8 @@ import { clientForToken, SESSION_RETRY } from "../hubClients";
 import { allSessions } from "../session";
 import { addIdentityNotice, dropApproval, guardianNotes, refreshIdentityStatus, saveGuardianNotes, startIdentityLayer, type StoredApproval } from "../identityStatus";
 import { chooseHomeHubs, homeHubClient, readOwnHomeHubs } from "./identity";
+import { listFriends } from "./friends";
+import { acceptedFriend, forgetGuardianInvite, guardianInvites, inviteGuardian, onGuardianInvitesChanged } from "../guardianInvites";
 
 const CALL = { retry: SESSION_RETRY };
 const trim = (u: string) => u.trim().replace(/\/+$/, "");
@@ -195,7 +200,26 @@ export function recoverySetupActions(): RecoverySetupActions {
       pending.set(factorId, { factor: adminFactor(factorId, await hubPubkey(hubUrl, CALL)) });
       return factorId;
     },
-    friendUnavailable: i18n.t("identity.wizard.friend.unavailable"),
+    friendUnavailable: null,
+    friends: {
+      async candidates() {
+        const me = (await ownKeys()).identityId;
+        return (await listFriends())
+          .filter((f) => f.public_key !== me)
+          .map((f) => ({ id: f.public_key, name: f.display_name || f.public_key.slice(0, 8) }));
+      },
+      invites: guardianInvites,
+      invite: inviteGuardian,
+      forget: forgetGuardianInvite,
+      async add(friendId) {
+        const guardian = acceptedFriend(friendId);
+        if (!guardian) throw new Error(i18n.t("identity.wizard.error.lost_guardian"));
+        const factorId = randomId();
+        pending.set(factorId, { factor: friendFactor(factorId, guardian) });
+        return factorId;
+      },
+      subscribe: onGuardianInvitesChanged,
+    },
     async review(guardians, threshold, waitDays): Promise<PolicyReview> {
       const { keys, body: b } = await body(guardians, threshold, waitDays);
       let refusal: string | null = null;
@@ -215,6 +239,19 @@ export function recoverySetupActions(): RecoverySetupActions {
     },
     async sign(guardians, threshold, waitDays) {
       const { keys, body: b } = await body(guardians, threshold, waitDays);
+      // The hubs refuse a policy naming a friend their table does not hold,
+      // and the table is replaced whole: write every friend of this policy first.
+      const friends: FriendGuardian[] = [];
+      for (const g of guardians.filter((x) => x.kind === "friend")) {
+        const f = g.friendId ? acceptedFriend(g.friendId) : null;
+        if (!f) throw new Error(i18n.t("identity.wizard.error.lost_guardian"));
+        friends.push(f);
+      }
+      for (const hub of await readOwnHomeHubs()) {
+        const client = await clientOn(hub);
+        if (!client) throw new Error(i18n.t("identity.wizard.passkey.no_session", { hub }));
+        await putRecoveryFriends(client, keys.identityId, friends);
+      }
       const out = await publishRecoveryPolicy(keys, b, CALL);
       if (!out.accepted.length) throw out.failed[0]?.error ?? new Error("no home hub took the policy");
       const notes = guardianNotes();

@@ -211,12 +211,18 @@ fn unreadable_key(e: &Error) -> &'static str {
 }
 
 fn message_info(m: DmMessage) -> DmMessageInfo {
-    let (content, attachments, unreadable) = match m.content {
-        Ok(plain) => (plain.content, attachment_infos(&plain.attachments), None),
+    let (content, attachments, unreadable, guardian) = match m.content {
+        Ok(plain) => (
+            plain.content,
+            attachment_infos(&plain.attachments),
+            None,
+            plain.guardian,
+        ),
         Err(e) => (
             String::new(),
             Vec::new(),
             Some(unreadable_key(&e).to_string()),
+            None,
         ),
     };
     DmMessageInfo {
@@ -230,6 +236,7 @@ fn message_info(m: DmMessage) -> DmMessageInfo {
         attachments,
         is_encrypted: m.encrypted,
         delivery_failed: m.delivery_failed,
+        guardian,
     }
 }
 
@@ -274,6 +281,7 @@ pub(crate) async fn send_dm(
             &DmPlaintext {
                 content: content.clone(),
                 attachments: attachments.clone(),
+                ..Default::default()
             },
         )
         .await
@@ -286,6 +294,29 @@ pub(crate) async fn send_dm(
             .map_err(dm_err),
         Err(e) => Err(dm_err(e)),
     }
+}
+
+/// A guardian invitation or its answer: encrypted or not at all, since the
+/// signature in an acceptance is for the inviter's devices only.
+#[tauri::command]
+pub(crate) async fn send_dm_guardian(
+    conversation_id: String,
+    content: String,
+    guardian: wavvon_sdk::GuardianMessage,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let (dms, _) = home_dms(&state).await?;
+    dms.send(
+        &conversation_id,
+        &DmPlaintext {
+            content,
+            guardian: Some(guardian),
+            ..Default::default()
+        },
+    )
+    .await
+    .map(|_| ())
+    .map_err(dm_err)
 }
 
 #[tauri::command]

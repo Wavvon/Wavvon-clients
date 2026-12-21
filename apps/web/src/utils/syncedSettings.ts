@@ -55,6 +55,11 @@ export const SYNCED_KEYS: SyncedKey[] = [
   // Labels and "where will you keep it?" of each recovery guardian: used for
   // the same-place warnings only (identity-control-ux.md §3).
   { key: "wavvon.recoveryGuardians", scoped: true },
+  // Friends asked to be a guardian and their verified acceptances, and how
+  // this identity answered others (decisions.md, "A guardian invitation is a
+  // direct message").
+  { key: "wavvon.guardianInvites", scoped: true },
+  { key: "wavvon.guardianAnswers", scoped: true },
 ];
 
 function read(k: SyncedKey): string | null {

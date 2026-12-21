@@ -4,6 +4,7 @@ import i18n from "@wavvon/i18n";
 import { useDmDrafts, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
 import { MAX_ATTACHMENT_BYTES } from "../constants";
 import { dmNotices, onDmNotice, NO_HOME_HUB, NOT_ON_HOME_HUB } from "../identity/status";
+import { answerGuardianInvite, checkGuardianAnswers, guardianAnswers as readGuardianAnswers, onGuardianInvitesChanged } from "../identity/guardianInvites";
 import type { Conversation, DmMessage, DmMessageFull, Attachment } from "../types";
 
 /** A stored message as the shell returns it: `unreadable` names the i18n key
@@ -76,6 +77,9 @@ export interface DmsReturn {
   dmSecurity: DmSecurityState | null;
   handleAcceptIdentity: (identityId: string) => Promise<void>;
   handleAcceptDevice: (identityId: string, deviceId: string) => Promise<void>;
+  /** How this identity answered each friend who asked it to be a recovery guardian. */
+  guardianAnswers: Record<string, "accepted" | "declined">;
+  handleGuardianAnswer: (inviterId: string, accept: boolean) => Promise<void>;
   onDmEvent: (conversationId: string, msg: DmMessage, hubId: string) => void;
   onDmMemberChanged: (payload: {
     hub_id: string;
@@ -186,12 +190,27 @@ export function useDms({
           content: m.unreadable ? i18n.t(m.unreadable) : m.content,
           timestamp: m.created_at,
           attachments: m.attachments,
+          is_encrypted: m.is_encrypted,
           delivery_failed: m.delivery_failed,
+          guardian: m.guardian,
         })),
       }));
     } catch (e) {
       setError(presentDmError(e));
     }
+  }
+
+  const [guardianAnswers, setGuardianAnswers] = useState(readGuardianAnswers);
+  useEffect(() => onGuardianInvitesChanged(() => setGuardianAnswers(readGuardianAnswers())), []);
+  // An answer that came while this device was closed.
+  useEffect(() => { void checkGuardianAnswers().catch(() => {}); }, [accountId]);
+
+  /** Errors reach the card, which shows them; the log reloads to show the answer sent. */
+  async function handleGuardianAnswer(inviterId: string, accept: boolean) {
+    const id = selectedConversationIdRef.current;
+    if (!id) return;
+    await answerGuardianInvite(id, inviterId, accept);
+    void loadHistory(id);
   }
 
   async function selectConversation(conv: Conversation) {
@@ -312,6 +331,8 @@ export function useDms({
       if (!lookingHere && msg.sender !== publicKeyRef.current) {
         setUnreadDms((prev) => ({ ...prev, [conversationId]: true }));
       }
+      // A friend's answer to a guardian invitation arrives as a DM like any other.
+      void checkGuardianAnswers(conversationId).catch(() => {});
       // Reload the open conversation instead of appending the frame, as web
       // does: an encrypted DM arrives as a placeholder only.
       if (selectedConversationIdRef.current === conversationId) {
@@ -369,6 +390,8 @@ export function useDms({
     dmSecurity,
     handleAcceptIdentity,
     handleAcceptDevice,
+    guardianAnswers,
+    handleGuardianAnswer,
     onDmEvent,
     onDmMemberChanged,
   };

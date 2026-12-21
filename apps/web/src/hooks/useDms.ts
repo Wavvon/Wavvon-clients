@@ -52,6 +52,8 @@ export function useDms({
   const [dmSecurity, setDmSecurity] = useState<DmSecurityState | null>(null);
   const [guardianAnswers, setGuardianAnswers] = useState(readGuardianAnswers);
   useEffect(() => onGuardianInvitesChanged(() => setGuardianAnswers(readGuardianAnswers())), []);
+  // An answer that came while this device was closed.
+  useEffect(() => { void checkGuardianAnswers().catch(() => {}); }, []);
   const selectedConvRef = useRef<Conversation | null>(null);
   useEffect(() => {
     selectedConvRef.current = selectedConversation;
