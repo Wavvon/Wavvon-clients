@@ -139,6 +139,12 @@ pub(crate) async fn pairing_host_approve(
         .clone()
         .ok_or("pairing:aborted")?;
     let claim = claim.ok_or("pairing:aborted")?;
+    // Signed by the device layer once the new device has published its record.
+    crate::device_duties::remember_link_idle_days(
+        &crate::key_store::active()?,
+        &claim.subkey_pubkey,
+        idle_days,
+    )?;
     let history = if history {
         let client = home_hub_client(&state).await?;
         Some(
@@ -155,9 +161,7 @@ pub(crate) async fn pairing_host_approve(
         &identity,
         &claim,
         ApprovePairing {
-            idle_days: Some(idle_days),
             history,
-            store: Some(crate::key_store::active()?),
             ..Default::default()
         },
         &call_opts(&state),

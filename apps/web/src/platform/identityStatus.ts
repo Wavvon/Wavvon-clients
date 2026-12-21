@@ -22,6 +22,8 @@ import { getScoped, setScoped } from "../utils/accountScope";
 import { recordDeviceEvent } from "./commands/dms";
 import { homeHubSession, listOwnDevices, readOwnHomeHubs, refreshOwnControl, resetOwnHomeHubs } from "./commands/identity";
 import { clientForToken, SESSION_RETRY } from "./hubClients";
+import { retireDetachedSelf, runOwnDeviceDuties } from "./deviceDuties";
+import { activeKeyStore } from "./keyStore";
 
 // The identity as every screen reads it (identity-control-ux.md §2-§6): the
 // home hubs, the recovery policy, recoveries running, who the master is, and
@@ -295,7 +297,21 @@ async function start(): Promise<void> {
   } catch (e) {
     if (!(e instanceof DeviceDetachedError)) console.warn("[identity] device layer:", e);
   }
+  runDuties(accountId);
   void refreshIdentityStatus();
+}
+
+/** The master's steps on its own list (deviceDuties.ts); one run at a time. */
+let duties: Promise<void> | null = null;
+function runDuties(accountId: string): void {
+  const current = layer;
+  if (!current || current.accountId !== accountId || duties) return;
+  duties = runOwnDeviceDuties(current.devices, activeKeyStore(), accountId)
+    .then((labels) => {
+      if (labels.length) addIdentityNotice({ id: crypto.randomUUID(), kind: "devices_unlinked", labels });
+    })
+    .catch((e) => console.warn("[identity] device duties:", e))
+    .finally(() => { duties = null; });
 }
 
 export function stopIdentityLayer(): void {
@@ -327,12 +343,25 @@ function onDeviceEvent(accountId: string, e: DeviceEvent): void {
     case "device_idle_warning":
       addIdentityNotice({ id: crypto.randomUUID(), kind: "idle_warning", label: e.label, detachesAt: e.detachesAt });
       return;
-    case "device_detached":
-      addIdentityNotice({ id: crypto.randomUUID(), kind: "device_detached", idleDays: e.idleDays });
+    case "device_detached": {
+      const devices = layer?.devices;
       stopIdentityLayer();
+      void (devices ? retireDetachedSelf(devices) : Promise.resolve()).then(() => {
+        // The master gives up the detached device and publishes a fresh one;
+        // any other device has to be linked again.
+        if (e.mustRelink) addIdentityNotice({ id: crypto.randomUUID(), kind: "device_detached", idleDays: e.idleDays });
+        else void startIdentityLayer();
+      });
+      return;
+    }
+    case "device_added":
+      if (e.own) runDuties(accountId);
       return;
     case "devices_changed":
-      if (e.identityId === status?.identityId) void refreshIdentityStatus();
+      if (e.identityId === status?.identityId) {
+        runDuties(accountId);
+        void refreshIdentityStatus();
+      }
       return;
     default:
       return;

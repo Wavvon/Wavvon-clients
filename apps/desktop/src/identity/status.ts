@@ -285,10 +285,11 @@ type DeviceEventJson =
   | { type: "device_removed"; identityId: string; own: boolean; label: string; reason: "retired" | "detached" | "gone"; idleDays?: number | null }
   | { type: "device_key_changed"; identityId: string; own: boolean; label: string }
   | { type: "identity_changed"; identityId: string; own: boolean; kind: "transfer" | "recovery"; vouchedBy?: string | null }
-  | { type: "device_detached"; idleDays?: number | null }
+  | { type: "device_detached"; idleDays?: number | null; mustRelink: boolean }
+  | { type: "devices_unlinked"; labels: string[] }
   | { type: "device_idle_warning"; label: string; detachesAt: number }
   | { type: "devices_changed"; identityId: string }
-  | { type: "identity_conflict" | "control_behind" | "device_revoked" | "idle_limit_set" };
+  | { type: "identity_conflict" | "control_behind" };
 
 const dmNoticeListeners = new Set<(identityId: string) => void>();
 
@@ -357,7 +358,12 @@ function onDeviceEvent(e: DeviceEventJson): void {
       addIdentityNotice({ id: crypto.randomUUID(), kind: "idle_warning", label: e.label, detachesAt: e.detachesAt });
       return;
     case "device_detached":
-      addIdentityNotice({ id: crypto.randomUUID(), kind: "device_detached", idleDays: e.idleDays ?? undefined });
+      // The shell retires this device; the master then publishes a fresh one,
+      // any other device has to be linked again.
+      if (e.mustRelink) addIdentityNotice({ id: crypto.randomUUID(), kind: "device_detached", idleDays: e.idleDays ?? undefined });
+      return;
+    case "devices_unlinked":
+      addIdentityNotice({ id: crypto.randomUUID(), kind: "devices_unlinked", labels: e.labels });
       return;
     case "devices_changed":
       if (e.identityId === status?.identityId) void refreshIdentityStatus();

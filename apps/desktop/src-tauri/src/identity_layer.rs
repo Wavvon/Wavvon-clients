@@ -296,18 +296,16 @@ fn event_json(e: &DeviceEvent) -> serde_json::Value {
             hub_url,
             ..
         } => json!({ "type": "control_behind", "identityId": identity_id, "hubUrl": hub_url }),
-        DeviceEvent::DeviceDetached { idle_days, .. } => {
-            json!({ "type": "device_detached", "idleDays": idle_days })
+        DeviceEvent::DeviceDetached {
+            idle_days,
+            must_relink,
+            ..
+        } => {
+            json!({ "type": "device_detached", "idleDays": idle_days, "mustRelink": must_relink })
         }
         DeviceEvent::DeviceIdleWarning {
             label, detaches_at, ..
         } => json!({ "type": "device_idle_warning", "label": label, "detachesAt": detaches_at }),
-        DeviceEvent::DeviceRevoked { label, .. } => {
-            json!({ "type": "device_revoked", "label": label })
-        }
-        DeviceEvent::IdleLimitSet { device_id, days } => {
-            json!({ "type": "idle_limit_set", "deviceId": device_id, "days": days })
-        }
         DeviceEvent::DevicesChanged { identity_id } => {
             json!({ "type": "devices_changed", "identityId": identity_id })
         }
@@ -354,11 +352,25 @@ pub(crate) async fn start(state: &AppState, app: &AppHandle) -> Result<(), Strin
     let devices = client.devices();
     let mut rx = devices.subscribe();
     let emitter = app.clone();
+    let own_devices = devices.clone();
+    let own_id = account_id.clone();
     let forward = tokio::spawn(async move {
         loop {
             match rx.recv().await {
                 Ok(e) => {
                     let _ = emitter.emit("identity-device-event", event_json(&e));
+                    match &e {
+                        DeviceEvent::DeviceAdded { own: true, .. } => {
+                            spawn_duties(&emitter, &own_devices, &own_id)
+                        }
+                        DeviceEvent::DevicesChanged { identity_id } if *identity_id == own_id => {
+                            spawn_duties(&emitter, &own_devices, &own_id)
+                        }
+                        DeviceEvent::DeviceDetached { must_relink, .. } => {
+                            on_detached(&emitter, &own_devices, *must_relink)
+                        }
+                        _ => {}
+                    }
                 }
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
                 Err(_) => return,
@@ -371,10 +383,53 @@ pub(crate) async fn start(state: &AppState, app: &AppHandle) -> Result<(), Strin
         forward,
     });
     import_pending_history(&account_id, &client);
-    match devices.start().await {
+    let started = devices.start().await;
+    spawn_duties(app, &devices, &account_id);
+    match started {
         Ok(_) | Err(wavvon_sdk::Error::DeviceDetached { .. }) => Ok(()),
         Err(e) => Err(sdk_err(e)),
     }
+}
+
+static DUTIES_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The master's steps on its own list (device_duties.rs), one run at a time.
+fn spawn_duties(app: &AppHandle, devices: &Devices, identity_id: &str) {
+    use std::sync::atomic::Ordering;
+    if DUTIES_RUNNING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let (app, devices, identity_id) = (app.clone(), devices.clone(), identity_id.to_string());
+    tokio::spawn(async move {
+        if let Ok(store) = crate::key_store::active() {
+            let labels = crate::device_duties::run(&devices, &store, &identity_id).await;
+            if !labels.is_empty() {
+                let _ = app.emit(
+                    "identity-device-event",
+                    serde_json::json!({ "type": "devices_unlinked", "labels": labels }),
+                );
+            }
+        }
+        DUTIES_RUNNING.store(false, Ordering::SeqCst);
+    });
+}
+
+/// This device was told it is detached: it gives itself up with its own
+/// signature, which also deletes its DM key. The master then publishes a fresh
+/// device; any other device has to be linked again (the frontend's notice).
+fn on_detached(app: &AppHandle, devices: &Devices, must_relink: bool) {
+    let (app, devices) = (app.clone(), devices.clone());
+    tokio::spawn(async move {
+        if let Err(e) = devices.retire(None).await {
+            eprintln!("[identity] could not retire this detached device: {e}");
+        }
+        stop();
+        if !must_relink {
+            use tauri::Manager;
+            let state = app.state::<AppState>();
+            let _ = start(&state, &app).await;
+        }
+    });
 }
 
 /// The socket's identity frames, from every hub session: the device layer
