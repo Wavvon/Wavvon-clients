@@ -264,7 +264,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     handleRemoveHub,
     hubSwitches,
   } = hubLifecycle;
-  useApplySavedCrest(hubs);
+  useApplySavedCrest(hubs, publicKey);
 
   // Every hub's counts come from that hub, not only the open one's, so each
   // tab shows its mentions after a restart. A failure is tried again on the

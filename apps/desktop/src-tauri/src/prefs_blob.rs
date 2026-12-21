@@ -265,7 +265,8 @@ pub(crate) async fn setting_get(state: &AppState, key: &str) -> Result<Option<St
 }
 
 /// Write one key of the synced settings map to the home hubs, last writer
-/// wins like every other synced value. With no home hub the value stays local.
+/// wins like every other synced value. With no home hub nothing is kept here:
+/// a caller that must work without one keeps its own copy on this device.
 #[tauri::command]
 pub(crate) async fn synced_setting_set(
     key: String,
