@@ -59,6 +59,9 @@ async fn current_policy(
 struct Pending {
     factor: Option<Factor>,
     baseline: HashMap<String, Vec<String>>,
+    /// The credentials a passkey already published, when it is being
+    /// registered on home hubs added since.
+    keep: Vec<String>,
 }
 
 static PENDING: Mutex<Option<HashMap<String, Pending>>> = Mutex::new(None);
@@ -284,12 +287,57 @@ pub(crate) async fn recovery_confirm_totp(
 pub(crate) async fn recovery_start_passkey(state: State<'_, AppState>) -> Result<String, String> {
     let id = crate::accounts::active_identity_id()?;
     let factor_id = random_id();
+    let baseline = passkey_baseline(&state, &id).await?;
+    with_pending(|p| {
+        p.insert(
+            factor_id.clone(),
+            Pending {
+                baseline,
+                ..Default::default()
+            },
+        )
+    });
+    Ok(factor_id)
+}
+
+/// A passkey guardian of the published policy, to be registered on home hubs
+/// added since: its credentials are kept and the new ones join them.
+#[tauri::command]
+pub(crate) async fn recovery_extend_passkey(
+    factor_id: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let id = crate::accounts::active_identity_id()?;
+    let hubs = read_own_home_hubs(&state, false).await?;
+    let keep = current_policy(&state, &id, &hubs)
+        .await
+        .and_then(|p| p.factor(&factor_id).map(|f| f.public_data.clone()))
+        .unwrap_or_default();
+    let baseline = passkey_baseline(&state, &id).await?;
+    with_pending(|p| {
+        p.insert(
+            factor_id,
+            Pending {
+                baseline,
+                keep,
+                ..Default::default()
+            },
+        )
+    });
+    Ok(())
+}
+
+/// The credentials each home hub holds now, so a new one can be told apart.
+async fn passkey_baseline(
+    state: &AppState,
+    id: &str,
+) -> Result<HashMap<String, Vec<String>>, String> {
     let mut baseline = HashMap::new();
-    for hub in read_own_home_hubs(&state, false).await? {
-        let Some(client) = client_on(&state, &hub) else {
+    for hub in read_own_home_hubs(state, false).await? {
+        let Some(client) = client_on(state, &hub) else {
             continue;
         };
-        let list = list_recovery_passkeys(&client, &id)
+        let list = list_recovery_passkeys(&client, id)
             .await
             .unwrap_or_default();
         baseline.insert(
@@ -299,16 +347,7 @@ pub(crate) async fn recovery_start_passkey(state: State<'_, AppState>) -> Result
                 .collect(),
         );
     }
-    with_pending(|p| {
-        p.insert(
-            factor_id.clone(),
-            Pending {
-                factor: None,
-                baseline,
-            },
-        )
-    });
-    Ok(factor_id)
+    Ok(baseline)
 }
 
 /// The ceremony page of `hub_url`, opened by the frontend in the system
@@ -333,7 +372,10 @@ pub(crate) async fn recovery_passkey_hubs(
     state: State<'_, AppState>,
 ) -> Result<Vec<String>, String> {
     let id = crate::accounts::active_identity_id()?;
-    let Some(baseline) = with_pending(|p| p.get(&factor_id).map(|x| x.baseline.clone())) else {
+    let Some((baseline, keep)) = with_pending(|p| {
+        p.get(&factor_id)
+            .map(|x| (x.baseline.clone(), x.keep.clone()))
+    }) else {
         return Ok(Vec::new());
     };
     let mut data = Vec::new();
@@ -355,7 +397,8 @@ pub(crate) async fn recovery_passkey_hubs(
         }
     }
     if !data.is_empty() {
-        let factor = passkey_factor(&factor_id, &data);
+        let mut factor = passkey_factor(&factor_id, &data);
+        factor.public_data.splice(0..0, keep);
         with_pending(|p| {
             if let Some(entry) = p.get_mut(&factor_id) {
                 entry.factor = Some(factor);

@@ -3559,6 +3559,7 @@
   "identity.wizard.totp.replicated": "Jeder Heimat-Hub kann diesen Code prüfen, daher kennt der Admin jedes Heimat-Hubs diesen einen Faktor.",
   "identity.wizard.passkey.lead": "Registriere deinen Passkey auf jedem Heimat-Hub, einzeln, auf der Seite des Hubs. Ein übersprungener Hub kann ihn einfach nicht prüfen.",
   "identity.wizard.passkey.done": "registriert",
+  "identity.wizard.passkey.extend": "Auf neuen Home-Hubs registrieren",
   "identity.wizard.passkey.register": "Registrieren",
   "identity.wizard.passkey.check": "Ich habe ihn registriert",
   "identity.wizard.passkey.no_session": "Tritt zuerst {hub} bei: Dieser Client ist dort nicht angemeldet.",

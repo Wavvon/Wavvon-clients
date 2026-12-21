@@ -3559,6 +3559,7 @@
   "identity.wizard.totp.replicated": "Cada hub principal puede comprobar este código, así que el administrador de cada hub principal conoce este factor.",
   "identity.wizard.passkey.lead": "Registra tu llave de acceso en cada hub principal, de uno en uno, en la página de ese hub. Un hub que omitas simplemente no podrá comprobarla.",
   "identity.wizard.passkey.done": "registrada",
+  "identity.wizard.passkey.extend": "Registrar en los nuevos home hubs",
   "identity.wizard.passkey.register": "Registrar",
   "identity.wizard.passkey.check": "Ya la registré",
   "identity.wizard.passkey.no_session": "Únete primero a {hub}: este cliente no ha iniciado sesión allí.",

@@ -56,6 +56,9 @@ export interface RecoverySetupActions {
   registerPasskey: (factorId: string, hubUrl: string) => Promise<void>;
   /** The home hubs where this passkey is registered now. */
   passkeyHubs: (factorId: string) => Promise<string[]>;
+  /** A passkey guardian of the published policy, to be registered on home
+   *  hubs added since: its credentials are kept and the new ones join them. */
+  extendPasskey: (factorId: string) => Promise<void>;
   /** The admin of that home hub as a guardian. */
   adminGuardian: (hubUrl: string) => Promise<string>;
   /** Why a friend can't be picked yet, or null when it can. */
@@ -130,6 +133,8 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
   const [threshold, setThreshold] = useState<number | null>(policy?.threshold ?? null);
   const [waitDays, setWaitDays] = useState<number | null>(policy?.waitDays ?? null);
   const [enrolling, setEnrolling] = useState<GuardianKind | null>(openKind ?? null);
+  // A passkey guardian being registered on home hubs added since it was made.
+  const [extending, setExtending] = useState<DraftGuardian | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [review, setReview] = useState<PolicyReview | null>(null);
@@ -296,6 +301,11 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
                     )}
                   </span>
                   <span className="st-actions">
+                    {g.kind === "passkey" && g.passkeyHubs && savedHubs.some((h) => !g.passkeyHubs!.includes(h)) && (
+                      <button type="button" className="btn-small" disabled={!!enrolling || !!extending} onClick={() => setExtending(g)}>
+                        {t("identity.wizard.passkey.extend")}
+                      </button>
+                    )}
                     <button type="button" className="btn-small" onClick={() => { setGuardians(guardians.filter((x) => x.factorId !== g.factorId)); setEnrolling(g.kind); }}>
                       {t("identity.guardian.replace")}
                     </button>
@@ -308,7 +318,18 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
             </ul>
           )}
 
-          {enrolling ? (
+          {extending ? (
+            <EnrolGuardian
+              kind="passkey"
+              identityId={identityId}
+              homeHubs={savedHubs}
+              adminOffered={[]}
+              actions={actions}
+              extend={extending}
+              onAdded={(g) => { added(g); setExtending(null); }}
+              onCancel={() => setExtending(null)}
+            />
+          ) : enrolling ? (
             <EnrolGuardian
               kind={enrolling}
               identityId={identityId}
@@ -499,9 +520,11 @@ interface EnrolProps {
   actions: RecoverySetupActions;
   onAdded: (g: DraftGuardian) => void;
   onCancel: () => void;
+  /** A passkey guardian already in the policy, registered on the home hubs it does not cover yet. */
+  extend?: DraftGuardian;
 }
 
-function EnrolGuardian({ kind, identityId, homeHubs, adminOffered, actions, onAdded, onCancel }: EnrolProps) {
+function EnrolGuardian({ kind, identityId, homeHubs, adminOffered, actions, onAdded, onCancel, extend }: EnrolProps) {
   const { t } = useTranslation();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -518,7 +541,7 @@ function EnrolGuardian({ kind, identityId, homeHubs, adminOffered, actions, onAd
   const [totpDone, setTotpDone] = useState(false);
   // passkey
   const [passkey, setPasskey] = useState<string | null>(null);
-  const [registered, setRegistered] = useState<string[]>([]);
+  const [registered, setRegistered] = useState<string[]>(extend?.passkeyHubs ?? []);
 
   /** Runs one step with the busy flag and the error line; false when it failed. */
   function run(f: Task) {
@@ -536,7 +559,8 @@ function EnrolGuardian({ kind, identityId, homeHubs, adminOffered, actions, onAd
   useEffect(() => {
     if (kind === "phrase") void run(async () => setPhrase(await actions.newPhrase()));
     if (kind === "totp") void run(async () => setTotp(await actions.enrolTotp()));
-    if (kind === "passkey") void run(async () => setPasskey(await actions.startPasskey()));
+    if (kind === "passkey" && extend) void run(async () => { await actions.extendPasskey(extend.factorId); setPasskey(extend.factorId); });
+    else if (kind === "passkey") void run(async () => setPasskey(await actions.startPasskey()));
   }, [kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (ready) {
@@ -634,7 +658,7 @@ function EnrolGuardian({ kind, identityId, homeHubs, adminOffered, actions, onAd
         <>
           <p>{t("identity.wizard.passkey.lead")}</p>
           <ul className="recovery-hub-list">
-            {homeHubs.map((h) => (
+            {homeHubs.filter((h) => !extend?.passkeyHubs?.includes(h)).map((h) => (
               <li key={h}>
                 <span>{hostOf(h)} {registered.includes(h) && <span className="muted">✓ {t("identity.wizard.passkey.done")}</span>}</span>
                 <button type="button" className="btn-small" disabled={busy} onClick={() => void run(() => actions.registerPasskey(passkey, h))}>
@@ -646,14 +670,22 @@ function EnrolGuardian({ kind, identityId, homeHubs, adminOffered, actions, onAd
           <p className="muted">{t("identity.guardian.passkey_hubs", { count: registered.length, total: homeHubs.length })}</p>
           <div className="st-actions">
             <button type="button" className="btn-small" onClick={onCancel}>{t("modal.cancel")}</button>
-            <button type="button" className="btn-small" disabled={busy} onClick={() => void run(async () => setRegistered(await actions.passkeyHubs(passkey)))}>
+            <button
+              type="button"
+              className="btn-small"
+              disabled={busy}
+              onClick={() => void run(async () => {
+                const fresh = await actions.passkeyHubs(passkey);
+                setRegistered([...new Set([...(extend?.passkeyHubs ?? []), ...fresh])]);
+              })}
+            >
               {t("identity.wizard.passkey.check")}
             </button>
             <button
               type="button"
               className="btn-small btn-primary"
-              disabled={registered.length === 0}
-              onClick={() => setReady({ factorId: passkey, kind: "passkey", passkeyHubs: registered })}
+              disabled={extend ? registered.length === (extend.passkeyHubs?.length ?? 0) : registered.length === 0}
+              onClick={() => (extend ? onAdded({ ...extend, passkeyHubs: registered }) : setReady({ factorId: passkey, kind: "passkey", passkeyHubs: registered }))}
             >
               {t("identity.wizard.next")}
             </button>

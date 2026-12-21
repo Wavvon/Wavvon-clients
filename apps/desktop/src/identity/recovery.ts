@@ -63,6 +63,9 @@ export function recoverySetupActions(): RecoverySetupActions {
       await open(page);
     },
     passkeyHubs: (factorId) => invoke<string[]>("recovery_passkey_hubs", { factorId }),
+    async extendPasskey(factorId) {
+      await invoke("recovery_extend_passkey", { factorId });
+    },
     adminGuardian: (hubUrl) => invoke<string>("recovery_admin_guardian", { hubUrl }),
     friendUnavailable: i18n.t("identity.wizard.friend.unavailable"),
     async review(guardians, threshold, waitDays): Promise<PolicyReview> {

@@ -3559,6 +3559,7 @@
   "identity.wizard.totp.replicated": "Every home hub can check this code, so every home hub's admin knows this one factor.",
   "identity.wizard.passkey.lead": "Register your passkey on each home hub, one at a time, on that hub's page. A hub you skip just can't check it.",
   "identity.wizard.passkey.done": "registered",
+  "identity.wizard.passkey.extend": "Register on new home hubs",
   "identity.wizard.passkey.register": "Register",
   "identity.wizard.passkey.check": "I registered it",
   "identity.wizard.passkey.no_session": "Join {hub} first: this client is not signed in there.",

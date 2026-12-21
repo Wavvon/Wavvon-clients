@@ -102,7 +102,20 @@ async function resignForHubs(keys: IdentityKeys, policy: RecoveryPolicy, urls: s
  *  secrets of the guardians being added (the phrase, passkey baselines)
  *  until the policy is signed. */
 export function recoverySetupActions(): RecoverySetupActions {
-  const pending = new Map<string, { factor?: Factor; baseline?: Map<string, Set<string>>; hubs?: string[] }>();
+  // `keep`: the credentials a passkey already published, when it is being
+  // registered on home hubs added since.
+  const pending = new Map<string, { factor?: Factor; baseline?: Map<string, Set<string>>; hubs?: string[]; keep?: string[] }>();
+
+  async function passkeyBaseline(identityId: string): Promise<Map<string, Set<string>>> {
+    const baseline = new Map<string, Set<string>>();
+    for (const hub of await readOwnHomeHubs()) {
+      const client = await clientOn(hub);
+      if (!client) continue;
+      const list = await listRecoveryPasskeys(client, identityId).catch(() => []);
+      baseline.set(hub, new Set(list.map((p) => p.credential.credential_id_hex)));
+    }
+    return baseline;
+  }
 
   async function factorsFor(guardians: DraftGuardian[]): Promise<Factor[]> {
     const keys = await ownKeys();
@@ -182,15 +195,14 @@ export function recoverySetupActions(): RecoverySetupActions {
     async startPasskey() {
       const keys = await ownKeys();
       const factorId = randomId();
-      const baseline = new Map<string, Set<string>>();
-      for (const hub of await readOwnHomeHubs()) {
-        const client = await clientOn(hub);
-        if (!client) continue;
-        const list = await listRecoveryPasskeys(client, keys.identityId).catch(() => []);
-        baseline.set(hub, new Set(list.map((p) => p.credential.credential_id_hex)));
-      }
-      pending.set(factorId, { baseline, hubs: [] });
+      pending.set(factorId, { baseline: await passkeyBaseline(keys.identityId), hubs: [] });
       return factorId;
+    },
+    async extendPasskey(factorId) {
+      const keys = await ownKeys();
+      const policy = await currentPolicy(keys.identityId, await readOwnHomeHubs());
+      const keep = policy?.factors.find((f) => f.factor_id === factorId)?.public_data ?? [];
+      pending.set(factorId, { baseline: await passkeyBaseline(keys.identityId), hubs: [], keep });
     },
     async registerPasskey(_factorId, hubUrl) {
       const keys = await ownKeys();
@@ -215,7 +227,7 @@ export function recoverySetupActions(): RecoverySetupActions {
           hubs.push(hub);
         }
       }
-      if (data.length) pending.set(factorId, { ...entry, factor: passkeyFactor(factorId, data), hubs });
+      if (data.length) pending.set(factorId, { ...entry, factor: passkeyFactor(factorId, [...(entry.keep ?? []), ...data]), hubs });
       return hubs;
     },
     async adminGuardian(hubUrl) {
