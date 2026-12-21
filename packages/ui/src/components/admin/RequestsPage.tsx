@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { RECOVERY_QUEUE_CHANGED } from "../../utils/recoveryQueueChanged";
 import type { MemberHistoryEntry, PendingUser, RecoveryAdminRequest, SurveyResponseAdmin } from "../../types";
 import { Avatar } from "../Avatar";
 import { SettingsCard } from "../settings/voice/SettingsCard";
@@ -107,6 +108,12 @@ export function RequestsPage({ pending, onApprove, onReject, rejectAny, loadAppl
     }
   }
   useEffect(() => { void reload(); }, [recovery]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A new request while the queue is open shows up without reopening it.
+  useEffect(() => {
+    const onChanged = () => void reload();
+    window.addEventListener(RECOVERY_QUEUE_CHANGED, onChanged);
+    return () => window.removeEventListener(RECOVERY_QUEUE_CHANGED, onChanged);
+  }, [recovery]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { onLoaded?.(requests.length); }, [requests.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const nameOf = useNames(requests.map((r) => r.identity_id), names);

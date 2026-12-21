@@ -219,6 +219,7 @@ export class HubWebSocket {
     } else if (
       type === "identity_control_changed" || type === "identity_recovery_requested"
       || type === "recovery_approval_requested" || type === "dm_devices_changed"
+      || type === "recovery_admin_decision_needed"
     ) {
       h.onIdentityEvent?.(tagged as { type: string } & Record<string, unknown>, this.hub_id);
     } else if (type !== "pong" && !IGNORED.has(type)) {
