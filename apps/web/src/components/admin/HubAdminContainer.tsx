@@ -283,7 +283,9 @@ export function HubAdminContainer({
         outgoingWebhookActions={outgoingWebhookActions}
         programsActions={activeHubSupports("apps.needs") ? programsActions : undefined}
         boundSeatsApproved={activeHubSupports("apps.boundinvite")}
-        recoveryQueue={isAdmin && activeHubSupports("recovery.admin.guardian") ? recoveryQueue : undefined}
+        // Whoever holds the permission decides, as the hub itself checks; the
+        // hub tells exactly those members that a request waits.
+        recoveryQueue={canDo("identity.recovery.approve") && activeHubSupports("recovery.admin.guardian") ? recoveryQueue : undefined}
       />
     </SettingsModal>
   );

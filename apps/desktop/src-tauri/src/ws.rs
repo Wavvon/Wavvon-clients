@@ -929,6 +929,7 @@ impl Dispatcher {
                 avatar,
                 name_color,
                 crest,
+                ..
             } => {
                 let mut fields = serde_json::json!({
                     "public_key": public_key,
@@ -964,8 +965,9 @@ impl Dispatcher {
             e @ (Event::DmDevicesChanged { .. }
             | Event::IdentityControlChanged { .. }
             | Event::IdentityRecoveryRequested { .. }
-            | Event::RecoveryApprovalRequested { .. }) => {
-                crate::identity_layer::on_socket_event(app, &e);
+            | Event::RecoveryApprovalRequested { .. }
+            | Event::RecoveryAdminDecisionNeeded { .. }) => {
+                crate::identity_layer::on_socket_event(app, &self.hub_id, &e);
             }
             // A frame the SDK does not model, or a known one whose fields do
             // not fit: name it, and the fields it carried (never their

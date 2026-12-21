@@ -341,8 +341,15 @@ export default function App({ initialView }: AppProps = {}) {
     channelNotifyMode: notifyPrefs.channelNotifyMode,
     muteDeadlines: notifyPrefs.muteDeadlines,
     loaded: channels.length > 0,
-    onOpen: ({ hubId, channelId, conversationId }) => {
-      if (conversationId) {
+    onOpen: ({ kind, hubId, channelId, conversationId }) => {
+      // The recovery pushes open where the user acts on them (identity-control-ux.md §5-§6).
+      if (kind === "identity_recovery") {
+        openRecoverySettings();
+      } else if (kind === "recovery_approval") {
+        activity.openPanel();
+      } else if (kind === "identity_recovery_admin" && hubId) {
+        void openRecoveryQueue(hubId);
+      } else if (conversationId) {
         const conv = dms.conversations.find((c) => c.id === conversationId);
         if (conv) void dms.handleSelectConversation(conv);
       } else if (hubId && channelId) {
@@ -845,6 +852,18 @@ export default function App({ initialView }: AppProps = {}) {
   // Applies a parsed channel/message permalink target once its hub is the
   // active one: selects the channel and, for a message target, queues the
   // scroll-to-message once that channel's history has loaded.
+  function openRecoverySettings() {
+    settingsProfile.setSettingsTab("recovery");
+    setShowSettings(true);
+  }
+
+  /** A hub's recovery requests waiting for its admins, in its admin page. */
+  async function openRecoveryQueue(hubId: string) {
+    if (getActiveHubId() !== hubId) await handleSwitchHub(hubId);
+    await openHubAdmin();
+    setHubAdminTab("requests");
+  }
+
   async function applyDeepLinkTarget(hubId: string, target: NonNullable<HubInputResult["target"]>) {
     if (getActiveHubId() !== hubId) {
       await handleSwitchHub(hubId);
@@ -1142,7 +1161,7 @@ export default function App({ initialView }: AppProps = {}) {
     <HubCardContext.Provider value={hubCardActions}>
     <div className="main-layout">
       {reinstalledDialog}
-      <IdentityBanners onOpenIdentitySettings={() => { settingsProfile.setSettingsTab("recovery"); setShowSettings(true); }} />
+      <IdentityBanners onOpenIdentitySettings={openRecoverySettings} onOpenRecoveryQueue={(hubId) => void openRecoveryQueue(hubId)} />
       <div
         role="alert"
         aria-live="assertive"

@@ -194,7 +194,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       if (m._hub_id !== activeHubIdRef.current) return;
       onVoiceMovePush(raw);
     },
-    onIdentityEvent: (e) => onIdentitySocketEvent(e),
+    onIdentityEvent: (e, hubId) => onIdentitySocketEvent(e, hubId),
     onVoiceKicked: (raw) => {
       const m = raw as { _hub_id?: string };
       if (m._hub_id !== activeHubIdRef.current) return;

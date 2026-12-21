@@ -1359,7 +1359,7 @@ packages:
     resolution: {integrity: sha512-Q3awXrwOfEV+qc3WmO5ONyE0yO7Q1gQ9/oyHxGLZ/pl7N3NO/ZztqQwKLuwMkV+CA1JYSIeO3gkHnRDIo4AVaA==}
 
   '@wavvon/sdk@https://codeload.github.com/Wavvon/Wavvon-sdk-js/tar.gz/efe21dcb5187651ea3f2dc707c64598f2e956a07':
-    resolution: {gitHosted: true, tarball: https://codeload.github.com/Wavvon/Wavvon-sdk-js/tar.gz/efe21dcb5187651ea3f2dc707c64598f2e956a07}
+    resolution: {gitHosted: true, integrity: sha512-nBSUSldW05wFKwKytcG6dUhZ9DGIEIKsCNVGkwmZEuPEVO/QTA3NXNN7yBXifCDE348AwOLPKu2SE4DySFtU1Q==, tarball: https://codeload.github.com/Wavvon/Wavvon-sdk-js/tar.gz/efe21dcb5187651ea3f2dc707c64598f2e956a07}
     version: 0.4.0
     engines: {node: '>=20'}
     hasBin: true
