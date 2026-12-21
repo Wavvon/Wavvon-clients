@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { parsePasskeyDatum } from "@wavvon/sdk";
+import i18n from "@wavvon/i18n";
+import { systemNotice } from "@wavvon/ui";
 import type {
   DmNotice,
   FriendApprovalView,
@@ -158,7 +160,9 @@ export function addIdentityNotice(notice: IdentityNotice): void {
   }
   // An idle warning about a device that is now gone says nothing any more.
   const gone = notice.kind === "devices_unlinked" ? new Set(notice.labels) : null;
-  const list = before.filter((n) => (n.kind !== notice.kind || n.kind === "idle_warning") && !(gone && n.kind === "idle_warning" && gone.has(n.label)));
+  // One admin notice per hub; every other kind keeps its newest only.
+  const otherHub = (n: IdentityNotice) => n.kind === "recovery_admin_pending" && notice.kind === "recovery_admin_pending" && n.hubId !== notice.hubId;
+  const list = before.filter((n) => (n.kind !== notice.kind || n.kind === "idle_warning" || otherHub(n)) && !(gone && n.kind === "idle_warning" && gone.has(n.label)));
   writeJson(NOTICES_KEY, [...list, notice].slice(-20));
   if (status) publish({ ...status, notices: readList<IdentityNotice>(NOTICES_KEY) });
 }
@@ -412,7 +416,22 @@ function onSocketEvent(e: { type: string } & Record<string, unknown>): void {
         deviceLabel: String(e.device_label ?? ""),
         openedAt: Number(e.opened_at ?? 0),
       });
+      systemNotice(i18n.t("push.recovery_approval"), `recovery_approval:${String(e.request_hash)}`);
       return;
+    case "recovery_admin_decision_needed": {
+      // This user decides as the admin of that hub (identity-control-ux.md §6):
+      // one notice per hub, which opens that hub's queue.
+      const hubId = String(e.hub_id ?? "");
+      if (!hubId) return;
+      void invoke<{ hub_id: string; hub_name: string }[]>("list_hubs")
+        .catch(() => [])
+        .then((hubs) => {
+          const hubName = hubs.find((h) => h.hub_id === hubId)?.hub_name ?? hubId;
+          addIdentityNotice({ id: crypto.randomUUID(), kind: "recovery_admin_pending", hubId, hubName });
+          systemNotice(i18n.t("push.identity_recovery_admin", { hub: hubName }), `identity_recovery_admin:${hubId}`);
+        });
+      return;
+    }
     default:
       return;
   }

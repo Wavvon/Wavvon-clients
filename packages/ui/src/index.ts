@@ -613,6 +613,7 @@ export type { RecoverActions, RecoveryAttemptView, RecoveryFactorState, BackupHi
 export { FriendApprovalCard } from "./components/identity/FriendApprovalCard";
 export { QrCode } from "./components/identity/QrCode";
 export { identityErrorText } from "./utils/identityErrorText";
+export { systemNotice } from "./utils/systemNotice";
 export { PrivacyPage } from "./components/settings/privacy/PrivacyPage";
 export type { BlockedRow } from "./components/settings/privacy/BlockedCard";
 export type { DirectoryActions } from "./components/settings/privacy/DirectoryCard";

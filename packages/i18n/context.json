@@ -916,6 +916,18 @@
       "hub": "name of the hub"
     }
   },
+  "push.identity_recovery": {
+    "note": "System notification title (web push, or the app in the background) when a recovery of the user's own identity was opened somewhere. Short: a notification title."
+  },
+  "push.recovery_approval": {
+    "note": "System notification title when a friend who named this user as recovery guardian is recovering and needs this user's approval."
+  },
+  "push.identity_recovery_admin": {
+    "note": "System notification title for a member who decides as the admin of hub {hub}: a recovery names that hub's admins as guardian and waits. {hub} is the hub name.",
+    "placeholders": {
+      "hub": "name of the hub"
+    }
+  },
   "reconnect.button": {
     "note": "Button of the banner shown when the connection to the hub was lost: tries to connect again."
   },
@@ -4016,6 +4028,15 @@
     "placeholders": {
       "list": "device labels, comma-separated"
     }
+  },
+  "identity.notice.recovery_admin_pending": {
+    "note": "In-app banner for a hub admin: someone's identity recovery names the admins of {hub} as a guardian and waits for their approve/refuse decision. {hub} is the hub name.",
+    "placeholders": {
+      "hub": "name of the hub"
+    }
+  },
+  "identity.notice.open_recovery_queue": {
+    "note": "Button on that banner: opens the hub's admin page on its Requests section, where the recovery is decided."
   },
   "identity.notice.upgrade_unlinked": {
     "placeholders": {
