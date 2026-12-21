@@ -32,6 +32,7 @@ import {
   type WavvonClient,
 } from "@wavvon/sdk";
 import i18n from "@wavvon/i18n";
+import { factorsForHubs } from "../policyFactors";
 import type {
   BackupHint,
   DraftGuardian,
@@ -84,11 +85,15 @@ async function resignForHubs(keys: IdentityKeys, policy: RecoveryPolicy, urls: s
   const wanted = new Set(urls.map(norm));
   if (named.size === wanted.size && [...wanted].every((u) => named.has(u))) return true;
   try {
+    const home_hubs = await policyHubs(urls, CALL);
     const out = await publishRecoveryPolicy(keys, {
       threshold: policy.threshold,
       wait_seconds: policy.wait_seconds,
-      home_hubs: await policyHubs(urls, CALL),
-      factors: policy.factors,
+      home_hubs,
+      // A passkey credential or an admin guardian on a hub that left the list
+      // goes with it; if that leaves fewer guardians than the threshold, the
+      // policy is refused and the page asks for a review.
+      factors: factorsForHubs(policy.factors, home_hubs),
     }, CALL);
     return out.failed.length === 0 && out.accepted.length > 0;
   } catch {
@@ -133,14 +138,14 @@ export function recoverySetupActions(): RecoverySetupActions {
 
   async function body(guardians: DraftGuardian[], threshold: number, waitDays: number) {
     const keys = await ownKeys();
-    const hubs = await readOwnHomeHubs();
+    const home_hubs = await policyHubs(await readOwnHomeHubs(), CALL);
     return {
       keys,
       body: {
         threshold,
         wait_seconds: waitDays * 86_400,
-        home_hubs: await policyHubs(hubs, CALL),
-        factors: await factorsFor(guardians),
+        home_hubs,
+        factors: factorsForHubs(await factorsFor(guardians), home_hubs),
       },
     };
   }

@@ -11,7 +11,7 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use tauri::State;
-use wavvon_identity::{Factor, FactorKind, RecoveryPolicy};
+use wavvon_identity::{Factor, FactorKind, PasskeyCredential, PolicyHub, RecoveryPolicy};
 use wavvon_sdk::recovery::{
     admin_factor, approve_as_friend, cancel_recovery, confirm_recovery_totp, decide_admin_recovery,
     enrol_recovery_totp, get_recovery_guardians, get_recovery_policy, hub_pubkey,
@@ -109,13 +109,14 @@ async fn draft(
     wait_days: u64,
 ) -> Result<PolicyDraft, String> {
     let hubs = read_own_home_hubs(state, false).await?;
+    let home_hubs = policy_hubs(&hubs, &call_opts(state))
+        .await
+        .map_err(sdk_err)?;
     Ok(PolicyDraft {
         threshold,
         wait_seconds: wait_days * 86_400,
-        home_hubs: policy_hubs(&hubs, &call_opts(state))
-            .await
-            .map_err(sdk_err)?,
-        factors: factors_for(state, guardians).await?,
+        home_hubs: home_hubs.clone(),
+        factors: factors_for_hubs(factors_for(state, guardians).await?, &home_hubs),
         sequence: None,
         issued_at: None,
     })
@@ -156,6 +157,33 @@ pub(crate) async fn recovery_save_home_hubs(
 /// with the same guardians, threshold and wait, so recovery runs at the hubs
 /// the user now chose (identity-recovery-guardians.md §3). False when that
 /// could not be done everywhere.
+/// The guardians a policy can still name once its home hubs are `hubs`: a
+/// passkey keeps the credentials registered on those hubs and is dropped when
+/// none is left; an admin guardian goes with its hub. Every other kind does
+/// not depend on the hubs.
+fn factors_for_hubs(factors: Vec<Factor>, hubs: &[PolicyHub]) -> Vec<Factor> {
+    let keys: std::collections::HashSet<&str> =
+        hubs.iter().map(|h| h.hub_pubkey.as_str()).collect();
+    factors
+        .into_iter()
+        .filter_map(|mut f| match f.kind {
+            FactorKind::Admin => f
+                .admin_hub
+                .as_deref()
+                .is_some_and(|h| keys.contains(h))
+                .then_some(f),
+            FactorKind::Passkey => {
+                f.public_data.retain(|d| {
+                    PasskeyCredential::from_datum(d)
+                        .is_ok_and(|c| keys.contains(c.hub_pubkey.as_str()))
+                });
+                (!f.public_data.is_empty()).then_some(f)
+            }
+            _ => Some(f),
+        })
+        .collect()
+}
+
 async fn resign_for_hubs(
     state: &AppState,
     identity: &wavvon_sdk::Identity,
@@ -173,11 +201,15 @@ async fn resign_for_hubs(
     let Ok(home_hubs) = policy_hubs(urls, &opts).await else {
         return false;
     };
+    // A passkey credential or an admin guardian on a hub that left the list
+    // goes with it; if that leaves fewer guardians than the threshold, the
+    // policy is refused and the page asks for a review.
+    let factors = factors_for_hubs(policy.factors.clone(), &home_hubs);
     let draft = PolicyDraft {
         threshold: policy.threshold,
         wait_seconds: policy.wait_seconds,
         home_hubs,
-        factors: policy.factors.clone(),
+        factors,
         sequence: None,
         issued_at: None,
     };
@@ -857,4 +889,47 @@ pub(crate) async fn recovery_complete(
 #[tauri::command]
 pub(crate) fn recovery_abandon() -> Result<(), String> {
     save_attempt(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn factor(kind: FactorKind, admin_hub: Option<&str>, data: &[&str]) -> Factor {
+        Factor {
+            factor_id: format!("{kind:?}"),
+            kind,
+            admin_hub: admin_hub.map(str::to_string),
+            public_data: data.iter().map(|d| d.to_string()).collect(),
+        }
+    }
+
+    fn hub(key: &str) -> PolicyHub {
+        PolicyHub {
+            url: format!("https://{key}.example"),
+            hub_pubkey: key.to_string(),
+        }
+    }
+
+    #[test]
+    fn a_hub_leaving_takes_its_passkey_credential_and_admin_guardian_with_it() {
+        let factors = vec![
+            factor(FactorKind::Totp, None, &[]),
+            factor(
+                FactorKind::Passkey,
+                None,
+                &["a|rp|01|-7|aa", "b|rp|02|-7|bb"],
+            ),
+            factor(FactorKind::Admin, Some("a"), &[]),
+        ];
+        let kept = factors_for_hubs(factors.clone(), &[hub("b")]);
+        assert_eq!(kept.len(), 2);
+        assert_eq!(kept[1].public_data, vec!["b|rp|02|-7|bb".to_string()]);
+        // A passkey with no credential left goes too.
+        let kept = factors_for_hubs(factors, &[hub("c")]);
+        assert_eq!(
+            kept.iter().map(|f| f.kind).collect::<Vec<_>>(),
+            vec![FactorKind::Totp]
+        );
+    }
 }

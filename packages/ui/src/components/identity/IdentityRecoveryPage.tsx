@@ -186,6 +186,11 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
             <SettingsCard>
               {policy.guardians.map((g) => {
                 const dead = g.kind === "passkey" && g.passkeyHubs && g.passkeyHubs.length > 0 && g.unreachableHubs?.length === g.passkeyHubs.length;
+                // A home hub added since the passkey was registered: the design
+                // asks to register it there too (identity-recovery-guardians.md §4).
+                const missing = g.kind === "passkey" && g.passkeyHubs
+                  ? (status.homeHubs ?? []).filter((h) => !g.passkeyHubs!.some((p) => p.replace(/\/+$/, "") === h.replace(/\/+$/, "")))
+                  : [];
                 return (
                   <SettingsListRow
                     key={g.factorId}
@@ -197,9 +202,17 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
                           <span key={h} className="identity-warning-text jn-line">{t("identity.guardian.unreachable", { hub: hostOf(h) })}</span>
                         ))}
                         {dead && <span className="error-text jn-line">{t("identity.guardian.unusable")}</span>}
+                        {missing.length > 0 && (
+                          <span className="identity-warning-text jn-line">{t("identity.guardian.not_registered_on", { list: missing.map(hostOf).join(", ") })}</span>
+                        )}
                       </>
                     }
                   >
+                    {missing.length > 0 && (
+                      <button type="button" className="btn-small" disabled={!!editReason} title={editReason ?? undefined} onClick={() => setWizard({ start: "guardians" })}>
+                        {t("identity.wizard.passkey.extend")}
+                      </button>
+                    )}
                     <button type="button" className="btn-small" disabled={!!editReason} title={editReason ?? undefined} onClick={() => setWizard({ start: "guardians", openKind: g.kind, drop: g.factorId })}>
                       {t("identity.guardian.replace")}
                     </button>

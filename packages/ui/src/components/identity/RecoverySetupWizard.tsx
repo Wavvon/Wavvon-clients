@@ -107,13 +107,32 @@ const clean = (url: string) => url.trim().replace(/\/+$/, "");
 
 function hostOf(url: string): string {
   try {
-    return new URL(url).host;
+    return new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? url : `https://${url}`).host.toLowerCase();
   } catch {
-    return url;
+    return url.toLowerCase();
   }
 }
 
+/** The joined or home hub a typed address names, matched by host so that
+ *  "hub.example.com" finds "https://hub.example.com". */
+function sameHub(typed: string, url: string): boolean {
+  return hostOf(typed) === hostOf(clean(url));
+}
+
 const errText = identityErrorText;
+
+/** The guardians that still stand on these home hubs: a passkey keeps the
+ *  hubs it is registered on among them (and goes when none is left), an admin
+ *  guardian goes with its hub. The signed policy drops the same. */
+function onHubs(list: DraftGuardian[], hubs: string[]): DraftGuardian[] {
+  return list.flatMap((g) => {
+    if (g.kind === "admin" && g.adminHubUrl) return hubs.includes(clean(g.adminHubUrl)) ? [g] : [];
+    if (g.kind !== "passkey" || !g.passkeyHubs) return [g];
+    const on = g.passkeyHubs.filter((h) => hubs.includes(clean(h)));
+    if (on.length === g.passkeyHubs.length) return [g];
+    return on.length ? [{ ...g, passkeyHubs: on }] : [];
+  });
+}
 
 export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, start, openKind, drop, actions, onClose }: Props) {
   const { t } = useTranslation();
@@ -126,10 +145,21 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
   const [joining, setJoining] = useState<string | null>(null);
   const hubCard = useContext(HubCardContext);
   const [guardians, setGuardians] = useState<DraftGuardian[]>(() =>
-    (policy?.guardians ?? [])
-      .filter((g) => g.factorId !== drop)
-      .map((g) => ({ factorId: g.factorId, kind: g.kind, label: g.label, place: g.place, addedAt: g.addedAt, passkeyHubs: g.passkeyHubs, friendId: g.friendId, adminHubUrl: g.adminHubUrl })),
+    onHubs(
+      (policy?.guardians ?? [])
+        .filter((g) => g.factorId !== drop)
+        .map((g) => ({ factorId: g.factorId, kind: g.kind, label: g.label, place: g.place, addedAt: g.addedAt, passkeyHubs: g.passkeyHubs, friendId: g.friendId, adminHubUrl: g.adminHubUrl })),
+      homeHubs.map(clean),
+    ),
   );
+  // Home hubs saved from this wizard take their passkey credentials and admin
+  // guardian with them, here as in the policy that gets signed.
+  useEffect(() => {
+    setGuardians((list) => {
+      const next = onHubs(list, savedHubs);
+      return next.length === list.length && next.every((g, i) => g === list[i]) ? list : next;
+    });
+  }, [savedHubs]);
   const [threshold, setThreshold] = useState<number | null>(policy?.threshold ?? null);
   const [waitDays, setWaitDays] = useState<number | null>(policy?.waitDays ?? null);
   const [enrolling, setEnrolling] = useState<GuardianKind | null>(openKind ?? null);
@@ -194,20 +224,24 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
   }
 
   useEffect(() => {
-    if (joining && joined.some((j) => clean(j.url) === joining)) {
-      setHubs((list) => (list.includes(joining) ? list : [...list, joining]));
+    const hub = joining ? joined.find((j) => sameHub(joining, j.url)) : undefined;
+    if (hub) {
+      const u = clean(hub.url);
+      setHubs((list) => (list.includes(u) ? list : [...list, u]));
       setJoining(null);
     }
   }, [joined, joining]);
 
   function addAddress() {
-    const u = clean(address);
+    const typed = clean(address);
     setAddress("");
-    if (!u || hubs.includes(u)) return;
-    if (joined.some((j) => clean(j.url) === u) || homeHubs.some((h) => clean(h) === u)) {
-      setHubs([...hubs, u]);
+    if (!typed || hubs.some((h) => sameHub(typed, h))) return;
+    const known = joined.find((j) => sameHub(typed, j.url))?.url ?? homeHubs.find((h) => sameHub(typed, h));
+    if (known) {
+      setHubs([...hubs, clean(known)]);
       return;
     }
+    const u = typed;
     if (!hubCard) {
       setError(t("identity.wizard.hubs.must_join"));
       return;

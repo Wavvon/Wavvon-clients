@@ -61,4 +61,21 @@ describe("adding a home hub by address", () => {
     expect(join).not.toHaveBeenCalled();
     expect(ticked(host)).toBe(1);
   });
+
+  it("knows a joined hub typed without its scheme", () => {
+    const join = vi.fn();
+    const { host } = render([{ url: "http://localhost:3620", name: "B" }], join);
+    addAddress(host, "localhost:3620");
+    expect(join).not.toHaveBeenCalled();
+    expect(ticked(host)).toBe(1);
+  });
+
+  it("ticks a hub joined from an address typed without its scheme", () => {
+    const join = vi.fn();
+    const { host, draw } = render([], join);
+    addAddress(host, "hub.example.com");
+    expect(join).toHaveBeenCalledWith("hub.example.com");
+    draw([{ url: "https://hub.example.com/", name: "Hub" }]);
+    expect(ticked(host)).toBe(1);
+  });
 });

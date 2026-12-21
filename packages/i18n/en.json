@@ -3486,6 +3486,7 @@
   "identity.page.policy_unknown": "Could not read your recovery settings right now.",
   "identity.guardian.unreachable": "{hub} is unreachable: this passkey can't be checked there.",
   "identity.guardian.unusable": "This guardian can't be used. Replace it.",
+  "identity.guardian.not_registered_on": "Not registered on {list} yet: register it there, so a recovery can use it from every home hub.",
   "identity.guardian.replace": "Replace",
   "identity.guardian.remove": "Remove",
   "identity.guardian.passkey_hubs": "registered on {count} of {total} home hubs",

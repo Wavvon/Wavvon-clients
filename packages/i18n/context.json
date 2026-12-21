@@ -3728,6 +3728,12 @@
       "hub": "a hub address"
     }
   },
+  "identity.guardian.not_registered_on": {
+    "note": "Warning line under a passkey recovery guardian on the identity page: some of the user's home hubs do not hold this passkey yet. The button beside it says 'Register on new home hubs'.",
+    "placeholders": {
+      "list": "comma-separated hub host names"
+    }
+  },
   "identity.guardian.passkey_hubs": {
     "placeholders": {
       "count": "hubs the passkey is registered on",
