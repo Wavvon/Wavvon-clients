@@ -107,7 +107,7 @@ export function AdmissionChallenge({ fetchPrompt: fetchChallenge, submit, onPass
   }
 
   return (
-    <div className="modal-overlay" onClick={onCancel}>
+    <div className="modal-overlay join-flow-overlay" onClick={onCancel}>
       <FocusTrap>
       <div
         className="modal challenge-modal"
