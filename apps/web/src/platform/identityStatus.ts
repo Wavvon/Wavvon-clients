@@ -1,5 +1,6 @@
 import {
   DeviceDetachedError,
+  WavvonClient,
   type HistoryMessage,
   getRecoveryPolicy,
   listRecoveryRequests,
@@ -20,8 +21,12 @@ import type {
 import { identityDb, identityKeys, KEY_STORE, loadIdentity, onAccountsChanged } from "../identity/store";
 import { getScoped, setScoped } from "../utils/accountScope";
 import { recordDeviceEvent } from "./commands/dms";
-import { homeHubSession, listOwnDevices, readOwnHomeHubs, refreshOwnControl, resetOwnHomeHubs } from "./commands/identity";
-import { clientForToken, SESSION_RETRY } from "./hubClients";
+import { homeHubSession, listOwnDevices, NotOnHomeHubError, readOwnHomeHubs, refreshOwnControl, resetOwnHomeHubs } from "./commands/identity";
+import { clientForToken, loginIdentity, SESSION_RETRY } from "./hubClients";
+import { retireDetachedSelf, retireIfDetachedWhileAway, runOwnDeviceDuties } from "./deviceDuties";
+import { keyStoreFor } from "./keyStore";
+import { loadSavedHubs } from "./storage";
+import { activeKeyStore } from "./keyStore";
 
 // The identity as every screen reads it (identity-control-ux.md §2-§6): the
 // home hubs, the recovery policy, recoveries running, who the master is, and
@@ -83,9 +88,26 @@ function readList<T>(key: string): T[] {
 }
 
 export function addIdentityNotice(notice: IdentityNotice): void {
-  const list = readList<IdentityNotice>(NOTICES_KEY).filter((n) => n.kind !== notice.kind || n.kind === "idle_warning");
+  const before = readList<IdentityNotice>(NOTICES_KEY);
+  // A second unlink before the first banner was read adds to it, never hides it.
+  if (notice.kind === "devices_unlinked") {
+    const prev = before.find((n) => n.kind === "devices_unlinked");
+    if (prev?.kind === "devices_unlinked") notice = { ...notice, labels: [...new Set([...prev.labels, ...notice.labels])] };
+  }
+  // An idle warning about a device that is now gone says nothing any more.
+  const gone = notice.kind === "devices_unlinked" ? new Set(notice.labels) : null;
+  const list = before.filter((n) => (n.kind !== notice.kind || n.kind === "idle_warning") && !(gone && n.kind === "idle_warning" && gone.has(n.label)));
   setScoped(NOTICES_KEY, JSON.stringify([...list, notice].slice(-20)));
   if (status) publish({ ...status, notices: readList<IdentityNotice>(NOTICES_KEY) });
+}
+
+/** A device of this identity is gone: its idle warning goes with it. */
+function dropIdleWarning(label: string): void {
+  const before = readList<IdentityNotice>(NOTICES_KEY);
+  const list = before.filter((n) => !(n.kind === "idle_warning" && n.label === label));
+  if (list.length === before.length) return;
+  setScoped(NOTICES_KEY, JSON.stringify(list));
+  if (status) publish({ ...status, notices: list });
 }
 
 export function dismissIdentityNotice(id: string): void {
@@ -253,7 +275,7 @@ async function importPendingHistory(accountId: string, dms: { importHistory: (h:
 
 // ---- the device layer on the home hub connection ----
 
-let layer: { accountId: string; devices: Devices; off: () => void } | null = null;
+let layer: { accountId: string; devices: Devices; off: () => void; hubUrl: string } | null = null;
 let starting: Promise<void> | null = null;
 
 /**
@@ -275,12 +297,21 @@ async function start(): Promise<void> {
     return;
   }
   stopIdentityLayer();
+  // A linked device that gave itself up stays out until it is linked again
+  // (a new link is a new subkey): starting would publish a fresh DM key under
+  // the old subkey and seat it again (multi-device-dms-plan.md §2).
+  const keys = await identityKeys(rec);
+  if (!keys.isMaster && getScoped(relinkKey(keys.publicKey))) {
+    void refreshIdentityStatus();
+    return;
+  }
   // A transfer or recovery while this device was closed: adopt the chain first.
   await refreshOwnControl().catch(() => undefined);
   let session;
   try {
     session = await homeHubSession();
-  } catch {
+  } catch (e) {
+    if (!keys.isMaster) await checkDetachedWhileAway(rec, e instanceof NotOnHomeHubError ? e.hubs : null);
     void refreshIdentityStatus();
     return;
   }
@@ -288,14 +319,56 @@ async function start(): Promise<void> {
   const devices = client.devices();
   const accountId = rec.id;
   const off = devices.onEvent((e) => onDeviceEvent(accountId, e));
-  layer = { accountId, devices, off };
+  layer = { accountId, devices, off, hubUrl: session.hub_url };
   await importPendingHistory(accountId, client.dms({ canonicalPubkey: accountId })).catch(() => undefined);
   try {
     await devices.start(session.ws ? await session.ws.eventStream() : undefined);
   } catch (e) {
     if (!(e instanceof DeviceDetachedError)) console.warn("[identity] device layer:", e);
   }
+  runDuties(accountId);
   void refreshIdentityStatus();
+}
+
+/** Set once this linked device gave itself up; per subkey, so a device
+ *  linked again (a new subkey) starts clean. */
+const relinkKey = (subkey: string) => `wavvon.detachedRetired.${subkey}`;
+
+/** Signed in to no home hub: maybe because they detached (or unlinked) this
+ *  device while it was closed, which also ends its sessions. Asked at the
+ *  home hubs when they are known, else at every hub this device had joined:
+ *  signing in anywhere else could seat it as a new member. */
+async function checkDetachedWhileAway(rec: NonNullable<Awaited<ReturnType<typeof loadIdentity>>>, hubs: string[] | null): Promise<void> {
+  const trimmed = (u: string) => u.replace(/\/+$/, "");
+  const wanted = hubs ? new Set(hubs.map(trimmed)) : null;
+  const candidates = loadSavedHubs().map((h) => trimmed(h.hub_url)).filter((u) => !wanted || wanted.has(u));
+  try {
+    const login = await loginIdentity(rec);
+    if (getScoped(relinkKey(login.keys.publicKey))) return;
+    for (const hubUrl of [...new Set(candidates)]) {
+      const client = new WavvonClient({ hubUrl, identity: login.keys, retry: SESSION_RETRY, keyStore: keyStoreFor(login.accountId) });
+      const found = await retireIfDetachedWhileAway(client).catch(() => null);
+      if (!found) continue;
+      setScoped(relinkKey(login.keys.publicKey), "1");
+      addIdentityNotice({ id: crypto.randomUUID(), kind: "device_detached" });
+      return;
+    }
+  } catch (e) {
+    console.warn("[identity] could not check whether this device was detached:", e);
+  }
+}
+
+/** The master's steps on its own list (deviceDuties.ts); one run at a time. */
+let duties: Promise<void> | null = null;
+function runDuties(accountId: string): void {
+  const current = layer;
+  if (!current || current.accountId !== accountId || duties) return;
+  duties = runOwnDeviceDuties(current.devices, activeKeyStore(), accountId, current.hubUrl)
+    .then((labels) => {
+      if (labels.length) addIdentityNotice({ id: crypto.randomUUID(), kind: "devices_unlinked", labels });
+    })
+    .catch((e) => console.warn("[identity] device duties:", e))
+    .finally(() => { duties = null; });
 }
 
 export function stopIdentityLayer(): void {
@@ -327,12 +400,32 @@ function onDeviceEvent(accountId: string, e: DeviceEvent): void {
     case "device_idle_warning":
       addIdentityNotice({ id: crypto.randomUUID(), kind: "idle_warning", label: e.label, detachesAt: e.detachesAt });
       return;
-    case "device_detached":
-      addIdentityNotice({ id: crypto.randomUUID(), kind: "device_detached", idleDays: e.idleDays });
+    case "device_detached": {
+      const devices = layer?.devices;
+      const subkey = devices?.ownCert().subkey_pubkey;
       stopIdentityLayer();
+      // Marked before the retirement goes out, so no restart in between
+      // publishes a fresh key under this subkey.
+      if (e.mustRelink && subkey) setScoped(relinkKey(subkey), "1");
+      void (devices ? retireDetachedSelf(devices) : Promise.resolve()).then(() => {
+        // The master gives up the detached device and publishes a fresh one;
+        // any other device has to be linked again.
+        if (e.mustRelink) addIdentityNotice({ id: crypto.randomUUID(), kind: "device_detached", idleDays: e.idleDays });
+        else void startIdentityLayer();
+      });
+      return;
+    }
+    case "device_added":
+      if (e.own) runDuties(accountId);
+      return;
+    case "device_removed":
+      if (e.own) dropIdleWarning(e.label);
       return;
     case "devices_changed":
-      if (e.identityId === status?.identityId) void refreshIdentityStatus();
+      if (e.identityId === status?.identityId) {
+        runDuties(accountId);
+        void refreshIdentityStatus();
+      }
       return;
     default:
       return;

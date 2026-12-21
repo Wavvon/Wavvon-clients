@@ -3449,6 +3449,7 @@
   "identity.notice.detached_idle": "Este dispositivo se desvinculó tras {days} días sin uso. Vuelve a vincularlo desde tu dispositivo maestro.",
   "identity.notice.remove_account": "Quitar de este dispositivo",
   "identity.notice.upgrade_unlinked": "Esta actualización cambió cómo funcionan las identidades. Se quitaron estas identidades de este dispositivo: {list}. Vuelve a vincular este dispositivo desde tu dispositivo maestro.",
+  "identity.notice.devices_unlinked": "Desvinculados definitivamente, porque ya no se usaban: {list}. Vuelve a vincularlos desde este dispositivo si aún los usas.",
   "identity.notice.dismiss": "Descartar",
   "identity.page.title": "Identidad y recuperación",
   "identity.page.attention": "Necesita un hub principal o recuperación",
