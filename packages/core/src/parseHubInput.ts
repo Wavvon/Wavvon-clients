@@ -204,10 +204,11 @@ export function parseHubInput(raw: string): HubInputResult | null {
   // Plain hostname — normalise to https (http for localhost/loopback)
   const isLocal =
     trimmed.startsWith("localhost") || trimmed.startsWith("127.");
-  return {
-    hubUrl: `${isLocal ? "http" : "https"}://${trimmed}`,
-    inviteCode: "",
-  };
+  const withScheme = `${isLocal ? "http" : "https"}://${trimmed}`;
+  // A link copied without its scheme still carries its path or query: read
+  // it as the URL it is, so an invite keeps its code.
+  if (/[/?#]/.test(trimmed)) return parseHubInput(withScheme);
+  return { hubUrl: withScheme, inviteCode: "" };
 }
 
 /**

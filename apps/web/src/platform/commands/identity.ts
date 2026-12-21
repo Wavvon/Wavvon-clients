@@ -1,5 +1,6 @@
 import type { HomeHubList, SignedPrefsBlob } from "@shared/types";
 import type { PublicHubProfile } from "@wavvon/ui";
+import { loadSavedHubs } from "../storage";
 import {
   NoHomeHubError,
   PairingError,
@@ -111,8 +112,10 @@ export async function readOwnHomeHubs(fresh = false): Promise<string[]> {
   const hubs = sessionHubs();
   // A master on no hub at all cannot have chosen one: home hubs are picked
   // among joined hubs. A linked device always arrives with them, so for it
-  // no hub to ask stays "unknown".
-  if (!hubs.length && keys.isMaster) return [];
+  // no hub to ask stays "unknown". Neither is a master whose saved hubs have
+  // no session yet (just after a load): "none" there would let the wizard
+  // start empty and replace the list.
+  if (!hubs.length && keys.isMaster && !loadSavedHubs().length) return [];
   if (!hubs.length) throw new Error("no hub to ask");
   const list = await readHomeHubs(hubs, keys.chain, CALL);
   const out = (list?.hubs ?? []).map(trim);
@@ -129,7 +132,9 @@ export async function chooseHomeHubs(urls: string[]): Promise<{ accepted: string
   const keys = await ownKeys();
   // A hub must have met the identity to hold its list: one added by address is
   // joined first, and the list is not signed with a hub this client is not on.
-  const joined = new Set(sessionHubs());
+  // A joined hub that is down right now is still joined: it just misses the
+  // list, like any hub that does not answer.
+  const joined = new Set([...sessionHubs(), ...loadSavedHubs().map((h) => trim(h.hub_url))]);
   const unjoined = urls.map(trim).filter((u) => !joined.has(u));
   if (unjoined.length) throw new Error(`join_first:${unjoined.join(", ")}`);
   const previous = ownHomeHubs?.identityId === keys.identityId ? ownHomeHubs.hubs : [];

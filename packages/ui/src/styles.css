@@ -9445,6 +9445,12 @@ a.embed-title:hover {
 .identity-modal-overlay {
   z-index: 9500;
 }
+
+/* Joining a hub can start inside Settings (the recovery wizard adds a home hub
+   by address), so the join dialog and its follow-ups open above it. */
+.join-flow-overlay {
+  z-index: 9300;
+}
 .identity-modal {
   width: min(560px, calc(100vw - 32px));
   max-height: calc(100vh - 32px);
