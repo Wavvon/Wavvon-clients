@@ -1,6 +1,7 @@
 import type { ClientMessage, EventStream, RawClientMessage, RttStats, WsEvent } from "@wavvon/sdk";
 import { clientForToken } from "./hubClients";
 import type { User } from "@wavvon/ui";
+import { absoluteCrest } from "@wavvon/ui";
 
 /** How often to probe. Two seconds keeps the readout feeling live without
  *  making the measurement itself part of the traffic it measures. */
@@ -91,7 +92,7 @@ export class HubWebSocket {
   private reauthTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(
-    hub_url: string,
+    private hub_url: string,
     token: string,
     private hub_id: string,
     private handlers: WsHandlers,
@@ -197,7 +198,8 @@ export class HubWebSocket {
         (tagged.avatar as string | null) ?? null,
         (tagged.name_color as string | null) ?? null,
         this.hub_id,
-        "crest" in tagged ? ((tagged.crest as User["crest"]) ?? null) : undefined,
+        // A cached crest image is a path on the hub, as on /users.
+        "crest" in tagged ? (absoluteCrest({ crest: (tagged.crest as User["crest"]) ?? null }, this.hub_url).crest ?? null) : undefined,
       );
     } else if (type === "member_status") {
       h.onMemberStatus?.(

@@ -942,7 +942,11 @@ impl Dispatcher {
                 if let Some(crest) = crest {
                     fields["crest"] = serde_json::to_value(crest).unwrap_or_default();
                 }
-                self.emit("member-updated", fields)
+                // A cached crest image is a path on the hub, as on /users.
+                self.emit(
+                    "member-updated",
+                    crate::admin::with_absolute_crest(fields, &self.hub_url),
+                )
             }
             Event::SoundboardPlayed {
                 channel_id,

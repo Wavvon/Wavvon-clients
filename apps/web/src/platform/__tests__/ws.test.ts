@@ -89,6 +89,20 @@ describe("HubWebSocket on the SDK stream", () => {
     expect(onLagged).toHaveBeenCalledWith("hub-1");
   });
 
+  it("passes on a member's crest: an image path made a hub URL, null taken off, absent kept", async () => {
+    const onMemberUpdated = vi.fn();
+    await open({ onMemberUpdated });
+    const base = { type: "member_updated", public_key: "pk", display_name: "A", avatar: null, name_color: null };
+    stream.emit({ ...base, crest: { hub_url: "https://hub.example", level: 0, image_url: "/crests/image/ab" } });
+    stream.emit({ ...base, crest: null });
+    stream.emit(base);
+    expect(onMemberUpdated.mock.calls.map((c) => c[5])).toEqual([
+      { hub_url: "https://hub.example", level: 0, image_url: "https://hub.example/crests/image/ab" },
+      null,
+      undefined,
+    ]);
+  });
+
   it("says so about a frame the SDK does not know and about one nobody handles", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     await open();
