@@ -23,8 +23,8 @@ export async function createDesktopIdentity(page: Page, displayName?: string): P
 
 /**
  * Join the hub the live suite is pointed at, then make it the identity's home
- * hub unless `opts.homeHub` is false: DMs, voice and linking a device all need
- * one, and nothing picks it by itself.
+ * hub unless `opts.homeHub` is false: DMs and linking a device need one (voice
+ * does not), and nothing picks it by itself.
  *
  * Desktop does not land on the WelcomeScreen the way web does: with an
  * identity but no hubs it shows its own empty state ("No hubs connected") and
