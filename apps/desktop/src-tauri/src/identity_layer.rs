@@ -165,13 +165,20 @@ pub(crate) async fn choose_home_hubs(state: &AppState, urls: &[String]) -> Resul
         return Err(format!("join_first:{}", unjoined.join(", ")));
     }
     // The user waits on this: a hub that does not answer gets one retry, not
-    // the six a background call gets, and the others take the list anyway.
+    // the six a background call gets, each cut short, and the others take
+    // the list anyway. A list and a chain are small: a hub that is up answers
+    // well inside the limit.
+    let quick = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(3))
+        .timeout(std::time::Duration::from_secs(3))
+        .build()
+        .unwrap_or_else(|_| state.http_client.clone());
     let opts = wavvon_sdk::HubCallOptions {
+        http: Some(quick),
         retry: wavvon_sdk::retry::RetryPolicy {
             max_attempts: 2,
             ..Default::default()
         },
-        ..call_opts(state)
     };
     let out = wavvon_sdk::publish_home_hubs(&identity, &urls, &previous, &opts)
         .await
