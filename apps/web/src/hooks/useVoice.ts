@@ -7,6 +7,7 @@ import { playSound, playVoiceTone, formatPubkey, isVoiceJoinNotGranted } from "@
 import { useBatchedAnnouncement, ROOM_MAP_ATTENUATION, heardSpeakers } from "@wavvon/ui";
 import i18n from "@wavvon/i18n";
 import type { VoiceParticipant, MeInfo, SoundboardClip } from "@shared/types";
+import { mergeRoster } from "../utils/voiceRoster";
 import { getScoped, setScoped } from "../utils/accountScope";
 import { loadPttConfig } from "../utils/pttConfig";
 import { VoiceSession, type AudioProfileConfig } from "../platform/voice";
@@ -643,7 +644,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
         return next;
       });
     } else if (m.participants) {
-      setVoicePartByChannel((prev) => ({ ...prev, [channelId]: m.participants! }));
+      setVoicePartByChannel((prev) => ({ ...prev, [channelId]: mergeRoster(prev[channelId], m.participants!) }));
     }
   }
 
