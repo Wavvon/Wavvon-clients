@@ -327,3 +327,15 @@ describe("inviteFromSearch", () => {
     expect(inviteFromSearch("?invite=" + encodeURIComponent("https://hub.example/"))).toEqual({ ok: false, reason: "no_code" });
   });
 });
+
+describe("parseHubInput — a link copied without its scheme", () => {
+  it("keeps the invite code of a join link", () => {
+    expect(parseHubInput("localhost:3630/join/gammainv")).toEqual({ hubUrl: "http://localhost:3630", inviteCode: "gammainv" });
+    expect(parseHubInput("hub.example/join/abc")).toEqual({ hubUrl: "https://hub.example", inviteCode: "abc" });
+  });
+
+  it("leaves a bare host as it was", () => {
+    expect(parseHubInput("hub.example")).toEqual({ hubUrl: "https://hub.example", inviteCode: "" });
+    expect(parseHubInput("127.0.0.1:3620")).toEqual({ hubUrl: "http://127.0.0.1:3620", inviteCode: "" });
+  });
+});

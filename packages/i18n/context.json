@@ -3740,6 +3740,12 @@
       "hub": "a hub address"
     }
   },
+  "identity.guardian.not_registered_on": {
+    "note": "Warning line under a passkey recovery guardian on the identity page: some of the user's home hubs do not hold this passkey yet. The button beside it says 'Register on new home hubs'.",
+    "placeholders": {
+      "list": "comma-separated hub host names"
+    }
+  },
   "identity.guardian.passkey_hubs": {
     "placeholders": {
       "count": "hubs the passkey is registered on",
@@ -4057,5 +4063,14 @@
   },
   "identity.error.join_first": {
     "note": "Shown when the user tries to make a hub their home hub without having joined it. {hubs} = the hub addresses, comma-separated."
+  },
+  "identity.wizard.hubs.joining": {
+    "note": "Recovery setup wizard, home hubs step: shown while a hub typed by address is being joined through the join dialog.",
+    "placeholders": {
+      "hub": "the host name of the hub being joined"
+    }
+  },
+  "identity.wizard.hubs.stop_waiting": {
+    "note": "Recovery setup wizard, home hubs step: link after the joining message, for when the user closed the join dialog and stops waiting for that hub."
   }
 }
