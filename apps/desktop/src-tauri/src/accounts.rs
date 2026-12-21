@@ -586,6 +586,10 @@ pub(crate) fn active_whisper_optout_path() -> Result<PathBuf, String> {
     Ok(active_account_dir()?.join("whisper_optout.json"))
 }
 
+pub(crate) fn active_local_settings_path() -> Result<PathBuf, String> {
+    Ok(active_account_dir()?.join("local_settings.json"))
+}
+
 pub(crate) fn active_default_profile_path() -> Result<PathBuf, String> {
     Ok(active_account_dir()?.join("default_profile.json"))
 }
