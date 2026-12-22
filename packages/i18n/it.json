@@ -3906,6 +3906,7 @@
   "refusal.colour_must_look_like_rrggbb": "il colore deve avere la forma '#'rrggbb",
   "refusal.content_is_required": "il contenuto è obbligatorio",
   "refusal.conv_id_does_not_match_the": "conv_id non corrisponde alla conversazione",
+  "refusal.conversation_id_does_not_belong_to": "conversation_id non appartiene a questi membri",
   "refusal.conversation_not_found": "Conversazione non trovata",
   "refusal.could_not_allocate_a_unique_room": "Impossibile assegnare un nome di stanza univoco",
   "refusal.could_not_reach_the_inviting_hub": "Impossibile raggiungere l''hub che ti ha invitato. Potrebbe essere offline o il suo URL potrebbe essere cambiato.",
