@@ -4,6 +4,7 @@ import { useOlderPages } from "./useOlderPages";
 import type { AllianceInfo, AllianceSharedChannel, Message } from "../types";
 import { sendToAllianceChannel, errorText } from "../utils/allianceSend";
 import { mergeMissedMessages } from "../utils/mergeMissedMessages";
+import type { StickerToSend } from "../components/stickers/chatStickerActions";
 
 // The alliance axis of a hub: which alliances this hub is in, which channels
 // each one shares, and — for a channel hosted on the *other* hub — reading and
@@ -33,7 +34,10 @@ export interface AllianceDeps {
   /** Oldest first. `before` is the id of the oldest message held, for
    *  scrollback; absent for the newest page. */
   getChannelMessages: (allianceId: string, channelId: string, before?: string) => Promise<Message[]>;
-  sendChannelMessage: (allianceId: string, channelId: string, content: string, attachmentIds?: string[]) => Promise<void>;
+  sendChannelMessage: (allianceId: string, channelId: string, content: string, attachmentIds?: string[], stickerId?: string) => Promise<void>;
+  /** Has the hub that owns the channel hold a sticker, and answers its id
+   *  there. Absent where the hub cannot (`alliance.stickers`). */
+  ensureChannelSticker?: (allianceId: string, channelId: string, sticker: StickerToSend) => Promise<{ id: string }>;
   /** A file for the channel, held by the hub that owns it until a message
    *  claims it. Absent where the hub cannot take one (`alliance.attachments`). */
   uploadChannelFile?: (allianceId: string, channelId: string, file: File, asFile: boolean) => Promise<{ id: string }>;
@@ -62,6 +66,8 @@ export interface AlliancesReturn {
   sendAllianceMessage: (content: string, files?: { file: File; asFile: boolean }[]) => Promise<boolean>;
   /** A recorded voice message, a message of its own. Throws, so the recorder can say why. */
   sendAllianceVoice: (file: File) => Promise<void>;
+  /** A sticker, a message of its own. Throws, so the picker can say why. */
+  sendAllianceSticker: (sticker: StickerToSend) => Promise<void>;
   /** The message list's element and scroll handler, so nearing its top loads
    *  the page before. */
   allianceScrollback: AllianceScrollback;
@@ -203,6 +209,16 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
     return ok;
   }
 
+  async function sendAllianceSticker(sticker: StickerToSend): Promise<void> {
+    if (!selectedAllianceChannel || !deps.ensureChannelSticker) return;
+    const { alliance_id, channel } = selectedAllianceChannel;
+    const seq = openSeqRef.current;
+    const { id } = await deps.ensureChannelSticker(alliance_id, channel.channel_id, sticker);
+    await deps.sendChannelMessage(alliance_id, channel.channel_id, "", undefined, id);
+    const fresh = await deps.getChannelMessages(alliance_id, channel.channel_id).catch(() => null);
+    if (fresh && seq === openSeqRef.current) setAllianceMessages(fresh);
+  }
+
   async function sendAllianceVoice(file: File): Promise<void> {
     if (!selectedAllianceChannel || !deps.uploadChannelFile) return;
     const { alliance_id, channel } = selectedAllianceChannel;
@@ -228,6 +244,7 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
     clearSelectedAllianceChannel,
     sendAllianceMessage,
     sendAllianceVoice,
+    sendAllianceSticker,
     allianceScrollback: { ref: allianceListRef, onScroll: loadOlder },
   };
 }

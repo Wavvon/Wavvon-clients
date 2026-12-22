@@ -12,6 +12,8 @@ import { MessageEmbeds } from "./MessageEmbeds";
 import { AlliancePeoplePanel, type AlliancePeopleActions } from "./AlliancePeoplePanel";
 import { allianceChannelIcon } from "../layout/channelSidebarLayout";
 import { StickerMessage } from "../stickers/StickerMessage";
+import type { StickerActions } from "../stickers/stickerActions";
+import { chatStickerActions, type StickerToSend } from "../stickers/chatStickerActions";
 import { ReplyIcon } from "../Icons";
 import { ChannelComposer } from "./ChannelComposer";
 import { markdownToPlain } from "../../utils/plainText";
@@ -73,6 +75,10 @@ interface Props {
   /** A recorded voice message, a message of its own. */
   onSendVoice?: (file: File) => Promise<void>;
   onVoiceError?: (msg: string) => void;
+  /** The active hub's stickers, and sending one here; absent where the hubs
+   *  cannot carry them (`alliance.stickers`). */
+  stickers?: StickerActions;
+  onSendSticker?: (sticker: StickerToSend) => Promise<void>;
   onOpenImage: (src: string, alt: string) => void;
   /** The live connection readout. Here as well as in ChannelHeader because a
    *  control with one fixed home has to be in every view that can be the
@@ -104,6 +110,8 @@ export function AllianceView({
   files,
   onSendVoice,
   onVoiceError,
+  stickers,
+  onSendSticker,
   onOpenImage,
   connectionStatus,
   people,
@@ -117,6 +125,8 @@ export function AllianceView({
   const inputRef = useRef<HTMLInputElement>(null);
   const allianceId = selectedAllianceChannel.alliance_id;
   const channelId = selectedAllianceChannel.channel.channel_id;
+  // A sticker seen here can be saved; it is in no pack of this hub.
+  const readStickers = stickers ? { ...stickers, canManagePacks: false } : undefined;
   const [polls, setPolls] = useState<Poll[]>([]);
   const [showPollComposer, setShowPollComposer] = useState(false);
   const [showEvents, setShowEvents] = useState(false);
@@ -212,9 +222,7 @@ export function AllianceView({
                     />
                   ) : null;
                 })()}
-                {m.sticker && (stickerHub(m.sticker.url)
-                  ? <StickerMessage sticker={m.sticker} hubUrl={stickerHub(m.sticker.url) as string} onError={() => undefined} />
-                  : <span className="muted">{t("stickers.unavailable_now")}</span>)}
+                {m.sticker && <AllianceSticker sticker={m.sticker} hubUrl={hubUrl} actions={readStickers} onError={onVoiceError} />}
                 {m.attachments && m.attachments.length > 0 && (
                   <MessageAttachments items={m.attachments} hubUrl={hubUrl} onImageClick={onOpenImage} />
                 )}
@@ -250,6 +258,7 @@ export function AllianceView({
         files={files}
         onSendVoice={onSendVoice}
         onVoiceError={onVoiceError}
+        stickers={stickers && onSendSticker && onVoiceError ? { channelId, actions: chatStickerActions(stickers, onSendSticker), onError: onVoiceError } : undefined}
       />
       </>)}
       {showPollComposer && pollActions && (
@@ -292,4 +301,16 @@ export function AllianceView({
       )}
     </>
   );
+}
+
+/** A sticker in a shared channel: read through this hub (a relative
+ *  `/alliances/...` url) or, from an older hub, at its origin. */
+function AllianceSticker({ sticker, hubUrl, actions, onError }: { sticker: NonNullable<Message["sticker"]>; hubUrl?: string; actions?: StickerActions; onError?: (msg: string) => void }) {
+  const { t } = useTranslation();
+  if (sticker.url.startsWith("/alliances/") && hubUrl) {
+    return <StickerMessage sticker={sticker} hubUrl={hubUrl} src={hubUrl.replace(/\/$/, "") + sticker.url} actions={actions} onError={onError ?? (() => undefined)} />;
+  }
+  const origin = stickerHub(sticker.url);
+  if (!origin) return <span className="muted">{t("stickers.unavailable_now")}</span>;
+  return <StickerMessage sticker={sticker} hubUrl={origin} actions={actions} onError={onError ?? (() => undefined)} />;
 }

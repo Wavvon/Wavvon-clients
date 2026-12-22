@@ -142,7 +142,7 @@ export function StickerPicker({ channelId, actions, onError }: Props) {
                   stickers={activePack?.stickers ?? []}
                   hubUrl={actions.hubUrl}
                   sending={sending}
-                  onPick={(s) => void send(() => actions.sendPackSticker(channelId, s.id))}
+                  onPick={(s) => void send(() => actions.sendPackSticker(channelId, s))}
                 />
               )}
               {packsFailed && (

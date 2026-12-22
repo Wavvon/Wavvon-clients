@@ -105,6 +105,9 @@ pub(crate) struct DmMessageInfo {
     /// An event or an answer to one, when the message carries one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event: Option<wavvon_sdk::DmEventMessage>,
+    /// A sticker with its bytes, when the message carries one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sticker: Option<wavvon_sdk::DmSticker>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]

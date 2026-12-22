@@ -211,7 +211,7 @@ fn unreadable_key(e: &Error) -> &'static str {
 }
 
 fn message_info(m: DmMessage) -> DmMessageInfo {
-    let (content, attachments, unreadable, guardian, poll, event) = match m.content {
+    let (content, attachments, unreadable, guardian, poll, event, sticker) = match m.content {
         Ok(plain) => (
             plain.content,
             attachment_infos(&plain.attachments),
@@ -219,11 +219,13 @@ fn message_info(m: DmMessage) -> DmMessageInfo {
             plain.guardian,
             plain.poll,
             plain.event,
+            plain.sticker,
         ),
         Err(e) => (
             String::new(),
             Vec::new(),
             Some(unreadable_key(&e).to_string()),
+            None,
             None,
             None,
             None,
@@ -243,6 +245,7 @@ fn message_info(m: DmMessage) -> DmMessageInfo {
         guardian,
         poll,
         event,
+        sticker,
     }
 }
 
@@ -356,6 +359,7 @@ pub(crate) async fn send_dm_item(
     content: String,
     poll: Option<wavvon_sdk::DmPollMessage>,
     event: Option<wavvon_sdk::DmEventMessage>,
+    sticker: Option<wavvon_sdk::DmSticker>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let (dms, _) = home_dms(&state).await?;
@@ -365,6 +369,7 @@ pub(crate) async fn send_dm_item(
             content,
             poll,
             event,
+            sticker,
             ..Default::default()
         },
     )

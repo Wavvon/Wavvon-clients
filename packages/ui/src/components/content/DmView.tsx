@@ -1,6 +1,9 @@
 import React, { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { DmMessage, Attachment, User, Conversation, DmPoll, DmEvent, Poll, RsvpStatus } from "../../types";
+import type { DmMessage, Attachment, User, Conversation, DmPoll, DmEvent, DmSticker, Poll, RsvpStatus } from "../../types";
+import type { StickerActions } from "../stickers/stickerActions";
+import { StickerMessage } from "../stickers/StickerMessage";
+import { chatStickerActions, dmStickerOf, stickerOfDm } from "../stickers/chatStickerActions";
 import type { DmNotice, DmSecurityState } from "../../identityTypes";
 import { formatPubkey, meAction, colorForKey, formatFullTimestamp, formatRelative } from "@wavvon/core";
 import { MessageAttachments, PendingAttachments } from "../Attachments";
@@ -24,6 +27,7 @@ export interface DmItemMessage {
   content: string;
   poll?: DmPoll;
   event?: DmEvent;
+  sticker?: DmSticker;
 }
 
 const RSVP_LABEL = {
@@ -71,6 +75,10 @@ interface Props {
   /** Sends a poll, vote, event or answer into the conversation; without it a
    *  DM offers neither and shows them as their text. */
   onSendItem?: (conversationId: string, item: DmItemMessage) => Promise<void>;
+  /** The active hub's stickers: the picker, and saving one seen here. A
+   *  sticker sent here is sealed into the message with its bytes. */
+  stickers?: StickerActions;
+  onStickerError?: (msg: string) => void;
 }
 
 const NOTICE_KEY = {
@@ -133,6 +141,8 @@ export function DmView({
   guardianAnswers,
   onGuardianAnswer,
   onSendItem,
+  stickers,
+  onStickerError,
 }: Props) {
   const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -147,6 +157,14 @@ export function DmView({
   );
 
   const send = (item: DmItemMessage) => onSendItem!(conversationId, item);
+  const dmStickers = stickers && onSendItem
+    ? chatStickerActions(stickers, async (s) => {
+        const sticker = await dmStickerOf(s, stickers.hubUrl, stickers.joinedHubUrls);
+        await send({ content: t("dm.items.sticker_content", { name: s.name }), sticker });
+      })
+    : undefined;
+  // A sticker seen in a DM can be saved; it is in no pack of this hub.
+  const readStickers = stickers ? { ...stickers, canManagePacks: false } : undefined;
 
   async function vote(poll: Poll, optionId: string): Promise<Poll> {
     await send({
@@ -284,9 +302,13 @@ export function DmView({
                   {lockIcon}
                 </span>
                 <span className="message-main">
-                  <span className="message-content">
-                    <MessageContent content={m.content} knownNames={knownDisplayNames} myName={myDisplayName} />
-                  </span>
+                  {m.sticker ? (
+                    <DmStickerItem sticker={m.sticker} hubUrl={stickers?.hubUrl ?? ""} actions={readStickers} onError={onStickerError ?? (() => {})} />
+                  ) : (
+                    <span className="message-content">
+                      <MessageContent content={m.content} knownNames={knownDisplayNames} myName={myDisplayName} />
+                    </span>
+                  )}
                   {m.attachments && m.attachments.length > 0 && (
                     <MessageAttachments items={m.attachments} onImageClick={onOpenImage} />
                   )}
@@ -357,6 +379,7 @@ export function DmView({
         onShowPollComposer={onSendItem && !security?.conflict ? () => setShowPollComposer(true) : undefined}
         onSendVoice={onSendVoice}
         onVoiceError={onVoiceError}
+        stickers={dmStickers && !security?.conflict && onStickerError ? { channelId: conversationId, actions: dmStickers, onError: onStickerError } : undefined}
       />
       {showPollComposer && onSendItem && (
         <PollComposer
@@ -418,4 +441,9 @@ export function DmView({
       )}
     </>
   );
+}
+
+function DmStickerItem({ sticker, hubUrl, actions, onError }: { sticker: DmSticker; hubUrl: string; actions?: StickerActions; onError: (msg: string) => void }) {
+  const shown = stickerOfDm(sticker);
+  return <StickerMessage sticker={shown} hubUrl={hubUrl} src={shown.url} actions={actions} onError={onError} />;
 }

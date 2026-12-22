@@ -198,6 +198,7 @@ export function useDms({
           guardian: m.guardian,
           poll: m.poll,
           event: m.event,
+          sticker: m.sticker,
         })),
       }));
     } catch (e) {
@@ -224,6 +225,7 @@ export function useDms({
       content: item.content,
       poll: item.poll ?? null,
       event: item.event ?? null,
+      sticker: item.sticker ?? null,
     }).catch((e: unknown) => {
       throw new Error(String(e) === "dm:recipient_has_no_devices" ? i18n.t("dm.items.no_devices") : presentDmError(e));
     });

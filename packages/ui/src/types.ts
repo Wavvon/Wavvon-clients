@@ -26,6 +26,7 @@ export type {
   DmGuardian,
   DmPoll,
   DmEvent,
+  DmSticker,
   AllianceInfo,
   AllianceMemberInfo,
   AllianceDetail,

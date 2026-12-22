@@ -48,7 +48,7 @@ import {
   type StickerActions,
   PinnedMessagesModal,
 } from "@wavvon/ui";
-import type { AllianceChatActions, AlliancePeopleActions, DmItemMessage, AllianceScrollback, DmSecurityState, PendingFilesState } from "@wavvon/ui";
+import type { AllianceChatActions, AlliancePeopleActions, DmItemMessage, AllianceScrollback, DmSecurityState, PendingFilesState, StickerToSend } from "@wavvon/ui";
 import { absoluteCrest, withProgramNames } from "@wavvon/ui";
 
 function domainOf(url: string): string {
@@ -188,6 +188,7 @@ interface Props {
   onSendDmVoice?: (file: File) => Promise<void>;
   allianceFiles?: PendingFilesState;
   onSendAllianceVoice?: (file: File) => Promise<void>;
+  onSendAllianceSticker?: (sticker: StickerToSend) => Promise<void>;
   onDmAddPeople?: (pubkeys: string[]) => void;
   onDmLeaveGroup?: () => void;
   onSendAllianceMessage: () => void;

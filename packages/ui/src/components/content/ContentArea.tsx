@@ -37,6 +37,7 @@ import { ChannelMessageList } from "./ChannelMessageList";
 import { VoiceStage, type VoiceStageInfo } from "./VoiceStage";
 import type { MessageRowActions } from "./MessageRow";
 import type { StickerActions } from "../stickers/stickerActions";
+import type { StickerToSend } from "../stickers/chatStickerActions";
 import { DmView, type DmItemMessage } from "./DmView";
 import { CloseIcon } from "../Icons";
 import { FocusTrap } from "../FocusTrap";
@@ -138,6 +139,8 @@ interface Props {
   /** Files for the next alliance message; absent where the hubs cannot carry them. */
   allianceFiles?: PendingFilesState;
   onSendAllianceVoice?: (file: File) => Promise<void>;
+  /** Sends a sticker to the open alliance channel; absent without `alliance.stickers`. */
+  onSendAllianceSticker?: (sticker: StickerToSend) => Promise<void>;
   onSendAllianceMessage: () => void;
   onPingTyping: () => void;
   onPingDmTyping: () => void;
@@ -236,7 +239,7 @@ export function ContentArea({
   messagesEndRef, messagesEndChannelRef, messagesContainerRef, messageInputRef,
   onReconnect, onToggleReaction, onSetReplyTarget,
   onSaveEdit, onCancelEdit, onStartEdit, onDeleteMessage,
-  onSend, onSendDm, dmSecurity, onAcceptDmIdentity, onAcceptDmDevice, dmGuardianAnswers, onDmGuardianAnswer, onSendDmItem, onSendDmVoice, allianceFiles, onSendAllianceVoice, onSendAllianceMessage,
+  onSend, onSendDm, dmSecurity, onAcceptDmIdentity, onAcceptDmDevice, dmGuardianAnswers, onDmGuardianAnswer, onSendDmItem, onSendDmVoice, allianceFiles, onSendAllianceVoice, onSendAllianceSticker, onSendAllianceMessage,
   onPingTyping, onPingDmTyping,
   onSetPendingAttachments, onAttachFiles,
   onOpenEditDescription, onShowChannel, firstNotifyingMessageId, onClearFirstNotify, firstUnreadId, onMarkRead, onScrollToMessage,
@@ -553,6 +556,8 @@ export function ContentArea({
               guardianAnswers={dmGuardianAnswers}
               onGuardianAnswer={onDmGuardianAnswer}
               onSendItem={onSendDmItem}
+              stickers={stickerActions}
+              onStickerError={onError}
               onSendVoice={onSendDmVoice}
               onVoiceError={onError}
             />
@@ -752,6 +757,8 @@ export function ContentArea({
             files={allianceFiles}
             onSendVoice={onSendAllianceVoice}
             onVoiceError={onError}
+            stickers={stickerActions}
+            onSendSticker={onSendAllianceSticker}
             onOpenImage={onOpenImage}
             chat={allianceChatActions}
             myPubkey={publicKey}
