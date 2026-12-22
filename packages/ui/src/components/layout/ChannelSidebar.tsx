@@ -771,7 +771,7 @@ export function ChannelSidebar({
                                 key={c.channel_id}
                                 className="channel-item alliance-category"
                                 style={{ paddingLeft: indentPx }}
-                                title={`Hosted on ${c.hub_name}`}
+                                title={onJoinAllianceVoice && allianceChannelOffersVoiceJoin(c) ? t("channel.sidebar.dblclick_join") : `Hosted on ${c.hub_name}`}
                               >
                                 {allianceChannelIcon(c)} {c.channel_name}
                               </li>
