@@ -685,7 +685,9 @@ export default function App({ initialView }: AppProps = {}) {
         setRefusedHubs((prev) => new Map(prev).set(getActiveHubId()!, sessionRefusal));
         setChannels([]);
         setUsers([]);
-        setConversations([]);
+        // Not the conversations: they live on the home hubs and follow the
+        // person to every hub, including one that refuses them (#912).
+        void listConversations().then(setConversations).catch(() => {});
         setSelectedChannel(null);
         return;
       }
@@ -708,13 +710,13 @@ export default function App({ initialView }: AppProps = {}) {
         if (hubIdForLobbyCheck) {
           setLobbyHubs((prev) => new Set([...prev, hubIdForLobbyCheck]));
         }
-        // Drop whatever channel/user/conversation data is left over from a
+        // Drop whatever channel and user data is left over from a
         // previously active member hub — the lobby screen replaces the main
         // content area, but the persistent hub sidebar renders straight off
         // this state and would otherwise show a stale, unrelated hub's data.
         setChannels([]);
         setUsers([]);
-        setConversations([]);
+        if (convs.status === "fulfilled") setConversations(convs.value);
         setSelectedChannel(null);
         return;
       }
@@ -736,7 +738,7 @@ export default function App({ initialView }: AppProps = {}) {
       if (refusal) {
         setChannels([]);
         setUsers([]);
-        setConversations([]);
+        if (convs.status === "fulfilled") setConversations(convs.value);
         setSelectedChannel(null);
         return;
       }
