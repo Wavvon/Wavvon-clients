@@ -59,7 +59,7 @@ export function SelfStateIcon({ participant }: { participant: VoiceParticipant }
   return null;
 }
 
-function VoiceParticipantRow({
+export function VoiceParticipantRow({
   participant,
   avatar,
   speaking,
