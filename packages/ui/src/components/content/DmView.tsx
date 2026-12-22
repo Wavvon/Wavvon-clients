@@ -26,6 +26,12 @@ export interface DmItemMessage {
   event?: DmEvent;
 }
 
+const RSVP_LABEL = {
+  going: "events.rsvp.going",
+  maybe: "events.rsvp.maybe",
+  not_going: "events.rsvp.not_going",
+} as const;
+
 interface TypingEntry { name: string; ts: number }
 
 interface Props {
@@ -156,7 +162,7 @@ export function DmView({
 
   async function answer(title: string, eventId: string, status: RsvpStatus) {
     await send({
-      content: t("dm.items.rsvp_content", { title, status: t(`events.rsvp.${status}`) }),
+      content: t("dm.items.rsvp_content", { title, status: t(RSVP_LABEL[status]) }),
       event: { type: "rsvp", event_id: eventId, status },
     });
   }
