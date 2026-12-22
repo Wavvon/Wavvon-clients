@@ -356,7 +356,7 @@ async fn resign_for_hubs(
     if named == wanted {
         return true;
     }
-    let opts = call_opts(state);
+    let opts = crate::identity_layer::opts_for(state, urls);
     let Some(Ok(home_hubs)) = bounded(policy_hubs(urls, &opts)).await else {
         return false;
     };

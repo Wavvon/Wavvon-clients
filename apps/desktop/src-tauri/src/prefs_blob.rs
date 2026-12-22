@@ -13,7 +13,7 @@ use wavvon_sdk::prefs_blob::{
 };
 use wavvon_sdk::HubCallOptions;
 
-use crate::identity_layer::{call_opts, read_own_home_hubs, NO_HOME_HUB};
+use crate::identity_layer::{opts_for, read_own_home_hubs, NO_HOME_HUB};
 use crate::state::AppState;
 
 // ---- Hub I/O ----
@@ -53,27 +53,6 @@ fn refuse_replay(version: u64, floor: u64) -> Result<(), String> {
 
 /// The sync over the active identity and its home hubs. `None` when there is
 /// nothing to sync with: no home hub chosen, or no blob key on this device.
-/// How the blob is read and written: one try per hub while one of them was
-/// just found down, so a home hub that is off costs a refused connection, not
-/// a run of retries, to every step that reads a synced setting. A failure is
-/// still a failure, never a 404, so nothing reads it as "no blob".
-fn sync_opts(state: &AppState, hubs: &[String]) -> HubCallOptions {
-    if hubs
-        .iter()
-        .any(|h| crate::identity_layer::marked_down(&crate::identity_layer::trim(h)))
-    {
-        HubCallOptions {
-            retry: wavvon_sdk::retry::RetryPolicy {
-                max_attempts: 1,
-                ..Default::default()
-            },
-            ..call_opts(state)
-        }
-    } else {
-        call_opts(state)
-    }
-}
-
 async fn active_sync(state: &AppState) -> Result<Option<(PrefsBlobSync, Vec<String>)>, String> {
     let identity = crate::accounts::active_identity()?;
     if identity.blob_key().is_none() {
@@ -85,7 +64,7 @@ async fn active_sync(state: &AppState) -> Result<Option<(PrefsBlobSync, Vec<Stri
         Err(e) if e == NO_HOME_HUB => return Ok(None),
         Err(e) => return Err(e),
     };
-    let sync = PrefsBlobSync::new(identity, None, hubs.clone(), sync_opts(state, &hubs))
+    let sync = PrefsBlobSync::new(identity, None, hubs.clone(), opts_for(state, &hubs))
         .map_err(|e| e.to_string())?;
     Ok(Some((sync, hubs)))
 }
@@ -184,7 +163,7 @@ pub(crate) async fn pull_prefs_blob(state: &AppState) -> Result<Option<PrefsBlob
     let Some((mut sync, hubs)) = active_sync(state).await? else {
         return Ok(None);
     };
-    let opts = sync_opts(state, &hubs);
+    let opts = opts_for(state, &hubs);
     Ok(pull_checked(&mut sync, &hubs, &opts)
         .await?
         .map(|s| s.contents))
@@ -222,7 +201,7 @@ pub(crate) async fn sticker_collection_get(
             stickers: Vec::new(),
         });
     };
-    let snapshot = pull_checked(&mut sync, &hubs, &sync_opts(&state, &hubs)).await?;
+    let snapshot = pull_checked(&mut sync, &hubs, &opts_for(&state, &hubs)).await?;
     Ok(StickerCollection {
         editable: true,
         stickers: sticker_values(snapshot.as_ref().map(|s| &s.contents))?,
@@ -255,7 +234,7 @@ pub(crate) async fn sticker_collection_update(
     state: tauri::State<'_, AppState>,
 ) -> Result<Vec<serde_json::Value>, String> {
     let (mut sync, hubs) = active_sync(&state).await?.ok_or(NO_HOME_HUB)?;
-    let opts = sync_opts(&state, &hubs);
+    let opts = opts_for(&state, &hubs);
     let snapshot = pull_checked(&mut sync, &hubs, &opts).await?;
     let current = sticker_values(snapshot.as_ref().map(|s| &s.contents))?;
     let next = apply_collection_op(current, add, remove.as_deref());
@@ -340,7 +319,7 @@ pub(crate) async fn setting_set(state: &AppState, key: &str, value: &str) -> Res
     if !push(
         &mut sync,
         &hubs,
-        &sync_opts(state, &hubs),
+        &opts_for(state, &hubs),
         None,
         Some((key, value)),
     )

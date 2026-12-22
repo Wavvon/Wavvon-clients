@@ -43,6 +43,24 @@ pub(crate) fn marked_down(hub: &str) -> bool {
     down.iter().any(|(h, _)| h == hub)
 }
 
+/// How to call `hubs`: one try per hub while one of them was just found
+/// down, so a home hub that is off costs a refused connection, not a run of
+/// retries, to every step that asks them all. A failure is still a failure,
+/// never an empty answer.
+pub(crate) fn opts_for(state: &AppState, hubs: &[String]) -> wavvon_sdk::HubCallOptions {
+    if hubs.iter().any(|h| marked_down(&trim(h))) {
+        wavvon_sdk::HubCallOptions {
+            retry: wavvon_sdk::retry::RetryPolicy {
+                max_attempts: 1,
+                ..Default::default()
+            },
+            ..call_opts(state)
+        }
+    } else {
+        call_opts(state)
+    }
+}
+
 /// `hubs` split into those answering `/info` now and the rest, both in the
 /// list's order, all asked at once. A hub that did not answer is passed over
 /// for half a minute, so a burst of calls does not wait on it each time
@@ -188,7 +206,7 @@ pub(crate) async fn read_own_home_hubs(
         return Err("no hub to ask".into());
     }
     let chain = identity.chain().ok_or("no identity")?;
-    let list = wavvon_sdk::read_home_hubs(&hubs, &chain, &call_opts(state))
+    let list = wavvon_sdk::read_home_hubs(&hubs, &chain, &opts_for(state, &hubs))
         .await
         .map_err(sdk_err)?;
     let out: Vec<String> = list
@@ -307,7 +325,7 @@ pub(crate) async fn refresh_own_control(state: &AppState) -> Result<ChainChangeV
     if hubs.is_empty() {
         return Ok(ChainChangeView::default());
     }
-    let out = wavvon_sdk::refresh_control(&identity, &hubs, &call_opts(state))
+    let out = wavvon_sdk::refresh_control(&identity, &hubs, &opts_for(state, &hubs))
         .await
         .map_err(sdk_err)?;
     let c = out.change;
@@ -844,7 +862,7 @@ async fn read_state(state: &AppState) -> Result<IdentityState, String> {
     let identity = crate::accounts::active_identity()?;
     let id = identity.identity_id();
     let home_hubs = read_own_home_hubs(state, true).await.ok();
-    let opts = call_opts(state);
+    let opts = opts_for(state, home_hubs.as_deref().unwrap_or_default());
     let mut policy: Option<wavvon_identity::RecoveryPolicy> = None;
     let mut policy_known = home_hubs.is_some();
     let mut unreachable = Vec::new();
