@@ -146,6 +146,43 @@ async fn factors_for(state: &AppState, guardians: &[DraftGuardian]) -> Result<Ve
         .collect()
 }
 
+/// `{url, hub_pubkey}` for each home hub, all asked at once. A home hub that
+/// does not answer keeps the key the current policy names for it, so one hub
+/// down does not stop a new policy; only a hub never named before needs to
+/// answer (`hub_unreachable:<url>` otherwise, which the frontend words).
+async fn home_hub_keys(
+    state: &AppState,
+    id: &str,
+    hubs: &[String],
+) -> Result<Vec<PolicyHub>, String> {
+    let opts = call_opts(state);
+    let opts = &opts;
+    let answers =
+        wavvon_sdk::from_every_hub(hubs, |h| async move { hub_pubkey(&h, opts).await }).await;
+    let known = if answers.iter().all(|(_, a)| a.is_ok()) {
+        None
+    } else {
+        current_policy(state, id, hubs).await
+    };
+    answers
+        .into_iter()
+        .map(|(url, key)| {
+            let url = trim(&url);
+            match key {
+                Ok(hub_pubkey) => Ok(PolicyHub { url, hub_pubkey }),
+                Err(_) => known
+                    .as_ref()
+                    .and_then(|p| p.home_hubs.iter().find(|h| trim(&h.url) == url))
+                    .map(|h| PolicyHub {
+                        url: url.clone(),
+                        hub_pubkey: h.hub_pubkey.clone(),
+                    })
+                    .ok_or_else(|| format!("hub_unreachable:{url}")),
+            }
+        })
+        .collect()
+}
+
 async fn draft(
     state: &AppState,
     guardians: &[DraftGuardian],
@@ -153,10 +190,8 @@ async fn draft(
     wait_days: u64,
 ) -> Result<PolicyDraft, String> {
     let hubs = read_own_home_hubs(state, false).await?;
-    let home_hubs = policy_hubs(&hubs, &call_opts(state))
-        .await
-        .map_err(sdk_err)?;
     let id = crate::accounts::active_identity_id()?;
+    let home_hubs = home_hub_keys(state, &id, &hubs).await?;
     let seen = current_policy(state, &id, &hubs)
         .await
         .map_or(0, |p| p.sequence)

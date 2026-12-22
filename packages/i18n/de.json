@@ -3582,6 +3582,7 @@
   "identity.wizard.admin.not_offered": "bietet das nicht an",
   "identity.wizard.admin.pick": "Wählen",
   "identity.wizard.error.lost_guardian": "Dieser Bürge ist nicht mehr in deiner Einstellung.",
+  "identity.wizard.error.hub_unreachable": "{hub} antwortet nicht und war nie in deiner Einstellung, daher ist sein Schlüssel unbekannt: Versuche es erneut, wenn er wieder erreichbar ist, oder entferne ihn aus deinen Heim-Hubs.",
   "recover.title": "Identität wiederherstellen",
   "recover.lead": "Beginne auf einem der Heimat-Hubs der Identität. Ihre Bürgen beweisen, dass du es bist, und nach der Wartezeit wechselt die Identität auf dieses Gerät.",
   "recover.hub": "Adresse des Heimat-Hubs",

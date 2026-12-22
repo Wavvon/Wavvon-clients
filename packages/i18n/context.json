@@ -3802,6 +3802,11 @@
       "hub": "a hub address"
     }
   },
+  "identity.wizard.error.hub_unreachable": {
+    "placeholders": {
+      "hub": "a home hub address"
+    }
+  },
   "recover.backup_read": {
     "placeholders": {
       "label": "the identity's label"

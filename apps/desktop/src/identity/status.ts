@@ -204,6 +204,12 @@ export function dismissIdentityNotice(id: string): void {
   if (status) publish({ ...status, notices: readList<IdentityNotice>(NOTICES_KEY) });
 }
 
+/** A signed policy holds the friends who accepted: their "add them to finish" notices are done. */
+export function dropAcceptedGuardianNotices(): void {
+  writeJson(NOTICES_KEY, readList<IdentityNotice>(NOTICES_KEY).filter((n) => !(n.kind === "guardian_answered" && n.accepted)));
+  if (status) publish({ ...status, notices: readList<IdentityNotice>(NOTICES_KEY) });
+}
+
 // ---- friends' recoveries waiting for this user ----
 
 export interface StoredApproval extends FriendApprovalView {

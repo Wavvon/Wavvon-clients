@@ -3582,6 +3582,7 @@
   "identity.wizard.admin.not_offered": "no lo ofrece",
   "identity.wizard.admin.pick": "Elegir",
   "identity.wizard.error.lost_guardian": "Ese garante ya no está en tu configuración.",
+  "identity.wizard.error.hub_unreachable": "{hub} no responde y nunca estuvo en tu configuración, así que su clave es desconocida: inténtalo de nuevo cuando vuelva, o quítalo de tus hubs de casa.",
   "recover.title": "Recuperar una identidad",
   "recover.lead": "Empieza en uno de los hubs principales de la identidad. Sus garantes demuestran que eres tú y, tras el periodo de espera, la identidad pasa a este dispositivo.",
   "recover.hub": "Dirección del hub principal",

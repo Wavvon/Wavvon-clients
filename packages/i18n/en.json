@@ -3582,6 +3582,7 @@
   "identity.wizard.admin.not_offered": "does not offer this",
   "identity.wizard.admin.pick": "Choose",
   "identity.wizard.error.lost_guardian": "That guardian is no longer in your policy.",
+  "identity.wizard.error.hub_unreachable": "{hub} is not answering and was never in your policy, so its key is unknown: try again when it is back, or take it out of your home hubs.",
   "recover.title": "Recover an identity",
   "recover.lead": "Start at one of the identity's home hubs. Its guardians prove it's you, and after the waiting period the identity moves to this device.",
   "recover.hub": "Home hub address",

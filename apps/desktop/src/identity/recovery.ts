@@ -18,6 +18,7 @@ import type { Friend } from "../types";
 import { acceptedFriend, forgetGuardianInvite, guardianInvites, inviteGuardian, onGuardianInvitesChanged } from "./guardianInvites";
 import {
   addIdentityNotice,
+  dropAcceptedGuardianNotices,
   dropApproval,
   guardianNotes,
   refreshIdentityStatus,
@@ -43,6 +44,12 @@ interface PolicyCheck {
 }
 
 // ---- the master's setup (identity-control-ux.md §3) ----
+
+/** The shell names a home hub whose key is unknown as `hub_unreachable:<url>`. */
+function hubDown(e: unknown): never {
+  const down = /^hub_unreachable:(.+)$/.exec(String(e));
+  throw down ? new Error(i18n.t("identity.wizard.error.hub_unreachable", { hub: down[1] })) : e;
+}
 
 export function recoverySetupActions(): RecoverySetupActions {
   return {
@@ -87,7 +94,7 @@ export function recoverySetupActions(): RecoverySetupActions {
       subscribe: onGuardianInvitesChanged,
     },
     async review(guardians, threshold, waitDays): Promise<PolicyReview> {
-      const check = await invoke<PolicyCheck>("recovery_review", { guardians: guardianArgs(guardians), threshold, waitDays });
+      const check = await invoke<PolicyCheck>("recovery_review", { guardians: guardianArgs(guardians), threshold, waitDays }).catch(hubDown);
       // The one refusal a user can meet: a single home hub could complete a
       // recovery alone (identity-recovery-guardians.md §4). Say what to add.
       const refusal = check.single_hub
@@ -106,7 +113,8 @@ export function recoverySetupActions(): RecoverySetupActions {
         if (!f) throw new Error(i18n.t("identity.wizard.error.lost_guardian"));
         return f;
       });
-      await invoke("recovery_sign", { guardians: guardianArgs(guardians), threshold, waitDays, friends });
+      await invoke("recovery_sign", { guardians: guardianArgs(guardians), threshold, waitDays, friends }).catch(hubDown);
+      dropAcceptedGuardianNotices();
       const notes = guardianNotes();
       const next: typeof notes = {};
       for (const g of guardians) {

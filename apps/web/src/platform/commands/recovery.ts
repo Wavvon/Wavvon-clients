@@ -35,6 +35,7 @@ import {
   type FriendGuardian,
   type IdentityKeys,
   type RecoveryAttemptState,
+  type PolicyHub,
   type RecoveryPolicy,
   type RecoveryRequestView,
   type WavvonClient,
@@ -53,7 +54,7 @@ import type {
 import { activeIdentityKeys, identityDb, KEY_STORE, saveIdentityKeys, setActiveAccountId, updateIdentity } from "@identity/index";
 import { clientForToken, SESSION_RETRY } from "../hubClients";
 import { allSessions } from "../session";
-import { addIdentityNotice, dropApproval, guardianNotes, knownPolicySeq, refreshIdentityStatus, rememberPolicySeq, saveGuardianNotes, startIdentityLayer, type StoredApproval } from "../identityStatus";
+import { addIdentityNotice, dropAcceptedGuardianNotices, dropApproval, guardianNotes, knownPolicySeq, refreshIdentityStatus, rememberPolicySeq, saveGuardianNotes, startIdentityLayer, type StoredApproval } from "../identityStatus";
 import { chooseHomeHubs, homeHubClient, readOwnHomeHubs } from "./identity";
 import { listFriends } from "./friends";
 import { acceptedFriend, forgetGuardianInvite, guardianInvites, inviteGuardian, onGuardianInvitesChanged } from "../guardianInvites";
@@ -72,6 +73,24 @@ async function ownKeys() {
 async function clientOn(hubUrl: string): Promise<WavvonClient | null> {
   const s = allSessions().find((x) => trim(x.hub_url) === trim(hubUrl) && x.scope !== "lobby");
   return s ? clientForToken(s.hub_url, s.token) : null;
+}
+
+/**
+ * `{url, hub_pubkey}` for each home hub, all asked at once. A home hub that
+ * does not answer keeps the key the current policy names for it, so one hub
+ * down does not stop a new policy; only a hub never named before needs to answer.
+ */
+async function homeHubKeys(identityId: string): Promise<PolicyHub[]> {
+  const urls = await readOwnHomeHubs();
+  const answers = await fromEveryHub(urls, (url) => hubPubkey(url, CALL));
+  const norm = (u: string) => u.replace(/\/+$/, "");
+  const known = answers.every((a) => a.ok) ? null : await currentPolicy(identityId, urls);
+  return answers.map((a) => {
+    if (a.ok) return { url: norm(a.hubUrl), hub_pubkey: a.value };
+    const named = known?.home_hubs.find((h) => norm(h.url) === norm(a.hubUrl));
+    if (!named) throw new Error(i18n.t("identity.wizard.error.hub_unreachable", { hub: norm(a.hubUrl) }));
+    return { url: norm(a.hubUrl), hub_pubkey: named.hub_pubkey };
+  });
 }
 
 async function currentPolicy(identityId: string, hubs: string[]): Promise<RecoveryPolicy | null> {
@@ -159,7 +178,7 @@ export function recoverySetupActions(): RecoverySetupActions {
 
   async function body(guardians: DraftGuardian[], threshold: number, waitDays: number) {
     const keys = await ownKeys();
-    const home_hubs = await policyHubs(await readOwnHomeHubs(), CALL);
+    const home_hubs = await homeHubKeys(keys.identityId);
     let seen = knownPolicySeq();
     for (const a of await fromEveryHub(home_hubs.map((h) => h.url), (h) => getRecoveryPolicy(h, keys.identityId, CALL))) {
       if (a.ok) seen = Math.max(seen, a.value?.sequence ?? 0);
@@ -325,6 +344,7 @@ export function recoverySetupActions(): RecoverySetupActions {
       const out = await publishRecoveryPolicy(keys, b, CALL);
       if (!out.accepted.length) throw out.failed[0]?.error ?? new Error("no home hub took the policy");
       rememberPolicySeq(out.policy.sequence);
+      dropAcceptedGuardianNotices();
       const notes = guardianNotes();
       const next: typeof notes = {};
       for (const g of guardians) {
