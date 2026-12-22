@@ -12,7 +12,7 @@ export function useHubConnection() {
         if (connected && was === false) {
           setAssertive(i18n.t("toast.reconnected_announce", { hub: hubName }));
         } else if (!connected && was !== false) {
-          setAssertive(`Disconnected from ${hubName}. Reconnecting…`);
+          setAssertive(i18n.t("toast.disconnected_announce", { hub: hubName }));
           setReconnectingHubs((r) => ({ ...r, [hubId]: true }));
         }
         if (connected) {

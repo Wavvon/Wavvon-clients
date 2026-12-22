@@ -1465,6 +1465,7 @@
   "errors.copy_failed": "No se pudo copiar: {error}",
   "toast.reconnected": "Reconectado",
   "toast.reconnected_announce": "Reconectado a {hub}.",
+  "toast.disconnected_announce": "Desconectado de {hub}. Reconectando…",
   "toast.session_lost": "No se pudo autenticar con «{hub}». Puede que el hub esté desconectado o que te hayan baneado. Usa Reconectar para reintentarlo, o haz clic derecho para quitarlo.",
   "toast.undo": "Deshacer",
   "notify.mentioned_you": "{name} te ha mencionado",

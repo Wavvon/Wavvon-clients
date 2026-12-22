@@ -1465,6 +1465,7 @@
   "errors.copy_failed": "Kopieren fehlgeschlagen: {error}",
   "toast.reconnected": "Wieder verbunden",
   "toast.reconnected_announce": "Wieder mit {hub} verbunden.",
+  "toast.disconnected_announce": "Verbindung zu {hub} getrennt. Verbinde neu…",
   "toast.session_lost": "Anmeldung bei „{hub}“ fehlgeschlagen. Der Hub ist vielleicht offline, oder du wurdest gebannt. Mit „Neu verbinden“ erneut versuchen oder per Rechtsklick entfernen.",
   "toast.undo": "Rückgängig",
   "notify.mentioned_you": "{name} hat dich erwähnt",

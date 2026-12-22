@@ -4743,5 +4743,11 @@
     "placeholders": {
       "hub": "the hub's name"
     }
+  },
+  "toast.disconnected_announce": {
+    "note": "Read aloud by screen readers when the connection to a hub drops.",
+    "placeholders": {
+      "hub": "the hub's name"
+    }
   }
 }
