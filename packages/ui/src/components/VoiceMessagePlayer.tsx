@@ -6,10 +6,14 @@ import { publicHub } from "../utils/publicHub";
 const BARS = 48;
 const SPEEDS = [1, 1.5, 2] as const;
 
+/** An upload of this hub, or (with `allianceId`) one a shared channel's owner
+ *  holds, read through this hub. */
+export interface VoiceUpload { id: string; allianceId?: string }
+
 /** Inline player for a voice message: play/pause, a waveform that doubles as
  *  the seek bar, the time, and playback speed. `url` plays it; the waveform
- *  reads the same upload through the hub's public `GET /uploads/{id}`. */
-export function VoiceMessagePlayer({ url, name, hubUrl, uploadId }: { url: string; name: string; hubUrl: string; uploadId: string | null }) {
+ *  reads the same upload through the hub's public upload route. */
+export function VoiceMessagePlayer({ url, name, hubUrl, upload }: { url: string; name: string; hubUrl: string; upload: VoiceUpload | null }) {
   const { t } = useTranslation();
   const audioRef = useRef<HTMLAudioElement>(null);
   const [peaks, setPeaks] = useState<number[] | null>(null);
@@ -21,10 +25,12 @@ export function VoiceMessagePlayer({ url, name, hubUrl, uploadId }: { url: strin
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
 
   useEffect(() => {
-    if (!uploadId) return;
+    if (!upload) return;
     let cancelled = false;
-    publicHub(hubUrl, 30_000)
-      .GET("/uploads/{id}", { params: { path: { id: uploadId } }, parseAs: "arrayBuffer" })
+    const hub = publicHub(hubUrl, 30_000);
+    (upload.allianceId
+      ? hub.GET("/alliances/{alliance_id}/uploads/{id}", { params: { path: { alliance_id: upload.allianceId, id: upload.id } }, parseAs: "arrayBuffer" })
+      : hub.GET("/uploads/{id}", { params: { path: { id: upload.id } }, parseAs: "arrayBuffer" }))
       .then(({ data }) => (data ? (data as unknown as ArrayBuffer) : Promise.reject(new Error("no voice message"))))
       .then((buf) => new OfflineAudioContext(1, 1, 48_000).decodeAudioData(buf))
       .then((audio) => {
@@ -34,7 +40,7 @@ export function VoiceMessagePlayer({ url, name, hubUrl, uploadId }: { url: strin
       })
       .catch(() => { /* no waveform: the bars stay flat and the element still plays */ });
     return () => { cancelled = true; };
-  }, [hubUrl, uploadId]);
+  }, [hubUrl, upload?.id, upload?.allianceId]);
 
   useEffect(() => { if (audioRef.current) audioRef.current.playbackRate = speed; }, [speed]);
 

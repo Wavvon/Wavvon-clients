@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import type { AttachmentRef } from "../types";
 import { needsDownloadWarning, sameOriginAttachmentUrl } from "../utils/attachments";
 import { useConfirm } from "./ConfirmDialog";
-import { VoiceMessagePlayer } from "./VoiceMessagePlayer";
+import { VoiceMessagePlayer, type VoiceUpload } from "./VoiceMessagePlayer";
 import { isVoiceMessage } from "../utils/voiceMessage";
 
 export function StoredAttachment({
@@ -47,8 +47,7 @@ export function StoredAttachment({
     );
   }
   if (isVoiceMessage(a.name)) {
-    const uploadId = /^\/uploads\/([^/?#]+)$/.exec(a.url)?.[1] ?? null;
-    return <VoiceMessagePlayer url={url} name={a.name} hubUrl={hubUrl} uploadId={uploadId && decodeURIComponent(uploadId)} />;
+    return <VoiceMessagePlayer url={url} name={a.name} hubUrl={hubUrl} upload={voiceUpload(a.url)} />;
   }
   return <DownloadLink href={url} name={a.name} newTab />;
 }
@@ -91,4 +90,14 @@ export function DownloadLink({ href, name, newTab }: { href: string; name: strin
       {dialog}
     </>
   );
+}
+
+/** Where the waveform reads the bytes: a hub's own upload, or one a shared
+ *  channel's owner holds, read through this hub's alliance route. */
+function voiceUpload(path: string): VoiceUpload | null {
+  const own = /^\/uploads\/([^/?#]+)$/.exec(path);
+  if (own) return { id: decodeURIComponent(own[1]) };
+  const allied = /^\/alliances\/([^/?#]+)\/uploads\/([^/?#]+)$/.exec(path);
+  if (allied) return { allianceId: decodeURIComponent(allied[1]), id: decodeURIComponent(allied[2]) };
+  return null;
 }
