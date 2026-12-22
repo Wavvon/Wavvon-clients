@@ -255,7 +255,21 @@ export function useDms({
     await openDm(via?.identityId ?? pubkey, via ? { [via.identityId]: via.hubUrl } : {});
   }
 
+  // Where a person on another hub is reached, kept so that a conversation
+  // made again on another home hub (Wavvon-server#695) still delivers.
+  const peerHubsKey = `wavvon:acct:${accountId ?? ""}:wavvon.dmPeerHubs`;
+  function peerHubs(): Record<string, string> {
+    try {
+      return JSON.parse(localStorage.getItem(peerHubsKey) ?? "{}") as Record<string, string>;
+    } catch {
+      return {};
+    }
+  }
+
   async function openDm(targetKey: string, memberHubs: Record<string, string>) {
+    if (Object.keys(memberHubs).length > 0) {
+      try { localStorage.setItem(peerHubsKey, JSON.stringify({ ...peerHubs(), ...memberHubs })); } catch { /* storage full */ }
+    }
     try {
       const conv = await invoke<Conversation>("create_conversation", {
         members: [targetKey],
@@ -295,6 +309,8 @@ export function useDms({
     if (!content.trim() && attachments.length === 0) return;
     const send = (allowPlaintext: boolean) => invoke("send_dm", {
       conversationId: conv.id,
+      members: conv.members,
+      memberHubs: peerHubs(),
       content,
       attachments: attachments.length > 0 ? attachments : undefined,
       allowPlaintext,
