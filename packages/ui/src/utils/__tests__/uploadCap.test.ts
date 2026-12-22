@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import i18n, { initI18n } from "../../../../i18n/i18n";
-import { refuseOversize, uploadCapOf, UPLOAD_CEILING_BYTES } from "../uploadCap";
+import { ownerHubUrl, refuseOversize, smallerCap, uploadCapOf, UPLOAD_CEILING_BYTES } from "../uploadCap";
 
 describe("a file past the hub's upload cap (Wavvon-clients#1089)", () => {
   beforeAll(async () => { await initI18n("en"); });
@@ -15,5 +15,21 @@ describe("a file past the hub's upload cap (Wavvon-clients#1089)", () => {
   it("reads a hub that publishes no cap as the ceiling every hub keeps", () => {
     expect(uploadCapOf({ max_upload_bytes: 5 })).toBe(5);
     expect(uploadCapOf({})).toBe(UPLOAD_CEILING_BYTES);
+  });
+});
+
+describe("a shared channel's cap is its owning hub's (Wavvon-clients#1098)", () => {
+  const channels = [{ channel_id: "c1", hub_public_key: "A" }];
+  const members = [{ hub_public_key: "A", hub_url: "https://a.example" }, { hub_public_key: "B", hub_url: "https://b.example" }];
+  it("finds the owner by the channel's hub key", () => {
+    expect(ownerHubUrl(channels, members, "c1")).toBe("https://a.example");
+    expect(ownerHubUrl(channels, members, "other")).toBeNull();
+    expect(ownerHubUrl(channels, [], "c1")).toBeNull();
+  });
+  it("takes the smaller of the caps it knows", () => {
+    expect(smallerCap(5, 2)).toBe(2);
+    expect(smallerCap(null, 2)).toBe(2);
+    expect(smallerCap(5, null)).toBe(5);
+    expect(smallerCap(null, null)).toBeNull();
   });
 });

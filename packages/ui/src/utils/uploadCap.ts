@@ -19,3 +19,23 @@ export function refuseOversize(file: File, cap: number | null): void {
     throw new Error(i18n.t("composer.file_too_large", { name: file.name, max: formatBytes(cap, i18n.language) }));
   }
 }
+
+/** Where a shared channel's owning hub answers: the channel list names its
+ *  hub by key, the alliance's members give that key an address. Null when
+ *  either does not say. */
+export function ownerHubUrl(
+  channels: { channel_id: string; hub_public_key: string }[],
+  members: { hub_public_key: string; hub_url: string }[],
+  channelId: string,
+): string | null {
+  const key = channels.find((c) => c.channel_id === channelId)?.hub_public_key;
+  return (key && members.find((m) => m.hub_public_key === key)?.hub_url) || null;
+}
+
+/** A file for a shared channel passes the member's hub, then the owner's:
+ *  the smaller of the two caps it knows holds. */
+export function smallerCap(a: number | null, b: number | null): number | null {
+  if (a === null) return b;
+  if (b === null) return a;
+  return Math.min(a, b);
+}

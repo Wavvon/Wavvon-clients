@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import i18n from "@wavvon/i18n";
-import { readFileAsB64, refuseOversize, type AttachmentRef } from "@wavvon/ui";
+import { ownerHubUrl, readFileAsB64, refuseOversize, smallerCap, type AttachmentRef } from "@wavvon/ui";
 
 /** The shell answers an i18n key for a hub that has no such route (an older
  *  hub); the reader gets it in their language. */
@@ -12,7 +12,26 @@ function inReadersLanguage(e: unknown): never {
 /** Refuses a file past the active hub's per-upload cap before it crosses
  *  the IPC boundary; an unanswered /info lets the hub decide. */
 async function checkSize(file: File): Promise<void> {
-  refuseOversize(file, await invoke<number | null>("upload_cap").catch(() => null));
+  refuseOversize(file, await capAt(null));
+}
+
+function capAt(hubUrl: string | null): Promise<number | null> {
+  return invoke<number | null>("upload_cap", { hubUrl }).catch(() => null);
+}
+
+/** A shared channel belongs to its owning hub, which decides its own cap
+ *  (Wavvon-clients#1098); the file also passes the active hub. */
+async function checkAllianceSize(allianceId: string, channelId: string, file: File): Promise<void> {
+  const [own, owner] = await Promise.all([
+    capAt(null),
+    Promise.all([
+      invoke<{ channel_id: string; hub_public_key: string }[]>("list_alliance_shared_channels", { allianceId }),
+      invoke<{ hub_public_key: string; hub_url: string }[]>("get_alliance_members", { allianceId }),
+    ])
+      .then(([channels, members]) => ownerHubUrl(channels, members, channelId))
+      .then((url) => (url ? capAt(url) : null), () => null),
+  ]);
+  refuseOversize(file, smallerCap(own, owner));
 }
 
 export async function uploadAttachment(channelId: string, file: File, asFile = false): Promise<AttachmentRef> {
@@ -28,7 +47,7 @@ export async function uploadAttachment(channelId: string, file: File, asFile = f
 
 /** A file for a shared channel, handed on to the hub that owns it. */
 export async function uploadAllianceAttachment(allianceId: string, channelId: string, file: File, asFile: boolean): Promise<{ id: string }> {
-  await checkSize(file);
+  await checkAllianceSize(allianceId, channelId, file);
   return invoke<{ id: string }>("upload_alliance_attachment", {
     allianceId,
     channelId,
