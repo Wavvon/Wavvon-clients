@@ -25,7 +25,7 @@ import { identityDb, identityKeys, KEY_STORE, loadIdentity, onAccountsChanged } 
 import { getScoped, setScoped } from "../utils/accountScope";
 import { recordDeviceEvent } from "./commands/dms";
 import { listHubs } from "./commands/hubs";
-import { homeHubSession, listOwnDevices, NotOnHomeHubError, onHubDown, readOwnHomeHubs, refreshOwnControl, resetOwnHomeHubs } from "./commands/identity";
+import { answeringFirst, homeHubSession, isDown, listOwnDevices, NotOnHomeHubError, onHubDown, readOwnHomeHubs, refreshOwnControl, resetOwnHomeHubs } from "./commands/identity";
 import { clientForToken, loginIdentity, SESSION_RETRY } from "./hubClients";
 import { retireDetachedSelf, retireIfDetachedWhileAway, runOwnDeviceDuties } from "./deviceDuties";
 import { keyStoreFor } from "./keyStore";
@@ -258,7 +258,12 @@ async function read(): Promise<IdentityStatus | null> {
   let behindHubs: string[] = [];
   if (homeHubs?.length) {
     let answered = false;
-    const policies = await fromEveryHub(homeHubs, (hub) => getRecoveryPolicy(hub, keys.identityId, CALL));
+    // One probe, all at once; a hub that does not answer is unreachable for
+    // this read and is not asked again.
+    await answeringFirst(homeHubs);
+    const policies = await fromEveryHub(homeHubs, (hub) =>
+      isDown(hub.trim().replace(/\/+$/, "")) ? Promise.reject(new Error(`${hub} is down`)) : getRecoveryPolicy(hub, keys.identityId, CALL),
+    );
     const seqOf = new Map<string, number>();
     policies.forEach((a, i) => {
       if (!a.ok) {
