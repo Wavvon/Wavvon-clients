@@ -31,6 +31,7 @@ function toDmMessages(msgs: Awaited<ReturnType<typeof getDmMessages>>): DmMessag
     guardian: m.guardian,
     poll: m.poll,
     event: m.event,
+    sticker: m.sticker,
   }));
 }
 

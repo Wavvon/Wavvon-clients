@@ -6,6 +6,7 @@ import {
   getAllianceChannelMessages,
   sendAllianceChannelMessage,
   uploadAllianceFile,
+  ensureAllianceSticker,
 } from "@platform";
 
 export type { SelectedAllianceChannel, AlliancesReturn } from "@wavvon/ui";
@@ -23,9 +24,10 @@ export function useAlliances(setError: (msg: string) => void) {
       listAlliances,
       listSharedChannels: listAllianceSharedChannels,
       getChannelMessages: getAllianceChannelMessages,
-      sendChannelMessage: async (allianceId: string, channelId: string, content: string, attachmentIds?: string[]) => {
-        await sendAllianceChannelMessage(allianceId, channelId, content, attachmentIds);
+      sendChannelMessage: async (allianceId: string, channelId: string, content: string, attachmentIds?: string[], stickerId?: string) => {
+        await sendAllianceChannelMessage(allianceId, channelId, content, attachmentIds, stickerId);
       },
+      ensureChannelSticker: ensureAllianceSticker,
       uploadChannelFile: (allianceId: string, channelId: string, file: File, asFile: boolean) =>
         uploadAllianceFile(allianceId, channelId, file, asFile),
       onError: (message: string) => onError.current(message),

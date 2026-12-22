@@ -17,9 +17,12 @@ interface Props {
   hubUrl: string;
   actions?: StickerActions;
   onError: (msg: string) => void;
+  /** Where the image is read when it is not this hub's `/stickers/{sha256}`:
+   *  an allied hub's proxy path, or the bytes a DM carries. */
+  src?: string;
 }
 
-export function StickerMessage({ sticker, hubUrl, actions, onError }: Props) {
+export function StickerMessage({ sticker, hubUrl, actions, onError, src }: Props) {
   const { t } = useTranslation();
   const [broken, setBroken] = useState(false);
   const [packs, setPacks] = useState<StickerPack[] | null>(null);
@@ -70,7 +73,7 @@ export function StickerMessage({ sticker, hubUrl, actions, onError }: Props) {
       ) : (
         <img
           className="sticker-message-img"
-          src={stickerSrc(hubUrl, sticker.sha256)}
+          src={src ?? stickerSrc(hubUrl, sticker.sha256)}
           alt={sticker.name}
           title={sticker.name}
           width={size.width}

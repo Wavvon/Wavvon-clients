@@ -236,11 +236,30 @@ export async function sendAllianceChannelMessage(
   channelId: string,
   content: string,
   attachmentIds?: string[],
+  stickerId?: string,
 ): Promise<void> {
   await hubCall((rest) =>
     rest.POST("/alliances/{alliance_id}/channels/{channel_id}/messages", {
       params: { path: { alliance_id: allianceId, channel_id: channelId } },
-      body: attachmentIds?.length ? { content, attachment_ids: attachmentIds } : { content },
+      body: {
+        content,
+        ...(attachmentIds?.length ? { attachment_ids: attachmentIds } : {}),
+        ...(stickerId ? { sticker_id: stickerId } : {}),
+      },
     }),
   );
+}
+
+/** Has the hub that owns a shared channel hold a sticker (`alliance.stickers`). */
+export async function ensureAllianceSticker(
+  allianceId: string,
+  channelId: string,
+  sticker: { sha256: string; origin_hub_url: string; name: string },
+): Promise<{ id: string }> {
+  return (await hubCall((rest) =>
+    rest.POST("/alliances/{alliance_id}/channels/{channel_id}/stickers", {
+      params: { path: { alliance_id: allianceId, channel_id: channelId } },
+      body: { sha256: sticker.sha256, origin_hub_url: sticker.origin_hub_url, name: sticker.name },
+    }),
+  )) as { id: string };
 }

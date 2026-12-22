@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ensure-alliance-sticker"
+description = "Enables the ensure_alliance_sticker command without any pre-configured scope."
+commands.allow = ["ensure_alliance_sticker"]
+
+[[permission]]
+identifier = "deny-ensure-alliance-sticker"
+description = "Denies the ensure_alliance_sticker command without any pre-configured scope."
+commands.deny = ["ensure_alliance_sticker"]

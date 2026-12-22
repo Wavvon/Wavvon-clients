@@ -515,6 +515,7 @@ export type { InviteLandingActions } from "./components/admin/HubCardPage";
 export { StickerPicker } from "./components/stickers/StickerPicker";
 export { StickerMessage } from "./components/stickers/StickerMessage";
 export type { StickerActions, StickerCollectionState } from "./components/stickers/stickerActions";
+export type { StickerToSend } from "./components/stickers/chatStickerActions";
 export {
   stickerErrorKey, parseHubError, savedEntryFor, withSaved, withoutSaved, isSaved, needsExternal, stickerSrc,
 } from "./utils/stickers";

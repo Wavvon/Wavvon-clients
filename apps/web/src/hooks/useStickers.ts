@@ -52,7 +52,7 @@ export function useStickers({ hub, joinedHubs, supported, canManagePacks, canUse
       hubName: hub.hub_name,
       joinedHubUrls: joinedHubs.map((h) => h.hub_url),
       listPacks: listStickerPacks,
-      sendPackSticker: sendSticker,
+      sendPackSticker: (channelId, s) => sendSticker(channelId, s.id),
       sendSavedSticker: async (channelId, entry) => {
         const s = await ensureChannelSticker(channelId, entry);
         await sendSticker(channelId, s.id);

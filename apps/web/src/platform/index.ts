@@ -68,6 +68,7 @@ export {
   sendSetStatusTo,
   getAllianceChannelMessages,
   sendAllianceChannelMessage,
+  ensureAllianceSticker,
 } from "./commands/messages";
 export type { UnreadCount } from "./commands/messages";
 

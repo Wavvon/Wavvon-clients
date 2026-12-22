@@ -116,6 +116,7 @@ function present(m: SdkDmMessage): DmMessageFull {
     guardian: plain?.guardian,
     poll: plain?.poll,
     event: plain?.event,
+    sticker: plain?.sticker,
   };
 }
 

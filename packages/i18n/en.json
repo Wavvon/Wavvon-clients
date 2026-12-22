@@ -316,6 +316,7 @@
   "dm.delivery_failed": "⚠ Delivery failed",
   "dm.encrypted": "End-to-end encrypted",
   "dm.items.poll_content": "📊 Poll: {question}",
+  "dm.items.sticker_content": "🏷️ Sticker: {name}",
   "dm.items.vote_content": "Voted in “{question}”: {options}",
   "dm.items.event_content": "📅 Event: {title}, {when}",
   "dm.items.rsvp_content": "Answered “{title}”: {status}",

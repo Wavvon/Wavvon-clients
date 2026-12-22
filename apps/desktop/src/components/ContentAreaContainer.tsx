@@ -289,6 +289,7 @@ export function ContentAreaContainer({
         onSendDmVoice={dms.handleSendVoice}
         allianceFiles={caps.includes("alliance.attachments") ? channelMessages.allianceFiles : undefined}
         onSendAllianceVoice={caps.includes("alliance.attachments") ? channelMessages.handleSendAllianceVoice : undefined}
+        onSendAllianceSticker={caps.includes("alliance.stickers") ? channelMessages.handleSendAllianceSticker : undefined}
         onSendAllianceMessage={channelMessages.handleSendAllianceMessage}
         onPingTyping={typing.pingTyping}
         onPingDmTyping={typing.pingDmTyping}
