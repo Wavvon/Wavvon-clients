@@ -1046,7 +1046,9 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
         channelMessages.clearSelectedChannel();
         setChannels([]);
         setUsers([]);
-        setConversations([]);
+        // Not the conversations: they live on the home hubs and follow the
+        // person to every hub, including one that refuses them (#912).
+        void invoke<Conversation[]>("list_conversations").then(setConversations).catch(() => {});
         return;
       }
 
@@ -1055,7 +1057,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
         setMyRoles(me.roles);
         setChannels([]);
         setUsers([]);
-        setConversations([]);
+        void invoke<Conversation[]>("list_conversations").then(setConversations).catch(() => {});
         channelMessages.setSelectedAllianceChannel(null);
         channelMessages.clearSelectedChannel();
         setUserAlliances([]);
