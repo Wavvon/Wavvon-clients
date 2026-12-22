@@ -390,7 +390,7 @@ fn upload_answer(
     use wavvon_sdk::Error;
     match saved {
         Ok(entry) => Ok(entry),
-        Err(Error::Status { status, body }) => Err(format!("{status}:{body}")),
+        Err(Error::Status { status, body, .. }) => Err(format!("{status}:{body}")),
         Err(Error::Transient {
             answer: Some(last), ..
         }) => Err(format!("{}:{}", last.status, last.text())),
