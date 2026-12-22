@@ -1,3 +1,4 @@
+import i18n from "@wavvon/i18n";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { setSession, setActiveHubId, resetHubSessions, getSession } from "../session";
 import { hubCall, HubApiError } from "../http";
@@ -72,7 +73,7 @@ describe("hubCall through the SDK client", () => {
     stubFetch(vi.fn(async () => new Response("Not Found", { status: 404 })));
     await expect(hubCall((rest) => rest.GET("/channels"))).rejects.toMatchObject({
       status: 404,
-      message: expect.stringMatching(/older version/),
+      message: i18n.t("errors.hub_too_old"),
     });
   });
 
