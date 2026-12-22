@@ -27,7 +27,8 @@ function menuName(entry: string) {
 
 /** Opens a user-settings page by its menu entry (the settings must already be open). */
 export async function openSettingsSection(page: Page, section: string) {
-  const entry = USER_ENTRY[section];
+  // An entry's own current name works too.
+  const entry = USER_ENTRY[section] ?? (Object.values(USER_ENTRY).includes(section) ? section : undefined);
   if (!entry) throw new Error(`unknown settings section: ${section}`);
   await page.locator(".settings-menu").getByRole("button", { name: menuName(entry) }).click();
 }

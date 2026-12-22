@@ -90,7 +90,7 @@ test("selecting a non-active account in the Managing dropdown re-scopes sections
   await page.locator(".user-menu-trigger:visible").click({ timeout: 10000 });
 
   await page.getByRole("menu").getByRole("menuitem", { name: "Profile", exact: true }).click();
-  await openSettingsTab(page, "Blocked users");
+  await openSettingsTab(page, "Privacy and blocks");
 
   const managingSelect = page.locator("#managing-account-select");
   await expect(managingSelect).toBeVisible();
