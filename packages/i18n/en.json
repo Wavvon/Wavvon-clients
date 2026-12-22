@@ -268,6 +268,7 @@
   "channel.temp.rename_title": "Rename your room",
   "color_picker.apply": "Apply",
   "composer.attach": "Attach file",
+  "composer.file_too_large": "“{name}” is too large: this hub takes files up to {max}.",
   "composer.create_poll": "Create poll",
   "composer.dm_placeholder": "Write a message",
   "composer.emoji": "Emoji",

@@ -71,6 +71,7 @@ commands.allow = [
   "upload_file",
   "upload_file_bytes",
   "upload_attachment",
+  "upload_cap",
   "upload_alliance_attachment",
   "pin_message",
   "unpin_message",
