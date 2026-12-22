@@ -37,7 +37,7 @@ const DOWN_FOR: std::time::Duration = std::time::Duration::from_secs(30);
 /// Hubs that did not answer `/info`, and when.
 static DOWN: Mutex<Vec<(String, std::time::Instant)>> = Mutex::new(Vec::new());
 
-fn marked_down(hub: &str) -> bool {
+pub(crate) fn marked_down(hub: &str) -> bool {
     let mut down = DOWN.lock().unwrap_or_else(|e| e.into_inner());
     down.retain(|(_, at)| at.elapsed() < DOWN_FOR);
     down.iter().any(|(h, _)| h == hub)
@@ -50,7 +50,16 @@ fn marked_down(hub: &str) -> bool {
 pub(crate) async fn answering(state: &AppState, hubs: &[String]) -> (Vec<String>, Vec<String>) {
     let hubs: Vec<String> = hubs.iter().map(|h| trim(h)).collect();
     let ask: Vec<String> = hubs.iter().filter(|h| !marked_down(h)).cloned().collect();
-    let opts = call_opts(state);
+    // A probe: one try. On Windows a refused connection takes about two
+    // seconds, and six tries with backoff kept a person waiting on a hub
+    // that was simply down.
+    let opts = wavvon_sdk::HubCallOptions {
+        retry: wavvon_sdk::retry::RetryPolicy {
+            max_attempts: 1,
+            ..Default::default()
+        },
+        ..call_opts(state)
+    };
     let opts = &opts;
     let answers = wavvon_sdk::from_every_hub(&ask, |h| async move {
         wavvon_sdk::hub_info(&h, opts).await.map(|_| ())

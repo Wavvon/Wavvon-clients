@@ -60,6 +60,9 @@ async fn current_policy(
     let opts = &opts;
     let mut best: Option<RecoveryPolicy> = None;
     let answers = wavvon_sdk::from_every_hub(hubs, |h| async move {
+        if crate::identity_layer::marked_down(&trim(&h)) {
+            return Ok(None);
+        }
         get_recovery_policy(&h, identity_id, opts).await
     })
     .await;
@@ -170,8 +173,13 @@ async fn home_hub_keys(
 ) -> Result<Vec<PolicyHub>, String> {
     let opts = sign_opts(state);
     let opts = &opts;
-    let answers =
-        wavvon_sdk::from_every_hub(hubs, |h| async move { hub_pubkey(&h, opts).await }).await;
+    let answers = wavvon_sdk::from_every_hub(hubs, |h| async move {
+        if crate::identity_layer::marked_down(&trim(&h)) {
+            return Err(wavvon_sdk::Error::Request(format!("{h} is down")));
+        }
+        hub_pubkey(&h, opts).await
+    })
+    .await;
     let known = if answers.iter().all(|(_, a)| a.is_ok()) {
         None
     } else {
@@ -712,6 +720,13 @@ pub(crate) struct PolicyCheck {
     factors: Vec<Factor>,
 }
 
+/// Asks every home hub for `/info` once, so the steps after it pass over a
+/// hub that is down instead of each waiting on it (Wavvon-clients#1061).
+async fn probe_home_hubs(state: &AppState) -> Result<(), String> {
+    crate::identity_layer::answering(state, &read_own_home_hubs(state, false).await?).await;
+    Ok(())
+}
+
 /// Step 5: what the hubs would refuse, before anything is signed.
 #[tauri::command]
 pub(crate) async fn recovery_review(
@@ -721,6 +736,7 @@ pub(crate) async fn recovery_review(
     state: State<'_, AppState>,
 ) -> Result<PolicyCheck, String> {
     let identity = crate::accounts::active_identity()?;
+    probe_home_hubs(&state).await?;
     let d = draft(&state, &guardians, threshold, wait_days).await?;
     let candidate = RecoveryPolicy {
         identity_id: identity.identity_id(),
@@ -765,6 +781,7 @@ pub(crate) async fn recovery_sign(
     state: State<'_, AppState>,
 ) -> Result<SignOutcome, String> {
     let identity = crate::accounts::active_identity()?;
+    probe_home_hubs(&state).await?;
     let d = draft(&state, &guardians, threshold, wait_days).await?;
     let friends = friends.unwrap_or_default();
     // Every home hub at once: one that is down misses the table, then
