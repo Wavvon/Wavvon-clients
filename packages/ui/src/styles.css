@@ -1530,7 +1530,9 @@ body:has(.channel-banner) #root {
    ============================================================ */
 .roles-layout {
   display: grid;
-  grid-template-columns: 180px 1fr;
+  /* minmax(0, ...): a long permission row shrinks inside the dialog instead
+     of widening it past the window (#957). */
+  grid-template-columns: minmax(110px, 180px) minmax(0, 1fr);
   gap: var(--space-4);
   align-items: start;
 }
@@ -3806,8 +3808,48 @@ button.crest-mark { cursor: pointer; }
    inside instead of the dialog jumping around as tabs change height. */
 .modal.modal-tabbed {
   width: min(640px, 92vw);
+  min-width: 0;
   height: min(680px, 90vh);
   overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* A channel permission: its name (and the inherited hint under it) takes
+   what the three buttons leave, and wraps there (#957). */
+.channel-perm-row {
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.channel-perm-label {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 6px;
+  /* Below this width the name would break letter by letter: the buttons
+     move to their own line instead. */
+  flex: 1 1 150px;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.channel-perm-label > .channel-perm-name { grid-column: 2; }
+.channel-perm-label > .channel-perm-inherited {
+  grid-column: 2;
+  font-size: var(--text-xs);
+}
+.channel-perm-choice {
+  display: flex;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+.channel-perm-choice > button { padding: 4px 10px; }
+
+/* A narrow dialog stacks the role list above the permissions, so each
+   keeps the full width. */
+.modal.modal-tabbed { container-type: inline-size; }
+@container (max-width: 480px) {
+  .roles-layout { grid-template-columns: minmax(0, 1fr); }
 }
 /* Fixed height and long tabs: Save stays in view instead of scrolling away. */
 .modal.modal-tabbed .modal-actions {
