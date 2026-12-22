@@ -1,3 +1,4 @@
+import { pollOptionsOf } from "@wavvon/core";
 import { hubCall } from "../http";
 import { activeHubCapabilities } from "../session";
 import { fetchAllPages, LIST_CURSOR_CAP, LIST_MAX_PAGES, LIST_PAGE_SIZE, pageQuery } from "./paged";
@@ -17,7 +18,7 @@ export async function createPoll(
     }),
   )) as unknown as Record<string, unknown>;
   const rawOptions: Array<{ id: string; text: string }> =
-    typeof raw.options === "string" ? JSON.parse(raw.options as string) : (raw.options as Array<{ id: string; text: string }>);
+    pollOptionsOf(raw.options);
   const poll: Poll = {
     id: raw.id as string,
     channel_id: raw.channel_id as string,
@@ -62,7 +63,7 @@ export async function votePoll(pollId: string, optionId: string): Promise<Poll> 
   // The hub flattens the poll into the response body (PollWithTotals).
   const rawPoll = raw;
   const rawOptions: Array<{ id: string; text: string }> =
-    typeof rawPoll.options === "string" ? JSON.parse(rawPoll.options as string) : (rawPoll.options as Array<{ id: string; text: string }>);
+    pollOptionsOf(rawPoll.options);
   const totals = (raw.totals ?? {}) as Record<string, number>;
   const yourVote = (raw.your_vote ?? []) as string[];
   const totalVotes = Object.values(totals).reduce((s, v) => s + v, 0);
@@ -123,7 +124,7 @@ export async function createAlliancePoll(
     }),
   )) as unknown as Record<string, unknown>;
   const rawOptions: Array<{ id: string; text: string }> =
-    typeof raw.options === "string" ? JSON.parse(raw.options as string) : (raw.options as Array<{ id: string; text: string }>);
+    pollOptionsOf(raw.options);
   return {
     id: raw.id as string,
     channel_id: raw.channel_id as string,

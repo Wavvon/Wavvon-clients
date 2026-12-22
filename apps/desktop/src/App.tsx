@@ -60,7 +60,7 @@ import {
   formatPubkey,
   buildChannelTree,
 } from "@wavvon/core";
-import { appSessionKey, channelPath, classifyHubRefusal, parseHubInput, type HubRefusal } from "@wavvon/core";
+import { appSessionKey, channelPath, classifyHubRefusal, parseHubInput, pollOptionsOf, type HubRefusal } from "@wavvon/core";
 import { useNotificationPrefs } from "./hooks/useNotificationPrefs";
 import { useUnreadCounts, useBatchedAnnouncement, withShown } from "@wavvon/ui";
 import { unreadPersistence } from "./unreadPersistence";
@@ -1336,9 +1336,9 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     const hubUrl = hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? "";
     const raw = await invoke<{
       id: string; channel_id: string; creator_pubkey: string; question: string;
-      options: string; ends_at: number | null; created_at: number;
+      options: unknown; ends_at: number | null; created_at: number;
     }>("create_poll", { hubUrl, channelId, question, options, closesAt: null });
-    const rawOptions: Array<{ id: string; text: string }> = JSON.parse(raw.options);
+    const rawOptions: Array<{ id: string; text: string }> = pollOptionsOf(raw.options);
     return {
       id: raw.id,
       channel_id: raw.channel_id,

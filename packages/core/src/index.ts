@@ -13,3 +13,4 @@ export * from "./useReconnectBackoff";
 export * from "./voiceGate";
 export * from "./hubRefusal";
 export * from "./miniAppVoice";
+export * from "./pollOptions";
