@@ -1,5 +1,6 @@
 import {
   DmError,
+  HubError,
   IdentityConflictError,
   RecipientHasNoDevicesError,
   type DeviceEvent,
@@ -113,6 +114,30 @@ export interface SendDmOptions {
    *  Required in practice: without it this refuses rather than guessing, which
    *  is the one direction that cannot leak. */
   confirmUnencrypted?: () => Promise<boolean>;
+  /** The conversation's members. When the home hub on duty never saw the
+   *  conversation (it was made on another home hub that is now down), it is
+   *  made here under the same id, which the hub derives from the pair, and
+   *  the message goes again (Wavvon-server#695). */
+  members?: string[];
+}
+
+/** Runs `send` on the conversation; on a 404 from this hub, makes the
+ *  conversation with the other member here and runs it once more. */
+async function onConversation<T>(
+  d: Dms,
+  me: string,
+  conversationId: string,
+  members: string[] | undefined,
+  send: (id: string) => Promise<T>,
+): Promise<T> {
+  try {
+    return await send(conversationId);
+  } catch (e) {
+    const peer = members?.find((m) => m !== me);
+    if (!(e instanceof HubError) || e.status !== 404 || !peer) throw e;
+    const conv = await d.createConversation(peer);
+    return send(conv.id);
+  }
 }
 
 export type SendDmResult = "sent" | "cancelled";
@@ -123,9 +148,9 @@ export async function sendDm(
   attachments?: Attachment[],
   opts?: SendDmOptions,
 ): Promise<SendDmResult> {
-  return onDmHub(async (d) => {
+  return onDmHub(async (d, me) => {
     try {
-      await d.send(conversation_id, { content, attachments });
+      await onConversation(d, me, conversation_id, opts?.members, (id) => d.send(id, { content, attachments }));
       return "sent";
     } catch (e) {
       // A real absence of any device of the peer, and the user's call to
@@ -134,7 +159,7 @@ export async function sendDm(
       if (!(e instanceof RecipientHasNoDevicesError)) throw e;
     }
     if (!opts?.confirmUnencrypted || !(await opts.confirmUnencrypted())) return "cancelled";
-    await d.sendPlaintext(conversation_id, content, attachments);
+    await onConversation(d, me, conversation_id, opts?.members, (id) => d.sendPlaintext(id, content, attachments));
     return "sent";
   });
 }

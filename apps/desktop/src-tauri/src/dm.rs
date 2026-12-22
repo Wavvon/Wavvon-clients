@@ -268,24 +268,31 @@ pub(crate) async fn get_dm_messages(
 #[tauri::command]
 pub(crate) async fn send_dm(
     conversation_id: String,
+    members: Option<Vec<String>>,
     content: String,
     attachments: Option<Vec<AttachmentInfo>>,
     allow_plaintext: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (dms, _) = home_dms(&state).await?;
+    let (dms, me) = home_dms(&state).await?;
     let attachments = attachment_values(&attachments.unwrap_or_default());
-    match dms
-        .send(
-            &conversation_id,
-            &DmPlaintext {
-                content: content.clone(),
-                attachments: attachments.clone(),
-                ..Default::default()
-            },
-        )
-        .await
-    {
+    let plain = DmPlaintext {
+        content: content.clone(),
+        attachments: attachments.clone(),
+        ..Default::default()
+    };
+    let mut conversation_id = conversation_id;
+    let mut sent = dms.send(&conversation_id, &plain).await;
+    // The home hub on duty never saw this conversation (it was made on
+    // another home hub, now down): make it here, under the same id the hub
+    // derives from the pair, and send once more (Wavvon-server#695).
+    if let Err(Error::Status { status: 404, .. }) = &sent {
+        if let Some(peer) = members.iter().flatten().find(|m| **m != me) {
+            conversation_id = dms.create_conversation(peer).await.map_err(dm_err)?.id;
+            sent = dms.send(&conversation_id, &plain).await;
+        }
+    }
+    match sent {
         Ok(_) => Ok(()),
         Err(Error::RecipientHasNoDevices { .. }) if allow_plaintext == Some(true) => dms
             .send_plaintext_with(&conversation_id, &content, &attachments)

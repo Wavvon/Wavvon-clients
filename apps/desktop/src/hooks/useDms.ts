@@ -295,6 +295,7 @@ export function useDms({
     if (!content.trim() && attachments.length === 0) return;
     const send = (allowPlaintext: boolean) => invoke("send_dm", {
       conversationId: conv.id,
+      members: conv.members,
       content,
       attachments: attachments.length > 0 ? attachments : undefined,
       allowPlaintext,
