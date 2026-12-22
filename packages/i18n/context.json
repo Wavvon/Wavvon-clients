@@ -4796,5 +4796,17 @@
       "name": "the file's name",
       "max": "the hub's limit, e.g. 25 MB"
     }
+  },
+  "alliance.channel.unreachable": {
+    "note": "Under a shared alliance channel in the sidebar, and as the composer placeholder, when the hub that hosts the channel does not answer.",
+    "placeholders": {
+      "hub": "Name of the hub that hosts the channel"
+    }
+  },
+  "alliance.view.owner_unreachable": {
+    "note": "In an open alliance channel whose hosting hub does not answer.",
+    "placeholders": {
+      "hub": "Name of the hub that hosts the channel"
+    }
   }
 }

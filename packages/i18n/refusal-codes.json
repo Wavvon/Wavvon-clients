@@ -168,6 +168,10 @@
     "template": "alliance_not_found"
   },
   {
+    "code": "alliance_owner_unreachable",
+    "template": "The hub that owns this alliance channel did not answer"
+  },
+  {
     "code": "alliance_read_not_granted",
     "template": "alliance_read_not_granted"
   },
@@ -254,10 +258,6 @@
   {
     "code": "attachment_unavailable",
     "template": "attachment_unavailable"
-  },
-  {
-    "code": "attachments_cannot_be_sent_to_another",
-    "template": "attachments cannot be sent to another hub's alliance channel yet"
   },
   {
     "code": "attachments_exceed_mb_cap",
@@ -1998,10 +1998,6 @@
   {
     "code": "sticker_removed",
     "template": "sticker_removed"
-  },
-  {
-    "code": "stickers_cannot_be_sent_to_alliance",
-    "template": "stickers cannot be sent to alliance channels yet"
   },
   {
     "code": "stickers_export_off",

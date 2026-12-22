@@ -47,3 +47,11 @@ export function isVoiceJoinNotGranted(e: unknown): boolean {
 export function isAllianceReadNotGranted(e: unknown): boolean {
   return String(e instanceof Error ? e.message : e).includes("alliance_read_not_granted");
 }
+
+/** The hub that owns an alliance channel did not answer the member's hub
+ *  (502, Wavvon-server#729): the channel is there but out of reach for now,
+ *  not gone. Matched by its code or its English text. */
+export function isAllianceOwnerUnreachable(e: unknown): boolean {
+  const text = String(e instanceof Error ? e.message : e);
+  return text.includes("alliance_owner_unreachable") || text.includes("The hub that owns this alliance channel did not answer");
+}

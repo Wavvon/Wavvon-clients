@@ -790,7 +790,7 @@ export function ChannelSidebar({
                               // A shared voice room joins on a double-click, as a local one does
                               // (through the same confirmation as the speaker button).
                               onDoubleClick={onJoinAllianceVoice && allianceChannelOffersVoiceJoin(c) ? () => onJoinAllianceVoice(a, c) : undefined}
-                              title={`Hosted on ${c.hub_name}`}
+                              title={c.unreachable ? t("alliance.channel.unreachable", { hub: c.hub_name }) : `Hosted on ${c.hub_name}`}
                             >
                               {allianceChannelIcon(c)} {c.channel_name}
                               {onJoinAllianceVoice && allianceChannelOffersVoiceJoin(c) && (
@@ -803,7 +803,9 @@ export function ChannelSidebar({
                                   <SpeakerIcon size={13} />
                                 </button>
                               )}
-                              <span className="alliance-channel-host">{c.hub_name}</span>
+                              <span className="alliance-channel-host">
+                                {c.unreachable ? t("alliance.channel.unreachable", { hub: c.hub_name }) : c.hub_name}
+                              </span>
                               {/* Who is in a shared room, as under a local one: the
                                   visitor's own client hears the roster on the
                                   owning hub's socket (Wavvon-clients#1064). */}

@@ -232,7 +232,12 @@ export function AllianceView({
             </div>
           );
         })}
-        {allianceMessages.length === 0 && (
+        {selectedAllianceChannel.channel.unreachable && (
+          <p className="muted alliance-unreachable-note" role="alert">
+            {t("alliance.view.owner_unreachable", { hub: selectedAllianceChannel.channel.hub_name })}
+          </p>
+        )}
+        {allianceMessages.length === 0 && !selectedAllianceChannel.channel.unreachable && (
           <p className="muted" style={{ padding: "1rem" }}>
             {readRefused ? t("alliance.view.read_not_granted") : t("alliance.view.empty")}
           </p>
@@ -241,7 +246,10 @@ export function AllianceView({
       {/* The same composer as a channel's (Wavvon-clients#843). */}
       <ChannelComposer
         channelName={selectedAllianceChannel.channel.channel_name}
-        placeholder={t("alliance.view.placeholder", { hub: selectedAllianceChannel.channel.hub_name, channel: selectedAllianceChannel.channel.channel_name })}
+        placeholder={selectedAllianceChannel.channel.unreachable
+          ? t("alliance.channel.unreachable", { hub: selectedAllianceChannel.channel.hub_name })
+          : t("alliance.view.placeholder", { hub: selectedAllianceChannel.channel.hub_name, channel: selectedAllianceChannel.channel.channel_name })}
+        sendDisabled={selectedAllianceChannel.channel.unreachable}
         activeHubUrl={undefined}
         inputText={inputText}
         replyTarget={null}

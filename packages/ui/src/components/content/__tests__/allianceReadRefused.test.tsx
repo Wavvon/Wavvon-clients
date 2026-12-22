@@ -138,3 +138,73 @@ describe("an alliance forum the owning hub will not let us read", () => {
     m.done();
   });
 });
+
+describe("an alliance channel whose owning hub does not answer (Wavvon-clients#1095)", () => {
+  beforeAll(async () => { await initI18n("en"); });
+  const DOWN = new Error("hub answered 502: The hub that owns this alliance channel did not answer");
+
+  it("marks the channel unreachable instead of reporting an error, in the list too", async () => {
+    const onError = vi.fn();
+    let hook!: AlliancesReturn;
+    function Harness() {
+      hook = useAlliances({
+        listAlliances: async () => [ALLIANCE],
+        listSharedChannels: async () => [CHANNEL],
+        getChannelMessages: () => Promise.reject(DOWN),
+        sendChannelMessage: async () => {},
+        onError,
+      });
+      return null;
+    }
+    const m = await mount(<Harness />);
+    await act(async () => { await hook.loadAlliances(); });
+    await act(async () => { await hook.selectAllianceChannel(ALLIANCE, CHANNEL); });
+    expect(onError).not.toHaveBeenCalled();
+    expect(hook.selectedAllianceChannel?.channel.unreachable).toBe(true);
+    expect(hook.allianceChannels.al1[0].unreachable).toBe(true);
+    m.done();
+  });
+
+  it("a refused send marks it too, and still says why", async () => {
+    const onError = vi.fn();
+    let hook!: AlliancesReturn;
+    function Harness() {
+      hook = useAlliances({
+        listAlliances: async () => [ALLIANCE],
+        listSharedChannels: async () => [CHANNEL],
+        getChannelMessages: async () => [],
+        sendChannelMessage: () => Promise.reject(DOWN),
+        onError,
+      });
+      return null;
+    }
+    const m = await mount(<Harness />);
+    await act(async () => { await hook.loadAlliances(); });
+    await act(async () => { await hook.selectAllianceChannel(ALLIANCE, CHANNEL); });
+    let ok = true;
+    await act(async () => { ok = await hook.sendAllianceMessage("hello"); });
+    expect(ok).toBe(false);
+    expect(onError).toHaveBeenCalled();
+    expect(hook.selectedAllianceChannel?.channel.unreachable).toBe(true);
+    m.done();
+  });
+
+  it("the view says so and the composer cannot send", async () => {
+    const m = await mount(
+      <AllianceView
+        selectedAllianceChannel={{ alliance_id: "al1", alliance_name: "Patto 618", channel: { ...CHANNEL, unreachable: true } }}
+        allianceMessages={[]}
+        inputText="hello"
+        knownDisplayNames={new Set()}
+        myDisplayName={null}
+        onInputTextChange={() => {}}
+        onSendAllianceMessage={() => {}}
+        onOpenImage={() => {}}
+        scrollback={{ ref: { current: null }, onScroll: () => {} }}
+      />,
+    );
+    expect(m.host.querySelector(".alliance-unreachable-note")?.textContent).toContain("Orbita 8");
+    expect((m.host.querySelector(".composer-send") as HTMLButtonElement).disabled).toBe(true);
+    m.done();
+  });
+});
