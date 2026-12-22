@@ -1472,8 +1472,6 @@
   "notify.replied_you": "{name} te respondió",
   "errors.hub_error": "Se produjo un error en el hub.",
   "errors.hub.missing_permission": "Necesitas el permiso \"{permission}\" para hacerlo.",
-  "errors.hub.invalid_invite": "Ese código de invitación no es válido.",
-  "errors.hub.rate_limited": "Lo estás haciendo demasiado rápido. Inténtalo de nuevo en un momento.",
   "errors.timed_out_reaching": "Se agotó el tiempo para conectar con {host}: puede que esté desconectado o inaccesible.",
   "errors.could_not_reach": "No se pudo conectar con {host}: comprueba la dirección y tu conexión.",
   "errors.not_a_hub_address": "Esto no es la dirección de un hub.",
