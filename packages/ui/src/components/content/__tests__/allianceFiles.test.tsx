@@ -66,3 +66,12 @@ describe("files and voice messages in an alliance channel (Wavvon-clients#843)",
     expect(send).toHaveBeenCalledWith("");
   });
 });
+
+describe("a voice message's waveform source", () => {
+  it("reads a hub's own upload and an allied one through the alliance route", async () => {
+    const { voiceUpload } = await import("../../../utils/voiceMessage");
+    expect(voiceUpload("/uploads/u%201")).toEqual({ id: "u 1" });
+    expect(voiceUpload("/alliances/al1/uploads/u2")).toEqual({ allianceId: "al1", id: "u2" });
+    expect(voiceUpload("https://elsewhere/uploads/u3")).toBeNull();
+  });
+});

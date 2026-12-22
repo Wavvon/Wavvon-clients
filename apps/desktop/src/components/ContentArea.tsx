@@ -185,6 +185,7 @@ interface Props {
   dmGuardianAnswers?: Record<string, "accepted" | "declined">;
   onDmGuardianAnswer?: (inviterId: string, accept: boolean) => Promise<void>;
   onSendDmItem?: (conversationId: string, item: DmItemMessage) => Promise<void>;
+  onSendDmVoice?: (file: File) => Promise<void>;
   allianceFiles?: PendingFilesState;
   onSendAllianceVoice?: (file: File) => Promise<void>;
   onDmAddPeople?: (pubkeys: string[]) => void;
