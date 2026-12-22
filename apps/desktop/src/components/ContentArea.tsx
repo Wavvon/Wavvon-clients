@@ -48,7 +48,7 @@ import {
   type StickerActions,
   PinnedMessagesModal,
 } from "@wavvon/ui";
-import type { AlliancePeopleActions, DmItemMessage, AllianceScrollback, DmSecurityState, PendingFilesState } from "@wavvon/ui";
+import type { AllianceChatActions, AlliancePeopleActions, DmItemMessage, AllianceScrollback, DmSecurityState, PendingFilesState } from "@wavvon/ui";
 import { absoluteCrest, withProgramNames } from "@wavvon/ui";
 
 function domainOf(url: string): string {
@@ -226,6 +226,7 @@ interface Props {
   selfInvisible?: boolean;
   allianceForumReactions?: boolean;
   alliancePeopleActions?: AlliancePeopleActions;
+  allianceChatActions?: AllianceChatActions;
   stickerActions?: StickerActions;
   onSendVoice?: (file: File) => Promise<void>;
   /** Absent on a hub without `channels.markunread`. */

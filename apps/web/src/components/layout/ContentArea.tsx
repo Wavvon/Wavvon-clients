@@ -44,6 +44,8 @@ import {
   getEventRsvps, getEventAssignments, createEventSquadRooms, reconnectHubWebSocket,
   uploadFile,
   getAllianceMembers, listAlliancePeople, activeHubSupports,
+  getAlliancePolls, createAlliancePoll, voteAlliancePoll,
+  getAllianceEvents, createAllianceEvent, rsvpAllianceEvent,
 } from "@platform";
 import { activeSession } from "../../platform/session";
 import { useStickers } from "../../hooks/useStickers";
@@ -54,6 +56,8 @@ import { useHubTrust } from "../../utils/hubTrust";
 import { useMediaOutputDevice } from "../../hooks/useMediaOutputDevice";
 
 const alliancePeopleActions = { getAllianceMembers, listAlliancePeople };
+const alliancePollActions = { list: getAlliancePolls, create: createAlliancePoll, vote: voteAlliancePoll };
+const allianceEventActions = { list: getAllianceEvents, create: createAllianceEvent, rsvp: rsvpAllianceEvent };
 
 type ChannelMessagesState = ReturnType<typeof useChannelMessages>;
 type DmsState = ReturnType<typeof useDms>;
@@ -403,6 +407,10 @@ export function ContentArea(props: Props) {
         onStartConversation={dms.handleStartConversation}
         dmPeerNames={dms.peerNames}
         alliancePeopleActions={activeHubSupports("alliance.people") ? alliancePeopleActions : undefined}
+        allianceChatActions={{
+          polls: activeHubSupports("alliance.polls") ? alliancePollActions : undefined,
+          events: activeHubSupports("alliance.events") ? allianceEventActions : undefined,
+        }}
         profileCardActions={{
           ...profileCardActions,
           hubTrust: {

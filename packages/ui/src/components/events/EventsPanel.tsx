@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Channel } from "@wavvon/core";
 import type { HubEvent, RsvpStatus } from "../../types";
@@ -20,6 +20,9 @@ interface Props {
   rsvpEvent: (eventId: string, status: RsvpStatus, slotId?: string) => Promise<void>;
   createEvent: (payload: CreateEventPayload) => Promise<HubEvent>;
   advancedFieldsSupported?: boolean;
+  /** Who may create events here, when it is not `isAdmin`: in an alliance
+   *  channel the owning hub decides, and nobody here may delete. */
+  canCreate?: boolean;
   staging?: EventStagingCapability;
   /** Set when the panel is hosted in a dialog: adds the close control to the header. */
   onClose?: () => void;
@@ -27,7 +30,7 @@ interface Props {
 
 export function EventsPanel({
   channelId, myPubkey, isAdmin, channels, getEvents, deleteEvent, rsvpEvent, createEvent,
-  advancedFieldsSupported, staging, onClose,
+  advancedFieldsSupported, canCreate = isAdmin, staging, onClose,
 }: Props) {
   const { t } = useTranslation();
   const [events, setEvents] = useState<HubEvent[]>([]);
@@ -38,9 +41,13 @@ export function EventsPanel({
   const [viewMonth, setViewMonth] = useState(() => new Date());
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
 
+  // The parent may hand a new getEvents on every render; reading it through a
+  // ref keeps the list from reloading in a loop while the panel is open.
+  const getEventsRef = useRef(getEvents);
+  getEventsRef.current = getEvents;
   const reload = useCallback(async () => {
     try {
-      const list = await getEvents({ upcoming: true, limit: 100, channelId });
+      const list = await getEventsRef.current({ upcoming: true, limit: 100, channelId });
       const now = Math.floor(Date.now() / 1000);
       setEvents(
         list
@@ -52,7 +59,7 @@ export function EventsPanel({
     } finally {
       setLoading(false);
     }
-  }, [getEvents, channelId]);
+  }, [channelId]);
 
   useEffect(() => {
     void reload();
@@ -102,7 +109,7 @@ export function EventsPanel({
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
         <h3 style={{ margin: 0, fontSize: "var(--text-md)", fontWeight: 600 }}>{t("events.panel.title")}</h3>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          {isAdmin && (
+          {canCreate && (
             <button className="btn-secondary" onClick={() => setShowComposer(true)}>
               {t("events.panel.create")}
             </button>
@@ -148,7 +155,7 @@ export function EventsPanel({
       {error && <p style={{ color: "var(--danger)" }}>{hubErrorText(error)}</p>}
       {!loading && !error && visibleEvents.length === 0 && (
         <p className="muted">
-          {view === "month" ? t("events.calendar.no_events") : isAdmin ? t("events.panel.empty_admin") : t("events.panel.empty")}
+          {view === "month" ? t("events.calendar.no_events") : canCreate ? t("events.panel.empty_admin") : t("events.panel.empty")}
         </p>
       )}
 
