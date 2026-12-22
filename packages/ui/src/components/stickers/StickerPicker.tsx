@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import type { SavedSticker } from "@wavvon/sdk";
 import type { Sticker, StickerPack } from "../../types";
-import { needsExternal, savedStickerSrc, stickerErrorKey, stickerSrc } from "../../utils/stickers";
+import { needsExternal, readsThroughCurrentHub, savedStickerSrc, stickerErrorKey, stickerSrc } from "../../utils/stickers";
 import { FocusTrap } from "../FocusTrap";
 import type { StickerActions } from "./stickerActions";
 
@@ -134,6 +134,7 @@ export function StickerPicker({ channelId, actions, onError }: Props) {
                   hubUrl={actions.hubUrl}
                   joinedHubUrls={actions.joinedHubUrls}
                   sending={sending}
+                  hold={actions.hold}
                   onPick={(entry) => void send(() => actions.sendSavedSticker(channelId, entry))}
                   onRemove={collection.editable ? (sha) => void collection.remove(sha).catch((e) => onError(t(stickerErrorKey(e, "manage")))) : undefined}
                 />
@@ -159,7 +160,7 @@ export function StickerPicker({ channelId, actions, onError }: Props) {
   );
 }
 
-function SavedGrid({ saved, editable, status, canUseExternal, hubUrl, joinedHubUrls, sending, onPick, onRemove }: {
+function SavedGrid({ saved, editable, status, canUseExternal, hubUrl, joinedHubUrls, sending, hold, onPick, onRemove }: {
   saved: SavedSticker[];
   editable: boolean;
   status: "loading" | "ready" | "error";
@@ -167,6 +168,7 @@ function SavedGrid({ saved, editable, status, canUseExternal, hubUrl, joinedHubU
   hubUrl: string;
   joinedHubUrls: string[];
   sending: boolean;
+  hold?: (entry: SavedSticker) => Promise<void>;
   onPick: (s: SavedSticker) => void;
   onRemove?: (sha256: string) => void;
 }) {
@@ -189,11 +191,11 @@ function SavedGrid({ saved, editable, status, canUseExternal, hubUrl, joinedHubU
               title={blocked ? t("stickers.picker.external_off", { name: s.name }) : t("stickers.picker.from", { name: s.name, hub: s.origin_hub_name })}
               onClick={() => onPick(s)}
             >
-              <img
+              <SavedThumb
+                entry={s}
                 src={savedStickerSrc(s, hubUrl, joinedHubUrls)}
-                alt={s.name}
                 className={`sticker-cell-img${blocked ? " sticker-cell-img-off" : ""}`}
-                loading="lazy"
+                hold={hold && readsThroughCurrentHub(s, hubUrl, joinedHubUrls) ? hold : undefined}
               />
             </button>
             {onRemove && (
@@ -232,5 +234,25 @@ function PackGrid({ stickers, hubUrl, sending, onPick }: {
         </span>
       ))}
     </div>
+  );
+}
+
+/** A saved sticker's image. Read from the current hub, it may not be held
+ *  there (saved from an ally or a DM, or aged out since): ask the hub to hold
+ *  it, once, and load it again. */
+function SavedThumb({ entry, src, className, hold }: { entry: SavedSticker; src: string; className: string; hold?: (entry: SavedSticker) => Promise<void> }) {
+  const [attempt, setAttempt] = useState(0);
+  return (
+    <img
+      key={attempt}
+      src={attempt ? `${src}?held=${attempt}` : src}
+      alt={entry.name}
+      className={className}
+      loading="lazy"
+      onError={() => {
+        if (!hold || attempt) return;
+        void hold(entry).then(() => setAttempt(1), () => undefined);
+      }}
+    />
   );
 }

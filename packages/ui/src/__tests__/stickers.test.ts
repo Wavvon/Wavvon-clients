@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   stickerErrorKey,
+  readsThroughCurrentHub,
   parseHubError,
   savedEntryFor,
   savedStickerSrc,
@@ -108,5 +109,14 @@ describe("savedStickerSrc", () => {
   it("asks the current hub for an origin the user never joined", () => {
     expect(savedStickerSrc({ ...entry, origin_hub_url: "https://tracker.example" }, "https://here.example", ["https://a.example"]))
       .toBe("https://here.example/stickers/ab");
+  });
+});
+
+describe("readsThroughCurrentHub (Wavvon-clients#1092)", () => {
+  const e = { sha256: "ab", name: "apple", origin_hub_url: "https://ally.example", origin_hub_name: "Ally", saved_at: 1 };
+  it("is true only for an origin that is neither this hub nor one the user joined", () => {
+    expect(readsThroughCurrentHub(e, "https://here.example", ["https://here.example"])).toBe(true);
+    expect(readsThroughCurrentHub(e, "https://here.example", ["https://ally.example/"])).toBe(false);
+    expect(readsThroughCurrentHub(e, "https://ally.example", [])).toBe(false);
   });
 });

@@ -176,6 +176,7 @@ export function ContentAreaContainer({
     supported: caps.includes("stickers"),
     canManagePacks: hasPerm("stickers.packs.manage"),
     canUseExternal: hasPerm("stickers.external"),
+    canHold: caps.includes("stickers.hold"),
     sendSticker: channelMessages.handleSendSticker,
   });
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Sticker, StickerPack } from "../../types";
-import { isSaved, safeOriginHref, savedEntryFor, stickerErrorKey, stickerSrc } from "../../utils/stickers";
+import { isSaved, safeOriginHref, readsThroughCurrentHub, savedEntryFor, stickerErrorKey, stickerSrc } from "../../utils/stickers";
 import type { StickerActions } from "./stickerActions";
 
 const BOX = 160;
@@ -50,7 +50,13 @@ export function StickerMessage({ sticker, hubUrl, actions, onError, src }: Props
   async function save() {
     if (!actions) return;
     try {
-      await actions.collection.save(savedEntryFor(sticker, { url: actions.hubUrl, name: actions.hubName }));
+      const entry = savedEntryFor(sticker, { url: actions.hubUrl, name: actions.hubName });
+      await actions.collection.save(entry);
+      // Its image will be read from this hub (an ally's sticker, a DM's):
+      // have this hub hold it. A failure only leaves the image to the picker.
+      if (actions.hold && readsThroughCurrentHub(entry, actions.hubUrl, actions.joinedHubUrls)) {
+        void actions.hold(entry).catch(() => undefined);
+      }
     } catch (e) {
       onError(t(stickerErrorKey(e, "manage")));
     }

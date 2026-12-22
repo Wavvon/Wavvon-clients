@@ -8,8 +8,8 @@ use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use serde_json::Value;
 use tauri::State;
 use wavvon_sdk::generated::types::{
-    CreateStickerPackBody, EnsureChannelStickerBody, RenamePackStickerBody, RenameStickerPackBody,
-    UpdateSoundboardSettingsBody, UpdateSoundboardSoundBody,
+    CreateStickerPackBody, EnsureChannelStickerBody, HoldStickerBody, RenamePackStickerBody,
+    RenameStickerPackBody, UpdateSoundboardSettingsBody, UpdateSoundboardSoundBody,
 };
 use wavvon_sdk::FilePart;
 
@@ -202,6 +202,28 @@ pub(crate) async fn sticker_ensure_in_channel(
                 .send()
                 .await
         }
+    })
+    .await
+}
+
+/// `POST /stickers/hold`: the active hub holds a saved sticker whose image it
+/// serves because the user never joined the origin (`stickers.hold`).
+#[tauri::command]
+pub(crate) async fn sticker_hold(
+    sha256: String,
+    origin_hub_url: String,
+    name: String,
+    state: State<'_, AppState>,
+) -> Result<Value, String> {
+    let hub = active_api(&state)?;
+    let body: HoldStickerBody = typed_body(serde_json::json!({
+        "sha256": sha256,
+        "origin_hub_url": origin_hub_url,
+        "name": name,
+    }))?;
+    relayed_json(&hub, |api| {
+        let body = body.clone();
+        async move { api.hold_sticker().body(body).send().await }
     })
     .await
 }

@@ -25,6 +25,14 @@ export const ensureChannelSticker = (channelId: string, entry: SavedSticker) =>
     name: entry.name.slice(0, 32),
   });
 
+export const holdSticker = async (entry: SavedSticker): Promise<void> => {
+  await invoke("sticker_hold", {
+    sha256: entry.sha256,
+    originHubUrl: entry.origin_hub_url,
+    name: entry.name.slice(0, 32),
+  });
+};
+
 export const addCopyToStickerPack = (packId: string, sha256: string) =>
   invoke<Sticker>("sticker_copy_to_pack", { packId, sha256 });
 

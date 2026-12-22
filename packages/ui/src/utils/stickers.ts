@@ -31,6 +31,12 @@ export function savedStickerSrc(entry: SavedSticker, currentHubUrl: string, join
   return stickerSrc(trusted ? entry.origin_hub_url : currentHubUrl, entry.sha256);
 }
 
+/** Whether the picker reads a saved sticker from the current hub rather than
+ *  its origin (see savedStickerSrc), so the current hub has to hold it. */
+export function readsThroughCurrentHub(entry: SavedSticker, currentHubUrl: string, joinedHubUrls: string[]): boolean {
+  return !sameHub(entry.origin_hub_url, currentHubUrl) && !joinedHubUrls.some((u) => sameHub(u, entry.origin_hub_url));
+}
+
 /** The entry "Save to my collection" records. A sticker with no origin is one
  *  of the reading hub's own pack stickers, so that hub is the origin. */
 export function savedEntryFor(
