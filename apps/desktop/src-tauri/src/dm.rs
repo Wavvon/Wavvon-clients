@@ -211,17 +211,21 @@ fn unreadable_key(e: &Error) -> &'static str {
 }
 
 fn message_info(m: DmMessage) -> DmMessageInfo {
-    let (content, attachments, unreadable, guardian) = match m.content {
+    let (content, attachments, unreadable, guardian, poll, event) = match m.content {
         Ok(plain) => (
             plain.content,
             attachment_infos(&plain.attachments),
             None,
             plain.guardian,
+            plain.poll,
+            plain.event,
         ),
         Err(e) => (
             String::new(),
             Vec::new(),
             Some(unreadable_key(&e).to_string()),
+            None,
+            None,
             None,
         ),
     };
@@ -237,6 +241,8 @@ fn message_info(m: DmMessage) -> DmMessageInfo {
         is_encrypted: m.encrypted,
         delivery_failed: m.delivery_failed,
         guardian,
+        poll,
+        event,
     }
 }
 
@@ -334,6 +340,31 @@ pub(crate) async fn send_dm_guardian(
         &DmPlaintext {
             content,
             guardian: Some(guardian),
+            ..Default::default()
+        },
+    )
+    .await
+    .map(|_| ())
+    .map_err(dm_err)
+}
+
+/// A poll, vote, event or answer (wire-format.md, "DM plaintext"): encrypted
+/// or not at all, like a guardian message.
+#[tauri::command]
+pub(crate) async fn send_dm_item(
+    conversation_id: String,
+    content: String,
+    poll: Option<wavvon_sdk::DmPollMessage>,
+    event: Option<wavvon_sdk::DmEventMessage>,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let (dms, _) = home_dms(&state).await?;
+    dms.send(
+        &conversation_id,
+        &DmPlaintext {
+            content,
+            poll,
+            event,
             ..Default::default()
         },
     )

@@ -1,6 +1,6 @@
-import React, { useRef } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { DmMessage, Attachment, User, Conversation } from "../../types";
+import type { DmMessage, Attachment, User, Conversation, DmPoll, DmEvent, Poll, RsvpStatus } from "../../types";
 import type { DmNotice, DmSecurityState } from "../../identityTypes";
 import { formatPubkey, meAction, colorForKey, formatFullTimestamp, formatRelative } from "@wavvon/core";
 import { MessageAttachments, PendingAttachments } from "../Attachments";
@@ -11,6 +11,20 @@ import { LockIcon } from "../Icons";
 import { ChannelComposer } from "./ChannelComposer";
 import { Avatar } from "../Avatar";
 import { GuardianInviteCard } from "../identity/GuardianInviteCard";
+import { PollCard } from "../polls/PollCard";
+import { PollComposer } from "../polls/PollComposer";
+import { EventCard } from "../events/EventCard";
+import { EventComposer } from "../events/EventComposer";
+import { dmMessageKey, tallyDmItems } from "../../utils/dmItems";
+
+/** What a DM carries besides text: a poll, a vote, an event or an answer
+ *  (wire-format.md, "DM plaintext"), with `content` the sentence an app that
+ *  cannot show it reads. Sent encrypted or not at all. */
+export interface DmItemMessage {
+  content: string;
+  poll?: DmPoll;
+  event?: DmEvent;
+}
 
 interface TypingEntry { name: string; ts: number }
 
@@ -45,6 +59,9 @@ interface Props {
   guardianAnswers?: Record<string, "accepted" | "declined">;
   /** Answers the invitation of `inviterId`; without it an invitation reads as its text only. */
   onGuardianAnswer?: (inviterId: string, accept: boolean) => Promise<void>;
+  /** Sends a poll, vote, event or answer into the conversation; without it a
+   *  DM offers neither and shows them as their text. */
+  onSendItem?: (conversationId: string, item: DmItemMessage) => Promise<void>;
 }
 
 const NOTICE_KEY = {
@@ -104,10 +121,45 @@ export function DmView({
   onAcceptDevice,
   guardianAnswers,
   onGuardianAnswer,
+  onSendItem,
 }: Props) {
   const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
   const isComposing = useRef(false);
+  const [showPollComposer, setShowPollComposer] = useState(false);
+  const [showEventComposer, setShowEventComposer] = useState(false);
+  const conversationId = selectedConversation.id;
+  const messages = useMemo(() => dmMessages[conversationId] ?? [], [dmMessages, conversationId]);
+  const items = useMemo(
+    () => (onSendItem ? tallyDmItems(messages, publicKey, conversationId) : null),
+    [onSendItem, messages, publicKey, conversationId],
+  );
+
+  const send = (item: DmItemMessage) => onSendItem!(conversationId, item);
+
+  async function vote(poll: Poll, optionId: string): Promise<Poll> {
+    await send({
+      content: t("dm.items.vote_content", { question: poll.question, options: poll.options.find((o) => o.id === optionId)?.text ?? "" }),
+      poll: { type: "vote", poll_id: poll.id, option_ids: [optionId] },
+    });
+    const was = poll.options.some((o) => o.voted);
+    return {
+      ...poll,
+      total_votes: poll.total_votes + (was ? 0 : 1),
+      options: poll.options.map((o) => ({
+        ...o,
+        voted: o.id === optionId,
+        vote_count: o.vote_count + (o.id === optionId ? 1 : 0) - (o.voted && o.id !== optionId ? 1 : 0),
+      })),
+    };
+  }
+
+  async function answer(title: string, eventId: string, status: RsvpStatus) {
+    await send({
+      content: t("dm.items.rsvp_content", { title, status: t(`events.rsvp.${status}`) }),
+      event: { type: "rsvp", event_id: eventId, status },
+    });
+  }
 
 
   return (
@@ -120,6 +172,11 @@ export function DmView({
             .map((k) => dmPeerLabel(k, users, peerNames))
             .join(", ")}
         </h3>
+        {onSendItem && (
+          <button className="btn-small btn-secondary" disabled={!!security?.conflict} onClick={() => setShowEventComposer(true)}>
+            {t("events.panel.create")}
+          </button>
+        )}
       </div>
       {security?.conflict && security.peer && (
         <div className="dm-group-banner error-text" role="alert">
@@ -154,9 +211,11 @@ export function DmView({
         </ul>
       )}
       <div className="messages">
-        {(dmMessages[selectedConversation.id] || [])
-          .filter((m) => !blockedUsers.has(m.sender))
+        {messages
+          .filter((m) => !blockedUsers.has(m.sender) && !items?.hidden.has(dmMessageKey(m)))
           .map((m) => {
+            const poll = items?.pollOf.get(dmMessageKey(m));
+            const event = items?.eventOf.get(dmMessageKey(m));
             const senderLabel =
               users.find((u) => u.public_key === m.sender)?.display_name ||
               peerNames?.[m.sender] ||
@@ -229,6 +288,26 @@ export function DmView({
                       onAnswer={(accept) => onGuardianAnswer(m.sender, accept)}
                     />
                   )}
+                  {poll && (
+                    <PollCard
+                      poll={poll}
+                      isAdmin={false}
+                      onVote={(_, optionId) => vote(poll, optionId)}
+                      onUpdate={() => {}}
+                      onDeletePoll={() => Promise.resolve()}
+                      onDelete={() => {}}
+                    />
+                  )}
+                  {event && (
+                    <EventCard
+                      event={event}
+                      myPubkey={publicKey}
+                      isAdmin={false}
+                      onRsvp={(eventId, status) => answer(event.title, eventId, status)}
+                      onUpdate={() => {}}
+                      onDelete={() => {}}
+                    />
+                  )}
                   {failedBadge}
                 </span>
               </div>
@@ -263,7 +342,65 @@ export function DmView({
         onPingTyping={onPingDmTyping}
         onSetReplyTarget={() => {}}
         sendDisabled={!!security?.conflict}
+        onShowPollComposer={onSendItem && !security?.conflict ? () => setShowPollComposer(true) : undefined}
       />
+      {showPollComposer && onSendItem && (
+        <PollComposer
+          channelId={conversationId}
+          onCreatePoll={async (_, question, options) => {
+            const poll: DmPoll = {
+              type: "poll",
+              id: crypto.randomUUID(),
+              question,
+              options: options.map((text, i) => ({ id: String(i), text })),
+              max_choices: 1,
+            };
+            await send({ content: t("dm.items.poll_content", { question }), poll });
+            return {
+              id: poll.id,
+              channel_id: conversationId,
+              question,
+              options: poll.options.map((o) => ({ ...o, vote_count: 0, voted: false })),
+              total_votes: 0,
+              created_by: publicKey ?? "",
+              created_at: Math.floor(Date.now() / 1000),
+              ends_at: null,
+              is_deleted: false,
+            };
+          }}
+          onCreated={() => setShowPollComposer(false)}
+          onClose={() => setShowPollComposer(false)}
+        />
+      )}
+      {showEventComposer && onSendItem && (
+        <EventComposer
+          channelId={conversationId}
+          channels={[]}
+          canHubWide={false}
+          onSubmit={async (payload) => {
+            const event: DmEvent = {
+              type: "event",
+              id: crypto.randomUUID(),
+              title: payload.title,
+              starts_at: payload.starts_at,
+              ...(payload.description ? { description: payload.description } : {}),
+              ...(payload.ends_at ? { ends_at: payload.ends_at } : {}),
+              ...(payload.location ? { location: payload.location } : {}),
+            };
+            const when = new Date(payload.starts_at * 1000).toLocaleString();
+            await send({ content: t("dm.items.event_content", { title: payload.title, when }), event });
+            return {
+              id: event.id, channel_id: conversationId, creator_pubkey: publicKey ?? "", title: payload.title,
+              description: payload.description ?? "", starts_at: payload.starts_at, ends_at: payload.ends_at ?? null,
+              location: payload.location ?? null, created_at: Math.floor(Date.now() / 1000), reminder_minutes: null,
+              reminder_sent_at: null, hub_wide: false, propagate_to_children: false,
+              rsvp_counts: { going: 0, maybe: 0, not_going: 0 }, slots: [],
+            };
+          }}
+          onCreated={() => setShowEventComposer(false)}
+          onClose={() => setShowEventComposer(false)}
+        />
+      )}
     </>
   );
 }

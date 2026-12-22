@@ -450,6 +450,7 @@ pub fn run() {
             dm::get_dm_messages,
             dm::send_dm,
             dm::send_dm_guardian,
+            dm::send_dm_item,
             dm::update_dm_blocks,
             dm::dm_security_state,
             dm::dm_accept_identity,

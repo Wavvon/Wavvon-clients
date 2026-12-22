@@ -33,6 +33,17 @@ export type DmGuardian =
   | { type: "acceptance"; acceptance: { identity_id: string; friend_id: string } }
   | { type: "decline"; identity_id: string };
 
+/** A poll or a vote riding an encrypted DM (wire-format.md, "DM plaintext").
+ *  The hub cannot read it: the tally is the reader's (dmItems.ts). */
+export type DmPoll =
+  | { type: "poll"; id: string; question: string; options: { id: string; text: string }[]; max_choices: number; ends_at?: number }
+  | { type: "vote"; poll_id: string; option_ids: string[] };
+
+/** An event or an answer to one, riding an encrypted DM like a poll. */
+export type DmEvent =
+  | { type: "event"; id: string; title: string; starts_at: number; description?: string; ends_at?: number; location?: string }
+  | { type: "rsvp"; event_id: string; status: "going" | "maybe" | "not_going" };
+
 export interface DmMessage {
   id?: string;
   sender: string;
@@ -46,6 +57,8 @@ export interface DmMessage {
    *  message. False/missing for received messages and not-yet-bounced sends. */
   delivery_failed?: boolean;
   guardian?: DmGuardian;
+  poll?: DmPoll;
+  event?: DmEvent;
 }
 
 export interface DmMessageFull {
@@ -59,6 +72,8 @@ export interface DmMessageFull {
   is_encrypted?: boolean;
   delivery_failed?: boolean;
   guardian?: DmGuardian;
+  poll?: DmPoll;
+  event?: DmEvent;
 }
 
 export type AllianceInfo = S["AllianceInfo"];
