@@ -78,6 +78,15 @@ export async function ensureChannelSticker(channelId: string, entry: SavedSticke
   )) as Sticker;
 }
 
+/** Has the active hub hold a saved sticker from a hub the user never joined (`stickers.hold`). */
+export async function holdSticker(entry: SavedSticker): Promise<void> {
+  await hubCall((rest) =>
+    rest.POST("/stickers/hold", {
+      body: { sha256: entry.sha256, origin_hub_url: entry.origin_hub_url, name: entry.name.slice(0, 32) },
+    }),
+  );
+}
+
 export async function listStoredStickers(query: {
   sort: "created" | "used" | "size";
   limit: number;

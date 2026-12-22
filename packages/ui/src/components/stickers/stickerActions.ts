@@ -25,6 +25,9 @@ export interface StickerActions {
   sendPackSticker: (channelId: string, sticker: Sticker) => Promise<void>;
   sendSavedSticker: (channelId: string, entry: SavedSticker) => Promise<void>;
   addToPack: (packId: string, sha256: string) => Promise<void>;
+  /** Has the active hub hold a saved sticker whose image it serves because
+   *  the user never joined the origin (`stickers.hold`); absent elsewhere. */
+  hold?: (entry: SavedSticker) => Promise<void>;
   collection: StickerCollectionState;
   canManagePacks: boolean;
   canUseExternal: boolean;

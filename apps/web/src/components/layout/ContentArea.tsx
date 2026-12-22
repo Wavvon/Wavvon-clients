@@ -215,6 +215,7 @@ export function ContentArea(props: Props) {
     supported: activeHubSupports("stickers"),
     canManagePacks: hasPerm("stickers.packs.manage"),
     canUseExternal: hasPerm("stickers.external"),
+    canHold: activeHubSupports("stickers.hold"),
     sendSticker: channelMessages.handleSendSticker,
   });
 

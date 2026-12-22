@@ -272,6 +272,7 @@ pub fn run() {
             stickers::sticker_remove,
             stickers::sticker_limits,
             stickers::sticker_ensure_in_channel,
+            stickers::sticker_hold,
             stickers::sticker_stored_list,
             stickers::sticker_usage,
             stickers::sticker_stored_delete,

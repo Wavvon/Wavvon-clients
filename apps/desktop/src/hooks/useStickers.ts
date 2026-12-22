@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { SavedSticker } from "@wavvon/sdk";
 import type { StickerActions, StickerCollectionState } from "@wavvon/ui";
 import type { Hub } from "../types";
-import { addCopyToStickerPack, ensureChannelSticker, listStickerPacks } from "./stickerActions";
+import { addCopyToStickerPack, ensureChannelSticker, holdSticker, listStickerPacks } from "./stickerActions";
 
 interface Collection {
   editable: boolean;
@@ -54,12 +54,14 @@ interface Args {
   supported: boolean;
   canManagePacks: boolean;
   canUseExternal: boolean;
+  /** The hub advertises `stickers.hold`. */
+  canHold: boolean;
   sendSticker: (channelId: string, stickerId: string) => Promise<void>;
 }
 
 /** Undefined where the hub does not advertise `stickers`, which hides every
  *  sticker control in the shared UI. */
-export function useStickers({ hub, joinedHubs, supported, canManagePacks, canUseExternal, sendSticker }: Args): StickerActions | undefined {
+export function useStickers({ hub, joinedHubs, supported, canManagePacks, canUseExternal, canHold, sendSticker }: Args): StickerActions | undefined {
   const collection = useStickerCollection(hub?.hub_url ?? null, supported);
   return useMemo(() => {
     if (!supported || !hub) return undefined;
@@ -74,9 +76,10 @@ export function useStickers({ hub, joinedHubs, supported, canManagePacks, canUse
         await sendSticker(channelId, s.id);
       },
       addToPack: async (packId, sha256) => { await addCopyToStickerPack(packId, sha256); },
+      hold: canHold ? holdSticker : undefined,
       collection,
       canManagePacks,
       canUseExternal,
     };
-  }, [supported, hub, joinedHubs, collection, canManagePacks, canUseExternal, sendSticker]);
+  }, [supported, hub, joinedHubs, collection, canManagePacks, canUseExternal, canHold, sendSticker]);
 }

@@ -119,6 +119,7 @@ commands.allow = [
   "sticker_remove",
   "sticker_limits",
   "sticker_ensure_in_channel",
+  "sticker_hold",
   "sticker_stored_list",
   "sticker_usage",
   "sticker_stored_delete",

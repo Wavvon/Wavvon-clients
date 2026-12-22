@@ -28,7 +28,7 @@
     "@mediapipe/selfie_segmentation": "^0.1.1675465747",
     "@wavvon/core": "workspace:*",
     "@wavvon/i18n": "workspace:*",
-    "@wavvon/sdk": "github:Wavvon/Wavvon-sdk-js#63ee0638652f5cd59a17e8d68642753f7b76d58f",
+    "@wavvon/sdk": "github:Wavvon/Wavvon-sdk-js#6ed7301a19433f893703392e08bbbe8e416e256d",
     "@wavvon/ui": "workspace:*",
     "dompurify": "^3.5.1",
     "i18next": "^26.7.2",
