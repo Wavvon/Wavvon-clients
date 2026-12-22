@@ -1,5 +1,6 @@
 import {
   DmError,
+  HubError,
   IdentityConflictError,
   RecipientHasNoDevicesError,
   type DeviceEvent,
@@ -12,6 +13,7 @@ import type { DmSecurityState } from "@wavvon/ui";
 import { dmClient } from "../dmHub";
 import { allSessions } from "../session";
 import { asHubApiError } from "../http";
+import { getScoped, setScoped } from "../../utils/accountScope";
 import { loadIdentity } from "../../identity/store";
 import type { Conversation, DmMessageFull, Attachment } from "@shared/types";
 
@@ -73,7 +75,24 @@ export async function createConversation(
   member: string,
   via?: { hubUrl: string },
 ): Promise<Conversation> {
+  if (via) rememberPeerHub(member, via.hubUrl);
   return (await onDmHub((d) => d.createConversation(member, via))) as unknown as Conversation;
+}
+
+/** Where a person on another hub is reached, kept so that a conversation made
+ *  again on another home hub (Wavvon-server#695) can still deliver to them. */
+const PEER_HUBS_KEY = "wavvon.dmPeerHubs";
+
+function peerHubs(): Record<string, string> {
+  try {
+    return JSON.parse(getScoped(PEER_HUBS_KEY) ?? "{}") as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+function rememberPeerHub(member: string, hubUrl: string): void {
+  setScoped(PEER_HUBS_KEY, JSON.stringify({ ...peerHubs(), [member]: hubUrl }));
 }
 
 /** One conversation as the DM hub has it. Exported because the WS arm that
@@ -113,6 +132,31 @@ export interface SendDmOptions {
    *  Required in practice: without it this refuses rather than guessing, which
    *  is the one direction that cannot leak. */
   confirmUnencrypted?: () => Promise<boolean>;
+  /** The conversation's members. When the home hub on duty never saw the
+   *  conversation (it was made on another home hub that is now down), it is
+   *  made here under the same id, which the hub derives from the pair, and
+   *  the message goes again (Wavvon-server#695). */
+  members?: string[];
+}
+
+/** Runs `send` on the conversation; on a 404 from this hub, makes the
+ *  conversation with the other member here and runs it once more. */
+async function onConversation<T>(
+  d: Dms,
+  me: string,
+  conversationId: string,
+  members: string[] | undefined,
+  send: (id: string) => Promise<T>,
+): Promise<T> {
+  try {
+    return await send(conversationId);
+  } catch (e) {
+    const peer = members?.find((m) => m !== me);
+    if (!(e instanceof HubError) || e.status !== 404 || !peer) throw e;
+    const hubUrl = peerHubs()[peer];
+    const conv = await d.createConversation(peer, hubUrl ? { hubUrl } : undefined);
+    return send(conv.id);
+  }
 }
 
 export type SendDmResult = "sent" | "cancelled";
@@ -123,9 +167,9 @@ export async function sendDm(
   attachments?: Attachment[],
   opts?: SendDmOptions,
 ): Promise<SendDmResult> {
-  return onDmHub(async (d) => {
+  return onDmHub(async (d, me) => {
     try {
-      await d.send(conversation_id, { content, attachments });
+      await onConversation(d, me, conversation_id, opts?.members, (id) => d.send(id, { content, attachments }));
       return "sent";
     } catch (e) {
       // A real absence of any device of the peer, and the user's call to
@@ -134,7 +178,7 @@ export async function sendDm(
       if (!(e instanceof RecipientHasNoDevicesError)) throw e;
     }
     if (!opts?.confirmUnencrypted || !(await opts.confirmUnencrypted())) return "cancelled";
-    await d.sendPlaintext(conversation_id, content, attachments);
+    await onConversation(d, me, conversation_id, opts?.members, (id) => d.sendPlaintext(id, content, attachments));
     return "sent";
   });
 }

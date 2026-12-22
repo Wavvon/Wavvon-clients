@@ -480,6 +480,9 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   // localStorage is fine since it's purely cosmetic + per-device.
   const [memberSidebarHidden, setMemberSidebarHiddenState] = useState<boolean>(
     () => {
+      // Below 1024px the list is a sheet over the chat: start it closed
+      // whatever was chosen in a wider window, as web does.
+      if (window.matchMedia?.("(max-width: 1023px)").matches) return true;
       try {
         return localStorage.getItem("wavvon.memberSidebarHidden") === "1";
       } catch {
@@ -1046,7 +1049,9 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
         channelMessages.clearSelectedChannel();
         setChannels([]);
         setUsers([]);
-        setConversations([]);
+        // Not the conversations: they live on the home hubs and follow the
+        // person to every hub, including one that refuses them (#912).
+        void invoke<Conversation[]>("list_conversations").then(setConversations).catch(() => {});
         return;
       }
 
@@ -1055,7 +1060,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
         setMyRoles(me.roles);
         setChannels([]);
         setUsers([]);
-        setConversations([]);
+        void invoke<Conversation[]>("list_conversations").then(setConversations).catch(() => {});
         channelMessages.setSelectedAllianceChannel(null);
         channelMessages.clearSelectedChannel();
         setUserAlliances([]);
@@ -1623,6 +1628,9 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                   />
                 ) : undefined}
               />
+            // A hub that refuses or holds this person back shows its panel in
+            // place of its channels, never in place of the direct messages,
+            // which follow the person to every hub (Wavvon-clients#912).
             ) : !hasActiveHub ? (
               startup === "loading" ? null : <div className="empty-state">
                 <p className="muted">{t("app.no_hubs")}</p>
@@ -1630,7 +1638,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                   {t("app.add_hub")}
                 </button>
               </div>
-            ) : activeHubId && hubScope[activeHubId] === "lobby" && publicKey ? (
+            ) : view !== "dms" && activeHubId && hubScope[activeHubId] === "lobby" && publicKey ? (
               <Lobby
                 hubId={activeHubId}
                 hubName={hubs.find((h) => h.hub_id === activeHubId)?.hub_name ?? ""}
@@ -1652,7 +1660,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                     .catch(() => {});
                 }}
               />
-            ) : activeHubId && refusedHubs.has(activeHubId) ? (
+            ) : view !== "dms" && activeHubId && refusedHubs.has(activeHubId) ? (
               <HubRefusedPanel
                 key={activeHubId}
                 hubName={hubs.find((h) => h.hub_id === activeHubId)?.hub_name ?? ""}
@@ -1667,7 +1675,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                 }}
                 onRemoveHub={() => removeHubConfirm.requestRemoveHub(activeHubId, hubs)}
               />
-            ) : myApprovalStatus === "pending" ? (
+            ) : view !== "dms" && myApprovalStatus === "pending" ? (
               <div className="empty-state pending-approval">
                 <div className="pending-approval-icon"><ClockIcon size={32} /></div>
                 <h1>{t("app.approval.title")}</h1>
