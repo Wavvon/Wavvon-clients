@@ -6,6 +6,7 @@ import { SettingsCard } from "../settings/voice/SettingsCard";
 import { SettingsListRow } from "../settings/SettingsListRow";
 import { useDraftSection } from "../settings/SettingsDraft";
 import { roleGrantsAdmin, grantableRoles, defaultInviteRoleOptions } from "../../utils/inviteRoles";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 // Mirrors hub/src/routes/invites.rs::ADMIN_GRANT_DEFAULT_EXPIRY_SECS — for
 // client-side annotation only, the server remains authoritative and clamps
@@ -132,7 +133,7 @@ export function InviteManager(props: Props) {
       setBoundPubkey("");
       setCustomCode("");
     } catch (e) {
-      setCreateError(e instanceof Error ? e.message : String(e));
+      setCreateError(errorText(e));
     }
   }
 
@@ -240,7 +241,7 @@ export function InviteManager(props: Props) {
             />
           </SettingsListRow>
           <div className="vs-row jn-end">
-            {createError && <span className="error-text" role="alert">{createError}</span>}
+            {createError && <span className="error-text" role="alert">{hubErrorText(createError)}</span>}
             <button type="button" className="btn-primary btn-small" disabled={codeLooksWrong || boundLooksWrong || usesBad || expiryBad} onClick={() => void create()}>
               {t("hub.admin.join.invites.create")}
             </button>

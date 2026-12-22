@@ -1,4 +1,7 @@
 import type { Message } from "../types";
+import { errorText } from "./hubErrorText";
+
+export { errorText };
 
 export interface AllianceSendIO {
   send: (content: string) => Promise<void>;
@@ -42,9 +45,3 @@ export async function sendToAllianceChannel(
   }
 }
 
-/** Web throws HubApiError (its message is already user-facing); desktop's
- *  invoke rejects with a plain string. `String(e)` on an Error would prefix
- *  "Error: ", which nobody wants to read. */
-export function errorText(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}

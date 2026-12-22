@@ -8,6 +8,7 @@ import { SettingsListRow } from "../settings/SettingsListRow";
 import { SettingsCard } from "../settings/voice/SettingsCard";
 import type { InviteInfo } from "../../types";
 import { hubInitials } from "./AlliancePage";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 /** One permission a program declared, and whether its roles already give it. */
 export type AppNeedStatus = components["schemas"]["AppNeedStatus"];
@@ -87,7 +88,7 @@ export function needLines(needs: AppNeedStatus[], t: (k: string, o?: Record<stri
 }
 
 function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  return errorText(e);
 }
 
 /** H-Programmi: the hub's programs with what each needs, and adding one
@@ -289,7 +290,7 @@ export function ProgramsPage({ actions, createBoundInvite, boundSeatsApproved, o
           </SettingsCard>
         </div>
       )}
-      {error && <p className="vs-error" role="alert">{error}</p>}
+      {error && <p className="vs-error" role="alert">{hubErrorText(error)}</p>}
       {onOpenIntegrations && (
         <p className="lk-note">
           {t("hub.admin.links.programs.webhook_note")}{" "}

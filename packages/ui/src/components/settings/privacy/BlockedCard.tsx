@@ -3,6 +3,7 @@ import { formatDate } from "@wavvon/core";
 import { Avatar } from "../../Avatar";
 import { SettingsCard } from "../voice/SettingsCard";
 import { SettingsListRow } from "../SettingsListRow";
+import { hubErrorText } from "../../../utils/hubErrorText";
 
 export interface BlockedRow {
   pubkey: string;
@@ -37,7 +38,7 @@ export function BlockedCard({ rows, notMember, error, onUnblock }: {
           </SettingsListRow>
         ))}
       </SettingsCard>
-      {error && <p className="vs-error" role="alert">{error}</p>}
+      {error && <p className="vs-error" role="alert">{hubErrorText(error)}</p>}
     </div>
   );
 }

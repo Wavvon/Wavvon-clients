@@ -30,6 +30,8 @@ import { rememberPairedHistory } from "../../platform/identityStatus";
 import { browserDeviceLabel } from "../../utils/deviceLabel";
 import { OnboardingFrame, InterestsStep, HubSuggestions, hubInterestsOrDefault, saveHubInterests, loadHubCard, type HubCardData, type HubInterests } from "@wavvon/ui";
 import { onboardingSteps, type SetupStep } from "./onboardingSteps";
+import { errorText } from "@wavvon/ui";
+import { hubErrorText } from "@wavvon/ui";
 
 export interface IdentitySetupCompletion {
   accountId: string;
@@ -236,7 +238,7 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
       proceedAfterResolve(account, isNew);
     } catch (e) {
       if (!(e instanceof PairingError && e.kind === "aborted")) {
-        setError(e instanceof PairingError ? pairingErrorMessage(e) : e instanceof Error ? e.message : String(e));
+        setError(e instanceof PairingError ? pairingErrorMessage(e) : errorText(e));
       }
       setPairStatus("idle");
     }
@@ -261,7 +263,7 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
       setLabelDraft(suggestedLabel());
       setStep("label");
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     }
   }
 
@@ -399,7 +401,7 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
             {t("settings.pairing.own_fingerprint", { fingerprint: pairFingerprint })}
           </p>
         )}
-        {error && <p style={{ color: "var(--danger)" }}>{error}</p>}
+        {error && <p style={{ color: "var(--danger)" }}>{hubErrorText(error)}</p>}
         <br />
         <button className="btn-ghost" onClick={() => { pairAbort.current?.abort(); setStep("choose"); setError(null); setPairStatus("idle"); }}>{t("modal.back")}</button>
       </>
@@ -474,7 +476,7 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
           </a>
         </p>
       )}
-      {error && <p style={{ color: "var(--danger)", marginTop: 12 }}>{error}</p>}
+      {error && <p style={{ color: "var(--danger)", marginTop: 12 }}>{hubErrorText(error)}</p>}
       {variant === "add" && onCancel && (
         <button className="btn-ghost" style={{ marginTop: 12 }} onClick={onCancel}>
           {t("identity_setup.add.cancel")}

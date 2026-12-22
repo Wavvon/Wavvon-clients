@@ -14,6 +14,7 @@ import { TranslationKeyList } from "./TranslationKeyList";
 import { TranslationKeyPanel } from "./TranslationKeyPanel";
 import { TranslationNav } from "./TranslationNav";
 import type { TranslationSeed } from "./translationSession";
+import { errorText } from "../../utils/hubErrorText";
 
 interface Props {
   seed: TranslationSeed;
@@ -26,7 +27,7 @@ interface Props {
   onClose: () => void;
 }
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const message = (e: unknown) => (errorText(e));
 
 /** The translation editor, full window over the page it was opened from. */
 export function TranslationEditor({ seed, breadcrumb, mainLabel, onMain, onClose }: Props) {

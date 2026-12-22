@@ -15,6 +15,7 @@ import { newPackageId } from "../themes/packageStore";
 import { loadTheme, resolveScheme } from "../themes/theme";
 import { ThemeListingCard } from "./ThemeListingCard";
 import { bareKey, useAuthorNames } from "./useAuthorNames";
+import { hubErrorText } from "../utils/hubErrorText";
 
 interface Props {
   controller: ThemesController;
@@ -143,7 +144,7 @@ export function ThemesGallery({ controller, fetchWithTimeout, discoveryUrl }: Pr
           <option value="low">{t("settings.theme.gallery.contrast_low")}</option>
         </select>
       </div>
-      {error && <p role="alert" style={{ color: "var(--danger)", fontSize: "var(--text-xs)" }}>{error}</p>}
+      {error && <p role="alert" style={{ color: "var(--danger)", fontSize: "var(--text-xs)" }}>{hubErrorText(error)}</p>}
       {loading && <p className="muted" style={{ fontSize: "var(--text-sm)" }}>{t("settings.theme.gallery.loading")}</p>}
       {!loading && visible.length === 0 && <p className="muted" style={{ fontSize: "var(--text-sm)" }}>{t("settings.theme.gallery.empty")}</p>}
 

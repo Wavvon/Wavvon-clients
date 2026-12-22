@@ -12,6 +12,7 @@ import { earnedBadgeKey, hiddenOnHub, programLabel } from "../profile/hubBadges"
 import type { CardHubBadge } from "../profile/ProfileBadges";
 import { DEFAULT_CONTEXT, blankDraft, fromExternal, sameDraft, trimToNull, type Draft } from "../profile/profileDraft";
 import { useDraftSection } from "./SettingsDraft";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 interface Props {
   hubs: Hub[];
@@ -339,7 +340,7 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
         </p>
       )}
       {error === "name_required" && <p className="error-text">{t("settings.profile.save_name_required")}</p>}
-      {error && error !== "no_session" && error !== "name_required" && <p className="error-text">{error}</p>}
+      {error && error !== "no_session" && error !== "name_required" && <p className="error-text">{hubErrorText(error)}</p>}
 
       {draft && status !== "loading" && error !== "no_session" && (
         <>

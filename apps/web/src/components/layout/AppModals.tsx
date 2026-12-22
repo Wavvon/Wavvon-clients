@@ -32,6 +32,7 @@ import { allianceActions } from "../../platform/adminActions";
 import { DESKTOP_DOWNLOAD_URL, DISCOVERY_URL, MULTI_HUB } from "../../constants";
 import { HubAdminContainer } from "../admin/HubAdminContainer";
 import type { AppModalsProps } from "./appModalsProps";
+import { hubErrorText } from "@wavvon/ui";
 
 // Every modal and context menu the app can put over itself.
 //
@@ -309,7 +310,7 @@ export function AppModals(p: AppModalsProps) {
                 autoFocus
                 style={{ display: "block", width: "100%", marginBottom: "var(--space-3)" }}
               />
-              {renameRoomError && <div className="error" style={{ marginBottom: 8 }}>{renameRoomError}</div>}
+              {renameRoomError && <div className="error" style={{ marginBottom: 8 }}>{hubErrorText(renameRoomError)}</div>}
               <div className="modal-actions">
                 <button className="btn-secondary" onClick={() => setRenameRoomCtx(null)}>{t("modal.cancel")}</button>
                 <button onClick={() => void handleRenameRoom()} disabled={renameRoomSaving || !renameRoomName.trim()}>

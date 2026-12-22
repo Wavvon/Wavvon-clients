@@ -13,6 +13,7 @@ import { WidgetPreview } from "./WidgetPreview";
 import { WidgetSidePanel } from "./WidgetSidePanel";
 import { changeCount, dropPart, forHub, previewDocument, widgetEmbedCode } from "./widgetModel";
 import type { PartId, SavedWidget, WidgetActions, WidgetInput } from "./widgetModel";
+import { errorText, hubErrorText } from "../../../utils/hubErrorText";
 
 const PREVIEW_DEBOUNCE_MS = 300;
 /** Room left around the fitted preview, so its shadow and pens are not clipped. */
@@ -33,7 +34,7 @@ interface Props {
 }
 
 function message(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  return errorText(e);
 }
 
 /** One widget edited against the page the hub would serve for it, in a dialog
@@ -169,7 +170,7 @@ export function WidgetEditorModal({ hubUrl, actions, saved, initial, invites, on
                 </button>
                 {actions.layout && <span className="wg-note">{t("hub.admin.widgets.drag_hint")}</span>}
               </div>
-              {previewError && <p role="alert" className="error-text">{previewError}</p>}
+              {previewError && <p role="alert" className="error-text">{hubErrorText(previewError)}</p>}
               <WidgetLookBar draft={draft} layoutReason={layoutReason} onChange={patch} />
             </div>
             <WidgetSidePanel
@@ -183,7 +184,7 @@ export function WidgetEditorModal({ hubUrl, actions, saved, initial, invites, on
               onCopy={() => { if (code) copy("code", code); }}
             />
           </div>
-          {error && <p role="alert" className="error-text">{error}</p>}
+          {error && <p role="alert" className="error-text">{hubErrorText(error)}</p>}
           <div className="wg-modal-foot">
             <span className="wg-note" role="status">
               {count > 0 ? t("hub.admin.widgets.changes", { count, name: base.name }) : ""}

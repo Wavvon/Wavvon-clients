@@ -10,6 +10,7 @@ import { FormerMemberPill } from "../users/FormerMemberPill";
 import { useFormerMember } from "../../hooks/useFormerMembers";
 import { markdownToPlain } from "../../utils/plainText";
 import { FORUM_CHANGED } from "../../utils/forumChanged";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 type ForumLayout = "list" | "grid";
 // A member's choice for every forum, kept on this device.
@@ -166,7 +167,7 @@ export function ForumPostList({ channelId, channelName, channelDescription, canC
         )}
       </div>
 
-      {error && <p className="error-text forum-list-note">{error}</p>}
+      {error && <p className="error-text forum-list-note">{hubErrorText(error)}</p>}
       <ul className={`forum-post-rows ${layout}`}>
         {shown.map((p) => <ForumPostRow key={p.id} post={p} users={users} layout={layout} self={!!publicKey && p.author_pubkey === publicKey} onClick={() => onOpenPost(p)} />)}
       </ul>

@@ -14,6 +14,7 @@ import { ChannelAlliancesTab, type ChannelAlliancesTabActions } from "./ChannelA
 import { ForumTagManager, type ForumTagManagerActions } from "../forum/ForumTagManager";
 import type { HubIcon, ForumTagDef } from "../../types";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 type Tab = "settings" | "permissions" | "bans" | "moderation" | "alliances";
 
@@ -622,7 +623,7 @@ export function ChannelSettingsModal({
                         <span className="muted" style={{ fontSize: "var(--text-xs)" }}>{bannerFile.name}</span>
                       )}
                       {bannerFileError && (
-                        <span style={{ color: "var(--danger)", fontSize: "var(--text-xs)", display: "block" }}>{bannerFileError}</span>
+                        <span style={{ color: "var(--danger)", fontSize: "var(--text-xs)", display: "block" }}>{hubErrorText(bannerFileError)}</span>
                       )}
                     </>
                   )}
@@ -719,7 +720,7 @@ export function ChannelSettingsModal({
                 </div>
                 <p className="muted">{t("channel.settings.svg_hint")}</p>
                 {uploadError && (
-                  <p style={{ color: "var(--danger)", marginTop: "4px" }}>{uploadError}</p>
+                  <p style={{ color: "var(--danger)", marginTop: "4px" }}>{hubErrorText(uploadError)}</p>
                 )}
               </div>
 
@@ -762,7 +763,7 @@ export function ChannelSettingsModal({
                 )}
               </div>
 
-              {error && <div className="error" style={{ marginTop: 8 }}>{error}</div>}
+              {error && <div className="error" style={{ marginTop: 8 }}>{hubErrorText(error)}</div>}
             </>
           )}
         </div>

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { GuardianInvite } from "../../identityTypes";
 import { identityErrorText } from "../../utils/identityErrorText";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 export interface FriendGuardianActions {
   /** The friends who can be asked (accepted friends of this identity). */
@@ -109,7 +110,7 @@ export function FriendGuardianEnrol({ friends, inPolicy, onAdded, onCancel }: {
         </div>
       )}
 
-      {error && <p className="error-text" role="alert">{error}</p>}
+      {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
       <div className="st-actions">
         <button type="button" className="btn-small" onClick={onCancel}>{t("identity.wizard.back")}</button>
       </div>

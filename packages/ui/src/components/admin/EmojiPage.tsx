@@ -7,6 +7,7 @@ import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 import { useConfirm } from "../ConfirmDialog";
 import { ErrorRetry } from "../ErrorRetry";
 import { useDraftSection } from "../settings/SettingsDraft";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 export interface HubEmojiActions {
   listEmojis: () => Promise<HubEmoji[]>;
@@ -207,7 +208,7 @@ export function EmojiPage({ actions, hubUrl }: Props) {
               </button>
             </div>
           )}
-          {error && <p className="vs-error" role="alert">{error}</p>}
+          {error && <p className="vs-error" role="alert">{hubErrorText(error)}</p>}
           <p className="pp-foot ct-foot">{t(actions.renameEmoji ? "hub.admin.emoji.foot" : "hub.admin.emoji.foot_no_rename")}</p>
         </div>
       )}

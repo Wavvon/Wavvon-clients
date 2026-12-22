@@ -14,6 +14,7 @@ import { nextHalfHourValue } from "../../utils/calendar";
 import { EventSlotEditor, type SlotRow } from "./EventSlotEditor";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 import { FocusTrap } from "../FocusTrap";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 type EventScope = "channel" | "hub_wide";
 
@@ -137,7 +138,7 @@ export function EventComposer({
       onCreated();
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setSaving(false);
     }
@@ -307,7 +308,7 @@ export function EventComposer({
               <EventSlotEditor slots={slots} onAdd={addSlot} onRemove={removeSlot} onUpdate={updateSlot} />
             )}
 
-            {error && <p className="modal-form-error" role="alert">{error}</p>}
+            {error && <p className="modal-form-error" role="alert">{hubErrorText(error)}</p>}
 
             <div className="modal-form-actions">
               <button type="button" className="btn-secondary" onClick={onClose}>

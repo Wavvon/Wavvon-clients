@@ -18,6 +18,7 @@ import { readOwnHomeHubs } from "@platform";
 import { downloadFile } from "../../utils/downloadFile";
 import { IdentitySetupScreen } from "@components/identity/IdentitySetupScreen";
 import { AccountPage, ExportIdentityModal, IdentityModal, type FullArchiveSectionActions } from "@wavvon/ui";
+import { hubErrorText } from "@wavvon/ui";
 
 // Short, typeable identifier for the "type to confirm" removal guard — the
 // formatted fingerprint (formatPubkey) contains an ellipsis and dashes that
@@ -174,7 +175,7 @@ export function AccountsSwitcherSection({ inVoice = false, canExportArchive, arc
       fullArchive={{ canExport: canExportArchive, actions: archiveActions }}
       accountNotices={
         <>
-          {switchError && <p className="error-text" style={{ marginBottom: 8 }}>{switchError}</p>}
+          {switchError && <p className="error-text" style={{ marginBottom: 8 }}>{hubErrorText(switchError)}</p>}
       {pendingRemoval && (
         <div className="settings-row" style={{ marginBottom: 8 }} role="status">
           <span>{t("settings.account.accounts.removed_notice", { label: pendingRemoval.account_label || formatPubkey(pendingRemoval.id) })}</span>

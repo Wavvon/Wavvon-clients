@@ -5,6 +5,7 @@ import { FocusTrap } from "../FocusTrap";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 import { Switch } from "../settings/Switch";
 import { browseGroups, isShown } from "./browseChannels";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 interface Props {
   /** Every channel the member can read: the hub sends no other kind. */
@@ -33,7 +34,7 @@ export function BrowseChannelsModal({ channels, unread, onSetShown, onChangeAnsw
     try {
       await onSetShown(ids, shown);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -51,7 +52,7 @@ export function BrowseChannelsModal({ channels, unread, onSetShown, onChangeAnsw
         <div className="modal browse-channels" onClick={(e) => e.stopPropagation()}>
           <h3 id="browse-channels-title">{t("channel.browse.title")}</h3>
           <p className="muted">{t("channel.browse.intro")}</p>
-          {error && <div className="error">{error}</div>}
+          {error && <div className="error">{hubErrorText(error)}</div>}
 
           {groups.length === 0 && <p className="muted">{t("channel.browse.empty")}</p>}
 
