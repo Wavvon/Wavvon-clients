@@ -1,6 +1,6 @@
 import { FORUM_CHANGED, type MentionRole } from "@wavvon/ui";
 import { useHubTrust } from "../hooks/useHubTrust";
-import { noteAppJoin } from "@wavvon/core";
+import { noteAppJoin, pollOptionsOf } from "@wavvon/core";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -363,9 +363,9 @@ export function ContentArea(props: Props) {
   async function onCreatePoll(channelId: string, question: string, options: string[]): Promise<Poll> {
     const raw = await invoke<{
       id: string; channel_id: string; creator_pubkey: string; question: string;
-      options: string; ends_at: number | null; created_at: number;
+      options: unknown; ends_at: number | null; created_at: number;
     }>("create_poll", { hubUrl: activeHub?.hub_url ?? "", channelId, question, options, closesAt: null });
-    const rawOptions: Array<{ id: string; text: string }> = JSON.parse(raw.options);
+    const rawOptions: Array<{ id: string; text: string }> = pollOptionsOf(raw.options);
     return {
       id: raw.id,
       channel_id: raw.channel_id,
