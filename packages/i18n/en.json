@@ -1480,6 +1480,7 @@
   "errors.hub_error": "An error occurred on the hub.",
   "errors.hub.missing_permission": "You need the \"{permission}\" permission for that.",
   "errors.timed_out_reaching": "Timed out reaching {host} — it may be offline or unreachable.",
+  "errors.hub_too_old": "This hub doesn't support that yet — it's running an older version.",
   "errors.could_not_reach": "Could not reach {host} — check the address and your connection.",
   "errors.not_a_hub_address": "This is not a hub address.",
   "settings.account.full_archive.error_unsupported": "This isn't a Wavvon archive file.",
