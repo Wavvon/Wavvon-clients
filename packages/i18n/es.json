@@ -1480,6 +1480,7 @@
   "errors.hub_error": "Se produjo un error en el hub.",
   "errors.hub.missing_permission": "Necesitas el permiso \"{permission}\" para hacerlo.",
   "errors.timed_out_reaching": "Se agotó el tiempo para conectar con {host}: puede que esté desconectado o inaccesible.",
+  "errors.hub_too_old": "Este hub todavía no lo admite: usa una versión anterior.",
   "errors.could_not_reach": "No se pudo conectar con {host}: comprueba la dirección y tu conexión.",
   "errors.not_a_hub_address": "Esto no es la dirección de un hub.",
   "settings.account.full_archive.error_unsupported": "Este no es un archivo de Wavvon.",

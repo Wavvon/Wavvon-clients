@@ -85,10 +85,7 @@ function throwForStatus(status: number, statusText: string, url: string, text: s
     console.warn(`[hub] ${status} ${url} — ${text || statusText}`);
   }
   if (status === 404 && (text === UNROUTED_404_BODY || text === "")) {
-    throw new HubApiError(
-      404,
-      "This hub doesn't support that yet — it's running an older version.",
-    );
+    throw new HubApiError(404, i18n.t("errors.hub_too_old"));
   }
   throw new HubApiError(status, text || statusText);
 }
