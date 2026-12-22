@@ -3796,6 +3796,7 @@ button.crest-mark { cursor: pointer; }
 .channel-perm-row {
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-2);
 }
 .channel-perm-label {
@@ -3803,9 +3804,11 @@ button.crest-mark { cursor: pointer; }
   grid-template-columns: auto 1fr;
   align-items: center;
   column-gap: 6px;
-  flex: 1 1 auto;
+  /* Below this width the name would break letter by letter: the buttons
+     move to their own line instead. */
+  flex: 1 1 150px;
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .channel-perm-label > .channel-perm-name { grid-column: 2; }
 .channel-perm-label > .channel-perm-inherited {
@@ -3818,6 +3821,13 @@ button.crest-mark { cursor: pointer; }
   flex: 0 0 auto;
 }
 .channel-perm-choice > button { padding: 4px 10px; }
+
+/* A narrow dialog stacks the role list above the permissions, so each
+   keeps the full width. */
+.modal.modal-tabbed { container-type: inline-size; }
+@container (max-width: 480px) {
+  .roles-layout { grid-template-columns: minmax(0, 1fr); }
+}
 /* Fixed height and long tabs: Save stays in view instead of scrolling away. */
 .modal.modal-tabbed .modal-actions {
   position: sticky;
