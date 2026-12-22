@@ -4183,6 +4183,573 @@
   "identity.wizard.hubs.stop_waiting": {
     "note": "Recovery setup wizard, home hubs step: link after the joining message, for when the user closed the join dialog and stops waiting for that hub."
   },
+  "refusal.a_hub_holds_at_most_themes": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of themes"
+    }
+  },
+  "refusal.a_hub_holds_at_most_widgets": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of widgets"
+    }
+  },
+  "refusal.a_hub_lists_at_most_clients": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of clients"
+    }
+  },
+  "refusal.a_hub_may_have_at_most": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of self-tags"
+    }
+  },
+  "refusal.a_program_may_define_at_most": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of badges"
+    }
+  },
+  "refusal.at_most_needs_may_be_declared": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of needs"
+    }
+  },
+  "refusal.at_most_proven_recovery_requests_may": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of open proven recovery requests"
+    }
+  },
+  "refusal.attachments_exceed_mb_cap": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the size limit, in megabytes"
+    }
+  },
+  "refusal.bad_cancel": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.bad_control_chain": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.bad_proof": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.bad_signature": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.bad_signature_hex": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.blob_version_must_exceed_current": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the current blob version number"
+    }
+  },
+  "refusal.cannot_be_empty": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the name of the field that is empty"
+    }
+  },
+  "refusal.cannot_be_granted_to_an_alliance": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the name of the permission"
+    }
+  },
+  "refusal.cannot_grant_permission_you_do_not": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the name of the permission"
+    }
+  },
+  "refusal.cannot_grant_permission_you_do_not_hold": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the name of the permission"
+    }
+  },
+  "refusal.cannot_reach": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the address or name of what could not be reached",
+      "1": "the reason for the failure"
+    }
+  },
+  "refusal.cannot_reach_hub": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.cannot_reach_recipient_hub": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.capacity_is_below_current_claim_count": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the capacity that was asked for",
+      "1": "how many claims the slot already has"
+    }
+  },
+  "refusal.channel_already_exists": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the channel name"
+    }
+  },
+  "refusal.channel_type_does_not_accept_alliance": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the channel type"
+    }
+  },
+  "refusal.choice_id_is_already_used": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the poll choice id"
+    }
+  },
+  "refusal.clip_exceeds_kb_limit": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the size limit, in kilobytes"
+    }
+  },
+  "refusal.clip_exceeds_s_duration_limit": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the duration limit, in seconds"
+    }
+  },
+  "refusal.does_not_match_its_contents": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the file name",
+      "1": "the type detected from the file contents"
+    }
+  },
+  "refusal.emoji_given_for_which_is_not": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the tag name"
+    }
+  },
+  "refusal.encrypted_envelope": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.failed_to_deliver_badge_offer": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.failed_to_reach_target_hub": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.favorite_hubs_icon_must_be_characters": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of characters"
+    }
+  },
+  "refusal.favorite_hubs_must_have_entries_or": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of entries"
+    }
+  },
+  "refusal.favorite_hubs_name_must_be_characters": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of characters"
+    }
+  },
+  "refusal.favorite_hubs_url_must_be_characters": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of characters"
+    }
+  },
+  "refusal.fetch_error": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.file_exceeds_mb_limit": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the size limit, in megabytes"
+    }
+  },
+  "refusal.hidden_badges_must_be_non_empty": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of ids"
+    }
+  },
+  "refusal.invalid_cert": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.invalid_challenge_difficulty": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the value that was sent"
+    }
+  },
+  "refusal.invalid_challenge_mode": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the value that was sent"
+    }
+  },
+  "refusal.invalid_signature_2": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the kind of signature",
+      "1": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.invalid_signer_cert": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.is_already_registered_by_another_app": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the command name, without the slash"
+    }
+  },
+  "refusal.is_hub_wide_only_and_cannot": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the name of the permission"
+    }
+  },
+  "refusal.left_out_devices": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.left_out_devices_is_not_a": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the device id"
+    }
+  },
+  "refusal.max_attachment_bytes_must_be_between": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the lowest allowed value",
+      "1": "the highest allowed value"
+    }
+  },
+  "refusal.max_clip_secs_must_be_between": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the lowest allowed value",
+      "1": "the highest allowed value"
+    }
+  },
+  "refusal.max_preview_image_bytes_must_be": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the lowest allowed value",
+      "1": "the highest allowed value"
+    }
+  },
+  "refusal.max_upload_bytes_must_be_between": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the lowest allowed value",
+      "1": "the highest allowed value"
+    }
+  },
+  "refusal.missing_permission": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the name of the permission"
+    }
+  },
+  "refusal.multipart_error": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.must_be_0_to": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the name of the field",
+      "1": "the highest allowed value"
+    }
+  },
+  "refusal.must_be_between_and": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the name of the field",
+      "1": "the lowest allowed value",
+      "2": "the highest allowed value"
+    }
+  },
+  "refusal.must_be_characters_or_fewer": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the name of the field",
+      "1": "the maximum number of characters"
+    }
+  },
+  "refusal.must_match_rrggbb": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the name of the colour field"
+    }
+  },
+  "refusal.name_color_mode_must_be_one": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the list of allowed values"
+    }
+  },
+  "refusal.name_must_be_1_to_characters": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of characters"
+    }
+  },
+  "refusal.offer_already_in_state": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the current state of the offer"
+    }
+  },
+  "refusal.offer_not_claimed_yet_current": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the current state of the offer"
+    }
+  },
+  "refusal.offer_not_in_claimed_state_current": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the current state of the offer"
+    }
+  },
+  "refusal.only_the_hub_owner_may": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the action only the owner may do, as a verb phrase"
+    }
+  },
+  "refusal.origin_sent_invalid_image": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.permission_cannot_be_both_allowed_and": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the name of the permission"
+    }
+  },
+  "refusal.question_id_is_already_used": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the question id"
+    }
+  },
+  "refusal.read_error": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.read_error_2": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.recovery_admin_text_must_be_characters": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of characters"
+    }
+  },
+  "refusal.refused_policy": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason the policy was refused"
+    }
+  },
+  "refusal.retry_after": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the time from which the user may apply again, as a Unix timestamp in seconds"
+    }
+  },
+  "refusal.role_already_exists": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the role name"
+    }
+  },
+  "refusal.security_level_is_below_minimum": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the security level that was reached",
+      "1": "the minimum security level required"
+    }
+  },
+  "refusal.sequence_must_exceed_current": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the current sequence number"
+    }
+  },
+  "refusal.slot_has_claimant_s_move_them": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "how many people have claimed the slot"
+    }
+  },
+  "refusal.slot_is_full": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "how many people have claimed the slot",
+      "1": "the slot capacity"
+    }
+  },
+  "refusal.slowmode_secs_must_be_0_to": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the highest allowed number of seconds"
+    }
+  },
+  "refusal.subscription_requires_an_explicit_channels_list": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the subscription name"
+    }
+  },
+  "refusal.that_recovery_request_is_here": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the state of the request, such as pending or cancelled"
+    }
+  },
+  "refusal.the_device_is_not_linked": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the device id"
+    }
+  },
+  "refusal.the_emoji_for_must_be_a": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the tag name"
+    }
+  },
+  "refusal.the_request_is": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the state of the request, such as pending or cancelled"
+    }
+  },
+  "refusal.this_hub_s_chain_stops_at": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the position where this hub's chain stops",
+      "1": "the position the request needs"
+    }
+  },
+  "refusal.too_many_choices_max_is": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of choices"
+    }
+  },
+  "refusal.unknown_channel": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the channel id"
+    }
+  },
+  "refusal.unknown_channel_type": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the channel type that was sent"
+    }
+  },
+  "refusal.unknown_event_type": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the event type that was sent"
+    }
+  },
+  "refusal.unknown_permission": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the permission name that was sent"
+    }
+  },
+  "refusal.unsafe_or_invalid_svg": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "toast.reconnected_announce": {
+    "note": "Read aloud by screen readers when the connection to a hub comes back.",
+    "placeholders": {
+      "hub": "the hub's name"
+    }
+  },
+  "toast.disconnected_announce": {
+    "note": "Read aloud by screen readers when the connection to a hub drops.",
+    "placeholders": {
+      "hub": "the hub's name"
+    }
+  },
   "dm.items.poll_content": {
     "note": "The text a poll sent in a direct message carries, read by apps that cannot show polls. Written in the sender's language.",
     "placeholders": {

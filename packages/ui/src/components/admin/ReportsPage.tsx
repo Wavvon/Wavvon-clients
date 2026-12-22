@@ -7,6 +7,7 @@ import { SettingsCard } from "../settings/voice/SettingsCard";
 import { SettingsListRow } from "../settings/SettingsListRow";
 import type { BanlistFlag, Report, ReportAction, User } from "../../types";
 import { useNames, type NameSource } from "./useNames";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 export interface ContentReportsActions {
   /** `GET /admin/reports?status=` — pending is what a moderator opens this for. */
@@ -85,13 +86,13 @@ export function ReportsPage({ reports, flags, channels, profiles, names, hubName
       setMessages(grouped);
       onLoaded?.(grouped.length);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     }
   }
 
   useEffect(() => {
     void loadReports();
-    flags?.listFlags("pending").then(setFlagged, (e) => setError(e instanceof Error ? e.message : String(e)));
+    flags?.listFlags("pending").then(setFlagged, (e) => setError(errorText(e)));
     // Actions are stable objects from the app's wiring; re-running on them
     // would reload the queue on every parent render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -103,7 +104,7 @@ export function ReportsPage({ reports, flags, channels, profiles, names, hubName
     try {
       await fn();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setBusy(null);
     }
@@ -152,7 +153,7 @@ export function ReportsPage({ reports, flags, channels, profiles, names, hubName
     <section>
       <h1>{t("settings.menu.hub.reports")}</h1>
       <p className="st-lead">{t("hub.admin.mod.reports.lead")}</p>
-      {error && <p className="error-text" role="alert">{error}</p>}
+      {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
 
       <div className="vs-group">
         <h2 className="vs-group-title">{t("hub.admin.mod.reports.messages", { count: messages?.length ?? 0 })}</h2>

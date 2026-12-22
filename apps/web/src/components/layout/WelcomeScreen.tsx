@@ -11,6 +11,7 @@ import i18n from "@wavvon/i18n";
 import type { HubInputResult } from "@wavvon/core";
 import { AdmissionChallenge, WelcomeScreen } from "@wavvon/ui";
 import { MULTI_HUB } from "../../constants";
+import { errorText } from "@wavvon/ui";
 
 type HubPreview =
   | { state: "idle" }
@@ -54,7 +55,7 @@ export function WelcomeScreenContainer({ wsHandlers, onHubAdded, initialHubUrl, 
         const info = await previewHubInfo(cleanUrl);
         setHubPreview({ state: "ok", url: cleanUrl, name: info.name, icon: info.icon });
       } catch (e) {
-        setHubPreview({ state: "error", message: e instanceof Error ? e.message : String(e) });
+        setHubPreview({ state: "error", message: errorText(e) });
       }
     }, 600);
     return () => clearTimeout(timer);
@@ -82,7 +83,7 @@ export function WelcomeScreenContainer({ wsHandlers, onHubAdded, initialHubUrl, 
       if (e instanceof ChallengeRequiredError) setChallenge({ hubUrl: e.hubUrl, pubkey: e.pubkey });
       else {
         const key = joinRefusalKey(e);
-        setError(key ? i18n.t(key) : e instanceof Error ? e.message : String(e));
+        setError(key ? i18n.t(key) : errorText(e));
       }
     } finally {
       setLoading(false);

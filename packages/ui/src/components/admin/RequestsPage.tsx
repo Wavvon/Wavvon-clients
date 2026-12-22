@@ -8,6 +8,7 @@ import { SettingsListRow } from "../settings/SettingsListRow";
 import { PendingHistoryMark } from "./PendingHistoryMark";
 import { useNames, type NameSource } from "./useNames";
 import { formatPubkey } from "@wavvon/core";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 /** The recoveries this hub's admin is a guardian for (identity-recovery-guardians.md §2). */
 export interface RecoveryQueueActions {
@@ -70,7 +71,7 @@ function RejectForm({ onReject, onCancel }: { onReject: (reason: string) => Prom
     try {
       await onReject(reason.trim());
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
       setBusy(false);
     }
   }
@@ -86,7 +87,7 @@ function RejectForm({ onReject, onCancel }: { onReject: (reason: string) => Prom
       />
       <button type="button" className="btn-small danger" disabled={busy} onClick={() => void submit()}>{t("hub.admin.join.requests.reject")}</button>
       <button type="button" className="btn-secondary btn-small" onClick={onCancel}>{t("hub.admin.join.requests.cancel")}</button>
-      {error && <span className="error-text">{error}</span>}
+      {error && <span className="error-text">{hubErrorText(error)}</span>}
     </div>
   );
 }
@@ -104,7 +105,7 @@ export function RequestsPage({ pending, onApprove, onReject, rejectAny, loadAppl
       setRequests(await recovery.list());
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     }
   }
   useEffect(() => { void reload(); }, [recovery]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -123,7 +124,7 @@ export function RequestsPage({ pending, onApprove, onReject, rejectAny, loadAppl
       await recovery!.decide(r, approve ? "approve" : "decline");
       await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     }
   }
 
@@ -174,7 +175,7 @@ export function RequestsPage({ pending, onApprove, onReject, rejectAny, loadAppl
         <h2 className="vs-group-title">{t("hub.admin.join.requests.want_back", { count: requests.length })}</h2>
         <SettingsCard>
           {!recovery && <p className="vs-row-desc jn-reason">{t("hub.admin.join.requests.recovery_admin_only")}</p>}
-          {error && <p className="vs-row-desc jn-reason error-text">{error}</p>}
+          {error && <p className="vs-row-desc jn-reason error-text">{hubErrorText(error)}</p>}
           {recovery && requests.length === 0 && !error && <p className="md-empty">{t("recovery.queue.empty")}</p>}
           {requests.map((r) => {
             const name = nameOf(r.identity_id);

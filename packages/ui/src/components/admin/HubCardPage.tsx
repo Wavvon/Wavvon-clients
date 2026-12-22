@@ -17,6 +17,7 @@ import { LanguagePicker } from "./LanguagePicker";
 import type { MessageDisclosure } from "../../utils/messageDisclosure";
 import type { CrestEditorActions, OwnCrest } from "./CrestEditor";
 import type { ServerTagsSectionActions } from "./OtherHubsPage";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 export interface InviteLandingActions {
   /** The card as the hub serves it; `imageUrl` is absolute, so the preview can load it. */
@@ -161,7 +162,7 @@ export function HubCardPage({ name, description, icon, hubId, onNameChange, onDe
           });
         }
       } catch (e) {
-        throw new Error(t("hub.admin.landing.save_failed", { error: e instanceof Error ? e.message : String(e) }));
+        throw new Error(t("hub.admin.landing.save_failed", { error: errorText(e) }));
       }
       setSaved(look);
     },
@@ -260,7 +261,7 @@ export function HubCardPage({ name, description, icon, hubId, onNameChange, onDe
             </button>
             <input ref={iconInput} type="file" accept="image/*" hidden onChange={(e) => { void pickImage(e.target.files?.[0], 128, 128, onIconChange); e.target.value = ""; }} />
           </div>
-          {imageError && <p role="alert" className="error-text">{imageError}</p>}
+          {imageError && <p role="alert" className="error-text">{hubErrorText(imageError)}</p>}
           <div className="hce-name">
             <InlineField value={name} onChange={onNameChange} placeholder={t("hub.admin.overview.state.unnamed")} ariaLabel={t("hub.admin.overview.name")} maxLength={64} />
             {hubUrl && <span className="hubcard-verified" title={t("hub_card.verified", { url: hubUrl })} aria-label={t("hub_card.verified", { url: hubUrl })}>✓</span>}

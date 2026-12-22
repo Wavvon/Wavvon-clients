@@ -6,6 +6,7 @@ import { useDraftSection } from "../settings/SettingsDraft";
 import { Switch } from "../settings/Switch";
 import { SettingsCard } from "../settings/voice/SettingsCard";
 import { SettingsListRow } from "../settings/SettingsListRow";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 export interface MemberCertActions {
   listCertIssuances: () => Promise<CertIssuance[]>;
@@ -105,7 +106,7 @@ export function CertificatesPage({ actions, issuances, types, onTypesChanged, on
     <section>
       <h1>{t("settings.menu.hub.certificates")}</h1>
       <p className="st-lead">{t("hub.admin.people.certs.lead")}</p>
-      {error && <p className="error-text" role="alert">{error}</p>}
+      {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
 
       {rule && (
         <div className="vs-group">

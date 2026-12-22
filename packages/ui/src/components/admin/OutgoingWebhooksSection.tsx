@@ -16,6 +16,7 @@ import { SettingsListRow } from "../settings/SettingsListRow";
 import { SmallMenu } from "../settings/SmallMenu";
 import { SettingsCard } from "../settings/voice/SettingsCard";
 import { disclosureText, joinList, type MessageDisclosure } from "../../utils/messageDisclosure";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 /** Every hub call this section makes, injected — the same shape the other
  *  admin sections use, so the component itself has no transport. */
@@ -61,7 +62,7 @@ function hostOf(url: string): string {
 }
 
 function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  return errorText(e);
 }
 
 function SecretReveal({ title, warning, secret, onDismiss }: { title: string; warning: string; secret: string; onDismiss: () => void }) {
@@ -369,7 +370,7 @@ export function OutgoingWebhooksSection({ channels, actions }: Props) {
           </div>
         )}
       </SettingsCard>
-      {error && <p className="vs-error" role="alert">{error}</p>}
+      {error && <p className="vs-error" role="alert">{hubErrorText(error)}</p>}
       {disclosures && (
         <p className="lk-note">
           {disclosures.length === 0

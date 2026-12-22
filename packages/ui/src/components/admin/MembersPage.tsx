@@ -11,6 +11,7 @@ import { MemberRow } from "./MemberRow";
 import { MemberRolesPanel } from "./MemberRolesPanel";
 import { MemberCertPanel } from "./MemberCertPanel";
 import { joinedText, remainingText } from "./peopleFormat";
+import { errorText } from "../../utils/hubErrorText";
 
 const PAGE = 50;
 
@@ -118,7 +119,7 @@ export function MembersPage({ members, profiles, mutes, voiceMutedKeys, onSearch
         setGroups(loaded.map((l) => l.group));
         setAHeld(held);
       } catch (e) {
-        if (!stale) setNotice({ text: t("hub.admin.members.action_failed", { error: e instanceof Error ? e.message : String(e) }), error: true });
+        if (!stale) setNotice({ text: t("hub.admin.members.action_failed", { error: errorText(e) }), error: true });
       }
     })();
     return () => { stale = true; };
@@ -232,7 +233,7 @@ export function MembersPage({ members, profiles, mutes, voiceMutedKeys, onSearch
       if ((await run()) === false) return;
       setNotice({ text: t(doneKey, { name: nameOf(m) }), error: false });
     } catch (e) {
-      setNotice({ text: t("hub.admin.members.action_failed", { error: e instanceof Error ? e.message : String(e) }), error: true });
+      setNotice({ text: t("hub.admin.members.action_failed", { error: errorText(e) }), error: true });
     } finally {
       setBusy(null);
     }

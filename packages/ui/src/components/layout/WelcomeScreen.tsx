@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 type HubPreview =
   | { state: "idle" }
@@ -177,7 +178,7 @@ export function WelcomeScreen({
         </ul>
       </details>
 
-      {error && <div className="error" style={{ marginTop: 12, color: "var(--danger)" }}>{error}</div>}
+      {error && <div className="error" style={{ marginTop: 12, color: "var(--danger)" }}>{hubErrorText(error)}</div>}
     </div>
   );
 }

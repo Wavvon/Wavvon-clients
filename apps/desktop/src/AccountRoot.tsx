@@ -8,6 +8,7 @@ import { AddIdentityFlow } from "./components/AddIdentityFlow";
 import { listAccounts, setInPlaceSwitchHandler, type AccountSummary } from "./accounts/store";
 import { buildProfileEditorActions, loadDefaultProfileAsync } from "./utils/profileEditorActions";
 import { listenIdentityEvents, resetIdentityStatus } from "./identity/status";
+import { hubErrorText } from "@wavvon/ui";
 
 // Account switching is a key-remount, not a reload -- the desktop analogue
 // of web's AccountRoot.tsx (decisions.md "Account switching is an in-place
@@ -63,7 +64,7 @@ export default function AccountRoot() {
   if (accounts.length === 0) {
     return (
       <>
-        {error && <p style={{ color: "var(--danger)" }}>{error}</p>}
+        {error && <p style={{ color: "var(--danger)" }}>{hubErrorText(error)}</p>}
         <AddIdentityFlow variant="initial" onDone={() => { afterFirstIdentity().catch((e) => setError(String(e))); }} />
       </>
     );

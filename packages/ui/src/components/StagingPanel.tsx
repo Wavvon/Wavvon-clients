@@ -6,6 +6,7 @@ import type { ClaimantVoiceStatus, StagingGroup } from "../types";
 import type { VoiceMoveChannelOption } from "./VoiceMoveMenu";
 import { useCloseOnEscape } from "../hooks/useCloseOnEscape";
 import { CloseIcon } from "./Icons";
+import { hubErrorText } from "../utils/hubErrorText";
 
 interface Props {
   eventTitle: string;
@@ -94,12 +95,12 @@ export function StagingPanel({
               </button>
             </div>
             {squadRoomError && (
-              <p style={{ color: "var(--danger)", fontSize: "var(--text-xs)", marginTop: 4 }}>{squadRoomError}</p>
+              <p style={{ color: "var(--danger)", fontSize: "var(--text-xs)", marginTop: 4 }}>{hubErrorText(squadRoomError)}</p>
             )}
           </div>
 
           {loading && <p className="muted">{t("events.staging.loading")}</p>}
-          {error && <p style={{ color: "var(--danger)", fontSize: "var(--text-xs)" }}>{error}</p>}
+          {error && <p style={{ color: "var(--danger)", fontSize: "var(--text-xs)" }}>{hubErrorText(error)}</p>}
           {!loading && !error && groups.length === 0 && (
             <p className="muted">{t("events.staging.empty")}</p>
           )}

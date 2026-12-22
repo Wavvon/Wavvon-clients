@@ -4,6 +4,7 @@ import i18n from "@wavvon/i18n";
 import { useTranslation } from "react-i18next";
 import { formatPubkey } from "@wavvon/core";
 import { GUARDIAN_KIND_KEY, type GuardianKind } from "../../identityTypes";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 // "Recover an identity" (identity-control-ux.md §7) and the recovering
 // device's status page (§6): the home hub, how to find the identity, the
@@ -269,7 +270,7 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
             </div>
           </>
         )}
-        {error && <p className="error-text" role="alert">{error}</p>}
+        {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
       </div>
     );
   }
@@ -382,7 +383,7 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
         </>
       )}
 
-      {error && <p className="error-text" role="alert">{error}</p>}
+      {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
       <div className="st-actions">
         <button type="button" className="btn-small" onClick={onBack}>{t("identity.wizard.back")}</button>
       </div>

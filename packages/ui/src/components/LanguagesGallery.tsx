@@ -14,6 +14,7 @@ import { EmptyPackError, endLangTrial, startLangTrial, type LangTrial } from "..
 import { LanguageListingCard } from "./LanguageListingCard";
 import { bareKey, useAuthorNames } from "./useAuthorNames";
 import { chooseLanguage } from "./settings/appearance/languageChoice";
+import { hubErrorText } from "../utils/hubErrorText";
 
 interface Props {
   /** Fetch with a request timeout; each app supplies its own. */
@@ -184,7 +185,7 @@ export function LanguagesGallery({ fetchWithTimeout, discoveryUrl, onLanguageCha
           <option value="full">{t("settings.language.gallery.coverage_full")}</option>
         </select>
       </div>
-      {error && <p role="alert" style={{ color: "var(--danger)", fontSize: "var(--text-xs)" }}>{error}</p>}
+      {error && <p role="alert" style={{ color: "var(--danger)", fontSize: "var(--text-xs)" }}>{hubErrorText(error)}</p>}
       {unreachable && !loading && <p role="alert" className="muted" style={{ fontSize: "var(--text-sm)" }}>{t("settings.language.gallery.unreachable")}</p>}
       {loading && <p className="muted" style={{ fontSize: "var(--text-sm)" }}>{t("settings.language.gallery.loading")}</p>}
       {!loading && !unreachable && visible.length === 0 && <p className="muted" style={{ fontSize: "var(--text-sm)" }}>{t("settings.language.gallery.empty")}</p>}

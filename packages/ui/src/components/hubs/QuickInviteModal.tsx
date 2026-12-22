@@ -5,6 +5,7 @@ import type { RoleInfo } from "../../types";
 import { FocusTrap } from "../FocusTrap";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 import { roleGrantsAdmin, grantableRoles } from "../../utils/inviteRoles";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 // Mirrors hub/src/routes/invites.rs::ADMIN_GRANT_DEFAULT_EXPIRY_SECS — for
 // client-side annotation only, the server remains authoritative.
@@ -88,7 +89,7 @@ export function QuickInviteModal({ activeHubUrl, myMaxPriority, onClose, actions
                   {forcesSingleUse && <p className="muted">{t("invites.create.admin_grant_hint")}</p>}
                 </div>
               )}
-              {error && <p className="error-text">{error}</p>}
+              {error && <p className="error-text">{hubErrorText(error)}</p>}
               <div className="modal-actions">
                 <button onClick={onClose} className="btn-secondary">{t("modal.cancel")}</button>
                 <button onClick={handleCreate} disabled={creating}>

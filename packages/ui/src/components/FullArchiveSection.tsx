@@ -4,6 +4,7 @@ import { passphraseStrength, PASSPHRASE_STRENGTH_KEY } from "../utils/passphrase
 import { useConfirm } from "./ConfirmDialog";
 import { SettingsListRow } from "./settings/SettingsListRow";
 import { totalRestored, totalSkipped, type RestoreSummary, type UnrestorableNote } from "../utils/fullArchive";
+import { hubErrorText } from "../utils/hubErrorText";
 
 export interface FullArchiveRestoreResult {
   accountId: string;
@@ -160,7 +161,7 @@ export function FullArchiveSection({ canExport, actions }: Props) {
         </div>
       )}
 
-      {mode === "idle" && error && <p className="error-text">{error}</p>}
+      {mode === "idle" && error && <p className="error-text">{hubErrorText(error)}</p>}
 
       {mode === "export" && (
         <div>
@@ -193,7 +194,7 @@ export function FullArchiveSection({ canExport, actions }: Props) {
               {t("settings.account.full_archive.progress", { done: progress.done, total: progress.total })}
             </p>
           )}
-          {error && <p className="error-text">{error}</p>}
+          {error && <p className="error-text">{hubErrorText(error)}</p>}
           <div className="settings-row">
             <button onClick={handleExport} disabled={working}>
               {working ? t("settings.account.full_archive.exporting") : t("settings.account.full_archive.export_button")}
@@ -224,7 +225,7 @@ export function FullArchiveSection({ canExport, actions }: Props) {
             onChange={(e) => setRestorePassphrase(e.target.value)}
             style={{ width: "100%", marginBottom: 8 }}
           />
-          {error && <p className="error-text">{error}</p>}
+          {error && <p className="error-text">{hubErrorText(error)}</p>}
           <div className="settings-row">
             <button onClick={handleRestore} disabled={working || !picked}>
               {working ? t("settings.account.identity_backup.restoring") : t("settings.account.identity_backup.restore_now")}

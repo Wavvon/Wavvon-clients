@@ -4,6 +4,7 @@ import { FocusTrap } from "@wavvon/ui";
 import type { SurveyAdmin, SurveyAnswerInput } from "@platform";
 import { submitSurvey } from "@platform";
 import { HubApiError } from "../../platform/http";
+import { hubErrorText } from "@wavvon/ui";
 
 // Member-facing onboarding survey. Shown when a hub has an active survey.
 export function SurveyModal({ survey, onDone, onSkip }: {
@@ -41,7 +42,7 @@ export function SurveyModal({ survey, onDone, onSkip }: {
       <FocusTrap>
         <div className="modal" role="dialog" aria-modal="true" aria-labelledby="survey-title" style={{ maxWidth: 480 }}>
           <h3 id="survey-title">{t("survey.modal.title")}</h3>
-          {error && <div className="error" style={{ marginBottom: "var(--space-2)" }}>{error}</div>}
+          {error && <div className="error" style={{ marginBottom: "var(--space-2)" }}>{hubErrorText(error)}</div>}
 
           {survey.questions.map((q) => (
             <div key={q.id} className="settings-section">

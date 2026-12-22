@@ -15,6 +15,7 @@ import type { ForumActions } from "./ForumView";
 import { PinIcon, LockIcon, CloseIcon, ReactionAddIcon, PaperclipIcon } from "../Icons";
 import { FormerMemberPillFor } from "../users/FormerMemberPill";
 import { askConfirm } from "../ConfirmDialog";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 const NO_MENTIONS = new Set<string>();
 // 5 text rows at the --leading-normal line-height (1.5 * 14px).
@@ -390,7 +391,7 @@ export function ForumPostDetail({
       </div>
     );
   }
-  if (error) return <div className="forum-detail"><p className="error-text">{error}</p></div>;
+  if (error) return <div className="forum-detail"><p className="error-text">{hubErrorText(error)}</p></div>;
   if (!post) return null;
 
   return (

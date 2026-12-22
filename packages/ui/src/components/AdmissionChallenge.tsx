@@ -4,6 +4,7 @@ import { FocusTrap } from "./FocusTrap";
 import { sanitizeSvgMarkup } from "../utils/svgSanitize";
 import { useCloseOnEscape } from "../hooks/useCloseOnEscape";
 import type { ChallengePrompt, ChallengeResult } from "../types";
+import { hubErrorText } from "../utils/hubErrorText";
 
 /** The hub's anti-spam check before a join (challenge_mode). The two calls
  *  are the platform's: they reach the hub being joined, for the identity that
@@ -123,7 +124,7 @@ export function AdmissionChallenge({ fetchPrompt: fetchChallenge, submit, onPass
         {phase === "error" && (
           <>
             <h3>{t("challenge.unavailable")}</h3>
-            <p className="muted">{fetchError}</p>
+            <p className="muted">{hubErrorText(fetchError)}</p>
             <div className="modal-actions">
               <button className="btn-secondary" onClick={onCancel}>{t("modal.cancel")}</button>
               <button onClick={fetchPrompt}>{t("modal.retry")}</button>

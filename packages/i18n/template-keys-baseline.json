@@ -1,5 +1,5 @@
 {
-  "total": 52,
+  "total": 53,
   "calls": [
     "packages/ui/src/components/HubCardPopover.tsx :: hub_card.${way}",
     "packages/ui/src/components/KeyboardShortcuts.tsx :: shortcuts.action.${s.id}",
@@ -52,6 +52,7 @@
     "packages/ui/src/components/settings/voice/WebcamCard.tsx :: settings.voice.page.bg.${m}",
     "packages/ui/src/components/users/FormerMemberCard.tsx :: member.former.mod.kind.${exit.kind}",
     "packages/ui/src/components/voice/WhisperPanel.tsx :: voice.whisper.tab.${id}",
-    "packages/ui/src/utils/hubErrorText.ts :: hub.admin.roles.perm.${perm[1]}"
+    "packages/ui/src/utils/hubErrorText.ts :: hub.admin.roles.perm.${perm[1]}",
+    "packages/ui/src/utils/hubErrorText.ts :: refusal.${refusal.code}"
   ]
 }
