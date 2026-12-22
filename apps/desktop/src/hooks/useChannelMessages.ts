@@ -36,7 +36,8 @@ export interface ChannelMessagesParams {
   setAllianceMessages: React.Dispatch<React.SetStateAction<Message[]>>;
   clearSelectedAllianceChannel: () => void;
   selectSharedAllianceChannel: (alliance: AllianceInfo, ch: AllianceSharedChannel) => Promise<void>;
-  sendAllianceMessage: (content: string) => Promise<boolean>;
+  sendAllianceMessage: (content: string, files?: { file: File; asFile: boolean }[]) => Promise<boolean>;
+  sendAllianceVoice: (file: File) => Promise<void>;
 }
 
 export interface ChannelMessagesReturn {
@@ -45,6 +46,8 @@ export interface ChannelMessagesReturn {
   inputText: string;
   setInputText: (v: string) => void;
   pendingFiles: PendingFilesState;
+  /** Files for the next message in the open alliance channel. */
+  allianceFiles: PendingFilesState;
   replyTarget: Message | null;
   setReplyTarget: React.Dispatch<React.SetStateAction<Message | null>>;
   editingMessageId: string | null;
@@ -74,6 +77,7 @@ export interface ChannelMessagesReturn {
   handleSendSticker: (channelId: string, stickerId: string) => Promise<void>;
   handleSendVoice: (file: File) => Promise<void>;
   handleSendAllianceMessage: () => Promise<void>;
+  handleSendAllianceVoice: (file: File) => Promise<void>;
   startEditingMessage: (m: Message) => void;
   cancelEditingMessage: () => void;
   handleSaveEditedMessage: () => Promise<void>;
@@ -125,6 +129,7 @@ export function useChannelMessages({
   clearSelectedAllianceChannel,
   selectSharedAllianceChannel,
   sendAllianceMessage,
+  sendAllianceVoice,
 }: ChannelMessagesParams): ChannelMessagesReturn {
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputText, setInputTextState] = useState("");
@@ -139,6 +144,9 @@ export function useChannelMessages({
   const [searchOpen, setSearchOpen] = useState(false);
   const [selectedChannel, setSelectedChannel] = useState<Channel | null>(null);
   const pendingFiles = usePendingFiles(selectedChannel?.id ?? null);
+  const allianceFiles = usePendingFiles(
+    selectedAllianceChannel ? `alliance:${selectedAllianceChannel.alliance_id}/${selectedAllianceChannel.channel.channel_id}` : null,
+  );
   const [firstUnreadId, setFirstUnreadId] = useState<string | null>(null);
   // Set by "Mark as unread": leaving the channel must not mark it read again.
   const markedUnreadRef = useRef(false);
@@ -528,9 +536,13 @@ export function useChannelMessages({
   }
 
   async function handleSendAllianceMessage() {
-    if (!selectedAllianceChannel || !inputText.trim()) return;
+    if (!selectedAllianceChannel || (!inputText.trim() && allianceFiles.files.length === 0)) return;
     const seq = openSeqRef.current;
-    if (await sendAllianceMessage(inputText)) {
+    const taken = allianceFiles.take();
+    const ok = await sendAllianceMessage(inputText, taken.files.map((f) => ({ file: f.file, asFile: f.asFile })));
+    if (!ok) taken.putBack();
+    if (ok) {
+      taken.sent();
       if (seq === openSeqRef.current) setInputText("");
       const hubId = activeHubIdRef.current;
       if (hubId) clearDraft(allianceDraftKey(hubId, selectedAllianceChannel.alliance_id, selectedAllianceChannel.channel.channel_id));
@@ -677,6 +689,7 @@ export function useChannelMessages({
     inputText,
     setInputText,
     pendingFiles,
+    allianceFiles,
     replyTarget,
     setReplyTarget,
     editingMessageId,
@@ -706,6 +719,7 @@ export function useChannelMessages({
     handleSendSticker,
     handleSendVoice,
     handleSendAllianceMessage,
+    handleSendAllianceVoice: sendAllianceVoice,
     startEditingMessage,
     cancelEditingMessage,
     handleSaveEditedMessage,

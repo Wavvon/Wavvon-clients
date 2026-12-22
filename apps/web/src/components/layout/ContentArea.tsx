@@ -373,6 +373,8 @@ export function ContentArea(props: Props) {
         dmGuardianAnswers={dms.guardianAnswers}
         onDmGuardianAnswer={dms.handleGuardianAnswer}
         onSendDmItem={dms.handleSendItem}
+        allianceFiles={activeHubSupports("alliance.attachments") ? channelMessages.allianceFiles : undefined}
+        onSendAllianceVoice={activeHubSupports("alliance.attachments") ? channelMessages.handleSendAllianceVoice : undefined}
         onSendAllianceMessage={() => void channelMessages.handleSendAllianceMessage()}
         onPingTyping={typing.pingTyping}
         onPingDmTyping={typing.pingDmTyping}

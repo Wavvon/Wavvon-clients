@@ -222,6 +222,7 @@ pub fn run() {
             messages::upload_file,
             messages::upload_file_bytes,
             messages::upload_attachment,
+            messages::upload_alliance_attachment,
             messages::pin_message,
             messages::unpin_message,
             messages::get_pinned_messages,

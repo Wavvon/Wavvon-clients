@@ -978,6 +978,29 @@ pub(crate) async fn upload_attachment(
         .map_err(|e| upload_refusal(e, true))
 }
 
+/// A file for a shared channel (`alliance.attachments`): the active hub hands
+/// it on to the hub that owns the channel, and answers with an `AttachmentRef`
+/// whose url reads through itself.
+#[tauri::command]
+pub(crate) async fn upload_alliance_attachment(
+    alliance_id: String,
+    channel_id: String,
+    filename: String,
+    mime_type: String,
+    bytes_b64: String,
+    as_file: bool,
+    state: State<'_, AppState>,
+) -> Result<serde_json::Value, String> {
+    use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
+    let hub = active_api(&state)?;
+    let bytes = B64.decode(&bytes_b64).map_err(|e| e.to_string())?;
+    let part = FilePart::new(filename, bytes).mime(mime_type);
+    hub.client()
+        .upload_alliance_channel_file(&alliance_id, &channel_id, &part, as_file)
+        .await
+        .map_err(|e| upload_refusal(e, true))
+}
+
 /// The upload commands' old texts: "Upload failed: HTTP <status>" for a
 /// refusal (the attachment upload gives the hub's own words when it has
 /// some), the parse error as is, and the usual text when nothing answered.

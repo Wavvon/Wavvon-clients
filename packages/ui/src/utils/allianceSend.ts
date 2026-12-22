@@ -26,9 +26,11 @@ export interface AllianceSendResult {
 export async function sendToAllianceChannel(
   io: AllianceSendIO,
   content: string,
+  /** Files go with it, so a message with no text is still one. */
+  withFiles = false,
 ): Promise<AllianceSendResult> {
   const text = content.trim();
-  if (!text) return { ok: false, messages: null };
+  if (!text && !withFiles) return { ok: false, messages: null };
 
   try {
     await io.send(text);

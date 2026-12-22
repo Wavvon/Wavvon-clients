@@ -231,7 +231,7 @@ export default function App({ initialView }: AppProps = {}) {
   const {
     userAlliances, setUserAlliances, allianceChannels, setAllianceChannels,
     selectedAllianceChannel, allianceMessages, loadAlliances,
-    selectAllianceChannel, clearSelectedAllianceChannel, sendAllianceMessage,
+    selectAllianceChannel, clearSelectedAllianceChannel, sendAllianceMessage, sendAllianceVoice,
   } = alliances;
 
   // === View ===
@@ -260,6 +260,7 @@ export default function App({ initialView }: AppProps = {}) {
     clearSelectedAllianceChannel,
     selectAllianceChannel,
     sendAllianceMessage,
+    sendAllianceVoice,
     onError: showHubError,
   });
   const {

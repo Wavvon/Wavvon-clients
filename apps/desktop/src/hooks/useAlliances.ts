@@ -1,6 +1,6 @@
 import { useMemo, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { useAlliances as useSharedAlliances } from "@wavvon/ui";
+import { readFileAsB64, useAlliances as useSharedAlliances } from "@wavvon/ui";
 import type { AllianceInfo, AllianceSharedChannel, Message } from "../types";
 
 export type { SelectedAllianceChannel, AlliancesReturn } from "@wavvon/ui";
@@ -20,9 +20,18 @@ export function useAlliances(setError: (msg: string) => void) {
         invoke<AllianceSharedChannel[]>("list_alliance_shared_channels", { allianceId }),
       getChannelMessages: (allianceId: string, channelId: string, before?: string) =>
         invoke<Message[]>("get_alliance_channel_messages", { allianceId, channelId, cursor: before }),
-      sendChannelMessage: async (allianceId: string, channelId: string, content: string) => {
-        await invoke("send_alliance_channel_message", { allianceId, channelId, content });
+      sendChannelMessage: async (allianceId: string, channelId: string, content: string, attachmentIds?: string[]) => {
+        await invoke("send_alliance_channel_message", { allianceId, channelId, content, attachmentIds });
       },
+      uploadChannelFile: async (allianceId: string, channelId: string, file: File, asFile: boolean) =>
+        invoke<{ id: string }>("upload_alliance_attachment", {
+          allianceId,
+          channelId,
+          filename: file.name,
+          mimeType: file.type || "application/octet-stream",
+          bytesB64: await readFileAsB64(file),
+          asFile,
+        }),
       onError: (message: string) => onError.current(message),
     }),
     [],
