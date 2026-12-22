@@ -345,7 +345,9 @@ pub(crate) async fn ensure_alliance_sticker(
         origin_hub_url,
         sha256,
     };
-    hub.op_json(|api| {
+    // `<status>:<body>`, as the hub's own sticker commands answer, so the
+    // picker can say why (utils/stickers.ts, parseHubError).
+    crate::hub_settings::relayed_json(&hub, |api| {
         let (alliance_id, channel_id, body) =
             (alliance_id.clone(), channel_id.clone(), body.clone());
         async move {

@@ -22,6 +22,18 @@ describe("stickerErrorKey", () => {
     expect(stickerErrorKey("400:limit", "manage")).toBe("stickers.error.bad_image");
   });
 
+  it("tells another missing permission from a hub that takes only its own stickers", () => {
+    expect(stickerErrorKey("403:Missing permission: stickers.external")).toBe("stickers.error.external_only");
+    expect(stickerErrorKey("403:Missing permission: messages.send")).toBe("stickers.error.forbidden");
+  });
+
+  it("reads a route the hub does not have as an older hub, and unreadable DM bytes as unavailable", () => {
+    expect(stickerErrorKey({ status: 404, message: "" })).toBe("errors.hub_too_old");
+    expect(stickerErrorKey("404:Not Found")).toBe("errors.hub_too_old");
+    expect(stickerErrorKey("404:sticker not found")).toBe("stickers.error.not_found");
+    expect(stickerErrorKey(new Error("sticker_unavailable"))).toBe("stickers.error.unavailable");
+  });
+
   it("reads a web HubApiError by status", () => {
     expect(stickerErrorKey({ status: 502, message: "origin_hash_mismatch" })).toBe("stickers.error.unavailable");
   });

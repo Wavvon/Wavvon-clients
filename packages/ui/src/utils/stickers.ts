@@ -1,3 +1,4 @@
+import i18n from "@wavvon/i18n";
 import { stickerUrl, type SavedSticker } from "@wavvon/sdk";
 import type { Sticker } from "../types";
 
@@ -88,8 +89,16 @@ export function stickerErrorKey(e: unknown, ctx: StickerErrorContext = "send"): 
     case 403:
       if (body.includes("sticker_blocked")) return "stickers.error.blocked";
       if (body.includes("sticker_removed")) return "stickers.error.removed";
-      return ctx === "send" ? "stickers.error.external_only" : "stickers.error.forbidden";
+      // Another missing permission (messages.send in a shared channel, say)
+      // is not this hub refusing other hubs' stickers.
+      if (ctx === "send" && (body.includes("stickers.external") || !body.includes("Missing permission"))) {
+        return "stickers.error.external_only";
+      }
+      return "stickers.error.forbidden";
     case 404:
+      // No route behind it: an older hub, not a missing sticker. The web
+      // client has already worded it (platform/http.ts).
+      if (body.trim() === "" || body.trim() === "Not Found" || body === i18n.t("errors.hub_too_old")) return "errors.hub_too_old";
       return "stickers.error.not_found";
     case 409:
       if (body.includes("packs_full")) return "stickers.error.packs_full";
@@ -106,6 +115,8 @@ export function stickerErrorKey(e: unknown, ctx: StickerErrorContext = "send"): 
     case 502:
       return "stickers.error.unavailable";
     case null:
+      // dmStickerOf could not read the bytes, or they did not match.
+      if (body.includes("sticker_unavailable")) return "stickers.error.unavailable";
       return "stickers.error.network";
     default:
       return "stickers.error.generic";
