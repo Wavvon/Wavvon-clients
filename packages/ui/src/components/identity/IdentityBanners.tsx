@@ -1,5 +1,5 @@
 import { identityErrorText } from "../../utils/identityErrorText";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import i18n from "@wavvon/i18n";
 import { useTranslation } from "react-i18next";
 import { GUARDIAN_KIND_KEY, type GuardianKind, type IdentityNotice, type IdentityStatus, type PendingRecoveryView } from "../../identityTypes";
@@ -171,9 +171,25 @@ export function IdentityNoticesBar({ notices, onDismiss, onOpenGuardians, onRemo
  *  progress first, then the notices. */
 export function IdentityBannerStack(props: RecoveryBannerProps & Omit<NoticesProps, "notices">) {
   const { status, onCancel, onItsMe, acknowledged, ...notices } = props;
+  const ref = useRef<HTMLDivElement>(null);
+  // The panes under the top bar move down by the stack's height, so a banner
+  // takes its own space and never covers a control.
+  useEffect(() => {
+    const el = ref.current;
+    const root = document.documentElement;
+    if (!el) return;
+    const set = () => root.style.setProperty("--identity-banners-h", `${el.offsetHeight}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      root.style.setProperty("--identity-banners-h", "0px");
+    };
+  }, [status]);
   if (!status) return null;
   return (
-    <div className="identity-banners">
+    <div className="identity-banners" ref={ref}>
       <RecoveryInProgressBanner status={status} onCancel={onCancel} onItsMe={onItsMe} acknowledged={acknowledged} />
       <IdentityNoticesBar notices={status.notices} {...notices} />
     </div>
