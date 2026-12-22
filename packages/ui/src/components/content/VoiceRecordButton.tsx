@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MicOnIcon } from "../Icons";
+import { errorText } from "../../utils/hubErrorText";
 import {
   VOICE_BITS_PER_SECOND, VOICE_MAX_MS, VOICE_MIN_MS, formatClock, pickVoiceMime, voiceFileName,
 } from "../../utils/voiceMessage";
@@ -78,7 +79,7 @@ export function VoiceRecordButton({ onSend, onError, disabled }: {
       if (r.cancel) return;
       if (duration < VOICE_MIN_MS) { onError(t("voice_message.too_short")); return; }
       const file = new File(r.chunks, voiceFileName(mime), { type: mime.split(";")[0] });
-      void Promise.resolve(onSend(file)).catch((e) => onError(String(e)));
+      void Promise.resolve(onSend(file)).catch((e) => onError(errorText(e)));
     };
     recorder.start(1000);
     rec.current = r;
