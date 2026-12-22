@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect, type RefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import i18n from "@wavvon/i18n";
-import { useDmDrafts, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
+import { readFileAsB64, useDmDrafts, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
 import { MAX_ATTACHMENT_BYTES } from "../constants";
 import { dmNotices, onDmNotice, NO_HOME_HUB, NOT_ON_HOME_HUB } from "../identity/status";
 import { answerGuardianInvite, checkGuardianAnswers, guardianAnswers as readGuardianAnswers, onGuardianInvitesChanged } from "../identity/guardianInvites";
@@ -82,6 +82,7 @@ export interface DmsReturn {
   handleGuardianAnswer: (inviterId: string, accept: boolean) => Promise<void>;
   /** Sends a poll, vote, event or answer, encrypted or not at all. */
   handleSendItem: (conversationId: string, item: DmItemMessage) => Promise<void>;
+  handleSendVoice: (file: File) => Promise<void>;
   onDmEvent: (conversationId: string, msg: DmMessage, hubId: string) => void;
   onDmMemberChanged: (payload: {
     hub_id: string;
@@ -317,12 +318,21 @@ export function useDms({
   }
 
   async function handleSendDm() {
+    const { text, attachments } = draft;
+    if (!text.trim() && attachments.length === 0) return;
+    await sendNow(text, attachments, true);
+  }
+
+  /** A recorded voice message: a message of its own, whatever is in the box stays there. */
+  async function handleSendVoice(file: File) {
+    const data_b64 = await readFileAsB64(file);
+    await sendNow("", [{ name: file.name, mime: file.type || "audio/webm", data_b64 }], false);
+  }
+
+  async function sendNow(content: string, attachments: { name: string; mime: string; data_b64: string }[], fromBox: boolean) {
     const convId = selectedConversationIdRef.current;
     const conv = convId ? conversationsRef.current.find((c) => c.id === convId) ?? null : null;
     if (!conv) return;
-
-    const { text: content, attachments } = draft;
-    if (!content.trim() && attachments.length === 0) return;
     const send = (allowPlaintext: boolean) => invoke("send_dm", {
       conversationId: conv.id,
       members: conv.members,
@@ -349,7 +359,7 @@ export function useDms({
       setError(presentDmError(e));
       return;
     }
-    clearDraft(conv.id);
+    if (fromBox) clearDraft(conv.id);
     // The hub never echoes a DM back to its sender, so reload the log.
     void loadHistory(conv.id);
   }
@@ -425,6 +435,7 @@ export function useDms({
     guardianAnswers,
     handleGuardianAnswer,
     handleSendItem,
+    handleSendVoice,
     onDmEvent,
     onDmMemberChanged,
   };

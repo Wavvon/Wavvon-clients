@@ -134,6 +134,7 @@ interface Props {
   onDmGuardianAnswer?: (inviterId: string, accept: boolean) => Promise<void>;
   /** Polls and events in a DM; absent, a DM offers neither. */
   onSendDmItem?: (conversationId: string, item: DmItemMessage) => Promise<void>;
+  onSendDmVoice?: (file: File) => Promise<void>;
   onSendAllianceMessage: () => void;
   onPingTyping: () => void;
   onPingDmTyping: () => void;
@@ -229,7 +230,7 @@ export function ContentArea({
   messagesEndRef, messagesEndChannelRef, messagesContainerRef, messageInputRef,
   onReconnect, onToggleReaction, onSetReplyTarget,
   onSaveEdit, onCancelEdit, onStartEdit, onDeleteMessage,
-  onSend, onSendDm, dmSecurity, onAcceptDmIdentity, onAcceptDmDevice, dmGuardianAnswers, onDmGuardianAnswer, onSendDmItem, onSendAllianceMessage,
+  onSend, onSendDm, dmSecurity, onAcceptDmIdentity, onAcceptDmDevice, dmGuardianAnswers, onDmGuardianAnswer, onSendDmItem, onSendDmVoice, onSendAllianceMessage,
   onPingTyping, onPingDmTyping,
   onSetPendingAttachments, onAttachFiles,
   onOpenEditDescription, onShowChannel, firstNotifyingMessageId, onClearFirstNotify, firstUnreadId, onMarkRead, onScrollToMessage,
@@ -545,6 +546,8 @@ export function ContentArea({
               guardianAnswers={dmGuardianAnswers}
               onGuardianAnswer={onDmGuardianAnswer}
               onSendItem={onSendDmItem}
+              onSendVoice={onSendDmVoice}
+              onVoiceError={onError}
             />
           ) : (
             <div className="no-channel"><p>{t("dm.no_selection")}</p></div>

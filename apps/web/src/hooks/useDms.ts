@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { getDmMessages, sendDm, createConversation, getConversation, HubApiError, acceptDeviceKey, acceptIdentityHead, dmSecurityState, onDmNotice } from "@platform";
 import { sendDmMessage } from "../platform/commands/dms";
 import { answerGuardianInvite, checkGuardianAnswers, guardianAnswers as readGuardianAnswers, onGuardianInvitesChanged } from "../platform/guardianInvites";
-import { useDmDrafts, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
+import { readFileAsB64, useDmDrafts, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
 import { loadDmPeerNames, rememberDmPeerName } from "../utils/dmPeerNames";
 import type { Conversation, DmMessage } from "@shared/types";
 
@@ -159,9 +159,19 @@ export function useDms({
 
   async function handleSendDm() {
     if (!selectedConversation || (!draft.text.trim() && draft.attachments.length === 0)) return;
-    const text = draft.text.trim();
+    await sendNow(draft.text.trim(), draft.attachments.length > 0 ? draft.attachments : undefined, true);
+  }
+
+  /** A recorded voice message: a message of its own, whatever is in the box stays there. */
+  async function handleSendVoice(file: File) {
+    if (!selectedConversation) return;
+    const data_b64 = await readFileAsB64(file);
+    await sendNow("", [{ name: file.name, mime: file.type || "audio/webm", data_b64 }], false);
+  }
+
+  async function sendNow(text: string, attachments: { name: string; mime: string; data_b64: string }[] | undefined, fromBox: boolean) {
+    if (!selectedConversation) return;
     const convId = selectedConversation.id;
-    const attachments = draft.attachments.length > 0 ? draft.attachments : undefined;
     try {
       // Clearing the composer is now the last step, not the first: a send
       // that is refused — or declined at the encryption prompt — leaves what
@@ -172,7 +182,7 @@ export function useDms({
       showHubError(e instanceof HubApiError ? e.message : String(e));
       return;
     }
-    clearDraft(convId);
+    if (fromBox) clearDraft(convId);
     // The hub never echoes a DM back to its sender (anti-echo), so reload
     // the log to show the sent message — same source-of-truth reload the
     // onDm arm does for inbound messages. Send already succeeded: a reload
@@ -236,6 +246,7 @@ export function useDms({
     guardianAnswers,
     handleGuardianAnswer,
     handleSendItem,
+    handleSendVoice,
     handleStartConversation,
     peerNames,
     handleSendDm,

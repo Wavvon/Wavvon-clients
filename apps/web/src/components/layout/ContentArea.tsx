@@ -369,6 +369,7 @@ export function ContentArea(props: Props) {
         dmGuardianAnswers={dms.guardianAnswers}
         onDmGuardianAnswer={dms.handleGuardianAnswer}
         onSendDmItem={dms.handleSendItem}
+        onSendDmVoice={dms.handleSendVoice}
         onSendAllianceMessage={() => void channelMessages.handleSendAllianceMessage()}
         onPingTyping={typing.pingTyping}
         onPingDmTyping={typing.pingDmTyping}

@@ -54,6 +54,9 @@ interface Props {
   onInputTextChange: (v: string) => void;
   onPingDmTyping: () => void;
   onSendDm: () => void;
+  /** A recorded voice message, sealed into a message of its own like any attachment. */
+  onSendVoice?: (file: File) => Promise<void>;
+  onVoiceError?: (msg: string) => void;
   onOpenImage: (src: string, alt: string) => void;
   /** What the conversation shows about devices: an identity conflict blocks
    *  it whole until accepted; a device whose key changed is left out until
@@ -121,6 +124,8 @@ export function DmView({
   onInputTextChange,
   onPingDmTyping,
   onSendDm,
+  onSendVoice,
+  onVoiceError,
   onOpenImage,
   security,
   onAcceptIdentity,
@@ -329,7 +334,8 @@ export function DmView({
         />
       )}
       {/* The same composer as a channel's (Wavvon-clients#843), with what a
-          DM can carry: attachments sealed into the message, emoji. */}
+          DM can carry: attachments and voice messages sealed into the
+          message, emoji. */}
       <ChannelComposer
         channelName=""
         placeholder={t("composer.dm_placeholder")}
@@ -349,6 +355,8 @@ export function DmView({
         onSetReplyTarget={() => {}}
         sendDisabled={!!security?.conflict}
         onShowPollComposer={onSendItem && !security?.conflict ? () => setShowPollComposer(true) : undefined}
+        onSendVoice={onSendVoice && !security?.conflict ? onSendVoice : undefined}
+        onVoiceError={onVoiceError}
       />
       {showPollComposer && onSendItem && (
         <PollComposer
