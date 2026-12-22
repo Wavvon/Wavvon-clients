@@ -261,10 +261,14 @@ pub(crate) async fn recovery_save_home_hubs(
         let _ = worker.emit("identity-recovery-policy-followed", ());
     });
     // Starting the device layer reads the chain, the preferences and the
-    // devices from the home hubs, a step at a time: off the save as well.
+    // devices from the home hubs, a step at a time: off the save as well. A
+    // layer already running starts again, so this device's DM key reaches a
+    // home hub just added now rather than at the next daily report
+    // (Wavvon-clients#1053).
     let starter = app.clone();
     tauri::async_runtime::spawn(async move {
         let state = starter.state::<AppState>();
+        crate::identity_layer::stop();
         if let Err(e) = crate::identity_layer::start(&state, &starter).await {
             eprintln!("identity layer: {e}");
         }

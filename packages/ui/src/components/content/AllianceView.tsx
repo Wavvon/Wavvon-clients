@@ -12,6 +12,7 @@ import { AlliancePeoplePanel, type AlliancePeopleActions } from "./AlliancePeopl
 import { allianceChannelIcon } from "../layout/channelSidebarLayout";
 import { StickerMessage } from "../stickers/StickerMessage";
 import { ReplyIcon } from "../Icons";
+import { ChannelComposer } from "./ChannelComposer";
 import { markdownToPlain } from "../../utils/plainText";
 
 /** The hub whose sticker bytes a message names. An allied channel is always
@@ -77,11 +78,6 @@ export function AllianceView({
   useEffect(() => { setShowPeople(false); }, [selectedAllianceChannel.alliance_id]);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  function handleContainerClick(e: React.MouseEvent<HTMLElement>) {
-    const target = e.target as HTMLElement;
-    if (target.closest("button, a, input, textarea, select")) return;
-    inputRef.current?.focus();
-  }
 
   return (
     <>
@@ -159,19 +155,23 @@ export function AllianceView({
           </p>
         )}
       </div>
-      <div className="input-area" onClick={handleContainerClick}>
-        <input
-          ref={inputRef}
-          type="text"
-          value={inputText}
-          onChange={(e) => onInputTextChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); onSendAllianceMessage(); }
-          }}
-          placeholder={t("alliance.view.placeholder", { hub: selectedAllianceChannel.channel.hub_name, channel: selectedAllianceChannel.channel.channel_name })}
-        />
-        <button onClick={onSendAllianceMessage}>{t("composer.send")}</button>
-      </div>
+      {/* The same composer as a channel's (Wavvon-clients#843). */}
+      <ChannelComposer
+        channelName={selectedAllianceChannel.channel.channel_name}
+        placeholder={t("alliance.view.placeholder", { hub: selectedAllianceChannel.channel.hub_name, channel: selectedAllianceChannel.channel.channel_name })}
+        activeHubUrl={undefined}
+        inputText={inputText}
+        replyTarget={null}
+        users={[]}
+        messageInputRef={inputRef}
+        onInputTextChange={onInputTextChange}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); onSendAllianceMessage(); }
+        }}
+        onSend={onSendAllianceMessage}
+        onPingTyping={() => {}}
+        onSetReplyTarget={() => {}}
+      />
       </>)}
     </>
   );

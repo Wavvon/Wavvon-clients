@@ -54,7 +54,7 @@ import type {
 import { activeIdentityKeys, identityDb, KEY_STORE, saveIdentityKeys, setActiveAccountId, updateIdentity } from "@identity/index";
 import { clientForToken, SESSION_RETRY } from "../hubClients";
 import { allSessions } from "../session";
-import { addIdentityNotice, dropAcceptedGuardianNotices, dropApproval, guardianNotes, knownPolicySeq, refreshIdentityStatus, rememberPolicyMissed, rememberPolicySeq, saveGuardianNotes, setPolicyResender, startIdentityLayer, type StoredApproval } from "../identityStatus";
+import { addIdentityNotice, dropAcceptedGuardianNotices, dropApproval, guardianNotes, knownPolicySeq, refreshIdentityStatus, rememberPolicyMissed, rememberPolicySeq, saveGuardianNotes, setPolicyResender, startIdentityLayer, stopIdentityLayer, type StoredApproval } from "../identityStatus";
 import { getScoped, setScoped } from "../../utils/accountScope";
 import { chooseHomeHubs, homeHubClient, readOwnHomeHubs } from "./identity";
 import { listFriends } from "./friends";
@@ -232,6 +232,10 @@ export function recoverySetupActions(): RecoverySetupActions {
           // When this fails the page shows the policy naming other hubs.
           await resignForHubs(keys, policy, urls);
         }
+        // Started again even when running, so this device's DM key reaches a
+        // home hub just added now rather than at the next daily report
+        // (Wavvon-clients#1053).
+        stopIdentityLayer();
         await startIdentityLayer();
         await refreshIdentityStatus();
       })().catch(() => undefined);

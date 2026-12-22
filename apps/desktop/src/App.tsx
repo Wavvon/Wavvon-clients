@@ -480,6 +480,9 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   // localStorage is fine since it's purely cosmetic + per-device.
   const [memberSidebarHidden, setMemberSidebarHiddenState] = useState<boolean>(
     () => {
+      // Below 1024px the list is a sheet over the chat: start it closed
+      // whatever was chosen in a wider window, as web does.
+      if (window.matchMedia?.("(max-width: 1023px)").matches) return true;
       try {
         return localStorage.getItem("wavvon.memberSidebarHidden") === "1";
       } catch {

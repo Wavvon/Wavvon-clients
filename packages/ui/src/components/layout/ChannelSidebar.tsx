@@ -35,7 +35,7 @@ import type {
 } from "../../types";
 import { PhoneOffIcon, ChannelIcon, MicOnIcon, MicOffIcon, DeafenIcon, ScreenShareIcon, CameraOnIcon, CameraOffIcon, SpeakerIcon, WhisperIcon, ChevronIcon } from "../Icons";
 import { HubClock } from "../HubClock";
-import { SortableCategoryItem, SortableChannelItem } from "../SortableItems";
+import { SortableCategoryItem, SortableChannelItem, VoiceParticipantRow } from "../SortableItems";
 import { HubMenuItems, createChannelsReason } from "./HubMenuItems";
 import { SoundboardPopover } from "../voice/SoundboardPopover";
 import { WhisperPanel } from "../voice/WhisperPanel";
@@ -804,6 +804,26 @@ export function ChannelSidebar({
                                 </button>
                               )}
                               <span className="alliance-channel-host">{c.hub_name}</span>
+                              {/* Who is in a shared room, as under a local one: the
+                                  visitor's own client hears the roster on the
+                                  owning hub's socket (Wavvon-clients#1064). */}
+                              {(voicePartByChannel[c.channel_id]?.length ?? 0) > 0 && (
+                                <ul className="channel-participants" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+                                  {voicePartByChannel[c.channel_id]!.map((p) => (
+                                    <VoiceParticipantRow
+                                      key={p.public_key}
+                                      participant={p}
+                                      avatar={avatarByKey?.get(p.public_key)}
+                                      speaking={speaking?.has(p.public_key)}
+                                      cameraOn={cameraOn?.has(p.public_key)}
+                                      gain={voiceGains?.[p.public_key] ?? 100}
+                                      isWhisperingToMe={inboundWhispers?.has(p.public_key)}
+                                      soundboardChips={voiceChannelId === c.channel_id ? soundboardChips : undefined}
+                                      onSetGain={onSetVoiceGain}
+                                    />
+                                  ))}
+                                </ul>
+                              )}
                             </li>
                           );
                         })}
