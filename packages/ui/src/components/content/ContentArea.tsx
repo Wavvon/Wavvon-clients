@@ -130,6 +130,8 @@ interface Props {
   dmSecurity?: import("../../identityTypes").DmSecurityState | null;
   onAcceptDmIdentity?: (identityId: string) => void;
   onAcceptDmDevice?: (identityId: string, deviceId: string) => void;
+  dmGuardianAnswers?: Record<string, "accepted" | "declined">;
+  onDmGuardianAnswer?: (inviterId: string, accept: boolean) => Promise<void>;
   onSendAllianceMessage: () => void;
   onPingTyping: () => void;
   onPingDmTyping: () => void;
@@ -225,7 +227,7 @@ export function ContentArea({
   messagesEndRef, messagesEndChannelRef, messagesContainerRef, messageInputRef,
   onReconnect, onToggleReaction, onSetReplyTarget,
   onSaveEdit, onCancelEdit, onStartEdit, onDeleteMessage,
-  onSend, onSendDm, dmSecurity, onAcceptDmIdentity, onAcceptDmDevice, onSendAllianceMessage,
+  onSend, onSendDm, dmSecurity, onAcceptDmIdentity, onAcceptDmDevice, dmGuardianAnswers, onDmGuardianAnswer, onSendAllianceMessage,
   onPingTyping, onPingDmTyping,
   onSetPendingAttachments, onAttachFiles,
   onOpenEditDescription, onShowChannel, firstNotifyingMessageId, onClearFirstNotify, firstUnreadId, onMarkRead, onScrollToMessage,
@@ -538,6 +540,8 @@ export function ContentArea({
               security={dmSecurity}
               onAcceptIdentity={onAcceptDmIdentity}
               onAcceptDevice={onAcceptDmDevice}
+              guardianAnswers={dmGuardianAnswers}
+              onGuardianAnswer={onDmGuardianAnswer}
             />
           ) : (
             <div className="no-channel"><p>{t("dm.no_selection")}</p></div>

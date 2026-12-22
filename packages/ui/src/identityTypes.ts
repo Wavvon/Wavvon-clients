@@ -69,8 +69,19 @@ export type IdentityNotice =
   | { id: string; kind: "upgrade_unlinked"; labels: string[] }
   /** On the master: the devices its home hubs detached for going unused, now unlinked for good. */
   | { id: string; kind: "devices_unlinked"; labels: string[] }
+  /** A friend answered the invitation to be a recovery guardian. */
+  | { id: string; kind: "guardian_answered"; name: string; accepted: boolean }
   /** A recovery waits for this user's decision as the admin of a hub it names as guardian. */
   | { id: string; kind: "recovery_admin_pending"; hubId: string; hubName: string };
+
+/** A friend asked to be a recovery guardian, as the master's wizard shows them. */
+export interface GuardianInvite {
+  friendId: string;
+  name: string;
+  invitedAt: number;
+  /** Their signed acceptance arrived and verified: they can go in the policy. */
+  accepted: boolean;
+}
 
 /** The identity as the settings and the banners read it. */
 export interface IdentityStatus {

@@ -23,6 +23,7 @@ export type {
   Conversation,
   DmMessage,
   DmMessageFull,
+  DmGuardian,
   AllianceInfo,
   AllianceMemberInfo,
   AllianceDetail,

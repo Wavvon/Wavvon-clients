@@ -9,6 +9,9 @@ import {
   decryptBackup,
   deviceFingerprint,
   enrolRecoveryTotp,
+  friendFactor,
+  fromEveryHub,
+  toEveryHub,
   getRecoveryGuardians,
   getPasskeyLookup,
   getRecoveryPolicy,
@@ -20,6 +23,7 @@ import {
   passkeyFactor,
   policyHubs,
   publishRecoveryPolicy,
+  putRecoveryFriends,
   recoveryPolicyWarnings,
   replicateRecoveryTotp,
   startPasskeyLookup,
@@ -28,8 +32,10 @@ import {
   totpFactor,
   validateRecoveryPolicy,
   type Factor,
+  type FriendGuardian,
   type IdentityKeys,
   type RecoveryAttemptState,
+  type PolicyHub,
   type RecoveryPolicy,
   type RecoveryRequestView,
   type WavvonClient,
@@ -48,8 +54,10 @@ import type {
 import { activeIdentityKeys, identityDb, KEY_STORE, saveIdentityKeys, setActiveAccountId, updateIdentity } from "@identity/index";
 import { clientForToken, SESSION_RETRY } from "../hubClients";
 import { allSessions } from "../session";
-import { addIdentityNotice, dropApproval, guardianNotes, knownPolicySeq, refreshIdentityStatus, rememberPolicySeq, saveGuardianNotes, startIdentityLayer, type StoredApproval } from "../identityStatus";
+import { addIdentityNotice, dropAcceptedGuardianNotices, dropApproval, guardianNotes, knownPolicySeq, refreshIdentityStatus, rememberPolicySeq, saveGuardianNotes, startIdentityLayer, type StoredApproval } from "../identityStatus";
 import { chooseHomeHubs, homeHubClient, readOwnHomeHubs } from "./identity";
+import { listFriends } from "./friends";
+import { acceptedFriend, forgetGuardianInvite, guardianInvites, inviteGuardian, onGuardianInvitesChanged } from "../guardianInvites";
 
 const CALL = { retry: SESSION_RETRY };
 const trim = (u: string) => u.trim().replace(/\/+$/, "");
@@ -67,13 +75,43 @@ async function clientOn(hubUrl: string): Promise<WavvonClient | null> {
   return s ? clientForToken(s.hub_url, s.token) : null;
 }
 
+/**
+ * `{url, hub_pubkey}` for each home hub, all asked at once. A home hub that
+ * does not answer keeps the key the current policy names for it, so one hub
+ * down does not stop a new policy; only a hub never named before needs to answer.
+ */
+async function homeHubKeys(identityId: string): Promise<PolicyHub[]> {
+  const urls = await readOwnHomeHubs();
+  const answers = await fromEveryHub(urls, (url) => hubPubkey(url, CALL));
+  const norm = (u: string) => u.replace(/\/+$/, "");
+  const known = answers.every((a) => a.ok) ? null : await currentPolicy(identityId, urls);
+  return answers.map((a) => {
+    if (a.ok) return { url: norm(a.hubUrl), hub_pubkey: a.value };
+    const named = known?.home_hubs.find((h) => norm(h.url) === norm(a.hubUrl));
+    if (!named) throw new Error(i18n.t("identity.wizard.error.hub_unreachable", { hub: norm(a.hubUrl) }));
+    return { url: norm(a.hubUrl), hub_pubkey: named.hub_pubkey };
+  });
+}
+
 async function currentPolicy(identityId: string, hubs: string[]): Promise<RecoveryPolicy | null> {
   let best: RecoveryPolicy | null = null;
-  for (const h of hubs) {
-    const p = await getRecoveryPolicy(h, identityId, CALL).catch(() => null);
+  for (const a of await fromEveryHub(hubs, (h) => getRecoveryPolicy(h, identityId, CALL))) {
+    const p = a.ok ? a.value : null;
     if (p && (!best || p.sequence > best.sequence)) best = p;
   }
   return best;
+}
+
+/** What `f` answers on every home hub with a session, all asked at once; a hub that fails is left out. */
+async function onEveryClient<T>(hubs: string[], f: (client: WavvonClient) => Promise<T>): Promise<{ hub: string; value: T }[]> {
+  const clients = new Map<string, WavvonClient>();
+  for (const hub of hubs) {
+    const client = await clientOn(hub);
+    if (client) clients.set(hub, client);
+  }
+  const answers = await fromEveryHub([...clients.keys()], (hub) => f(clients.get(hub)!));
+  const keys = [...clients.keys()];
+  return answers.flatMap((a, i) => (a.ok ? [{ hub: keys[i]!, value: a.value }] : []));
 }
 
 /**
@@ -118,11 +156,8 @@ export function recoverySetupActions(): RecoverySetupActions {
 
   async function passkeyBaseline(identityId: string): Promise<Map<string, Set<string>>> {
     const baseline = new Map<string, Set<string>>();
-    for (const hub of await readOwnHomeHubs()) {
-      const client = await clientOn(hub);
-      if (!client) continue;
-      const list = await listRecoveryPasskeys(client, identityId).catch(() => []);
-      baseline.set(hub, new Set(list.map((p) => p.credential.credential_id_hex)));
+    for (const { hub, value } of await onEveryClient(await readOwnHomeHubs(), (c) => listRecoveryPasskeys(c, identityId))) {
+      baseline.set(hub, new Set(value.map((p) => p.credential.credential_id_hex)));
     }
     return baseline;
   }
@@ -143,9 +178,11 @@ export function recoverySetupActions(): RecoverySetupActions {
 
   async function body(guardians: DraftGuardian[], threshold: number, waitDays: number) {
     const keys = await ownKeys();
-    const home_hubs = await policyHubs(await readOwnHomeHubs(), CALL);
+    const home_hubs = await homeHubKeys(keys.identityId);
     let seen = knownPolicySeq();
-    for (const h of home_hubs) seen = Math.max(seen, (await getRecoveryPolicy(h.url, keys.identityId, CALL).catch(() => null))?.sequence ?? 0);
+    for (const a of await fromEveryHub(home_hubs.map((h) => h.url), (h) => getRecoveryPolicy(h, keys.identityId, CALL))) {
+      if (a.ok) seen = Math.max(seen, a.value?.sequence ?? 0);
+    }
     return {
       keys,
       body: {
@@ -163,27 +200,29 @@ export function recoverySetupActions(): RecoverySetupActions {
       const keys = await ownKeys();
       const before = await readOwnHomeHubs().catch(() => [] as string[]);
       await chooseHomeHubs(urls);
-      const policy = await currentPolicy(keys.identityId, [...new Set([...before, ...urls])]);
-      if (policy) {
-        // A home hub added later gets the authenticator secret too (identity-recovery-guardians.md §2).
-        const client = await homeHubClient();
-        for (const f of policy.factors.filter((x) => x.kind === "totp")) {
-          await replicateRecoveryTotp(client, keys.identityId, f.factor_id).catch(() => undefined);
+      // The list is saved: the policy follows in the background, as on the
+      // desktop, so a home hub that is down does not hold the button.
+      void (async () => {
+        const policy = await currentPolicy(keys.identityId, [...new Set([...before, ...urls])]);
+        if (policy) {
+          // A home hub added later gets the authenticator secret too (identity-recovery-guardians.md §2).
+          const client = await homeHubClient();
+          for (const f of policy.factors.filter((x) => x.kind === "totp")) {
+            await replicateRecoveryTotp(client, keys.identityId, f.factor_id).catch(() => undefined);
+          }
+          // When this fails the page shows the policy naming other hubs.
+          await resignForHubs(keys, policy, urls);
         }
-        // When this fails the page shows the policy naming other hubs.
-        await resignForHubs(keys, policy, urls);
-      }
-      await startIdentityLayer();
-      await refreshIdentityStatus();
+        await startIdentityLayer();
+        await refreshIdentityStatus();
+      })().catch(() => undefined);
+      void refreshIdentityStatus();
     },
     async adminHubs(urls) {
       const keys = await ownKeys();
-      const out: string[] = [];
-      for (const url of urls) {
-        const client = await clientOn(url);
-        if (!client) continue;
-        const g = await getRecoveryGuardians(client, keys.identityId).catch(() => null);
-        if (g?.offers_admin_guardian) out.push(url);
+      const out: { url: string; text: string | null }[] = [];
+      for (const { hub, value: g } of await onEveryClient(urls, (c) => getRecoveryGuardians(c, keys.identityId))) {
+        if (g.offers_admin_guardian) out.push({ url: hub, text: g.admin_guardian_text ?? null });
       }
       return out;
     },
@@ -230,11 +269,9 @@ export function recoverySetupActions(): RecoverySetupActions {
       if (!entry?.baseline) return [];
       const data: string[] = [];
       const hubs: string[] = [];
-      for (const hub of await readOwnHomeHubs()) {
-        const client = await clientOn(hub);
-        if (!client) continue;
+      for (const { hub, value: list } of await onEveryClient(await readOwnHomeHubs(), (c) => listRecoveryPasskeys(c, keys.identityId))) {
         const known = entry.baseline.get(hub) ?? new Set<string>();
-        const fresh = (await listRecoveryPasskeys(client, keys.identityId).catch(() => [])).find((p) => !known.has(p.credential.credential_id_hex));
+        const fresh = list.find((p) => !known.has(p.credential.credential_id_hex));
         if (fresh) {
           data.push(fresh.datum);
           hubs.push(hub);
@@ -248,7 +285,26 @@ export function recoverySetupActions(): RecoverySetupActions {
       pending.set(factorId, { factor: adminFactor(factorId, await hubPubkey(hubUrl, CALL)) });
       return factorId;
     },
-    friendUnavailable: i18n.t("identity.wizard.friend.unavailable"),
+    friendUnavailable: null,
+    friends: {
+      async candidates() {
+        const me = (await ownKeys()).identityId;
+        return (await listFriends())
+          .filter((f) => f.public_key !== me)
+          .map((f) => ({ id: f.public_key, name: f.display_name || f.public_key.slice(0, 8) }));
+      },
+      invites: guardianInvites,
+      invite: inviteGuardian,
+      forget: forgetGuardianInvite,
+      async add(friendId) {
+        const guardian = acceptedFriend(friendId);
+        if (!guardian) throw new Error(i18n.t("identity.wizard.error.lost_guardian"));
+        const factorId = randomId();
+        pending.set(factorId, { factor: friendFactor(factorId, guardian) });
+        return factorId;
+      },
+      subscribe: onGuardianInvitesChanged,
+    },
     async review(guardians, threshold, waitDays): Promise<PolicyReview> {
       const { keys, body: b } = await body(guardians, threshold, waitDays);
       let refusal: string | null = null;
@@ -268,9 +324,27 @@ export function recoverySetupActions(): RecoverySetupActions {
     },
     async sign(guardians, threshold, waitDays) {
       const { keys, body: b } = await body(guardians, threshold, waitDays);
+      // The hubs refuse a policy naming a friend their table does not hold,
+      // and the table is replaced whole: write every friend of this policy first.
+      const friends: FriendGuardian[] = [];
+      for (const g of guardians.filter((x) => x.kind === "friend")) {
+        const f = g.friendId ? acceptedFriend(g.friendId) : null;
+        if (!f) throw new Error(i18n.t("identity.wizard.error.lost_guardian"));
+        friends.push(f);
+      }
+      // Every home hub at once: one that is down misses the table, then
+      // refuses the policy, and the page shows the policy naming it.
+      const clients = new Map<string, WavvonClient>();
+      for (const hub of await readOwnHomeHubs()) {
+        const client = await clientOn(hub);
+        if (client) clients.set(hub, client);
+      }
+      const put = await toEveryHub([...clients.keys()], (hub) => putRecoveryFriends(clients.get(hub)!, keys.identityId, friends));
+      if (!put.accepted.length) throw put.failed[0]?.error ?? new Error(i18n.t("identity.wizard.passkey.no_session", { hub: "" }));
       const out = await publishRecoveryPolicy(keys, b, CALL);
       if (!out.accepted.length) throw out.failed[0]?.error ?? new Error("no home hub took the policy");
       rememberPolicySeq(out.policy.sequence);
+      dropAcceptedGuardianNotices();
       const notes = guardianNotes();
       const next: typeof notes = {};
       for (const g of guardians) {

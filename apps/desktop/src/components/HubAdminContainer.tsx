@@ -33,7 +33,7 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { stickerPacksActions, stickerPacksActionsWithEdit, stickerStorageActions, stickerSettingsActions } from "../hooks/stickerActions";
 import { emojiActions, emojiActionsWithRename, saveSoundboardSettings, updateSoundboardClipEmoji } from "../hooks/emojiActions";
-import { attachmentSettingsActions } from "../hooks/attachmentActions";
+import { attachmentSettingsActions, recoveryAdminTextActions } from "../hooks/attachmentActions";
 import { inviteClientsActions } from "../hooks/inviteClientsActions";
 import { widgetActions, widgetActionsOldHub } from "../hooks/widgetActions";
 import { hubThemeActions } from "../hooks/hubThemeActions";
@@ -155,6 +155,7 @@ export function HubAdminContainer({
         pages: hubCaps.includes("moderation.pages"),
       }}
       recoveryQueue={recoveryQueue}
+      recoveryAdminTextActions={hubCaps.includes("recovery.admin.guardiantext") && can("hub.settings") ? recoveryAdminTextActions : undefined}
       rejectAny={hubCaps.includes("admission.rejectany")}
       outgoingWebhookActions={outgoingWebhookActions}
       programsActions={hubCaps.includes("apps.needs") ? programsActions : undefined}

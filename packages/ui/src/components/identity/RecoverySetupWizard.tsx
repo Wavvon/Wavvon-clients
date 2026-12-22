@@ -5,6 +5,7 @@ import { formatPubkey } from "@wavvon/core";
 import type { GuardianKind, RecoveryPolicyView } from "../../identityTypes";
 import { GUARDIAN_KIND_KEY, WAIT_DAY_CHOICES } from "../../identityTypes";
 import { QrCode } from "./QrCode";
+import { FriendGuardianEnrol, type FriendGuardianActions } from "./FriendGuardianEnrol";
 import { HubCardContext } from "../HubCardPopover";
 
 // The recovery setup of identity-control-ux.md §3, master only: home hubs,
@@ -41,11 +42,18 @@ export interface PolicyReview {
   samePlace: { factorIds: string[]; place: string }[];
 }
 
+/** A home hub that offers the hub-admin guardian, and its admins' own words
+ *  on how they decide (null when they wrote none, or on an older hub). */
+export interface AdminGuardianHub {
+  url: string;
+  text: string | null;
+}
+
 export interface RecoverySetupActions {
   /** Signs the home hub list and writes it to every hub in it. */
   saveHomeHubs: (urls: string[]) => Promise<void>;
   /** The home hubs, of `urls`, that offer the hub-admin guardian. */
-  adminHubs: (urls: string[]) => Promise<string[]>;
+  adminHubs: (urls: string[]) => Promise<AdminGuardianHub[]>;
   /** A fresh recovery phrase, kept by the app until signing. */
   newPhrase: () => Promise<{ factorId: string; words: string[] }>;
   enrolTotp: () => Promise<{ factorId: string; otpauthUri: string; secret: string }>;
@@ -63,6 +71,8 @@ export interface RecoverySetupActions {
   adminGuardian: (hubUrl: string) => Promise<string>;
   /** Why a friend can't be picked yet, or null when it can. */
   friendUnavailable: string | null;
+  /** Inviting friends and adding the ones who accepted; required when `friendUnavailable` is null. */
+  friends?: FriendGuardianActions;
   review: (guardians: DraftGuardian[], threshold: number, waitDays: number) => Promise<PolicyReview>;
   /** Signs the policy and writes it, with the private friend table, to every home hub. */
   sign: (guardians: DraftGuardian[], threshold: number, waitDays: number) => Promise<void>;
@@ -170,7 +180,7 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [review, setReview] = useState<PolicyReview | null>(null);
-  const [adminOffered, setAdminOffered] = useState<string[] | null>(null);
+  const [adminOffered, setAdminOffered] = useState<AdminGuardianHub[] | null>(null);
 
   useEffect(() => {
     if (step !== "guardians" || !savedHubs.length) return;
@@ -374,6 +384,7 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
               identityId={identityId}
               homeHubs={savedHubs}
               adminOffered={adminOffered ?? []}
+              friendsInPolicy={guardians.flatMap((g) => (g.kind === "friend" && g.friendId ? [g.friendId] : []))}
               actions={actions}
               onAdded={added}
               onCancel={() => setEnrolling(null)}
@@ -555,7 +566,9 @@ interface EnrolProps {
   kind: GuardianKind;
   identityId: string;
   homeHubs: string[];
-  adminOffered: string[];
+  adminOffered: AdminGuardianHub[];
+  /** Friends already in the policy: the picker leaves them out. */
+  friendsInPolicy?: string[];
   actions: RecoverySetupActions;
   onAdded: (g: DraftGuardian) => void;
   onCancel: () => void;
@@ -563,7 +576,21 @@ interface EnrolProps {
   extend?: DraftGuardian;
 }
 
-function EnrolGuardian({ kind, identityId, homeHubs, adminOffered, actions, onAdded, onCancel, extend }: EnrolProps) {
+function EnrolGuardian(props: EnrolProps) {
+  if (props.kind === "friend" && props.actions.friends) {
+    return (
+      <FriendGuardianEnrol
+        friends={props.actions.friends}
+        inPolicy={props.friendsInPolicy ?? []}
+        onAdded={(g) => props.onAdded({ factorId: g.factorId, kind: "friend", label: g.name, friendId: g.friendId })}
+        onCancel={props.onCancel}
+      />
+    );
+  }
+  return <EnrolOwn {...props} />;
+}
+
+function EnrolOwn({ kind, identityId, homeHubs, adminOffered, actions, onAdded, onCancel, extend }: EnrolProps) {
   const { t } = useTranslation();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -737,10 +764,14 @@ function EnrolGuardian({ kind, identityId, homeHubs, adminOffered, actions, onAd
           <p>{t("identity.wizard.admin.lead")}</p>
           <ul className="recovery-hub-list">
             {homeHubs.map((h) => {
-              const offered = adminOffered.includes(h);
+              const offer = adminOffered.find((o) => o.url === h);
+              const offered = !!offer;
               return (
-                <li key={h}>
-                  <span>{hostOf(h)} {!offered && <span className="muted">{t("identity.wizard.admin.not_offered")}</span>}</span>
+                <li key={h} className="recovery-admin-hub">
+                  <span>
+                    {hostOf(h)} {!offered && <span className="muted">{t("identity.wizard.admin.not_offered")}</span>}
+                    {offer?.text && <span className="recovery-admin-text">{offer.text}</span>}
+                  </span>
                   <button
                     type="button"
                     className="btn-small"

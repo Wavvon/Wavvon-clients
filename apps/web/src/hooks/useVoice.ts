@@ -7,6 +7,7 @@ import { playSound, playVoiceTone, formatPubkey, isVoiceJoinNotGranted } from "@
 import { useBatchedAnnouncement, ROOM_MAP_ATTENUATION, heardSpeakers } from "@wavvon/ui";
 import i18n from "@wavvon/i18n";
 import type { VoiceParticipant, MeInfo, SoundboardClip } from "@shared/types";
+import { mergeRoster } from "../utils/voiceRoster";
 import { getScoped, setScoped } from "../utils/accountScope";
 import { loadPttConfig } from "../utils/pttConfig";
 import { VoiceSession, type AudioProfileConfig } from "../platform/voice";
@@ -354,7 +355,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
         apply({
           type: "voice_roster_update",
           channel_id,
-          participants: ev.participants.map((p) => ({ sender_id: p.senderId, public_key: p.publicKey, display_name: p.displayName })),
+          participants: ev.participants.map((p) => ({ sender_id: p.senderId, public_key: p.publicKey, display_name: p.displayName, visiting_from: p.visitingFrom })),
         });
         break;
       case "speaking":
@@ -643,7 +644,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
         return next;
       });
     } else if (m.participants) {
-      setVoicePartByChannel((prev) => ({ ...prev, [channelId]: m.participants! }));
+      setVoicePartByChannel((prev) => ({ ...prev, [channelId]: mergeRoster(prev[channelId], m.participants!) }));
     }
   }
 

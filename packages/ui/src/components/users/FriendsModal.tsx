@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Friend } from "../../types";
 import { FocusTrap } from "../FocusTrap";
+import { errorText } from "../../utils/allianceSend";
 
 /** Platform-calling operations the friends modal needs. `sendFriendRequest`
  * takes an optional target hub URL — desktop lets a request specify which
@@ -48,7 +49,7 @@ export function FriendsModal({ actions, onClose, onToast, onMessage }: Props) {
       setFriends(f);
       setPending(p);
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
     } finally {
       setLoading(false);
     }
@@ -74,7 +75,7 @@ export function FriendsModal({ actions, onClose, onToast, onMessage }: Props) {
       await fn();
       await reload();
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }

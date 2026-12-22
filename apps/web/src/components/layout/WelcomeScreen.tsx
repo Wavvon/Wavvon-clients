@@ -6,7 +6,8 @@ import {
 } from "@platform";
 import type { WsHandlers } from "@platform";
 import type { Hub } from "@shared/types";
-import { parseHubInput } from "@wavvon/core";
+import { joinRefusalKey, parseHubInput } from "@wavvon/core";
+import i18n from "@wavvon/i18n";
 import type { HubInputResult } from "@wavvon/core";
 import { AdmissionChallenge, WelcomeScreen } from "@wavvon/ui";
 import { MULTI_HUB } from "../../constants";
@@ -79,7 +80,10 @@ export function WelcomeScreenContainer({ wsHandlers, onHubAdded, initialHubUrl, 
       onHubAdded(hub, parsed?.target);
     } catch (e) {
       if (e instanceof ChallengeRequiredError) setChallenge({ hubUrl: e.hubUrl, pubkey: e.pubkey });
-      else setError(e instanceof Error ? e.message : String(e));
+      else {
+        const key = joinRefusalKey(e);
+        setError(key ? i18n.t(key) : e instanceof Error ? e.message : String(e));
+      }
     } finally {
       setLoading(false);
     }

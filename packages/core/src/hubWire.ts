@@ -26,6 +26,13 @@ export type MuteInfo = S["Mute"];
 export type PendingUser = S["PendingUser"];
 export type Conversation = S["Conversation"];
 
+/** A recovery guardian invitation or its answer, riding an encrypted DM
+ *  (wire-format.md, "DM plaintext"). Nothing in it is trusted as received. */
+export type DmGuardian =
+  | { type: "invitation"; identity_id: string }
+  | { type: "acceptance"; acceptance: { identity_id: string; friend_id: string } }
+  | { type: "decline"; identity_id: string };
+
 export interface DmMessage {
   id?: string;
   sender: string;
@@ -38,6 +45,7 @@ export interface DmMessage {
    *  (retries exhausted). Renders a delivery-failed mark next to the
    *  message. False/missing for received messages and not-yet-bounced sends. */
   delivery_failed?: boolean;
+  guardian?: DmGuardian;
 }
 
 export interface DmMessageFull {
@@ -50,6 +58,7 @@ export interface DmMessageFull {
   attachments?: Attachment[];
   is_encrypted?: boolean;
   delivery_failed?: boolean;
+  guardian?: DmGuardian;
 }
 
 export type AllianceInfo = S["AllianceInfo"];

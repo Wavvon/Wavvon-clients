@@ -1,0 +1,134 @@
+import { invoke } from "@tauri-apps/api/core";
+import i18n from "@wavvon/i18n";
+import type { DmGuardian, GuardianInvite } from "@wavvon/ui";
+import type { Conversation, DmMessageFull } from "../types";
+import {
+  addIdentityNotice,
+  currentIdentityStatus,
+  GUARDIAN_ANSWERS_KEY,
+  GUARDIAN_INVITES_KEY,
+  readSynced,
+  writeSynced,
+} from "./status";
+
+// A friend as a recovery guardian, the desktop half of web's
+// platform/guardianInvites.ts (decisions.md, "A guardian invitation is a
+// direct message"). Signing and verifying run in recovery.rs; what the master
+// waits for and the verified acceptances ride the synced settings map.
+
+/** The friend's acceptance and its salt, as recovery.rs makes and reads it. */
+interface FriendGuardian {
+  friend_id: string;
+  salt: string;
+  friend_hubs?: string[];
+  acceptance: unknown;
+}
+
+interface StoredInvite {
+  name: string;
+  conversationId: string;
+  invitedAt: number;
+  guardian?: FriendGuardian;
+}
+
+const listeners = new Set<() => void>();
+
+export function onGuardianInvitesChanged(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => { listeners.delete(fn); };
+}
+
+function save<T>(key: string, v: Record<string, T>): void {
+  writeSynced(key, v);
+  for (const fn of listeners) fn();
+}
+
+const invites = () => readSynced<StoredInvite>(GUARDIAN_INVITES_KEY);
+
+/** The shell refuses a guardian DM to a peer with no device: say it in words. */
+function sendError(e: unknown): Error {
+  return new Error(String(e) === "dm:recipient_has_no_devices" ? i18n.t("identity.guardian_invite.no_devices") : String(e));
+}
+
+// ---- the master ----
+
+export function guardianInvites(): GuardianInvite[] {
+  return Object.entries(invites()).map(([friendId, i]) => ({ friendId, name: i.name, invitedAt: i.invitedAt, accepted: !!i.guardian }));
+}
+
+export function acceptedFriend(friendId: string): FriendGuardian | null {
+  return invites()[friendId]?.guardian ?? null;
+}
+
+export async function inviteGuardian(friendId: string, name: string): Promise<void> {
+  const me = currentIdentityStatus()?.identityId;
+  if (!me) throw new Error("No identity");
+  const conv = await invoke<Conversation>("create_conversation", { members: [friendId] });
+  const guardian: DmGuardian = { type: "invitation", identity_id: me };
+  await invoke("send_dm_guardian", { conversationId: conv.id, content: i18n.t("identity.guardian_invite.dm.invitation"), guardian }).catch((e: unknown) => {
+    throw sendError(e);
+  });
+  save(GUARDIAN_INVITES_KEY, { ...invites(), [friendId]: { name, conversationId: conv.id, invitedAt: Math.floor(Date.now() / 1000) } });
+}
+
+export function forgetGuardianInvite(friendId: string): void {
+  const all = invites();
+  delete all[friendId];
+  save(GUARDIAN_INVITES_KEY, all);
+}
+
+/** Reads one answer from a DM. Only an answer to an invitation this identity sent counts. */
+export async function takeGuardianAnswer(sender: string, g: DmGuardian): Promise<void> {
+  if (g.type === "invitation") return;
+  const all = invites();
+  const invite = all[sender];
+  const me = currentIdentityStatus()?.identityId;
+  if (!invite || invite.guardian || !me) return;
+  if (g.type === "decline") {
+    if (g.identity_id !== me) return;
+    delete all[sender];
+    save(GUARDIAN_INVITES_KEY, all);
+    addIdentityNotice({ id: crypto.randomUUID(), kind: "guardian_answered", name: invite.name, accepted: false });
+    return;
+  }
+  if (g.acceptance.friend_id !== sender) return;
+  let guardian: FriendGuardian;
+  try {
+    guardian = await invoke<FriendGuardian>("recovery_friend_guardian", { acceptance: g.acceptance });
+  } catch {
+    return;
+  }
+  save(GUARDIAN_INVITES_KEY, { ...invites(), [sender]: { ...invite, guardian } });
+  addIdentityNotice({ id: crypto.randomUUID(), kind: "guardian_answered", name: invite.name, accepted: true });
+}
+
+/** Looks for answers in the conversations of every friend still waited for. */
+export async function checkGuardianAnswers(conversationId?: string): Promise<void> {
+  const waiting = Object.values(invites()).filter((i) => !i.guardian && (!conversationId || i.conversationId === conversationId));
+  for (const invite of waiting) {
+    const msgs = await invoke<DmMessageFull[]>("get_dm_messages", { conversationId: invite.conversationId }).catch(() => []);
+    for (const m of msgs) {
+      if (m.guardian && m.created_at >= invite.invitedAt) await takeGuardianAnswer(m.sender, m.guardian);
+    }
+  }
+}
+
+// ---- the friend ----
+
+export function guardianAnswers(): Record<string, "accepted" | "declined"> {
+  return readSynced<"accepted" | "declined">(GUARDIAN_ANSWERS_KEY);
+}
+
+export async function answerGuardianInvite(conversationId: string, inviterId: string, accept: boolean): Promise<void> {
+  const guardian: DmGuardian = accept
+    ? { type: "acceptance", acceptance: await invoke<{ identity_id: string; friend_id: string }>("recovery_accept_guardian", { inviterId }) }
+    : { type: "decline", identity_id: inviterId };
+  await invoke("send_dm_guardian", {
+    conversationId,
+    content: i18n.t(accept ? "identity.guardian_invite.dm.accepted" : "identity.guardian_invite.dm.declined"),
+    guardian,
+  }).catch((e: unknown) => {
+    throw sendError(e);
+  });
+  save(GUARDIAN_ANSWERS_KEY, { ...guardianAnswers(), [inviterId]: accept ? "accepted" : "declined" });
+}

@@ -10957,25 +10957,9 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
   position: absolute;
   right: 12px;
   top: 12px;
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  background: rgba(13, 15, 20, 0.75);
-  color: #fff;
-  border-radius: 8px;
-  padding: 5px 8px;
-  font-size: var(--text-sm);
 }
-.pc-swatch {
-  width: 14px;
-  height: 14px;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  cursor: pointer;
-}
-.pc-swatch.on { box-shadow: 0 0 0 2px var(--accent); }
-.pc-cover-image { color: var(--accent); cursor: pointer; }
+/* Doubled class: .hce-bg-panel comes later in this file and would win. */
+.hce-bg-panel.pc-cover-panel { top: calc(100% + 6px); right: 0; white-space: nowrap; }
 .pc-body {
   padding: 0 24px 22px;
   margin-top: -38px;
@@ -12770,6 +12754,19 @@ button.activity-item:hover, button.activity-item:focus-visible { background: var
   border: 1px solid var(--border);
   border-radius: var(--r-md);
 }
+.recovery-admin-hub { align-items: flex-start; }
+.recovery-admin-hub > span:first-child {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.recovery-admin-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.recovery-admin-text-field textarea { width: 100%; min-height: 6em; resize: vertical; }
 .recovery-kind-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));

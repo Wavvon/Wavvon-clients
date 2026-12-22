@@ -14,6 +14,7 @@ import { EmojiPage, type HubEmojiActions } from "./EmojiPage";
 import { SurveyPage, type SurveyAdminSectionActions } from "./SurveyPage";
 import type { JoinFormActions } from "./JoinFormBox";
 import { RequestsPage, type RecoveryQueueActions } from "./RequestsPage";
+import type { RecoveryAdminTextActions } from "./RecoveryAdminTextSection";
 import { RolesSection, type RolesSectionActions } from "./RolesSection";
 import type { MemberRoleManagerActions } from "./memberRoleActions";
 import { MembersPage } from "./MembersPage";
@@ -268,6 +269,9 @@ export interface HubAdminPageProps {
   boundSeatsApproved?: boolean;
   /** The recovery requests waiting for an admin, in Richieste; absent for anyone who cannot decide them. */
   recoveryQueue?: RecoveryQueueActions;
+  /** Present on a hub advertising `recovery.admin.guardiantext` when the
+   *  viewer may change its settings: the admins' own words on how they decide. */
+  recoveryAdminTextActions?: RecoveryAdminTextActions;
 }
 
 export function HubAdminPage(props: HubAdminPageProps) {
@@ -530,7 +534,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
     { requests: props.pendingMembers.length + recoveryCount, reports: reportCount },
     {
       card: [t("hub.admin.overview.name"), t("hub.admin.overview.description"), t("hub.admin.overview.icon"), t("hub.admin.landing.background"), t("hub.admin.landing.languages"), t("hub.admin.landing.tags"), t("hub.admin.card.button"), t("hub.admin.card.adult")],
-      behaviour: [t("hub.admin.behaviour.timezone"), t("hub.admin.behaviour.birthdays"), t("hub.admin.behaviour.name_colors"), t("hub.admin.behaviour.afk_channel"), t("hub.admin.behaviour.max_depth")],
+      behaviour: [t("hub.admin.behaviour.timezone"), t("hub.admin.behaviour.birthdays"), t("hub.admin.behaviour.name_colors"), t("hub.admin.behaviour.afk_channel"), t("hub.admin.behaviour.max_depth"), ...(props.recoveryAdminTextActions ? [t("hub.admin.recovery_text.title")] : [])],
       theme: [t("hub.admin.look.theme_section"), t("translations.new_link")],
       visibility: [t("hub.admin.visibility.directory"), t("hub.admin.visibility.list"), t("hub.admin.visibility.share"), t("hub.admin.visibility.widget"), t("hub.admin.widgets.code"), t("hub.admin.widgets.new")],
       entry: [t("hub.admin.entry.min_level"), t("hub.admin.join.challenge"), t("hub.admin.join.lobby"), t("hub.admin.join.welcome"), t("hub.admin.entry.approval"), t("hub.admin.join.cert_hubs"), t("hub.admin.join.cert_types"), t("hub.admin.join.cert_invite"), t("hub.admin.join.others")],
@@ -621,8 +625,10 @@ export function HubAdminPage(props: HubAdminPageProps) {
             onAfkTimeoutSecsChange={edit(props.onAfkTimeoutSecsChange)}
             maxChannelDepth={props.maxChannelDepth}
             onMaxChannelDepthChange={edit(props.onMaxChannelDepthChange)}
+            recoveryText={props.recoveryAdminTextActions}
           />
         )}
+
         {section === "admission" && (
           <RequestsPage
             pending={props.pendingMembers}

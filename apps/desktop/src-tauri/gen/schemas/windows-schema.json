@@ -1905,6 +1905,12 @@
           "markdownDescription": "Enables the recovery_abandon command without any pre-configured scope."
         },
         {
+          "description": "Enables the recovery_accept_guardian command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-accept-guardian",
+          "markdownDescription": "Enables the recovery_accept_guardian command without any pre-configured scope."
+        },
+        {
           "description": "Enables the recovery_admin_decide command without any pre-configured scope.",
           "type": "string",
           "const": "allow-recovery-admin-decide",
@@ -1977,6 +1983,18 @@
           "markdownDescription": "Enables the recovery_find_by_phrase command without any pre-configured scope."
         },
         {
+          "description": "Enables the recovery_friend_add command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-friend-add",
+          "markdownDescription": "Enables the recovery_friend_add command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_friend_guardian command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-friend-guardian",
+          "markdownDescription": "Enables the recovery_friend_guardian command without any pre-configured scope."
+        },
+        {
           "description": "Enables the recovery_new_phrase command without any pre-configured scope.",
           "type": "string",
           "const": "allow-recovery-new-phrase",
@@ -1987,6 +2005,24 @@
           "type": "string",
           "const": "allow-recovery-passkey-hubs",
           "markdownDescription": "Enables the recovery_passkey_hubs command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_passkey_lookup_available command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-passkey-lookup-available",
+          "markdownDescription": "Enables the recovery_passkey_lookup_available command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_passkey_lookup_read command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-passkey-lookup-read",
+          "markdownDescription": "Enables the recovery_passkey_lookup_read command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_passkey_lookup_start command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-passkey-lookup-start",
+          "markdownDescription": "Enables the recovery_passkey_lookup_start command without any pre-configured scope."
         },
         {
           "description": "Enables the recovery_passkey_page command without any pre-configured scope.",
@@ -2281,6 +2317,12 @@
           "type": "string",
           "const": "allow-send-dm",
           "markdownDescription": "Enables the send_dm command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the send_dm_guardian command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-send-dm-guardian",
+          "markdownDescription": "Enables the send_dm_guardian command without any pre-configured scope."
         },
         {
           "description": "Enables the send_friend_request command without any pre-configured scope.",
@@ -4407,6 +4449,12 @@
           "markdownDescription": "Denies the recovery_abandon command without any pre-configured scope."
         },
         {
+          "description": "Denies the recovery_accept_guardian command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-accept-guardian",
+          "markdownDescription": "Denies the recovery_accept_guardian command without any pre-configured scope."
+        },
+        {
           "description": "Denies the recovery_admin_decide command without any pre-configured scope.",
           "type": "string",
           "const": "deny-recovery-admin-decide",
@@ -4479,6 +4527,18 @@
           "markdownDescription": "Denies the recovery_find_by_phrase command without any pre-configured scope."
         },
         {
+          "description": "Denies the recovery_friend_add command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-friend-add",
+          "markdownDescription": "Denies the recovery_friend_add command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_friend_guardian command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-friend-guardian",
+          "markdownDescription": "Denies the recovery_friend_guardian command without any pre-configured scope."
+        },
+        {
           "description": "Denies the recovery_new_phrase command without any pre-configured scope.",
           "type": "string",
           "const": "deny-recovery-new-phrase",
@@ -4489,6 +4549,24 @@
           "type": "string",
           "const": "deny-recovery-passkey-hubs",
           "markdownDescription": "Denies the recovery_passkey_hubs command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_passkey_lookup_available command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-passkey-lookup-available",
+          "markdownDescription": "Denies the recovery_passkey_lookup_available command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_passkey_lookup_read command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-passkey-lookup-read",
+          "markdownDescription": "Denies the recovery_passkey_lookup_read command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_passkey_lookup_start command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-passkey-lookup-start",
+          "markdownDescription": "Denies the recovery_passkey_lookup_start command without any pre-configured scope."
         },
         {
           "description": "Denies the recovery_passkey_page command without any pre-configured scope.",
@@ -4783,6 +4861,12 @@
           "type": "string",
           "const": "deny-send-dm",
           "markdownDescription": "Denies the send_dm command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the send_dm_guardian command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-send-dm-guardian",
+          "markdownDescription": "Denies the send_dm_guardian command without any pre-configured scope."
         },
         {
           "description": "Denies the send_friend_request command without any pre-configured scope.",
