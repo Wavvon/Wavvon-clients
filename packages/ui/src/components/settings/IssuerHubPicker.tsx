@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 /** A hub that can be trusted as a certification issuer, named the way a
  *  person knows it. The key travels with it but is never what anyone types. */
@@ -44,7 +45,7 @@ export function IssuerHubPicker({ hubs, trusted, implicit, onToggle, lookupHub, 
     try {
       setFound(await lookupHub(address.trim()));
     } catch (e) {
-      setError(t("issuer_picker.lookup_failed", { error: e instanceof Error ? e.message : String(e) }));
+      setError(t("issuer_picker.lookup_failed", { error: errorText(e) }));
     } finally {
       setLooking(false);
     }
@@ -100,7 +101,7 @@ export function IssuerHubPicker({ hubs, trusted, implicit, onToggle, lookupHub, 
           </button>
         </div>
       )}
-      {error && <p className="error-text" style={{ fontSize: "var(--text-xs)" }}>{error}</p>}
+      {error && <p className="error-text" style={{ fontSize: "var(--text-xs)" }}>{hubErrorText(error)}</p>}
     </div>
   );
 }

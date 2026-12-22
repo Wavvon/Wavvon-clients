@@ -9,6 +9,7 @@ import { SettingsListRow } from "../settings/SettingsListRow";
 import { CrestMark } from "../users/CrestMark";
 import { CrestLevelEditor } from "./CrestLevelEditor";
 import { thresholdText } from "./peopleFormat";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 /** One level as the hub returns it from `GET /crest`, image made absolute. */
 export type OwnCrestLevel = components["schemas"]["CrestLevel"];
@@ -97,7 +98,7 @@ export function CrestEditor({ actions, badges }: Props) {
       setCrest(c);
       setSaved(fromCrest(c));
       setState(fromCrest(c));
-    }).catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    }).catch((e) => setError(errorText(e)));
   }, [actions]);
 
   const withLevels = badges.filter((b) => b.levels.length > 0);
@@ -159,7 +160,7 @@ export function CrestEditor({ actions, badges }: Props) {
   return (
     <div className="vs-group">
       <h2 className="vs-group-title">{t("hub.admin.people.crest.title")}</h2>
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{hubErrorText(error)}</p>}
       {!error && (!state || !crest) && <p className="muted">{t("hub.admin.crest.loading")}</p>}
       {state && crest && (
         <SettingsCard>

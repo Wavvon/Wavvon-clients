@@ -6,6 +6,7 @@ import { stickerErrorKey, stickerSrc } from "../../utils/stickers";
 import { ErrorRetry } from "../ErrorRetry";
 import { useConfirm } from "../ConfirmDialog";
 import { SettingRow } from "../SettingRow";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 const PAGE = 50;
 
@@ -115,7 +116,7 @@ export function StickerStorageSection({ actions, hubUrl }: Props) {
       {dialog}
       <h1>{t("hub.admin.sticker_storage.title")}</h1>
       <p className="muted">{t("hub.admin.sticker_storage.hint")}</p>
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{hubErrorText(error)}</p>}
 
       <Budget label={t("hub.admin.sticker_storage.packs_budget")} b={usage.packs} />
       {usage.packs_warning && <p className="error-text">{t("hub.admin.sticker_storage.packs_warning")}</p>}

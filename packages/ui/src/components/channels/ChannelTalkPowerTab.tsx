@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { errorText } from "../../utils/allianceSend";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 export interface ChannelTalkPowerTabActions {
   getTalkPower: (channelId: string) => Promise<number>;
@@ -62,7 +63,7 @@ export function ChannelTalkPowerTab({ channelId, actions }: Props) {
         />
         <button onClick={handleSave}>{saved ? t("channel.talk_power.saved") : t("channel.talk_power.save")}</button>
       </div>
-      {error && <p className="error-text" role="alert">{error}</p>}
+      {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
       <p className="muted">Current: {talkPower}</p>
     </div>
   );

@@ -6,6 +6,7 @@ import {
   type TriState, type PermissionCatalogueEntry,
 } from "../../utils/channelPermissions";
 import { PermissionSections } from "../admin/PermissionSections";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 export interface ChannelPermissionsTabActions {
   getChannelPermissions: (channelId: string) => Promise<ChannelPermissionsResponse>;
@@ -34,7 +35,7 @@ interface Props {
 }
 
 function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  return errorText(e);
 }
 
 export function ChannelPermissionsTab({ channelId, actions, myMaxPriority }: Props) {
@@ -160,7 +161,7 @@ export function ChannelPermissionsTab({ channelId, actions, myMaxPriority }: Pro
   return (
     <div>
       <p className="muted">{t("channel.permissions.hint")}</p>
-      {error && <div className="error" style={{ marginBottom: "var(--space-2)" }}>{error}</div>}
+      {error && <div className="error" style={{ marginBottom: "var(--space-2)" }}>{hubErrorText(error)}</div>}
       <div className="roles-layout">
         <div className="roles-list">
           {(roles ?? []).map((r) => (

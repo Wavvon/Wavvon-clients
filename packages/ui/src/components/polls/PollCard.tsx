@@ -4,6 +4,7 @@ import type { Poll } from "../../types";
 import { CloseIcon } from "../Icons";
 import { useConfirm } from "../ConfirmDialog";
 import { formatDate } from "@wavvon/core";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 interface Props {
   poll: Poll;
@@ -27,7 +28,7 @@ export function PollCard({ poll, isAdmin, onVote, onUpdate, onDeletePoll, onDele
       const updated = await onVote(poll.id, optionId);
       onUpdate(updated);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setVoting(null);
     }
@@ -45,7 +46,7 @@ export function PollCard({ poll, isAdmin, onVote, onUpdate, onDeletePoll, onDele
       await onDeletePoll(poll.id);
       onDelete(poll.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     }
   }
 
@@ -128,7 +129,7 @@ export function PollCard({ poll, isAdmin, onVote, onUpdate, onDeletePoll, onDele
         )}
       </div>
 
-      {error && <p style={{ color: "var(--danger)", fontSize: "var(--text-xs)", marginTop: 4 }}>{error}</p>}
+      {error && <p style={{ color: "var(--danger)", fontSize: "var(--text-xs)", marginTop: 4 }}>{hubErrorText(error)}</p>}
     </div>
   );
 }

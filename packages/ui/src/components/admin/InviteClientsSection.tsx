@@ -4,6 +4,7 @@ import type { components } from "@wavvon/sdk";
 import { useConfirm } from "../ConfirmDialog";
 import { SettingsListRow } from "../settings/SettingsListRow";
 import { SettingsCard } from "../settings/voice/SettingsCard";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 export type InviteClient = components["schemas"]["InviteClient"];
 export type InviteClientKind = InviteClient["kind"];
@@ -47,10 +48,6 @@ export function inviteClientBody(draft: InviteClientInput): InviteClientInput {
     address: draft.kind === "app" ? "" : draft.address.trim(),
     recommended: draft.recommended,
   };
-}
-
-function errorText(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
 }
 
 const EMPTY: InviteClientInput = { name: "", kind: "web", address: "", recommended: false };
@@ -229,7 +226,7 @@ export function InviteClientsSection({ actions, disabledReason }: Props) {
         </div>
         {full && <p className="muted">{t("hub.admin.invite_clients.full", { count: MAX_INVITE_CLIENTS })}</p>}
       </SettingsCard>
-      {error && <p className="vs-error" role="alert">{error}</p>}
+      {error && <p className="vs-error" role="alert">{hubErrorText(error)}</p>}
     </div>
   );
 }

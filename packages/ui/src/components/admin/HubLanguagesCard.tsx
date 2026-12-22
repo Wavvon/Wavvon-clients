@@ -9,8 +9,9 @@ import { LanguagePackRow } from "../translations/LanguagePackRow";
 import { TranslationSessionView } from "../translations/TranslationSessionView";
 import type { TranslationSession } from "../translations/translationSession";
 import type { HubLanguagesActions } from "./HubThemeLanguagesPage";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const message = (e: unknown) => (errorText(e));
 
 /** The hub's language packs: what the owner uploaded, and where a translation starts or is edited. */
 export function HubLanguagesCard({ actions, clientVersion }: { actions: HubLanguagesActions; clientVersion: string }) {
@@ -103,7 +104,7 @@ export function HubLanguagesCard({ actions, clientVersion }: { actions: HubLangu
           <button type="button" className="pc-link" disabled={busy || !info} onClick={() => setSession({ kind: "new" })}>+ {t("translations.new_link")}</button>
         </div>
       </SettingsCard>
-      {error && <p role="alert" className="error-text">{error}</p>}
+      {error && <p role="alert" className="error-text">{hubErrorText(error)}</p>}
       {dialog}
       <TranslationSessionView
         session={session}

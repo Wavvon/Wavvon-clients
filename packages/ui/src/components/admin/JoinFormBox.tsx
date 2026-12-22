@@ -5,6 +5,7 @@ import { SettingsListRow } from "../settings/SettingsListRow";
 import { Switch } from "../settings/Switch";
 import { useDraftSection } from "../settings/SettingsDraft";
 import type { SurveyAdmin, SurveyQuestionAdmin, SurveyChoiceAdmin } from "../../types";
+import { errorText } from "../../utils/hubErrorText";
 
 export interface JoinFormActions {
   getSurveyAdmin: () => Promise<SurveyAdmin | null>;
@@ -56,7 +57,7 @@ export function JoinFormBox({ actions, purpose, extendedKinds, unavailable, togg
     let cancelled = false;
     actions.getSurveyAdmin()
       .then((s) => { if (!cancelled) { const f = s ?? emptyForm(); setForm(f); setSaved(f); } })
-      .catch((e) => { if (!cancelled) { setError(e instanceof Error ? e.message : String(e)); setSaved(form); } });
+      .catch((e) => { if (!cancelled) { setError(errorText(e)); setSaved(form); } });
     actions.loadAssignableRoles().then((r) => { if (!cancelled) setRoles(r.filter((x) => x.id !== "builtin-everyone")); }).catch(() => {});
     if (survey && actions.loadChannels) {
       actions.loadChannels()

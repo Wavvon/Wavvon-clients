@@ -5,6 +5,7 @@ import type { BlockEntry } from "@shared/types";
 import type { BlockedRow } from "@wavvon/ui";
 import { hubCallAs, isNotMemberError } from "@platform";
 import { getActiveAccountId, type IdentityRecord } from "@identity/index";
+import { errorText } from "@wavvon/ui";
 
 // The active account's blocked list lives in App state (it also drives live
 // message filtering there) and is used as it is. Managing another account
@@ -35,7 +36,7 @@ export function useAccountBlocks(
       } catch (e) {
         if (cancelled) return;
         if (isNotMemberError(e)) setNotMember(true);
-        else setError(e instanceof Error ? e.message : String(e));
+        else setError(errorText(e));
       }
     })();
     return () => { cancelled = true; };
@@ -50,7 +51,7 @@ export function useAccountBlocks(
       await hubCallAs(account, (rest) => rest.PUT("/identity/dm-blocks", { body: { pubkeys: next } }));
     } catch (e) {
       setRemote(prev);
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     }
   }
 

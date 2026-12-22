@@ -8,6 +8,7 @@ import { AutoGrowTextarea } from "../profile/AutoGrowTextarea";
 import { EmojiPicker } from "../content/EmojiPicker";
 import type { ForumActions } from "./ForumView";
 import { CloseIcon } from "../Icons";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 // 5 text rows at the --leading-normal line-height (1.5 * 14px).
 const COMPOSER_MIN_HEIGHT = 5 * 21;
@@ -172,7 +173,7 @@ export function ForumComposer({ channelId, actions, onCreated, onCancel, allianc
           )}
         </div>
       )}
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{hubErrorText(error)}</p>}
       <div className="settings-row" style={{ gap: 8 }}>
         <button
           className="btn-primary"

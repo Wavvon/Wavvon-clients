@@ -6,6 +6,7 @@ import { MAX_BACKGROUND_BYTES, type ThemePackage } from "../../themes/theme";
 import { removeBackground, setBackgroundField, setBackgroundImage } from "../../themes/themeDraft";
 import { PopoverShell } from "./PopoverShell";
 import { BACKGROUND_LABEL, CHIP_LABEL, FIT_LABEL } from "./themeLabels";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 interface Props {
   pkg: ThemePackage;
@@ -55,7 +56,7 @@ export function BackgroundPopover({ pkg, onChange, onClose }: Props) {
       {slider("panel_opacity", 0.6, 1, 0.05, (n) => `${Math.round(n * 100)}%`)}
       {slider("blur", 0, 20, 1, (n) => `${n}px`)}
       <button type="button" className="te-link te-danger" disabled={!bg} onClick={() => onChange(removeBackground(pkg))}>{t("themeeditor.background.remove")}</button>
-      {error && <p role="alert" className="te-error">{error}</p>}
+      {error && <p role="alert" className="te-error">{hubErrorText(error)}</p>}
       <input ref={fileRef} type="file" accept=".png,.webp,.jpg,.jpeg,.svg,image/*" hidden onChange={pick} aria-label={t("settings.theme.background.pick_aria")} />
     </PopoverShell>
   );

@@ -3,6 +3,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { parseHubInput } from "@wavvon/core";
 import { FocusTrap } from "../FocusTrap";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 type HubPreview =
   | { state: "idle" }
@@ -82,7 +83,7 @@ export function AddHubModal({ hubUrl, onHubUrlChange, hubPreview, loading, error
             {loading ? t("hub.connecting") : t("hub.add_modal.connect")}
           </button>
         </div>
-        {error && <div className="error">{error}</div>}
+        {error && <div className="error">{hubErrorText(error)}</div>}
         {(onBrowse || directoryUnavailable) && (
           <p style={{ marginTop: "var(--space-3)", textAlign: "center" }}>
             <button

@@ -5,6 +5,7 @@ import type { HubIcon } from "../../types";
 import { sanitizeSvgMarkup } from "../../utils/svgSanitize";
 import { useConfirm } from "../ConfirmDialog";
 import { SettingRow } from "../SettingRow";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 const RASTER_SIZE = 64;
 
@@ -65,7 +66,7 @@ interface Props {
 }
 
 function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  return errorText(e);
 }
 
 // SVG icon library for the hub (MANAGE_HUB_ICONS). SVG markup, ≤50KB.
@@ -127,7 +128,7 @@ export function HubIconsSection({ actions }: Props) {
       {dialog}
       <h1>{t("settings.menu.hub.channelicons")}</h1>
       <p className="st-lead">{t("hub.admin.icons.hint", { size: RASTER_SIZE })}</p>
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{hubErrorText(error)}</p>}
 
       <SettingRow
         title={t("hub.admin.icons.add.title")}
@@ -170,7 +171,7 @@ export function HubIconsSection({ actions }: Props) {
             />
           )}
         </div>
-        {pickerError && <p className="error-text">{pickerError}</p>}
+        {pickerError && <p className="error-text">{hubErrorText(pickerError)}</p>}
 
         <details style={{ marginTop: "var(--space-2)" }} open={showAdvanced} onToggle={(e) => setShowAdvanced(e.currentTarget.open)}>
           <summary style={{ cursor: "pointer", fontSize: "var(--text-sm)", color: "var(--text-muted)" }}>

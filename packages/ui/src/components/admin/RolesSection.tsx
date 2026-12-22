@@ -12,6 +12,7 @@ import { draftChangeCount, effectiveDraft, type RoleDraft } from "./roleDraft";
 import { movableRoles } from "./RoleOrderEditor";
 import { roleName } from "./peopleFormat";
 import { errorText } from "../../utils/allianceSend";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 /** Permission ids this build ships a label for.
  *
@@ -318,7 +319,7 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
     return (
       <section>
         <h1>{roleName(role)}</h1>
-        {error && <p className="error-text" role="alert">{error}</p>}
+        {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
         <RolePage
           role={role}
           memberCount={open.id === "builtin-everyone" ? null : holderCount(open.id)}
@@ -365,7 +366,7 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
     <section>
       <h1>{t("settings.menu.hub.roles")}</h1>
       <p className="st-lead">{t("hub.admin.people.roles.lead")}</p>
-      {error && <p className="error-text" role="alert">{error}</p>}
+      {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
       <RoleList
         roles={effectiveRoles}
         categories={effectiveCategories}

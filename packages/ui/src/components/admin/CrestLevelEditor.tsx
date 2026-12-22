@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CrestMark } from "../users/CrestMark";
 import type { CrestLevelDraft } from "./CrestEditor";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 const TEXT_MAX = 10;
 const ALT_MAX = 120;
@@ -100,7 +101,7 @@ export function CrestLevelEditor({ level, levelName, hubName, value: d, onChange
         <span className="user-name">{t("hub.admin.crest.preview_name")}</span><CrestMark card={false} crest={preview} />
         <span className="user-name">{t("hub.admin.crest.preview_name")}</span><CrestMark card={false} crest={preview} size={24} />
       </div>
-      {error && <p className="error-text" role="alert">{error}</p>}
+      {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
     </div>
   );
 }

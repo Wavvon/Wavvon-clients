@@ -16,6 +16,7 @@ import {
   type ClipSelection,
 } from "../../utils/soundClip";
 import { canEncodeOpus, decodeAudioFile, encodeSoundClip, type DecodedAudio } from "../../utils/encodeSoundClip";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 export type SoundClipLimits = components["schemas"]["SoundboardSettings"];
 
@@ -221,7 +222,7 @@ export function NewSoundPage({ file: firstFile, limits, upload, onClose }: Props
       </div>
 
       {!encodable && <p className="vs-error" role="alert">{t("hub.admin.soundboard.new.error_encode")}</p>}
-      {error && <p className="vs-error" role="alert">{error}</p>}
+      {error && <p className="vs-error" role="alert">{hubErrorText(error)}</p>}
       <div className="sc-foot">
         <button type="button" className="btn-secondary" onClick={() => { stop(); onClose(); }}>{t("modal.cancel")}</button>
         <button type="button" className="btn-primary" disabled={!audio || !name.trim() || busy || !encodable} onClick={() => void add()}>

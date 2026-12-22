@@ -12,6 +12,7 @@ import {
 } from "../accounts/store";
 import { currentRecoveryAttempt, recoverActions } from "../identity/recovery";
 import { desktopDeviceLabel } from "../utils/deviceLabel";
+import { hubErrorText } from "@wavvon/ui";
 
 type Step = "choose" | "recover" | "label" | "pair";
 
@@ -142,7 +143,7 @@ export function AddIdentityFlow({ variant, onDone, onCancel }: {
     setError(null);
   }
 
-  const err = error && <p style={{ color: "var(--danger)" }}>{error}</p>;
+  const err = error && <p style={{ color: "var(--danger)" }}>{hubErrorText(error)}</p>;
 
   if (step === "label" && pending) {
     return (

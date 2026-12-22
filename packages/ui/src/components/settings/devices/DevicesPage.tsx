@@ -5,6 +5,7 @@ import type { DeviceView, IdentityStatus } from "../../../identityTypes";
 import { DEFAULT_IDLE_DAYS, IDLE_DAY_CHOICES } from "../../../identityTypes";
 import { SettingsCard } from "../voice/SettingsCard";
 import { SettingsListRow } from "../SettingsListRow";
+import { hubErrorText } from "../../../utils/hubErrorText";
 
 interface Props {
   status: IdentityStatus | null;
@@ -135,7 +136,7 @@ export function DevicesPage(props: Props) {
           ))}
         </SettingsCard>
         {props.transferFlow}
-        {error && <p className="vs-error" role="alert">{error}</p>}
+        {error && <p className="vs-error" role="alert">{hubErrorText(error)}</p>}
       </div>
 
       <div className="vs-group">

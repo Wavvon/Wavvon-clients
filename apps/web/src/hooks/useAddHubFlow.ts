@@ -11,6 +11,7 @@ import {
 import type { WsHandlers } from "@platform";
 import type { Hub } from "@shared/types";
 import type { Survey } from "@wavvon/ui";
+import { errorText } from "@wavvon/ui";
 
 export type HubPreview =
   | { state: "idle" }
@@ -96,7 +97,7 @@ export function useAddHubFlow({
       const info = await previewHubInfo(hubUrl);
       setHubPreview({ state: "ok", url: hubUrl, name: info.name, icon: info.icon });
     } catch (e) {
-      setHubPreview({ state: "error", message: e instanceof Error ? e.message : String(e) });
+      setHubPreview({ state: "error", message: errorText(e) });
     }
   }
 
@@ -143,7 +144,7 @@ export function useAddHubFlow({
       if (e instanceof ChallengeRequiredError) setAdmissionChallenge({ hubUrl: e.hubUrl, pubkey: e.pubkey });
       else {
         const key = joinRefusalKey(e);
-        setAddHubError(key ? i18n.t(key) : e instanceof Error ? e.message : String(e));
+        setAddHubError(key ? i18n.t(key) : errorText(e));
       }
     } finally {
       setAddingHub(false);
