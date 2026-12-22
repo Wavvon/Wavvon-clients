@@ -300,12 +300,16 @@ pub(crate) async fn send_alliance_channel_message(
     channel_id: String,
     content: String,
     attachment_ids: Option<Vec<String>>,
+    sticker_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
     let mut body = serde_json::json!({ "content": content });
     if let Some(ids) = attachment_ids.filter(|ids| !ids.is_empty()) {
         body["attachment_ids"] = serde_json::json!(ids);
+    }
+    if let Some(id) = sticker_id {
+        body["sticker_id"] = serde_json::json!(id);
     }
     let body: CreateAllianceChannelMessageBody = typed_body(body)?;
     hub.op_ok(|api| {
@@ -322,6 +326,38 @@ pub(crate) async fn send_alliance_channel_message(
     })
     .await?;
     Ok(())
+}
+
+/// `POST /alliances/{id}/channels/{cid}/stickers`: has the hub that owns a
+/// shared channel hold a sticker, and answers its id there (`alliance.stickers`).
+#[tauri::command]
+pub(crate) async fn ensure_alliance_sticker(
+    alliance_id: String,
+    channel_id: String,
+    sha256: String,
+    origin_hub_url: String,
+    name: String,
+    state: State<'_, AppState>,
+) -> Result<serde_json::Value, String> {
+    let hub = active_api(&state)?;
+    let body = wavvon_sdk::generated::types::EnsureAllianceChannelStickerBody {
+        name: Some(name),
+        origin_hub_url,
+        sha256,
+    };
+    hub.op_json(|api| {
+        let (alliance_id, channel_id, body) =
+            (alliance_id.clone(), channel_id.clone(), body.clone());
+        async move {
+            api.ensure_alliance_channel_sticker()
+                .alliance_id(alliance_id)
+                .channel_id(channel_id)
+                .body(body)
+                .send()
+                .await
+        }
+    })
+    .await
 }
 
 /// `GET /alliances/{id}/channels/{cid}/posts`: an alliance-shared forum's

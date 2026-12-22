@@ -17,7 +17,7 @@ export function safeOriginHref(url: string | null | undefined): string | null {
   }
 }
 
-function sameHub(a: string, b: string): boolean {
+export function sameHub(a: string, b: string): boolean {
   return a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
 }
 

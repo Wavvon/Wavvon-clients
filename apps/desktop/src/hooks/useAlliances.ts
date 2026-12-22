@@ -20,9 +20,11 @@ export function useAlliances(setError: (msg: string) => void) {
         invoke<AllianceSharedChannel[]>("list_alliance_shared_channels", { allianceId }),
       getChannelMessages: (allianceId: string, channelId: string, before?: string) =>
         invoke<Message[]>("get_alliance_channel_messages", { allianceId, channelId, cursor: before }),
-      sendChannelMessage: async (allianceId: string, channelId: string, content: string, attachmentIds?: string[]) => {
-        await invoke("send_alliance_channel_message", { allianceId, channelId, content, attachmentIds });
+      sendChannelMessage: async (allianceId: string, channelId: string, content: string, attachmentIds?: string[], stickerId?: string) => {
+        await invoke("send_alliance_channel_message", { allianceId, channelId, content, attachmentIds, stickerId });
       },
+      ensureChannelSticker: (allianceId: string, channelId: string, s: { sha256: string; origin_hub_url: string; name: string }) =>
+        invoke<{ id: string }>("ensure_alliance_sticker", { allianceId, channelId, sha256: s.sha256, originHubUrl: s.origin_hub_url, name: s.name }),
       uploadChannelFile: async (allianceId: string, channelId: string, file: File, asFile: boolean) =>
         invoke<{ id: string }>("upload_alliance_attachment", {
           allianceId,

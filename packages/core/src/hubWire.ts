@@ -44,6 +44,17 @@ export type DmEvent =
   | { type: "event"; id: string; title: string; starts_at: number; description?: string; ends_at?: number; location?: string }
   | { type: "rsvp"; event_id: string; status: "going" | "maybe" | "not_going" };
 
+/** A sticker sealed into a DM with its bytes and origin (wire-format.md,
+ *  "DM plaintext"); the SDK checks the hash before it gets here. */
+export interface DmSticker {
+  name: string;
+  mime: string;
+  data_b64: string;
+  sha256: string;
+  origin_hub_url: string;
+  origin_hub_name: string;
+}
+
 export interface DmMessage {
   id?: string;
   sender: string;
@@ -59,6 +70,7 @@ export interface DmMessage {
   guardian?: DmGuardian;
   poll?: DmPoll;
   event?: DmEvent;
+  sticker?: DmSticker;
 }
 
 export interface DmMessageFull {
@@ -74,6 +86,7 @@ export interface DmMessageFull {
   guardian?: DmGuardian;
   poll?: DmPoll;
   event?: DmEvent;
+  sticker?: DmSticker;
 }
 
 export type AllianceInfo = S["AllianceInfo"];

@@ -4,7 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { playMentionPing, playSound, slowmodeRetryAfter } from "@wavvon/core";
 import { saveDraft, loadDraft, clearDraft, allianceDraftKey } from "../utils/drafts";
 import { MAX_ATTACHMENT_BYTES } from "../constants";
-import { takeText, addressedToMe, askConfirm, firstUnreadId as findFirstUnread, notifyDelivery, readFileAsB64, useOlderPages, usePendingFiles, type PendingFilesState, type SelectedAllianceChannel } from "@wavvon/ui";
+import { takeText, addressedToMe, askConfirm, firstUnreadId as findFirstUnread, notifyDelivery, readFileAsB64, useOlderPages, usePendingFiles, type PendingFilesState, type SelectedAllianceChannel, type StickerToSend } from "@wavvon/ui";
 import { uploadAttachment } from "../utils/uploadAttachment";
 import { listenerScope } from "../utils/listenerScope";
 import type { Channel, Message, Attachment, AllianceInfo, AllianceSharedChannel, NotifyMode, PresenceStatus } from "../types";
@@ -38,6 +38,7 @@ export interface ChannelMessagesParams {
   selectSharedAllianceChannel: (alliance: AllianceInfo, ch: AllianceSharedChannel) => Promise<void>;
   sendAllianceMessage: (content: string, files?: { file: File; asFile: boolean }[]) => Promise<boolean>;
   sendAllianceVoice: (file: File) => Promise<void>;
+  sendAllianceSticker: (sticker: StickerToSend) => Promise<void>;
 }
 
 export interface ChannelMessagesReturn {
@@ -78,6 +79,7 @@ export interface ChannelMessagesReturn {
   handleSendVoice: (file: File) => Promise<void>;
   handleSendAllianceMessage: () => Promise<void>;
   handleSendAllianceVoice: (file: File) => Promise<void>;
+  handleSendAllianceSticker: (sticker: StickerToSend) => Promise<void>;
   startEditingMessage: (m: Message) => void;
   cancelEditingMessage: () => void;
   handleSaveEditedMessage: () => Promise<void>;
@@ -130,6 +132,7 @@ export function useChannelMessages({
   selectSharedAllianceChannel,
   sendAllianceMessage,
   sendAllianceVoice,
+  sendAllianceSticker,
 }: ChannelMessagesParams): ChannelMessagesReturn {
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputText, setInputTextState] = useState("");
@@ -720,6 +723,7 @@ export function useChannelMessages({
     handleSendVoice,
     handleSendAllianceMessage,
     handleSendAllianceVoice: sendAllianceVoice,
+    handleSendAllianceSticker: sendAllianceSticker,
     startEditingMessage,
     cancelEditingMessage,
     handleSaveEditedMessage,
