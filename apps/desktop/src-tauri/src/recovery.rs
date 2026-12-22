@@ -38,12 +38,25 @@ fn random_id() -> String {
     hex::encode(b)
 }
 
+/// Signing waits on every home hub while a person watches: a hub that does
+/// not answer gets two tries, not the default six with backoff, or one hub
+/// down holds the wizard for a minute (Wavvon-clients#1061).
+fn sign_opts(state: &AppState) -> wavvon_sdk::HubCallOptions {
+    wavvon_sdk::HubCallOptions {
+        retry: wavvon_sdk::retry::RetryPolicy {
+            max_attempts: 2,
+            ..Default::default()
+        },
+        ..call_opts(state)
+    }
+}
+
 async fn current_policy(
     state: &AppState,
     identity_id: &str,
     hubs: &[String],
 ) -> Option<RecoveryPolicy> {
-    let opts = call_opts(state);
+    let opts = sign_opts(state);
     let opts = &opts;
     let mut best: Option<RecoveryPolicy> = None;
     let answers = wavvon_sdk::from_every_hub(hubs, |h| async move {
@@ -155,7 +168,7 @@ async fn home_hub_keys(
     id: &str,
     hubs: &[String],
 ) -> Result<Vec<PolicyHub>, String> {
-    let opts = call_opts(state);
+    let opts = sign_opts(state);
     let opts = &opts;
     let answers =
         wavvon_sdk::from_every_hub(hubs, |h| async move { hub_pubkey(&h, opts).await }).await;
@@ -756,8 +769,11 @@ pub(crate) async fn recovery_sign(
     let friends = friends.unwrap_or_default();
     // Every home hub at once: one that is down misses the table, then
     // refuses the policy, and the page shows the policy naming it.
-    let on: HashMap<String, wavvon_sdk::Client> = read_own_home_hubs(&state, false)
-        .await?
+    // The friend table goes to the hubs answering now; one that is down
+    // misses the policy too, and the page names it as behind.
+    let (up, _) =
+        crate::identity_layer::answering(&state, &read_own_home_hubs(&state, false).await?).await;
+    let on: HashMap<String, wavvon_sdk::Client> = up
         .into_iter()
         .filter_map(|h| client_on(&state, &h).map(|c| (trim(&h), c)))
         .collect();
@@ -775,7 +791,7 @@ pub(crate) async fn recovery_sign(
             .next()
             .map_or_else(|| "no_session".to_string(), |(_, e)| sdk_err(e)));
     }
-    let (signed, fan) = publish_recovery_policy(&identity, d, &call_opts(&state))
+    let (signed, fan) = publish_recovery_policy(&identity, d, &sign_opts(&state))
         .await
         .map_err(sdk_err)?;
     if fan.accepted.is_empty() {
@@ -842,7 +858,7 @@ pub(crate) async fn recovery_resend_policy(
         sequence: Some(p.sequence),
         issued_at: Some(p.issued_at),
     };
-    publish_recovery_policy(&identity, draft, &call_opts(&state))
+    publish_recovery_policy(&identity, draft, &sign_opts(&state))
         .await
         .map(|_| ())
         .map_err(sdk_err)

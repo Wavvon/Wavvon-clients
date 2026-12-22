@@ -47,7 +47,7 @@ fn marked_down(hub: &str) -> bool {
 /// list's order, all asked at once. A hub that did not answer is passed over
 /// for half a minute, so a burst of calls does not wait on it each time
 /// (having several home hubs is so that one down blocks nothing).
-async fn answering(state: &AppState, hubs: &[String]) -> (Vec<String>, Vec<String>) {
+pub(crate) async fn answering(state: &AppState, hubs: &[String]) -> (Vec<String>, Vec<String>) {
     let hubs: Vec<String> = hubs.iter().map(|h| trim(h)).collect();
     let ask: Vec<String> = hubs.iter().filter(|h| !marked_down(h)).cloned().collect();
     let opts = call_opts(state);
