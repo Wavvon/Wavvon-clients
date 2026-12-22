@@ -205,6 +205,8 @@
 :root {
   --focus-ring: 2px solid var(--ring);
   --focus-ring-offset: 2px;
+  /* Height of the identity banner strip, set by IdentityBannerStack. */
+  --identity-banners-h: 0px;
 }
 
 :focus-visible {
@@ -4158,7 +4160,8 @@ select:focus-visible {
    short of the bottom. */
 .main-layout > :not(.top-bar):not(.sr-only):not(.mobile-shell-mobile):not(.notice-toast):not(.voice-move-toast):not(.hub-error-toast):not(.modal-overlay):not(.identity-banners),
 .main-layout > .mobile-shell-desktop > :not(.top-bar):not(.modal-overlay) {
-  height: calc(100% - 44px);
+  height: calc(100% - 44px - var(--identity-banners-h, 0px));
+  margin-top: var(--identity-banners-h, 0px);
 }
 
 .top-bar {
@@ -10176,7 +10179,13 @@ input[type="range"] {
 .mobile-shell-mobile { display: none; }
 @media (max-width: 767px) {
   .mobile-shell-desktop { display: none !important; }
-  .mobile-shell-mobile { display: flex; flex-direction: column; height: 100dvh; width: 100%; overflow: hidden; }
+  .mobile-shell-mobile {
+    display: flex; flex-direction: column; width: 100%; overflow: hidden;
+    height: calc(100dvh - var(--identity-banners-h, 0px));
+    margin-top: var(--identity-banners-h, 0px);
+  }
+  /* On a phone each panel carries its own header: the strip sits on top. */
+  .main-layout > .identity-banners { top: 0; }
   .mobile-shell-panel { flex: 1; overflow: hidden; display: flex; flex-direction: column; }
   .mobile-shell-panel[hidden] { display: none; }
 
@@ -10199,7 +10208,7 @@ input[type="range"] {
     box-shadow: -8px 0 24px rgba(0, 0, 0, 0.4);
   }
   .user-list-close { display: inline-flex; float: right; }
-  .top-bar .user-menu-panel { max-height: calc(100dvh - 60px); overflow-y: auto; }
+  .top-bar .user-menu-panel { max-height: calc(100dvh - 104px - var(--identity-banners-h, 0px)); overflow-y: auto; }
   .user-menu-status { position: static; width: auto; margin: 0 6px 6px; box-shadow: none; }
   /* An icon, not the word: at 390 px the word left the message box about
      70 px and cut its placeholder to "Message #". */
@@ -12674,19 +12683,25 @@ button.activity-item:hover, button.activity-item:focus-visible { background: var
    (identity-control-ux.md). Danger is red, warning is yellow, info is
    the accent: the same three tones the design names.
    ============================================================ */
+/* A strip under the top bar; the panes below move down by its height
+   (--identity-banners-h), so a banner never covers a control. */
 .identity-banners {
   position: fixed;
-  top: 52px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 900;
-  width: min(720px, calc(100vw - var(--space-4) * 2));
+  top: 44px;
+  left: 0;
+  right: 0;
+  /* Under the top bar menus (mounted after it), which open over the strip. */
+  z-index: 0;
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: var(--space-2);
-  pointer-events: none;
+  padding: var(--space-2) var(--space-4);
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
 }
-.identity-banners > * { pointer-events: auto; }
+.identity-banners:empty { display: none; }
+.identity-banners > * { width: min(720px, 100%); }
 
 .identity-banner {
   display: flex;
