@@ -114,6 +114,8 @@ function present(m: SdkDmMessage): DmMessageFull {
     is_encrypted: m.encrypted,
     delivery_failed: m.deliveryFailed,
     guardian: plain?.guardian,
+    poll: plain?.poll,
+    event: plain?.event,
   };
 }
 
@@ -185,7 +187,11 @@ export async function sendDm(
 
 /** A message that must go encrypted or not at all (a guardian invitation or
  *  its answer: the signature in it is for the other side only). */
-export async function sendDmMessage(conversation_id: string, plaintext: DmPlaintext): Promise<void> {
+export async function sendDmMessage(
+  conversation_id: string,
+  plaintext: DmPlaintext,
+  noDevicesKey = "identity.guardian_invite.no_devices",
+): Promise<void> {
   const sent = await onDmHub(async (d) => {
     try {
       await d.send(conversation_id, plaintext);
@@ -195,7 +201,7 @@ export async function sendDmMessage(conversation_id: string, plaintext: DmPlaint
       throw e;
     }
   });
-  if (!sent) throw new Error(i18n.t("identity.guardian_invite.no_devices"));
+  if (!sent) throw new Error(i18n.t(noDevicesKey));
 }
 
 // ---- what the conversation shows about devices (multi-device-dms.md §7) ----

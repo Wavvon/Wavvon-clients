@@ -4750,6 +4750,33 @@
       "hub": "the hub's name"
     }
   },
+  "dm.items.poll_content": {
+    "note": "The text a poll sent in a direct message carries, read by apps that cannot show polls. Written in the sender's language.",
+    "placeholders": {
+      "question": "the poll's question"
+    }
+  },
+  "dm.items.vote_content": {
+    "note": "The text a vote in a direct-message poll carries, read by apps that cannot show polls.",
+    "placeholders": {
+      "question": "the poll's question",
+      "options": "the options chosen, comma-separated"
+    }
+  },
+  "dm.items.event_content": {
+    "note": "The text an event sent in a direct message carries, read by apps that cannot show events.",
+    "placeholders": {
+      "title": "the event's title",
+      "when": "its start date and time"
+    }
+  },
+  "dm.items.rsvp_content": {
+    "note": "The text an answer to a direct-message event carries, read by apps that cannot show events.",
+    "placeholders": {
+      "title": "the event's title",
+      "status": "Going, Maybe or Not going, already translated"
+    }
+  },
   "identity.page.policy_behind": {
     "note": "Warning on the Identity & recovery page when one or more home hubs were down when the recovery policy was signed.",
     "placeholders": {

@@ -24,6 +24,8 @@ export type {
   DmMessage,
   DmMessageFull,
   DmGuardian,
+  DmPoll,
+  DmEvent,
   AllianceInfo,
   AllianceMemberInfo,
   AllianceDetail,
