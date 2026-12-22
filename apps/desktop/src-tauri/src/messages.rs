@@ -957,6 +957,27 @@ pub(crate) async fn upload_file_bytes(
     })
 }
 
+/// The most any hub takes in one upload: how a hub that does not publish its
+/// cap is read.
+const UPLOAD_CEILING_BYTES: u64 = 25 * 1024 * 1024;
+
+/// The active hub's per-upload cap from its `/info` (`max_upload_bytes`), the
+/// ceiling when it publishes none, `None` when it did not answer. The upload
+/// wrappers refuse a file past it before sending it (Wavvon-clients#1089).
+#[tauri::command]
+pub(crate) async fn upload_cap(state: State<'_, AppState>) -> Result<Option<u64>, String> {
+    let url = active_api(&state)?.hub_url().to_string();
+    let info = crate::http::info(&url, 1, crate::http::ATTEMPT_TIMEOUT)
+        .await
+        .ok();
+    Ok(info.map(|info| {
+        info["max_upload_bytes"]
+            .as_u64()
+            .filter(|b| *b > 0)
+            .unwrap_or(UPLOAD_CEILING_BYTES)
+    }))
+}
+
 /// Uploads one message/post attachment to the active hub and returns the
 /// hub's `AttachmentRef` untouched; the ids then ride in `attachment_ids`.
 #[tauri::command]

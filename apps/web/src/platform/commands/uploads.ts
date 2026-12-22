@@ -1,4 +1,12 @@
 import { hubCall } from "../http";
+import { refuseOversize, uploadCapOf } from "@wavvon/ui";
+import { activeSession } from "../session";
+import { readInfo } from "../publicHub";
+
+/** The active hub's per-upload cap, or null when it did not answer. */
+async function activeUploadCap(): Promise<number | null> {
+  return readInfo<{ max_upload_bytes?: number }>(activeSession().hub_url).then(uploadCapOf, () => null);
+}
 import type { AttachmentRef } from "@shared/types";
 import type { AttachmentSettings } from "@wavvon/ui";
 
@@ -9,6 +17,7 @@ export async function uploadFile(
   file: File,
   asFile = false,
 ): Promise<AttachmentRef> {
+  refuseOversize(file, await activeUploadCap());
   const form = new FormData();
   form.append("file", file);
   if (asFile) form.append("as_file", "true");
@@ -28,6 +37,7 @@ export async function uploadAllianceFile(
   file: File,
   asFile = false,
 ): Promise<AttachmentRef> {
+  refuseOversize(file, await activeUploadCap());
   const form = new FormData();
   form.append("file", file);
   if (asFile) form.append("as_file", "true");
