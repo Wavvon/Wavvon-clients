@@ -31,6 +31,52 @@ pub(crate) fn call_opts(state: &AppState) -> HubCallOptions {
     crate::http::hub_call_opts(&state.http_client)
 }
 
+/// How long a hub that did not answer is passed over before it is asked again.
+const DOWN_FOR: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Hubs that did not answer `/info`, and when.
+static DOWN: Mutex<Vec<(String, std::time::Instant)>> = Mutex::new(Vec::new());
+
+fn marked_down(hub: &str) -> bool {
+    let mut down = DOWN.lock().unwrap_or_else(|e| e.into_inner());
+    down.retain(|(_, at)| at.elapsed() < DOWN_FOR);
+    down.iter().any(|(h, _)| h == hub)
+}
+
+/// `hubs` split into those answering `/info` now and the rest, both in the
+/// list's order, all asked at once. A hub that did not answer is passed over
+/// for half a minute, so a burst of calls does not wait on it each time
+/// (having several home hubs is so that one down blocks nothing).
+async fn answering(state: &AppState, hubs: &[String]) -> (Vec<String>, Vec<String>) {
+    let hubs: Vec<String> = hubs.iter().map(|h| trim(h)).collect();
+    let ask: Vec<String> = hubs.iter().filter(|h| !marked_down(h)).cloned().collect();
+    let opts = call_opts(state);
+    let opts = &opts;
+    let answers = wavvon_sdk::from_every_hub(&ask, |h| async move {
+        wavvon_sdk::hub_info(&h, opts).await.map(|_| ())
+    })
+    .await;
+    let up: Vec<String> = answers
+        .iter()
+        .filter(|(_, r)| r.is_ok())
+        .map(|(h, _)| h.clone())
+        .collect();
+    let mut down = DOWN.lock().unwrap_or_else(|e| e.into_inner());
+    for (h, r) in &answers {
+        if r.is_err() && !down.iter().any(|(d, _)| d == h) {
+            down.push((h.clone(), std::time::Instant::now()));
+        }
+    }
+    let rest = hubs.into_iter().filter(|h| !up.contains(h)).collect();
+    (up, rest)
+}
+
+/// `hubs` with the ones answering `/info` now first.
+pub(crate) async fn answering_first(state: &AppState, hubs: &[String]) -> Vec<String> {
+    let (up, rest) = answering(state, hubs).await;
+    up.into_iter().chain(rest).collect()
+}
+
 /// The SDK's refusals in the words the frontend matches on.
 pub(crate) fn sdk_err(e: wavvon_sdk::Error) -> String {
     match e {
@@ -156,8 +202,16 @@ async fn home_hub_client_and_url(state: &AppState) -> Result<(Client, String), S
         .as_ref()
         .map(|l| l.hub_url.clone());
     let mut on = home_hubs_on(state).await?;
-    if let Some(i) = running.and_then(|r| on.iter().position(|(_, u)| *u == r)) {
-        return Ok(on.swap_remove(i));
+    if let Some(r) = running {
+        if !marked_down(&r) {
+            if let Some(i) = on.iter().position(|(_, u)| *u == r) {
+                return Ok(on.swap_remove(i));
+            }
+        } else if on.first().is_some_and(|(_, u)| !marked_down(u)) {
+            // The hub the layer runs on stopped answering and another home
+            // hub answers: the layer moves there.
+            move_layer();
+        }
     }
     Ok(on.swap_remove(0))
 }
@@ -273,6 +327,29 @@ struct Layer {
 
 static LAYER: Mutex<Option<Layer>> = Mutex::new(None);
 
+/// The app, kept at the layer's first start so the layer can move on its own.
+static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
+
+/// Stops the layer and starts it again on a home hub that answers.
+fn move_layer() {
+    static MOVING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let Some(app) = APP.get().cloned() else {
+        return;
+    };
+    if MOVING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    tauri::async_runtime::spawn(async move {
+        use tauri::Manager;
+        stop();
+        let state = app.state::<AppState>();
+        if let Err(e) = start(&state, &app).await {
+            eprintln!("identity: the device layer did not move: {e}");
+        }
+        MOVING.store(false, std::sync::atomic::Ordering::SeqCst);
+    });
+}
+
 /// The device layer of the running account, while it runs.
 pub(crate) fn devices() -> Option<Devices> {
     LAYER
@@ -380,6 +457,7 @@ fn import_pending_history(account_id: &str, client: &Client) {
 /// changes. Safe to call on every connect; with no home hub it does nothing
 /// (DMs, linking and synced preferences then show the reason instead).
 pub(crate) async fn start(state: &AppState, app: &AppHandle) -> Result<(), String> {
+    let _ = APP.set(app.clone());
     let account_id = crate::accounts::active_identity_id()?;
     if LAYER
         .lock()
@@ -423,13 +501,14 @@ pub(crate) async fn start(state: &AppState, app: &AppHandle) -> Result<(), Strin
     Err(last.unwrap_or_else(|| NOT_ON_HOME_HUB.to_string()))
 }
 
-/// The home hubs this client has a session on, in the list's order.
+/// The home hubs this client has a session on, those answering first.
 async fn home_hubs_on(state: &AppState) -> Result<Vec<(Client, String)>, String> {
     let hubs = read_own_home_hubs(state, false).await?;
     if hubs.is_empty() {
         return Err(NO_HOME_HUB.into());
     }
-    let on: Vec<(Client, String)> = hubs
+    let on: Vec<(Client, String)> = answering_first(state, &hubs)
+        .await
         .iter()
         .filter_map(|u| client_on(state, u).map(|c| (c, u.clone())))
         .collect();
@@ -761,8 +840,13 @@ async fn read_state(state: &AppState) -> Result<IdentityState, String> {
     let mut recoveries: Vec<RecoveryRequestOnHub> = Vec::new();
     if let Some(hubs) = home_hubs.as_ref().filter(|h| !h.is_empty()) {
         let mut answered = false;
-        for hub in hubs {
-            match get_recovery_policy(hub, &id, &opts).await {
+        let (id, opts) = (&id, &opts);
+        let policies = wavvon_sdk::from_every_hub(hubs, |hub| async move {
+            get_recovery_policy(&hub, id, opts).await
+        })
+        .await;
+        for (hub, answer) in policies {
+            match answer {
                 Ok(p) => {
                     answered = true;
                     if let Some(p) = p {
@@ -771,16 +855,22 @@ async fn read_state(state: &AppState) -> Result<IdentityState, String> {
                         }
                     }
                 }
-                Err(_) => unreachable.push(hub.clone()),
+                Err(_) => unreachable.push(hub),
             }
         }
         policy_known = answered;
-        for hub in hubs {
-            if unreachable.contains(hub) {
-                continue;
-            }
+        let reachable: Vec<String> = hubs
+            .iter()
+            .map(|h| trim(h))
+            .filter(|h| !unreachable.contains(h))
+            .collect();
+        let lists = wavvon_sdk::from_every_hub(&reachable, |hub| async move {
+            list_recovery_requests(&hub, id, opts).await
+        })
+        .await;
+        for (hub, list) in lists {
             // Another home hub answers for the same requests.
-            let Ok(list) = list_recovery_requests(hub, &id, &opts).await else {
+            let Ok(list) = list else {
                 continue;
             };
             for v in list {
