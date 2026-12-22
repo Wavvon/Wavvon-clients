@@ -20,7 +20,7 @@ use wavvon_sdk::recovery::{
     decide_admin_recovery, enrol_recovery_totp, friend_factor, friend_guardian,
     get_recovery_guardians, get_recovery_policy, hub_pubkey, list_admin_recovery_requests,
     list_recovery_passkeys, lookup_recovery_phrase, passkey_factor, phrase_factor, policy_hubs,
-    publish_recovery_policy, put_recovery_friends, replicate_recovery_totp,
+    publish_recovery_policy, put_recovery_friends, put_recovery_policy, replicate_recovery_totp,
     start_passkey_registration, start_recovery, totp_factor, AdminDecision, ApprovalRequest,
     FriendGuardian, PolicyDraft, RecoveryAttempt, RecoveryPhrase, RecoveryRequestView,
     StartRecovery,
@@ -38,15 +38,31 @@ fn random_id() -> String {
     hex::encode(b)
 }
 
+/// Signing waits on every home hub while a person watches: a hub that does
+/// not answer gets two tries, not the default six with backoff, or one hub
+/// down holds the wizard for a minute (Wavvon-clients#1061).
+fn sign_opts(state: &AppState) -> wavvon_sdk::HubCallOptions {
+    wavvon_sdk::HubCallOptions {
+        retry: wavvon_sdk::retry::RetryPolicy {
+            max_attempts: 2,
+            ..Default::default()
+        },
+        ..call_opts(state)
+    }
+}
+
 async fn current_policy(
     state: &AppState,
     identity_id: &str,
     hubs: &[String],
 ) -> Option<RecoveryPolicy> {
-    let opts = call_opts(state);
+    let opts = sign_opts(state);
     let opts = &opts;
     let mut best: Option<RecoveryPolicy> = None;
     let answers = wavvon_sdk::from_every_hub(hubs, |h| async move {
+        if crate::identity_layer::marked_down(&trim(&h)) {
+            return Ok(None);
+        }
         get_recovery_policy(&h, identity_id, opts).await
     })
     .await;
@@ -155,10 +171,15 @@ async fn home_hub_keys(
     id: &str,
     hubs: &[String],
 ) -> Result<Vec<PolicyHub>, String> {
-    let opts = call_opts(state);
+    let opts = sign_opts(state);
     let opts = &opts;
-    let answers =
-        wavvon_sdk::from_every_hub(hubs, |h| async move { hub_pubkey(&h, opts).await }).await;
+    let answers = wavvon_sdk::from_every_hub(hubs, |h| async move {
+        if crate::identity_layer::marked_down(&trim(&h)) {
+            return Err(wavvon_sdk::Error::Request(format!("{h} is down")));
+        }
+        hub_pubkey(&h, opts).await
+    })
+    .await;
     let known = if answers.iter().all(|(_, a)| a.is_ok()) {
         None
     } else {
@@ -335,7 +356,7 @@ async fn resign_for_hubs(
     if named == wanted {
         return true;
     }
-    let opts = call_opts(state);
+    let opts = crate::identity_layer::opts_for(state, urls);
     let Some(Ok(home_hubs)) = bounded(policy_hubs(urls, &opts)).await else {
         return false;
     };
@@ -703,6 +724,13 @@ pub(crate) struct PolicyCheck {
     factors: Vec<Factor>,
 }
 
+/// Asks every home hub for `/info` once, so the steps after it pass over a
+/// hub that is down instead of each waiting on it (Wavvon-clients#1061).
+async fn probe_home_hubs(state: &AppState) -> Result<(), String> {
+    crate::identity_layer::answering(state, &read_own_home_hubs(state, false).await?).await;
+    Ok(())
+}
+
 /// Step 5: what the hubs would refuse, before anything is signed.
 #[tauri::command]
 pub(crate) async fn recovery_review(
@@ -712,6 +740,7 @@ pub(crate) async fn recovery_review(
     state: State<'_, AppState>,
 ) -> Result<PolicyCheck, String> {
     let identity = crate::accounts::active_identity()?;
+    probe_home_hubs(&state).await?;
     let d = draft(&state, &guardians, threshold, wait_days).await?;
     let candidate = RecoveryPolicy {
         identity_id: identity.identity_id(),
@@ -754,14 +783,18 @@ pub(crate) async fn recovery_sign(
     wait_days: u64,
     friends: Option<Vec<FriendGuardian>>,
     state: State<'_, AppState>,
-) -> Result<(), String> {
+) -> Result<SignOutcome, String> {
     let identity = crate::accounts::active_identity()?;
+    probe_home_hubs(&state).await?;
     let d = draft(&state, &guardians, threshold, wait_days).await?;
     let friends = friends.unwrap_or_default();
     // Every home hub at once: one that is down misses the table, then
     // refuses the policy, and the page shows the policy naming it.
-    let on: HashMap<String, wavvon_sdk::Client> = read_own_home_hubs(&state, false)
-        .await?
+    // The friend table goes to the hubs answering now; one that is down
+    // misses the policy too, and the page names it as behind.
+    let (up, _) =
+        crate::identity_layer::answering(&state, &read_own_home_hubs(&state, false).await?).await;
+    let on: HashMap<String, wavvon_sdk::Client> = up
         .into_iter()
         .filter_map(|h| client_on(&state, &h).map(|c| (trim(&h), c)))
         .collect();
@@ -779,9 +812,31 @@ pub(crate) async fn recovery_sign(
             .next()
             .map_or_else(|| "no_session".to_string(), |(_, e)| sdk_err(e)));
     }
-    let (signed, fan) = publish_recovery_policy(&identity, d, &call_opts(&state))
-        .await
+    // Signed here and written to the home hubs that answer: one just found
+    // down is not waited on, and is named as behind.
+    let signed = identity
+        .sign_recovery_policy(wavvon_sdk::RecoveryPolicyBody {
+            sequence: d.sequence.unwrap_or(1),
+            threshold: d.threshold,
+            wait_seconds: d.wait_seconds,
+            home_hubs: d.home_hubs,
+            factors: d.factors,
+            issued_at: d.issued_at.unwrap_or_else(unix_now),
+        })
         .map_err(sdk_err)?;
+    let targets = crate::identity_layer::not_down(
+        &signed
+            .home_hubs
+            .iter()
+            .map(|h| h.url.clone())
+            .collect::<Vec<_>>(),
+    );
+    let opts = sign_opts(&state);
+    let (policy, opts) = (&signed, &opts);
+    let fan = wavvon_sdk::to_every_hub(&targets, |hub| async move {
+        put_recovery_policy(&hub, policy, opts).await
+    })
+    .await;
     if fan.accepted.is_empty() {
         return Err(fan.failed.into_iter().next().map_or_else(
             || "no home hub took the policy".to_string(),
@@ -794,7 +849,67 @@ pub(crate) async fn recovery_sign(
             p.remove(&g.factor_id);
         }
     });
-    crate::accounts::set_recovery_review(&identity.identity_id(), false)
+    crate::accounts::set_recovery_review(&identity.identity_id(), false)?;
+    // The home hubs that do not hold it yet: named on the identity page and
+    // sent it again once they answer (#1061).
+    let missed = signed
+        .home_hubs
+        .iter()
+        .map(|h| trim(&h.url))
+        .filter(|u| !fan.accepted.iter().any(|a| trim(a) == *u))
+        .collect();
+    Ok(SignOutcome {
+        sequence: signed.sequence,
+        missed,
+    })
+}
+
+#[derive(Serialize)]
+pub(crate) struct SignOutcome {
+    sequence: u64,
+    missed: Vec<String>,
+}
+
+/// Sends the current policy, and the friend table it needs first, to home
+/// hubs that hold an older one. The same sequence and time make the same
+/// signature, so a hub that already holds it refuses it as not newer.
+#[tauri::command]
+pub(crate) async fn recovery_resend_policy(
+    hubs: Vec<String>,
+    friends: Vec<FriendGuardian>,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let identity = crate::accounts::active_identity()?;
+    if !identity.is_master() {
+        return Ok(());
+    }
+    let id = identity.identity_id();
+    let home = read_own_home_hubs(&state, false).await?;
+    let Some(p) = current_policy(&state, &id, &home).await else {
+        return Ok(());
+    };
+    for hub in &hubs {
+        if let Some(client) = client_on(&state, hub) {
+            let _ = bounded(put_recovery_friends(&client, &id, &friends)).await;
+        }
+    }
+    // The policy as signed, to the hubs named and nowhere else.
+    let opts = sign_opts(&state);
+    let (policy, opts) = (&p, &opts);
+    let fan = wavvon_sdk::to_every_hub(&hubs, |hub| async move {
+        put_recovery_policy(&hub, policy, opts).await
+    })
+    .await;
+    match fan.failed.into_iter().next() {
+        Some((_, e)) if fan.accepted.is_empty() => Err(sdk_err(e)),
+        _ => Ok(()),
+    }
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 // ---- the master's answer to a recovery (identity-control-ux.md §6) ----

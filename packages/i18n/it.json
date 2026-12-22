@@ -3487,6 +3487,7 @@
   "identity.page.only_master_setup": "Solo il tuo dispositivo master ({master}) può configurare il recupero.",
   "identity.page.setup_recovery": "Configura il recupero",
   "identity.page.policy_old_hubs": "Il tuo recupero nomina ancora i tuoi hub di casa precedenti. Rivedilo e firmalo di nuovo, così il recupero avviene sugli hub che hai scelto adesso.",
+  "identity.page.policy_behind": "{count, plural, one {L’hub di casa {hubs} ha ancora la tua policy di recupero precedente. Riceverà quella attuale appena risponde.} other {Gli hub di casa {hubs} hanno ancora la tua policy di recupero precedente. Riceveranno quella attuale appena rispondono.}}",
   "identity.page.after_recovery": "Hai appena recuperato l'accesso. Rigenera la frase di recupero e controlla i tuoi garanti: chi ha aiutato, o ci ha provato, potrebbe averli ancora.",
   "identity.page.review": "Rivedi il recupero",
   "identity.page.identity": "Identità",

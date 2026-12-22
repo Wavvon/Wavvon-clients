@@ -13,7 +13,7 @@ use wavvon_sdk::prefs_blob::{
 };
 use wavvon_sdk::HubCallOptions;
 
-use crate::identity_layer::{call_opts, read_own_home_hubs, NO_HOME_HUB};
+use crate::identity_layer::{opts_for, read_own_home_hubs, NO_HOME_HUB};
 use crate::state::AppState;
 
 // ---- Hub I/O ----
@@ -64,7 +64,8 @@ async fn active_sync(state: &AppState) -> Result<Option<(PrefsBlobSync, Vec<Stri
         Err(e) if e == NO_HOME_HUB => return Ok(None),
         Err(e) => return Err(e),
     };
-    let sync = PrefsBlobSync::new(identity, None, hubs.clone(), call_opts(state))
+    let hubs = crate::identity_layer::not_down(&hubs);
+    let sync = PrefsBlobSync::new(identity, None, hubs.clone(), opts_for(state, &hubs))
         .map_err(|e| e.to_string())?;
     Ok(Some((sync, hubs)))
 }
@@ -163,7 +164,7 @@ pub(crate) async fn pull_prefs_blob(state: &AppState) -> Result<Option<PrefsBlob
     let Some((mut sync, hubs)) = active_sync(state).await? else {
         return Ok(None);
     };
-    let opts = call_opts(state);
+    let opts = opts_for(state, &hubs);
     Ok(pull_checked(&mut sync, &hubs, &opts)
         .await?
         .map(|s| s.contents))
@@ -201,7 +202,7 @@ pub(crate) async fn sticker_collection_get(
             stickers: Vec::new(),
         });
     };
-    let snapshot = pull_checked(&mut sync, &hubs, &call_opts(&state)).await?;
+    let snapshot = pull_checked(&mut sync, &hubs, &opts_for(&state, &hubs)).await?;
     Ok(StickerCollection {
         editable: true,
         stickers: sticker_values(snapshot.as_ref().map(|s| &s.contents))?,
@@ -234,7 +235,7 @@ pub(crate) async fn sticker_collection_update(
     state: tauri::State<'_, AppState>,
 ) -> Result<Vec<serde_json::Value>, String> {
     let (mut sync, hubs) = active_sync(&state).await?.ok_or(NO_HOME_HUB)?;
-    let opts = call_opts(&state);
+    let opts = opts_for(&state, &hubs);
     let snapshot = pull_checked(&mut sync, &hubs, &opts).await?;
     let current = sticker_values(snapshot.as_ref().map(|s| &s.contents))?;
     let next = apply_collection_op(current, add, remove.as_deref());
@@ -319,7 +320,7 @@ pub(crate) async fn setting_set(state: &AppState, key: &str, value: &str) -> Res
     if !push(
         &mut sync,
         &hubs,
-        &call_opts(state),
+        &opts_for(state, &hubs),
         None,
         Some((key, value)),
     )

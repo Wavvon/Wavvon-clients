@@ -151,12 +151,21 @@ const down = new Map<string, number>();
 const DOWN_FOR_MS = 30_000;
 const downListeners = new Set<(hub: string) => void>();
 
-function isDown(hub: string): boolean {
+export function isDown(hub: string): boolean {
   const at = down.get(hub);
   if (at === undefined) return false;
   if (Date.now() - at < DOWN_FOR_MS) return true;
   down.delete(hub);
   return false;
+}
+
+/**
+ * `hubs` without those found down in the last half minute, or all of them when every one was:
+ * a step across the home hubs then costs nothing for a hub that is off.
+ */
+export function notDown(hubs: string[]): string[] {
+  const up = hubs.filter((h) => !isDown(trim(h)));
+  return up.length ? up : hubs;
 }
 
 /** Called when a hub is found not answering (the device layer moves off it). */

@@ -37,20 +37,64 @@ const DOWN_FOR: std::time::Duration = std::time::Duration::from_secs(30);
 /// Hubs that did not answer `/info`, and when.
 static DOWN: Mutex<Vec<(String, std::time::Instant)>> = Mutex::new(Vec::new());
 
-fn marked_down(hub: &str) -> bool {
+pub(crate) fn marked_down(hub: &str) -> bool {
     let mut down = DOWN.lock().unwrap_or_else(|e| e.into_inner());
     down.retain(|(_, at)| at.elapsed() < DOWN_FOR);
     down.iter().any(|(h, _)| h == hub)
+}
+
+/// `hubs` without those just found down, or all of them when every one
+/// was: a hub that did not answer is not asked again for `DOWN_FOR`, so a
+/// step across the home hubs costs nothing for it (on Windows a refused
+/// connection takes about two seconds, and the steps run one after another).
+pub(crate) fn not_down(hubs: &[String]) -> Vec<String> {
+    let up: Vec<String> = hubs
+        .iter()
+        .filter(|h| !marked_down(&trim(h)))
+        .cloned()
+        .collect();
+    if up.is_empty() {
+        hubs.to_vec()
+    } else {
+        up
+    }
+}
+
+/// How to call `hubs`: one try per hub while one of them was just found
+/// down, so a home hub that is off costs a refused connection, not a run of
+/// retries, to every step that asks them all. A failure is still a failure,
+/// never an empty answer.
+pub(crate) fn opts_for(state: &AppState, hubs: &[String]) -> wavvon_sdk::HubCallOptions {
+    if hubs.iter().any(|h| marked_down(&trim(h))) {
+        wavvon_sdk::HubCallOptions {
+            retry: wavvon_sdk::retry::RetryPolicy {
+                max_attempts: 1,
+                ..Default::default()
+            },
+            ..call_opts(state)
+        }
+    } else {
+        call_opts(state)
+    }
 }
 
 /// `hubs` split into those answering `/info` now and the rest, both in the
 /// list's order, all asked at once. A hub that did not answer is passed over
 /// for half a minute, so a burst of calls does not wait on it each time
 /// (having several home hubs is so that one down blocks nothing).
-async fn answering(state: &AppState, hubs: &[String]) -> (Vec<String>, Vec<String>) {
+pub(crate) async fn answering(state: &AppState, hubs: &[String]) -> (Vec<String>, Vec<String>) {
     let hubs: Vec<String> = hubs.iter().map(|h| trim(h)).collect();
     let ask: Vec<String> = hubs.iter().filter(|h| !marked_down(h)).cloned().collect();
-    let opts = call_opts(state);
+    // A probe: one try. On Windows a refused connection takes about two
+    // seconds, and six tries with backoff kept a person waiting on a hub
+    // that was simply down.
+    let opts = wavvon_sdk::HubCallOptions {
+        retry: wavvon_sdk::retry::RetryPolicy {
+            max_attempts: 1,
+            ..Default::default()
+        },
+        ..call_opts(state)
+    };
     let opts = &opts;
     let answers = wavvon_sdk::from_every_hub(&ask, |h| async move {
         wavvon_sdk::hub_info(&h, opts).await.map(|_| ())
@@ -179,7 +223,8 @@ pub(crate) async fn read_own_home_hubs(
         return Err("no hub to ask".into());
     }
     let chain = identity.chain().ok_or("no identity")?;
-    let list = wavvon_sdk::read_home_hubs(&hubs, &chain, &call_opts(state))
+    let hubs = not_down(&hubs);
+    let list = wavvon_sdk::read_home_hubs(&hubs, &chain, &opts_for(state, &hubs))
         .await
         .map_err(sdk_err)?;
     let out: Vec<String> = list
@@ -298,7 +343,7 @@ pub(crate) async fn refresh_own_control(state: &AppState) -> Result<ChainChangeV
     if hubs.is_empty() {
         return Ok(ChainChangeView::default());
     }
-    let out = wavvon_sdk::refresh_control(&identity, &hubs, &call_opts(state))
+    let out = wavvon_sdk::refresh_control(&identity, &hubs, &opts_for(state, &hubs))
         .await
         .map_err(sdk_err)?;
     let c = out.change;
@@ -825,6 +870,8 @@ pub(crate) struct IdentityState {
     policy_known: bool,
     policy: Option<wavvon_identity::RecoveryPolicy>,
     unreachable: Vec<String>,
+    /// Home hubs that answered with an older policy, or none (#1061).
+    behind: Vec<String>,
     recoveries: Vec<RecoveryRequestOnHub>,
     master_label: Option<String>,
 }
@@ -833,15 +880,20 @@ async fn read_state(state: &AppState) -> Result<IdentityState, String> {
     let identity = crate::accounts::active_identity()?;
     let id = identity.identity_id();
     let home_hubs = read_own_home_hubs(state, true).await.ok();
-    let opts = call_opts(state);
+    let opts = opts_for(state, home_hubs.as_deref().unwrap_or_default());
     let mut policy: Option<wavvon_identity::RecoveryPolicy> = None;
     let mut policy_known = home_hubs.is_some();
     let mut unreachable = Vec::new();
+    let mut seqs: Vec<(String, u64)> = Vec::new();
     let mut recoveries: Vec<RecoveryRequestOnHub> = Vec::new();
     if let Some(hubs) = home_hubs.as_ref().filter(|h| !h.is_empty()) {
         let mut answered = false;
+        // One probe, all at once; a hub that does not answer is unreachable
+        // for this read and is not asked again.
+        let (up, down) = answering(state, hubs).await;
+        unreachable.extend(down);
         let (id, opts) = (&id, &opts);
-        let policies = wavvon_sdk::from_every_hub(hubs, |hub| async move {
+        let policies = wavvon_sdk::from_every_hub(&up, |hub| async move {
             get_recovery_policy(&hub, id, opts).await
         })
         .await;
@@ -849,6 +901,7 @@ async fn read_state(state: &AppState) -> Result<IdentityState, String> {
             match answer {
                 Ok(p) => {
                     answered = true;
+                    seqs.push((trim(&hub), p.as_ref().map_or(0, |p| p.sequence)));
                     if let Some(p) = p {
                         if policy.as_ref().is_none_or(|b| p.sequence > b.sequence) {
                             policy = Some(p);
@@ -903,12 +956,24 @@ async fn read_state(state: &AppState) -> Result<IdentityState, String> {
             }
         }
     }
+    let behind = policy
+        .as_ref()
+        .map(|p| {
+            seqs.iter()
+                .filter(|(h, seq)| {
+                    *seq < p.sequence && p.home_hubs.iter().any(|n| trim(&n.url) == *h)
+                })
+                .map(|(h, _)| h.clone())
+                .collect()
+        })
+        .unwrap_or_default();
     Ok(IdentityState {
         info: info_of(&identity),
         home_hubs,
         policy_known,
         policy,
         unreachable,
+        behind,
         recoveries,
         master_label,
     })

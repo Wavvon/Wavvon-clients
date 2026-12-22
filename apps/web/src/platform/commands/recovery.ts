@@ -24,6 +24,7 @@ import {
   policyHubs,
   publishRecoveryPolicy,
   putRecoveryFriends,
+  putRecoveryPolicy,
   recoveryPolicyWarnings,
   replicateRecoveryTotp,
   startPasskeyLookup,
@@ -54,8 +55,9 @@ import type {
 import { activeIdentityKeys, identityDb, KEY_STORE, saveIdentityKeys, setActiveAccountId, updateIdentity } from "@identity/index";
 import { clientForToken, SESSION_RETRY } from "../hubClients";
 import { allSessions } from "../session";
-import { addIdentityNotice, dropAcceptedGuardianNotices, dropApproval, guardianNotes, knownPolicySeq, refreshIdentityStatus, rememberPolicySeq, saveGuardianNotes, startIdentityLayer, stopIdentityLayer, type StoredApproval } from "../identityStatus";
-import { chooseHomeHubs, homeHubClient, readOwnHomeHubs } from "./identity";
+import { addIdentityNotice, dropAcceptedGuardianNotices, dropApproval, guardianNotes, knownPolicySeq, refreshIdentityStatus, rememberPolicyMissed, rememberPolicySeq, saveGuardianNotes, setPolicyResender, startIdentityLayer, stopIdentityLayer, type StoredApproval } from "../identityStatus";
+import { getScoped, setScoped } from "../../utils/accountScope";
+import { answeringFirst, chooseHomeHubs, homeHubClient, isDown, notDown, readOwnHomeHubs } from "./identity";
 import { listFriends } from "./friends";
 import { acceptedFriend, forgetGuardianInvite, guardianInvites, inviteGuardian, onGuardianInvitesChanged } from "../guardianInvites";
 
@@ -70,6 +72,26 @@ async function ownKeys() {
 }
 
 /** A client on `hubUrl` for this account, when it has a session there. */
+const POLICY_RESEND_KEY = "wavvon.recoveryPolicyResend";
+
+// A home hub that was down when the policy was signed gets the friend table
+// and the same policy (same sequence and time, so the same signature) once it
+// answers. The others already hold it and refuse it as not newer.
+setPolicyResender(async (hubs) => {
+  const raw = getScoped(POLICY_RESEND_KEY);
+  if (!raw) return;
+  const { body: b, friends } = JSON.parse(raw) as { body: Parameters<typeof publishRecoveryPolicy>[1]; friends: FriendGuardian[] };
+  const keys = await ownKeys();
+  if (!keys.isMaster) return;
+  for (const hub of hubs) {
+    const client = await clientOn(hub);
+    if (client) await putRecoveryFriends(client, keys.identityId, friends).catch(() => undefined);
+  }
+  // The same body and time sign the same policy; it goes to the hubs that missed it only.
+  const policy = keys.signRecoveryPolicy(b as Parameters<IdentityKeys["signRecoveryPolicy"]>[0]);
+  await toEveryHub(hubs, (hub) => putRecoveryPolicy(hub, policy, CALL));
+});
+
 async function clientOn(hubUrl: string): Promise<WavvonClient | null> {
   const s = allSessions().find((x) => trim(x.hub_url) === trim(hubUrl) && x.scope !== "lobby");
   return s ? clientForToken(s.hub_url, s.token) : null;
@@ -82,7 +104,7 @@ async function clientOn(hubUrl: string): Promise<WavvonClient | null> {
  */
 async function homeHubKeys(identityId: string): Promise<PolicyHub[]> {
   const urls = await readOwnHomeHubs();
-  const answers = await fromEveryHub(urls, (url) => hubPubkey(url, CALL));
+  const answers = await fromEveryHub(urls, (url) => (isDown(trim(url)) ? Promise.reject(new Error(`${url} is down`)) : hubPubkey(url, CALL)));
   const norm = (u: string) => u.replace(/\/+$/, "");
   const known = answers.every((a) => a.ok) ? null : await currentPolicy(identityId, urls);
   return answers.map((a) => {
@@ -95,7 +117,7 @@ async function homeHubKeys(identityId: string): Promise<PolicyHub[]> {
 
 async function currentPolicy(identityId: string, hubs: string[]): Promise<RecoveryPolicy | null> {
   let best: RecoveryPolicy | null = null;
-  for (const a of await fromEveryHub(hubs, (h) => getRecoveryPolicy(h, identityId, CALL))) {
+  for (const a of await fromEveryHub(notDown(hubs), (h) => getRecoveryPolicy(h, identityId, CALL))) {
     const p = a.ok ? a.value : null;
     if (p && (!best || p.sequence > best.sequence)) best = p;
   }
@@ -178,9 +200,12 @@ export function recoverySetupActions(): RecoverySetupActions {
 
   async function body(guardians: DraftGuardian[], threshold: number, waitDays: number) {
     const keys = await ownKeys();
+    // One probe, all at once: a home hub that does not answer is not asked
+    // again by any step of this signing.
+    await answeringFirst(await readOwnHomeHubs());
     const home_hubs = await homeHubKeys(keys.identityId);
     let seen = knownPolicySeq();
-    for (const a of await fromEveryHub(home_hubs.map((h) => h.url), (h) => getRecoveryPolicy(h, keys.identityId, CALL))) {
+    for (const a of await fromEveryHub(notDown(home_hubs.map((h) => h.url)), (h) => getRecoveryPolicy(h, keys.identityId, CALL))) {
       if (a.ok) seen = Math.max(seen, a.value?.sequence ?? 0);
     }
     return {
@@ -339,15 +364,24 @@ export function recoverySetupActions(): RecoverySetupActions {
       // Every home hub at once: one that is down misses the table, then
       // refuses the policy, and the page shows the policy naming it.
       const clients = new Map<string, WavvonClient>();
-      for (const hub of await readOwnHomeHubs()) {
+      for (const hub of notDown(await readOwnHomeHubs())) {
         const client = await clientOn(hub);
         if (client) clients.set(hub, client);
       }
       const put = await toEveryHub([...clients.keys()], (hub) => putRecoveryFriends(clients.get(hub)!, keys.identityId, friends));
       if (!put.accepted.length) throw put.failed[0]?.error ?? new Error(i18n.t("identity.wizard.passkey.no_session", { hub: "" }));
-      const out = await publishRecoveryPolicy(keys, b, CALL);
+      // Signed here and written to the home hubs that answer: one found down
+      // is not waited on, and is named as behind.
+      const policy = keys.signRecoveryPolicy({ ...b, issued_at: Math.floor(Date.now() / 1000) });
+      const hubUrls = policy.home_hubs.map((h) => h.url);
+      const out = await toEveryHub(notDown(hubUrls), (hub) => putRecoveryPolicy(hub, policy, CALL));
       if (!out.accepted.length) throw out.failed[0]?.error ?? new Error("no home hub took the policy");
-      rememberPolicySeq(out.policy.sequence);
+      rememberPolicySeq(policy.sequence);
+      // What a home hub that was down needs once it is back: the friend table
+      // and this very policy (#1061).
+      setScoped(POLICY_RESEND_KEY, JSON.stringify({ body: { ...b, issued_at: policy.issued_at }, friends }));
+      const took = new Set(out.accepted.map(trim));
+      rememberPolicyMissed(policy.sequence, [...new Set([...hubUrls.filter((h) => !took.has(trim(h))), ...put.failed.map((f) => f.hubUrl)])]);
       dropAcceptedGuardianNotices();
       const notes = guardianNotes();
       const next: typeof notes = {};

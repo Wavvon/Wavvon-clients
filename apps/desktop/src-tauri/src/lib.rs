@@ -506,6 +506,7 @@ pub fn run() {
             recovery::recovery_friend_add,
             recovery::recovery_review,
             recovery::recovery_sign,
+            recovery::recovery_resend_policy,
             recovery::recovery_cancel,
             recovery::recovery_approve_friend,
             recovery::recovery_admin_list,

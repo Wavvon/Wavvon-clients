@@ -4776,5 +4776,12 @@
       "title": "the event's title",
       "status": "Going, Maybe or Not going, already translated"
     }
+  },
+  "identity.page.policy_behind": {
+    "note": "Warning on the Identity & recovery page when one or more home hubs were down when the recovery policy was signed.",
+    "placeholders": {
+      "hubs": "The home hubs still holding the old policy, comma-separated host names",
+      "count": "How many hubs are listed"
+    }
   }
 }
