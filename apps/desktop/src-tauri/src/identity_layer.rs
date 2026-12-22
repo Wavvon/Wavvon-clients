@@ -825,6 +825,8 @@ pub(crate) struct IdentityState {
     policy_known: bool,
     policy: Option<wavvon_identity::RecoveryPolicy>,
     unreachable: Vec<String>,
+    /// Home hubs that answered with an older policy, or none (#1061).
+    behind: Vec<String>,
     recoveries: Vec<RecoveryRequestOnHub>,
     master_label: Option<String>,
 }
@@ -837,6 +839,7 @@ async fn read_state(state: &AppState) -> Result<IdentityState, String> {
     let mut policy: Option<wavvon_identity::RecoveryPolicy> = None;
     let mut policy_known = home_hubs.is_some();
     let mut unreachable = Vec::new();
+    let mut seqs: Vec<(String, u64)> = Vec::new();
     let mut recoveries: Vec<RecoveryRequestOnHub> = Vec::new();
     if let Some(hubs) = home_hubs.as_ref().filter(|h| !h.is_empty()) {
         let mut answered = false;
@@ -849,6 +852,7 @@ async fn read_state(state: &AppState) -> Result<IdentityState, String> {
             match answer {
                 Ok(p) => {
                     answered = true;
+                    seqs.push((trim(&hub), p.as_ref().map_or(0, |p| p.sequence)));
                     if let Some(p) = p {
                         if policy.as_ref().is_none_or(|b| p.sequence > b.sequence) {
                             policy = Some(p);
@@ -903,12 +907,24 @@ async fn read_state(state: &AppState) -> Result<IdentityState, String> {
             }
         }
     }
+    let behind = policy
+        .as_ref()
+        .map(|p| {
+            seqs.iter()
+                .filter(|(h, seq)| {
+                    *seq < p.sequence && p.home_hubs.iter().any(|n| trim(&n.url) == *h)
+                })
+                .map(|(h, _)| h.clone())
+                .collect()
+        })
+        .unwrap_or_default();
     Ok(IdentityState {
         info: info_of(&identity),
         home_hubs,
         policy_known,
         policy,
         unreachable,
+        behind,
         recoveries,
         master_label,
     })

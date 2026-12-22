@@ -70,6 +70,8 @@ interface RawState {
   policy_known: boolean;
   policy: RawPolicy | null;
   unreachable: string[];
+  /** Home hubs that answered with an older policy, or none. */
+  behind: string[];
   recoveries: RawRecovery[];
   master_label: string | null;
 }
@@ -105,6 +107,27 @@ function readList<T>(key: string): T[] {
     return [];
   }
 }
+
+const POLICY_MISSED_KEY = "wavvon.recoveryPolicyMissed";
+const POLICY_FRIENDS_KEY = "wavvon.recoveryPolicyFriends";
+
+/** What the policy just signed left out: the home hubs that did not take it,
+ *  and the friend table they need before it (#1061). */
+export function rememberPolicyPublish(sequence: number, missed: string[], friends: unknown[]): void {
+  writeJson(POLICY_MISSED_KEY, { sequence, hubs: missed });
+  writeJson(POLICY_FRIENDS_KEY, friends);
+}
+
+function policyMissed(sequence: number): string[] {
+  try {
+    const m = JSON.parse(localStorage.getItem(scoped(POLICY_MISSED_KEY)) ?? "null") as { sequence: number; hubs: string[] } | null;
+    return m?.sequence === sequence ? m.hubs : [];
+  } catch {
+    return [];
+  }
+}
+
+let resending = false;
 
 function writeJson(key: string, value: unknown, accountId: string | null = ownId): void {
   try {
@@ -234,7 +257,7 @@ function rememberApproval(a: StoredApproval): void {
 
 // ---- reading the state ----
 
-function policyView(policy: RawPolicy, unreachable: Set<string>): RecoveryPolicyView {
+function policyView(policy: RawPolicy, unreachable: Set<string>, behindHubs: string[]): RecoveryPolicyView {
   const notes = guardianNotes();
   const urlOf = new Map(policy.home_hubs.map((h) => [h.hub_pubkey, h.url]));
   const guardians: GuardianView[] = policy.factors.map((f) => {
@@ -260,6 +283,7 @@ function policyView(policy: RawPolicy, unreachable: Set<string>): RecoveryPolicy
     guardians,
     homeHubs: policy.home_hubs.map((h) => h.url),
     issuedAt: policy.issued_at,
+    behindHubs,
   };
 }
 
@@ -297,7 +321,20 @@ async function read(): Promise<IdentityStatus | null> {
   ownId = raw.info.identity_id;
   await pullGuardianNotes();
   const unreachable = new Set(raw.unreachable);
-  const policy: IdentityStatus["policy"] = !raw.policy_known ? undefined : raw.policy ? policyView(raw.policy, unreachable) : null;
+  // Behind: a home hub that answered with an older policy, or one that does
+  // not answer and missed the last publish (#1061).
+  const norm = (u: string) => u.replace(/\/+$/, "");
+  const missed = new Set(raw.policy ? policyMissed(raw.policy.sequence).map(norm) : []);
+  const behindHubs = [...raw.behind, ...raw.unreachable.filter((h) => missed.has(norm(h)))];
+  if (raw.info.is_master && raw.behind.length && !resending) {
+    resending = true;
+    const friends = readList<unknown>(POLICY_FRIENDS_KEY);
+    void invoke("recovery_resend_policy", { hubs: raw.behind, friends })
+      .then(() => refreshIdentityStatus())
+      .catch(() => undefined)
+      .finally(() => { resending = false; });
+  }
+  const policy: IdentityStatus["policy"] = !raw.policy_known ? undefined : raw.policy ? policyView(raw.policy, unreachable, behindHubs) : null;
   const next: IdentityStatus = {
     identityId: raw.info.identity_id,
     isMaster: raw.info.is_master,

@@ -40,6 +40,9 @@ export interface RecoveryPolicyView {
   /** The home hubs it names. */
   homeHubs: string[];
   issuedAt: number;
+  /** Home hubs that still hold an older policy, or none: the current one is
+   *  sent to each again once it answers. */
+  behindHubs?: string[];
 }
 
 /** A recovery request open on the home hubs (identity-recovery-flow.md §1). */

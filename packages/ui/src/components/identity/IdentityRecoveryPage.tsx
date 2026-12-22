@@ -156,6 +156,16 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
           </div>
         </div>
       )}
+      {(status.policy?.behindHubs?.length ?? 0) > 0 && (
+        <div className="identity-banner identity-banner-warning" role="status">
+          <p className="identity-banner-text">
+            {t("identity.page.policy_behind", {
+              hubs: status.policy!.behindHubs!.map((h) => h.replace(/^https?:\/\//, "")).join(", "),
+              count: status.policy!.behindHubs!.length,
+            })}
+          </p>
+        </div>
+      )}
       {status.reviewPending && (
         <div className="identity-banner identity-banner-warning" role="status">
           <p className="identity-banner-text">{t("identity.page.after_recovery")}</p>

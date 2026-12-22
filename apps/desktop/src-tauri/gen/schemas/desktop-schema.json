@@ -2055,6 +2055,12 @@
           "markdownDescription": "Enables the recovery_register_passkey command without any pre-configured scope."
         },
         {
+          "description": "Enables the recovery_resend_policy command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-resend-policy",
+          "markdownDescription": "Enables the recovery_resend_policy command without any pre-configured scope."
+        },
+        {
           "description": "Enables the recovery_review command without any pre-configured scope.",
           "type": "string",
           "const": "allow-recovery-review",
@@ -4597,6 +4603,12 @@
           "type": "string",
           "const": "deny-recovery-register-passkey",
           "markdownDescription": "Denies the recovery_register_passkey command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_resend_policy command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-resend-policy",
+          "markdownDescription": "Denies the recovery_resend_policy command without any pre-configured scope."
         },
         {
           "description": "Denies the recovery_review command without any pre-configured scope.",

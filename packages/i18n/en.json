@@ -3482,6 +3482,7 @@
   "identity.page.only_master_setup": "Only your master device ({master}) can set up recovery.",
   "identity.page.setup_recovery": "Set up recovery",
   "identity.page.policy_old_hubs": "Your recovery still names your previous home hubs. Review and sign it again so recovery runs at the hubs you chose now.",
+  "identity.page.policy_behind": "{count, plural, one {The home hub {hubs} still holds your previous recovery policy. It gets the current one as soon as it answers.} other {The home hubs {hubs} still hold your previous recovery policy. They get the current one as soon as they answer.}}",
   "identity.page.after_recovery": "You just recovered access. Regenerate your recovery phrase and check your guardians: whoever helped, or tried, may still hold them.",
   "identity.page.review": "Review recovery",
   "identity.page.identity": "Identity",

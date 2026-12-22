@@ -3482,6 +3482,7 @@
   "identity.page.only_master_setup": "Nur dein Master-Gerät ({master}) kann die Wiederherstellung einrichten.",
   "identity.page.setup_recovery": "Wiederherstellung einrichten",
   "identity.page.policy_old_hubs": "Deine Wiederherstellung nennt noch deine bisherigen Heimat-Hubs. Prüfe sie und unterschreibe sie erneut, damit die Wiederherstellung auf den Hubs läuft, die du jetzt gewählt hast.",
+  "identity.page.policy_behind": "{count, plural, one {Der Heimat-Hub {hubs} hat noch deine vorherige Wiederherstellungsrichtlinie. Er bekommt die aktuelle, sobald er antwortet.} other {Die Heimat-Hubs {hubs} haben noch deine vorherige Wiederherstellungsrichtlinie. Sie bekommen die aktuelle, sobald sie antworten.}}",
   "identity.page.after_recovery": "Du hast gerade den Zugang wiederhergestellt. Erzeuge deine Wiederherstellungsphrase neu und prüfe deine Bürgen: Wer geholfen oder es versucht hat, könnte sie noch haben.",
   "identity.page.review": "Wiederherstellung prüfen",
   "identity.page.identity": "Identität",

@@ -43,6 +43,28 @@ const NOTICES_KEY = "wavvon.identityNotices";
 const APPROVALS_KEY = "wavvon.friendApprovals";
 const GUARDIANS_KEY = "wavvon.recoveryGuardians";
 const POLICY_SEQ_KEY = "wavvon.recoveryPolicySeq";
+const POLICY_MISSED_KEY = "wavvon.recoveryPolicyMissed";
+
+/** The home hubs that did not take the policy just signed (#1061). */
+export function rememberPolicyMissed(sequence: number, hubs: string[]): void {
+  setScoped(POLICY_MISSED_KEY, JSON.stringify({ sequence, hubs }));
+}
+
+function policyMissed(sequence: number): string[] {
+  try {
+    const m = JSON.parse(getScoped(POLICY_MISSED_KEY) ?? "null") as { sequence: number; hubs: string[] } | null;
+    return m?.sequence === sequence ? m.hubs : [];
+  } catch {
+    return [];
+  }
+}
+
+let resendPolicy: ((hubs: string[]) => Promise<void>) | null = null;
+/** How a home hub left behind gets the current policy again: set by the recovery commands. */
+export function setPolicyResender(fn: (hubs: string[]) => Promise<void>): void {
+  resendPolicy = fn;
+}
+let resending = false;
 
 /** The highest recovery policy sequence this identity has been seen at. */
 export function knownPolicySeq(): number {
@@ -166,7 +188,7 @@ function rememberApproval(a: StoredApproval): void {
 
 // ---- reading the state ----
 
-function policyView(policy: RecoveryPolicy, unreachable: Set<string>): IdentityStatus["policy"] {
+function policyView(policy: RecoveryPolicy, unreachable: Set<string>, behindHubs: string[]): IdentityStatus["policy"] {
   const notes = guardianNotes();
   const urlOf = new Map(policy.home_hubs.map((h) => [h.hub_pubkey, h.url]));
   const guardians: GuardianView[] = policy.factors.map((f) => {
@@ -193,6 +215,7 @@ function policyView(policy: RecoveryPolicy, unreachable: Set<string>): IdentityS
     guardians,
     homeHubs: policy.home_hubs.map((h) => h.url),
     issuedAt: policy.issued_at,
+    behindHubs,
   };
 }
 
@@ -232,9 +255,11 @@ async function read(): Promise<IdentityStatus | null> {
   let policy: RecoveryPolicy | null | undefined = homeHubs ? null : undefined;
   const unreachable = new Set<string>();
   const recoveries = new Map<string, PendingRecoveryView>();
+  let behindHubs: string[] = [];
   if (homeHubs?.length) {
     let answered = false;
     const policies = await fromEveryHub(homeHubs, (hub) => getRecoveryPolicy(hub, keys.identityId, CALL));
+    const seqOf = new Map<string, number>();
     policies.forEach((a, i) => {
       if (!a.ok) {
         unreachable.add(homeHubs[i]!);
@@ -242,9 +267,26 @@ async function read(): Promise<IdentityStatus | null> {
       }
       answered = true;
       const p = a.value;
+      seqOf.set(homeHubs[i]!, p?.sequence ?? 0);
       if (p && (!policy || p.sequence > policy.sequence)) policy = p;
     });
     if (!answered) policy = undefined;
+    // A home hub that answered with an older policy is behind; one that does
+    // not answer is behind when it missed the last publish (#1061).
+    const current = policy as RecoveryPolicy | null | undefined;
+    if (current) {
+      const named = new Set(current.home_hubs.map((h) => h.url.replace(/\/+$/, "")));
+      const missed = new Set(policyMissed(current.sequence).map((h) => h.replace(/\/+$/, "")));
+      const answeredBehind = [...seqOf].filter(([h, seq]) => seq < current.sequence && named.has(h.replace(/\/+$/, ""))).map(([h]) => h);
+      behindHubs = [...answeredBehind, ...[...unreachable].filter((h) => missed.has(h.replace(/\/+$/, "")))];
+      if (keys.isMaster && answeredBehind.length && resendPolicy && !resending) {
+        resending = true;
+        void resendPolicy(answeredBehind)
+          .then(() => refreshIdentityStatus())
+          .catch(() => undefined)
+          .finally(() => { resending = false; });
+      }
+    }
     const reachable = homeHubs.filter((hub) => !unreachable.has(hub));
     const lists = await fromEveryHub(reachable, (hub) => listRecoveryRequests(hub, keys.identityId, CALL));
     lists.forEach((a, i) => {
@@ -270,7 +312,7 @@ async function read(): Promise<IdentityStatus | null> {
     deviceLabel: keys.deviceLabel,
     masterLabel,
     homeHubs,
-    policy: policy === undefined ? undefined : policy ? policyView(policy, unreachable) : null,
+    policy: policy === undefined ? undefined : policy ? policyView(policy, unreachable, behindHubs) : null,
     reviewPending: !!rec.recovery_review,
     recoveries: [...recoveries.values()],
     notices: readList<IdentityNotice>(NOTICES_KEY),

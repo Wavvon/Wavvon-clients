@@ -750,7 +750,7 @@ pub(crate) async fn recovery_sign(
     wait_days: u64,
     friends: Option<Vec<FriendGuardian>>,
     state: State<'_, AppState>,
-) -> Result<(), String> {
+) -> Result<SignOutcome, String> {
     let identity = crate::accounts::active_identity()?;
     let d = draft(&state, &guardians, threshold, wait_days).await?;
     let friends = friends.unwrap_or_default();
@@ -790,7 +790,62 @@ pub(crate) async fn recovery_sign(
             p.remove(&g.factor_id);
         }
     });
-    crate::accounts::set_recovery_review(&identity.identity_id(), false)
+    crate::accounts::set_recovery_review(&identity.identity_id(), false)?;
+    // The home hubs that do not hold it yet: named on the identity page and
+    // sent it again once they answer (#1061).
+    let missed = signed
+        .home_hubs
+        .iter()
+        .map(|h| trim(&h.url))
+        .filter(|u| !fan.accepted.iter().any(|a| trim(a) == *u))
+        .collect();
+    Ok(SignOutcome {
+        sequence: signed.sequence,
+        missed,
+    })
+}
+
+#[derive(Serialize)]
+pub(crate) struct SignOutcome {
+    sequence: u64,
+    missed: Vec<String>,
+}
+
+/// Sends the current policy, and the friend table it needs first, to home
+/// hubs that hold an older one. The same sequence and time make the same
+/// signature, so a hub that already holds it refuses it as not newer.
+#[tauri::command]
+pub(crate) async fn recovery_resend_policy(
+    hubs: Vec<String>,
+    friends: Vec<FriendGuardian>,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let identity = crate::accounts::active_identity()?;
+    if !identity.is_master() {
+        return Ok(());
+    }
+    let id = identity.identity_id();
+    let home = read_own_home_hubs(&state, false).await?;
+    let Some(p) = current_policy(&state, &id, &home).await else {
+        return Ok(());
+    };
+    for hub in &hubs {
+        if let Some(client) = client_on(&state, hub) {
+            let _ = bounded(put_recovery_friends(&client, &id, &friends)).await;
+        }
+    }
+    let draft = PolicyDraft {
+        threshold: p.threshold,
+        wait_seconds: p.wait_seconds,
+        home_hubs: p.home_hubs.clone(),
+        factors: p.factors.clone(),
+        sequence: Some(p.sequence),
+        issued_at: Some(p.issued_at),
+    };
+    publish_recovery_policy(&identity, draft, &call_opts(&state))
+        .await
+        .map(|_| ())
+        .map_err(sdk_err)
 }
 
 // ---- the master's answer to a recovery (identity-control-ux.md §6) ----
