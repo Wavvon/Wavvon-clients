@@ -182,6 +182,8 @@ interface Props {
   dmSecurity?: DmSecurityState | null;
   onAcceptDmIdentity?: (identityId: string) => void;
   onAcceptDmDevice?: (identityId: string, deviceId: string) => void;
+  dmGuardianAnswers?: Record<string, "accepted" | "declined">;
+  onDmGuardianAnswer?: (inviterId: string, accept: boolean) => Promise<void>;
   onDmAddPeople?: (pubkeys: string[]) => void;
   onDmLeaveGroup?: () => void;
   onSendAllianceMessage: () => void;

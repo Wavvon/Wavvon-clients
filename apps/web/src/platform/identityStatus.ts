@@ -112,9 +112,11 @@ export function addIdentityNotice(notice: IdentityNotice): void {
   }
   // An idle warning about a device that is now gone says nothing any more.
   const gone = notice.kind === "devices_unlinked" ? new Set(notice.labels) : null;
-  // One admin notice per hub; every other kind keeps its newest only.
+  // One admin notice per hub, one guardian answer per friend; every other
+  // kind keeps its newest only.
   const otherHub = (n: IdentityNotice) => n.kind === "recovery_admin_pending" && notice.kind === "recovery_admin_pending" && n.hubId !== notice.hubId;
-  const list = before.filter((n) => (n.kind !== notice.kind || n.kind === "idle_warning" || otherHub(n)) && !(gone && n.kind === "idle_warning" && gone.has(n.label)));
+  const otherFriend = (n: IdentityNotice) => n.kind === "guardian_answered" && notice.kind === "guardian_answered" && n.name !== notice.name;
+  const list = before.filter((n) => (n.kind !== notice.kind || n.kind === "idle_warning" || otherHub(n) || otherFriend(n)) && !(gone && n.kind === "idle_warning" && gone.has(n.label)));
   setScoped(NOTICES_KEY, JSON.stringify([...list, notice].slice(-20)));
   if (status) publish({ ...status, notices: readList<IdentityNotice>(NOTICES_KEY) });
 }
@@ -130,6 +132,12 @@ function dropIdleWarning(label: string): void {
 
 export function dismissIdentityNotice(id: string): void {
   setScoped(NOTICES_KEY, JSON.stringify(readList<IdentityNotice>(NOTICES_KEY).filter((n) => n.id !== id)));
+  if (status) publish({ ...status, notices: readList<IdentityNotice>(NOTICES_KEY) });
+}
+
+/** A signed policy holds the friends who accepted: their "add them to finish" notices are done. */
+export function dropAcceptedGuardianNotices(): void {
+  setScoped(NOTICES_KEY, JSON.stringify(readList<IdentityNotice>(NOTICES_KEY).filter((n) => !(n.kind === "guardian_answered" && n.accepted))));
   if (status) publish({ ...status, notices: readList<IdentityNotice>(NOTICES_KEY) });
 }
 

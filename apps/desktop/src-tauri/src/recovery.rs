@@ -11,14 +11,19 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager, State};
-use wavvon_identity::{Factor, FactorKind, PasskeyCredential, PolicyHub, RecoveryPolicy};
+use wavvon_identity::{
+    verify_control_chain, Factor, FactorKind, GuardianAcceptance, PasskeyCredential, PolicyHub,
+    RecoveryPolicy,
+};
 use wavvon_sdk::recovery::{
-    admin_factor, approve_as_friend, cancel_recovery, confirm_recovery_totp, decide_admin_recovery,
-    enrol_recovery_totp, get_recovery_guardians, get_recovery_policy, hub_pubkey,
-    list_admin_recovery_requests, list_recovery_passkeys, lookup_recovery_phrase, passkey_factor,
-    phrase_factor, policy_hubs, publish_recovery_policy, replicate_recovery_totp,
+    accept_guardian_role, admin_factor, approve_as_friend, cancel_recovery, confirm_recovery_totp,
+    decide_admin_recovery, enrol_recovery_totp, friend_factor, friend_guardian,
+    get_recovery_guardians, get_recovery_policy, hub_pubkey, list_admin_recovery_requests,
+    list_recovery_passkeys, lookup_recovery_phrase, passkey_factor, phrase_factor, policy_hubs,
+    publish_recovery_policy, put_recovery_friends, replicate_recovery_totp,
     start_passkey_registration, start_recovery, totp_factor, AdminDecision, ApprovalRequest,
-    PolicyDraft, RecoveryAttempt, RecoveryPhrase, RecoveryRequestView, StartRecovery,
+    FriendGuardian, PolicyDraft, RecoveryAttempt, RecoveryPhrase, RecoveryRequestView,
+    StartRecovery,
 };
 
 use crate::identity_layer::{
@@ -141,6 +146,43 @@ async fn factors_for(state: &AppState, guardians: &[DraftGuardian]) -> Result<Ve
         .collect()
 }
 
+/// `{url, hub_pubkey}` for each home hub, all asked at once. A home hub that
+/// does not answer keeps the key the current policy names for it, so one hub
+/// down does not stop a new policy; only a hub never named before needs to
+/// answer (`hub_unreachable:<url>` otherwise, which the frontend words).
+async fn home_hub_keys(
+    state: &AppState,
+    id: &str,
+    hubs: &[String],
+) -> Result<Vec<PolicyHub>, String> {
+    let opts = call_opts(state);
+    let opts = &opts;
+    let answers =
+        wavvon_sdk::from_every_hub(hubs, |h| async move { hub_pubkey(&h, opts).await }).await;
+    let known = if answers.iter().all(|(_, a)| a.is_ok()) {
+        None
+    } else {
+        current_policy(state, id, hubs).await
+    };
+    answers
+        .into_iter()
+        .map(|(url, key)| {
+            let url = trim(&url);
+            match key {
+                Ok(hub_pubkey) => Ok(PolicyHub { url, hub_pubkey }),
+                Err(_) => known
+                    .as_ref()
+                    .and_then(|p| p.home_hubs.iter().find(|h| trim(&h.url) == url))
+                    .map(|h| PolicyHub {
+                        url: url.clone(),
+                        hub_pubkey: h.hub_pubkey.clone(),
+                    })
+                    .ok_or_else(|| format!("hub_unreachable:{url}")),
+            }
+        })
+        .collect()
+}
+
 async fn draft(
     state: &AppState,
     guardians: &[DraftGuardian],
@@ -148,10 +190,8 @@ async fn draft(
     wait_days: u64,
 ) -> Result<PolicyDraft, String> {
     let hubs = read_own_home_hubs(state, false).await?;
-    let home_hubs = policy_hubs(&hubs, &call_opts(state))
-        .await
-        .map_err(sdk_err)?;
     let id = crate::accounts::active_identity_id()?;
+    let home_hubs = home_hub_keys(state, &id, &hubs).await?;
     let seen = current_policy(state, &id, &hubs)
         .await
         .map_or(0, |p| p.sequence)
@@ -589,6 +629,64 @@ pub(crate) async fn recovery_admin_guardian(
     Ok(factor_id)
 }
 
+// ---- a friend as a guardian (decisions.md, "A guardian invitation is a direct message") ----
+
+/// The friend side: this identity's signed consent to guard `inviter_id`,
+/// sent back in the DM the invitation came in.
+#[tauri::command]
+pub(crate) fn recovery_accept_guardian(inviter_id: String) -> Result<GuardianAcceptance, String> {
+    let identity = crate::accounts::active_identity()?;
+    accept_guardian_role(&identity, &inviter_id, None).map_err(sdk_err)
+}
+
+/// The master: checks a friend's acceptance and picks the salt. The friend's
+/// home hubs, where a recovery's approval request must reach them, are read
+/// from any of ours that holds them and checked against the friend's chain.
+#[tauri::command]
+pub(crate) async fn recovery_friend_guardian(
+    acceptance: GuardianAcceptance,
+    state: State<'_, AppState>,
+) -> Result<FriendGuardian, String> {
+    let identity = crate::accounts::active_identity()?;
+    let mut friend_hubs = Vec::new();
+    if let Ok(chain) = verify_control_chain(&acceptance.friend_id, &acceptance.signer_chain) {
+        let opts = call_opts(&state);
+        for hub in read_own_home_hubs(&state, false).await.unwrap_or_default() {
+            if let Ok(Some(list)) = wavvon_sdk::home_hub::get_home_hub_designation(
+                &hub,
+                &acceptance.friend_id,
+                Some(&chain),
+                &opts,
+            )
+            .await
+            {
+                if !list.hubs.is_empty() {
+                    friend_hubs = list.hubs;
+                    break;
+                }
+            }
+        }
+    }
+    friend_guardian(&identity.identity_id(), acceptance, friend_hubs).map_err(sdk_err)
+}
+
+/// A friend who accepted, as a guardian of the policy being written.
+#[tauri::command]
+pub(crate) fn recovery_friend_add(friend: FriendGuardian) -> Result<String, String> {
+    let factor_id = random_id();
+    let factor = friend_factor(&factor_id, &friend).map_err(sdk_err)?;
+    with_pending(|p| {
+        p.insert(
+            factor_id.clone(),
+            Pending {
+                factor: Some(factor),
+                ..Default::default()
+            },
+        )
+    });
+    Ok(factor_id)
+}
+
 #[derive(Serialize)]
 pub(crate) struct PolicyCheck {
     /// The hub that could complete a recovery alone, the one refusal a user
@@ -642,16 +740,41 @@ pub(crate) async fn recovery_review(
     })
 }
 
-/// The master signs the policy and writes it to every home hub.
+/// The master signs the policy and writes it to every home hub. The hubs
+/// refuse a policy naming a friend their table does not hold, and the table
+/// is replaced whole, so every friend of this policy is written first.
 #[tauri::command]
 pub(crate) async fn recovery_sign(
     guardians: Vec<DraftGuardian>,
     threshold: u32,
     wait_days: u64,
+    friends: Option<Vec<FriendGuardian>>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let identity = crate::accounts::active_identity()?;
     let d = draft(&state, &guardians, threshold, wait_days).await?;
+    let friends = friends.unwrap_or_default();
+    // Every home hub at once: one that is down misses the table, then
+    // refuses the policy, and the page shows the policy naming it.
+    let on: HashMap<String, wavvon_sdk::Client> = read_own_home_hubs(&state, false)
+        .await?
+        .into_iter()
+        .filter_map(|h| client_on(&state, &h).map(|c| (trim(&h), c)))
+        .collect();
+    let hubs: Vec<String> = on.keys().cloned().collect();
+    let id = identity.identity_id();
+    let (on, id, friends_ref) = (&on, &id, &friends);
+    let put = wavvon_sdk::to_every_hub(&hubs, |hub| async move {
+        put_recovery_friends(&on[&hub], id, friends_ref).await
+    })
+    .await;
+    if put.accepted.is_empty() {
+        return Err(put
+            .failed
+            .into_iter()
+            .next()
+            .map_or_else(|| "no_session".to_string(), |(_, e)| sdk_err(e)));
+    }
     let (signed, fan) = publish_recovery_policy(&identity, d, &call_opts(&state))
         .await
         .map_err(sdk_err)?;

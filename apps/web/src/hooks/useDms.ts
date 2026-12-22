@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getDmMessages, sendDm, createConversation, getConversation, HubApiError, acceptDeviceKey, acceptIdentityHead, dmSecurityState, onDmNotice } from "@platform";
+import { answerGuardianInvite, checkGuardianAnswers, guardianAnswers as readGuardianAnswers, onGuardianInvitesChanged } from "../platform/guardianInvites";
 import { useDmDrafts, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
 import { loadDmPeerNames, rememberDmPeerName } from "../utils/dmPeerNames";
 import type { Conversation, DmMessage } from "@shared/types";
@@ -26,6 +27,7 @@ function toDmMessages(msgs: Awaited<ReturnType<typeof getDmMessages>>): DmMessag
     attachments: m.attachments,
     is_encrypted: m.is_encrypted,
     delivery_failed: m.delivery_failed,
+    guardian: m.guardian,
   }));
 }
 
@@ -48,6 +50,10 @@ export function useDms({
   // (blocks it whole), devices left out because their key changed (only
   // those), and the device notices (multi-device-dms.md §7).
   const [dmSecurity, setDmSecurity] = useState<DmSecurityState | null>(null);
+  const [guardianAnswers, setGuardianAnswers] = useState(readGuardianAnswers);
+  useEffect(() => onGuardianInvitesChanged(() => setGuardianAnswers(readGuardianAnswers())), []);
+  // An answer that came while this device was closed.
+  useEffect(() => { void checkGuardianAnswers().catch(() => {}); }, []);
   const selectedConvRef = useRef<Conversation | null>(null);
   useEffect(() => {
     selectedConvRef.current = selectedConversation;
@@ -81,6 +87,16 @@ export function useDms({
 
   const handleAcceptIdentity = (identityId: string) => accept(() => acceptIdentityHead(identityId));
   const handleAcceptDevice = (identityId: string, deviceId: string) => accept(() => acceptDeviceKey(identityId, deviceId));
+
+  /** Errors reach the card, which shows them; the log reloads to show the answer sent. */
+  async function handleGuardianAnswer(inviterId: string, accept: boolean) {
+    const conv = selectedConvRef.current;
+    if (!conv) return;
+    await answerGuardianInvite(conv.id, inviterId, accept);
+    getDmMessages(conv.id).then((msgs) => {
+      setDmMessages((prev) => ({ ...prev, [conv.id]: toDmMessages(msgs) }));
+    }).catch(() => {});
+  }
 
   async function handleSelectConversation(conv: Conversation) {
     setSelectedConversation(conv);
@@ -161,6 +177,8 @@ export function useDms({
     const convId = m.conversation_id as string | undefined;
     if (!convId) return;
     setUnreadDms((prev) => ({ ...prev, [convId]: true }));
+    // A friend's answer to a guardian invitation arrives as a DM like any other.
+    void checkGuardianAnswers(convId).catch(() => {});
     // WS gives plaintext (or "[encrypted]" placeholder for encrypted).
     // Reload conversation messages so the browser client can auto-decrypt.
     if (convId === selectedConvRef.current?.id) {
@@ -203,6 +221,8 @@ export function useDms({
     dmSecurity,
     handleAcceptIdentity,
     handleAcceptDevice,
+    guardianAnswers,
+    handleGuardianAnswer,
     handleStartConversation,
     peerNames,
     handleSendDm,

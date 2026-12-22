@@ -31,6 +31,7 @@ export type {
   AllianceInfo,
   Conversation,
   DmMessage,
+  DmGuardian,
   WhisperTarget,
   WhisperList,
   WhisperReplyBind,
@@ -613,6 +614,8 @@ export { RecoveryInProgressBanner, IdentityNoticesBar, IdentityBannerStack, guar
 export { RecoverIdentityFlow } from "./components/identity/RecoverIdentityFlow";
 export type { RecoverActions, RecoveryAttemptView, RecoveryFactorState, BackupHint } from "./components/identity/RecoverIdentityFlow";
 export { FriendApprovalCard } from "./components/identity/FriendApprovalCard";
+export { GuardianInviteCard } from "./components/identity/GuardianInviteCard";
+export type { FriendGuardianActions } from "./components/identity/FriendGuardianEnrol";
 export { QrCode } from "./components/identity/QrCode";
 export { identityErrorText } from "./utils/identityErrorText";
 export { systemNotice } from "./utils/systemNotice";

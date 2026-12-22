@@ -96,6 +96,9 @@ pub(crate) struct DmMessageInfo {
     pub is_encrypted: bool,
     #[serde(default)]
     pub delivery_failed: bool,
+    /// A recovery guardian invitation or its answer, when the message carries one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guardian: Option<wavvon_sdk::GuardianMessage>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
