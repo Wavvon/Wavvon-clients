@@ -74,9 +74,10 @@ export function StickerPicker({ channelId, actions, onError }: Props) {
       close();
     } catch (e) {
       // A missing permission other than stickers.external names itself, as
-      // a refused text message does.
-      const { status, body } = parseHubError(e);
-      const why = status === 403 && body.includes("Missing permission") && !body.includes("stickers.external")
+      // a refused text message does. Read from the text: the desktop shell
+      // hands the refusal on without its status.
+      const { body } = parseHubError(e);
+      const why = body.includes("Missing permission") && !body.includes("stickers.external")
         ? hubErrorText(body)
         : t(stickerErrorKey(e, "send"));
       setRefusal(why);

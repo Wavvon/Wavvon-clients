@@ -61,4 +61,25 @@ describe("a refused sticker send (Wavvon-clients#1096)", () => {
     expect(alert?.textContent).toContain("permission");
     expect(onError).toHaveBeenCalledWith(alert?.textContent);
   });
+
+  it("names the missing permission when the desktop shell hands it on without a status", async () => {
+    const actions = {
+      hubUrl: "https://here.example", hubName: "Here", joinedHubUrls: ["https://here.example"],
+      listPacks: async () => [], sendPackSticker: async () => {},
+      sendSavedSticker: async () => { throw "Missing permission: messages.send"; },
+      addToPack: async () => {}, canManagePacks: false, canUseExternal: true,
+      collection: { stickers: [{ ...ALLY, origin_hub_url: "https://here.example" }], editable: true, status: "ready", save: async () => {}, remove: async () => {} },
+    } as unknown as StickerActions;
+    const onError = vi.fn();
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    await act(async () => {
+      createRoot(host).render(<I18nextProvider i18n={i18n}><StickerPicker channelId="c1" actions={actions} onError={onError} /></I18nextProvider>);
+    });
+    await act(async () => { (host.querySelector(`[aria-label="${i18n.t("stickers.picker.open")}"]`) as HTMLButtonElement).click(); });
+    await act(async () => { (host.querySelector(".sticker-cell-btn") as HTMLElement).click(); });
+    const alert = host.querySelector(".sticker-picker-refusal");
+    expect(alert?.textContent).toContain("permission");
+    expect(onError).toHaveBeenCalledWith(alert?.textContent);
+  });
 });
