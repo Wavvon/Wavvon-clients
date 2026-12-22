@@ -25,7 +25,7 @@ import { identityDb, identityKeys, KEY_STORE, loadIdentity, onAccountsChanged } 
 import { getScoped, setScoped } from "../utils/accountScope";
 import { recordDeviceEvent } from "./commands/dms";
 import { listHubs } from "./commands/hubs";
-import { homeHubSession, listOwnDevices, NotOnHomeHubError, readOwnHomeHubs, refreshOwnControl, resetOwnHomeHubs } from "./commands/identity";
+import { homeHubSession, listOwnDevices, NotOnHomeHubError, onHubDown, readOwnHomeHubs, refreshOwnControl, resetOwnHomeHubs } from "./commands/identity";
 import { clientForToken, loginIdentity, SESSION_RETRY } from "./hubClients";
 import { retireDetachedSelf, retireIfDetachedWhileAway, runOwnDeviceDuties } from "./deviceDuties";
 import { keyStoreFor } from "./keyStore";
@@ -303,6 +303,13 @@ let starting: Promise<void> | null = null;
  * changes. Safe to call on every connect; with no home hub it does nothing
  * (DMs, linking and synced preferences then show the reason instead).
  */
+// The hub the layer runs on stopped answering: it moves to a home hub that answers.
+onHubDown((hub) => {
+  if (!layer || layer.hubUrl.replace(/\/+$/, "") !== hub) return;
+  stopIdentityLayer();
+  void startIdentityLayer();
+});
+
 export function startIdentityLayer(): Promise<void> {
   if (!starting) starting = start().finally(() => { starting = null; });
   return starting;

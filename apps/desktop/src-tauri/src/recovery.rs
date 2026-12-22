@@ -331,21 +331,30 @@ pub(crate) async fn recovery_admin_hubs(
     state: State<'_, AppState>,
 ) -> Result<Vec<AdminGuardianHub>, String> {
     let id = crate::accounts::active_identity_id()?;
-    let mut out = Vec::new();
-    for url in urls {
-        let Some(client) = client_on(&state, &url) else {
-            continue;
-        };
-        if let Ok(g) = get_recovery_guardians(&client, &id).await {
-            if g.offers_admin_guardian {
-                out.push(AdminGuardianHub {
-                    url,
-                    text: g.admin_guardian_text,
-                });
-            }
-        }
-    }
-    Ok(out)
+    let on: HashMap<String, wavvon_sdk::Client> = urls
+        .iter()
+        .filter_map(|u| client_on(&state, u).map(|c| (trim(u), c)))
+        .collect();
+    let asked: Vec<String> = urls
+        .iter()
+        .map(|u| trim(u))
+        .filter(|u| on.contains_key(u))
+        .collect();
+    let (on, id) = (&on, &id);
+    let answers = wavvon_sdk::from_every_hub(&asked, |hub| async move {
+        get_recovery_guardians(&on[&hub], id).await
+    })
+    .await;
+    Ok(answers
+        .into_iter()
+        .filter_map(|(url, g)| {
+            let g = g.ok().filter(|g| g.offers_admin_guardian)?;
+            Some(AdminGuardianHub {
+                url,
+                text: g.admin_guardian_text,
+            })
+        })
+        .collect())
 }
 
 #[derive(Serialize)]

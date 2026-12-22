@@ -175,17 +175,22 @@ export function recoverySetupActions(): RecoverySetupActions {
       const keys = await ownKeys();
       const before = await readOwnHomeHubs().catch(() => [] as string[]);
       await chooseHomeHubs(urls);
-      const policy = await currentPolicy(keys.identityId, [...new Set([...before, ...urls])]);
-      if (policy) {
-        // A home hub added later gets the authenticator secret too (identity-recovery-guardians.md §2).
-        const client = await homeHubClient();
-        for (const f of policy.factors.filter((x) => x.kind === "totp")) {
-          await replicateRecoveryTotp(client, keys.identityId, f.factor_id).catch(() => undefined);
+      // The list is saved: the policy follows in the background, as on the
+      // desktop, so a home hub that is down does not hold the button.
+      void (async () => {
+        const policy = await currentPolicy(keys.identityId, [...new Set([...before, ...urls])]);
+        if (policy) {
+          // A home hub added later gets the authenticator secret too (identity-recovery-guardians.md §2).
+          const client = await homeHubClient();
+          for (const f of policy.factors.filter((x) => x.kind === "totp")) {
+            await replicateRecoveryTotp(client, keys.identityId, f.factor_id).catch(() => undefined);
+          }
+          // When this fails the page shows the policy naming other hubs.
+          await resignForHubs(keys, policy, urls);
         }
-        // When this fails the page shows the policy naming other hubs.
-        await resignForHubs(keys, policy, urls);
-      }
-      await startIdentityLayer();
+        await startIdentityLayer();
+        await refreshIdentityStatus();
+      })().catch(() => undefined);
       await refreshIdentityStatus();
     },
     async adminHubs(urls) {

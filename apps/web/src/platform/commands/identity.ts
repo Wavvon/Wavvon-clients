@@ -146,22 +146,46 @@ export async function chooseHomeHubs(urls: string[]): Promise<{ accepted: string
   return { accepted: out.accepted, failed: out.failed.map((f) => f.hubUrl) };
 }
 
-let answering: { key: string; at: number; order: string[] } | null = null;
-const ANSWERING_FOR_MS = 30_000;
+/** Hubs that did not answer `/info`, and when: passed over for half a minute. */
+const down = new Map<string, number>();
+const DOWN_FOR_MS = 30_000;
+const downListeners = new Set<(hub: string) => void>();
+
+function isDown(hub: string): boolean {
+  const at = down.get(hub);
+  if (at === undefined) return false;
+  if (Date.now() - at < DOWN_FOR_MS) return true;
+  down.delete(hub);
+  return false;
+}
+
+/** Called when a hub is found not answering (the device layer moves off it). */
+export function onHubDown(fn: (hub: string) => void): () => void {
+  downListeners.add(fn);
+  return () => downListeners.delete(fn);
+}
 
 /**
- * `hubs` with the ones answering `/info` now first, all asked at once: a step
- * that stops at its first success then never waits on a hub that is down
- * (having several home hubs is so that one down blocks nothing). The order is
- * kept for half a minute, so a burst of calls asks once.
+ * `hubs` with the ones answering `/info` now first, in the list's order, all
+ * asked at once: a step that stops at its first success then never waits on a
+ * hub that is down (having several home hubs is so that one down blocks
+ * nothing). A hub that did not answer is passed over for half a minute, so a
+ * burst of calls does not wait on it each time.
  */
 export async function answeringFirst(hubs: string[]): Promise<string[]> {
-  const key = hubs.join("\n");
-  if (answering?.key === key && Date.now() - answering.at < ANSWERING_FOR_MS) return answering.order;
-  const answers = await fromEveryHub(hubs, (h) => hubInfo(h, CALL));
-  const order = [...answers.filter((a) => a.ok), ...answers.filter((a) => !a.ok)].map((a) => trim(a.hubUrl));
-  answering = { key, at: Date.now(), order };
-  return order;
+  const all = hubs.map(trim);
+  const ask = all.filter((h) => !isDown(h));
+  const answers = await fromEveryHub(ask, (h) => hubInfo(h, CALL));
+  const up = answers.filter((a) => a.ok).map((a) => trim(a.hubUrl));
+  for (const a of answers) {
+    if (a.ok) continue;
+    const hub = trim(a.hubUrl);
+    if (!down.has(hub)) {
+      down.set(hub, Date.now());
+      for (const fn of downListeners) fn(hub);
+    }
+  }
+  return [...up, ...all.filter((h) => !up.includes(h))];
 }
 
 /** The session on a home hub this client is connected to as a member, one that answers first. */
