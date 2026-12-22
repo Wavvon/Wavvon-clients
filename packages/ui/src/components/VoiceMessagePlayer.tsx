@@ -21,12 +21,15 @@ export function VoiceMessagePlayer({ url, name, hubUrl, upload }: { url: string;
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
 
+  // Primitives, not `upload`: the caller builds a fresh object every render.
+  const uploadId = upload?.id;
+  const allianceId = upload?.allianceId;
   useEffect(() => {
     const hub = () => publicHub(hubUrl, 30_000);
-    const bytes = upload
-      ? (upload.allianceId
-          ? hub().GET("/alliances/{alliance_id}/uploads/{id}", { params: { path: { alliance_id: upload.allianceId, id: upload.id } }, parseAs: "arrayBuffer" })
-          : hub().GET("/uploads/{id}", { params: { path: { id: upload.id } }, parseAs: "arrayBuffer" }))
+    const bytes = uploadId
+      ? (allianceId
+          ? hub().GET("/alliances/{alliance_id}/uploads/{id}", { params: { path: { alliance_id: allianceId, id: uploadId } }, parseAs: "arrayBuffer" })
+          : hub().GET("/uploads/{id}", { params: { path: { id: uploadId } }, parseAs: "arrayBuffer" }))
           .then(({ data }) => (data ? (data as unknown as ArrayBuffer) : Promise.reject(new Error("no voice message"))))
       : url.startsWith("data:")
         ? fetch(url).then((r) => r.arrayBuffer())
@@ -42,7 +45,7 @@ export function VoiceMessagePlayer({ url, name, hubUrl, upload }: { url: string;
       })
       .catch(() => { /* no waveform: the bars stay flat and the element still plays */ });
     return () => { cancelled = true; };
-  }, [hubUrl, upload?.id, upload?.allianceId, url]);
+  }, [hubUrl, uploadId, allianceId, url]);
 
   useEffect(() => { if (audioRef.current) audioRef.current.playbackRate = speed; }, [speed]);
 
