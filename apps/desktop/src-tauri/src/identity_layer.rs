@@ -31,6 +31,20 @@ pub(crate) fn call_opts(state: &AppState) -> HubCallOptions {
     crate::http::hub_call_opts(&state.http_client)
 }
 
+/// `hubs` with the ones answering `/info` now first, all asked at once: a
+/// step that stops at its first success then never waits on a hub that is
+/// down (having several home hubs is so that one down blocks nothing).
+pub(crate) async fn answering_first(state: &AppState, hubs: &[String]) -> Vec<String> {
+    let opts = call_opts(state);
+    let opts = &opts;
+    let answers = wavvon_sdk::from_every_hub(hubs, |h| async move {
+        wavvon_sdk::hub_info(&h, opts).await.map(|_| ())
+    })
+    .await;
+    let (up, down): (Vec<_>, Vec<_>) = answers.into_iter().partition(|(_, r)| r.is_ok());
+    up.into_iter().chain(down).map(|(h, _)| h).collect()
+}
+
 /// The SDK's refusals in the words the frontend matches on.
 pub(crate) fn sdk_err(e: wavvon_sdk::Error) -> String {
     match e {
@@ -423,13 +437,14 @@ pub(crate) async fn start(state: &AppState, app: &AppHandle) -> Result<(), Strin
     Err(last.unwrap_or_else(|| NOT_ON_HOME_HUB.to_string()))
 }
 
-/// The home hubs this client has a session on, in the list's order.
+/// The home hubs this client has a session on, those answering first.
 async fn home_hubs_on(state: &AppState) -> Result<Vec<(Client, String)>, String> {
     let hubs = read_own_home_hubs(state, false).await?;
     if hubs.is_empty() {
         return Err(NO_HOME_HUB.into());
     }
-    let on: Vec<(Client, String)> = hubs
+    let on: Vec<(Client, String)> = answering_first(state, &hubs)
+        .await
         .iter()
         .filter_map(|u| client_on(state, u).map(|c| (c, u.clone())))
         .collect();
@@ -761,8 +776,13 @@ async fn read_state(state: &AppState) -> Result<IdentityState, String> {
     let mut recoveries: Vec<RecoveryRequestOnHub> = Vec::new();
     if let Some(hubs) = home_hubs.as_ref().filter(|h| !h.is_empty()) {
         let mut answered = false;
-        for hub in hubs {
-            match get_recovery_policy(hub, &id, &opts).await {
+        let (id, opts) = (&id, &opts);
+        let policies = wavvon_sdk::from_every_hub(hubs, |hub| async move {
+            get_recovery_policy(&hub, id, opts).await
+        })
+        .await;
+        for (hub, answer) in policies {
+            match answer {
                 Ok(p) => {
                     answered = true;
                     if let Some(p) = p {
@@ -771,16 +791,22 @@ async fn read_state(state: &AppState) -> Result<IdentityState, String> {
                         }
                     }
                 }
-                Err(_) => unreachable.push(hub.clone()),
+                Err(_) => unreachable.push(hub),
             }
         }
         policy_known = answered;
-        for hub in hubs {
-            if unreachable.contains(hub) {
-                continue;
-            }
+        let reachable: Vec<String> = hubs
+            .iter()
+            .map(|h| trim(h))
+            .filter(|h| !unreachable.contains(h))
+            .collect();
+        let lists = wavvon_sdk::from_every_hub(&reachable, |hub| async move {
+            list_recovery_requests(&hub, id, opts).await
+        })
+        .await;
+        for (hub, list) in lists {
             // Another home hub answers for the same requests.
-            let Ok(list) = list_recovery_requests(hub, &id, &opts).await else {
+            let Ok(list) = list else {
                 continue;
             };
             for v in list {

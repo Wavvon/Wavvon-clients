@@ -9,6 +9,7 @@ import {
   decryptBackup,
   deviceFingerprint,
   enrolRecoveryTotp,
+  fromEveryHub,
   getRecoveryGuardians,
   getPasskeyLookup,
   getRecoveryPolicy,
@@ -69,11 +70,23 @@ async function clientOn(hubUrl: string): Promise<WavvonClient | null> {
 
 async function currentPolicy(identityId: string, hubs: string[]): Promise<RecoveryPolicy | null> {
   let best: RecoveryPolicy | null = null;
-  for (const h of hubs) {
-    const p = await getRecoveryPolicy(h, identityId, CALL).catch(() => null);
+  for (const a of await fromEveryHub(hubs, (h) => getRecoveryPolicy(h, identityId, CALL))) {
+    const p = a.ok ? a.value : null;
     if (p && (!best || p.sequence > best.sequence)) best = p;
   }
   return best;
+}
+
+/** What `f` answers on every home hub with a session, all asked at once; a hub that fails is left out. */
+async function onEveryClient<T>(hubs: string[], f: (client: WavvonClient) => Promise<T>): Promise<{ hub: string; value: T }[]> {
+  const clients = new Map<string, WavvonClient>();
+  for (const hub of hubs) {
+    const client = await clientOn(hub);
+    if (client) clients.set(hub, client);
+  }
+  const answers = await fromEveryHub([...clients.keys()], (hub) => f(clients.get(hub)!));
+  const keys = [...clients.keys()];
+  return answers.flatMap((a, i) => (a.ok ? [{ hub: keys[i]!, value: a.value }] : []));
 }
 
 /**
@@ -118,11 +131,8 @@ export function recoverySetupActions(): RecoverySetupActions {
 
   async function passkeyBaseline(identityId: string): Promise<Map<string, Set<string>>> {
     const baseline = new Map<string, Set<string>>();
-    for (const hub of await readOwnHomeHubs()) {
-      const client = await clientOn(hub);
-      if (!client) continue;
-      const list = await listRecoveryPasskeys(client, identityId).catch(() => []);
-      baseline.set(hub, new Set(list.map((p) => p.credential.credential_id_hex)));
+    for (const { hub, value } of await onEveryClient(await readOwnHomeHubs(), (c) => listRecoveryPasskeys(c, identityId))) {
+      baseline.set(hub, new Set(value.map((p) => p.credential.credential_id_hex)));
     }
     return baseline;
   }
@@ -145,7 +155,9 @@ export function recoverySetupActions(): RecoverySetupActions {
     const keys = await ownKeys();
     const home_hubs = await policyHubs(await readOwnHomeHubs(), CALL);
     let seen = knownPolicySeq();
-    for (const h of home_hubs) seen = Math.max(seen, (await getRecoveryPolicy(h.url, keys.identityId, CALL).catch(() => null))?.sequence ?? 0);
+    for (const a of await fromEveryHub(home_hubs.map((h) => h.url), (h) => getRecoveryPolicy(h, keys.identityId, CALL))) {
+      if (a.ok) seen = Math.max(seen, a.value?.sequence ?? 0);
+    }
     return {
       keys,
       body: {
@@ -179,11 +191,8 @@ export function recoverySetupActions(): RecoverySetupActions {
     async adminHubs(urls) {
       const keys = await ownKeys();
       const out: { url: string; text: string | null }[] = [];
-      for (const url of urls) {
-        const client = await clientOn(url);
-        if (!client) continue;
-        const g = await getRecoveryGuardians(client, keys.identityId).catch(() => null);
-        if (g?.offers_admin_guardian) out.push({ url, text: g.admin_guardian_text ?? null });
+      for (const { hub, value: g } of await onEveryClient(urls, (c) => getRecoveryGuardians(c, keys.identityId))) {
+        if (g.offers_admin_guardian) out.push({ url: hub, text: g.admin_guardian_text ?? null });
       }
       return out;
     },
@@ -230,11 +239,9 @@ export function recoverySetupActions(): RecoverySetupActions {
       if (!entry?.baseline) return [];
       const data: string[] = [];
       const hubs: string[] = [];
-      for (const hub of await readOwnHomeHubs()) {
-        const client = await clientOn(hub);
-        if (!client) continue;
+      for (const { hub, value: list } of await onEveryClient(await readOwnHomeHubs(), (c) => listRecoveryPasskeys(c, keys.identityId))) {
         const known = entry.baseline.get(hub) ?? new Set<string>();
-        const fresh = (await listRecoveryPasskeys(client, keys.identityId).catch(() => [])).find((p) => !known.has(p.credential.credential_id_hex));
+        const fresh = list.find((p) => !known.has(p.credential.credential_id_hex));
         if (fresh) {
           data.push(fresh.datum);
           hubs.push(hub);

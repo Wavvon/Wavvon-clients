@@ -90,10 +90,15 @@ async fn pull_checked(
         return Err("no home hub returned the prefs blob this account has already seen".into());
     }
     let id = sync.identity_id();
-    for hub in hubs {
-        if !matches!(get_prefs_blob(hub, &id, opts).await, Ok(None)) {
-            return Err("no home hub answered with a current prefs blob".to_string());
-        }
+    let id = &id;
+    let answers =
+        wavvon_sdk::from_every_hub(
+            hubs,
+            |hub| async move { get_prefs_blob(&hub, id, opts).await },
+        )
+        .await;
+    if answers.iter().any(|(_, a)| !matches!(a, Ok(None))) {
+        return Err("no home hub answered with a current prefs blob".to_string());
     }
     Ok(None)
 }
