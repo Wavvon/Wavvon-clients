@@ -7,6 +7,7 @@ import { GUARDIAN_KIND_KEY, WAIT_DAY_CHOICES } from "../../identityTypes";
 import { QrCode } from "./QrCode";
 import { FriendGuardianEnrol, type FriendGuardianActions } from "./FriendGuardianEnrol";
 import { HubCardContext } from "../HubCardPopover";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 // The recovery setup of identity-control-ux.md §3, master only: home hubs,
 // guardians, how many must agree, the wait, and a review that signs. Every
@@ -319,7 +320,7 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
           ) : (
             <p className="muted">{t("identity.wizard.hubs.must_join")}</p>
           )}
-          {error && <p className="error-text" role="alert">{error}</p>}
+          {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
           <div className="st-actions">
             <button type="button" className="btn-small" onClick={onClose}>{t("modal.cancel")}</button>
             {!hubsDirty && savedHubs.length > 0 ? (
@@ -407,7 +408,7 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
             </div>
           )}
 
-          {error && <p className="error-text" role="alert">{error}</p>}
+          {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
           <div className="st-actions">
             <button type="button" className="btn-small" onClick={onClose}>{t("modal.cancel")}</button>
             {start === "hubs" && <button type="button" className="btn-small" onClick={() => setStep("hubs")}>{t("identity.wizard.back")}</button>}
@@ -483,7 +484,7 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
           ))}
           {review?.refusal && <p className="error-text" role="alert">{t("identity.wizard.review.refused", { reason: review.refusal })}</p>}
           {!review && <p className="muted">{t("modal.loading")}</p>}
-          {error && <p className="error-text" role="alert">{error}</p>}
+          {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
           <div className="st-actions">
             <button type="button" className="btn-small" onClick={() => setStep("wait")}>{t("identity.wizard.back")}</button>
             <button type="button" className="btn-small btn-primary" disabled={busy || !review || !!review.refusal} onClick={() => void sign()}>
@@ -791,7 +792,7 @@ function EnrolOwn({ kind, identityId, homeHubs, adminOffered, actions, onAdded, 
       )}
 
       {busy && !phrase && !totp && !passkey && kind !== "admin" && <p className="muted">{t("modal.loading")}</p>}
-      {error && <p className="error-text" role="alert">{error}</p>}
+      {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
       {error && kind !== "admin" && !phrase && !totp && !passkey && (
         <div className="st-actions"><button type="button" className="btn-small" onClick={onCancel}>{t("modal.cancel")}</button></div>
       )}

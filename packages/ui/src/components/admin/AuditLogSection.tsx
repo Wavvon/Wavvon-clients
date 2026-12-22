@@ -5,6 +5,7 @@ import type { AuditLogEntry, AuditLogPage } from "../../types";
 import { ErrorRetry } from "../ErrorRetry";
 import { SettingsCard } from "../settings/voice/SettingsCard";
 import { useNames, type NameSource } from "./useNames";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 export interface AuditLogQuery {
   cursor?: number;
@@ -217,7 +218,7 @@ export function AuditLogSection({ actions, members, channels, names, canFilterSt
           ))}
         </select>
       </div>
-      {error && entries.length > 0 && <p className="error-text">{error}</p>}
+      {error && entries.length > 0 && <p className="error-text">{hubErrorText(error)}</p>}
 
       {entries.length === 0 && !loading && error ? (
         <ErrorRetry message={error} onRetry={() => load()} />

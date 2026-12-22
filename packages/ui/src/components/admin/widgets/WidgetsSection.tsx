@@ -8,6 +8,7 @@ import { WidgetList } from "./WidgetList";
 import type { VoiceRoom } from "./WidgetPartEditors";
 import { copyName, forHub, matchesQuery, newWidgetInput, toInput, widgetEmbedCode } from "./widgetModel";
 import type { SavedWidget, WidgetActions, WidgetInput } from "./widgetModel";
+import { errorText, hubErrorText } from "../../../utils/hubErrorText";
 
 interface Props {
   hubUrl: string;
@@ -18,7 +19,7 @@ interface Props {
 }
 
 function message(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  return errorText(e);
 }
 
 /** What the editor dialog is open on: a saved widget, or a new one not created yet. */
@@ -111,7 +112,7 @@ export function WidgetsSection({ hubUrl, actions, invites, onCreateInvite, voice
           {t("hub.admin.widgets.new")}
         </button>
       </div>
-      {error && <p role="alert" className="error-text">{error}</p>}
+      {error && <p role="alert" className="error-text">{hubErrorText(error)}</p>}
       <WidgetList
         widgets={shown}
         renamingId={renamingId}

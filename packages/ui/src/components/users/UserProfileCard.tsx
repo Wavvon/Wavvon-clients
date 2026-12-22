@@ -16,6 +16,7 @@ import { CrestMark } from "./CrestMark";
 import { MemberBadgeChip } from "./MemberBadgeChip";
 import { hubMark, hubStanding } from "../../utils/hubTrust";
 import type { HubStanding, HubTrustControl } from "../../utils/hubTrust";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 const ACTIVITIES_MAX = 500;
 
@@ -152,7 +153,7 @@ export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClos
       await actions.saveMyProfile(activeHubId, fields);
       setProfile((p) => (p ? { ...p, ...fields } : p));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setSaving(false);
     }
@@ -195,7 +196,7 @@ export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClos
           <CloseIcon size={13} />
         </button>
 
-        {error && <p style={{ color: "var(--danger)", padding: 24 }}>{error}</p>}
+        {error && <p style={{ color: "var(--danger)", padding: 24 }}>{hubErrorText(error)}</p>}
 
         {!profile && !error && (
           <p className="muted" style={{ textAlign: "center", padding: 24 }}>

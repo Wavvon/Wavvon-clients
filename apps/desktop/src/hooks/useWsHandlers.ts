@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { formatPubkey } from "@wavvon/core";
@@ -105,6 +105,10 @@ export function useWsHandlers({
   onSoundboardPlayed,
   onSessionLost,
 }: WsHandlersParams) {
+  // The listeners are registered once: they read the hub list through a ref,
+  // or a reconnect would name the hubs as they were at mount.
+  const hubsRef = useRef(hubs);
+  hubsRef.current = hubs;
   useEffect(() => {
     const scope = listenerScope();
     // By prefix, not by voiceVisitIdRef: the room answers voice_joined before
@@ -128,12 +132,12 @@ export function useWsHandlers({
               const was = prev[hub_id];
               const next = { ...prev, [hub_id]: connected };
               if (hub_id === activeHubIdRef.current) {
-                const hubName = hubs.find((h) => h.hub_id === hub_id)?.hub_name ?? "hub";
+                const hubName = hubsRef.current.find((h) => h.hub_id === hub_id)?.hub_name ?? "hub";
                 if (connected && was === false) {
                   setToast(i18n.t("toast.reconnected"));
-                  setAssertiveAnnouncement(`Reconnected to ${hubName}.`);
+                  setAssertiveAnnouncement(i18n.t("toast.reconnected_announce", { hub: hubName }));
                 } else if (!connected && was !== false) {
-                  setAssertiveAnnouncement(`Disconnected from ${hubName}. Reconnecting…`);
+                  setAssertiveAnnouncement(i18n.t("toast.disconnected_announce", { hub: hubName }));
                 }
               }
               return next;
@@ -455,7 +459,7 @@ export function useWsHandlers({
         listen<AppOpenEvent & { hub_id: string }>("app-open", (event) => {
           if (event.payload.hub_id !== activeHubIdRef.current) return;
           const hubId = event.payload.hub_id;
-          const hubUrl = hubs.find((h) => h.hub_id === hubId)?.hub_url ?? "";
+          const hubUrl = hubsRef.current.find((h) => h.hub_id === hubId)?.hub_url ?? "";
           const { hub_id: _hub_id, ...ev } = event.payload;
           onBotAppOpen(ev as AppOpenEvent, hubUrl);
         })

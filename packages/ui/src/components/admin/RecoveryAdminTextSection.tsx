@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ErrorRetry } from "../ErrorRetry";
 import { useDraftSection } from "../settings/SettingsDraft";
 import { SettingsListRow } from "../settings/SettingsListRow";
+import { errorText } from "../../utils/hubErrorText";
 
 /** The hub's own limit on the text, in characters. */
 export const RECOVERY_ADMIN_TEXT_MAX = 1000;
@@ -30,7 +31,7 @@ export function RecoveryAdminTextSection({ actions }: { actions: RecoveryAdminTe
       setText(v);
       setLoadError(null);
     } catch (e) {
-      setLoadError(e instanceof Error ? e.message : String(e));
+      setLoadError(errorText(e));
     }
   }
 

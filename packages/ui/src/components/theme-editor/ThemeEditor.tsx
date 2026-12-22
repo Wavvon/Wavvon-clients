@@ -18,6 +18,7 @@ import { dottedRule, PART_IDS, roleUsage, rolesOfPart, type PartId } from "./pre
 import { RolePopover } from "./RolePopover";
 import { ThemePreview } from "./ThemePreview";
 import { CHIP_LABEL, MODE_LABEL, PART_LABEL } from "./themeLabels";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 export interface ThemeSeed {
   /** The id the theme is saved under; null for one that does not exist yet. */
@@ -39,7 +40,7 @@ interface Props {
 
 type Popover = { kind: "part"; part: PartId } | { kind: "all" } | { kind: "background" } | { kind: "media" } | { kind: "layout" };
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const message = (e: unknown) => (errorText(e));
 
 function backgroundLayer(pkg: ThemePackage, url: string | null, color: string): CSSProperties | undefined {
   const bg = pkg.manifest.background;
@@ -212,7 +213,7 @@ export function ThemeEditor({ seed, breadcrumb, mainLabel, onMain, onClose, init
           <button type="button" className="btn-small primary" disabled={busy || draft.manifest.name.trim() === ""} onClick={() => void submit().catch(() => {})}>{mainLabel}</button>
           <button type="button" className="tr-close" aria-label={t("modal.close")} onClick={() => void requestClose()}><CloseIcon size={18} /></button>
         </header>
-        {error && <p role="alert" className="tr-status bad">{error}</p>}
+        {error && <p role="alert" className="tr-status bad">{hubErrorText(error)}</p>}
         <div className="te-work">
           <style>{rules}</style>
           <div className="te-stage-wrap" ref={stageRef} onClick={onStageClick} onKeyDown={onStageClick} role="presentation">

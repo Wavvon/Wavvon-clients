@@ -7,6 +7,7 @@ import { SettingsCard } from "../settings/voice/SettingsCard";
 import { ColorSwatchPicker } from "./ColorSwatchPicker";
 import { allianceBaseRoleId, type AllianceRoleActions } from "./allianceRoleActions";
 import { roleChipStyle } from "./peopleFormat";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 /** An unsaved change to one role; absent keys are untouched. */
 export interface AllianceRoleEdit {
@@ -47,7 +48,7 @@ interface Props {
 }
 
 function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  return errorText(e);
 }
 
 /** The pill a role is drawn as; the base role is neutral. */
@@ -134,7 +135,7 @@ export function AllianceRolesBlock({ allianceId, actions, shared, draft }: Props
     return (
       <div className="vs-group">
         <h2 className="vs-group-title">{t("hub.admin.links.alliance.roles.title")}</h2>
-        {error ? <p className="vs-error" role="alert">{error}</p> : <p className="muted">{t("alliances.loading")}</p>}
+        {error ? <p className="vs-error" role="alert">{hubErrorText(error)}</p> : <p className="muted">{t("alliances.loading")}</p>}
       </div>
     );
   }
@@ -236,7 +237,7 @@ export function AllianceRolesBlock({ allianceId, actions, shared, draft }: Props
         </div>
       </SettingsCard>
       <p className="lk-note">{t("hub.admin.links.alliance.roles.note")}</p>
-      {error && <p className="vs-error" role="alert">{error}</p>}
+      {error && <p className="vs-error" role="alert">{hubErrorText(error)}</p>}
     </div>
   );
 }

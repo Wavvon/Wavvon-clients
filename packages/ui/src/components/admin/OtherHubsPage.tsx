@@ -9,6 +9,7 @@ import { SettingsListRow } from "../settings/SettingsListRow";
 import { SettingsCard, SettingsCardRow } from "../settings/voice/SettingsCard";
 import { BlocklistChips } from "./BlocklistChips";
 import { LockedGroup } from "../settings/LockedGroup";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 /** The hub's discovery tags (edited on the hub card) and the badges between hubs. */
 export interface ServerTagsSectionActions {
@@ -33,7 +34,7 @@ export interface CrestPolicyActions {
 const POLICIES: CrestPolicy["policy"][] = ["all", "allies", "none"];
 
 function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  return errorText(e);
 }
 
 function hostOf(url: string): string {
@@ -158,7 +159,7 @@ export function OtherHubsPage({ crest, crestReason, badges: actions, badgesReaso
           <h2 className="vs-group-title">{t("hub.admin.links.other.crests")}</h2>
           <SettingsCard>
             {saved === null ? (
-              crestError ? <p className="vs-error" role="alert">{crestError}</p> : <p className="muted md-empty">{t("alliances.loading")}</p>
+              crestError ? <p className="vs-error" role="alert">{hubErrorText(crestError)}</p> : <p className="muted md-empty">{t("alliances.loading")}</p>
             ) : (
               <>
                 <SettingsCardRow title={t("hub.admin.links.other.which")}>
@@ -257,7 +258,7 @@ export function OtherHubsPage({ crest, crestReason, badges: actions, badgesReaso
           </div>
         </>
       )}
-      {error && <p className="vs-error" role="alert">{error}</p>}
+      {error && <p className="vs-error" role="alert">{hubErrorText(error)}</p>}
     </section>
   );
 }

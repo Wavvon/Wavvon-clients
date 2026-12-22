@@ -1,19 +1,40 @@
-import i18n from "@wavvon/i18n";
+import i18n, { refusalOf } from "@wavvon/i18n";
 
-const MISSING_PERMISSION = /^(?:\d{3}:\s*)?(?:Error:\s*)?Missing permission:\s*([\w.]+)\s*$/;
-const KNOWN: [RegExp, string][] = [
-  [/^(?:\d{3}:\s*)?(?:Error:\s*)?Invalid invite code\s*$/, "errors.hub.invalid_invite"],
-  [/^(?:\d{3}:\s*)?(?:Error:\s*)?Rate limit exceeded\s*$/, "errors.hub.rate_limited"],
-];
+/** What wraps a refusal on its way here: a status, "Error:", the SDK's "hub answered 409:". */
+const WRAPPER = /^(?:hub answered \d{3}:\s*|\d{3}:\s*|Error:\s*)*/;
+const MISSING_PERMISSION = /^Missing permission:\s*([\w.]+)\s*$/;
 
-/** A refusal the hub words in English, in the reader's language. Anything the
- *  hub says that is not one of these few stays as it came. */
-export function hubErrorText(message: string): string {
-  const perm = MISSING_PERMISSION.exec(message);
+function unwrap(message: string): string {
+  const text = message.replace(WRAPPER, "").trim();
+  try {
+    const body: unknown = JSON.parse(text);
+    if (body && typeof body === "object" && typeof (body as { error?: unknown }).error === "string") {
+      return (body as { error: string }).error;
+    }
+  } catch {
+    // plain text
+  }
+  return text;
+}
+
+/** A hub's refusal in the reader's language, by its fixed code (Wavvon-server#633).
+ *  Text that is no refusal the client knows stays as it came. */
+export function hubErrorText(message: string | null | undefined): string {
+  if (!message) return "";
+  const text = unwrap(message);
+  const perm = MISSING_PERMISSION.exec(text);
   if (perm) {
     const label = i18n.t(`hub.admin.roles.perm.${perm[1]}`, { defaultValue: perm[1] });
     return i18n.t("errors.hub.missing_permission", { permission: label });
   }
-  const known = KNOWN.find(([re]) => re.test(message));
-  return known ? i18n.t(known[1]) : message;
+  const refusal = refusalOf(text);
+  if (!refusal || !i18n.exists(`refusal.${refusal.code}`)) return message;
+  return i18n.t(`refusal.${refusal.code}`, Object.fromEntries(refusal.args.map((a, i) => [String(i), a])));
+}
+
+/** What a caught error says to the person reading it: a hub's refusal in
+ *  their language, anything else as it came. For display only: code that
+ *  branches on a refusal reads `e.message` itself. */
+export function errorText(e: unknown): string {
+  return hubErrorText(e instanceof Error ? e.message : String(e));
 }

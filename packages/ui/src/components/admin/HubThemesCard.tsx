@@ -7,6 +7,7 @@ import { useConfirm } from "../ConfirmDialog";
 import { NewThemeDialog, type OwnTheme } from "../theme-editor/NewThemeDialog";
 import { ThemeEditor, type ThemeSeed } from "../theme-editor/ThemeEditor";
 import { builtinColors, manifestColors, ThemeTiles, type TileTheme } from "../settings/appearance/ThemeTiles";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 interface Props {
   actions: HubThemeActions;
@@ -16,7 +17,7 @@ interface Props {
 
 type Session = { kind: "new" } | { kind: "edit"; seed: ThemeSeed };
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const message = (e: unknown) => (errorText(e));
 
 /** The hub's collection of themes as tiles, one in use, each editable in the same editor as the user's own. */
 export function HubThemesCard({ actions, store = deviceThemeStore }: Props) {
@@ -129,7 +130,7 @@ export function HubThemesCard({ actions, store = deviceThemeStore }: Props) {
           onNew={() => setSession({ kind: "new" })}
         />
       )}
-      {error && <p role="alert" className="error-text">{error}</p>}
+      {error && <p role="alert" className="error-text">{hubErrorText(error)}</p>}
       {dialog}
       {session?.kind === "new" && (
         <NewThemeDialog

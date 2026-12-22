@@ -3,6 +3,7 @@ import { loadIdentity } from "@identity/index";
 import { getHomeHubDesignation, leaveHub, hubSupports, readInfo } from "@platform";
 import { homeHubStatus } from "@wavvon/ui";
 import type { Hub } from "@shared/types";
+import { errorText } from "@wavvon/ui";
 
 interface Pending {
   hubId: string;
@@ -72,7 +73,7 @@ export function useRemoveHubConfirm(removeHub: (hubId: string) => Promise<void>,
     try {
       await leaveHub(hubId);
     } catch (e) {
-      onError(e instanceof Error ? e.message : String(e));
+      onError(errorText(e));
       return;
     }
     await removeHub(hubId);

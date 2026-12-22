@@ -7,6 +7,7 @@ import { SettingsCard } from "../settings/voice/SettingsCard";
 import { SettingsListRow } from "../settings/SettingsListRow";
 import { useNames, type NameSource } from "./useNames";
 import type { BanInfo, BanlistOverride, BanlistSource, FederatedBanEntry } from "../../types";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 export interface FederatedBanlistActions {
   getBanlistSettings: () => Promise<{ publish_banlist: boolean; sources: BanlistSource[] }>;
@@ -68,7 +69,7 @@ export function BansPage({ bans, onUnban, banlist, names }: Props) {
       setPublish(settings.publish_banlist);
       setOverrides(ov);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     }
   }
 
@@ -99,7 +100,7 @@ export function BansPage({ bans, onUnban, banlist, names }: Props) {
       after?.();
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setBusy(null);
     }
@@ -112,7 +113,7 @@ export function BansPage({ bans, onUnban, banlist, names }: Props) {
     try {
       await onUnban(pk);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setBusy(null);
     }
@@ -126,7 +127,7 @@ export function BansPage({ bans, onUnban, banlist, names }: Props) {
     try {
       setEntries(await banlist.getBanlistEntries(s.issuer_pubkey));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     }
   }
 
@@ -147,7 +148,7 @@ export function BansPage({ bans, onUnban, banlist, names }: Props) {
     <section>
       <h1>{t("settings.menu.hub.bans")}</h1>
       <p className="st-lead">{t("hub.admin.mod.bans.lead")}</p>
-      {error && <p className="error-text" role="alert">{error}</p>}
+      {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
 
       <div className="vs-group">
         <h2 className="vs-group-title">{t("hub.admin.mod.bans.ours")}</h2>

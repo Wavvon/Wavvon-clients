@@ -8,6 +8,7 @@ import { EventStagingPanel } from "./EventStagingPanel";
 import { reminderMinutesToOffset } from "../../utils/events";
 import { CloseIcon } from "../Icons";
 import { useConfirm } from "../ConfirmDialog";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 /** Staging (organizer move-members) capability bundle — omitted entirely on
  *  platforms with no voice-move wiring (events.md §7.1 is web-only today). */
@@ -69,7 +70,7 @@ export function EventCard({
       setMyStatus(status);
       onUpdate({ ...event, rsvp_counts: nextCounts, my_rsvp: status });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setSaving(false);
     }
@@ -182,7 +183,7 @@ export function EventCard({
         onSlotsChange={(slots) => onUpdate({ ...event, slots })}
       />
 
-      {error && <p style={{ color: "var(--danger)", fontSize: "var(--text-xs)", marginTop: 4 }}>{error}</p>}
+      {error && <p style={{ color: "var(--danger)", fontSize: "var(--text-xs)", marginTop: 4 }}>{hubErrorText(error)}</p>}
     </div>
   );
 }

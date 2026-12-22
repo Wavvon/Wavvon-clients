@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { getActiveHubId, redeemInvite } from "@platform";
 import { MULTI_HUB } from "../constants";
 import { handoffTargetUrl } from "../utils/handoffTarget";
+import { errorText } from "@wavvon/ui";
 
 const INVALID_KEY = {
   malformed: "hub.invite_param.malformed",
@@ -97,7 +98,7 @@ export function usePathInviteHandoff({
         // that does.
         void redeemInvite(code)
           .then(() => loadHubData())
-          .catch((e: unknown) => showHubError(e instanceof Error ? e.message : String(e)));
+          .catch((e: unknown) => showHubError(errorText(e)));
       } else {
         // No session: the welcome screen joins the hub serving this page, and
         // parseHubInput lifts the code out of whatever URL it is handed — so

@@ -6,6 +6,7 @@ import { baseTokens } from "../../themes/previewVars";
 import { buildSeed, type SeedSource } from "../../themes/themeSeed";
 import { FocusTrap } from "../FocusTrap";
 import { MODE_LABEL, VARIANT_LABEL } from "./themeLabels";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 type Start = "current" | "builtin" | "own" | "file";
 
@@ -29,7 +30,7 @@ interface Props {
   onOpen: (pkg: ThemePackage) => void;
 }
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const message = (e: unknown) => (errorText(e));
 
 /** "Nuovo tema": a name, what to start from and which variants, then the editor. */
 export function NewThemeDialog({ inUse, currentLabel, currentNone, own, onCancel, onOpen }: Props) {
@@ -117,7 +118,7 @@ export function NewThemeDialog({ inUse, currentLabel, currentNone, own, onCancel
               </label>
             ))}
           </span>
-          {error && <p role="alert" className="tr-dialog-note bad">{error}</p>}
+          {error && <p role="alert" className="tr-dialog-note bad">{hubErrorText(error)}</p>}
           <div className="confirm-modal-actions">
             <button type="button" className="btn-secondary" onClick={onCancel}>{t("modal.cancel")}</button>
             <button type="button" className="btn-primary" disabled={!ready} onClick={open}>{t("themeeditor.new.open")}</button>

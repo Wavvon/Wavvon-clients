@@ -683,7 +683,7 @@ export {
   serializeStatusColours,
 } from "./themes/statusColours";
 export type { StatusColours } from "./themes/statusColours";
-export { hubErrorText } from "./utils/hubErrorText";
+export { hubErrorText, errorText } from "./utils/hubErrorText";
 export { FORUM_CHANGED } from "./utils/forumChanged";
 export { RECOVERY_QUEUE_CHANGED } from "./utils/recoveryQueueChanged";
 

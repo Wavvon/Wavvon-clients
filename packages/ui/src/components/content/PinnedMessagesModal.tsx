@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { formatPubkey, formatRelative } from "@wavvon/core";
 import { FocusTrap } from "../FocusTrap";
 import { CloseIcon, PinIcon } from "../Icons";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 /** One entry of `GET /channels/{id}/pins` — matches the hub's `PinResponse`. */
 export type PinnedMessageEntry = components["schemas"]["PinnedMessage"];
@@ -85,7 +86,7 @@ export function PinnedMessagesModal({
 
         <div style={{ flex: 1, overflowY: "auto", padding: 16 }}>
           {loading && <p className="muted" style={{ textAlign: "center" }}>{t("message.pinned.loading")}</p>}
-          {error && <p style={{ color: "var(--danger)" }}>{error}</p>}
+          {error && <p style={{ color: "var(--danger)" }}>{hubErrorText(error)}</p>}
           {!loading && !error && pins.length === 0 && (
             <p className="muted" style={{ textAlign: "center", padding: 16 }}>{t("message.pinned.empty")}</p>
           )}

@@ -12,6 +12,7 @@ import { SettingsCard, SettingsCardRow } from "../settings/voice/SettingsCard";
 import type { RolesSectionActions } from "./RolesSection";
 import { StickerStorageSection, type StickerStorageActions } from "./StickerStorageSection";
 import { PackView } from "./StickerPackPage";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 export interface StickerPacksActions {
   listPacks: () => Promise<StickerPack[]>;
@@ -324,7 +325,7 @@ export function StickersPage({ hubUrl, packs: packActions, settings: settingsAct
             )}
           </SettingsCard>
         )}
-        {error && <p className="vs-error" role="alert">{error}</p>}
+        {error && <p className="vs-error" role="alert">{hubErrorText(error)}</p>}
       </div>
     </section>
   );

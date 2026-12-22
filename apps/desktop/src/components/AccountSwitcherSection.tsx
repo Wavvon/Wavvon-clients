@@ -14,6 +14,7 @@ import {
   SWITCH_BLOCKED_COOLDOWN,
   type AccountSummary,
 } from "../accounts/store";
+import { hubErrorText } from "@wavvon/ui";
 
 // The accounts on this device, drawn by the shared AccountList and wired
 // straight into the Rust accounts.rs commands.
@@ -135,7 +136,7 @@ export function AccountSwitcherSection({ onClearLocalData, canExportArchive, arc
       accountNotices={
         <>
           {dialog}
-          {error && <p className="error-text">{error}</p>}
+          {error && <p className="error-text">{hubErrorText(error)}</p>}
           {loading && <p className="muted">{t("modal.loading")}</p>}
           {exporting && (
             <ExportIdentityModal
