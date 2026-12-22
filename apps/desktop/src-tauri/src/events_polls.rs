@@ -249,7 +249,8 @@ pub(crate) async fn vote_poll(
     // `votePoll` needs the updated `Poll` back for optimistic UI (same
     // contract as web's `votePoll` in platform/commands/polls.ts). Re-fetch
     // via GET /polls/:poll_id (PollWithTotals: the poll fields flattened into
-    // the body, `options` as a JSON-encoded string, plus separate
+    // the body, `options` a list, or a JSON-encoded string from a hub before
+    // 0.13, plus separate
     // `totals`/`your_vote`) and reshape
     // into the flat `Poll` client type.
     let raw: serde_json::Value = hub
