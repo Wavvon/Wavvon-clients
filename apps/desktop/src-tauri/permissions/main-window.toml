@@ -290,6 +290,7 @@ commands.allow = [
   "get_dm_messages",
   "send_dm",
   "send_dm_guardian",
+  "send_dm_item",
   "update_dm_blocks",
   "dm_security_state",
   "dm_accept_identity",

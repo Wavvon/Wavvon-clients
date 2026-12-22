@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { getDmMessages, sendDm, createConversation, getConversation, HubApiError, acceptDeviceKey, acceptIdentityHead, dmSecurityState, onDmNotice } from "@platform";
+import { sendDmMessage } from "../platform/commands/dms";
 import { answerGuardianInvite, checkGuardianAnswers, guardianAnswers as readGuardianAnswers, onGuardianInvitesChanged } from "../platform/guardianInvites";
-import { useDmDrafts, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
+import { useDmDrafts, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
 import { loadDmPeerNames, rememberDmPeerName } from "../utils/dmPeerNames";
 import type { Conversation, DmMessage } from "@shared/types";
 
@@ -28,6 +29,8 @@ function toDmMessages(msgs: Awaited<ReturnType<typeof getDmMessages>>): DmMessag
     is_encrypted: m.is_encrypted,
     delivery_failed: m.delivery_failed,
     guardian: m.guardian,
+    poll: m.poll,
+    event: m.event,
   }));
 }
 
@@ -145,6 +148,15 @@ export function useDms({
     });
   }
 
+  /** A poll, vote, event or answer (wire-format.md, "DM plaintext"):
+   *  encrypted or not at all, then the log reloads as after any send. */
+  async function handleSendItem(convId: string, item: DmItemMessage) {
+    await sendDmMessage(convId, item, "dm.items.no_devices");
+    // Sent already: a failed reload only delays showing it.
+    const msgs = await getDmMessages(convId).catch(() => null);
+    if (msgs) setDmMessages((prev) => ({ ...prev, [convId]: toDmMessages(msgs) }));
+  }
+
   async function handleSendDm() {
     if (!selectedConversation || (!draft.text.trim() && draft.attachments.length === 0)) return;
     const text = draft.text.trim();
@@ -223,6 +235,7 @@ export function useDms({
     handleAcceptDevice,
     guardianAnswers,
     handleGuardianAnswer,
+    handleSendItem,
     handleStartConversation,
     peerNames,
     handleSendDm,

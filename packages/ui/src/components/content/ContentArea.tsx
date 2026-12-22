@@ -37,7 +37,7 @@ import { ChannelMessageList } from "./ChannelMessageList";
 import { VoiceStage, type VoiceStageInfo } from "./VoiceStage";
 import type { MessageRowActions } from "./MessageRow";
 import type { StickerActions } from "../stickers/stickerActions";
-import { DmView } from "./DmView";
+import { DmView, type DmItemMessage } from "./DmView";
 import { CloseIcon } from "../Icons";
 import { FocusTrap } from "../FocusTrap";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
@@ -132,6 +132,8 @@ interface Props {
   onAcceptDmDevice?: (identityId: string, deviceId: string) => void;
   dmGuardianAnswers?: Record<string, "accepted" | "declined">;
   onDmGuardianAnswer?: (inviterId: string, accept: boolean) => Promise<void>;
+  /** Polls and events in a DM; absent, a DM offers neither. */
+  onSendDmItem?: (conversationId: string, item: DmItemMessage) => Promise<void>;
   onSendAllianceMessage: () => void;
   onPingTyping: () => void;
   onPingDmTyping: () => void;
@@ -230,7 +232,7 @@ export function ContentArea({
   messagesEndRef, messagesEndChannelRef, messagesContainerRef, messageInputRef,
   onReconnect, onToggleReaction, onSetReplyTarget,
   onSaveEdit, onCancelEdit, onStartEdit, onDeleteMessage,
-  onSend, onSendDm, dmSecurity, onAcceptDmIdentity, onAcceptDmDevice, dmGuardianAnswers, onDmGuardianAnswer, onSendAllianceMessage,
+  onSend, onSendDm, dmSecurity, onAcceptDmIdentity, onAcceptDmDevice, dmGuardianAnswers, onDmGuardianAnswer, onSendDmItem, onSendAllianceMessage,
   onPingTyping, onPingDmTyping,
   onSetPendingAttachments, onAttachFiles,
   onOpenEditDescription, onShowChannel, firstNotifyingMessageId, onClearFirstNotify, firstUnreadId, onMarkRead, onScrollToMessage,
@@ -546,6 +548,7 @@ export function ContentArea({
               onAcceptDevice={onAcceptDmDevice}
               guardianAnswers={dmGuardianAnswers}
               onGuardianAnswer={onDmGuardianAnswer}
+              onSendItem={onSendDmItem}
             />
           ) : (
             <div className="no-channel"><p>{t("dm.no_selection")}</p></div>
