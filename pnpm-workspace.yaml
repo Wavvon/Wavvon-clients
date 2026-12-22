@@ -4,7 +4,6 @@ packages:
   - 'apps/web'
 
 allowBuilds:
-  '@wavvon/sdk@https://codeload.github.com/Wavvon/Wavvon-sdk-js/tar.gz/98b47e095ad53caae817ad2555638e8cb21de675': set this to true or false
   '@wavvon/sdk@https://codeload.github.com/Wavvon/Wavvon-sdk-js/tar.gz/b3686acc502f92cd875408cbf5c3a9c14d869636': true
   esbuild: true
 

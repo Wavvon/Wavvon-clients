@@ -387,7 +387,8 @@ export function DmView({
               ...(payload.ends_at ? { ends_at: payload.ends_at } : {}),
               ...(payload.location ? { location: payload.location } : {}),
             };
-            const when = new Date(payload.starts_at * 1000).toLocaleString();
+            // Read by an app that shows only text, maybe in another time zone: name the zone.
+            const when = new Date(payload.starts_at * 1000).toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
             await send({ content: t("dm.items.event_content", { title: payload.title, when }), event });
             return {
               id: event.id, channel_id: conversationId, creator_pubkey: publicKey ?? "", title: payload.title,
