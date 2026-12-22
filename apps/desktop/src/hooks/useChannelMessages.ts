@@ -509,8 +509,10 @@ export function useChannelMessages({
         return [...prev, msg];
       });
     } catch (e) {
-      const wait = slowmodeRetryAfter(String(e));
-      setError(wait === null ? String(e) : i18n.t("channel.slowmode_wait", { seconds: wait }));
+      // A shell rejection is a string; a refusal made here (refuseOversize) an Error.
+      const text = e instanceof Error ? e.message : String(e);
+      const wait = slowmodeRetryAfter(text);
+      setError(wait === null ? text : i18n.t("channel.slowmode_wait", { seconds: wait }));
       taken.putBack();
       // Back into the box it came from, which may no longer be the open one.
       const text = putTextBack(loadDraft(draftKey));
