@@ -135,6 +135,9 @@ interface Props {
   /** Polls and events in a DM; absent, a DM offers neither. */
   onSendDmItem?: (conversationId: string, item: DmItemMessage) => Promise<void>;
   onSendDmVoice?: (file: File) => Promise<void>;
+  /** Files for the next alliance message; absent where the hubs cannot carry them. */
+  allianceFiles?: PendingFilesState;
+  onSendAllianceVoice?: (file: File) => Promise<void>;
   onSendAllianceMessage: () => void;
   onPingTyping: () => void;
   onPingDmTyping: () => void;
@@ -233,7 +236,7 @@ export function ContentArea({
   messagesEndRef, messagesEndChannelRef, messagesContainerRef, messageInputRef,
   onReconnect, onToggleReaction, onSetReplyTarget,
   onSaveEdit, onCancelEdit, onStartEdit, onDeleteMessage,
-  onSend, onSendDm, dmSecurity, onAcceptDmIdentity, onAcceptDmDevice, dmGuardianAnswers, onDmGuardianAnswer, onSendDmItem, onSendDmVoice, onSendAllianceMessage,
+  onSend, onSendDm, dmSecurity, onAcceptDmIdentity, onAcceptDmDevice, dmGuardianAnswers, onDmGuardianAnswer, onSendDmItem, onSendDmVoice, allianceFiles, onSendAllianceVoice, onSendAllianceMessage,
   onPingTyping, onPingDmTyping,
   onSetPendingAttachments, onAttachFiles,
   onOpenEditDescription, onShowChannel, firstNotifyingMessageId, onClearFirstNotify, firstUnreadId, onMarkRead, onScrollToMessage,
@@ -746,6 +749,9 @@ export function ContentArea({
             myDisplayName={myDisplayName}
             onInputTextChange={onInputTextChange}
             onSendAllianceMessage={onSendAllianceMessage}
+            files={allianceFiles}
+            onSendVoice={onSendAllianceVoice}
+            onVoiceError={onError}
             onOpenImage={onOpenImage}
             chat={allianceChatActions}
             myPubkey={publicKey}

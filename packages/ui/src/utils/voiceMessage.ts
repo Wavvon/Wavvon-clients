@@ -41,3 +41,17 @@ export function formatClock(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
+
+/** An upload of this hub, or (with `allianceId`) one a shared channel's owner
+ *  holds, read through this hub. */
+export interface VoiceUpload { id: string; allianceId?: string }
+
+/** Where the waveform reads the bytes: a hub's own upload, or one a shared
+ *  channel's owner holds, read through this hub's alliance route. */
+export function voiceUpload(path: string): VoiceUpload | null {
+  const own = /^\/uploads\/([^/?#]+)$/.exec(path);
+  if (own) return { id: decodeURIComponent(own[1]) };
+  const allied = /^\/alliances\/([^/?#]+)\/uploads\/([^/?#]+)$/.exec(path);
+  if (allied) return { allianceId: decodeURIComponent(allied[1]), id: decodeURIComponent(allied[2]) };
+  return null;
+}

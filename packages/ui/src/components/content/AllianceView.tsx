@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Message, AllianceSharedChannel, AlliancePerson, Poll, HubEvent, RsvpStatus } from "../../types";
 import type { AllianceScrollback } from "../../hooks/useAlliances";
+import type { PendingFilesState } from "../../hooks/usePendingFiles";
 import { formatPubkey, colorForKey, formatFullTimestamp, formatRelative } from "@wavvon/core";
 import { Avatar } from "../Avatar";
 import { MessageContent } from "../MessageContent";
@@ -66,6 +67,12 @@ interface Props {
   myDisplayName: string | null;
   onInputTextChange: (v: string) => void;
   onSendAllianceMessage: () => void;
+  /** Files waiting to go with the next message; absent where the hubs cannot
+   *  carry them (`alliance.attachments`). */
+  files?: PendingFilesState;
+  /** A recorded voice message, a message of its own. */
+  onSendVoice?: (file: File) => Promise<void>;
+  onVoiceError?: (msg: string) => void;
   onOpenImage: (src: string, alt: string) => void;
   /** The live connection readout. Here as well as in ChannelHeader because a
    *  control with one fixed home has to be in every view that can be the
@@ -94,6 +101,9 @@ export function AllianceView({
   myDisplayName,
   onInputTextChange,
   onSendAllianceMessage,
+  files,
+  onSendVoice,
+  onVoiceError,
   onOpenImage,
   connectionStatus,
   people,
@@ -237,6 +247,9 @@ export function AllianceView({
         onPingTyping={() => {}}
         onSetReplyTarget={() => {}}
         onShowPollComposer={pollActions ? () => setShowPollComposer(true) : undefined}
+        files={files}
+        onSendVoice={onSendVoice}
+        onVoiceError={onVoiceError}
       />
       </>)}
       {showPollComposer && pollActions && (

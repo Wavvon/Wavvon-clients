@@ -3,7 +3,7 @@ import type { AttachmentRef } from "../types";
 import { needsDownloadWarning, sameOriginAttachmentUrl } from "../utils/attachments";
 import { useConfirm } from "./ConfirmDialog";
 import { VoiceMessagePlayer } from "./VoiceMessagePlayer";
-import { isVoiceMessage } from "../utils/voiceMessage";
+import { isVoiceMessage, voiceUpload } from "../utils/voiceMessage";
 
 export function StoredAttachment({
   a,
@@ -47,8 +47,7 @@ export function StoredAttachment({
     );
   }
   if (isVoiceMessage(a.name)) {
-    const uploadId = /^\/uploads\/([^/?#]+)$/.exec(a.url)?.[1] ?? null;
-    return <VoiceMessagePlayer url={url} name={a.name} hubUrl={hubUrl} uploadId={uploadId && decodeURIComponent(uploadId)} />;
+    return <VoiceMessagePlayer url={url} name={a.name} hubUrl={hubUrl} upload={voiceUpload(a.url)} />;
   }
   return <DownloadLink href={url} name={a.name} newTab />;
 }
@@ -92,3 +91,4 @@ export function DownloadLink({ href, name, newTab }: { href: string; name: strin
     </>
   );
 }
+

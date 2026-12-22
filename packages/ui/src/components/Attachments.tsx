@@ -72,7 +72,7 @@ export function MessageAttachments({
             </button>
           );
         }
-        if (isVoiceMessage(a.name)) return <VoiceMessagePlayer key={a.name} url={url} name={a.name} hubUrl={hubUrl} uploadId={null} />;
+        if (isVoiceMessage(a.name)) return <VoiceMessagePlayer key={a.name} url={url} name={a.name} hubUrl={hubUrl} upload={null} />;
         return <DownloadLink key={a.name} href={url} name={a.name} />;
       })}
     </div>

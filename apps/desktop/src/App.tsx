@@ -464,6 +464,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     clearSelectedAllianceChannel: alliances.clearSelectedAllianceChannel,
     selectSharedAllianceChannel: alliances.selectAllianceChannel,
     sendAllianceMessage: alliances.sendAllianceMessage,
+    sendAllianceVoice: alliances.sendAllianceVoice,
   });
 
   // Keep refs in sync so useTypingIndicators sees the current channel/conv.

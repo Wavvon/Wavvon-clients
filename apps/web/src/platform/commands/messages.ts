@@ -235,11 +235,12 @@ export async function sendAllianceChannelMessage(
   allianceId: string,
   channelId: string,
   content: string,
+  attachmentIds?: string[],
 ): Promise<void> {
   await hubCall((rest) =>
     rest.POST("/alliances/{alliance_id}/channels/{channel_id}/messages", {
       params: { path: { alliance_id: allianceId, channel_id: channelId } },
-      body: { content },
+      body: attachmentIds?.length ? { content, attachment_ids: attachmentIds } : { content },
     }),
   );
 }

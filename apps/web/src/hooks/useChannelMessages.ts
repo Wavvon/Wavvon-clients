@@ -32,7 +32,8 @@ export interface UseChannelMessagesParams {
   selectedAllianceChannel: SelectedAllianceChannel | null;
   clearSelectedAllianceChannel: () => void;
   selectAllianceChannel: (alliance: AllianceInfo, channel: AllianceSharedChannel) => Promise<void>;
-  sendAllianceMessage: (content: string) => Promise<boolean>;
+  sendAllianceMessage: (content: string, files?: { file: File; asFile: boolean }[]) => Promise<boolean>;
+  sendAllianceVoice: (file: File) => Promise<void>;
   /** A message of the user's own just reached the hub. */
   onMessageSent?: () => void;
   onError: (msg: string) => void;
@@ -46,7 +47,7 @@ export interface UseChannelMessagesParams {
 // existed.
 export function useChannelMessages({
   activeHubId, setView, clearConversationSelection, clearUnread, bumpUnread, publicKey,
-  selectedAllianceChannel, clearSelectedAllianceChannel, selectAllianceChannel, sendAllianceMessage,
+  selectedAllianceChannel, clearSelectedAllianceChannel, selectAllianceChannel, sendAllianceMessage, sendAllianceVoice,
   onMessageSent, onError,
 }: UseChannelMessagesParams) {
   const [selectedChannel, setSelectedChannel] = useState<Channel | null>(null);
@@ -63,6 +64,9 @@ export function useChannelMessages({
   const [editingDraft, setEditingDraft] = useState("");
   const [replyTarget, setReplyTarget] = useState<Message | null>(null);
   const pendingFiles = usePendingFiles(selectedChannel?.id ?? null);
+  const allianceFiles = usePendingFiles(
+    selectedAllianceChannel ? `alliance:${selectedAllianceChannel.alliance_id}/${selectedAllianceChannel.channel.channel_id}` : null,
+  );
   const [stickToBottom, setStickToBottom] = useState(true);
   const [newWhileScrolledUp, setNewWhileScrolledUp] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -198,10 +202,14 @@ export function useChannelMessages({
   }
 
   async function handleSendAllianceMessage() {
-    if (!selectedAllianceChannel || !inputText.trim()) return;
+    if (!selectedAllianceChannel || (!inputText.trim() && allianceFiles.files.length === 0)) return;
     // Clear on success only: this used to empty the box first, so a refused
     // send (an alliance revoked, a hub down) took the message with it.
-    if (await sendAllianceMessage(inputText)) {
+    const taken = allianceFiles.take();
+    const ok = await sendAllianceMessage(inputText, taken.files.map((f) => ({ file: f.file, asFile: f.asFile })));
+    if (!ok) taken.putBack();
+    if (ok) {
+      taken.sent();
       setInputText("");
       if (activeHubId) clearDraft(allianceDraftKey(activeHubId, selectedAllianceChannel.alliance_id, selectedAllianceChannel.channel.channel_id));
     }
@@ -374,6 +382,8 @@ export function useChannelMessages({
     handleSelectChannel,
     handleSelectAllianceChannel,
     handleSendAllianceMessage,
+    handleSendAllianceVoice: sendAllianceVoice,
+    allianceFiles,
     handleSend,
     handleSendSticker,
     handleSaveEdit,

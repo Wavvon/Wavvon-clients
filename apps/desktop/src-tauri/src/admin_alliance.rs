@@ -299,11 +299,15 @@ pub(crate) async fn send_alliance_channel_message(
     alliance_id: String,
     channel_id: String,
     content: String,
+    attachment_ids: Option<Vec<String>>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    let body: CreateAllianceChannelMessageBody =
-        typed_body(serde_json::json!({ "content": content }))?;
+    let mut body = serde_json::json!({ "content": content });
+    if let Some(ids) = attachment_ids.filter(|ids| !ids.is_empty()) {
+        body["attachment_ids"] = serde_json::json!(ids);
+    }
+    let body: CreateAllianceChannelMessageBody = typed_body(body)?;
     hub.op_ok(|api| {
         let (alliance_id, channel_id, body) =
             (alliance_id.clone(), channel_id.clone(), body.clone());

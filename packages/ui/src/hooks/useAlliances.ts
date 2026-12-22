@@ -33,7 +33,10 @@ export interface AllianceDeps {
   /** Oldest first. `before` is the id of the oldest message held, for
    *  scrollback; absent for the newest page. */
   getChannelMessages: (allianceId: string, channelId: string, before?: string) => Promise<Message[]>;
-  sendChannelMessage: (allianceId: string, channelId: string, content: string) => Promise<void>;
+  sendChannelMessage: (allianceId: string, channelId: string, content: string, attachmentIds?: string[]) => Promise<void>;
+  /** A file for the channel, held by the hub that owns it until a message
+   *  claims it. Absent where the hub cannot take one (`alliance.attachments`). */
+  uploadChannelFile?: (allianceId: string, channelId: string, file: File, asFile: boolean) => Promise<{ id: string }>;
   /** Shown to the user. Both clients pass their own error surface. */
   onError: (message: string) => void;
 }
@@ -56,7 +59,9 @@ export interface AlliancesReturn {
   /** True if the hub took the message. Callers own the composer, and a false
    *  here is what keeps a failed send's text in it — desktop did that and web
    *  cleared the box first, losing the message on any error. */
-  sendAllianceMessage: (content: string) => Promise<boolean>;
+  sendAllianceMessage: (content: string, files?: { file: File; asFile: boolean }[]) => Promise<boolean>;
+  /** A recorded voice message, a message of its own. Throws, so the recorder can say why. */
+  sendAllianceVoice: (file: File) => Promise<void>;
   /** The message list's element and scroll handler, so nearing its top loads
    *  the page before. */
   allianceScrollback: AllianceScrollback;
@@ -175,20 +180,37 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openKey, allianceReadRefused]);
 
-  async function sendAllianceMessage(content: string): Promise<boolean> {
+  async function sendAllianceMessage(content: string, files: { file: File; asFile: boolean }[] = []): Promise<boolean> {
     if (!selectedAllianceChannel) return false;
     const { alliance_id, channel } = selectedAllianceChannel;
     const seq = openSeqRef.current;
+    const upload = deps.uploadChannelFile;
     const { ok, messages } = await sendToAllianceChannel(
       {
-        send: (text) => deps.sendChannelMessage(alliance_id, channel.channel_id, text),
+        send: async (text) => {
+          const ids = files.length && upload
+            ? (await Promise.all(files.map((f) => upload(alliance_id, channel.channel_id, f.file, f.asFile)))).map((a) => a.id)
+            : undefined;
+          await deps.sendChannelMessage(alliance_id, channel.channel_id, text, ids);
+        },
         refresh: () => deps.getChannelMessages(alliance_id, channel.channel_id),
         onError: deps.onError,
       },
       content,
+      files.length > 0 && !!upload,
     );
     if (messages && seq === openSeqRef.current) setAllianceMessages(messages);
     return ok;
+  }
+
+  async function sendAllianceVoice(file: File): Promise<void> {
+    if (!selectedAllianceChannel || !deps.uploadChannelFile) return;
+    const { alliance_id, channel } = selectedAllianceChannel;
+    const seq = openSeqRef.current;
+    const { id } = await deps.uploadChannelFile(alliance_id, channel.channel_id, file, true);
+    await deps.sendChannelMessage(alliance_id, channel.channel_id, "", [id]);
+    const fresh = await deps.getChannelMessages(alliance_id, channel.channel_id).catch(() => null);
+    if (fresh && seq === openSeqRef.current) setAllianceMessages(fresh);
   }
 
   return {
@@ -205,6 +227,7 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
     selectAllianceChannel,
     clearSelectedAllianceChannel,
     sendAllianceMessage,
+    sendAllianceVoice,
     allianceScrollback: { ref: allianceListRef, onScroll: loadOlder },
   };
 }
