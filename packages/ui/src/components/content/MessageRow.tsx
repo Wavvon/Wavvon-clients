@@ -34,6 +34,7 @@ import { PollCard } from "../polls/PollCard";
 import { nameColorStyle, safeRoleColor } from "../../utils/roleAppearance";
 import { LinkIcon, PinIcon, FlagIcon, ReplyIcon, EditIcon, TrashIcon, CakeIcon } from "../Icons";
 import type { MentionRole } from "../../utils/roleMentions";
+import { pollCardQuestion } from "../../utils/pollCard";
 import { markdownToPlain } from "../../utils/plainText";
 
 interface HubEmojiEntry { id: string; name: string; url: string; }
@@ -301,8 +302,7 @@ export function MessageRow({
     />
   ) : null;
 
-  const POLL_PREFIX = "**Poll:** ";
-  const pollQuestion = m.content.startsWith(POLL_PREFIX) ? m.content.slice(POLL_PREFIX.length) : null;
+  const pollQuestion = pollCardQuestion(m.content);
   const matchedPoll = pollQuestion !== null
     ? channelPolls.find((p) => p.question === pollQuestion)
     : null;

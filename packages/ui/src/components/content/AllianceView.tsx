@@ -15,6 +15,7 @@ import { ReplyIcon } from "../Icons";
 import { ChannelComposer } from "./ChannelComposer";
 import { markdownToPlain } from "../../utils/plainText";
 import { PollCard } from "../polls/PollCard";
+import { pollCardQuestion } from "../../utils/pollCard";
 import { PollComposer } from "../polls/PollComposer";
 import { EventsPanel } from "../events/EventsPanel";
 import type { CreateEventPayload } from "../events/EventComposer";
@@ -37,7 +38,6 @@ export interface AllianceChatActions {
   };
 }
 
-const POLL_PREFIX = "**Poll:** ";
 
 /** The hub whose sticker bytes a message names. An allied channel is always
  *  another hub's, and a relaying hub that knows sends an absolute URL; an older
@@ -113,7 +113,7 @@ export function AllianceView({
   useCloseOnEscape(() => setShowEvents(false), showEvents);
   const pollActions = chat?.polls;
   // A new poll's card arrives as a message; its totals come from the list.
-  const pollCards = allianceMessages.filter((m) => m.content?.startsWith(POLL_PREFIX)).length;
+  const pollCards = allianceMessages.filter((m) => pollCardQuestion(m.content) !== null).length;
   useEffect(() => {
     setPolls([]);
     if (!pollActions) return;
@@ -187,8 +187,8 @@ export function AllianceView({
                   </span>
                 )}
                 {pollActions && (() => {
-                  const poll = m.content?.startsWith(POLL_PREFIX)
-                    ? polls.find((p) => p.question === m.content.slice(POLL_PREFIX.length))
+                  const poll = pollCardQuestion(m.content) !== null
+                    ? polls.find((p) => p.question === pollCardQuestion(m.content))
                     : undefined;
                   // Deleting is the owning hub's moderators' to do there.
                   return poll ? (

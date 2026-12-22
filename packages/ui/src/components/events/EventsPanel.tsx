@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Channel } from "@wavvon/core";
 import type { HubEvent, RsvpStatus } from "../../types";
@@ -40,9 +40,13 @@ export function EventsPanel({
   const [viewMonth, setViewMonth] = useState(() => new Date());
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
 
+  // The parent may hand a new getEvents on every render; reading it through a
+  // ref keeps the list from reloading in a loop while the panel is open.
+  const getEventsRef = useRef(getEvents);
+  getEventsRef.current = getEvents;
   const reload = useCallback(async () => {
     try {
-      const list = await getEvents({ upcoming: true, limit: 100, channelId });
+      const list = await getEventsRef.current({ upcoming: true, limit: 100, channelId });
       const now = Math.floor(Date.now() / 1000);
       setEvents(
         list
@@ -54,7 +58,7 @@ export function EventsPanel({
     } finally {
       setLoading(false);
     }
-  }, [getEvents, channelId]);
+  }, [channelId]);
 
   useEffect(() => {
     void reload();
