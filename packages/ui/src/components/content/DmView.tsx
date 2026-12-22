@@ -7,7 +7,8 @@ import { MessageAttachments, PendingAttachments } from "../Attachments";
 import { MessageContent } from "../MessageContent";
 import { TypingIndicator } from "../TypingIndicator";
 import { dmPeerLabel } from "../../utils/dmPeerLabel";
-import { PaperclipIcon, LockIcon } from "../Icons";
+import { LockIcon } from "../Icons";
+import { ChannelComposer } from "./ChannelComposer";
 import { Avatar } from "../Avatar";
 import { GuardianInviteCard } from "../identity/GuardianInviteCard";
 
@@ -108,11 +109,6 @@ export function DmView({
   const inputRef = useRef<HTMLInputElement>(null);
   const isComposing = useRef(false);
 
-  function handleContainerClick(e: React.MouseEvent<HTMLElement>) {
-    const target = e.target as HTMLElement;
-    if (target.closest("button, a, input, textarea, select, label")) return;
-    inputRef.current?.focus();
-  }
 
   return (
     <>
@@ -247,43 +243,27 @@ export function DmView({
           onRemove={(i) => onSetPendingAttachments(pendingAttachments.filter((_, idx) => idx !== i))}
         />
       )}
-      <div
-        className="input-area"
-        onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }}
-        onDrop={(e) => { e.preventDefault(); if (e.dataTransfer.files.length > 0) onAttachFiles(e.dataTransfer.files); }}
-        onClick={handleContainerClick}
-      >
-        <label className="btn-attach" title={t("composer.attach")}>
-          <PaperclipIcon size={16} />
-          <input
-            type="file"
-            multiple
-            style={{ display: "none" }}
-            onChange={(e) => { onAttachFiles(e.target.files); (e.target as HTMLInputElement).value = ""; }}
-          />
-        </label>
-        <input
-          ref={inputRef}
-          type="text"
-          value={inputText}
-          onChange={(e) => {
-            if (!isComposing.current) {
-              onInputTextChange(e.target.value);
-              if (e.target.value.length > 0) onPingDmTyping();
-            }
-          }}
-          onCompositionStart={() => { isComposing.current = true; }}
-          onCompositionEnd={(e) => {
-            isComposing.current = false;
-            onInputTextChange((e.target as HTMLInputElement).value);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); onSendDm(); }
-          }}
-          placeholder={t("composer.dm_placeholder")}
-        />
-        <button onClick={onSendDm} disabled={!!security?.conflict}>{t("composer.send")}</button>
-      </div>
+      {/* The same composer as a channel's (Wavvon-clients#843), with what a
+          DM can carry: attachments sealed into the message, emoji. */}
+      <ChannelComposer
+        channelName=""
+        placeholder={t("composer.dm_placeholder")}
+        activeHubUrl={undefined}
+        inputText={inputText}
+        replyTarget={null}
+        attach={{ add: onAttachFiles, count: pendingAttachments.length }}
+        users={users}
+        isComposing={isComposing}
+        messageInputRef={inputRef}
+        onInputTextChange={onInputTextChange}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!security?.conflict) onSendDm(); }
+        }}
+        onSend={() => { if (!security?.conflict) onSendDm(); }}
+        onPingTyping={onPingDmTyping}
+        onSetReplyTarget={() => {}}
+        sendDisabled={!!security?.conflict}
+      />
     </>
   );
 }
