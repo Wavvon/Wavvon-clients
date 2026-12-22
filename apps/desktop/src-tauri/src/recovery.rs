@@ -719,11 +719,26 @@ pub(crate) async fn recovery_sign(
     let identity = crate::accounts::active_identity()?;
     let d = draft(&state, &guardians, threshold, wait_days).await?;
     let friends = friends.unwrap_or_default();
-    for hub in read_own_home_hubs(&state, false).await? {
-        let client = client_on(&state, &hub).ok_or_else(|| format!("no_session:{hub}"))?;
-        put_recovery_friends(&client, &identity.identity_id(), &friends)
-            .await
-            .map_err(sdk_err)?;
+    // Every home hub at once: one that is down misses the table, then
+    // refuses the policy, and the page shows the policy naming it.
+    let on: HashMap<String, wavvon_sdk::Client> = read_own_home_hubs(&state, false)
+        .await?
+        .into_iter()
+        .filter_map(|h| client_on(&state, &h).map(|c| (trim(&h), c)))
+        .collect();
+    let hubs: Vec<String> = on.keys().cloned().collect();
+    let id = identity.identity_id();
+    let (on, id, friends_ref) = (&on, &id, &friends);
+    let put = wavvon_sdk::to_every_hub(&hubs, |hub| async move {
+        put_recovery_friends(&on[&hub], id, friends_ref).await
+    })
+    .await;
+    if put.accepted.is_empty() {
+        return Err(put
+            .failed
+            .into_iter()
+            .next()
+            .map_or_else(|| "no_session".to_string(), |(_, e)| sdk_err(e)));
     }
     let (signed, fan) = publish_recovery_policy(&identity, d, &call_opts(&state))
         .await

@@ -11,6 +11,7 @@ import {
   enrolRecoveryTotp,
   friendFactor,
   fromEveryHub,
+  toEveryHub,
   getRecoveryGuardians,
   getPasskeyLookup,
   getRecoveryPolicy,
@@ -312,11 +313,15 @@ export function recoverySetupActions(): RecoverySetupActions {
         if (!f) throw new Error(i18n.t("identity.wizard.error.lost_guardian"));
         friends.push(f);
       }
+      // Every home hub at once: one that is down misses the table, then
+      // refuses the policy, and the page shows the policy naming it.
+      const clients = new Map<string, WavvonClient>();
       for (const hub of await readOwnHomeHubs()) {
         const client = await clientOn(hub);
-        if (!client) throw new Error(i18n.t("identity.wizard.passkey.no_session", { hub }));
-        await putRecoveryFriends(client, keys.identityId, friends);
+        if (client) clients.set(hub, client);
       }
+      const put = await toEveryHub([...clients.keys()], (hub) => putRecoveryFriends(clients.get(hub)!, keys.identityId, friends));
+      if (!put.accepted.length) throw put.failed[0]?.error ?? new Error(i18n.t("identity.wizard.passkey.no_session", { hub: "" }));
       const out = await publishRecoveryPolicy(keys, b, CALL);
       if (!out.accepted.length) throw out.failed[0]?.error ?? new Error("no home hub took the policy");
       rememberPolicySeq(out.policy.sequence);
