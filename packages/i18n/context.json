@@ -4783,5 +4783,12 @@
       "hubs": "The home hubs still holding the old policy, comma-separated host names",
       "count": "How many hubs are listed"
     }
+  },
+  "composer.file_too_large": {
+    "note": "Shown when a picked file is larger than the hub accepts, before anything is uploaded.",
+    "placeholders": {
+      "name": "the file's name",
+      "max": "the hub's limit, e.g. 25 MB"
+    }
   }
 }
