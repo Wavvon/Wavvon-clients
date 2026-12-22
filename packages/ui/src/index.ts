@@ -219,7 +219,7 @@ export { ChannelHeader } from "./components/content/ChannelHeader";
 export { ConnectionStatus } from "./components/content/ConnectionStatus";
 export { ChannelComposer } from "./components/content/ChannelComposer";
 export { ChannelMessageList } from "./components/content/ChannelMessageList";
-export { DmView } from "./components/content/DmView";
+export { DmView, type DmItemMessage } from "./components/content/DmView";
 export { ContentArea } from "./components/content/ContentArea";
 export type { VoiceStageInfo, VoiceFloor, VoiceStagePins } from "./components/content/VoiceStage";
 export type { VoiceLive } from "./components/content/LiveTray";

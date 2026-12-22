@@ -984,7 +984,7 @@ pub(crate) async fn upload_attachment(
 fn upload_refusal(e: wavvon_sdk::Error, own_words: bool) -> String {
     use wavvon_sdk::Error;
     let (status, body) = match e {
-        Error::Status { status, body } => (status, body),
+        Error::Status { status, body, .. } => (status, body),
         Error::Transient {
             answer: Some(last), ..
         } => (

@@ -48,7 +48,7 @@ import {
   type StickerActions,
   PinnedMessagesModal,
 } from "@wavvon/ui";
-import type { AlliancePeopleActions, AllianceScrollback, DmSecurityState, PendingFilesState } from "@wavvon/ui";
+import type { AlliancePeopleActions, DmItemMessage, AllianceScrollback, DmSecurityState, PendingFilesState } from "@wavvon/ui";
 import { absoluteCrest, withProgramNames } from "@wavvon/ui";
 
 function domainOf(url: string): string {
@@ -184,6 +184,7 @@ interface Props {
   onAcceptDmDevice?: (identityId: string, deviceId: string) => void;
   dmGuardianAnswers?: Record<string, "accepted" | "declined">;
   onDmGuardianAnswer?: (inviterId: string, accept: boolean) => Promise<void>;
+  onSendDmItem?: (conversationId: string, item: DmItemMessage) => Promise<void>;
   onDmAddPeople?: (pubkeys: string[]) => void;
   onDmLeaveGroup?: () => void;
   onSendAllianceMessage: () => void;

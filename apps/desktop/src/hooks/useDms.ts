@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect, type RefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import i18n from "@wavvon/i18n";
-import { useDmDrafts, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
+import { useDmDrafts, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
 import { MAX_ATTACHMENT_BYTES } from "../constants";
 import { dmNotices, onDmNotice, NO_HOME_HUB, NOT_ON_HOME_HUB } from "../identity/status";
 import { answerGuardianInvite, checkGuardianAnswers, guardianAnswers as readGuardianAnswers, onGuardianInvitesChanged } from "../identity/guardianInvites";
@@ -80,6 +80,8 @@ export interface DmsReturn {
   /** How this identity answered each friend who asked it to be a recovery guardian. */
   guardianAnswers: Record<string, "accepted" | "declined">;
   handleGuardianAnswer: (inviterId: string, accept: boolean) => Promise<void>;
+  /** Sends a poll, vote, event or answer, encrypted or not at all. */
+  handleSendItem: (conversationId: string, item: DmItemMessage) => Promise<void>;
   onDmEvent: (conversationId: string, msg: DmMessage, hubId: string) => void;
   onDmMemberChanged: (payload: {
     hub_id: string;
@@ -193,6 +195,8 @@ export function useDms({
           is_encrypted: m.is_encrypted,
           delivery_failed: m.delivery_failed,
           guardian: m.guardian,
+          poll: m.poll,
+          event: m.event,
         })),
       }));
     } catch (e) {
@@ -211,6 +215,18 @@ export function useDms({
     if (!id) return;
     await answerGuardianInvite(id, inviterId, accept);
     void loadHistory(id);
+  }
+
+  async function handleSendItem(conversationId: string, item: DmItemMessage) {
+    await invoke("send_dm_item", {
+      conversationId,
+      content: item.content,
+      poll: item.poll ?? null,
+      event: item.event ?? null,
+    }).catch((e: unknown) => {
+      throw new Error(String(e) === "dm:recipient_has_no_devices" ? i18n.t("dm.items.no_devices") : presentDmError(e));
+    });
+    void loadHistory(conversationId);
   }
 
   async function selectConversation(conv: Conversation) {
@@ -408,6 +424,7 @@ export function useDms({
     handleAcceptDevice,
     guardianAnswers,
     handleGuardianAnswer,
+    handleSendItem,
     onDmEvent,
     onDmMemberChanged,
   };

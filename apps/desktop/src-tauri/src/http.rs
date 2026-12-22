@@ -135,6 +135,8 @@ mod tests {
             Error::Status {
                 status: 403,
                 body: "Wrong answer".into(),
+                code: None,
+                args: Vec::new(),
             },
             "http://h/x",
         );

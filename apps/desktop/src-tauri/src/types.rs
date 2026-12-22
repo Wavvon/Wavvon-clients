@@ -99,6 +99,12 @@ pub(crate) struct DmMessageInfo {
     /// A recovery guardian invitation or its answer, when the message carries one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guardian: Option<wavvon_sdk::GuardianMessage>,
+    /// A poll or a vote, when the message carries one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub poll: Option<wavvon_sdk::DmPollMessage>,
+    /// An event or an answer to one, when the message carries one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event: Option<wavvon_sdk::DmEventMessage>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
