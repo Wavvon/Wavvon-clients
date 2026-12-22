@@ -286,6 +286,7 @@ export function ContentAreaContainer({
         dmGuardianAnswers={dms.guardianAnswers}
         onDmGuardianAnswer={dms.handleGuardianAnswer}
         onSendDmItem={dms.handleSendItem}
+        onSendDmVoice={dms.handleSendVoice}
         onSendAllianceMessage={channelMessages.handleSendAllianceMessage}
         onPingTyping={typing.pingTyping}
         onPingDmTyping={typing.pingDmTyping}

@@ -57,7 +57,7 @@ interface Props {
   /** Present on a hub advertising `stickers`. */
   stickers?: { channelId: string; actions: StickerActions; onError: (msg: string) => void };
   /** Hold-to-record voice messages, sent as an attachment. Shown only where
-   *  attachments are (`files`). */
+   *  attachments are (`files` or `attach`). */
   onSendVoice?: (file: File) => Promise<void>;
   onVoiceError?: (msg: string) => void;
 }
@@ -272,8 +272,8 @@ export function ChannelComposer({
             />
           </div>
           <div className="composer-actions">
-            {files && onSendVoice && (
-              <VoiceRecordButton onSend={onSendVoice} onError={onVoiceError ?? (() => {})} />
+            {(files || attach) && onSendVoice && (
+              <VoiceRecordButton onSend={onSendVoice} onError={onVoiceError ?? (() => {})} disabled={sendDisabled} />
             )}
             {stickers && <StickerPicker {...stickers} />}
             <EmojiPicker

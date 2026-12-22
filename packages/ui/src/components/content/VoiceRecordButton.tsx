@@ -19,9 +19,11 @@ interface Recording {
 
 /** Hold to record, release to send, slide away to cancel. Space or Enter held
  *  on the focused button does the same from the keyboard. */
-export function VoiceRecordButton({ onSend, onError }: {
+export function VoiceRecordButton({ onSend, onError, disabled }: {
   onSend: (file: File) => Promise<void> | void;
   onError: (msg: string) => void;
+  /** Shown but inert while the place cannot send (a DM blocked by an identity conflict). */
+  disabled?: boolean;
 }) {
   const { t } = useTranslation();
   const rec = useRef<Recording | null>(null);
@@ -140,6 +142,7 @@ export function VoiceRecordButton({ onSend, onError }: {
         title={t("voice_message.hold")}
         aria-label={t("voice_message.hold")}
         aria-pressed={recording}
+        disabled={disabled}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}

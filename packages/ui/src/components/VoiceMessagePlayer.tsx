@@ -8,7 +8,8 @@ const SPEEDS = [1, 1.5, 2] as const;
 
 /** Inline player for a voice message: play/pause, a waveform that doubles as
  *  the seek bar, the time, and playback speed. `url` plays it; the waveform
- *  reads the same upload through the hub's public `GET /uploads/{id}`. */
+ *  reads the same upload through the hub's public `GET /uploads/{id}`, or the
+ *  bytes themselves when `url` is a `data:` URL (one sealed into a DM). */
 export function VoiceMessagePlayer({ url, name, hubUrl, uploadId }: { url: string; name: string; hubUrl: string; uploadId: string | null }) {
   const { t } = useTranslation();
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -21,11 +22,16 @@ export function VoiceMessagePlayer({ url, name, hubUrl, uploadId }: { url: strin
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
 
   useEffect(() => {
-    if (!uploadId) return;
+    const bytes = uploadId
+      ? publicHub(hubUrl, 30_000)
+          .GET("/uploads/{id}", { params: { path: { id: uploadId } }, parseAs: "arrayBuffer" })
+          .then(({ data }) => (data ? (data as unknown as ArrayBuffer) : Promise.reject(new Error("no voice message"))))
+      : url.startsWith("data:")
+        ? fetch(url).then((r) => r.arrayBuffer())
+        : null;
+    if (!bytes) return;
     let cancelled = false;
-    publicHub(hubUrl, 30_000)
-      .GET("/uploads/{id}", { params: { path: { id: uploadId } }, parseAs: "arrayBuffer" })
-      .then(({ data }) => (data ? (data as unknown as ArrayBuffer) : Promise.reject(new Error("no voice message"))))
+    bytes
       .then((buf) => new OfflineAudioContext(1, 1, 48_000).decodeAudioData(buf))
       .then((audio) => {
         if (cancelled) return;
@@ -34,7 +40,7 @@ export function VoiceMessagePlayer({ url, name, hubUrl, uploadId }: { url: strin
       })
       .catch(() => { /* no waveform: the bars stay flat and the element still plays */ });
     return () => { cancelled = true; };
-  }, [hubUrl, uploadId]);
+  }, [hubUrl, uploadId, url]);
 
   useEffect(() => { if (audioRef.current) audioRef.current.playbackRate = speed; }, [speed]);
 
