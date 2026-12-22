@@ -20,7 +20,7 @@ use wavvon_sdk::recovery::{
     decide_admin_recovery, enrol_recovery_totp, friend_factor, friend_guardian,
     get_recovery_guardians, get_recovery_policy, hub_pubkey, list_admin_recovery_requests,
     list_recovery_passkeys, lookup_recovery_phrase, passkey_factor, phrase_factor, policy_hubs,
-    publish_recovery_policy, put_recovery_friends, replicate_recovery_totp,
+    publish_recovery_policy, put_recovery_friends, put_recovery_policy, replicate_recovery_totp,
     start_passkey_registration, start_recovery, totp_factor, AdminDecision, ApprovalRequest,
     FriendGuardian, PolicyDraft, RecoveryAttempt, RecoveryPhrase, RecoveryRequestView,
     StartRecovery,
@@ -812,9 +812,31 @@ pub(crate) async fn recovery_sign(
             .next()
             .map_or_else(|| "no_session".to_string(), |(_, e)| sdk_err(e)));
     }
-    let (signed, fan) = publish_recovery_policy(&identity, d, &sign_opts(&state))
-        .await
+    // Signed here and written to the home hubs that answer: one just found
+    // down is not waited on, and is named as behind.
+    let signed = identity
+        .sign_recovery_policy(wavvon_sdk::RecoveryPolicyBody {
+            sequence: d.sequence.unwrap_or(1),
+            threshold: d.threshold,
+            wait_seconds: d.wait_seconds,
+            home_hubs: d.home_hubs,
+            factors: d.factors,
+            issued_at: d.issued_at.unwrap_or_else(unix_now),
+        })
         .map_err(sdk_err)?;
+    let targets = crate::identity_layer::not_down(
+        &signed
+            .home_hubs
+            .iter()
+            .map(|h| h.url.clone())
+            .collect::<Vec<_>>(),
+    );
+    let opts = sign_opts(&state);
+    let (policy, opts) = (&signed, &opts);
+    let fan = wavvon_sdk::to_every_hub(&targets, |hub| async move {
+        put_recovery_policy(&hub, policy, opts).await
+    })
+    .await;
     if fan.accepted.is_empty() {
         return Err(fan.failed.into_iter().next().map_or_else(
             || "no home hub took the policy".to_string(),
@@ -871,18 +893,23 @@ pub(crate) async fn recovery_resend_policy(
             let _ = bounded(put_recovery_friends(&client, &id, &friends)).await;
         }
     }
-    let draft = PolicyDraft {
-        threshold: p.threshold,
-        wait_seconds: p.wait_seconds,
-        home_hubs: p.home_hubs.clone(),
-        factors: p.factors.clone(),
-        sequence: Some(p.sequence),
-        issued_at: Some(p.issued_at),
-    };
-    publish_recovery_policy(&identity, draft, &sign_opts(&state))
-        .await
-        .map(|_| ())
-        .map_err(sdk_err)
+    // The policy as signed, to the hubs named and nowhere else.
+    let opts = sign_opts(&state);
+    let (policy, opts) = (&p, &opts);
+    let fan = wavvon_sdk::to_every_hub(&hubs, |hub| async move {
+        put_recovery_policy(&hub, policy, opts).await
+    })
+    .await;
+    match fan.failed.into_iter().next() {
+        Some((_, e)) if fan.accepted.is_empty() => Err(sdk_err(e)),
+        _ => Ok(()),
+    }
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 // ---- the master's answer to a recovery (identity-control-ux.md §6) ----

@@ -43,6 +43,23 @@ pub(crate) fn marked_down(hub: &str) -> bool {
     down.iter().any(|(h, _)| h == hub)
 }
 
+/// `hubs` without those just found down, or all of them when every one
+/// was: a hub that did not answer is not asked again for `DOWN_FOR`, so a
+/// step across the home hubs costs nothing for it (on Windows a refused
+/// connection takes about two seconds, and the steps run one after another).
+pub(crate) fn not_down(hubs: &[String]) -> Vec<String> {
+    let up: Vec<String> = hubs
+        .iter()
+        .filter(|h| !marked_down(&trim(h)))
+        .cloned()
+        .collect();
+    if up.is_empty() {
+        hubs.to_vec()
+    } else {
+        up
+    }
+}
+
 /// How to call `hubs`: one try per hub while one of them was just found
 /// down, so a home hub that is off costs a refused connection, not a run of
 /// retries, to every step that asks them all. A failure is still a failure,
@@ -206,6 +223,7 @@ pub(crate) async fn read_own_home_hubs(
         return Err("no hub to ask".into());
     }
     let chain = identity.chain().ok_or("no identity")?;
+    let hubs = not_down(&hubs);
     let list = wavvon_sdk::read_home_hubs(&hubs, &chain, &opts_for(state, &hubs))
         .await
         .map_err(sdk_err)?;
@@ -870,8 +888,12 @@ async fn read_state(state: &AppState) -> Result<IdentityState, String> {
     let mut recoveries: Vec<RecoveryRequestOnHub> = Vec::new();
     if let Some(hubs) = home_hubs.as_ref().filter(|h| !h.is_empty()) {
         let mut answered = false;
+        // One probe, all at once; a hub that does not answer is unreachable
+        // for this read and is not asked again.
+        let (up, down) = answering(state, hubs).await;
+        unreachable.extend(down);
         let (id, opts) = (&id, &opts);
-        let policies = wavvon_sdk::from_every_hub(hubs, |hub| async move {
+        let policies = wavvon_sdk::from_every_hub(&up, |hub| async move {
             get_recovery_policy(&hub, id, opts).await
         })
         .await;

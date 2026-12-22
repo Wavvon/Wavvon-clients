@@ -64,6 +64,7 @@ async fn active_sync(state: &AppState) -> Result<Option<(PrefsBlobSync, Vec<Stri
         Err(e) if e == NO_HOME_HUB => return Ok(None),
         Err(e) => return Err(e),
     };
+    let hubs = crate::identity_layer::not_down(&hubs);
     let sync = PrefsBlobSync::new(identity, None, hubs.clone(), opts_for(state, &hubs))
         .map_err(|e| e.to_string())?;
     Ok(Some((sync, hubs)))
