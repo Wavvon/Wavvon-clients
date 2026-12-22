@@ -1,6 +1,7 @@
 import { useMemo, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { readFileAsB64, useAlliances as useSharedAlliances } from "@wavvon/ui";
+import { useAlliances as useSharedAlliances } from "@wavvon/ui";
+import { uploadAllianceAttachment } from "../utils/uploadAttachment";
 import type { AllianceInfo, AllianceSharedChannel, Message } from "../types";
 
 export type { SelectedAllianceChannel, AlliancesReturn } from "@wavvon/ui";
@@ -23,15 +24,7 @@ export function useAlliances(setError: (msg: string) => void) {
       sendChannelMessage: async (allianceId: string, channelId: string, content: string, attachmentIds?: string[]) => {
         await invoke("send_alliance_channel_message", { allianceId, channelId, content, attachmentIds });
       },
-      uploadChannelFile: async (allianceId: string, channelId: string, file: File, asFile: boolean) =>
-        invoke<{ id: string }>("upload_alliance_attachment", {
-          allianceId,
-          channelId,
-          filename: file.name,
-          mimeType: file.type || "application/octet-stream",
-          bytesB64: await readFileAsB64(file),
-          asFile,
-        }),
+      uploadChannelFile: uploadAllianceAttachment,
       onError: (message: string) => onError.current(message),
     }),
     [],

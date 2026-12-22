@@ -1017,11 +1017,48 @@ fn upload_refusal(e: wavvon_sdk::Error, own_words: bool) -> String {
         Error::Decode(why) => return why,
         other => return crate::hub_api::sdk_error_text(&other),
     };
+    // No route behind it: an older hub. The attachment wrappers
+    // (utils/uploadAttachment.ts) translate the key.
+    if own_words && status == 404 && matches!(body.trim(), "" | "Not Found") {
+        return "errors.hub_too_old".to_string();
+    }
     if own_words && !body.trim().is_empty() {
         return body;
     }
     match reqwest::StatusCode::from_u16(status) {
         Ok(code) => format!("Upload failed: HTTP {code}"),
         Err(_) => format!("Upload failed: HTTP {status}"),
+    }
+}
+
+#[cfg(test)]
+mod upload_refusal_tests {
+    use super::upload_refusal;
+    use wavvon_sdk::Error;
+
+    fn status(status: u16, body: &str) -> Error {
+        Error::Status {
+            status,
+            body: body.into(),
+            code: None,
+            args: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn an_older_hub_reads_as_a_key_the_attachment_wrappers_translate() {
+        assert_eq!(
+            upload_refusal(status(404, "Not Found"), true),
+            "errors.hub_too_old"
+        );
+        assert_eq!(upload_refusal(status(404, ""), true), "errors.hub_too_old");
+        assert_eq!(
+            upload_refusal(status(404, "Channel not found"), true),
+            "Channel not found"
+        );
+        assert_eq!(
+            upload_refusal(status(404, "Not Found"), false),
+            "Upload failed: HTTP 404 Not Found"
+        );
     }
 }
