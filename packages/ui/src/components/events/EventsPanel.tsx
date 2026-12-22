@@ -6,6 +6,7 @@ import { EventCalendar } from "./EventCalendar";
 import { EventCard, type EventStagingCapability } from "./EventCard";
 import { EventComposer, type CreateEventPayload } from "./EventComposer";
 import { CloseIcon } from "../Icons";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 type EventsView = "list" | "month";
 
@@ -47,7 +48,7 @@ export function EventsPanel({
           .sort((a, b) => a.starts_at - b.starts_at),
       );
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setLoading(false);
     }
@@ -62,7 +63,7 @@ export function EventsPanel({
       await deleteEvent(eventId);
       setEvents((prev) => prev.filter((e) => e.id !== eventId));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     }
   }
 
@@ -144,7 +145,7 @@ export function EventsPanel({
       )}
 
       {loading && <p className="muted">{t("events.panel.loading")}</p>}
-      {error && <p style={{ color: "var(--danger)" }}>{error}</p>}
+      {error && <p style={{ color: "var(--danger)" }}>{hubErrorText(error)}</p>}
       {!loading && !error && visibleEvents.length === 0 && (
         <p className="muted">
           {view === "month" ? t("events.calendar.no_events") : isAdmin ? t("events.panel.empty_admin") : t("events.panel.empty")}

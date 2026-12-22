@@ -44,6 +44,7 @@ import { ReportsPage, groupReports, type ContentReportsActions, type BanlistFlag
 import { BansPage, type FederatedBanlistActions } from "./BansPage";
 import { RaidPage, type LockdownActions } from "./RaidPage";
 import type { NameSource } from "./useNames";
+import { errorText } from "../../utils/hubErrorText";
 
 export type { MemberAction } from "./MembersPage";
 import type { MemberAction } from "./MembersPage";
@@ -463,7 +464,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
             const { listing } = await directoryInvite();
             await republish(listing?.invite_code ?? null);
           } catch (e) {
-            throw new Error(t("hub.admin.visibility.republish_failed", { error: e instanceof Error ? e.message : String(e) }));
+            throw new Error(t("hub.admin.visibility.republish_failed", { error: errorText(e) }));
           }
         }
       : null;

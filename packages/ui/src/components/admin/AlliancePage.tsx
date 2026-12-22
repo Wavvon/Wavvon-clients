@@ -13,6 +13,7 @@ import { joinList } from "../../utils/messageDisclosure";
 import type { AllianceManagerRoles, AlliancesSectionActions } from "./AlliancesSection";
 import { AllyChannelsBlock, type AllyChannelGroup } from "./AllyChannelsBlock";
 import { AllianceRolesBlock, type AllianceRolesDraft } from "./AllianceRolesBlock";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 /** The two settings of one alliance are a draft, held by the list page so a
  *  back link does not drop them. */
@@ -57,7 +58,7 @@ function tileColor(key: string): string {
 }
 
 function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  return errorText(e);
 }
 
 /** H-Alleanza. Sharing, unsharing, inviting and leaving happen at once; the
@@ -430,7 +431,7 @@ export function AlliancePage({ alliance, activeHubUrl, hubName, channels, action
           </SettingsCard>
         </div>
       )}
-      {error && <p className="vs-error" role="alert">{error}</p>}
+      {error && <p className="vs-error" role="alert">{hubErrorText(error)}</p>}
     </section>
   );
 }

@@ -6,6 +6,7 @@ import type { ScreenShareOpts } from "../types";
 import i18n from "@wavvon/i18n";
 import { StreamRtc, type EventStream, type SharedStream } from "@wavvon/sdk";
 import { openHubStream } from "../utils/hubStream";
+import { errorText } from "@wavvon/ui";
 
 // Each stream goes to the hub over WebRTC (screen-share-sfu.md), as web sends it.
 export function useScreenShare(hubId: string | null, channelId: string | null) {
@@ -83,7 +84,7 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
     }
 
     const fail = (e: unknown) => {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
       stopShare();
     };
     const opened = left() ? false : await events.whenOpen().then(() => true, () => false);
@@ -134,7 +135,7 @@ export function useScreenShare(hubId: string | null, channelId: string | null) {
         onEnded: () => measure("webcam")(0),
       });
       sharesRef.current.push(webcam);
-      webcam.ready.catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+      webcam.ready.catch((e: unknown) => setError(errorText(e)));
     }
   }
 

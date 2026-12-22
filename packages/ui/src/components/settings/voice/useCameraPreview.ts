@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { BackgroundProcessor, type BackgroundMode } from "../../../utils/backgroundProcessor";
+import { errorText } from "../../../utils/hubErrorText";
 
 /**
  * A live preview of the chosen camera with the chosen background, for the
@@ -90,7 +91,7 @@ export function useCameraPreview(device: string, mode: BackgroundMode, source: s
         setBgActive(proc.activeMode !== "none");
         show(outRef.current);
       })
-      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+      .catch((e) => setError(errorText(e)));
   }
 
   async function start(devId: string) {
@@ -112,7 +113,7 @@ export function useCameraPreview(device: string, mode: BackgroundMode, source: s
       void refresh();
       applyEffect(chosen.current.mode, chosen.current.source);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     }
   }
 

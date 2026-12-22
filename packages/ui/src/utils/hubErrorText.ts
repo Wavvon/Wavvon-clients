@@ -19,7 +19,8 @@ function unwrap(message: string): string {
 
 /** A hub's refusal in the reader's language, by its fixed code (Wavvon-server#633).
  *  Text that is no refusal the client knows stays as it came. */
-export function hubErrorText(message: string): string {
+export function hubErrorText(message: string | null | undefined): string {
+  if (!message) return "";
   const text = unwrap(message);
   const perm = MISSING_PERMISSION.exec(text);
   if (perm) {
@@ -29,4 +30,11 @@ export function hubErrorText(message: string): string {
   const refusal = refusalOf(text);
   if (!refusal || !i18n.exists(`refusal.${refusal.code}`)) return message;
   return i18n.t(`refusal.${refusal.code}`, Object.fromEntries(refusal.args.map((a, i) => [String(i), a])));
+}
+
+/** What a caught error says to the person reading it: a hub's refusal in
+ *  their language, anything else as it came. For display only: code that
+ *  branches on a refusal reads `e.message` itself. */
+export function errorText(e: unknown): string {
+  return hubErrorText(e instanceof Error ? e.message : String(e));
 }

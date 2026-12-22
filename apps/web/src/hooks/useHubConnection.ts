@@ -1,3 +1,4 @@
+import i18n from "@wavvon/i18n";
 import { useState, useCallback } from "react";
 
 export function useHubConnection() {
@@ -9,7 +10,7 @@ export function useHubConnection() {
       setHubConnected((prev) => {
         const was = prev[hubId];
         if (connected && was === false) {
-          setAssertive(`Reconnected to ${hubName}.`);
+          setAssertive(i18n.t("toast.reconnected_announce", { hub: hubName }));
         } else if (!connected && was !== false) {
           setAssertive(`Disconnected from ${hubName}. Reconnecting…`);
           setReconnectingHubs((r) => ({ ...r, [hubId]: true }));

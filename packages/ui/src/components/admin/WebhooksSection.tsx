@@ -6,6 +6,7 @@ import { useConfirm } from "../ConfirmDialog";
 import { SettingsListRow } from "../settings/SettingsListRow";
 import { SettingsCard } from "../settings/voice/SettingsCard";
 import { resolveHubUrl } from "../../utils/resolveHubUrl";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 export interface WebhooksSectionActions {
   loadWebhooks: () => Promise<WebhookInfo[]>;
@@ -157,7 +158,7 @@ export function WebhooksSection({ channels, actions, hubUrl }: Props) {
           </div>
         )}
       </SettingsCard>
-      {error && <p className="vs-error" role="alert">{error}</p>}
+      {error && <p className="vs-error" role="alert">{hubErrorText(error)}</p>}
     </div>
   );
 }

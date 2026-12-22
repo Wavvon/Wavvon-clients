@@ -4,6 +4,7 @@ import type { Poll } from "../../types";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 import { CloseIcon } from "../Icons";
 import { FocusTrap } from "../FocusTrap";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 interface Props {
   channelId: string;
@@ -51,7 +52,7 @@ export function PollComposer({ channelId, onCreatePoll, onCreated, onClose }: Pr
       onCreated(poll);
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setSaving(false);
     }
@@ -119,7 +120,7 @@ export function PollComposer({ channelId, onCreatePoll, onCreated, onClose }: Pr
               </button>
             </div>
 
-            {error && <p className="modal-form-error" role="alert">{error}</p>}
+            {error && <p className="modal-form-error" role="alert">{hubErrorText(error)}</p>}
 
             <div className="modal-form-actions">
               <button type="button" className="btn-secondary" onClick={onClose}>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatPubkey } from "@wavvon/core";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 const PUBKEY_RE = /^[0-9a-fA-F]{64}$/;
 
@@ -35,7 +36,7 @@ interface Props {
 }
 
 function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  return errorText(e);
 }
 
 export function ChannelBansTab({ channelId, actions, users, supportsReason }: Props) {
@@ -77,7 +78,7 @@ export function ChannelBansTab({ channelId, actions, users, supportsReason }: Pr
   return (
     <div>
       <p className="muted">{t("channel.bans.hint")}</p>
-      {error && <div className="error" style={{ marginBottom: "var(--space-2)" }}>{error}</div>}
+      {error && <div className="error" style={{ marginBottom: "var(--space-2)" }}>{hubErrorText(error)}</div>}
 
       <div className="settings-row" style={{ gap: "var(--space-2)", alignItems: "stretch" }}>
         {users ? (

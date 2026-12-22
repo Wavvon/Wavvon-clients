@@ -11,6 +11,7 @@ import { useCopy } from "./useCopy";
 import { WidgetsSection } from "./widgets/WidgetsSection";
 import type { VoiceRoom } from "./widgets/WidgetPartEditors";
 import type { WidgetActions } from "./widgets/widgetModel";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 /** What the directory holds for this hub (`GET <directory>/api/hubs/<pubkey>`). */
 export interface HubDirectoryListing {
@@ -68,7 +69,7 @@ function DirectoryCard({ directoryUrl, actions, invites, onCreateInvite }: { dir
         setSaved(d);
         setDir(d);
       },
-      (e) => { if (live) setError(e instanceof Error ? e.message : String(e)); },
+      (e) => { if (live) setError(errorText(e)); },
     );
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -124,7 +125,7 @@ function DirectoryCard({ directoryUrl, actions, invites, onCreateInvite }: { dir
           </button>
         </SettingsListRow>
       </SettingsCard>
-      {error && <p role="alert" className="error-text">{error}</p>}
+      {error && <p role="alert" className="error-text">{hubErrorText(error)}</p>}
     </div>
   );
 }

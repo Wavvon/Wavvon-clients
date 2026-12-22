@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import i18n from "@wavvon/i18n";
 import { useTranslation } from "react-i18next";
 import { GUARDIAN_KIND_KEY, type GuardianKind, type IdentityNotice, type IdentityStatus, type PendingRecoveryView } from "../../identityTypes";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 /** "recovery phrase, authenticator app": the kinds, in words, for the banners. */
 export function guardianKindList(t: (k: string) => string, kinds: GuardianKind[]): string {
@@ -78,7 +79,7 @@ export function RecoveryInProgressBanner({ status, onCancel, onItsMe, acknowledg
             {!r.locked && !status.isMaster && (
               <p>{t("identity.recovery_banner.slave", { master: status.masterLabel ?? t("identity.master_unknown") })}</p>
             )}
-            {error && <p className="identity-banner-error">{error}</p>}
+            {error && <p className="identity-banner-error">{hubErrorText(error)}</p>}
           </div>
           {status.isMaster && (
             <div className="identity-banner-actions">

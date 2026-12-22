@@ -1464,6 +1464,7 @@
   "toast.local_data_cleared": "Dati locali cancellati — ricaricamento…",
   "errors.copy_failed": "Copia non riuscita: {error}",
   "toast.reconnected": "Riconnesso",
+  "toast.reconnected_announce": "Di nuovo connesso a {hub}.",
   "toast.session_lost": "Impossibile autenticarsi con «{hub}». L'hub potrebbe essere offline, oppure potresti essere stato bannato. Usa Riconnetti per riprovare, o il clic destro per rimuoverlo.",
   "toast.undo": "Annulla",
   "notify.mentioned_you": "{name} ti ha menzionato",

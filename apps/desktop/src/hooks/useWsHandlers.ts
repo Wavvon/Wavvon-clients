@@ -131,7 +131,7 @@ export function useWsHandlers({
                 const hubName = hubs.find((h) => h.hub_id === hub_id)?.hub_name ?? "hub";
                 if (connected && was === false) {
                   setToast(i18n.t("toast.reconnected"));
-                  setAssertiveAnnouncement(`Reconnected to ${hubName}.`);
+                  setAssertiveAnnouncement(i18n.t("toast.reconnected_announce", { hub: hubName }));
                 } else if (!connected && was !== false) {
                   setAssertiveAnnouncement(`Disconnected from ${hubName}. Reconnecting…`);
                 }

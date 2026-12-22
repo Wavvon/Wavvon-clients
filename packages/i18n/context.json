@@ -4737,5 +4737,11 @@
     "placeholders": {
       "0": "the reason, in the hub's own words (often technical)"
     }
+  },
+  "toast.reconnected_announce": {
+    "note": "Read aloud by screen readers when the connection to a hub comes back.",
+    "placeholders": {
+      "hub": "the hub's name"
+    }
   }
 }

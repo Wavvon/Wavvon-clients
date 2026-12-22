@@ -12,6 +12,7 @@ import { useDraftSection } from "../settings/SettingsDraft";
 import { AlliancePage, type AllianceDraft } from "./AlliancePage";
 import type { AllianceRoleEdit, NewAllianceRole } from "./AllianceRolesBlock";
 import type { AllianceRoleActions } from "./allianceRoleActions";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 export interface AlliancesSectionActions {
   listAlliances: () => Promise<Alliance[]>;
@@ -69,7 +70,7 @@ interface Props {
 }
 
 function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  return errorText(e);
 }
 
 /** Leaf channels in a shared list: a category is a container, not a channel. */
@@ -375,7 +376,7 @@ export function AlliancesSection({ activeHubUrl, hubName, channels, actions, man
             </>
           )}
         </SettingsCard>
-        {error && alliances !== null && <p className="vs-error" role="alert">{error}</p>}
+        {error && alliances !== null && <p className="vs-error" role="alert">{hubErrorText(error)}</p>}
       </div>
       <p className="lk-note">{t("hub.admin.links.alliances.note")}</p>
     </section>
