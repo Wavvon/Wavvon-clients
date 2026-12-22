@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import type { SavedSticker } from "@wavvon/sdk";
 import type { Sticker, StickerPack } from "../../types";
-import { needsExternal, readsThroughCurrentHub, savedStickerSrc, stickerErrorKey, stickerSrc } from "../../utils/stickers";
+import { needsExternal, parseHubError, readsThroughCurrentHub, savedStickerSrc, stickerErrorKey, stickerSrc } from "../../utils/stickers";
+import { hubErrorText } from "../../utils/hubErrorText";
 import { FocusTrap } from "../FocusTrap";
 import type { StickerActions } from "./stickerActions";
 
@@ -23,11 +24,15 @@ export function StickerPicker({ channelId, actions, onError }: Props) {
   const [packsFailed, setPacksFailed] = useState(false);
   const [popupStyle, setPopupStyle] = useState<CSSProperties>({});
   const [sending, setSending] = useState(false);
+  // A refused send stays in the picker, which stays open: a toast elsewhere
+  // on screen was missed (Wavvon-clients#1096).
+  const [refusal, setRefusal] = useState<string | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
   const { collection } = actions;
 
   function close() {
     setOpen(false);
+    setRefusal(null);
   }
 
   // Capture phase: the composer's own Escape handling must not swallow this.
@@ -63,11 +68,19 @@ export function StickerPicker({ channelId, actions, onError }: Props) {
   async function send(run: () => Promise<void>) {
     if (sending) return;
     setSending(true);
+    setRefusal(null);
     try {
       await run();
       close();
     } catch (e) {
-      onError(t(stickerErrorKey(e, "send")));
+      // A missing permission other than stickers.external names itself, as
+      // a refused text message does.
+      const { status, body } = parseHubError(e);
+      const why = status === 403 && body.includes("Missing permission") && !body.includes("stickers.external")
+        ? hubErrorText(body)
+        : t(stickerErrorKey(e, "send"));
+      setRefusal(why);
+      onError(why);
     } finally {
       setSending(false);
     }
@@ -101,6 +114,7 @@ export function StickerPicker({ channelId, actions, onError }: Props) {
               style={popupStyle}
               onClick={(e) => e.stopPropagation()}
             >
+              {refusal && <p className="error-text sticker-picker-refusal" role="alert">{refusal}</p>}
               <div className="sticker-picker-tabs" role="tablist">
                 <button
                   type="button"
