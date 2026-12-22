@@ -26,25 +26,34 @@ interface Props {
   replyTarget: Message | null;
   /** Absent when the hub cannot store attachments (`attachments.stored`): no attach control then. */
   files?: PendingFilesState;
+  /** Attachments a place keeps itself (a DM seals them into the message):
+   *  the composer only adds to them; the place lists what is pending. */
+  attach?: { add: (files: FileList | null) => void; count: number };
   users: User[];
-  slashSuggestions: SlashCommandEntry[];
-  slashSelectedIdx: number;
-  mentionSuggestions: MentionSuggestion[];
-  mentionSelectedIdx: number;
-  mentionQuery: string | null;
+  slashSuggestions?: SlashCommandEntry[];
+  slashSelectedIdx?: number;
+  mentionSuggestions?: MentionSuggestion[];
+  mentionSelectedIdx?: number;
+  mentionQuery?: string | null;
+  /** Overrides "Message #channel", for a place that is not a channel. */
+  placeholder?: string;
+  /** Sending is not possible right now (a DM blocked by an identity conflict). */
+  sendDisabled?: boolean;
   /** Tracks IME (CJK input method) composition so an in-progress composition
    * isn't reset mid-character — folded in from desktop's copy. */
   isComposing?: React.RefObject<boolean>;
   messageInputRef: React.RefObject<HTMLInputElement | null>;
-  loadHubEmojis: () => Promise<HubEmoji[]>;
+  /** Absent where the hub's own emoji would not render: the standard set only. */
+  loadHubEmojis?: () => Promise<HubEmoji[]>;
   onInputTextChange: (v: string) => void;
   onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => void;
   onSend: () => void;
   onPingTyping: () => void;
   onSetReplyTarget: (msg: Message | null) => void;
-  onFillMention: (displayName: string) => void;
-  onFillSlashCommand: (command: string) => void;
-  onShowPollComposer: () => void;
+  onFillMention?: (displayName: string) => void;
+  onFillSlashCommand?: (command: string) => void;
+  /** Absent where polls cannot be posted yet: no "Create poll" then. */
+  onShowPollComposer?: () => void;
   /** Present on a hub advertising `stickers`. */
   stickers?: { channelId: string; actions: StickerActions; onError: (msg: string) => void };
   /** Hold-to-record voice messages, sent as an attachment. Shown only where
@@ -59,12 +68,15 @@ export function ChannelComposer({
   inputText,
   replyTarget,
   files,
+  attach,
   users,
-  slashSuggestions,
-  slashSelectedIdx,
-  mentionSuggestions,
-  mentionSelectedIdx,
-  mentionQuery,
+  slashSuggestions = [],
+  slashSelectedIdx = 0,
+  mentionSuggestions = [],
+  mentionSelectedIdx = 0,
+  mentionQuery = null,
+  placeholder,
+  sendDisabled,
   isComposing,
   messageInputRef,
   loadHubEmojis,
@@ -83,7 +95,8 @@ export function ChannelComposer({
   const { t } = useTranslation();
   const [moreOpen, setMoreOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const canSend = inputText.trim().length > 0 || (files?.files.length ?? 0) > 0;
+  const canSend = !sendDisabled && (inputText.trim().length > 0 || (files?.files.length ?? attach?.count ?? 0) > 0);
+  const addFiles = files ? (l: FileList | null) => files.add(l) : attach?.add;
 
   function closeMore() {
     setMoreOpen(false);
@@ -97,7 +110,7 @@ export function ChannelComposer({
 
   function handleCreatePoll() {
     closeMore();
-    onShowPollComposer();
+    onShowPollComposer?.();
   }
 
   function handleShellKeyDown(e: React.KeyboardEvent) {
@@ -140,21 +153,21 @@ export function ChannelComposer({
         className="input-area"
         onSubmit={(e) => { e.preventDefault(); onSend(); }}
         onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }}
-        onDrop={(e) => { e.preventDefault(); if (files) files.add(e.dataTransfer.files); }}
+        onDrop={(e) => { e.preventDefault(); addFiles?.(e.dataTransfer.files); }}
         onKeyDown={handleShellKeyDown}
         onClick={handleContainerClick}
       >
-        {files && (
+        {addFiles && (
           <input
             ref={fileInputRef}
             type="file"
             multiple
             style={{ display: "none" }}
-            onChange={(e) => { files.add(e.target.files); (e.target as HTMLInputElement).value = ""; }}
+            onChange={(e) => { addFiles(e.target.files); (e.target as HTMLInputElement).value = ""; }}
           />
         )}
         <div className="composer-shell">
-          <div className="composer-more">
+          {(addFiles || onShowPollComposer) && <div className="composer-more">
             <button
               type="button"
               className={`composer-btn${moreOpen ? " open" : ""}`}
@@ -176,7 +189,7 @@ export function ChannelComposer({
                   aria-hidden="true"
                 />
                 <div className="composer-more-menu" role="menu">
-                  {files && <button
+                  {addFiles && <button
                     type="button"
                     className="composer-more-item"
                     role="menuitem"
@@ -187,7 +200,7 @@ export function ChannelComposer({
                     </svg>
                     {t("composer.attach")}
                   </button>}
-                  <button
+                  {onShowPollComposer && <button
                     type="button"
                     className="composer-more-item"
                     role="menuitem"
@@ -199,11 +212,11 @@ export function ChannelComposer({
                       <rect x="14" y="3" width="4" height="15" rx="1" />
                     </svg>
                     {t("composer.create_poll")}
-                  </button>
+                  </button>}
                 </div>
               </>
             )}
-          </div>
+          </div>}
           <div style={{ position: "relative", flex: 1 }}>
             {mentionSuggestions.length > 0 && mentionQuery !== null && (
               <div className="mention-popup">
@@ -211,7 +224,7 @@ export function ChannelComposer({
                   <div
                     key={s.key}
                     className={`mention-popup-item${i === mentionSelectedIdx ? " selected" : ""}`}
-                    onMouseDown={(e) => { e.preventDefault(); onFillMention(s.name); }}
+                    onMouseDown={(e) => { e.preventDefault(); onFillMention?.(s.name); }}
                   >
                     {s.kind === "role" && <span className="mention-popup-role-dot" style={{ background: safeRoleColor(s.color) ?? undefined }} aria-hidden="true" />}
                     <span className="mention-popup-name">{s.kind === "user" ? s.name : `@${s.name}`}</span>
@@ -227,7 +240,7 @@ export function ChannelComposer({
                   <div
                     key={s.command}
                     className={`slash-command-item${i === slashSelectedIdx ? " selected" : ""}`}
-                    onMouseDown={(e) => { e.preventDefault(); onFillSlashCommand(s.command); }}
+                    onMouseDown={(e) => { e.preventDefault(); onFillSlashCommand?.(s.command); }}
                   >
                     <span className="slash-command-name">/{s.command}</span>
                     <span className="slash-command-desc">{s.description}</span>
@@ -252,9 +265,9 @@ export function ChannelComposer({
               }}
               onKeyDown={onKeyDown}
               placeholder={
-                replyTarget
+                placeholder ?? (replyTarget
                   ? t("composer.placeholder.reply", { name: users.find((u) => u.public_key === replyTarget.sender)?.display_name ?? "user" })
-                  : t("composer.placeholder", { channel: channelName })
+                  : t("composer.placeholder", { channel: channelName }))
               }
             />
           </div>

@@ -5430,20 +5430,6 @@ select:focus-visible {
   border-color: var(--text-muted);
 }
 
-.btn-attach {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--r-md);
-  background: transparent;
-  border: 1px solid var(--border);
-  cursor: pointer;
-  font-size: var(--text-md);
-  color: var(--text-muted);
-}
-
 .image-picker {
   display: flex;
   align-items: center;
@@ -5468,11 +5454,6 @@ select:focus-visible {
 
 .image-picker-hint {
   font-size: var(--text-sm);
-}
-
-.btn-attach:hover {
-  color: var(--accent);
-  border-color: var(--accent);
 }
 
 .message-content a {
