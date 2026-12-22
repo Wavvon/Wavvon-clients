@@ -154,7 +154,7 @@ export function useDms({
       // Clearing the composer is now the last step, not the first: a send
       // that is refused — or declined at the encryption prompt — leaves what
       // was typed where the user left it.
-      if ((await sendDm(convId, text, attachments, { confirmUnencrypted })) === "cancelled") return;
+      if ((await sendDm(convId, text, attachments, { confirmUnencrypted, members: selectedConversation.members })) === "cancelled") return;
     } catch (e) {
       void checkSecurity(selectedConversation);
       showHubError(e instanceof HubApiError ? e.message : String(e));

@@ -1530,7 +1530,9 @@ body:has(.channel-banner) #root {
    ============================================================ */
 .roles-layout {
   display: grid;
-  grid-template-columns: 180px 1fr;
+  /* minmax(0, ...): a long permission row shrinks inside the dialog instead
+     of widening it past the window (#957). */
+  grid-template-columns: minmax(110px, 180px) minmax(0, 1fr);
   gap: var(--space-4);
   align-items: start;
 }
@@ -2582,7 +2584,7 @@ button.crest-mark { cursor: pointer; }
   height: 56px;
   flex-shrink: 0;
   container-type: inline-size;
-  padding: 0 20px;
+  padding: 0 clamp(8px, 2vw, 20px);
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
@@ -2637,6 +2639,27 @@ button.crest-mark { cursor: pointer; }
   .channel-header .channel-breadcrumb,
   .channel-header .channel-description {
     display: none;
+  }
+}
+
+/* Narrower still, the buttons keep every control but take less room, so the
+   channel name is not cut to a few letters (#901). */
+@container (max-width: 420px) {
+  .channel-header .btn-icon-header {
+    width: 28px;
+    height: 28px;
+  }
+  .channel-header .btn-icon-header svg {
+    width: 16px;
+    height: 16px;
+  }
+  .channel-header .btn-small {
+    padding: 2px 8px;
+    font-size: var(--text-xs);
+  }
+  .channel-header .channel-header-title {
+    font-size: 15px;
+    gap: 6px;
   }
 }
 
@@ -3785,8 +3808,48 @@ button.crest-mark { cursor: pointer; }
    inside instead of the dialog jumping around as tabs change height. */
 .modal.modal-tabbed {
   width: min(640px, 92vw);
+  min-width: 0;
   height: min(680px, 90vh);
   overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* A channel permission: its name (and the inherited hint under it) takes
+   what the three buttons leave, and wraps there (#957). */
+.channel-perm-row {
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.channel-perm-label {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 6px;
+  /* Below this width the name would break letter by letter: the buttons
+     move to their own line instead. */
+  flex: 1 1 150px;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.channel-perm-label > .channel-perm-name { grid-column: 2; }
+.channel-perm-label > .channel-perm-inherited {
+  grid-column: 2;
+  font-size: var(--text-xs);
+}
+.channel-perm-choice {
+  display: flex;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+.channel-perm-choice > button { padding: 4px 10px; }
+
+/* A narrow dialog stacks the role list above the permissions, so each
+   keeps the full width. */
+.modal.modal-tabbed { container-type: inline-size; }
+@container (max-width: 480px) {
+  .roles-layout { grid-template-columns: minmax(0, 1fr); }
 }
 /* Fixed height and long tabs: Save stays in view instead of scrolling away. */
 .modal.modal-tabbed .modal-actions {
@@ -5367,20 +5430,6 @@ select:focus-visible {
   border-color: var(--text-muted);
 }
 
-.btn-attach {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--r-md);
-  background: transparent;
-  border: 1px solid var(--border);
-  cursor: pointer;
-  font-size: var(--text-md);
-  color: var(--text-muted);
-}
-
 .image-picker {
   display: flex;
   align-items: center;
@@ -5405,11 +5454,6 @@ select:focus-visible {
 
 .image-picker-hint {
   font-size: var(--text-sm);
-}
-
-.btn-attach:hover {
-  color: var(--accent);
-  border-color: var(--accent);
 }
 
 .message-content a {
@@ -10367,6 +10411,27 @@ html[data-layout-channel-list="compact"] .channel-item {
 
 html[data-layout-member-list="hidden"] .user-list-sidebar {
   display: none;
+}
+
+/* Between a phone and a wide window a 248 px member column left the chat
+   about 250 px, and the channel header 2 to 4 letters of the channel name
+   (#901). There the list is a sheet over the chat, as on a phone. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .user-list-sidebar {
+    position: fixed;
+    top: calc(44px + var(--identity-banners-h, 0px));
+    right: 0;
+    bottom: 0;
+    z-index: 200;
+    width: min(300px, 85vw);
+    box-shadow: -8px 0 24px rgba(0, 0, 0, 0.4);
+  }
+  html[data-layout-member-list="left"] .user-list-sidebar {
+    right: auto;
+    left: 0;
+    box-shadow: 8px 0 24px rgba(0, 0, 0, 0.4);
+  }
+  .user-list-close { display: inline-flex; float: right; }
 }
 
 @media (min-width: 768px) {
