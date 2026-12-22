@@ -2580,7 +2580,7 @@ button.crest-mark { cursor: pointer; }
   height: 56px;
   flex-shrink: 0;
   container-type: inline-size;
-  padding: 0 20px;
+  padding: 0 clamp(8px, 2vw, 20px);
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
@@ -2635,6 +2635,27 @@ button.crest-mark { cursor: pointer; }
   .channel-header .channel-breadcrumb,
   .channel-header .channel-description {
     display: none;
+  }
+}
+
+/* Narrower still, the buttons keep every control but take less room, so the
+   channel name is not cut to a few letters (#901). */
+@container (max-width: 420px) {
+  .channel-header .btn-icon-header {
+    width: 28px;
+    height: 28px;
+  }
+  .channel-header .btn-icon-header svg {
+    width: 16px;
+    height: 16px;
+  }
+  .channel-header .btn-small {
+    padding: 2px 8px;
+    font-size: var(--text-xs);
+  }
+  .channel-header .channel-header-title {
+    font-size: 15px;
+    gap: 6px;
   }
 }
 
