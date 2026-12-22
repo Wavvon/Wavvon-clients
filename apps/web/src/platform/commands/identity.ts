@@ -11,6 +11,8 @@ import {
   controllerCandidates,
   createPairingOffer,
   deviceFingerprint,
+  fromEveryHub,
+  hubInfo,
   getHomeHubDesignation as getHomeHubDesignationOnHub,
   getPrefsBlob as getPrefsBlobOnHub,
   offerToBecomeMaster,
@@ -144,11 +146,53 @@ export async function chooseHomeHubs(urls: string[]): Promise<{ accepted: string
   return { accepted: out.accepted, failed: out.failed.map((f) => f.hubUrl) };
 }
 
-/** The session on the first home hub this client is connected to as a member. */
+/** Hubs that did not answer `/info`, and when: passed over for half a minute. */
+const down = new Map<string, number>();
+const DOWN_FOR_MS = 30_000;
+const downListeners = new Set<(hub: string) => void>();
+
+function isDown(hub: string): boolean {
+  const at = down.get(hub);
+  if (at === undefined) return false;
+  if (Date.now() - at < DOWN_FOR_MS) return true;
+  down.delete(hub);
+  return false;
+}
+
+/** Called when a hub is found not answering (the device layer moves off it). */
+export function onHubDown(fn: (hub: string) => void): () => void {
+  downListeners.add(fn);
+  return () => downListeners.delete(fn);
+}
+
+/**
+ * `hubs` with the ones answering `/info` now first, in the list's order, all
+ * asked at once: a step that stops at its first success then never waits on a
+ * hub that is down (having several home hubs is so that one down blocks
+ * nothing). A hub that did not answer is passed over for half a minute, so a
+ * burst of calls does not wait on it each time.
+ */
+export async function answeringFirst(hubs: string[]): Promise<string[]> {
+  const all = hubs.map(trim);
+  const ask = all.filter((h) => !isDown(h));
+  const answers = await fromEveryHub(ask, (h) => hubInfo(h, CALL));
+  const up = answers.filter((a) => a.ok).map((a) => trim(a.hubUrl));
+  for (const a of answers) {
+    if (a.ok) continue;
+    const hub = trim(a.hubUrl);
+    if (!down.has(hub)) {
+      down.set(hub, Date.now());
+      for (const fn of downListeners) fn(hub);
+    }
+  }
+  return [...up, ...all.filter((h) => !up.includes(h))];
+}
+
+/** The session on a home hub this client is connected to as a member, one that answers first. */
 export async function homeHubSession(): Promise<HubSession> {
   const hubs = await readOwnHomeHubs();
   if (!hubs.length) throw new NoHomeHubError();
-  for (const url of hubs) {
+  for (const url of await answeringFirst(hubs)) {
     const s = memberSessions().find((x) => trim(x.hub_url) === url);
     if (s) return s;
   }
@@ -163,7 +207,7 @@ export class NotOnHomeHubError extends Error {
   }
 }
 
-/** The SDK client of the first connected home hub: devices, DMs and recovery run on it. */
+/** The SDK client of a connected home hub that answers: devices, DMs and recovery run on it. */
 export async function homeHubClient(): Promise<WavvonClient> {
   const s = await homeHubSession();
   return clientForToken(s.hub_url, s.token);

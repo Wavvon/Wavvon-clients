@@ -25,6 +25,16 @@ export async function getAttachmentSettings(): Promise<AttachmentSettings> {
   return (await hubCall((rest) => rest.GET("/hub/settings"))) as AttachmentSettings;
 }
 
+/** The hub admins' own words on how they decide as a recovery guardian. */
+export async function getRecoveryAdminText(): Promise<string | null> {
+  const s = (await hubCall((rest) => rest.GET("/hub/settings"))) as { recovery_admin_text?: string | null };
+  return s.recovery_admin_text ?? null;
+}
+
+export async function saveRecoveryAdminText(text: string): Promise<void> {
+  await hubCall((rest) => rest.PATCH("/hub", { body: { recovery_admin_text: text } }));
+}
+
 export async function saveAttachmentSettings(patch: Partial<AttachmentSettings>): Promise<void> {
   await hubCall((rest) => rest.PATCH("/hub", { body: patch }));
 }

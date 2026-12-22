@@ -3819,6 +3819,30 @@
   "recover.passkey.unreachable": {
     "note": "Reason beside the disabled 'With a passkey' choice when the typed hub did not answer at all (down or wrong address); the app asks again every few seconds. Lowercase, in parentheses."
   },
+  "hub.admin.recovery_text.group": {
+    "note": "Group heading in Hub admin › Behaviour for the text below."
+  },
+  "hub.admin.recovery_text.title": {
+    "note": "Title of the field where the hub's admins write, in their own words, how they decide when a member names them as a recovery guardian. 'You' = the hub's admins."
+  },
+  "hub.admin.recovery_text.hint": {
+    "note": "Explains who reads the text and what to put in it."
+  },
+  "hub.admin.recovery_text.placeholder": {
+    "note": "Example text shown in the empty field."
+  },
+  "hub.admin.recovery_text.count": {
+    "note": "Characters used of the maximum, e.g. '120 / 1000'. Placeholders: count, max."
+  },
+  "hub.admin.recovery_text.too_long": {
+    "note": "Error when saving a text over the hub's limit. Placeholder: max."
+  },
+  "alliance.view.hosted_on": {
+    "note": "Line under an allied channel's name: the alliance it is shared through and the hub that owns the channel. Placeholders: alliance, hub (names, not translated)."
+  },
+  "alliance.view.placeholder": {
+    "note": "Placeholder of the message box in an allied channel. Placeholders: hub (the owning hub's name), channel (the channel name)."
+  },
   "recover.passkey.lead": {
     "note": "Explanation under 'With a passkey' before starting: the home hub opens a web page in the browser where the user uses their passkey; the hub then reports which identity it belongs to."
   },

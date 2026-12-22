@@ -2,6 +2,7 @@ import {
   DeviceDetachedError,
   WavvonClient,
   type HistoryMessage,
+  fromEveryHub,
   getRecoveryPolicy,
   listRecoveryRequests,
   parsePasskeyDatum,
@@ -24,7 +25,7 @@ import { identityDb, identityKeys, KEY_STORE, loadIdentity, onAccountsChanged } 
 import { getScoped, setScoped } from "../utils/accountScope";
 import { recordDeviceEvent } from "./commands/dms";
 import { listHubs } from "./commands/hubs";
-import { homeHubSession, listOwnDevices, NotOnHomeHubError, readOwnHomeHubs, refreshOwnControl, resetOwnHomeHubs } from "./commands/identity";
+import { homeHubSession, listOwnDevices, NotOnHomeHubError, onHubDown, readOwnHomeHubs, refreshOwnControl, resetOwnHomeHubs } from "./commands/identity";
 import { clientForToken, loginIdentity, SESSION_RETRY } from "./hubClients";
 import { retireDetachedSelf, retireIfDetachedWhileAway, runOwnDeviceDuties } from "./deviceDuties";
 import { keyStoreFor } from "./keyStore";
@@ -225,26 +226,26 @@ async function read(): Promise<IdentityStatus | null> {
   const recoveries = new Map<string, PendingRecoveryView>();
   if (homeHubs?.length) {
     let answered = false;
-    for (const hub of homeHubs) {
-      try {
-        const p = await getRecoveryPolicy(hub, keys.identityId, CALL);
-        answered = true;
-        if (p && (!policy || p.sequence > policy.sequence)) policy = p;
-      } catch {
-        unreachable.add(hub);
+    const policies = await fromEveryHub(homeHubs, (hub) => getRecoveryPolicy(hub, keys.identityId, CALL));
+    policies.forEach((a, i) => {
+      if (!a.ok) {
+        unreachable.add(homeHubs[i]!);
+        return;
       }
-    }
+      answered = true;
+      const p = a.value;
+      if (p && (!policy || p.sequence > policy.sequence)) policy = p;
+    });
     if (!answered) policy = undefined;
-    for (const hub of homeHubs) {
-      if (unreachable.has(hub)) continue;
-      try {
-        for (const v of await listRecoveryRequests(hub, keys.identityId, CALL)) {
-          if (v.state === "open" && !recoveries.has(v.request_hash)) recoveries.set(v.request_hash, recoveryView(v, policy ?? null, hub));
-        }
-      } catch {
-        // another home hub answers for the same requests
+    const reachable = homeHubs.filter((hub) => !unreachable.has(hub));
+    const lists = await fromEveryHub(reachable, (hub) => listRecoveryRequests(hub, keys.identityId, CALL));
+    lists.forEach((a, i) => {
+      // another home hub answers for the same requests
+      if (!a.ok) return;
+      for (const v of a.value) {
+        if (v.state === "open" && !recoveries.has(v.request_hash)) recoveries.set(v.request_hash, recoveryView(v, policy ?? null, reachable[i]!));
       }
-    }
+    });
   }
   let masterLabel: string | null = keys.isMaster ? keys.deviceLabel : null;
   if (!keys.isMaster && homeHubs?.length) {
@@ -302,6 +303,13 @@ let starting: Promise<void> | null = null;
  * changes. Safe to call on every connect; with no home hub it does nothing
  * (DMs, linking and synced preferences then show the reason instead).
  */
+// The hub the layer runs on stopped answering: it moves to a home hub that answers.
+onHubDown((hub) => {
+  if (!layer || layer.hubUrl.replace(/\/+$/, "") !== hub) return;
+  stopIdentityLayer();
+  void startIdentityLayer();
+});
+
 export function startIdentityLayer(): Promise<void> {
   if (!starting) starting = start().finally(() => { starting = null; });
   return starting;

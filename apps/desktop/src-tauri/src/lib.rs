@@ -52,6 +52,17 @@ use tauri::Manager;
 use state::AppState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// The client every hub call shares. A hub that accepts the connection and
+/// never answers must not hold a button forever: the same 30 s per request
+/// the SDK's own client uses, and uploads lift it per request.
+fn shared_http_client() -> reqwest::Client {
+    reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .unwrap_or_default()
+}
+
 pub fn run() {
     use tauri::menu::{Menu, MenuItem};
     use tauri::tray::TrayIconBuilder;
@@ -88,7 +99,7 @@ pub fn run() {
                 active_hub: Default::default(),
                 voice: Default::default(),
                 voice_silenced: Default::default(),
-                http_client: reqwest::Client::new(),
+                http_client: shared_http_client(),
             });
             app.manage(updater::UpdaterState::default());
             app.manage(mini_app::MiniAppRegistry::default());

@@ -42,11 +42,18 @@ export interface PolicyReview {
   samePlace: { factorIds: string[]; place: string }[];
 }
 
+/** A home hub that offers the hub-admin guardian, and its admins' own words
+ *  on how they decide (null when they wrote none, or on an older hub). */
+export interface AdminGuardianHub {
+  url: string;
+  text: string | null;
+}
+
 export interface RecoverySetupActions {
   /** Signs the home hub list and writes it to every hub in it. */
   saveHomeHubs: (urls: string[]) => Promise<void>;
   /** The home hubs, of `urls`, that offer the hub-admin guardian. */
-  adminHubs: (urls: string[]) => Promise<string[]>;
+  adminHubs: (urls: string[]) => Promise<AdminGuardianHub[]>;
   /** A fresh recovery phrase, kept by the app until signing. */
   newPhrase: () => Promise<{ factorId: string; words: string[] }>;
   enrolTotp: () => Promise<{ factorId: string; otpauthUri: string; secret: string }>;
@@ -173,7 +180,7 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [review, setReview] = useState<PolicyReview | null>(null);
-  const [adminOffered, setAdminOffered] = useState<string[] | null>(null);
+  const [adminOffered, setAdminOffered] = useState<AdminGuardianHub[] | null>(null);
 
   useEffect(() => {
     if (step !== "guardians" || !savedHubs.length) return;
@@ -559,7 +566,7 @@ interface EnrolProps {
   kind: GuardianKind;
   identityId: string;
   homeHubs: string[];
-  adminOffered: string[];
+  adminOffered: AdminGuardianHub[];
   /** Friends already in the policy: the picker leaves them out. */
   friendsInPolicy?: string[];
   actions: RecoverySetupActions;
@@ -757,10 +764,14 @@ function EnrolOwn({ kind, identityId, homeHubs, adminOffered, actions, onAdded, 
           <p>{t("identity.wizard.admin.lead")}</p>
           <ul className="recovery-hub-list">
             {homeHubs.map((h) => {
-              const offered = adminOffered.includes(h);
+              const offer = adminOffered.find((o) => o.url === h);
+              const offered = !!offer;
               return (
-                <li key={h}>
-                  <span>{hostOf(h)} {!offered && <span className="muted">{t("identity.wizard.admin.not_offered")}</span>}</span>
+                <li key={h} className="recovery-admin-hub">
+                  <span>
+                    {hostOf(h)} {!offered && <span className="muted">{t("identity.wizard.admin.not_offered")}</span>}
+                    {offer?.text && <span className="recovery-admin-text">{offer.text}</span>}
+                  </span>
                   <button
                     type="button"
                     className="btn-small"

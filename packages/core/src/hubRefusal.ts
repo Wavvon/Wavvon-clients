@@ -23,6 +23,15 @@ export function classifyHubRefusal(status: number, message: string): HubRefusal 
   return { kind: "other", reason: message };
 }
 
+/** The i18n key for a join the hub refused in words the client knows, or
+ *  null to show the hub's own text. Matched as a substring: the web client
+ *  sees the hub's body, the desktop shell an error string wrapping it. */
+export function joinRefusalKey(e: unknown): string | null {
+  const text = String(e instanceof Error ? e.message : e);
+  if (text.includes("This hub requires an invite code")) return "hub.refused.reason_invite_required";
+  return null;
+}
+
 /** The owning hub of an alliance channel refused a visitor's voice grant
  *  because nothing the visitor's alliance roles hold there includes
  *  `voice.join`. Matched as a substring: the web client sees the hub's body,

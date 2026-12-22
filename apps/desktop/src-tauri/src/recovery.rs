@@ -44,9 +44,14 @@ async fn current_policy(
     hubs: &[String],
 ) -> Option<RecoveryPolicy> {
     let opts = call_opts(state);
+    let opts = &opts;
     let mut best: Option<RecoveryPolicy> = None;
-    for h in hubs {
-        if let Some(Ok(Some(p))) = bounded(get_recovery_policy(h, identity_id, &opts)).await {
+    let answers = wavvon_sdk::from_every_hub(hubs, |h| async move {
+        get_recovery_policy(&h, identity_id, opts).await
+    })
+    .await;
+    for (_, answer) in answers {
+        if let Ok(Some(p)) = answer {
             if best.as_ref().is_none_or(|b| p.sequence > b.sequence) {
                 best = Some(p);
             }
@@ -177,7 +182,11 @@ pub(crate) async fn recovery_save_home_hubs(
 ) -> Result<(), String> {
     let identity = crate::accounts::active_identity()?;
     let id = identity.identity_id();
-    let before = read_own_home_hubs(&state, false).await.unwrap_or_default();
+    // Bounded: a home hub that is down must not hold the save.
+    let before = bounded(read_own_home_hubs(&state, false))
+        .await
+        .and_then(Result::ok)
+        .unwrap_or_default();
     crate::identity_layer::choose_home_hubs(&state, &urls).await?;
     let mut asked = before;
     for u in &urls {
@@ -195,7 +204,16 @@ pub(crate) async fn recovery_save_home_hubs(
         follow_home_hubs(&state, &identity, &id, &asked, &urls).await;
         let _ = worker.emit("identity-recovery-policy-followed", ());
     });
-    crate::identity_layer::start(&state, &app).await
+    // Starting the device layer reads the chain, the preferences and the
+    // devices from the home hubs, a step at a time: off the save as well.
+    let starter = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = starter.state::<AppState>();
+        if let Err(e) = crate::identity_layer::start(&state, &starter).await {
+            eprintln!("identity layer: {e}");
+        }
+    });
+    Ok(())
 }
 
 /// After the home hubs change: copy the authenticator secret to the new ones
@@ -211,8 +229,9 @@ async fn follow_home_hubs(
         remember_policy_seq(state, policy.sequence).await;
         // The secret is copied from the first home hub that answers: the first
         // in the list may be the one that is down.
+        let urls = crate::identity_layer::answering_first(state, urls).await;
         for f in policy.factors.iter().filter(|f| f.kind == FactorKind::Totp) {
-            for hub in urls {
+            for hub in &urls {
                 let Some(client) = client_on(state, hub) else {
                     continue;
                 };
@@ -229,7 +248,7 @@ async fn follow_home_hubs(
             return;
         }
         // When this fails the page shows the policy naming other hubs.
-        resign_for_hubs(state, identity, &policy, urls).await;
+        resign_for_hubs(state, identity, &policy, &urls).await;
     }
 }
 
@@ -302,25 +321,45 @@ async fn resign_for_hubs(
     }
 }
 
-/// Which of `urls` offer an admin guardian (`recovery.admin.guardian`).
+/// A home hub offering the admin guardian, with its admins' own words.
+#[derive(Serialize)]
+pub(crate) struct AdminGuardianHub {
+    url: String,
+    text: Option<String>,
+}
+
+/// Which of `urls` offer an admin guardian (`recovery.admin.guardian`), each
+/// with the text its admins wrote on how they decide.
 #[tauri::command]
 pub(crate) async fn recovery_admin_hubs(
     urls: Vec<String>,
     state: State<'_, AppState>,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<AdminGuardianHub>, String> {
     let id = crate::accounts::active_identity_id()?;
-    let mut out = Vec::new();
-    for url in urls {
-        let Some(client) = client_on(&state, &url) else {
-            continue;
-        };
-        if let Ok(g) = get_recovery_guardians(&client, &id).await {
-            if g.offers_admin_guardian {
-                out.push(url);
-            }
-        }
-    }
-    Ok(out)
+    let on: HashMap<String, wavvon_sdk::Client> = urls
+        .iter()
+        .filter_map(|u| client_on(&state, u).map(|c| (trim(u), c)))
+        .collect();
+    let asked: Vec<String> = urls
+        .iter()
+        .map(|u| trim(u))
+        .filter(|u| on.contains_key(u))
+        .collect();
+    let (on, id) = (&on, &id);
+    let answers = wavvon_sdk::from_every_hub(&asked, |hub| async move {
+        get_recovery_guardians(&on[&hub], id).await
+    })
+    .await;
+    Ok(answers
+        .into_iter()
+        .filter_map(|(url, g)| {
+            let g = g.ok().filter(|g| g.offers_admin_guardian)?;
+            Some(AdminGuardianHub {
+                url,
+                text: g.admin_guardian_text,
+            })
+        })
+        .collect())
 }
 
 #[derive(Serialize)]
@@ -448,13 +487,7 @@ async fn passkey_baseline(
     id: &str,
 ) -> Result<HashMap<String, Vec<String>>, String> {
     let mut baseline = HashMap::new();
-    for hub in read_own_home_hubs(state, false).await? {
-        let Some(client) = client_on(state, &hub) else {
-            continue;
-        };
-        let list = list_recovery_passkeys(&client, id)
-            .await
-            .unwrap_or_default();
+    for (hub, list) in passkeys_on_home_hubs(state, id).await? {
         baseline.insert(
             hub,
             list.into_iter()
@@ -463,6 +496,28 @@ async fn passkey_baseline(
         );
     }
     Ok(baseline)
+}
+
+/// The passkeys each home hub with a session holds, all asked at once; a hub
+/// that does not answer holds none.
+async fn passkeys_on_home_hubs(
+    state: &AppState,
+    id: &str,
+) -> Result<Vec<(String, Vec<wavvon_sdk::recovery::RegisteredPasskey>)>, String> {
+    let on: HashMap<String, wavvon_sdk::Client> = read_own_home_hubs(state, false)
+        .await?
+        .into_iter()
+        .filter_map(|h| client_on(state, &h).map(|c| (trim(&h), c)))
+        .collect();
+    let hubs: Vec<String> = on.keys().cloned().collect();
+    let on = &on;
+    Ok(wavvon_sdk::from_every_hub(&hubs, |hub| async move {
+        list_recovery_passkeys(&on[&hub], id).await
+    })
+    .await
+    .into_iter()
+    .map(|(hub, list)| (hub, list.unwrap_or_default()))
+    .collect())
 }
 
 /// The ceremony page of `hub_url`, opened by the frontend in the system
@@ -495,14 +550,8 @@ pub(crate) async fn recovery_passkey_hubs(
     };
     let mut data = Vec::new();
     let mut hubs = Vec::new();
-    for hub in read_own_home_hubs(&state, false).await? {
-        let Some(client) = client_on(&state, &hub) else {
-            continue;
-        };
+    for (hub, list) in passkeys_on_home_hubs(&state, &id).await? {
         let known = baseline.get(&hub).cloned().unwrap_or_default();
-        let list = list_recovery_passkeys(&client, &id)
-            .await
-            .unwrap_or_default();
         if let Some(fresh) = list
             .into_iter()
             .find(|p| !known.contains(&p.credential.credential_id_hex))

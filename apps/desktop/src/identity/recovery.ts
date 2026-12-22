@@ -52,7 +52,7 @@ export function recoverySetupActions(): RecoverySetupActions {
       // would hold the wizard on a list that is already signed.
       void refreshIdentityStatus();
     },
-    adminHubs: (urls) => invoke<string[]>("recovery_admin_hubs", { urls }),
+    adminHubs: (urls) => invoke<{ url: string; text: string | null }[]>("recovery_admin_hubs", { urls }),
     newPhrase: () => invoke<{ factorId: string; words: string[] }>("recovery_new_phrase"),
     enrolTotp: () => invoke<{ factorId: string; otpauthUri: string; secret: string }>("recovery_enrol_totp"),
     async confirmTotp(factorId, code) {
