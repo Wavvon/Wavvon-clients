@@ -269,6 +269,7 @@ pub(crate) async fn get_dm_messages(
 pub(crate) async fn send_dm(
     conversation_id: String,
     members: Option<Vec<String>>,
+    member_hubs: Option<HashMap<String, String>>,
     content: String,
     attachments: Option<Vec<AttachmentInfo>>,
     allow_plaintext: Option<bool>,
@@ -288,7 +289,22 @@ pub(crate) async fn send_dm(
     // derives from the pair, and send once more (Wavvon-server#695).
     if let Err(Error::Status { status: 404, .. }) = &sent {
         if let Some(peer) = members.iter().flatten().find(|m| **m != me) {
-            conversation_id = dms.create_conversation(peer).await.map_err(dm_err)?.id;
+            // Where the peer is reached, when they are on another hub: made
+            // without it, the conversation could neither find their keys nor
+            // deliver to them.
+            let made = match member_hubs.as_ref().and_then(|h| h.get(peer)) {
+                Some(hub_url) => {
+                    dms.create_conversation_via(
+                        peer,
+                        &Via {
+                            hub_url: hub_url.clone(),
+                        },
+                    )
+                    .await
+                }
+                None => dms.create_conversation(peer).await,
+            };
+            conversation_id = made.map_err(dm_err)?.id;
             sent = dms.send(&conversation_id, &plain).await;
         }
     }

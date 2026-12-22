@@ -13,6 +13,7 @@ import type { DmSecurityState } from "@wavvon/ui";
 import { dmClient } from "../dmHub";
 import { allSessions } from "../session";
 import { asHubApiError } from "../http";
+import { getScoped, setScoped } from "../../utils/accountScope";
 import { loadIdentity } from "../../identity/store";
 import type { Conversation, DmMessageFull, Attachment } from "@shared/types";
 
@@ -74,7 +75,24 @@ export async function createConversation(
   member: string,
   via?: { hubUrl: string },
 ): Promise<Conversation> {
+  if (via) rememberPeerHub(member, via.hubUrl);
   return (await onDmHub((d) => d.createConversation(member, via))) as unknown as Conversation;
+}
+
+/** Where a person on another hub is reached, kept so that a conversation made
+ *  again on another home hub (Wavvon-server#695) can still deliver to them. */
+const PEER_HUBS_KEY = "wavvon.dmPeerHubs";
+
+function peerHubs(): Record<string, string> {
+  try {
+    return JSON.parse(getScoped(PEER_HUBS_KEY) ?? "{}") as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+function rememberPeerHub(member: string, hubUrl: string): void {
+  setScoped(PEER_HUBS_KEY, JSON.stringify({ ...peerHubs(), [member]: hubUrl }));
 }
 
 /** One conversation as the DM hub has it. Exported because the WS arm that
@@ -135,7 +153,8 @@ async function onConversation<T>(
   } catch (e) {
     const peer = members?.find((m) => m !== me);
     if (!(e instanceof HubError) || e.status !== 404 || !peer) throw e;
-    const conv = await d.createConversation(peer);
+    const hubUrl = peerHubs()[peer];
+    const conv = await d.createConversation(peer, hubUrl ? { hubUrl } : undefined);
     return send(conv.id);
   }
 }
