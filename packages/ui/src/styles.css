@@ -10381,6 +10381,27 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
   display: none;
 }
 
+/* Between a phone and a wide window a 248 px member column left the chat
+   about 250 px, and the channel header 2 to 4 letters of the channel name
+   (#901). There the list is a sheet over the chat, as on a phone. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .user-list-sidebar {
+    position: fixed;
+    top: calc(44px + var(--identity-banners-h, 0px));
+    right: 0;
+    bottom: 0;
+    z-index: 200;
+    width: min(300px, 85vw);
+    box-shadow: -8px 0 24px rgba(0, 0, 0, 0.4);
+  }
+  html[data-layout-member-list="left"] .user-list-sidebar {
+    right: auto;
+    left: 0;
+    box-shadow: 8px 0 24px rgba(0, 0, 0, 0.4);
+  }
+  .user-list-close { display: inline-flex; float: right; }
+}
+
 @media (min-width: 768px) {
   html[data-layout-member-list="left"] .mobile-shell-desktop > .top-bar { order: -3; }
   html[data-layout-member-list="left"] .mobile-shell-desktop > .sidebar { order: -2; }
