@@ -15,6 +15,10 @@ test("the auto-selected channel shows its history after reload", async ({ page }
   // and select it. Either way it becomes the first channel the app re-selects
   // on the next load.
   let composer = page.getByPlaceholder(/^Message #/).first();
+  // Give the auto-selection time to land: deciding on the first frame made
+  // a channel of its own on a slow load, and the reload then re-selected
+  // another one.
+  await composer.waitFor({ timeout: 10000 }).catch(() => {});
   if (!(await composer.isVisible().catch(() => false))) {
     const name = uniqueName("hist");
     await createChannel(page, name);
