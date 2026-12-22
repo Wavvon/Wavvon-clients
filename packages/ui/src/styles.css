@@ -10187,7 +10187,7 @@ input[type="range"] {
     box-shadow: -8px 0 24px rgba(0, 0, 0, 0.4);
   }
   .user-list-close { display: inline-flex; float: right; }
-  .top-bar .user-menu-panel { max-height: calc(100dvh - 60px); overflow-y: auto; }
+  .top-bar .user-menu-panel { max-height: calc(100dvh - 60px - var(--identity-banners-h, 0px)); overflow-y: auto; }
   .user-menu-status { position: static; width: auto; margin: 0 6px 6px; box-shadow: none; }
   /* An icon, not the word: at 390 px the word left the message box about
      70 px and cut its placeholder to "Message #". */
