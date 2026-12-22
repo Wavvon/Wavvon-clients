@@ -142,6 +142,10 @@ export function IdentityNoticesBar({ notices, onDismiss, onOpenGuardians, onRemo
           case "devices_unlinked":
             text = t("identity.notice.devices_unlinked", { list: n.labels.join(", ") });
             break;
+          case "guardian_answered":
+            text = t(n.accepted ? "identity.notice.guardian_accepted" : "identity.notice.guardian_declined", { name: n.name });
+            if (n.accepted) action = { label: t("identity.notice.open_guardians"), run: onOpenGuardians };
+            break;
           case "recovery_admin_pending":
             text = t("identity.notice.recovery_admin_pending", { hub: n.hubName });
             action = { label: t("identity.notice.open_recovery_queue"), run: () => { onOpenRecoveryQueue(n.hubId); onDismiss(n.id); } };

@@ -2,6 +2,7 @@ import {
   DeviceDetachedError,
   WavvonClient,
   type HistoryMessage,
+  fromEveryHub,
   getRecoveryPolicy,
   listRecoveryRequests,
   parsePasskeyDatum,
@@ -24,7 +25,7 @@ import { identityDb, identityKeys, KEY_STORE, loadIdentity, onAccountsChanged } 
 import { getScoped, setScoped } from "../utils/accountScope";
 import { recordDeviceEvent } from "./commands/dms";
 import { listHubs } from "./commands/hubs";
-import { homeHubSession, listOwnDevices, NotOnHomeHubError, readOwnHomeHubs, refreshOwnControl, resetOwnHomeHubs } from "./commands/identity";
+import { homeHubSession, listOwnDevices, NotOnHomeHubError, onHubDown, readOwnHomeHubs, refreshOwnControl, resetOwnHomeHubs } from "./commands/identity";
 import { clientForToken, loginIdentity, SESSION_RETRY } from "./hubClients";
 import { retireDetachedSelf, retireIfDetachedWhileAway, runOwnDeviceDuties } from "./deviceDuties";
 import { keyStoreFor } from "./keyStore";
@@ -111,9 +112,11 @@ export function addIdentityNotice(notice: IdentityNotice): void {
   }
   // An idle warning about a device that is now gone says nothing any more.
   const gone = notice.kind === "devices_unlinked" ? new Set(notice.labels) : null;
-  // One admin notice per hub; every other kind keeps its newest only.
+  // One admin notice per hub, one guardian answer per friend; every other
+  // kind keeps its newest only.
   const otherHub = (n: IdentityNotice) => n.kind === "recovery_admin_pending" && notice.kind === "recovery_admin_pending" && n.hubId !== notice.hubId;
-  const list = before.filter((n) => (n.kind !== notice.kind || n.kind === "idle_warning" || otherHub(n)) && !(gone && n.kind === "idle_warning" && gone.has(n.label)));
+  const otherFriend = (n: IdentityNotice) => n.kind === "guardian_answered" && notice.kind === "guardian_answered" && n.name !== notice.name;
+  const list = before.filter((n) => (n.kind !== notice.kind || n.kind === "idle_warning" || otherHub(n) || otherFriend(n)) && !(gone && n.kind === "idle_warning" && gone.has(n.label)));
   setScoped(NOTICES_KEY, JSON.stringify([...list, notice].slice(-20)));
   if (status) publish({ ...status, notices: readList<IdentityNotice>(NOTICES_KEY) });
 }
@@ -129,6 +132,12 @@ function dropIdleWarning(label: string): void {
 
 export function dismissIdentityNotice(id: string): void {
   setScoped(NOTICES_KEY, JSON.stringify(readList<IdentityNotice>(NOTICES_KEY).filter((n) => n.id !== id)));
+  if (status) publish({ ...status, notices: readList<IdentityNotice>(NOTICES_KEY) });
+}
+
+/** A signed policy holds the friends who accepted: their "add them to finish" notices are done. */
+export function dropAcceptedGuardianNotices(): void {
+  setScoped(NOTICES_KEY, JSON.stringify(readList<IdentityNotice>(NOTICES_KEY).filter((n) => !(n.kind === "guardian_answered" && n.accepted))));
   if (status) publish({ ...status, notices: readList<IdentityNotice>(NOTICES_KEY) });
 }
 
@@ -225,26 +234,26 @@ async function read(): Promise<IdentityStatus | null> {
   const recoveries = new Map<string, PendingRecoveryView>();
   if (homeHubs?.length) {
     let answered = false;
-    for (const hub of homeHubs) {
-      try {
-        const p = await getRecoveryPolicy(hub, keys.identityId, CALL);
-        answered = true;
-        if (p && (!policy || p.sequence > policy.sequence)) policy = p;
-      } catch {
-        unreachable.add(hub);
+    const policies = await fromEveryHub(homeHubs, (hub) => getRecoveryPolicy(hub, keys.identityId, CALL));
+    policies.forEach((a, i) => {
+      if (!a.ok) {
+        unreachable.add(homeHubs[i]!);
+        return;
       }
-    }
+      answered = true;
+      const p = a.value;
+      if (p && (!policy || p.sequence > policy.sequence)) policy = p;
+    });
     if (!answered) policy = undefined;
-    for (const hub of homeHubs) {
-      if (unreachable.has(hub)) continue;
-      try {
-        for (const v of await listRecoveryRequests(hub, keys.identityId, CALL)) {
-          if (v.state === "open" && !recoveries.has(v.request_hash)) recoveries.set(v.request_hash, recoveryView(v, policy ?? null, hub));
-        }
-      } catch {
-        // another home hub answers for the same requests
+    const reachable = homeHubs.filter((hub) => !unreachable.has(hub));
+    const lists = await fromEveryHub(reachable, (hub) => listRecoveryRequests(hub, keys.identityId, CALL));
+    lists.forEach((a, i) => {
+      // another home hub answers for the same requests
+      if (!a.ok) return;
+      for (const v of a.value) {
+        if (v.state === "open" && !recoveries.has(v.request_hash)) recoveries.set(v.request_hash, recoveryView(v, policy ?? null, reachable[i]!));
       }
-    }
+    });
   }
   let masterLabel: string | null = keys.isMaster ? keys.deviceLabel : null;
   if (!keys.isMaster && homeHubs?.length) {
@@ -302,6 +311,13 @@ let starting: Promise<void> | null = null;
  * changes. Safe to call on every connect; with no home hub it does nothing
  * (DMs, linking and synced preferences then show the reason instead).
  */
+// The hub the layer runs on stopped answering: it moves to a home hub that answers.
+onHubDown((hub) => {
+  if (!layer || layer.hubUrl.replace(/\/+$/, "") !== hub) return;
+  stopIdentityLayer();
+  void startIdentityLayer();
+});
+
 export function startIdentityLayer(): Promise<void> {
   if (!starting) starting = start().finally(() => { starting = null; });
   return starting;

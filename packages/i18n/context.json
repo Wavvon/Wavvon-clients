@@ -3802,6 +3802,11 @@
       "hub": "a hub address"
     }
   },
+  "identity.wizard.error.hub_unreachable": {
+    "placeholders": {
+      "hub": "a home hub address"
+    }
+  },
   "recover.backup_read": {
     "placeholders": {
       "label": "the identity's label"
@@ -3818,6 +3823,30 @@
   },
   "recover.passkey.unreachable": {
     "note": "Reason beside the disabled 'With a passkey' choice when the typed hub did not answer at all (down or wrong address); the app asks again every few seconds. Lowercase, in parentheses."
+  },
+  "hub.admin.recovery_text.group": {
+    "note": "Group heading in Hub admin › Behaviour for the text below."
+  },
+  "hub.admin.recovery_text.title": {
+    "note": "Title of the field where the hub's admins write, in their own words, how they decide when a member names them as a recovery guardian. 'You' = the hub's admins."
+  },
+  "hub.admin.recovery_text.hint": {
+    "note": "Explains who reads the text and what to put in it."
+  },
+  "hub.admin.recovery_text.placeholder": {
+    "note": "Example text shown in the empty field."
+  },
+  "hub.admin.recovery_text.count": {
+    "note": "Characters used of the maximum, e.g. '120 / 1000'. Placeholders: count, max."
+  },
+  "hub.admin.recovery_text.too_long": {
+    "note": "Error when saving a text over the hub's limit. Placeholder: max."
+  },
+  "alliance.view.hosted_on": {
+    "note": "Line under an allied channel's name: the alliance it is shared through and the hub that owns the channel. Placeholders: alliance, hub (names, not translated)."
+  },
+  "alliance.view.placeholder": {
+    "note": "Placeholder of the message box in an allied channel. Placeholders: hub (the owning hub's name), channel (the channel name)."
   },
   "recover.passkey.lead": {
     "note": "Explanation under 'With a passkey' before starting: the home hub opens a web page in the browser where the user uses their passkey; the hub then reports which identity it belongs to."
@@ -4093,6 +4122,57 @@
   },
   "identity.error.join_first": {
     "note": "Shown when the user tries to make a hub their home hub without having joined it. {hubs} = the hub addresses, comma-separated."
+  },
+  "identity.guardian_invite.dm.invitation": {
+    "note": "Text of the direct message that carries a recovery guardian invitation; the receiving app shows Accept/Decline under it."
+  },
+  "identity.guardian_invite.card.body": {
+    "note": "Card under a guardian invitation in a direct message.",
+    "placeholders": {
+      "name": "the inviter's display name"
+    }
+  },
+  "identity.guardian_invite.card.aria": {
+    "placeholders": {
+      "name": "the inviter's display name"
+    }
+  },
+  "identity.guardian_invite.card.only_if": {
+    "placeholders": {
+      "name": "the inviter's display name"
+    }
+  },
+  "identity.guardian_invite.card.accept": {
+    "note": "Button: accept to be a recovery guardian."
+  },
+  "identity.guardian_invite.card.decline": {
+    "note": "Button: decline to be a recovery guardian."
+  },
+  "identity.notice.guardian_accepted": {
+    "placeholders": {
+      "name": "the friend's display name"
+    }
+  },
+  "identity.notice.guardian_declined": {
+    "placeholders": {
+      "name": "the friend's display name"
+    }
+  },
+  "identity.wizard.friend.waiting": {
+    "placeholders": {
+      "name": "the friend's display name"
+    }
+  },
+  "identity.wizard.friend.accepted": {
+    "placeholders": {
+      "name": "the friend's display name"
+    }
+  },
+  "identity.wizard.friend.add": {
+    "note": "Button in the recovery wizard: put a friend who accepted into the guardians."
+  },
+  "identity.wizard.friend.pick": {
+    "note": "Label of the friend picker in the recovery wizard."
   },
   "identity.wizard.hubs.joining": {
     "note": "Recovery setup wizard, home hubs step: shown while a hub typed by address is being joined through the join dialog.",

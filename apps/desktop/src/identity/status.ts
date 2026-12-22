@@ -139,13 +139,34 @@ export function saveGuardianNotes(notes: Record<string, GuardianNote>): void {
   invoke("synced_setting_set", { key: GUARDIANS_KEY, value: raw }).catch(() => undefined);
 }
 
-async function pullGuardianNotes(): Promise<void> {
-  const raw = await invoke<string | null>("synced_setting_get", { key: GUARDIANS_KEY }).catch(() => null);
-  if (raw === null) return;
+/** The friends asked to be a guardian and their verified acceptances, and how
+ *  this identity answered others (guardianInvites.ts). */
+export const GUARDIAN_INVITES_KEY = "wavvon.guardianInvites";
+export const GUARDIAN_ANSWERS_KEY = "wavvon.guardianAnswers";
+
+/** A per-account map kept locally and in the synced settings map. */
+export function readSynced<T>(key: string): Record<string, T> {
   try {
-    localStorage.setItem(scoped(GUARDIANS_KEY), raw);
+    return JSON.parse(localStorage.getItem(scoped(key)) ?? "{}") as Record<string, T>;
   } catch {
-    // keep the local copy
+    return {};
+  }
+}
+
+export function writeSynced<T>(key: string, value: Record<string, T>): void {
+  writeJson(key, value);
+  invoke("synced_setting_set", { key, value: JSON.stringify(value) }).catch(() => undefined);
+}
+
+async function pullGuardianNotes(): Promise<void> {
+  for (const key of [GUARDIANS_KEY, GUARDIAN_INVITES_KEY, GUARDIAN_ANSWERS_KEY]) {
+    const raw = await invoke<string | null>("synced_setting_get", { key }).catch(() => null);
+    if (raw === null) continue;
+    try {
+      localStorage.setItem(scoped(key), raw);
+    } catch {
+      // keep the local copy
+    }
   }
 }
 
@@ -160,9 +181,11 @@ export function addIdentityNotice(notice: IdentityNotice): void {
   }
   // An idle warning about a device that is now gone says nothing any more.
   const gone = notice.kind === "devices_unlinked" ? new Set(notice.labels) : null;
-  // One admin notice per hub; every other kind keeps its newest only.
+  // One admin notice per hub, one guardian answer per friend; every other
+  // kind keeps its newest only.
   const otherHub = (n: IdentityNotice) => n.kind === "recovery_admin_pending" && notice.kind === "recovery_admin_pending" && n.hubId !== notice.hubId;
-  const list = before.filter((n) => (n.kind !== notice.kind || n.kind === "idle_warning" || otherHub(n)) && !(gone && n.kind === "idle_warning" && gone.has(n.label)));
+  const otherFriend = (n: IdentityNotice) => n.kind === "guardian_answered" && notice.kind === "guardian_answered" && n.name !== notice.name;
+  const list = before.filter((n) => (n.kind !== notice.kind || n.kind === "idle_warning" || otherHub(n) || otherFriend(n)) && !(gone && n.kind === "idle_warning" && gone.has(n.label)));
   writeJson(NOTICES_KEY, [...list, notice].slice(-20));
   if (status) publish({ ...status, notices: readList<IdentityNotice>(NOTICES_KEY) });
 }
@@ -178,6 +201,12 @@ function dropIdleWarning(label: string): void {
 
 export function dismissIdentityNotice(id: string): void {
   writeJson(NOTICES_KEY, readList<IdentityNotice>(NOTICES_KEY).filter((n) => n.id !== id));
+  if (status) publish({ ...status, notices: readList<IdentityNotice>(NOTICES_KEY) });
+}
+
+/** A signed policy holds the friends who accepted: their "add them to finish" notices are done. */
+export function dropAcceptedGuardianNotices(): void {
+  writeJson(NOTICES_KEY, readList<IdentityNotice>(NOTICES_KEY).filter((n) => !(n.kind === "guardian_answered" && n.accepted)));
   if (status) publish({ ...status, notices: readList<IdentityNotice>(NOTICES_KEY) });
 }
 

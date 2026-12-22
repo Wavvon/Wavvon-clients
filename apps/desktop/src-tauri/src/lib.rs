@@ -52,6 +52,17 @@ use tauri::Manager;
 use state::AppState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// The client every hub call shares. A hub that accepts the connection and
+/// never answers must not hold a button forever: the same 30 s per request
+/// the SDK's own client uses, and uploads lift it per request.
+fn shared_http_client() -> reqwest::Client {
+    reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .unwrap_or_default()
+}
+
 pub fn run() {
     use tauri::menu::{Menu, MenuItem};
     use tauri::tray::TrayIconBuilder;
@@ -88,7 +99,7 @@ pub fn run() {
                 active_hub: Default::default(),
                 voice: Default::default(),
                 voice_silenced: Default::default(),
-                http_client: reqwest::Client::new(),
+                http_client: shared_http_client(),
             });
             app.manage(updater::UpdaterState::default());
             app.manage(mini_app::MiniAppRegistry::default());
@@ -438,6 +449,7 @@ pub fn run() {
             dm::create_conversation,
             dm::get_dm_messages,
             dm::send_dm,
+            dm::send_dm_guardian,
             dm::update_dm_blocks,
             dm::dm_security_state,
             dm::dm_accept_identity,
@@ -488,6 +500,9 @@ pub fn run() {
             recovery::recovery_register_passkey,
             recovery::recovery_passkey_hubs,
             recovery::recovery_admin_guardian,
+            recovery::recovery_accept_guardian,
+            recovery::recovery_friend_guardian,
+            recovery::recovery_friend_add,
             recovery::recovery_review,
             recovery::recovery_sign,
             recovery::recovery_cancel,

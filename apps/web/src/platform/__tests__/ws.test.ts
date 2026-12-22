@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type { WsEvent } from "@wavvon/sdk";
+import { HubWebSocket } from "../ws";
 
 type Handler = (e: WsEvent) => void;
 
@@ -51,6 +52,7 @@ vi.mock("../hubClients", () => ({
 
 beforeEach(() => {
   stream = new FakeStream();
+  connectOpts = undefined;
   vi.useFakeTimers();
 });
 afterEach(() => {
@@ -58,10 +60,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** A socket whose stream is attached: the client is resolved in a few
+ *  microtasks, which a busy test run must not race. */
 async function open(handlers: Record<string, unknown> = {}) {
-  const { HubWebSocket } = await import("../ws");
   const ws = new HubWebSocket("https://hub.example", "tok", "hub-1", handlers);
-  await vi.advanceTimersByTimeAsync(0);
+  for (let i = 0; i < 50 && connectOpts === undefined; i++) await vi.advanceTimersByTimeAsync(0);
   return ws;
 }
 
@@ -177,7 +180,6 @@ describe("HubWebSocket on the SDK stream", () => {
   });
 
   it("closing before the stream exists closes it as soon as it does", async () => {
-    const { HubWebSocket } = await import("../ws");
     const ws = new HubWebSocket("https://hub.example", "tok", "hub-1", {});
     ws.close();
     await vi.advanceTimersByTimeAsync(0);
@@ -185,7 +187,6 @@ describe("HubWebSocket on the SDK stream", () => {
   });
 
   it("reads as nothing measured before the stream exists", async () => {
-    const { HubWebSocket } = await import("../ws");
     const ws = new HubWebSocket("https://hub.example", "tok", "hub-1", {});
     expect(ws.connectionStats()).toEqual({ rttMs: null, jitterMs: null, samples: 0 });
     expect(ws.outboundLossPercent()).toBeNull();

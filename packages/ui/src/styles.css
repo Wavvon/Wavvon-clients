@@ -12753,6 +12753,19 @@ button.activity-item:hover, button.activity-item:focus-visible { background: var
   border: 1px solid var(--border);
   border-radius: var(--r-md);
 }
+.recovery-admin-hub { align-items: flex-start; }
+.recovery-admin-hub > span:first-child {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.recovery-admin-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.recovery-admin-text-field textarea { width: 100%; min-height: 6em; resize: vertical; }
 .recovery-kind-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
