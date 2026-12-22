@@ -191,7 +191,7 @@ export function recoverySetupActions(): RecoverySetupActions {
         await startIdentityLayer();
         await refreshIdentityStatus();
       })().catch(() => undefined);
-      await refreshIdentityStatus();
+      void refreshIdentityStatus();
     },
     async adminHubs(urls) {
       const keys = await ownKeys();
