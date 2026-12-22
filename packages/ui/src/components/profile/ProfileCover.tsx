@@ -25,13 +25,16 @@ export function ProfileCoverControls({ accent, hasImage, onAccent, onImage }: Pr
       if (!box.current?.contains(e.target as Node)) setOpen(false);
     };
     const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key !== "Escape") return;
+      // Closes the panel only, not the settings around it.
+      e.stopPropagation();
+      setOpen(false);
     };
     document.addEventListener("mousedown", away);
-    document.addEventListener("keydown", esc);
+    document.addEventListener("keydown", esc, true);
     return () => {
       document.removeEventListener("mousedown", away);
-      document.removeEventListener("keydown", esc);
+      document.removeEventListener("keydown", esc, true);
     };
   }, [open]);
 

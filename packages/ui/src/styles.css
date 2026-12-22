@@ -10958,7 +10958,8 @@ html[data-layout-member-list="hidden"] .user-list-sidebar {
   right: 12px;
   top: 12px;
 }
-.pc-cover-panel { top: calc(100% + 6px); right: 0; white-space: nowrap; }
+/* Doubled class: .hce-bg-panel comes later in this file and would win. */
+.hce-bg-panel.pc-cover-panel { top: calc(100% + 6px); right: 0; white-space: nowrap; }
 .pc-body {
   padding: 0 24px 22px;
   margin-top: -38px;
