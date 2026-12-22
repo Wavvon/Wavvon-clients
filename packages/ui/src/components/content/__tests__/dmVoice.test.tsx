@@ -21,7 +21,7 @@ async function render(node: React.ReactNode) {
   return el;
 }
 
-function dm(onSendVoice?: (f: File) => Promise<void>) {
+function dm(onSendVoice?: (f: File) => Promise<void>, conflict = false) {
   return (
     <DmView
       selectedConversation={{ id: "c1", members: [ME, PEER] } as never}
@@ -42,6 +42,7 @@ function dm(onSendVoice?: (f: File) => Promise<void>) {
       onSendDm={() => {}}
       onOpenImage={() => {}}
       onSendVoice={onSendVoice}
+      security={conflict ? { peer: PEER, conflict: true, blockedDevices: [], notices: [] } : undefined}
     />
   );
 }
@@ -55,6 +56,11 @@ describe("voice messages in a DM, as in a channel (Wavvon-clients#843)", () => {
     const hold = () => `[aria-label="${i18n.t("voice_message.hold")}"]`;
     expect((await render(dm(async () => {}))).querySelector(hold())).toBeTruthy();
     expect((await render(dm())).querySelector(hold())).toBeNull();
+  });
+
+  it("keeps the record button, disabled, while an identity conflict blocks the conversation", async () => {
+    const button = (await render(dm(async () => {}, true))).querySelector<HTMLButtonElement>(`[aria-label="${i18n.t("voice_message.hold")}"]`);
+    expect(button?.disabled).toBe(true);
   });
 
   it("plays a voice message sealed into the message, not as a download", async () => {

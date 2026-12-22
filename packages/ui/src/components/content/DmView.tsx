@@ -355,7 +355,7 @@ export function DmView({
         onSetReplyTarget={() => {}}
         sendDisabled={!!security?.conflict}
         onShowPollComposer={onSendItem && !security?.conflict ? () => setShowPollComposer(true) : undefined}
-        onSendVoice={onSendVoice && !security?.conflict ? onSendVoice : undefined}
+        onSendVoice={onSendVoice}
         onVoiceError={onVoiceError}
       />
       {showPollComposer && onSendItem && (
