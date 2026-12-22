@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Message, AllianceSharedChannel, AlliancePerson } from "../../types";
+import type { Message, AllianceSharedChannel, AlliancePerson, Poll, HubEvent, RsvpStatus } from "../../types";
 import type { AllianceScrollback } from "../../hooks/useAlliances";
 import { formatPubkey, colorForKey, formatFullTimestamp, formatRelative } from "@wavvon/core";
 import { Avatar } from "../Avatar";
@@ -14,6 +14,30 @@ import { StickerMessage } from "../stickers/StickerMessage";
 import { ReplyIcon } from "../Icons";
 import { ChannelComposer } from "./ChannelComposer";
 import { markdownToPlain } from "../../utils/plainText";
+import { PollCard } from "../polls/PollCard";
+import { PollComposer } from "../polls/PollComposer";
+import { EventsPanel } from "../events/EventsPanel";
+import type { CreateEventPayload } from "../events/EventComposer";
+import { FocusTrap } from "../FocusTrap";
+import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
+
+/** Polls and events in an alliance channel, as in any other chat
+ *  (Wavvon-clients#843). Each half is absent where the caller's hub lacks its
+ *  capability (`alliance.polls`, `alliance.events`): no control then. */
+export interface AllianceChatActions {
+  polls?: {
+    list: (allianceId: string, channelId: string) => Promise<Poll[]>;
+    create: (allianceId: string, channelId: string, question: string, options: string[]) => Promise<Poll>;
+    vote: (allianceId: string, channelId: string, pollId: string, optionId: string) => Promise<Poll>;
+  };
+  events?: {
+    list: (allianceId: string, channelId: string, params: { upcoming?: boolean; limit?: number }) => Promise<HubEvent[]>;
+    create: (allianceId: string, channelId: string, payload: CreateEventPayload) => Promise<HubEvent>;
+    rsvp: (allianceId: string, channelId: string, eventId: string, status: RsvpStatus, slotId?: string) => Promise<void>;
+  };
+}
+
+const POLL_PREFIX = "**Poll:** ";
 
 /** The hub whose sticker bytes a message names. An allied channel is always
  *  another hub's, and a relaying hub that knows sends an absolute URL; an older
@@ -56,6 +80,8 @@ interface Props {
     ownHubId: string | null;
     onMessage: (person: AlliancePerson, hubUrl: string) => void;
   };
+  chat?: AllianceChatActions;
+  myPubkey?: string | null;
 }
 
 export function AllianceView({
@@ -72,11 +98,29 @@ export function AllianceView({
   connectionStatus,
   people,
   scrollback,
+  chat,
+  myPubkey = null,
 }: Props) {
   const { t } = useTranslation();
   const [showPeople, setShowPeople] = useState(false);
   useEffect(() => { setShowPeople(false); }, [selectedAllianceChannel.alliance_id]);
   const inputRef = useRef<HTMLInputElement>(null);
+  const allianceId = selectedAllianceChannel.alliance_id;
+  const channelId = selectedAllianceChannel.channel.channel_id;
+  const [polls, setPolls] = useState<Poll[]>([]);
+  const [showPollComposer, setShowPollComposer] = useState(false);
+  const [showEvents, setShowEvents] = useState(false);
+  useCloseOnEscape(() => setShowEvents(false), showEvents);
+  const pollActions = chat?.polls;
+  // A new poll's card arrives as a message; its totals come from the list.
+  const pollCards = allianceMessages.filter((m) => m.content?.startsWith(POLL_PREFIX)).length;
+  useEffect(() => {
+    setPolls([]);
+    if (!pollActions) return;
+    let live = true;
+    pollActions.list(allianceId, channelId).then((p) => { if (live) setPolls(p); }).catch(() => {});
+    return () => { live = false; };
+  }, [pollActions, allianceId, channelId, pollCards]);
 
 
   return (
@@ -88,6 +132,11 @@ export function AllianceView({
             🤝 {t("alliance.view.hosted_on", { alliance: selectedAllianceChannel.alliance_name, hub: selectedAllianceChannel.channel.hub_name })}
           </p>
         </div>
+        {chat?.events && (
+          <button className="btn-small btn-secondary" onClick={() => setShowEvents(true)}>
+            {t("events.panel.title")}
+          </button>
+        )}
         {people && (
           <button
             className="btn-small btn-secondary"
@@ -137,6 +186,22 @@ export function AllianceView({
                     <MessageContent content={m.content} knownNames={knownDisplayNames} myName={myDisplayName} />
                   </span>
                 )}
+                {pollActions && (() => {
+                  const poll = m.content?.startsWith(POLL_PREFIX)
+                    ? polls.find((p) => p.question === m.content.slice(POLL_PREFIX.length))
+                    : undefined;
+                  // Deleting is the owning hub's moderators' to do there.
+                  return poll ? (
+                    <PollCard
+                      poll={poll}
+                      isAdmin={false}
+                      onVote={(pollId, optionId) => pollActions.vote(allianceId, channelId, pollId, optionId)}
+                      onUpdate={(p) => setPolls((prev) => prev.map((x) => x.id === p.id ? p : x))}
+                      onDeletePoll={() => Promise.resolve()}
+                      onDelete={() => {}}
+                    />
+                  ) : null;
+                })()}
                 {m.sticker && (stickerHub(m.sticker.url)
                   ? <StickerMessage sticker={m.sticker} hubUrl={stickerHub(m.sticker.url) as string} onError={() => undefined} />
                   : <span className="muted">{t("stickers.unavailable_now")}</span>)}
@@ -171,8 +236,47 @@ export function AllianceView({
         onSend={onSendAllianceMessage}
         onPingTyping={() => {}}
         onSetReplyTarget={() => {}}
+        onShowPollComposer={pollActions ? () => setShowPollComposer(true) : undefined}
       />
       </>)}
+      {showPollComposer && pollActions && (
+        <PollComposer
+          channelId={channelId}
+          onCreatePoll={(_, question, options) => pollActions.create(allianceId, channelId, question, options)}
+          onCreated={(poll) => {
+            setPolls((prev) => [...prev, poll]);
+            setShowPollComposer(false);
+          }}
+          onClose={() => setShowPollComposer(false)}
+        />
+      )}
+      {showEvents && chat?.events && (
+        <div
+          className="modal-overlay"
+          onClick={() => setShowEvents(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("events.panel.title")}
+        >
+          <FocusTrap>
+            <div className="modal" style={{ maxWidth: 640, width: "100%", padding: 0 }} onClick={(e) => e.stopPropagation()}>
+              <EventsPanel
+                key={`${allianceId}:${channelId}`}
+                channelId={channelId}
+                myPubkey={myPubkey}
+                isAdmin={false}
+                canCreate
+                channels={[]}
+                getEvents={(params) => chat.events!.list(allianceId, channelId, { upcoming: params?.upcoming, limit: params?.limit })}
+                deleteEvent={() => Promise.resolve()}
+                rsvpEvent={(eventId, status, slotId) => chat.events!.rsvp(allianceId, channelId, eventId, status, slotId)}
+                createEvent={(payload) => chat.events!.create(allianceId, channelId, payload)}
+                onClose={() => setShowEvents(false)}
+              />
+            </div>
+          </FocusTrap>
+        </div>
+      )}
     </>
   );
 }

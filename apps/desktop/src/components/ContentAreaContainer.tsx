@@ -1,6 +1,7 @@
 import type { MentionRole } from "@wavvon/ui";
 import { memberActivity } from "@wavvon/ui";
-import type { AllianceMember, AlliancePeopleActions, AlliancePerson, AllianceScrollback, MessageRowActions, SoundboardChip } from "@wavvon/ui";
+import type { AllianceChatActions, AllianceMember, AlliancePeopleActions, AlliancePerson, AllianceScrollback, MessageRowActions, SoundboardChip } from "@wavvon/ui";
+import type { HubEvent, Poll } from "../types";
 import { HubStreamsPanel, liveScreenShares, typingForScope } from "@wavvon/ui";
 import { ContentArea } from "./ContentArea";
 import { useEffect } from "react";
@@ -79,6 +80,51 @@ const alliancePeopleActions: AlliancePeopleActions = {
       cursor: opts.cursor,
       limit: opts.limit,
     }),
+};
+
+type RawPoll = {
+  id: string; channel_id: string; creator_pubkey: string; question: string;
+  options: string; ends_at: number | null; created_at: number;
+};
+
+const alliancePollActions: NonNullable<AllianceChatActions["polls"]> = {
+  list: (allianceId, channelId) => invoke<Poll[]>("list_alliance_polls", { allianceId, channelId }),
+  create: async (allianceId, channelId, question, options) => {
+    const raw = await invoke<RawPoll>("create_alliance_poll", { allianceId, channelId, question, options });
+    const rawOptions: Array<{ id: string; text: string }> = JSON.parse(raw.options);
+    return {
+      id: raw.id,
+      channel_id: raw.channel_id,
+      question: raw.question,
+      options: rawOptions.map((o) => ({ id: o.id, text: o.text, vote_count: 0, voted: false })),
+      total_votes: 0,
+      created_by: raw.creator_pubkey,
+      created_at: raw.created_at,
+      ends_at: raw.ends_at,
+      is_deleted: false,
+    };
+  },
+  vote: (allianceId, channelId, pollId, optionId) =>
+    invoke<Poll>("vote_alliance_poll", { allianceId, channelId, pollId, optionIds: [optionId] }),
+};
+
+const allianceEventActions: NonNullable<AllianceChatActions["events"]> = {
+  list: (allianceId, channelId, params) =>
+    invoke<HubEvent[]>("list_alliance_events", { allianceId, channelId, upcoming: params.upcoming ?? null, limit: params.limit ?? null }),
+  create: (allianceId, channelId, payload) =>
+    invoke<HubEvent>("create_alliance_event", {
+      allianceId,
+      channelId,
+      title: payload.title,
+      description: payload.description ?? "",
+      startsAt: payload.starts_at,
+      endsAt: payload.ends_at ?? null,
+      location: payload.location ?? null,
+      reminderMinutes: payload.reminder_minutes ?? null,
+      slots: payload.slots ?? [],
+    }),
+  rsvp: (allianceId, channelId, eventId, status, slotId) =>
+    invoke<void>("rsvp_alliance_event", { allianceId, channelId, eventId, status, slotId: slotId ?? null }),
 };
 
 // Absorbs desktop's ContentArea call site (itself an app-local wrapper
@@ -290,6 +336,10 @@ export function ContentAreaContainer({
         selfInvisible={selfInvisible}
         allianceForumReactions={caps.includes("alliance.forumreactions")}
         alliancePeopleActions={caps.includes("alliance.people") ? alliancePeopleActions : undefined}
+        allianceChatActions={{
+          polls: caps.includes("alliance.polls") ? alliancePollActions : undefined,
+          events: caps.includes("alliance.events") ? allianceEventActions : undefined,
+        }}
         stickerActions={stickerActions}
         onSendVoice={channelMessages.handleSendVoice}
         savedActions={savedActions}

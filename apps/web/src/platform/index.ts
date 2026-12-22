@@ -191,7 +191,7 @@ export { listWidgets, createWidget, updateWidget, deleteWidget, previewWidget } 
 export { listHubThemes, fetchHubThemePackage, createHubTheme, publishHubTheme, setHubThemeInUse, removeHubTheme } from "./commands/hubThemes";
 export { listHubLanguages, uploadHubLanguage, fetchHubLanguage, removeHubLanguage } from "./commands/hubLanguages";
 
-export { createPoll, getPolls, votePoll, deletePoll } from "./commands/polls";
+export { createPoll, getPolls, votePoll, deletePoll, getAlliancePolls, createAlliancePoll, voteAlliancePoll } from "./commands/polls";
 
 export {
   getEvents,
@@ -202,6 +202,9 @@ export {
   getEventRsvps,
   getEventAssignments,
   createEventSquadRooms,
+  getAllianceEvents,
+  createAllianceEvent,
+  rsvpAllianceEvent,
 } from "./commands/events";
 export type { CreateEventSlotInput } from "./commands/events";
 

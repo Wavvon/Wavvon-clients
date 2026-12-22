@@ -21,7 +21,7 @@ import { UserListGrouped } from "../users/UserListGrouped";
 import { UserProfileCard, type UserProfileCardActions } from "../users/UserProfileCard";
 import { ScreenShareViewer, type ScreenShareViewerRef } from "../ScreenShareViewer";
 import { ErrorBoundary } from "../ErrorBoundary";
-import { AllianceView } from "./AllianceView";
+import { AllianceView, type AllianceChatActions } from "./AllianceView";
 import type { PendingFilesState } from "../../hooks/usePendingFiles";
 import type { AlliancePeopleActions } from "./AlliancePeoplePanel";
 import { ReconnectBanner } from "./ReconnectBanner";
@@ -173,6 +173,9 @@ interface Props {
   pinnedMessageIds?: Set<string>;
   onPinToggle?: (messageId: string, isPinned: boolean) => void;
   alliancePeopleActions?: AlliancePeopleActions;
+  /** Polls and events in an alliance channel; a half is absent where the hub
+   *  lacks `alliance.polls` / `alliance.events`. */
+  allianceChatActions?: AllianceChatActions;
   onStartConversation?: (pubkey: string, via?: { hubUrl: string; identityId: string; displayName?: string | null }) => void;
   /** See dmPeerLabel. */
   dmPeerNames?: Record<string, string>;
@@ -244,6 +247,7 @@ export function ContentArea({
   onStartConversation,
   dmPeerNames,
   alliancePeopleActions,
+  allianceChatActions,
   onShowPinned,
   profileCardActions, formerMembersEnabled,
   forumActions, messageRowActions, stickerActions, onSendVoice,
@@ -737,6 +741,8 @@ export function ContentArea({
             onInputTextChange={onInputTextChange}
             onSendAllianceMessage={onSendAllianceMessage}
             onOpenImage={onOpenImage}
+            chat={allianceChatActions}
+            myPubkey={publicKey}
             people={alliancePeopleActions && onStartConversation ? {
               actions: alliancePeopleActions,
               ownHubId: activeHubId,

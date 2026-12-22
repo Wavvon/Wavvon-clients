@@ -19,6 +19,9 @@ interface Props {
   rsvpEvent: (eventId: string, status: RsvpStatus, slotId?: string) => Promise<void>;
   createEvent: (payload: CreateEventPayload) => Promise<HubEvent>;
   advancedFieldsSupported?: boolean;
+  /** Who may create events here, when it is not `isAdmin`: in an alliance
+   *  channel the owning hub decides, and nobody here may delete. */
+  canCreate?: boolean;
   staging?: EventStagingCapability;
   /** Set when the panel is hosted in a dialog: adds the close control to the header. */
   onClose?: () => void;
@@ -26,7 +29,7 @@ interface Props {
 
 export function EventsPanel({
   channelId, myPubkey, isAdmin, channels, getEvents, deleteEvent, rsvpEvent, createEvent,
-  advancedFieldsSupported, staging, onClose,
+  advancedFieldsSupported, canCreate = isAdmin, staging, onClose,
 }: Props) {
   const { t } = useTranslation();
   const [events, setEvents] = useState<HubEvent[]>([]);
@@ -101,7 +104,7 @@ export function EventsPanel({
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
         <h3 style={{ margin: 0, fontSize: "var(--text-md)", fontWeight: 600 }}>{t("events.panel.title")}</h3>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          {isAdmin && (
+          {canCreate && (
             <button className="btn-secondary" onClick={() => setShowComposer(true)}>
               {t("events.panel.create")}
             </button>
@@ -147,7 +150,7 @@ export function EventsPanel({
       {error && <p style={{ color: "var(--danger)" }}>{error}</p>}
       {!loading && !error && visibleEvents.length === 0 && (
         <p className="muted">
-          {view === "month" ? t("events.calendar.no_events") : isAdmin ? t("events.panel.empty_admin") : t("events.panel.empty")}
+          {view === "month" ? t("events.calendar.no_events") : canCreate ? t("events.panel.empty_admin") : t("events.panel.empty")}
         </p>
       )}
 

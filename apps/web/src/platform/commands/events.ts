@@ -89,3 +89,51 @@ export async function createEventSquadRooms(
     }),
   )) as unknown as Channel[];
 }
+
+// Events in an alliance channel (hub capability `alliance.events`): the
+// caller's own hub relays them to the hub that owns the channel, which keeps
+// the event in that channel alone.
+
+export async function getAllianceEvents(
+  allianceId: string,
+  channelId: string,
+  params: { upcoming?: boolean; limit?: number },
+): Promise<HubEvent[]> {
+  return (await hubCall((rest) =>
+    rest.GET("/alliances/{alliance_id}/channels/{channel_id}/events", {
+      params: {
+        path: { alliance_id: allianceId, channel_id: channelId },
+        query: { upcoming: params.upcoming, limit: params.limit },
+      },
+    }),
+  )) as unknown as HubEvent[];
+}
+
+export async function createAllianceEvent(
+  allianceId: string,
+  channelId: string,
+  data: Parameters<typeof createEvent>[0],
+): Promise<HubEvent> {
+  const { channel_id: _anchor, hub_wide: _wide, propagate_to_children: _fan, ...body } = data;
+  return (await hubCall((rest) =>
+    rest.POST("/alliances/{alliance_id}/channels/{channel_id}/events", {
+      params: { path: { alliance_id: allianceId, channel_id: channelId } },
+      body,
+    }),
+  )) as unknown as HubEvent;
+}
+
+export async function rsvpAllianceEvent(
+  allianceId: string,
+  channelId: string,
+  eventId: string,
+  status: RsvpStatus,
+  slotId?: string,
+): Promise<void> {
+  await hubCall((rest) =>
+    rest.POST("/alliances/{alliance_id}/channels/{channel_id}/events/{event_id}/rsvp", {
+      params: { path: { alliance_id: allianceId, channel_id: channelId, event_id: eventId } },
+      body: { status, ...(slotId !== undefined ? { slot_id: slotId } : {}) },
+    }),
+  );
+}

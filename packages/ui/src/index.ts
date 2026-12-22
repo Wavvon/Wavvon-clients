@@ -124,6 +124,7 @@ export { StagingSlotGroup } from "./components/StagingSlotGroup";
 export { AllianceView } from "./components/content/AllianceView";
 export { AlliancePeoplePanel } from "./components/content/AlliancePeoplePanel";
 export type { AlliancePeopleActions } from "./components/content/AlliancePeoplePanel";
+export type { AllianceChatActions } from "./components/content/AllianceView";
 export { EmojiPicker } from "./components/content/EmojiPicker";
 export { ReconnectBanner } from "./components/content/ReconnectBanner";
 export { EMOJI_CATALOG, QUICK_REACTIONS } from "./emojiCatalog";
