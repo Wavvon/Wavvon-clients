@@ -6,7 +6,7 @@ import { formatPubkey } from "@wavvon/core";
 import { EmojiPicker } from "./EmojiPicker";
 import { PendingFiles } from "../PendingFiles";
 import { CloseIcon, SendIcon } from "../Icons";
-import { StickerPicker } from "../stickers/StickerPicker";
+import { StickerButtonUnavailable, StickerPicker } from "../stickers/StickerPicker";
 import { VoiceRecordButton } from "./VoiceRecordButton";
 import { safeRoleColor } from "../../utils/roleAppearance";
 import type { MentionSuggestion } from "../../utils/roleMentions";
@@ -56,6 +56,10 @@ interface Props {
   onShowPollComposer?: () => void;
   /** Present on a hub advertising `stickers`. */
   stickers?: { channelId: string; actions: StickerActions; onError: (msg: string) => void };
+  /** Why an absent attach, poll or sticker control is absent (the hub does
+   *  not support it here): given, those show disabled with this reason
+   *  instead of disappearing. */
+  unsupportedReason?: string;
   /** Hold-to-record voice messages, sent as an attachment. Shown only where
    *  attachments are (`files` or `attach`). */
   onSendVoice?: (file: File) => Promise<void>;
@@ -69,6 +73,7 @@ export function ChannelComposer({
   replyTarget,
   files,
   attach,
+  unsupportedReason,
   users,
   slashSuggestions = [],
   slashSelectedIdx = 0,
@@ -167,7 +172,7 @@ export function ChannelComposer({
           />
         )}
         <div className="composer-shell">
-          {(addFiles || onShowPollComposer) && <div className="composer-more">
+          {(addFiles || onShowPollComposer || unsupportedReason) && <div className="composer-more">
             <button
               type="button"
               className={`composer-btn${moreOpen ? " open" : ""}`}
@@ -189,10 +194,12 @@ export function ChannelComposer({
                   aria-hidden="true"
                 />
                 <div className="composer-more-menu" role="menu">
-                  {addFiles && <button
+                  {(addFiles || unsupportedReason) && <button
                     type="button"
                     className="composer-more-item"
                     role="menuitem"
+                    disabled={!addFiles}
+                    title={addFiles ? undefined : unsupportedReason}
                     onClick={handleAttachClick}
                   >
                     <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -200,10 +207,12 @@ export function ChannelComposer({
                     </svg>
                     {t("composer.attach")}
                   </button>}
-                  {onShowPollComposer && <button
+                  {(onShowPollComposer || unsupportedReason) && <button
                     type="button"
                     className="composer-more-item"
                     role="menuitem"
+                    disabled={!onShowPollComposer}
+                    title={onShowPollComposer ? undefined : unsupportedReason}
                     onClick={handleCreatePoll}
                   >
                     <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -272,10 +281,12 @@ export function ChannelComposer({
             />
           </div>
           <div className="composer-actions">
-            {(files || attach) && onSendVoice && (
+            {(files || attach) && onSendVoice ? (
               <VoiceRecordButton onSend={onSendVoice} onError={onVoiceError ?? (() => {})} disabled={sendDisabled} />
+            ) : unsupportedReason && (
+              <VoiceRecordButton onSend={() => {}} onError={() => {}} disabledReason={unsupportedReason} />
             )}
-            {stickers && <StickerPicker {...stickers} />}
+            {stickers ? <StickerPicker {...stickers} /> : unsupportedReason && <StickerButtonUnavailable reason={unsupportedReason} />}
             <EmojiPicker
               hubUrl={activeHubUrl}
               buttonClassName="composer-btn"
