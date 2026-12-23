@@ -4381,5 +4381,6 @@
   "refusal.the_control_chain_does_not_carry_guardians": "La catena di controllo non contiene i garanti: salvali di nuovo",
   "refusal.this_recovery_uses_the_guardians_from": "Questo recupero usa i garanti di prima dell'ultima modifica e non si può annullare",
   "refusal.the_code_is_not_signed_by": "Il codice non è firmato dal dispositivo che ha aperto la richiesta",
-  "refusal.the_wait_is_at_most_days": "L'attesa può durare al massimo {0} giorni"
+  "refusal.the_wait_is_at_most_days": "L'attesa può durare al massimo {0} giorni",
+  "refusal.an_identity_has_at_most_home_hubs": "Un'identità ha al massimo {0} hub di casa"
 }

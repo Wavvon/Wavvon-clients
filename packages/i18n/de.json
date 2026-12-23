@@ -4381,5 +4381,6 @@
   "refusal.the_control_chain_does_not_carry_guardians": "Die Kontrollkette enthält die Bürgen nicht: Speichere sie erneut",
   "refusal.this_recovery_uses_the_guardians_from": "Diese Wiederherstellung nutzt die Bürgen von vor der letzten Änderung und kann nicht abgebrochen werden",
   "refusal.the_code_is_not_signed_by": "Der Code ist nicht von dem Gerät signiert, das die Anfrage geöffnet hat",
-  "refusal.the_wait_is_at_most_days": "Die Wartezeit beträgt höchstens {0} Tage"
+  "refusal.the_wait_is_at_most_days": "Die Wartezeit beträgt höchstens {0} Tage",
+  "refusal.an_identity_has_at_most_home_hubs": "Eine Identität hat höchstens {0} Heimat-Hubs"
 }

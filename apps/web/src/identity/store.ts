@@ -207,14 +207,16 @@ export async function saveIdentity(record: IdentityRecord): Promise<void> {
 }
 
 /** Changes some fields of a stored account, reading the row fresh so a stale
- *  copy never writes over a newer key file. */
+ *  copy never writes over a newer key file. Only a master role that moved is a
+ *  change to the account list: a new key on the master (every save of the
+ *  guardians) must not reset the screens that read the identity. */
 export async function updateIdentity(id: string, patch: Partial<Omit<IdentityRecord, "id">>): Promise<IdentityRecord | null> {
   const db = await getDb();
   const current = (await db.get("identity", id)) as IdentityRecord | undefined;
   if (!current) return null;
   const next = { ...current, ...patch };
   await db.put("identity", next);
-  notifyAccountsChanged();
+  if (isMasterDevice(current) !== isMasterDevice(next)) notifyAccountsChanged();
   return next;
 }
 

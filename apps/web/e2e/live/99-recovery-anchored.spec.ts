@@ -59,6 +59,8 @@ async function finish(wizard: Locator) {
 
 interface ControlRecord { sequence: number; carried_records: string[] }
 
+test.use({ actionTimeout: 15000 });
+
 test("the guardians replaced a moment ago still recover the identity", async ({ browser }) => {
   test.setTimeout(180000);
   const { context, page } = await newMemberPage(browser, uniqueName("Anchored"));
@@ -73,9 +75,14 @@ test("the guardians replaced a moment ago still recover the identity", async ({ 
     await wizard.getByRole("button", { name: /^Recovery phrase/ }).click();
     const oldWords = await enrolPhrase(wizard);
     await wizard.getByRole("button", { name: /^Authenticator app/ }).click();
-    const secret = ((await wizard.locator(".recovery-enrol code").textContent()) ?? "").trim();
-    await wizard.getByRole("textbox", { name: "6-digit code" }).fill(totp(secret));
-    await wizard.getByRole("button", { name: "Check code" }).click();
+    // The dev build enrols twice (StrictMode): only the key on screen counts.
+    let secret = "";
+    await expect(async () => {
+      secret = ((await wizard.locator(".recovery-enrol code").textContent({ timeout: 2000 })) ?? "").trim();
+      await wizard.getByRole("textbox", { name: "6-digit code" }).fill(totp(secret));
+      await wizard.getByRole("button", { name: "Check code" }).click();
+      await expect(wizard.getByText(/Every home hub can check this code/)).toBeVisible({ timeout: 3000 });
+    }).toPass({ timeout: 30000 });
     await wizard.locator(".recovery-enrol").getByRole("button", { name: "Next" }).click();
     await keepOnPaper(wizard);
     await finish(wizard);
@@ -103,17 +110,18 @@ test("the guardians replaced a moment ago still recover the identity", async ({ 
     await nd.getByPlaceholder("Paste the link or the identity id").fill(id);
     await nd.getByRole("button", { name: "Start recovery" }).click();
     await expect(nd.getByText("Not your guardians?")).toBeVisible({ timeout: 15000 });
+    const prove = (guardian: string) => nd.getByRole("listitem").filter({ hasText: guardian }).getByRole("button", { name: "Prove" });
     await nd.getByRole("textbox", { name: "Recovery phrase" }).fill(oldWords);
-    await nd.getByRole("button", { name: "Prove" }).first().click();
+    await prove("recovery phrase").click();
     await expect(nd.getByText(/0 of 2 needed guardians proven/)).toBeVisible();
     await nd.getByRole("button", { name: "Use the previous ones" }).click();
     await expect(nd.getByRole("alert")).toHaveCount(0);
-    await nd.getByRole("button", { name: "Prove" }).first().click();
+    await prove("recovery phrase").click();
     await expect(nd.getByText(/1 of 2 needed guardians proven/)).toBeVisible({ timeout: 15000 });
     await expect(nd.getByText("Not your guardians?")).toHaveCount(0);
     // The next step's code: this step's may have been spent at enrolment.
     await nd.getByRole("textbox", { name: "6-digit code" }).fill(totp(secret, Date.now() + 30000));
-    await nd.getByRole("button", { name: "Prove" }).first().click();
+    await prove("authenticator app").click();
     await expect(nd.getByText(/2 of 2 needed guardians proven/)).toBeVisible({ timeout: 15000 });
   } finally {
     await other.close();

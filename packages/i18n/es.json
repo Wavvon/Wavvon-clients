@@ -4381,5 +4381,6 @@
   "refusal.the_control_chain_does_not_carry_guardians": "La cadena de control no contiene los garantes: guárdalos de nuevo",
   "refusal.this_recovery_uses_the_guardians_from": "Esta recuperación usa los garantes anteriores al último cambio y no se puede cancelar",
   "refusal.the_code_is_not_signed_by": "El código no está firmado por el dispositivo que abrió la solicitud",
-  "refusal.the_wait_is_at_most_days": "La espera es de {0} días como máximo"
+  "refusal.the_wait_is_at_most_days": "La espera es de {0} días como máximo",
+  "refusal.an_identity_has_at_most_home_hubs": "Una identidad tiene como máximo {0} hubs principales"
 }

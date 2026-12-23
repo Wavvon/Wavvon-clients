@@ -4333,6 +4333,7 @@
   "refusal.this_recovery_uses_the_guardians_from": "This recovery uses the guardians from before the last change and cannot be cancelled",
   "refusal.the_code_is_not_signed_by": "The code is not signed by the device that opened the request",
   "refusal.the_wait_is_at_most_days": "The wait is at most {0} days",
+  "refusal.an_identity_has_at_most_home_hubs": "An identity has at most {0} home hubs",
   "refusal.this_visit_is_scoped_to_one": "This visit is scoped to one channel.",
   "refusal.timezone_contains_invalid_characters": "timezone contains invalid characters",
   "refusal.timezone_must_be_64_characters_or": "timezone must be 64 characters or fewer",
