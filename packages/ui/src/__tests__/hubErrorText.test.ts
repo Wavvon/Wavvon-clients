@@ -13,6 +13,7 @@ describe("hubErrorText", () => {
   it("names a refusal by its code, through any wrapper, keeping its values", () => {
     expect(hubErrorText("hub answered 409: Channel 'città' already exists")).toBe("Channel 'città' already exists");
     expect(hubErrorText('{"error":"Invalid invite code"}')).toBe("Invalid invite code");
+    expect(hubErrorText('"Invalid invite code"')).toBe("Invalid invite code");
     expect(hubErrorText("429: Rate limit exceeded")).toBe("Rate limit exceeded");
     expect(hubErrorText("pack_full")).toBe(i18n.t("refusal.pack_full"));
   });
@@ -31,5 +32,6 @@ describe("hubErrorText", () => {
 
   it("leaves any other text alone", () => {
     expect(hubErrorText("Something odd")).toBe("Something odd");
+    expect(hubErrorText('"Something odd"')).toBe("Something odd");
   });
 });
