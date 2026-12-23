@@ -185,6 +185,9 @@ pub(crate) async fn spawn_ws_task(
                     if open != up {
                         up = open;
                         dispatch.status(up);
+                        if up {
+                            crate::identity_layer::spawn_share_home_hubs(&app);
+                        }
                     }
                 }
                 Ok(()) = session_rx.changed() => {

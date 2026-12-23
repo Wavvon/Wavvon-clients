@@ -30,6 +30,7 @@ async fn connect_hub(
     app: &AppHandle,
 ) -> Result<HubInfo, LoginError> {
     let creds = crate::auth_creds::load_active_credentials()?;
+    let account = crate::accounts::active_identity_id()?;
 
     let client = state.http_client.clone();
 
@@ -87,38 +88,26 @@ async fn connect_hub(
         socket_parked: ws.parked,
     };
 
-    let profile = load_profile();
-    if let Some(default_profile) = profile.default_profile.clone() {
+    // The account may have been switched while this hub was signing in.
+    if crate::accounts::active_identity_id().is_ok_and(|now| now == account) {
+        let profile = load_profile();
         let hub = session.api();
         if let Ok(me_resp) = hub.op(|api| async move { api.get_me().send().await }).await {
             if let Ok(me) = me_resp.json::<serde_json::Value>() {
-                let mut patch = serde_json::Map::new();
-                let has_name = me
-                    .get("display_name")
-                    .and_then(|v| v.as_str())
-                    .map(|s| !s.is_empty())
-                    .unwrap_or(false);
-                if !has_name && !default_profile.display_name.trim().is_empty() {
-                    patch.insert(
-                        "display_name".to_string(),
-                        serde_json::Value::String(default_profile.display_name.clone()),
-                    );
-                }
-                let has_avatar = me
-                    .get("avatar")
-                    .and_then(|v| v.as_str())
-                    .map(|s| !s.is_empty())
-                    .unwrap_or(false);
-                if !has_avatar {
-                    if let Some(a) = default_profile.avatar.as_deref() {
-                        if !a.is_empty() {
-                            patch.insert(
-                                "avatar".to_string(),
-                                serde_json::Value::String(a.to_string()),
+                let patch = match &profile.default_profile {
+                    Some(default) => profile_on_join(default, &me),
+                    None => {
+                        if let Some(seed) = default_from_hub(&me) {
+                            let _ = crate::local_store::save_profile_to_disk(
+                                &crate::local_store::LocalProfile {
+                                    default_profile: Some(seed),
+                                    ..profile
+                                },
                             );
                         }
+                        serde_json::Map::new()
                     }
-                }
+                };
                 let body = crate::hub_api::typed_body::<wavvon_sdk::generated::types::UpdateMeBody>(
                     serde_json::Value::Object(patch.clone()),
                 );
@@ -155,6 +144,7 @@ async fn connect_hub(
     tauri::async_runtime::spawn(async move {
         use tauri::Manager;
         let state = layer_app.state::<AppState>();
+        crate::identity_layer::spawn_share_home_hubs(&layer_app);
         if let Err(e) = crate::identity_layer::start(&state, &layer_app).await {
             eprintln!("identity: the device layer did not start: {e}");
         }
@@ -178,6 +168,55 @@ async fn connect_hub(
         hub_icon,
         is_active: active.as_deref() == Some(hub_id.as_str()),
     })
+}
+
+/// The default profile of an account that has none on this device, taken from
+/// a hub that knows the person: a linked device or a restored identity never
+/// went through onboarding, and would enter the next hub as nobody. Badges are
+/// hidden hub by hub, so that list is left behind.
+fn default_from_hub(me: &serde_json::Value) -> Option<crate::local_store::DefaultProfileFields> {
+    let mut card: crate::local_store::DefaultProfileFields =
+        serde_json::from_value(me.clone()).ok()?;
+    card.hidden_badges.clear();
+    (!card.display_name.trim().is_empty()).then_some(card)
+}
+
+/// What the account's default profile says to a hub just entered: all of it
+/// where the hub has no name for this person yet. A hub that has one keeps its
+/// card as it is, also a picture removed there.
+fn profile_on_join(
+    default: &crate::local_store::DefaultProfileFields,
+    me: &serde_json::Value,
+) -> serde_json::Map<String, serde_json::Value> {
+    let named = me
+        .get("display_name")
+        .and_then(|v| v.as_str())
+        .is_some_and(|s| !s.is_empty());
+    let mut patch = serde_json::Map::new();
+    if named || default.display_name.trim().is_empty() {
+        return patch;
+    }
+    let mut text = |key: &str, value: Option<&str>| {
+        if let Some(v) = value.map(str::trim).filter(|v| !v.is_empty()) {
+            patch.insert(key.to_string(), v.into());
+        }
+    };
+    text("display_name", Some(&default.display_name));
+    text("avatar", default.avatar.as_deref());
+    text("bio", default.bio.as_deref());
+    text("pronouns", default.pronouns.as_deref());
+    text("status_message", default.status_message.as_deref());
+    text("activities", default.activities.as_deref());
+    text("accent_color", default.accent_color.as_deref());
+    text("name_color", default.name_color.as_deref());
+    text("cover", default.cover.as_deref());
+    text("birthday", default.birthday.as_deref());
+    patch.insert("show_hubs".into(), default.show_hubs.into());
+    patch.insert(
+        "favorite_hubs".into(),
+        serde_json::json!(default.favorite_hubs),
+    );
+    patch
 }
 
 #[tauri::command]
@@ -521,4 +560,70 @@ pub(crate) async fn connection_stats(
         inbound_loss_percent,
         outbound_loss_percent,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{default_from_hub, profile_on_join};
+    use crate::local_store::DefaultProfileFields;
+    use serde_json::json;
+
+    fn default_profile() -> DefaultProfileFields {
+        serde_json::from_value(json!({
+            "display_name": "Dana", "avatar": "data:a", "bio": "hello", "pronouns": "they/them",
+            "status_message": "here", "activities": "chess", "accent_color": "#112233",
+            "name_color": "#445566", "cover": "data:c", "birthday": "03-14", "show_hubs": true,
+            "favorite_hubs": [{ "url": "https://a", "name": "A" }],
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_hub_just_entered_gets_the_whole_profile() {
+        let patch = profile_on_join(&default_profile(), &json!({ "display_name": null }));
+        for key in [
+            "display_name",
+            "avatar",
+            "bio",
+            "pronouns",
+            "status_message",
+            "activities",
+            "accent_color",
+            "name_color",
+            "cover",
+            "birthday",
+            "show_hubs",
+            "favorite_hubs",
+        ] {
+            assert!(patch.contains_key(key), "{key} is missing");
+        }
+        assert!(
+            crate::hub_api::typed_body::<wavvon_sdk::generated::types::UpdateMeBody>(
+                serde_json::Value::Object(patch)
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn a_hub_that_knows_this_person_keeps_its_own_card() {
+        let me = json!({ "display_name": "Dana on A", "avatar": null, "bio": null });
+        assert!(profile_on_join(&default_profile(), &me).is_empty());
+    }
+
+    #[test]
+    fn a_device_without_a_default_takes_it_from_a_hub_that_knows_the_person() {
+        let me = json!({
+            "public_key": "p", "display_name": "Dana", "bio": "hello", "avatar": null,
+            "hidden_badges": ["b1"], "show_hubs": true, "roles": [],
+            "favorite_hubs": [{ "url": "https://a", "name": "A" }],
+        });
+        let card = default_from_hub(&me).expect("a named card");
+        assert_eq!(card.display_name, "Dana");
+        assert_eq!(card.bio.as_deref(), Some("hello"));
+        assert_eq!(card.favorite_hubs.len(), 1);
+        assert!(card.hidden_badges.is_empty());
+        assert!(default_from_hub(&json!({ "display_name": null })).is_none());
+        assert!(default_from_hub(&json!({ "bio": "no name yet" })).is_none());
+    }
 }

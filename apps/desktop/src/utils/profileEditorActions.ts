@@ -46,6 +46,16 @@ async function saveDefaultProfileAsync(profile: ProfileDraftFields): Promise<voi
   await invoke("save_profile", { profile: { ...current, default_profile: profile } });
 }
 
+/** The name given at the first-run prompt is also how this account enters the
+ *  next hub; a default profile already there is left alone. */
+export async function seedDefaultName(name: string): Promise<void> {
+  if (await loadDefaultProfileAsync()) return;
+  await saveDefaultProfileAsync({
+    display_name: name, avatar: null, bio: null, pronouns: null, status_message: null, activities: null,
+    accent_color: null, name_color: null, cover: null, favorite_hubs: [], show_hubs: false, birthday: null,
+  });
+}
+
 const FOLLOWS_KEY = "wavvon.profileFollowsDefault";
 
 // Namespaces the key under the given account, mirroring web's

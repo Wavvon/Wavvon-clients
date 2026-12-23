@@ -92,6 +92,7 @@ export {
   fetchPublicProfile,
   readOwnHomeHubs,
   chooseHomeHubs,
+  shareHomeHubs,
   onOwnHomeHubs,
   homeHubSession,
   homeHubClient,
