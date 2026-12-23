@@ -267,6 +267,7 @@ export function AllianceView({
         onSendVoice={onSendVoice}
         onVoiceError={onVoiceError}
         stickers={stickers && onSendSticker && onVoiceError ? { channelId, actions: chatStickerActions(stickers, onSendSticker), onError: onVoiceError } : undefined}
+        unsupportedReason={t("errors.hub_too_old")}
       />
       </>)}
       {showPollComposer && pollActions && (
