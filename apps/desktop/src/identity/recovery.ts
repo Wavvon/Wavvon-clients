@@ -116,14 +116,16 @@ export function recoverySetupActions(): RecoverySetupActions {
         return f;
       });
       rememberPolicyFriends(friends);
-      const out = await invoke<{ sequence: number; missed: string[] }>("recovery_sign", { guardians: guardianArgs(guardians), threshold, waitDays, friends }).catch(hubDown);
-      if (out) rememberPolicyPublish(out.sequence, out.missed);
-      dropAcceptedGuardianNotices();
+      // With today's notes until a hub holds the new policy.
       const notes = guardianNotes();
       const next: typeof notes = {};
       for (const g of guardians) {
         next[g.factorId] = { ...notes[g.factorId], label: g.label, place: g.place, addedAt: g.addedAt ?? notes[g.factorId]?.addedAt, friendId: g.friendId };
       }
+      saveGuardianNotes({ ...notes, ...next });
+      const out = await invoke<{ sequence: number; missed: string[] }>("recovery_sign", { guardians: guardianArgs(guardians), threshold, waitDays, friends }).catch(hubDown);
+      if (out) rememberPolicyPublish(out.sequence, out.missed);
+      dropAcceptedGuardianNotices();
       saveGuardianNotes(next);
       await refreshIdentityStatus();
     },

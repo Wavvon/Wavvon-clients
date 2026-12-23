@@ -389,6 +389,13 @@ export function recoverySetupActions(): RecoverySetupActions {
       // What a home hub that misses it needs once it is back: the friend table
       // and this very policy (#1061). Kept first: the page may close from here on.
       keepPolicy(policy, friends);
+      // With today's notes until a hub holds the new policy.
+      const notes = guardianNotes();
+      const next: typeof notes = {};
+      for (const g of guardians) {
+        next[g.factorId] = { ...notes[g.factorId], label: g.label, place: g.place, addedAt: g.addedAt ?? notes[g.factorId]?.addedAt, friendId: g.friendId };
+      }
+      saveGuardianNotes({ ...notes, ...next });
       await anchorRecoveryPolicy(keys, policy, up, CALL);
       const out = await toEveryHub(up, (hub) => putRecoveryPolicy(hub, policy, CALL));
       if (!out.accepted.length) throw out.failed[0]?.error ?? new Error("no home hub took the policy");
@@ -396,11 +403,6 @@ export function recoverySetupActions(): RecoverySetupActions {
       const took = new Set(out.accepted.map(trim));
       rememberPolicyMissed(policy.sequence, [...new Set([...hubUrls.filter((h) => !took.has(trim(h))), ...put.failed.map((f) => f.hubUrl)])]);
       dropAcceptedGuardianNotices();
-      const notes = guardianNotes();
-      const next: typeof notes = {};
-      for (const g of guardians) {
-        next[g.factorId] = { ...notes[g.factorId], label: g.label, place: g.place, addedAt: g.addedAt ?? notes[g.factorId]?.addedAt, friendId: g.friendId };
-      }
       saveGuardianNotes(next);
       await updateIdentity(keys.identityId, { recovery_review: false });
       await refreshIdentityStatus();
