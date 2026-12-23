@@ -1068,7 +1068,7 @@ export default function App({ initialView }: AppProps = {}) {
     dm: (user) => handleStartConversation(user.public_key),
     dmDisabledReason: homeHubMissing(identityStatus) ? t("identity.needs_home_hub") : undefined,
     addFriend: (user) => {
-      void sendFriendRequest(user.public_key)
+      void sendFriendRequest(user.public_key, undefined, user.display_name ?? undefined)
         .then(() => showNotice(`Friend request sent to ${user.display_name ?? user.public_key.slice(0, 8)}`))
         .catch((e) => showHubError(`Failed to send friend request: ${e}`));
     },

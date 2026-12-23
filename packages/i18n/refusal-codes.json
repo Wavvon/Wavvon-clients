@@ -168,6 +168,10 @@
     "template": "alliance_not_found"
   },
   {
+    "code": "alliance_owner_unreachable",
+    "template": "The hub that owns this alliance channel did not answer"
+  },
+  {
     "code": "alliance_read_not_granted",
     "template": "alliance_read_not_granted"
   },
@@ -254,10 +258,6 @@
   {
     "code": "attachment_unavailable",
     "template": "attachment_unavailable"
-  },
-  {
-    "code": "attachments_cannot_be_sent_to_another",
-    "template": "attachments cannot be sent to another hub's alliance channel yet"
   },
   {
     "code": "attachments_exceed_mb_cap",
@@ -934,6 +934,22 @@
   {
     "code": "friend_hubs_is_too_long",
     "template": "friend_hubs is too long"
+  },
+  {
+    "code": "friend_not_a_home_hub",
+    "template": "This hub is not a home hub of either person"
+  },
+  {
+    "code": "friend_sender_not_home_hub",
+    "template": "The sending hub is not a home hub of the person acting"
+  },
+  {
+    "code": "friend_sender_unreachable",
+    "template": "Could not reach the sending hub to check it"
+  },
+  {
+    "code": "friend_home_hubs_unknown",
+    "template": "Could not find this person's home hubs from the hub where you met them"
   },
   {
     "code": "from_hub_name_is_too_long",
@@ -1998,10 +2014,6 @@
   {
     "code": "sticker_removed",
     "template": "sticker_removed"
-  },
-  {
-    "code": "stickers_cannot_be_sent_to_alliance",
-    "template": "stickers cannot be sent to alliance channels yet"
   },
   {
     "code": "stickers_export_off",

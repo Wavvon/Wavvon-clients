@@ -22,10 +22,11 @@ export async function listPendingFriendRequests(): Promise<Friend[]> {
  *  hub on screen, where they were met, but only to a home hub that federates
  *  requests: an older one records a request with a `hub_url` as accepted on
  *  this side alone. */
-export async function sendFriendRequest(targetPublicKey: string, hubUrl?: string): Promise<void> {
+export async function sendFriendRequest(targetPublicKey: string, hubUrl?: string, displayName?: string): Promise<void> {
   const home = await dmSession();
   const metAt = hubSupports(home.hub_id, "friends.federated") ? activeHubUrl() : undefined;
-  await dmCall((rest) => rest.POST("/friends", { body: { target_public_key: targetPublicKey, hub_url: hubUrl ?? metAt } }));
+  await dmCall((rest) =>
+    rest.POST("/friends", { body: { target_public_key: targetPublicKey, hub_url: hubUrl ?? metAt, display_name: displayName } }));
 }
 
 function activeHubUrl(): string | undefined {
