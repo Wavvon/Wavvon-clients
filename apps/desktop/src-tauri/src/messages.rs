@@ -965,8 +965,15 @@ const UPLOAD_CEILING_BYTES: u64 = 25 * 1024 * 1024;
 /// ceiling when it publishes none, `None` when it did not answer. The upload
 /// wrappers refuse a file past it before sending it (Wavvon-clients#1089).
 #[tauri::command]
-pub(crate) async fn upload_cap(state: State<'_, AppState>) -> Result<Option<u64>, String> {
-    let url = active_api(&state)?.hub_url().to_string();
+pub(crate) async fn upload_cap(
+    hub_url: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Option<u64>, String> {
+    // Another hub's cap: the owner of a shared channel (Wavvon-clients#1098).
+    let url = match hub_url {
+        Some(url) => url,
+        None => active_api(&state)?.hub_url().to_string(),
+    };
     let info = crate::http::info(&url, 1, crate::http::ATTEMPT_TIMEOUT)
         .await
         .ok();

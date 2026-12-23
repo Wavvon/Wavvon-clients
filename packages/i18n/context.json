@@ -4790,6 +4790,14 @@
       "count": "How many hubs are listed"
     }
   },
+  "composer.file_too_large_on": {
+    "note": "Refusal before uploading a file into a shared alliance channel, when the hub that hosts the channel takes smaller files than the user's own hub.",
+    "placeholders": {
+      "name": "File name",
+      "hub": "Name of the hub that hosts the channel",
+      "max": "Largest size that hub takes, formatted (e.g. 2 MB)"
+    }
+  },
   "composer.file_too_large": {
     "note": "Shown when a picked file is larger than the hub accepts, before anything is uploaded.",
     "placeholders": {

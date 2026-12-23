@@ -1,11 +1,29 @@
 import { hubCall } from "../http";
-import { refuseOversize, uploadCapOf } from "@wavvon/ui";
+import { ownerHub, refuseOversize, refuseOversizeShared, uploadCapOf } from "@wavvon/ui";
+import { getAllianceMembers, listAllianceSharedChannels } from "./alliances";
 import { activeSession } from "../session";
 import { readInfo } from "../publicHub";
 
 /** The active hub's per-upload cap, or null when it did not answer. */
 async function activeUploadCap(): Promise<number | null> {
-  return readInfo<{ max_upload_bytes?: number }>(activeSession().hub_url).then(uploadCapOf, () => null);
+  return capAt(activeSession().hub_url);
+}
+
+function capAt(hubUrl: string): Promise<number | null> {
+  return readInfo<{ max_upload_bytes?: number }>(hubUrl).then(uploadCapOf, () => null);
+}
+
+/** A shared channel belongs to its owning hub, which decides its own cap
+ *  (Wavvon-clients#1098); the file also passes the active hub. What cannot be
+ *  learned is left to the hubs. */
+async function checkAllianceSize(allianceId: string, channelId: string, file: File): Promise<void> {
+  const [own, owner] = await Promise.all([
+    activeUploadCap(),
+    Promise.all([listAllianceSharedChannels(allianceId), getAllianceMembers(allianceId)])
+      .then(([channels, members]) => ownerHub(channels, members, channelId))
+      .then(async (hub) => (hub ? { cap: await capAt(hub.url), name: hub.name } : null), () => null),
+  ]);
+  refuseOversizeShared(file, own, owner);
 }
 import type { AttachmentRef } from "@shared/types";
 import type { AttachmentSettings } from "@wavvon/ui";
@@ -37,7 +55,7 @@ export async function uploadAllianceFile(
   file: File,
   asFile = false,
 ): Promise<AttachmentRef> {
-  refuseOversize(file, await activeUploadCap());
+  await checkAllianceSize(allianceId, channelId, file);
   const form = new FormData();
   form.append("file", file);
   if (asFile) form.append("as_file", "true");

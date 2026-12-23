@@ -28,6 +28,7 @@ export function normalizeListingTags(raw: string): string[] {
 
 /** Languages as BCP-47 tags, at most ten. */
 export function normalizeListingLanguages(raw: string): string[] {
-  const out = raw.split(",").map((s) => s.trim()).filter((s) => LANGUAGE_RE.test(s));
+  // "EN" is "en": the primary subtag is case-insensitive, the directory takes it lowercase.
+  const out = raw.split(",").map((s) => s.trim().replace(/^[A-Za-z]{2,3}(?=-|$)/, (p) => p.toLowerCase())).filter((s) => LANGUAGE_RE.test(s));
   return [...new Set(out)].slice(0, 10);
 }

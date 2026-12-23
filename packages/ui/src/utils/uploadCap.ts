@@ -19,3 +19,35 @@ export function refuseOversize(file: File, cap: number | null): void {
     throw new Error(i18n.t("composer.file_too_large", { name: file.name, max: formatBytes(cap, i18n.language) }));
   }
 }
+
+/** Where a shared channel's owning hub answers, and its name: the channel
+ *  list names its hub by key, the alliance's members give that key an
+ *  address. Null when either does not say. */
+export function ownerHub(
+  channels: { channel_id: string; hub_public_key: string; hub_name?: string }[],
+  members: { hub_public_key: string; hub_url: string }[],
+  channelId: string,
+): { url: string; name: string } | null {
+  const channel = channels.find((c) => c.channel_id === channelId);
+  const url = channel && members.find((m) => m.hub_public_key === channel.hub_public_key)?.hub_url;
+  return url ? { url, name: channel.hub_name || url } : null;
+}
+
+/** A file for a shared channel passes the member's hub, then the owner's.
+ *  When the owner's cap is the one that refuses it, the message names the
+ *  owner: "this hub" would read as the member's own (Wavvon-clients#1098). */
+export function refuseOversizeShared(file: File, own: number | null, owner: { cap: number | null; name: string } | null): void {
+  const ownerCap = owner?.cap ?? null;
+  if (owner && ownerCap !== null && file.size > ownerCap && (own === null || ownerCap < own)) {
+    throw new Error(i18n.t("composer.file_too_large_on", { name: file.name, hub: owner.name, max: formatBytes(ownerCap, i18n.language) }));
+  }
+  refuseOversize(file, smallerCap(own, ownerCap));
+}
+
+/** A file for a shared channel passes the member's hub, then the owner's:
+ *  the smaller of the two caps it knows holds. */
+export function smallerCap(a: number | null, b: number | null): number | null {
+  if (a === null) return b;
+  if (b === null) return a;
+  return Math.min(a, b);
+}
