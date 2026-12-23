@@ -92,33 +92,7 @@ async fn connect_hub(
         let hub = session.api();
         if let Ok(me_resp) = hub.op(|api| async move { api.get_me().send().await }).await {
             if let Ok(me) = me_resp.json::<serde_json::Value>() {
-                let mut patch = serde_json::Map::new();
-                let has_name = me
-                    .get("display_name")
-                    .and_then(|v| v.as_str())
-                    .map(|s| !s.is_empty())
-                    .unwrap_or(false);
-                if !has_name && !default_profile.display_name.trim().is_empty() {
-                    patch.insert(
-                        "display_name".to_string(),
-                        serde_json::Value::String(default_profile.display_name.clone()),
-                    );
-                }
-                let has_avatar = me
-                    .get("avatar")
-                    .and_then(|v| v.as_str())
-                    .map(|s| !s.is_empty())
-                    .unwrap_or(false);
-                if !has_avatar {
-                    if let Some(a) = default_profile.avatar.as_deref() {
-                        if !a.is_empty() {
-                            patch.insert(
-                                "avatar".to_string(),
-                                serde_json::Value::String(a.to_string()),
-                            );
-                        }
-                    }
-                }
+                let patch = profile_on_join(&default_profile, &me);
                 let body = crate::hub_api::typed_body::<wavvon_sdk::generated::types::UpdateMeBody>(
                     serde_json::Value::Object(patch.clone()),
                 );
@@ -179,6 +153,47 @@ async fn connect_hub(
         hub_icon,
         is_active: active.as_deref() == Some(hub_id.as_str()),
     })
+}
+
+/// What the account's default profile says to a hub just entered: all of it
+/// where the hub has no name for this person yet, else only a missing avatar,
+/// since the card on a hub is edited on that hub.
+fn profile_on_join(
+    default: &crate::local_store::DefaultProfileFields,
+    me: &serde_json::Value,
+) -> serde_json::Map<String, serde_json::Value> {
+    let held = |key: &str| {
+        me.get(key)
+            .and_then(|v| v.as_str())
+            .is_some_and(|s| !s.is_empty())
+    };
+    let mut patch = serde_json::Map::new();
+    let mut text = |key: &str, value: Option<&str>| {
+        if let Some(v) = value.map(str::trim).filter(|v| !v.is_empty()) {
+            patch.insert(key.to_string(), v.into());
+        }
+    };
+    if !held("avatar") {
+        text("avatar", default.avatar.as_deref());
+    }
+    if held("display_name") || default.display_name.trim().is_empty() {
+        return patch;
+    }
+    text("display_name", Some(&default.display_name));
+    text("bio", default.bio.as_deref());
+    text("pronouns", default.pronouns.as_deref());
+    text("status_message", default.status_message.as_deref());
+    text("activities", default.activities.as_deref());
+    text("accent_color", default.accent_color.as_deref());
+    text("name_color", default.name_color.as_deref());
+    text("cover", default.cover.as_deref());
+    text("birthday", default.birthday.as_deref());
+    patch.insert("show_hubs".into(), default.show_hubs.into());
+    patch.insert(
+        "favorite_hubs".into(),
+        serde_json::json!(default.favorite_hubs),
+    );
+    patch
 }
 
 #[tauri::command]
@@ -522,4 +537,54 @@ pub(crate) async fn connection_stats(
         inbound_loss_percent,
         outbound_loss_percent,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::profile_on_join;
+    use crate::local_store::DefaultProfileFields;
+    use serde_json::json;
+
+    fn default_profile() -> DefaultProfileFields {
+        serde_json::from_value(json!({
+            "display_name": "Dana", "avatar": "data:a", "bio": "hello", "pronouns": "they/them",
+            "status_message": "here", "activities": "chess", "accent_color": "#112233",
+            "name_color": "#445566", "cover": "data:c", "birthday": "03-14", "show_hubs": true,
+            "favorite_hubs": [{ "url": "https://a", "name": "A" }],
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_hub_just_entered_gets_the_whole_profile() {
+        let patch = profile_on_join(&default_profile(), &json!({ "display_name": null }));
+        for key in [
+            "display_name",
+            "avatar",
+            "bio",
+            "pronouns",
+            "status_message",
+            "activities",
+            "accent_color",
+            "name_color",
+            "cover",
+            "birthday",
+            "show_hubs",
+            "favorite_hubs",
+        ] {
+            assert!(patch.contains_key(key), "{key} is missing");
+        }
+        assert!(
+            crate::hub_api::typed_body::<wavvon_sdk::generated::types::UpdateMeBody>(
+                serde_json::Value::Object(patch)
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn a_hub_that_knows_this_person_keeps_its_own_card() {
+        let me = json!({ "display_name": "Dana on A", "avatar": "data:x", "bio": null });
+        assert!(profile_on_join(&default_profile(), &me).is_empty());
+    }
 }
