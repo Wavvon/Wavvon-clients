@@ -9,7 +9,9 @@
 //! (identity-control-ux.md §1).
 
 use crate::hub_api::HubApi;
-use crate::identity_layer::{home_hub_client, read_own_home_hubs, NOT_ON_HOME_HUB, NO_HOME_HUB};
+use crate::identity_layer::{
+    home_hub_client, home_hub_client_and_url, read_own_home_hubs, NOT_ON_HOME_HUB, NO_HOME_HUB,
+};
 use crate::state::{active_api, AppState};
 use crate::types::{AttachmentInfo, ConversationInfo, DmMessageInfo};
 use serde::Serialize;
@@ -196,9 +198,9 @@ pub(crate) async fn create_conversation(
     let [member] = members.as_slice() else {
         return Err("dm:no_peer".to_string());
     };
-    let client = home_hub_client(&state).await?;
+    let home = home_hub_client_and_url(&state).await?;
     let met_at = member_hubs.and_then(|mut hubs| hubs.remove(member));
-    create_on(&client, member, met_at)
+    create_on(&home, member, met_at)
         .await
         .map(conversation_info)
         .map_err(dm_err)
@@ -207,13 +209,13 @@ pub(crate) async fn create_conversation(
 /// `met_at` is the hub where the person was met. When that is the home hub
 /// itself they are local there, with no other address.
 async fn create_on(
-    home: &Client,
+    (home, url): &(Client, String),
     member: &str,
     met_at: Option<String>,
 ) -> Result<wavvon_sdk::dm::Conversation, Error> {
-    let own = home.hub_url().trim_end_matches('/');
+    let own = url.trim_end_matches('/');
     let dms = dms_on(home);
-    match met_at.filter(|url| url.trim_end_matches('/') != own) {
+    match met_at.filter(|met| met.trim_end_matches('/') != own) {
         Some(hub_url) => dms.create_conversation_via(member, &Via { hub_url }).await,
         None => dms.create_conversation(member).await,
     }
@@ -339,7 +341,7 @@ pub(crate) async fn send_dm(
             // without it, the conversation could neither find their keys nor
             // deliver to them.
             let met_at = member_hubs.as_ref().and_then(|h| h.get(peer)).cloned();
-            let home = home_hub_client(&state).await?;
+            let home = home_hub_client_and_url(&state).await?;
             let made = create_on(&home, peer, met_at).await;
             conversation_id = made.map_err(dm_err)?.id;
             sent = dms.send(&conversation_id, &plain).await;

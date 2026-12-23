@@ -240,7 +240,7 @@ pub(crate) async fn home_hub_client(state: &AppState) -> Result<Client, String> 
 }
 
 /// `home_hub_client`, with the home hub's url.
-async fn home_hub_client_and_url(state: &AppState) -> Result<(Client, String), String> {
+pub(crate) async fn home_hub_client_and_url(state: &AppState) -> Result<(Client, String), String> {
     let running = LAYER
         .lock()
         .unwrap_or_else(|e| e.into_inner())
