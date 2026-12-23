@@ -443,6 +443,9 @@ pub fn run() {
             identity_cmd::fetch_public_profile,
             identity_cmd::submit_to_directory,
             directory_identity::directory_identity_get,
+            directory_identity::directory_identity_can_publish,
+            directory_identity::directory_identity_publish,
+            directory_identity::directory_identity_unpublish,
             // DM / friends / E2E crypto
             dm::list_friends,
             dm::list_pending_friends,
