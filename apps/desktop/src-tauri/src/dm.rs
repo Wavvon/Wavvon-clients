@@ -94,9 +94,30 @@ pub(crate) async fn send_friend_request(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = friends_api(&state).await?;
+    // Without an address typed in, the hub on screen is where the person was
+    // met; only a home hub with `friends.federated` takes it as that, an
+    // older one records the request accepted on this side alone
+    // (Wavvon-server#733).
+    let hub_url = match friend_hub_url {
+        Some(url) => Some(url),
+        None => {
+            let federates = crate::http::info(hub.hub_url(), 1, crate::http::ATTEMPT_TIMEOUT)
+                .await
+                .ok()
+                .and_then(|info| info["capabilities"].as_array().cloned())
+                .is_some_and(|caps| caps.iter().any(|c| c == "friends.federated"));
+            if federates {
+                crate::state::active_api(&state)
+                    .ok()
+                    .map(|a| a.hub_url().to_string())
+            } else {
+                None
+            }
+        }
+    };
     let body = wavvon_sdk::generated::types::CreateFriendBody {
         target_public_key,
-        hub_url: friend_hub_url,
+        hub_url,
         display_name,
     };
     hub.op_ok(|api| {
