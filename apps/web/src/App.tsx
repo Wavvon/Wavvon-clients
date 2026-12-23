@@ -1308,9 +1308,9 @@ export default function App({ initialView }: AppProps = {}) {
           actions={{ listFriends, listPendingFriendRequests, sendFriendRequest, acceptFriendRequest, removeFriend }}
           onClose={() => setShowFriends(false)}
           onToast={(msg) => showNotice(msg)}
-          onMessage={(pubkey, hubUrl) => {
+          onMessage={(pubkey, hubUrl, displayName) => {
             setShowFriends(false);
-            void handleStartConversation(pubkey, hubUrl ? { hubUrl } : undefined);
+            void handleStartConversation(pubkey, hubUrl ? { hubUrl, displayName } : undefined);
           }}
         />
       )}

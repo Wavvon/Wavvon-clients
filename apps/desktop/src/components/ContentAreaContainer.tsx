@@ -336,9 +336,9 @@ export function ContentAreaContainer({
         voicePartByChannel={voice.voicePartByChannel}
         canMoveMembers={canMoveMembers}
         onMoveMember={handleMoveMember}
-        onStartConversation={(pubkey, via) => {
+        onStartConversation={(pubkey, via, displayName) => {
           const hubUrl = hubLifecycle.hubs.find((h) => h.hub_id === activeHubId)?.hub_url;
-          void dms.handleStartConversation(pubkey, via ?? (hubUrl ? { hubUrl, identityId: pubkey } : undefined));
+          void dms.handleStartConversation(pubkey, via ?? (hubUrl ? { hubUrl, identityId: pubkey, displayName } : undefined));
         }}
         dmPeerNames={dms.peerNames}
         mediaOutputDeviceId={voice.mediaOutputDeviceId || undefined}

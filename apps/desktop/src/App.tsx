@@ -1238,8 +1238,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refusedHubIsBack]);
 
-  async function startDmWithAndClose(targetKey: string, targetHubUrl?: string | null) {
-    await startDmWith(targetKey, targetHubUrl);
+  async function startDmWithAndClose(targetKey: string, targetHubUrl?: string | null, name?: string | null) {
+    await startDmWith(targetKey, targetHubUrl, name);
     setShowFriends(false);
   }
 

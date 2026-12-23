@@ -3987,6 +3987,7 @@
   "refusal.game_launch_cards_require_apps_register": "game launch cards require apps.register",
   "refusal.grant_role_id_does_not_reference": "grant_role_id does not reference an existing role",
   "refusal.hidden_badges_must_be_non_empty": "hidden_badges must be {0} non-empty ids or fewer",
+  "refusal.home_hub_does_not_know_where_to": "Not sent: your home hub does not know where to reach this person. Open the message again from a hub you both use.",
   "refusal.hub_is_not_a_hub_this": "hub is not a hub this one knows",
   "refusal.hub_not_in_this_alliance": "Hub not in this alliance",
   "refusal.hub_url_must_be_an_http": "hub_url must be an http(s) URL without query or fragment",

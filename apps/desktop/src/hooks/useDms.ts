@@ -54,7 +54,7 @@ export interface DmsReturn {
   setEncryptionWarning: React.Dispatch<React.SetStateAction<EncryptionWarning | null>>;
   loadConversations: () => Promise<void>;
   selectConversation: (conv: Conversation) => Promise<void>;
-  startDmWith: (targetKey: string, targetHubUrl?: string | null) => Promise<void>;
+  startDmWith: (targetKey: string, targetHubUrl?: string | null, name?: string | null) => Promise<void>;
   /** Starts a DM with someone who may be a stranger to the active hub, such as
    *  a person on an allied hub's People list: `via` says where they live. */
   handleStartConversation: (
@@ -260,7 +260,8 @@ export function useDms({
     });
   }
 
-  async function startDmWith(targetKey: string, targetHubUrl?: string | null) {
+  async function startDmWith(targetKey: string, targetHubUrl?: string | null, name?: string | null) {
+    if (name) rememberPeerName(targetKey, name);
     await openDm(targetKey, targetHubUrl ? { [targetKey]: targetHubUrl } : {});
   }
 
