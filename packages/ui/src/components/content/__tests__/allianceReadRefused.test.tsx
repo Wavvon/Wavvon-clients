@@ -237,6 +237,28 @@ describe("an alliance channel whose owning hub does not answer (Wavvon-clients#1
     m.done();
   });
 
+  it("a file a failed send put back stays listed while the owner is down", async () => {
+    const pending = new File(["x"], "plan.pdf");
+    const files = { files: [{ order: 0, file: pending, objectUrl: "", asFile: true }], add: () => {}, remove: () => {}, toggleAsFile: () => {}, take: () => { throw new Error("not here"); } };
+    const m = await mount(
+      <AllianceView
+        selectedAllianceChannel={{ alliance_id: "al1", alliance_name: "Patto 618", channel: { ...CHANNEL, unreachable: true } }}
+        allianceMessages={[]}
+        inputText=""
+        knownDisplayNames={new Set()}
+        myDisplayName={null}
+        onInputTextChange={() => {}}
+        onSendAllianceMessage={() => {}}
+        onOpenImage={() => {}}
+        scrollback={{ ref: { current: null }, onScroll: () => {} }}
+        files={files}
+      />,
+    );
+    expect(m.host.textContent).toContain("plan.pdf");
+    expect(m.host.querySelector("input[type=file]")).toBeNull();
+    m.done();
+  });
+
   it("the view says so and the composer cannot send", async () => {
     const m = await mount(
       <AllianceView

@@ -266,7 +266,9 @@ export function AllianceView({
         // With the owner not answering, every control shows disabled with
         // that reason, not the older-hub one (Wavvon-clients#1095).
         onShowPollComposer={pollActions && !unreachable ? () => setShowPollComposer(true) : undefined}
-        files={unreachable ? undefined : files}
+        // A file a failed send put back stays listed (Wavvon-clients#1106).
+        files={files}
+        attachDisabled={unreachable}
         onSendVoice={unreachable ? undefined : onSendVoice}
         onVoiceError={onVoiceError}
         stickers={stickers && onSendSticker && onVoiceError && !unreachable ? { channelId, actions: chatStickerActions(stickers, onSendSticker), onError: onVoiceError } : undefined}
