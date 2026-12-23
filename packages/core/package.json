@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@noble/hashes": "^1.8.0",
-    "@wavvon/sdk": "github:Wavvon/Wavvon-sdk-js#6ed7301a19433f893703392e08bbbe8e416e256d"
+    "@wavvon/sdk": "github:Wavvon/Wavvon-sdk-js#614309e2bf584def71977241f83d0256d0ebe7d6"
   },
   "devDependencies": {
     "fast-check": "4.3.0",

@@ -6,6 +6,7 @@ import { HubStreamsPanel, liveScreenShares, typingForScope } from "@wavvon/ui";
 import { ContentArea } from "./ContentArea";
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { pollOptionsOf } from "@wavvon/core";
 import { useHubCapabilities } from "../hooks/useHubCapabilities";
 import { useStickers } from "../hooks/useStickers";
 import { useFriendKeys } from "../hooks/useFriendKeys";
@@ -84,14 +85,14 @@ const alliancePeopleActions: AlliancePeopleActions = {
 
 type RawPoll = {
   id: string; channel_id: string; creator_pubkey: string; question: string;
-  options: string; ends_at: number | null; created_at: number;
+  options: unknown; ends_at: number | null; created_at: number;
 };
 
 const alliancePollActions: NonNullable<AllianceChatActions["polls"]> = {
   list: (allianceId, channelId) => invoke<Poll[]>("list_alliance_polls", { allianceId, channelId }),
   create: async (allianceId, channelId, question, options) => {
     const raw = await invoke<RawPoll>("create_alliance_poll", { allianceId, channelId, question, options });
-    const rawOptions: Array<{ id: string; text: string }> = JSON.parse(raw.options);
+    const rawOptions: Array<{ id: string; text: string }> = pollOptionsOf(raw.options);
     return {
       id: raw.id,
       channel_id: raw.channel_id,
