@@ -56,6 +56,20 @@ describe("a recovery that shows someone else's guardians", () => {
     r.done();
   });
 
+  it("offers nothing while what was proven is not known", async () => {
+    const r = await show(attempt({ unknown: true }), attempt());
+    expect(r.button()).toBeUndefined();
+    expect(r.host.textContent).toContain(i18n.t("recover.status.unknown_start_over"));
+    expect(r.host.textContent).not.toContain("0 of 2");
+    r.done();
+  });
+
+  it("does not speak of a cancel nobody can make any more", async () => {
+    const r = await show(attempt({ waitEndsAt: 1_900_000_000, final: true }), null);
+    expect(r.host.textContent).not.toContain("unless your master device cancels");
+    r.done();
+  });
+
   it("offers nothing once a guardian is proven", async () => {
     const r = await show(attempt({ factors: [{ factorId: "p", kind: "phrase", proven: true }] }), null);
     expect(r.button()).toBeUndefined();

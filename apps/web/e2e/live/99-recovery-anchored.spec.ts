@@ -68,6 +68,11 @@ test("the guardians replaced a moment ago still recover the identity", async ({ 
   try {
     const id = (await hubApi<{ public_key: string }>(page, "/me")).public_key;
     const chain = async () => (await (await fetch(`${HUB_URL}/identity/${id}/control`)).json()) as ControlRecord[];
+    // A second tab of the same browser, open the whole time.
+    const tab = await context.newPage();
+    await tab.goto("/");
+    await openIdentity(tab);
+    await page.bringToFront();
     await openIdentity(page);
     const wizard = page.getByRole("dialog", { name: "Set up recovery" });
     await page.getByRole("button", { name: "Set up recovery" }).first().click();
@@ -92,6 +97,13 @@ test("the guardians replaced a moment ago still recover the identity", async ({ 
     expect(first.length).toBe(2);
     expect(first[1].carried_records.length).toBeGreaterThanOrEqual(2);
     await expect(page.getByText(/saved once more/)).toHaveCount(0);
+    // Both tabs are still the master device, and stay so after a reload.
+    await tab.waitForTimeout(3000);
+    const regenerate = (p: Page) => p.getByRole("button", { name: "Regenerate phrase" });
+    await expect(regenerate(tab)).toBeEnabled({ timeout: 15000 });
+    await tab.reload();
+    await openIdentity(tab);
+    await expect(regenerate(tab)).toBeEnabled({ timeout: 15000 });
 
     // A new phrase replaces the first one, which signs a second change.
     await page.getByRole("button", { name: "Regenerate phrase" }).click();
@@ -99,6 +111,17 @@ test("the guardians replaced a moment ago still recover the identity", async ({ 
     expect(newWords).not.toBe(oldWords);
     await finish(wizard);
     expect((await chain()).length).toBe(3);
+    // And the other tab can sign the next change.
+    await tab.bringToFront();
+    await regenerate(tab).click();
+    const tabWizard = tab.getByRole("dialog", { name: "Set up recovery" });
+    const lastWords = await enrolPhrase(tabWizard);
+    expect(lastWords).not.toBe(newWords);
+    await finish(tabWizard);
+    expect((await chain()).length).toBe(4);
+    await page.reload();
+    await openIdentity(page);
+    await expect(regenerate(page)).toBeEnabled({ timeout: 15000 });
 
     // Another device, by the identity alone: today's guardians first, then
     // the previous ones, whose phrase and authenticator are both accepted.
@@ -111,7 +134,7 @@ test("the guardians replaced a moment ago still recover the identity", async ({ 
     await nd.getByRole("button", { name: "Start recovery" }).click();
     await expect(nd.getByText("Not your guardians?")).toBeVisible({ timeout: 15000 });
     const prove = (guardian: string) => nd.getByRole("listitem").filter({ hasText: guardian }).getByRole("button", { name: "Prove" });
-    await nd.getByRole("textbox", { name: "Recovery phrase" }).fill(oldWords);
+    await nd.getByRole("textbox", { name: "Recovery phrase" }).fill(newWords);
     await prove("recovery phrase").click();
     await expect(nd.getByText(/0 of 2 needed guardians proven/)).toBeVisible();
     await nd.getByRole("button", { name: "Use the previous ones" }).click();

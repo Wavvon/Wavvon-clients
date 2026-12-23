@@ -89,6 +89,31 @@ describe("the home hubs on the identity page", () => {
   });
 });
 
+describe("the wizard while a home hub goes down", () => {
+  it("stays open with what was done so far", async () => {
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    const show = (s: IdentityStatus) =>
+      act(async () => {
+        root.render(
+          <I18nextProvider i18n={i18n}>
+            <IdentityRecoveryPage status={s} joined={[]} actions={{ adminHubs: async () => [] } as unknown as RecoverySetupActions} />
+          </I18nextProvider>,
+        );
+      });
+    const known = status(["https://b.example", "https://a.example"]);
+    known.policy!.saveAgain = true;
+    await show(known);
+    const open = [...host.querySelectorAll("button")].find((b) => b.textContent === i18n.t("identity.page.review"))!;
+    await act(async () => open.click());
+    const wizard = host.querySelector("[role=dialog]");
+    expect(wizard).not.toBeNull();
+    await show(status(null));
+    expect(host.querySelector("[role=dialog]")).toBe(wizard);
+    root.unmount();
+  });
+});
+
 describe("guardians the control chain does not carry", () => {
   it("ask to be saved again, and light the attention dot", async () => {
     const s = status(["https://b.example", "https://a.example"]);

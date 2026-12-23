@@ -15,6 +15,13 @@ vi.mock("idb", () => {
       delete: async (_store: string, id: string) => {
         rows.delete(id);
       },
+      transaction: () => ({
+        store: {
+          get: async (id: string) => rows.get(id),
+          put: async (value: { id: string }) => void rows.set(value.id, value),
+        },
+        done: Promise.resolve(),
+      }),
     }),
   };
 });
@@ -23,7 +30,7 @@ import type { IdentityKeyFile } from "@wavvon/sdk";
 import { saveIdentity, updateIdentity, removeAccount, onAccountsChanged, type IdentityRecord } from "../store";
 
 function record(id: string): IdentityRecord {
-  return { id, keys: {} as IdentityKeyFile, security_nonce: 0, security_level: 0 };
+  return { id, keys: { control: [] } as unknown as IdentityKeyFile, security_nonce: 0, security_level: 0 };
 }
 
 // No localStorage in this test's environment (node, not jsdom) — store.ts
@@ -64,7 +71,7 @@ describe("onAccountsChanged", () => {
   });
 
   it("fires when the master role moves, not when the master gets a new key", async () => {
-    const keys = (seed: string | null) => ({ controller_seed_hex: seed }) as IdentityKeyFile;
+    const keys = (seed: string | null) => ({ control: [], controller_seed_hex: seed }) as unknown as IdentityKeyFile;
     await saveIdentity({ ...record("acct-e"), keys: keys("aa") });
     let calls = 0;
     const unsubscribe = onAccountsChanged(() => calls++);

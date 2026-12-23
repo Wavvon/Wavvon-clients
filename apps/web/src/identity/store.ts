@@ -206,16 +206,37 @@ export async function saveIdentity(record: IdentityRecord): Promise<void> {
   notifyAccountsChanged();
 }
 
+/** Every tab holds a copy of the key file. One that has not heard of a change
+ *  yet must not write its older chain over it: the controller key made with
+ *  that change is only in the stored file. */
+export function newerKeys(stored: IdentityKeyFile, incoming: IdentityKeyFile): IdentityKeyFile {
+  if (stored.subkey_seed_hex !== incoming.subkey_seed_hex) return incoming;
+  const last = incoming.control.length - 1;
+  const behind = stored.control.length > incoming.control.length && stored.control[last]?.signature === incoming.control[last]?.signature;
+  if (behind) return { ...stored, ...(incoming.blob_key_hex && { blob_key_hex: incoming.blob_key_hex }) };
+  // Another tab may be putting its new key into the chain right now.
+  const candidate = stored.control.length === incoming.control.length ? (incoming.candidate_seed_hex ?? stored.candidate_seed_hex) : incoming.candidate_seed_hex;
+  return { ...incoming, ...(candidate && candidate !== incoming.controller_seed_hex && { candidate_seed_hex: candidate }) };
+}
+
+/** Writes every change of `keys` to its row, and reads the row again before giving up the master role. */
+function keepStored(id: string, keys: IdentityKeys): void {
+  keys.onChange((k) => updateIdentity(id, { keys: k.toJSON() }));
+  keys.shareStored(async () => (await findAccountByPubkey(id))?.keys ?? null);
+}
+
 /** Changes some fields of a stored account, reading the row fresh so a stale
  *  copy never writes over a newer key file. Only a master role that moved is a
  *  change to the account list: a new key on the master (every save of the
  *  guardians) must not reset the screens that read the identity. */
 export async function updateIdentity(id: string, patch: Partial<Omit<IdentityRecord, "id">>): Promise<IdentityRecord | null> {
-  const db = await getDb();
-  const current = (await db.get("identity", id)) as IdentityRecord | undefined;
+  // One transaction, so another tab's write never lands in between.
+  const tx = (await getDb()).transaction("identity", "readwrite");
+  const current = (await tx.store.get(id)) as IdentityRecord | undefined;
   if (!current) return null;
-  const next = { ...current, ...patch };
-  await db.put("identity", next);
+  const next = { ...current, ...patch, ...(patch.keys && { keys: newerKeys(current.keys, patch.keys) }) };
+  await tx.store.put(next);
+  await tx.done;
   if (isMasterDevice(current) !== isMasterDevice(next)) notifyAccountsChanged();
   return next;
 }
@@ -230,9 +251,7 @@ export function identityKeys(record: Pick<IdentityRecord, "id" | "keys">): Promi
   let p = liveKeys.get(record.id);
   if (!p) {
     p = IdentityKeys.load(record.keys).then((keys) => {
-      keys.onChange((k) => {
-        void updateIdentity(record.id, { keys: k.toJSON() });
-      });
+      keepStored(record.id, keys);
       return keys;
     });
     p.catch(() => liveKeys.delete(record.id));
@@ -271,9 +290,7 @@ export async function saveIdentityKeys(
   const id = keys.identityId;
   const existing = await findAccountByPubkey(id);
   liveKeys.set(id, Promise.resolve(keys));
-  keys.onChange((k) => {
-    void updateIdentity(id, { keys: k.toJSON() });
-  });
+  keepStored(id, keys);
   if (existing) {
     const account = { ...existing, ...extra, keys: keys.toJSON(), canonical_pubkey: id };
     await saveIdentity(account);

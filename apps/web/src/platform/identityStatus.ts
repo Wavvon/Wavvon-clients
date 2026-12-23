@@ -3,6 +3,7 @@ import {
   WavvonClient,
   type HistoryMessage,
   fromEveryHub,
+  getEarlierRecoveryPolicies,
   getRecoveryPolicy,
   recoveryPolicyHash,
   listRecoveryRequests,
@@ -235,6 +236,7 @@ function recoveryView(v: RecoveryRequestView, policy: RecoveryPolicy | null, run
     waitEndsAt: v.wait_ends_at ?? null,
     provenKinds: kindsOf(policy, v.proven_factor_ids),
     locked: v.locked,
+    earlier: !!v.earlier,
   };
 }
 
@@ -296,13 +298,18 @@ async function read(): Promise<IdentityStatus | null> {
     }
     const reachable = homeHubs.filter((hub) => !unreachable.has(hub));
     const lists = await fromEveryHub(reachable, (hub) => listRecoveryRequests(hub, keys.identityId, CALL));
-    lists.forEach((a, i) => {
+    for (const [i, a] of lists.entries()) {
       // another home hub answers for the same requests
-      if (!a.ok) return;
-      for (const v of a.value) {
-        if (v.state === "open" && !recoveries.has(v.request_hash)) recoveries.set(v.request_hash, recoveryView(v, policy ?? null, reachable[i]!));
+      if (!a.ok) continue;
+      const hub = reachable[i]!;
+      const open = a.value.filter((v) => v.state === "open" && !recoveries.has(v.request_hash));
+      // One from before a change is proven by the guardians of that time.
+      const before = open.some((v) => v.earlier) ? await getEarlierRecoveryPolicies(hub, keys.identityId, CALL).catch(() => []) : [];
+      for (const v of open) {
+        const under = before.find((e) => recoveryPolicyHash(e.policy) === v.request.policy_hash)?.policy;
+        recoveries.set(v.request_hash, recoveryView(v, under ?? policy ?? null, hub));
       }
-    });
+    }
   }
   let masterLabel: string | null = keys.isMaster ? keys.deviceLabel : null;
   if (!keys.isMaster && homeHubs?.length) {

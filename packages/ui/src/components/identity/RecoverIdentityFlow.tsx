@@ -31,6 +31,10 @@ export interface RecoveryAttemptView {
   state: string;
   /** When the identity moves here unless the master cancels; null until enough guardians are proven. */
   waitEndsAt: number | null;
+  /** The master can no longer cancel it. */
+  final?: boolean;
+  /** The running hub does not answer: what was proven is not known. */
+  unknown?: boolean;
   /** The running hub vouched: the recovery can complete. */
   vouched: boolean;
   /** The new controller key's fingerprint, to tell the request apart. */
@@ -202,10 +206,10 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
         <p className="muted">{t("recover.status.request", { id: formatPubkey(attempt.identityId), fingerprint: attempt.fingerprint })}</p>
         {attempt.state === "open" && (
           <>
-            <p>{t("recover.status.progress", { proven, k: attempt.threshold, n: attempt.factors.length })}</p>
+            <p>{attempt.unknown ? t("recover.status.unknown", { hub: attempt.runningHub }) : t("recover.status.progress", { proven, k: attempt.threshold, n: attempt.factors.length })}</p>
             {attempt.waitEndsAt && (
               <p className="identity-warning-text">
-                {t("recover.status.moves_on", { when: new Date(attempt.waitEndsAt * 1000).toLocaleString(i18n.language, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) })}
+                {t(attempt.final ? "recover.status.moves_on_final" : "recover.status.moves_on", { when: new Date(attempt.waitEndsAt * 1000).toLocaleString(i18n.language, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) })}
               </p>
             )}
             <ul className="recovery-guardian-list">
@@ -256,7 +260,13 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
                 </li>
               ))}
             </ul>
-            {proven === 0 && (
+            {attempt.unknown && (
+              <div className="st-actions">
+                <span className="muted">{t("recover.status.unknown_start_over")}</span>
+                <button type="button" className="btn-small" disabled={busy} onClick={() => void run(async () => { await actions.abandon(); setAttempt(null); })}>{t("recover.status.start_over")}</button>
+              </div>
+            )}
+            {proven === 0 && !attempt.unknown && (
               <div className="st-actions">
                 <span className="muted">{t(noOther ? "recover.status.no_other_guardians" : "recover.status.other_guardians_lead")}</span>
                 <button

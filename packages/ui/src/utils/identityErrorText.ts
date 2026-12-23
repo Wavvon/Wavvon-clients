@@ -14,5 +14,8 @@ export function identityErrorText(e: unknown): string {
   const join = /^join_first:(.+)$/.exec(message);
   if (join) return i18n.t("identity.error.join_first", { hubs: join[1] });
   if (/^no home hub took the /.test(message)) return i18n.t("identity.error.no_hub_accepted");
+  if (/this identity has no recovery policy/.test(message)) return i18n.t("identity.error.no_usable_guardians");
+  if (/no hub served the identity's control chain/.test(message)) return i18n.t("identity.error.identity_not_found");
+  if (/this phrase is not a guardian in the policy/.test(message)) return i18n.t("identity.error.not_this_phrase");
   return hubErrorText(message);
 }

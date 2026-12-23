@@ -1100,6 +1100,11 @@ pub(crate) struct AttemptView {
     factors: Vec<FactorState>,
     state: String,
     wait_ends_at: Option<u64>,
+    /// The master can no longer cancel it.
+    #[serde(rename = "final")]
+    is_final: bool,
+    /// The running hub does not answer: what was proven is not known.
+    unknown: bool,
     vouched: bool,
     fingerprint: String,
 }
@@ -1130,6 +1135,8 @@ fn attempt_view(a: &RecoveryAttempt, v: Option<&RecoveryRequestView>) -> Attempt
             },
         ),
         wait_ends_at: v.and_then(|v| v.wait_ends_at),
+        is_final: v.is_some_and(|v| v.locked || v.earlier),
+        unknown: v.is_none(),
         vouched: v.is_some_and(|v| v.vouch.is_some()),
         fingerprint: wavvon_sdk::pairing::device_fingerprint(a.new_controller()),
     }
@@ -1269,6 +1276,10 @@ pub(crate) async fn recovery_other_guardians(
 ) -> Result<Option<AttemptView>, String> {
     let a = current()?;
     let opts = call_opts(&state);
+    let now = a.status(&opts).await.map_err(sdk_err)?;
+    if !now.proven_factor_ids.is_empty() {
+        return Ok(Some(attempt_view(&a, Some(&now))));
+    }
     let was = a.state().clone();
     let hubs = if was.read_from.is_empty() {
         was.home_hub_urls
@@ -1292,8 +1303,9 @@ pub(crate) async fn recovery_other_guardians(
         return Ok(None);
     }
     let spec = StartRecovery {
-        device_label: was.device_label,
+        device_label: was.device_label.clone(),
         from: Some(all.swap_remove(next)),
+        replaces: Some(a.state().clone()),
         ..Default::default()
     };
     let a = start_recovery(&was.identity_id, &hubs, spec, &opts)

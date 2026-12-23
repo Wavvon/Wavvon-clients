@@ -62,7 +62,7 @@ import { clientForToken, SESSION_RETRY } from "../hubClients";
 import { allSessions } from "../session";
 import { addIdentityNotice, dropAcceptedGuardianNotices, dropApproval, guardianNotes, knownPolicySeq, refreshIdentityStatus, rememberPolicyMissed, rememberPolicySeq, saveGuardianNotes, setPolicyResender, startIdentityLayer, stopIdentityLayer, type StoredApproval } from "../identityStatus";
 import { getScoped, setScoped } from "../../utils/accountScope";
-import { answeringFirst, chooseHomeHubs, homeHubClient, isDown, notDown, readOwnHomeHubs } from "./identity";
+import { answeringFirst, chooseHomeHubs, homeHubClient, isDown, notDown, readOwnHomeHubs, refreshOwnControl } from "./identity";
 import { listFriends } from "./friends";
 import { acceptedFriend, forgetGuardianInvite, guardianInvites, inviteGuardian, onGuardianInvitesChanged } from "../guardianInvites";
 
@@ -360,6 +360,8 @@ export function recoverySetupActions(): RecoverySetupActions {
       return { refusal, samePlace };
     },
     async sign(guardians, threshold, waitDays) {
+      // Another tab may have moved the chain: sign on the head it left.
+      await refreshOwnControl().catch(() => undefined);
       const { keys, body: b } = await body(guardians, threshold, waitDays);
       // The hubs refuse a policy naming a friend their table does not hold,
       // and the table is replaced whole: write every friend of this policy first.
@@ -474,6 +476,7 @@ function attemptView(a: RecoveryAttempt, v: RecoveryRequestView): RecoveryAttemp
     })),
     state: v.state,
     waitEndsAt: v.wait_ends_at ?? null,
+    final: v.locked || !!v.earlier,
     vouched: !!v.vouch,
     fingerprint: deviceFingerprint(a.newController),
   };
@@ -491,6 +494,7 @@ export async function currentRecoveryAttempt(): Promise<RecoveryAttemptView | nu
       runningHub: a.state.running_hub_url,
       threshold: a.guardiansNeeded,
       factors: a.factors.map((f) => ({ factorId: f.factor_id, kind: f.kind, proven: false })),
+      unknown: true,
       state: "open",
       waitEndsAt: null,
       vouched: false,
@@ -592,13 +596,15 @@ export function recoverActions(): RecoverActions {
     },
     async otherGuardians() {
       const a = await current();
+      const now = await a.status(CALL);
+      if (now.proven_factor_ids.length) return attemptView(a, now);
       const { request, read_from, home_hub_urls, device_label } = a.state;
       const hubs = read_from ?? home_hub_urls;
       const all = await recoveryPolicies(a.identityId, hubs, CALL);
       const same = (s: RecoveryStart) => s.chain.sequence === request.based_on_seq && recoveryPolicyHash(s.policy) === request.policy_hash;
       const from = all[(all.findIndex(same) + 1) % all.length];
       if (!from || same(from)) return null;
-      const next = await startRecovery(a.identityId, hubs, { ...CALL, deviceLabel: device_label, from });
+      const next = await startRecovery(a.identityId, hubs, { ...CALL, deviceLabel: device_label, from, replaces: a });
       await saveAttempt(next);
       return attemptView(next, await next.status(CALL));
     },
