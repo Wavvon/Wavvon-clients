@@ -790,6 +790,9 @@ pub(crate) async fn recovery_sign(
 ) -> Result<SignOutcome, String> {
     let identity = crate::accounts::active_identity()?;
     probe_home_hubs(&state).await?;
+    // The answer of an earlier try may have been lost: sign on the head the
+    // hubs hold.
+    let _ = crate::identity_layer::refresh_own_control(&state).await;
     let d = draft(&state, &guardians, threshold, wait_days).await?;
     let friends = friends.unwrap_or_default();
     // Every home hub at once: one that is down misses the table, then
@@ -1047,13 +1050,19 @@ pub(crate) async fn recovery_admin_decide(
 // ---- the recovering device (identity-control-ux.md §7) ----
 
 fn load_attempt() -> Option<RecoveryAttempt> {
-    let path = crate::accounts::recovery_attempt_path().ok()?;
+    read_attempt(crate::accounts::recovery_attempt_path().ok()?)
+}
+
+fn read_attempt(path: std::path::PathBuf) -> Option<RecoveryAttempt> {
     let text = std::fs::read_to_string(path).ok()?;
     RecoveryAttempt::from_json(&text).ok()
 }
 
 fn save_attempt(a: Option<&RecoveryAttempt>) -> Result<(), String> {
-    let path = crate::accounts::recovery_attempt_path()?;
+    write_attempt(crate::accounts::recovery_attempt_path()?, a)
+}
+
+fn write_attempt(path: std::path::PathBuf, a: Option<&RecoveryAttempt>) -> Result<(), String> {
     match a {
         Some(a) => {
             if let Some(dir) = path.parent() {
@@ -1244,12 +1253,17 @@ pub(crate) async fn recovery_start(
         }
         None => None,
     };
+    let given_up = crate::accounts::recovery_given_up_path()?;
+    let replaces = read_attempt(given_up.clone())
+        .filter(|a| a.identity_id() == identity_id)
+        .map(|a| a.state().clone());
     let a = start_recovery(
         &identity_id,
         &hubs,
         StartRecovery {
             device_label,
             from,
+            replaces,
             ..Default::default()
         },
         &opts,
@@ -1257,6 +1271,7 @@ pub(crate) async fn recovery_start(
     .await
     .map_err(sdk_err)?;
     save_attempt(Some(&a))?;
+    write_attempt(given_up, None)?;
     let mut view = a.status(&opts).await.ok();
     if let Some(phrase) = phrase {
         // The phrase found the identity but may not be its guardian any more:
@@ -1382,7 +1397,13 @@ pub(crate) async fn recovery_complete(
 }
 
 #[tauri::command]
-pub(crate) fn recovery_abandon() -> Result<(), String> {
+pub(crate) fn recovery_abandon(may_be_open: bool) -> Result<(), String> {
+    if may_be_open {
+        write_attempt(
+            crate::accounts::recovery_given_up_path()?,
+            Some(&current()?),
+        )?;
+    }
     save_attempt(None)
 }
 

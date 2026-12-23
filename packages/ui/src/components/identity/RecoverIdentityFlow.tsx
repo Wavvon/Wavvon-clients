@@ -70,7 +70,8 @@ export interface RecoverActions {
   /** Starts over from another policy of the identity, newest first; null when there is none. */
   otherGuardians: () => Promise<RecoveryAttemptView | null>;
   /** Forgets the attempt on this device (the request expires on the hubs). */
-  abandon: () => Promise<void>;
+  /** `mayBeOpen`: its request may still run, so the next start takes its place. */
+  abandon: (mayBeOpen?: boolean) => Promise<void>;
 }
 
 interface Props {
@@ -207,7 +208,7 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
         {attempt.state === "open" && (
           <>
             <p>{attempt.unknown ? t("recover.status.unknown", { hub: attempt.runningHub }) : t("recover.status.progress", { proven, k: attempt.threshold, n: attempt.factors.length })}</p>
-            {attempt.waitEndsAt && (
+            {attempt.waitEndsAt && proven >= attempt.threshold && (
               <p className="identity-warning-text">
                 {t(attempt.final ? "recover.status.moves_on_final" : "recover.status.moves_on", { when: new Date(attempt.waitEndsAt * 1000).toLocaleString(i18n.language, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) })}
               </p>
@@ -263,7 +264,7 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
             {attempt.unknown && (
               <div className="st-actions">
                 <span className="muted">{t("recover.status.unknown_start_over")}</span>
-                <button type="button" className="btn-small" disabled={busy} onClick={() => void run(async () => { await actions.abandon(); setAttempt(null); })}>{t("recover.status.start_over")}</button>
+                <button type="button" className="btn-small" disabled={busy} onClick={() => void run(async () => { await actions.abandon(true); setAttempt(null); })}>{t("recover.status.start_over")}</button>
               </div>
             )}
             {proven === 0 && !attempt.unknown && (
@@ -296,7 +297,7 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
           <>
             <p className="error-text">{t(ATTEMPT_STATE_KEY[attempt.state as keyof typeof ATTEMPT_STATE_KEY] ?? "recover.status.state.void")}</p>
             <div className="st-actions">
-              <button type="button" className="btn-small" onClick={() => void run(async () => { await actions.abandon(); setAttempt(null); })}>{t("recover.status.start_over")}</button>
+              <button type="button" className="btn-small" onClick={() => void run(async () => { await actions.abandon(); setAttempt(null); setNoOther(false); })}>{t("recover.status.start_over")}</button>
             </div>
           </>
         )}

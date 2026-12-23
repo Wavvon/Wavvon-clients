@@ -17,5 +17,8 @@ export function identityErrorText(e: unknown): string {
   if (/this identity has no recovery policy/.test(message)) return i18n.t("identity.error.no_usable_guardians");
   if (/no hub served the identity's control chain/.test(message)) return i18n.t("identity.error.identity_not_found");
   if (/this phrase is not a guardian in the policy/.test(message)) return i18n.t("identity.error.not_this_phrase");
+  if (/mnemonic|invalid checksum|unknown word/i.test(message)) return i18n.t("identity.error.bad_phrase");
+  if (/candidate was made against another head|the control chain moved meanwhile/.test(message)) return i18n.t("identity.error.changed_meanwhile");
+  if (/hub unreachable/.test(message)) return i18n.t("identity.error.hub_silent");
   return hubErrorText(message);
 }

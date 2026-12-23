@@ -456,10 +456,11 @@ fn forget_live(id: &str) {
 
 fn adopt_live(base: &Path, id: &str, identity: Identity) -> Identity {
     let dir = account_dir_in(base, id);
-    identity.on_change(move |keys| {
+    identity.on_save(move |keys| {
         if dir.exists() {
-            let _ = write_key_file(&dir, keys);
+            write_key_file(&dir, keys).map_err(std::io::Error::other)?;
         }
+        Ok(())
     });
     LIVE.lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -603,6 +604,11 @@ pub(crate) fn pending_history_path(id: &str) -> Result<PathBuf, String> {
 /// so it lives beside the registry, one per device (as on web).
 pub(crate) fn recovery_attempt_path() -> Result<PathBuf, String> {
     Ok(wavvon_dir()?.join("recovery_attempt.json"))
+}
+
+/// An attempt given up while its request may still be open.
+pub(crate) fn recovery_given_up_path() -> Result<PathBuf, String> {
+    Ok(wavvon_dir()?.join("recovery_attempt_given_up.json"))
 }
 
 /// Directory of a registered account, refusing an id the registry does not

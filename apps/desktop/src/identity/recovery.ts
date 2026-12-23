@@ -200,8 +200,8 @@ export function recoverActions(onRecovered: (account: AccountSummary) => void): 
       onRecovered(await invoke<AccountSummary>("recovery_complete"));
     },
     otherGuardians: () => invoke<RecoveryAttemptView | null>("recovery_other_guardians"),
-    async abandon() {
-      await invoke("recovery_abandon");
+    async abandon(mayBeOpen) {
+      await invoke("recovery_abandon", { mayBeOpen: !!mayBeOpen });
     },
   };
 }

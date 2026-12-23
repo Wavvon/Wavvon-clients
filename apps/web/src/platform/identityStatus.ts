@@ -241,11 +241,21 @@ function recoveryView(v: RecoveryRequestView, policy: RecoveryPolicy | null, run
 }
 
 let reading: Promise<IdentityStatus | null> | null = null;
+let next: Promise<IdentityStatus | null> | null = null;
 
-/** Reads everything again and tells every screen. Concurrent calls share one read. */
+/** Reads everything again and tells every screen. A call during a read gets the
+ *  one after it, shared with the others that wait: the running one may have
+ *  started before the change the caller made. */
 export function refreshIdentityStatus(): Promise<IdentityStatus | null> {
-  if (!reading) reading = read().finally(() => { reading = null; });
-  return reading;
+  if (!reading) {
+    reading = read().finally(() => { reading = null; });
+    return reading;
+  }
+  next ??= reading.catch(() => null).then(() => {
+    next = null;
+    return refreshIdentityStatus();
+  });
+  return next;
 }
 
 async function read(): Promise<IdentityStatus | null> {

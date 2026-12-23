@@ -308,11 +308,20 @@ function recoveryView(r: RawRecovery, policy: RawPolicy | null): PendingRecovery
 }
 
 let reading: Promise<IdentityStatus | null> | null = null;
+let next: Promise<IdentityStatus | null> | null = null;
 
 /** Reads everything again and tells every screen. Concurrent calls share one read. */
 export function refreshIdentityStatus(): Promise<IdentityStatus | null> {
-  if (!reading) reading = read().finally(() => { reading = null; });
-  return reading;
+  if (!reading) {
+    reading = read().finally(() => { reading = null; });
+    return reading;
+  }
+  // The running read may have started before the change the caller made.
+  next ??= reading.catch(() => null).then(() => {
+    next = null;
+    return refreshIdentityStatus();
+  });
+  return next;
 }
 
 async function read(): Promise<IdentityStatus | null> {

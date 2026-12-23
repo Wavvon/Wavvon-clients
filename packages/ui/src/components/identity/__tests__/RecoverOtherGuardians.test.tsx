@@ -64,8 +64,15 @@ describe("a recovery that shows someone else's guardians", () => {
     r.done();
   });
 
-  it("does not speak of a cancel nobody can make any more", async () => {
+  it("names no date before enough guardians are proven", async () => {
     const r = await show(attempt({ waitEndsAt: 1_900_000_000, final: true }), null);
+    expect(r.host.textContent).not.toContain("moves to this device");
+    r.done();
+  });
+
+  it("does not speak of a cancel nobody can make any more", async () => {
+    const r = await show(attempt({ waitEndsAt: 1_900_000_000, final: true, threshold: 0 }), null);
+    expect(r.host.textContent).toContain("Nobody can cancel it any more");
     expect(r.host.textContent).not.toContain("unless your master device cancels");
     r.done();
   });
