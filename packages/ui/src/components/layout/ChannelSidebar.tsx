@@ -771,7 +771,7 @@ export function ChannelSidebar({
                                 key={c.channel_id}
                                 className="channel-item alliance-category"
                                 style={{ paddingLeft: indentPx }}
-                                title={onJoinAllianceVoice && allianceChannelOffersVoiceJoin(c) ? t("channel.sidebar.dblclick_join") : `Hosted on ${c.hub_name}`}
+                                title={onJoinAllianceVoice && allianceChannelOffersVoiceJoin(c) ? t("channel.sidebar.dblclick_join") : t("alliance.channel.hosted_on", { hub: c.hub_name })}
                               >
                                 {allianceChannelIcon(c)} {c.channel_name}
                               </li>
@@ -790,7 +790,8 @@ export function ChannelSidebar({
                               // A shared voice room joins on a double-click, as a local one does
                               // (through the same confirmation as the speaker button).
                               onDoubleClick={onJoinAllianceVoice && allianceChannelOffersVoiceJoin(c) ? () => onJoinAllianceVoice(a, c) : undefined}
-                              title={c.unreachable ? t("alliance.channel.unreachable", { hub: c.hub_name }) : `Hosted on ${c.hub_name}`}
+                              aria-disabled={clickable ? undefined : true}
+                              title={c.unreachable ? t("alliance.channel.unreachable", { hub: c.hub_name }) : t("alliance.channel.hosted_on", { hub: c.hub_name })}
                             >
                               {allianceChannelIcon(c)} {c.channel_name}
                               {onJoinAllianceVoice && allianceChannelOffersVoiceJoin(c) && (

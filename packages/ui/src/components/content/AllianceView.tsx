@@ -125,6 +125,7 @@ export function AllianceView({
   const inputRef = useRef<HTMLInputElement>(null);
   const allianceId = selectedAllianceChannel.alliance_id;
   const channelId = selectedAllianceChannel.channel.channel_id;
+  const unreachable = !!selectedAllianceChannel.channel.unreachable;
   // A sticker seen here can be saved; it is in no pack of this hub.
   const readStickers = stickers ? { ...stickers, canManagePacks: false } : undefined;
   const [polls, setPolls] = useState<Poll[]>([]);
@@ -262,12 +263,16 @@ export function AllianceView({
         onSend={onSendAllianceMessage}
         onPingTyping={() => {}}
         onSetReplyTarget={() => {}}
-        onShowPollComposer={pollActions ? () => setShowPollComposer(true) : undefined}
-        files={files}
-        onSendVoice={onSendVoice}
+        // With the owner not answering, every control shows disabled with
+        // that reason, not the older-hub one (Wavvon-clients#1095).
+        onShowPollComposer={pollActions && !unreachable ? () => setShowPollComposer(true) : undefined}
+        files={unreachable ? undefined : files}
+        onSendVoice={unreachable ? undefined : onSendVoice}
         onVoiceError={onVoiceError}
-        stickers={stickers && onSendSticker && onVoiceError ? { channelId, actions: chatStickerActions(stickers, onSendSticker), onError: onVoiceError } : undefined}
-        unsupportedReason={t("errors.hub_too_old")}
+        stickers={stickers && onSendSticker && onVoiceError && !unreachable ? { channelId, actions: chatStickerActions(stickers, onSendSticker), onError: onVoiceError } : undefined}
+        unsupportedReason={unreachable
+          ? t("alliance.channel.unreachable", { hub: selectedAllianceChannel.channel.hub_name })
+          : t("errors.hub_too_old")}
       />
       </>)}
       {showPollComposer && pollActions && (

@@ -29,6 +29,7 @@
   "activity.unread_only": "Solo non lette",
   "admin.members.ban": "Banna",
   "admin.members.kick": "Espelli",
+  "alliance.channel.hosted_on": "Ospitato su {hub}",
   "alliance.channel.unreachable": "{hub} al momento non risponde",
   "alliance.view.empty": "Nessun messaggio in questo canale dell'alleanza.",
   "alliance.view.hosted_on": "{alliance} · ospitato su {hub}",

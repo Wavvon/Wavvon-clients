@@ -29,6 +29,7 @@
   "activity.unread_only": "Solo no leídas",
   "admin.members.ban": "Banear",
   "admin.members.kick": "Expulsar",
+  "alliance.channel.hosted_on": "Alojado en {hub}",
   "alliance.channel.unreachable": "{hub} no responde en este momento",
   "alliance.view.empty": "Todavía no hay mensajes en este canal de la alianza.",
   "alliance.view.hosted_on": "{alliance} · alojado en {hub}",

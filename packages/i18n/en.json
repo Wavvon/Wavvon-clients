@@ -29,6 +29,7 @@
   "activity.unread_only": "Unread only",
   "admin.members.ban": "Ban",
   "admin.members.kick": "Kick",
+  "alliance.channel.hosted_on": "Hosted on {hub}",
   "alliance.channel.unreachable": "{hub} is not answering right now",
   "alliance.view.empty": "No messages yet in this alliance channel.",
   "alliance.view.hosted_on": "{alliance} · hosted on {hub}",

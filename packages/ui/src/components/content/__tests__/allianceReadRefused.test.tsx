@@ -189,6 +189,54 @@ describe("an alliance channel whose owning hub does not answer (Wavvon-clients#1
     m.done();
   });
 
+  it("the mark goes when the owner answers the list again", async () => {
+    vi.useFakeTimers();
+    try {
+      let down = true;
+      let hook!: AlliancesReturn;
+      function Harness() {
+        hook = useAlliances({
+          listAlliances: async () => [ALLIANCE],
+          listSharedChannels: async () => [{ ...CHANNEL, unreachable: down }],
+          getChannelMessages: () => (down ? Promise.reject(DOWN) : Promise.resolve([])),
+          sendChannelMessage: async () => {},
+          onError: () => {},
+        });
+        return null;
+      }
+      const m = await mount(<Harness />);
+      await act(async () => { await hook.loadAlliances(); });
+      await act(async () => { await hook.selectAllianceChannel(ALLIANCE, CHANNEL); });
+      expect(hook.selectedAllianceChannel?.channel.unreachable).toBe(true);
+      down = false;
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_500); });
+      expect(hook.allianceChannels.al1[0].unreachable).toBe(false);
+      expect(hook.selectedAllianceChannel?.channel.unreachable).toBe(false);
+      m.done();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("with the owner down, stickers, files, voice and polls show disabled with that reason", async () => {
+    const m = await mount(
+      <AllianceView
+        selectedAllianceChannel={{ alliance_id: "al1", alliance_name: "Patto 618", channel: { ...CHANNEL, unreachable: true } }}
+        allianceMessages={[]}
+        inputText=""
+        knownDisplayNames={new Set()}
+        myDisplayName={null}
+        onInputTextChange={() => {}}
+        onSendAllianceMessage={() => {}}
+        onOpenImage={() => {}}
+        scrollback={{ ref: { current: null }, onScroll: () => {} }}
+      />,
+    );
+    const disabled = [...m.host.querySelectorAll("button[disabled]")].map((b) => b.getAttribute("title") ?? "");
+    expect(disabled.some((t) => t.includes("Orbita 8"))).toBe(true);
+    m.done();
+  });
+
   it("the view says so and the composer cannot send", async () => {
     const m = await mount(
       <AllianceView

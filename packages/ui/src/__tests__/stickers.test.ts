@@ -18,6 +18,12 @@ const base: Sticker = {
 };
 
 describe("stickerErrorKey", () => {
+  it("blames the owning hub, not the sticker, when an alliance channel's owner is down", () => {
+    expect(stickerErrorKey(new Error("hub answered 502: The hub that owns this alliance channel did not answer"))).toBe("refusal.alliance_owner_unreachable");
+    expect(stickerErrorKey("502:alliance_owner_unreachable: the hub that owns this channel did not answer")).toBe("refusal.alliance_owner_unreachable");
+    expect(stickerErrorKey("502:bad gateway")).toBe("stickers.error.unavailable");
+  });
+
   it("does not call a refused settings value a bad image", () => {
     expect(stickerErrorKey("400:limit", "settings")).toBe("stickers.error.bad_value");
     expect(stickerErrorKey("400:limit", "manage")).toBe("stickers.error.bad_image");

@@ -29,6 +29,7 @@
   "activity.unread_only": "Nur ungelesene",
   "admin.members.ban": "Sperren",
   "admin.members.kick": "Rauswerfen",
+  "alliance.channel.hosted_on": "Gehostet auf {hub}",
   "alliance.channel.unreachable": "{hub} antwortet gerade nicht",
   "alliance.view.empty": "Noch keine Nachrichten in diesem Allianz-Kanal.",
   "alliance.view.hosted_on": "{alliance} · gehostet auf {hub}",
