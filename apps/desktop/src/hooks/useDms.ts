@@ -1,7 +1,7 @@
-import { useState, useRef, useCallback, useEffect, type RefObject } from "react";
+import { useState, useRef, useCallback, useEffect, useMemo, type RefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import i18n from "@wavvon/i18n";
-import { readFileAsB64, useDmDrafts, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
+import { dmPeerNames, readFileAsB64, useDmDrafts, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
 import { MAX_ATTACHMENT_BYTES } from "../constants";
 import { dmNotices, onDmNotice, NO_HOME_HUB, NOT_ON_HOME_HUB } from "../identity/status";
 import { answerGuardianInvite, checkGuardianAnswers, guardianAnswers as readGuardianAnswers, onGuardianInvitesChanged } from "../identity/guardianInvites";
@@ -407,6 +407,8 @@ export function useDms({
     [activeHubIdRef, publicKeyRef]
   );
 
+  const allPeerNames = useMemo(() => dmPeerNames(conversations, peerNames), [conversations, peerNames]);
+
   return {
     view,
     setView,
@@ -424,7 +426,7 @@ export function useDms({
     selectConversation,
     startDmWith,
     handleStartConversation,
-    peerNames,
+    peerNames: allPeerNames,
     inputText: draft.text,
     setInputText: setText,
     pendingAttachments: draft.attachments,

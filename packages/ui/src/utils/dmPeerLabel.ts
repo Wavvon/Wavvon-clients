@@ -1,4 +1,14 @@
-import type { User } from "../types";
+import type { Conversation, User } from "../types";
+
+/** The names to pass to dmPeerLabel: the ones learned on this device, and over
+ *  them the ones the home hub returns with each conversation, which follow the
+ *  person's changes. */
+export function dmPeerNames(
+  conversations: Pick<Conversation, "member_names">[],
+  learned: Record<string, string>,
+): Record<string, string> {
+  return Object.assign({}, learned, ...conversations.map((c) => c.member_names));
+}
 
 /** What a DM shows for a peer: their name on this hub, else a name learned
  *  where the conversation was started (a person found on an allied hub is not

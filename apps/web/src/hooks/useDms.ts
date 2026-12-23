@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getDmMessages, sendDm, createConversation, getConversation, HubApiError, acceptDeviceKey, acceptIdentityHead, dmSecurityState, onDmNotice } from "@platform";
 import { sendDmMessage } from "../platform/commands/dms";
 import { answerGuardianInvite, checkGuardianAnswers, guardianAnswers as readGuardianAnswers, onGuardianInvitesChanged } from "../platform/guardianInvites";
-import { readFileAsB64, useDmDrafts, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
+import { dmPeerNames, readFileAsB64, useDmDrafts, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
 import { loadDmPeerNames, rememberDmPeerName } from "../utils/dmPeerNames";
 import type { Conversation, DmMessage } from "@shared/types";
 
@@ -232,6 +232,8 @@ export function useDms({
     });
   }
 
+  const allPeerNames = useMemo(() => dmPeerNames(conversations, peerNames), [conversations, peerNames]);
+
   return {
     conversations,
     setConversations,
@@ -249,7 +251,7 @@ export function useDms({
     handleSendItem,
     handleSendVoice,
     handleStartConversation,
-    peerNames,
+    peerNames: allPeerNames,
     handleSendDm,
     inputText: draft.text,
     setInputText: setText,

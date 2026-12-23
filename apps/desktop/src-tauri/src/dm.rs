@@ -165,6 +165,7 @@ fn conversation_info(c: wavvon_sdk::dm::Conversation) -> ConversationInfo {
         id: c.id,
         conv_type: c.conv_type,
         members: c.members,
+        member_names: c.member_names,
         created_at: c.created_at.unwrap_or_default(),
         last_activity_at: c.last_activity_at,
     }

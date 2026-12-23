@@ -1,0 +1,48 @@
+import { test, expect } from "@playwright/test";
+import { expectInHub, newMemberPage, uniqueName } from "./helpers/live";
+import { callOn, joinSecond, SECOND } from "./helpers/secondHub";
+
+// P98 — the first DM from someone who is not on the recipient's home hub
+// shows up while the recipient is connected, under the sender's name (#1110,
+// Wavvon-server#736).
+//
+// Needs the second hub P77 uses; skipped without it.
+
+test("a first DM from another hub appears at once with the sender's name", async ({ page, browser }) => {
+  test.skip(!SECOND, "needs a second hub: set WAVVON_E2E_SECOND_HUB_URL");
+  test.setTimeout(180000);
+  const [rosa, milo] = [uniqueName("Rosa"), uniqueName("Milo")];
+
+  await page.goto("/");
+  await expectInHub(page);
+  await joinSecond(page, SECOND!);
+  const { code } = await callOn<{ code: string }>(page, SECOND!, "/invites", {});
+
+  // Rosa's home hub is the first one; she meets Milo, who is only on the second.
+  const a = await newMemberPage(browser, rosa);
+  const b = await newMemberPage(browser, milo, { url: SECOND!, inviteCode: code });
+  try {
+    await joinSecond(a.page, `${SECOND}/join/${code}`);
+    // Back on her home hub, where Milo is no member.
+    await a.page.locator(".top-bar-hubs:visible").click();
+    await a.page.locator(`.hub-drawer-open:not([title*="${new URL(SECOND!).host}"])`).first().click();
+    await expectInHub(a.page);
+    await a.page.getByTitle("Direct Messages").first().click();
+    await expect(a.page.locator("li.channel-item", { hasText: "@" })).toHaveCount(0);
+
+    await b.page.locator("li.user-list-item", { hasText: rosa }).first().click({ button: "right" });
+    await b.page.locator(".context-menu").getByText("Direct message").click();
+    const box = b.page.getByPlaceholder("Write a message");
+    await box.fill("hello from the other hub");
+    await box.press("Enter");
+
+    const row = a.page.locator("li.channel-item", { hasText: milo });
+    await expect(row).toBeVisible({ timeout: 15000 });
+    await row.click();
+    await expect(a.page.getByText("hello from the other hub")).toBeVisible({ timeout: 15000 });
+    await expect(a.page.locator(".messages")).toContainText(milo);
+  } finally {
+    await a.context.close();
+    await b.context.close();
+  }
+});

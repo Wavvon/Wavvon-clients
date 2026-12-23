@@ -1,5 +1,6 @@
-import { test, expect, type Page } from "@playwright/test";
-import { chooseHomeHub, dismissHubSetupWizard, expectInHub, HUB_URL, newMemberPage, uniqueName } from "./helpers/live";
+import { test, expect } from "@playwright/test";
+import { chooseHomeHub, expectInHub, HUB_URL, newMemberPage, uniqueName } from "./helpers/live";
+import { accountId, callOn, joinSecond, SECOND } from "./helpers/secondHub";
 
 // P97 — entering a hub says how to reach the person (#1108): every hub they
 // are on holds their signed home hub list, whether they chose the home hub
@@ -7,45 +8,12 @@ import { chooseHomeHub, dismissHubSetupWizard, expectInHub, HUB_URL, newMemberPa
 //
 // Needs the second hub P77 uses; skipped without it.
 
-const SECOND = process.env.WAVVON_E2E_SECOND_HUB_URL;
-
-const accountId = (page: Page) => page.evaluate(() => localStorage.getItem("wavvon:active_account_id")!);
-
 /** The home hubs `hub` answers for the person, or null when it holds no list. */
 async function homeHubsOn(hub: string, id: string): Promise<string[] | null> {
   const res = await fetch(`${hub}/identity/${id}/designation`);
   if (res.status === 404) return null;
   expect(res.status).toBe(200);
   return ((await res.json()) as { hubs: string[] }).hubs;
-}
-
-async function joinSecond(page: Page, input: string) {
-  const tab = page.locator(`.hub-tab[title*="${new URL(SECOND!).host}"]`).first();
-  if (!(await tab.isVisible().catch(() => false))) {
-    await page.locator(".top-bar-hubs:visible").click();
-    await page.getByRole("dialog", { name: "Your hubs" }).getByRole("button", { name: "Join a hub" }).click();
-    await page.getByRole("dialog").getByRole("textbox").fill(input);
-    await page.getByRole("dialog").getByRole("textbox").press("Enter");
-  }
-  await expect(tab).toBeVisible({ timeout: 20000 });
-  await dismissHubSetupWizard(page, 3000);
-}
-
-/** A call to `hub` with the session this page has there. */
-function callOn<T>(page: Page, hub: string, path: string, body?: unknown): Promise<T> {
-  return page.evaluate(async ({ url, path, body }) => {
-    const { public_key } = await (await fetch(`${url}/info`)).json();
-    const key = `wavvon:acct:${localStorage.getItem("wavvon:active_account_id")}:wavvon:token:${public_key}`;
-    const token = sessionStorage.getItem(key) ?? localStorage.getItem(key);
-    const res = await fetch(`${url}${path}`, {
-      method: body ? "POST" : "GET",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-    const text = await res.text();
-    return text ? JSON.parse(text) : null;
-  }, { url: hub, path, body }) as Promise<T>;
 }
 
 test("every hub a person is on learns their home hubs", async ({ page, browser }) => {
