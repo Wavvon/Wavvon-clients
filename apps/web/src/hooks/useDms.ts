@@ -109,12 +109,12 @@ export function useDms({
     void checkSecurity(conv);
     onConversationSelected();
     setUnreadDms((prev) => { const n = { ...prev }; delete n[conv.id]; return n; });
-    if (!dmMessages[conv.id]) {
-      try {
-        const msgs = await getDmMessages(conv.id);
-        setDmMessages((prev) => ({ ...prev, [conv.id]: toDmMessages(msgs) }));
-      } catch {}
-    }
+    // Read again every time: what arrived while the conversation was closed is
+    // only marked unread. What was loaded before shows meanwhile.
+    try {
+      const msgs = await getDmMessages(conv.id);
+      setDmMessages((prev) => ({ ...prev, [conv.id]: toDmMessages(msgs) }));
+    } catch {}
   }
 
   // The hub dedupes 1:1 DMs server-side (create_conversation returns the
@@ -200,6 +200,8 @@ export function useDms({
     const convId = m.conversation_id as string | undefined;
     if (!convId) return;
     setUnreadDms((prev) => ({ ...prev, [convId]: true }));
+    // The home hub may have learned the sender's new name with this message.
+    getConversation(convId).then(putConversation).catch(() => {});
     // A friend's answer to a guardian invitation arrives as a DM like any other.
     void checkGuardianAnswers(convId).catch(() => {});
     // WS gives plaintext (or "[encrypted]" placeholder for encrypted).
@@ -212,21 +214,22 @@ export function useDms({
     }
   }
 
+  function putConversation(updated: Conversation) {
+    // A group an older hub still holds is not shown (direct messages are
+    // 1:1 only).
+    if (updated.conv_type !== "dm" || updated.members.length !== 2) return;
+    // Upsert: a brand-new conversation (someone just started a DM with us)
+    // arrives here too, so prepend it when it's not in the list yet.
+    setConversations((prev) => prev.some((c) => c.id === updated.id)
+      ? prev.map((c) => c.id === updated.id ? updated : c)
+      : [updated, ...prev]);
+  }
+
   function onDmMemberChanged(raw: unknown) {
     const m = raw as { conversation_id?: string; added?: string[]; removed?: string[] };
     if (!m.conversation_id) return;
     const convId = m.conversation_id;
-    getConversation(convId).then((updated) => {
-      // A group an older hub still holds is not shown (direct messages are
-      // 1:1 only).
-      if (updated.conv_type !== "dm" || updated.members.length !== 2) return;
-      // Upsert: a brand-new conversation (someone just started a DM with us)
-      // arrives via this event too — the hub announces creation since
-      // 2026-07-26 — so prepend it when it's not in the list yet.
-      setConversations((prev) => prev.some((c) => c.id === convId)
-        ? prev.map((c) => c.id === convId ? updated : c)
-        : [updated, ...prev]);
-    }).catch(() => {
+    getConversation(convId).then(putConversation).catch(() => {
       // Fetch fails when we were the one removed — drop the conversation.
       setConversations((prev) => prev.filter((c) => c.id !== convId));
     });

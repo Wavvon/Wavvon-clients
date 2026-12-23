@@ -407,7 +407,6 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   const dms = useDms({
     accountId,
     publicKeyRef,
-    activeHubIdRef,
     selectedConversationForTypingRef,
     setError,
     clearAllDmTyping,

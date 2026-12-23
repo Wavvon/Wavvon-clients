@@ -4,7 +4,8 @@ import { callOn, joinSecond, SECOND } from "./helpers/secondHub";
 
 // P98 — the first DM from someone who is not on the recipient's home hub
 // shows up while the recipient is connected, under the sender's name (#1110,
-// Wavvon-server#736).
+// Wavvon-server#736); so do the messages that come while the conversation is
+// closed, and a name the sender changes later.
 //
 // Needs the second hub P77 uses; skipped without it.
 
@@ -41,6 +42,20 @@ test("a first DM from another hub appears at once with the sender's name", async
     await row.click();
     await expect(a.page.getByText("hello from the other hub")).toBeVisible({ timeout: 15000 });
     await expect(a.page.locator(".messages")).toContainText(milo);
+
+    // Away from the conversation, on the channels, while Milo writes again.
+    const renamed = uniqueName("Milone");
+    await a.page.locator(".top-bar-hubs:visible").click();
+    await a.page.locator(`.hub-drawer-open:not([title*="${new URL(SECOND!).host}"])`).first().click();
+    await expectInHub(a.page);
+    await callOn(b.page, SECOND!, "/me", { display_name: renamed }, "PATCH");
+    await box.fill("a second message");
+    await box.press("Enter");
+    await a.page.getByTitle("Direct Messages").first().click();
+    const renamedRow = a.page.locator("li.channel-item", { hasText: renamed });
+    await expect(renamedRow).toBeVisible({ timeout: 15000 });
+    await renamedRow.click();
+    await expect(a.page.getByText("a second message")).toBeVisible({ timeout: 15000 });
   } finally {
     await a.context.close();
     await b.context.close();

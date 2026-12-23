@@ -19,18 +19,18 @@ export async function joinSecond(page: Page, input: string) {
 }
 
 /** A call to `hub` with the session this page has there. */
-export function callOn<T>(page: Page, hub: string, path: string, body?: unknown): Promise<T> {
-  return page.evaluate(async ({ url, path, body }) => {
+export function callOn<T>(page: Page, hub: string, path: string, body?: unknown, method = body ? "POST" : "GET"): Promise<T> {
+  return page.evaluate(async ({ url, path, body, method }) => {
     const { public_key } = await (await fetch(`${url}/info`)).json();
     const key = `wavvon:acct:${localStorage.getItem("wavvon:active_account_id")}:wavvon:token:${public_key}`;
     const token = sessionStorage.getItem(key) ?? localStorage.getItem(key);
     const res = await fetch(`${url}${path}`, {
-      method: body ? "POST" : "GET",
+      method,
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: body ? JSON.stringify(body) : undefined,
     });
     if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
     const text = await res.text();
     return text ? JSON.parse(text) : null;
-  }, { url: hub, path, body }) as Promise<T>;
+  }, { url: hub, path, body, method }) as Promise<T>;
 }

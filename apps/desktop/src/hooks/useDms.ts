@@ -29,7 +29,6 @@ export interface DmsParams {
   /** Scopes what this hook stores on the device to the account. */
   accountId: string | null;
   publicKeyRef: RefObject<string | null>;
-  activeHubIdRef: RefObject<string | null>;
   selectedConversationForTypingRef: RefObject<Conversation | null>;
   setError: (msg: string) => void;
   clearAllDmTyping: () => void;
@@ -83,7 +82,7 @@ export interface DmsReturn {
   /** Sends a poll, vote, event or answer, encrypted or not at all. */
   handleSendItem: (conversationId: string, item: DmItemMessage) => Promise<void>;
   handleSendVoice: (file: File) => Promise<void>;
-  onDmEvent: (conversationId: string, msg: DmMessage, hubId: string) => void;
+  onDmEvent: (conversationId: string, msg: DmMessage) => void;
   onDmMemberChanged: (payload: {
     hub_id: string;
     conversation_id: string;
@@ -95,7 +94,6 @@ export interface DmsReturn {
 export function useDms({
   accountId,
   publicKeyRef,
-  activeHubIdRef,
   selectedConversationForTypingRef,
   setError,
   clearAllDmTyping,
@@ -366,15 +364,18 @@ export function useDms({
     void loadHistory(conv.id);
   }
 
+  // Neither handler looks at which hub is open: conversations live on the home
+  // hubs, and their events come from there.
   const onDmEvent = useCallback(
-    (conversationId: string, msg: DmMessage, hubId: string) => {
-      if (hubId !== activeHubIdRef.current) return;
+    (conversationId: string, msg: DmMessage) => {
       const lookingHere =
         viewRef.current === "dms" &&
         selectedConversationIdRef.current === conversationId;
       if (!lookingHere && msg.sender !== publicKeyRef.current) {
         setUnreadDms((prev) => ({ ...prev, [conversationId]: true }));
       }
+      // The home hub may have learned the sender's new name with this message.
+      invoke<Conversation[]>("list_conversations").then(setConversations).catch(() => {});
       // A friend's answer to a guardian invitation arrives as a DM like any other.
       void checkGuardianAnswers(conversationId).catch(() => {});
       // Reload the open conversation instead of appending the frame, as web
@@ -385,7 +386,7 @@ export function useDms({
         void loadHistory(conversationId);
       }
     },
-    [activeHubIdRef, publicKeyRef]
+    [publicKeyRef]
   );
 
   const onDmMemberChanged = useCallback(
@@ -395,7 +396,6 @@ export function useDms({
       added: string[];
       removed: string[];
     }) => {
-      if (payload.hub_id !== activeHubIdRef.current) return;
       const myKey = publicKeyRef.current;
       if (myKey && payload.removed.includes(myKey)) {
         if (selectedConversationIdRef.current === payload.conversation_id) {
@@ -404,7 +404,7 @@ export function useDms({
       }
       void loadConversations();
     },
-    [activeHubIdRef, publicKeyRef]
+    [publicKeyRef]
   );
 
   const allPeerNames = useMemo(() => dmPeerNames(conversations, peerNames), [conversations, peerNames]);
