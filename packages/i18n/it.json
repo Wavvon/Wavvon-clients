@@ -3495,6 +3495,7 @@
   "identity.page.only_master_setup": "Solo il tuo dispositivo master ({master}) può configurare il recupero.",
   "identity.page.setup_recovery": "Configura il recupero",
   "identity.page.policy_old_hubs": "Il tuo recupero nomina ancora i tuoi hub di casa precedenti. Rivedilo e firmalo di nuovo, così il recupero avviene sugli hub che hai scelto adesso.",
+  "identity.page.save_again": "I tuoi garanti vanno salvati un'altra volta prima che un recupero possa usarli. Aprili e salva: non cambia altro.",
   "identity.page.policy_behind": "{count, plural, one {L’hub di casa {hubs} ha ancora la tua policy di recupero precedente. Riceverà quella attuale appena risponde.} other {Gli hub di casa {hubs} hanno ancora la tua policy di recupero precedente. Riceveranno quella attuale appena rispondono.}}",
   "identity.page.after_recovery": "Hai appena recuperato l'accesso. Rigenera la frase di recupero e controlla i tuoi garanti: chi ha aiutato, o ci ha provato, potrebbe averli ancora.",
   "identity.page.review": "Rivedi il recupero",
@@ -3643,6 +3644,9 @@
   "recover.status.refresh": "Aggiorna",
   "recover.status.complete": "Completa il recupero",
   "recover.status.can_close": "Puoi chiudere questa pagina: la richiesta resta sugli hub di casa.",
+  "recover.status.other_guardians_lead": "Non sono i tuoi garanti?",
+  "recover.status.other_guardians": "Usa quelli precedenti",
+  "recover.status.no_other_guardians": "Questa identità non ha altri garanti con cui recuperarla.",
   "recover.status.start_over": "Ricomincia",
   "recover.status.state.cancelled": "Il dispositivo master ha annullato questo recupero.",
   "recover.status.state.void": "Questo recupero non è più valido: l'identità è cambiata da quando è iniziato.",
@@ -4371,5 +4375,11 @@
   "refusal.you_are_banned_from_this_channel": "Sei bannato da questo canale",
   "refusal.you_are_muted": "Sei silenziato",
   "refusal.you_can_only_edit_your_own": "Puoi modificare solo i tuoi messaggi",
-  "refusal.you_do_not_manage_this_alliance": "Non gestisci questa alleanza"
+  "refusal.you_do_not_manage_this_alliance": "Non gestisci questa alleanza",
+  "refusal.a_recovery_that_used_every_guardian_list": "È in corso un recupero che ha usato tutti i garanti: nessuna nuova lista di hub di casa finché non finisce",
+  "refusal.the_control_chain_does_not_carry_policy": "La catena di controllo non contiene quella politica di recupero: serve un trasferimento a una nuova chiave che la contenga",
+  "refusal.the_control_chain_does_not_carry_guardians": "La catena di controllo non contiene i garanti: salvali di nuovo",
+  "refusal.this_recovery_uses_the_guardians_from": "Questo recupero usa i garanti di prima dell'ultima modifica e non si può annullare",
+  "refusal.the_code_is_not_signed_by": "Il codice non è firmato dal dispositivo che ha aperto la richiesta",
+  "refusal.the_wait_is_at_most_days": "L'attesa può durare al massimo {0} giorni"
 }

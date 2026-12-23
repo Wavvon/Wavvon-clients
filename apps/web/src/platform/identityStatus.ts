@@ -4,6 +4,7 @@ import {
   type HistoryMessage,
   fromEveryHub,
   getRecoveryPolicy,
+  recoveryPolicyHash,
   listRecoveryRequests,
   parsePasskeyDatum,
   type DeviceEvent,
@@ -17,6 +18,7 @@ import type {
   GuardianView,
   IdentityNotice,
   IdentityStatus,
+  RecoveryPolicyView,
   PendingRecoveryView,
 } from "@wavvon/ui";
 import { RECOVERY_QUEUE_CHANGED, systemNotice } from "@wavvon/ui";
@@ -188,7 +190,7 @@ function rememberApproval(a: StoredApproval): void {
 
 // ---- reading the state ----
 
-function policyView(policy: RecoveryPolicy, unreachable: Set<string>, behindHubs: string[]): IdentityStatus["policy"] {
+function policyView(policy: RecoveryPolicy, unreachable: Set<string>, behindHubs: string[]): RecoveryPolicyView {
   const notes = guardianNotes();
   const urlOf = new Map(policy.home_hubs.map((h) => [h.hub_pubkey, h.url]));
   const guardians: GuardianView[] = policy.factors.map((f) => {
@@ -317,7 +319,12 @@ async function read(): Promise<IdentityStatus | null> {
     deviceLabel: keys.deviceLabel,
     masterLabel,
     homeHubs,
-    policy: policy === undefined ? undefined : policy ? policyView(policy, unreachable, behindHubs) : null,
+    policy:
+      policy === undefined
+        ? undefined
+        : policy
+          ? { ...policyView(policy, unreachable, behindHubs), saveAgain: !keys.chain.anchorsPolicy(recoveryPolicyHash(policy)) }
+          : null,
     reviewPending: !!rec.recovery_review,
     recoveries: [...recoveries.values()],
     notices: readList<IdentityNotice>(NOTICES_KEY),

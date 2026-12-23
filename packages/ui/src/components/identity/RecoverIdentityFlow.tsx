@@ -63,6 +63,8 @@ export interface RecoverActions {
   refresh: () => Promise<RecoveryAttemptView>;
   /** Builds the recovery record once vouched and makes this device the master. */
   complete: () => Promise<void>;
+  /** Starts over from another policy of the identity, newest first; null when there is none. */
+  otherGuardians: () => Promise<RecoveryAttemptView | null>;
   /** Forgets the attempt on this device (the request expires on the hubs). */
   abandon: () => Promise<void>;
 }
@@ -120,6 +122,7 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
   const [lookupEmpty, setLookupEmpty] = useState(false);
   const [passkeyOffered, setPasskeyOffered] = useState<boolean | "unreachable" | null>(null);
   const [passkeyRetry, setPasskeyRetry] = useState(0);
+  const [noOther, setNoOther] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -253,6 +256,23 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
                 </li>
               ))}
             </ul>
+            {proven === 0 && (
+              <div className="st-actions">
+                <span className="muted">{t(noOther ? "recover.status.no_other_guardians" : "recover.status.other_guardians_lead")}</span>
+                <button
+                  type="button"
+                  className="btn-small"
+                  disabled={busy || noOther}
+                  onClick={() => void run(async () => {
+                    const next = await actions.otherGuardians();
+                    if (next) setAttempt(next);
+                    else setNoOther(true);
+                  })}
+                >
+                  {t("recover.status.other_guardians")}
+                </button>
+              </div>
+            )}
             <div className="st-actions">
               <button type="button" className="btn-small" disabled={busy} onClick={() => void run(async () => setAttempt(await actions.refresh()))}>{t("recover.status.refresh")}</button>
               <button type="button" className="btn-small btn-primary" disabled={busy || !attempt.vouched} onClick={() => void run(async () => { await actions.complete(); onDone(); })}>

@@ -6,7 +6,7 @@ import { I18nextProvider } from "react-i18next";
 import i18n, { initI18n } from "../../../../../i18n/i18n";
 import { IdentityRecoveryPage } from "../IdentityRecoveryPage";
 import type { RecoverySetupActions } from "../RecoverySetupWizard";
-import type { IdentityStatus } from "../../../identityTypes";
+import { identityNeedsAttention, type IdentityStatus } from "../../../identityTypes";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -86,5 +86,21 @@ describe("the home hubs on the identity page", () => {
     expect(host.textContent).toContain(i18n.t("identity.page.hubs_unknown"));
     root.unmount();
     vi.useRealTimers();
+  });
+});
+
+describe("guardians the control chain does not carry", () => {
+  it("ask to be saved again, and light the attention dot", async () => {
+    const s = status(["https://b.example", "https://a.example"]);
+    const text = i18n.t("identity.page.save_again");
+    const before = await render(s);
+    expect(before.text).not.toContain(text);
+    expect(identityNeedsAttention(s)).toBe(false);
+    before.done();
+    s.policy!.saveAgain = true;
+    const after = await render(s);
+    expect(after.text).toContain(text);
+    expect(identityNeedsAttention(s)).toBe(true);
+    after.done();
   });
 });

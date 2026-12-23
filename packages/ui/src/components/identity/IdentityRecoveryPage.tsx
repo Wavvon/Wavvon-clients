@@ -146,7 +146,17 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
           </div>
         </div>
       )}
-      {!status.reviewPending && policyNamesOtherHubs(status) && (
+      {status.policy?.saveAgain && (
+        <div className="identity-banner identity-banner-warning" role="status">
+          <p className="identity-banner-text">{t("identity.page.save_again")}</p>
+          <div className="identity-banner-actions">
+            <button type="button" className="btn-small" disabled={!status.isMaster || locked} onClick={() => setWizard({ start: "guardians" })}>
+              {t("identity.page.review")}
+            </button>
+          </div>
+        </div>
+      )}
+      {!status.reviewPending && !status.policy?.saveAgain && policyNamesOtherHubs(status) && (
         <div className="identity-banner identity-banner-warning" role="status">
           <p className="identity-banner-text">{t("identity.page.policy_old_hubs")}</p>
           <div className="identity-banner-actions">
@@ -166,7 +176,7 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
           </p>
         </div>
       )}
-      {status.reviewPending && (
+      {status.reviewPending && !status.policy?.saveAgain && (
         <div className="identity-banner identity-banner-warning" role="status">
           <p className="identity-banner-text">{t("identity.page.after_recovery")}</p>
           <div className="identity-banner-actions">

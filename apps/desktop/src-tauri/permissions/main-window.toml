@@ -349,6 +349,7 @@ commands.allow = [
   "recovery_friend_guardian",
   "recovery_friend_add",
   "recovery_review",
+  "recovery_other_guardians",
   "recovery_sign",
   "recovery_resend_policy",
   "recovery_cancel",

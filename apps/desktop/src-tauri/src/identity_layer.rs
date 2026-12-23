@@ -956,6 +956,8 @@ pub(crate) struct IdentityState {
     home_hubs: Option<Vec<String>>,
     policy_known: bool,
     policy: Option<wavvon_identity::RecoveryPolicy>,
+    /// The control chain carries that policy: a recovery can use it.
+    policy_carried: bool,
     unreachable: Vec<String>,
     /// Home hubs that answered with an older policy, or none (#1061).
     behind: Vec<String>,
@@ -1058,6 +1060,12 @@ async fn read_state(state: &AppState) -> Result<IdentityState, String> {
         info: info_of(&identity),
         home_hubs,
         policy_known,
+        policy_carried: policy.as_ref().is_some_and(|p| {
+            identity
+                .chain()
+                .zip(p.record_hash().ok())
+                .is_some_and(|(c, h)| c.anchors_policy(&h))
+        }),
         policy,
         unreachable,
         behind,

@@ -19,7 +19,7 @@ function actions(over: Partial<RecoverActions>): RecoverActions {
   const none = () => Promise.reject(new Error("not used"));
   return {
     openBackup: none, findByPhrase: none, start: none, provePhrase: none, proveTotp: none,
-    openPasskeyPage: none, refresh: none, complete: none, abandon: none,
+    openPasskeyPage: none, refresh: none, complete: none, otherGuardians: none, abandon: none,
     passkeyLookupAvailable: async () => true,
     startPasskeyLookup: async () => "lk1",
     readPasskeyLookup: async () => null,

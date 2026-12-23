@@ -68,6 +68,7 @@ interface RawState {
   info: IdentityInfo;
   home_hubs: string[] | null;
   policy_known: boolean;
+  policy_carried: boolean;
   policy: RawPolicy | null;
   unreachable: string[];
   /** Home hubs that answered with an older policy, or none. */
@@ -334,7 +335,7 @@ async function read(): Promise<IdentityStatus | null> {
       .catch(() => undefined)
       .finally(() => { resending = false; });
   }
-  const policy: IdentityStatus["policy"] = !raw.policy_known ? undefined : raw.policy ? policyView(raw.policy, unreachable, behindHubs) : null;
+  const policy: IdentityStatus["policy"] = !raw.policy_known ? undefined : raw.policy ? { ...policyView(raw.policy, unreachable, behindHubs), saveAgain: !raw.policy_carried } : null;
   const next: IdentityStatus = {
     identityId: raw.info.identity_id,
     isMaster: raw.info.is_master,

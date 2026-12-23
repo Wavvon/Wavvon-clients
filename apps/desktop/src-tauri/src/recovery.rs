@@ -16,14 +16,14 @@ use wavvon_identity::{
     RecoveryPolicy,
 };
 use wavvon_sdk::recovery::{
-    accept_guardian_role, admin_factor, approve_as_friend, cancel_recovery, confirm_recovery_totp,
-    decide_admin_recovery, enrol_recovery_totp, friend_factor, friend_guardian,
-    get_recovery_guardians, get_recovery_policy, hub_pubkey, list_admin_recovery_requests,
-    list_recovery_passkeys, lookup_recovery_phrase, passkey_factor, phrase_factor, policy_hubs,
-    publish_recovery_policy, put_recovery_friends, put_recovery_policy, replicate_recovery_totp,
-    start_passkey_registration, start_recovery, totp_factor, AdminDecision, ApprovalRequest,
-    FriendGuardian, PolicyDraft, RecoveryAttempt, RecoveryPhrase, RecoveryRequestView,
-    StartRecovery,
+    accept_guardian_role, admin_factor, anchor_recovery_policy, approve_as_friend, cancel_recovery,
+    confirm_recovery_totp, decide_admin_recovery, enrol_recovery_totp, friend_factor,
+    friend_guardian, get_recovery_guardians, get_recovery_policy, hub_pubkey,
+    list_admin_recovery_requests, list_recovery_passkeys, lookup_recovery_phrase, passkey_factor,
+    phrase_factor, policy_hubs, publish_recovery_policy, put_recovery_friends, put_recovery_policy,
+    recovery_policies, replicate_recovery_totp, start_passkey_registration, start_recovery,
+    totp_factor, AdminDecision, ApprovalRequest, FriendGuardian, PolicyDraft, RecoveryAttempt,
+    RecoveryPhrase, RecoveryRequestView, StartRecovery,
 };
 
 use crate::identity_layer::{
@@ -373,8 +373,11 @@ async fn resign_for_hubs(
         sequence: Some(policy.sequence.max(known_policy_seq(state).await) + 1),
         issued_at: None,
     };
-    match bounded(publish_recovery_policy(identity, draft, &opts)).await {
-        Some(Ok((signed, fan))) if !fan.accepted.is_empty() => {
+    // Several calls to every hub: it reads what is live, sends the control
+    // chain, then the policy.
+    let publish = publish_recovery_policy(identity, draft, &opts);
+    match tokio::time::timeout(3 * HUB_STEP, publish).await {
+        Ok(Ok((signed, fan))) if !fan.accepted.is_empty() => {
             remember_policy_seq(state, signed.sequence).await;
             fan.failed.is_empty()
         }
@@ -833,6 +836,9 @@ pub(crate) async fn recovery_sign(
             .collect::<Vec<_>>(),
     );
     let opts = sign_opts(&state);
+    anchor_recovery_policy(&identity, &signed, &targets, None, &opts)
+        .await
+        .map_err(sdk_err)?;
     let (policy, opts) = (&signed, &opts);
     let fan = wavvon_sdk::to_every_hub(&targets, |hub| async move {
         put_recovery_policy(&hub, policy, opts).await
@@ -872,8 +878,7 @@ pub(crate) struct SignOutcome {
 }
 
 /// Sends the current policy, and the friend table it needs first, to home
-/// hubs that hold an older one. The same sequence and time make the same
-/// signature, so a hub that already holds it refuses it as not newer.
+/// hubs that hold an older one.
 #[tauri::command]
 pub(crate) async fn recovery_resend_policy(
     hubs: Vec<String>,
@@ -896,8 +901,11 @@ pub(crate) async fn recovery_resend_policy(
     }
     // The policy as signed, to the hubs named and nowhere else.
     let opts = sign_opts(&state);
-    let (policy, opts) = (&p, &opts);
+    // After the control chain that carries it.
+    let records = identity.control_chain();
+    let (policy, opts, id, records) = (&p, &opts, &id, &records);
     let fan = wavvon_sdk::to_every_hub(&hubs, |hub| async move {
+        wavvon_sdk::control::post_control_chain(&hub, id, records, opts).await?;
         put_recovery_policy(&hub, policy, opts).await
     })
     .await;
@@ -1100,7 +1108,7 @@ fn attempt_view(a: &RecoveryAttempt, v: Option<&RecoveryRequestView>) -> Attempt
     AttemptView {
         identity_id: a.identity_id().to_string(),
         running_hub: a.state().running_hub_url.clone(),
-        threshold: v.map_or(a.state().policy.threshold, |v| v.threshold),
+        threshold: v.map_or(a.guardians_needed() as u32, |v| v.threshold),
         factors: a
             .factors()
             .iter()
@@ -1208,11 +1216,33 @@ pub(crate) async fn recovery_start(
 ) -> Result<AttemptView, String> {
     let opts = call_opts(&state);
     let hubs: Vec<String> = hubs.iter().map(|h| trim(h)).collect();
+    // Under the policy that holds these words, which may have been replaced
+    // since; else the first there is.
+    let phrase = words
+        .as_deref()
+        .and_then(|w| RecoveryPhrase::from_words(w.trim()).ok());
+    let from = match &phrase {
+        Some(p) => {
+            let key = p.public_key_hex();
+            recovery_policies(&identity_id, &hubs, &opts)
+                .await
+                .map_err(sdk_err)?
+                .into_iter()
+                .find(|s| {
+                    s.policy
+                        .factors
+                        .iter()
+                        .any(|f| f.public_data.contains(&key))
+                })
+        }
+        None => None,
+    };
     let a = start_recovery(
         &identity_id,
         &hubs,
         StartRecovery {
             device_label,
+            from,
             ..Default::default()
         },
         &opts,
@@ -1221,16 +1251,57 @@ pub(crate) async fn recovery_start(
     .map_err(sdk_err)?;
     save_attempt(Some(&a))?;
     let mut view = a.status(&opts).await.ok();
-    if let Some(words) = words {
+    if let Some(phrase) = phrase {
         // The phrase found the identity but may not be its guardian any more:
         // then the rest are proven instead.
-        if let Ok(phrase) = RecoveryPhrase::from_words(words.trim()) {
-            if let Ok(v) = a.prove_phrase(&phrase, &opts).await {
-                view = Some(v);
-            }
+        if let Ok(v) = a.prove_phrase(&phrase, &opts).await {
+            view = Some(v);
         }
     }
     Ok(attempt_view(&a, view.as_ref()))
+}
+
+/// Starts over from another policy of the identity, newest first; none when
+/// there is no other.
+#[tauri::command]
+pub(crate) async fn recovery_other_guardians(
+    state: State<'_, AppState>,
+) -> Result<Option<AttemptView>, String> {
+    let a = current()?;
+    let opts = call_opts(&state);
+    let was = a.state().clone();
+    let hubs = if was.read_from.is_empty() {
+        was.home_hub_urls
+    } else {
+        was.read_from
+    };
+    let mut all = recovery_policies(&was.identity_id, &hubs, &opts)
+        .await
+        .map_err(sdk_err)?;
+    if all.is_empty() {
+        return Ok(None);
+    }
+    let now = all.iter().position(|s| {
+        s.chain.sequence() == was.request.based_on_seq
+            && s.policy
+                .record_hash()
+                .is_ok_and(|h| h == was.request.policy_hash)
+    });
+    let next = now.map_or(0, |i| (i + 1) % all.len());
+    if Some(next) == now {
+        return Ok(None);
+    }
+    let spec = StartRecovery {
+        device_label: was.device_label,
+        from: Some(all.swap_remove(next)),
+        ..Default::default()
+    };
+    let a = start_recovery(&was.identity_id, &hubs, spec, &opts)
+        .await
+        .map_err(sdk_err)?;
+    save_attempt(Some(&a))?;
+    let view = a.status(&opts).await.ok();
+    Ok(Some(attempt_view(&a, view.as_ref())))
 }
 
 #[tauri::command]

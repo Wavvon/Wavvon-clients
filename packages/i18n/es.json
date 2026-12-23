@@ -3495,6 +3495,7 @@
   "identity.page.only_master_setup": "Solo tu dispositivo maestro ({master}) puede configurar la recuperación.",
   "identity.page.setup_recovery": "Configurar la recuperación",
   "identity.page.policy_old_hubs": "Tu recuperación todavía nombra tus hubs principales anteriores. Revísala y fírmala de nuevo para que la recuperación ocurra en los hubs que elegiste ahora.",
+  "identity.page.save_again": "Tus garantes deben guardarse una vez más antes de que una recuperación pueda usarlos. Ábrelos y guarda: no cambia nada más.",
   "identity.page.policy_behind": "{count, plural, one {El hub principal {hubs} todavía tiene tu política de recuperación anterior. Recibirá la actual en cuanto responda.} other {Los hubs principales {hubs} todavía tienen tu política de recuperación anterior. Recibirán la actual en cuanto respondan.}}",
   "identity.page.after_recovery": "Acabas de recuperar el acceso. Regenera tu frase de recuperación y revisa tus garantes: quien ayudó, o lo intentó, puede tenerlos todavía.",
   "identity.page.review": "Revisar la recuperación",
@@ -3643,6 +3644,9 @@
   "recover.status.refresh": "Actualizar",
   "recover.status.complete": "Completar la recuperación",
   "recover.status.can_close": "Puedes cerrar esta página: la solicitud queda en los hubs principales.",
+  "recover.status.other_guardians_lead": "¿No son tus garantes?",
+  "recover.status.other_guardians": "Usar los anteriores",
+  "recover.status.no_other_guardians": "Esta identidad no tiene otros garantes con los que recuperarla.",
   "recover.status.start_over": "Empezar de nuevo",
   "recover.status.state.cancelled": "El dispositivo maestro canceló esta recuperación.",
   "recover.status.state.void": "Esta recuperación ya no es válida: la identidad cambió desde que empezó.",
@@ -4371,5 +4375,11 @@
   "refusal.you_are_banned_from_this_channel": "Estás baneado de este canal",
   "refusal.you_are_muted": "Estás silenciado",
   "refusal.you_can_only_edit_your_own": "Solo puedes editar tus propios mensajes",
-  "refusal.you_do_not_manage_this_alliance": "No gestionas esta alianza"
+  "refusal.you_do_not_manage_this_alliance": "No gestionas esta alianza",
+  "refusal.a_recovery_that_used_every_guardian_list": "Hay una recuperación en curso que usó todos los garantes: no se admite una nueva lista de hubs principales hasta que termine",
+  "refusal.the_control_chain_does_not_carry_policy": "La cadena de control no contiene esa política de recuperación: hace falta una transferencia a una clave nueva que la contenga",
+  "refusal.the_control_chain_does_not_carry_guardians": "La cadena de control no contiene los garantes: guárdalos de nuevo",
+  "refusal.this_recovery_uses_the_guardians_from": "Esta recuperación usa los garantes anteriores al último cambio y no se puede cancelar",
+  "refusal.the_code_is_not_signed_by": "El código no está firmado por el dispositivo que abrió la solicitud",
+  "refusal.the_wait_is_at_most_days": "La espera es de {0} días como máximo"
 }

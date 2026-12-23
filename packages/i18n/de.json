@@ -3495,6 +3495,7 @@
   "identity.page.only_master_setup": "Nur dein Master-Gerät ({master}) kann die Wiederherstellung einrichten.",
   "identity.page.setup_recovery": "Wiederherstellung einrichten",
   "identity.page.policy_old_hubs": "Deine Wiederherstellung nennt noch deine bisherigen Heimat-Hubs. Prüfe sie und unterschreibe sie erneut, damit die Wiederherstellung auf den Hubs läuft, die du jetzt gewählt hast.",
+  "identity.page.save_again": "Deine Bürgen müssen noch einmal gespeichert werden, bevor eine Wiederherstellung sie nutzen kann. Öffne sie und speichere: Sonst ändert sich nichts.",
   "identity.page.policy_behind": "{count, plural, one {Der Heimat-Hub {hubs} hat noch deine vorherige Wiederherstellungsrichtlinie. Er bekommt die aktuelle, sobald er antwortet.} other {Die Heimat-Hubs {hubs} haben noch deine vorherige Wiederherstellungsrichtlinie. Sie bekommen die aktuelle, sobald sie antworten.}}",
   "identity.page.after_recovery": "Du hast gerade den Zugang wiederhergestellt. Erzeuge deine Wiederherstellungsphrase neu und prüfe deine Bürgen: Wer geholfen oder es versucht hat, könnte sie noch haben.",
   "identity.page.review": "Wiederherstellung prüfen",
@@ -3643,6 +3644,9 @@
   "recover.status.refresh": "Aktualisieren",
   "recover.status.complete": "Wiederherstellung abschließen",
   "recover.status.can_close": "Du kannst diese Seite schließen: Die Anfrage bleibt auf den Heimat-Hubs.",
+  "recover.status.other_guardians_lead": "Sind das nicht deine Bürgen?",
+  "recover.status.other_guardians": "Die vorherigen verwenden",
+  "recover.status.no_other_guardians": "Diese Identität hat keine anderen Bürgen für eine Wiederherstellung.",
   "recover.status.start_over": "Neu beginnen",
   "recover.status.state.cancelled": "Das Master-Gerät hat diese Wiederherstellung abgebrochen.",
   "recover.status.state.void": "Diese Wiederherstellung gilt nicht mehr: Die Identität hat sich seit dem Start geändert.",
@@ -4371,5 +4375,11 @@
   "refusal.you_are_banned_from_this_channel": "Du bist aus diesem Kanal gebannt",
   "refusal.you_are_muted": "Du bist stummgeschaltet",
   "refusal.you_can_only_edit_your_own": "Du kannst nur deine eigenen Nachrichten bearbeiten",
-  "refusal.you_do_not_manage_this_alliance": "Du verwaltest diese Allianz nicht"
+  "refusal.you_do_not_manage_this_alliance": "Du verwaltest diese Allianz nicht",
+  "refusal.a_recovery_that_used_every_guardian_list": "Eine Wiederherstellung mit allen Bürgen läuft: bis sie endet, ist keine neue Liste der Heimat-Hubs möglich",
+  "refusal.the_control_chain_does_not_carry_policy": "Die Kontrollkette enthält diese Wiederherstellungsregel nicht: Nötig ist eine Übertragung auf einen neuen Schlüssel, die sie enthält",
+  "refusal.the_control_chain_does_not_carry_guardians": "Die Kontrollkette enthält die Bürgen nicht: Speichere sie erneut",
+  "refusal.this_recovery_uses_the_guardians_from": "Diese Wiederherstellung nutzt die Bürgen von vor der letzten Änderung und kann nicht abgebrochen werden",
+  "refusal.the_code_is_not_signed_by": "Der Code ist nicht von dem Gerät signiert, das die Anfrage geöffnet hat",
+  "refusal.the_wait_is_at_most_days": "Die Wartezeit beträgt höchstens {0} Tage"
 }
