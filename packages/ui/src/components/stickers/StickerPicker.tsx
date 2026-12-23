@@ -271,3 +271,16 @@ function SavedThumb({ entry, src, className, hold }: { entry: SavedSticker; src:
     />
   );
 }
+
+/** The sticker button where this hub cannot send stickers here: shown, disabled, with why. */
+export function StickerButtonUnavailable({ reason }: { reason: string }) {
+  const { t } = useTranslation();
+  return (
+    <button type="button" className="composer-btn" disabled title={reason} aria-label={t("stickers.picker.open")}>
+      <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M4 3h12a1 1 0 0 1 1 1v8l-5 5H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" />
+        <path d="M17 12h-4a1 1 0 0 0-1 1v4" />
+      </svg>
+    </button>
+  );
+}
