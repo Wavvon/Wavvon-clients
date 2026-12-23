@@ -155,6 +155,7 @@ async fn connect_hub(
     tauri::async_runtime::spawn(async move {
         use tauri::Manager;
         let state = layer_app.state::<AppState>();
+        crate::identity_layer::spawn_share_home_hubs(&layer_app);
         if let Err(e) = crate::identity_layer::start(&state, &layer_app).await {
             eprintln!("identity: the device layer did not start: {e}");
         }

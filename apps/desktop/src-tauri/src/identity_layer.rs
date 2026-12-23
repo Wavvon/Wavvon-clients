@@ -318,6 +318,93 @@ pub(crate) async fn choose_home_hubs(state: &AppState, urls: &[String]) -> Resul
     Ok(())
 }
 
+static SHARING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static SHARE_WAITING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// `share_home_hubs` off the caller's path. Calls while one waits its turn
+/// are covered by it.
+pub(crate) fn spawn_share_home_hubs(app: &AppHandle) {
+    use std::sync::atomic::Ordering;
+    if SHARE_WAITING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        use tauri::Manager;
+        let _turn = SHARING.lock().await;
+        SHARE_WAITING.store(false, Ordering::SeqCst);
+        if let Err(e) = share_home_hubs(&app.state::<AppState>()).await {
+            eprintln!("identity: the home hubs were not shared: {e}");
+        }
+    });
+}
+
+/// Tells every hub this account is on how to reach it: the newest signed home
+/// hub list goes to each hub that holds an older one or none (home-hub.md,
+/// "Designation propagation"). Posted as signed, so a linked device does it
+/// too. With no home hub chosen there is nothing to send.
+async fn share_home_hubs(state: &AppState) -> Result<(), String> {
+    let identity = crate::accounts::active_identity()?;
+    let chain = identity.chain().ok_or("no identity")?;
+    let id = identity.identity_id();
+    let members = session_hubs(state);
+    if members.is_empty() {
+        return Ok(());
+    }
+    let mut hubs = members.clone();
+    if let Some((held, home)) = OWN_HOME_HUBS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+    {
+        if *held == id {
+            hubs.extend(home.iter().filter(|h| !members.contains(h)).cloned());
+        }
+    }
+    let opts = opts_for(state, &hubs);
+    let (id, chain, opts) = (&id, &chain, &opts);
+    let answers = wavvon_sdk::from_every_hub(&hubs, |hub| async move {
+        wavvon_sdk::home_hub::get_home_hub_designation(&hub, id, Some(chain), opts).await
+    })
+    .await;
+    let Some(newest) = answers
+        .iter()
+        .filter_map(|(_, a)| a.as_ref().ok()?.as_ref())
+        .max_by_key(|l| l.sequence)
+        .cloned()
+    else {
+        return Ok(());
+    };
+    let behind: Vec<String> = answers
+        .iter()
+        .filter(|(hub, a)| members.contains(&trim(hub)) && is_behind(a, newest.sequence))
+        .map(|(hub, _)| hub.clone())
+        .collect();
+    if behind.is_empty() {
+        return Ok(());
+    }
+    let (records, list) = (&identity.control_chain(), &newest);
+    wavvon_sdk::to_every_hub(&behind, |hub| async move {
+        wavvon_sdk::post_control_chain(&hub, id, records, opts).await?;
+        wavvon_sdk::home_hub::put_home_hub_designation(&hub, list, opts).await
+    })
+    .await;
+    Ok(())
+}
+
+/// Whether a hub needs the list numbered `newest`. One that did not answer
+/// gets it when it connects again; one that answered with a list not live
+/// under the chain (an older era) is behind too.
+fn is_behind(
+    answer: &Result<Option<wavvon_identity::HomeHubList>, wavvon_sdk::Error>,
+    newest: u64,
+) -> bool {
+    match answer {
+        Ok(list) => list.as_ref().map_or(0, |l| l.sequence) < newest,
+        Err(e) => matches!(e, wavvon_sdk::Error::Status { .. }),
+    }
+}
+
 // ---- the chain (identity-control.md §6) ----
 
 #[derive(Serialize, Default)]
@@ -1012,6 +1099,25 @@ pub(crate) async fn identity_start_layer(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_hub_with_an_older_list_or_none_is_behind_and_a_silent_one_is_not() {
+        let list = |sequence| wavvon_identity::HomeHubList {
+            identity_id: "id".into(),
+            control_seq: 0,
+            hubs: vec!["https://a".into()],
+            issued_at: 0,
+            sequence,
+            signature: String::new(),
+        };
+        assert!(is_behind(&Ok(None), 2));
+        assert!(is_behind(&Ok(Some(list(1))), 2));
+        assert!(!is_behind(&Ok(Some(list(2))), 2));
+        assert!(!is_behind(
+            &Err(wavvon_sdk::Error::Decode("cut short".into())),
+            2
+        ));
+    }
 
     #[test]
     fn a_read_that_started_before_a_save_does_not_put_back_its_list() {

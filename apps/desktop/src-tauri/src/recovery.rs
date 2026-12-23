@@ -244,6 +244,7 @@ pub(crate) async fn recovery_save_home_hubs(
         .and_then(Result::ok)
         .unwrap_or_default();
     crate::identity_layer::choose_home_hubs(&state, &urls).await?;
+    crate::identity_layer::spawn_share_home_hubs(&app);
     let mut asked = before;
     for u in &urls {
         if !asked.contains(u) {

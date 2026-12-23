@@ -15,11 +15,15 @@ import {
   hubInfo,
   getHomeHubDesignation as getHomeHubDesignationOnHub,
   getPrefsBlob as getPrefsBlobOnHub,
+  HubUnavailableError,
   offerToBecomeMaster,
   parsePairingCode,
+  postControlChain,
   publishHomeHubs,
+  putHomeHubDesignation,
   readHomeHubs,
   refreshControl,
+  toEveryHub,
   transferControl,
   type ClaimedPairing,
   type ControllerCandidate,
@@ -143,7 +147,57 @@ export async function chooseHomeHubs(urls: string[]): Promise<{ accepted: string
   const out = await publishHomeHubs(keys, urls.map(trim), { ...CALL, previous: [...previous, ...sessionHubs()] });
   if (!out.accepted.length) throw out.failed[0]?.error ?? new Error("no hub took the list");
   setOwnHomeHubs(keys.identityId, out.list.hubs.map(trim));
+  void shareHomeHubs();
   return { accepted: out.accepted, failed: out.failed.map((f) => f.hubUrl) };
+}
+
+let sharing: Promise<void> | null = null;
+let shareAgain = false;
+
+/**
+ * Tells every hub this account is on how to reach it: the newest signed home
+ * hub list goes to each hub that holds an older one or none (home-hub.md,
+ * "Designation propagation"). Posted as signed, so a linked device does it
+ * too. With no home hub chosen there is nothing to send. Called on every
+ * (re)connect and after a change; calls during a run become one more run.
+ */
+export function shareHomeHubs(): Promise<void> {
+  if (sharing) {
+    shareAgain = true;
+    return sharing;
+  }
+  sharing = (async () => {
+    do {
+      shareAgain = false;
+      await shareOnce().catch((e) => console.warn("[identity] sharing the home hubs:", e));
+    } while (shareAgain);
+  })().finally(() => { sharing = null; });
+  return sharing;
+}
+
+async function shareOnce(): Promise<void> {
+  const keys = await ownKeys();
+  const members = [...new Set(memberSessions().filter((s) => s.token).map((s) => trim(s.hub_url)))];
+  if (!members.length) return;
+  const home = ownHomeHubs?.identityId === keys.identityId ? ownHomeHubs.hubs : [];
+  const hubs = [...new Set([...members, ...home])];
+  const answers = await fromEveryHub(hubs, (hub) => getHomeHubDesignationOnHub(hub, keys.identityId, { ...CALL, chain: keys.chain }));
+  let newest: HomeHubList | null = null;
+  for (const a of answers) if (a.ok && a.value && (!newest || a.value.sequence > newest.sequence)) newest = a.value;
+  if (!newest) return;
+  const list = newest;
+  // A hub that did not answer gets the list when it connects again. One whose
+  // list is not live under the chain (an older era) is behind too.
+  const behind = hubs.filter((hub, i) => {
+    const a = answers[i]!;
+    if (!members.includes(hub)) return false;
+    return a.ok ? (a.value?.sequence ?? 0) < list.sequence : !(a.error instanceof HubUnavailableError);
+  });
+  if (!behind.length) return;
+  await toEveryHub(behind, async (hub) => {
+    await postControlChain(hub, keys.identityId, keys.controlChain, CALL);
+    await putHomeHubDesignation(hub, list, CALL);
+  });
 }
 
 /** Hubs that did not answer `/info`, and when: passed over for half a minute. */

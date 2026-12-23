@@ -3,7 +3,7 @@ import { onIdentitySocketEvent } from "../platform/identityStatus";
 import type { RefObject } from "react";
 import {
   activeSession, getSession, sendSetStatusTo, listChannels, reauthorizeHub,
-  refreshHubInfo, listHubs, fetchVoiceRoster, fetchAllUsers, getMessages, HubApiError,
+  refreshHubInfo, listHubs, fetchVoiceRoster, fetchAllUsers, getMessages, HubApiError, shareHomeHubs,
 } from "@platform";
 import type { WsHandlers } from "@platform";
 import { classifyHubRefusal, playMentionPing, playSound, takeAppJoin, appSessionKey } from "@wavvon/core";
@@ -216,6 +216,8 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       const hubName = hubsRef.current.find((h) => h.hub_id === hubId)?.hub_name ?? "hub";
       handleStatusChange(hubId, hubName, connected, setAssertiveAnnouncement);
       if (connected) {
+        // Entering a hub says how to reach this person: their home hubs.
+        void shareHomeHubs();
         // Presence is global: push this device's status to the hub that
         // just (re)connected, but only if the user ever picked one here —
         // a fresh device must not stomp a status set elsewhere.
