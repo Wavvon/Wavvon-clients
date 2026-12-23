@@ -3987,6 +3987,7 @@
   "refusal.game_launch_cards_require_apps_register": "las tarjetas de lanzamiento de juegos requieren apps.register",
   "refusal.grant_role_id_does_not_reference": "grant_role_id no hace referencia a un rol existente",
   "refusal.hidden_badges_must_be_non_empty": "hidden_badges debe tener como máximo {0} ids no vacíos",
+  "refusal.home_hub_does_not_know_where_to": "No enviado: tu hub principal no sabe dónde encontrar a esta persona. Vuelve a abrir el mensaje desde un hub que uséis los dos.",
   "refusal.hub_is_not_a_hub_this": "el hub no es un hub que este conozca",
   "refusal.hub_not_in_this_alliance": "Hub no pertenece a esta alianza",
   "refusal.hub_url_must_be_an_http": "hub_url debe ser una URL http(s) sin consulta ni fragmento",

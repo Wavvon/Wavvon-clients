@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getDmMessages, sendDm, createConversation, getConversation, HubApiError, acceptDeviceKey, acceptIdentityHead, dmSecurityState, onDmNotice } from "@platform";
 import { sendDmMessage } from "../platform/commands/dms";
 import { answerGuardianInvite, checkGuardianAnswers, guardianAnswers as readGuardianAnswers, onGuardianInvitesChanged } from "../platform/guardianInvites";
-import { readFileAsB64, useDmDrafts, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
+import { dmPeerNames, readFileAsB64, useDmDrafts, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
 import { loadDmPeerNames, rememberDmPeerName } from "../utils/dmPeerNames";
 import type { Conversation, DmMessage } from "@shared/types";
 
@@ -12,6 +12,7 @@ import type { Conversation, DmMessage } from "@shared/types";
 const DM_ATTACHMENTS_CAP_B64 = 3 * 1024 * 1024;
 
 interface UseDmsParams {
+  view: "channels" | "dms";
   setUnreadDms: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
   /** App-side navigation on entering a conversation (deselect channel, switch view). */
   onConversationSelected: () => void;
@@ -39,6 +40,7 @@ function toDmMessages(msgs: Awaited<ReturnType<typeof getDmMessages>>): DmMessag
 // Encryption is transparent here — getDmMessages/sendDm handle it in the
 // platform command layer.
 export function useDms({
+  view,
   setUnreadDms,
   onConversationSelected,
   showHubError,
@@ -59,6 +61,8 @@ export function useDms({
   // An answer that came while this device was closed.
   useEffect(() => { void checkGuardianAnswers().catch(() => {}); }, []);
   const selectedConvRef = useRef<Conversation | null>(null);
+  const viewRef = useRef(view);
+  useEffect(() => { viewRef.current = view; }, [view]);
   useEffect(() => {
     selectedConvRef.current = selectedConversation;
   }, [selectedConversation]);
@@ -109,12 +113,12 @@ export function useDms({
     void checkSecurity(conv);
     onConversationSelected();
     setUnreadDms((prev) => { const n = { ...prev }; delete n[conv.id]; return n; });
-    if (!dmMessages[conv.id]) {
-      try {
-        const msgs = await getDmMessages(conv.id);
-        setDmMessages((prev) => ({ ...prev, [conv.id]: toDmMessages(msgs) }));
-      } catch {}
-    }
+    // Read again every time: what arrived while the conversation was closed is
+    // only marked unread. What was loaded before shows meanwhile.
+    try {
+      const msgs = await getDmMessages(conv.id);
+      setDmMessages((prev) => ({ ...prev, [conv.id]: toDmMessages(msgs) }));
+    } catch {}
   }
 
   // The hub dedupes 1:1 DMs server-side (create_conversation returns the
@@ -199,7 +203,10 @@ export function useDms({
     const m = raw as Record<string, unknown>;
     const convId = m.conversation_id as string | undefined;
     if (!convId) return;
-    setUnreadDms((prev) => ({ ...prev, [convId]: true }));
+    const lookingHere = viewRef.current === "dms" && selectedConvRef.current?.id === convId;
+    if (!lookingHere) setUnreadDms((prev) => ({ ...prev, [convId]: true }));
+    // The home hub may have learned the sender's new name with this message.
+    getConversation(convId).then(putConversation).catch(() => {});
     // A friend's answer to a guardian invitation arrives as a DM like any other.
     void checkGuardianAnswers(convId).catch(() => {});
     // WS gives plaintext (or "[encrypted]" placeholder for encrypted).
@@ -212,25 +219,28 @@ export function useDms({
     }
   }
 
+  function putConversation(updated: Conversation) {
+    // A group an older hub still holds is not shown (direct messages are
+    // 1:1 only).
+    if (updated.conv_type !== "dm" || updated.members.length !== 2) return;
+    // Upsert: a brand-new conversation (someone just started a DM with us)
+    // arrives here too, so prepend it when it's not in the list yet.
+    setConversations((prev) => prev.some((c) => c.id === updated.id)
+      ? prev.map((c) => c.id === updated.id ? updated : c)
+      : [updated, ...prev]);
+  }
+
   function onDmMemberChanged(raw: unknown) {
     const m = raw as { conversation_id?: string; added?: string[]; removed?: string[] };
     if (!m.conversation_id) return;
     const convId = m.conversation_id;
-    getConversation(convId).then((updated) => {
-      // A group an older hub still holds is not shown (direct messages are
-      // 1:1 only).
-      if (updated.conv_type !== "dm" || updated.members.length !== 2) return;
-      // Upsert: a brand-new conversation (someone just started a DM with us)
-      // arrives via this event too — the hub announces creation since
-      // 2026-07-26 — so prepend it when it's not in the list yet.
-      setConversations((prev) => prev.some((c) => c.id === convId)
-        ? prev.map((c) => c.id === convId ? updated : c)
-        : [updated, ...prev]);
-    }).catch(() => {
+    getConversation(convId).then(putConversation).catch(() => {
       // Fetch fails when we were the one removed — drop the conversation.
       setConversations((prev) => prev.filter((c) => c.id !== convId));
     });
   }
+
+  const allPeerNames = useMemo(() => dmPeerNames(conversations, peerNames), [conversations, peerNames]);
 
   return {
     conversations,
@@ -249,7 +259,7 @@ export function useDms({
     handleSendItem,
     handleSendVoice,
     handleStartConversation,
-    peerNames,
+    peerNames: allPeerNames,
     handleSendDm,
     inputText: draft.text,
     setInputText: setText,

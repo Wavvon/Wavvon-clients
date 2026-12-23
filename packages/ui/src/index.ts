@@ -39,6 +39,7 @@ export type {
 } from "./types";
 export { Avatar } from "./components/Avatar";
 export { CrestMark } from "./components/users/CrestMark";
+export { dmPeerNames } from "./utils/dmPeerLabel";
 export { absoluteCrest, applyCrestChoice, loadCrestOptions, CREST_CHOICE_KEY } from "./utils/crest";
 export type { CrestChoiceActions } from "./components/profile/useCrestDraft";
 export { publicHub, fetchHubInfo, tryHubInfo, dataOrNull, PUBLIC_READ_TIMEOUT_MS } from "./utils/publicHub";

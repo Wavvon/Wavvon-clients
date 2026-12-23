@@ -867,7 +867,7 @@ export function ChannelSidebar({
                       onClick={() => onSelectConversation(c)}
                     >
                       {unread && <span className="channel-unread-dot" />}
-                      @ {label || "(empty)"}
+                      <span className="channel-name">@ {label || "(empty)"}</span>
                     </li>
                   );
                 })}

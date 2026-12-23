@@ -223,7 +223,7 @@ interface Props {
   voicePartByChannel: Record<string, VoiceParticipant[]>;
   canMoveMembers: boolean;
   onMoveMember: (targetPubkey: string, targetChannelId: string, eventId?: string) => void;
-  onStartConversation?: (pubkey: string, via?: { hubUrl: string; identityId: string; displayName?: string | null }) => void;
+  onStartConversation?: (pubkey: string, via?: { hubUrl: string; identityId: string; displayName?: string | null }, name?: string | null) => void;
   dmPeerNames?: Record<string, string>;
   mediaOutputDeviceId?: string;
   /** Your own row reads Invisible rather than offline. */

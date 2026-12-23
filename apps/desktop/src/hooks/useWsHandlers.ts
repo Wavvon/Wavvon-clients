@@ -25,7 +25,7 @@ export interface WsHandlersParams {
   clearTyping: (scopeId: string, pubkey: string) => void;
   setDmTyping: (scopeId: string, pubkey: string, name: string) => void;
   clearDmTyping: (scopeId: string, pubkey: string) => void;
-  onDmEvent: (conversationId: string, msg: DmMessage, hubId: string) => void;
+  onDmEvent: (conversationId: string, msg: DmMessage) => void;
   onDmMemberChanged: (payload: {
     hub_id: string;
     conversation_id: string;
@@ -315,7 +315,6 @@ export function useWsHandlers({
           sender_name: string | null;
           typing: boolean;
         }>("dm-typing", (event) => {
-          if (event.payload.hub_id !== activeHubIdRef.current) return;
           if (event.payload.conversation_id !== selectedConversationIdRef.current) return;
           if (event.payload.sender === publicKeyRef.current) return;
           const name = event.payload.sender_name || formatPubkey(event.payload.sender);
@@ -434,8 +433,8 @@ export function useWsHandlers({
 
       scope.add(
         listen<DmMessage & { hub_id: string; conversation_id: string }>("dm", (event) => {
-          const { conversation_id, hub_id, ...msg } = event.payload;
-          onDmEvent(conversation_id, msg, hub_id);
+          const { conversation_id, hub_id: _, ...msg } = event.payload;
+          onDmEvent(conversation_id, msg);
         })
       );
 

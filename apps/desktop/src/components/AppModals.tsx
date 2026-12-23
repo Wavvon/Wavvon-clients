@@ -90,7 +90,7 @@ export interface AppModalsProps {
   setShowQuickInvite: (v: boolean) => void;
   showFriends: boolean;
   setShowFriends: (v: boolean) => void;
-  startDmWithAndClose: (targetKey: string, targetHubUrl?: string | null) => void | Promise<void>;
+  startDmWithAndClose: (targetKey: string, targetHubUrl?: string | null, name?: string | null) => void | Promise<void>;
 
   // Composers
   eventComposerChannelId: string | null;

@@ -7842,6 +7842,9 @@ select:focus-visible {
 
 /* DM header: the names take the free space, the actions sit on the right. */
 .dm-view-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   flex: 1;
   min-width: 0;
 }

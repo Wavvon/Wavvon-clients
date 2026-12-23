@@ -74,6 +74,7 @@ pub(crate) struct ConversationInfo {
     pub id: String,
     pub conv_type: String,
     pub members: Vec<String>,
+    pub member_names: std::collections::HashMap<String, String>,
     pub created_at: i64,
     pub last_activity_at: Option<i64>,
 }

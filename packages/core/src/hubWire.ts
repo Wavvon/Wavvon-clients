@@ -24,7 +24,8 @@ export type BanInfo = S["Ban"];
 export type VoiceMuteInfo = S["VoiceMute"];
 export type MuteInfo = S["Mute"];
 export type PendingUser = S["PendingUser"];
-export type Conversation = S["Conversation"];
+/** `member_names` is absent on a hub older than Wavvon-server#736. */
+export type Conversation = S["Conversation"] & { member_names?: Record<string, string> };
 
 /** A recovery guardian invitation or its answer, riding an encrypted DM
  *  (wire-format.md, "DM plaintext"). Nothing in it is trusted as received. */

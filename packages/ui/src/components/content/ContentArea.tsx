@@ -185,7 +185,8 @@ interface Props {
   /** Polls and events in an alliance channel; a half is absent where the hub
    *  lacks `alliance.polls` / `alliance.events`. */
   allianceChatActions?: AllianceChatActions;
-  onStartConversation?: (pubkey: string, via?: { hubUrl: string; identityId: string; displayName?: string | null }) => void;
+  /** `via` for someone found through an alliance; `name` for a member of this hub. */
+  onStartConversation?: (pubkey: string, via?: { hubUrl: string; identityId: string; displayName?: string | null }, name?: string | null) => void;
   /** See dmPeerLabel. */
   dmPeerNames?: Record<string, string>;
   onShowPinned: () => void;
@@ -807,7 +808,7 @@ export function ContentArea({
           onClose={() => setProfileCardPubkey(null)}
           onStartConversation={onStartConversation ? (pubkey) => {
             setProfileCardPubkey(null);
-            onStartConversation(pubkey);
+            onStartConversation(pubkey, undefined, users.find((u) => u.public_key === pubkey)?.display_name);
           } : undefined}
         />
       )}

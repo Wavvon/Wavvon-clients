@@ -9,7 +9,9 @@
 //! (identity-control-ux.md §1).
 
 use crate::hub_api::HubApi;
-use crate::identity_layer::{home_hub_client, read_own_home_hubs, NOT_ON_HOME_HUB, NO_HOME_HUB};
+use crate::identity_layer::{
+    home_hub_client, home_hub_client_and_url, read_own_home_hubs, NOT_ON_HOME_HUB, NO_HOME_HUB,
+};
 use crate::state::{active_api, AppState};
 use crate::types::{AttachmentInfo, ConversationInfo, DmMessageInfo};
 use serde::Serialize;
@@ -17,10 +19,10 @@ use serde_json::Value;
 use std::collections::HashMap;
 use tauri::State;
 use wavvon_sdk::dm::{MessagesPage, Via};
-use wavvon_sdk::{DmError, DmMessage, DmPlaintext, Dms, DmsOptions, Error};
+use wavvon_sdk::{Client, DmError, DmMessage, DmPlaintext, Dms, DmsOptions, Error};
 
 /// The DMs of the active identity on `client`, which must be a home hub.
-pub(crate) fn dms_on(client: &wavvon_sdk::Client) -> Dms {
+pub(crate) fn dms_on(client: &Client) -> Dms {
     Dms::new(
         client,
         DmsOptions {
@@ -165,6 +167,7 @@ fn conversation_info(c: wavvon_sdk::dm::Conversation) -> ConversationInfo {
         id: c.id,
         conv_type: c.conv_type,
         members: c.members,
+        member_names: c.member_names,
         created_at: c.created_at.unwrap_or_default(),
         last_activity_at: c.last_activity_at,
     }
@@ -195,12 +198,27 @@ pub(crate) async fn create_conversation(
     let [member] = members.as_slice() else {
         return Err("dm:no_peer".to_string());
     };
-    let (dms, _) = home_dms(&state).await?;
-    let created = match member_hubs.and_then(|mut hubs| hubs.remove(member)) {
+    let home = home_hub_client_and_url(&state).await?;
+    let met_at = member_hubs.and_then(|mut hubs| hubs.remove(member));
+    create_on(&home, member, met_at)
+        .await
+        .map(conversation_info)
+        .map_err(dm_err)
+}
+
+/// `met_at` is the hub where the person was met. When that is the home hub
+/// itself they are local there, with no other address.
+async fn create_on(
+    (home, url): &(Client, String),
+    member: &str,
+    met_at: Option<String>,
+) -> Result<wavvon_sdk::dm::Conversation, Error> {
+    let own = url.trim_end_matches('/');
+    let dms = dms_on(home);
+    match met_at.filter(|met| met.trim_end_matches('/') != own) {
         Some(hub_url) => dms.create_conversation_via(member, &Via { hub_url }).await,
         None => dms.create_conversation(member).await,
-    };
-    created.map(conversation_info).map_err(dm_err)
+    }
 }
 
 fn attachment_infos(values: &[serde_json::Value]) -> Vec<AttachmentInfo> {
@@ -322,18 +340,9 @@ pub(crate) async fn send_dm(
             // Where the peer is reached, when they are on another hub: made
             // without it, the conversation could neither find their keys nor
             // deliver to them.
-            let made = match member_hubs.as_ref().and_then(|h| h.get(peer)) {
-                Some(hub_url) => {
-                    dms.create_conversation_via(
-                        peer,
-                        &Via {
-                            hub_url: hub_url.clone(),
-                        },
-                    )
-                    .await
-                }
-                None => dms.create_conversation(peer).await,
-            };
+            let met_at = member_hubs.as_ref().and_then(|h| h.get(peer)).cloned();
+            let home = home_hub_client_and_url(&state).await?;
+            let made = create_on(&home, peer, met_at).await;
             conversation_id = made.map_err(dm_err)?.id;
             sent = dms.send(&conversation_id, &plain).await;
         }

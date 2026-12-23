@@ -409,7 +409,10 @@ export function ContentArea(props: Props) {
         screenShareViewerRef={screenShare.screenShareViewerRef}
         onOpenHubStreams={screenShare.handleOpenHubStreams}
         liveShareCount={liveScreenShares(screenShare.hubStreams).length}
-        onStartConversation={dms.handleStartConversation}
+        onStartConversation={(pubkey, via, displayName) => {
+          const hubUrl = hubLifecycle.hubs.find((h) => h.hub_id === hubLifecycle.activeHubId)?.hub_url;
+          void dms.handleStartConversation(pubkey, via ?? (hubUrl ? { hubUrl, displayName } : undefined));
+        }}
         dmPeerNames={dms.peerNames}
         alliancePeopleActions={activeHubSupports("alliance.people") ? alliancePeopleActions : undefined}
         allianceChatActions={{

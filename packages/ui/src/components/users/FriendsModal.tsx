@@ -23,7 +23,7 @@ interface Props {
   onToast?: (msg: string) => void;
   /** Message this friend directly — federated friends carry a `hub_url`
    *  the caller may need to route the DM to the right hub. */
-  onMessage?: (pubkey: string, hubUrl: string | null) => void;
+  onMessage?: (pubkey: string, hubUrl: string | null, name: string | null) => void;
 }
 
 function label(f: Friend): string {
@@ -175,7 +175,7 @@ export function FriendsModal({ actions, onClose, onToast, onMessage }: Props) {
                         </span>
                         <div style={{ display: "flex", gap: "6px" }}>
                           {onMessage && (
-                            <button onClick={() => onMessage(f.public_key, f.hub_url)}>{t("friends.message")}</button>
+                            <button onClick={() => onMessage(f.public_key, f.hub_url, f.display_name ?? null)}>{t("friends.message")}</button>
                           )}
                           <button
                             className="btn-secondary danger"

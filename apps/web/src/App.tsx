@@ -316,6 +316,7 @@ export default function App({ initialView }: AppProps = {}) {
 
   // === DMs ===
   const dms = useDms({
+    view,
     setUnreadDms,
     onConversationSelected: () => { setSelectedChannel(null); setView("dms"); },
     showHubError,
@@ -1065,7 +1066,10 @@ export default function App({ initialView }: AppProps = {}) {
     muteUser: (pubkey) => muteUser(pubkey),
     kickUser: (pubkey) => kickUser(pubkey).then(() => dropMember(pubkey)),
     banUser: (pubkey) => banUser(pubkey).then(() => dropMember(pubkey)),
-    dm: (user) => handleStartConversation(user.public_key),
+    dm: (user) => {
+      const hubUrl = hubs.find((h) => h.hub_id === activeHubId)?.hub_url;
+      return handleStartConversation(user.public_key, hubUrl ? { hubUrl, displayName: user.display_name } : undefined);
+    },
     dmDisabledReason: homeHubMissing(identityStatus) ? t("identity.needs_home_hub") : undefined,
     addFriend: (user) => {
       void sendFriendRequest(user.public_key, undefined, user.display_name ?? undefined)
@@ -1304,9 +1308,9 @@ export default function App({ initialView }: AppProps = {}) {
           actions={{ listFriends, listPendingFriendRequests, sendFriendRequest, acceptFriendRequest, removeFriend }}
           onClose={() => setShowFriends(false)}
           onToast={(msg) => showNotice(msg)}
-          onMessage={(pubkey, hubUrl) => {
+          onMessage={(pubkey, hubUrl, displayName) => {
             setShowFriends(false);
-            void handleStartConversation(pubkey, hubUrl ? { hubUrl } : undefined);
+            void handleStartConversation(pubkey, hubUrl ? { hubUrl, displayName } : undefined);
           }}
         />
       )}

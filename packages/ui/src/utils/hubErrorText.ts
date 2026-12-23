@@ -4,6 +4,16 @@ import i18n, { refusalOf } from "@wavvon/i18n";
 const WRAPPER = /^(?:hub answered \d{3}:\s*|\d{3}:\s*|Error:\s*)*/;
 const MISSING_PERMISSION = /^Missing permission:\s*([\w.]+)\s*$/;
 
+/** The SDK's DM calls hand over a refusal as a JSON string, quotes included. */
+function unquote(message: string): string {
+  try {
+    const body: unknown = JSON.parse(message);
+    return typeof body === "string" ? body : message;
+  } catch {
+    return message;
+  }
+}
+
 function unwrap(message: string): string {
   const text = message.replace(WRAPPER, "").trim();
   try {
@@ -21,6 +31,7 @@ function unwrap(message: string): string {
  *  Text that is no refusal the client knows stays as it came. */
 export function hubErrorText(message: string | null | undefined): string {
   if (!message) return "";
+  message = unquote(message);
   const text = unwrap(message);
   const perm = MISSING_PERMISSION.exec(text);
   if (perm) {
