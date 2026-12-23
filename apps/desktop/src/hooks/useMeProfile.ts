@@ -1,7 +1,7 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ProfileDraftFields } from "@wavvon/ui";
-import { loadDefaultProfileAsync } from "../utils/profileEditorActions";
+import { loadDefaultProfileAsync, seedDefaultName } from "../utils/profileEditorActions";
 import type { Hub, User } from "../types";
 
 interface MeProfileParams {
@@ -77,6 +77,7 @@ export function useMeProfile({ hubs, activeHubId, users, setUsers, publicKey, se
     if (!hubUrl) return;
     try {
       await invoke("update_my_profile_on_hub", { hubUrl, profile: { display_name: name } });
+      await seedDefaultName(name);
       setUsers((prev) =>
         prev.map((u) => (u.public_key === publicKey ? { ...u, display_name: name } : u)),
       );
