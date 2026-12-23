@@ -267,9 +267,9 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
                 <button type="button" className="btn-small" disabled={busy} onClick={() => void run(async () => { await actions.abandon(true); setAttempt(null); })}>{t("recover.status.start_over")}</button>
               </div>
             )}
-            {proven === 0 && !attempt.unknown && (
+            {proven < attempt.threshold && !attempt.unknown && (
               <div className="st-actions">
-                <span className="muted">{t(noOther ? "recover.status.no_other_guardians" : "recover.status.other_guardians_lead")}</span>
+                <span className="muted">{t(noOther ? "recover.status.no_other_guardians" : proven > 0 ? "recover.status.other_guardians_again" : "recover.status.other_guardians_lead")}</span>
                 <button
                   type="button"
                   className="btn-small"
@@ -285,7 +285,7 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
               </div>
             )}
             <div className="st-actions">
-              <button type="button" className="btn-small" disabled={busy} onClick={() => void run(async () => setAttempt(await actions.refresh()))}>{t("recover.status.refresh")}</button>
+              <button type="button" className="btn-small" disabled={busy} onClick={() => void run(async () => { setAttempt(await actions.refresh()); setNoOther(false); })}>{t("recover.status.refresh")}</button>
               <button type="button" className="btn-small btn-primary" disabled={busy || !attempt.vouched} onClick={() => void run(async () => { await actions.complete(); onDone(); })}>
                 {t("recover.status.complete")}
               </button>

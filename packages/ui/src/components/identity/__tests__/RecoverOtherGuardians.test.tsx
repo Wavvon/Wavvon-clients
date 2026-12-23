@@ -77,8 +77,15 @@ describe("a recovery that shows someone else's guardians", () => {
     r.done();
   });
 
-  it("offers nothing once a guardian is proven", async () => {
-    const r = await show(attempt({ factors: [{ factorId: "p", kind: "phrase", proven: true }] }), null);
+  it("still offers them with some guardians proven, and says they are proven again", async () => {
+    const r = await show(attempt({ factors: [{ factorId: "p", kind: "phrase", proven: true }, { factorId: "t", kind: "totp", proven: false }] }), null);
+    expect(r.button()).toBeDefined();
+    expect(r.host.textContent).toContain(i18n.t("recover.status.other_guardians_again"));
+    r.done();
+  });
+
+  it("offers nothing once enough guardians are proven", async () => {
+    const r = await show(attempt({ threshold: 1, factors: [{ factorId: "p", kind: "phrase", proven: true }] }), null);
     expect(r.button()).toBeUndefined();
     r.done();
   });

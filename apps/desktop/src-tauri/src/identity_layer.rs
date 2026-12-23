@@ -1003,6 +1003,15 @@ async fn read_state(state: &AppState) -> Result<IdentityState, String> {
             }
         }
         policy_known = answered;
+        // Signed here and taken by no home hub yet: it is the current one, and
+        // every hub that answered is behind.
+        if answered && identity.is_master() {
+            if let Some(kept) = crate::recovery::kept_policy(&identity) {
+                if policy.as_ref().is_none_or(|p| kept.sequence > p.sequence) {
+                    policy = Some(kept);
+                }
+            }
+        }
         let reachable: Vec<String> = hubs
             .iter()
             .map(|h| trim(h))

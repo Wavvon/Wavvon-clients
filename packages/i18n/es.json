@@ -3649,6 +3649,7 @@
   "recover.status.complete": "Completar la recuperación",
   "recover.status.can_close": "Puedes cerrar esta página: la solicitud queda en los hubs principales.",
   "recover.status.other_guardians_lead": "¿No son tus garantes?",
+  "recover.status.other_guardians_again": "¿No son tus garantes? También puedes usar los anteriores, pero hay que volver a demostrar lo que ya demostraste.",
   "recover.status.other_guardians": "Usar los anteriores",
   "recover.status.no_other_guardians": "Esta identidad no tiene otros garantes con los que recuperarla.",
   "recover.status.start_over": "Empezar de nuevo",

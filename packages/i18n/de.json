@@ -3649,6 +3649,7 @@
   "recover.status.complete": "Wiederherstellung abschließen",
   "recover.status.can_close": "Du kannst diese Seite schließen: Die Anfrage bleibt auf den Heimat-Hubs.",
   "recover.status.other_guardians_lead": "Sind das nicht deine Bürgen?",
+  "recover.status.other_guardians_again": "Nicht deine Bürgen? Auch die vorherigen sind nutzbar, aber bereits Nachgewiesenes muss erneut nachgewiesen werden.",
   "recover.status.other_guardians": "Die vorherigen verwenden",
   "recover.status.no_other_guardians": "Diese Identität hat keine anderen Bürgen für eine Wiederherstellung.",
   "recover.status.start_over": "Neu beginnen",

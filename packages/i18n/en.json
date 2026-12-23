@@ -3649,6 +3649,7 @@
   "recover.status.complete": "Finish recovery",
   "recover.status.can_close": "You can close this page: the request lives on the home hubs.",
   "recover.status.other_guardians_lead": "Not your guardians?",
+  "recover.status.other_guardians_again": "Not your guardians? The previous ones can be used too, but what you proved so far has to be proven again.",
   "recover.status.other_guardians": "Use the previous ones",
   "recover.status.no_other_guardians": "This identity has no other guardians to recover with.",
   "recover.status.start_over": "Start over",

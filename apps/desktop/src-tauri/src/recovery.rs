@@ -51,6 +51,27 @@ fn sign_opts(state: &AppState) -> wavvon_sdk::HubCallOptions {
     }
 }
 
+fn kept_policy_path() -> Result<std::path::PathBuf, String> {
+    Ok(crate::accounts::active_account_dir()?.join("recovery_policy.json"))
+}
+
+fn keep_policy(policy: &RecoveryPolicy) -> Result<(), String> {
+    let text = serde_json::to_string(policy).map_err(|e| e.to_string())?;
+    std::fs::write(kept_policy_path()?, text).map_err(|e| e.to_string())
+}
+
+/// The policy last signed on this device, while the control chain carries it:
+/// the home hubs may not hold it yet.
+pub(crate) fn kept_policy(identity: &wavvon_sdk::Identity) -> Option<RecoveryPolicy> {
+    let text = std::fs::read_to_string(kept_policy_path().ok()?).ok()?;
+    let policy: RecoveryPolicy = serde_json::from_str(&text).ok()?;
+    let hash = policy.record_hash().ok()?;
+    identity
+        .chain()
+        .is_some_and(|c| c.anchors_policy(&hash))
+        .then_some(policy)
+}
+
 async fn current_policy(
     state: &AppState,
     identity_id: &str,
@@ -839,6 +860,8 @@ pub(crate) async fn recovery_sign(
             .collect::<Vec<_>>(),
     );
     let opts = sign_opts(&state);
+    // Kept first: the app may close before a hub takes it.
+    keep_policy(&signed)?;
     anchor_recovery_policy(&identity, &signed, &targets, None, &opts)
         .await
         .map_err(sdk_err)?;
@@ -894,7 +917,10 @@ pub(crate) async fn recovery_resend_policy(
     }
     let id = identity.identity_id();
     let home = read_own_home_hubs(&state, false).await?;
-    let Some(p) = current_policy(&state, &id, &home).await else {
+    let held = current_policy(&state, &id, &home).await;
+    let kept =
+        kept_policy(&identity).filter(|k| held.as_ref().is_none_or(|h| k.sequence > h.sequence));
+    let Some(p) = kept.or(held) else {
         return Ok(());
     };
     for hub in &hubs {
@@ -1292,7 +1318,7 @@ pub(crate) async fn recovery_other_guardians(
     let a = current()?;
     let opts = call_opts(&state);
     let now = a.status(&opts).await.map_err(sdk_err)?;
-    if !now.proven_factor_ids.is_empty() {
+    if now.proven_factor_ids.len() as u32 >= now.threshold {
         return Ok(Some(attempt_view(&a, Some(&now))));
     }
     let was = a.state().clone();

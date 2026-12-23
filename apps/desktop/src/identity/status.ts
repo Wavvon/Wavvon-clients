@@ -115,10 +115,13 @@ function readList<T>(key: string): T[] {
 const POLICY_MISSED_KEY = "wavvon.recoveryPolicyMissed";
 const POLICY_FRIENDS_KEY = "wavvon.recoveryPolicyFriends";
 
-/** What the policy just signed left out: the home hubs that did not take it,
- *  and the friend table they need before it (#1061). */
-export function rememberPolicyPublish(sequence: number, missed: string[], friends: unknown[]): void {
+/** The home hubs that did not take the policy just signed (#1061). */
+export function rememberPolicyPublish(sequence: number, missed: string[]): void {
   writeJson(POLICY_MISSED_KEY, { sequence, hubs: missed });
+}
+
+/** Kept before the policy is signed: the app may close from there on. */
+export function rememberPolicyFriends(friends: unknown[]): void {
   writeJson(POLICY_FRIENDS_KEY, friends);
 }
 

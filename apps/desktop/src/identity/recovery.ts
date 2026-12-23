@@ -22,6 +22,7 @@ import {
   dropApproval,
   guardianNotes,
   refreshIdentityStatus,
+  rememberPolicyFriends,
   rememberPolicyPublish,
   saveGuardianNotes,
   type StoredApproval,
@@ -114,8 +115,9 @@ export function recoverySetupActions(): RecoverySetupActions {
         if (!f) throw new Error(i18n.t("identity.wizard.error.lost_guardian"));
         return f;
       });
+      rememberPolicyFriends(friends);
       const out = await invoke<{ sequence: number; missed: string[] }>("recovery_sign", { guardians: guardianArgs(guardians), threshold, waitDays, friends }).catch(hubDown);
-      if (out) rememberPolicyPublish(out.sequence, out.missed, friends);
+      if (out) rememberPolicyPublish(out.sequence, out.missed);
       dropAcceptedGuardianNotices();
       const notes = guardianNotes();
       const next: typeof notes = {};

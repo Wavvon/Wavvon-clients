@@ -141,11 +141,11 @@ test("the guardians replaced a moment ago still recover the identity", async ({ 
     await expect(nd.getByRole("alert")).toHaveCount(0);
     await prove("recovery phrase").click();
     await expect(nd.getByText(/1 of 2 needed guardians proven/)).toBeVisible({ timeout: 15000 });
-    await expect(nd.getByText("Not your guardians?")).toHaveCount(0);
     // The next step's code: this step's may have been spent at enrolment.
     await nd.getByRole("textbox", { name: "6-digit code" }).fill(totp(secret, Date.now() + 30000));
     await prove("authenticator app").click();
     await expect(nd.getByText(/2 of 2 needed guardians proven/)).toBeVisible({ timeout: 15000 });
+    await expect(nd.getByText("Not your guardians?")).toHaveCount(0);
   } finally {
     await other.close();
     await context.close();

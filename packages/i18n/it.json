@@ -3649,6 +3649,7 @@
   "recover.status.complete": "Completa il recupero",
   "recover.status.can_close": "Puoi chiudere questa pagina: la richiesta resta sugli hub di casa.",
   "recover.status.other_guardians_lead": "Non sono i tuoi garanti?",
+  "recover.status.other_guardians_again": "Non sono i tuoi garanti? Puoi usare anche quelli precedenti, ma ciò che hai già dimostrato va dimostrato di nuovo.",
   "recover.status.other_guardians": "Usa quelli precedenti",
   "recover.status.no_other_guardians": "Questa identità non ha altri garanti con cui recuperarla.",
   "recover.status.start_over": "Ricomincia",

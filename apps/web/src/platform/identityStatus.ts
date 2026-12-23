@@ -8,8 +8,10 @@ import {
   recoveryPolicyHash,
   listRecoveryRequests,
   parsePasskeyDatum,
+  type ControlChain,
   type DeviceEvent,
   type Devices,
+  type FriendGuardian,
   type RecoveryPolicy,
   type RecoveryRequestView,
 } from "@wavvon/sdk";
@@ -60,6 +62,19 @@ function policyMissed(sequence: number): string[] {
   } catch {
     return [];
   }
+}
+
+const POLICY_RESEND_KEY = "wavvon.recoveryPolicyResend";
+
+/** The policy just signed here and the friend table it needs, until every home hub holds them. */
+export function keepPolicy(policy: RecoveryPolicy, friends: FriendGuardian[]): void {
+  setScoped(POLICY_RESEND_KEY, JSON.stringify({ policy, friends }));
+}
+
+/** What `keepPolicy` kept. A policy the control chain does not carry is no policy. */
+export function keptPolicy(chain: ControlChain): { policy: RecoveryPolicy | null; friends?: FriendGuardian[] } {
+  const { policy, friends } = JSON.parse(getScoped(POLICY_RESEND_KEY) ?? "{}") as { policy?: RecoveryPolicy; friends?: FriendGuardian[] };
+  return { policy: policy && chain.anchorsPolicy(recoveryPolicyHash(policy)) ? policy : null, friends };
 }
 
 let resendPolicy: ((hubs: string[]) => Promise<void>) | null = null;
@@ -290,6 +305,10 @@ async function read(): Promise<IdentityStatus | null> {
       if (p && (!policy || p.sequence > policy.sequence)) policy = p;
     });
     if (!answered) policy = undefined;
+    // Signed here and taken by no home hub yet: it is the current one, and
+    // every hub that answered is behind.
+    const kept = keys.isMaster && answered ? keptPolicy(keys.chain).policy : null;
+    if (kept && kept.sequence > ((policy as RecoveryPolicy | null | undefined)?.sequence ?? 0)) policy = kept;
     // A home hub that answered with an older policy is behind; one that does
     // not answer is behind when it missed the last publish (#1061).
     const current = policy as RecoveryPolicy | null | undefined;
