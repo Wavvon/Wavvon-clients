@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyHubRefusal, isVoiceJoinNotGranted, isAllianceReadNotGranted, joinRefusalKey } from "./hubRefusal";
+import { classifyHubRefusal, isVoiceJoinNotGranted, isAllianceOwnerUnreachable, isAllianceReadNotGranted, joinRefusalKey } from "./hubRefusal";
 
 describe("classifyHubRefusal", () => {
   it("reads the invite gate", () => {
@@ -48,5 +48,13 @@ describe("joinRefusalKey", () => {
     expect(joinRefusalKey(new Error("This hub requires an invite code"))).toBe("hub.refused.reason_invite_required");
     expect(joinRefusalKey("Failed to join: 403 This hub requires an invite code")).toBe("hub.refused.reason_invite_required");
     expect(joinRefusalKey(new Error("Hub unreachable"))).toBeNull();
+  });
+});
+
+describe("isAllianceOwnerUnreachable (Wavvon-server#729)", () => {
+  it("reads the 502 by its text or its code, and nothing else", () => {
+    expect(isAllianceOwnerUnreachable(new Error("hub answered 502: The hub that owns this alliance channel did not answer"))).toBe(true);
+    expect(isAllianceOwnerUnreachable("502:alliance_owner_unreachable: the hub that owns this channel did not answer")).toBe(true);
+    expect(isAllianceOwnerUnreachable(new Error("404:Alliance channel not found on any member hub"))).toBe(false);
   });
 });

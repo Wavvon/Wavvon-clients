@@ -125,6 +125,7 @@ export function AllianceView({
   const inputRef = useRef<HTMLInputElement>(null);
   const allianceId = selectedAllianceChannel.alliance_id;
   const channelId = selectedAllianceChannel.channel.channel_id;
+  const unreachable = !!selectedAllianceChannel.channel.unreachable;
   // A sticker seen here can be saved; it is in no pack of this hub.
   const readStickers = stickers ? { ...stickers, canManagePacks: false } : undefined;
   const [polls, setPolls] = useState<Poll[]>([]);
@@ -232,7 +233,12 @@ export function AllianceView({
             </div>
           );
         })}
-        {allianceMessages.length === 0 && (
+        {selectedAllianceChannel.channel.unreachable && (
+          <p className="muted alliance-unreachable-note" role="alert">
+            {t("alliance.view.owner_unreachable", { hub: selectedAllianceChannel.channel.hub_name })}
+          </p>
+        )}
+        {allianceMessages.length === 0 && !selectedAllianceChannel.channel.unreachable && (
           <p className="muted" style={{ padding: "1rem" }}>
             {readRefused ? t("alliance.view.read_not_granted") : t("alliance.view.empty")}
           </p>
@@ -241,7 +247,10 @@ export function AllianceView({
       {/* The same composer as a channel's (Wavvon-clients#843). */}
       <ChannelComposer
         channelName={selectedAllianceChannel.channel.channel_name}
-        placeholder={t("alliance.view.placeholder", { hub: selectedAllianceChannel.channel.hub_name, channel: selectedAllianceChannel.channel.channel_name })}
+        placeholder={selectedAllianceChannel.channel.unreachable
+          ? t("alliance.channel.unreachable", { hub: selectedAllianceChannel.channel.hub_name })
+          : t("alliance.view.placeholder", { hub: selectedAllianceChannel.channel.hub_name, channel: selectedAllianceChannel.channel.channel_name })}
+        sendDisabled={selectedAllianceChannel.channel.unreachable}
         activeHubUrl={undefined}
         inputText={inputText}
         replyTarget={null}
@@ -254,12 +263,18 @@ export function AllianceView({
         onSend={onSendAllianceMessage}
         onPingTyping={() => {}}
         onSetReplyTarget={() => {}}
-        onShowPollComposer={pollActions ? () => setShowPollComposer(true) : undefined}
+        // With the owner not answering, every control shows disabled with
+        // that reason, not the older-hub one (Wavvon-clients#1095).
+        onShowPollComposer={pollActions && !unreachable ? () => setShowPollComposer(true) : undefined}
+        // A file a failed send put back stays listed (Wavvon-clients#1106).
         files={files}
-        onSendVoice={onSendVoice}
+        attachDisabled={unreachable}
+        onSendVoice={unreachable ? undefined : onSendVoice}
         onVoiceError={onVoiceError}
-        stickers={stickers && onSendSticker && onVoiceError ? { channelId, actions: chatStickerActions(stickers, onSendSticker), onError: onVoiceError } : undefined}
-        unsupportedReason={t("errors.hub_too_old")}
+        stickers={stickers && onSendSticker && onVoiceError && !unreachable ? { channelId, actions: chatStickerActions(stickers, onSendSticker), onError: onVoiceError } : undefined}
+        unsupportedReason={unreachable
+          ? t("alliance.channel.unreachable", { hub: selectedAllianceChannel.channel.hub_name })
+          : t("errors.hub_too_old")}
       />
       </>)}
       {showPollComposer && pollActions && (

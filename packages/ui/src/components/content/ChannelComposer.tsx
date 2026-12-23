@@ -39,6 +39,9 @@ interface Props {
   placeholder?: string;
   /** Sending is not possible right now (a DM blocked by an identity conflict). */
   sendDisabled?: boolean;
+  /** Pending files stay listed but no more can be added (the place cannot
+   *  take them right now); the attach button shows `unsupportedReason`. */
+  attachDisabled?: boolean;
   /** Tracks IME (CJK input method) composition so an in-progress composition
    * isn't reset mid-character — folded in from desktop's copy. */
   isComposing?: React.RefObject<boolean>;
@@ -82,6 +85,7 @@ export function ChannelComposer({
   mentionQuery = null,
   placeholder,
   sendDisabled,
+  attachDisabled,
   isComposing,
   messageInputRef,
   loadHubEmojis,
@@ -101,7 +105,7 @@ export function ChannelComposer({
   const [moreOpen, setMoreOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const canSend = !sendDisabled && (inputText.trim().length > 0 || (files?.files.length ?? attach?.count ?? 0) > 0);
-  const addFiles = files ? (l: FileList | null) => files.add(l) : attach?.add;
+  const addFiles = attachDisabled ? undefined : files ? (l: FileList | null) => files.add(l) : attach?.add;
 
   function closeMore() {
     setMoreOpen(false);

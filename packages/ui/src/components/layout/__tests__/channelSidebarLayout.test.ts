@@ -159,4 +159,10 @@ describe("alliance row affordances (Wavvon-clients#602)", () => {
     expect(selectable).toEqual(["text", "forum", "voice"]);
     expect(allianceChannelSelectable(makeShared("c", null, { is_category: true, channel_type: "text" }))).toBe(false);
   });
+
+  it("keeps a channel whose owner does not answer listed but not selectable (Wavvon-clients#1095)", () => {
+    const down = makeShared("c", null, { channel_type: "voice", unreachable: true });
+    expect(allianceChannelSelectable(down)).toBe(false);
+    expect(allianceChannelOffersVoiceJoin(down)).toBe(false);
+  });
 });

@@ -1791,6 +1791,8 @@ button.crest-mark { cursor: pointer; }
   opacity: 0.55;
 }
 
+.alliance-unreachable-note { padding: 1rem; margin: 0; }
+
 .channel-item.alliance-noninteractive:hover {
   background: transparent;
   color: var(--text-muted);

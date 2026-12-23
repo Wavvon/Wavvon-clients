@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { isAllianceReadNotGranted } from "@wavvon/core";
+import { isAllianceOwnerUnreachable, isAllianceReadNotGranted } from "@wavvon/core";
 import { useOlderPages } from "./useOlderPages";
 import type { AllianceInfo, AllianceSharedChannel, Message } from "../types";
 import { sendToAllianceChannel, errorText } from "../utils/allianceSend";
@@ -79,6 +79,7 @@ export interface AllianceScrollback {
 }
 
 const ALLIANCE_POLL_MS = 8000;
+const ALLIANCE_RECHECK_MS = 10000;
 
 export function useAlliances(deps: AllianceDeps): AlliancesReturn {
   const [userAlliances, setUserAlliances] = useState<AllianceInfo[]>([]);
@@ -139,6 +140,61 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
     if (seq === loadSeqRef.current) setAllianceChannels(byId);
   }
 
+  // A channel whose owning hub stopped answering is kept, marked, so it shows
+  // disabled with the reason rather than failing quietly (Wavvon-clients#1095).
+  // The mark goes as soon as the owner answers again.
+  function setReachability(allianceId: string, channelId: string, unreachable: boolean) {
+    setAllianceChannels((prev) => {
+      const list = prev[allianceId];
+      if (!list?.some((c) => c.channel_id === channelId && !!c.unreachable !== unreachable)) return prev;
+      return { ...prev, [allianceId]: list.map((c) => (c.channel_id === channelId ? { ...c, unreachable } : c)) };
+    });
+    setSelectedAllianceChannel((sel) =>
+      sel && sel.alliance_id === allianceId && sel.channel.channel_id === channelId && !!sel.channel.unreachable !== unreachable
+        ? { ...sel, channel: { ...sel.channel, unreachable } }
+        : sel,
+    );
+  }
+
+  function markUnreachable(allianceId: string, channelId: string) {
+    setReachability(allianceId, channelId, true);
+  }
+
+  // While any channel is marked, its alliance's list is asked again now and
+  // then: the member's hub asks each owner live, so the list says when one is
+  // back, for channels that cannot be opened to find out.
+  const markedAlliances = Object.entries(allianceChannels)
+    .filter(([, list]) => list.some((c) => c.unreachable))
+    .map(([id]) => id)
+    .sort()
+    .join(",");
+  useEffect(() => {
+    if (!markedAlliances) return;
+    const ids = markedAlliances.split(",");
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      for (const id of ids) {
+        deps.listSharedChannels(id)
+          .then((list) => {
+            for (const c of list) setReachability(id, c.channel_id, !!c.unreachable);
+          })
+          .catch(() => {});
+      }
+    }, ALLIANCE_RECHECK_MS);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [markedAlliances]);
+
+  /** Runs a call against the open channel, marking it on an unreachable owner. */
+  async function onChannel<T>(allianceId: string, channelId: string, run: () => Promise<T>): Promise<T> {
+    try {
+      return await run();
+    } catch (e) {
+      if (isAllianceOwnerUnreachable(e)) markUnreachable(allianceId, channelId);
+      throw e;
+    }
+  }
+
   // Bumped by every change of the open channel: an answer that arrives after
   // the next change is another channel's.
   const openSeqRef = useRef(0);
@@ -165,6 +221,7 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
     } catch (e) {
       if (seq !== openSeqRef.current) return;
       if (isAllianceReadNotGranted(e)) setAllianceReadRefused(true);
+      else if (isAllianceOwnerUnreachable(e)) markUnreachable(alliance.id, channel.channel_id);
       else deps.onError(errorText(e));
     }
   }
@@ -179,8 +236,11 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
     const timer = setInterval(() => {
       if (document.hidden) return;
       deps.getChannelMessages(allianceId, channelId)
-        .then((fresh) => { if (seq === openSeqRef.current) setAllianceMessages((prev) => mergeMissedMessages(prev, fresh)); })
-        .catch(() => {});
+        .then((fresh) => {
+          setReachability(allianceId, channelId, false);
+          if (seq === openSeqRef.current) setAllianceMessages((prev) => mergeMissedMessages(prev, fresh));
+        })
+        .catch((e) => { if (isAllianceOwnerUnreachable(e)) markUnreachable(allianceId, channelId); });
     }, ALLIANCE_POLL_MS);
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -193,12 +253,12 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
     const upload = deps.uploadChannelFile;
     const { ok, messages } = await sendToAllianceChannel(
       {
-        send: async (text) => {
+        send: (text) => onChannel(alliance_id, channel.channel_id, async () => {
           const ids = files.length && upload
             ? (await Promise.all(files.map((f) => upload(alliance_id, channel.channel_id, f.file, f.asFile)))).map((a) => a.id)
             : undefined;
           await deps.sendChannelMessage(alliance_id, channel.channel_id, text, ids);
-        },
+        }),
         refresh: () => deps.getChannelMessages(alliance_id, channel.channel_id),
         onError: deps.onError,
       },
@@ -213,8 +273,10 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
     if (!selectedAllianceChannel || !deps.ensureChannelSticker) return;
     const { alliance_id, channel } = selectedAllianceChannel;
     const seq = openSeqRef.current;
-    const { id } = await deps.ensureChannelSticker(alliance_id, channel.channel_id, sticker);
-    await deps.sendChannelMessage(alliance_id, channel.channel_id, "", undefined, id);
+    await onChannel(alliance_id, channel.channel_id, async () => {
+      const { id } = await deps.ensureChannelSticker!(alliance_id, channel.channel_id, sticker);
+      await deps.sendChannelMessage(alliance_id, channel.channel_id, "", undefined, id);
+    });
     const fresh = await deps.getChannelMessages(alliance_id, channel.channel_id).catch(() => null);
     if (fresh && seq === openSeqRef.current) setAllianceMessages(fresh);
   }
@@ -223,8 +285,10 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
     if (!selectedAllianceChannel || !deps.uploadChannelFile) return;
     const { alliance_id, channel } = selectedAllianceChannel;
     const seq = openSeqRef.current;
-    const { id } = await deps.uploadChannelFile(alliance_id, channel.channel_id, file, true);
-    await deps.sendChannelMessage(alliance_id, channel.channel_id, "", [id]);
+    await onChannel(alliance_id, channel.channel_id, async () => {
+      const { id } = await deps.uploadChannelFile!(alliance_id, channel.channel_id, file, true);
+      await deps.sendChannelMessage(alliance_id, channel.channel_id, "", [id]);
+    });
     const fresh = await deps.getChannelMessages(alliance_id, channel.channel_id).catch(() => null);
     if (fresh && seq === openSeqRef.current) setAllianceMessages(fresh);
   }

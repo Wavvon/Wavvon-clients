@@ -138,3 +138,143 @@ describe("an alliance forum the owning hub will not let us read", () => {
     m.done();
   });
 });
+
+describe("an alliance channel whose owning hub does not answer (Wavvon-clients#1095)", () => {
+  beforeAll(async () => { await initI18n("en"); });
+  const DOWN = new Error("hub answered 502: The hub that owns this alliance channel did not answer");
+
+  it("marks the channel unreachable instead of reporting an error, in the list too", async () => {
+    const onError = vi.fn();
+    let hook!: AlliancesReturn;
+    function Harness() {
+      hook = useAlliances({
+        listAlliances: async () => [ALLIANCE],
+        listSharedChannels: async () => [CHANNEL],
+        getChannelMessages: () => Promise.reject(DOWN),
+        sendChannelMessage: async () => {},
+        onError,
+      });
+      return null;
+    }
+    const m = await mount(<Harness />);
+    await act(async () => { await hook.loadAlliances(); });
+    await act(async () => { await hook.selectAllianceChannel(ALLIANCE, CHANNEL); });
+    expect(onError).not.toHaveBeenCalled();
+    expect(hook.selectedAllianceChannel?.channel.unreachable).toBe(true);
+    expect(hook.allianceChannels.al1[0].unreachable).toBe(true);
+    m.done();
+  });
+
+  it("a refused send marks it too, and still says why", async () => {
+    const onError = vi.fn();
+    let hook!: AlliancesReturn;
+    function Harness() {
+      hook = useAlliances({
+        listAlliances: async () => [ALLIANCE],
+        listSharedChannels: async () => [CHANNEL],
+        getChannelMessages: async () => [],
+        sendChannelMessage: () => Promise.reject(DOWN),
+        onError,
+      });
+      return null;
+    }
+    const m = await mount(<Harness />);
+    await act(async () => { await hook.loadAlliances(); });
+    await act(async () => { await hook.selectAllianceChannel(ALLIANCE, CHANNEL); });
+    let ok = true;
+    await act(async () => { ok = await hook.sendAllianceMessage("hello"); });
+    expect(ok).toBe(false);
+    expect(onError).toHaveBeenCalled();
+    expect(hook.selectedAllianceChannel?.channel.unreachable).toBe(true);
+    m.done();
+  });
+
+  it("the mark goes when the owner answers the list again", async () => {
+    vi.useFakeTimers();
+    try {
+      let down = true;
+      let hook!: AlliancesReturn;
+      function Harness() {
+        hook = useAlliances({
+          listAlliances: async () => [ALLIANCE],
+          listSharedChannels: async () => [{ ...CHANNEL, unreachable: down }],
+          getChannelMessages: () => (down ? Promise.reject(DOWN) : Promise.resolve([])),
+          sendChannelMessage: async () => {},
+          onError: () => {},
+        });
+        return null;
+      }
+      const m = await mount(<Harness />);
+      await act(async () => { await hook.loadAlliances(); });
+      await act(async () => { await hook.selectAllianceChannel(ALLIANCE, CHANNEL); });
+      expect(hook.selectedAllianceChannel?.channel.unreachable).toBe(true);
+      down = false;
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_500); });
+      expect(hook.allianceChannels.al1[0].unreachable).toBe(false);
+      expect(hook.selectedAllianceChannel?.channel.unreachable).toBe(false);
+      m.done();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("with the owner down, stickers, files, voice and polls show disabled with that reason", async () => {
+    const m = await mount(
+      <AllianceView
+        selectedAllianceChannel={{ alliance_id: "al1", alliance_name: "Patto 618", channel: { ...CHANNEL, unreachable: true } }}
+        allianceMessages={[]}
+        inputText=""
+        knownDisplayNames={new Set()}
+        myDisplayName={null}
+        onInputTextChange={() => {}}
+        onSendAllianceMessage={() => {}}
+        onOpenImage={() => {}}
+        scrollback={{ ref: { current: null }, onScroll: () => {} }}
+      />,
+    );
+    const disabled = [...m.host.querySelectorAll("button[disabled]")].map((b) => b.getAttribute("title") ?? "");
+    expect(disabled.some((t) => t.includes("Orbita 8"))).toBe(true);
+    m.done();
+  });
+
+  it("a file a failed send put back stays listed while the owner is down", async () => {
+    const pending = new File(["x"], "plan.pdf");
+    const files = { files: [{ order: 0, file: pending, objectUrl: "", asFile: true }], add: () => {}, remove: () => {}, toggleAsFile: () => {}, take: () => { throw new Error("not here"); } };
+    const m = await mount(
+      <AllianceView
+        selectedAllianceChannel={{ alliance_id: "al1", alliance_name: "Patto 618", channel: { ...CHANNEL, unreachable: true } }}
+        allianceMessages={[]}
+        inputText=""
+        knownDisplayNames={new Set()}
+        myDisplayName={null}
+        onInputTextChange={() => {}}
+        onSendAllianceMessage={() => {}}
+        onOpenImage={() => {}}
+        scrollback={{ ref: { current: null }, onScroll: () => {} }}
+        files={files}
+      />,
+    );
+    expect(m.host.textContent).toContain("plan.pdf");
+    expect(m.host.querySelector("input[type=file]")).toBeNull();
+    m.done();
+  });
+
+  it("the view says so and the composer cannot send", async () => {
+    const m = await mount(
+      <AllianceView
+        selectedAllianceChannel={{ alliance_id: "al1", alliance_name: "Patto 618", channel: { ...CHANNEL, unreachable: true } }}
+        allianceMessages={[]}
+        inputText="hello"
+        knownDisplayNames={new Set()}
+        myDisplayName={null}
+        onInputTextChange={() => {}}
+        onSendAllianceMessage={() => {}}
+        onOpenImage={() => {}}
+        scrollback={{ ref: { current: null }, onScroll: () => {} }}
+      />,
+    );
+    expect(m.host.querySelector(".alliance-unreachable-note")?.textContent).toContain("Orbita 8");
+    expect((m.host.querySelector(".composer-send") as HTMLButtonElement).disabled).toBe(true);
+    m.done();
+  });
+});
