@@ -79,6 +79,7 @@ export interface AllianceScrollback {
 }
 
 const ALLIANCE_POLL_MS = 8000;
+const ALLIANCE_RECHECK_MS = 10000;
 
 export function useAlliances(deps: AllianceDeps): AlliancesReturn {
   const [userAlliances, setUserAlliances] = useState<AllianceInfo[]>([]);
@@ -141,18 +142,48 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
 
   // A channel whose owning hub stopped answering is kept, marked, so it shows
   // disabled with the reason rather than failing quietly (Wavvon-clients#1095).
-  function markUnreachable(allianceId: string, channelId: string) {
+  // The mark goes as soon as the owner answers again.
+  function setReachability(allianceId: string, channelId: string, unreachable: boolean) {
     setAllianceChannels((prev) => {
       const list = prev[allianceId];
-      if (!list) return prev;
-      return { ...prev, [allianceId]: list.map((c) => (c.channel_id === channelId ? { ...c, unreachable: true } : c)) };
+      if (!list?.some((c) => c.channel_id === channelId && !!c.unreachable !== unreachable)) return prev;
+      return { ...prev, [allianceId]: list.map((c) => (c.channel_id === channelId ? { ...c, unreachable } : c)) };
     });
     setSelectedAllianceChannel((sel) =>
-      sel && sel.alliance_id === allianceId && sel.channel.channel_id === channelId
-        ? { ...sel, channel: { ...sel.channel, unreachable: true } }
+      sel && sel.alliance_id === allianceId && sel.channel.channel_id === channelId && !!sel.channel.unreachable !== unreachable
+        ? { ...sel, channel: { ...sel.channel, unreachable } }
         : sel,
     );
   }
+
+  function markUnreachable(allianceId: string, channelId: string) {
+    setReachability(allianceId, channelId, true);
+  }
+
+  // While any channel is marked, its alliance's list is asked again now and
+  // then: the member's hub asks each owner live, so the list says when one is
+  // back, for channels that cannot be opened to find out.
+  const markedAlliances = Object.entries(allianceChannels)
+    .filter(([, list]) => list.some((c) => c.unreachable))
+    .map(([id]) => id)
+    .sort()
+    .join(",");
+  useEffect(() => {
+    if (!markedAlliances) return;
+    const ids = markedAlliances.split(",");
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      for (const id of ids) {
+        deps.listSharedChannels(id)
+          .then((list) => {
+            for (const c of list) setReachability(id, c.channel_id, !!c.unreachable);
+          })
+          .catch(() => {});
+      }
+    }, ALLIANCE_RECHECK_MS);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [markedAlliances]);
 
   /** Runs a call against the open channel, marking it on an unreachable owner. */
   async function onChannel<T>(allianceId: string, channelId: string, run: () => Promise<T>): Promise<T> {
@@ -205,8 +236,11 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
     const timer = setInterval(() => {
       if (document.hidden) return;
       deps.getChannelMessages(allianceId, channelId)
-        .then((fresh) => { if (seq === openSeqRef.current) setAllianceMessages((prev) => mergeMissedMessages(prev, fresh)); })
-        .catch(() => {});
+        .then((fresh) => {
+          setReachability(allianceId, channelId, false);
+          if (seq === openSeqRef.current) setAllianceMessages((prev) => mergeMissedMessages(prev, fresh));
+        })
+        .catch((e) => { if (isAllianceOwnerUnreachable(e)) markUnreachable(allianceId, channelId); });
     }, ALLIANCE_POLL_MS);
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
