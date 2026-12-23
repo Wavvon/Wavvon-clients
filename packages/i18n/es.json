@@ -269,6 +269,7 @@
   "color_picker.apply": "Aplicar",
   "composer.attach": "Adjuntar archivo",
   "composer.file_too_large": "«{name}» es demasiado grande: este hub admite archivos de hasta {max}.",
+  "composer.file_too_large_on": "“{name}” es demasiado grande: {hub}, que aloja este canal, acepta archivos de hasta {max}.",
   "composer.create_poll": "Crear encuesta",
   "composer.dm_placeholder": "Escribe un mensaje",
   "composer.emoji": "Emoji",
