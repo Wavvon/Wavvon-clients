@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import i18n from "@wavvon/i18n";
-import { ownerHubUrl, readFileAsB64, refuseOversize, smallerCap, type AttachmentRef } from "@wavvon/ui";
+import { ownerHub, readFileAsB64, refuseOversize, refuseOversizeShared, type AttachmentRef } from "@wavvon/ui";
 
 /** The shell answers an i18n key for a hub that has no such route (an older
  *  hub); the reader gets it in their language. */
@@ -25,13 +25,13 @@ async function checkAllianceSize(allianceId: string, channelId: string, file: Fi
   const [own, owner] = await Promise.all([
     capAt(null),
     Promise.all([
-      invoke<{ channel_id: string; hub_public_key: string }[]>("list_alliance_shared_channels", { allianceId }),
+      invoke<{ channel_id: string; hub_public_key: string; hub_name?: string }[]>("list_alliance_shared_channels", { allianceId }),
       invoke<{ hub_public_key: string; hub_url: string }[]>("get_alliance_members", { allianceId }),
     ])
-      .then(([channels, members]) => ownerHubUrl(channels, members, channelId))
-      .then((url) => (url ? capAt(url) : null), () => null),
+      .then(([channels, members]) => ownerHub(channels, members, channelId))
+      .then(async (hub) => (hub ? { cap: await capAt(hub.url), name: hub.name } : null), () => null),
   ]);
-  refuseOversize(file, smallerCap(own, owner));
+  refuseOversizeShared(file, own, owner);
 }
 
 export async function uploadAttachment(channelId: string, file: File, asFile = false): Promise<AttachmentRef> {
