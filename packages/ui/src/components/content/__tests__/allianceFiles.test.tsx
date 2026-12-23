@@ -45,7 +45,7 @@ async function mount(files?: PendingFilesState, onSendVoice?: (f: File) => Promi
 describe("files and voice messages in an alliance channel (Wavvon-clients#843)", () => {
   beforeAll(async () => { await initI18n("en"); });
 
-  it("offers attaching and recording where the hubs carry files, and neither elsewhere", async () => {
+  it("offers attaching and recording where the hubs carry files, and shows attaching disabled elsewhere", async () => {
     const hold = `[aria-label="${i18n.t("voice_message.hold")}"]`;
     const more = `[aria-label="${i18n.t("composer.more_actions")}"]`;
     const withFiles = await mount(FILES, async () => {});
@@ -55,8 +55,13 @@ describe("files and voice messages in an alliance channel (Wavvon-clients#843)",
     const without = await mount();
     const btn = without.querySelector(more) as HTMLButtonElement | null;
     if (btn) await act(async () => { btn.click(); });
-    expect(without.textContent).not.toContain(i18n.t("composer.attach"));
-    expect(without.querySelector(hold)).toBeNull();
+    // Disabled with the reason, not hidden (Wavvon-clients#1097).
+    const attach = [...without.querySelectorAll(".composer-more-item")].find((b) => b.textContent?.includes(i18n.t("composer.attach"))) as HTMLButtonElement;
+    expect(attach.disabled).toBe(true);
+    expect(attach.title).toBe(i18n.t("errors.hub_too_old"));
+    const voice = without.querySelector(hold) as HTMLButtonElement;
+    expect(voice.disabled).toBe(true);
+    expect(voice.title).toBe(i18n.t("errors.hub_too_old"));
   });
 
   it("sends a message with files and no text", async () => {
