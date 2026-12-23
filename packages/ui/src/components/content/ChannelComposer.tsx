@@ -281,8 +281,10 @@ export function ChannelComposer({
             />
           </div>
           <div className="composer-actions">
-            {(files || attach) && onSendVoice && (
+            {(files || attach) && onSendVoice ? (
               <VoiceRecordButton onSend={onSendVoice} onError={onVoiceError ?? (() => {})} disabled={sendDisabled} />
+            ) : unsupportedReason && (
+              <VoiceRecordButton onSend={() => {}} onError={() => {}} disabledReason={unsupportedReason} />
             )}
             {stickers ? <StickerPicker {...stickers} /> : unsupportedReason && <StickerButtonUnavailable reason={unsupportedReason} />}
             <EmojiPicker

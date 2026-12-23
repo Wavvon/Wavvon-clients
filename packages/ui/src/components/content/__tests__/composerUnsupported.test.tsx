@@ -11,7 +11,7 @@ import { ChannelComposer } from "../ChannelComposer";
 describe("a composer on a hub that cannot do it here (Wavvon-clients#1097)", () => {
   beforeAll(async () => { await initI18n("en"); });
 
-  it("shows attach, poll and stickers disabled with the reason, not hidden", async () => {
+  it("shows attach, poll, stickers and voice messages disabled with the reason, not hidden", async () => {
     const host = document.createElement("div");
     document.body.appendChild(host);
     await act(async () => {
@@ -29,6 +29,9 @@ describe("a composer on a hub that cannot do it here (Wavvon-clients#1097)", () 
     const sticker = host.querySelector(`[aria-label="${i18n.t("stickers.picker.open")}"]`) as HTMLButtonElement;
     expect(sticker.disabled).toBe(true);
     expect(sticker.title).toBe("Too old");
+    const voice = host.querySelector(`[aria-label="${i18n.t("voice_message.hold")}"]`) as HTMLButtonElement;
+    expect(voice.disabled).toBe(true);
+    expect(voice.title).toBe("Too old");
     await act(async () => { (host.querySelector(`[aria-label="${i18n.t("composer.more_actions")}"]`) as HTMLButtonElement).click(); });
     const items = [...host.querySelectorAll(".composer-more-item")] as HTMLButtonElement[];
     expect(items.map((b) => [b.disabled, b.title])).toEqual([[true, "Too old"], [true, "Too old"]]);

@@ -59,7 +59,9 @@ describe("files and voice messages in an alliance channel (Wavvon-clients#843)",
     const attach = [...without.querySelectorAll(".composer-more-item")].find((b) => b.textContent?.includes(i18n.t("composer.attach"))) as HTMLButtonElement;
     expect(attach.disabled).toBe(true);
     expect(attach.title).toBe(i18n.t("errors.hub_too_old"));
-    expect(without.querySelector(hold)).toBeNull();
+    const voice = without.querySelector(hold) as HTMLButtonElement;
+    expect(voice.disabled).toBe(true);
+    expect(voice.title).toBe(i18n.t("errors.hub_too_old"));
   });
 
   it("sends a message with files and no text", async () => {
