@@ -513,18 +513,12 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   async function handleUserDm(u: User) {
     setUserContextMenu(null);
     if (u.public_key === publicKey) return;
-    try {
-      const conv = await invoke<Conversation>("create_conversation", {
-        members: [u.public_key],
-        memberHubs: {},
-      });
-      const list = await invoke<Conversation[]>("list_conversations");
-      setConversations(list);
-      setView("dms");
-      selectConversation(conv);
-    } catch (e) {
-      setError(String(e));
-    }
+    // Our home hub may never have heard of them: say where they were met.
+    const hubUrl = hubs.find((h) => h.hub_id === activeHubId)?.hub_url;
+    await dms.handleStartConversation(
+      u.public_key,
+      hubUrl ? { hubUrl, identityId: u.public_key, displayName: u.display_name } : undefined,
+    );
   }
 
   async function handleUserAddFriend(u: User) {

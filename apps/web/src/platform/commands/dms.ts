@@ -69,14 +69,22 @@ export async function listConversations(): Promise<Conversation[]> {
   return (await onDmHub((d) => d.conversations())) as unknown as Conversation[];
 }
 
-/** `via` is for a person found through an alliance: they are a stranger to our
- *  hub, so it needs their hub's URL to deliver to. */
+/** `via` is where the person was met: the hub on screen, or theirs for someone
+ *  found through an alliance. Our home hub may never have heard of them, so it
+ *  needs that address to find their keys and deliver. */
 export async function createConversation(
   member: string,
   via?: { hubUrl: string },
 ): Promise<Conversation> {
   if (via) rememberPeerHub(member, via.hubUrl);
-  return (await onDmHub((d) => d.createConversation(member, via))) as unknown as Conversation;
+  // Met on the home hub itself: they are local there, with no other address.
+  const { hubUrl: own } = await dms();
+  const remote = via && !sameHub(via.hubUrl, own) ? { hubUrl: via.hubUrl } : undefined;
+  return (await onDmHub((d) => d.createConversation(member, remote))) as unknown as Conversation;
+}
+
+function sameHub(a: string, b: string): boolean {
+  return a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
 }
 
 /** Where a person on another hub is reached, kept so that a conversation made

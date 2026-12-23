@@ -61,3 +61,45 @@ test("a first DM from another hub appears at once with the sender's name", async
     await b.context.close();
   }
 });
+
+test("a first DM reaches someone met on another hub", async ({ page, browser }) => {
+  test.skip(!SECOND, "needs a second hub: set WAVVON_E2E_SECOND_HUB_URL");
+  test.setTimeout(180000);
+  const [rosa, milo] = [uniqueName("Rosa"), uniqueName("Milo")];
+
+  await page.goto("/");
+  await expectInHub(page);
+  await joinSecond(page, SECOND!);
+  const { code } = await callOn<{ code: string }>(page, SECOND!, "/invites", {});
+
+  // Rosa's home hub, the first one, has never heard of Milo.
+  const a = await newMemberPage(browser, rosa);
+  const b = await newMemberPage(browser, milo, { url: SECOND!, inviteCode: code });
+  try {
+    await joinSecond(a.page, `${SECOND}/join/${code}`);
+    await a.page.locator("li.user-list-item", { hasText: milo }).first().click({ button: "right" });
+    await a.page.locator(".context-menu").getByText("Direct message").click();
+    await expect(a.page.locator("li.channel-item", { hasText: milo })).toBeVisible({ timeout: 15000 });
+    const box = a.page.getByPlaceholder("Write a message");
+    await box.fill("hello Milo");
+    await box.press("Enter");
+    // Encrypted: Milo's keys were found on the hub where they met.
+    await expect(a.page.getByText("hello Milo")).toBeVisible({ timeout: 15000 });
+    await expect(a.page.getByRole("dialog")).toHaveCount(0);
+
+    await b.page.getByTitle("Direct Messages").first().click();
+    const row = b.page.locator("li.channel-item", { hasText: rosa });
+    await expect(row).toBeVisible({ timeout: 15000 });
+    await row.click();
+    await expect(b.page.getByText("hello Milo")).toBeVisible({ timeout: 15000 });
+
+    // Read while looking at it: nothing left unread, here or after leaving.
+    await box.fill("still there?");
+    await box.press("Enter");
+    await expect(b.page.getByText("still there?")).toBeVisible({ timeout: 15000 });
+    await expect(row.locator(".channel-unread-dot")).toHaveCount(0);
+  } finally {
+    await a.context.close();
+    await b.context.close();
+  }
+});

@@ -12,6 +12,7 @@ import type { Conversation, DmMessage } from "@shared/types";
 const DM_ATTACHMENTS_CAP_B64 = 3 * 1024 * 1024;
 
 interface UseDmsParams {
+  view: "channels" | "dms";
   setUnreadDms: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
   /** App-side navigation on entering a conversation (deselect channel, switch view). */
   onConversationSelected: () => void;
@@ -39,6 +40,7 @@ function toDmMessages(msgs: Awaited<ReturnType<typeof getDmMessages>>): DmMessag
 // Encryption is transparent here — getDmMessages/sendDm handle it in the
 // platform command layer.
 export function useDms({
+  view,
   setUnreadDms,
   onConversationSelected,
   showHubError,
@@ -59,6 +61,8 @@ export function useDms({
   // An answer that came while this device was closed.
   useEffect(() => { void checkGuardianAnswers().catch(() => {}); }, []);
   const selectedConvRef = useRef<Conversation | null>(null);
+  const viewRef = useRef(view);
+  useEffect(() => { viewRef.current = view; }, [view]);
   useEffect(() => {
     selectedConvRef.current = selectedConversation;
   }, [selectedConversation]);
@@ -199,7 +203,8 @@ export function useDms({
     const m = raw as Record<string, unknown>;
     const convId = m.conversation_id as string | undefined;
     if (!convId) return;
-    setUnreadDms((prev) => ({ ...prev, [convId]: true }));
+    const lookingHere = viewRef.current === "dms" && selectedConvRef.current?.id === convId;
+    if (!lookingHere) setUnreadDms((prev) => ({ ...prev, [convId]: true }));
     // The home hub may have learned the sender's new name with this message.
     getConversation(convId).then(putConversation).catch(() => {});
     // A friend's answer to a guardian invitation arrives as a DM like any other.
