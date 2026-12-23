@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { DirectoryError } from "@wavvon/sdk";
+import { DirectoryError, publishListing, unpublishListing } from "@wavvon/sdk";
 import type { IdentityListingDoc } from "@wavvon/core";
 import type { DirectoryActions } from "@wavvon/ui";
-import type { IdentityRecord } from "@identity/index";
+import { identityKeys, isMasterDevice, type IdentityRecord } from "@identity/index";
 import { asHubApiError, fetchWithTimeout, getHomeHubDesignation } from "@platform";
+import { SESSION_RETRY } from "../../platform/hubClients";
 
 async function failure(res: Response): Promise<Error> {
   const body = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -22,10 +23,10 @@ async function asked<T>(directory: string, run: () => Promise<T>): Promise<T> {
 /** The invite-directory listing of `account`, routed to its first home hub.
  *  Null until the home hub is known.
  *
- *  A listing is signed by the key its URL names, and an identity id is the
- *  public half of a genesis key that no longer exists (identity-control.md
- *  §3): until the directory takes a controller signature with the chain,
- *  publishing is off with that reason, and an existing listing still reads. */
+ *  The listing is filed under the identity id, carries the control chain and
+ *  is signed by the controller key (invite-directory.md §1), so only the
+ *  master device publishes it; elsewhere the switch is off with that reason,
+ *  and an existing listing still reads. */
 export function useDirectoryListing(account: IdentityRecord, directoryUrl: string | null) {
   const { t } = useTranslation();
   const pubkey = account.id;
@@ -51,11 +52,22 @@ export function useDirectoryListing(account: IdentityRecord, directoryUrl: strin
       if (!res.ok) throw await failure(res);
       return ((await res.json()) as { doc: IdentityListingDoc }).doc;
     };
-    const unavailable = async () => {
-      await asked(base, () => Promise.reject(new Error(t("findable.unavailable"))));
+    const directory = { directory: base, retry: SESSION_RETRY };
+    const actions: DirectoryActions = {
+      load,
+      publish: async (fields) => {
+        const keys = await identityKeys(account);
+        await asked(base, () =>
+          publishListing(keys, { ...fields, kind: "person", contact: { home_hub: homeHub! } }, directory));
+      },
+      unpublish: async () => {
+        const keys = await identityKeys(account);
+        await asked(base, () => unpublishListing(keys, directory));
+      },
     };
-    const actions: DirectoryActions = { load, publish: unavailable, unpublish: unavailable };
-    const disabledReason = !homeHub ? t("findable.no_home_hub") : t("findable.unavailable");
+    const disabledReason = !isMasterDevice(account)
+      ? t("findable.no_master")
+      : !homeHub ? t("findable.no_home_hub") : null;
     return { actions, homeHub, disabledReason };
-  }, [directoryUrl, homeHub, pubkey, t]);
+  }, [directoryUrl, homeHub, pubkey, account, t]);
 }
