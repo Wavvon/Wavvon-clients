@@ -8969,6 +8969,7 @@ a.embed-title:hover {
 .sticker-picker-popup { width: 340px; }
 .sticker-picker-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
 .sticker-picker-note { font-size: var(--text-sm); padding: 8px 2px; }
+.sticker-picker-refusal { margin: 0 0 6px; font-size: var(--text-sm); }
 .sticker-grid { grid-template-columns: repeat(4, 1fr); max-height: 240px; overflow-y: auto; }
 .sticker-cell { position: relative; display: inline-flex; }
 .sticker-cell-btn { padding: 4px; }
