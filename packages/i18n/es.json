@@ -1059,7 +1059,7 @@
   "settings.account.devices.claim_wants_to_link": "quiere vincularse",
   "settings.account.devices.copy_code_button": "Copiar código",
   "settings.account.devices.desktop_hint": "¿Usas la aplicación de escritorio? Inicia la vinculación aquí, luego elige “Vincular a un dispositivo” en la primera pantalla de la aplicación y pega el código.",
-  "settings.account.devices.error_expired": "La oferta de vinculación ha caducado. Vuelve a intentarlo.",
+  "settings.account.devices.error_expired": "Este código de vinculación ya no es válido. Restablece y vincula de nuevo con otro.",
   "settings.account.devices.linked_prefix": "Vinculado",
   "settings.account.devices.linking": "Vinculando…",
   "settings.account.devices.name_label": "Nombre de este dispositivo",
