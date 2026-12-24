@@ -256,9 +256,9 @@ export function useDms({
     const convId = m.conversation_id as string | undefined;
     if (!convId) return;
     const at = typeof m.timestamp === "number" ? m.timestamp : Infinity;
-    // Sent from another device of ours: nothing to read.
-    const own = m.sender === getActiveAccountId();
-    if (!own) received(convId, at, m.message_id as string | undefined);
+    // Sent from another device of ours: it may answer what is unread here.
+    if (m.sender === getActiveAccountId()) askAgain(convId);
+    else received(convId, at, m.message_id as string | undefined);
     // The home hub may have learned the sender's new name with this message.
     getConversation(convId).then(putConversation).catch(() => {});
     // A friend's answer to a guardian invitation arrives as a DM like any other.

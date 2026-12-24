@@ -305,6 +305,23 @@ mod tests {
         assert!(sent.contains("authorization: bearer tok"), "{sent}");
     }
 
+    /// The frontend words a refusal by its text, so the SDK's sentence about
+    /// its attempts must not be around it (Wavvon-clients#1125).
+    #[test]
+    fn a_hub_that_kept_failing_is_quoted() {
+        let kept_failing = |body: &str| Error::Transient {
+            attempts: 3,
+            last: "HTTP 502".into(),
+            answer: Some(wavvon_sdk::client::HubResponse {
+                status: 502,
+                body: body.into(),
+            }),
+        };
+        let words = "No home hub of that master could be reached";
+        assert_eq!(sdk_error_text(&kept_failing(words)), words);
+        assert!(sdk_error_text(&kept_failing("")).contains("HTTP 502"));
+    }
+
     #[tokio::test]
     async fn a_refusal_is_the_hubs_own_words() {
         let (hub, seen) = hub(vec![(403, "not yours")]).await;

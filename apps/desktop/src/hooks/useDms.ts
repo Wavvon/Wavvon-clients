@@ -425,7 +425,9 @@ export function useDms({
   // hubs, and their events come from there.
   const onDmEvent = useCallback(
     (conversationId: string, msg: DmMessage) => {
-      if (msg.sender !== publicKeyRef.current) marksRef.current.received(conversationId, msg.timestamp ?? Infinity, msg.message_id ?? undefined);
+      // Sent from another device of ours: it may answer what is unread here.
+      if (msg.sender === publicKeyRef.current) marksRef.current.askAgain(conversationId);
+      else marksRef.current.received(conversationId, msg.timestamp ?? Infinity, msg.message_id ?? undefined);
       // The home hub may have learned the sender's new name with this message.
       invoke<Conversation[]>("list_conversations").then(setConversations).catch(() => {});
       // A friend's answer to a guardian invitation arrives as a DM like any other.

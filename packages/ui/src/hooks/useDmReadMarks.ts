@@ -158,8 +158,13 @@ export function useDmReadMarks({ storageKey, me, conversations, newestMessages, 
     }
   }, [conversations, me, storageKey, markUnread, markRead]);
 
-  /** The connection was lost: what the lists say is not the whole story. */
-  const askAgain = useCallback(() => { asked.current = {}; }, []);
+  /** Reads the newest messages again with the next list, though nothing moved
+   *  in it: after a lost connection for all of them, or for one we answered
+   *  from another device, since its time is in whole seconds. */
+  const askAgain = useCallback((id?: string) => {
+    if (id) delete asked.current[id];
+    else asked.current = {};
+  }, []);
 
   return { received, undelivered, markRead, askAgain };
 }

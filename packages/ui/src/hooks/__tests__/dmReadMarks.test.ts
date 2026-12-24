@@ -117,6 +117,25 @@ describe("useDmReadMarks", () => {
     expect(open.result.current.unread).toEqual({});
   });
 
+  it("takes the badge away when another device answers in the same second", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    localStorage.setItem(KEY, JSON.stringify({ since: 100, read: { c: now - 30 }, seen: { c: [] } }));
+    const log = [msg("peer", now)];
+    const result = {} as { current: Shown; list: () => void };
+    function Probe() {
+      const [unread, setUnreadDms] = useState<Record<string, boolean>>({});
+      const [conversations, setConversations] = useState([{ id: "c", created_at: 1, last_activity_at: now }]);
+      result.list = () => setConversations((prev) => [...prev]);
+      result.current = { unread, ...useDmReadMarks({ storageKey: KEY, me: "me", conversations, newestMessages: async () => [...log], isLooking: () => false, setUnreadDms }) };
+      return null;
+    }
+    await act(async () => createRoot(document.createElement("div")).render(createElement(Probe)));
+    expect(result.current.unread).toEqual({ c: true });
+    log.push(msg("me", now));
+    await act(async () => { result.current.askAgain("c"); result.list(); });
+    expect(result.current.unread).toEqual({});
+  });
+
   it("goes by the time with a hub that sends no message id, and only on the other person's messages", async () => {
     const { result } = await mount(200, null);
     act(() => result.current.markRead("c", [msg("peer", 250), msg("me", 400)]));
