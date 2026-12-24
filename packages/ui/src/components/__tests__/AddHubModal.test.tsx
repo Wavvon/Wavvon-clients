@@ -30,6 +30,8 @@ describe("AddHubModal connect button", () => {
 
   it("waits for an address", () => {
     expect(disabled(render("  "))).toBe(true);
+    expect(disabled(render("wavvon://"))).toBe(true);
+    expect(disabled(render("wavvon://hub.example"))).toBe(false);
     expect(disabled(render("hub.example"))).toBe(false);
   });
 });

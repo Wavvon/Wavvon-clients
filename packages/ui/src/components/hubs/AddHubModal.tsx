@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { parseHubInput } from "@wavvon/core";
+import { hasHubAddress, parseHubInput } from "@wavvon/core";
 import { FocusTrap } from "../FocusTrap";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 import { hubErrorText } from "../../utils/hubErrorText";
@@ -31,7 +31,7 @@ export function AddHubModal({ hubUrl, onHubUrlChange, hubPreview, loading, error
   const { t } = useTranslation();
   // The hint asks for an invite link, so it has nothing to say once the
   // address already carries one.
-  const empty = hubUrl.trim() === "";
+  const empty = !hasHubAddress(hubUrl);
   const carriesInvite = !!parseHubInput(hubUrl)?.inviteCode;
   return (
     <div className="modal-overlay join-flow-overlay" onClick={onClose}>

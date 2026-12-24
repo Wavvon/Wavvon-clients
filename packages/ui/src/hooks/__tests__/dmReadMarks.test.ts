@@ -136,6 +136,16 @@ describe("useDmReadMarks", () => {
     expect(result.current.unread).toEqual({});
   });
 
+  it("does not take the notice this app sent about an unopened message for an answer", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const log = [msg("peer", now - 20), msg("peer", now - 10), { ...msg("me", now - 5), unopened: [`peer-${now - 10}`] }];
+    for (const seen of [undefined, { c: ["earlier"] }]) {
+      localStorage.setItem(KEY, JSON.stringify({ since: 100, read: {}, seen }));
+      expect((await mount(now - 5, log)).result.current.unread).toEqual({ c: true });
+      expect((await mount(now - 5, log)).result.current.unread).toEqual({ c: true });
+    }
+  });
+
   it("goes by the time with a hub that sends no message id, and only on the other person's messages", async () => {
     const { result } = await mount(200, null);
     act(() => result.current.markRead("c", [msg("peer", 250), msg("me", 400)]));

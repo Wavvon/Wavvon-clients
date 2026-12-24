@@ -1,4 +1,4 @@
-export { parseHubInput, buildInviteLink, inviteCodeFromPath, inviteFromSearch, displayHubAddress } from "./parseHubInput";
+export { hasHubAddress, parseHubInput, buildInviteLink, inviteCodeFromPath, inviteFromSearch, displayHubAddress } from "./parseHubInput";
 export type { HubInputResult, InviteParamResult } from "./parseHubInput";
 export * from "./audio";
 export * from "./apps";

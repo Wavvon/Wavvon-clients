@@ -122,6 +122,11 @@ export function buildInviteLink(hubUrl: string, inviteCode: string): string {
   return `${isLocal ? "http" : "https"}://${host}/join/${inviteCode}`;
 }
 
+/** Whether something is typed besides a scheme, so there is an address to ask. */
+export function hasHubAddress(raw: string): boolean {
+  return !/^(\w+:\/*)?$/.test(raw.trim());
+}
+
 export function parseHubInput(raw: string): HubInputResult | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;

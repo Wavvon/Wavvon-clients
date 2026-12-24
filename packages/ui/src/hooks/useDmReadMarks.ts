@@ -30,6 +30,8 @@ interface MessageLike {
   created_at: number;
   /** No home hub of the other person took it. */
   delivery_failed?: boolean;
+  /** The notice an app sends by itself about messages it could not open. */
+  unopened?: string[];
 }
 
 interface ConversationLike {
@@ -143,7 +145,9 @@ export function useDmReadMarks({ storageKey, me, conversations, newestMessages, 
       const readTo = marks.read[c.id] ?? 0;
       if (asked.current[c.id] === at || at <= marks.since || (at <= readTo && !(marks.seen?.[c.id] && at > late))) continue;
       asked.current[c.id] = at;
-      deps.current.newestMessages(c.id).then((messages) => {
+      deps.current.newestMessages(c.id).then((all) => {
+        // A notice of ours is no answer: the app sent it, and nobody read anything.
+        const messages = all.filter((m) => m.sender !== me || !m.unopened);
         if (deps.current.isLooking(c.id)) return;
         const now = load(storageKey);
         const seen = now.seen?.[c.id];

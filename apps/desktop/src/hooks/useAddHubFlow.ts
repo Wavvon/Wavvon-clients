@@ -117,6 +117,9 @@ export function useAddHubFlow({
     };
   }, [hubUrl, showAddHub, showWelcome]);
 
+  // The shell's one error line may still hold something from before the dialog.
+  useEffect(() => { if (showAddHub) setError(null); }, [showAddHub, setError]);
+
   async function handleAddHub(challengeToken?: string, applicationSeen = false) {
     setLoading(true);
     setError(null);
