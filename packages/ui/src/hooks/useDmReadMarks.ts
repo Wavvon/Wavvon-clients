@@ -139,9 +139,10 @@ export function useDmReadMarks({ storageKey, me, conversations, newestMessages, 
         const waiting = (seen ? messages.slice(answered + 1).filter((m) => !seen.includes(m.id)) : messages.slice(-1).filter((m) => m.created_at > readTo))
           .some((m) => m.sender !== me && m.created_at > marks.since);
         if (waiting) markUnread(c.id);
+        else if (answered >= 0) markRead(c.id);
       }).catch(() => { delete asked.current[c.id]; });
     }
-  }, [conversations, me, storageKey, markUnread]);
+  }, [conversations, me, storageKey, markUnread, markRead]);
 
   /** The connection was lost: what the lists say is not the whole story. */
   const askAgain = useCallback(() => { asked.current = {}; }, []);

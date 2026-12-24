@@ -92,6 +92,16 @@ describe("useDmReadMarks", () => {
     expect((await mount(now - 5, [...elsewhere, msg("peer", now - 5)])).result.current.unread).toEqual({ c: true });
   });
 
+  it("takes the badge away once another device has answered", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const { result } = await mount(200, null);
+    act(() => result.current.markRead("c", [msg("peer", now - 30)]));
+    act(() => result.current.received("c", now - 20, `peer-${now - 20}`));
+    expect(result.current.unread).toEqual({ c: true });
+    const answered = [msg("peer", now - 30), msg("peer", now - 20), msg("me", now - 10)];
+    expect((await mount(now - 10, answered)).result.current.unread).toEqual({});
+  });
+
   it("goes by the time with a hub that sends no message id, and only on the other person's messages", async () => {
     const { result } = await mount(200, null);
     act(() => result.current.markRead("c", [msg("peer", 250), msg("me", 400)]));
