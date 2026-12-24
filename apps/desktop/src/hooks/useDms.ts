@@ -1,9 +1,9 @@
 import { useState, useRef, useCallback, useEffect, useMemo, type RefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import i18n from "@wavvon/i18n";
-import { dmPeerNames, readFileAsB64, useDmDrafts, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
+import { dmPeerNames, readFileAsB64, useDmDrafts, useDmReadMarks, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
 import { MAX_ATTACHMENT_BYTES } from "../constants";
-import { dmNotices, onDmNotice, NO_HOME_HUB, NOT_ON_HOME_HUB } from "../identity/status";
+import { dmNotices, onDmNotice, onIdentityStatus, NO_HOME_HUB, NOT_ON_HOME_HUB } from "../identity/status";
 import { answerGuardianInvite, checkGuardianAnswers, guardianAnswers as readGuardianAnswers, onGuardianInvitesChanged } from "../identity/guardianInvites";
 import type { Conversation, DmMessage, DmMessageFull, Attachment } from "../types";
 
@@ -83,6 +83,7 @@ export interface DmsReturn {
   handleSendItem: (conversationId: string, item: DmItemMessage) => Promise<void>;
   handleSendVoice: (file: File) => Promise<void>;
   onDmEvent: (conversationId: string, msg: DmMessage) => void;
+  onDmHubStatus: (hubId: string, connected: boolean) => void;
   onDmMemberChanged: (payload: {
     hub_id: string;
     conversation_id: string;
@@ -131,6 +132,29 @@ export function useDms({
   const [dmMessages, setDmMessages] = useState<Record<string, DmMessage[]>>({});
   const [encryptionWarning, setEncryptionWarning] = useState<EncryptionWarning | null>(null);
   const [dmSecurity, setDmSecurity] = useState<DmSecurityState | null>(null);
+
+  const lookingAt = (id: string) => viewRef.current === "dms" && selectedConversationIdRef.current === id;
+  const marks = useDmReadMarks({
+    storageKey: `wavvon:acct:${accountId ?? ""}:wavvon.dmReadUpTo`,
+    me: publicKeyRef.current,
+    conversations,
+    newestMessages: (conversationId) => invoke<ShellDmMessage[]>("get_dm_messages", { conversationId, limit: 20 }),
+    isLooking: lookingAt,
+    setUnreadDms,
+  });
+  // The event listeners are registered once: they reach this account's marks here.
+  const marksRef = useRef(marks);
+  marksRef.current = marks;
+
+  // The home hubs are where the conversations are: read as soon as they are
+  // known, so what came while the app was closed is counted.
+  const homeHubsRef = useRef("");
+  useEffect(() => onIdentityStatus((s) => {
+    const hubs = s?.homeHubs?.length ? `${s.identityId} ${s.homeHubs.join(" ")}` : "";
+    if (hubs === homeHubsRef.current) return;
+    homeHubsRef.current = hubs;
+    if (hubs) invoke<Conversation[]>("list_conversations").then(setConversations).catch(() => { homeHubsRef.current = ""; });
+  }), []);
 
   // Asked again on every message and device notice, so a change while the
   // conversation is open shows without a reload.
@@ -199,6 +223,7 @@ export function useDms({
           sticker: m.sticker,
         })),
       }));
+      if (lookingAt(conversationId)) marksRef.current.markRead(conversationId, history);
     } catch (e) {
       setError(presentDmError(e));
     }
@@ -235,11 +260,7 @@ export function useDms({
     setDmSecurity(null);
     void checkSecurity(conv);
     clearAllDmTyping();
-    setUnreadDms((prev) => {
-      if (!prev[conv.id]) return prev;
-      const { [conv.id]: _, ...rest } = prev;
-      return rest;
-    });
+    marksRef.current.markRead(conv.id);
     await loadHistory(conv.id);
   }
 
@@ -308,10 +329,10 @@ export function useDms({
     useDmDrafts(selectedConversation?.id ?? null, MAX_ATTACHMENT_BYTES, setError);
 
   // Resolved by whichever button the user presses in EncryptionWarningModal.
-  function confirmUnencrypted(): Promise<boolean> {
+  function confirmUnencrypted(noHomeHub: boolean): Promise<boolean> {
     return new Promise<boolean>((resolve) => {
       setEncryptionWarning({
-        messageKey: "dm.encryption_warning.no_key",
+        messageKey: noHomeHub ? "dm.encryption_warning.no_home_hub" : "dm.encryption_warning.no_key",
         onConfirm: () => { setEncryptionWarning(null); resolve(true); },
         onCancel: () => { setEncryptionWarning(null); resolve(false); },
       });
@@ -351,8 +372,9 @@ export function useDms({
       try {
         await send(false);
       } catch (e) {
-        if (String(e) !== "dm:recipient_has_no_devices") throw e;
-        if (!(await confirmUnencrypted())) return;
+        const noHomeHub = String(e) === "dm:recipient_has_no_home_hub";
+        if (!noHomeHub && String(e) !== "dm:recipient_has_no_devices") throw e;
+        if (!(await confirmUnencrypted(noHomeHub))) return;
         await send(true);
       }
     } catch (e) {
@@ -365,16 +387,23 @@ export function useDms({
     void loadHistory(conv.id);
   }
 
+  // What came while a hub's socket was down never comes over it.
+  const droppedHubs = useRef(new Set<string>());
+  function onDmHubStatus(hubId: string, connected: boolean) {
+    if (!connected) droppedHubs.current.add(hubId);
+    else if (droppedHubs.current.delete(hubId)) {
+      marksRef.current.askAgain();
+      invoke<Conversation[]>("list_conversations").then(setConversations).catch(() => {});
+      const open = selectedConversationIdRef.current;
+      if (open) void loadHistory(open);
+    }
+  }
+
   // Neither handler looks at which hub is open: conversations live on the home
   // hubs, and their events come from there.
   const onDmEvent = useCallback(
     (conversationId: string, msg: DmMessage) => {
-      const lookingHere =
-        viewRef.current === "dms" &&
-        selectedConversationIdRef.current === conversationId;
-      if (!lookingHere && msg.sender !== publicKeyRef.current) {
-        setUnreadDms((prev) => ({ ...prev, [conversationId]: true }));
-      }
+      if (msg.sender !== publicKeyRef.current) marksRef.current.received(conversationId, msg.timestamp ?? Infinity, msg.message_id ?? undefined);
       // The home hub may have learned the sender's new name with this message.
       invoke<Conversation[]>("list_conversations").then(setConversations).catch(() => {});
       // A friend's answer to a guardian invitation arrives as a DM like any other.
@@ -442,6 +471,7 @@ export function useDms({
     handleSendItem,
     handleSendVoice,
     onDmEvent,
+    onDmHubStatus,
     onDmMemberChanged,
   };
 }

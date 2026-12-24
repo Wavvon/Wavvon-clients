@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { getDmMessages, sendDm, createConversation, getConversation, HubApiError, acceptDeviceKey, acceptIdentityHead, dmSecurityState, onDmNotice } from "@platform";
+import { getDmMessages, sendDm, createConversation, getConversation, listConversations, HubApiError, acceptDeviceKey, acceptIdentityHead, dmSecurityState, onDmNotice } from "@platform";
 import { sendDmMessage } from "../platform/commands/dms";
 import { answerGuardianInvite, checkGuardianAnswers, guardianAnswers as readGuardianAnswers, onGuardianInvitesChanged } from "../platform/guardianInvites";
-import { dmPeerNames, readFileAsB64, useDmDrafts, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
+import { dmPeerNames, readFileAsB64, useDmDrafts, useDmReadMarks, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
+import { onIdentityStatus } from "../platform/identityStatus";
+import { accountKey } from "../utils/accountScope";
+import { getActiveAccountId } from "../identity/store";
 import { loadDmPeerNames, rememberDmPeerName } from "../utils/dmPeerNames";
 import type { Conversation, DmMessage } from "@shared/types";
 
@@ -67,6 +70,32 @@ export function useDms({
     selectedConvRef.current = selectedConversation;
   }, [selectedConversation]);
 
+  const lookingAt = (convId: string) => viewRef.current === "dms" && selectedConvRef.current?.id === convId;
+  const { received, markRead, askAgain } = useDmReadMarks({
+    storageKey: accountKey("wavvon.dmReadUpTo"),
+    me: getActiveAccountId(),
+    conversations,
+    newestMessages: (convId) => getDmMessages(convId, undefined, 20),
+    isLooking: lookingAt,
+    setUnreadDms,
+  });
+
+  // The home hubs are where the conversations are: once one is chosen, those
+  // that waited there are ours to show.
+  const homeHubsRef = useRef("");
+  useEffect(() => onIdentityStatus((s) => {
+    const hubs = (s?.homeHubs ?? []).join(" ");
+    if (hubs === homeHubsRef.current) return;
+    homeHubsRef.current = hubs;
+    if (hubs) listConversations().then(setConversations).catch(() => {});
+  }), []);
+
+  /** Shows the log just read; what is on screen is read. */
+  function showLog(convId: string, msgs: Awaited<ReturnType<typeof getDmMessages>>) {
+    setDmMessages((prev) => ({ ...prev, [convId]: toDmMessages(msgs) }));
+    if (lookingAt(convId)) markRead(convId, msgs);
+  }
+
   // Asked again on every message and device notice, so a change while the
   // conversation is open shows without a reload.
   async function checkSecurity(conv: Conversation) {
@@ -101,9 +130,7 @@ export function useDms({
     const conv = selectedConvRef.current;
     if (!conv) return;
     await answerGuardianInvite(conv.id, inviterId, accept);
-    getDmMessages(conv.id).then((msgs) => {
-      setDmMessages((prev) => ({ ...prev, [conv.id]: toDmMessages(msgs) }));
-    }).catch(() => {});
+    getDmMessages(conv.id).then((msgs) => showLog(conv.id, msgs)).catch(() => {});
   }
 
   async function handleSelectConversation(conv: Conversation) {
@@ -112,12 +139,11 @@ export function useDms({
     setDmSecurity(null);
     void checkSecurity(conv);
     onConversationSelected();
-    setUnreadDms((prev) => { const n = { ...prev }; delete n[conv.id]; return n; });
+    markRead(conv.id);
     // Read again every time: what arrived while the conversation was closed is
     // only marked unread. What was loaded before shows meanwhile.
     try {
-      const msgs = await getDmMessages(conv.id);
-      setDmMessages((prev) => ({ ...prev, [conv.id]: toDmMessages(msgs) }));
+      showLog(conv.id, await getDmMessages(conv.id));
     } catch {}
   }
 
@@ -143,10 +169,10 @@ export function useDms({
   // Resolved by whichever button the user presses in EncryptionWarningModal.
   // A pending ask is the only reason this hook holds a promise: sendDm needs
   // an answer, and the answer arrives from the render tree.
-  function confirmUnencrypted(): Promise<boolean> {
+  function confirmUnencrypted(noHomeHub: boolean): Promise<boolean> {
     return new Promise<boolean>((resolve) => {
       setEncryptionWarning({
-        messageKey: "dm.encryption_warning.no_key",
+        messageKey: noHomeHub ? "dm.encryption_warning.no_home_hub" : "dm.encryption_warning.no_key",
         onConfirm: () => { setEncryptionWarning(null); resolve(true); },
         onCancel: () => { setEncryptionWarning(null); resolve(false); },
       });
@@ -159,7 +185,7 @@ export function useDms({
     await sendDmMessage(convId, item, "dm.items.no_devices");
     // Sent already: a failed reload only delays showing it.
     const msgs = await getDmMessages(convId).catch(() => null);
-    if (msgs) setDmMessages((prev) => ({ ...prev, [convId]: toDmMessages(msgs) }));
+    if (msgs) showLog(convId, msgs);
   }
 
   async function handleSendDm() {
@@ -193,9 +219,20 @@ export function useDms({
     // onDm arm does for inbound messages. Send already succeeded: a reload
     // failure here must not put the text back (that invites a double-send).
     try {
-      const msgs = await getDmMessages(convId);
-      setDmMessages((prev) => ({ ...prev, [convId]: toDmMessages(msgs) }));
+      showLog(convId, await getDmMessages(convId));
     } catch {}
+  }
+
+  // What came while a hub's socket was down never comes over it.
+  const droppedHubs = useRef(new Set<string>());
+  function onDmHubStatus(hubId: string, connected: boolean) {
+    if (!connected) droppedHubs.current.add(hubId);
+    else if (droppedHubs.current.delete(hubId)) {
+      askAgain();
+      listConversations().then(setConversations).catch(() => {});
+      const open = selectedConvRef.current;
+      if (open) getDmMessages(open.id).then((msgs) => showLog(open.id, msgs)).catch(() => {});
+    }
   }
 
   // WS arms — plugged into App's handler registry.
@@ -203,8 +240,10 @@ export function useDms({
     const m = raw as Record<string, unknown>;
     const convId = m.conversation_id as string | undefined;
     if (!convId) return;
-    const lookingHere = viewRef.current === "dms" && selectedConvRef.current?.id === convId;
-    if (!lookingHere) setUnreadDms((prev) => ({ ...prev, [convId]: true }));
+    const at = typeof m.timestamp === "number" ? m.timestamp : Infinity;
+    // Sent from another device of ours: nothing to read.
+    const own = m.sender === getActiveAccountId();
+    if (!own) received(convId, at, m.message_id as string | undefined);
     // The home hub may have learned the sender's new name with this message.
     getConversation(convId).then(putConversation).catch(() => {});
     // A friend's answer to a guardian invitation arrives as a DM like any other.
@@ -213,9 +252,7 @@ export function useDms({
     // Reload conversation messages so the browser client can auto-decrypt.
     if (convId === selectedConvRef.current?.id) {
       void checkSecurity(selectedConvRef.current);
-      getDmMessages(convId).then((msgs) => {
-        setDmMessages((prev) => ({ ...prev, [convId]: toDmMessages(msgs) }));
-      }).catch(() => {});
+      getDmMessages(convId).then((msgs) => showLog(convId, msgs)).catch(() => {});
     }
   }
 
@@ -268,5 +305,6 @@ export function useDms({
     attachFiles,
     onDm,
     onDmMemberChanged,
+    onDmHubStatus,
   };
 }

@@ -325,6 +325,7 @@
   "dm.items.event_content": "📅 Event: {title}, {when}",
   "dm.items.rsvp_content": "Hat auf „{title}“ geantwortet: {status}",
   "dm.items.no_devices": "Umfragen und Events werden nur verschlüsselt übertragen, und diese Person hat noch kein Gerät, das sie lesen kann.",
+  "dm.encryption_warning.no_home_hub": "Diese Person hat noch keinen Heimat-Hub gewählt. Die Nachricht würde auf dem Hub warten, auf dem ihr euch getroffen habt, für diesen Hub lesbar, und die Person sieht sie erst, wenn sie einen wählt. Trotzdem senden?",
   "dm.encryption_warning.no_key": "Diese Person hat noch keinen Verschlüsselungsschlüssel veröffentlicht, die Nachricht würde ihren Hub also lesbar erreichen. Trotzdem senden?",
   "dm.encryption_warning.no_peer": "Der Hub nennt in dieser Unterhaltung niemanden sonst oder mehr als eine Person, also gibt es niemanden, für den verschlüsselt werden kann. Die Nachricht wurde nicht gesendet.",
   "dm.encryption_warning.peer_changed": "Der Hub nennt in dieser Unterhaltung jetzt eine andere Person als die, an die dieses Gerät zuerst geschrieben hat. Die Nachricht wurde nicht gesendet.",

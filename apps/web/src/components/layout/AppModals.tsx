@@ -85,7 +85,7 @@ export function AppModals(p: AppModalsProps) {
     handleSaveFirstRunName,
     hubAdminState,
     hubPreview,
-    hubUrl,
+    hubInput,
     hubs,
     isAdmin,
     myMaxPriority,
@@ -148,7 +148,7 @@ export function AppModals(p: AppModalsProps) {
 
       {MULTI_HUB && showAddHub && (
         <AddHubModal
-          hubUrl={hubUrl}
+          hubUrl={hubInput}
           onHubUrlChange={handleHubUrlInput}
           hubPreview={hubPreview}
           loading={addingHub}

@@ -58,6 +58,8 @@ export interface DmSticker {
 
 export interface DmMessage {
   id?: string;
+  /** The id, as the live event names it. */
+  message_id?: string | null;
   sender: string;
   sender_name: string | null;
   content: string;

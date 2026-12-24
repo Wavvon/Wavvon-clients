@@ -423,6 +423,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     selectConversation,
     startDmWith,
     onDmEvent,
+    onDmHubStatus,
     onDmMemberChanged,
   } = dms;
 
@@ -923,13 +924,17 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     onDmMemberChanged,
     onHubReconnected: (hubId) => {
       onHubReconnected(hubId);
+      onDmHubStatus(hubId, true);
       const openId = selectedChannelIdRef.current;
       if (hubId !== activeHubIdRef.current || !openId) return;
       invoke<Message[]>("get_messages", { channelId: openId }).then((fresh) => {
         if (selectedChannelIdRef.current === openId) channelMessages.setMessages((prev) => mergeMissedMessages(prev, fresh));
       }).catch(() => {});
     },
-    scheduleReconnect,
+    scheduleReconnect: (hubId) => {
+      onDmHubStatus(hubId, false);
+      scheduleReconnect(hubId);
+    },
     cancelAllReconnectTimers,
     onVoiceJoined: voice.onVoiceJoined,
     onParticipantJoined: voice.onParticipantJoined,

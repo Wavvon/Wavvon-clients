@@ -41,6 +41,7 @@ export interface UseWsHandlersParams {
   setVoicePartByChannel: React.Dispatch<React.SetStateAction<Record<string, VoiceParticipant[]>>>;
   onDm: (raw: unknown) => void;
   onDmMemberChanged: (raw: unknown) => void;
+  onDmHubStatus: (hubId: string, connected: boolean) => void;
   receiveTyping: (raw: Record<string, unknown>) => void;
   onScreenShare: (raw: unknown) => boolean;
   onStreamSocket: (hubId: string, connected: boolean) => void;
@@ -83,7 +84,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
     myPresenceRef, effectiveNotifyModeRef, mentionPingEnabledRef, whisperOptoutRef,
     setMessages, setStickToBottom, setNewWhileScrolledUp, bumpUnread,
     setUsers, setChannels, setHubs, setActiveHubTimezone, onRolesChanged, setVoicePartByChannel,
-    onDm, onDmMemberChanged, receiveTyping, onScreenShare, onStreamSocket,
+    onDm, onDmMemberChanged, onDmHubStatus, receiveTyping, onScreenShare, onStreamSocket,
     receiveSoundboardPlayed, handleStatusChange, setAssertiveAnnouncement, showHubError, onAnyMessageDeleted,
     loadHubDataRef, voiceOnVoiceState, voiceOnVoiceZoneState, voiceOnVoiceZoneCreated,
     voiceOnVoiceZoneDestroyed, voiceOnVoicePositionUpdated, voiceOnVoicePositionRefused, handleVideoMessage,
@@ -213,6 +214,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
     onScreenShare: (raw) => { onScreenShare(raw); },
     onStatusChange: (connected, hubId) => {
       onStreamSocket(hubId, connected);
+      onDmHubStatus(hubId, connected);
       const hubName = hubsRef.current.find((h) => h.hub_id === hubId)?.hub_name ?? "hub";
       handleStatusChange(hubId, hubName, connected, setAssertiveAnnouncement);
       if (connected) {

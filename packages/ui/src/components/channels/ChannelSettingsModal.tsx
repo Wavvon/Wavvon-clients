@@ -724,7 +724,9 @@ export function ChannelSettingsModal({
                 )}
               </div>
 
-              <div className="modal-actions" style={{ alignItems: "center" }}>
+              <div className="modal-actions" style={{ alignItems: "center", flexWrap: "wrap" }}>
+                {/* In the bar, which stays in view however far the form scrolls. */}
+                {error && <div className="error" role="alert" style={{ flexBasis: "100%", maxWidth: "none", margin: 0 }}>{hubErrorText(error)}</div>}
                 {!isCreate && confirmDelete ? (
                   <>
                     <span style={{ marginRight: "auto", color: "var(--danger)", fontSize: "var(--text-sm)" }}>
@@ -762,8 +764,6 @@ export function ChannelSettingsModal({
                   </>
                 )}
               </div>
-
-              {error && <div className="error" style={{ marginTop: 8 }}>{hubErrorText(error)}</div>}
             </>
           )}
         </div>

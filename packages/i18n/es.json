@@ -325,6 +325,7 @@
   "dm.items.event_content": "📅 Evento: {title}, {when}",
   "dm.items.rsvp_content": "Respondió a “{title}”: {status}",
   "dm.items.no_devices": "Las encuestas y los eventos solo viajan cifrados, y esta persona aún no tiene un dispositivo que pueda leerlos.",
+  "dm.encryption_warning.no_home_hub": "Esta persona aún no ha elegido un hub principal. El mensaje esperaría en el hub donde os conocisteis, legible para ese hub, y solo lo verá cuando elija uno. ¿Enviarlo de todos modos?",
   "dm.encryption_warning.no_key": "Este destinatario aún no ha publicado una clave de cifrado, por lo que el mensaje llegaría a su hub en texto legible. ¿Enviarlo de todos modos?",
   "dm.encryption_warning.no_peer": "El hub no lista a nadie más en esta conversación, o lista a más de una persona, así que no hay a quién cifrar. El mensaje no se envió.",
   "dm.encryption_warning.peer_changed": "El hub indica ahora en esta conversación a una persona distinta de aquella a la que este dispositivo escribió primero. El mensaje no se envió.",

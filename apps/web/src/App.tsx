@@ -325,7 +325,7 @@ export default function App({ initialView }: AppProps = {}) {
     conversations, setConversations, dmMessages,
     selectedConversation, setSelectedConversation, selectedConvRef,
     handleSelectConversation, handleStartConversation, handleSendDm,
-    onDm, onDmMemberChanged,
+    onDm, onDmMemberChanged, onDmHubStatus,
   } = dms;
   const notifyPrefs = useNotificationPrefs();
   const saved = useSavedList((due) => {
@@ -636,7 +636,7 @@ export default function App({ initialView }: AppProps = {}) {
     setUsers, setChannels, setHubs, setActiveHubTimezone,
     onRolesChanged: () => { getMe().then(setMeInfo).catch(() => {}); },
     setVoicePartByChannel: voice.setVoicePartByChannel,
-    onDm, onDmMemberChanged, receiveTyping,
+    onDm, onDmMemberChanged, onDmHubStatus, receiveTyping,
     onScreenShare, onStreamSocket, receiveSoundboardPlayed,
     handleStatusChange, setAssertiveAnnouncement, showHubError,
     onAnyMessageDeleted: saved.markDeleted,
@@ -949,7 +949,7 @@ export default function App({ initialView }: AppProps = {}) {
   }
 
   const {
-    hubUrl, setHubUrl,
+    hubUrl, setHubUrl, hubInput,
     inviteCode, setInviteCode,
     hubPreview, setHubPreview,
     addingHub,
@@ -1683,7 +1683,7 @@ export default function App({ initialView }: AppProps = {}) {
         handleSaveFirstRunName={handleSaveFirstRunName}
         hubAdminState={hubAdminState}
         hubPreview={hubPreview}
-        hubUrl={hubUrl}
+        hubInput={hubInput}
         hubs={hubs}
         inviteCode={inviteCode}
         isAdmin={isAdmin}

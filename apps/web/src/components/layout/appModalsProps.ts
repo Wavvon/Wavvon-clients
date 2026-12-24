@@ -43,7 +43,7 @@ export interface AppModalsProps {
   // Add a hub
   showAddHub: boolean;
   setShowAddHub: (v: boolean) => void;
-  hubUrl: AddHubFlow["hubUrl"];
+  hubInput: AddHubFlow["hubInput"];
   handleHubUrlInput: AddHubFlow["handleHubUrlInput"];
   hubPreview: AddHubFlow["hubPreview"];
   setHubPreview: AddHubFlow["setHubPreview"];
