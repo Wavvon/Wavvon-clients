@@ -84,6 +84,12 @@ export function setPolicyResender(fn: (hubs: string[]) => Promise<void>): void {
 }
 let resending = false;
 
+let restoreFriends: ((policy: RecoveryPolicy, hubs: string[]) => Promise<void>) | null = null;
+/** How the friends a policy names are read back from the home hubs: set by the recovery commands. */
+export function setFriendRestorer(fn: (policy: RecoveryPolicy, hubs: string[]) => Promise<void>): void {
+  restoreFriends = fn;
+}
+
 /** The highest recovery policy sequence this identity has been seen at. */
 export function knownPolicySeq(): number {
   return Number(getScoped(POLICY_SEQ_KEY) ?? 0) || 0;
@@ -107,8 +113,18 @@ export function onIdentityStatus(fn: (s: IdentityStatus | null) => void): () => 
   return () => listeners.delete(fn);
 }
 
+/** While a recovery runs, or a home hub misses the guardians, what the hubs hold
+ *  changes without a word to this device: it is read again. Longer than a hub
+ *  found down is passed over. */
+const READ_AGAIN_MS = 35_000;
+let readAgain: ReturnType<typeof setTimeout> | undefined;
+
 function publish(next: IdentityStatus | null): void {
   status = next;
+  clearTimeout(readAgain);
+  if (next?.recoveries.length || next?.policy?.behindHubs?.length) {
+    readAgain = setTimeout(() => void refreshIdentityStatus().catch(() => undefined), READ_AGAIN_MS);
+  }
   for (const fn of listeners) fn(next);
 }
 
@@ -326,6 +342,7 @@ async function read(): Promise<IdentityStatus | null> {
       }
     }
     const reachable = homeHubs.filter((hub) => !unreachable.has(hub));
+    if (current && keys.isMaster) await restoreFriends?.(current, reachable).catch(() => undefined);
     const lists = await fromEveryHub(reachable, (hub) => listRecoveryRequests(hub, keys.identityId, CALL));
     for (const [i, a] of lists.entries()) {
       // another home hub answers for the same requests

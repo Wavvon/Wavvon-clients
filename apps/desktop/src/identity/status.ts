@@ -93,8 +93,18 @@ export function onIdentityStatus(fn: (s: IdentityStatus | null) => void): () => 
   return () => listeners.delete(fn);
 }
 
+/** While a recovery runs, or a home hub misses the guardians, what the hubs hold
+ *  changes without a word to this device: it is read again. Longer than a hub
+ *  found down is passed over. */
+const READ_AGAIN_MS = 35_000;
+let readAgain: ReturnType<typeof setTimeout> | undefined;
+
 function publish(next: IdentityStatus | null): void {
   status = next;
+  clearTimeout(readAgain);
+  if (next?.recoveries.length || next?.policy?.behindHubs?.length) {
+    readAgain = setTimeout(() => void refreshIdentityStatus().catch(() => undefined), READ_AGAIN_MS);
+  }
   for (const fn of listeners) fn(next);
 }
 
@@ -135,6 +145,12 @@ function policyMissed(sequence: number): string[] {
 }
 
 let resending = false;
+
+let restoreFriends: ((policy: RawPolicy) => Promise<void>) | null = null;
+/** How the friends a policy names are read back from the home hubs: set by guardianInvites.ts. */
+export function setFriendRestorer(fn: (policy: RawPolicy) => Promise<void>): void {
+  restoreFriends = fn;
+}
 
 function writeJson(key: string, value: unknown, accountId: string | null = ownId): void {
   try {
@@ -337,6 +353,7 @@ async function read(): Promise<IdentityStatus | null> {
   }
   ownId = raw.info.identity_id;
   await pullGuardianNotes();
+  if (raw.policy && raw.info.is_master) await restoreFriends?.(raw.policy).catch(() => undefined);
   const unreachable = new Set(raw.unreachable);
   // Behind: a home hub that answered with an older policy, or one that does
   // not answer and missed the last publish (#1061).

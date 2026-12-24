@@ -447,6 +447,54 @@ pub(crate) async fn recovery_admin_hubs(
         .collect())
 }
 
+/// A friend guardian as a home hub holds it, with what the policy names it by.
+#[derive(Serialize)]
+pub(crate) struct HeldFriend {
+    commitment: String,
+    guardian: FriendGuardian,
+}
+
+/// The friend guardians the home hubs hold, each with a verified acceptance:
+/// a device that recovered the identity has no other copy. A row from an older
+/// hub has no acceptance and is left out.
+#[tauri::command]
+pub(crate) async fn recovery_friend_table(
+    state: State<'_, AppState>,
+) -> Result<Vec<HeldFriend>, String> {
+    let id = crate::accounts::active_identity_id()?;
+    let hubs = read_own_home_hubs(&state, false).await?;
+    let on: HashMap<String, wavvon_sdk::Client> = hubs
+        .iter()
+        .filter_map(|u| client_on(&state, u).map(|c| (trim(u), c)))
+        .collect();
+    let asked: Vec<String> = on.keys().cloned().collect();
+    let (on, id) = (&on, &id);
+    let answers = wavvon_sdk::from_every_hub(&asked, |hub| async move {
+        get_recovery_guardians(&on[&hub], id).await
+    })
+    .await;
+    Ok(answers
+        .into_iter()
+        .filter_map(|(_, g)| g.ok())
+        .flat_map(|g| g.friends)
+        .filter_map(|row| held_friend(row, id))
+        .collect())
+}
+
+fn held_friend(row: serde_json::Value, identity_id: &str) -> Option<HeldFriend> {
+    let guardian: FriendGuardian = serde_json::from_value(row).ok()?;
+    if guardian.acceptance.friend_id != guardian.friend_id {
+        return None;
+    }
+    // The checks of a new acceptance; its fresh salt is not used.
+    friend_guardian(identity_id, guardian.acceptance.clone(), vec![]).ok()?;
+    let commitment = friend_factor("", &guardian).ok()?.public_data.pop()?;
+    Some(HeldFriend {
+        commitment,
+        guardian,
+    })
+}
+
 #[derive(Serialize)]
 pub(crate) struct NewPhrase {
     #[serde(rename = "factorId")]
@@ -1451,6 +1499,28 @@ mod tests {
             url: format!("https://{key}.example"),
             hub_pubkey: key.to_string(),
         }
+    }
+
+    #[test]
+    fn a_held_friend_needs_its_acceptance_and_keeps_the_salt_the_policy_names() {
+        let me = wavvon_sdk::Identity::create(Default::default())
+            .unwrap()
+            .identity_id();
+        let friend = wavvon_sdk::Identity::create(Default::default()).unwrap();
+        let acceptance = accept_guardian_role(&friend, &me, None).unwrap();
+        let salt = "5".repeat(32);
+        let row = serde_json::json!({
+            "friend_id": friend.identity_id(), "salt": salt, "commitment": "", "friend_hubs": [],
+            "accepted_at": 1, "acceptance": acceptance,
+        });
+        let held = held_friend(row.clone(), &me).unwrap();
+        assert_eq!(held.guardian.salt, salt);
+        let named = friend_factor("f", &held.guardian).unwrap().public_data;
+        assert_eq!(named, [held.commitment]);
+        assert!(held_friend(row.clone(), &friend.identity_id()).is_none());
+        let mut old = row;
+        old.as_object_mut().unwrap().remove("acceptance");
+        assert!(held_friend(old, &me).is_none());
     }
 
     #[test]

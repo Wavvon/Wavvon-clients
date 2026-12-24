@@ -829,7 +829,7 @@
   "identity_setup.pair.code_placeholder": "Code von deinem anderen Gerät einfügen",
   "identity_setup.pair.device_name_label": "Gerätename",
   "identity_setup.pair.device_name_placeholder": "z. B. Arbeitslaptop",
-  "identity_setup.pair.error_expired": "Das Kopplungsangebot ist abgelaufen.",
+  "identity_setup.pair.error_expired": "Dieser Kopplungscode ist nicht mehr gültig. Erstelle auf deinem anderen Gerät einen neuen.",
   "identity_setup.pair.error_expired_unapproved": "Das Kopplungsangebot ist abgelaufen, bevor es bestätigt wurde.",
   "identity_setup.pair.error_invalid_code": "Dieser Kopplungscode ist ungültig. Kopiere ihn erneut von deinem anderen Gerät.",
   "identity_setup.pair.error_unreachable": "Kein Hub aus diesem Kopplungscode war erreichbar. Prüfe, ob das andere Gerät online ist, und versuche es erneut.",

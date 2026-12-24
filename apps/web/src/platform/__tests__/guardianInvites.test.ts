@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { friendFactor, type RecoveryPolicy } from "@wavvon/sdk";
 
 const ME = "a".repeat(64);
 const ANNA = "b".repeat(64);
@@ -28,14 +29,41 @@ vi.mock("../commands/dms", () => ({
   getDmMessages: async () => [],
   sendDmMessage: vi.fn(async (_conv: string, p: unknown) => void sent.list.push(p)),
 }));
-vi.mock("../identityStatus", () => ({ addIdentityNotice: (n: unknown) => void notices.list.push(n) }));
+const notes = vi.hoisted(() => ({ map: {} as Record<string, { label?: string; friendId?: string }> }));
+vi.mock("../identityStatus", () => ({
+  addIdentityNotice: (n: unknown) => void notices.list.push(n),
+  guardianNotes: () => notes.map,
+  saveGuardianNotes: (n: typeof notes.map) => void (notes.map = n),
+}));
 
-import { acceptedFriend, answerGuardianInvite, guardianAnswers, guardianInvites, inviteGuardian, takeGuardianAnswer } from "../guardianInvites";
+import { acceptedFriend, answerGuardianInvite, guardianAnswers, friendsToRestore, guardianInvites, inviteGuardian, keepFriendGuardians, takeGuardianAnswer } from "../guardianInvites";
 
 beforeEach(() => {
   store.clear();
   sent.list = [];
   notices.list = [];
+  notes.map = {};
+});
+
+describe("a device that recovered the identity", () => {
+  const salt = "5".repeat(32);
+  const factor = friendFactor("f1", { salt, friend_id: ANNA });
+  const policy = { factors: [factor] } as unknown as RecoveryPolicy;
+  const row = (acceptance?: unknown) => ({ friend_id: ANNA, salt, friend_hubs: [], acceptance }) as never;
+  const accepted = { identity_id: ME, friend_id: ANNA, accepted_at: 7, ok: true };
+
+  it("takes its friend guardians back from the hub, under the salt the policy names", async () => {
+    await keepFriendGuardians(policy, ME, [row(accepted)], () => "Anna");
+    expect(acceptedFriend(ANNA)?.salt).toBe(salt);
+    expect(notes.map.f1).toMatchObject({ label: "Anna", friendId: ANNA });
+    expect(friendsToRestore(policy)).toEqual([]);
+  });
+
+  it("leaves out a row without an acceptance, or with one that does not verify", async () => {
+    for (const a of [undefined, { ...accepted, ok: false }, { ...accepted, friend_id: OTHER }]) await keepFriendGuardians(policy, ME, [row(a)], () => "Anna");
+    expect(acceptedFriend(ANNA)).toBeNull();
+    expect(friendsToRestore(policy)).toHaveLength(1);
+  });
 });
 
 describe("the master's invitation", () => {

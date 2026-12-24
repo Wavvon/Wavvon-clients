@@ -829,7 +829,7 @@
   "identity_setup.pair.code_placeholder": "Incolla il codice dall'altro dispositivo",
   "identity_setup.pair.device_name_label": "Nome del dispositivo",
   "identity_setup.pair.device_name_placeholder": "es. Laptop di lavoro",
-  "identity_setup.pair.error_expired": "L'offerta di abbinamento è scaduta.",
+  "identity_setup.pair.error_expired": "Questo codice di abbinamento non è più valido. Creane uno nuovo sull'altro dispositivo.",
   "identity_setup.pair.error_expired_unapproved": "L'offerta di abbinamento è scaduta prima di essere approvata.",
   "identity_setup.pair.error_invalid_code": "Il codice di abbinamento non è valido. Copialo di nuovo dall'altro dispositivo.",
   "identity_setup.pair.error_unreachable": "Nessun hub del codice di abbinamento è raggiungibile. Controlla che l'altro dispositivo sia online e riprova.",

@@ -829,7 +829,7 @@
   "identity_setup.pair.code_placeholder": "Pega el código de tu otro dispositivo",
   "identity_setup.pair.device_name_label": "Nombre del dispositivo",
   "identity_setup.pair.device_name_placeholder": "p. ej. Portátil del trabajo",
-  "identity_setup.pair.error_expired": "La oferta de vinculación ha caducado.",
+  "identity_setup.pair.error_expired": "Este código de vinculación ya no es válido. Crea uno nuevo en tu otro dispositivo.",
   "identity_setup.pair.error_expired_unapproved": "La oferta de vinculación caducó antes de ser aprobada.",
   "identity_setup.pair.error_invalid_code": "Ese código de vinculación no es válido. Cópialo de nuevo desde tu otro dispositivo.",
   "identity_setup.pair.error_unreachable": "No se pudo contactar con ningún hub de ese código de vinculación. Comprueba que el otro dispositivo esté conectado e inténtalo de nuevo.",

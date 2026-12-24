@@ -829,7 +829,7 @@
   "identity_setup.pair.code_placeholder": "Paste the code from your other device",
   "identity_setup.pair.device_name_label": "Device name",
   "identity_setup.pair.device_name_placeholder": "e.g. Work laptop",
-  "identity_setup.pair.error_expired": "The pairing offer expired.",
+  "identity_setup.pair.error_expired": "This pairing code is out of date. Create a new one on your other device.",
   "identity_setup.pair.error_expired_unapproved": "The pairing offer expired before it was approved.",
   "identity_setup.pair.error_invalid_code": "That pairing code isn't valid. Copy it again from your other device.",
   "identity_setup.pair.error_unreachable": "No hub in that pairing code could be reached. Check the other device is online and try again.",

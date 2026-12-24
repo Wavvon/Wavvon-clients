@@ -60,11 +60,11 @@ import type {
 import { activeIdentityKeys, identityDb, KEY_STORE, saveIdentityKeys, setActiveAccountId, updateIdentity } from "@identity/index";
 import { clientForToken, SESSION_RETRY } from "../hubClients";
 import { allSessions } from "../session";
-import { addIdentityNotice, dropAcceptedGuardianNotices, dropApproval, guardianNotes, keepPolicy, keptPolicy, knownPolicySeq, refreshIdentityStatus, rememberPolicyMissed, rememberPolicySeq, saveGuardianNotes, setPolicyResender, startIdentityLayer, stopIdentityLayer, type StoredApproval } from "../identityStatus";
+import { addIdentityNotice, dropAcceptedGuardianNotices, dropApproval, guardianNotes, keepPolicy, keptPolicy, knownPolicySeq, refreshIdentityStatus, rememberPolicyMissed, rememberPolicySeq, saveGuardianNotes, setFriendRestorer, setPolicyResender, startIdentityLayer, stopIdentityLayer, type StoredApproval } from "../identityStatus";
 import { getScoped, setScoped } from "../../utils/accountScope";
 import { answeringFirst, chooseHomeHubs, homeHubClient, isDown, notDown, readOwnHomeHubs, refreshOwnControl } from "./identity";
 import { listFriends } from "./friends";
-import { acceptedFriend, forgetGuardianInvite, guardianInvites, inviteGuardian, onGuardianInvitesChanged } from "../guardianInvites";
+import { acceptedFriend, forgetGuardianInvite, friendsToRestore, guardianInvites, inviteGuardian, keepFriendGuardians, onGuardianInvitesChanged } from "../guardianInvites";
 
 const CALL = { retry: SESSION_RETRY };
 const trim = (u: string) => u.trim().replace(/\/+$/, "");
@@ -84,21 +84,34 @@ async function ownKeys() {
 setPolicyResender(async (hubs) => {
   const keys = await ownKeys();
   if (!keys.isMaster) return;
-  const { policy: kept, friends } = keptPolicy(keys.chain);
+  const { policy: kept, friends: keptFriends } = keptPolicy(keys.chain);
   // The newest one there is: the hubs may hold one signed since this device
   // kept its copy, or none at all when every one missed it.
   const held = await currentPolicy(keys.identityId, await readOwnHomeHubs());
   const policy = kept && kept.sequence > (held?.sequence ?? 0) ? kept : held;
   if (!policy) return;
+  // On a device that recovered the identity, the ones read back from the hubs.
+  const notes = guardianNotes();
+  const friends = keptFriends ?? policy.factors.filter((f) => f.kind === "friend").flatMap((f) => acceptedFriend(notes[f.factor_id]?.friendId ?? "") ?? []);
   for (const hub of hubs) {
     const client = await clientOn(hub);
-    if (client && friends) await putRecoveryFriends(client, keys.identityId, friends).catch(() => undefined);
+    if (client && friends.length) await putRecoveryFriends(client, keys.identityId, friends).catch(() => undefined);
   }
   // Only to the hubs that missed it.
   await toEveryHub(hubs, async (hub) => {
     await postControlChain(hub, keys.identityId, keys.controlChain, CALL);
     await putRecoveryPolicy(hub, policy, CALL);
   });
+});
+
+setFriendRestorer(async (policy, hubs) => {
+  if (!friendsToRestore(policy).length) return;
+  const keys = await ownKeys();
+  const tables = await onEveryClient(hubs, (c) => getRecoveryGuardians(c, keys.identityId));
+  const names = new Map((await listFriends().catch(() => [])).map((f) => [f.public_key, f.display_name]));
+  for (const { value } of tables) {
+    await keepFriendGuardians(policy, keys.identityId, value.friends, (id) => names.get(id) || id.slice(0, 8));
+  }
 });
 
 async function clientOn(hubUrl: string): Promise<WavvonClient | null> {
@@ -413,10 +426,13 @@ export function recoverySetupActions(): RecoverySetupActions {
 // ---- the master's answer to a recovery (identity-control-ux.md §6) ----
 
 export async function cancelOwnRecovery(requestHash: string, provenKinds: import("@wavvon/ui").GuardianKind[]): Promise<void> {
+  // What is proven by now, not when the banner was drawn: the notice names those guardians.
+  const now = (await refreshIdentityStatus().catch(() => null))?.recoveries.find((r) => r.requestHash === requestHash);
+  const proven = now?.provenKinds ?? provenKinds;
   const keys = await ownKeys();
   const out = await cancelRecovery(keys, requestHash, await readOwnHomeHubs(), CALL);
   if (!out.accepted.length) throw out.failed[0]?.error ?? new Error("no home hub took the cancel");
-  if (provenKinds.length) addIdentityNotice({ id: crypto.randomUUID(), kind: "recovery_cancelled", provenKinds });
+  if (proven.length) addIdentityNotice({ id: crypto.randomUUID(), kind: "recovery_cancelled", provenKinds: proven });
   await refreshIdentityStatus();
 }
 

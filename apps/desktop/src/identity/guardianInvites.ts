@@ -1,13 +1,17 @@
 import { invoke } from "@tauri-apps/api/core";
 import i18n from "@wavvon/i18n";
 import type { DmGuardian, GuardianInvite } from "@wavvon/ui";
-import type { Conversation, DmMessageFull } from "../types";
+import type { Conversation, DmMessageFull, Friend } from "../types";
 import {
   addIdentityNotice,
   currentIdentityStatus,
   GUARDIAN_ANSWERS_KEY,
   GUARDIAN_INVITES_KEY,
+  guardianNotes,
   readSynced,
+  rememberPolicyFriends,
+  saveGuardianNotes,
+  setFriendRestorer,
   writeSynced,
 } from "./status";
 
@@ -21,7 +25,7 @@ interface FriendGuardian {
   friend_id: string;
   salt: string;
   friend_hubs?: string[];
-  acceptance: unknown;
+  acceptance: { accepted_at: number };
 }
 
 interface StoredInvite {
@@ -59,6 +63,33 @@ export function guardianInvites(): GuardianInvite[] {
 export function acceptedFriend(friendId: string): FriendGuardian | null {
   return invites()[friendId]?.guardian ?? null;
 }
+
+/** Keeps the friends `policy` names that this device does not hold: after a
+ *  recovery the home hubs have the only copy. */
+setFriendRestorer(async (policy) => {
+  const missing = () => {
+    const notes = guardianNotes();
+    return policy.factors.filter((f) => f.kind === "friend" && !acceptedFriend(notes[f.factor_id]?.friendId ?? ""));
+  };
+  if (!missing().length) return;
+  const table = await invoke<{ commitment: string; guardian: FriendGuardian }[]>("recovery_friend_table");
+  const names = new Map((await invoke<Friend[]>("list_friends").catch(() => [])).map((f) => [f.public_key, f.display_name]));
+  for (const factor of missing()) {
+    const guardian = table.find((r) => r.commitment === factor.public_data[0])?.guardian;
+    if (!guardian) continue;
+    const friendId = guardian.friend_id;
+    const at = guardian.acceptance.accepted_at;
+    const held: StoredInvite | undefined = invites()[friendId];
+    const name = held?.name ?? (names.get(friendId) || friendId.slice(0, 8));
+    save(GUARDIAN_INVITES_KEY, { ...invites(), [friendId]: { conversationId: held?.conversationId ?? "", invitedAt: held?.invitedAt ?? at, name, guardian } });
+    const notes = guardianNotes();
+    saveGuardianNotes({ ...notes, [factor.factor_id]: { label: name, addedAt: at, ...notes[factor.factor_id], friendId } });
+  }
+  if (missing().length) return;
+  // What a home hub left behind needs before this policy.
+  const notes = guardianNotes();
+  rememberPolicyFriends(policy.factors.filter((f) => f.kind === "friend").map((f) => acceptedFriend(notes[f.factor_id]?.friendId ?? "")));
+});
 
 export async function inviteGuardian(friendId: string, name: string): Promise<void> {
   const me = currentIdentityStatus()?.identityId;
