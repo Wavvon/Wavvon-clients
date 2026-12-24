@@ -81,6 +81,20 @@ function save(key: string, marks: ReadMarks): void {
 export function useDmReadMarks({ storageKey, me, conversations, newestMessages, isLooking, setUnreadDms }: DmReadMarksDeps) {
   useEffect(() => { load(storageKey); }, [storageKey]);
 
+  // Read in another tab, which shares the marks: read here too.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== storageKey) return;
+      const { unread = {} } = load(storageKey);
+      setUnreadDms((prev) => {
+        const left = Object.entries(prev).filter(([id]) => unread[id]);
+        return left.length === Object.keys(prev).length ? prev : Object.fromEntries(left);
+      });
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [storageKey, setUnreadDms]);
+
   const deps = useRef({ newestMessages, isLooking });
   deps.current = { newestMessages, isLooking };
 

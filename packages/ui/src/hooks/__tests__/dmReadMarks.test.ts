@@ -146,6 +146,17 @@ describe("useDmReadMarks", () => {
     }
   });
 
+  it("takes the badge away when the conversation is read in another tab", async () => {
+    const { result } = await mount(300, msg("peer", 300));
+    expect(result.current.unread).toEqual({ c: true });
+    const changed = () => act(() => { window.dispatchEvent(new StorageEvent("storage", { key: KEY })); });
+    changed();
+    expect(result.current.unread).toEqual({ c: true });
+    localStorage.setItem(KEY, JSON.stringify({ since: 100, read: { c: 300 }, unread: {} }));
+    changed();
+    expect(result.current.unread).toEqual({});
+  });
+
   it("goes by the time with a hub that sends no message id, and only on the other person's messages", async () => {
     const { result } = await mount(200, null);
     act(() => result.current.markRead("c", [msg("peer", 250), msg("me", 400)]));
