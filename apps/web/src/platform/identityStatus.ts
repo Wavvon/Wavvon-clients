@@ -24,7 +24,7 @@ import type {
   RecoveryPolicyView,
   PendingRecoveryView,
 } from "@wavvon/ui";
-import { RECOVERY_QUEUE_CHANGED, systemNotice } from "@wavvon/ui";
+import { readsAgain, RECOVERY_QUEUE_CHANGED, systemNotice } from "@wavvon/ui";
 import i18n from "@wavvon/i18n";
 import { identityDb, identityKeys, KEY_STORE, loadIdentity, onAccountsChanged } from "../identity/store";
 import { getScoped, setScoped } from "../utils/accountScope";
@@ -113,16 +113,14 @@ export function onIdentityStatus(fn: (s: IdentityStatus | null) => void): () => 
   return () => listeners.delete(fn);
 }
 
-/** While a recovery runs, or a home hub misses the guardians, what the hubs hold
- *  changes without a word to this device: it is read again. Longer than a hub
- *  found down is passed over. */
+/** When `readsAgain` asks for it. Longer than a hub found down is passed over. */
 const READ_AGAIN_MS = 35_000;
 let readAgain: ReturnType<typeof setTimeout> | undefined;
 
 function publish(next: IdentityStatus | null): void {
   status = next;
   clearTimeout(readAgain);
-  if (next?.recoveries.length || next?.policy?.behindHubs?.length) {
+  if (readsAgain(next)) {
     readAgain = setTimeout(() => void refreshIdentityStatus().catch(() => undefined), READ_AGAIN_MS);
   }
   for (const fn of listeners) fn(next);
