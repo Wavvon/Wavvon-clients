@@ -1,6 +1,6 @@
 import { WavvonClient } from "@wavvon/sdk";
 import { resolveSessionScope } from "@wavvon/ui";
-import { asHubApiError } from "../http";
+import { asHubApiError, orNotAHub } from "../http";
 import { type HubLoginIdentity } from "../hubClients";
 import { presentableCertifications } from "./certifications";
 
@@ -47,7 +47,7 @@ export function hubClient(opts: HubClientOptions): WavvonClient {
 
 /** The hub's `/info`, read once per client. The cast is ours: the SDK types the documented fields only. */
 export function readHubInfo<T>(client: WavvonClient): Promise<T> {
-  return asHubApiError(client.hubUrl, async () => (await client.info()) as unknown as T);
+  return orNotAHub(client.hubUrl, () => asHubApiError(client.hubUrl, async () => (await client.info()) as unknown as T));
 }
 
 export function loginToHub(client: WavvonClient): Promise<HubTokenResult> {

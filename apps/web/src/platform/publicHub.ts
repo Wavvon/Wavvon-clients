@@ -1,6 +1,6 @@
 import { ok } from "@wavvon/sdk";
 import { fetchHubInfo, publicHub } from "@wavvon/ui";
-import { asHubApiError } from "./http";
+import { asHubApiError, orNotAHub } from "./http";
 
 type PublicHub = ReturnType<typeof publicHub>;
 
@@ -17,9 +17,9 @@ export function readPublic<T>(
 
 /** `GET /info`; the type is the caller's, the SDK types the documented fields only. */
 export function readInfo<T>(hubUrl: string, timeoutMs?: number): Promise<T> {
-  return asHubApiError(
+  return orNotAHub(hubUrl, () => asHubApiError(
     hubUrl,
     async () => (await fetchHubInfo(hubUrl, timeoutMs)) as unknown as T,
     true,
-  );
+  ));
 }

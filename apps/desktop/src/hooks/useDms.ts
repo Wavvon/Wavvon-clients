@@ -446,6 +446,7 @@ export function useDms({
     const peer = conv?.members.find((m) => m !== publicKeyRef.current);
     const names = dmPeerNames(conversationsRef.current, peerNames);
     setError(i18n.t("dm.not_delivered", { name: peer ? names[peer] ?? formatPubkey(peer) : i18n.t("notify.someone") }));
+    marksRef.current.undelivered(conversationId);
     if (selectedConversationIdRef.current === conversationId) void loadHistory(conversationId);
   }
 

@@ -10,7 +10,8 @@
 
 use crate::hub_api::HubApi;
 use crate::identity_layer::{
-    home_hub_client, home_hub_client_and_url, read_own_home_hubs, NOT_ON_HOME_HUB, NO_HOME_HUB,
+    home_hub_client, home_hub_client_and_url, home_hubs_on, read_own_home_hubs, NOT_ON_HOME_HUB,
+    NO_HOME_HUB,
 };
 use crate::state::{active_api, AppState};
 use crate::types::{AttachmentInfo, ConversationInfo, DmMessageInfo};
@@ -249,14 +250,15 @@ fn unreadable_key(e: &Error) -> &'static str {
     }
 }
 
-/// The failures worth telling the sender about: sent again, the message may
-/// open. Not a message whose signature is wrong, nor one held back until the
-/// user accepts a key.
+/// The failures worth reading again and telling the sender about: another
+/// copy, or the message sent again, may open. Not a message held back until
+/// the user accepts a key.
 fn open_failed(e: &Error) -> bool {
     matches!(
         e,
         Error::Dm(
-            DmError::DecryptionFailed
+            DmError::NotSignedBySender
+                | DmError::DecryptionFailed
                 | DmError::NoSession
                 | DmError::TooManySkipped
                 | DmError::Malformed(_)
@@ -294,7 +296,8 @@ fn message_info(m: DmMessage) -> DmMessageInfo {
     }
 }
 
-/// `fresh_devices_of`: the sender whose device list is asked anew first.
+/// `fresh_devices_of`: the sender whose device list is asked anew first. What
+/// still does not open is then read from the other home hubs.
 #[tauri::command]
 pub(crate) async fn get_dm_messages(
     conversation_id: String,
@@ -303,21 +306,64 @@ pub(crate) async fn get_dm_messages(
     fresh_devices_of: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<DmMessageInfo>, String> {
-    let (dms, _) = home_dms(&state).await?;
-    if let Some(sender) = fresh_devices_of {
-        dms.devices().invalidate(&sender);
+    let (home, url) = home_hub_client_and_url(&state).await?;
+    let dms = dms_on(&home);
+    if let Some(sender) = &fresh_devices_of {
+        dms.devices().invalidate(sender);
     }
-    let messages = dms
-        .messages(
-            &conversation_id,
-            &MessagesPage {
-                limit: Some(limit.unwrap_or(50)),
-                cursor: before,
-            },
-        )
+    let page = MessagesPage {
+        limit: Some(limit.unwrap_or(50)),
+        cursor: before,
+    };
+    let mut messages = dms
+        .messages(&conversation_id, &page)
         .await
         .map_err(dm_err)?;
+    if let Some(sender) = &fresh_devices_of {
+        read_other_copies(&state, &url, &conversation_id, sender, &page, &mut messages).await;
+    }
     Ok(messages.into_iter().map(message_info).collect())
+}
+
+/// Each home hub holds its own copy of a message. Only an encrypted one is
+/// taken: its signature ties it to the sender and the message id.
+async fn read_other_copies(
+    state: &AppState,
+    read_from: &str,
+    conversation_id: &str,
+    sender: &str,
+    page: &MessagesPage,
+    messages: &mut [DmMessage],
+) {
+    let failed = |m: &DmMessage| m.content.as_ref().is_err_and(open_failed);
+    if !messages.iter().any(failed) {
+        return;
+    }
+    for (client, url) in home_hubs_on(state).await.unwrap_or_default() {
+        if url == read_from {
+            continue;
+        }
+        let dms = dms_on(&client);
+        dms.devices().invalidate(sender);
+        // One that does not answer, or never got the conversation: the next one.
+        let Ok(copies) = dms.messages(conversation_id, page).await else {
+            continue;
+        };
+        for copy in copies
+            .into_iter()
+            .filter(|c| c.encrypted && c.content.is_ok())
+        {
+            if let Some(m) = messages
+                .iter_mut()
+                .find(|m| m.id == copy.id && m.sender == copy.sender && failed(m))
+            {
+                *m = copy;
+            }
+        }
+        if !messages.iter().any(failed) {
+            return;
+        }
+    }
 }
 
 /// Sends a DM, encrypted to every device of both sides. Only when the peer

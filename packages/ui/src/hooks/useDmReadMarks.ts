@@ -14,6 +14,8 @@ interface ReadMarks {
   /** Conversations with something unread: what is older than the newest
    *  message read is not found again by its time at the next launch. */
   unread?: Record<string, true>;
+  /** Our undelivered messages already shown. */
+  failed?: string[];
 }
 
 const SEEN_KEPT = 200;
@@ -26,6 +28,8 @@ interface MessageLike {
   id: string;
   sender: string;
   created_at: number;
+  /** No home hub of the other person took it. */
+  delivery_failed?: boolean;
 }
 
 interface ConversationLike {
@@ -95,6 +99,12 @@ export function useDmReadMarks({ storageKey, me, conversations, newestMessages, 
     markUnread(id);
   }, [storageKey, markUnread]);
 
+  /** A message of ours was not delivered: the conversation stays marked until
+   *  it is opened, since the notice itself is easy to miss. */
+  const undelivered = useCallback((id: string) => {
+    if (!deps.current.isLooking(id)) markUnread(id);
+  }, [markUnread]);
+
   /** The conversation was opened, or is on screen with `messages`. */
   const markRead = useCallback((id: string, messages: MessageLike[] = []) => {
     const marks = load(storageKey);
@@ -103,9 +113,11 @@ export function useDmReadMarks({ storageKey, me, conversations, newestMessages, 
     const { [id]: _was, ...unread } = marks.unread ?? {};
     const before = marks.seen?.[id] ?? [];
     const fresh = messages.map((m) => m.id).filter((m) => !before.includes(m));
+    const failed = messages.filter((m) => m.delivery_failed && !marks.failed?.includes(m.id)).map((m) => m.id);
     save(storageKey, {
       ...marks,
       unread,
+      ...(failed.length ? { failed: [...(marks.failed ?? []), ...failed].slice(-SEEN_KEPT) } : {}),
       ...(messages.length ? { read: { ...marks.read, [id]: at }, seen: { ...marks.seen, [id]: [...before, ...fresh].slice(-SEEN_KEPT) } } : {}),
     });
     setUnreadDms((prev) => {
@@ -133,12 +145,14 @@ export function useDmReadMarks({ storageKey, me, conversations, newestMessages, 
       asked.current[c.id] = at;
       deps.current.newestMessages(c.id).then((messages) => {
         if (deps.current.isLooking(c.id)) return;
-        const seen = load(storageKey).seen?.[c.id];
+        const now = load(storageKey);
+        const seen = now.seen?.[c.id];
+        const failed = messages.some((m) => m.sender === me && m.delivery_failed && m.created_at > late && !now.failed?.includes(m.id));
         // What we wrote on another device after reading there covers what is before it.
         const answered = messages.map((m) => m.sender === me && !seen?.includes(m.id)).lastIndexOf(true);
         const waiting = (seen ? messages.slice(answered + 1).filter((m) => !seen.includes(m.id)) : messages.slice(-1).filter((m) => m.created_at > readTo))
           .some((m) => m.sender !== me && m.created_at > marks.since);
-        if (waiting) markUnread(c.id);
+        if (waiting || failed) markUnread(c.id);
         else if (answered >= 0) markRead(c.id);
       }).catch(() => { delete asked.current[c.id]; });
     }
@@ -147,5 +161,5 @@ export function useDmReadMarks({ storageKey, me, conversations, newestMessages, 
   /** The connection was lost: what the lists say is not the whole story. */
   const askAgain = useCallback(() => { asked.current = {}; }, []);
 
-  return { received, markRead, askAgain };
+  return { received, undelivered, markRead, askAgain };
 }

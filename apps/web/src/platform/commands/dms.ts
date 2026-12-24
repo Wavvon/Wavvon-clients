@@ -12,6 +12,7 @@ import {
 import i18n, { refusalOf } from "@wavvon/i18n";
 import type { DmSecurityState } from "@wavvon/ui";
 import { dmClient } from "../dmHub";
+import { otherHomeHubClients } from "./identity";
 import { SESSION_RETRY } from "../hubClients";
 import { allSessions } from "../session";
 import { asHubApiError, HubApiError } from "../http";
@@ -71,10 +72,10 @@ export function unreadableDmKey(error: Error | null): string {
   return "dm.decryption_failed";
 }
 
-/** The failures worth telling the sender about: sent again, the message may
- *  open. Not a message whose signature is wrong, nor one held back until the
- *  user accepts a key. */
-const OPEN_FAILED = new Set(["decryption_failed", "no_session", "too_many_skipped", "malformed", "unknown_device"]);
+/** The failures worth reading again and telling the sender about: another
+ *  copy, or the message sent again, may open. Not a message held back until
+ *  the user accepts a key. */
+const OPEN_FAILED = new Set(["not_signed_by_sender", "decryption_failed", "no_session", "too_many_skipped", "malformed", "unknown_device"]);
 
 export async function listConversations(): Promise<Conversation[]> {
   return (await onDmHub((d) => d.conversations())) as unknown as Conversation[];
@@ -149,10 +150,29 @@ export async function getDmMessages(
   return onDmHub(async (d) => (await d.messages(conversation_id, { limit, cursor: before })).map(present));
 }
 
-/** The newest messages again, with `sender`'s device list asked anew. */
+/** The newest messages again, with `sender`'s device list asked anew. What
+ *  still does not open is read from the other home hubs: each holds its own
+ *  copy, and only an encrypted one is taken, since its signature ties it to
+ *  the sender and the message id. */
 export async function readDmsAgain(conversation_id: string, sender: string): Promise<DmMessageFull[]> {
   await onDmHub(async (d) => { d.devices.invalidate(sender); });
-  return getDmMessages(conversation_id);
+  let messages = await getDmMessages(conversation_id);
+  const { me, hubUrl } = await dms();
+  for (const client of await otherHomeHubClients(hubUrl)) {
+    if (!messages.some((m) => m.open_failed)) break;
+    try {
+      const d = client.dms({ canonicalPubkey: me });
+      d.devices.invalidate(sender);
+      const copies = new Map((await d.messages(conversation_id, { limit: 50 })).map((m) => [m.id, m]));
+      messages = messages.map((m) => {
+        const copy = m.open_failed ? copies.get(m.id) : undefined;
+        return copy?.content && copy.encrypted && copy.sender === m.sender ? present(copy) : m;
+      });
+    } catch {
+      // that hub does not answer, or never got the conversation: the next one
+    }
+  }
+  return messages;
 }
 
 export interface SendDmOptions {

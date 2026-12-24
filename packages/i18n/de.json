@@ -1495,6 +1495,7 @@
   "errors.timed_out_reaching": "Zeitüberschreitung beim Erreichen von {host} – möglicherweise offline oder nicht erreichbar.",
   "errors.hub_too_old": "Dieser Hub unterstützt das noch nicht – er läuft mit einer älteren Version.",
   "errors.could_not_reach": "{host} ist nicht erreichbar – prüfe die Adresse und deine Verbindung.",
+  "errors.not_a_hub": "Unter {host} gibt es keinen Hub. Prüfe die Adresse.",
   "errors.not_a_hub_address": "Das ist keine Hub-Adresse.",
   "settings.account.full_archive.error_unsupported": "Das ist keine Wavvon-Archivdatei.",
   "settings.account.full_archive.error_too_new": "Dieses Archiv wurde mit einer neueren Wavvon-Version erstellt.",

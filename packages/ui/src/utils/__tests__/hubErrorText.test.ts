@@ -20,6 +20,7 @@ describe("a hub's refusal reads in the reader's language (Wavvon-clients#1075)",
 
   it("leaves what is no refusal, and nothing, as it came", () => {
     expect(hubErrorText("something else")).toBe("something else");
+    expect(hubErrorText(String(new Error("Frase già tradotta")))).toBe("Frase già tradotta");
     expect(hubErrorText(null)).toBe("");
     expect(hubErrorText(hubErrorText("Invalid invite code"))).toBe("Codice d'invito non valido");
   });

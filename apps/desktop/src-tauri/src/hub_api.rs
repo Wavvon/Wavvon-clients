@@ -191,6 +191,10 @@ pub(crate) fn sdk_error_text(e: &Error) -> String {
             "The hub is not answering".to_string()
         }
         Error::Status { body, .. } if !body.trim().is_empty() => body.clone(),
+        Error::Transient {
+            answer: Some(answer),
+            ..
+        } if !answer.body.is_empty() => String::from_utf8_lossy(&answer.body).into_owned(),
         other => other.to_string(),
     }
 }

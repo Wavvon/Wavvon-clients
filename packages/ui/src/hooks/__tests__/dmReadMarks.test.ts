@@ -102,6 +102,21 @@ describe("useDmReadMarks", () => {
     expect((await mount(now - 10, answered)).result.current.unread).toEqual({});
   });
 
+  it("marks a conversation with an undelivered message of ours until it is opened, also at the next launch", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const failed = { ...msg("me", now - 10), delivery_failed: true };
+    const { result } = await mount(now - 10, failed);
+    expect(result.current.unread).toEqual({ c: true });
+    act(() => result.current.markRead("c", [failed]));
+    expect(result.current.unread).toEqual({});
+    expect((await mount(now - 10, failed)).result.current.unread).toEqual({});
+    act(() => result.current.undelivered("c"));
+    expect(result.current.unread).toEqual({ c: true });
+    const open = await mount(200, null, true);
+    act(() => open.result.current.undelivered("c"));
+    expect(open.result.current.unread).toEqual({});
+  });
+
   it("goes by the time with a hub that sends no message id, and only on the other person's messages", async () => {
     const { result } = await mount(200, null);
     act(() => result.current.markRead("c", [msg("peer", 250), msg("me", 400)]));

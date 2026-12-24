@@ -5,6 +5,12 @@ import type { Hub, LobbyStatus, Survey } from "../types";
 import i18n from "@wavvon/i18n";
 import { startIdentityLayer } from "../identity/status";
 
+/** The shell's `not_a_hub`: something answers at the address, but no hub. */
+function joinErrorText(e: unknown, url: string): string {
+  if (String(e) !== "not_a_hub") return String(e);
+  return i18n.t("errors.not_a_hub", { host: url.replace(/^\w+:\/\//, "").replace(/\/+$/, "") });
+}
+
 export type HubPreviewState =
   | { state: "idle" }
   | { state: "loading" }
@@ -102,7 +108,7 @@ export function useAddHubFlow({
           });
         }
       } catch (e) {
-        if (!cancelled) setHubPreview({ state: "error", message: String(e) });
+        if (!cancelled) setHubPreview({ state: "error", message: joinErrorText(e, resolvedUrl) });
       }
     }, 400);
     return () => {
@@ -177,7 +183,7 @@ export function useAddHubFlow({
       // An address typed meanwhile is not the one that failed.
       if (hubUrlRef.current === hubUrl) {
         const key = joinRefusalKey(e);
-        setError(key ? i18n.t(key) : String(e));
+        setError(key ? i18n.t(key) : joinErrorText(e, parseHubInput(hubUrl)?.hubUrl ?? hubUrl));
       }
     } finally {
       setLoading(false);

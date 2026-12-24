@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { DmMessage, Attachment, User, Conversation, DmPoll, DmEvent, DmSticker, Poll, RsvpStatus } from "../../types";
 import type { StickerActions } from "../stickers/stickerActions";
@@ -156,6 +156,16 @@ export function DmView({
   const [showEventComposer, setShowEventComposer] = useState(false);
   const conversationId = selectedConversation.id;
   const messages = useMemo(() => dmMessages[conversationId] ?? [], [dmMessages, conversationId]);
+  // The newest message shows on opening and as one arrives, unless the reader
+  // scrolled up; one of ours always does.
+  const atEnd = useRef(true);
+  const newest = messages[messages.length - 1];
+  const newestKey = newest && dmMessageKey(newest);
+  const newestIsOurs = newest?.sender === publicKey;
+  useEffect(() => { atEnd.current = true; }, [conversationId]);
+  useEffect(() => {
+    if (atEnd.current || newestIsOurs) messagesEndRef.current?.scrollIntoView({ block: "end" });
+  }, [conversationId, newestKey, newestIsOurs, messagesEndRef]);
   const items = useMemo(
     () => (onSendItem ? tallyDmItems(messages, publicKey, conversationId) : null),
     [onSendItem, messages, publicKey, conversationId],
@@ -244,7 +254,13 @@ export function DmView({
           ))}
         </ul>
       )}
-      <div className="messages">
+      <div
+        className="messages"
+        onScroll={(e) => {
+          const { scrollHeight, scrollTop, clientHeight } = e.currentTarget;
+          atEnd.current = scrollHeight - scrollTop - clientHeight < 60;
+        }}
+      >
         {messages
           .filter((m) => !blockedUsers.has(m.sender) && !items?.hidden.has(dmMessageKey(m)))
           .map((m) => {

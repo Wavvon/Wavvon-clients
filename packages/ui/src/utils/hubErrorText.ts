@@ -28,7 +28,8 @@ function unwrap(message: string): string {
 }
 
 /** A hub's refusal in the reader's language, by its fixed code (Wavvon-server#633).
- *  Text that is no refusal the client knows stays as it came. */
+ *  Text that is no refusal the client knows stays as it came, without the
+ *  "Error:" that `String(e)` puts in front. */
 export function hubErrorText(message: string | null | undefined): string {
   if (!message) return "";
   message = unquote(message);
@@ -39,7 +40,7 @@ export function hubErrorText(message: string | null | undefined): string {
     return i18n.t("errors.hub.missing_permission", { permission: label });
   }
   const refusal = refusalOf(text);
-  if (!refusal || !i18n.exists(`refusal.${refusal.code}`)) return message;
+  if (!refusal || !i18n.exists(`refusal.${refusal.code}`)) return message.replace(/^Error:\s*/, "");
   return i18n.t(`refusal.${refusal.code}`, Object.fromEntries(refusal.args.map((a, i) => [String(i), a])));
 }
 

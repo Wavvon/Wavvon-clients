@@ -67,6 +67,8 @@ export function useDms({
   // An answer that came while this device was closed.
   useEffect(() => { void checkGuardianAnswers().catch(() => {}); }, []);
   const selectedConvRef = useRef<Conversation | null>(null);
+  // The socket's handlers are made once: they reach the list and names here.
+  const shownRef = useRef<{ conversations: Conversation[]; names: Record<string, string> }>({ conversations: [], names: {} });
   const viewRef = useRef(view);
   useEffect(() => { viewRef.current = view; }, [view]);
   useEffect(() => {
@@ -81,7 +83,7 @@ export function useDms({
     readAgain: readDmsAgain,
     tell: (convId, ids) => sendDmMessage(convId, { content: i18n.t("dm.items.unopened_content"), unreadable: ids }),
   });
-  const { received, markRead, askAgain } = useDmReadMarks({
+  const { received, undelivered, markRead, askAgain } = useDmReadMarks({
     storageKey: accountKey("wavvon.dmReadUpTo"),
     me: getActiveAccountId(),
     conversations,
@@ -283,9 +285,10 @@ export function useDms({
   /** No home hub of the other person took a message of ours. */
   function onDmDeliveryFailed(raw: unknown) {
     const { conversation_id: convId } = raw as { conversation_id: string };
-    const conv = conversations.find((c) => c.id === convId);
-    const peer = conv?.members.find((m) => m !== getActiveAccountId());
-    showHubError(i18n.t("dm.not_delivered", { name: peer ? allPeerNames[peer] ?? formatPubkey(peer) : i18n.t("notify.someone") }));
+    const { conversations: known, names } = shownRef.current;
+    const peer = known.find((c) => c.id === convId)?.members.find((m) => m !== getActiveAccountId());
+    showHubError(i18n.t("dm.not_delivered", { name: peer ? names[peer] ?? formatPubkey(peer) : i18n.t("notify.someone") }));
+    undelivered(convId);
     if (convId === selectedConvRef.current?.id) getDmMessages(convId).then((msgs) => showLog(convId, msgs)).catch(() => {});
   }
 
@@ -300,6 +303,7 @@ export function useDms({
   }
 
   const allPeerNames = useMemo(() => dmPeerNames(conversations, peerNames), [conversations, peerNames]);
+  useEffect(() => { shownRef.current = { conversations, names: allPeerNames }; }, [conversations, allPeerNames]);
 
   return {
     conversations,
