@@ -282,6 +282,7 @@ export function ContentAreaContainer({
         onDeleteMessage={channelMessages.handleDeleteMessage}
         onSend={channelMessages.handleSend}
         onSendDm={dms.handleSendDm}
+        sendingDm={dms.sending}
         dmSecurity={dms.dmSecurity}
         onAcceptDmIdentity={dms.handleAcceptIdentity}
         onAcceptDmDevice={dms.handleAcceptDevice}

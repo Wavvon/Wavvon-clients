@@ -95,6 +95,18 @@ async function checkResponse(res: Response): Promise<Response> {
   return res;
 }
 
+/** Reads `/info` with `run`: a web page, or nothing, at `/info` is no hub. */
+export async function orNotAHub<T>(hubUrl: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    if (e instanceof SyntaxError || (e instanceof HubApiError && e.status === 404)) {
+      throw new Error(i18n.t("errors.not_a_hub", { host: hostOf(hubUrl) }));
+    }
+    throw e;
+  }
+}
+
 /**
  * Runs an SDK call and keeps the app's error contract: a hub that answered is a
  * HubApiError with its status; a 429 or 5xx that outlasted the retry budget

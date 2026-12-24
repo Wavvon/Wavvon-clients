@@ -178,6 +178,7 @@ interface Props {
   onDeleteMessage: (messageId: string) => void;
   onSend: () => void;
   onSendDm: () => void;
+  sendingDm?: boolean;
   /** What the open conversation shows about devices; see DmView. */
   dmSecurity?: DmSecurityState | null;
   onAcceptDmIdentity?: (identityId: string) => void;

@@ -270,6 +270,13 @@ export class NotOnHomeHubError extends Error {
   }
 }
 
+/** Clients of the connected home hubs other than `hubUrl`, without those found down. */
+export async function otherHomeHubClients(hubUrl: string): Promise<WavvonClient[]> {
+  const others = (await readOwnHomeHubs()).map(trim).filter((h) => h !== trim(hubUrl) && !isDown(h));
+  const on = others.flatMap((h) => memberSessions().find((s) => trim(s.hub_url) === h) ?? []);
+  return Promise.all(on.map((s) => clientForToken(s.hub_url, s.token)));
+}
+
 /** The SDK client of a connected home hub that answers: devices, DMs and recovery run on it. */
 export async function homeHubClient(): Promise<WavvonClient> {
   const s = await homeHubSession();

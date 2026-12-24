@@ -37,6 +37,7 @@ async fn connect_hub(
     let info = crate::http::info(&hub_url, 1, crate::http::ATTEMPT_TIMEOUT)
         .await
         .map_err(|e| match e {
+            e if not_a_hub(&e) => NOT_A_HUB.to_string(),
             e if matches!(e, wavvon_sdk::Error::Decode(_))
                 || crate::http::refused_status(&e).is_some() =>
             {
@@ -415,6 +416,13 @@ pub(crate) async fn reconnect_hub(
     Ok(())
 }
 
+/// Something answers at the address, but it is no hub. The frontend words it.
+const NOT_A_HUB: &str = "not_a_hub";
+
+fn not_a_hub(e: &wavvon_sdk::Error) -> bool {
+    matches!(e, wavvon_sdk::Error::Decode(_)) || crate::http::refused_status(e) == Some(404)
+}
+
 #[tauri::command]
 pub(crate) async fn preview_hub_info(url: String) -> Result<serde_json::Value, String> {
     let base = url.trim().trim_end_matches('/');
@@ -424,10 +432,7 @@ pub(crate) async fn preview_hub_info(url: String) -> Result<serde_json::Value, S
     crate::http::info(base, 1, std::time::Duration::from_secs(8))
         .await
         .map_err(|e| match e {
-            wavvon_sdk::Error::Decode(_) => format!(
-                "Invalid /info: {}",
-                crate::http::undecodable(&crate::http::url_of(base, "/info"))
-            ),
+            e if not_a_hub(&e) => NOT_A_HUB.to_string(),
             e => match crate::http::refused_status(&e) {
                 Some(status) => format!("Hub returned {}", crate::http::status_line(status)),
                 None => crate::http::unreachable_text(&e),

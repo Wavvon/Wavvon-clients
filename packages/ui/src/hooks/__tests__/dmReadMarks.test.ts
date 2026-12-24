@@ -102,6 +102,61 @@ describe("useDmReadMarks", () => {
     expect((await mount(now - 10, answered)).result.current.unread).toEqual({});
   });
 
+  it("marks a conversation with an undelivered message of ours until it is opened, also at the next launch", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const failed = { ...msg("me", now - 10), delivery_failed: true };
+    const { result } = await mount(now - 10, failed);
+    expect(result.current.unread).toEqual({ c: true });
+    act(() => result.current.markRead("c", [failed]));
+    expect(result.current.unread).toEqual({});
+    expect((await mount(now - 10, failed)).result.current.unread).toEqual({});
+    act(() => result.current.undelivered("c"));
+    expect(result.current.unread).toEqual({ c: true });
+    const open = await mount(200, null, true);
+    act(() => open.result.current.undelivered("c"));
+    expect(open.result.current.unread).toEqual({});
+  });
+
+  it("takes the badge away when another device answers in the same second", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    localStorage.setItem(KEY, JSON.stringify({ since: 100, read: { c: now - 30 }, seen: { c: [] } }));
+    const log = [msg("peer", now)];
+    const result = {} as { current: Shown; list: () => void };
+    function Probe() {
+      const [unread, setUnreadDms] = useState<Record<string, boolean>>({});
+      const [conversations, setConversations] = useState([{ id: "c", created_at: 1, last_activity_at: now }]);
+      result.list = () => setConversations((prev) => [...prev]);
+      result.current = { unread, ...useDmReadMarks({ storageKey: KEY, me: "me", conversations, newestMessages: async () => [...log], isLooking: () => false, setUnreadDms }) };
+      return null;
+    }
+    await act(async () => createRoot(document.createElement("div")).render(createElement(Probe)));
+    expect(result.current.unread).toEqual({ c: true });
+    log.push(msg("me", now));
+    await act(async () => { result.current.askAgain("c"); result.list(); });
+    expect(result.current.unread).toEqual({});
+  });
+
+  it("does not take the notice this app sent about an unopened message for an answer", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const log = [msg("peer", now - 20), msg("peer", now - 10), { ...msg("me", now - 5), unopened: [`peer-${now - 10}`] }];
+    for (const seen of [undefined, { c: ["earlier"] }]) {
+      localStorage.setItem(KEY, JSON.stringify({ since: 100, read: {}, seen }));
+      expect((await mount(now - 5, log)).result.current.unread).toEqual({ c: true });
+      expect((await mount(now - 5, log)).result.current.unread).toEqual({ c: true });
+    }
+  });
+
+  it("takes the badge away when the conversation is read in another tab", async () => {
+    const { result } = await mount(300, msg("peer", 300));
+    expect(result.current.unread).toEqual({ c: true });
+    const changed = () => act(() => { window.dispatchEvent(new StorageEvent("storage", { key: KEY })); });
+    changed();
+    expect(result.current.unread).toEqual({ c: true });
+    localStorage.setItem(KEY, JSON.stringify({ since: 100, read: { c: 300 }, unread: {} }));
+    changed();
+    expect(result.current.unread).toEqual({});
+  });
+
   it("goes by the time with a hub that sends no message id, and only on the other person's messages", async () => {
     const { result } = await mount(200, null);
     act(() => result.current.markRead("c", [msg("peer", 250), msg("me", 400)]));

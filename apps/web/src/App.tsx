@@ -325,7 +325,7 @@ export default function App({ initialView }: AppProps = {}) {
     conversations, setConversations, dmMessages,
     selectedConversation, setSelectedConversation, selectedConvRef,
     handleSelectConversation, handleStartConversation, handleSendDm,
-    onDm, onDmMemberChanged, onDmHubStatus,
+    onDm, onDmMemberChanged, onDmDeliveryFailed, onDmHubStatus,
   } = dms;
   const notifyPrefs = useNotificationPrefs();
   const saved = useSavedList((due) => {
@@ -636,7 +636,7 @@ export default function App({ initialView }: AppProps = {}) {
     setUsers, setChannels, setHubs, setActiveHubTimezone,
     onRolesChanged: () => { getMe().then(setMeInfo).catch(() => {}); },
     setVoicePartByChannel: voice.setVoicePartByChannel,
-    onDm, onDmMemberChanged, onDmHubStatus, receiveTyping,
+    onDm, onDmMemberChanged, onDmDeliveryFailed, onDmHubStatus, receiveTyping,
     onScreenShare, onStreamSocket, receiveSoundboardPlayed,
     handleStatusChange, setAssertiveAnnouncement, showHubError,
     onAnyMessageDeleted: saved.markDeleted,

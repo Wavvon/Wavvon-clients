@@ -1499,6 +1499,12 @@
       "host": "host name of the hub"
     }
   },
+  "errors.not_a_hub": {
+    "note": "Error when the address typed to join a hub answers, but is an ordinary web page.",
+    "placeholders": {
+      "host": "host name typed"
+    }
+  },
   "errors.could_not_reach": {
     "note": "Error when a hub cannot be reached at all.",
     "placeholders": {

@@ -629,6 +629,16 @@ impl Dispatcher {
                     "timestamp": timestamp,
                 }),
             ),
+            Event::DmDeliveryFailed {
+                conversation_id,
+                message_id,
+            } => self.emit(
+                "dm-delivery-failed",
+                serde_json::json!({
+                    "conversation_id": conversation_id,
+                    "message_id": message_id,
+                }),
+            ),
             Event::DmTyping {
                 conversation_id,
                 sender,

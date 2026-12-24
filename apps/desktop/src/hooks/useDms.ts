@@ -1,7 +1,8 @@
 import { useState, useRef, useCallback, useEffect, useMemo, type RefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import i18n from "@wavvon/i18n";
-import { dmPeerNames, readFileAsB64, useDmDrafts, useDmReadMarks, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
+import i18n, { refusalOf } from "@wavvon/i18n";
+import { formatPubkey } from "@wavvon/core";
+import { dmPeerNames, readFileAsB64, useDmDrafts, useDmReadMarks, useSending, useUnopenedDms, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
 import { MAX_ATTACHMENT_BYTES } from "../constants";
 import { dmNotices, onDmNotice, onIdentityStatus, NO_HOME_HUB, NOT_ON_HOME_HUB } from "../identity/status";
 import { answerGuardianInvite, checkGuardianAnswers, guardianAnswers as readGuardianAnswers, onGuardianInvitesChanged } from "../identity/guardianInvites";
@@ -20,7 +21,9 @@ function presentDmError(e: unknown): string {
     case "dm:identity_conflict": return i18n.t("dm.identity_conflict.send_refused");
     case NO_HOME_HUB:
     case NOT_ON_HOME_HUB: return i18n.t("identity.needs_home_hub");
-    default: return code;
+    case "no_home_hub":
+    case "dm:recipient_has_no_home_hub": return i18n.t("dm.no_home_hub");
+    default: return refusalOf(code)?.code === "no_home_hub_of_that_master" ? i18n.t("dm.home_hub_down") : code;
   }
 }
 
@@ -70,6 +73,8 @@ export interface DmsReturn {
   setPendingAttachments: (attachments: Attachment[]) => void;
   attachFiles: (files: FileList | null) => Promise<void>;
   handleSendDm: () => Promise<void>;
+  /** A message is on its way. */
+  sending: boolean;
   /** What the open conversation shows about devices: an identity conflict,
    *  devices left out because their key changed, and the device notices
    *  (multi-device-dms.md §7). */
@@ -84,6 +89,8 @@ export interface DmsReturn {
   handleSendVoice: (file: File) => Promise<void>;
   onDmEvent: (conversationId: string, msg: DmMessage) => void;
   onDmHubStatus: (hubId: string, connected: boolean) => void;
+  /** No home hub of the other person took a message of ours. */
+  onDmDeliveryFailed: (conversationId: string) => void;
   onDmMemberChanged: (payload: {
     hub_id: string;
     conversation_id: string;
@@ -134,11 +141,23 @@ export function useDms({
   const [dmSecurity, setDmSecurity] = useState<DmSecurityState | null>(null);
 
   const lookingAt = (id: string) => viewRef.current === "dms" && selectedConversationIdRef.current === id;
+  const { sending, run: runSend } = useSending();
+  const checkUnopened = useUnopenedDms<ShellDmMessage>({
+    storageKey: `wavvon:acct:${accountId ?? ""}:wavvon.dmUnopenedTold`,
+    me: publicKeyRef.current,
+    readAgain: (conversationId, sender) => invoke<ShellDmMessage[]>("get_dm_messages", { conversationId, freshDevicesOf: sender }),
+    tell: (conversationId, ids) =>
+      invoke("send_dm_item", { conversationId, content: i18n.t("dm.items.unopened_content"), poll: null, event: null, sticker: null, unopened: ids }),
+  });
   const marks = useDmReadMarks({
     storageKey: `wavvon:acct:${accountId ?? ""}:wavvon.dmReadUpTo`,
     me: publicKeyRef.current,
     conversations,
-    newestMessages: (conversationId) => invoke<ShellDmMessage[]>("get_dm_messages", { conversationId, limit: 20 }),
+    newestMessages: async (conversationId) => {
+      const messages = await invoke<ShellDmMessage[]>("get_dm_messages", { conversationId, limit: 20 });
+      void checkUnopened(conversationId, messages);
+      return messages;
+    },
     isLooking: lookingAt,
     setUnreadDms,
   });
@@ -205,28 +224,33 @@ export function useDms({
   // "[encrypted]" placeholder.
   async function loadHistory(conversationId: string) {
     try {
-      const history = await invoke<ShellDmMessage[]>("get_dm_messages", { conversationId });
-      setDmMessages((prev) => ({
-        ...prev,
-        [conversationId]: history.map((m) => ({
-          id: m.id,
-          sender: m.sender,
-          sender_name: m.sender_name,
-          content: m.unreadable ? i18n.t(m.unreadable) : m.content,
-          timestamp: m.created_at,
-          attachments: m.attachments,
-          is_encrypted: m.is_encrypted,
-          delivery_failed: m.delivery_failed,
-          guardian: m.guardian,
-          poll: m.poll,
-          event: m.event,
-          sticker: m.sticker,
-        })),
-      }));
-      if (lookingAt(conversationId)) marksRef.current.markRead(conversationId, history);
+      showLog(conversationId, await invoke<ShellDmMessage[]>("get_dm_messages", { conversationId }));
     } catch (e) {
       setError(presentDmError(e));
     }
+  }
+
+  function showLog(conversationId: string, history: ShellDmMessage[]) {
+    setDmMessages((prev) => ({
+      ...prev,
+      [conversationId]: history.map((m) => ({
+        id: m.id,
+        sender: m.sender,
+        sender_name: m.sender_name,
+        content: m.unreadable ? i18n.t(m.unreadable) : m.content,
+        timestamp: m.created_at,
+        attachments: m.attachments,
+        is_encrypted: m.is_encrypted,
+        delivery_failed: m.delivery_failed,
+        unopened: m.unopened,
+        guardian: m.guardian,
+        poll: m.poll,
+        event: m.event,
+        sticker: m.sticker,
+      })),
+    }));
+    if (lookingAt(conversationId)) marksRef.current.markRead(conversationId, history);
+    void checkUnopened(conversationId, history).then((again) => { if (again) showLog(conversationId, again); });
   }
 
   const [guardianAnswers, setGuardianAnswers] = useState(readGuardianAnswers);
@@ -329,10 +353,9 @@ export function useDms({
     useDmDrafts(selectedConversation?.id ?? null, MAX_ATTACHMENT_BYTES, setError);
 
   // Resolved by whichever button the user presses in EncryptionWarningModal.
-  function confirmUnencrypted(noHomeHub: boolean): Promise<boolean> {
+  function confirmUnencrypted(): Promise<boolean> {
     return new Promise<boolean>((resolve) => {
       setEncryptionWarning({
-        messageKey: noHomeHub ? "dm.encryption_warning.no_home_hub" : "dm.encryption_warning.no_key",
         onConfirm: () => { setEncryptionWarning(null); resolve(true); },
         onCancel: () => { setEncryptionWarning(null); resolve(false); },
       });
@@ -342,13 +365,13 @@ export function useDms({
   async function handleSendDm() {
     const { text, attachments } = draft;
     if (!text.trim() && attachments.length === 0) return;
-    await sendNow(text, attachments, true);
+    await runSend(() => sendNow(text, attachments, true));
   }
 
   /** A recorded voice message: a message of its own, whatever is in the box stays there. */
   async function handleSendVoice(file: File) {
     const data_b64 = await readFileAsB64(file);
-    await sendNow("", [{ name: file.name, mime: file.type || "audio/webm", data_b64 }], false);
+    await runSend(() => sendNow("", [{ name: file.name, mime: file.type || "audio/webm", data_b64 }], false));
   }
 
   async function sendNow(content: string, attachments: { name: string; mime: string; data_b64: string }[], fromBox: boolean) {
@@ -372,9 +395,8 @@ export function useDms({
       try {
         await send(false);
       } catch (e) {
-        const noHomeHub = String(e) === "dm:recipient_has_no_home_hub";
-        if (!noHomeHub && String(e) !== "dm:recipient_has_no_devices") throw e;
-        if (!(await confirmUnencrypted(noHomeHub))) return;
+        if (String(e) !== "dm:recipient_has_no_devices") throw e;
+        if (!(await confirmUnencrypted())) return;
         await send(true);
       }
     } catch (e) {
@@ -383,7 +405,7 @@ export function useDms({
       return;
     }
     if (fromBox) clearDraft(conv.id);
-    // The hub never echoes a DM back to its sender, so reload the log.
+    // The hub sends a DM to the sender's other connections, not to this one.
     void loadHistory(conv.id);
   }
 
@@ -403,7 +425,9 @@ export function useDms({
   // hubs, and their events come from there.
   const onDmEvent = useCallback(
     (conversationId: string, msg: DmMessage) => {
-      if (msg.sender !== publicKeyRef.current) marksRef.current.received(conversationId, msg.timestamp ?? Infinity, msg.message_id ?? undefined);
+      // Sent from another device of ours: it may answer what is unread here.
+      if (msg.sender === publicKeyRef.current) marksRef.current.askAgain(conversationId);
+      else marksRef.current.received(conversationId, msg.timestamp ?? Infinity, msg.message_id ?? undefined);
       // The home hub may have learned the sender's new name with this message.
       invoke<Conversation[]>("list_conversations").then(setConversations).catch(() => {});
       // A friend's answer to a guardian invitation arrives as a DM like any other.
@@ -418,6 +442,15 @@ export function useDms({
     },
     [publicKeyRef]
   );
+
+  function onDmDeliveryFailed(conversationId: string) {
+    const conv = conversationsRef.current.find((c) => c.id === conversationId);
+    const peer = conv?.members.find((m) => m !== publicKeyRef.current);
+    const names = dmPeerNames(conversationsRef.current, peerNames);
+    setError(i18n.t("dm.not_delivered", { name: peer ? names[peer] ?? formatPubkey(peer) : i18n.t("notify.someone") }));
+    marksRef.current.undelivered(conversationId);
+    if (selectedConversationIdRef.current === conversationId) void loadHistory(conversationId);
+  }
 
   const onDmMemberChanged = useCallback(
     (payload: {
@@ -473,5 +506,7 @@ export function useDms({
     onDmEvent,
     onDmHubStatus,
     onDmMemberChanged,
+    onDmDeliveryFailed,
+    sending,
   };
 }

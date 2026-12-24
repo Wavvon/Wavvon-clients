@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { hasHubAddress } from "@wavvon/core";
 import { hubErrorText } from "../../utils/hubErrorText";
 
 type HubPreview =
@@ -74,7 +75,7 @@ export function WelcomeScreen({
               style={{ flex: 1 }}
             />
           )}
-          <button onClick={onJoin} disabled={loading || (!hubUrlLocked && hubUrl.trim() === "")} className="btn-primary">
+          <button onClick={onJoin} disabled={loading || (!hubUrlLocked && !hasHubAddress(hubUrl))} className="btn-primary">
             {loading ? t("hub.connecting") : t("welcome.join")}
           </button>
         </div>

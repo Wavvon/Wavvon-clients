@@ -425,6 +425,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     onDmEvent,
     onDmHubStatus,
     onDmMemberChanged,
+    onDmDeliveryFailed,
   } = dms;
 
   // Ctrl+K quick-switcher palette.
@@ -922,6 +923,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     clearDmTyping,
     onDmEvent,
     onDmMemberChanged,
+    onDmDeliveryFailed,
     onHubReconnected: (hubId) => {
       onHubReconnected(hubId);
       onDmHubStatus(hubId, true);

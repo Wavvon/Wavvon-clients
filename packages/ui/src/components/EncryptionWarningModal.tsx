@@ -3,9 +3,6 @@ import { FocusTrap } from "./FocusTrap";
 import { useCloseOnEscape } from "../hooks/useCloseOnEscape";
 
 export interface EncryptionWarning {
-  /** An i18n key, resolved here. Both callers pass one of the
-   *  `dm.encryption_warning.*` messages. */
-  messageKey: string;
   /** Present only when there is something to consent to. Absent makes this a
    *  notice with a single dismiss button — "the message was not sent" needs
    *  no decision. */
@@ -21,7 +18,7 @@ export interface EncryptionWarning {
  *  (decisions.md, "a hub holds what you signed or encrypted"), so a message it
  *  can read is a different promise from the one the product makes — and the
  *  user is the only one who can decide to make it anyway. */
-export function EncryptionWarningModal({ messageKey, onConfirm, onCancel }: EncryptionWarning) {
+export function EncryptionWarningModal({ onConfirm, onCancel }: EncryptionWarning) {
   useCloseOnEscape(onCancel);
   const { t } = useTranslation();
 
@@ -39,7 +36,7 @@ export function EncryptionWarningModal({ messageKey, onConfirm, onCancel }: Encr
           onClick={(e) => e.stopPropagation()}
         >
           <h3>{t("dm.encryption_warning.title")}</h3>
-          <p>{t(messageKey)}</p>
+          <p>{t("dm.encryption_warning.no_key")}</p>
           <div className="modal-actions">
             <button className="btn-secondary" onClick={onCancel}>
               {onConfirm ? t("modal.cancel") : t("modal.dismiss")}

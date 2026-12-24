@@ -5669,6 +5669,17 @@ select:focus-visible {
 /* "⚠ Delivery failed" mark on outgoing DMs whose dm_outbox row bounced
    after retries. Subtle but unmistakable — sender needs to know the
    message didn't make it. */
+/* Only for a send that takes a while: most are over before it shows. */
+.dm-sending {
+  margin: 0;
+  padding: 0 var(--space-4);
+  font-size: var(--text-xs);
+  animation: dm-sending-in 0s 0.6s both;
+}
+@keyframes dm-sending-in {
+  from { visibility: hidden; }
+  to { visibility: visible; }
+}
 .dm-delivery-failed {
   margin-left: var(--space-2);
   padding: 0 var(--space-2);

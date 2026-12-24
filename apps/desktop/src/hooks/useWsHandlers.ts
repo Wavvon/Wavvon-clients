@@ -26,6 +26,7 @@ export interface WsHandlersParams {
   setDmTyping: (scopeId: string, pubkey: string, name: string) => void;
   clearDmTyping: (scopeId: string, pubkey: string) => void;
   onDmEvent: (conversationId: string, msg: DmMessage) => void;
+  onDmDeliveryFailed: (conversationId: string) => void;
   onDmMemberChanged: (payload: {
     hub_id: string;
     conversation_id: string;
@@ -83,6 +84,7 @@ export function useWsHandlers({
   clearDmTyping,
   onDmEvent,
   onDmMemberChanged,
+  onDmDeliveryFailed,
   onHubReconnected,
   scheduleReconnect,
   cancelAllReconnectTimers,
@@ -334,6 +336,12 @@ export function useWsHandlers({
           removed: string[];
         }>("dm-member-changed", (event) => {
           onDmMemberChanged(event.payload);
+        })
+      );
+
+      scope.add(
+        listen<{ conversation_id: string }>("dm-delivery-failed", (event) => {
+          onDmDeliveryFailed(event.payload.conversation_id);
         })
       );
 

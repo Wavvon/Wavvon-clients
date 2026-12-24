@@ -127,6 +127,7 @@ interface Props {
   onDeleteMessage: (messageId: string) => void;
   onSend: () => void;
   onSendDm: () => void;
+  sendingDm?: boolean;
   /** What the open conversation shows about devices; see DmView. */
   dmSecurity?: import("../../identityTypes").DmSecurityState | null;
   onAcceptDmIdentity?: (identityId: string) => void;
@@ -240,7 +241,7 @@ export function ContentArea({
   messagesEndRef, messagesEndChannelRef, messagesContainerRef, messageInputRef,
   onReconnect, onToggleReaction, onSetReplyTarget,
   onSaveEdit, onCancelEdit, onStartEdit, onDeleteMessage,
-  onSend, onSendDm, dmSecurity, onAcceptDmIdentity, onAcceptDmDevice, dmGuardianAnswers, onDmGuardianAnswer, onSendDmItem, onSendDmVoice, allianceFiles, onSendAllianceVoice, onSendAllianceSticker, onSendAllianceMessage,
+  onSend, onSendDm, sendingDm, dmSecurity, onAcceptDmIdentity, onAcceptDmDevice, dmGuardianAnswers, onDmGuardianAnswer, onSendDmItem, onSendDmVoice, allianceFiles, onSendAllianceVoice, onSendAllianceSticker, onSendAllianceMessage,
   onPingTyping, onPingDmTyping,
   onSetPendingAttachments, onAttachFiles,
   onOpenEditDescription, onShowChannel, firstNotifyingMessageId, onClearFirstNotify, firstUnreadId, onMarkRead, onScrollToMessage,
@@ -550,6 +551,7 @@ export function ContentArea({
               onInputTextChange={onInputTextChange}
               onPingDmTyping={onPingDmTyping}
               onSendDm={onSendDm}
+              sending={sendingDm}
               onOpenImage={onOpenImage}
               security={dmSecurity}
               onAcceptIdentity={onAcceptDmIdentity}

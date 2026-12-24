@@ -191,6 +191,10 @@ pub(crate) fn sdk_error_text(e: &Error) -> String {
             "The hub is not answering".to_string()
         }
         Error::Status { body, .. } if !body.trim().is_empty() => body.clone(),
+        Error::Transient {
+            answer: Some(answer),
+            ..
+        } if !answer.body.is_empty() => String::from_utf8_lossy(&answer.body).into_owned(),
         other => other.to_string(),
     }
 }
@@ -299,6 +303,23 @@ mod tests {
         let sent = seen.lock().unwrap()[0].to_ascii_lowercase();
         assert!(sent.starts_with("get /users?q=a+b%26c "), "{sent}");
         assert!(sent.contains("authorization: bearer tok"), "{sent}");
+    }
+
+    /// The frontend words a refusal by its text, so the SDK's sentence about
+    /// its attempts must not be around it (Wavvon-clients#1125).
+    #[test]
+    fn a_hub_that_kept_failing_is_quoted() {
+        let kept_failing = |body: &str| Error::Transient {
+            attempts: 3,
+            last: "HTTP 502".into(),
+            answer: Some(wavvon_sdk::HubResponse {
+                status: 502,
+                body: body.into(),
+            }),
+        };
+        let words = "No home hub of that master could be reached";
+        assert_eq!(sdk_error_text(&kept_failing(words)), words);
+        assert!(sdk_error_text(&kept_failing("")).contains("HTTP 502"));
     }
 
     #[tokio::test]

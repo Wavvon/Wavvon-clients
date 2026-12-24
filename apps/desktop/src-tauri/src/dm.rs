@@ -10,7 +10,8 @@
 
 use crate::hub_api::HubApi;
 use crate::identity_layer::{
-    home_hub_client, home_hub_client_and_url, read_own_home_hubs, NOT_ON_HOME_HUB, NO_HOME_HUB,
+    home_hub_client, home_hub_client_and_url, home_hubs_on, read_own_home_hubs, NOT_ON_HOME_HUB,
+    NO_HOME_HUB,
 };
 use crate::state::{active_api, AppState};
 use crate::types::{AttachmentInfo, ConversationInfo, DmMessageInfo};
@@ -249,25 +250,30 @@ fn unreadable_key(e: &Error) -> &'static str {
     }
 }
 
+/// The failures worth reading again and telling the sender about: another
+/// copy, or the message sent again, may open. Not a message held back until
+/// the user accepts a key.
+fn open_failed(e: &Error) -> bool {
+    matches!(
+        e,
+        Error::Dm(
+            DmError::NotSignedBySender
+                | DmError::DecryptionFailed
+                | DmError::NoSession
+                | DmError::TooManySkipped
+                | DmError::Malformed(_)
+                | DmError::UnknownDevice
+        )
+    )
+}
+
 fn message_info(m: DmMessage) -> DmMessageInfo {
-    let (content, attachments, unreadable, guardian, poll, event, sticker) = match m.content {
-        Ok(plain) => (
-            plain.content,
-            attachment_infos(&plain.attachments),
-            None,
-            plain.guardian,
-            plain.poll,
-            plain.event,
-            plain.sticker,
-        ),
+    let (plain, unreadable, open_failed) = match m.content {
+        Ok(plain) => (plain, None, false),
         Err(e) => (
-            String::new(),
-            Vec::new(),
+            DmPlaintext::default(),
             Some(unreadable_key(&e).to_string()),
-            None,
-            None,
-            None,
-            None,
+            open_failed(&e),
         ),
     };
     DmMessageInfo {
@@ -275,38 +281,89 @@ fn message_info(m: DmMessage) -> DmMessageInfo {
         conversation_id: m.conversation_id,
         sender: m.sender,
         sender_name: m.sender_name,
-        content,
+        content: plain.content,
         unreadable,
         created_at: m.created_at,
-        attachments,
+        attachments: attachment_infos(&plain.attachments),
         is_encrypted: m.encrypted,
         delivery_failed: m.delivery_failed,
-        guardian,
-        poll,
-        event,
-        sticker,
+        guardian: plain.guardian,
+        poll: plain.poll,
+        event: plain.event,
+        sticker: plain.sticker,
+        unopened: plain.unreadable,
+        open_failed,
     }
 }
 
+/// `fresh_devices_of`: the sender whose device list is asked anew first. What
+/// still does not open is then read from the other home hubs.
 #[tauri::command]
 pub(crate) async fn get_dm_messages(
     conversation_id: String,
     before: Option<String>,
     limit: Option<u32>,
+    fresh_devices_of: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<DmMessageInfo>, String> {
-    let (dms, _) = home_dms(&state).await?;
-    let messages = dms
-        .messages(
-            &conversation_id,
-            &MessagesPage {
-                limit: Some(limit.unwrap_or(50)),
-                cursor: before,
-            },
-        )
+    let (home, url) = home_hub_client_and_url(&state).await?;
+    let dms = dms_on(&home);
+    if let Some(sender) = &fresh_devices_of {
+        dms.devices().invalidate(sender);
+    }
+    let page = MessagesPage {
+        limit: Some(limit.unwrap_or(50)),
+        cursor: before,
+    };
+    let mut messages = dms
+        .messages(&conversation_id, &page)
         .await
         .map_err(dm_err)?;
+    if let Some(sender) = &fresh_devices_of {
+        read_other_copies(&state, &url, &conversation_id, sender, &page, &mut messages).await;
+    }
     Ok(messages.into_iter().map(message_info).collect())
+}
+
+/// Each home hub holds its own copy of a message. Only an encrypted one is
+/// taken: its signature ties it to the sender and the message id.
+async fn read_other_copies(
+    state: &AppState,
+    read_from: &str,
+    conversation_id: &str,
+    sender: &str,
+    page: &MessagesPage,
+    messages: &mut [DmMessage],
+) {
+    let failed = |m: &DmMessage| m.content.as_ref().is_err_and(open_failed);
+    if !messages.iter().any(failed) {
+        return;
+    }
+    for (client, url) in home_hubs_on(state).await.unwrap_or_default() {
+        if url == read_from {
+            continue;
+        }
+        let dms = dms_on(&client);
+        dms.devices().invalidate(sender);
+        // One that does not answer, or never got the conversation: the next one.
+        let Ok(copies) = dms.messages(conversation_id, page).await else {
+            continue;
+        };
+        for copy in copies
+            .into_iter()
+            .filter(|c| c.encrypted && c.content.is_ok())
+        {
+            if let Some(m) = messages
+                .iter_mut()
+                .find(|m| m.id == copy.id && m.sender == copy.sender && failed(m))
+            {
+                *m = copy;
+            }
+        }
+        if !messages.iter().any(failed) {
+            return;
+        }
+    }
 }
 
 /// Sends a DM, encrypted to every device of both sides. Only when the peer
@@ -368,7 +425,7 @@ pub(crate) async fn send_dm(
 }
 
 /// The other person has no device to encrypt to because they have chosen no
-/// home hub yet: they read the message only once they do.
+/// home hub: they receive no direct messages.
 const NO_PEER_HOME_HUB: &str = "dm:recipient_has_no_home_hub";
 
 /// Whether the hub where `peer` was met holds no home hub for them.
@@ -410,7 +467,8 @@ pub(crate) async fn send_dm_guardian(
     .map_err(dm_err)
 }
 
-/// A poll, vote, event or answer (wire-format.md, "DM plaintext"): encrypted
+/// A poll, vote, event, answer or notice of messages this device could not
+/// open (wire-format.md, "DM plaintext"): encrypted
 /// or not at all, like a guardian message.
 #[tauri::command]
 pub(crate) async fn send_dm_item(
@@ -419,6 +477,7 @@ pub(crate) async fn send_dm_item(
     poll: Option<wavvon_sdk::DmPollMessage>,
     event: Option<wavvon_sdk::DmEventMessage>,
     sticker: Option<wavvon_sdk::DmSticker>,
+    unopened: Option<Vec<String>>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let (dms, _) = home_dms(&state).await?;
@@ -429,6 +488,7 @@ pub(crate) async fn send_dm_item(
             poll,
             event,
             sticker,
+            unreadable: unopened.unwrap_or_default(),
             ..Default::default()
         },
     )

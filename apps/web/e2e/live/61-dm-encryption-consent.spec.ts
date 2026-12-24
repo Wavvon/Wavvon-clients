@@ -67,6 +67,35 @@ test("a recipient with no published key gets asked about, not sent to", async ({
   }
 });
 
+test("a home hub that does not answer is said in plain words, and the send shows meanwhile", async ({ page, browser }) => {
+  test.setTimeout(90000);
+  await page.goto("/");
+  await expectInHub(page);
+  const memberName = uniqueName("Unreachable");
+  const seed = randomSeedHex();
+  const { context } = await newMemberPage(browser, memberName, undefined, seed);
+  try {
+    await hubApi(page, "/channels", { method: "POST", body: { name: uniqueName("consent") } });
+    // What the hub answers after its own wait for the other home hubs.
+    await page.route(`**/identity/${identityIdOfSeed(seed)}/device-keys*`, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      await new Promise((r) => setTimeout(r, 2500));
+      await route.fulfill({ status: 502, body: "No home hub of that master could be reached" });
+    });
+    await page.reload();
+    await expectInHub(page);
+    const composer = await startDmWith(page, memberName);
+    await composer.fill("are you there");
+    await composer.press("Enter");
+    await expect(page.getByRole("status").filter({ hasText: "Sending…" })).toBeVisible();
+    await expect(page.getByText("None of this person's home hubs is answering right now").first()).toBeVisible({ timeout: 40000 });
+    await expect(page.getByText("Sending…")).toHaveCount(0);
+    await expect(composer).toHaveValue("are you there");
+  } finally {
+    await context.close();
+  }
+});
+
 test("a key lookup that fails is not read as a missing key", async ({ page, browser }) => {
   test.setTimeout(90000);
   await page.goto("/");

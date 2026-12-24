@@ -26,6 +26,16 @@ describe("polls and events in a DM are tallied by the reader (wire-format.md, DM
     expect([...items.hidden].sort()).toEqual(["m2", "m3", "m4", "m5", "m6", "m7", "m8"]);
   });
 
+  it("marks our messages the other side could not open, and hides the notice", () => {
+    const items = tallyDmItems([
+      msg("m1", "aa", 1, {}),
+      msg("m2", "bb", 2, { unopened: ["m1"] }),
+      msg("m3", "aa", 3, { unopened: ["m9"] }),
+    ], "aa", "conv");
+    expect([...items.unopened]).toEqual(["m1"]);
+    expect([...items.hidden].sort()).toEqual(["m2", "m3"]);
+  });
+
   it("takes a vote back with an empty choice, and orders by time, not arrival", () => {
     const items = tallyDmItems([
       msg("m3", "bb", 3, { poll: { type: "vote", poll_id: "p1", option_ids: [] } }),

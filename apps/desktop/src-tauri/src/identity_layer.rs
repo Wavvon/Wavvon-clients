@@ -634,7 +634,7 @@ pub(crate) async fn start(state: &AppState, app: &AppHandle) -> Result<(), Strin
 }
 
 /// The home hubs this client has a session on, those answering first.
-async fn home_hubs_on(state: &AppState) -> Result<Vec<(Client, String)>, String> {
+pub(crate) async fn home_hubs_on(state: &AppState) -> Result<Vec<(Client, String)>, String> {
     let hubs = read_own_home_hubs(state, false).await?;
     if hubs.is_empty() {
         return Err(NO_HOME_HUB.into());
