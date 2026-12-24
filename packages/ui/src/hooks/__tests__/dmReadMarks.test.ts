@@ -11,13 +11,13 @@ const msg = (sender: string, created_at: number, id = `${sender}-${created_at}`)
 
 type Shown = ReturnType<typeof useDmReadMarks> & { unread: Record<string, boolean> };
 
-async function mount(lastActivity: number, newest: ReturnType<typeof msg> | null, looking = false) {
-  const newestMessage = vi.fn(async () => newest);
+async function mount(lastActivity: number, newest: ReturnType<typeof msg> | ReturnType<typeof msg>[] | null, looking = false) {
+  const newestMessage = vi.fn(async () => [newest ?? []].flat());
   const conversations = [{ id: "c", created_at: 1, last_activity_at: lastActivity }];
   const result = {} as { current: Shown };
   function Probe() {
     const [unread, setUnreadDms] = useState<Record<string, boolean>>({});
-    result.current = { unread, ...useDmReadMarks({ storageKey: KEY, me: "me", conversations, newestMessage, isLooking: () => looking, setUnreadDms }) };
+    result.current = { unread, ...useDmReadMarks({ storageKey: KEY, me: "me", conversations, newestMessages: newestMessage, isLooking: () => looking, setUnreadDms }) };
     return null;
   }
   await act(async () => createRoot(document.createElement("div")).render(createElement(Probe)));
@@ -72,6 +72,24 @@ describe("useDmReadMarks", () => {
     act(() => next.result.current.markRead("c", [msg("peer", 240), msg("peer", 250)]));
     expect(next.result.current.unread).toEqual({});
     expect((await mount(250, null)).result.current.unread).toEqual({});
+  });
+
+  it("shows at launch a message never seen that is older than the last one read", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const read = [msg("peer", now - 20), msg("me", now - 10)];
+    const { result } = await mount(200, null);
+    act(() => result.current.markRead("c", read));
+    expect((await mount(now - 10, read)).result.current.unread).toEqual({});
+    expect((await mount(now - 10, [msg("peer", now - 30), ...read])).result.current.unread).toEqual({ c: true });
+  });
+
+  it("counts nothing before an answer sent from another device", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const { result } = await mount(200, null);
+    act(() => result.current.markRead("c", [msg("peer", now - 30)]));
+    const elsewhere = [msg("peer", now - 30), msg("peer", now - 20), msg("me", now - 10)];
+    expect((await mount(now - 10, elsewhere)).result.current.unread).toEqual({});
+    expect((await mount(now - 5, [...elsewhere, msg("peer", now - 5)])).result.current.unread).toEqual({ c: true });
   });
 
   it("goes by the time with a hub that sends no message id, and only on the other person's messages", async () => {

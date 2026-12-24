@@ -71,11 +71,11 @@ export function useDms({
   }, [selectedConversation]);
 
   const lookingAt = (convId: string) => viewRef.current === "dms" && selectedConvRef.current?.id === convId;
-  const { received, markRead } = useDmReadMarks({
+  const { received, markRead, askAgain } = useDmReadMarks({
     storageKey: accountKey("wavvon.dmReadUpTo"),
     me: getActiveAccountId(),
     conversations,
-    newestMessage: async (convId) => (await getDmMessages(convId, undefined, 1)).slice(-1)[0] ?? null,
+    newestMessages: (convId) => getDmMessages(convId, undefined, 20),
     isLooking: lookingAt,
     setUnreadDms,
   });
@@ -228,6 +228,7 @@ export function useDms({
   function onDmHubStatus(hubId: string, connected: boolean) {
     if (!connected) droppedHubs.current.add(hubId);
     else if (droppedHubs.current.delete(hubId)) {
+      askAgain();
       listConversations().then(setConversations).catch(() => {});
       const open = selectedConvRef.current;
       if (open) getDmMessages(open.id).then((msgs) => showLog(open.id, msgs)).catch(() => {});

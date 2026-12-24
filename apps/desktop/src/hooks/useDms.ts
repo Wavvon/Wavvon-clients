@@ -138,8 +138,7 @@ export function useDms({
     storageKey: `wavvon:acct:${accountId ?? ""}:wavvon.dmReadUpTo`,
     me: publicKeyRef.current,
     conversations,
-    newestMessage: async (conversationId) =>
-      (await invoke<ShellDmMessage[]>("get_dm_messages", { conversationId })).slice(-1)[0] ?? null,
+    newestMessages: (conversationId) => invoke<ShellDmMessage[]>("get_dm_messages", { conversationId, limit: 20 }),
     isLooking: lookingAt,
     setUnreadDms,
   });
@@ -393,6 +392,7 @@ export function useDms({
   function onDmHubStatus(hubId: string, connected: boolean) {
     if (!connected) droppedHubs.current.add(hubId);
     else if (droppedHubs.current.delete(hubId)) {
+      marksRef.current.askAgain();
       invoke<Conversation[]>("list_conversations").then(setConversations).catch(() => {});
       const open = selectedConversationIdRef.current;
       if (open) void loadHistory(open);

@@ -7,15 +7,20 @@ interface ReadMarks {
    *  else, in seconds. Not our own: the time is set by the sender's hub, and
    *  two hubs' clocks do not compare. */
   read: Record<string, number>;
-  /** Per conversation, the newest messages read there: a message may reach a
-   *  home hub after one sent later was read, and its time cannot tell. */
+  /** Per conversation, the newest messages shown there, our own included: a
+   *  message may reach a home hub after one sent later was read, and its time
+   *  cannot tell. */
   seen?: Record<string, string[]>;
   /** Conversations with something unread: what is older than the newest
    *  message read is not found again by its time at the next launch. */
   unread?: Record<string, true>;
 }
 
-const SEEN_KEPT = 100;
+const SEEN_KEPT = 200;
+
+/** How long after a conversation last moved an older message may still come,
+ *  in seconds: a hub gives up a delivery after a day and a half. */
+const LATE_FOR = 3 * 24 * 3600;
 
 interface MessageLike {
   id: string;
@@ -34,8 +39,8 @@ export interface DmReadMarksDeps {
   storageKey: string;
   me: string | null;
   conversations: ConversationLike[];
-  /** The newest message of a conversation, null when it has none. */
-  newestMessage: (conversationId: string) => Promise<MessageLike | null>;
+  /** The newest messages of a conversation, oldest first. */
+  newestMessages: (conversationId: string) => Promise<MessageLike[]>;
   /** The conversation is on screen. */
   isLooking: (conversationId: string) => boolean;
   setUnreadDms: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
@@ -67,11 +72,11 @@ function save(key: string, marks: ReadMarks): void {
  * came while the app was closed shows as unread, and a copy that a home hub
  * gets late, of a message already read, does not.
  */
-export function useDmReadMarks({ storageKey, me, conversations, newestMessage, isLooking, setUnreadDms }: DmReadMarksDeps) {
+export function useDmReadMarks({ storageKey, me, conversations, newestMessages, isLooking, setUnreadDms }: DmReadMarksDeps) {
   useEffect(() => { load(storageKey); }, [storageKey]);
 
-  const deps = useRef({ newestMessage, isLooking });
-  deps.current = { newestMessage, isLooking };
+  const deps = useRef({ newestMessages, isLooking });
+  deps.current = { newestMessages, isLooking };
 
   const markUnread = useCallback((id: string) => {
     const marks = load(storageKey);
@@ -97,11 +102,11 @@ export function useDmReadMarks({ storageKey, me, conversations, newestMessage, i
     const at = Math.max(marks.read[id] ?? 0, ...theirs.map((m) => m.created_at));
     const { [id]: _was, ...unread } = marks.unread ?? {};
     const before = marks.seen?.[id] ?? [];
-    const fresh = theirs.map((m) => m.id).filter((m) => !before.includes(m));
+    const fresh = messages.map((m) => m.id).filter((m) => !before.includes(m));
     save(storageKey, {
       ...marks,
       unread,
-      ...(theirs.length ? { read: { ...marks.read, [id]: at }, seen: { ...marks.seen, [id]: [...before, ...fresh].slice(-SEEN_KEPT) } } : {}),
+      ...(messages.length ? { read: { ...marks.read, [id]: at }, seen: { ...marks.seen, [id]: [...before, ...fresh].slice(-SEEN_KEPT) } } : {}),
     });
     setUnreadDms((prev) => {
       if (!prev[id]) return prev;
@@ -110,25 +115,36 @@ export function useDmReadMarks({ storageKey, me, conversations, newestMessage, i
     });
   }, [storageKey, me, setUnreadDms]);
 
-  // The list says when something last happened, not who wrote it: only a
-  // conversation that moved past its mark is asked for its newest message.
+  // The list says when something last happened, not who wrote it, nor that an
+  // older message has come since: a conversation that moved past its mark, or
+  // moved lately, is asked for its newest messages. Once, until it moves again
+  // or `askAgain`.
   const asked = useRef<Record<string, number>>({});
   useEffect(() => { asked.current = {}; }, [storageKey]);
   useEffect(() => {
     if (!me) return;
     const marks = load(storageKey);
-    const seen = (id: string, at: number) => at <= Math.max(marks.read[id] ?? 0, marks.since);
+    const late = Date.now() / 1000 - LATE_FOR;
     for (const c of conversations) {
       if (marks.unread?.[c.id] && !deps.current.isLooking(c.id)) markUnread(c.id);
       const at = c.last_activity_at ?? c.created_at;
-      if (asked.current[c.id] === at || seen(c.id, at)) continue;
+      const readTo = marks.read[c.id] ?? 0;
+      if (asked.current[c.id] === at || at <= marks.since || (at <= readTo && !(marks.seen?.[c.id] && at > late))) continue;
       asked.current[c.id] = at;
-      deps.current.newestMessage(c.id).then((m) => {
-        if (!m || m.sender === me || m.created_at <= marks.since) return;
-        received(c.id, m.created_at, m.id);
+      deps.current.newestMessages(c.id).then((messages) => {
+        if (deps.current.isLooking(c.id)) return;
+        const seen = load(storageKey).seen?.[c.id];
+        // What we wrote on another device after reading there covers what is before it.
+        const answered = messages.map((m) => m.sender === me && !seen?.includes(m.id)).lastIndexOf(true);
+        const waiting = (seen ? messages.slice(answered + 1).filter((m) => !seen.includes(m.id)) : messages.slice(-1).filter((m) => m.created_at > readTo))
+          .some((m) => m.sender !== me && m.created_at > marks.since);
+        if (waiting) markUnread(c.id);
       }).catch(() => { delete asked.current[c.id]; });
     }
-  }, [conversations, me, storageKey, received, markUnread]);
+  }, [conversations, me, storageKey, markUnread]);
 
-  return { received, markRead };
+  /** The connection was lost: what the lists say is not the whole story. */
+  const askAgain = useCallback(() => { asked.current = {}; }, []);
+
+  return { received, markRead, askAgain };
 }
