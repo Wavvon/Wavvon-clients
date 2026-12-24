@@ -724,7 +724,9 @@ export function ChannelSettingsModal({
                 )}
               </div>
 
-              <div className="modal-actions" style={{ alignItems: "center" }}>
+              <div className="modal-actions" style={{ alignItems: "center", flexWrap: "wrap" }}>
+                {/* In the bar, which stays in view however far the form scrolls. */}
+                {error && <div className="error" role="alert" style={{ flexBasis: "100%", maxWidth: "none", margin: 0 }}>{hubErrorText(error)}</div>}
                 {!isCreate && confirmDelete ? (
                   <>
                     <span style={{ marginRight: "auto", color: "var(--danger)", fontSize: "var(--text-sm)" }}>
@@ -762,9 +764,6 @@ export function ChannelSettingsModal({
                   </>
                 )}
               </div>
-
-              {/* Below the buttons, which may be the last thing in view. */}
-              {error && <div className="error" role="alert" style={{ marginTop: 8 }} ref={(el) => el?.scrollIntoView?.({ block: "nearest" })}>{hubErrorText(error)}</div>}
             </>
           )}
         </div>

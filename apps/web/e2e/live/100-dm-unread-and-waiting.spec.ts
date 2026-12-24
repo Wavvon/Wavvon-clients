@@ -91,7 +91,13 @@ test("a refused channel says why without scrolling", async ({ page }) => {
   const dialog = page.getByRole("dialog");
   await dialog.getByPlaceholder("channel-name").fill(name);
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
-  await expect(dialog.getByRole("alert")).toBeInViewport({ ratio: 1, timeout: 10000 });
+  const alert = dialog.getByRole("alert");
+  await expect(alert).toBeInViewport({ ratio: 1, timeout: 10000 });
+  // In the viewport says nothing about what lies on top of it.
+  expect(await alert.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return [r.top + 2, r.bottom - 2].every((y) => el.contains(document.elementFromPoint(r.left + r.width / 2, y)));
+  })).toBe(true);
 });
 
 test("joining keeps the pasted link, code included", async ({ page }) => {
