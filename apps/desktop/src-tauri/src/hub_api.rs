@@ -312,7 +312,7 @@ mod tests {
         let kept_failing = |body: &str| Error::Transient {
             attempts: 3,
             last: "HTTP 502".into(),
-            answer: Some(wavvon_sdk::client::HubResponse {
+            answer: Some(wavvon_sdk::HubResponse {
                 status: 502,
                 body: body.into(),
             }),
