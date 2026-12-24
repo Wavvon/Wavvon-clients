@@ -62,12 +62,16 @@ interface RawRecovery {
   wait_ends_at?: number | null;
   proven_factor_ids: string[];
   locked: boolean;
+  earlier?: boolean;
+  /** The guardians it is proven by, when they are not today's. */
+  policy: RawPolicy | null;
 }
 
 interface RawState {
   info: IdentityInfo;
   home_hubs: string[] | null;
   policy_known: boolean;
+  policy_carried: boolean;
   policy: RawPolicy | null;
   unreachable: string[];
   /** Home hubs that answered with an older policy, or none. */
@@ -111,10 +115,13 @@ function readList<T>(key: string): T[] {
 const POLICY_MISSED_KEY = "wavvon.recoveryPolicyMissed";
 const POLICY_FRIENDS_KEY = "wavvon.recoveryPolicyFriends";
 
-/** What the policy just signed left out: the home hubs that did not take it,
- *  and the friend table they need before it (#1061). */
-export function rememberPolicyPublish(sequence: number, missed: string[], friends: unknown[]): void {
+/** The home hubs that did not take the policy just signed (#1061). */
+export function rememberPolicyPublish(sequence: number, missed: string[]): void {
   writeJson(POLICY_MISSED_KEY, { sequence, hubs: missed });
+}
+
+/** Kept before the policy is signed: the app may close from there on. */
+export function rememberPolicyFriends(friends: unknown[]): void {
   writeJson(POLICY_FRIENDS_KEY, friends);
 }
 
@@ -296,18 +303,28 @@ function recoveryView(r: RawRecovery, policy: RawPolicy | null): PendingRecovery
     openedAt: r.request.opened_at,
     waitEndsAt: r.wait_ends_at ?? null,
     provenKinds: r.proven_factor_ids
-      .map((id) => policy?.factors.find((f) => f.factor_id === id)?.kind)
+      .map((id) => (r.policy ?? policy)?.factors.find((f) => f.factor_id === id)?.kind)
       .filter((k): k is GuardianKind => !!k),
     locked: r.locked,
+    earlier: !!r.earlier,
   };
 }
 
 let reading: Promise<IdentityStatus | null> | null = null;
+let next: Promise<IdentityStatus | null> | null = null;
 
 /** Reads everything again and tells every screen. Concurrent calls share one read. */
 export function refreshIdentityStatus(): Promise<IdentityStatus | null> {
-  if (!reading) reading = read().finally(() => { reading = null; });
-  return reading;
+  if (!reading) {
+    reading = read().finally(() => { reading = null; });
+    return reading;
+  }
+  // The running read may have started before the change the caller made.
+  next ??= reading.catch(() => null).then(() => {
+    next = null;
+    return refreshIdentityStatus();
+  });
+  return next;
 }
 
 async function read(): Promise<IdentityStatus | null> {
@@ -334,7 +351,7 @@ async function read(): Promise<IdentityStatus | null> {
       .catch(() => undefined)
       .finally(() => { resending = false; });
   }
-  const policy: IdentityStatus["policy"] = !raw.policy_known ? undefined : raw.policy ? policyView(raw.policy, unreachable, behindHubs) : null;
+  const policy: IdentityStatus["policy"] = !raw.policy_known ? undefined : raw.policy ? { ...policyView(raw.policy, unreachable, behindHubs), saveAgain: !raw.policy_carried } : null;
   const next: IdentityStatus = {
     identityId: raw.info.identity_id,
     isMaster: raw.info.is_master,

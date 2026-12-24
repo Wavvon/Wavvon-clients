@@ -2,6 +2,7 @@ import {
   RecoveryAttempt,
   RecoveryPhrase,
   adminFactor,
+  anchorRecoveryPolicy,
   approveAsFriend,
   cancelRecovery,
   confirmRecoveryTotp,
@@ -22,9 +23,12 @@ import {
   lookupRecoveryPhrase,
   passkeyFactor,
   policyHubs,
+  postControlChain,
   publishRecoveryPolicy,
   putRecoveryFriends,
   putRecoveryPolicy,
+  recoveryPolicies,
+  recoveryPolicyHash,
   recoveryPolicyWarnings,
   replicateRecoveryTotp,
   startPasskeyLookup,
@@ -38,6 +42,7 @@ import {
   type RecoveryAttemptState,
   type PolicyHub,
   type RecoveryPolicy,
+  type RecoveryStart,
   type RecoveryRequestView,
   type WavvonClient,
 } from "@wavvon/sdk";
@@ -55,9 +60,9 @@ import type {
 import { activeIdentityKeys, identityDb, KEY_STORE, saveIdentityKeys, setActiveAccountId, updateIdentity } from "@identity/index";
 import { clientForToken, SESSION_RETRY } from "../hubClients";
 import { allSessions } from "../session";
-import { addIdentityNotice, dropAcceptedGuardianNotices, dropApproval, guardianNotes, knownPolicySeq, refreshIdentityStatus, rememberPolicyMissed, rememberPolicySeq, saveGuardianNotes, setPolicyResender, startIdentityLayer, stopIdentityLayer, type StoredApproval } from "../identityStatus";
+import { addIdentityNotice, dropAcceptedGuardianNotices, dropApproval, guardianNotes, keepPolicy, keptPolicy, knownPolicySeq, refreshIdentityStatus, rememberPolicyMissed, rememberPolicySeq, saveGuardianNotes, setPolicyResender, startIdentityLayer, stopIdentityLayer, type StoredApproval } from "../identityStatus";
 import { getScoped, setScoped } from "../../utils/accountScope";
-import { answeringFirst, chooseHomeHubs, homeHubClient, isDown, notDown, readOwnHomeHubs } from "./identity";
+import { answeringFirst, chooseHomeHubs, homeHubClient, isDown, notDown, readOwnHomeHubs, refreshOwnControl } from "./identity";
 import { listFriends } from "./friends";
 import { acceptedFriend, forgetGuardianInvite, guardianInvites, inviteGuardian, onGuardianInvitesChanged } from "../guardianInvites";
 
@@ -72,24 +77,28 @@ async function ownKeys() {
 }
 
 /** A client on `hubUrl` for this account, when it has a session there. */
-const POLICY_RESEND_KEY = "wavvon.recoveryPolicyResend";
 
 // A home hub that was down when the policy was signed gets the friend table
-// and the same policy (same sequence and time, so the same signature) once it
+// and the policy as signed, after the control chain that carries it, once it
 // answers. The others already hold it and refuse it as not newer.
 setPolicyResender(async (hubs) => {
-  const raw = getScoped(POLICY_RESEND_KEY);
-  if (!raw) return;
-  const { body: b, friends } = JSON.parse(raw) as { body: Parameters<typeof publishRecoveryPolicy>[1]; friends: FriendGuardian[] };
   const keys = await ownKeys();
   if (!keys.isMaster) return;
+  const { policy: kept, friends } = keptPolicy(keys.chain);
+  // The newest one there is: the hubs may hold one signed since this device
+  // kept its copy, or none at all when every one missed it.
+  const held = await currentPolicy(keys.identityId, await readOwnHomeHubs());
+  const policy = kept && kept.sequence > (held?.sequence ?? 0) ? kept : held;
+  if (!policy) return;
   for (const hub of hubs) {
     const client = await clientOn(hub);
-    if (client) await putRecoveryFriends(client, keys.identityId, friends).catch(() => undefined);
+    if (client && friends) await putRecoveryFriends(client, keys.identityId, friends).catch(() => undefined);
   }
-  // The same body and time sign the same policy; it goes to the hubs that missed it only.
-  const policy = keys.signRecoveryPolicy(b as Parameters<IdentityKeys["signRecoveryPolicy"]>[0]);
-  await toEveryHub(hubs, (hub) => putRecoveryPolicy(hub, policy, CALL));
+  // Only to the hubs that missed it.
+  await toEveryHub(hubs, async (hub) => {
+    await postControlChain(hub, keys.identityId, keys.controlChain, CALL);
+    await putRecoveryPolicy(hub, policy, CALL);
+  });
 });
 
 async function clientOn(hubUrl: string): Promise<WavvonClient | null> {
@@ -352,6 +361,8 @@ export function recoverySetupActions(): RecoverySetupActions {
       return { refusal, samePlace };
     },
     async sign(guardians, threshold, waitDays) {
+      // Another tab may have moved the chain: sign on the head it left.
+      await refreshOwnControl().catch(() => undefined);
       const { keys, body: b } = await body(guardians, threshold, waitDays);
       // The hubs refuse a policy naming a friend their table does not hold,
       // and the table is replaced whole: write every friend of this policy first.
@@ -374,20 +385,24 @@ export function recoverySetupActions(): RecoverySetupActions {
       // is not waited on, and is named as behind.
       const policy = keys.signRecoveryPolicy({ ...b, issued_at: Math.floor(Date.now() / 1000) });
       const hubUrls = policy.home_hubs.map((h) => h.url);
-      const out = await toEveryHub(notDown(hubUrls), (hub) => putRecoveryPolicy(hub, policy, CALL));
-      if (!out.accepted.length) throw out.failed[0]?.error ?? new Error("no home hub took the policy");
-      rememberPolicySeq(policy.sequence);
-      // What a home hub that was down needs once it is back: the friend table
-      // and this very policy (#1061).
-      setScoped(POLICY_RESEND_KEY, JSON.stringify({ body: { ...b, issued_at: policy.issued_at }, friends }));
-      const took = new Set(out.accepted.map(trim));
-      rememberPolicyMissed(policy.sequence, [...new Set([...hubUrls.filter((h) => !took.has(trim(h))), ...put.failed.map((f) => f.hubUrl)])]);
-      dropAcceptedGuardianNotices();
+      const up = notDown(hubUrls);
+      // What a home hub that misses it needs once it is back: the friend table
+      // and this very policy (#1061). Kept first: the page may close from here on.
+      keepPolicy(policy, friends);
+      // With today's notes until a hub holds the new policy.
       const notes = guardianNotes();
       const next: typeof notes = {};
       for (const g of guardians) {
         next[g.factorId] = { ...notes[g.factorId], label: g.label, place: g.place, addedAt: g.addedAt ?? notes[g.factorId]?.addedAt, friendId: g.friendId };
       }
+      saveGuardianNotes({ ...notes, ...next });
+      await anchorRecoveryPolicy(keys, policy, up, CALL);
+      const out = await toEveryHub(up, (hub) => putRecoveryPolicy(hub, policy, CALL));
+      if (!out.accepted.length) throw out.failed[0]?.error ?? new Error("no home hub took the policy");
+      rememberPolicySeq(policy.sequence);
+      const took = new Set(out.accepted.map(trim));
+      rememberPolicyMissed(policy.sequence, [...new Set([...hubUrls.filter((h) => !took.has(trim(h))), ...put.failed.map((f) => f.hubUrl)])]);
+      dropAcceptedGuardianNotices();
       saveGuardianNotes(next);
       await updateIdentity(keys.identityId, { recovery_review: false });
       await refreshIdentityStatus();
@@ -438,17 +453,19 @@ export function adminRecoveryQueue(client: () => Promise<WavvonClient>): Recover
 // ---- the recovering device (identity-control-ux.md §7) ----
 
 const ATTEMPT_KEY = "\u0000recovery-attempt";
+/** An attempt given up while its request may still be open: the next one of the same identity takes its place. */
+const GIVEN_UP_KEY = "\u0000recovery-attempt-given-up";
 
-async function loadAttempt(): Promise<RecoveryAttempt | null> {
+async function loadAttempt(key = ATTEMPT_KEY): Promise<RecoveryAttempt | null> {
   const db = await identityDb();
-  const raw = (await db.get(KEY_STORE, ATTEMPT_KEY)) as RecoveryAttemptState | undefined;
+  const raw = (await db.get(KEY_STORE, key)) as RecoveryAttemptState | undefined;
   return raw ? RecoveryAttempt.fromJSON(raw) : null;
 }
 
-async function saveAttempt(a: RecoveryAttempt | null): Promise<void> {
+async function saveAttempt(a: RecoveryAttempt | null, key = ATTEMPT_KEY): Promise<void> {
   const db = await identityDb();
-  if (a) await db.put(KEY_STORE, a.toJSON(), ATTEMPT_KEY);
-  else await db.delete(KEY_STORE, ATTEMPT_KEY);
+  if (a) await db.put(KEY_STORE, a.toJSON(), key);
+  else await db.delete(KEY_STORE, key);
 }
 
 function attemptView(a: RecoveryAttempt, v: RecoveryRequestView): RecoveryAttemptView {
@@ -464,6 +481,7 @@ function attemptView(a: RecoveryAttempt, v: RecoveryRequestView): RecoveryAttemp
     })),
     state: v.state,
     waitEndsAt: v.wait_ends_at ?? null,
+    final: v.locked || !!v.earlier,
     vouched: !!v.vouch,
     fingerprint: deviceFingerprint(a.newController),
   };
@@ -479,8 +497,9 @@ export async function currentRecoveryAttempt(): Promise<RecoveryAttemptView | nu
     return {
       identityId: a.identityId,
       runningHub: a.state.running_hub_url,
-      threshold: a.state.policy.threshold,
+      threshold: a.guardiansNeeded,
       factors: a.factors.map((f) => ({ factorId: f.factor_id, kind: f.kind, proven: false })),
+      unknown: true,
       state: "open",
       waitEndsAt: null,
       vouched: false,
@@ -538,12 +557,21 @@ export function recoverActions(): RecoverActions {
       return (await getPasskeyLookup(trim(hubUrl), lookupId, CALL)).identity_ids;
     },
     async start(identityId, hubs, deviceLabel, words) {
-      const a = await startRecovery(identityId, hubs.map(trim), { ...CALL, deviceLabel });
+      // Under the policy that holds these words, which may have been replaced
+      // since; else the first there is.
+      const phrase = words ? RecoveryPhrase.fromWords(words) : null;
+      const from = phrase
+        ? (await recoveryPolicies(identityId, hubs.map(trim), CALL)).find((s) => s.policy.factors.some((f) => f.public_data[0] === phrase.publicKey))
+        : undefined;
+      const givenUp = await loadAttempt(GIVEN_UP_KEY);
+      const replaces = givenUp?.identityId === identityId ? givenUp : undefined;
+      const a = await startRecovery(identityId, hubs.map(trim), { ...CALL, deviceLabel, from, replaces });
       await saveAttempt(a);
+      await saveAttempt(null, GIVEN_UP_KEY);
       let view = await a.status(CALL);
-      if (words) {
+      if (phrase) {
         try {
-          view = await a.provePhrase(RecoveryPhrase.fromWords(words), CALL);
+          view = await a.provePhrase(phrase, CALL);
         } catch {
           // the phrase found the identity but is not its guardian any more: prove the rest
         }
@@ -574,7 +602,22 @@ export function recoverActions(): RecoverActions {
       setActiveAccountId(account.id);
       await saveAttempt(null);
     },
-    async abandon() {
+    async otherGuardians() {
+      const a = await current();
+      const now = await a.status(CALL);
+      if (now.proven_factor_ids.length >= now.threshold) return attemptView(a, now);
+      const { request, read_from, home_hub_urls, device_label } = a.state;
+      const hubs = read_from ?? home_hub_urls;
+      const all = await recoveryPolicies(a.identityId, hubs, CALL);
+      const same = (s: RecoveryStart) => s.chain.sequence === request.based_on_seq && recoveryPolicyHash(s.policy) === request.policy_hash;
+      const from = all[(all.findIndex(same) + 1) % all.length];
+      if (!from || same(from)) return null;
+      const next = await startRecovery(a.identityId, hubs, { ...CALL, deviceLabel: device_label, from, replaces: a });
+      await saveAttempt(next);
+      return attemptView(next, await next.status(CALL));
+    },
+    async abandon(mayBeOpen) {
+      if (mayBeOpen) await saveAttempt(await current(), GIVEN_UP_KEY);
       await saveAttempt(null);
     },
   };

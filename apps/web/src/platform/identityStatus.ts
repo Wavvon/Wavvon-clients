@@ -3,11 +3,15 @@ import {
   WavvonClient,
   type HistoryMessage,
   fromEveryHub,
+  getEarlierRecoveryPolicies,
   getRecoveryPolicy,
+  recoveryPolicyHash,
   listRecoveryRequests,
   parsePasskeyDatum,
+  type ControlChain,
   type DeviceEvent,
   type Devices,
+  type FriendGuardian,
   type RecoveryPolicy,
   type RecoveryRequestView,
 } from "@wavvon/sdk";
@@ -17,6 +21,7 @@ import type {
   GuardianView,
   IdentityNotice,
   IdentityStatus,
+  RecoveryPolicyView,
   PendingRecoveryView,
 } from "@wavvon/ui";
 import { RECOVERY_QUEUE_CHANGED, systemNotice } from "@wavvon/ui";
@@ -57,6 +62,19 @@ function policyMissed(sequence: number): string[] {
   } catch {
     return [];
   }
+}
+
+const POLICY_RESEND_KEY = "wavvon.recoveryPolicyResend";
+
+/** The policy just signed here and the friend table it needs, until every home hub holds them. */
+export function keepPolicy(policy: RecoveryPolicy, friends: FriendGuardian[]): void {
+  setScoped(POLICY_RESEND_KEY, JSON.stringify({ policy, friends }));
+}
+
+/** What `keepPolicy` kept. A policy the control chain does not carry is no policy. */
+export function keptPolicy(chain: ControlChain): { policy: RecoveryPolicy | null; friends?: FriendGuardian[] } {
+  const { policy, friends } = JSON.parse(getScoped(POLICY_RESEND_KEY) ?? "{}") as { policy?: RecoveryPolicy; friends?: FriendGuardian[] };
+  return { policy: policy && chain.anchorsPolicy(recoveryPolicyHash(policy)) ? policy : null, friends };
 }
 
 let resendPolicy: ((hubs: string[]) => Promise<void>) | null = null;
@@ -188,7 +206,7 @@ function rememberApproval(a: StoredApproval): void {
 
 // ---- reading the state ----
 
-function policyView(policy: RecoveryPolicy, unreachable: Set<string>, behindHubs: string[]): IdentityStatus["policy"] {
+function policyView(policy: RecoveryPolicy, unreachable: Set<string>, behindHubs: string[]): RecoveryPolicyView {
   const notes = guardianNotes();
   const urlOf = new Map(policy.home_hubs.map((h) => [h.hub_pubkey, h.url]));
   const guardians: GuardianView[] = policy.factors.map((f) => {
@@ -233,15 +251,26 @@ function recoveryView(v: RecoveryRequestView, policy: RecoveryPolicy | null, run
     waitEndsAt: v.wait_ends_at ?? null,
     provenKinds: kindsOf(policy, v.proven_factor_ids),
     locked: v.locked,
+    earlier: !!v.earlier,
   };
 }
 
 let reading: Promise<IdentityStatus | null> | null = null;
+let next: Promise<IdentityStatus | null> | null = null;
 
-/** Reads everything again and tells every screen. Concurrent calls share one read. */
+/** Reads everything again and tells every screen. A call during a read gets the
+ *  one after it, shared with the others that wait: the running one may have
+ *  started before the change the caller made. */
 export function refreshIdentityStatus(): Promise<IdentityStatus | null> {
-  if (!reading) reading = read().finally(() => { reading = null; });
-  return reading;
+  if (!reading) {
+    reading = read().finally(() => { reading = null; });
+    return reading;
+  }
+  next ??= reading.catch(() => null).then(() => {
+    next = null;
+    return refreshIdentityStatus();
+  });
+  return next;
 }
 
 async function read(): Promise<IdentityStatus | null> {
@@ -276,6 +305,10 @@ async function read(): Promise<IdentityStatus | null> {
       if (p && (!policy || p.sequence > policy.sequence)) policy = p;
     });
     if (!answered) policy = undefined;
+    // Signed here and taken by no home hub yet: it is the current one, and
+    // every hub that answered is behind.
+    const kept = keys.isMaster && answered ? keptPolicy(keys.chain).policy : null;
+    if (kept && kept.sequence > ((policy as RecoveryPolicy | null | undefined)?.sequence ?? 0)) policy = kept;
     // A home hub that answered with an older policy is behind; one that does
     // not answer is behind when it missed the last publish (#1061).
     const current = policy as RecoveryPolicy | null | undefined;
@@ -294,13 +327,18 @@ async function read(): Promise<IdentityStatus | null> {
     }
     const reachable = homeHubs.filter((hub) => !unreachable.has(hub));
     const lists = await fromEveryHub(reachable, (hub) => listRecoveryRequests(hub, keys.identityId, CALL));
-    lists.forEach((a, i) => {
+    for (const [i, a] of lists.entries()) {
       // another home hub answers for the same requests
-      if (!a.ok) return;
-      for (const v of a.value) {
-        if (v.state === "open" && !recoveries.has(v.request_hash)) recoveries.set(v.request_hash, recoveryView(v, policy ?? null, reachable[i]!));
+      if (!a.ok) continue;
+      const hub = reachable[i]!;
+      const open = a.value.filter((v) => v.state === "open" && !recoveries.has(v.request_hash));
+      // One from before a change is proven by the guardians of that time.
+      const before = open.some((v) => v.earlier) ? await getEarlierRecoveryPolicies(hub, keys.identityId, CALL).catch(() => []) : [];
+      for (const v of open) {
+        const under = before.find((e) => recoveryPolicyHash(e.policy) === v.request.policy_hash)?.policy;
+        recoveries.set(v.request_hash, recoveryView(v, under ?? policy ?? null, hub));
       }
-    });
+    }
   }
   let masterLabel: string | null = keys.isMaster ? keys.deviceLabel : null;
   if (!keys.isMaster && homeHubs?.length) {
@@ -317,7 +355,12 @@ async function read(): Promise<IdentityStatus | null> {
     deviceLabel: keys.deviceLabel,
     masterLabel,
     homeHubs,
-    policy: policy === undefined ? undefined : policy ? policyView(policy, unreachable, behindHubs) : null,
+    policy:
+      policy === undefined
+        ? undefined
+        : policy
+          ? { ...policyView(policy, unreachable, behindHubs), saveAgain: !keys.chain.anchorsPolicy(recoveryPolicyHash(policy)) }
+          : null,
     reviewPending: !!rec.recovery_review,
     recoveries: [...recoveries.values()],
     notices: readList<IdentityNotice>(NOTICES_KEY),

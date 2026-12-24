@@ -76,14 +76,15 @@ export function RecoveryInProgressBanner({ status, onCancel, onItsMe, acknowledg
               {r.provenKinds.length > 0 && <> {t("identity.recovery_banner.proven", { list: guardianKindList(t, r.provenKinds) })}</>}
             </p>
             {r.locked && <p>{t("identity.recovery_banner.locked", { when: when(r.waitEndsAt) })}</p>}
-            {!r.locked && !status.isMaster && (
+            {!r.locked && r.earlier && <p>{t("identity.recovery_banner.earlier")}</p>}
+            {!r.locked && !r.earlier && !status.isMaster && (
               <p>{t("identity.recovery_banner.slave", { master: status.masterLabel ?? t("identity.master_unknown") })}</p>
             )}
             {error && <p className="identity-banner-error">{hubErrorText(error)}</p>}
           </div>
           {status.isMaster && (
             <div className="identity-banner-actions">
-              {!r.locked && (
+              {!r.locked && !r.earlier && (
                 <button type="button" className="btn-small" disabled={busy === r.requestHash} onClick={() => void cancel(r)}>
                   {t("identity.recovery_banner.cancel")}
                 </button>

@@ -512,6 +512,7 @@ pub fn run() {
             recovery::recovery_friend_guardian,
             recovery::recovery_friend_add,
             recovery::recovery_review,
+            recovery::recovery_other_guardians,
             recovery::recovery_sign,
             recovery::recovery_resend_policy,
             recovery::recovery_cancel,

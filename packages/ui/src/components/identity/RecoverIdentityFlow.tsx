@@ -31,6 +31,10 @@ export interface RecoveryAttemptView {
   state: string;
   /** When the identity moves here unless the master cancels; null until enough guardians are proven. */
   waitEndsAt: number | null;
+  /** The master can no longer cancel it. */
+  final?: boolean;
+  /** The running hub does not answer: what was proven is not known. */
+  unknown?: boolean;
   /** The running hub vouched: the recovery can complete. */
   vouched: boolean;
   /** The new controller key's fingerprint, to tell the request apart. */
@@ -63,8 +67,11 @@ export interface RecoverActions {
   refresh: () => Promise<RecoveryAttemptView>;
   /** Builds the recovery record once vouched and makes this device the master. */
   complete: () => Promise<void>;
+  /** Starts over from another policy of the identity, newest first; null when there is none. */
+  otherGuardians: () => Promise<RecoveryAttemptView | null>;
   /** Forgets the attempt on this device (the request expires on the hubs). */
-  abandon: () => Promise<void>;
+  /** `mayBeOpen`: its request may still run, so the next start takes its place. */
+  abandon: (mayBeOpen?: boolean) => Promise<void>;
 }
 
 interface Props {
@@ -120,6 +127,7 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
   const [lookupEmpty, setLookupEmpty] = useState(false);
   const [passkeyOffered, setPasskeyOffered] = useState<boolean | "unreachable" | null>(null);
   const [passkeyRetry, setPasskeyRetry] = useState(0);
+  const [noOther, setNoOther] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -199,10 +207,10 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
         <p className="muted">{t("recover.status.request", { id: formatPubkey(attempt.identityId), fingerprint: attempt.fingerprint })}</p>
         {attempt.state === "open" && (
           <>
-            <p>{t("recover.status.progress", { proven, k: attempt.threshold, n: attempt.factors.length })}</p>
-            {attempt.waitEndsAt && (
+            <p>{attempt.unknown ? t("recover.status.unknown", { hub: attempt.runningHub }) : t("recover.status.progress", { proven, k: attempt.threshold, n: attempt.factors.length })}</p>
+            {attempt.waitEndsAt && proven >= attempt.threshold && (
               <p className="identity-warning-text">
-                {t("recover.status.moves_on", { when: new Date(attempt.waitEndsAt * 1000).toLocaleString(i18n.language, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) })}
+                {t(attempt.final ? "recover.status.moves_on_final" : "recover.status.moves_on", { when: new Date(attempt.waitEndsAt * 1000).toLocaleString(i18n.language, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) })}
               </p>
             )}
             <ul className="recovery-guardian-list">
@@ -253,8 +261,31 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
                 </li>
               ))}
             </ul>
+            {attempt.unknown && (
+              <div className="st-actions">
+                <span className="muted">{t("recover.status.unknown_start_over")}</span>
+                <button type="button" className="btn-small" disabled={busy} onClick={() => void run(async () => { await actions.abandon(true); setAttempt(null); })}>{t("recover.status.start_over")}</button>
+              </div>
+            )}
+            {proven < attempt.threshold && !attempt.unknown && (
+              <div className="st-actions">
+                <span className="muted">{t(noOther ? "recover.status.no_other_guardians" : proven > 0 ? "recover.status.other_guardians_again" : "recover.status.other_guardians_lead")}</span>
+                <button
+                  type="button"
+                  className="btn-small"
+                  disabled={busy || noOther}
+                  onClick={() => void run(async () => {
+                    const next = await actions.otherGuardians();
+                    if (next) setAttempt(next);
+                    else setNoOther(true);
+                  })}
+                >
+                  {t("recover.status.other_guardians")}
+                </button>
+              </div>
+            )}
             <div className="st-actions">
-              <button type="button" className="btn-small" disabled={busy} onClick={() => void run(async () => setAttempt(await actions.refresh()))}>{t("recover.status.refresh")}</button>
+              <button type="button" className="btn-small" disabled={busy} onClick={() => void run(async () => { setAttempt(await actions.refresh()); setNoOther(false); })}>{t("recover.status.refresh")}</button>
               <button type="button" className="btn-small btn-primary" disabled={busy || !attempt.vouched} onClick={() => void run(async () => { await actions.complete(); onDone(); })}>
                 {t("recover.status.complete")}
               </button>
@@ -266,7 +297,7 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
           <>
             <p className="error-text">{t(ATTEMPT_STATE_KEY[attempt.state as keyof typeof ATTEMPT_STATE_KEY] ?? "recover.status.state.void")}</p>
             <div className="st-actions">
-              <button type="button" className="btn-small" onClick={() => void run(async () => { await actions.abandon(); setAttempt(null); })}>{t("recover.status.start_over")}</button>
+              <button type="button" className="btn-small" onClick={() => void run(async () => { await actions.abandon(); setAttempt(null); setNoOther(false); })}>{t("recover.status.start_over")}</button>
             </div>
           </>
         )}

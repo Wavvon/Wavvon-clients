@@ -52,6 +52,13 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
     return () => clearTimeout(timer);
   }, [hubsUnread]);
 
+  // A hub going down while the wizard is open leaves the list unread again:
+  // the wizard goes on with the one it had, and keeps what was typed.
+  const [read, setRead] = useState<{ id: string; hubs: string[] } | null>(null);
+  useEffect(() => {
+    if (status?.homeHubs) setRead({ id: status.identityId, hubs: status.homeHubs });
+  }, [status?.identityId, status?.homeHubs]);
+
   if (!status) {
     return (
       <section>
@@ -69,7 +76,8 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
 
   // The wizard starts from the home hubs: opened before they are read, it
   // would start from none, and saving would replace them.
-  if (wizard && status.isMaster && status.homeHubs === null) {
+  const wizardHubs = status.homeHubs ?? (read?.id === status.identityId ? read.hubs : null);
+  if (wizard && status.isMaster && !wizardHubs) {
     return (
       <section>
         <h1>{t("identity.page.title")}</h1>
@@ -78,14 +86,14 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
     );
   }
 
-  if (wizard && status.isMaster) {
+  if (wizard && status.isMaster && wizardHubs) {
     return (
       <section>
         <h1>{t("identity.page.title")}</h1>
         <RecoverySetupWizard
           identityId={status.identityId}
           joined={joined}
-          homeHubs={status.homeHubs ?? []}
+          homeHubs={wizardHubs}
           policy={policy ?? null}
           start={wizard.start}
           openKind={wizard.openKind}
@@ -146,7 +154,17 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
           </div>
         </div>
       )}
-      {!status.reviewPending && policyNamesOtherHubs(status) && (
+      {status.policy?.saveAgain && (
+        <div className="identity-banner identity-banner-warning" role="status">
+          <p className="identity-banner-text">{t("identity.page.save_again")}</p>
+          <div className="identity-banner-actions">
+            <button type="button" className="btn-small" disabled={!status.isMaster || locked} onClick={() => setWizard({ start: "guardians" })}>
+              {t("identity.page.review")}
+            </button>
+          </div>
+        </div>
+      )}
+      {!status.reviewPending && !status.policy?.saveAgain && policyNamesOtherHubs(status) && (
         <div className="identity-banner identity-banner-warning" role="status">
           <p className="identity-banner-text">{t("identity.page.policy_old_hubs")}</p>
           <div className="identity-banner-actions">
@@ -166,7 +184,7 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
           </p>
         </div>
       )}
-      {status.reviewPending && (
+      {status.reviewPending && !status.policy?.saveAgain && (
         <div className="identity-banner identity-banner-warning" role="status">
           <p className="identity-banner-text">{t("identity.page.after_recovery")}</p>
           <div className="identity-banner-actions">

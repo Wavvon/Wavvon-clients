@@ -22,6 +22,7 @@ import {
   dropApproval,
   guardianNotes,
   refreshIdentityStatus,
+  rememberPolicyFriends,
   rememberPolicyPublish,
   saveGuardianNotes,
   type StoredApproval,
@@ -114,14 +115,17 @@ export function recoverySetupActions(): RecoverySetupActions {
         if (!f) throw new Error(i18n.t("identity.wizard.error.lost_guardian"));
         return f;
       });
-      const out = await invoke<{ sequence: number; missed: string[] }>("recovery_sign", { guardians: guardianArgs(guardians), threshold, waitDays, friends }).catch(hubDown);
-      if (out) rememberPolicyPublish(out.sequence, out.missed, friends);
-      dropAcceptedGuardianNotices();
+      rememberPolicyFriends(friends);
+      // With today's notes until a hub holds the new policy.
       const notes = guardianNotes();
       const next: typeof notes = {};
       for (const g of guardians) {
         next[g.factorId] = { ...notes[g.factorId], label: g.label, place: g.place, addedAt: g.addedAt ?? notes[g.factorId]?.addedAt, friendId: g.friendId };
       }
+      saveGuardianNotes({ ...notes, ...next });
+      const out = await invoke<{ sequence: number; missed: string[] }>("recovery_sign", { guardians: guardianArgs(guardians), threshold, waitDays, friends }).catch(hubDown);
+      if (out) rememberPolicyPublish(out.sequence, out.missed);
+      dropAcceptedGuardianNotices();
       saveGuardianNotes(next);
       await refreshIdentityStatus();
     },
@@ -199,8 +203,9 @@ export function recoverActions(onRecovered: (account: AccountSummary) => void): 
     async complete() {
       onRecovered(await invoke<AccountSummary>("recovery_complete"));
     },
-    async abandon() {
-      await invoke("recovery_abandon");
+    otherGuardians: () => invoke<RecoveryAttemptView | null>("recovery_other_guardians"),
+    async abandon(mayBeOpen) {
+      await invoke("recovery_abandon", { mayBeOpen: !!mayBeOpen });
     },
   };
 }

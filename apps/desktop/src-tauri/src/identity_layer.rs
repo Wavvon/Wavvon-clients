@@ -944,6 +944,8 @@ pub(crate) struct RecoveryRequestOnHub {
     running_hub: String,
     #[serde(flatten)]
     view: wavvon_sdk::recovery::RecoveryRequestView,
+    /// The guardians it is proven by, when they are not today's.
+    policy: Option<wavvon_identity::RecoveryPolicy>,
 }
 
 /// Everything the status store reads from the hubs, in one go: the home hubs
@@ -956,6 +958,8 @@ pub(crate) struct IdentityState {
     home_hubs: Option<Vec<String>>,
     policy_known: bool,
     policy: Option<wavvon_identity::RecoveryPolicy>,
+    /// The control chain carries that policy: a recovery can use it.
+    policy_carried: bool,
     unreachable: Vec<String>,
     /// Home hubs that answered with an older policy, or none (#1061).
     behind: Vec<String>,
@@ -999,6 +1003,15 @@ async fn read_state(state: &AppState) -> Result<IdentityState, String> {
             }
         }
         policy_known = answered;
+        // Signed here and taken by no home hub yet: it is the current one, and
+        // every hub that answered is behind.
+        if answered && identity.is_master() {
+            if let Some(kept) = crate::recovery::kept_policy(&identity) {
+                if policy.as_ref().is_none_or(|p| kept.sequence > p.sequence) {
+                    policy = Some(kept);
+                }
+            }
+        }
         let reachable: Vec<String> = hubs
             .iter()
             .map(|h| trim(h))
@@ -1013,17 +1026,33 @@ async fn read_state(state: &AppState) -> Result<IdentityState, String> {
             let Ok(list) = list else {
                 continue;
             };
-            for v in list {
-                if v.state == RequestState::Open
-                    && !recoveries
-                        .iter()
-                        .any(|r| r.view.request_hash == v.request_hash)
-                {
-                    recoveries.push(RecoveryRequestOnHub {
-                        running_hub: hub.clone(),
-                        view: v,
-                    });
-                }
+            let open: Vec<_> = list
+                .into_iter()
+                .filter(|v| {
+                    v.state == RequestState::Open
+                        && !recoveries
+                            .iter()
+                            .any(|r| r.view.request_hash == v.request_hash)
+                })
+                .collect();
+            let before = if open.iter().any(|v| v.earlier) {
+                wavvon_sdk::recovery::get_earlier_recovery_policies(&hub, id, opts)
+                    .await
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            for v in open {
+                let policy = before
+                    .iter()
+                    .map(|e| &e.policy)
+                    .find(|p| p.record_hash().is_ok_and(|h| h == v.request.policy_hash))
+                    .cloned();
+                recoveries.push(RecoveryRequestOnHub {
+                    running_hub: hub.clone(),
+                    view: v,
+                    policy,
+                });
             }
         }
     }
@@ -1058,6 +1087,12 @@ async fn read_state(state: &AppState) -> Result<IdentityState, String> {
         info: info_of(&identity),
         home_hubs,
         policy_known,
+        policy_carried: policy.as_ref().is_some_and(|p| {
+            identity
+                .chain()
+                .zip(p.record_hash().ok())
+                .is_some_and(|(c, h)| c.anchors_policy(&h))
+        }),
         policy,
         unreachable,
         behind,

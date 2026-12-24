@@ -43,6 +43,9 @@ export interface RecoveryPolicyView {
   /** Home hubs that still hold an older policy, or none: the current one is
    *  sent to each again once it answers. */
   behindHubs?: string[];
+  /** The control chain does not carry it (saved before `recovery.anchored`):
+   *  a recovery cannot use it until the master saves it again. */
+  saveAgain?: boolean;
 }
 
 /** A recovery request open on the home hubs (identity-recovery-flow.md §1). */
@@ -60,6 +63,8 @@ export interface PendingRecoveryView {
   provenKinds: GuardianKind[];
   /** Every guardian is proven: nobody can cancel it any more. */
   locked: boolean;
+  /** It uses the guardians from before the last change: it needs all of them, and cannot be cancelled. */
+  earlier?: boolean;
 }
 
 /** A notice every device of the identity shows once. */
@@ -121,7 +126,7 @@ export interface FriendApprovalView {
 /** The attention dot on the Settings entry: no home hub, no recovery, the post-recovery review, or a policy naming other home hubs. */
 export function identityNeedsAttention(s: IdentityStatus | null | undefined): boolean {
   if (!s) return false;
-  return (s.homeHubs !== null && s.homeHubs.length === 0) || s.policy === null || s.reviewPending || policyNamesOtherHubs(s);
+  return (s.homeHubs !== null && s.homeHubs.length === 0) || s.policy === null || s.reviewPending || !!s.policy?.saveAgain || policyNamesOtherHubs(s);
 }
 
 /** The signed policy names other home hubs than the chosen ones, so recovery
