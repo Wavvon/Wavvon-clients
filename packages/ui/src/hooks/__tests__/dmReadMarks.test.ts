@@ -7,11 +7,11 @@ import { useDmReadMarks } from "../useDmReadMarks";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const KEY = "wavvon:acct:me:wavvon.dmReadUpTo";
-const msg = (sender: string, created_at: number) => ({ sender, created_at });
+const msg = (sender: string, created_at: number, id = `${sender}-${created_at}`) => ({ id, sender, created_at });
 
 type Shown = ReturnType<typeof useDmReadMarks> & { unread: Record<string, boolean> };
 
-async function mount(lastActivity: number, newest: { sender: string; created_at: number } | null, looking = false) {
+async function mount(lastActivity: number, newest: ReturnType<typeof msg> | null, looking = false) {
   const newestMessage = vi.fn(async () => newest);
   const conversations = [{ id: "c", created_at: 1, last_activity_at: lastActivity }];
   const result = {} as { current: Shown };
@@ -54,12 +54,32 @@ describe("useDmReadMarks", () => {
     expect(newestMessage).not.toHaveBeenCalled();
   });
 
-  it("knows a late copy of a read message, and moves only on the other person's messages", async () => {
+  it("knows a late copy of a read message", async () => {
+    const { result } = await mount(200, null);
+    act(() => result.current.markRead("c", [msg("peer", 250)]));
+    act(() => result.current.received("c", 250, "peer-250"));
+    expect(result.current.unread).toEqual({});
+  });
+
+  it("shows a message never seen that comes after a newer one was read, also at the next launch", async () => {
+    const { result } = await mount(200, null);
+    act(() => result.current.markRead("c", [msg("peer", 250)]));
+    act(() => result.current.received("c", 240, "peer-240"));
+    expect(result.current.unread).toEqual({ c: true });
+
+    const next = await mount(250, null);
+    expect(next.result.current.unread).toEqual({ c: true });
+    act(() => next.result.current.markRead("c", [msg("peer", 240), msg("peer", 250)]));
+    expect(next.result.current.unread).toEqual({});
+    expect((await mount(250, null)).result.current.unread).toEqual({});
+  });
+
+  it("goes by the time with a hub that sends no message id, and only on the other person's messages", async () => {
     const { result } = await mount(200, null);
     act(() => result.current.markRead("c", [msg("peer", 250), msg("me", 400)]));
-    expect(result.current.isRead("c", 250)).toBe(true);
-    expect(result.current.isRead("c", 251)).toBe(false);
-    act(() => result.current.markRead("c", [msg("peer", 210)]));
-    expect(result.current.isRead("c", 250)).toBe(true);
+    act(() => result.current.received("c", 250));
+    expect(result.current.unread).toEqual({});
+    act(() => result.current.received("c", 251));
+    expect(result.current.unread).toEqual({ c: true });
   });
 });

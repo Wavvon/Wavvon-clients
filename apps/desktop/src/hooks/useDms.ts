@@ -83,6 +83,7 @@ export interface DmsReturn {
   handleSendItem: (conversationId: string, item: DmItemMessage) => Promise<void>;
   handleSendVoice: (file: File) => Promise<void>;
   onDmEvent: (conversationId: string, msg: DmMessage) => void;
+  onDmHubStatus: (hubId: string, connected: boolean) => void;
   onDmMemberChanged: (payload: {
     hub_id: string;
     conversation_id: string;
@@ -133,7 +134,7 @@ export function useDms({
   const [dmSecurity, setDmSecurity] = useState<DmSecurityState | null>(null);
 
   const lookingAt = (id: string) => viewRef.current === "dms" && selectedConversationIdRef.current === id;
-  const { isRead, markRead } = useDmReadMarks({
+  const marks = useDmReadMarks({
     storageKey: `wavvon:acct:${accountId ?? ""}:wavvon.dmReadUpTo`,
     me: publicKeyRef.current,
     conversations,
@@ -142,8 +143,9 @@ export function useDms({
     isLooking: lookingAt,
     setUnreadDms,
   });
-  const isReadRef = useRef(isRead);
-  isReadRef.current = isRead;
+  // The event listeners are registered once: they reach this account's marks here.
+  const marksRef = useRef(marks);
+  marksRef.current = marks;
 
   // The home hubs are where the conversations are: read as soon as they are
   // known, so what came while the app was closed is counted.
@@ -222,7 +224,7 @@ export function useDms({
           sticker: m.sticker,
         })),
       }));
-      if (lookingAt(conversationId)) markRead(conversationId, history);
+      if (lookingAt(conversationId)) marksRef.current.markRead(conversationId, history);
     } catch (e) {
       setError(presentDmError(e));
     }
@@ -259,7 +261,7 @@ export function useDms({
     setDmSecurity(null);
     void checkSecurity(conv);
     clearAllDmTyping();
-    markRead(conv.id);
+    marksRef.current.markRead(conv.id);
     await loadHistory(conv.id);
   }
 
@@ -386,16 +388,22 @@ export function useDms({
     void loadHistory(conv.id);
   }
 
+  // What came while a hub's socket was down never comes over it.
+  const droppedHubs = useRef(new Set<string>());
+  function onDmHubStatus(hubId: string, connected: boolean) {
+    if (!connected) droppedHubs.current.add(hubId);
+    else if (droppedHubs.current.delete(hubId)) {
+      invoke<Conversation[]>("list_conversations").then(setConversations).catch(() => {});
+      const open = selectedConversationIdRef.current;
+      if (open) void loadHistory(open);
+    }
+  }
+
   // Neither handler looks at which hub is open: conversations live on the home
   // hubs, and their events come from there.
   const onDmEvent = useCallback(
     (conversationId: string, msg: DmMessage) => {
-      const lookingHere =
-        viewRef.current === "dms" &&
-        selectedConversationIdRef.current === conversationId;
-      if (!lookingHere && msg.sender !== publicKeyRef.current && !isReadRef.current(conversationId, msg.timestamp ?? Infinity)) {
-        setUnreadDms((prev) => ({ ...prev, [conversationId]: true }));
-      }
+      if (msg.sender !== publicKeyRef.current) marksRef.current.received(conversationId, msg.timestamp ?? Infinity, msg.message_id ?? undefined);
       // The home hub may have learned the sender's new name with this message.
       invoke<Conversation[]>("list_conversations").then(setConversations).catch(() => {});
       // A friend's answer to a guardian invitation arrives as a DM like any other.
@@ -463,6 +471,7 @@ export function useDms({
     handleSendItem,
     handleSendVoice,
     onDmEvent,
+    onDmHubStatus,
     onDmMemberChanged,
   };
 }

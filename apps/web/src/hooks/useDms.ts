@@ -71,7 +71,7 @@ export function useDms({
   }, [selectedConversation]);
 
   const lookingAt = (convId: string) => viewRef.current === "dms" && selectedConvRef.current?.id === convId;
-  const { isRead, markRead } = useDmReadMarks({
+  const { received, markRead } = useDmReadMarks({
     storageKey: accountKey("wavvon.dmReadUpTo"),
     me: getActiveAccountId(),
     conversations,
@@ -223,6 +223,17 @@ export function useDms({
     } catch {}
   }
 
+  // What came while a hub's socket was down never comes over it.
+  const droppedHubs = useRef(new Set<string>());
+  function onDmHubStatus(hubId: string, connected: boolean) {
+    if (!connected) droppedHubs.current.add(hubId);
+    else if (droppedHubs.current.delete(hubId)) {
+      listConversations().then(setConversations).catch(() => {});
+      const open = selectedConvRef.current;
+      if (open) getDmMessages(open.id).then((msgs) => showLog(open.id, msgs)).catch(() => {});
+    }
+  }
+
   // WS arms — plugged into App's handler registry.
   function onDm(raw: unknown) {
     const m = raw as Record<string, unknown>;
@@ -231,7 +242,7 @@ export function useDms({
     const at = typeof m.timestamp === "number" ? m.timestamp : Infinity;
     // Sent from another device of ours: nothing to read.
     const own = m.sender === getActiveAccountId();
-    if (!own && !lookingAt(convId) && !isRead(convId, at)) setUnreadDms((prev) => ({ ...prev, [convId]: true }));
+    if (!own) received(convId, at, m.message_id as string | undefined);
     // The home hub may have learned the sender's new name with this message.
     getConversation(convId).then(putConversation).catch(() => {});
     // A friend's answer to a guardian invitation arrives as a DM like any other.
@@ -293,5 +304,6 @@ export function useDms({
     attachFiles,
     onDm,
     onDmMemberChanged,
+    onDmHubStatus,
   };
 }

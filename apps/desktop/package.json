@@ -23,7 +23,7 @@
     "@tauri-apps/plugin-shell": "~2.6.0",
     "@wavvon/core": "workspace:*",
     "@wavvon/i18n": "workspace:*",
-    "@wavvon/sdk": "github:Wavvon/Wavvon-sdk-js#a397952a3feeccdc65db24740e76777c49e0fd64",
+    "@wavvon/sdk": "github:Wavvon/Wavvon-sdk-js#a9530050ea524337cf0e183c99d7a0da558d283d",
     "@wavvon/ui": "workspace:*",
     "dompurify": "^3.5.1",
     "i18next": "^26.7.2",

@@ -613,6 +613,7 @@ impl Dispatcher {
             }
             Event::Dm {
                 conversation_id,
+                message_id,
                 sender,
                 sender_name,
                 content,
@@ -621,6 +622,7 @@ impl Dispatcher {
                 "dm",
                 serde_json::json!({
                     "conversation_id": conversation_id,
+                    "message_id": message_id,
                     "sender": sender,
                     "sender_name": sender_name,
                     "content": content,
