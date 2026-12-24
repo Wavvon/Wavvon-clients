@@ -113,6 +113,13 @@ export interface IdentityStatus {
   approvals: FriendApprovalView[];
 }
 
+/** What the hubs hold changes without a word to this device while a recovery
+ *  runs or a home hub misses the guardians, and nothing says when the hubs
+ *  answer again: the app has to read the state again by itself. */
+export function readsAgain(s: IdentityStatus | null): boolean {
+  return !!s && (s.policy === undefined || s.recoveries.length > 0 || !!s.policy?.behindHubs?.length);
+}
+
 /** "Marco is recovering his identity on a new device, via hub A." (identity-control-ux.md §6) */
 export interface FriendApprovalView {
   requestHash: string;

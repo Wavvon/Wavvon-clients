@@ -337,6 +337,7 @@ commands.allow = [
   "survey_admin_responses",
   "recovery_save_home_hubs",
   "recovery_admin_hubs",
+  "recovery_friend_table",
   "recovery_new_phrase",
   "recovery_enrol_totp",
   "recovery_confirm_totp",

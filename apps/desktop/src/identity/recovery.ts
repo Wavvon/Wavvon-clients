@@ -135,8 +135,11 @@ export function recoverySetupActions(): RecoverySetupActions {
 // ---- the master's answer to a recovery (identity-control-ux.md §6) ----
 
 export async function cancelOwnRecovery(requestHash: string, provenKinds: GuardianKind[]): Promise<void> {
+  // What is proven by now, not when the banner was drawn: the notice names those guardians.
+  const now = (await refreshIdentityStatus().catch(() => null))?.recoveries.find((r) => r.requestHash === requestHash);
+  const proven = now?.provenKinds ?? provenKinds;
   await invoke("recovery_cancel", { requestHash });
-  if (provenKinds.length) addIdentityNotice({ id: crypto.randomUUID(), kind: "recovery_cancelled", provenKinds });
+  if (proven.length) addIdentityNotice({ id: crypto.randomUUID(), kind: "recovery_cancelled", provenKinds: proven });
   await refreshIdentityStatus();
 }
 
