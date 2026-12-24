@@ -500,6 +500,7 @@ pub fn run() {
             // Identity recovery + key rotation
             recovery::recovery_save_home_hubs,
             recovery::recovery_admin_hubs,
+            recovery::recovery_friend_table,
             recovery::recovery_new_phrase,
             recovery::recovery_enrol_totp,
             recovery::recovery_confirm_totp,

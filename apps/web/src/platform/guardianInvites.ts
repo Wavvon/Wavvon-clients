@@ -1,10 +1,12 @@
 import {
   acceptGuardianRole,
+  friendFactor,
   friendGuardian,
   getHomeHubDesignation,
   verifyControlChain,
   type FriendGuardian,
   type GuardianMessage,
+  type RecoveryPolicy,
 } from "@wavvon/sdk";
 import i18n from "@wavvon/i18n";
 import type { GuardianInvite } from "@wavvon/ui";
@@ -13,7 +15,7 @@ import { getScoped, setScoped } from "../utils/accountScope";
 import { SESSION_RETRY } from "./hubClients";
 import { readOwnHomeHubs } from "./commands/identity";
 import { createConversation, getDmMessages, sendDmMessage } from "./commands/dms";
-import { addIdentityNotice } from "./identityStatus";
+import { addIdentityNotice, guardianNotes, saveGuardianNotes } from "./identityStatus";
 
 // A friend as a recovery guardian (decisions.md, "A guardian invitation is a
 // direct message"): the invitation and the answer are E2E DMs carrying a
@@ -75,6 +77,42 @@ export function guardianInvites(): GuardianInvite[] {
 /** The verified acceptance of `friendId`, for the policy and the friend table. */
 export function acceptedFriend(friendId: string): FriendGuardian | null {
   return read<StoredInvite>(INVITES_KEY)[friendId]?.guardian ?? null;
+}
+
+/** The friend guardians `policy` names that this device does not hold: after a
+ *  recovery the home hubs have the only copy. */
+export function friendsToRestore(policy: RecoveryPolicy): RecoveryPolicy["factors"] {
+  const notes = guardianNotes();
+  return policy.factors.filter((f) => f.kind === "friend" && !acceptedFriend(notes[f.factor_id]?.friendId ?? ""));
+}
+
+/** Keeps the friends of `table`, as a home hub answers it, that `policy` names
+ *  and this device does not hold. A row from an older hub has no acceptance. */
+export async function keepFriendGuardians(
+  policy: RecoveryPolicy,
+  identityId: string,
+  table: (Omit<FriendGuardian, "acceptance"> & { acceptance?: FriendGuardian["acceptance"] })[],
+  nameOf: (friendId: string) => string,
+): Promise<void> {
+  for (const factor of friendsToRestore(policy)) {
+    const row = table.find((r) => friendFactor(factor.factor_id, r).public_data[0] === factor.public_data[0]);
+    if (!row?.acceptance || row.acceptance.friend_id !== row.friend_id) continue;
+    const checked = await friendGuardian(identityId, row.acceptance, row.friend_hubs).catch(() => null);
+    if (!checked) continue;
+    const { friend_id: friendId, salt } = row;
+    const all = read<StoredInvite>(INVITES_KEY);
+    const held: StoredInvite | undefined = all[friendId];
+    const name = held?.name ?? nameOf(friendId);
+    all[friendId] = {
+      conversationId: held?.conversationId ?? "",
+      invitedAt: held?.invitedAt ?? row.acceptance.accepted_at,
+      name,
+      guardian: { ...checked, salt },
+    };
+    write(INVITES_KEY, all);
+    const notes = guardianNotes();
+    saveGuardianNotes({ ...notes, [factor.factor_id]: { label: name, addedAt: row.acceptance.accepted_at, ...notes[factor.factor_id], friendId } });
+  }
 }
 
 /** Sends the invitation. It needs an encrypted conversation: the answer carries a signature only the friend's devices make. */
