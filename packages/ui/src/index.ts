@@ -590,6 +590,7 @@ export { notifyDelivery, addressedToMe } from "./utils/notifyDelivery";
 export type { IncomingMessage, Delivery } from "./utils/notifyDelivery";
 export { useMuteExpiry } from "./hooks/useMuteExpiry";
 export type { HomeHubStatus } from "./utils/homeHubStatus";
+export { useDmReadMarks } from "./hooks/useDmReadMarks";
 export { useUnreadCounts } from "./hooks/useUnreadCounts";
 export { useBatchedAnnouncement } from "./hooks/useBatchedAnnouncement";
 export { ROOM_MAP_ATTENUATION } from "./components/content/VoiceRoomMap";

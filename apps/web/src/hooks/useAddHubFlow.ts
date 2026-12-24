@@ -37,8 +37,15 @@ export function useAddHubFlow({
   publicKey, stableHandlers, hubsRef, setHubs, activateJoinedHub, loadHubData,
   applyDeepLinkTarget, t,
 }: UseAddHubFlowParams) {
-  const [hubUrl, setHubUrl] = useState("");
+  const [hubUrl, setAddress] = useState("");
+  // What the field shows: the link as pasted, code included, so a wrong code can be seen and corrected.
+  const [hubInput, setHubInput] = useState("");
   const [inviteCode, setInviteCode] = useState("");
+  /** A plain address, set by a hub picked elsewhere: the field shows it too. */
+  function setHubUrl(url: string) {
+    setAddress(url);
+    setHubInput(url);
+  }
   const [hubPreview, setHubPreview] = useState<HubPreview>({ state: "idle" });
   const [addingHub, setAddingHub] = useState(false);
   const [addHubError, setAddHubError] = useState<string | null>(null);
@@ -71,8 +78,9 @@ export function useAddHubFlow({
   // owning it, same as any other invite redemption.
   function handleHubUrlInput(v: string) {
     const p = parseHubInput(v);
-    setHubUrl(p?.hubUrl ?? v);
-    if (p?.inviteCode) setInviteCode(p.inviteCode);
+    setHubInput(v);
+    setAddress(p?.hubUrl ?? v);
+    setInviteCode(p?.inviteCode ?? "");
     setExpectedFingerprint(p?.fingerprint);
     setHubPreview({ state: "idle" });
     setAddHubError(null);
@@ -152,7 +160,7 @@ export function useAddHubFlow({
   }
 
   return {
-    hubUrl, setHubUrl,
+    hubUrl, setHubUrl, hubInput,
     inviteCode, setInviteCode,
     hubPreview, setHubPreview,
     addingHub,

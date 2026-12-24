@@ -1,9 +1,9 @@
 import { useState, useRef, useCallback, useEffect, useMemo, type RefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import i18n from "@wavvon/i18n";
-import { dmPeerNames, readFileAsB64, useDmDrafts, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
+import { dmPeerNames, readFileAsB64, useDmDrafts, useDmReadMarks, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
 import { MAX_ATTACHMENT_BYTES } from "../constants";
-import { dmNotices, onDmNotice, NO_HOME_HUB, NOT_ON_HOME_HUB } from "../identity/status";
+import { dmNotices, onDmNotice, onIdentityStatus, NO_HOME_HUB, NOT_ON_HOME_HUB } from "../identity/status";
 import { answerGuardianInvite, checkGuardianAnswers, guardianAnswers as readGuardianAnswers, onGuardianInvitesChanged } from "../identity/guardianInvites";
 import type { Conversation, DmMessage, DmMessageFull, Attachment } from "../types";
 
@@ -132,6 +132,29 @@ export function useDms({
   const [encryptionWarning, setEncryptionWarning] = useState<EncryptionWarning | null>(null);
   const [dmSecurity, setDmSecurity] = useState<DmSecurityState | null>(null);
 
+  const lookingAt = (id: string) => viewRef.current === "dms" && selectedConversationIdRef.current === id;
+  const { isRead, markRead } = useDmReadMarks({
+    storageKey: `wavvon:acct:${accountId ?? ""}:wavvon.dmReadUpTo`,
+    me: publicKeyRef.current,
+    conversations,
+    newestMessage: async (conversationId) =>
+      (await invoke<ShellDmMessage[]>("get_dm_messages", { conversationId })).slice(-1)[0] ?? null,
+    isLooking: lookingAt,
+    setUnreadDms,
+  });
+  const isReadRef = useRef(isRead);
+  isReadRef.current = isRead;
+
+  // The home hubs are where the conversations are: read as soon as they are
+  // known, so what came while the app was closed is counted.
+  const homeHubsRef = useRef("");
+  useEffect(() => onIdentityStatus((s) => {
+    const hubs = s?.homeHubs?.length ? `${s.identityId} ${s.homeHubs.join(" ")}` : "";
+    if (hubs === homeHubsRef.current) return;
+    homeHubsRef.current = hubs;
+    if (hubs) invoke<Conversation[]>("list_conversations").then(setConversations).catch(() => { homeHubsRef.current = ""; });
+  }), []);
+
   // Asked again on every message and device notice, so a change while the
   // conversation is open shows without a reload.
   async function checkSecurity(conv: Conversation) {
@@ -199,6 +222,7 @@ export function useDms({
           sticker: m.sticker,
         })),
       }));
+      if (lookingAt(conversationId)) markRead(conversationId, history);
     } catch (e) {
       setError(presentDmError(e));
     }
@@ -235,11 +259,7 @@ export function useDms({
     setDmSecurity(null);
     void checkSecurity(conv);
     clearAllDmTyping();
-    setUnreadDms((prev) => {
-      if (!prev[conv.id]) return prev;
-      const { [conv.id]: _, ...rest } = prev;
-      return rest;
-    });
+    markRead(conv.id);
     await loadHistory(conv.id);
   }
 
@@ -308,10 +328,10 @@ export function useDms({
     useDmDrafts(selectedConversation?.id ?? null, MAX_ATTACHMENT_BYTES, setError);
 
   // Resolved by whichever button the user presses in EncryptionWarningModal.
-  function confirmUnencrypted(): Promise<boolean> {
+  function confirmUnencrypted(noHomeHub: boolean): Promise<boolean> {
     return new Promise<boolean>((resolve) => {
       setEncryptionWarning({
-        messageKey: "dm.encryption_warning.no_key",
+        messageKey: noHomeHub ? "dm.encryption_warning.no_home_hub" : "dm.encryption_warning.no_key",
         onConfirm: () => { setEncryptionWarning(null); resolve(true); },
         onCancel: () => { setEncryptionWarning(null); resolve(false); },
       });
@@ -351,8 +371,9 @@ export function useDms({
       try {
         await send(false);
       } catch (e) {
-        if (String(e) !== "dm:recipient_has_no_devices") throw e;
-        if (!(await confirmUnencrypted())) return;
+        const noHomeHub = String(e) === "dm:recipient_has_no_home_hub";
+        if (!noHomeHub && String(e) !== "dm:recipient_has_no_devices") throw e;
+        if (!(await confirmUnencrypted(noHomeHub))) return;
         await send(true);
       }
     } catch (e) {
@@ -372,7 +393,7 @@ export function useDms({
       const lookingHere =
         viewRef.current === "dms" &&
         selectedConversationIdRef.current === conversationId;
-      if (!lookingHere && msg.sender !== publicKeyRef.current) {
+      if (!lookingHere && msg.sender !== publicKeyRef.current && !isReadRef.current(conversationId, msg.timestamp ?? Infinity)) {
         setUnreadDms((prev) => ({ ...prev, [conversationId]: true }));
       }
       // The home hub may have learned the sender's new name with this message.

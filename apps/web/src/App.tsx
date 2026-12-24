@@ -949,7 +949,7 @@ export default function App({ initialView }: AppProps = {}) {
   }
 
   const {
-    hubUrl, setHubUrl,
+    hubUrl, setHubUrl, hubInput,
     inviteCode, setInviteCode,
     hubPreview, setHubPreview,
     addingHub,
@@ -1683,7 +1683,7 @@ export default function App({ initialView }: AppProps = {}) {
         handleSaveFirstRunName={handleSaveFirstRunName}
         hubAdminState={hubAdminState}
         hubPreview={hubPreview}
-        hubUrl={hubUrl}
+        hubInput={hubInput}
         hubs={hubs}
         inviteCode={inviteCode}
         isAdmin={isAdmin}

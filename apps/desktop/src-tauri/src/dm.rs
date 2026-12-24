@@ -354,7 +354,36 @@ pub(crate) async fn send_dm(
             .await
             .map(|_| ())
             .map_err(dm_err),
+        Err(Error::RecipientHasNoDevices { .. }) => {
+            let peer = members.iter().flatten().find(|m| **m != me);
+            let met_at = peer.and_then(|p| member_hubs.as_ref()?.get(p)).cloned();
+            Err(match peer {
+                Some(p) if has_no_home_hub(&state, p, met_at).await => NO_PEER_HOME_HUB,
+                _ => "dm:recipient_has_no_devices",
+            }
+            .into())
+        }
         Err(e) => Err(dm_err(e)),
+    }
+}
+
+/// The other person has no device to encrypt to because they have chosen no
+/// home hub yet: they read the message only once they do.
+const NO_PEER_HOME_HUB: &str = "dm:recipient_has_no_home_hub";
+
+/// Whether the hub where `peer` was met holds no home hub for them.
+async fn has_no_home_hub(state: &AppState, peer: &str, met_at: Option<String>) -> bool {
+    let hub = match met_at {
+        Some(hub) => hub,
+        None => match home_hub_client_and_url(state).await {
+            Ok((_, url)) => url,
+            Err(_) => return false,
+        },
+    };
+    let opts = crate::identity_layer::call_opts(state);
+    match wavvon_sdk::home_hub::get_home_hub_designation(&hub, peer, None, &opts).await {
+        Ok(list) => list.is_none_or(|l| l.hubs.is_empty()),
+        Err(_) => false,
     }
 }
 

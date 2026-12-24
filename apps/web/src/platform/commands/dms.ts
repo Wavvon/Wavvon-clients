@@ -3,6 +3,7 @@ import {
   HubError,
   IdentityConflictError,
   RecipientHasNoDevicesError,
+  getHomeHubDesignation,
   type DeviceEvent,
   type Dms,
   type DmMessage as SdkDmMessage,
@@ -11,6 +12,7 @@ import {
 import i18n from "@wavvon/i18n";
 import type { DmSecurityState } from "@wavvon/ui";
 import { dmClient } from "../dmHub";
+import { SESSION_RETRY } from "../hubClients";
 import { allSessions } from "../session";
 import { asHubApiError } from "../http";
 import { getScoped, setScoped } from "../../utils/accountScope";
@@ -141,8 +143,9 @@ export interface SendDmOptions {
    *  false abandons the send with the composer untouched.
    *
    *  Required in practice: without it this refuses rather than guessing, which
-   *  is the one direction that cannot leak. */
-  confirmUnencrypted?: () => Promise<boolean>;
+   *  is the one direction that cannot leak. `noHomeHub`: the other person has
+   *  chosen none yet, and reads the message only once they do. */
+  confirmUnencrypted?: (noHomeHub: boolean) => Promise<boolean>;
   /** The conversation's members. When the home hub on duty never saw the
    *  conversation (it was made on another home hub that is now down), it is
    *  made here under the same id, which the hub derives from the pair, and
@@ -170,6 +173,13 @@ async function onConversation<T>(
   }
 }
 
+/** Whether the hub where `peer` was met holds no home hub for them. */
+async function hasNoHomeHub(peer: string | undefined, ownHub: string): Promise<boolean> {
+  if (!peer) return false;
+  const list = await getHomeHubDesignation(peerHubs()[peer] ?? ownHub, peer, { retry: SESSION_RETRY }).catch(() => undefined);
+  return list === null || list?.hubs.length === 0;
+}
+
 export type SendDmResult = "sent" | "cancelled";
 
 export async function sendDm(
@@ -188,7 +198,9 @@ export async function sendDm(
       // merely failed is another error and is never offered the clear path.
       if (!(e instanceof RecipientHasNoDevicesError)) throw e;
     }
-    if (!opts?.confirmUnencrypted || !(await opts.confirmUnencrypted())) return "cancelled";
+    if (!opts?.confirmUnencrypted) return "cancelled";
+    const noHomeHub = await hasNoHomeHub(opts.members?.find((m) => m !== me), (await dmClient()).hubUrl);
+    if (!(await opts.confirmUnencrypted(noHomeHub))) return "cancelled";
     await onConversation(d, me, conversation_id, opts?.members, (id) => d.sendPlaintext(id, content, attachments));
     return "sent";
   });

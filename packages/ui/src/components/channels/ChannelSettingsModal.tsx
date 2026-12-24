@@ -763,7 +763,8 @@ export function ChannelSettingsModal({
                 )}
               </div>
 
-              {error && <div className="error" style={{ marginTop: 8 }}>{hubErrorText(error)}</div>}
+              {/* Below the buttons, which may be the last thing in view. */}
+              {error && <div className="error" role="alert" style={{ marginTop: 8 }} ref={(el) => el?.scrollIntoView?.({ block: "nearest" })}>{hubErrorText(error)}</div>}
             </>
           )}
         </div>
