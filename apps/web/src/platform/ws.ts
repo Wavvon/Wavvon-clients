@@ -16,6 +16,7 @@ export interface WsHandlers {
   onMessage?: (m: object) => void;
   onDm?: (m: object) => void;
   onDmMemberChanged?: (e: object) => void;
+  onDmDeliveryFailed?: (e: object) => void;
   onTyping?: (e: object) => void;
   onVoiceState?: (e: object) => void;
   onVideo?: (e: object) => void;
@@ -146,6 +147,8 @@ export class HubWebSocket {
       h.onMessage?.(tagged);
     } else if (type === "dm") {
       h.onDm?.(tagged);
+    } else if (type === "dm_delivery_failed") {
+      h.onDmDeliveryFailed?.(tagged);
     } else if (type === "dm_member_changed") {
       h.onDmMemberChanged?.(tagged);
     } else if (type === "typing" || type === "dm_typing") {

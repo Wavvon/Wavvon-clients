@@ -109,6 +109,12 @@ pub(crate) struct DmMessageInfo {
     /// A sticker with its bytes, when the message carries one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sticker: Option<wavvon_sdk::DmSticker>,
+    /// Ids of our messages the sender's device could not open.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unopened: Vec<String>,
+    /// Encrypted for this device, and it could not open it.
+    #[serde(default)]
+    pub open_failed: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone)]

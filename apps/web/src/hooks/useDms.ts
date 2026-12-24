@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getDmMessages, sendDm, createConversation, getConversation, listConversations, HubApiError, acceptDeviceKey, acceptIdentityHead, dmSecurityState, onDmNotice } from "@platform";
-import { sendDmMessage } from "../platform/commands/dms";
+import { readDmsAgain, sendDmMessage } from "../platform/commands/dms";
+import i18n from "@wavvon/i18n";
+import { formatPubkey } from "@wavvon/core";
 import { answerGuardianInvite, checkGuardianAnswers, guardianAnswers as readGuardianAnswers, onGuardianInvitesChanged } from "../platform/guardianInvites";
-import { dmPeerNames, readFileAsB64, useDmDrafts, useDmReadMarks, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
+import { dmPeerNames, readFileAsB64, useDmDrafts, useDmReadMarks, useSending, useUnopenedDms, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
 import { onIdentityStatus } from "../platform/identityStatus";
 import { accountKey } from "../utils/accountScope";
 import { getActiveAccountId } from "../identity/store";
@@ -32,6 +34,7 @@ function toDmMessages(msgs: Awaited<ReturnType<typeof getDmMessages>>): DmMessag
     attachments: m.attachments,
     is_encrypted: m.is_encrypted,
     delivery_failed: m.delivery_failed,
+    unopened: m.unopened,
     guardian: m.guardian,
     poll: m.poll,
     event: m.event,
@@ -71,17 +74,27 @@ export function useDms({
   }, [selectedConversation]);
 
   const lookingAt = (convId: string) => viewRef.current === "dms" && selectedConvRef.current?.id === convId;
+  const { sending, run: runSend } = useSending();
+  const checkUnopened = useUnopenedDms({
+    storageKey: accountKey("wavvon.dmUnopenedTold"),
+    me: getActiveAccountId(),
+    readAgain: readDmsAgain,
+    tell: (convId, ids) => sendDmMessage(convId, { content: i18n.t("dm.items.unopened_content"), unreadable: ids }),
+  });
   const { received, markRead, askAgain } = useDmReadMarks({
     storageKey: accountKey("wavvon.dmReadUpTo"),
     me: getActiveAccountId(),
     conversations,
-    newestMessages: (convId) => getDmMessages(convId, undefined, 20),
+    newestMessages: async (convId) => {
+      const msgs = await getDmMessages(convId, undefined, 20);
+      void checkUnopened(convId, msgs);
+      return msgs;
+    },
     isLooking: lookingAt,
     setUnreadDms,
   });
 
-  // The home hubs are where the conversations are: once one is chosen, those
-  // that waited there are ours to show.
+  // The home hubs are where the conversations are: read again when they change.
   const homeHubsRef = useRef("");
   useEffect(() => onIdentityStatus((s) => {
     const hubs = (s?.homeHubs ?? []).join(" ");
@@ -94,6 +107,7 @@ export function useDms({
   function showLog(convId: string, msgs: Awaited<ReturnType<typeof getDmMessages>>) {
     setDmMessages((prev) => ({ ...prev, [convId]: toDmMessages(msgs) }));
     if (lookingAt(convId)) markRead(convId, msgs);
+    void checkUnopened(convId, msgs).then((again) => { if (again) showLog(convId, again); });
   }
 
   // Asked again on every message and device notice, so a change while the
@@ -169,10 +183,9 @@ export function useDms({
   // Resolved by whichever button the user presses in EncryptionWarningModal.
   // A pending ask is the only reason this hook holds a promise: sendDm needs
   // an answer, and the answer arrives from the render tree.
-  function confirmUnencrypted(noHomeHub: boolean): Promise<boolean> {
+  function confirmUnencrypted(): Promise<boolean> {
     return new Promise<boolean>((resolve) => {
       setEncryptionWarning({
-        messageKey: noHomeHub ? "dm.encryption_warning.no_home_hub" : "dm.encryption_warning.no_key",
         onConfirm: () => { setEncryptionWarning(null); resolve(true); },
         onCancel: () => { setEncryptionWarning(null); resolve(false); },
       });
@@ -190,14 +203,14 @@ export function useDms({
 
   async function handleSendDm() {
     if (!selectedConversation || (!draft.text.trim() && draft.attachments.length === 0)) return;
-    await sendNow(draft.text.trim(), draft.attachments.length > 0 ? draft.attachments : undefined, true);
+    await runSend(() => sendNow(draft.text.trim(), draft.attachments.length > 0 ? draft.attachments : undefined, true));
   }
 
   /** A recorded voice message: a message of its own, whatever is in the box stays there. */
   async function handleSendVoice(file: File) {
     if (!selectedConversation) return;
     const data_b64 = await readFileAsB64(file);
-    await sendNow("", [{ name: file.name, mime: file.type || "audio/webm", data_b64 }], false);
+    await runSend(() => sendNow("", [{ name: file.name, mime: file.type || "audio/webm", data_b64 }], false));
   }
 
   async function sendNow(text: string, attachments: { name: string; mime: string; data_b64: string }[] | undefined, fromBox: boolean) {
@@ -214,8 +227,8 @@ export function useDms({
       return;
     }
     if (fromBox) clearDraft(convId);
-    // The hub never echoes a DM back to its sender (anti-echo), so reload
-    // the log to show the sent message — same source-of-truth reload the
+    // The hub sends a DM to the sender's other connections, not to this one, so
+    // reload the log to show it — same source-of-truth reload the
     // onDm arm does for inbound messages. Send already succeeded: a reload
     // failure here must not put the text back (that invites a double-send).
     try {
@@ -267,6 +280,15 @@ export function useDms({
       : [updated, ...prev]);
   }
 
+  /** No home hub of the other person took a message of ours. */
+  function onDmDeliveryFailed(raw: unknown) {
+    const { conversation_id: convId } = raw as { conversation_id: string };
+    const conv = conversations.find((c) => c.id === convId);
+    const peer = conv?.members.find((m) => m !== getActiveAccountId());
+    showHubError(i18n.t("dm.not_delivered", { name: peer ? allPeerNames[peer] ?? formatPubkey(peer) : i18n.t("notify.someone") }));
+    if (convId === selectedConvRef.current?.id) getDmMessages(convId).then((msgs) => showLog(convId, msgs)).catch(() => {});
+  }
+
   function onDmMemberChanged(raw: unknown) {
     const m = raw as { conversation_id?: string; added?: string[]; removed?: string[] };
     if (!m.conversation_id) return;
@@ -305,6 +327,8 @@ export function useDms({
     attachFiles,
     onDm,
     onDmMemberChanged,
+    onDmDeliveryFailed,
+    sending,
     onDmHubStatus,
   };
 }

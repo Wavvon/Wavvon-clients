@@ -9,12 +9,12 @@ import {
   type DmMessage as SdkDmMessage,
   type DmPlaintext,
 } from "@wavvon/sdk";
-import i18n from "@wavvon/i18n";
+import i18n, { refusalOf } from "@wavvon/i18n";
 import type { DmSecurityState } from "@wavvon/ui";
 import { dmClient } from "../dmHub";
 import { SESSION_RETRY } from "../hubClients";
 import { allSessions } from "../session";
-import { asHubApiError } from "../http";
+import { asHubApiError, HubApiError } from "../http";
 import { getScoped, setScoped } from "../../utils/accountScope";
 import { loadIdentity } from "../../identity/store";
 import type { Conversation, DmMessageFull, Attachment } from "@shared/types";
@@ -49,6 +49,10 @@ function presentable(e: unknown): unknown {
     if (e.kind === "identity_conflict") return new Error(i18n.t("dm.identity_conflict.send_refused"));
   }
   if (e instanceof IdentityConflictError) return new Error(i18n.t("dm.identity_conflict.send_refused"));
+  if (e instanceof HubApiError) {
+    if (e.message === "no_home_hub") return new Error(i18n.t("dm.no_home_hub"));
+    if (refusalOf(e.message)?.code === "no_home_hub_of_that_master") return new Error(i18n.t("dm.home_hub_down"));
+  }
   return e;
 }
 
@@ -66,6 +70,11 @@ export function unreadableDmKey(error: Error | null): string {
   }
   return "dm.decryption_failed";
 }
+
+/** The failures worth telling the sender about: sent again, the message may
+ *  open. Not a message whose signature is wrong, nor one held back until the
+ *  user accepts a key. */
+const OPEN_FAILED = new Set(["decryption_failed", "no_session", "too_many_skipped", "malformed", "unknown_device"]);
 
 export async function listConversations(): Promise<Conversation[]> {
   return (await onDmHub((d) => d.conversations())) as unknown as Conversation[];
@@ -127,6 +136,8 @@ function present(m: SdkDmMessage): DmMessageFull {
     poll: plain?.poll,
     event: plain?.event,
     sticker: plain?.sticker,
+    unopened: plain?.unreadable,
+    open_failed: m.error instanceof DmError && OPEN_FAILED.has(m.error.kind),
   };
 }
 
@@ -138,14 +149,19 @@ export async function getDmMessages(
   return onDmHub(async (d) => (await d.messages(conversation_id, { limit, cursor: before })).map(present));
 }
 
+/** The newest messages again, with `sender`'s device list asked anew. */
+export async function readDmsAgain(conversation_id: string, sender: string): Promise<DmMessageFull[]> {
+  await onDmHub(async (d) => { d.devices.invalidate(sender); });
+  return getDmMessages(conversation_id);
+}
+
 export interface SendDmOptions {
   /** Asked before a message would leave unencrypted, and only then. Returning
    *  false abandons the send with the composer untouched.
    *
    *  Required in practice: without it this refuses rather than guessing, which
-   *  is the one direction that cannot leak. `noHomeHub`: the other person has
-   *  chosen none yet, and reads the message only once they do. */
-  confirmUnencrypted?: (noHomeHub: boolean) => Promise<boolean>;
+   *  is the one direction that cannot leak. */
+  confirmUnencrypted?: () => Promise<boolean>;
   /** The conversation's members. When the home hub on duty never saw the
    *  conversation (it was made on another home hub that is now down), it is
    *  made here under the same id, which the hub derives from the pair, and
@@ -199,8 +215,8 @@ export async function sendDm(
       if (!(e instanceof RecipientHasNoDevicesError)) throw e;
     }
     if (!opts?.confirmUnencrypted) return "cancelled";
-    const noHomeHub = await hasNoHomeHub(opts.members?.find((m) => m !== me), (await dmClient()).hubUrl);
-    if (!(await opts.confirmUnencrypted(noHomeHub))) return "cancelled";
+    if (await hasNoHomeHub(opts.members?.find((m) => m !== me), (await dmClient()).hubUrl)) throw new Error(i18n.t("dm.no_home_hub"));
+    if (!(await opts.confirmUnencrypted())) return "cancelled";
     await onConversation(d, me, conversation_id, opts?.members, (id) => d.sendPlaintext(id, content, attachments));
     return "sent";
   });

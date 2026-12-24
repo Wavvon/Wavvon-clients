@@ -15,7 +15,9 @@ export interface DmItems {
   pollOf: Map<string, Poll>;
   /** The event each event message carries, tallied, by message key. */
   eventOf: Map<string, HubEvent>;
-  /** Votes and answers: they show only as the tally. */
+  /** Our messages the other person's device could not open. */
+  unopened: Set<string>;
+  /** Votes, answers and notices of unopened messages: none is a line of its own. */
   hidden: Set<string>;
 }
 
@@ -28,6 +30,7 @@ export function tallyDmItems(messages: DmMessage[], me: string | null, conversat
   const votes = new Map<string, Map<string, string[]>>();
   const answers = new Map<string, Map<string, RsvpStatus>>();
   const hidden = new Set<string>();
+  const unopened = new Set<string>();
 
   for (const m of ordered) {
     if (m.poll?.type === "poll" && !polls.has(m.poll.id)) {
@@ -38,6 +41,10 @@ export function tallyDmItems(messages: DmMessage[], me: string | null, conversat
     }
   }
   for (const m of ordered) {
+    if (m.unopened) {
+      hidden.add(dmMessageKey(m));
+      if (m.sender !== me) m.unopened.forEach((id) => unopened.add(id));
+    }
     if (m.poll?.type === "vote") {
       hidden.add(dmMessageKey(m));
       const poll = polls.get(m.poll.poll_id)?.def;
@@ -102,5 +109,5 @@ export function tallyDmItems(messages: DmMessage[], me: string | null, conversat
       ...(mine ? { my_rsvp: mine } : {}),
     });
   }
-  return { pollOf, eventOf, hidden };
+  return { pollOf, eventOf, unopened, hidden };
 }

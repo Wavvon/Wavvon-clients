@@ -74,6 +74,10 @@ export interface DmMessage {
   poll?: DmPoll;
   event?: DmEvent;
   sticker?: DmSticker;
+  /** Ids of our messages the sender's device could not open. */
+  unopened?: string[];
+  /** Encrypted for this device, and it could not open it. */
+  open_failed?: boolean;
 }
 
 export interface DmMessageFull {
@@ -90,6 +94,10 @@ export interface DmMessageFull {
   poll?: DmPoll;
   event?: DmEvent;
   sticker?: DmSticker;
+  /** Ids of our messages the sender's device could not open. */
+  unopened?: string[];
+  /** Encrypted for this device, and it could not open it. */
+  open_failed?: boolean;
 }
 
 export type AllianceInfo = S["AllianceInfo"];

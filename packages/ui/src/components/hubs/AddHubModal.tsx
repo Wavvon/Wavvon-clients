@@ -31,6 +31,7 @@ export function AddHubModal({ hubUrl, onHubUrlChange, hubPreview, loading, error
   const { t } = useTranslation();
   // The hint asks for an invite link, so it has nothing to say once the
   // address already carries one.
+  const empty = hubUrl.trim() === "";
   const carriesInvite = !!parseHubInput(hubUrl)?.inviteCode;
   return (
     <div className="modal-overlay join-flow-overlay" onClick={onClose}>
@@ -43,7 +44,7 @@ export function AddHubModal({ hubUrl, onHubUrlChange, hubPreview, loading, error
           value={hubUrl}
           onChange={(e) => onHubUrlChange(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") onAdd();
+            if (e.key === "Enter" && !empty) onAdd();
             if (e.key === "Escape") onClose();
           }}
           placeholder={t("hub.add_modal.url_placeholder")}
@@ -79,7 +80,7 @@ export function AddHubModal({ hubUrl, onHubUrlChange, hubPreview, loading, error
         )}
         <div className="modal-actions">
           <button onClick={onClose} className="btn-secondary">{t("modal.cancel")}</button>
-          <button onClick={onAdd} disabled={loading}>
+          <button onClick={onAdd} disabled={loading || empty}>
             {loading ? t("hub.connecting") : t("hub.add_modal.connect")}
           </button>
         </div>

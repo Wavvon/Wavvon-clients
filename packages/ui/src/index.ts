@@ -591,6 +591,8 @@ export type { IncomingMessage, Delivery } from "./utils/notifyDelivery";
 export { useMuteExpiry } from "./hooks/useMuteExpiry";
 export type { HomeHubStatus } from "./utils/homeHubStatus";
 export { useDmReadMarks } from "./hooks/useDmReadMarks";
+export { useSending } from "./hooks/useSending";
+export { useUnopenedDms } from "./hooks/useUnopenedDms";
 export { useUnreadCounts } from "./hooks/useUnreadCounts";
 export { useBatchedAnnouncement } from "./hooks/useBatchedAnnouncement";
 export { ROOM_MAP_ATTENUATION } from "./components/content/VoiceRoomMap";

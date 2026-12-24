@@ -249,25 +249,29 @@ fn unreadable_key(e: &Error) -> &'static str {
     }
 }
 
+/// The failures worth telling the sender about: sent again, the message may
+/// open. Not a message whose signature is wrong, nor one held back until the
+/// user accepts a key.
+fn open_failed(e: &Error) -> bool {
+    matches!(
+        e,
+        Error::Dm(
+            DmError::DecryptionFailed
+                | DmError::NoSession
+                | DmError::TooManySkipped
+                | DmError::Malformed(_)
+                | DmError::UnknownDevice
+        )
+    )
+}
+
 fn message_info(m: DmMessage) -> DmMessageInfo {
-    let (content, attachments, unreadable, guardian, poll, event, sticker) = match m.content {
-        Ok(plain) => (
-            plain.content,
-            attachment_infos(&plain.attachments),
-            None,
-            plain.guardian,
-            plain.poll,
-            plain.event,
-            plain.sticker,
-        ),
+    let (plain, unreadable, open_failed) = match m.content {
+        Ok(plain) => (plain, None, false),
         Err(e) => (
-            String::new(),
-            Vec::new(),
+            DmPlaintext::default(),
             Some(unreadable_key(&e).to_string()),
-            None,
-            None,
-            None,
-            None,
+            open_failed(&e),
         ),
     };
     DmMessageInfo {
@@ -275,27 +279,34 @@ fn message_info(m: DmMessage) -> DmMessageInfo {
         conversation_id: m.conversation_id,
         sender: m.sender,
         sender_name: m.sender_name,
-        content,
+        content: plain.content,
         unreadable,
         created_at: m.created_at,
-        attachments,
+        attachments: attachment_infos(&plain.attachments),
         is_encrypted: m.encrypted,
         delivery_failed: m.delivery_failed,
-        guardian,
-        poll,
-        event,
-        sticker,
+        guardian: plain.guardian,
+        poll: plain.poll,
+        event: plain.event,
+        sticker: plain.sticker,
+        unopened: plain.unreadable,
+        open_failed,
     }
 }
 
+/// `fresh_devices_of`: the sender whose device list is asked anew first.
 #[tauri::command]
 pub(crate) async fn get_dm_messages(
     conversation_id: String,
     before: Option<String>,
     limit: Option<u32>,
+    fresh_devices_of: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<DmMessageInfo>, String> {
     let (dms, _) = home_dms(&state).await?;
+    if let Some(sender) = fresh_devices_of {
+        dms.devices().invalidate(&sender);
+    }
     let messages = dms
         .messages(
             &conversation_id,
@@ -368,7 +379,7 @@ pub(crate) async fn send_dm(
 }
 
 /// The other person has no device to encrypt to because they have chosen no
-/// home hub yet: they read the message only once they do.
+/// home hub: they receive no direct messages.
 const NO_PEER_HOME_HUB: &str = "dm:recipient_has_no_home_hub";
 
 /// Whether the hub where `peer` was met holds no home hub for them.
@@ -410,7 +421,8 @@ pub(crate) async fn send_dm_guardian(
     .map_err(dm_err)
 }
 
-/// A poll, vote, event or answer (wire-format.md, "DM plaintext"): encrypted
+/// A poll, vote, event, answer or notice of messages this device could not
+/// open (wire-format.md, "DM plaintext"): encrypted
 /// or not at all, like a guardian message.
 #[tauri::command]
 pub(crate) async fn send_dm_item(
@@ -419,6 +431,7 @@ pub(crate) async fn send_dm_item(
     poll: Option<wavvon_sdk::DmPollMessage>,
     event: Option<wavvon_sdk::DmEventMessage>,
     sticker: Option<wavvon_sdk::DmSticker>,
+    unopened: Option<Vec<String>>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let (dms, _) = home_dms(&state).await?;
@@ -429,6 +442,7 @@ pub(crate) async fn send_dm_item(
             poll,
             event,
             sticker,
+            unreadable: unopened.unwrap_or_default(),
             ..Default::default()
         },
     )

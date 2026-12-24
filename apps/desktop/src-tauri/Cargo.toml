@@ -58,5 +58,5 @@ rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] 
 # the hub socket, the retry rules, E2E DMs, the device, pairing, recovery and backup protocol, and
 # (`voice`) a voice room: signalling, key distribution, frame seal/open and pacing. native-roots
 # keeps hubs behind a corporate CA reachable.
-wavvon-sdk = { git = "https://github.com/Wavvon/Wavvon-sdk-rust", rev = "0724291b6a6197ca27b3a1022270c5c5c64a6c8d", default-features = false, features = ["native-roots", "voice"] }
+wavvon-sdk = { git = "https://github.com/Wavvon/Wavvon-sdk-rust", rev = "108c31bae9833956ea635747fe379130a8cebd8f", default-features = false, features = ["native-roots", "voice"] }
 wavvon-identity = { version = "0.10.0", git = "https://github.com/Wavvon/Wavvon-server", rev = "1a885c487627a476d565d8262f3dc157a21e40a6" }

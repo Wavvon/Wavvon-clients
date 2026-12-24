@@ -51,7 +51,7 @@ test("a DM that came while the app was closed is unread, until it is read", asyn
   }
 });
 
-test("a DM to someone with no home hub says so, and shows once they choose one", async ({ page, browser }) => {
+test("a DM to someone with no home hub is refused, and goes once they choose one", async ({ page, browser }) => {
   test.setTimeout(120000);
   await page.goto("/");
   await expectInHub(page);
@@ -63,12 +63,14 @@ test("a DM to someone with no home hub says so, and shows once they choose one",
     await expectInHub(page);
     const text = `waiting ${Date.now()}`;
     await writeTo(page, memberName, text);
-    const dialog = page.getByRole("dialog", { name: "Not encrypted" });
-    await expect(dialog).toContainText("hasn't chosen a home hub yet", { timeout: 10000 });
-    await dialog.getByRole("button", { name: "Send anyway" }).click();
-    await expect(page.getByText(text).first()).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText("has no home hub, so direct messages can't reach them").first()).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("dialog", { name: "Not encrypted" })).not.toBeVisible();
+    const composer = page.getByPlaceholder("Write a message");
+    await expect(composer).toHaveValue(text);
 
     await chooseHomeHub(member);
+    await composer.press("Enter");
+    await expect(composer).toHaveValue("", { timeout: 10000 });
     // The wizard sits over the settings page: leave both. No reload.
     for (let i = 0; i < 3 && !(await dmButton(member).isVisible()); i++) await member.keyboard.press("Escape");
     await dmButton(member).click();
@@ -76,6 +78,67 @@ test("a DM to someone with no home hub says so, and shows once they choose one",
     await expect(row).toBeVisible({ timeout: 20000 });
     await row.click();
     await expect(member.getByText(text).first()).toBeVisible({ timeout: 10000 });
+  } finally {
+    await context.close();
+  }
+});
+
+test("a message that does not open is said to its sender", async ({ page, browser }) => {
+  test.setTimeout(120000);
+  await page.goto("/");
+  await expectInHub(page);
+  const memberName = uniqueName("Lost");
+  const { context, page: member } = await newMemberPage(browser, memberName);
+  try {
+    await hubApi(page, "/channels", { method: "POST", body: { name: uniqueName("dmspec") } });
+    await page.reload();
+    await expectInHub(page);
+    const stamp = Date.now();
+    const send = async (from: Page, text: string) => {
+      const composer = from.getByPlaceholder("Write a message");
+      await composer.fill(text);
+      await composer.press("Enter");
+      await expect(from.getByText(text).first()).toBeVisible({ timeout: 10000 });
+    };
+    // There and back: from here on the keys follow from both sides' messages.
+    await writeTo(page, memberName, `one ${stamp}`);
+    await dmButton(member).click();
+    await member.locator("li.channel-item", { hasText: await ownerName(page) }).click();
+    await expect(member.getByText(`one ${stamp}`).first()).toBeVisible({ timeout: 10000 });
+    await send(member, `two ${stamp}`);
+    await expect(page.getByText(`two ${stamp}`).first()).toBeVisible({ timeout: 10000 });
+    await send(page, `three ${stamp}`);
+    await expect(member.getByText(`three ${stamp}`).first()).toBeVisible({ timeout: 10000 });
+
+    // The member's device loses its message keys.
+    const lost = await member.evaluate(async () => {
+      let lost = 0;
+      for (const { name } of await indexedDB.databases()) {
+        const db = await new Promise<IDBDatabase>((ok, no) => { const r = indexedDB.open(name!); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+        for (const store of db.objectStoreNames) {
+          await new Promise<void>((ok) => {
+            const tx = db.transaction(store, "readwrite");
+            tx.objectStore(store).openKeyCursor().onsuccess = (e) => {
+              const cursor = (e.target as IDBRequest<IDBCursor | null>).result;
+              if (!cursor) return;
+              if (/dr3(prev)?\//.test(String(cursor.key))) { tx.objectStore(store).delete(cursor.key); lost++; }
+              cursor.continue();
+            };
+            tx.oncomplete = () => ok();
+          });
+        }
+        db.close();
+      }
+      return lost;
+    });
+    expect(lost).toBeGreaterThan(0);
+
+    await send(page, `four ${stamp}`);
+    await expect(member.getByText("This message could not be decrypted.")).toBeVisible({ timeout: 10000 });
+    const badge = page.getByText("⚠ Could not be opened");
+    await expect(badge).toHaveCount(1, { timeout: 15000 });
+    await expect(page.locator(".message", { has: badge })).toContainText(`four ${stamp}`);
+    await expect(page.getByText("I could not open a message")).toHaveCount(0);
   } finally {
     await context.close();
   }
@@ -107,6 +170,7 @@ test("joining keeps the pasted link, code included", async ({ page }) => {
   await page.getByRole("dialog", { name: "Your hubs" }).getByRole("button", { name: "Join a hub" }).click();
   const field = page.getByRole("dialog", { name: "Join a hub" }).getByRole("textbox");
   const link = `wavvon://${new URL(HUB_URL).host}/wrong-code`;
+  await expect(page.getByRole("dialog", { name: "Join a hub" }).getByRole("button", { name: "Join hub", exact: true })).toBeDisabled();
   await field.fill(link);
   await expect(field).toHaveValue(link);
 });

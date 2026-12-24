@@ -25,6 +25,15 @@ function render(hubUrl: string) {
   );
 }
 
+describe("AddHubModal connect button", () => {
+  const disabled = (html: string) => /<button disabled="">hub\.add_modal\.connect/.test(html);
+
+  it("waits for an address", () => {
+    expect(disabled(render("  "))).toBe(true);
+    expect(disabled(render("hub.example"))).toBe(false);
+  });
+});
+
 describe("AddHubModal invite-only hint", () => {
   it("asks for an invite link when the address has none", () => {
     expect(render("hub.example")).toContain(HINT);

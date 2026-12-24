@@ -41,6 +41,7 @@ export interface UseWsHandlersParams {
   setVoicePartByChannel: React.Dispatch<React.SetStateAction<Record<string, VoiceParticipant[]>>>;
   onDm: (raw: unknown) => void;
   onDmMemberChanged: (raw: unknown) => void;
+  onDmDeliveryFailed: (raw: unknown) => void;
   onDmHubStatus: (hubId: string, connected: boolean) => void;
   receiveTyping: (raw: Record<string, unknown>) => void;
   onScreenShare: (raw: unknown) => boolean;
@@ -84,7 +85,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
     myPresenceRef, effectiveNotifyModeRef, mentionPingEnabledRef, whisperOptoutRef,
     setMessages, setStickToBottom, setNewWhileScrolledUp, bumpUnread,
     setUsers, setChannels, setHubs, setActiveHubTimezone, onRolesChanged, setVoicePartByChannel,
-    onDm, onDmMemberChanged, onDmHubStatus, receiveTyping, onScreenShare, onStreamSocket,
+    onDm, onDmMemberChanged, onDmDeliveryFailed, onDmHubStatus, receiveTyping, onScreenShare, onStreamSocket,
     receiveSoundboardPlayed, handleStatusChange, setAssertiveAnnouncement, showHubError, onAnyMessageDeleted,
     loadHubDataRef, voiceOnVoiceState, voiceOnVoiceZoneState, voiceOnVoiceZoneCreated,
     voiceOnVoiceZoneDestroyed, voiceOnVoicePositionUpdated, voiceOnVoicePositionRefused, handleVideoMessage,
@@ -262,6 +263,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       showHubError(message);
     },
     onDmMemberChanged,
+    onDmDeliveryFailed,
     onPin: (raw) => {
       const m = raw as Record<string, unknown>;
       if (m._hub_id !== activeHubIdRef.current) return;

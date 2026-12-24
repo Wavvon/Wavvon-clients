@@ -28,6 +28,8 @@ export interface DmItemMessage {
   poll?: DmPoll;
   event?: DmEvent;
   sticker?: DmSticker;
+  /** Ids of messages this device could not open. */
+  unopened?: string[];
 }
 
 const RSVP_LABEL = {
@@ -58,6 +60,8 @@ interface Props {
   onInputTextChange: (v: string) => void;
   onPingDmTyping: () => void;
   onSendDm: () => void;
+  /** A message is on its way; the box keeps it until it has gone. */
+  sending?: boolean;
   /** A recorded voice message, sealed into a message of its own like any attachment. */
   onSendVoice?: (file: File) => Promise<void>;
   onVoiceError?: (msg: string) => void;
@@ -132,6 +136,7 @@ export function DmView({
   onInputTextChange,
   onPingDmTyping,
   onSendDm,
+  sending = false,
   onSendVoice,
   onVoiceError,
   onOpenImage,
@@ -250,15 +255,11 @@ export function DmView({
               peerNames?.[m.sender] ||
               m.sender_name ||
               formatPubkey(m.sender);
-            const showFailed = m.delivery_failed === true && m.sender === publicKey;
-            const failedBadge = showFailed ? (
-              <span
-                className="dm-delivery-failed"
-                title={t("dm.undelivered")}
-              >
-                {t("dm.delivery_failed")}
-              </span>
-            ) : null;
+            const failed = m.sender !== publicKey ? null
+              : m.delivery_failed ? { label: t("dm.delivery_failed"), why: t("dm.undelivered") }
+              : m.id && items?.unopened.has(m.id) ? { label: t("dm.not_opened"), why: t("dm.not_opened_hint") }
+              : null;
+            const failedBadge = failed && <span className="dm-delivery-failed" title={failed.why}>{failed.label}</span>;
             const lockIcon = m.is_encrypted
               ? <span className="dm-lock-icon" title={t("dm.encrypted")}><LockIcon size={12} /></span>
               : null;
@@ -355,6 +356,7 @@ export function DmView({
           onRemove={(i) => onSetPendingAttachments(pendingAttachments.filter((_, idx) => idx !== i))}
         />
       )}
+      {sending && <p className="dm-sending muted" role="status">{t("dm.sending")}</p>}
       {/* The same composer as a channel's (Wavvon-clients#843), with what a
           DM can carry: attachments and voice messages sealed into the
           message, emoji. */}
@@ -375,7 +377,7 @@ export function DmView({
         onSend={() => { if (!security?.conflict) onSendDm(); }}
         onPingTyping={onPingDmTyping}
         onSetReplyTarget={() => {}}
-        sendDisabled={!!security?.conflict}
+        sendDisabled={sending || !!security?.conflict}
         onShowPollComposer={onSendItem && !security?.conflict ? () => setShowPollComposer(true) : undefined}
         onSendVoice={onSendVoice}
         onVoiceError={onVoiceError}
