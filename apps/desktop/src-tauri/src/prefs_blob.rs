@@ -9,7 +9,8 @@
 
 use serde_json::{Map, Value};
 use wavvon_sdk::prefs_blob::{
-    get_prefs_blob, PrefsBlobContents, PrefsBlobSync, PrefsSnapshot, SavedSticker,
+    get_prefs_blob, is_ended_era_prefs_blob, PrefsBlobContents, PrefsBlobSync, PrefsSnapshot,
+    SavedSticker,
 };
 use wavvon_sdk::HubCallOptions;
 
@@ -74,8 +75,9 @@ async fn active_sync(state: &AppState) -> Result<Option<(PrefsBlobSync, Vec<Stri
 /// readable on the hubs that answered" (a blob that does not open, a hub down
 /// next to one that 404s), and a caller that wrote on the second reading would
 /// replace the user's settings with defaults. So `Ok(None)` is returned only
-/// when every hub positively answered 404 and this account never saw a blob;
-/// anything else without a snapshot is an `Err`.
+/// when every hub positively answered 404, or with a blob of an era a recovery
+/// ended (its key is gone, nobody can read it), and this account never saw a
+/// newer one; anything else without a snapshot is an `Err`.
 async fn pull_checked(
     sync: &mut PrefsBlobSync,
     hubs: &[String],
@@ -92,10 +94,11 @@ async fn pull_checked(
         note_seen_version(snapshot.version);
         return Ok(Some(snapshot));
     }
-    if floor > 0 {
-        return Err("no home hub returned the prefs blob this account has already seen".into());
-    }
     let id = sync.identity_id();
+    let chain = crate::accounts::active_identity()?
+        .chain()
+        .filter(|c| c.identity_id() == id)
+        .ok_or("the account was switched")?;
     let id = &id;
     let answers =
         wavvon_sdk::from_every_hub(
@@ -103,8 +106,18 @@ async fn pull_checked(
             |hub| async move { get_prefs_blob(&hub, id, opts).await },
         )
         .await;
-    if answers.iter().any(|(_, a)| !matches!(a, Ok(None))) {
-        return Err("no home hub answered with a current prefs blob".to_string());
+    let mut ended = 0;
+    for (_, answer) in &answers {
+        match answer {
+            Ok(None) => {}
+            Ok(Some(blob)) if is_ended_era_prefs_blob(blob, &chain) => {
+                ended = ended.max(blob.blob_version);
+            }
+            _ => return Err("no home hub answered with a current prefs blob".to_string()),
+        }
+    }
+    if floor > ended {
+        return Err("no home hub returned the prefs blob this account has already seen".into());
     }
     Ok(None)
 }
@@ -148,8 +161,7 @@ async fn push(
     stickers: Option<Vec<SavedSticker>>,
     setting: Option<SettingEdit<'_>>,
 ) -> Result<bool, String> {
-    let current = pull_checked(sync, hubs, opts).await?;
-    let version = current.map_or(0, |s| s.version) + 1;
+    pull_checked(sync, hubs, opts).await?;
     let blocked = crate::local_store::load_blocked_users().ok();
     let voice = serde_json::to_value(crate::local_store::load_voice_settings())
         .map_err(|e| e.to_string())?;
@@ -158,7 +170,7 @@ async fn push(
         .await
         .map_err(|e| e.to_string())?;
     if accepted && crate::accounts::active_identity_id()? == sync.identity_id() {
-        note_seen_version(version);
+        note_seen_version(sync.version());
     }
     Ok(accepted)
 }
