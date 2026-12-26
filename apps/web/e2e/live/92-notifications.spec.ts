@@ -167,6 +167,11 @@ test("the start summary counts what arrived while the client was closed, and the
     await openChannel(member, channel);
     await send(member, `before ${uniqueName("b")}`);
     await openChannel(member, parking);
+    // A synced setting the home hub holds, for the start below to differ from.
+    const pushed = member.waitForResponse((r) => r.request().method() === "PUT" && r.url().includes("prefs") && r.ok(), { timeout: 30000 });
+    await member.evaluate(() => localStorage.setItem(`wavvon:acct:${localStorage.getItem("wavvon:active_account_id")}:wavvon.hideBirthdays`, "false"));
+    await pushed;
+    await member.waitForTimeout(500);
     // The member closes the client; the heartbeat stops at pagehide.
     await member.close();
     await page.waitForTimeout(1500);
@@ -174,13 +179,16 @@ test("the start summary counts what arrived while the client was closed, and the
     await sendMention(page, memberName, memberName, `while away ${uniqueName("w")}`);
 
     // Another device changed a synced setting meanwhile, so the start's prefs
-    // pull reloads the page once (#751): the summary must survive that.
+    // pull reloads the page once (#751): the summary must survive that. The
+    // difference is made on this side, so the browser must not remember having
+    // agreed on the other value: it would be a change of its own, to send.
     const again = await context.newPage();
     await again.addInitScript(() => {
       if (sessionStorage.getItem("p92.seeded")) return;
       sessionStorage.setItem("p92.seeded", "1");
       const acct = localStorage.getItem("wavvon:active_account_id");
       localStorage.setItem(`wavvon:acct:${acct}:wavvon.hideBirthdays`, "true");
+      localStorage.removeItem(`wavvon:acct:${acct}:wavvon:prefs_agreed`);
     });
     let loads = 0;
     again.on("load", () => { loads += 1; });
