@@ -179,8 +179,8 @@ export function DevicesPage(props: Props) {
         <div className="vs-group">
           <h2 className="vs-group-title">{t("devices.this_device_group")}</h2>
           <SettingsCard>
-            <SettingsListRow title={t("devices.become_master.title")} description={t("devices.become_master.lead", { master })}>
-              <button type="button" className="btn-small" disabled={busy} onClick={props.onBecomeMaster}>{t("devices.become_master.button")}</button>
+            <SettingsListRow title={t("devices.become_master.title")} description={cutOff ? t("identity.notice.detached") : t("devices.become_master.lead", { master })}>
+              <button type="button" className="btn-small" disabled={busy || cutOff} onClick={props.onBecomeMaster}>{t("devices.become_master.button")}</button>
             </SettingsListRow>
             <SettingsListRow title={t("devices.remove_this.title")} description={t("devices.remove_this.lead")}>
               {confirmRemove ? (

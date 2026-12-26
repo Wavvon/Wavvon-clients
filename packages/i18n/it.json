@@ -3504,6 +3504,7 @@
   "identity.guardian.registered_on": "registrata su {list}",
   "identity.page.no_hub": "Non hai un hub di casa. Messaggi diretti, dispositivi collegati e recupero sono disattivati, e se perdi questo dispositivo perdi questa identità.",
   "identity.page.choose_hub": "Scegli un hub di casa",
+  "identity.page.guardians_none": "Ancora nessun garante.",
   "identity.page.no_recovery": "Il recupero non è configurato. Se perdi questo dispositivo perdi questa identità, e nessuno può restituirtela.",
   "identity.page.only_master_setup": "Solo il tuo dispositivo master ({master}) può configurare il recupero.",
   "identity.page.setup_recovery": "Configura il recupero",

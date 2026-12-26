@@ -3504,6 +3504,7 @@
   "identity.guardian.registered_on": "registered on {list}",
   "identity.page.no_hub": "You have no home hub. Direct messages, linked devices and recovery are off, and if you lose this device you lose this identity.",
   "identity.page.choose_hub": "Choose a home hub",
+  "identity.page.guardians_none": "No guardians yet.",
   "identity.page.no_recovery": "Recovery is not set up. If you lose this device, you lose this identity, and nobody can give it back.",
   "identity.page.only_master_setup": "Only your master device ({master}) can set up recovery.",
   "identity.page.setup_recovery": "Set up recovery",

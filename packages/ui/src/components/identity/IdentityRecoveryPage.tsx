@@ -243,6 +243,7 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
         <h2 className="vs-group-title">{t("identity.page.recovery")}</h2>
         {noHub && <p className="muted">{t("identity.needs_home_hub")}</p>}
         {policy === undefined && !noHub && <p className="muted">{t("identity.page.policy_unknown")}</p>}
+        {policy === null && !noHub && <SettingsCard><p className="md-empty">{t("identity.page.guardians_none")}</p></SettingsCard>}
         {policy && (
           <>
             <p className="st-lead">{t("identity.wizard.review.summary", { k: policy.threshold, n: policy.guardians.length, days: policy.waitDays, hubs: policy.homeHubs.map(hostOf).join(", ") })}</p>

@@ -3504,6 +3504,7 @@
   "identity.guardian.registered_on": "registriert auf {list}",
   "identity.page.no_hub": "Du hast keinen Heimat-Hub. Direktnachrichten, verknüpfte Geräte und Wiederherstellung sind aus, und wenn du dieses Gerät verlierst, verlierst du diese Identität.",
   "identity.page.choose_hub": "Heimat-Hub wählen",
+  "identity.page.guardians_none": "Noch keine Bürgen.",
   "identity.page.no_recovery": "Die Wiederherstellung ist nicht eingerichtet. Wenn du dieses Gerät verlierst, verlierst du diese Identität, und niemand kann sie dir zurückgeben.",
   "identity.page.only_master_setup": "Nur dein Master-Gerät ({master}) kann die Wiederherstellung einrichten.",
   "identity.page.setup_recovery": "Wiederherstellung einrichten",
