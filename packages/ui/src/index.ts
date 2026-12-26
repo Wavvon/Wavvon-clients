@@ -597,6 +597,7 @@ export { useUnreadCounts } from "./hooks/useUnreadCounts";
 export { useBatchedAnnouncement } from "./hooks/useBatchedAnnouncement";
 export { ROOM_MAP_ATTENUATION } from "./components/content/VoiceRoomMap";
 export type { VoiceRoomMapInfo } from "./components/content/VoiceRoomMap";
+export { useJumpToMessage } from "./hooks/useJumpToMessage";
 export { useOlderPages, mergeOlderPage, MESSAGE_PAGE_SIZE } from "./hooks/useOlderPages";
 export type { AllianceScrollback } from "./hooks/useAlliances";
 export { askConfirm, useConfirm } from "./components/ConfirmDialog";
@@ -691,7 +692,9 @@ export {
 } from "./themes/statusColours";
 export type { StatusColours } from "./themes/statusColours";
 export { hubErrorText, errorText } from "./utils/hubErrorText";
+export { holds } from "./utils/holds";
 export { FORUM_CHANGED } from "./utils/forumChanged";
+export { POLL_VOTES, type PollVotes } from "./utils/pollVotes";
 export { RECOVERY_QUEUE_CHANGED } from "./utils/recoveryQueueChanged";
 
 export * from "./identityTypes";

@@ -1,5 +1,5 @@
 import type { GuardianAnswer } from "@wavvon/ui";
-import { FORUM_CHANGED, type MentionRole } from "@wavvon/ui";
+import { FORUM_CHANGED, holds, POLL_VOTES, type MentionRole, type PollVotes } from "@wavvon/ui";
 import { useHubTrust } from "../hooks/useHubTrust";
 import { noteAppJoin, pollOptionsOf } from "@wavvon/core";
 import { useEffect, useState } from "react";
@@ -259,6 +259,15 @@ export function ContentArea(props: Props) {
     }).then((fn) => { if (cancelled) fn(); else unlisten = fn; });
     return () => { cancelled = true; unlisten?.(); };
   }, [activeHubId]);
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    void listen<PollVotes & { hub_id: string }>("poll-vote-updated", (event) => {
+      if (event.payload.hub_id !== activeHubId) return;
+      window.dispatchEvent(new CustomEvent(POLL_VOTES, { detail: event.payload }));
+    }).then((fn) => { if (cancelled) fn(); else unlisten = fn; });
+    return () => { cancelled = true; unlisten?.(); };
+  }, [activeHubId]);
   const pinsChannelId = showPinned ? selectedChannel?.id : undefined;
   // An open pins modal reloads on every pin or unpin in its channel (#775).
   useEffect(() => {
@@ -453,7 +462,7 @@ export function ContentArea(props: Props) {
       {showPinned && activeHub && selectedChannel && (
         <PinnedMessagesModal
           channelName={selectedChannel.name}
-          canUnpin={isAdmin}
+          canUnpin={holds(myRoles, "messages.manage")}
           getPins={() =>
             invoke<PinnedMessageEntry[]>("get_pinned_messages", {
               hubUrl: activeHub.hub_url,

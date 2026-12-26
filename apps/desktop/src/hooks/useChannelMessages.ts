@@ -4,7 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { playMentionPing, playSound, slowmodeRetryAfter } from "@wavvon/core";
 import { saveDraft, loadDraft, clearDraft, allianceDraftKey } from "../utils/drafts";
 import { MAX_ATTACHMENT_BYTES } from "../constants";
-import { takeText, addressedToMe, askConfirm, firstUnreadId as findFirstUnread, notifyDelivery, readFileAsB64, useOlderPages, usePendingFiles, type PendingFilesState, type SelectedAllianceChannel, type StickerToSend } from "@wavvon/ui";
+import { takeText, addressedToMe, askConfirm, firstUnreadId as findFirstUnread, notifyDelivery, readFileAsB64, useJumpToMessage, useOlderPages, usePendingFiles, type PendingFilesState, type SelectedAllianceChannel, type StickerToSend } from "@wavvon/ui";
 import { uploadAttachment } from "../utils/uploadAttachment";
 import { listenerScope } from "../utils/listenerScope";
 import type { Channel, Message, Attachment, AllianceInfo, AllianceSharedChannel, NotifyMode, PresenceStatus } from "../types";
@@ -192,7 +192,6 @@ export function useChannelMessages({
   const newestMessageId = messages[messages.length - 1]?.id;
   useEffect(() => {
     if (stickToBottom) {
-      (messagesEndChannelRef.current ?? messagesEndRef.current)?.scrollIntoView({ behavior: "smooth" });
       setNewWhileScrolledUp(0);
     } else {
       setNewWhileScrolledUp((n) => n + 1);
@@ -200,7 +199,7 @@ export function useChannelMessages({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [newestMessageId]);
 
-  const loadOlderMessages = useOlderPages({
+  const { loadOlder: loadOlderMessages, loadUntil } = useOlderPages({
     containerRef: messagesContainerRef,
     items: messages,
     setItems: setMessages,
@@ -654,13 +653,7 @@ export function useChannelMessages({
     setFirstUnreadId(null);
   }
 
-  function scrollToMessage(id: string) {
-    const el = document.getElementById(`msg-${id}`);
-    if (!el) return;
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
-    el.classList.add("flash");
-    setTimeout(() => el.classList.remove("flash"), 1200);
-  }
+  const scrollToMessage = useJumpToMessage({ channelId: selectedChannel?.id ?? null, items: messages, loadUntil, closeSearch });
 
   function closeSearch() {
     setSearchOpen(false);

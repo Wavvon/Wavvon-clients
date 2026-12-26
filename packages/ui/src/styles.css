@@ -3918,7 +3918,7 @@ select:focus-visible {
   cursor: pointer;
 }
 
-.modal-actions button:hover {
+.modal-actions button:not(.btn-primary):hover {
   background: var(--surface-hover);
 }
 
@@ -4075,7 +4075,7 @@ select:focus-visible {
   cursor: pointer;
 }
 
-.settings-row button:hover {
+.settings-row button:not(.btn-primary):hover {
   background: var(--surface-hover);
 }
 
@@ -4147,7 +4147,7 @@ select:focus-visible {
   cursor: pointer;
 }
 
-.friend-item button:hover {
+.friend-item button:not(.btn-primary):hover {
   background: var(--surface-hover);
 }
 
@@ -4990,8 +4990,12 @@ select:focus-visible {
 }
 
 .message-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 26px;
   height: 26px;
+  padding: 0;
   border: none;
   border-radius: var(--r-sm);
   background: var(--bg-sunken);
@@ -5049,6 +5053,7 @@ select:focus-visible {
   font-size: 14px;
   line-height: 1.5;
   max-width: var(--measure);
+  overflow-wrap: anywhere;
 }
 
 /* Shared markdown output (chat, forum posts/replies). marked() emits a soft
@@ -5057,6 +5062,7 @@ select:focus-visible {
    author-typed newlines while still wrapping long lines. */
 .md-content {
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* Markdown blocks. The global reset zeroes every margin and padding, so
@@ -12941,3 +12947,21 @@ button.activity-item:hover, button.activity-item:focus-visible { background: var
 .activity-pinned { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-3); }
 
 .handover-move { display: flex; flex-direction: column; gap: var(--space-2); }
+
+/* Settings rows at phone width. Last in the file: it overrides the row and
+   table rules above at the same specificity. */
+@media (max-width: 767px) {
+  .vs-row { flex-wrap: wrap; }
+  .vs-row > .vs-row-text,
+  .vs-row > .vs-row-main { flex: 1 1 12rem; }
+  .vs-row-control { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+  .vs-row select,
+  .vs-row input { max-width: 100%; }
+  .vs-row > .st-actions,
+  .st-field-row,
+  .md-filters { flex-wrap: wrap; }
+  .st-field-row > input { flex: 1 1 10rem; }
+  .md-filters > * { max-width: 100%; }
+  .md-table-head { display: none; }
+  .md-table-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+}

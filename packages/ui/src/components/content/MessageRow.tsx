@@ -34,7 +34,8 @@ import { PollCard } from "../polls/PollCard";
 import { nameColorStyle, safeRoleColor } from "../../utils/roleAppearance";
 import { LinkIcon, PinIcon, FlagIcon, ReplyIcon, EditIcon, TrashIcon, CakeIcon } from "../Icons";
 import type { MentionRole } from "../../utils/roleMentions";
-import { pollCardQuestion } from "../../utils/pollCard";
+import { cardText } from "../../utils/cardText";
+import { pollOfCard } from "../../utils/pollCard";
 import { markdownToPlain } from "../../utils/plainText";
 
 interface HubEmojiEntry { id: string; name: string; url: string; }
@@ -73,7 +74,6 @@ interface Props {
   prevMessage: Message | undefined;
   publicKey: string | null;
   myDisplayName: string | null;
-  myRoles: { permissions: string[] }[];
   users: User[];
   knownDisplayNames: Set<string>;
   /** Hub roles, for highlighting `@role` (`mentions.roles`). */
@@ -85,7 +85,8 @@ interface Props {
   threadReplies: Record<string, Message[]>;
   hubs: Hub[];
   activeHubId: string | null;
-  isAdmin: boolean;
+  /** Whether the viewer holds a permission on this hub. */
+  can: (permission: string) => boolean;
   pinnedMessageIds?: Set<string>;
   sessionHubUrl: string | null;
   sessionToken?: string | null;
@@ -132,7 +133,6 @@ export function MessageRow({
   prevMessage,
   publicKey,
   myDisplayName,
-  myRoles,
   users,
   knownDisplayNames,
   mentionRoles,
@@ -143,7 +143,7 @@ export function MessageRow({
   threadReplies,
   hubs,
   activeHubId,
-  isAdmin,
+  can,
   pinnedMessageIds = new Set<string>(),
   sessionHubUrl,
   sessionToken,
@@ -186,7 +186,7 @@ export function MessageRow({
   const isMine = m.sender === publicKey;
   const canDelete =
     isMine ||
-    myRoles.some((r) => r.permissions.some((p) => p === "messages.manage"));
+    can("messages.manage");
   const isEditing = editingMessageId === m.id;
   const senderUser = users.find((u) => u.public_key === m.sender);
   const former = useFormerMember(m.masquerade ? null : m.sender);
@@ -275,7 +275,7 @@ export function MessageRow({
       senderFormer={former}
       isMine={isMine}
       canDelete={canDelete}
-      isAdmin={isAdmin}
+      can={can}
       isPinned={pinnedMessageIds.has(m.id)}
       onClose={() => setCtxMenu(null)}
       onReply={() => onSetReplyTarget(m)}
@@ -302,10 +302,7 @@ export function MessageRow({
     />
   ) : null;
 
-  const pollQuestion = pollCardQuestion(m.content);
-  const matchedPoll = pollQuestion !== null
-    ? channelPolls.find((p) => p.question === pollQuestion)
-    : null;
+  const matchedPoll = pollOfCard(channelPolls, m);
 
   const msgAriaLabelParts = [`${shownName} at ${formatRelative(m.created_at)}: ${m.content}`];
   if (m.reply_to) msgAriaLabelParts.push(`${t("message.action.reply")} ${m.reply_to.sender_name || formatPubkey(m.reply_to.sender)}.`);
@@ -429,12 +426,12 @@ export function MessageRow({
         ) : (
           <span className="message-main">
             <span className="message-content">
-              <MessageContent content={m.content} knownNames={knownDisplayNames} myName={myDisplayName} hubEmojiMap={hubEmojiMap} hubBaseUrl={hubBaseUrl ?? activeHub?.hub_url} roles={mentionRoles} />
+              <MessageContent content={cardText(m.content)} knownNames={knownDisplayNames} myName={myDisplayName} hubEmojiMap={hubEmojiMap} hubBaseUrl={hubBaseUrl ?? activeHub?.hub_url} roles={mentionRoles} />
             </span>
             {matchedPoll && actions.votePoll && actions.deletePoll && (
               <PollCard
                 poll={matchedPoll}
-                isAdmin={isAdmin}
+                canDelete={can("messages.manage") || matchedPoll.created_by === publicKey}
                 onVote={actions.votePoll}
                 onUpdate={onPollUpdate}
                 onDeletePoll={actions.deletePoll}
@@ -481,7 +478,7 @@ export function MessageRow({
               >
                 <LinkIcon size={14} />
               </button>
-              {isAdmin && (
+              {can("messages.manage") && (
                 <button
                   className="message-action"
                   onClick={() => void togglePin()}

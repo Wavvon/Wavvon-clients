@@ -177,7 +177,7 @@ export function AppModals(p: AppModalsProps) {
         <EventComposer
           channelId={eventComposerChannelId}
           channels={channels}
-          canHubWide={isAdmin}
+          canHubWide={canDo("events.create")}
           advancedFieldsSupported
           onSubmit={createEvent}
           onCreated={() => {}}
@@ -264,7 +264,7 @@ export function AppModals(p: AppModalsProps) {
             }
           }}
           onEditBanner={p.setBannerEditChannel}
-          onCreateEvent={isAdmin ? (channel) => setEventComposerChannelId(channel.id) : undefined}
+          onCreateEvent={canDo("events.create") ? (channel) => setEventComposerChannelId(channel.id) : undefined}
           onCreatePoll={canSendMessages ? (channel) => setPollComposerChannelId(channel.id) : undefined}
           onRenameTempRoom={
             channelCtxMenu.channel.is_temporary && channelCtxMenu.channel.owner_pubkey === publicKey && !isAdmin

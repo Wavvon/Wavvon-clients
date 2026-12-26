@@ -18,7 +18,8 @@ import { ReplyIcon } from "../Icons";
 import { ChannelComposer } from "./ChannelComposer";
 import { markdownToPlain } from "../../utils/plainText";
 import { PollCard } from "../polls/PollCard";
-import { pollCardQuestion } from "../../utils/pollCard";
+import { cardText } from "../../utils/cardText";
+import { pollCardQuestion, pollOfCard } from "../../utils/pollCard";
 import { PollComposer } from "../polls/PollComposer";
 import { EventsPanel } from "../events/EventsPanel";
 import type { CreateEventPayload } from "../events/EventComposer";
@@ -204,18 +205,16 @@ export function AllianceView({
               <span className="message-main">
                 {m.content && (
                   <span className="message-content">
-                    <MessageContent content={m.content} knownNames={knownDisplayNames} myName={myDisplayName} />
+                    <MessageContent content={cardText(m.content)} knownNames={knownDisplayNames} myName={myDisplayName} />
                   </span>
                 )}
                 {pollActions && (() => {
-                  const poll = pollCardQuestion(m.content) !== null
-                    ? polls.find((p) => p.question === pollCardQuestion(m.content))
-                    : undefined;
+                  const poll = pollOfCard(polls, m);
                   // Deleting is the owning hub's moderators' to do there.
                   return poll ? (
                     <PollCard
                       poll={poll}
-                      isAdmin={false}
+                      canDelete={false}
                       onVote={(pollId, optionId) => pollActions.vote(allianceId, channelId, pollId, optionId)}
                       onUpdate={(p) => setPolls((prev) => prev.map((x) => x.id === p.id ? p : x))}
                       onDeletePoll={() => Promise.resolve()}
@@ -302,7 +301,7 @@ export function AllianceView({
                 key={`${allianceId}:${channelId}`}
                 channelId={channelId}
                 myPubkey={myPubkey}
-                isAdmin={false}
+                canManage={() => false}
                 canCreate
                 channels={[]}
                 getEvents={(params) => chat.events!.list(allianceId, channelId, { upcoming: params?.upcoming, limit: params?.limit })}

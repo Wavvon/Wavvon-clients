@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { getDmMessages, sendDm, createConversation, getConversation, listConversations, HubApiError, acceptDeviceKey, acceptIdentityHead, dmSecurityState, onDmNotice } from "@platform";
+import { getDmMessages, sendDm, createConversation, getConversation, listConversations, HubApiError, NoHomeHubError, acceptDeviceKey, acceptIdentityHead, dmSecurityState, onDmNotice } from "@platform";
 import { readDmsAgain, sendDmMessage } from "../platform/commands/dms";
 import i18n from "@wavvon/i18n";
 import { formatPubkey } from "@wavvon/core";
 import { answerGuardianInvite, checkGuardianAnswers, guardianAnswers as readGuardianAnswers, onGuardianInvitesChanged } from "../platform/guardianInvites";
-import { dmPeerNames, readFileAsB64, useDmDrafts, useDmReadMarks, useSending, useUnopenedDms, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
+import { dmPeerNames, identityErrorText, readFileAsB64, useDmDrafts, useDmReadMarks, useSending, useUnopenedDms, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
 import { onIdentityStatus } from "../platform/identityStatus";
 import { accountKey } from "../utils/accountScope";
 import { getActiveAccountId } from "../identity/store";
@@ -178,7 +178,9 @@ export function useDms({
         : [conv, ...prev]);
       await handleSelectConversation(conv);
     } catch (e) {
-      showHubError(e instanceof HubApiError ? e.message : String(e));
+      showHubError(identityErrorText(e));
+      // Direct messages say why there are none and offer the choice.
+      if (e instanceof NoHomeHubError) onConversationSelected();
     }
   }
 

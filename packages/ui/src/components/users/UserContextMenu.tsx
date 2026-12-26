@@ -31,7 +31,8 @@ export interface UserContextMenuActions {
 interface Props {
   user: User;
   publicKey: string | null;
-  isAdmin: boolean;
+  /** Whether the viewer holds a permission on this hub. */
+  can: (permission: string) => boolean;
   /** Whether the viewer can manage roles (admin or manage_roles). Gates the roles section. */
   canManageRoles?: boolean;
   /** Highest priority among the viewer's own roles; only lower-priority roles are assignable (matches the hub guard). */
@@ -49,7 +50,7 @@ interface Props {
 }
 
 export function UserContextMenu({
-  user, publicKey, isAdmin, canManageRoles, myMaxPriority, blockedUsers,
+  user, publicKey, can, canManageRoles, myMaxPriority, blockedUsers,
   position, actions, onClose, onToast, onError = onToast, onRolesChanged,
 }: Props) {
   const { t } = useTranslation();
@@ -63,6 +64,9 @@ export function UserContextMenu({
   const [history, setHistory] = useState<MemberHistoryEntry[]>([]);
   const isSelf = pubkey === publicKey;
   const former = user.former === true;
+  const canMute = !isSelf && !former && can("moderation.mute");
+  const canKick = !isSelf && !former && can("moderation.kick");
+  const canBan = !isSelf && can("moderation.ban.permanent");
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -106,7 +110,7 @@ export function UserContextMenu({
   // a moderator seeing nothing is the same as today, whereas an error banner
   // over a context menu would be worse than the information is valuable.
   useEffect(() => {
-    if (!actions.fetchMemberHistory || !isAdmin || isSelf) {
+    if (!actions.fetchMemberHistory || !canBan || isSelf) {
       setHistory([]);
       return;
     }
@@ -117,7 +121,7 @@ export function UserContextMenu({
       .catch(() => { if (!cancelled) setHistory([]); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pubkey, isAdmin, isSelf]);
+  }, [pubkey, canBan, isSelf]);
 
   // Clamp menu to viewport after render (re-run once roles arrive and grow it).
   useEffect(() => {
@@ -131,9 +135,9 @@ export function UserContextMenu({
   async function handleCopyKey() {
     try {
       await navigator.clipboard.writeText(pubkey);
-      onToast("Public key copied");
+      onToast(t("user.ctx.key_copied"));
     } catch {
-      onError("Copy failed");
+      onError(t("user.ctx.copy_failed"));
     }
     onClose();
   }
@@ -281,7 +285,7 @@ export function UserContextMenu({
           </>
         )}
 
-        {isAdmin && !isSelf && history.length > 0 && (
+        {canBan && history.length > 0 && (
           <>
             <div className="context-menu-separator" />
             {/* Shown immediately above the moderation actions on purpose:
@@ -309,12 +313,12 @@ export function UserContextMenu({
           </>
         )}
 
-        {isAdmin && !isSelf && (
+        {(canMute || canKick || canBan) && (
           <>
             <div className="context-menu-separator" />
-            {!former && <button className="context-menu-item" onClick={handleMute}>{t("message.ctx.mute")}</button>}
-            {!former && <button className="context-menu-item danger" onClick={handleKick}>{t("message.ctx.kick")}</button>}
-            <button className="context-menu-item danger" onClick={handleBan}>{t("message.ctx.ban")}</button>
+            {canMute && <button className="context-menu-item" onClick={handleMute}>{t("message.ctx.mute")}</button>}
+            {canKick && <button className="context-menu-item danger" onClick={handleKick}>{t("message.ctx.kick")}</button>}
+            {canBan && <button className="context-menu-item danger" onClick={handleBan}>{t("message.ctx.ban")}</button>}
           </>
         )}
 

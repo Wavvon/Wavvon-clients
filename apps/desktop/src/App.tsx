@@ -1770,9 +1770,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                   <SearchBar
                     onSearch={(q) => invoke<GlobalSearchResult[]>("search_messages_global", { q })}
                     onClose={() => setShowSearchBar(false)}
-                    onNavigate={(channelId, _messageId) => {
-                      const ch = channels.find((c) => c.id === channelId);
-                      if (ch) channelMessages.selectChannel(ch);
+                    onNavigate={(channelId, messageId) => {
+                      if (activeHubId) openTarget({ hubId: activeHubId, channelId, messageId });
                       setShowSearchBar(false);
                     }}
                   />

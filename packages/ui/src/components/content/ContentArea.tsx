@@ -27,6 +27,9 @@ import type { AlliancePeopleActions } from "./AlliancePeoplePanel";
 import { ReconnectBanner } from "./ReconnectBanner";
 import { ForumView, type ForumActions } from "../forum/ForumView";
 import { PollComposer } from "../polls/PollComposer";
+import { holds } from "../../utils/holds";
+import { pollCardQuestion } from "../../utils/pollCard";
+import { POLL_VOTES, withVotes, type PollVotes } from "../../utils/pollVotes";
 import { EventsPanel } from "../events/EventsPanel";
 import type { CreateEventPayload } from "../events/EventComposer";
 import type { EventStagingCapability } from "../events/EventCard";
@@ -303,13 +306,24 @@ export function ContentArea({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedChannel?.id]);
 
+  useEffect(() => setChannelPolls([]), [selectedChannel?.id]);
+  // A new poll's card arrives as a message; its options come from the list.
+  const pollCards = messages.filter((m) => pollCardQuestion(m.content) !== null).length;
   useEffect(() => {
-    setChannelPolls([]);
-    if (selectedChannel) {
-      loadChannelPolls(selectedChannel.id).then(setChannelPolls).catch(() => {});
-    }
+    if (!selectedChannel || pollCards === 0) return;
+    let live = true;
+    loadChannelPolls(selectedChannel.id).then((polls) => { if (live) setChannelPolls(polls); }).catch(() => {});
+    return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedChannel?.id]);
+  }, [selectedChannel?.id, pollCards]);
+  useEffect(() => {
+    const onVotes = (e: Event) => {
+      const votes = (e as CustomEvent<PollVotes>).detail;
+      setChannelPolls((prev) => prev.map((p) => withVotes(p, votes)));
+    };
+    window.addEventListener(POLL_VOTES, onVotes);
+    return () => window.removeEventListener(POLL_VOTES, onVotes);
+  }, []);
 
   // Hub custom-emoji `:name:` shortcode resolution for message content.
   const [hubEmojis, setHubEmojis] = useState<HubEmoji[]>([]);
@@ -495,12 +509,15 @@ export function ContentArea({
   }
 
   const activeHub = hubs.find((h) => h.hub_id === activeHubId);
+  const can = (permission: string) => holds(myRoles, permission);
 
   const eventsPanel = selectedChannel && (
     <EventsPanel
       channelId={selectedChannel.id}
       myPubkey={publicKey}
-      isAdmin={isAdmin}
+      canManage={(e) => can("events.manage") || e.creator_pubkey === publicKey}
+      canCreate={can("events.create")}
+      canHubWide={can("events.create")}
       channels={channels}
       getEvents={getEvents}
       deleteEvent={deleteEvent}
@@ -591,7 +608,7 @@ export function ContentArea({
               searchOpen={searchOpen}
               searchQuery={searchQuery}
               searchResults={searchResults}
-              isAdmin={isAdmin}
+              canEditDescription={can("channels.manage")}
               onShowPinned={onShowPinned}
               onToggleSearch={() => searchOpen ? onCloseSearch() : onSetSearchOpen(true)}
               onCloseSearch={onCloseSearch}
@@ -639,6 +656,7 @@ export function ContentArea({
 
             <>
             <ChannelMessageList
+              key={selectedChannel.id}
               selectedChannelName={selectedChannel.name}
               selectedChannelDescription={selectedChannel.description}
               messages={messages}
@@ -646,7 +664,6 @@ export function ContentArea({
               blockedUsers={blockedUsers}
               publicKey={publicKey}
               myDisplayName={myDisplayName}
-              myRoles={myRoles}
               users={users}
               knownDisplayNames={knownDisplayNames}
               mentionRoles={mentionRoles}
@@ -657,7 +674,7 @@ export function ContentArea({
               threadReplies={threadReplies}
               hubs={hubs}
               activeHubId={activeHubId}
-              isAdmin={isAdmin}
+              can={can}
               pinnedMessageIds={pinnedMessageIds}
               sessionHubUrl={activeHub?.hub_url ?? null}
               hideBirthdays={hideBirthdays}

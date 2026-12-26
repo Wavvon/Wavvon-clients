@@ -24,7 +24,7 @@ import {
   type HubEvent,
   type HubIcon,
   type Poll,
-  EncryptionWarningModal, ScreenShareModal, ChannelPalette, createChannelsReason } from "@wavvon/ui";
+  EncryptionWarningModal, ScreenShareModal, ChannelPalette, createChannelsReason, holds } from "@wavvon/ui";
 import type {
   Channel,
   ChallengePrompt,
@@ -301,7 +301,7 @@ export function AppModals(p: AppModalsProps) {
         <EventComposer
           channelId={eventComposerChannelId}
           channels={channels}
-          canHubWide={isAdmin}
+          canHubWide={holds(myRoles, "events.create")}
           advancedFieldsSupported
           onSubmit={createEventForComposer}
           onCreated={() => {}}
@@ -338,7 +338,7 @@ export function AppModals(p: AppModalsProps) {
               setToast(String(e));
             }
           }}
-          onCreateEvent={isAdmin ? (channel) => setEventComposerChannelId(channel.id) : undefined}
+          onCreateEvent={holds(myRoles, "events.create") ? (channel) => setEventComposerChannelId(channel.id) : undefined}
           onCreatePoll={
             isAdmin || myRoles.some((r) => r.permissions?.includes("messages.send"))
               ? (channel) => setPollComposerChannelId(channel.id)
@@ -454,7 +454,7 @@ export function AppModals(p: AppModalsProps) {
         <UserContextMenu
           user={userContextMenu.user}
           publicKey={publicKey}
-          isAdmin={isAdmin}
+          can={(p) => holds(myRoles, p)}
           canManageRoles={canManageRoles}
           myMaxPriority={myMaxPriority}
           blockedUsers={blockedUsers}

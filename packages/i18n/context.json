@@ -4828,5 +4828,35 @@
     "placeholders": {
       "hub": "Name of the hub that hosts the channel"
     }
+  },
+  "typing.one": {
+    "note": "Under the messages, while someone writes.",
+    "placeholders": {
+      "a": "Name of the person writing"
+    }
+  },
+  "typing.two": {
+    "note": "Under the messages, while two people write.",
+    "placeholders": {
+      "a": "Name of one person writing",
+      "b": "Name of the other"
+    }
+  },
+  "typing.three": {
+    "note": "Under the messages, while three people write.",
+    "placeholders": {
+      "a": "Name of a person writing",
+      "b": "Name of the second",
+      "c": "Name of the third"
+    }
+  },
+  "polls.card.label": {
+    "note": "Before the question, in the message that shows a poll."
+  },
+  "events.card.starts_in": {
+    "note": "After the title of an event, in the message that reminds of it.",
+    "placeholders": {
+      "count": "Minutes until the event starts"
+    }
   }
 }

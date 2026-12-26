@@ -3485,7 +3485,7 @@
   "identity.notice.detached": "Dieses Gerät wurde von deiner Identität getrennt. Verknüpfe es erneut von deinem Master-Gerät aus.",
   "identity.notice.detached_idle": "Dieses Gerät wurde nach {days} Tagen ohne Nutzung getrennt. Verknüpfe es erneut von deinem Master-Gerät aus.",
   "identity.notice.remove_account": "Von diesem Gerät entfernen",
-  "identity.notice.upgrade_unlinked": "Dieses Update hat geändert, wie Identitäten funktionieren. Diese Identitäten wurden von diesem Gerät entfernt: {list}. Verknüpfe dieses Gerät erneut von deinem Master-Gerät aus.",
+  "identity.notice.upgrade_unlinked": "Dieses Update hat geändert, wie Identitäten funktionieren. Die zuvor erstellten Identitäten funktionieren nicht mehr und wurden von diesem Gerät entfernt: {list}. Erstelle eine neue oder verknüpfe dieses Gerät mit einer, die du bereits auf einem anderen aktualisierten Gerät erstellt hast.",
   "identity.notice.devices_unlinked": "Endgültig getrennt, da sie nicht mehr genutzt wurden: {list}. Verknüpfe sie erneut von diesem Gerät aus, wenn du sie noch nutzt.",
   "identity.notice.recovery_admin_pending": "Eine Wiederherstellung nennt die Admins von {hub} als Bürgen und wartet auf eine Entscheidung.",
   "identity.notice.open_recovery_queue": "Anfragen öffnen",
@@ -4409,5 +4409,15 @@
   "refusal.this_recovery_uses_the_guardians_from": "Diese Wiederherstellung nutzt die Bürgen von vor der letzten Änderung und kann nicht abgebrochen werden",
   "refusal.the_code_is_not_signed_by": "Der Code ist nicht von dem Gerät signiert, das die Anfrage geöffnet hat",
   "refusal.the_wait_is_at_most_days": "Die Wartezeit beträgt höchstens {0} Tage",
-  "refusal.an_identity_has_at_most_home_hubs": "Eine Identität hat höchstens {0} Heimat-Hubs"
+  "refusal.an_identity_has_at_most_home_hubs": "Eine Identität hat höchstens {0} Heimat-Hubs",
+  "typing.one": "{a} schreibt…",
+  "typing.two": "{a} und {b} schreiben…",
+  "typing.three": "{a}, {b} und {c} schreiben…",
+  "typing.many": "Mehrere Personen schreiben…",
+  "errors.pubkey_format": "Gib einen öffentlichen Schlüssel mit 64 Zeichen ein.",
+  "friends.request_sent": "Freundschaftsanfrage gesendet",
+  "user.ctx.key_copied": "Öffentlicher Schlüssel kopiert",
+  "user.ctx.copy_failed": "Kopieren fehlgeschlagen",
+  "polls.card.label": "Umfrage:",
+  "events.card.starts_in": "beginnt in {count, plural, one {# Minute} other {# Minuten}}"
 }

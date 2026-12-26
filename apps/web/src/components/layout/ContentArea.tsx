@@ -461,7 +461,7 @@ export function ContentArea(props: Props) {
       {showPinsModal && selectedChannel && (
         <PinnedMessagesModal
           channelName={selectedChannel.name}
-          canUnpin={isAdmin}
+          canUnpin={hasPerm("messages.manage")}
           getPins={() => getPins(selectedChannel.id)}
           unpinMessage={(messageId) => unpinMessage(selectedChannel.id, messageId)}
           onClose={() => setShowPinsModal(false)}

@@ -7,7 +7,7 @@ import {
 } from "@platform";
 import type { WsHandlers } from "@platform";
 import { classifyHubRefusal, playMentionPing, playSound, takeAppJoin, appSessionKey } from "@wavvon/core";
-import { addressedToMe, FORUM_CHANGED, mergeMissedMessages, notifyDelivery } from "@wavvon/ui";
+import { addressedToMe, FORUM_CHANGED, mergeMissedMessages, notifyDelivery, POLL_VOTES } from "@wavvon/ui";
 import type { Channel, Message, User, Hub, MeInfo, VoiceParticipant, NotifyMode } from "@shared/types";
 import type { AppCloseEvent, AppLaunchEvent, AppOpenEvent, PresenceStatus } from "../types";
 import i18n from "@wavvon/i18n";
@@ -107,6 +107,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       if (type === "message") {
         const msg = m.message as Message | undefined;
         if (!msg) return;
+        receiveTyping({ type: "typing", channel_id: m.channel_id, public_key: msg.sender, typing: false });
         const selCh = selectedChannelRef.current;
         const isActiveHub = msgHubId === activeHub;
         const isActiveChannel = isActiveHub && m.channel_id === selCh?.id;
@@ -183,7 +184,10 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
         }
       }
     },
-    onDm,
+    onDm: (raw) => {
+      receiveTyping({ ...(raw as Record<string, unknown>), type: "dm_typing", typing: false });
+      onDm(raw);
+    },
     // Whichever hub is open: the cameras are those of the room's own hub.
     onVideo: (raw) => handleVideoMessage(raw as Record<string, unknown>),
     onWhisper: (raw) => {
@@ -272,6 +276,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
     onPoll: (raw) => {
       const m = raw as Record<string, unknown>;
       if (m._hub_id !== activeHubIdRef.current) return;
+      window.dispatchEvent(new CustomEvent(POLL_VOTES, { detail: raw }));
     },
     onSoundboardPlayed: (raw) => {
       const m = raw as Record<string, unknown>;
@@ -356,9 +361,11 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
         return prev.map((u) => u.public_key === publicKey ? { ...u, online: true } : u);
       });
     },
-    onMemberOffline: (publicKey, hubId) => {
+    onMemberOffline: (publicKey, hubId, left) => {
       if (hubId !== activeHubIdRef.current) return;
-      setUsers((prev) => prev.map((u) => u.public_key === publicKey ? { ...u, online: false } : u));
+      setUsers((prev) => left
+        ? prev.filter((u) => u.public_key !== publicKey)
+        : prev.map((u) => u.public_key === publicKey ? { ...u, online: false } : u));
     },
     onMemberUpdated: (publicKey, displayName, avatar, nameColor, hubId, crest) => {
       if (hubId !== activeHubIdRef.current) return;

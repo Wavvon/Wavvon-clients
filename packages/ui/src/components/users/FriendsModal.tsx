@@ -33,6 +33,8 @@ function label(f: Friend): string {
 // A hub pubkey is 64 hex chars.
 const PUBKEY_RE = /^[0-9a-fA-F]{64}$/;
 
+const REFRESH_MS = 5000;
+
 export function FriendsModal({ actions, onClose, onToast, onMessage }: Props) {
   const { t } = useTranslation();
   const [friends, setFriends] = useState<Friend[]>([]);
@@ -56,8 +58,16 @@ export function FriendsModal({ actions, onClose, onToast, onMessage }: Props) {
     }
   }
 
+  // The hub announces neither a request nor its answer, so the open window
+  // asks again. A refresh that fails keeps what is shown.
   useEffect(() => {
     void reload();
+    const again = setInterval(() => {
+      Promise.all([actions.listFriends(), actions.listPendingFriendRequests()])
+        .then(([f, p]) => { setFriends(f); setPending(p); })
+        .catch(() => {});
+    }, REFRESH_MS);
+    return () => clearInterval(again);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -85,14 +95,14 @@ export function FriendsModal({ actions, onClose, onToast, onMessage }: Props) {
   function handleAdd() {
     const key = addKey.trim().toLowerCase();
     if (!PUBKEY_RE.test(key)) {
-      setError("Enter a 64-character public key.");
+      setError(t("errors.pubkey_format"));
       return;
     }
     void run(async () => {
       await actions.sendFriendRequest(key, addHubUrl.trim() || undefined);
       setAddKey("");
       setAddHubUrl("");
-      onToast?.("Friend request sent");
+      onToast?.(t("friends.request_sent"));
     });
   }
 

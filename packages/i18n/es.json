@@ -3485,7 +3485,7 @@
   "identity.notice.detached": "Este dispositivo se desvinculó de tu identidad. Vuelve a vincularlo desde tu dispositivo maestro.",
   "identity.notice.detached_idle": "Este dispositivo se desvinculó tras {days} días sin uso. Vuelve a vincularlo desde tu dispositivo maestro.",
   "identity.notice.remove_account": "Quitar de este dispositivo",
-  "identity.notice.upgrade_unlinked": "Esta actualización cambió cómo funcionan las identidades. Se quitaron estas identidades de este dispositivo: {list}. Vuelve a vincular este dispositivo desde tu dispositivo maestro.",
+  "identity.notice.upgrade_unlinked": "Esta actualización cambió cómo funcionan las identidades. Las creadas antes ya no funcionan y se quitaron de este dispositivo: {list}. Crea una nueva o vincula este dispositivo a la que ya hayas creado en otro dispositivo actualizado.",
   "identity.notice.devices_unlinked": "Desvinculados definitivamente, porque ya no se usaban: {list}. Vuelve a vincularlos desde este dispositivo si aún los usas.",
   "identity.notice.recovery_admin_pending": "Una recuperación nombra a los administradores de {hub} como garantes y espera una decisión.",
   "identity.notice.open_recovery_queue": "Abrir solicitudes",
@@ -4409,5 +4409,15 @@
   "refusal.this_recovery_uses_the_guardians_from": "Esta recuperación usa los garantes anteriores al último cambio y no se puede cancelar",
   "refusal.the_code_is_not_signed_by": "El código no está firmado por el dispositivo que abrió la solicitud",
   "refusal.the_wait_is_at_most_days": "La espera es de {0} días como máximo",
-  "refusal.an_identity_has_at_most_home_hubs": "Una identidad tiene como máximo {0} hubs principales"
+  "refusal.an_identity_has_at_most_home_hubs": "Una identidad tiene como máximo {0} hubs principales",
+  "typing.one": "{a} está escribiendo…",
+  "typing.two": "{a} y {b} están escribiendo…",
+  "typing.three": "{a}, {b} y {c} están escribiendo…",
+  "typing.many": "Varias personas están escribiendo…",
+  "errors.pubkey_format": "Introduce una clave pública de 64 caracteres.",
+  "friends.request_sent": "Solicitud de amistad enviada",
+  "user.ctx.key_copied": "Clave pública copiada",
+  "user.ctx.copy_failed": "No se pudo copiar",
+  "polls.card.label": "Encuesta:",
+  "events.card.starts_in": "empieza en {count, plural, one {# minuto} other {# minutos}}"
 }

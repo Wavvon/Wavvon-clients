@@ -13,7 +13,7 @@ import {
   subscribeChannel,
   uploadFile,
 } from "@platform";
-import { firstUnreadId as findFirstUnread, takeText, useOlderPages, usePendingFiles } from "@wavvon/ui";
+import { askConfirm, firstUnreadId as findFirstUnread, hubErrorText, takeText, useJumpToMessage, useOlderPages, usePendingFiles } from "@wavvon/ui";
 import { saveDraft, loadDraft, clearDraft, allianceDraftKey } from "../utils/drafts";
 import type { SelectedAllianceChannel } from "./useAlliances";
 import type { Channel, Message, Attachment, AllianceInfo, AllianceSharedChannel } from "@shared/types";
@@ -73,7 +73,6 @@ export function useChannelMessages({
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<Message[] | null>(null);
   const [firstNotifyingMessageId, setFirstNotifyingMessageId] = useState<string | null>(null);
-  const [pendingScrollMessageId, setPendingScrollMessageId] = useState<string | null>(null);
   const [firstUnreadId, setFirstUnreadId] = useState<string | null>(null);
   // Set by "Mark as unread": leaving the channel must not mark it read again.
   const markedUnreadRef = useRef(false);
@@ -83,17 +82,7 @@ export function useChannelMessages({
   const messagesContainerRef = useRef<HTMLOListElement | null>(null);
   const messageInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Follow the newest message while the reader is at the bottom. Keyed on the
-  // newest id, not the count: an older page loaded by scrollback grows the
-  // list without anything new having arrived. Without it a channel opened at
-  // its oldest loaded message.
-  const newestMessageId = messages[messages.length - 1]?.id;
-  useEffect(() => {
-    if (stickToBottom) messagesEndChannelRef.current?.scrollIntoView({ block: "end" });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [newestMessageId]);
-
-  const loadOlderMessages = useOlderPages({
+  const { loadOlder: loadOlderMessages, loadUntil } = useOlderPages({
     containerRef: messagesContainerRef,
     items: messages,
     setItems: setMessages,
@@ -126,34 +115,7 @@ export function useChannelMessages({
     };
   }, [searchQuery, selectedChannel]);
 
-  // Scrolls to and flashes an already-loaded message row (reply-jump,
-  // pinned-message jump, and the tail end of message-permalink navigation
-  // once the target channel's history has loaded — nested-channels-ux.md §1.3).
-  function handleScrollToMessage(id: string) {
-    const el = document.getElementById(`msg-${id}`);
-    if (!el) return;
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
-    el.classList.add("flash");
-    setTimeout(() => el.classList.remove("flash"), 1200);
-  }
-
-  // A channel-permalink message target may point at a channel that wasn't
-  // yet selected, so the message row doesn't exist until its history loads.
-  useEffect(() => {
-    if (!pendingScrollMessageId) return;
-    if (!messages.some((m) => m.id === pendingScrollMessageId)) return;
-    const id = pendingScrollMessageId;
-    setPendingScrollMessageId(null);
-    requestAnimationFrame(() => handleScrollToMessage(id));
-  }, [messages, pendingScrollMessageId]);
-
-  // Give up on a pending message-permalink scroll if the target isn't in
-  // the loaded history window (e.g. it's older than what's fetched).
-  useEffect(() => {
-    if (!pendingScrollMessageId) return;
-    const timer = setTimeout(() => setPendingScrollMessageId(null), 8000);
-    return () => clearTimeout(timer);
-  }, [pendingScrollMessageId]);
+  const handleScrollToMessage = useJumpToMessage({ channelId: selectedChannel?.id ?? null, items: messages, loadUntil, closeSearch: handleCloseSearch });
 
   async function handleSelectChannel(ch: Channel) {
     // Whatever arrived while the channel was open was read there.
@@ -310,10 +272,13 @@ export function useChannelMessages({
 
   async function handleDeleteMessage(msgId: string) {
     if (!selectedChannel) return;
+    if (!(await askConfirm({ title: i18n.t("confirm.delete_message"), confirmLabel: i18n.t("confirm.yes_delete"), danger: true }))) return;
     try {
       await deleteMessage(selectedChannel.id, msgId);
       setMessages((prev) => prev.filter((m) => m.id !== msgId));
-    } catch {}
+    } catch (e) {
+      onError(hubErrorText(e instanceof Error ? e.message : String(e)));
+    }
   }
 
   async function handleToggleReaction(msgId: string, emoji: string) {
@@ -373,7 +338,6 @@ export function useChannelMessages({
     searchQuery, setSearchQuery,
     searchResults, setSearchResults,
     firstNotifyingMessageId, setFirstNotifyingMessageId,
-    pendingScrollMessageId, setPendingScrollMessageId,
     messagesEndRef, messagesEndChannelRef, messagesContainerRef, messageInputRef,
     handleScrollToMessage,
     handleMarkUnread,

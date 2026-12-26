@@ -215,6 +215,7 @@ export default function App({ initialView }: AppProps = {}) {
   const [assertiveAnnouncement, setAssertiveAnnouncement] = useState("");
   const [showQuickInvite, setShowQuickInvite] = useState(false);
   const [homeHubUrl, setHomeHubUrl] = useState<string | undefined>(undefined);
+  const justOnboardedRef = useRef(false);
   const [channelCtxMenu, setChannelCtxMenu] = useState<{ channel: Channel; x: number; y: number } | null>(null);
   // "Create event"/"create poll" from the channel context menu (create-anything
   // task): both composers are self-contained modals that only need a target
@@ -275,7 +276,6 @@ export default function App({ initialView }: AppProps = {}) {
     searchQuery, setSearchQuery,
     searchResults, setSearchResults,
     firstNotifyingMessageId, setFirstNotifyingMessageId,
-    pendingScrollMessageId, setPendingScrollMessageId,
     messagesEndRef, messagesEndChannelRef, messagesContainerRef, messageInputRef,
     handleScrollToMessage,
     handleSelectChannel,
@@ -544,6 +544,7 @@ export default function App({ initialView }: AppProps = {}) {
   function handleIdentityComplete(result: IdentitySetupCompletion) {
     loadIdentity().then((rec) => {
       if (rec) setPublicKey(rec.id);
+      justOnboardedRef.current = true;
       setReady("ok");
       // Onboarding's suggestions end where the directory's own join does.
       if (result.join) {
@@ -775,7 +776,13 @@ export default function App({ initialView }: AppProps = {}) {
           }
         }
       }
-      if (usr.status === "fulfilled") setUsers(usr.value);
+      if (usr.status === "fulfilled") {
+        // The list can be read before the hub counts this socket, and the
+        // event that corrects it may have come already.
+        const own = me.status === "fulfilled" ? me.value.public_key : null;
+        const visible = myPresenceRef.current.status !== "invisible";
+        setUsers(visible ? usr.value.map((u) => u.public_key === own ? { ...u, online: true } : u) : usr.value);
+      }
       if (me.status === "fulfilled") {
         const meVal = me.value;
         setMeInfo(meVal);
@@ -851,7 +858,7 @@ export default function App({ initialView }: AppProps = {}) {
   // === Hub management ===
   // handleSwitchHub/handleRemoveHub now live in
   // useHubLifecycle; applyDeepLinkTarget stays here since it also drives
-  // handleSelectChannel/setPendingScrollMessageId (from useChannelMessages).
+  // handleSelectChannel/handleScrollToMessage (from useChannelMessages).
 
   // Applies a parsed channel/message permalink target once its hub is the
   // active one: selects the channel and, for a message target, queues the
@@ -882,7 +889,7 @@ export default function App({ initialView }: AppProps = {}) {
       return;
     }
     await handleSelectChannel(ch);
-    if (target.kind === "message") setPendingScrollMessageId(target.messageId);
+    if (target.kind === "message") handleScrollToMessage(target.messageId);
   }
 
   function toggleSaveMessage(m: Message) {
@@ -1295,9 +1302,9 @@ export default function App({ initialView }: AppProps = {}) {
         <SearchBar
           onSearch={searchHub}
           onClose={() => setShowSearchBar(false)}
-          onNavigate={(channelId, _messageId) => {
+          onNavigate={(channelId, messageId) => {
             const ch = channels.find((c) => c.id === channelId);
-            if (ch) void handleSelectChannel(ch);
+            if (ch) void handleSelectChannel(ch).then(() => handleScrollToMessage(messageId));
             setShowSearchBar(false);
           }}
         />
@@ -1363,7 +1370,7 @@ export default function App({ initialView }: AppProps = {}) {
         <UserContextMenu
           user={userContextMenu.user}
           publicKey={publicKey}
-          isAdmin={isAdmin}
+          can={can}
           canManageRoles={canManageRoles}
           myMaxPriority={myMaxPriority}
           blockedUsers={blockedUsers}
@@ -1511,6 +1518,7 @@ export default function App({ initialView }: AppProps = {}) {
               });
             }}
             initialHubUrl={homeHubUrl}
+            joinNow={justOnboardedRef.current}
             onBrowse={DISCOVERY_URL ? () => setShowDiscover(true) : undefined}
             directoryUnavailable={MULTI_HUB && !DISCOVERY_URL}
             suggestions={DISCOVERY_URL ? (

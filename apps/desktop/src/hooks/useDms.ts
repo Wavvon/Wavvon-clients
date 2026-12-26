@@ -2,7 +2,7 @@ import { useState, useRef, useCallback, useEffect, useMemo, type RefObject } fro
 import { invoke } from "@tauri-apps/api/core";
 import i18n, { refusalOf } from "@wavvon/i18n";
 import { formatPubkey } from "@wavvon/core";
-import { dmPeerNames, readFileAsB64, useDmDrafts, useDmReadMarks, useSending, useUnopenedDms, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
+import { dmPeerNames, identityErrorText, readFileAsB64, useDmDrafts, useDmReadMarks, useSending, useUnopenedDms, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
 import { MAX_ATTACHMENT_BYTES } from "../constants";
 import { dmNotices, onDmNotice, onIdentityStatus, NO_HOME_HUB, NOT_ON_HOME_HUB } from "../identity/status";
 import { answerGuardianInvite, checkGuardianAnswers, guardianAnswers as readGuardianAnswers, onGuardianInvitesChanged } from "../identity/guardianInvites";
@@ -345,7 +345,9 @@ export function useDms({
       await selectConversation(conv);
       setView("dms");
     } catch (e) {
-      setError(String(e));
+      setError(identityErrorText(presentDmError(e)));
+      // Direct messages say why there are none and offer the choice.
+      if (String(e) === NO_HOME_HUB) setView("dms");
     }
   }
 

@@ -88,7 +88,7 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
   const [allianceMessages, setAllianceMessages] = useState<Message[]>([]);
   const [allianceReadRefused, setAllianceReadRefused] = useState(false);
   const allianceListRef = useRef<HTMLDivElement | null>(null);
-  const loadOlder = useOlderPages({
+  const { loadOlder } = useOlderPages({
     containerRef: allianceListRef,
     items: allianceMessages,
     setItems: setAllianceMessages,

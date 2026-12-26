@@ -933,9 +933,9 @@ impl Dispatcher {
                 "member-presence",
                 serde_json::json!({ "public_key": public_key, "online": true }),
             ),
-            Event::MemberOffline { public_key } => self.emit(
+            Event::MemberOffline { public_key, left } => self.emit(
                 "member-presence",
-                serde_json::json!({ "public_key": public_key, "online": false }),
+                serde_json::json!({ "public_key": public_key, "online": false, "left": left }),
             ),
             Event::Lagged { .. } => self.emit("hub-lagged", serde_json::json!({})),
             Event::MemberUpdated {

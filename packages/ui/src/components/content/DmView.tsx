@@ -342,7 +342,7 @@ export function DmView({
                   {poll && (
                     <PollCard
                       poll={poll}
-                      isAdmin={false}
+                      canDelete={false}
                       onVote={(_, optionId) => vote(poll, optionId)}
                       onUpdate={() => {}}
                       onDeletePoll={() => Promise.resolve()}
@@ -353,7 +353,7 @@ export function DmView({
                     <EventCard
                       event={event}
                       myPubkey={publicKey}
-                      isAdmin={false}
+                      canManage={false}
                       onRsvp={(eventId, status) => answer(event.title, eventId, status)}
                       onUpdate={() => {}}
                       onDelete={() => {}}

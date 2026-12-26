@@ -103,6 +103,20 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
     return fromExternal(p);
   }
 
+  // Joining a hub gives it the default card: until it is edited there, saving
+  // the default reaches it too.
+  function followIfSame(id: string, card: Draft, hub: { badges: EarnedHubBadge[]; hides_badges: boolean }) {
+    const saved = actions.loadDefaultProfile(account.id);
+    if (!saved) return;
+    const d = fromExternal(saved);
+    if (!sameDraft(card, { ...d, hidden_badges: hub.hides_badges ? hiddenOnHub(d.hidden_badges, hub.badges) : [] })) return;
+    const stored = actions.loadFollowsDefault(account.id);
+    if (stored.includes(id)) return;
+    actions.saveFollowsDefault([...stored, id], account.id);
+    setFollowing((s) => new Set([...s, id]));
+    setFollowingBaseline((s) => new Set([...s, id]));
+  }
+
   // Followed hubs need their baseline even if never opened this session —
   // otherwise a default edit couldn't mark them dirty and Save would skip
   // them. Hubs without a live session are silently left out: they can't be
@@ -117,6 +131,7 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
           const d = draftFromHub(p);
           setBaselines((b) => (b[id] ? b : { ...b, [id]: d }));
           setDrafts((ds) => (ds[id] ? ds : { ...ds, [id]: d }));
+          followIfSame(id, d, p);
           setBadgesByCtx((m) => ({ ...m, [id]: { badges: p.badges, hides: p.hides_badges, earned: !!p.lists_earned_badges } }));
         })
         .catch(() => { /* offline hub — see comment above */ });
