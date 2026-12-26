@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { isAllianceOwnerUnreachable, isAllianceReadNotGranted } from "@wavvon/core";
+import { fileKey, isAllianceOwnerUnreachable, isAllianceReadNotGranted, newId, sendIds } from "@wavvon/core";
 import { useOlderPages } from "./useOlderPages";
 import type { AllianceInfo, AllianceSharedChannel, Message } from "../types";
 import { sendToAllianceChannel, errorText } from "../utils/allianceSend";
@@ -28,13 +28,16 @@ export interface SelectedAllianceChannel {
   channel: AllianceSharedChannel;
 }
 
+/** The box of a shared channel, as `sendIds` knows it. */
+export const alliancePlace = (allianceId: string, channelId: string) => `alliance/${allianceId}/${channelId}`;
+
 export interface AllianceDeps {
   listAlliances: () => Promise<AllianceInfo[]>;
   listSharedChannels: (allianceId: string) => Promise<AllianceSharedChannel[]>;
   /** Oldest first. `before` is the id of the oldest message held, for
    *  scrollback; absent for the newest page. */
   getChannelMessages: (allianceId: string, channelId: string, before?: string) => Promise<Message[]>;
-  sendChannelMessage: (allianceId: string, channelId: string, content: string, attachmentIds?: string[], stickerId?: string) => Promise<void>;
+  sendChannelMessage: (id: string, allianceId: string, channelId: string, content: string, attachmentIds?: string[], stickerId?: string) => Promise<void>;
   /** Has the hub that owns the channel hold a sticker, and answers its id
    *  there. Absent where the hub cannot (`alliance.stickers`). */
   ensureChannelSticker?: (allianceId: string, channelId: string, sticker: StickerToSend) => Promise<{ id: string }>;
@@ -253,12 +256,12 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
     const upload = deps.uploadChannelFile;
     const { ok, messages } = await sendToAllianceChannel(
       {
-        send: (text) => onChannel(alliance_id, channel.channel_id, async () => {
+        send: (text) => onChannel(alliance_id, channel.channel_id, () => sendIds.send(alliancePlace(alliance_id, channel.channel_id), [text, files.map((f) => fileKey(f.file))], async (id) => {
           const ids = files.length && upload
             ? (await Promise.all(files.map((f) => upload(alliance_id, channel.channel_id, f.file, f.asFile)))).map((a) => a.id)
             : undefined;
-          await deps.sendChannelMessage(alliance_id, channel.channel_id, text, ids);
-        }),
+          await deps.sendChannelMessage(id, alliance_id, channel.channel_id, text, ids);
+        })),
         refresh: () => deps.getChannelMessages(alliance_id, channel.channel_id),
         onError: deps.onError,
       },
@@ -273,10 +276,13 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
     if (!selectedAllianceChannel || !deps.ensureChannelSticker) return;
     const { alliance_id, channel } = selectedAllianceChannel;
     const seq = openSeqRef.current;
-    await onChannel(alliance_id, channel.channel_id, async () => {
-      const { id } = await deps.ensureChannelSticker!(alliance_id, channel.channel_id, sticker);
-      await deps.sendChannelMessage(alliance_id, channel.channel_id, "", undefined, id);
-    });
+    const place = `sticker/${alliancePlace(alliance_id, channel.channel_id)}`;
+    // Failed, and yet it is there: picking it again is another one.
+    if (allianceMessages.some((m) => m.id === sendIds.failedId(place))) sendIds.forget(place);
+    await onChannel(alliance_id, channel.channel_id, () => sendIds.send(place, sticker, async (id) => {
+      const held = await deps.ensureChannelSticker!(alliance_id, channel.channel_id, sticker);
+      await deps.sendChannelMessage(id, alliance_id, channel.channel_id, "", undefined, held.id);
+    }));
     const fresh = await deps.getChannelMessages(alliance_id, channel.channel_id).catch(() => null);
     if (fresh && seq === openSeqRef.current) setAllianceMessages(fresh);
   }
@@ -286,8 +292,8 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
     const { alliance_id, channel } = selectedAllianceChannel;
     const seq = openSeqRef.current;
     await onChannel(alliance_id, channel.channel_id, async () => {
-      const { id } = await deps.uploadChannelFile!(alliance_id, channel.channel_id, file, true);
-      await deps.sendChannelMessage(alliance_id, channel.channel_id, "", [id]);
+      const held = await deps.uploadChannelFile!(alliance_id, channel.channel_id, file, true);
+      await deps.sendChannelMessage(newId(), alliance_id, channel.channel_id, "", [held.id]);
     });
     const fresh = await deps.getChannelMessages(alliance_id, channel.channel_id).catch(() => null);
     if (fresh && seq === openSeqRef.current) setAllianceMessages(fresh);

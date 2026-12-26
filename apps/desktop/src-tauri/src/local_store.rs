@@ -435,6 +435,36 @@ pub(crate) fn get_profile() -> LocalProfile {
     load_profile()
 }
 
+/// The key web syncs the card for all hubs by (apps/web syncedSettings.ts).
+const DEFAULT_PROFILE_SETTING: &str = "wavvon.defaultProfile";
+
+/// Takes the card for all hubs from the home hubs, as another device last
+/// saved it, or sends them this device's when they have none.
+#[tauri::command]
+pub(crate) async fn sync_default_profile(
+    state: tauri::State<'_, crate::state::AppState>,
+) -> Result<LocalProfile, String> {
+    let account = crate::accounts::active_identity_id()?;
+    let synced = crate::prefs_blob::setting_get(&state, DEFAULT_PROFILE_SETTING).await?;
+    let mut profile = load_profile();
+    // The account may have been switched while the hubs were asked.
+    if crate::accounts::active_identity_id()? != account {
+        return Ok(profile);
+    }
+    match (synced, &profile.default_profile) {
+        (Some(raw), _) => {
+            profile.default_profile = Some(serde_json::from_str(&raw).map_err(|e| e.to_string())?);
+            save_profile_to_disk(&profile)?;
+        }
+        (None, Some(card)) => {
+            let raw = serde_json::to_string(card).map_err(|e| e.to_string())?;
+            crate::prefs_blob::setting_set(&state, DEFAULT_PROFILE_SETTING, &raw).await?;
+        }
+        (None, None) => {}
+    }
+    Ok(profile)
+}
+
 #[tauri::command]
 pub(crate) fn save_profile(profile: LocalProfile) -> Result<(), String> {
     save_profile_to_disk(&profile)

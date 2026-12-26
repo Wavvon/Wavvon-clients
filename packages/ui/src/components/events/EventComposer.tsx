@@ -13,12 +13,14 @@ import {
 import { nextHalfHourValue } from "../../utils/calendar";
 import { EventSlotEditor, type SlotRow } from "./EventSlotEditor";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
+import { newId, SendIds } from "@wavvon/core";
 import { FocusTrap } from "../FocusTrap";
 import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 type EventScope = "channel" | "hub_wide";
 
 export interface CreateEventPayload {
+  id: string;
   channel_id: string;
   title: string;
   description?: string | null;
@@ -49,7 +51,7 @@ interface Props {
 }
 
 function newSlotRow(): SlotRow {
-  return { key: crypto.randomUUID(), name: "", capacity: "" };
+  return { key: newId(), name: "", capacity: "" };
 }
 
 export function EventComposer({
@@ -74,6 +76,7 @@ export function EventComposer({
     defaultAnnouncementChannelId(channels, channelId),
   );
   const [propagateToChildren, setPropagateToChildren] = useState(false);
+  const [ids] = useState(() => new SendIds());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -118,7 +121,7 @@ export function EventComposer({
     setSaving(true);
     setError(null);
     try {
-      await onSubmit({
+      const payload = {
         channel_id: anchorChannelId,
         title: title.trim(),
         description: description.trim() || null,
@@ -134,7 +137,8 @@ export function EventComposer({
           : [],
         hub_wide: advancedFieldsSupported && scope === "hub_wide",
         propagate_to_children: advancedFieldsSupported && anchorHasDescendants && propagateToChildren,
-      });
+      };
+      await ids.send(anchorChannelId, payload, (id) => onSubmit({ id, ...payload }));
       onCreated();
       onClose();
     } catch (e) {

@@ -325,6 +325,7 @@ pub fn run() {
             local_store::save_whisper_optout,
             local_store::get_profile,
             local_store::save_profile,
+            local_store::sync_default_profile,
             // Admin
             admin::get_banlist_settings,
             admin::get_banlist_entries,

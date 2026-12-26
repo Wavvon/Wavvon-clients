@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect, useMemo, type RefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import i18n, { refusalOf } from "@wavvon/i18n";
-import { formatPubkey } from "@wavvon/core";
+import { formatPubkey, sendIds } from "@wavvon/core";
 import { dmPeerNames, identityErrorText, readFileAsB64, useDmDrafts, useDmReadMarks, useSending, useUnopenedDms, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
 import { MAX_ATTACHMENT_BYTES } from "../constants";
 import { dmNotices, onDmNotice, onIdentityStatus, NO_HOME_HUB, NOT_ON_HOME_HUB } from "../identity/status";
@@ -147,7 +147,8 @@ export function useDms({
     me: publicKeyRef.current,
     readAgain: (conversationId, sender) => invoke<ShellDmMessage[]>("get_dm_messages", { conversationId, freshDevicesOf: sender }),
     tell: (conversationId, ids) =>
-      invoke("send_dm_item", { conversationId, content: i18n.t("dm.items.unopened_content"), poll: null, event: null, sticker: null, unopened: ids }),
+      sendIds.send(`dm-item/${conversationId}`, ids, (id) =>
+        invoke("send_dm_item", { id, conversationId, content: i18n.t("dm.items.unopened_content"), poll: null, event: null, sticker: null, unopened: ids })),
   });
   const marks = useDmReadMarks({
     storageKey: `wavvon:acct:${accountId ?? ""}:wavvon.dmReadUpTo`,
@@ -269,13 +270,14 @@ export function useDms({
   }
 
   async function handleSendItem(conversationId: string, item: DmItemMessage) {
-    await invoke("send_dm_item", {
+    await sendIds.send(`dm-item/${conversationId}`, item, (id) => invoke("send_dm_item", {
+      id,
       conversationId,
       content: item.content,
       poll: item.poll ?? null,
       event: item.event ?? null,
       sticker: item.sticker ?? null,
-    }).catch((e: unknown) => {
+    })).catch((e: unknown) => {
       throw new Error(String(e) === "dm:recipient_has_no_devices" ? i18n.t("dm.items.no_devices") : presentDmError(e));
     });
     void loadHistory(conversationId);
@@ -382,7 +384,8 @@ export function useDms({
     const convId = selectedConversationIdRef.current;
     const conv = convId ? conversationsRef.current.find((c) => c.id === convId) ?? null : null;
     if (!conv) return;
-    const send = (allowPlaintext: boolean) => invoke("send_dm", {
+    const send = (id: string, allowPlaintext: boolean) => invoke("send_dm", {
+      id,
       conversationId: conv.id,
       members: conv.members,
       memberHubs: peerHubs(),
@@ -396,13 +399,17 @@ export function useDms({
     // lookup that merely failed is another error and never sends in the
     // clear. A refused send leaves what was typed in the box.
     try {
-      try {
-        await send(false);
-      } catch (e) {
-        if (String(e) !== "dm:recipient_has_no_devices") throw e;
-        if (!(await confirmUnencrypted())) return;
-        await send(true);
-      }
+      const sent = await sendIds.send(`dm/${conv.id}`, [content, attachments], async (id) => {
+        try {
+          await send(id, false);
+        } catch (e) {
+          if (String(e) !== "dm:recipient_has_no_devices") throw e;
+          if (!(await confirmUnencrypted())) return false;
+          await send(id, true);
+        }
+        return true;
+      });
+      if (!sent) return;
     } catch (e) {
       void checkSecurity(conv);
       setError(presentDmError(e));
@@ -495,7 +502,10 @@ export function useDms({
     handleStartConversation,
     peerNames: allPeerNames,
     inputText: draft.text,
-    setInputText: setText,
+    setInputText: (text: string) => {
+      if (!text && selectedConversation) sendIds.forget(`dm/${selectedConversation.id}`);
+      setText(text);
+    },
     pendingAttachments: draft.attachments,
     setPendingAttachments: setAttachments,
     attachFiles,

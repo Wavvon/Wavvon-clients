@@ -25,7 +25,7 @@ export interface DefaultProfile {
   hidden_badges?: string[];
 }
 
-const DEFAULT_PROFILE_KEY = "wavvon.defaultProfile";
+export const DEFAULT_PROFILE_KEY = "wavvon.defaultProfile";
 
 export function loadDefaultProfile(accountId?: string | null): DefaultProfile | null {
   try {

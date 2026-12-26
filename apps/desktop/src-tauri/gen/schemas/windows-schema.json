@@ -2787,6 +2787,12 @@
           "markdownDescription": "Enables the switch_account command without any pre-configured scope."
         },
         {
+          "description": "Enables the sync_default_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sync-default-profile",
+          "markdownDescription": "Enables the sync_default_profile command without any pre-configured scope."
+        },
+        {
           "description": "Enables the synced_setting_get command without any pre-configured scope.",
           "type": "string",
           "const": "allow-synced-setting-get",
@@ -5443,6 +5449,12 @@
           "type": "string",
           "const": "deny-switch-account",
           "markdownDescription": "Denies the switch_account command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sync_default_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sync-default-profile",
+          "markdownDescription": "Denies the sync_default_profile command without any pre-configured scope."
         },
         {
           "description": "Denies the synced_setting_get command without any pre-configured scope.",

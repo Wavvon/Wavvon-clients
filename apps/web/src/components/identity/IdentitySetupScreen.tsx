@@ -21,7 +21,9 @@ import {
 } from "@identity/index";
 import type { IdentityRecord } from "@identity/index";
 import { IdentityKeys, type PairingOffer } from "@wavvon/sdk";
-import { ProfileEditorSection, RecoverIdentityFlow, type RecoveryAttemptView } from "@wavvon/ui";
+import { PROFILE_PULL_MS, ProfileEditorSection, RecoverIdentityFlow, within, type RecoveryAttemptView } from "@wavvon/ui";
+import { pullDefaultProfile } from "../../utils/prefsSync";
+import { loadDefaultProfile } from "../../utils/profiles";
 import { profileEditorActions } from "../../utils/profileEditorActions";
 import { inviteCodeFromPath } from "@wavvon/core";
 import { DESKTOP_DOWNLOAD_URL, DISCOVERY_URL, MULTI_HUB, USER_CLIENT_URL } from "../../constants";
@@ -156,7 +158,7 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
     return t("identity_setup.label.suggestion", { n: existingAccountCount + 1 });
   }
 
-  function finishWithAccount(accountId: string) {
+  async function finishWithAccount(accountId: string) {
     // An identity exists on this origin again, by the user's own doing — the
     // "you moved to the user client" notice has to stop claiming otherwise.
     clearMigrated();
@@ -168,6 +170,12 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
       // nothing is active yet" default, which resolveOrCreateAccount skips
       // entirely when the identity already had a row on this device.
       setActiveAccountId(accountId);
+      // An identity that lives on another device brings its card along.
+      await within(pullDefaultProfile(), PROFILE_PULL_MS);
+      if (loadDefaultProfile(accountId)) {
+        onComplete({ accountId });
+        return;
+      }
       setStep("profile");
       setGeneratedAccountId(accountId);
     }
@@ -179,7 +187,7 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
   // — only a genuinely new row requires labeling first.
   function proceedAfterResolve(account: IdentityRecord, isNew: boolean) {
     if (!isNew) {
-      finishWithAccount(account.id);
+      void finishWithAccount(account.id);
       return;
     }
     setPendingAccount(account);
@@ -192,7 +200,7 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
     const label = labelDraft.trim().slice(0, 48);
     if (!label) return;
     await saveIdentity({ ...pendingAccount, account_label: label });
-    finishWithAccount(pendingAccount.id);
+    await finishWithAccount(pendingAccount.id);
   }
 
   // New-device pairing: claim the offer with a fresh subkey, then wait until the
@@ -258,7 +266,7 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
       if (variant === "initial" && inviteCodeFromPath(window.location.pathname)) {
         const { account } = await saveIdentityKeys(keys, { account_label: suggestedLabel() });
         setSkippedLabel(true);
-        finishWithAccount(account.id);
+        void finishWithAccount(account.id);
         return;
       }
       const { account } = await saveIdentityKeys(keys);
@@ -360,7 +368,7 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
         onBack={() => { setStep("choose"); setError(null); }}
         onDone={() => {
           const id = getActiveAccountId();
-          if (id) finishWithAccount(id);
+          if (id) void finishWithAccount(id);
         }}
       />,
     );

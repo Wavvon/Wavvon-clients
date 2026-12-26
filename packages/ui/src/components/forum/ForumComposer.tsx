@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { fileKey, SendIds } from "@wavvon/core";
 import type { ForumTagDef } from "../../types";
 import { describeForumWriteError } from "./forumErrors";
 import { ForumTagPicker } from "./ForumTagPicker";
@@ -38,6 +39,7 @@ export function ForumComposer({ channelId, actions, onCreated, onCancel, allianc
   const { t } = useTranslation();
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
+  const [ids] = useState(() => new SendIds());
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
@@ -78,14 +80,16 @@ export function ForumComposer({ channelId, actions, onCreated, onCancel, allianc
     setSubmitting(true);
     setError(null);
     try {
-      // Upload every pending file before creating the post -- a partial
-      // upload failure must not leave a post with some attachments missing.
-      const attachmentIds = actions.uploadAttachment && canAttach && pendingFiles.length > 0
-        ? (await Promise.all(pendingFiles.map((f) => actions.uploadAttachment!(channelId, f.file)))).map((a) => a.id)
-        : undefined;
-      const result = allianceId
-        ? await actions.createAlliancePost(allianceId, channelId, title.trim(), body.trim())
-        : await actions.createPost(channelId, title.trim(), body.trim(), selectedTagIds, attachmentIds);
+      const what = [title.trim(), body.trim(), selectedTagIds, pendingFiles.map((f) => fileKey(f.file))];
+      const result = await ids.send(channelId, what, async (id) => {
+        if (allianceId) return actions.createAlliancePost(allianceId, channelId, title.trim(), body.trim(), id);
+        // Upload every pending file before creating the post -- a partial
+        // upload failure must not leave a post with some attachments missing.
+        const attachmentIds = actions.uploadAttachment && canAttach && pendingFiles.length > 0
+          ? (await Promise.all(pendingFiles.map((f) => actions.uploadAttachment!(channelId, f.file)))).map((a) => a.id)
+          : undefined;
+        return actions.createPost(channelId, title.trim(), body.trim(), id, selectedTagIds, attachmentIds);
+      });
       pendingFiles.forEach((f) => URL.revokeObjectURL(f.objectUrl));
       onCreated(result.id);
     } catch (e) {

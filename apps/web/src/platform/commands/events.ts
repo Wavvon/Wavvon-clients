@@ -28,6 +28,7 @@ export interface CreateEventSlotInput {
 }
 
 export async function createEvent(data: {
+  id: string;
   channel_id: string;
   title: string;
   description?: string | null;

@@ -171,6 +171,7 @@ commands.allow = [
   "save_whisper_optout",
   "get_profile",
   "save_profile",
+  "sync_default_profile",
   "get_banlist_settings",
   "get_banlist_entries",
   "get_banlist_overrides",

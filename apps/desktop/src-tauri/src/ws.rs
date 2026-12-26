@@ -861,6 +861,13 @@ impl Dispatcher {
                     "totals": totals,
                 }),
             ),
+            Event::PollDeleted {
+                channel_id,
+                poll_id,
+            } => self.emit(
+                "poll-deleted",
+                serde_json::json!({ "channel_id": channel_id, "poll_id": poll_id }),
+            ),
             Event::VoiceWhisperStarted { sender_pubkey } => self.emit(
                 "voice-whisper-started",
                 serde_json::json!({ "sender_pubkey": sender_pubkey }),

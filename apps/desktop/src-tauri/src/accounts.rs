@@ -591,6 +591,11 @@ pub(crate) fn active_local_settings_path() -> Result<PathBuf, String> {
     Ok(active_account_dir()?.join("local_settings.json"))
 }
 
+/// The synced settings changed here that no home hub has taken yet.
+pub(crate) fn active_unsent_settings_path() -> Result<PathBuf, String> {
+    Ok(active_account_dir()?.join("unsent_settings.json"))
+}
+
 pub(crate) fn active_default_profile_path() -> Result<PathBuf, String> {
     Ok(active_account_dir()?.join("default_profile.json"))
 }

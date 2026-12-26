@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { getDmMessages, sendDm, createConversation, getConversation, listConversations, HubApiError, NoHomeHubError, acceptDeviceKey, acceptIdentityHead, dmSecurityState, onDmNotice } from "@platform";
 import { readDmsAgain, sendDmMessage } from "../platform/commands/dms";
 import i18n from "@wavvon/i18n";
-import { formatPubkey } from "@wavvon/core";
+import { formatPubkey, sendIds } from "@wavvon/core";
 import { answerGuardianInvite, checkGuardianAnswers, guardianAnswers as readGuardianAnswers, onGuardianInvitesChanged } from "../platform/guardianInvites";
 import { dmPeerNames, identityErrorText, readFileAsB64, useDmDrafts, useDmReadMarks, useSending, useUnopenedDms, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
 import { onIdentityStatus } from "../platform/identityStatus";
@@ -224,7 +224,9 @@ export function useDms({
       // Clearing the composer is now the last step, not the first: a send
       // that is refused — or declined at the encryption prompt — leaves what
       // was typed where the user left it.
-      if ((await sendDm(convId, text, attachments, { confirmUnencrypted, members: selectedConversation.members })) === "cancelled") return;
+      const { members } = selectedConversation;
+      const sent = await sendIds.send(`dm/${convId}`, [text, attachments], (id) => sendDm(id, convId, text, attachments, { confirmUnencrypted, members }));
+      if (sent === "cancelled") return;
     } catch (e) {
       void checkSecurity(selectedConversation);
       showHubError(e instanceof HubApiError ? e.message : String(e));
@@ -327,7 +329,10 @@ export function useDms({
     peerNames: allPeerNames,
     handleSendDm,
     inputText: draft.text,
-    setInputText: setText,
+    setInputText: (text: string) => {
+      if (!text && selectedConversation) sendIds.forget(`dm/${selectedConversation.id}`);
+      setText(text);
+    },
     pendingAttachments: draft.attachments,
     setPendingAttachments: setAttachments,
     attachFiles,

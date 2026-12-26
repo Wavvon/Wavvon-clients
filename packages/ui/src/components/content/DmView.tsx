@@ -403,10 +403,10 @@ export function DmView({
       {showPollComposer && onSendItem && (
         <PollComposer
           channelId={conversationId}
-          onCreatePoll={async (_, question, options) => {
+          onCreatePoll={async (_, question, options, id) => {
             const poll: DmPoll = {
               type: "poll",
-              id: crypto.randomUUID(),
+              id,
               question,
               options: options.map((text, i) => ({ id: String(i), text })),
               max_choices: 1,
@@ -436,7 +436,7 @@ export function DmView({
           onSubmit={async (payload) => {
             const event: DmEvent = {
               type: "event",
-              id: crypto.randomUUID(),
+              id: payload.id,
               title: payload.title,
               starts_at: payload.starts_at,
               ...(payload.description ? { description: payload.description } : {}),

@@ -1,3 +1,4 @@
+import { sendIds } from "@wavvon/core";
 import { invoke } from "@tauri-apps/api/core";
 import i18n from "@wavvon/i18n";
 import { withAnswer } from "@wavvon/ui";
@@ -92,6 +93,10 @@ setFriendRestorer(async (policy) => {
   rememberPolicyFriends(policy.factors.filter((f) => f.kind === "friend").map((f) => acceptedFriend(notes[f.factor_id]?.friendId ?? "")));
 });
 
+function sendGuardian(conversationId: string, content: string, guardian: DmGuardian): Promise<unknown> {
+  return sendIds.send(`dm-item/${conversationId}`, guardian, (id) => invoke("send_dm_guardian", { id, conversationId, content, guardian }));
+}
+
 /** Where a friend is reached, as our home hub holds it; none for one local there. */
 async function friendAddress(friendId: string): Promise<string | undefined> {
   const friends = await invoke<Friend[]>("list_friends").catch(() => []);
@@ -104,7 +109,7 @@ export async function inviteGuardian(friendId: string, name: string): Promise<vo
   const hubUrl = await friendAddress(friendId);
   const conv = await invoke<Conversation>("create_conversation", { members: [friendId], memberHubs: hubUrl ? { [friendId]: hubUrl } : undefined });
   const guardian: DmGuardian = { type: "invitation", identity_id: me };
-  await invoke("send_dm_guardian", { conversationId: conv.id, content: i18n.t("identity.guardian_invite.dm.invitation"), guardian }).catch((e: unknown) => {
+  await sendGuardian(conv.id, i18n.t("identity.guardian_invite.dm.invitation"), guardian).catch((e: unknown) => {
     throw sendError(e);
   });
   save(GUARDIAN_INVITES_KEY, { ...invites(), [friendId]: { name, conversationId: conv.id, invitedAt: Math.floor(Date.now() / 1000) } });
@@ -177,11 +182,11 @@ export async function answerGuardianInvite(conversationId: string, inviterId: st
   const guardian: DmGuardian = accept
     ? { type: "acceptance", acceptance: await invoke<{ identity_id: string; friend_id: string }>("recovery_accept_guardian", { inviterId }) }
     : { type: "decline", identity_id: inviterId };
-  await invoke("send_dm_guardian", {
+  await sendGuardian(
     conversationId,
-    content: i18n.t(accept ? "identity.guardian_invite.dm.accepted" : "identity.guardian_invite.dm.declined"),
+    i18n.t(accept ? "identity.guardian_invite.dm.accepted" : "identity.guardian_invite.dm.declined"),
     guardian,
-  }).catch((e: unknown) => {
+  ).catch((e: unknown) => {
     throw sendError(e);
   });
   save(GUARDIAN_ANSWERS_KEY, { ...guardianAnswers(), [inviterId]: withAnswer(guardianAnswers()[inviterId], { answer: accept ? "accepted" : "declined", invitedAt }) });

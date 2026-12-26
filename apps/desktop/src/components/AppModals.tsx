@@ -97,7 +97,7 @@ export interface AppModalsProps {
   pollComposerChannelId: string | null;
   setPollComposerChannelId: (v: string | null) => void;
   createEventForComposer: (payload: CreateEventPayload) => Promise<HubEvent>;
-  createPollForComposer: (channelId: string, question: string, options: string[]) => Promise<Poll>;
+  createPollForComposer: (channelId: string, question: string, options: string[], id: string) => Promise<Poll>;
 
   // Channel context menu
   contextMenu: { x: number; y: number; channel: Channel } | null;

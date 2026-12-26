@@ -7,7 +7,7 @@ import {
 } from "@platform";
 import type { WsHandlers } from "@platform";
 import { classifyHubRefusal, playMentionPing, playSound, takeAppJoin, appSessionKey } from "@wavvon/core";
-import { addressedToMe, FORUM_CHANGED, mergeMissedMessages, notifyDelivery, POLL_VOTES } from "@wavvon/ui";
+import { addressedToMe, FORUM_CHANGED, mergeMissedMessages, notifyDelivery, POLL_DELETED, POLL_VOTES } from "@wavvon/ui";
 import type { Channel, Message, User, Hub, MeInfo, VoiceParticipant, NotifyMode } from "@shared/types";
 import type { AppCloseEvent, AppLaunchEvent, AppOpenEvent, PresenceStatus } from "../types";
 import i18n from "@wavvon/i18n";
@@ -276,7 +276,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
     onPoll: (raw) => {
       const m = raw as Record<string, unknown>;
       if (m._hub_id !== activeHubIdRef.current) return;
-      window.dispatchEvent(new CustomEvent(POLL_VOTES, { detail: raw }));
+      window.dispatchEvent(new CustomEvent(m.type === "poll_deleted" ? POLL_DELETED : POLL_VOTES, { detail: raw }));
     },
     onSoundboardPlayed: (raw) => {
       const m = raw as Record<string, unknown>;

@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, type RefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { playMentionPing, playSound, slowmodeRetryAfter } from "@wavvon/core";
+import { playMentionPing, playSound, slowmodeRetryAfter, fileKey, newId, sendIds } from "@wavvon/core";
 import { saveDraft, loadDraft, clearDraft, allianceDraftKey } from "../utils/drafts";
 import { MAX_ATTACHMENT_BYTES } from "../constants";
 import { takeText, addressedToMe, askConfirm, firstUnreadId as findFirstUnread, notifyDelivery, readFileAsB64, useJumpToMessage, useOlderPages, usePendingFiles, type PendingFilesState, type SelectedAllianceChannel, type StickerToSend } from "@wavvon/ui";
@@ -135,6 +135,8 @@ export function useChannelMessages({
   sendAllianceSticker,
 }: ChannelMessagesParams): ChannelMessagesReturn {
   const [messages, setMessages] = useState<Message[]>([]);
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
   const [inputText, setInputTextState] = useState("");
   const [replyTarget, setReplyTarget] = useState<Message | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
@@ -475,7 +477,10 @@ export function useChannelMessages({
 
   // Throws so the sticker picker can say why: it owns the error wording.
   async function handleSendSticker(channelId: string, stickerId: string) {
-    const msg = await invoke<Message>("send_message", { channelId, content: "", stickerId });
+    const place = `sticker/${channelId}`;
+    // Failed, and yet it is there: picking it again is another one.
+    if (messagesRef.current.some((m) => m.id === sendIds.failedId(place))) sendIds.forget(place);
+    const msg = await sendIds.send(place, stickerId, (id) => invoke<Message>("send_message", { id, channelId, content: "", stickerId }));
     setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
   }
 
@@ -492,15 +497,19 @@ export function useChannelMessages({
     const putTextBack = takeText(draftKey, content);
     if (hubId) clearDraft(draftKey);
     setReplyTarget(null);
+    const place = `channel/${selectedChannel.id}`;
     try {
-      const uploaded = await Promise.all(
-        taken.files.map((f) => uploadAttachment(selectedChannel.id, f.file, f.asFile)),
-      );
-      const msg = await invoke<Message>("send_message", {
-        channelId: selectedChannel.id,
-        content,
-        attachmentIds: uploaded.length ? uploaded.map((a) => a.id) : null,
-        replyTo: reply?.id ?? null,
+      const msg = await sendIds.send(place, [content, taken.files.map((f) => fileKey(f.file)), reply?.id], async (id) => {
+        const uploaded = await Promise.all(
+          taken.files.map((f) => uploadAttachment(selectedChannel.id, f.file, f.asFile)),
+        );
+        return invoke<Message>("send_message", {
+          id,
+          channelId: selectedChannel.id,
+          content,
+          attachmentIds: uploaded.length ? uploaded.map((a) => a.id) : null,
+          replyTo: reply?.id ?? null,
+        });
       });
       taken.sent();
       if (seq === openSeqRef.current) setMessages((prev) => {
@@ -508,6 +517,12 @@ export function useChannelMessages({
         return [...prev, msg];
       });
     } catch (e) {
+      // Only the answer was lost: the hub has already shown the message here.
+      if (messagesRef.current.some((m) => m.id === sendIds.failedId(place))) {
+        sendIds.forget(place);
+        taken.sent();
+        return;
+      }
       // A shell rejection is a string; a refusal made here (refuseOversize) an Error.
       const why = e instanceof Error ? e.message : String(e);
       const wait = slowmodeRetryAfter(why);
@@ -530,6 +545,7 @@ export function useChannelMessages({
     const reply = replyTarget;
     const uploaded = await uploadAttachment(selectedChannel.id, file, true);
     const msg = await invoke<Message>("send_message", {
+      id: newId(),
       channelId: selectedChannel.id,
       content: "",
       attachmentIds: [uploaded.id],

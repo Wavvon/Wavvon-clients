@@ -34,14 +34,16 @@ export interface ForumActions {
     channelId: string,
     title: string,
     body: string,
+    id: string,
     tagIds?: string[],
     attachmentIds?: string[],
   ) => Promise<{ id: string }>;
-  createAlliancePost: (allianceId: string, channelId: string, title: string, body: string) => Promise<{ id: string }>;
+  createAlliancePost: (allianceId: string, channelId: string, title: string, body: string, id: string) => Promise<{ id: string }>;
   createReply: (
     channelId: string,
     postId: string,
     body: string,
+    id: string,
     replyToId?: string,
     attachmentIds?: string[],
   ) => Promise<{ id: string }>;
@@ -55,6 +57,7 @@ export interface ForumActions {
     channelId: string,
     postId: string,
     body: string,
+    id: string,
     replyToId?: string,
   ) => Promise<ReplyView>;
   /** `tagIds` omitted means "unchanged" (the omitted-vs-null trap, CLAUDE.md)

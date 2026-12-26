@@ -376,7 +376,9 @@ async fn read_other_copies(
 /// after a first `dm:recipient_has_no_devices`), does it go as the signed
 /// plaintext DM. A lookup that merely failed never takes the clear path.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn send_dm(
+    id: String,
     conversation_id: String,
     members: Option<Vec<String>>,
     member_hubs: Option<HashMap<String, String>>,
@@ -393,7 +395,7 @@ pub(crate) async fn send_dm(
         ..Default::default()
     };
     let mut conversation_id = conversation_id;
-    let mut sent = dms.send(&conversation_id, &plain).await;
+    let mut sent = dms.send_with_id(&conversation_id, &id, &plain).await;
     // The home hub on duty never saw this conversation (it was made on
     // another home hub, now down): make it here, under the same id the hub
     // derives from the pair, and send once more (Wavvon-server#695).
@@ -406,13 +408,13 @@ pub(crate) async fn send_dm(
             let home = home_hub_client_and_url(&state).await?;
             let made = create_on(&home, peer, met_at).await;
             conversation_id = made.map_err(dm_err)?.id;
-            sent = dms.send(&conversation_id, &plain).await;
+            sent = dms.send_with_id(&conversation_id, &id, &plain).await;
         }
     }
     match sent {
         Ok(_) => Ok(()),
         Err(Error::RecipientHasNoDevices { .. }) if allow_plaintext == Some(true) => dms
-            .send_plaintext_with(&conversation_id, &content, &attachments)
+            .send_plaintext_with_id(&conversation_id, &id, &content, &attachments)
             .await
             .map(|_| ())
             .map_err(dm_err),
@@ -453,14 +455,16 @@ async fn has_no_home_hub(state: &AppState, peer: &str, met_at: Option<String>) -
 /// signature in an acceptance is for the inviter's devices only.
 #[tauri::command]
 pub(crate) async fn send_dm_guardian(
+    id: String,
     conversation_id: String,
     content: String,
     guardian: wavvon_sdk::GuardianMessage,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let (dms, _) = home_dms(&state).await?;
-    dms.send(
+    dms.send_with_id(
         &conversation_id,
+        &id,
         &DmPlaintext {
             content,
             guardian: Some(guardian),
@@ -476,7 +480,9 @@ pub(crate) async fn send_dm_guardian(
 /// open (wire-format.md, "DM plaintext"): encrypted
 /// or not at all, like a guardian message.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn send_dm_item(
+    id: String,
     conversation_id: String,
     content: String,
     poll: Option<wavvon_sdk::DmPollMessage>,
@@ -486,8 +492,9 @@ pub(crate) async fn send_dm_item(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let (dms, _) = home_dms(&state).await?;
-    dms.send(
+    dms.send_with_id(
         &conversation_id,
+        &id,
         &DmPlaintext {
             content,
             poll,

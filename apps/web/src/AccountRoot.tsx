@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import App from "./App";
 import { getActiveAccountId, setInPlaceSwitchHandler } from "@identity/index";
 import { resetHubSessions } from "@platform";
+import { sendIds } from "@wavvon/core";
 
 // Account switching is a key-remount, not a page reload: changing App's
 // `key` unmounts the outgoing account's whole tree (App's own unmount effect
@@ -17,6 +18,7 @@ export default function AccountRoot() {
   useEffect(() => {
     setInPlaceSwitchHandler(({ id, returnTo }) => {
       resetHubSessions();
+      sendIds.clear();
       setPendingInitialView(returnTo);
       setActiveAccountIdState(id);
     });

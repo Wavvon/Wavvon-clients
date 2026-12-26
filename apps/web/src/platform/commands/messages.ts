@@ -34,6 +34,7 @@ export async function searchHub(query: string): Promise<GlobalSearchResult[]> {
 }
 
 export async function sendMessage(
+  id: string,
   channel_id: string,
   content: string,
   attachment_ids?: string[],
@@ -44,7 +45,7 @@ export async function sendMessage(
   const msg = await hubCall(async (rest) => {
     const r = await rest.POST("/channels/{channel_id}/messages", {
       params: { path: { channel_id } },
-      body: { content, attachment_ids, reply_to, sticker_id },
+      body: { id, content, attachment_ids, reply_to, sticker_id },
     });
     status = r.response.status;
     return r;
@@ -232,6 +233,7 @@ export async function getAllianceChannelMessages(
 }
 
 export async function sendAllianceChannelMessage(
+  id: string,
   allianceId: string,
   channelId: string,
   content: string,
@@ -242,6 +244,7 @@ export async function sendAllianceChannelMessage(
     rest.POST("/alliances/{alliance_id}/channels/{channel_id}/messages", {
       params: { path: { alliance_id: allianceId, channel_id: channelId } },
       body: {
+        id,
         content,
         ...(attachmentIds?.length ? { attachment_ids: attachmentIds } : {}),
         ...(stickerId ? { sticker_id: stickerId } : {}),

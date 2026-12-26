@@ -1,4 +1,4 @@
-import { slowmodeRetryAfter } from "@wavvon/core";
+import { fileKey, newId, sendIds, slowmodeRetryAfter } from "@wavvon/core";
 import i18n from "@wavvon/i18n";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -13,7 +13,7 @@ import {
   subscribeChannel,
   uploadFile,
 } from "@platform";
-import { askConfirm, firstUnreadId as findFirstUnread, hubErrorText, takeText, useJumpToMessage, useOlderPages, usePendingFiles } from "@wavvon/ui";
+import { alliancePlace, askConfirm, firstUnreadId as findFirstUnread, hubErrorText, takeText, useJumpToMessage, useOlderPages, usePendingFiles } from "@wavvon/ui";
 import { saveDraft, loadDraft, clearDraft, allianceDraftKey } from "../utils/drafts";
 import type { SelectedAllianceChannel } from "./useAlliances";
 import type { Channel, Message, Attachment, AllianceInfo, AllianceSharedChannel } from "@shared/types";
@@ -59,6 +59,8 @@ export function useChannelMessages({
   }, [selectedChannel]);
 
   const [messages, setMessages] = useState<Message[]>([]);
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
   const [inputText, setInputText] = useState("");
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editingDraft, setEditingDraft] = useState("");
@@ -185,11 +187,14 @@ export function useChannelMessages({
     const putTextBack = takeText(draftKey, text);
     setInputText("");
     clearDraft(draftKey);
+    const place = `channel/${selectedChannel.id}`;
     try {
-      const uploaded = await Promise.all(
-        taken.files.map((f) => uploadFile(selectedChannel.id, f.file, f.asFile)),
-      );
-      const sent = await sendMessage(selectedChannel.id, text, uploaded.length ? uploaded.map((a) => a.id) : undefined, replyTarget?.id);
+      const sent = await sendIds.send(place, [text, taken.files.map((f) => fileKey(f.file)), replyTarget?.id], async (id) => {
+        const uploaded = await Promise.all(
+          taken.files.map((f) => uploadFile(selectedChannel.id, f.file, f.asFile)),
+        );
+        return sendMessage(id, selectedChannel.id, text, uploaded.length ? uploaded.map((a) => a.id) : undefined, replyTarget?.id);
+      });
       // Render what the hub stored instead of waiting for the socket to echo
       // it: a message sent while the socket is down or still reconnecting was
       // accepted (201) and then vanished from its own author view until the
@@ -202,6 +207,14 @@ export function useChannelMessages({
       setReplyTarget((current) => (current?.id === replyTarget?.id ? null : current));
       onMessageSent?.();
     } catch (e) {
+      // Only the answer was lost: the hub has already shown the message here.
+      if (messagesRef.current.some((m) => m.id === sendIds.failedId(place))) {
+        sendIds.forget(place);
+        taken.sent();
+        setReplyTarget((current) => (current?.id === replyTarget?.id ? null : current));
+        onMessageSent?.();
+        return;
+      }
       taken.putBack();
       const message = e instanceof Error ? e.message : String(e);
       const wait = slowmodeRetryAfter(message);
@@ -222,7 +235,7 @@ export function useChannelMessages({
     if (!selectedChannel) return;
     const channelId = selectedChannel.id;
     const uploaded = await uploadFile(channelId, file, true);
-    const sent = await sendMessage(channelId, "", [uploaded.id], replyTarget?.id);
+    const sent = await sendMessage(newId(), channelId, "", [uploaded.id], replyTarget?.id);
     if (sent && sent.channel_id === selectedChannelIdRef.current) {
       setMessages((prev) => prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]);
     }
@@ -232,7 +245,10 @@ export function useChannelMessages({
 
   // Throws so the sticker picker can say why: it owns the error wording.
   async function handleSendSticker(channelId: string, stickerId: string) {
-    const sent = await sendMessage(channelId, "", undefined, undefined, stickerId);
+    const place = `sticker/${channelId}`;
+    // Failed, and yet it is there: picking it again is another one.
+    if (messagesRef.current.some((m) => m.id === sendIds.failedId(place))) sendIds.forget(place);
+    const sent = await sendIds.send(place, stickerId, (id) => sendMessage(id, channelId, "", undefined, undefined, stickerId));
     if (sent && sent.channel_id === selectedChannelIdRef.current) {
       setMessages((prev) => prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]);
     }
@@ -317,6 +333,8 @@ export function useChannelMessages({
 
   function handleInputTextChange(v: string) {
     setInputText(v);
+    if (!v && selectedChannel) sendIds.forget(`channel/${selectedChannel.id}`);
+    else if (!v && selectedAllianceChannel) sendIds.forget(alliancePlace(selectedAllianceChannel.alliance_id, selectedAllianceChannel.channel.channel_id));
     if (!activeHubId) return;
     if (selectedChannel) saveDraft(`${activeHubId}/${selectedChannel.id}`, v);
     else if (selectedAllianceChannel) saveDraft(allianceDraftKey(activeHubId, selectedAllianceChannel.alliance_id, selectedAllianceChannel.channel.channel_id), v);

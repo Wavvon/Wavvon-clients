@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { StoredAttachment } from "../StoredAttachment";
 import { isAttachmentRef } from "../../utils/attachments";
 import type { PostDetail, ReplyView, ReactionCount, ForumAttachment, AttachmentRef, ForumTagDef, User } from "../../types";
-import { formatRelative, formatPubkey, isAllianceReadNotGranted } from "@wavvon/core";
+import { formatRelative, formatPubkey, isAllianceReadNotGranted, fileKey, SendIds } from "@wavvon/core";
 import { describeForumWriteError } from "./forumErrors";
 import { ForumTagPicker } from "./ForumTagPicker";
 import { toggleTagSelection } from "../../utils/forumTags";
@@ -165,6 +165,7 @@ export function ForumPostDetail({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [readRefused, setReadRefused] = useState(false);
+  const [ids] = useState(() => new SendIds());
   const [replyBody, setReplyBody] = useState("");
   const [replyTo, setReplyTo] = useState<string | undefined>(undefined);
   const [submitting, setSubmitting] = useState(false);
@@ -253,16 +254,15 @@ export function ForumPostDetail({
     if (!post || !replyBody.trim()) return;
     setSubmitting(true);
     try {
-      if (allianceId) {
-        await actions.createAllianceReply(allianceId, channelId, post.id, replyBody.trim(), replyTo);
-      } else {
+      await ids.send(post.id, [replyBody.trim(), replyTo, pendingFiles.map((f) => fileKey(f.file))], async (id) => {
+        if (allianceId) return void (await actions.createAllianceReply(allianceId, channelId, post.id, replyBody.trim(), id, replyTo));
         // Upload every pending file before creating the reply -- a partial
         // upload failure must not leave a reply with some attachments missing.
         const attachmentIds = actions.uploadAttachment && canAttach && pendingFiles.length > 0
           ? (await Promise.all(pendingFiles.map((f) => actions.uploadAttachment!(channelId, f.file)))).map((a) => a.id)
           : undefined;
-        await actions.createReply(channelId, post.id, replyBody.trim(), replyTo, attachmentIds);
-      }
+        await actions.createReply(channelId, post.id, replyBody.trim(), id, replyTo, attachmentIds);
+      });
       pendingFiles.forEach((f) => URL.revokeObjectURL(f.objectUrl));
       setPendingFiles([]);
       setReplyBody("");

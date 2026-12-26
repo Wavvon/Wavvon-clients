@@ -1,12 +1,12 @@
 import type { MentionRole } from "@wavvon/ui";
-import { memberActivity } from "@wavvon/ui";
+import { alliancePlace, memberActivity } from "@wavvon/ui";
 import type { AllianceChatActions, AllianceMember, AlliancePeopleActions, AlliancePerson, AllianceScrollback, MessageRowActions, SoundboardChip } from "@wavvon/ui";
 import type { HubEvent, Poll } from "../types";
 import { HubStreamsPanel, liveScreenShares, typingForScope } from "@wavvon/ui";
 import { ContentArea } from "./ContentArea";
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { pollOptionsOf } from "@wavvon/core";
+import { pollOptionsOf, sendIds } from "@wavvon/core";
 import { useHubCapabilities } from "../hooks/useHubCapabilities";
 import { useStickers } from "../hooks/useStickers";
 import { useFriendKeys } from "../hooks/useFriendKeys";
@@ -90,8 +90,8 @@ type RawPoll = {
 
 const alliancePollActions: NonNullable<AllianceChatActions["polls"]> = {
   list: (allianceId, channelId) => invoke<Poll[]>("list_alliance_polls", { allianceId, channelId }),
-  create: async (allianceId, channelId, question, options) => {
-    const raw = await invoke<RawPoll>("create_alliance_poll", { allianceId, channelId, question, options });
+  create: async (allianceId, channelId, question, options, id) => {
+    const raw = await invoke<RawPoll>("create_alliance_poll", { id, allianceId, channelId, question, options });
     const rawOptions: Array<{ id: string; text: string }> = pollOptionsOf(raw.options);
     return {
       id: raw.id,
@@ -114,6 +114,7 @@ const allianceEventActions: NonNullable<AllianceChatActions["events"]> = {
     invoke<HubEvent[]>("list_alliance_events", { allianceId, channelId, upcoming: params.upcoming ?? null, limit: params.limit ?? null }),
   create: (allianceId, channelId, payload) =>
     invoke<HubEvent>("create_alliance_event", {
+      id: payload.id,
       allianceId,
       channelId,
       title: payload.title,
@@ -322,8 +323,10 @@ export function ContentAreaContainer({
         onInputTextChange={(v: string) => {
           if (view === "dms") { dms.setInputText(v); return; }
           channelMessages.setInputText(v);
-          if (!activeHubId) return;
           const alliance = channelMessages.selectedAllianceChannel;
+          if (!v && selectedChannel) sendIds.forget(`channel/${selectedChannel.id}`);
+          else if (!v && alliance) sendIds.forget(alliancePlace(alliance.alliance_id, alliance.channel.channel_id));
+          if (!activeHubId) return;
           if (selectedChannel) saveDraft(`${activeHubId}/${selectedChannel.id}`, v);
           else if (alliance) saveDraft(allianceDraftKey(activeHubId, alliance.alliance_id, alliance.channel.channel_id), v);
         }}

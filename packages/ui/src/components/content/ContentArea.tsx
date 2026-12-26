@@ -29,7 +29,7 @@ import { ForumView, type ForumActions } from "../forum/ForumView";
 import { PollComposer } from "../polls/PollComposer";
 import { holds } from "../../utils/holds";
 import { pollCardQuestion } from "../../utils/pollCard";
-import { POLL_VOTES, withVotes, type PollVotes } from "../../utils/pollVotes";
+import { POLL_DELETED, POLL_VOTES, withVotes, type PollVotes } from "../../utils/pollVotes";
 import { EventsPanel } from "../events/EventsPanel";
 import type { CreateEventPayload } from "../events/EventComposer";
 import type { EventStagingCapability } from "../events/EventCard";
@@ -213,7 +213,7 @@ interface Props {
   loadExpandedThreads: (channelId: string) => Set<string>;
   saveExpandedThreads: (channelId: string, ids: Set<string>) => void;
   onComponentInteract: (messageId: string, customId: string, values: string[]) => void;
-  onCreatePoll: (channelId: string, question: string, options: string[]) => Promise<Poll>;
+  onCreatePoll: (channelId: string, question: string, options: string[], id: string) => Promise<Poll>;
 
   getEvents: (params?: { upcoming?: boolean; limit?: number; channelId?: string }) => Promise<HubEvent[]>;
   deleteEvent: (eventId: string) => Promise<void>;
@@ -321,8 +321,16 @@ export function ContentArea({
       const votes = (e as CustomEvent<PollVotes>).detail;
       setChannelPolls((prev) => prev.map((p) => withVotes(p, votes)));
     };
+    const onDeleted = (e: Event) => {
+      const { poll_id } = (e as CustomEvent<{ poll_id: string }>).detail;
+      setChannelPolls((prev) => prev.filter((p) => p.id !== poll_id));
+    };
     window.addEventListener(POLL_VOTES, onVotes);
-    return () => window.removeEventListener(POLL_VOTES, onVotes);
+    window.addEventListener(POLL_DELETED, onDeleted);
+    return () => {
+      window.removeEventListener(POLL_VOTES, onVotes);
+      window.removeEventListener(POLL_DELETED, onDeleted);
+    };
   }, []);
 
   // Hub custom-emoji `:name:` shortcode resolution for message content.

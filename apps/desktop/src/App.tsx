@@ -1318,6 +1318,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   function createEventForComposer(payload: CreateEventPayload): Promise<HubEvent> {
     const hubUrl = hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? "";
     return invoke<HubEvent>("create_event_hub", {
+      id: payload.id,
       hubUrl,
       title: payload.title,
       description: payload.description ?? "",
@@ -1332,12 +1333,12 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     });
   }
 
-  async function createPollForComposer(channelId: string, question: string, options: string[]): Promise<Poll> {
+  async function createPollForComposer(channelId: string, question: string, options: string[], id: string): Promise<Poll> {
     const hubUrl = hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? "";
     const raw = await invoke<{
       id: string; channel_id: string; creator_pubkey: string; question: string;
       options: unknown; ends_at: number | null; created_at: number;
-    }>("create_poll", { hubUrl, channelId, question, options, closesAt: null });
+    }>("create_poll", { id, hubUrl, channelId, question, options, closesAt: null });
     const rawOptions: Array<{ id: string; text: string }> = pollOptionsOf(raw.options);
     return {
       id: raw.id,

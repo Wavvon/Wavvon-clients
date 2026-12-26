@@ -147,6 +147,7 @@ pub(crate) async fn search_messages_global(
 
 #[tauri::command]
 pub(crate) async fn send_message(
+    id: uuid::Uuid,
     channel_id: String,
     content: String,
     attachment_ids: Option<Vec<String>>,
@@ -156,6 +157,7 @@ pub(crate) async fn send_message(
 ) -> Result<Value, String> {
     let hub = active_api(&state)?;
     let body: CreateChannelMessageBody = typed_body(serde_json::json!({
+        "id": id,
         "content": content,
         "attachment_ids": attachment_ids.unwrap_or_default(),
         "reply_to": reply_to,
@@ -280,6 +282,7 @@ pub(crate) async fn forum_get_post(
 
 #[tauri::command]
 pub(crate) async fn forum_create_post(
+    id: uuid::Uuid,
     channel_id: String,
     title: String,
     body: String,
@@ -289,6 +292,7 @@ pub(crate) async fn forum_create_post(
 ) -> Result<serde_json::Value, String> {
     let hub = active_api(&state)?;
     let body = CreateChannelPostBody {
+        id: Some(id),
         title,
         body,
         tag_ids: tag_ids.unwrap_or_default(),
@@ -311,6 +315,7 @@ pub(crate) async fn forum_create_post(
 
 #[tauri::command]
 pub(crate) async fn forum_create_reply(
+    id: uuid::Uuid,
     channel_id: String,
     post_id: String,
     body: String,
@@ -320,6 +325,7 @@ pub(crate) async fn forum_create_reply(
 ) -> Result<serde_json::Value, String> {
     let hub = active_api(&state)?;
     let body = CreateChannelPostReplyBody {
+        id: Some(id),
         body,
         reply_to_id,
         attachment_ids: attachment_ids.unwrap_or_default(),

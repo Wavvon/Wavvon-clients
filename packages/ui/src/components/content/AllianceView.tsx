@@ -32,7 +32,7 @@ import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 export interface AllianceChatActions {
   polls?: {
     list: (allianceId: string, channelId: string) => Promise<Poll[]>;
-    create: (allianceId: string, channelId: string, question: string, options: string[]) => Promise<Poll>;
+    create: (allianceId: string, channelId: string, question: string, options: string[], id: string) => Promise<Poll>;
     vote: (allianceId: string, channelId: string, pollId: string, optionId: string) => Promise<Poll>;
   };
   events?: {
@@ -279,7 +279,7 @@ export function AllianceView({
       {showPollComposer && pollActions && (
         <PollComposer
           channelId={channelId}
-          onCreatePoll={(_, question, options) => pollActions.create(allianceId, channelId, question, options)}
+          onCreatePoll={(_, question, options, id) => pollActions.create(allianceId, channelId, question, options, id)}
           onCreated={(poll) => {
             setPolls((prev) => [...prev, poll]);
             setShowPollComposer(false);

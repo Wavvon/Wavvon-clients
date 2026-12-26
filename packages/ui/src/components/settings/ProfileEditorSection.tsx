@@ -12,6 +12,7 @@ import { earnedBadgeKey, hiddenOnHub, programLabel } from "../profile/hubBadges"
 import type { CardHubBadge } from "../profile/ProfileBadges";
 import { DEFAULT_CONTEXT, blankDraft, fromExternal, sameDraft, trimToNull, type Draft } from "../profile/profileDraft";
 import { useDraftSection } from "./SettingsDraft";
+import { PROFILE_PULL_MS, within } from "../../utils/within";
 import { hubErrorText } from "../../utils/hubErrorText";
 
 interface Props {
@@ -40,7 +41,26 @@ interface Props {
 // hidden on the shared card are kept in the default profile and reach each
 // following hub as that hub's own `hidden_badges`.
 
-export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHubProfileSaved, actions, crest, onboarding }: Props) {
+//
+// The card for all hubs is synced between the user's devices, so it is asked
+// for before the editor opens: an older one would be saved over it.
+export function ProfileEditorSection(props: Props) {
+  const { t } = useTranslation();
+  const { account, isActive, onboarding, actions } = props;
+  const pull = isActive && !onboarding ? actions.pullDefaultProfile : undefined;
+  const [pulledFor, setPulledFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (!pull) return;
+    let live = true;
+    void within(pull(), PROFILE_PULL_MS).then(() => { if (live) setPulledFor(account.id); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [account.id, !pull]);
+  if (pull && pulledFor !== account.id) return <p className="muted">{t("app.loading")}</p>;
+  return <ProfileEditor {...props} />;
+}
+
+function ProfileEditor({ hubs, account, isActive, publicKey, onHubProfileSaved, actions, crest, onboarding }: Props) {
   const { t } = useTranslation();
   const [context, setContext] = useState<string>(DEFAULT_CONTEXT);
   const [clean, setClean] = useState(false);

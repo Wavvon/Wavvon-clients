@@ -1,3 +1,4 @@
+import { sendIds } from "@wavvon/core";
 import {
   DmError,
   HubError,
@@ -224,6 +225,7 @@ async function hasNoHomeHub(peer: string | undefined, ownHub: string): Promise<b
 export type SendDmResult = "sent" | "cancelled";
 
 export async function sendDm(
+  id: string,
   conversation_id: string,
   content: string,
   attachments?: Attachment[],
@@ -231,7 +233,7 @@ export async function sendDm(
 ): Promise<SendDmResult> {
   return onDmHub(async (d, me) => {
     try {
-      await onConversation(d, me, conversation_id, opts?.members, (id) => d.send(id, { content, attachments }));
+      await onConversation(d, me, conversation_id, opts?.members, (conv) => d.send(conv, { content, attachments }, { id }));
       return "sent";
     } catch (e) {
       // A real absence of any device of the peer, and the user's call to
@@ -242,7 +244,7 @@ export async function sendDm(
     if (!opts?.confirmUnencrypted) return "cancelled";
     if (await hasNoHomeHub(opts.members?.find((m) => m !== me), (await dmClient()).hubUrl)) throw new Error(i18n.t("dm.no_home_hub"));
     if (!(await opts.confirmUnencrypted())) return "cancelled";
-    await onConversation(d, me, conversation_id, opts?.members, (id) => d.sendPlaintext(id, content, attachments));
+    await onConversation(d, me, conversation_id, opts?.members, (conv) => d.sendPlaintext(conv, content, attachments, { id }));
     return "sent";
   });
 }
@@ -254,15 +256,15 @@ export async function sendDmMessage(
   plaintext: DmPlaintext,
   noDevicesKey = "identity.guardian_invite.no_devices",
 ): Promise<void> {
-  const sent = await onDmHub(async (d) => {
+  const sent = await sendIds.send(`dm-item/${conversation_id}`, plaintext, (id) => onDmHub(async (d) => {
     try {
-      await d.send(conversation_id, plaintext);
+      await d.send(conversation_id, plaintext, { id });
       return true;
     } catch (e) {
       if (e instanceof RecipientHasNoDevicesError) return false;
       throw e;
     }
-  });
+  }));
   if (!sent) throw new Error(i18n.t(noDevicesKey));
 }
 

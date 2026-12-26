@@ -175,7 +175,7 @@ export class HubWebSocket {
       h.onScreenShare?.(tagged);
     } else if (type === "message_pinned" || type === "message_unpinned") {
       h.onPin?.(tagged);
-    } else if (type === "poll_vote_updated") {
+    } else if (type === "poll_vote_updated" || type === "poll_deleted") {
       h.onPoll?.(tagged);
     } else if (type === "soundboard_played") {
       h.onSoundboardPlayed?.(tagged);

@@ -23,6 +23,13 @@ describe("pollOfCard", () => {
     expect(pollOfCard([poll("old", 1_800_000_000)], card(1_800_000_002_400))).toBeUndefined();
   });
 
+  it("goes by the id the card carries: two polls with one question in one second", () => {
+    const twins = [poll("a", 1_800_000_000), poll("b", 1_800_000_000)];
+    expect(pollOfCard(twins, { ...card(1_800_000_000_400), poll_id: "b" })?.id).toBe("b");
+    expect(pollOfCard(twins, { ...card(1_800_000_000_400), poll_id: "a" })?.id).toBe("a");
+    expect(pollOfCard(twins, { ...card(1_800_000_000_400), poll_id: "gone" })).toBeUndefined();
+  });
+
   it("finds nothing for another message or an unknown question", () => {
     expect(pollOfCard([poll("p", 1)], { content: "Pizza?", created_at: 1 })).toBeUndefined();
     expect(pollOfCard([], card(1))).toBeUndefined();

@@ -6,9 +6,10 @@ import { DISCOVERY_URL } from "./constants";
 import { fetchWithTimeout } from "./utils/fetchWithTimeout";
 import { AddIdentityFlow } from "./components/AddIdentityFlow";
 import { listAccounts, setInPlaceSwitchHandler, type AccountSummary } from "./accounts/store";
-import { buildProfileEditorActions, loadDefaultProfileAsync } from "./utils/profileEditorActions";
+import { buildProfileEditorActions, loadDefaultProfileAsync, pullDefaultProfile } from "./utils/profileEditorActions";
 import { listenIdentityEvents, resetIdentityStatus } from "./identity/status";
-import { hubErrorText } from "@wavvon/ui";
+import { hubErrorText, PROFILE_PULL_MS, within } from "@wavvon/ui";
+import { sendIds } from "@wavvon/core";
 
 // Account switching is a key-remount, not a reload -- the desktop analogue
 // of web's AccountRoot.tsx (decisions.md "Account switching is an in-place
@@ -43,7 +44,7 @@ export default function AccountRoot() {
   useEffect(() => {
     // The shell's identity events reach the status store for whichever account is active.
     listenIdentityEvents();
-    setInPlaceSwitchHandler(({ id }) => { resetIdentityStatus(); setOnboardingExit(undefined); setActiveAccountId(id); });
+    setInPlaceSwitchHandler(({ id }) => { resetIdentityStatus(); sendIds.clear(); setOnboardingExit(undefined); setActiveAccountId(id); });
     refresh().catch((e) => setError(String(e)));
     return () => setInPlaceSwitchHandler(null);
   }, []);
@@ -51,8 +52,9 @@ export default function AccountRoot() {
   // The first account then goes through the profile step, as on web.
   async function afterFirstIdentity() {
     await refresh();
-    await loadDefaultProfileAsync().catch(() => null);
-    setProfileStep(true);
+    // An identity that lives on another device brings its card along.
+    await within(pullDefaultProfile(), PROFILE_PULL_MS);
+    setProfileStep((await loadDefaultProfileAsync().catch(() => null)) === null);
   }
 
   if (accounts === null) {

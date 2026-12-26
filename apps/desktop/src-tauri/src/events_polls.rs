@@ -82,6 +82,7 @@ pub(crate) async fn rsvp_event_hub(
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn create_event_hub(
+    id: uuid::Uuid,
     hub_url: String,
     title: String,
     description: String,
@@ -97,6 +98,7 @@ pub(crate) async fn create_event_hub(
 ) -> Result<serde_json::Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
     let mut body = serde_json::json!({
+        "id": id,
         "title": title,
         "description": description,
         "starts_at": starts_at,
@@ -305,6 +307,7 @@ pub(crate) async fn vote_poll(
 
 #[tauri::command]
 pub(crate) async fn create_poll(
+    id: uuid::Uuid,
     hub_url: String,
     channel_id: String,
     question: String,
@@ -323,6 +326,7 @@ pub(crate) async fn create_poll(
         .map(|(i, text)| serde_json::json!({ "id": i.to_string(), "text": text }))
         .collect();
     let mut body = serde_json::json!({
+        "id": id,
         "question": question,
         "options": option_objects,
     });
@@ -438,6 +442,7 @@ pub(crate) async fn list_alliance_polls(
 
 #[tauri::command]
 pub(crate) async fn create_alliance_poll(
+    id: uuid::Uuid,
     alliance_id: String,
     channel_id: String,
     question: String,
@@ -450,8 +455,9 @@ pub(crate) async fn create_alliance_poll(
         .enumerate()
         .map(|(i, text)| serde_json::json!({ "id": i.to_string(), "text": text }))
         .collect();
-    let body: CreateAllianceChannelPollBody =
-        typed_body(serde_json::json!({ "question": question, "options": option_objects }))?;
+    let body: CreateAllianceChannelPollBody = typed_body(
+        serde_json::json!({ "id": id, "question": question, "options": option_objects }),
+    )?;
     hub.op_ok(|api| {
         let (alliance_id, channel_id, body) =
             (alliance_id.clone(), channel_id.clone(), body.clone());
@@ -540,6 +546,7 @@ pub(crate) async fn list_alliance_events(
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn create_alliance_event(
+    id: uuid::Uuid,
     alliance_id: String,
     channel_id: String,
     title: String,
@@ -553,6 +560,7 @@ pub(crate) async fn create_alliance_event(
 ) -> Result<serde_json::Value, String> {
     let hub = active_api(&state)?;
     let mut body = serde_json::json!({
+        "id": id,
         "title": title,
         "description": description,
         "starts_at": starts_at,

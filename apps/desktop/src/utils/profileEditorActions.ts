@@ -24,6 +24,9 @@ interface LocalProfileFile {
   theme?: string | null;
 }
 
+/** The key web syncs it by (apps/web syncedSettings.ts). */
+const DEFAULT_PROFILE_SETTING = "wavvon.defaultProfile";
+
 let cachedDefaultProfile: ProfileDraftFields | null = null;
 
 export async function loadDefaultProfileAsync(): Promise<ProfileDraftFields | null> {
@@ -43,7 +46,18 @@ function loadDefaultProfileSync(): ProfileDraftFields | null {
 async function saveDefaultProfileAsync(profile: ProfileDraftFields): Promise<void> {
   cachedDefaultProfile = profile;
   const current = await invoke<LocalProfileFile>("get_profile");
-  await invoke("save_profile", { profile: { ...current, default_profile: profile } });
+  await Promise.all([
+    invoke("save_profile", { profile: { ...current, default_profile: profile } }),
+    // Kept on this device first; no home hub answering, it goes at the next start.
+    invoke("synced_setting_set", { key: DEFAULT_PROFILE_SETTING, value: JSON.stringify(profile) }).catch(() => undefined),
+  ]);
+}
+
+/** Brings the card for all hubs from the home hubs, as another device last
+ *  saved it, or sends this device's when they have none. */
+export async function pullDefaultProfile(): Promise<void> {
+  const file = await invoke<LocalProfileFile>("sync_default_profile");
+  cachedDefaultProfile = file.default_profile ?? null;
 }
 
 /** The name given at the first-run prompt is also how this account enters the
@@ -132,6 +146,7 @@ export function buildProfileEditorActions(hubs: Hub[]): ProfileEditorActions {
     noHubSessionError: NO_HUB_SESSION,
     loadDefaultProfile: () => loadDefaultProfileSync(),
     saveDefaultProfile: (profile) => { void saveDefaultProfileAsync(profile); },
+    pullDefaultProfile,
     listMyCertifications: () => invoke<MyCertification[]>("fetch_my_certs"),
     // A hub that predates alliance discovery never sends the field, which
     // hides the switch.

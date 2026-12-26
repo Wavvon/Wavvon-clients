@@ -463,6 +463,7 @@ export type { BadgeCatalogueActions } from "./components/admin/BadgeCatalogueAct
 // parity hoist, 2026-07-20)
 // ---------------------------------------------------------------------------
 export { ProfileTab } from "./components/settings/ProfileTab";
+export { PROFILE_PULL_MS, within } from "./utils/within";
 export { ProfileEditorSection } from "./components/settings/ProfileEditorSection";
 export { userSettingsLayout } from "./components/settings/userSettingsLayout";
 export type { UserSettingsSection } from "./components/settings/userSettingsLayout";
@@ -655,7 +656,7 @@ export { useHubSetupWizardGate } from "./hooks/useHubSetupWizardGate";
 export { useSoundboardChips, parseSoundboardPlayedEvent } from "./hooks/useSoundboardChips";
 export type { SoundboardPlayedEvent } from "./hooks/useSoundboardChips";
 export { useWhisperKeybinds } from "./hooks/useWhisperKeybinds";
-export { useAlliances } from "./hooks/useAlliances";
+export { alliancePlace, useAlliances } from "./hooks/useAlliances";
 export type { AllianceDeps, AlliancesReturn, SelectedAllianceChannel } from "./hooks/useAlliances";
 export { applyWhisperLogEvent, pickReplyPubkey } from "./utils/whisperInbox";
 export type { InboundWhisperEntry } from "./utils/whisperInbox";
@@ -694,7 +695,7 @@ export type { StatusColours } from "./themes/statusColours";
 export { hubErrorText, errorText } from "./utils/hubErrorText";
 export { holds } from "./utils/holds";
 export { FORUM_CHANGED } from "./utils/forumChanged";
-export { POLL_VOTES, type PollVotes } from "./utils/pollVotes";
+export { POLL_DELETED, POLL_VOTES, type PollVotes } from "./utils/pollVotes";
 export { RECOVERY_QUEUE_CHANGED } from "./utils/recoveryQueueChanged";
 
 export * from "./identityTypes";

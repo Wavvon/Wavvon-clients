@@ -3,6 +3,9 @@ import type { Poll } from "../types";
 /** Window event a vote on the open hub raises; an open channel counts it. */
 export const POLL_VOTES = "wavvon:poll-votes";
 
+/** Window event raised when a poll of the open hub is deleted: `{ poll_id }`. */
+export const POLL_DELETED = "wavvon:poll-deleted";
+
 export interface PollVotes {
   channel_id: string;
   poll_id: string;
