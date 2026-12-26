@@ -118,3 +118,78 @@ describe("saving the card for all hubs", () => {
     expect(notice).toContain("Hub did not answer");
   });
 });
+
+describe("saving to several hubs when one fails", () => {
+  async function page(hubsReady?: boolean) {
+    let section: { save: () => Promise<void> } | null = null;
+    const cards: Record<string, string> = { h1: "Anna", h2: "Anna" };
+    const down = new Set<string>();
+    const actions = {
+      getMyProfileOnHub: async (id: string) => ({ ...anna, display_name: cards[id], badges: [], hides_badges: false }) as unknown as HubProfileSnapshot,
+      updateMyProfileOnHub: async (id: string, p: ProfileDraftFields) => {
+        if (down.has(id)) throw new Error("down");
+        cards[id] = p.display_name;
+      },
+      noHubSessionError: "no_session",
+      loadDefaultProfile: () => anna,
+      saveDefaultProfile: () => {},
+      listMyCertifications: async () => [],
+    } as unknown as ProfileEditorActions;
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    const hubs = ["h1", "h2"].map((id) => ({ hub_id: id, hub_name: `Hub ${id}`, hub_url: `https://${id}.example` }) as Hub);
+    await act(async () => {
+      root.render(
+        <I18nextProvider i18n={i18n}>
+          <DraftProvider value={(_id, s) => { section = s as never; }}>
+            <ProfileEditorSection hubs={hubs} hubsReady={hubsReady} account={{ id: "a" } as never} isActive publicKey={"ab".repeat(32)} actions={actions} />
+          </DraftProvider>
+        </I18nextProvider>,
+      );
+    });
+    return {
+      host, cards, down,
+      rename: (to: string) => act(async () => {
+        const name = host.querySelector<HTMLInputElement>("#profile-editor-name")!;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, to);
+        name.dispatchEvent(new Event("input", { bubbles: true }));
+      }),
+      save: () => act(async () => { await (section as unknown as { save: () => Promise<void> }).save().catch(() => {}); }),
+      dirty: () => section !== null,
+      done: () => act(async () => { root.unmount(); }),
+    };
+  }
+
+  it("gives the others the card, names the one that failed, and retries only that", async () => {
+    const p = await page();
+    await p.rename("Anna B");
+    p.down.add("h1");
+    await p.save();
+    expect(p.cards).toEqual({ h1: "Anna", h2: "Anna B" });
+    expect(p.host.querySelector(".error-text")!.textContent).toContain("Hub h1");
+    expect(p.dirty()).toBe(true);
+    p.down.clear();
+    await p.save();
+    expect(p.cards).toEqual({ h1: "Anna B", h2: "Anna B" });
+    expect(p.dirty()).toBe(false);
+    await p.done();
+  });
+
+  it("does not overwrite, on the retry, a card changed elsewhere meanwhile", async () => {
+    const p = await page();
+    await p.rename("Anna B");
+    p.down.add("h2");
+    await p.save();
+    p.cards.h2 = "Anna elsewhere";
+    p.down.clear();
+    await p.save();
+    expect(p.cards).toEqual({ h1: "Anna B", h2: "Anna elsewhere" });
+    await p.done();
+  });
+
+  it("does not open before the app has gone through its hubs", async () => {
+    const p = await page(false);
+    expect(p.host.querySelector("#profile-editor-name")).toBeNull();
+    await p.done();
+  });
+});

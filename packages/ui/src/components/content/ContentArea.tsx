@@ -594,6 +594,7 @@ export function ContentArea({
           )
         ) : selectedChannel && selectedChannel.channel_type === "forum" ? (
           <ForumView
+            key={selectedChannel.id}
             channelId={selectedChannel.id}
             channelName={selectedChannel.name}
             channelDescription={selectedChannel.description}
@@ -754,6 +755,7 @@ export function ContentArea({
           </div>
         ) : selectedAllianceChannel && selectedAllianceChannel.channel.channel_type === "forum" ? (
           <ForumView
+            key={selectedAllianceChannel.channel.channel_id}
             channelId={selectedAllianceChannel.channel.channel_id}
             channelName={selectedAllianceChannel.channel.channel_name}
             myRoles={myRoles}

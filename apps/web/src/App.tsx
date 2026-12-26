@@ -1358,6 +1358,7 @@ export default function App({ initialView }: AppProps = {}) {
         settingsProfile={settingsProfile}
         notifyPrefs={notifyPrefs}
         hubs={hubs}
+        hubsReady={hubsRestored || hubs.length > 0}
         publicKey={publicKey}
         blockedUsers={blockedUsers}
         knownNames={pubkeyToName}

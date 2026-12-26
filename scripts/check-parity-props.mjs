@@ -29,6 +29,7 @@ const PLATFORM_BOUND = new Map([
   ["onOpenInDesktop", "\"open in the desktop app\" makes no sense inside the desktop app"],
   ["onGetDesktop", "the desktop download entry, same reason"],
   ["onBack", "mobile shell only"],
+  ["awayHubs", "the desktop list holds connected hubs only; the web one keeps a hub that did not answer"],
   ["onTotalChange", "the unread total drives the OS tray badge; a browser tab has no tray"],
   ["activeScreenShares", "desktop shows shares in its own overlay window, so it omits the in-channel viewer (ContentArea)"],
   ["screenShareViewerRef", "same: the in-channel viewer's handle"],

@@ -9,6 +9,8 @@ interface Props {
   onClose: () => void;
   onHubProfileSaved: (hubId: string) => void;
   hubs: Hub[];
+  hubsReady: boolean;
+  awayHubs: string[];
   activeHubId: string | null;
   publicKey: string | null;
   blockedUsers: Set<string>;
@@ -27,7 +29,7 @@ interface Props {
 // containers do: grouped hook-result objects (voice, channelMessages,
 // settingsProfile) replace the flat prop list.
 export function SettingsPageContainer({
-  onClose, onHubProfileSaved, hubs, activeHubId, publicKey,
+  onClose, onHubProfileSaved, hubs, hubsReady, awayHubs, activeHubId, publicKey,
   blockedUsers, onUnblock, knownNames,
   hideBirthdays, onToggleHideBirthdays,
   voice, channelMessages, settingsProfile, keybindings,
@@ -39,6 +41,8 @@ export function SettingsPageContainer({
       onClose={onClose}
       onHubProfileSaved={onHubProfileSaved}
       hubs={hubs}
+      hubsReady={hubsReady}
+      awayHubs={awayHubs}
       themes={settingsProfile.themes}
       activeHubId={activeHubId}
       activeHubUrl={hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? ""}

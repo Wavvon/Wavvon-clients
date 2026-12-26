@@ -55,6 +55,7 @@ export function EventsPanel({
           .filter((e) => e.starts_at >= now || (e.ends_at !== null && e.ends_at >= now))
           .sort((a, b) => a.starts_at - b.starts_at),
       );
+      setError(null);
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -69,6 +70,7 @@ export function EventsPanel({
   async function handleDelete(eventId: string) {
     try {
       await deleteEvent(eventId);
+      setError(null);
       setEvents((prev) => prev.filter((e) => e.id !== eventId));
     } catch (e) {
       setError(errorText(e));

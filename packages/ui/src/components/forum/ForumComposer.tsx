@@ -74,7 +74,7 @@ export function ForumComposer({ channelId, actions, onCreated, onCancel, allianc
   async function handleSubmit() {
     if (!title.trim() || !body.trim()) return;
     if (!allianceId && forumRequireTag && selectedTagIds.length === 0) {
-      setError("Pick at least one tag before posting.");
+      setError(t("forum.detail.require_tag_error"));
       return;
     }
     setSubmitting(true);
@@ -93,7 +93,7 @@ export function ForumComposer({ channelId, actions, onCreated, onCancel, allianc
       pendingFiles.forEach((f) => URL.revokeObjectURL(f.objectUrl));
       onCreated(result.id);
     } catch (e) {
-      setError(describeForumWriteError(e, t));
+      setError(describeForumWriteError(e, t, !!allianceId));
     } finally {
       setSubmitting(false);
     }

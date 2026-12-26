@@ -1,3 +1,4 @@
+import { slowmodeRetryAfter } from "@wavvon/core";
 import i18n, { refusalOf } from "@wavvon/i18n";
 
 /** What wraps a refusal on its way here: a status, "Error:" or "HubApiError:", the SDK's "hub answered 409:". */
@@ -33,7 +34,11 @@ function unwrap(message: string): string {
 export function hubErrorText(message: string | null | undefined): string {
   if (!message) return "";
   message = unquote(message);
+  const wait = slowmodeRetryAfter(message.replace(WRAPPER, "").trim());
+  if (wait !== null) return i18n.t("channel.slowmode_wait", { seconds: wait });
   const text = unwrap(message);
+  // A page is a proxy in front of the hub talking, not the hub.
+  if (/^<(?:!doctype|html|head|body)\b/i.test(text)) return i18n.t(/\b50[234]\b/.test(message) ? "identity.error.hub_silent" : "errors.hub.no_reason");
   if (!text) return i18n.t("errors.hub.no_reason");
   // The desktop shell's own words for no answer at all.
   if (text === "The hub is not answering") return i18n.t("identity.error.hub_silent");

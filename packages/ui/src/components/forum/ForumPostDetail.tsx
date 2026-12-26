@@ -18,6 +18,9 @@ import { askConfirm } from "../ConfirmDialog";
 import { hubErrorText } from "../../utils/hubErrorText";
 
 const NO_MENTIONS = new Set<string>();
+// Where a refusal is shown when it is not one reply's.
+const AT_POST = "post";
+const AT_REPLY_BOX = "reply-box";
 // 5 text rows at the --leading-normal line-height (1.5 * 14px).
 const COMPOSER_MIN_HEIGHT = 5 * 21;
 
@@ -163,7 +166,10 @@ export function ForumPostDetail({
   const { t } = useTranslation();
   const [post, setPost] = useState<PostDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  // The post could not be read, or could not be read again.
   const [error, setError] = useState<string | null>(null);
+  // What was refused, shown where it was asked: the post, the reply box or a reply's id.
+  const [refused, setRefused] = useState<{ at: string; text: string } | null>(null);
   const [readRefused, setReadRefused] = useState(false);
   const [ids] = useState(() => new SendIds());
   const [replyBody, setReplyBody] = useState("");
@@ -203,6 +209,7 @@ export function ForumPostDetail({
         p.reply_cursor = next.reply_cursor;
       }
       setPost(p);
+      setError(null);
       setReadRefused(false);
     } catch (e) {
       if (allianceId && isAllianceReadNotGranted(e)) setReadRefused(true);
@@ -253,6 +260,7 @@ export function ForumPostDetail({
   async function handleSendReply() {
     if (!post || !replyBody.trim()) return;
     setSubmitting(true);
+    setRefused(null);
     try {
       await ids.send(post.id, [replyBody.trim(), replyTo, pendingFiles.map((f) => fileKey(f.file))], async (id) => {
         if (allianceId) return void (await actions.createAllianceReply(allianceId, channelId, post.id, replyBody.trim(), id, replyTo));
@@ -269,7 +277,7 @@ export function ForumPostDetail({
       setReplyTo(undefined);
       await reload();
     } catch (e) {
-      setError(describeForumWriteError(e, t));
+      setRefused({ at: AT_REPLY_BOX, text: describeForumWriteError(e, t, !!allianceId) });
     } finally {
       setSubmitting(false);
     }
@@ -278,75 +286,82 @@ export function ForumPostDetail({
   async function handleSavePostEdit() {
     if (!post || editingPostBody === null) return;
     if (editingTagIds !== undefined && forumRequireTag && editingTagIds.length === 0) {
-      setError(t("forum.detail.require_tag_error"));
+      setRefused({ at: AT_POST, text: t("forum.detail.require_tag_error") });
       return;
     }
+    setRefused(null);
     try {
       await actions.editPost(channelId, post.id, post.title ?? undefined, editingPostBody, editingTagIds);
       setEditingPostBody(null);
       setEditingTagIds(undefined);
       await reload();
     } catch (e) {
-      setError(String(e));
+      setRefused({ at: AT_POST, text: String(e) });
     }
   }
 
   async function handleDeletePost() {
     if (!post) return;
     if (!(await askConfirm({ title: t("forum.detail.delete_post_confirm"), confirmLabel: t("forum.detail.delete"), danger: true }))) return;
+    setRefused(null);
     try {
       await actions.deletePost(channelId, post.id);
       onBack();
     } catch (e) {
-      setError(String(e));
+      setRefused({ at: AT_POST, text: String(e) });
     }
   }
 
   async function handleSaveReplyEdit() {
     if (!post || !editingReplyId || !editingReplyBody.trim()) return;
+    setRefused(null);
     try {
       await actions.editReply(channelId, post.id, editingReplyId, editingReplyBody.trim());
       setEditingReplyId(null);
       setEditingReplyBody("");
       await reload();
     } catch (e) {
-      setError(String(e));
+      setRefused({ at: editingReplyId, text: String(e) });
     }
   }
 
   async function handleDeleteReply(replyId: string) {
     if (!post) return;
     if (!(await askConfirm({ title: t("forum.detail.delete_reply_confirm"), confirmLabel: t("forum.detail.delete"), danger: true }))) return;
+    setRefused(null);
     try {
       await actions.deleteReply(channelId, post.id, replyId);
       await reload();
     } catch (e) {
-      setError(String(e));
+      setRefused({ at: replyId, text: String(e) });
     }
   }
 
   async function handlePin() {
     if (!post) return;
+    setRefused(null);
     try {
       await actions.pinPost(channelId, post.id, !post.is_pinned);
       await reload();
     } catch (e) {
-      setError(String(e));
+      setRefused({ at: AT_POST, text: String(e) });
     }
   }
 
   async function handleLock() {
     if (!post) return;
+    setRefused(null);
     try {
       await actions.lockPost(channelId, post.id, !post.is_locked);
       await reload();
     } catch (e) {
-      setError(String(e));
+      setRefused({ at: AT_POST, text: String(e) });
     }
   }
 
   async function handlePostReaction(emoji: string, me: boolean) {
     if (!post) return;
+    setRefused(null);
     try {
       if (allianceId) {
         await actions.reactAlliance(allianceId, channelId, post.id, null, emoji, !me);
@@ -357,12 +372,13 @@ export function ForumPostDetail({
       }
       await reload();
     } catch (e) {
-      setError(describeForumWriteError(e, t));
+      setRefused({ at: AT_POST, text: describeForumWriteError(e, t, !!allianceId) });
     }
   }
 
   async function handleReplyReaction(replyId: string, emoji: string, me: boolean) {
     if (!post) return;
+    setRefused(null);
     try {
       if (allianceId) {
         await actions.reactAlliance(allianceId, channelId, post.id, replyId, emoji, !me);
@@ -373,7 +389,7 @@ export function ForumPostDetail({
       }
       await reload();
     } catch (e) {
-      setError(describeForumWriteError(e, t));
+      setRefused({ at: replyId, text: describeForumWriteError(e, t, !!allianceId) });
     }
   }
 
@@ -391,14 +407,25 @@ export function ForumPostDetail({
       </div>
     );
   }
-  if (error) return <div className="forum-detail"><p className="error-text">{hubErrorText(error)}</p></div>;
-  if (!post) return null;
+  if (!post) {
+    return error && (
+      <div className="forum-detail">
+        <div className="forum-detail-nav">
+          <button className="btn-secondary" onClick={onBack}>{t("forum.detail.back")}</button>
+        </div>
+        <p className="error-text" role="alert">{hubErrorText(error)}</p>
+      </div>
+    );
+  }
+  const refusedAt = (at: string) => refused?.at === at && <p className="error-text" role="alert">{hubErrorText(refused.text)}</p>;
 
   return (
     <div className="forum-detail">
       <div className="forum-detail-nav">
         <button className="btn-secondary" onClick={onBack}>{t("forum.detail.back")}</button>
       </div>
+      {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
+      {refusedAt(AT_POST)}
 
       <div className="forum-post-header">
         <h1 className="forum-post-title">
@@ -513,6 +540,7 @@ export function ForumPostDetail({
             replyingTo={replyTo}
             onReaction={(emoji, me) => void handleReplyReaction(reply.id, emoji, me)}
             reactionsBlocked={hubCannotReact}
+            refused={refusedAt(reply.id)}
             readOnly={readOnly}
             users={users}
           />
@@ -571,6 +599,7 @@ export function ForumPostDetail({
               )}
             </>
           )}
+          {refusedAt(AT_REPLY_BOX)}
           {/* One toolbar under the box, like the channel composer: tools on the
               left, the send action on the right. */}
           <div className="forum-reply-toolbar">
@@ -618,6 +647,8 @@ interface ReplyRowProps {
   onReaction: (emoji: string, me: boolean) => void;
   /** Why this hub cannot react to replies here, if it cannot. */
   reactionsBlocked?: string;
+  /** What the hub answered to the last thing tried on this reply. */
+  refused?: React.ReactNode;
   readOnly?: boolean;
   users: User[];
 }
@@ -626,7 +657,7 @@ function ForumReplyRow({
   reply, replies, publicKey, canModerate,
   editingId, editingBody, replyingTo,
   onEditStart, onEditSave, onEditCancel, onEditBodyChange, onDelete, onReplyTo, onReaction,
-  reactionsBlocked, readOnly, users, hubUrl,
+  reactionsBlocked, refused, readOnly, users, hubUrl,
 }: ReplyRowProps) {
   const { t } = useTranslation();
   const quotedReply = reply.reply_to_id ? replies.find((r) => r.id === reply.reply_to_id) : null;
@@ -689,6 +720,7 @@ function ForumReplyRow({
           </div>
         </>
       )}
+      {refused}
     </div>
   );
 }

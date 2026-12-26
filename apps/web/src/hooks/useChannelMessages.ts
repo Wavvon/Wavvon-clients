@@ -107,8 +107,8 @@ export function useChannelMessages({
       try {
         const r = await searchMessages(selectedChannel.id, q);
         if (!cancelled) setSearchResults(r);
-      } catch {
-        if (!cancelled) setSearchResults([]);
+      } catch (e) {
+        if (!cancelled) onError(hubErrorText(e instanceof Error ? e.message : String(e)));
       }
     }, 200);
     return () => {

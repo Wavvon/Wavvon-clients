@@ -759,6 +759,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   // before the saved hubs are restored, and not when they were saved but
   // unreachable: that is not "no hub".
   const [startup, setStartup] = useState<"loading" | "done" | "unreachable">("loading");
+  // Saved hubs that did not answer at startup: `hubs` holds the connected ones only.
+  const [unreachableHubs, setUnreachableHubs] = useState<{ hub_name: string; hub_url: string }[]>([]);
   const showWelcome = startup === "done" && hubs.length === 0;
 
   const addHubFlow = useAddHubFlow({
@@ -1151,6 +1153,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
           for (const h of unreachable) console.warn("Saved hub unreachable at startup:", h.hub_url, h.error);
           setToast(t("app.hub_unreachable_at_start", { hub: unreachable.map((h) => h.hub_name || h.hub_url).join(", ") }));
         }
+        setUnreachableHubs(unreachable);
         setStartup(unreachable.length > 0 && allHubs.length === 0 ? "unreachable" : "done");
         if (allHubs.length > 0) {
           setHubs(allHubs);
@@ -1557,6 +1560,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
               void invoke<User[]>("list_users").then(setUsers).catch(() => {});
             }}
             hubs={hubs}
+            hubsReady={startup !== "loading"}
+            awayHubs={unreachableHubs.filter((u) => !hubs.some((h) => h.hub_url === u.hub_url)).map((u) => u.hub_name || u.hub_url)}
             activeHubId={activeHubId}
             publicKey={publicKey}
             blockedUsers={blockedUsers}

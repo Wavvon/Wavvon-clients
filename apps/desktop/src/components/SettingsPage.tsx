@@ -45,6 +45,8 @@ export interface SettingsPageProps {
   onHubProfileSaved?: (hubId: string) => void;
   onClose: () => void;
   hubs: Hub[];
+  hubsReady: boolean;
+  awayHubs: string[];
 
   themes: ThemesController;
   activeHubId: string | null;
@@ -130,6 +132,8 @@ export function SettingsPage(props: SettingsPageProps) {
         {section === "profile" && (
           <ProfileTab
             hubs={props.hubs}
+            hubsReady={props.hubsReady}
+            awayHubs={props.awayHubs}
             publicKey={props.publicKey}
             actions={profileEditorActions}
             onHubProfileSaved={props.onHubProfileSaved}

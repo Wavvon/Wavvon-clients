@@ -16,7 +16,7 @@ export function newId(): string {
 export class SendIds {
   private readonly unsure = new Map<string, { what: string; id: string }>();
 
-  async send<T>(place: string, what: unknown, run: (id: string) => Promise<T>): Promise<T> {
+  async send<T>(place: string, what: unknown, run: (id: string) => Promise<T>) {
     const key = JSON.stringify(what);
     const failed = this.unsure.get(place);
     // Taken while it runs: the same words sent twice in a row are two messages.

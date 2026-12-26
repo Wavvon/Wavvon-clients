@@ -44,15 +44,17 @@ export function FriendsModal({ actions, onClose, onToast, onMessage }: Props) {
   const [addHubUrl, setAddHubUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Apart from what an action was answered: it goes as soon as the hub answers again.
+  const [listError, setListError] = useState<string | null>(null);
 
   async function reload() {
-    setError(null);
     try {
       const [f, p] = await Promise.all([actions.listFriends(), actions.listPendingFriendRequests()]);
       setFriends(f);
       setPending(p);
+      setListError(null);
     } catch (e) {
-      setError(errorText(e));
+      setListError(errorText(e));
     } finally {
       setLoading(false);
     }
@@ -64,7 +66,7 @@ export function FriendsModal({ actions, onClose, onToast, onMessage }: Props) {
     void reload();
     const again = setInterval(() => {
       Promise.all([actions.listFriends(), actions.listPendingFriendRequests()])
-        .then(([f, p]) => { setFriends(f); setPending(p); })
+        .then(([f, p]) => { setFriends(f); setPending(p); setListError(null); })
         .catch(() => {});
     }, REFRESH_MS);
     return () => clearInterval(again);
@@ -118,7 +120,7 @@ export function FriendsModal({ actions, onClose, onToast, onMessage }: Props) {
         >
           <h3 id="friends-title">{t("friends.title")}</h3>
 
-          {error && <div className="error" style={{ marginBottom: "var(--space-2)" }}>{identityErrorText(error)}</div>}
+          {(error ?? listError) && <div className="error" style={{ marginBottom: "var(--space-2)" }}>{identityErrorText(error ?? listError)}</div>}
 
           <div className="settings-section">
             <label className="settings-label" htmlFor="friend-add-key">{t("friends.add.label")}</label>
@@ -169,7 +171,7 @@ export function FriendsModal({ actions, onClose, onToast, onMessage }: Props) {
 
               <div className="settings-section">
                 <label className="settings-label">{t("friends.list.label", { count: friends.length })}</label>
-                {friends.length === 0 ? (
+                {listError && friends.length === 0 ? null : friends.length === 0 ? (
                   <p className="muted">{t("friends.empty")}</p>
                 ) : (
                   <ul className="friend-list">
