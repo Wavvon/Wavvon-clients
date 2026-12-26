@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
 
 interface Props {
   trigger: React.ReactNode;
@@ -10,12 +10,16 @@ export function HoverSubmenu({ trigger, children, triggerClassName }: Props) {
   const groupRef = useRef<HTMLDivElement>(null);
   const itemsRef = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<React.CSSProperties>({});
+  // Opened by the keyboard. CSS alone would close it in the instant the focus
+  // goes from the trigger to an entry, and the entry would lose it.
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => { if (open) place(); }, [open]);
 
   // Placed on the screen, not in the menu: a menu that scrolls would cut it off.
   function place() {
     if (!groupRef.current || !itemsRef.current) return;
     const rect = groupRef.current.getBoundingClientRect();
-    // Shown by :hover or by the keyboard focus already, so it can be measured.
+    // Shown already, so it can be measured.
     const { offsetWidth: submenuWidth, offsetHeight: height } = itemsRef.current;
     // Lifted by what would fall below the window, never above its top.
     const top = Math.max(0, Math.min(rect.top, window.innerHeight - height - 8));
@@ -41,9 +45,10 @@ export function HoverSubmenu({ trigger, children, triggerClassName }: Props) {
   return (
     <div
       ref={groupRef}
-      className={`hover-submenu-group ${triggerClassName ?? ""}`}
+      className={`hover-submenu-group${open ? " open" : ""} ${triggerClassName ?? ""}`}
       onMouseEnter={place}
-      onFocus={place}
+      onFocus={(e) => { if (e.target.matches(":focus-visible")) setOpen(true); }}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}
       onKeyDown={handleKeyDown}
     >
       <div className="hover-submenu-trigger">{trigger}</div>

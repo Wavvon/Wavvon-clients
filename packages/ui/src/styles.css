@@ -6996,7 +6996,7 @@ select:focus-visible {
 }
 
 .hover-submenu-group:hover .hover-submenu-items,
-.hover-submenu-group:has(:focus-visible) .hover-submenu-items {
+.hover-submenu-group.open .hover-submenu-items {
   display: block;
 }
 
