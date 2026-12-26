@@ -31,13 +31,14 @@ export async function submitLobbyPow(powProof: string): Promise<SubmitPowResult>
 // the socket yet" — the lobby screen's own /lobby/status poll and the
 // regular 403 fallback in loadHubData() correct any false positive (e.g. an
 // owner on a hub with a PoW gate) on the very next load.
-export async function probeSessionScope(hubUrl: string, token: string): Promise<"member" | "lobby"> {
+export async function probeSessionScope(hubUrl: string, token: string): Promise<"member" | "lobby" | "ended"> {
   try {
     // One attempt bounded at 10 s, no re-login: startup restore waits on
     // this probe for every saved hub, so a dead hub must fail fast.
-    const { data, error } = await publicHub(hubUrl, 10_000).GET("/lobby/status", {
+    const { data, error, response } = await publicHub(hubUrl, 10_000).GET("/lobby/status", {
       headers: { Authorization: `Bearer ${token}` },
     });
+    if (response.status === 401) return "ended";
     // As before: a JSON answer is "member" only when it says so; a body that
     // is not JSON (an older hub's 404) means no lobby feature at all.
     if (data) return data.status === "member" ? "member" : "lobby";

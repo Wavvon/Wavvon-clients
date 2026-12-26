@@ -58,7 +58,7 @@ export { useArrivedDraft } from "./hooks/useArrivedDraft";
 export type { PendingFile, PendingFilesState, TakenFiles } from "./hooks/usePendingFiles";
 export { StoredAttachment } from "./components/StoredAttachment";
 export { passphraseStrength, PASSPHRASE_STRENGTH_KEY } from "./utils/passphraseStrength";
-export { firstUnreadId } from "./utils/unreadCounts";
+export { countsToShow, firstUnreadId } from "./utils/unreadCounts";
 export { checkDmPeer, type DmPeerCheck } from "./utils/dmPeer";
 export { heardSpeakers } from "./utils/heardSpeakers";
 export { readFileAsB64 } from "./utils/attachments";

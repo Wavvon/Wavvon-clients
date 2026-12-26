@@ -20,6 +20,7 @@ export interface ChannelMessagesParams {
   hubsRef: RefObject<{ hub_id: string; hub_name: string }[]>;
   selectedChannelIdRef: RefObject<string | null>;
   myPresenceRef: RefObject<{ status: PresenceStatus }>;
+  view: "channels" | "dms";
   effectiveNotifyMode: (hubId: string, channelId: string) => NotifyMode;
   bumpUnread: (hubId: string, channelId: string, mention?: boolean) => void;
   clearUnread: (hubId: string, channelId: string) => void;
@@ -116,6 +117,7 @@ export function useChannelMessages({
   hubsRef,
   selectedChannelIdRef,
   myPresenceRef,
+  view,
   effectiveNotifyMode,
   bumpUnread,
   clearUnread,
@@ -156,10 +158,20 @@ export function useChannelMessages({
   // Set by "Mark as unread": leaving the channel must not mark it read again.
   const markedUnreadRef = useRef(false);
 
+  // Back from the direct messages: what came to the open channel is seen now.
+  useEffect(() => {
+    if (view !== "channels" || !selectedChannel || markedUnreadRef.current) return;
+    if (activeHubIdRef.current) clearUnread(activeHubIdRef.current, selectedChannel.id);
+    invoke("mark_channel_read", { channelId: selectedChannel.id }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view]);
+
   const [mentionPingEnabled, setMentionPingEnabledState] = useState<boolean>(() => {
     try { return localStorage.getItem("wavvon.mentionPing") !== "0"; } catch { return true; }
   });
   const mentionPingRef = useRef(mentionPingEnabled);
+  const viewRef = useRef(view);
+  viewRef.current = view;
   // The socket listeners below are registered once; the notify levels change
   // after that, so they must read the latest resolver, not the first one.
   const effectiveNotifyModeRef = useRef(effectiveNotifyMode);
@@ -302,7 +314,8 @@ export function useChannelMessages({
               mode: effectiveNotifyModeRef.current(hub_id, channel_id),
               own: message.sender === publicKeyRef.current,
               addressed,
-              inActiveChannel: isActiveChannel,
+              // Behind the direct messages the channel is open but not seen.
+              inActiveChannel: isActiveChannel && viewRef.current === "channels",
               dnd: myPresenceRef.current?.status === "dnd",
               focused: document.hasFocus(),
             });
@@ -312,7 +325,8 @@ export function useChannelMessages({
                 if (prev.some((m) => m.id === message.id)) return prev;
                 return [...prev, message];
               });
-            } else if (d.unread) {
+            }
+            if (d.unread) {
               bumpUnread(hub_id, channel_id, d.unreadMention);
               setFirstNotify(hub_id, channel_id, message.id);
             }

@@ -6995,7 +6995,8 @@ select:focus-visible {
   overflow-y: auto;
 }
 
-.hover-submenu-group:hover .hover-submenu-items {
+.hover-submenu-group:hover .hover-submenu-items,
+.hover-submenu-group:has(:focus-visible) .hover-submenu-items {
   display: block;
 }
 

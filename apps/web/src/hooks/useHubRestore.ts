@@ -5,10 +5,13 @@ import { startIdentityLayer } from "../platform/identityStatus";
 
 type WsHandlers = Parameters<typeof restorePersistedHubs>[0];
 
-// One reload per page load is enough to let pulled boot-time settings
-// (language, theme) take hold; the flag lives in sessionStorage so a
-// reload loop is impossible even if a pull somehow keeps reporting changes.
+// One reload per page the user loads is enough to let pulled settings (the
+// language, the list of hubs) take hold. The page that reload brings up finds
+// the flag and does not reload again, so a pull that somehow keeps reporting
+// changes cannot loop.
 const PREFS_RELOAD_FLAG = "wavvon.prefsReloaded";
+let mayReload = sessionStorage.getItem(PREFS_RELOAD_FLAG) === null;
+sessionStorage.removeItem(PREFS_RELOAD_FLAG);
 
 /** Hub restore on startup, once the identity is ready. Returns `hubsRestored`
  *  so the path-invite effect can tell "restored, and this is what we've got"
@@ -40,7 +43,8 @@ export function useHubRestore({
     if (prefsSyncRef.current || prefsSyncStarting.current) return;
     prefsSyncStarting.current = true;
     startPrefsSync(() => {
-      if (!sessionStorage.getItem(PREFS_RELOAD_FLAG)) {
+      if (mayReload) {
+        mayReload = false;
         sessionStorage.setItem(PREFS_RELOAD_FLAG, "1");
         window.location.reload();
       }

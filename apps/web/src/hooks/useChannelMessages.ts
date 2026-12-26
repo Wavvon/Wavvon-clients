@@ -20,6 +20,7 @@ import type { Channel, Message, Attachment, AllianceInfo, AllianceSharedChannel 
 
 export interface UseChannelMessagesParams {
   activeHubId: string | null;
+  view: "channels" | "dms";
   setView: (v: "channels" | "dms") => void;
   // App-side navigation on entering a channel/alliance channel (deselect the
   // DM conversation) — `setSelectedConversation` itself lives in useDms,
@@ -47,7 +48,7 @@ export interface UseChannelMessagesParams {
 // read — same ref objects every consumer already relied on before this hook
 // existed.
 export function useChannelMessages({
-  activeHubId, setView, clearConversationSelection, clearUnread, bumpUnread, publicKey,
+  activeHubId, view, setView, clearConversationSelection, clearUnread, bumpUnread, publicKey,
   selectedAllianceChannel, allianceMessages, clearSelectedAllianceChannel, selectAllianceChannel, sendAllianceMessage, sendAllianceVoice,
   onMessageSent, onError,
 }: UseChannelMessagesParams) {
@@ -79,6 +80,14 @@ export function useChannelMessages({
   const [firstUnreadId, setFirstUnreadId] = useState<string | null>(null);
   // Set by "Mark as unread": leaving the channel must not mark it read again.
   const markedUnreadRef = useRef(false);
+
+  // Back from the direct messages: what came to the open channel is seen now.
+  useEffect(() => {
+    if (view !== "channels" || !selectedChannel || !activeHubId || markedUnreadRef.current) return;
+    clearUnread(activeHubId, selectedChannel.id);
+    markChannelRead(selectedChannel.id).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view]);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const messagesEndChannelRef = useRef<HTMLLIElement | null>(null);

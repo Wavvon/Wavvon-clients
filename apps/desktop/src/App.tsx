@@ -85,7 +85,7 @@ import { useSlashCommands } from "./hooks/useSlashCommands";
 import { SettingsPageContainer } from "./components/SettingsPageContainer";
 import { HubAdminContainer } from "./components/HubAdminContainer";
 import { AppModals } from "./components/AppModals";
-import { HubTopBar } from "@wavvon/ui";
+import { countsToShow, HubTopBar } from "@wavvon/ui";
 import { useSyncedHubLayout } from "./hooks/useSyncedHubLayout";
 import { useUserMenu } from "./hooks/useUserMenu";
 import { ChannelSidebarContainer } from "./components/ChannelSidebarContainer";
@@ -212,6 +212,9 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     return hubNotifyMode[hubId] ?? "all";
   }
 
+  const notifyModeRef = useRef(effectiveNotifyMode);
+  notifyModeRef.current = effectiveNotifyMode;
+
   /** Deadline of the timed mute deciding this channel's mode, if any: the
    *  level effectiveNotifyMode stopped at. */
   function muteUntil(hubId: string, channelId: string): number | undefined {
@@ -276,7 +279,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       if (seededHubs.current.has(h.hub_id)) continue;
       seededHubs.current.add(h.hub_id);
       invoke<{ channel_id: string; unread_count: number; mention_count?: number; shown?: boolean }[]>("get_unread_counts", { hubUrl: h.hub_url })
-        .then((counts) => seedUnreadFromServer(h.hub_id, counts))
+        .then((counts) => seedUnreadFromServer(h.hub_id, countsToShow(counts, (c) => notifyModeRef.current(h.hub_id, c))))
         .catch(() => seededHubs.current.delete(h.hub_id));
     }
   }, [hubs, seedUnreadFromServer]);
@@ -451,6 +454,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     hubsRef,
     selectedChannelIdRef,
     myPresenceRef,
+    view,
     effectiveNotifyMode,
     bumpUnread,
     clearUnread,
@@ -1110,7 +1114,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       if (activeHub) {
         const hubId = activeHub.hub_id;
         invoke<{ channel_id: string; unread_count: number; mention_count?: number; shown?: boolean }[]>("get_unread_counts")
-          .then((counts) => seedUnreadFromServer(hubId, counts))
+          .then((counts) => seedUnreadFromServer(hubId, countsToShow(counts, (c) => notifyModeRef.current(hubId, c))))
           .catch(() => {});
       }
       await loadAlliances();

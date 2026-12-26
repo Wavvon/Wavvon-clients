@@ -20,6 +20,7 @@ const REFUSED_RETRY_MS = 30_000;
 export interface UseWsHandlersParams {
   activeHubIdRef: RefObject<string | null>;
   hubsRef: RefObject<Hub[]>;
+  viewRef: RefObject<"channels" | "dms">;
   selectedChannelRef: RefObject<Channel | null>;
   meInfoRef: RefObject<MeInfo | null>;
   publicKeyRef: RefObject<string | null>;
@@ -81,7 +82,7 @@ export interface UseWsHandlersParams {
 // always sees the current one despite being defined inside the frozen memo.
 export function useWsHandlers(deps: UseWsHandlersParams) {
   const {
-    activeHubIdRef, hubsRef, selectedChannelRef, meInfoRef, publicKeyRef,
+    activeHubIdRef, hubsRef, viewRef, selectedChannelRef, meInfoRef, publicKeyRef,
     myPresenceRef, effectiveNotifyModeRef, mentionPingEnabledRef, whisperOptoutRef,
     setMessages, setStickToBottom, setNewWhileScrolledUp, bumpUnread,
     setUsers, setChannels, setHubs, setActiveHubTimezone, onRolesChanged, setVoicePartByChannel,
@@ -123,7 +124,8 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
             : "all",
           own: msg.sender === myPk,
           addressed,
-          inActiveChannel: isActiveChannel,
+          // Behind the direct messages the channel is open but not seen.
+          inActiveChannel: isActiveChannel && viewRef.current === "channels",
           dnd: myPresenceRef.current.status === "dnd",
           focused: typeof document !== "undefined" && document.hasFocus(),
         });

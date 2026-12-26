@@ -67,6 +67,21 @@ describe("SendIds", () => {
     expect(stored.b).toBeUndefined();
   });
 
+  it("knows a box again after a reload, when its file and its reply are gone", async () => {
+    let stored: string | null = null;
+    const kept = { read: () => stored, write: (v: string) => { stored = v; } };
+    const ids = new SendIds();
+    ids.keepIn(kept);
+    await ids.send("c", ["hi ", [["a.png", 1, 2]], "m1"], lost, true).catch(() => {});
+    const id = ids.failedId("c")!;
+    const after = () => { const r = new SendIds(); r.keepIn({ read: () => stored, write: () => {} }); return r; };
+    expect(await after().send("c", ["hi", [], undefined], sent, true)).toBe(id);
+    expect(await after().send("c", ["hello", [], undefined], sent, true)).not.toBe(id);
+    expect(await after().send("c", ["hi", [["b.png", 1, 2]], undefined], sent, true)).not.toBe(id);
+    // Taken out of the box by hand, without a reload: that is another message.
+    expect(await ids.send("c", ["hi", [], undefined], sent, true)).not.toBe(id);
+  });
+
   it("gives the same words sent twice in a row two ids", async () => {
     const ids = new SendIds();
     const [a, b] = await Promise.all([ids.send("c", "ok", sent), ids.send("c", "ok", sent)]);

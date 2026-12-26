@@ -1,7 +1,7 @@
 import type { SettingsTab } from "@components/settings/SettingsPage";
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { canOpenHubAdmin, withShown, useConfirm, useUnreadCounts, useNoticeToast, NoticeToast, ClockIcon, HubRefusedPanel, AdmissionChallenge, ApplicationPanel, ApplicationPreview } from "@wavvon/ui";
+import { canOpenHubAdmin, countsToShow, withShown, useConfirm, useUnreadCounts, useNoticeToast, NoticeToast, ClockIcon, HubRefusedPanel, AdmissionChallenge, ApplicationPanel, ApplicationPreview } from "@wavvon/ui";
 import { useNotificationPrefs } from "./hooks/useNotificationPrefs";
 import { useRemoveHubConfirm } from "./hooks/useRemoveHubConfirm";
 import { useTypingIndicators } from "./hooks/useTypingIndicators";
@@ -238,6 +238,8 @@ export default function App({ initialView }: AppProps = {}) {
 
   // === View ===
   const [view, setView] = useState<View>("channels");
+  const viewRef = useRef(view);
+  viewRef.current = view;
 
   // === Unread / notifications ===
   const unreadCounts = useUnreadCounts();
@@ -254,6 +256,7 @@ export default function App({ initialView }: AppProps = {}) {
   const channelMessages = useChannelMessages({
     activeHubId,
     setView,
+    view,
     clearConversationSelection,
     clearUnread,
     bumpUnread,
@@ -609,7 +612,7 @@ export default function App({ initialView }: AppProps = {}) {
       if (seededHubs.current.has(h.hub_id) || !getSession(h.hub_id)) continue;
       seededHubs.current.add(h.hub_id);
       getUnreadCountsFor(h.hub_id)
-        .then((counts) => seedUnreadFromServer(h.hub_id, counts))
+        .then((counts) => seedUnreadFromServer(h.hub_id, countsToShow(counts, (c) => effectiveNotifyModeRef.current(h.hub_id, c))))
         .catch(() => seededHubs.current.delete(h.hub_id));
     }
   }, [hubs, seedUnreadFromServer]);
@@ -633,7 +636,7 @@ export default function App({ initialView }: AppProps = {}) {
   loadHubDataRef.current = loadHubData;
 
   const { stableHandlers, stableHandlersRef } = useWsHandlers({
-    activeHubIdRef, hubsRef, selectedChannelRef, meInfoRef, publicKeyRef,
+    activeHubIdRef, hubsRef, viewRef, selectedChannelRef, meInfoRef, publicKeyRef,
     myPresenceRef, effectiveNotifyModeRef, mentionPingEnabledRef, whisperOptoutRef,
     setMessages, setStickToBottom, setNewWhileScrolledUp, bumpUnread,
     setUsers, setChannels, setHubs, setActiveHubTimezone,
@@ -814,7 +817,7 @@ export default function App({ initialView }: AppProps = {}) {
       if (dmBlocks.status === "fulfilled" && dmBlocks.value) setBlockedUsers(new Set(dmBlocks.value));
       const hubId = getActiveHubId();
       if (hubId) {
-        getUnreadCounts().then((counts) => seedUnreadFromServer(hubId, counts)).catch(() => {});
+        getUnreadCounts().then((counts) => seedUnreadFromServer(hubId, countsToShow(counts, (c) => effectiveNotifyModeRef.current(hubId, c)))).catch(() => {});
       }
       if (typeof Notification !== "undefined" && Notification.permission === "default") {
         Notification.requestPermission().catch(() => {});

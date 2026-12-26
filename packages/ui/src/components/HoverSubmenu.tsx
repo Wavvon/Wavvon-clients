@@ -12,10 +12,10 @@ export function HoverSubmenu({ trigger, children, triggerClassName }: Props) {
   const [at, setAt] = useState<React.CSSProperties>({});
 
   // Placed on the screen, not in the menu: a menu that scrolls would cut it off.
-  function handleMouseEnter() {
+  function place() {
     if (!groupRef.current || !itemsRef.current) return;
     const rect = groupRef.current.getBoundingClientRect();
-    // Shown by :hover already, so it can be measured.
+    // Shown by :hover or by the keyboard focus already, so it can be measured.
     const { offsetWidth: submenuWidth, offsetHeight: height } = itemsRef.current;
     // Lifted by what would fall below the window, never above its top.
     const top = Math.max(0, Math.min(rect.top, window.innerHeight - height - 8));
@@ -24,11 +24,27 @@ export function HoverSubmenu({ trigger, children, triggerClassName }: Props) {
     else setAt({ top: rect.bottom, left: rect.left });
   }
 
+  function handleKeyDown(e: React.KeyboardEvent) {
+    const items = [...(itemsRef.current?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? [])];
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    let to: HTMLElement | null | undefined;
+    if (at < 0) {
+      if (e.key === "ArrowRight" || e.key === "Enter" || e.key === " ") to = items[0];
+    } else if (e.key === "ArrowLeft") to = groupRef.current?.querySelector<HTMLElement>(".hover-submenu-trigger button");
+    else if (e.key === "ArrowDown") to = items[(at + 1) % items.length];
+    else if (e.key === "ArrowUp") to = items[(at + items.length - 1) % items.length];
+    if (!to) return;
+    e.preventDefault();
+    to.focus();
+  }
+
   return (
     <div
       ref={groupRef}
       className={`hover-submenu-group ${triggerClassName ?? ""}`}
-      onMouseEnter={handleMouseEnter}
+      onMouseEnter={place}
+      onFocus={place}
+      onKeyDown={handleKeyDown}
     >
       <div className="hover-submenu-trigger">{trigger}</div>
       <div

@@ -13,6 +13,18 @@ interface Unsure {
   what: string;
   id: string;
   draft: boolean;
+  /** Read back after a reload: of what was sent, the box still has the text only. */
+  restored?: boolean;
+}
+
+/** The text of what was sent; a chat sends [text, files, reply]. */
+function textOf(what: unknown): string | null {
+  return Array.isArray(what) && typeof what[0] === "string" ? what[0].trim() : null;
+}
+
+/** Whether `what` is a chat's text and nothing else. */
+function onlyText(what: unknown): boolean {
+  return Array.isArray(what) && what.slice(1).every((x) => x == null || (Array.isArray(x) && x.length === 0));
 }
 
 /** Where one account's unsent ids are kept on this device. */
@@ -35,6 +47,7 @@ export class SendIds {
     this.kept = kept;
     try {
       this.unsure = new Map(Object.entries(JSON.parse(kept.read() ?? "{}") as Record<string, Unsure>));
+      for (const u of this.unsure.values()) u.restored = true;
     } catch {
       this.unsure = new Map();
     }
@@ -52,7 +65,9 @@ export class SendIds {
     const failed = unsure.get(place);
     // Taken while it runs: the same words sent twice in a row are two messages.
     unsure.delete(place);
-    const id = failed?.what === key ? failed.id : newId();
+    const again = !!failed && (failed.what === key
+      || (!!failed.restored && onlyText(what) && !!textOf(what) && textOf(what) === textOf(JSON.parse(failed.what))));
+    const id = again ? failed.id : newId();
     try {
       const sent = await run(id);
       if (failed && this.unsure === unsure) this.save();
@@ -68,8 +83,7 @@ export class SendIds {
   arrived(place: string, text: string, items: { id: string }[]): boolean {
     const failed = this.unsure.get(place);
     if (!failed || !text.trim() || !items.some((m) => m.id === failed.id)) return false;
-    const what = JSON.parse(failed.what) as unknown;
-    return Array.isArray(what) && typeof what[0] === "string" && what[0].trim() === text.trim();
+    return textOf(JSON.parse(failed.what)) === text.trim();
   }
 
   /** The id of the last send to `place` that failed. */
