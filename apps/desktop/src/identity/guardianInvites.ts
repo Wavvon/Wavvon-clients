@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import i18n from "@wavvon/i18n";
+import { withAnswer } from "@wavvon/ui";
 import type { GuardianAnswer, DmGuardian, GuardianInvite } from "@wavvon/ui";
 import type { Conversation, DmMessageFull, Friend } from "../types";
 import {
@@ -159,8 +160,10 @@ export async function checkGuardianAnswers(conversationId?: string): Promise<voi
 
 // ---- the friend ----
 
-export function guardianAnswers(): Record<string, GuardianAnswer> {
-  return readSynced<GuardianAnswer>(GUARDIAN_ANSWERS_KEY);
+/** How this identity answered each inviter, invitation by invitation. */
+export function guardianAnswers(): Record<string, GuardianAnswer[]> {
+  // One answer per person was kept before.
+  return Object.fromEntries(Object.entries(readSynced<unknown>(GUARDIAN_ANSWERS_KEY)).filter((e): e is [string, GuardianAnswer[]] => Array.isArray(e[1])));
 }
 
 export async function answerGuardianInvite(conversationId: string, inviterId: string, accept: boolean, invitedAt: number): Promise<void> {
@@ -174,5 +177,5 @@ export async function answerGuardianInvite(conversationId: string, inviterId: st
   }).catch((e: unknown) => {
     throw sendError(e);
   });
-  save(GUARDIAN_ANSWERS_KEY, { ...guardianAnswers(), [inviterId]: { answer: accept ? "accepted" : "declined", invitedAt } });
+  save(GUARDIAN_ANSWERS_KEY, { ...guardianAnswers(), [inviterId]: withAnswer(guardianAnswers()[inviterId], { answer: accept ? "accepted" : "declined", invitedAt }) });
 }

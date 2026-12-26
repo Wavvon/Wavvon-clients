@@ -184,7 +184,7 @@ interface Props {
   dmSecurity?: DmSecurityState | null;
   onAcceptDmIdentity?: (identityId: string) => void;
   onAcceptDmDevice?: (identityId: string, deviceId: string) => void;
-  dmGuardianAnswers?: Record<string, GuardianAnswer>;
+  dmGuardianAnswers?: Record<string, GuardianAnswer[]>;
   onDmGuardianAnswer?: (inviterId: string, accept: boolean, invitedAt: number) => Promise<void>;
   onSendDmItem?: (conversationId: string, item: DmItemMessage) => Promise<void>;
   onSendDmVoice?: (file: File) => Promise<void>;

@@ -419,7 +419,10 @@ async function read(): Promise<IdentityStatus | null> {
       const before = open.some((v) => v.earlier) ? await getEarlierRecoveryPolicies(hub, keys.identityId, CALL).catch(() => []) : [];
       for (const v of open) {
         const under = before.find((e) => recoveryPolicyHash(e.policy) === v.request.policy_hash)?.policy;
-        recoveries.set(v.request_hash, recoveryView(v, under ?? policy ?? null, hub));
+        // The hub that answered may only have a copy.
+        const named = under ?? (policy as RecoveryPolicy | null | undefined) ?? null;
+        const runs = named?.home_hubs.find((h) => h.hub_pubkey === v.request.running_hub)?.url;
+        recoveries.set(v.request_hash, recoveryView(v, named, runs ?? hub));
       }
     }
   }

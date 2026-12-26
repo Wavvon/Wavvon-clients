@@ -106,9 +106,20 @@ export interface GuardianAnswer {
   invitedAt: number;
 }
 
-/** The answer to the invitation sent at `sentAt`: a newer one still waits for its own. */
-export function answerTo(a: GuardianAnswer | undefined, sentAt: number): GuardianAnswer["answer"] | undefined {
-  return a && a.invitedAt >= sentAt ? a.answer : undefined;
+/** The answer to the invitation sent at `sentAt`: its own, or the next one
+ *  given if it was passed over. A newer invitation still waits for its own. */
+export function answerTo(answers: GuardianAnswer[] | undefined, sentAt: number): GuardianAnswer["answer"] | undefined {
+  return answers?.filter((a) => a.invitedAt >= sentAt).sort((a, b) => a.invitedAt - b.invitedAt)[0]?.answer;
+}
+
+/** What was answered before, with this answer added. */
+export function withAnswer(answers: GuardianAnswer[] | undefined, given: GuardianAnswer): GuardianAnswer[] {
+  return [...(answers ?? []).filter((a) => a.invitedAt !== given.invitedAt), given];
+}
+
+/** This device was unlinked from the identity: what it still holds is no longer its own. */
+export function isCutOff(s: IdentityStatus | null | undefined): boolean {
+  return !!s?.notices.some((n) => n.kind === "device_detached");
 }
 
 /** The identity as the settings and the banners read it. */

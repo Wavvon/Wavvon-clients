@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { formatRelative } from "@wavvon/core";
 import type { DeviceView, IdentityStatus } from "../../../identityTypes";
-import { DEFAULT_IDLE_DAYS, IDLE_DAY_CHOICES } from "../../../identityTypes";
+import { DEFAULT_IDLE_DAYS, IDLE_DAY_CHOICES, isCutOff } from "../../../identityTypes";
 import { SettingsCard } from "../voice/SettingsCard";
 import { SettingsListRow } from "../SettingsListRow";
 import { hubErrorText } from "../../../utils/hubErrorText";
@@ -51,6 +51,7 @@ export function DevicesPage(props: Props) {
   const [confirmRemove, setConfirmRemove] = useState(false);
 
   const noHub = !status || (status.homeHubs !== null && status.homeHubs.length === 0);
+  const cutOff = isCutOff(status);
   const isMaster = !!status?.isMaster;
   const master = status?.masterLabel ?? t("identity.master_unknown");
   const name = (d: DeviceView) => aliases?.[d.subkey] ?? (d.label || t("settings.devices.page.unnamed"));
@@ -68,12 +69,13 @@ export function DevicesPage(props: Props) {
           </div>
         </div>
       )}
-      {!noHub && !isMaster && <p className="st-lead">{t("devices.page.slave", { master })}</p>}
+      {!noHub && !isMaster && !cutOff && <p className="st-lead">{t("devices.page.slave", { master })}</p>}
 
       <div className="vs-group">
         <h2 className="vs-group-title">{t("settings.devices.page.linked")}</h2>
         <SettingsCard>
-          {!noHub && devices === null && !error && <p className="muted vs-row">{t("modal.loading")}</p>}
+          {cutOff && <p className="muted vs-row">{t("identity.notice.detached")}</p>}
+          {!noHub && !cutOff && devices === null && !error && <p className="muted vs-row">{t("modal.loading")}</p>}
           {devices?.map((d) => (
             <SettingsListRow
               key={d.deviceId}
@@ -136,7 +138,7 @@ export function DevicesPage(props: Props) {
           ))}
         </SettingsCard>
         {props.transferFlow}
-        {error && <p className="vs-error" role="alert">{hubErrorText(error)}</p>}
+        {error && !cutOff && <p className="vs-error" role="alert">{hubErrorText(error)}</p>}
       </div>
 
       <div className="vs-group">

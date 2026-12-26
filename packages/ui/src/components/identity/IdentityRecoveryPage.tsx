@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatPubkey } from "@wavvon/core";
 import type { GuardianKind, GuardianView, IdentityStatus } from "../../identityTypes";
-import { GUARDIAN_KIND_KEY, GUARDIAN_KIND_TITLE_KEY, identityNeedsAttention, policyNamesOtherHubs, policyOnNoHub } from "../../identityTypes";
+import { GUARDIAN_KIND_KEY, GUARDIAN_KIND_TITLE_KEY, identityNeedsAttention, isCutOff, policyNamesOtherHubs, policyOnNoHub } from "../../identityTypes";
 import { SettingsCard } from "../settings/voice/SettingsCard";
 import { SettingsListRow } from "../settings/SettingsListRow";
 import { RecoverySetupWizard, type HubOption, type RecoverySetupActions } from "./RecoverySetupWizard";
@@ -73,6 +73,7 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
   const noHub = status.homeHubs !== null && status.homeHubs.length === 0;
   const policy = status.policy;
   const locked = status.recoveries.some((r) => r.locked);
+  const cutOff = isCutOff(status);
   const editReason = !status.isMaster ? t("identity.page.managed_by", { master }) : locked ? t("identity.page.locked") : null;
 
   // The wizard starts from the home hubs: opened before they are read, it
@@ -211,10 +212,10 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
           <SettingsListRow title={t("identity.page.identity_id")} description={<code>{formatPubkey(status.identityId)}</code>} />
           <SettingsListRow
             title={status.deviceLabel || t("identity.page.this_device")}
-            description={status.isMaster ? t("identity.page.this_is_master") : t("identity.page.this_is_linked", { master })}
+            description={cutOff ? t("identity.notice.detached") : status.isMaster ? t("identity.page.this_is_master") : t("identity.page.this_is_linked", { master })}
           >
-            <span className={`device-badge ${status.isMaster ? "device-badge-master" : ""}`}>
-              {status.isMaster ? t("identity.badge.master") : t("identity.badge.linked")}
+            <span className={`device-badge ${status.isMaster && !cutOff ? "device-badge-master" : ""}`}>
+              {cutOff ? t("identity.badge.unlinked") : status.isMaster ? t("identity.badge.master") : t("identity.badge.linked")}
             </span>
           </SettingsListRow>
         </SettingsCard>

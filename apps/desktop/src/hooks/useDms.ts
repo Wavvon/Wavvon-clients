@@ -255,6 +255,8 @@ export function useDms({
 
   const [guardianAnswers, setGuardianAnswers] = useState(readGuardianAnswers);
   useEffect(() => onGuardianInvitesChanged(() => setGuardianAnswers(readGuardianAnswers())), []);
+  // They are kept per account, and which one this is comes with the first status.
+  useEffect(() => onIdentityStatus(() => setGuardianAnswers(readGuardianAnswers())), []);
   // An answer that came while this device was closed.
   useEffect(() => { void checkGuardianAnswers().catch(() => {}); }, [accountId]);
 
