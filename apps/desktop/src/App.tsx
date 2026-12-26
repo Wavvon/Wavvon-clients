@@ -1605,7 +1605,12 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
               hubNotifyMode={hubNotifyMode}
               lobbyHubIds={lobbyHubIds}
               voiceHubId={voice.voiceHubId}
-              onSwitchToDms={() => { if (!hasActiveHub) return; setView("dms"); loadConversations(); }}
+              onSwitchToDms={() => {
+                // While the hubs are still connecting the list comes with the home hubs.
+                if (hasActiveHub) loadConversations();
+                else if (startup !== "loading") return;
+                setView("dms");
+              }}
               onOpenActivity={() => (activity.open ? activity.close() : activity.openPanel())}
               activityOpen={activity.open}
               activityAttention={!!identityStatus?.approvals.some((a) => !a.over)}
