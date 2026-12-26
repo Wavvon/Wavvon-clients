@@ -6980,8 +6980,7 @@ select:focus-visible {
 
 .hover-submenu-items {
   display: none;
-  position: absolute;
-  top: 0;
+  position: fixed;
   min-width: 160px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -6998,20 +6997,6 @@ select:focus-visible {
 
 .hover-submenu-group:hover .hover-submenu-items {
   display: block;
-}
-
-.hover-submenu-right .hover-submenu-items {
-  left: 100%;
-}
-
-.hover-submenu-left .hover-submenu-items {
-  right: 100%;
-  left: auto;
-}
-
-.hover-submenu-below .hover-submenu-items {
-  top: 100%;
-  left: 0;
 }
 
 .context-menu-submenu .context-menu-subitem {

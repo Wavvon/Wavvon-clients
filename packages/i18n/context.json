@@ -678,7 +678,7 @@
     }
   },
   "hub.remove.title": {
-    "note": "Title of the confirmation for taking a hub off this device.",
+    "note": "Title of the confirmation for taking a hub off the list of hubs, on this device and, through the home hub, on the others.",
     "placeholders": {
       "hub": "name of the hub"
     }
