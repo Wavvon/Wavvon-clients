@@ -32,7 +32,7 @@ import {
   typingForScope,
 } from "@wavvon/ui";
 import {
-  listHubEmojis, getThreadReplies, muteUser, kickUser, banUser, unbanUser, getPolls, createPoll, sendAppJoin,
+  listHubEmojis, getThreadReplies, muteUser, kickUser, banUser, unbanUser, timeoutMember, getPolls, createPoll, sendAppJoin,
   pinMessage, unpinMessage, getPins, votePoll, deletePoll, fetchLinkPreview, reportMessage,
   forumListPosts, forumGetPost, forumCreatePost, forumEditPost, forumDeletePost,
   forumCreateReply, forumEditReply, forumDeleteReply, forumPinPost, forumLockPost,
@@ -101,18 +101,13 @@ const forumActions: ForumActions = {
   deleteTag: (tagId) => forumDeleteTag(tagId),
 };
 
-async function moderateAuthor(kind: "mute" | "kick" | "ban", pubkey: string) {
-  await (kind === "mute" ? muteUser : kind === "kick" ? kickUser : banUser)(pubkey);
-}
-
 const messageRowActions: MessageRowActions = {
   pinMessage, unpinMessage, votePoll, deletePoll, sendAppJoin, reportMessage,
   // The shared message list is given no token on web, and an empty bearer
   // got every preview a 401. Previews come from the active hub (clients#233).
   fetchLinkPreview: (hubUrl, url, token) => fetchLinkPreview(hubUrl, url, token || activeSession().token),
-  muteUser: (pubkey) => moderateAuthor("mute", pubkey),
-  kickUser: (pubkey) => moderateAuthor("kick", pubkey),
-  banUser: (pubkey) => moderateAuthor("ban", pubkey),
+  muteUser, kickUser, banUser,
+  timeoutUser: (pubkey, seconds) => timeoutMember(pubkey, seconds, null),
 };
 
 function loadExpandedThreads(channelId: string): Set<string> {

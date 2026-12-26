@@ -2793,6 +2793,12 @@
           "markdownDescription": "Enables the sync_default_profile command without any pre-configured scope."
         },
         {
+          "description": "Enables the sync_saved_hubs command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sync-saved-hubs",
+          "markdownDescription": "Enables the sync_saved_hubs command without any pre-configured scope."
+        },
+        {
           "description": "Enables the synced_setting_get command without any pre-configured scope.",
           "type": "string",
           "const": "allow-synced-setting-get",
@@ -5455,6 +5461,12 @@
           "type": "string",
           "const": "deny-sync-default-profile",
           "markdownDescription": "Denies the sync_default_profile command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sync_saved_hubs command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sync-saved-hubs",
+          "markdownDescription": "Denies the sync_saved_hubs command without any pre-configured scope."
         },
         {
           "description": "Denies the synced_setting_get command without any pre-configured scope.",

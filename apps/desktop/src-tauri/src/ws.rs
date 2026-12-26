@@ -27,7 +27,6 @@ const OPEN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 fn frame_of(cmd: WsCommand) -> Option<serde_json::Value> {
     let typed = match cmd {
         WsCommand::Subscribe(channel_id) => ClientMessage::Subscribe { channel_id },
-        WsCommand::Unsubscribe(channel_id) => ClientMessage::Unsubscribe { channel_id },
         // Run by the loop, which holds the stream the room takes.
         WsCommand::JoinVoice(_) => return None,
         WsCommand::Typing { channel_id, typing } => ClientMessage::Typing { channel_id, typing },

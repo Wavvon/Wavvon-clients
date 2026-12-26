@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import App, { type OnboardingExit } from "./App";
 import { OnboardingFrame, ProfileEditorSection, InterestsStep, HubSuggestions, hubInterestsOrDefault, saveHubInterests, type HubInterests } from "@wavvon/ui";
@@ -27,6 +27,7 @@ export default function AccountRoot() {
   const { t, i18n } = useTranslation();
   const [accounts, setAccounts] = useState<AccountSummary[] | null>(null);
   const [activeAccountId, setActiveAccountId] = useState<string | null>(null);
+  const openId = useRef<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The first account on this device goes through the profile step, as on web.
   const [profileStep, setProfileStep] = useState(false);
@@ -35,16 +36,25 @@ export default function AccountRoot() {
   const [interests, setInterests] = useState<HubInterests>(() => hubInterestsOrDefault(i18n.language));
   const [onboardingExit, setOnboardingExit] = useState<OnboardingExit | undefined>(undefined);
 
+  function open(id: string | null) {
+    if (id !== openId.current) {
+      openId.current = id;
+      const key = `wavvon:acct:${id ?? ""}:wavvon.unsentIds`;
+      sendIds.keepIn({ read: () => localStorage.getItem(key), write: (v) => localStorage.setItem(key, v) });
+    }
+    setActiveAccountId(id);
+  }
+
   async function refresh() {
     const list = await listAccounts();
     setAccounts(list);
-    setActiveAccountId(list.find((a) => a.is_active)?.id ?? list[0]?.id ?? null);
+    open(list.find((a) => a.is_active)?.id ?? list[0]?.id ?? null);
   }
 
   useEffect(() => {
     // The shell's identity events reach the status store for whichever account is active.
     listenIdentityEvents();
-    setInPlaceSwitchHandler(({ id }) => { resetIdentityStatus(); sendIds.clear(); setOnboardingExit(undefined); setActiveAccountId(id); });
+    setInPlaceSwitchHandler(({ id }) => { resetIdentityStatus(); setOnboardingExit(undefined); open(id); });
     refresh().catch((e) => setError(String(e)));
     return () => setInPlaceSwitchHandler(null);
   }, []);

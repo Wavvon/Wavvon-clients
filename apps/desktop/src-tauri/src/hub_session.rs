@@ -322,6 +322,16 @@ pub(crate) struct UnreachableHub {
     error: String,
 }
 
+impl UnreachableHub {
+    pub(crate) fn of(hub: &SavedHub, error: String) -> Self {
+        UnreachableHub {
+            hub_name: hub.hub_name.clone(),
+            hub_url: hub.hub_url.clone(),
+            error,
+        }
+    }
+}
+
 /// A saved hub that came back under an unendorsed key: forgotten, and for the
 /// member to join as a new hub if they want to.
 #[derive(serde::Serialize)]
@@ -373,6 +383,29 @@ pub(crate) async fn keep_home_hubs(
     std::fs::write(&path, json).map_err(|e| format!("Write failed: {e}"))
 }
 
+/// Signs in to a hub another device of this person already joined.
+pub(crate) async fn connect_saved_hub(
+    hub: &SavedHub,
+    state: &State<'_, AppState>,
+    app: &AppHandle,
+) -> Result<(), String> {
+    match connect_hub(
+        hub.hub_url.clone(),
+        None,
+        None,
+        Some(&hub.hub_id),
+        state,
+        app,
+    )
+    .await
+    {
+        Ok(_) => Ok(()),
+        Err(LoginError::Failed(error)) => Err(error),
+        // The next start offers it again as the new hub it is.
+        Err(LoginError::HubIdentityChanged) => Err("the hub was reinstalled".to_string()),
+    }
+}
+
 #[tauri::command]
 pub(crate) async fn auto_connect_saved(
     state: State<'_, AppState>,
@@ -422,11 +455,7 @@ pub(crate) async fn auto_connect_saved(
                     path,
                 ));
             }
-            unreachable.push(UnreachableHub {
-                hub_name: hub.hub_name.clone(),
-                hub_url: hub.hub_url.clone(),
-                error,
-            });
+            unreachable.push(UnreachableHub::of(hub, error));
         }
     }
 

@@ -417,8 +417,6 @@ export function useChannelMessages({
       if (!markedUnreadRef.current) {
         invoke("mark_channel_read", { channelId: selectedChannel.id }).catch(() => {});
       }
-      await invoke("unsubscribe_channel", { channelId: selectedChannel.id });
-      if (seq !== openSeqRef.current) return;
     }
     markedUnreadRef.current = false;
     setFirstUnreadId(null);
@@ -458,17 +456,10 @@ export function useChannelMessages({
   }
 
   async function selectAllianceChannel(alliance: AllianceInfo, ch: AllianceSharedChannel) {
-    // Desktop subscribes per channel, so leaving one is an explicit step —
-    // this is the platform half that stays here while the alliance half went
-    // to the shared hook. (A branch that opened a shared channel as a local
-    // one went with the merge: ChannelSidebar lists only channels with no
-    // local match, so it could never fire.)
-    const seq = ++openSeqRef.current;
-    if (selectedChannel) {
-      await invoke("unsubscribe_channel", { channelId: selectedChannel.id });
-      if (seq !== openSeqRef.current) return;
-      setSelectedChannel(null);
-    }
+    // The channel left behind stays subscribed: its unread marks and mentions
+    // come from the same events.
+    openSeqRef.current++;
+    setSelectedChannel(null);
     // The box held the channel's draft, which is saved under that channel.
     const hubId = activeHubIdRef.current;
     setInputText(hubId ? loadDraft(allianceDraftKey(hubId, alliance.id, ch.channel_id)) : "");
@@ -516,7 +507,7 @@ export function useChannelMessages({
           attachmentIds: uploaded.length ? uploaded.map((a) => a.id) : null,
           replyTo: reply?.id ?? null,
         });
-      });
+      }, true);
       taken.sent();
       if (seq === openSeqRef.current) setMessages((prev) => {
         if (prev.some((m) => m.id === msg.id)) return prev;

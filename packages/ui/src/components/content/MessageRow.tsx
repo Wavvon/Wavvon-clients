@@ -56,7 +56,9 @@ export interface MessageRowActions {
   fetchLinkPreview: (hubUrl: string, url: string, token?: string | null) => Promise<LinkPreview>;
   muteUser: (pubkey: string) => Promise<void>;
   kickUser: (pubkey: string) => Promise<void>;
-  banUser: (pubkey: string) => Promise<void>;
+  /** For good, or for `seconds`. */
+  banUser: (pubkey: string, seconds?: number) => Promise<void>;
+  timeoutUser: (pubkey: string, seconds: number) => Promise<void>;
   reportMessage?: (messageId: string, reason: string) => Promise<void>;
   /** Move the reader's marker back to just before this message. Absent on a
    * hub without `channels.markunread`, which would mark the channel read. */
@@ -301,6 +303,7 @@ export function MessageRow({
       onMute={actions.muteUser}
       onKick={actions.kickUser}
       onBan={actions.banUser}
+      onTimeout={actions.timeoutUser}
     />
   ) : null;
 

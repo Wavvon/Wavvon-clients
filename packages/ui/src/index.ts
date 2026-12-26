@@ -54,6 +54,7 @@ export { ownerHub, refuseOversizeShared, refuseOversize, smallerCap, uploadCapOf
 export { mergeMissedMessages } from "./utils/mergeMissedMessages";
 export { useDmDrafts, type DmDraft } from "./hooks/useDmDrafts";
 export { usePendingFiles } from "./hooks/usePendingFiles";
+export { useArrivedDraft } from "./hooks/useArrivedDraft";
 export type { PendingFile, PendingFilesState, TakenFiles } from "./hooks/usePendingFiles";
 export { StoredAttachment } from "./components/StoredAttachment";
 export { passphraseStrength, PASSPHRASE_STRENGTH_KEY } from "./utils/passphraseStrength";

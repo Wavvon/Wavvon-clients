@@ -110,6 +110,7 @@ import {
   getMe,
   listChannels,
   muteUser,
+  timeoutMember,
   kickUser,
   banUser,
   HubApiError,
@@ -258,6 +259,7 @@ export default function App({ initialView }: AppProps = {}) {
     bumpUnread,
     publicKey,
     selectedAllianceChannel,
+    allianceMessages,
     clearSelectedAllianceChannel,
     selectAllianceChannel,
     sendAllianceMessage,
@@ -1072,7 +1074,8 @@ export default function App({ initialView }: AppProps = {}) {
     removeRole: removeRoleFromUser,
     muteUser: (pubkey) => muteUser(pubkey),
     kickUser: (pubkey) => kickUser(pubkey).then(() => dropMember(pubkey)),
-    banUser: (pubkey) => banUser(pubkey).then(() => dropMember(pubkey)),
+    banUser: (pubkey, seconds) => banUser(pubkey, seconds).then(() => dropMember(pubkey)),
+    timeoutUser: (pubkey, seconds) => timeoutMember(pubkey, seconds, null),
     dm: (user) => {
       const hubUrl = hubs.find((h) => h.hub_id === activeHubId)?.hub_url;
       return handleStartConversation(user.public_key, hubUrl ? { hubUrl, displayName: user.display_name } : undefined);

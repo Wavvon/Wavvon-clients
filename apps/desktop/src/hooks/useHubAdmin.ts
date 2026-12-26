@@ -186,14 +186,14 @@ export function useHubAdmin({
   // dismissed: HubAdminPage reports either. A dismissed reason prompt
   // (null) backs out; an empty one means "no reason".
   async function handleKickMember(publicKey: string) {
-    const reason = prompt("Reason for kick (optional)");
+    const reason = prompt(i18n.t("hub.admin.members.reason_prompt"));
     if (reason === null) return false;
     await invoke("kick_user_cmd", { targetPublicKey: publicKey, reason: reason.trim() || null });
     removeMember(publicKey);
   }
 
   async function handleBanMember(publicKey: string) {
-    const reason = prompt("Reason for ban (optional)");
+    const reason = prompt(i18n.t("hub.admin.members.reason_prompt"));
     if (reason === null || !(await askConfirm({ title: i18n.t("confirm.ban_user"), confirmLabel: i18n.t("hub.admin.members.ban"), danger: true }))) return false;
     await invoke("ban_user_cmd", { targetPublicKey: publicKey, reason: reason.trim() || null });
     removeMember(publicKey);
@@ -214,7 +214,7 @@ export function useHubAdmin({
   }
 
   async function handleMuteMember(publicKey: string) {
-    const reason = prompt("Reason for mute (optional)");
+    const reason = prompt(i18n.t("hub.admin.members.reason_prompt"));
     if (reason === null) return false;
     await invoke("mute_user_cmd", { targetPublicKey: publicKey, reason: reason.trim() || null });
     await refreshMutes();
@@ -226,11 +226,11 @@ export function useHubAdmin({
   }
 
   async function handleTimeoutMember(publicKey: string) {
-    const durationStr = prompt("Timeout duration in minutes (1-1440)", "10");
+    const durationStr = prompt(i18n.t("hub.admin.members.timeout_minutes"), "10");
     if (!durationStr) return false;
     const minutes = Number(durationStr);
     if (!Number.isFinite(minutes) || minutes < 1 || minutes > 1440) throw new Error(i18n.t("errors.invalid_duration"));
-    const reason = prompt("Reason (optional)");
+    const reason = prompt(i18n.t("hub.admin.members.reason_prompt"));
     if (reason === null) return false;
     await invoke("timeout_user_cmd", {
       targetPublicKey: publicKey,

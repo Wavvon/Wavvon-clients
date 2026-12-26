@@ -725,13 +725,14 @@ pub(crate) async fn voice_kick_cmd(
 pub(crate) async fn ban_user_cmd(
     target_public_key: String,
     reason: Option<String>,
+    duration_seconds: Option<std::num::NonZeroU64>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
     let body = CreateModerationBanBody {
         target_public_key,
         reason,
-        duration_seconds: None,
+        duration_seconds,
     };
     hub.op_ok(|api| {
         let body = body.clone();

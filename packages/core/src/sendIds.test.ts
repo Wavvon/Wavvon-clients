@@ -40,6 +40,33 @@ describe("SendIds", () => {
     expect(ids.failedId("c")).toBeUndefined();
   });
 
+  it("keeps the id of a box's text over a reload, for that account only", async () => {
+    const stored: Record<string, string> = {};
+    const of = (account: string) => ({ read: () => stored[account] ?? null, write: (v: string) => { stored[account] = v; } });
+    const ids = new SendIds();
+    ids.keepIn(of("a"));
+    await ids.send("channel/1", ["hi"], lost, true).catch(() => {});
+    await ids.send("sticker/1", "wave", lost).catch(() => {});
+    const id = ids.failedId("channel/1")!;
+
+    const reloaded = new SendIds();
+    reloaded.keepIn(of("a"));
+    expect(reloaded.failedId("sticker/1")).toBeUndefined();
+    expect(reloaded.arrived("channel/1", "hi", [{ id }])).toBe(true);
+    expect(reloaded.arrived("channel/1", "hi there", [{ id }])).toBe(false);
+    expect(reloaded.arrived("channel/1", "hi", [{ id: "x" }])).toBe(false);
+    expect(await reloaded.send("channel/1", ["hi"], sent, true)).toBe(id);
+    expect(stored.a).toBe("{}");
+
+    let fail: (e: Error) => void = () => {};
+    const running = ids.send("channel/2", ["later"], () => new Promise<string>((_, no) => { fail = no; }), true);
+    ids.keepIn(of("b"));
+    fail(new Error("lost"));
+    await expect(running).rejects.toThrow("lost");
+    expect(ids.failedId("channel/2")).toBeUndefined();
+    expect(stored.b).toBeUndefined();
+  });
+
   it("gives the same words sent twice in a row two ids", async () => {
     const ids = new SendIds();
     const [a, b] = await Promise.all([ids.send("c", "ok", sent), ids.send("c", "ok", sent)]);

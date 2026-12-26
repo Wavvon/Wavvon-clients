@@ -9,25 +9,67 @@ export function newId(): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
+interface Unsure {
+  what: string;
+  id: string;
+  draft: boolean;
+}
+
+/** Where one account's unsent ids are kept on this device. */
+export interface KeptText {
+  read: () => string | null;
+  write: (value: string) => void;
+}
+
 /** Everything sent carries an id made here, which the hub adopts: the same id
  *  again changes nothing there (decisions.md, "Every message is idempotent").
  *  A failed send may have been stored and only its answer lost, so sending the
  *  same thing to the same place again keeps the id; anything else is new. */
 export class SendIds {
-  private readonly unsure = new Map<string, { what: string; id: string }>();
+  private unsure = new Map<string, Unsure>();
+  private kept: KeptText | null = null;
 
-  async send<T>(place: string, what: unknown, run: (id: string) => Promise<T>) {
+  /** Continues from what `kept` holds and writes there from now on. The text
+   *  of a box outlives a reload as a draft, so its id has to as well. */
+  keepIn(kept: KeptText): void {
+    this.kept = kept;
+    try {
+      this.unsure = new Map(Object.entries(JSON.parse(kept.read() ?? "{}") as Record<string, Unsure>));
+    } catch {
+      this.unsure = new Map();
+    }
+  }
+
+  private save(): void {
+    this.kept?.write(JSON.stringify(Object.fromEntries([...this.unsure].filter(([, u]) => u.draft))));
+  }
+
+  /** `draft`: what is sent comes from a box whose text survives a reload. */
+  async send<T>(place: string, what: unknown, run: (id: string) => Promise<T>, draft = false) {
     const key = JSON.stringify(what);
-    const failed = this.unsure.get(place);
+    // The account may be switched while this runs: the failure is still its own.
+    const { unsure } = this;
+    const failed = unsure.get(place);
     // Taken while it runs: the same words sent twice in a row are two messages.
-    this.unsure.delete(place);
+    unsure.delete(place);
     const id = failed?.what === key ? failed.id : newId();
     try {
-      return await run(id);
+      const sent = await run(id);
+      if (failed && this.unsure === unsure) this.save();
+      return sent;
     } catch (e) {
-      this.unsure.set(place, { what: key, id });
+      unsure.set(place, { what: key, id, draft });
+      if (this.unsure === unsure) this.save();
       throw e;
     }
+  }
+
+  /** The box still holds `text` that failed to go, and yet it is among `items`. */
+  arrived(place: string, text: string, items: { id: string }[]): boolean {
+    const failed = this.unsure.get(place);
+    if (!failed || !text.trim() || !items.some((m) => m.id === failed.id)) return false;
+    const what = JSON.parse(failed.what) as unknown;
+    return Array.isArray(what) && typeof what[0] === "string" && what[0].trim() === text.trim();
   }
 
   /** The id of the last send to `place` that failed. */
@@ -37,11 +79,7 @@ export class SendIds {
 
   /** What is sent to `place` next is new, even with the same words. */
   forget(place: string): void {
-    this.unsure.delete(place);
-  }
-
-  clear(): void {
-    this.unsure.clear();
+    if (this.unsure.delete(place)) this.save();
   }
 }
 

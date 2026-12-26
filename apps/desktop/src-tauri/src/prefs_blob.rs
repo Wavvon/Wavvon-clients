@@ -82,7 +82,12 @@ async fn pull_checked(
     opts: &HubCallOptions,
 ) -> Result<Option<PrefsSnapshot>, String> {
     let floor = seen_version();
-    if let Some(snapshot) = sync.pull().await.map_err(|e| e.to_string())? {
+    let pulled = sync.pull().await.map_err(|e| e.to_string())?;
+    // What follows, and a push after it, reads the active account's own files.
+    if crate::accounts::active_identity_id()? != sync.identity_id() {
+        return Err("the account was switched".into());
+    }
+    if let Some(snapshot) = pulled {
         refuse_replay(snapshot.version, floor)?;
         note_seen_version(snapshot.version);
         return Ok(Some(snapshot));
@@ -152,7 +157,7 @@ async fn push(
         .push(|c| apply_edit(c, blocked, voice, stickers, setting))
         .await
         .map_err(|e| e.to_string())?;
-    if accepted {
+    if accepted && crate::accounts::active_identity_id()? == sync.identity_id() {
         note_seen_version(version);
     }
     Ok(accepted)
@@ -352,7 +357,7 @@ pub(crate) async fn setting_set(state: &AppState, key: &str, value: &str) -> Res
 /// Two pushes at once would refuse each other: they share a version counter.
 static PUSHING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-async fn push_setting(state: &AppState, key: &str, value: &str) -> Result<(), String> {
+pub(crate) async fn push_setting(state: &AppState, key: &str, value: &str) -> Result<(), String> {
     let _one = PUSHING.lock().await;
     let account = crate::accounts::active_identity_id()?;
     let Some((mut sync, hubs)) = active_sync(state).await? else {

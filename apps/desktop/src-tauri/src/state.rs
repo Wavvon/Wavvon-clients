@@ -81,7 +81,6 @@ impl HubSession {
 
 pub(crate) enum WsCommand {
     Subscribe(String),
-    Unsubscribe(String),
     /// Joins a voice room on this socket through the SDK: the socket's event
     /// stream is lent to the room until it ends.
     JoinVoice(Box<crate::voice_room::JoinRequest>),

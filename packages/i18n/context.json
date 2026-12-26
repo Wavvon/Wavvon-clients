@@ -787,6 +787,22 @@
   "message.ctx.kicked": {
     "note": "Confirmation shown after someone was kicked from the hub. A state, past tense."
   },
+  "message.ctx.timeout": {
+    "note": "Entry of the right-click menu of a person or a message: silences them for a time picked from the list beside it. An action."
+  },
+  "message.ctx.timed_out": {
+    "note": "Notice after a member was timed out from the menu. The state."
+  },
+  "message.ctx.ban_for": {
+    "note": "Entry of the right-click menu of a person or a message; the list beside it says how long, as in 'Ban for: 7 days'."
+  },
+  "message.ctx.ban_for_confirm": {
+    "note": "Confirmation for banning someone for a time.",
+    "placeholders": {
+      "name": "name of the person",
+      "time": "how long, already in words, as in '7 days'"
+    }
+  },
   "message.ctx.mute": {
     "note": "Entry of the right-click menu: stops a person from writing in the hub. The action, not the state."
   },

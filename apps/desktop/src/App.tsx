@@ -80,6 +80,7 @@ import { useWsHandlers } from "./hooks/useWsHandlers";
 import { useUpdateBanner } from "./hooks/useUpdateBanner";
 import { useFirstNotify } from "./hooks/useFirstNotify";
 import { useRemoveHubConfirm } from "./hooks/useRemoveHubConfirm";
+import { useSharedHubList, type AwayHub } from "./hooks/useSharedHubList";
 import { useSlashCommands } from "./hooks/useSlashCommands";
 import { SettingsPageContainer } from "./components/SettingsPageContainer";
 import { HubAdminContainer } from "./components/HubAdminContainer";
@@ -760,8 +761,21 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   // unreachable: that is not "no hub".
   const [startup, setStartup] = useState<"loading" | "done" | "unreachable">("loading");
   // Saved hubs that did not answer at startup: `hubs` holds the connected ones only.
-  const [unreachableHubs, setUnreachableHubs] = useState<{ hub_name: string; hub_url: string }[]>([]);
+  const [unreachableHubs, setUnreachableHubs] = useState<AwayHub[]>([]);
   const showWelcome = startup === "done" && hubs.length === 0;
+  const hubListReady = useSharedHubList({
+    started: startup !== "loading",
+    hubs,
+    noHomeHub: homeHubMissing(identityStatus),
+    onHubs: (list, away) => {
+      setHubs(list);
+      setUnreachableHubs((prev) => [...prev, ...away]);
+      if (list.some((h) => h.hub_id === activeHubIdRef.current)) return;
+      const next = list[0]?.hub_id ?? null;
+      if (next) void invoke("set_active_hub", { hubId: next }).catch(() => {});
+      setActiveHubId(next);
+    },
+  });
 
   const addHubFlow = useAddHubFlow({
     showWelcome,
@@ -1560,7 +1574,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
               void invoke<User[]>("list_users").then(setUsers).catch(() => {});
             }}
             hubs={hubs}
-            hubsReady={startup !== "loading"}
+            hubsReady={startup !== "loading" && hubListReady}
             awayHubs={unreachableHubs.filter((u) => !hubs.some((h) => h.hub_url === u.hub_url)).map((u) => u.hub_name || u.hub_url)}
             activeHubId={activeHubId}
             publicKey={publicKey}

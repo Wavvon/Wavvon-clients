@@ -283,16 +283,6 @@ pub(crate) fn subscribe_channel(
 }
 
 #[tauri::command]
-pub(crate) fn unsubscribe_channel(
-    channel_id: String,
-    state: State<'_, AppState>,
-) -> Result<(), String> {
-    let tx = active_ws_tx(&state)?;
-    tx.send(WsCommand::Unsubscribe(channel_id))
-        .map_err(|_| "WS closed".to_string())
-}
-
-#[tauri::command]
 pub(crate) fn set_typing(
     channel_id: String,
     typing: bool,

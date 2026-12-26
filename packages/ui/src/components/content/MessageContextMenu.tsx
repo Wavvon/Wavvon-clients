@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { HoverSubmenu } from "../HoverSubmenu";
 import { REMIND_IN, remindDeadline } from "../../utils/savedMessages";
 import { askConfirm } from "../ConfirmDialog";
+import { TimedModeration } from "../users/TimedModeration";
 import { errorText } from "../../utils/hubErrorText";
 
 interface Props {
@@ -33,7 +34,8 @@ interface Props {
   onToast: (msg: string) => void;
   onMute: (pubkey: string) => Promise<void>;
   onKick: (pubkey: string) => Promise<void>;
-  onBan: (pubkey: string) => Promise<void>;
+  onBan: (pubkey: string, seconds?: number) => Promise<void>;
+  onTimeout: (pubkey: string, seconds: number) => Promise<void>;
 }
 
 /** Right-click menu on a message row: actions for the message itself on
@@ -42,7 +44,7 @@ interface Props {
 export function MessageContextMenu({
   position, senderLabel, senderPubkey, senderFormer, isMine, canDelete, can, isPinned,
   onClose, onReply, onCopyText, onCopyLink, onMarkUnread, isSaved, onToggleSave, onRemind, onRemindCustom, onPinToggle, onEdit, onDelete,
-  onReport, onViewProfile, onToast, onMute, onKick, onBan,
+  onReport, onViewProfile, onToast, onMute, onKick, onBan, onTimeout,
 }: Props) {
   const { t } = useTranslation();
   const menuRef = useRef<HTMLDivElement>(null);
@@ -95,6 +97,11 @@ export function MessageContextMenu({
     } catch (e) {
       onToast(errorText(e));
     }
+  }
+
+  function moderateFor(action: () => Promise<void>, done: string) {
+    onClose();
+    action().then(() => onToast(done), (e) => onToast(errorText(e)));
   }
 
   return (
@@ -183,6 +190,17 @@ export function MessageContextMenu({
           <button className="context-menu-item" onClick={() => void moderate("mute")}>
             {t("message.ctx.mute")}
           </button>
+        )}
+        {!isMine && (
+          <TimedModeration
+            name={senderLabel}
+            former={!!senderFormer}
+            can={can}
+            run={moderateFor}
+            onClose={onClose}
+            onTimeout={(seconds) => onTimeout(senderPubkey, seconds)}
+            onBan={(seconds) => onBan(senderPubkey, seconds)}
+          />
         )}
         {!isMine && !senderFormer && can("moderation.kick") && (
           <button className="context-menu-item danger" onClick={() => void moderate("kick")}>

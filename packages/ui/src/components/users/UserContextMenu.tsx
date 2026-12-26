@@ -4,6 +4,7 @@ import type { RoleInfo, User, PublicHubProfile, MemberHistoryEntry } from "../..
 import { formatPubkey, formatDateTime } from "@wavvon/core";
 import { safeRoleColor } from "../../utils/roleAppearance";
 import { askConfirm } from "../ConfirmDialog";
+import { TimedModeration } from "./TimedModeration";
 import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 /** Platform-calling operations the roster context menu needs. Both clients
@@ -15,7 +16,9 @@ export interface UserContextMenuActions {
   removeRole: (pubkey: string, roleId: string) => Promise<void>;
   muteUser: (pubkey: string) => Promise<void>;
   kickUser: (pubkey: string) => Promise<void>;
-  banUser: (pubkey: string) => Promise<void>;
+  /** For good, or for `seconds`. */
+  banUser: (pubkey: string, seconds?: number) => Promise<void>;
+  timeoutUser: (pubkey: string, seconds: number) => Promise<void>;
   dm?: (user: User) => void;
   /** Why DMs and friends are off for this identity (no home hub): the entries stay, disabled, with the reason. */
   homeHubReason?: string;
@@ -69,6 +72,7 @@ export function UserContextMenu({
   const canMute = !isSelf && !former && can("moderation.mute");
   const canKick = !isSelf && !former && can("moderation.kick");
   const canBan = !isSelf && can("moderation.ban.permanent");
+  const canTimed = !isSelf && ((!former && can("moderation.timeout")) || can("moderation.ban.temporary"));
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -168,14 +172,9 @@ export function UserContextMenu({
     }
   }
 
-  async function handleMute() {
-    try {
-      await actions.muteUser(pubkey);
-      onToast(t("message.ctx.muted"));
-    } catch (e) {
-      onError(hubErrorText(errorText(e)));
-    }
+  function moderate(action: () => Promise<void>, done: string) {
     onClose();
+    action().then(() => onToast(done), (e) => onError(hubErrorText(errorText(e))));
   }
 
   // Toggle a role without closing the menu (so several can be changed at once).
@@ -323,10 +322,21 @@ export function UserContextMenu({
           </>
         )}
 
-        {(canMute || canKick || canBan) && (
+        {(canMute || canKick || canBan || canTimed) && (
           <>
             <div className="context-menu-separator" />
-            {canMute && <button className="context-menu-item" onClick={handleMute}>{t("message.ctx.mute")}</button>}
+            {canMute && <button className="context-menu-item" onClick={() => moderate(() => actions.muteUser(pubkey), t("message.ctx.muted"))}>{t("message.ctx.mute")}</button>}
+            {canTimed && (
+              <TimedModeration
+                name={displayName ?? formatPubkey(pubkey)}
+                former={former}
+                can={can}
+                run={moderate}
+                onClose={onClose}
+                onTimeout={(seconds) => actions.timeoutUser(pubkey, seconds)}
+                onBan={(seconds) => actions.banUser(pubkey, seconds)}
+              />
+            )}
             {canKick && <button className="context-menu-item danger" onClick={handleKick}>{t("message.ctx.kick")}</button>}
             {canBan && <button className="context-menu-item danger" onClick={handleBan}>{t("message.ctx.ban")}</button>}
           </>

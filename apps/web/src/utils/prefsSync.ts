@@ -4,7 +4,7 @@ import {
   type PrefsBlobContents,
   type SavedSticker,
 } from "@wavvon/sdk";
-import { identityKeys, loadIdentity } from "../identity/store";
+import { getActiveAccountId, identityKeys, loadIdentity } from "../identity/store";
 import { SESSION_RETRY } from "../platform/hubClients";
 import { readOwnHomeHubs } from "../platform/commands/identity";
 import { applySyncedSettings, everAgreed, markAgreed, markSavedHubsSynced, settingsToPush, unsentSettings } from "./syncedSettings";
@@ -74,6 +74,13 @@ function setCollection(api: StickerCollectionApi | null): void {
 
 let liveRefresh: (() => Promise<void>) | null = null;
 
+/** Asking a hub takes time, and the account may be switched meanwhile: what
+ *  was asked for one must never be written into, or read from, another. */
+function sameAccount(): () => boolean {
+  const account = getActiveAccountId();
+  return () => getActiveAccountId() === account;
+}
+
 function applyDefaultProfile(contents: PrefsBlobContents): void {
   const card = contents.settings?.[DEFAULT_PROFILE_KEY];
   if (typeof card !== "string") return;
@@ -87,26 +94,28 @@ function applyDefaultProfile(contents: PrefsBlobContents): void {
  *  it is edited, and on a device that has just received the identity. */
 export async function pullDefaultProfile(): Promise<void> {
   if (liveRefresh) return liveRefresh();
+  const still = sameAccount();
   const identity = await loadIdentity();
   const keys = identity && (await identityKeys(identity));
   if (!keys?.blobKey) return;
   const targets = await readOwnHomeHubs().catch(() => [] as string[]);
   if (targets.length === 0) return;
   const now = await new PrefsBlobSync({ keys, targets, retry: SESSION_RETRY }).pull();
-  if (now) applyDefaultProfile(now.contents);
+  if (now && still()) applyDefaultProfile(now.contents);
 }
 
 /** Pull once, apply, then keep pushing local changes. Resolves after the pull
  *  so the caller can reload if the pulled values need a boot to take effect.
  *  Returns null when this device cannot sync. */
 export async function startPrefsSync(onPulledChange: () => void): Promise<PrefsSyncHandle | null> {
+  const still = sameAccount();
   const identity = await loadIdentity();
   if (!identity) return null;
   const keys = await identityKeys(identity);
   if (!keys.blobKey) return null;
 
   const targets = await readOwnHomeHubs().catch(() => [] as string[]);
-  if (targets.length === 0) return null;
+  if (targets.length === 0 || !still()) return null;
   const sync = new PrefsBlobSync({ keys, targets, retry: SESSION_RETRY });
 
   // --- Pull ---
@@ -122,6 +131,7 @@ export async function startPrefsSync(onPulledChange: () => void): Promise<PrefsS
     hubsAnswered = false;
   }
 
+  if (!still()) return null;
   if (remote) {
     const incoming = { ...(remote.contents.settings ?? {}) };
     // hide_birthdays predates the generic map and desktop still writes it as a
@@ -144,6 +154,7 @@ export async function startPrefsSync(onPulledChange: () => void): Promise<PrefsS
         if (!(e instanceof HubUnavailableError)) throw e;
         return false;
       }
+      if (!still()) return false;
       if (now && !everAgreed() && applySyncedSettings(now.contents.settings ?? {})) onPulledChange();
       const unsent = unsentSettings();
       const settings = settingsToPush(sync.contents.settings ?? {}, unsent);
@@ -152,6 +163,7 @@ export async function startPrefsSync(onPulledChange: () => void): Promise<PrefsS
         settings,
         ...(settings["wavvon.hideBirthdays"] === undefined ? {} : { hide_birthdays: settings["wavvon.hideBirthdays"] === "true" }),
       });
+      if (!still()) return accepted;
       if (accepted) {
         markAgreed(unsent);
         markSavedHubsSynced(unsent);
@@ -203,7 +215,7 @@ export async function startPrefsSync(onPulledChange: () => void): Promise<PrefsS
   setCollection(stickers);
   const refresh = () => serial(async () => {
     const now = await sync.pull();
-    if (now) applyDefaultProfile(now.contents);
+    if (now && still()) applyDefaultProfile(now.contents);
   });
   liveRefresh = refresh;
   return {

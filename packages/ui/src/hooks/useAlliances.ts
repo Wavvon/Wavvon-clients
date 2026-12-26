@@ -261,7 +261,7 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
             ? (await Promise.all(files.map((f) => upload(alliance_id, channel.channel_id, f.file, f.asFile)))).map((a) => a.id)
             : undefined;
           await deps.sendChannelMessage(id, alliance_id, channel.channel_id, text, ids);
-        })),
+        }, true)),
         refresh: () => deps.getChannelMessages(alliance_id, channel.channel_id),
         onError: deps.onError,
       },

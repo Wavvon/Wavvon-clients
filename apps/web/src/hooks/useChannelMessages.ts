@@ -13,7 +13,7 @@ import {
   subscribeChannel,
   uploadFile,
 } from "@platform";
-import { alliancePlace, askConfirm, firstUnreadId as findFirstUnread, hubErrorText, takeText, useJumpToMessage, useOlderPages, usePendingFiles } from "@wavvon/ui";
+import { alliancePlace, askConfirm, firstUnreadId as findFirstUnread, hubErrorText, takeText, useArrivedDraft, useJumpToMessage, useOlderPages, usePendingFiles } from "@wavvon/ui";
 import { saveDraft, loadDraft, clearDraft, allianceDraftKey } from "../utils/drafts";
 import type { SelectedAllianceChannel } from "./useAlliances";
 import type { Channel, Message, Attachment, AllianceInfo, AllianceSharedChannel } from "@shared/types";
@@ -30,6 +30,7 @@ export interface UseChannelMessagesParams {
   bumpUnread: (hubId: string, channelId: string) => void;
   publicKey: string | null;
   selectedAllianceChannel: SelectedAllianceChannel | null;
+  allianceMessages: Message[];
   clearSelectedAllianceChannel: () => void;
   selectAllianceChannel: (alliance: AllianceInfo, channel: AllianceSharedChannel) => Promise<void>;
   sendAllianceMessage: (content: string, files?: { file: File; asFile: boolean }[]) => Promise<boolean>;
@@ -47,7 +48,7 @@ export interface UseChannelMessagesParams {
 // existed.
 export function useChannelMessages({
   activeHubId, setView, clearConversationSelection, clearUnread, bumpUnread, publicKey,
-  selectedAllianceChannel, clearSelectedAllianceChannel, selectAllianceChannel, sendAllianceMessage, sendAllianceVoice,
+  selectedAllianceChannel, allianceMessages, clearSelectedAllianceChannel, selectAllianceChannel, sendAllianceMessage, sendAllianceVoice,
   onMessageSent, onError,
 }: UseChannelMessagesParams) {
   const [selectedChannel, setSelectedChannel] = useState<Channel | null>(null);
@@ -194,7 +195,7 @@ export function useChannelMessages({
           taken.files.map((f) => uploadFile(selectedChannel.id, f.file, f.asFile)),
         );
         return sendMessage(id, selectedChannel.id, text, uploaded.length ? uploaded.map((a) => a.id) : undefined, replyTarget?.id);
-      });
+      }, true);
       // Render what the hub stored instead of waiting for the socket to echo
       // it: a message sent while the socket is down or still reconnecting was
       // accepted (201) and then vanished from its own author view until the
@@ -337,10 +338,14 @@ export function useChannelMessages({
     loadOlderMessages();
   }
 
+  const boxPlace = selectedChannel
+    ? `channel/${selectedChannel.id}`
+    : selectedAllianceChannel ? alliancePlace(selectedAllianceChannel.alliance_id, selectedAllianceChannel.channel.channel_id) : null;
+  useArrivedDraft(boxPlace, inputText, selectedChannel ? messages : allianceMessages, selectedChannel ? pendingFiles.files.length : allianceFiles.files.length, () => handleInputTextChange(""));
+
   function handleInputTextChange(v: string) {
     setInputText(v);
-    if (!v && selectedChannel) sendIds.forget(`channel/${selectedChannel.id}`);
-    else if (!v && selectedAllianceChannel) sendIds.forget(alliancePlace(selectedAllianceChannel.alliance_id, selectedAllianceChannel.channel.channel_id));
+    if (!v && boxPlace) sendIds.forget(boxPlace);
     if (!activeHubId) return;
     if (selectedChannel) saveDraft(`${activeHubId}/${selectedChannel.id}`, v);
     else if (selectedAllianceChannel) saveDraft(allianceDraftKey(activeHubId, selectedAllianceChannel.alliance_id, selectedAllianceChannel.channel.channel_id), v);
