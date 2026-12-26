@@ -1,12 +1,12 @@
 import type { MentionRole } from "@wavvon/ui";
-import { memberActivity } from "@wavvon/ui";
+import { alliancePlace, memberActivity, useArrivedDraft } from "@wavvon/ui";
 import type { AllianceChatActions, AllianceMember, AlliancePeopleActions, AlliancePerson, AllianceScrollback, MessageRowActions, SoundboardChip } from "@wavvon/ui";
 import type { HubEvent, Poll } from "../types";
 import { HubStreamsPanel, liveScreenShares, typingForScope } from "@wavvon/ui";
 import { ContentArea } from "./ContentArea";
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { pollOptionsOf } from "@wavvon/core";
+import { pollOptionsOf, sendIds } from "@wavvon/core";
 import { useHubCapabilities } from "../hooks/useHubCapabilities";
 import { useStickers } from "../hooks/useStickers";
 import { useFriendKeys } from "../hooks/useFriendKeys";
@@ -90,8 +90,8 @@ type RawPoll = {
 
 const alliancePollActions: NonNullable<AllianceChatActions["polls"]> = {
   list: (allianceId, channelId) => invoke<Poll[]>("list_alliance_polls", { allianceId, channelId }),
-  create: async (allianceId, channelId, question, options) => {
-    const raw = await invoke<RawPoll>("create_alliance_poll", { allianceId, channelId, question, options });
+  create: async (allianceId, channelId, question, options, id) => {
+    const raw = await invoke<RawPoll>("create_alliance_poll", { id, allianceId, channelId, question, options });
     const rawOptions: Array<{ id: string; text: string }> = pollOptionsOf(raw.options);
     return {
       id: raw.id,
@@ -114,6 +114,7 @@ const allianceEventActions: NonNullable<AllianceChatActions["events"]> = {
     invoke<HubEvent[]>("list_alliance_events", { allianceId, channelId, upcoming: params.upcoming ?? null, limit: params.limit ?? null }),
   create: (allianceId, channelId, payload) =>
     invoke<HubEvent>("create_alliance_event", {
+      id: payload.id,
       allianceId,
       channelId,
       title: payload.title,
@@ -169,6 +170,23 @@ export function ContentAreaContainer({
     }).catch(() => { /* the next change resends */ });
   }, [voice.joins, voice.voiceChannelId, voice.selfMuted, voice.selfDeafened, voice.voiceMode, voiceHubId, supportsSelfState]);
   const { selectedChannel } = channelMessages;
+  const shared = channelMessages.selectedAllianceChannel;
+  const boxPlace = selectedChannel ? `channel/${selectedChannel.id}` : shared ? alliancePlace(shared.alliance_id, shared.channel.channel_id) : null;
+  useArrivedDraft(
+    boxPlace,
+    channelMessages.inputText,
+    selectedChannel ? channelMessages.messages : channelMessages.allianceMessages,
+    (selectedChannel ? channelMessages.pendingFiles : channelMessages.allianceFiles).files.length,
+    () => typeInChannel(""),
+  );
+
+  function typeInChannel(v: string) {
+    channelMessages.setInputText(v);
+    if (!v && boxPlace) sendIds.forget(boxPlace);
+    if (!activeHubId) return;
+    if (selectedChannel) saveDraft(`${activeHubId}/${selectedChannel.id}`, v);
+    else if (shared) saveDraft(allianceDraftKey(activeHubId, shared.alliance_id, shared.channel.channel_id), v);
+  }
   const friendKeys = useFriendKeys(selectedChannel?.id);
   const hasPerm = (p: string) => isAdmin || myRoles.some((r) => r.permissions?.includes(p));
   const stickerActions = useStickers({
@@ -320,12 +338,8 @@ export function ContentAreaContainer({
         onSetUserContextMenu={setUserContextMenu}
         onSetEditingDraft={channelMessages.setEditingDraft}
         onInputTextChange={(v: string) => {
-          if (view === "dms") { dms.setInputText(v); return; }
-          channelMessages.setInputText(v);
-          if (!activeHubId) return;
-          const alliance = channelMessages.selectedAllianceChannel;
-          if (selectedChannel) saveDraft(`${activeHubId}/${selectedChannel.id}`, v);
-          else if (alliance) saveDraft(allianceDraftKey(activeHubId, alliance.alliance_id, alliance.channel.channel_id), v);
+          if (view === "dms") dms.setInputText(v);
+          else typeInChannel(v);
         }}
         onKeyDown={channelMessages.handleKeyDown}
         slashCommands={slashCommands}

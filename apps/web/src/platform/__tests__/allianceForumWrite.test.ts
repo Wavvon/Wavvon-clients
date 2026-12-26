@@ -40,12 +40,12 @@ describe("createAllianceChannelPost", () => {
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       expect(url).toBe(`${HUB_URL}/alliances/all-1/channels/chan-1/posts`);
       expect(init?.method).toBe("POST");
-      expect(JSON.parse(init!.body as string)).toEqual({ title: "Hello", body: "World" });
+      expect(JSON.parse(init!.body as string)).toEqual({ id: "p1", title: "Hello", body: "World" });
       return new Response(JSON.stringify({ id: "post-1" }), { status: 201 });
     });
     stubFetch(fetchMock);
 
-    const res = await createAllianceChannelPost("all-1", "chan-1", "Hello", "World");
+    const res = await createAllianceChannelPost("all-1", "chan-1", "Hello", "World", "p1");
     expect(res).toEqual({ id: "post-1" });
   });
 
@@ -55,7 +55,7 @@ describe("createAllianceChannelPost", () => {
     );
     stubFetch(fetchMock);
 
-    await expect(createAllianceChannelPost("all-1", "chan-1", "Hello", "World")).rejects.toMatchObject({
+    await expect(createAllianceChannelPost("all-1", "chan-1", "Hello", "World", "p1")).rejects.toMatchObject({
       status: 403,
       message: "forum_remote_write_disabled",
     });
@@ -66,12 +66,12 @@ describe("createAllianceChannelReply", () => {
   it("posts body/reply_to_id to the alliance-scoped replies route", async () => {
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       expect(url).toBe(`${HUB_URL}/alliances/all-1/channels/chan-1/posts/post-1/replies`);
-      expect(JSON.parse(init!.body as string)).toEqual({ body: "hi", reply_to_id: "reply-0" });
+      expect(JSON.parse(init!.body as string)).toEqual({ id: "r1", body: "hi", reply_to_id: "reply-0" });
       return new Response(JSON.stringify({ id: "reply-1" }), { status: 201 });
     });
     stubFetch(fetchMock);
 
-    const res = await createAllianceChannelReply("all-1", "chan-1", "post-1", "hi", "reply-0");
+    const res = await createAllianceChannelReply("all-1", "chan-1", "post-1", "hi", "r1", "reply-0");
     expect(res).toEqual({ id: "reply-1" });
   });
 });

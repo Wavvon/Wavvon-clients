@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { getDmMessages, sendDm, createConversation, getConversation, listConversations, HubApiError, acceptDeviceKey, acceptIdentityHead, dmSecurityState, onDmNotice } from "@platform";
+import { getDmMessages, sendDm, createConversation, getConversation, listConversations, HubApiError, NoHomeHubError, acceptDeviceKey, acceptIdentityHead, dmSecurityState, onDmNotice } from "@platform";
 import { readDmsAgain, sendDmMessage } from "../platform/commands/dms";
 import i18n from "@wavvon/i18n";
-import { formatPubkey } from "@wavvon/core";
+import { formatPubkey, sendIds } from "@wavvon/core";
 import { answerGuardianInvite, checkGuardianAnswers, guardianAnswers as readGuardianAnswers, onGuardianInvitesChanged } from "../platform/guardianInvites";
-import { dmPeerNames, readFileAsB64, useDmDrafts, useDmReadMarks, useSending, useUnopenedDms, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
+import { dmPeerNames, identityErrorText, readFileAsB64, useDmDrafts, useDmReadMarks, useSending, useUnopenedDms, type DmItemMessage, type DmSecurityState, type EncryptionWarning } from "@wavvon/ui";
 import { onIdentityStatus } from "../platform/identityStatus";
 import { accountKey } from "../utils/accountScope";
 import { getActiveAccountId } from "../identity/store";
@@ -142,10 +142,10 @@ export function useDms({
   const handleAcceptDevice = (identityId: string, deviceId: string) => accept(() => acceptDeviceKey(identityId, deviceId));
 
   /** Errors reach the card, which shows them; the log reloads to show the answer sent. */
-  async function handleGuardianAnswer(inviterId: string, accept: boolean) {
+  async function handleGuardianAnswer(inviterId: string, accept: boolean, invitedAt: number) {
     const conv = selectedConvRef.current;
     if (!conv) return;
-    await answerGuardianInvite(conv.id, inviterId, accept);
+    await answerGuardianInvite(conv.id, inviterId, accept, invitedAt);
     getDmMessages(conv.id).then((msgs) => showLog(conv.id, msgs)).catch(() => {});
   }
 
@@ -178,7 +178,9 @@ export function useDms({
         : [conv, ...prev]);
       await handleSelectConversation(conv);
     } catch (e) {
-      showHubError(e instanceof HubApiError ? e.message : String(e));
+      showHubError(identityErrorText(e));
+      // Direct messages say why there are none and offer the choice.
+      if (e instanceof NoHomeHubError) onConversationSelected();
     }
   }
 
@@ -222,7 +224,9 @@ export function useDms({
       // Clearing the composer is now the last step, not the first: a send
       // that is refused — or declined at the encryption prompt — leaves what
       // was typed where the user left it.
-      if ((await sendDm(convId, text, attachments, { confirmUnencrypted, members: selectedConversation.members })) === "cancelled") return;
+      const { members } = selectedConversation;
+      const sent = await sendIds.send(`dm/${convId}`, [text, attachments], (id) => sendDm(id, convId, text, attachments, { confirmUnencrypted, members }));
+      if (sent === "cancelled") return;
     } catch (e) {
       void checkSecurity(selectedConversation);
       showHubError(e instanceof HubApiError ? e.message : String(e));
@@ -325,7 +329,10 @@ export function useDms({
     peerNames: allPeerNames,
     handleSendDm,
     inputText: draft.text,
-    setInputText: setText,
+    setInputText: (text: string) => {
+      if (!text && selectedConversation) sendIds.forget(`dm/${selectedConversation.id}`);
+      setText(text);
+    },
     pendingAttachments: draft.attachments,
     setPendingAttachments: setAttachments,
     attachFiles,

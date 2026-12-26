@@ -15,7 +15,7 @@ function headerFor(channel_type: string) {
       searchOpen={false}
       searchQuery=""
       searchResults={null}
-      isAdmin={false}
+      canEditDescription={false}
       onShowPinned={noop}
       onToggleSearch={noop}
       onCloseSearch={noop}

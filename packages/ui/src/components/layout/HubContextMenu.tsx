@@ -2,6 +2,7 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import type { Hub, NotifyMode } from "../../types";
 import { MuteForItems } from "./MuteForItems";
+import { useMenuInWindow } from "../../hooks/useMenuInWindow";
 
 /** Right-click menu of a hub, wherever the hub is shown: notifications and removal. */
 export function HubContextMenu({ hub, x, y, mode, muteUntil, onSetMode, onMuteUntil, onRemove, onClose }: {
@@ -17,6 +18,7 @@ export function HubContextMenu({ hub, x, y, mode, muteUntil, onSetMode, onMuteUn
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const menuRef = useMenuInWindow(x, y);
   return (
     <div
       className="context-menu-overlay"
@@ -24,6 +26,7 @@ export function HubContextMenu({ hub, x, y, mode, muteUntil, onSetMode, onMuteUn
       onContextMenu={(e) => { e.preventDefault(); onClose(); }}
     >
       <div
+        ref={menuRef}
         className="context-menu"
         style={{ top: y, left: x }}
         onClick={(e) => e.stopPropagation()}

@@ -6,7 +6,7 @@ import { activeSession } from "./session";
 
 export class HubApiError extends Error {
   constructor(public status: number, message: string) {
-    super(message);
+    super(message.trim() ? message : i18n.t("errors.hub.no_reason"));
     this.name = "HubApiError";
   }
 }
@@ -80,18 +80,18 @@ export async function fetchWithTimeout(
 // exist here" — including for isNotMemberError, which reads 404 as the latter.
 const UNROUTED_404_BODY = "Not Found";
 
-function throwForStatus(status: number, statusText: string, url: string, text: string): never {
+function throwForStatus(status: number, url: string, text: string): never {
   if (import.meta.env.DEV && status >= 400 && status < 500) {
-    console.warn(`[hub] ${status} ${url} — ${text || statusText}`);
+    console.warn(`[hub] ${status} ${url} — ${text}`);
   }
   if (status === 404 && (text === UNROUTED_404_BODY || text === "")) {
     throw new HubApiError(404, i18n.t("errors.hub_too_old"));
   }
-  throw new HubApiError(status, text || statusText);
+  throw new HubApiError(status, text);
 }
 
 async function checkResponse(res: Response): Promise<Response> {
-  if (!res.ok) throwForStatus(res.status, res.statusText, res.url, await res.text().catch(() => ""));
+  if (!res.ok) throwForStatus(res.status, res.url, await res.text().catch(() => ""));
   return res;
 }
 
@@ -123,11 +123,11 @@ export async function asHubApiError<T>(
     return await run();
   } catch (e) {
     if (e instanceof HubError) {
-      if (olderHub) throwForStatus(e.status, "", hubUrl, e.body);
+      if (olderHub) throwForStatus(e.status, hubUrl, e.body);
       throw new HubApiError(e.status, e.body);
     }
     if (e instanceof HubUnavailableError) {
-      if (e.lastStatus !== undefined) throw new HubApiError(e.lastStatus, e.lastBody || e.message);
+      if (e.lastStatus !== undefined) throw new HubApiError(e.lastStatus, e.lastBody ?? "");
       if (((e as { cause?: { name?: string } }).cause)?.name === "TimeoutError") {
         throw new Error(i18n.t("errors.timed_out_reaching", { host: hostOf(hubUrl) }));
       }
@@ -162,7 +162,7 @@ export async function hubCallWithToken<T>(
   const { data, error, response } = await asHubApiError(hub_url, () => run(client.rest));
   if (!response.ok) {
     const text = typeof error === "string" ? error : error === undefined ? "" : JSON.stringify(error);
-    throwForStatus(response.status, response.statusText, response.url, text);
+    throwForStatus(response.status, response.url, text);
   }
   return data as T;
 }

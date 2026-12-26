@@ -13,24 +13,25 @@ type EventsView = "list" | "month";
 interface Props {
   channelId: string;
   myPubkey: string | null;
-  isAdmin: boolean;
+  /** Who may delete an event here. Nobody in an alliance channel. */
+  canManage: (event: HubEvent) => boolean;
   channels: Channel[];
   getEvents: (params?: { upcoming?: boolean; limit?: number; channelId?: string }) => Promise<HubEvent[]>;
   deleteEvent: (eventId: string) => Promise<void>;
   rsvpEvent: (eventId: string, status: RsvpStatus, slotId?: string) => Promise<void>;
   createEvent: (payload: CreateEventPayload) => Promise<HubEvent>;
   advancedFieldsSupported?: boolean;
-  /** Who may create events here, when it is not `isAdmin`: in an alliance
-   *  channel the owning hub decides, and nobody here may delete. */
-  canCreate?: boolean;
+  canCreate: boolean;
+  /** Whether an event may be for the whole hub instead of this channel. */
+  canHubWide?: boolean;
   staging?: EventStagingCapability;
   /** Set when the panel is hosted in a dialog: adds the close control to the header. */
   onClose?: () => void;
 }
 
 export function EventsPanel({
-  channelId, myPubkey, isAdmin, channels, getEvents, deleteEvent, rsvpEvent, createEvent,
-  advancedFieldsSupported, canCreate = isAdmin, staging, onClose,
+  channelId, myPubkey, canManage, channels, getEvents, deleteEvent, rsvpEvent, createEvent,
+  advancedFieldsSupported, canCreate, canHubWide = false, staging, onClose,
 }: Props) {
   const { t } = useTranslation();
   const [events, setEvents] = useState<HubEvent[]>([]);
@@ -54,6 +55,7 @@ export function EventsPanel({
           .filter((e) => e.starts_at >= now || (e.ends_at !== null && e.ends_at >= now))
           .sort((a, b) => a.starts_at - b.starts_at),
       );
+      setError(null);
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -68,6 +70,7 @@ export function EventsPanel({
   async function handleDelete(eventId: string) {
     try {
       await deleteEvent(eventId);
+      setError(null);
       setEvents((prev) => prev.filter((e) => e.id !== eventId));
     } catch (e) {
       setError(errorText(e));
@@ -164,7 +167,7 @@ export function EventsPanel({
           key={event.id}
           event={event}
           myPubkey={myPubkey}
-          isAdmin={isAdmin}
+          canManage={canManage(event)}
           onRsvp={rsvpEvent}
           onUpdate={handleUpdate}
           onDelete={handleDelete}
@@ -176,7 +179,7 @@ export function EventsPanel({
         <EventComposer
           channelId={channelId}
           channels={channels}
-          canHubWide={isAdmin}
+          canHubWide={canHubWide}
           advancedFieldsSupported={advancedFieldsSupported}
           onSubmit={createEvent}
           onCreated={handleCreated}

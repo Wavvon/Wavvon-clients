@@ -552,7 +552,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
   }
 
   async function handleVoiceMuteMember(publicKey: string) {
-    const reason = prompt("Reason for voice mute (optional)");
+    const reason = prompt(i18n.t("hub.admin.members.reason_prompt"));
     if (reason === null) return false;
     await invoke("voice_mute_user_cmd", {
       targetPublicKey: publicKey,

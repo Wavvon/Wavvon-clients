@@ -8,14 +8,14 @@ import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 interface Props {
   poll: Poll;
-  isAdmin: boolean;
+  canDelete: boolean;
   onVote: (pollId: string, optionId: string) => Promise<Poll>;
   onUpdate: (poll: Poll) => void;
   onDeletePoll: (pollId: string) => Promise<void>;
   onDelete: (pollId: string) => void;
 }
 
-export function PollCard({ poll, isAdmin, onVote, onUpdate, onDeletePoll, onDelete }: Props) {
+export function PollCard({ poll, canDelete, onVote, onUpdate, onDeletePoll, onDelete }: Props) {
   const { t } = useTranslation();
   const [voting, setVoting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -57,7 +57,7 @@ export function PollCard({ poll, isAdmin, onVote, onUpdate, onDeletePoll, onDele
       {dialog}
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 8 }}>
         <strong style={{ fontSize: "var(--text-sm)" }}>{poll.question}</strong>
-        {isAdmin && (
+        {canDelete && (
           <button
             className="btn-ghost"
             style={{ fontSize: "var(--text-xs)", color: "var(--danger)" }}

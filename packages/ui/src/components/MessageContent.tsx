@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { marked } from "marked";
+import { Marked } from "marked";
 import DOMPurify from "dompurify";
 import { nameAt } from "@wavvon/core";
 import { roleAt, type MentionRole } from "../utils/roleMentions";
@@ -33,8 +33,14 @@ export function tidyBlockNewlines(html: string): string {
   return html.replace(BLOCK_NEWLINES, "").replace(/\n<\/code><\/pre>/g, "</code></pre>");
 }
 
+const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+// HTML in a message is text somebody typed, so it shows as typed; left as
+// markup, the sanitizer dropped it and the words around it lost their meaning.
+const markdown = new Marked({ renderer: { html: ({ text }) => escapeHtml(text) } });
+
 function renderMarkdown(text: string): string {
-  const raw = marked.parse(text, { async: false }) as string;
+  const raw = markdown.parse(text, { async: false }) as string;
   return DOMPurify.sanitize(tidyBlockNewlines(raw), { ALLOWED_TAGS, ALLOWED_ATTR });
 }
 

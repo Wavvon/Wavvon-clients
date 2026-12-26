@@ -6,7 +6,7 @@ const decode = (s: string) => s.replace(/&(amp|lt|gt|quot|#39);/g, (m) => ENTITY
 
 function walk(token: Token): string {
   const t = token as Token & { tokens?: Token[]; items?: Token[]; text?: string };
-  if (t.type === "html") return "";
+  if (t.type === "html") return t.text ?? "";
   if (t.type === "space" || t.type === "br" || t.type === "hr") return " ";
   if (Array.isArray(t.items)) return t.items.map(walk).join(" ");
   if (Array.isArray(t.tokens)) return t.tokens.map(walk).join("");

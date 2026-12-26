@@ -1,4 +1,5 @@
 import { getScoped, setScoped } from "./accountScope";
+import { DEFAULT_PROFILE_KEY } from "./profiles";
 
 // Which local settings follow the identity rather than the machine.
 //
@@ -48,6 +49,8 @@ export const SYNCED_KEYS: SyncedKey[] = [
   { key: "wavvon.hideSilenced", scoped: true },
   { key: "wavvon.hideBirthdays", scoped: true, unset: "false" },
   { key: "wavvon.crest", scoped: true },
+  // The card for all hubs, pictures included.
+  { key: DEFAULT_PROFILE_KEY, scoped: true },
   { key: "wavvon.hubTrust", scoped: true },
   { key: "wavvon.statusColours", scoped: true },
   { key: "wavvon.hubLayout", scoped: true },
@@ -94,16 +97,85 @@ export function collectSyncedSettings(): Record<string, string> {
   return out;
 }
 
-/** Write a pulled snapshot into local storage. Returns true if anything
+// Per setting, a fingerprint of the value the home hubs and this browser last
+// agreed on. A local value that no longer matches was changed here and has not
+// arrived yet: it is pushed, and a pull does not undo it. An unscoped setting
+// is agreed on per browser, like the setting itself.
+const AGREED = "wavvon:prefs_agreed";
+
+function fingerprint(s: string): string {
+  let a = 0xdeadbeef;
+  let b = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  return `${s.length}:${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`;
+}
+
+function readAgreed(scoped: boolean): Record<string, string> | null {
+  try {
+    const raw = scoped ? getScoped(AGREED) : localStorage.getItem(AGREED);
+    return raw ? (JSON.parse(raw) as Record<string, string>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The home hubs hold these values now. */
+export function markAgreed(settings: Record<string, string>): void {
+  for (const scoped of [true, false]) {
+    const agreed = readAgreed(scoped) ?? {};
+    for (const k of SYNCED_KEYS) {
+      const value = settings[k.key];
+      if (k.scoped === scoped && typeof value === "string") agreed[k.key] = fingerprint(value);
+    }
+    try {
+      if (scoped) setScoped(AGREED, JSON.stringify(agreed));
+      else localStorage.setItem(AGREED, JSON.stringify(agreed));
+    } catch {
+      // storage unavailable: everything reads as unsent, and is sent again
+    }
+  }
+}
+
+/** False until this account's first pull or push here: the home hubs win then. */
+export function everAgreed(): boolean {
+  return readAgreed(true) !== null;
+}
+
+/** The settings changed here that the home hubs do not have yet. */
+export function unsentSettings(): Record<string, string> {
+  const agreed = { ...readAgreed(true), ...readAgreed(false) };
+  return Object.fromEntries(Object.entries(collectSyncedSettings()).filter(([key, value]) => agreed[key] !== fingerprint(value)));
+}
+
+/** What to push over `remote`: only what changed here, so a value another
+ *  device sent meanwhile stays, and what the hubs never had. */
+export function settingsToPush(remote: Record<string, string>, unsent: Record<string, string>): Record<string, string> {
+  const next = { ...collectSyncedSettings(), ...remote, ...unsent };
+  if (unsent[SAVED_HUBS] && remote[SAVED_HUBS]) {
+    next[SAVED_HUBS] = mergeSavedHubs(unsent[SAVED_HUBS], remote[SAVED_HUBS], readSyncedHubIds());
+  }
+  return next;
+}
+
+/** Write a pulled snapshot into local storage, except what changed here and is
+ *  still to be sent. Returns true if anything
  *  actually changed — the caller uses that to decide whether a reload is
  *  needed (language and theme are read once at boot) and, because it is false
  *  in the steady state, it cannot loop. Keys absent from the snapshot are left
  *  alone: this merges, it never clears. */
 export function applySyncedSettings(settings: Record<string, string>): boolean {
   let changed = false;
+  const unsent = everAgreed() ? unsentSettings() : {};
+  const agreed: Record<string, string> = {};
   for (const k of SYNCED_KEYS) {
     let incoming = settings[k.key];
     if (typeof incoming !== "string") continue;
+    if (k.key in unsent && k.key !== SAVED_HUBS) continue;
+    agreed[k.key] = incoming;
     if (k.key === SAVED_HUBS) {
       const remoteRaw = incoming;
       incoming = mergeSavedHubs(read(k), remoteRaw, readSyncedHubIds());
@@ -113,6 +185,7 @@ export function applySyncedSettings(settings: Record<string, string>): boolean {
     write(k, incoming);
     changed = true;
   }
+  markAgreed(agreed);
   return changed;
 }
 
@@ -159,7 +232,8 @@ export function markSavedHubsSynced(settings: Record<string, string>): void {
  *  browser joined since it last synced: a new device's first hub (#686) must
  *  not vanish because the others never heard of it, and the next push carries
  *  it. A local hub the shared list held at the last sync and no longer does was
- *  removed on another device, so it is dropped rather than pushed back.
+ *  removed on another device, so it is dropped rather than pushed back, and a
+ *  shared hub no longer held here was removed here.
  *  `syncedIds` null (this browser never synced) keeps every local-only hub. */
 export function mergeSavedHubs(localRaw: string | null, remoteRaw: string, syncedIds: string[] | null): string {
   try {
@@ -168,8 +242,10 @@ export function mergeSavedHubs(localRaw: string | null, remoteRaw: string, synce
     if (!Array.isArray(remote) || !Array.isArray(local)) return remoteRaw;
     const known = new Set(remote.map((h) => h.hub_id));
     const seen = new Set(syncedIds ?? []);
+    const removedHere = new Set(localRaw ? [...seen].filter((id) => !local.some((h) => h.hub_id === id)) : []);
     const extra = local.filter((h) => !known.has(h.hub_id) && !seen.has(h.hub_id));
-    return extra.length ? JSON.stringify([...remote, ...extra]) : remoteRaw;
+    if (!extra.length && !remote.some((h) => removedHere.has(h.hub_id))) return remoteRaw;
+    return JSON.stringify([...remote.filter((h) => !removedHere.has(h.hub_id)), ...extra]);
   } catch {
     return remoteRaw;
   }

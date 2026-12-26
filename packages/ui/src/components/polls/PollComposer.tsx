@@ -1,5 +1,6 @@
 import React, { useState, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { SendIds } from "@wavvon/core";
 import type { Poll } from "../../types";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 import { CloseIcon } from "../Icons";
@@ -8,7 +9,7 @@ import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 interface Props {
   channelId: string;
-  onCreatePoll: (channelId: string, question: string, options: string[]) => Promise<Poll>;
+  onCreatePoll: (channelId: string, question: string, options: string[], id: string) => Promise<Poll>;
   onCreated: (poll: Poll) => void;
   onClose: () => void;
 }
@@ -22,6 +23,7 @@ export function PollComposer({ channelId, onCreatePoll, onCreated, onClose }: Pr
     { id: 0, value: "" },
     { id: 1, value: "" },
   ]);
+  const [ids] = useState(() => new SendIds());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -48,7 +50,7 @@ export function PollComposer({ channelId, onCreatePoll, onCreated, onClose }: Pr
     setSaving(true);
     setError(null);
     try {
-      const poll = await onCreatePoll(channelId, question.trim(), filled);
+      const poll = await ids.send(channelId, [question.trim(), filled], (id) => onCreatePoll(channelId, question.trim(), filled, id));
       onCreated(poll);
       onClose();
     } catch (e) {

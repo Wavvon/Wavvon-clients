@@ -7,6 +7,9 @@ export const MESSAGE_PAGE_SIZE = 50;
 /** Start loading the previous page this close to the top, in pixels. */
 const NEAR_TOP_PX = 80;
 
+/** How far back a jump to one message looks: 10,000 messages. */
+const MAX_JUMP_PAGES = 200;
+
 /** Put an older page in front of what is held. A short page is the start of
  *  the channel. Ids already held are dropped: a message posted while the page
  *  was in flight shifts the hub's window, and React keys must stay unique. */
@@ -39,7 +42,7 @@ export function useOlderPages<T extends { id: string }>({
   setItems: Dispatch<SetStateAction<T[]>>;
   fetchOlder: (beforeId: string) => Promise<T[]>;
   resetKey: string | null;
-}): () => void {
+}): { loadOlder: () => void; loadUntil: (id: string) => Promise<boolean> } {
   const loading = useRef(false);
   const hasMore = useRef(true);
   const keyRef = useRef(resetKey);
@@ -60,7 +63,7 @@ export function useOlderPages<T extends { id: string }>({
     }
   }, [items, containerRef]);
 
-  return () => {
+  function loadOlder() {
     const el = containerRef.current;
     if (!el || el.scrollTop > NEAR_TOP_PX) return;
     if (loading.current || !hasMore.current || items.length === 0) return;
@@ -80,5 +83,35 @@ export function useOlderPages<T extends { id: string }>({
       .finally(() => {
         if (keyRef.current === key) loading.current = false;
       });
-  };
+  }
+
+  /** Fetches older pages until `id` is among them. False when it is not found. */
+  async function loadUntil(id: string): Promise<boolean> {
+    if (!hasMore.current || items.length === 0) return false;
+    const key = resetKey;
+    loading.current = true;
+    let older: T[] = [];
+    try {
+      for (let i = 0; i < MAX_JUMP_PAGES; i++) {
+        const page = await fetchOlder((older[0] ?? items[0]!).id);
+        if (keyRef.current !== key) return false;
+        older = [...page, ...older];
+        if (page.length < MESSAGE_PAGE_SIZE) hasMore.current = false;
+        if (page.some((m) => m.id === id)) {
+          setItems((held) => mergeOlderPage(held, older, MESSAGE_PAGE_SIZE).items);
+          return true;
+        }
+        if (!hasMore.current) break;
+      }
+      hasMore.current = true;
+      return false;
+    } catch (e) {
+      console.warn("[scrollback] could not load up to the message:", e);
+      return false;
+    } finally {
+      if (keyRef.current === key) loading.current = false;
+    }
+  }
+
+  return { loadOlder, loadUntil };
 }

@@ -197,6 +197,10 @@ export function formatRelative(unixSec: number): string {
   // negative offset "-85797s ago"; clamping would have turned that into a
   // confident "0s ago", which is the quieter kind of wrong. Intl says
   // "in 23h", and a clock-skewed message reads as one.
+  // Clocks a few seconds apart are ordinary, though: up to a minute ahead is now.
+  if (diff > -60 && diff <= 0) {
+    return new Intl.RelativeTimeFormat(formatLocale, { numeric: "auto", style: "narrow" }).format(0, "second");
+  }
   return new Intl.RelativeTimeFormat(formatLocale, {
     numeric: "always",
     style: "narrow",

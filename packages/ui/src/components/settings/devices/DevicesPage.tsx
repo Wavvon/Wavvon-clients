@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { formatRelative } from "@wavvon/core";
+import { formatDate, formatRelative } from "@wavvon/core";
 import type { DeviceView, IdentityStatus } from "../../../identityTypes";
-import { DEFAULT_IDLE_DAYS, IDLE_DAY_CHOICES } from "../../../identityTypes";
+import { DEFAULT_IDLE_DAYS, IDLE_DAY_CHOICES, isCutOff } from "../../../identityTypes";
 import { SettingsCard } from "../voice/SettingsCard";
 import { SettingsListRow } from "../SettingsListRow";
 import { hubErrorText } from "../../../utils/hubErrorText";
@@ -51,6 +51,7 @@ export function DevicesPage(props: Props) {
   const [confirmRemove, setConfirmRemove] = useState(false);
 
   const noHub = !status || (status.homeHubs !== null && status.homeHubs.length === 0);
+  const cutOff = isCutOff(status);
   const isMaster = !!status?.isMaster;
   const master = status?.masterLabel ?? t("identity.master_unknown");
   const name = (d: DeviceView) => aliases?.[d.subkey] ?? (d.label || t("settings.devices.page.unnamed"));
@@ -68,12 +69,13 @@ export function DevicesPage(props: Props) {
           </div>
         </div>
       )}
-      {!noHub && !isMaster && <p className="st-lead">{t("devices.page.slave", { master })}</p>}
+      {!noHub && !isMaster && !cutOff && <p className="st-lead">{t("devices.page.slave", { master })}</p>}
 
       <div className="vs-group">
         <h2 className="vs-group-title">{t("settings.devices.page.linked")}</h2>
         <SettingsCard>
-          {!noHub && devices === null && !error && <p className="muted vs-row">{t("modal.loading")}</p>}
+          {cutOff && <p className="muted vs-row">{t("identity.notice.detached")}</p>}
+          {!noHub && !cutOff && devices === null && !error && <p className="muted vs-row">{t("modal.loading")}</p>}
           {devices?.map((d) => (
             <SettingsListRow
               key={d.deviceId}
@@ -106,7 +108,7 @@ export function DevicesPage(props: Props) {
                   {[
                     d.lastSeenAt ? t("devices.last_used", { when: formatRelative(d.lastSeenAt) }) : t("devices.never_seen"),
                     !d.isMaster ? t("devices.idle.label", { value: idleText(t, d.idleDays) }) : null,
-                    t("devices.linked_at", { date: new Date(d.linkedAt * 1000).toLocaleDateString() }),
+                    t("devices.linked_at", { date: formatDate(new Date(d.linkedAt * 1000)) }),
                   ].filter(Boolean).join(" · ")}
                   {d.blocked && <span className="identity-warning-text jn-line">{t("devices.key_changed")}</span>}
                 </>
@@ -136,7 +138,7 @@ export function DevicesPage(props: Props) {
           ))}
         </SettingsCard>
         {props.transferFlow}
-        {error && <p className="vs-error" role="alert">{hubErrorText(error)}</p>}
+        {error && !cutOff && <p className="vs-error" role="alert">{hubErrorText(error)}</p>}
       </div>
 
       <div className="vs-group">
@@ -177,8 +179,8 @@ export function DevicesPage(props: Props) {
         <div className="vs-group">
           <h2 className="vs-group-title">{t("devices.this_device_group")}</h2>
           <SettingsCard>
-            <SettingsListRow title={t("devices.become_master.title")} description={t("devices.become_master.lead", { master })}>
-              <button type="button" className="btn-small" disabled={busy} onClick={props.onBecomeMaster}>{t("devices.become_master.button")}</button>
+            <SettingsListRow title={t("devices.become_master.title")} description={cutOff ? t("identity.notice.detached") : t("devices.become_master.lead", { master })}>
+              <button type="button" className="btn-small" disabled={busy || cutOff} onClick={props.onBecomeMaster}>{t("devices.become_master.button")}</button>
             </SettingsListRow>
             <SettingsListRow title={t("devices.remove_this.title")} description={t("devices.remove_this.lead")}>
               {confirmRemove ? (

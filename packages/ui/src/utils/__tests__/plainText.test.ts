@@ -14,8 +14,8 @@ describe("markdownToPlain", () => {
     expect(markdownToPlain("> quoted\n\n- one\n- two")).toBe("quoted one two");
   });
 
-  it("drops raw html", () => {
-    expect(markdownToPlain("hi <b>there</b>")).toBe("hi there");
+  it("keeps raw html as typed, as the message shows it", () => {
+    expect(markdownToPlain("hi <b>there</b>")).toBe("hi <b>there</b>");
   });
 
   it("leaves a cut-off preview readable", () => {

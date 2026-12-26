@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   addHub, previewHubInfo, verifyLanFingerprint,
@@ -25,12 +25,14 @@ interface WelcomeScreenContainerProps {
   /** target is set when hubUrl was pasted from a channel/message permalink. */
   onHubAdded: (hub: Hub, target?: HubInputResult["target"]) => void;
   initialHubUrl?: string;
+  /** The identity was just made on this hub's own invite link: go in. */
+  joinNow?: boolean;
   onBrowse?: () => void;
   directoryUnavailable?: boolean;
   suggestions?: ReactNode;
 }
 
-export function WelcomeScreenContainer({ wsHandlers, onHubAdded, initialHubUrl, onBrowse, directoryUnavailable, suggestions }: WelcomeScreenContainerProps) {
+export function WelcomeScreenContainer({ wsHandlers, onHubAdded, initialHubUrl, joinNow, onBrowse, directoryUnavailable, suggestions }: WelcomeScreenContainerProps) {
   const { t } = useTranslation();
   const [hubUrl, setHubUrl] = useState(initialHubUrl ?? "");
   const [loading, setLoading] = useState(false);
@@ -65,6 +67,14 @@ export function WelcomeScreenContainer({ wsHandlers, onHubAdded, initialHubUrl, 
     setHubUrl(v);
     setError(null);
   }
+
+  const joined = useRef(false);
+  useEffect(() => {
+    if (MULTI_HUB || !joinNow || !initialHubUrl || hubUrl !== initialHubUrl || joined.current) return;
+    joined.current = true;
+    void handleJoin();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hubUrl, initialHubUrl]);
 
   async function handleJoin(challengeToken?: string) {
     if (!hubUrl.trim()) return;

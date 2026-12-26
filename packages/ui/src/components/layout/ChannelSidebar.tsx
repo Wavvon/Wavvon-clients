@@ -36,6 +36,7 @@ import type {
 import { PhoneOffIcon, ChannelIcon, MicOnIcon, MicOffIcon, DeafenIcon, ScreenShareIcon, CameraOnIcon, CameraOffIcon, SpeakerIcon, WhisperIcon, ChevronIcon } from "../Icons";
 import { HubClock } from "../HubClock";
 import { SortableCategoryItem, SortableChannelItem, VoiceParticipantRow } from "../SortableItems";
+import { useMenuInWindow } from "../../hooks/useMenuInWindow";
 import { HubMenuItems, createChannelsReason } from "./HubMenuItems";
 import { SoundboardPopover } from "../voice/SoundboardPopover";
 import { WhisperPanel } from "../voice/WhisperPanel";
@@ -48,6 +49,7 @@ import {
 import { isSpawnerChannel, resolveOwnerDisplayName } from "../../utils/spawnerChannels";
 import { dmPeerLabel } from "../../utils/dmPeerLabel";
 import { MembersIcon } from "../Icons";
+import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 
 interface SidebarFlatNode extends FlatNode {
   indentDepth: number;
@@ -273,6 +275,9 @@ export function ChannelSidebar({
   const [activeId, setActiveId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [hubCtxMenu, setHubCtxMenu] = useState<{ x: number; y: number } | null>(null);
+  const hubMenuRef = useMenuInWindow(hubCtxMenu?.x ?? 0, hubCtxMenu?.y ?? 0);
+  useCloseOnEscape(() => setHubCtxMenu(null), hubCtxMenu !== null);
+  useCloseOnEscape(() => onHubDropdownOpenChange(false), hubDropdownOpen);
   const [sidebarWidth, setSidebarWidth] = useState<number>(loadSidebarWidth);
   const resizeDragRef = useRef<{ startX: number; origW: number } | null>(null);
 
@@ -892,6 +897,7 @@ export function ChannelSidebar({
           onContextMenu={(e) => { e.preventDefault(); setHubCtxMenu(null); }}
         >
           <div
+            ref={hubMenuRef}
             className="context-menu"
             style={{ top: hubCtxMenu.y, left: hubCtxMenu.x }}
             onClick={(e) => e.stopPropagation()}

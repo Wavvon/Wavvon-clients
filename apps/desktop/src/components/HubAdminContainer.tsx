@@ -45,7 +45,7 @@ import { DISCOVERY_URL } from "../constants";
 
 type PassthroughProps = Omit<
   HubAdminPageProps,
-  | "saveError" | "hubId"
+  | "saveError" | "hubId" | "joinedHubName"
   | "rolesActions" | "memberRoleActions" | "serverTagsActions" | "inviteActions"
   | "allianceActions" | "hubIconActions" | "submitToDirectory"
   | "webhookActions"
@@ -138,6 +138,7 @@ export function HubAdminContainer({
     <HubAdminPage
       {...rest}
       hubId={activeHubId ?? ""}
+      joinedHubName={hubName(activeHubId ?? "") ?? ""}
       isAdmin={isAdmin}
       hubSupports={(cap) => hubCaps.includes(cap)}
       supportsBoundInvites={hubCaps.includes("invites.bound")}

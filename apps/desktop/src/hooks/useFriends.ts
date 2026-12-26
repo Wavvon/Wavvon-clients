@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import i18n from "@wavvon/i18n";
+import { identityErrorText } from "@wavvon/ui";
 
 interface UseFriendsParams {
   setError: (msg: string) => void;
@@ -20,7 +21,7 @@ export function useFriends({ setError, setToast }: UseFriendsParams) {
       await invoke("send_friend_request", { targetPublicKey: publicKey, displayName });
       setToast(i18n.t("toast.friend_request_sent", { name: displayName }));
     } catch (e) {
-      setError(String(e));
+      setError(identityErrorText(e));
     }
   }
 

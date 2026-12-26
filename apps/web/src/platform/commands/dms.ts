@@ -1,3 +1,4 @@
+import { sendIds } from "@wavvon/core";
 import {
   DmError,
   HubError,
@@ -63,14 +64,18 @@ function presentable(e: unknown): unknown {
  *  before the update that gave every device its own key): only a history
  *  transfer at linking brings those over, and that is not breakage. One that
  *  did not verify, or will not open, is a failure and says so. */
-export function unreadableDmKey(error: Error | null): string {
+export function unreadableDmKey(error: Error | null, own = false): string {
   if (error instanceof DmError) {
-    if (error.kind === "not_for_this_device") return "dm.not_for_this_device";
+    if (error.kind === "not_for_this_device" || (own && OWN_BEFORE_RECOVERY.has(error.kind))) return "dm.not_for_this_device";
     if (error.kind === "device_blocked") return "dm.device_blocked";
     if (error.kind === "identity_conflict") return "dm.identity_conflict.unreadable";
   }
   return "dm.decryption_failed";
 }
+
+/** How one's own messages sent before a recovery answer: the device is gone
+ *  and the recovery voided its certificate. */
+const OWN_BEFORE_RECOVERY = new Set(["unknown_device", "not_signed_by_sender"]);
 
 /** The failures worth reading again and telling the sender about: another
  *  copy, or the message sent again, may open. Not a message held back until
@@ -121,14 +126,14 @@ export async function getConversation(conversation_id: string): Promise<Conversa
   return (await onDmHub((d) => d.conversation(conversation_id))) as unknown as Conversation;
 }
 
-function present(m: SdkDmMessage): DmMessageFull {
+function present(m: SdkDmMessage, me: string): DmMessageFull {
   const plain = m.content;
   return {
     id: m.id,
     conversation_id: m.conversationId,
     sender: m.sender,
     sender_name: m.senderName,
-    content: plain ? plain.content : i18n.t(unreadableDmKey(m.error)),
+    content: plain ? plain.content : i18n.t(unreadableDmKey(m.error, m.sender === me)),
     created_at: m.createdAt,
     attachments: plain?.attachments,
     is_encrypted: m.encrypted,
@@ -147,7 +152,8 @@ export async function getDmMessages(
   before?: string,
   limit = 50,
 ): Promise<DmMessageFull[]> {
-  return onDmHub(async (d) => (await d.messages(conversation_id, { limit, cursor: before })).map(present));
+  const { me } = await dms();
+  return onDmHub(async (d) => (await d.messages(conversation_id, { limit, cursor: before })).map((m) => present(m, me)));
 }
 
 /** The newest messages again, with `sender`'s device list asked anew. What
@@ -166,7 +172,7 @@ export async function readDmsAgain(conversation_id: string, sender: string): Pro
       const copies = new Map((await d.messages(conversation_id, { limit: 50 })).map((m) => [m.id, m]));
       messages = messages.map((m) => {
         const copy = m.open_failed ? copies.get(m.id) : undefined;
-        return copy?.content && copy.encrypted && copy.sender === m.sender ? present(copy) : m;
+        return copy?.content && copy.encrypted && copy.sender === m.sender ? present(copy, me) : m;
       });
     } catch {
       // that hub does not answer, or never got the conversation: the next one
@@ -219,6 +225,7 @@ async function hasNoHomeHub(peer: string | undefined, ownHub: string): Promise<b
 export type SendDmResult = "sent" | "cancelled";
 
 export async function sendDm(
+  id: string,
   conversation_id: string,
   content: string,
   attachments?: Attachment[],
@@ -226,7 +233,7 @@ export async function sendDm(
 ): Promise<SendDmResult> {
   return onDmHub(async (d, me) => {
     try {
-      await onConversation(d, me, conversation_id, opts?.members, (id) => d.send(id, { content, attachments }));
+      await onConversation(d, me, conversation_id, opts?.members, (conv) => d.send(conv, { content, attachments }, { id }));
       return "sent";
     } catch (e) {
       // A real absence of any device of the peer, and the user's call to
@@ -237,7 +244,7 @@ export async function sendDm(
     if (!opts?.confirmUnencrypted) return "cancelled";
     if (await hasNoHomeHub(opts.members?.find((m) => m !== me), (await dmClient()).hubUrl)) throw new Error(i18n.t("dm.no_home_hub"));
     if (!(await opts.confirmUnencrypted())) return "cancelled";
-    await onConversation(d, me, conversation_id, opts?.members, (id) => d.sendPlaintext(id, content, attachments));
+    await onConversation(d, me, conversation_id, opts?.members, (conv) => d.sendPlaintext(conv, content, attachments, { id }));
     return "sent";
   });
 }
@@ -249,15 +256,15 @@ export async function sendDmMessage(
   plaintext: DmPlaintext,
   noDevicesKey = "identity.guardian_invite.no_devices",
 ): Promise<void> {
-  const sent = await onDmHub(async (d) => {
+  const sent = await sendIds.send(`dm-item/${conversation_id}`, plaintext, (id) => onDmHub(async (d) => {
     try {
-      await d.send(conversation_id, plaintext);
+      await d.send(conversation_id, plaintext, { id });
       return true;
     } catch (e) {
       if (e instanceof RecipientHasNoDevicesError) return false;
       throw e;
     }
-  });
+  }));
   if (!sent) throw new Error(i18n.t(noDevicesKey));
 }
 

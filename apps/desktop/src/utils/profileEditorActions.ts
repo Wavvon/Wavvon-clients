@@ -24,6 +24,9 @@ interface LocalProfileFile {
   theme?: string | null;
 }
 
+/** The key web syncs it by (apps/web syncedSettings.ts). */
+const DEFAULT_PROFILE_SETTING = "wavvon.defaultProfile";
+
 let cachedDefaultProfile: ProfileDraftFields | null = null;
 
 export async function loadDefaultProfileAsync(): Promise<ProfileDraftFields | null> {
@@ -41,9 +44,20 @@ function loadDefaultProfileSync(): ProfileDraftFields | null {
 }
 
 async function saveDefaultProfileAsync(profile: ProfileDraftFields): Promise<void> {
-  const current = await invoke<LocalProfileFile>("get_profile");
   cachedDefaultProfile = profile;
-  await invoke("save_profile", { profile: { ...current, default_profile: profile } });
+  const current = await invoke<LocalProfileFile>("get_profile");
+  await Promise.all([
+    invoke("save_profile", { profile: { ...current, default_profile: profile } }),
+    // Kept on this device first; no home hub answering, it goes at the next start.
+    invoke("synced_setting_set", { key: DEFAULT_PROFILE_SETTING, value: JSON.stringify(profile) }).catch(() => undefined),
+  ]);
+}
+
+/** Brings the card for all hubs from the home hubs, as another device last
+ *  saved it, or sends this device's when they have none. */
+export async function pullDefaultProfile(): Promise<void> {
+  const file = await invoke<LocalProfileFile>("sync_default_profile");
+  cachedDefaultProfile = file.default_profile ?? null;
 }
 
 /** The name given at the first-run prompt is also how this account enters the
@@ -54,35 +68,6 @@ export async function seedDefaultName(name: string): Promise<void> {
     display_name: name, avatar: null, bio: null, pronouns: null, status_message: null, activities: null,
     accent_color: null, name_color: null, cover: null, favorite_hubs: [], show_hubs: false, birthday: null,
   });
-}
-
-const FOLLOWS_KEY = "wavvon.profileFollowsDefault";
-
-// Namespaces the key under the given account, mirroring web's
-// `wavvon:acct:<id>:*` convention (apps/web/src/utils/accountScope.ts) —
-// desktop's account id (AccountSummary.id) plays the same role as web's
-// pubkey there.
-function scopedKey(key: string, accountId?: string | null): string {
-  return accountId ? `wavvon:acct:${accountId}:${key}` : key;
-}
-
-function loadFollowsDefault(accountId?: string | null): string[] {
-  try {
-    const raw = localStorage.getItem(scopedKey(FOLLOWS_KEY, accountId));
-    if (!raw) return [];
-    const list = JSON.parse(raw) as unknown;
-    return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveFollowsDefault(hubIds: string[], accountId?: string | null): void {
-  try {
-    localStorage.setItem(scopedKey(FOLLOWS_KEY, accountId), JSON.stringify(hubIds));
-  } catch {
-    /* storage unavailable */
-  }
 }
 
 export function shapeHubProfile(raw: RawHubProfile, hidesBadges: boolean, listsEarned = false): HubProfileSnapshot {
@@ -161,8 +146,7 @@ export function buildProfileEditorActions(hubs: Hub[]): ProfileEditorActions {
     noHubSessionError: NO_HUB_SESSION,
     loadDefaultProfile: () => loadDefaultProfileSync(),
     saveDefaultProfile: (profile) => { void saveDefaultProfileAsync(profile); },
-    loadFollowsDefault: (accountId) => loadFollowsDefault(accountId),
-    saveFollowsDefault: (hubIds, accountId) => saveFollowsDefault(hubIds, accountId),
+    pullDefaultProfile,
     listMyCertifications: () => invoke<MyCertification[]>("fetch_my_certs"),
     // A hub that predates alliance discovery never sends the field, which
     // hides the switch.

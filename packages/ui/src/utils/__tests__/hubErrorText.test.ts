@@ -18,6 +18,13 @@ describe("a hub's refusal reads in the reader's language (Wavvon-clients#1075)",
     expect(hubErrorText("Missing permission: channels.manage")).not.toContain("Missing permission");
   });
 
+  it("says how long slow mode lasts, and never shows a proxy's page", () => {
+    expect(hubErrorText('Error: 429:{"error":"slowmode","retry_after_secs":54}')).toBe(i18n.t("channel.slowmode_wait", { seconds: 54 }));
+    const page = "<html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body>nginx</body></html>";
+    expect(hubErrorText(`502:${page}`)).toBe(i18n.t("identity.error.hub_silent"));
+    expect(hubErrorText("<!DOCTYPE html><html><body>Payload too large</body></html>")).toBe(i18n.t("errors.hub.no_reason"));
+  });
+
   it("leaves what is no refusal, and nothing, as it came", () => {
     expect(hubErrorText("something else")).toBe("something else");
     expect(hubErrorText(String(new Error("Frase già tradotta")))).toBe("Frase già tradotta");

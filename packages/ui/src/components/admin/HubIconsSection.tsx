@@ -128,12 +128,12 @@ export function HubIconsSection({ actions }: Props) {
       {dialog}
       <h1>{t("settings.menu.hub.channelicons")}</h1>
       <p className="st-lead">{t("hub.admin.icons.hint", { size: RASTER_SIZE })}</p>
-      {error && <p className="error-text">{hubErrorText(error)}</p>}
+      {error && icons !== null && <p className="error-text">{hubErrorText(error)}</p>}
 
       <SettingRow
         title={t("hub.admin.icons.add.title")}
         state={icons === null
-          ? t("hub.admin.icons.loading")
+          ? error ? undefined : t("hub.admin.icons.loading")
           : t("hub.admin.icons.state.count", { count: icons.length })}
       >
       <div className="settings-section">

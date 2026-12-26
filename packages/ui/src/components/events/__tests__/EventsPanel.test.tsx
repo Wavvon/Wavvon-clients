@@ -23,7 +23,8 @@ describe("EventsPanel", () => {
           <EventsPanel
             channelId="c1"
             myPubkey={null}
-            isAdmin={false}
+            canManage={() => false}
+            canCreate={false}
             channels={[]}
             getEvents={() => { calls += 1; return Promise.resolve([]); }}
             deleteEvent={() => Promise.resolve()}

@@ -13,6 +13,7 @@ export interface SettingsPageContainerProps {
   settingsProfile: SettingsProfileState;
   notifyPrefs: NotifyPrefsState;
   hubs: Hub[];
+  hubsReady: boolean;
   publicKey: string | null;
   blockedUsers: Set<string>;
   knownNames: Record<string, string | null>;
@@ -27,7 +28,7 @@ export interface SettingsPageContainerProps {
 // grouped state (state-access-design.md Phase 1), including the show/hide
 // gate App used to own inline.
 export function SettingsPageContainer({
-  settingsProfile, notifyPrefs, hubs, publicKey, blockedUsers,
+  settingsProfile, notifyPrefs, hubs, hubsReady, publicKey, blockedUsers,
   knownNames, inVoice, onHubProfileSaved, onUnblock, webPush, keybindings,
 }: SettingsPageContainerProps) {
   if (!settingsProfile.showSettings) return null;
@@ -40,6 +41,7 @@ export function SettingsPageContainer({
         onTab={settingsProfile.setSettingsTab}
         onClose={close}
         hubs={hubs}
+        hubsReady={hubsReady}
         publicKey={publicKey}
         themes={settingsProfile.themes}
         onHubProfileSaved={onHubProfileSaved}

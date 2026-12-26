@@ -1,6 +1,7 @@
 import type { ProfileEditorActions } from "@wavvon/ui";
 import { getMyProfileOnHub, updateMyProfileOnHub, getFindableByAllies, setFindableByAllies, getWidgetHidden, setWidgetHidden, NO_HUB_SESSION, listMyCertifications } from "@platform";
-import { loadDefaultProfile, saveDefaultProfile, loadFollowsDefault, saveFollowsDefault } from "./profiles";
+import { loadDefaultProfile, saveDefaultProfile } from "./profiles";
+import { pullDefaultProfile } from "./prefsSync";
 
 // Web's platform wiring for the shared ProfileEditorSection (packages/ui):
 // hub sessions via @platform, the local default profile via utils/profiles.
@@ -11,8 +12,7 @@ export const profileEditorActions: ProfileEditorActions = {
   noHubSessionError: NO_HUB_SESSION,
   loadDefaultProfile: (accountId) => loadDefaultProfile(accountId),
   saveDefaultProfile: (profile, accountId) => saveDefaultProfile(profile, accountId),
-  loadFollowsDefault: (accountId) => loadFollowsDefault(accountId),
-  saveFollowsDefault: (hubIds, accountId) => saveFollowsDefault(hubIds, accountId),
+  pullDefaultProfile,
   listMyCertifications,
   loadFindableByAllies: getFindableByAllies,
   saveFindableByAllies: setFindableByAllies,

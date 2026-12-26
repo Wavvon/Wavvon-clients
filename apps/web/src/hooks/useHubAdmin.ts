@@ -141,7 +141,7 @@ export function useHubAdmin({ activeHubId, onSaved, onMemberRemoved }: UseHubAdm
   }
 
   async function handleTimeoutMember(publicKey: string) {
-    const durationStr = prompt("Timeout duration in minutes (1-1440)", "10");
+    const durationStr = prompt(i18n.t("hub.admin.members.timeout_minutes"), "10");
     if (!durationStr) return false;
     const minutes = Number(durationStr);
     if (!Number.isFinite(minutes) || minutes < 1 || minutes > 1440) throw new Error(i18n.t("errors.invalid_duration"));

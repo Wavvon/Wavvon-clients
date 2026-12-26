@@ -36,7 +36,7 @@ describe("sendMessage", () => {
       });
     }));
 
-    expect(await sendMessage("c1", "hi")).toMatchObject(stored);
+    expect(await sendMessage("m1", "c1", "hi")).toMatchObject(stored);
   });
 
   it("resolves to null on the slash-command 200, whose reply arrives over the socket", async () => {
@@ -45,6 +45,6 @@ describe("sendMessage", () => {
       { status: 200, headers: { "Content-Type": "application/json" } },
     )));
 
-    expect(await sendMessage("c1", "/nope")).toBeNull();
+    expect(await sendMessage("m2", "c1", "/nope")).toBeNull();
   });
 });

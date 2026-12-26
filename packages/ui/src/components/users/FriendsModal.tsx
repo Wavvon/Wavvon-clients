@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { Friend } from "../../types";
 import { FocusTrap } from "../FocusTrap";
 import { errorText } from "../../utils/allianceSend";
-import { hubErrorText } from "../../utils/hubErrorText";
+import { identityErrorText } from "../../utils/identityErrorText";
 
 /** Platform-calling operations the friends modal needs. `sendFriendRequest`
  * takes an optional target hub URL — desktop lets a request specify which
@@ -33,6 +33,8 @@ function label(f: Friend): string {
 // A hub pubkey is 64 hex chars.
 const PUBKEY_RE = /^[0-9a-fA-F]{64}$/;
 
+const REFRESH_MS = 5000;
+
 export function FriendsModal({ actions, onClose, onToast, onMessage }: Props) {
   const { t } = useTranslation();
   const [friends, setFriends] = useState<Friend[]>([]);
@@ -42,22 +44,32 @@ export function FriendsModal({ actions, onClose, onToast, onMessage }: Props) {
   const [addHubUrl, setAddHubUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Apart from what an action was answered: it goes as soon as the hub answers again.
+  const [listError, setListError] = useState<string | null>(null);
 
   async function reload() {
-    setError(null);
     try {
       const [f, p] = await Promise.all([actions.listFriends(), actions.listPendingFriendRequests()]);
       setFriends(f);
       setPending(p);
+      setListError(null);
     } catch (e) {
-      setError(errorText(e));
+      setListError(errorText(e));
     } finally {
       setLoading(false);
     }
   }
 
+  // The hub announces neither a request nor its answer, so the open window
+  // asks again. A refresh that fails keeps what is shown.
   useEffect(() => {
     void reload();
+    const again = setInterval(() => {
+      Promise.all([actions.listFriends(), actions.listPendingFriendRequests()])
+        .then(([f, p]) => { setFriends(f); setPending(p); setListError(null); })
+        .catch(() => {});
+    }, REFRESH_MS);
+    return () => clearInterval(again);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -85,14 +97,14 @@ export function FriendsModal({ actions, onClose, onToast, onMessage }: Props) {
   function handleAdd() {
     const key = addKey.trim().toLowerCase();
     if (!PUBKEY_RE.test(key)) {
-      setError("Enter a 64-character public key.");
+      setError(t("errors.pubkey_format"));
       return;
     }
     void run(async () => {
       await actions.sendFriendRequest(key, addHubUrl.trim() || undefined);
       setAddKey("");
       setAddHubUrl("");
-      onToast?.("Friend request sent");
+      onToast?.(t("friends.request_sent"));
     });
   }
 
@@ -108,7 +120,7 @@ export function FriendsModal({ actions, onClose, onToast, onMessage }: Props) {
         >
           <h3 id="friends-title">{t("friends.title")}</h3>
 
-          {error && <div className="error" style={{ marginBottom: "var(--space-2)" }}>{hubErrorText(error)}</div>}
+          {(error ?? listError) && <div className="error" style={{ marginBottom: "var(--space-2)" }}>{identityErrorText(error ?? listError)}</div>}
 
           <div className="settings-section">
             <label className="settings-label" htmlFor="friend-add-key">{t("friends.add.label")}</label>
@@ -159,7 +171,7 @@ export function FriendsModal({ actions, onClose, onToast, onMessage }: Props) {
 
               <div className="settings-section">
                 <label className="settings-label">{t("friends.list.label", { count: friends.length })}</label>
-                {friends.length === 0 ? (
+                {listError && friends.length === 0 ? null : friends.length === 0 ? (
                   <p className="muted">{t("friends.empty")}</p>
                 ) : (
                   <ul className="friend-list">

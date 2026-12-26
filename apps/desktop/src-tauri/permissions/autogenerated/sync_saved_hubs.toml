@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-sync-saved-hubs"
+description = "Enables the sync_saved_hubs command without any pre-configured scope."
+commands.allow = ["sync_saved_hubs"]
+
+[[permission]]
+identifier = "deny-sync-saved-hubs"
+description = "Denies the sync_saved_hubs command without any pre-configured scope."
+commands.deny = ["sync_saved_hubs"]

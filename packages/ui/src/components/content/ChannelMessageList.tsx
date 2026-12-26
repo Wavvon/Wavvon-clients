@@ -4,6 +4,7 @@ import type { Message, User, RoleInfo, Hub, Poll } from "../../types";
 import type { MentionRole } from "../../utils/roleMentions";
 import { MessageRow, type MessageRowActions } from "./MessageRow";
 import type { StickerActions } from "../stickers/stickerActions";
+import { useListPosition } from "../../hooks/useListPosition";
 import { TypingIndicator } from "../TypingIndicator";
 import { WaveIcon } from "../Icons";
 import { SESSION_STARTED_AT } from "../../utils/activity";
@@ -21,7 +22,6 @@ interface Props {
   blockedUsers: Set<string>;
   publicKey: string | null;
   myDisplayName: string | null;
-  myRoles: RoleInfo[];
   users: User[];
   knownDisplayNames: Set<string>;
   /** Hub roles, for highlighting `@role` (`mentions.roles`). */
@@ -33,7 +33,8 @@ interface Props {
   threadReplies: Record<string, Message[]>;
   hubs: Hub[];
   activeHubId: string | null;
-  isAdmin: boolean;
+  /** Whether the viewer holds a permission on this hub. */
+  can: (permission: string) => boolean;
   pinnedMessageIds?: Set<string>;
   sessionHubUrl: string | null;
   sessionToken?: string | null;
@@ -97,7 +98,6 @@ export function ChannelMessageList({
   blockedUsers,
   publicKey,
   myDisplayName,
-  myRoles,
   users,
   knownDisplayNames,
   mentionRoles,
@@ -108,7 +108,7 @@ export function ChannelMessageList({
   threadReplies,
   hubs,
   activeHubId,
-  isAdmin,
+  can,
   pinnedMessageIds,
   sessionHubUrl,
   sessionToken,
@@ -160,13 +160,14 @@ export function ChannelMessageList({
   const hasDivider = dividerIndex >= 0;
   const dividerAway = hasDivider && toUnixSec(displayedMessages[dividerIndex].created_at) * 1000 < SESSION_STARTED_AT;
 
-  // Open at the divider, not the bottom. A frame later, so it lands after the
-  // app's own scroll-to-newest for the same load.
-  useEffect(() => {
-    if (!hasDivider) return;
-    const frame = requestAnimationFrame(() => dividerRef.current?.scrollIntoView({ block: "start" }));
-    return () => cancelAnimationFrame(frame);
-  }, [firstUnreadId, hasDivider]);
+  const newest = messages[messages.length - 1];
+  const lookAtPosition = useListPosition({
+    containerRef: messagesContainerRef,
+    dividerRef,
+    dividerId: hasDivider ? firstUnreadId ?? null : null,
+    searching: searchResults !== null,
+    newestOwnId: newest?.sender === publicKey ? newest?.id ?? null : null,
+  });
 
   useEffect(() => {
     const el = dividerRef.current;
@@ -197,7 +198,7 @@ export function ChannelMessageList({
 
   return (
     <>
-      <ol aria-label={t("message.actions.aria")} className="messages" ref={messagesContainerRef} onScroll={onMessagesScroll}>
+      <ol aria-label={t("message.actions.aria")} className="messages" ref={messagesContainerRef} onScroll={() => { lookAtPosition(); onMessagesScroll(); }}>
         {hasDivider && dividerAbove && (
           <li className="new-messages-bar" role="status">
             <div className="new-messages-bar-pill">
@@ -252,7 +253,6 @@ export function ChannelMessageList({
             prevMessage={arr[i - 1]}
             publicKey={publicKey}
             myDisplayName={myDisplayName}
-            myRoles={myRoles}
             users={users}
             knownDisplayNames={knownDisplayNames}
             mentionRoles={mentionRoles}
@@ -263,7 +263,7 @@ export function ChannelMessageList({
             threadReplies={threadReplies}
             hubs={hubs}
             activeHubId={activeHubId}
-            isAdmin={isAdmin}
+            can={can}
             pinnedMessageIds={pinnedMessageIds}
             sessionHubUrl={sessionHubUrl}
             sessionToken={sessionToken}

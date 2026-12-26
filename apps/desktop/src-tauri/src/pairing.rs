@@ -13,8 +13,8 @@ use tauri::State;
 use tokio::sync::Notify;
 use wavvon_sdk::pairing::{
     approve_pairing, await_pairing_claim, await_pairing_complete, claim_pairing,
-    create_pairing_offer, parse_pairing_code, ApprovePairing, ClaimedPairing, CreatePairingOffer,
-    PairingClaimInfo, PairingHost, PairingPollOptions,
+    create_pairing_offer, parse_pairing_code, refuse_pairing, ApprovePairing, ClaimedPairing,
+    CreatePairingOffer, PairingClaimInfo, PairingHost, PairingPollOptions,
 };
 use wavvon_sdk::{Error, PairingError};
 
@@ -38,6 +38,7 @@ fn pairing_err(e: Error) -> String {
     match e {
         Error::Pairing(PairingError::InvalidCode) => "pairing:invalid_code".into(),
         Error::Pairing(PairingError::Expired) => "pairing:expired".into(),
+        Error::Pairing(PairingError::Refused) => "pairing:refused".into(),
         Error::Pairing(PairingError::Unreachable) => "pairing:unreachable".into(),
         Error::Pairing(PairingError::WrongIdentity) => "pairing:wrong_identity".into(),
         Error::Pairing(PairingError::Timeout) => "pairing:timeout".into(),
@@ -172,6 +173,20 @@ pub(crate) async fn pairing_host_approve(
     Ok(())
 }
 
+/// Master, instead of step 3: the claiming device is not wanted. It stops
+/// waiting and says so (#1137).
+#[tauri::command]
+pub(crate) async fn pairing_host_refuse(state: State<'_, AppState>) -> Result<(), String> {
+    let host = HOST.lock().unwrap_or_else(|e| e.into_inner()).take();
+    CANCEL.notify_waiters();
+    if let Some((host, _)) = host {
+        refuse_pairing(&host, &call_opts(&state))
+            .await
+            .map_err(pairing_err)?;
+    }
+    Ok(())
+}
+
 /// Ends the flow on either side.
 #[tauri::command]
 pub(crate) fn pairing_cancel() {
@@ -232,6 +247,8 @@ pub(crate) async fn pairing_wait_complete(state: State<'_, AppState>) -> Result<
     })
     .await?;
     let (account, is_new) = crate::accounts::save_identity(&paired.identity, None, false)?;
+    let hubs = home_hubs.iter().map(|h| (h.clone(), None)).collect();
+    crate::hub_session::keep_home_hubs(&account.id, hubs).await?;
     if let Some(history) = paired.history.filter(|h| !h.is_empty()) {
         let path = crate::accounts::pending_history_path(&account.id)?;
         let json = serde_json::to_string(&history).map_err(|e| e.to_string())?;

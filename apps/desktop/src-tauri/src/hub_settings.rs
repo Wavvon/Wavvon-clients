@@ -26,7 +26,7 @@ where
     >,
     E: std::fmt::Debug,
 {
-    let resp = hub.op(f).await.map_err(|e| format!("Failed: {e}"))?;
+    let resp = hub.op(f).await.map_err(String::from)?;
     let status = resp.status();
     let text = resp.text();
     if !status.is_success() {

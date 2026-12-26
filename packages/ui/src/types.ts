@@ -86,6 +86,8 @@ export interface Message {
   masquerade?: { name: string; avatar_url?: string } | null;
   /** The sticker sent with this message, held by this hub. */
   sticker?: Sticker | null;
+  /** The poll this message is the card of; absent on an older hub. */
+  poll_id?: string | null;
 }
 
 export type StickerState = "ok" | "removed" | "evicted";
@@ -377,8 +379,9 @@ export interface ProfileEditorActions {
   noHubSessionError: string;
   loadDefaultProfile: (accountId: string) => ProfileDraftFields | null;
   saveDefaultProfile: (profile: ProfileDraftFields, accountId: string) => void;
-  loadFollowsDefault: (accountId: string) => string[];
-  saveFollowsDefault: (hubIds: string[], accountId: string) => void;
+  /** Brings the active account's default profile from its home hubs, as another
+   *  device last saved it. */
+  pullDefaultProfile?: () => Promise<void>;
   /** Identity-wide badges shown live in the Bio tab's default context —
    *  the same read MyCertificationsSection uses for its full list. */
   listMyCertifications: (pubkey: string) => Promise<MyCertification[]>;

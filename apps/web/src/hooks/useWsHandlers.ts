@@ -7,7 +7,7 @@ import {
 } from "@platform";
 import type { WsHandlers } from "@platform";
 import { classifyHubRefusal, playMentionPing, playSound, takeAppJoin, appSessionKey } from "@wavvon/core";
-import { addressedToMe, FORUM_CHANGED, mergeMissedMessages, notifyDelivery } from "@wavvon/ui";
+import { addressedToMe, FORUM_CHANGED, mergeMissedMessages, notifyDelivery, POLL_DELETED, POLL_VOTES } from "@wavvon/ui";
 import type { Channel, Message, User, Hub, MeInfo, VoiceParticipant, NotifyMode } from "@shared/types";
 import type { AppCloseEvent, AppLaunchEvent, AppOpenEvent, PresenceStatus } from "../types";
 import i18n from "@wavvon/i18n";
@@ -20,6 +20,7 @@ const REFUSED_RETRY_MS = 30_000;
 export interface UseWsHandlersParams {
   activeHubIdRef: RefObject<string | null>;
   hubsRef: RefObject<Hub[]>;
+  viewRef: RefObject<"channels" | "dms">;
   selectedChannelRef: RefObject<Channel | null>;
   meInfoRef: RefObject<MeInfo | null>;
   publicKeyRef: RefObject<string | null>;
@@ -81,7 +82,7 @@ export interface UseWsHandlersParams {
 // always sees the current one despite being defined inside the frozen memo.
 export function useWsHandlers(deps: UseWsHandlersParams) {
   const {
-    activeHubIdRef, hubsRef, selectedChannelRef, meInfoRef, publicKeyRef,
+    activeHubIdRef, hubsRef, viewRef, selectedChannelRef, meInfoRef, publicKeyRef,
     myPresenceRef, effectiveNotifyModeRef, mentionPingEnabledRef, whisperOptoutRef,
     setMessages, setStickToBottom, setNewWhileScrolledUp, bumpUnread,
     setUsers, setChannels, setHubs, setActiveHubTimezone, onRolesChanged, setVoicePartByChannel,
@@ -107,6 +108,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       if (type === "message") {
         const msg = m.message as Message | undefined;
         if (!msg) return;
+        receiveTyping({ type: "typing", channel_id: m.channel_id, public_key: msg.sender, typing: false });
         const selCh = selectedChannelRef.current;
         const isActiveHub = msgHubId === activeHub;
         const isActiveChannel = isActiveHub && m.channel_id === selCh?.id;
@@ -122,7 +124,8 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
             : "all",
           own: msg.sender === myPk,
           addressed,
-          inActiveChannel: isActiveChannel,
+          // Behind the direct messages the channel is open but not seen.
+          inActiveChannel: isActiveChannel && viewRef.current === "channels",
           dnd: myPresenceRef.current.status === "dnd",
           focused: typeof document !== "undefined" && document.hasFocus(),
         });
@@ -183,7 +186,10 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
         }
       }
     },
-    onDm,
+    onDm: (raw) => {
+      receiveTyping({ ...(raw as Record<string, unknown>), type: "dm_typing", typing: false });
+      onDm(raw);
+    },
     // Whichever hub is open: the cameras are those of the room's own hub.
     onVideo: (raw) => handleVideoMessage(raw as Record<string, unknown>),
     onWhisper: (raw) => {
@@ -272,6 +278,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
     onPoll: (raw) => {
       const m = raw as Record<string, unknown>;
       if (m._hub_id !== activeHubIdRef.current) return;
+      window.dispatchEvent(new CustomEvent(m.type === "poll_deleted" ? POLL_DELETED : POLL_VOTES, { detail: raw }));
     },
     onSoundboardPlayed: (raw) => {
       const m = raw as Record<string, unknown>;
@@ -356,9 +363,11 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
         return prev.map((u) => u.public_key === publicKey ? { ...u, online: true } : u);
       });
     },
-    onMemberOffline: (publicKey, hubId) => {
+    onMemberOffline: (publicKey, hubId, left) => {
       if (hubId !== activeHubIdRef.current) return;
-      setUsers((prev) => prev.map((u) => u.public_key === publicKey ? { ...u, online: false } : u));
+      setUsers((prev) => left
+        ? prev.filter((u) => u.public_key !== publicKey)
+        : prev.map((u) => u.public_key === publicKey ? { ...u, online: false } : u));
     },
     onMemberUpdated: (publicKey, displayName, avatar, nameColor, hubId, crest) => {
       if (hubId !== activeHubIdRef.current) return;

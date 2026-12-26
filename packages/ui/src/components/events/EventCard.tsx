@@ -27,7 +27,8 @@ export interface EventStagingCapability {
 interface Props {
   event: HubEvent;
   myPubkey: string | null;
-  isAdmin: boolean;
+  /** Manages this event: the hub's events, or their own. */
+  canManage: boolean;
   onRsvp: (eventId: string, status: RsvpStatus, slotId?: string) => Promise<void>;
   onUpdate: (event: HubEvent) => void;
   onDelete: (eventId: string) => void;
@@ -41,7 +42,7 @@ const RSVP_KEYS: Record<RsvpStatus, string> = {
 };
 
 export function EventCard({
-  event, myPubkey, isAdmin, onRsvp, onUpdate, onDelete, staging,
+  event, myPubkey, canManage, onRsvp, onUpdate, onDelete, staging,
 }: Props) {
   const { t } = useTranslation();
   const [saving, setSaving] = useState(false);
@@ -54,7 +55,7 @@ export function EventCard({
   // AND move_members — same rule the Phase-1 right-click surface uses. The
   // client only tracks hub-wide isAdmin today, not the doc's channel-scoped
   // CREATE_EVENTS check; the hub re-verifies both on every voice_move regardless.
-  const canStage = !!staging && staging.canMoveMembers && (isAdmin || event.creator_pubkey === myPubkey);
+  const canStage = !!staging && staging.canMoveMembers && canManage;
 
   const startDate = new Date(event.starts_at * 1000);
   const counts = event.rsvp_counts;
@@ -113,7 +114,7 @@ export function EventCard({
               {t("events.staging.button")}
             </button>
           )}
-          {isAdmin && (
+          {canManage && (
             <button
               className="btn-ghost"
               style={{ fontSize: "var(--text-xs)", color: "var(--danger)" }}

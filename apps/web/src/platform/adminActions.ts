@@ -54,7 +54,6 @@ import {
 } from "./commands/moderation";
 import {
 } from "@platform";
-import { loadDefaultProfile, saveDefaultProfile, loadFollowsDefault } from "../utils/profiles";
 import type {
   UserProfileCardActions,
   ChannelPermissionsTabActions, ChannelBansTabActions, ChannelTalkPowerTabActions,
@@ -63,25 +62,10 @@ import type {
   SoundboardAdminSectionActions,
 } from "@wavvon/ui";
 
-// The member profile card's own-profile save also propagates to every other
-// hub following the account's default profile (see utils/profiles.ts) — pure
-// module-level plumbing, no App state needed.
 export const profileCardActions: UserProfileCardActions = {
   getUserProfile: (pubkey) => getUserProfile(pubkey),
   listRoleCategories: () => listRoleCategories(),
-  saveMyProfile: async (hubId, fields) => {
-    await patchMyProfileOnHub(hubId, fields);
-    const follows = loadFollowsDefault();
-    if (follows.includes(hubId)) {
-      const def = loadDefaultProfile();
-      if (def) saveDefaultProfile({ ...def, ...fields });
-      for (const hid of follows) {
-        if (hid !== hubId) {
-          try { await patchMyProfileOnHub(hid, fields); } catch { /* offline hub catches up later */ }
-        }
-      }
-    }
-  },
+  saveMyProfile: (hubId, fields) => patchMyProfileOnHub(hubId, fields),
 };
 
 export const channelPermissionsTabActions: ChannelPermissionsTabActions = {

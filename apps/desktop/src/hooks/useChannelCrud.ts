@@ -54,7 +54,7 @@ export function useChannelCrud({
   const [bannerEditChannel, setBannerEditChannel] = useState<Channel | null>(null);
 
   async function handleRenameChannel(channel: Channel) {
-    const next = prompt("Rename channel", channel.name);
+    const next = prompt(i18n.t("channel.rename_prompt"), channel.name);
     if (!next) return;
     const trimmed = next.trim();
     if (!trimmed || trimmed === channel.name) return;

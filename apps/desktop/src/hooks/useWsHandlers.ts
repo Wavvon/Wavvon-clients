@@ -237,14 +237,19 @@ export function useWsHandlers({
       );
 
       scope.add(
-        listen<{ hub_id: string; public_key: string; online: boolean }>("member-presence", (event) => {
+        listen<{ hub_id: string; public_key: string; online: boolean; left?: boolean }>("member-presence", (event) => {
           const p = event.payload;
           if (p.hub_id !== activeHubIdRef.current) return;
+          if (p.left) {
+            setUsers((prev) => prev.filter((u) => u.public_key !== p.public_key));
+            return;
+          }
           setUsers((prev) => {
             // A member who joined after our roster load is not in it yet:
             // refetch, and stamp them online, since the snapshot can race
             // their presence registration and no further event would fix it.
             if (!prev.some((u) => u.public_key === p.public_key)) {
+              if (!p.online) return prev;
               invoke<User[]>("list_users")
                 .then((list) => setUsers(list.map((u) => u.public_key === p.public_key ? { ...u, online: p.online } : u)))
                 .catch(() => {});
@@ -306,6 +311,19 @@ export function useWsHandlers({
         }>("voice-move", (event) => {
           if (event.payload.hub_id !== activeHubIdRef.current) return;
           onVoiceMove(event.payload);
+        })
+      );
+
+      // What they were writing has arrived.
+      scope.add(
+        listen<{ channel_id: string; message: { sender: string } }>("chat-message", (event) => {
+          clearTyping(event.payload.channel_id, event.payload.message.sender);
+        })
+      );
+
+      scope.add(
+        listen<{ conversation_id: string; sender: string }>("dm", (event) => {
+          clearDmTyping(event.payload.conversation_id, event.payload.sender);
         })
       );
 

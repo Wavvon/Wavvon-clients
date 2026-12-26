@@ -4,10 +4,12 @@ import {
   type PrefsBlobContents,
   type SavedSticker,
 } from "@wavvon/sdk";
-import { identityKeys, loadIdentity } from "../identity/store";
+import { getActiveAccountId, identityKeys, loadIdentity } from "../identity/store";
 import { SESSION_RETRY } from "../platform/hubClients";
 import { readOwnHomeHubs } from "../platform/commands/identity";
-import { collectSyncedSettings, applySyncedSettings, markSavedHubsSynced } from "./syncedSettings";
+import { applySyncedSettings, everAgreed, markAgreed, markSavedHubsSynced, settingsToPush, unsentSettings } from "./syncedSettings";
+import { DEFAULT_PROFILE_KEY } from "./profiles";
+import { setScoped } from "./accountScope";
 
 // Cross-device settings, riding the encrypted prefs blob the home-hub layer
 // already defines (docs/docs/home-hub.md "Prefs blob"). The hub stores
@@ -24,6 +26,8 @@ import { collectSyncedSettings, applySyncedSettings, markSavedHubsSynced } from 
 
 /** How often the local snapshot is compared against what was last pushed. */
 const PUSH_POLL_MS = 5_000;
+/** The longest wait between two tries while no home hub takes a push. */
+const PUSH_RETRY_MAX_MS = 300_000;
 
 // Pull once per page load, push continuously. Settings follow you to
 // a new device or a new session, but a change made on another device while
@@ -68,17 +72,50 @@ function setCollection(api: StickerCollectionApi | null): void {
   collectionListeners.forEach((fn) => fn());
 }
 
+let liveRefresh: (() => Promise<void>) | null = null;
+
+/** Asking a hub takes time, and the account may be switched meanwhile: what
+ *  was asked for one must never be written into, or read from, another. */
+function sameAccount(): () => boolean {
+  const account = getActiveAccountId();
+  return () => getActiveAccountId() === account;
+}
+
+function applyDefaultProfile(contents: PrefsBlobContents): void {
+  const card = contents.settings?.[DEFAULT_PROFILE_KEY];
+  if (typeof card !== "string") return;
+  // Before the first full pull nothing is agreed yet, and one setting taken on
+  // its own must not make the others read as changed here.
+  if (everAgreed()) applySyncedSettings({ [DEFAULT_PROFILE_KEY]: card });
+  else setScoped(DEFAULT_PROFILE_KEY, card);
+}
+
+/** Brings here the card for all hubs as another device last saved it: before
+ *  it is edited, and on a device that has just received the identity. */
+export async function pullDefaultProfile(): Promise<void> {
+  if (liveRefresh) return liveRefresh();
+  const still = sameAccount();
+  const identity = await loadIdentity();
+  const keys = identity && (await identityKeys(identity));
+  if (!keys?.blobKey) return;
+  const targets = await readOwnHomeHubs().catch(() => [] as string[]);
+  if (targets.length === 0) return;
+  const now = await new PrefsBlobSync({ keys, targets, retry: SESSION_RETRY }).pull();
+  if (now && still()) applyDefaultProfile(now.contents);
+}
+
 /** Pull once, apply, then keep pushing local changes. Resolves after the pull
  *  so the caller can reload if the pulled values need a boot to take effect.
  *  Returns null when this device cannot sync. */
 export async function startPrefsSync(onPulledChange: () => void): Promise<PrefsSyncHandle | null> {
+  const still = sameAccount();
   const identity = await loadIdentity();
   if (!identity) return null;
   const keys = await identityKeys(identity);
   if (!keys.blobKey) return null;
 
   const targets = await readOwnHomeHubs().catch(() => [] as string[]);
-  if (targets.length === 0) return null;
+  if (targets.length === 0 || !still()) return null;
   const sync = new PrefsBlobSync({ keys, targets, retry: SESSION_RETRY });
 
   // --- Pull ---
@@ -94,6 +131,7 @@ export async function startPrefsSync(onPulledChange: () => void): Promise<PrefsS
     hubsAnswered = false;
   }
 
+  if (!still()) return null;
   if (remote) {
     const incoming = { ...(remote.contents.settings ?? {}) };
     // hide_birthdays predates the generic map and desktop still writes it as a
@@ -105,17 +143,34 @@ export async function startPrefsSync(onPulledChange: () => void): Promise<PrefsS
   }
 
   // --- Push ---
-  let lastPushed = JSON.stringify(collectSyncedSettings());
-
-  async function push(overrides: Partial<PrefsBlobContents> = {}): Promise<boolean> {
-    const settings = collectSyncedSettings();
-    const accepted = await sync.push({
-      ...overrides,
-      settings,
-      hide_birthdays: settings["wavvon.hideBirthdays"] === "true",
-    });
-    if (accepted) markSavedHubsSynced(settings);
-    return accepted;
+  // Over what the hubs hold now, and only what changed here: another device
+  // may have written since this page opened.
+  async function push(change: (now: PrefsBlobContents) => Partial<PrefsBlobContents> = () => ({})): Promise<boolean> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      let now: typeof remote;
+      try {
+        now = await sync.pull();
+      } catch (e) {
+        if (!(e instanceof HubUnavailableError)) throw e;
+        return false;
+      }
+      if (!still()) return false;
+      if (now && !everAgreed() && applySyncedSettings(now.contents.settings ?? {})) onPulledChange();
+      const unsent = unsentSettings();
+      const settings = settingsToPush(sync.contents.settings ?? {}, unsent);
+      const accepted = await sync.push({
+        ...change(sync.contents),
+        settings,
+        ...(settings["wavvon.hideBirthdays"] === undefined ? {} : { hide_birthdays: settings["wavvon.hideBirthdays"] === "true" }),
+      });
+      if (!still()) return accepted;
+      if (accepted) {
+        markAgreed(unsent);
+        markSavedHubsSynced(unsent);
+        return true;
+      }
+    }
+    return false;
   }
 
   // Pushes share one version counter, so two in flight would refuse each other.
@@ -129,24 +184,28 @@ export async function startPrefsSync(onPulledChange: () => void): Promise<PrefsS
   const stickers: StickerCollectionApi = {
     get: () => sync.contents.stickers ?? [],
     mutate: (fn) => serial(async () => {
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const next = fn(sync.contents.stickers ?? []);
-        if (await push({ stickers: next })) {
-          collectionListeners.forEach((l) => l());
-          return next;
-        }
+      let next: SavedSticker[] = [];
+      if (await push((now) => ({ stickers: (next = fn(now.stickers ?? [])) }))) {
+        collectionListeners.forEach((l) => l());
+        return next;
       }
       throw new Error("sticker collection not saved");
     }),
   };
 
   let pushing = false;
+  let wait = 0;
+  let notBefore = 0;
   const timer = setInterval(() => {
-    const snapshot = JSON.stringify(collectSyncedSettings());
-    if (snapshot === lastPushed || pushing) return;
-    lastPushed = snapshot;
+    if (pushing || Date.now() < notBefore || Object.keys(unsentSettings()).length === 0) return;
     pushing = true;
-    void serial(() => push()).finally(() => { pushing = false; });
+    void serial(() => push())
+      .catch(() => false)
+      .then((sent) => {
+        wait = sent ? 0 : Math.min(Math.max(wait * 2, PUSH_POLL_MS), PUSH_RETRY_MAX_MS);
+        notBefore = Date.now() + wait;
+      })
+      .finally(() => { pushing = false; });
   }, PUSH_POLL_MS);
 
   // Nothing published yet and we do have local settings: seed the blob now so
@@ -154,10 +213,16 @@ export async function startPrefsSync(onPulledChange: () => void): Promise<PrefsS
   if (!remote && hubsAnswered) void serial(() => push());
 
   setCollection(stickers);
+  const refresh = () => serial(async () => {
+    const now = await sync.pull();
+    if (now && still()) applyDefaultProfile(now.contents);
+  });
+  liveRefresh = refresh;
   return {
     stickers,
     stop: () => {
       clearInterval(timer);
+      if (liveRefresh === refresh) liveRefresh = null;
       if (activeCollection === stickers) setCollection(null);
     },
   };

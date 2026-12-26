@@ -678,7 +678,7 @@
     }
   },
   "hub.remove.title": {
-    "note": "Title of the confirmation for taking a hub off this device.",
+    "note": "Title of the confirmation for taking a hub off the list of hubs, on this device and, through the home hub, on the others.",
     "placeholders": {
       "hub": "name of the hub"
     }
@@ -786,6 +786,22 @@
   },
   "message.ctx.kicked": {
     "note": "Confirmation shown after someone was kicked from the hub. A state, past tense."
+  },
+  "message.ctx.timeout": {
+    "note": "Entry of the right-click menu of a person or a message: silences them for a time picked from the list beside it. An action."
+  },
+  "message.ctx.timed_out": {
+    "note": "Notice after a member was timed out from the menu. The state."
+  },
+  "message.ctx.ban_for": {
+    "note": "Entry of the right-click menu of a person or a message; the list beside it says how long, as in 'Ban for: 7 days'."
+  },
+  "message.ctx.ban_for_confirm": {
+    "note": "Confirmation for banning someone for a time.",
+    "placeholders": {
+      "name": "name of the person",
+      "time": "how long, already in words, as in '7 days'"
+    }
   },
   "message.ctx.mute": {
     "note": "Entry of the right-click menu: stops a person from writing in the hub. The action, not the state."
@@ -4827,6 +4843,36 @@
     "note": "In an open alliance channel whose hosting hub does not answer.",
     "placeholders": {
       "hub": "Name of the hub that hosts the channel"
+    }
+  },
+  "typing.one": {
+    "note": "Under the messages, while someone writes.",
+    "placeholders": {
+      "a": "Name of the person writing"
+    }
+  },
+  "typing.two": {
+    "note": "Under the messages, while two people write.",
+    "placeholders": {
+      "a": "Name of one person writing",
+      "b": "Name of the other"
+    }
+  },
+  "typing.three": {
+    "note": "Under the messages, while three people write.",
+    "placeholders": {
+      "a": "Name of a person writing",
+      "b": "Name of the second",
+      "c": "Name of the third"
+    }
+  },
+  "polls.card.label": {
+    "note": "Before the question, in the message that shows a poll."
+  },
+  "events.card.starts_in": {
+    "note": "After the title of an event, in the message that reminds of it.",
+    "placeholders": {
+      "count": "Minutes until the event starts"
     }
   }
 }

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { errorText } from "../../utils/hubErrorText";
 
 /** The one-off badge grant, for a hub that has no badge catalogue. */
 export function LegacyBadgeGrant({ grant }: {
@@ -22,7 +23,7 @@ export function LegacyBadgeGrant({ grant }: {
       setIcon("");
       setTimeout(() => setStatus(""), 2500);
     } catch (e) {
-      setStatus(String(e));
+      setStatus(errorText(e));
     }
   }
 

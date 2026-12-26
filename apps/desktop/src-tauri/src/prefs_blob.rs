@@ -9,7 +9,8 @@
 
 use serde_json::{Map, Value};
 use wavvon_sdk::prefs_blob::{
-    get_prefs_blob, PrefsBlobContents, PrefsBlobSync, PrefsSnapshot, SavedSticker,
+    get_prefs_blob, is_ended_era_prefs_blob, PrefsBlobContents, PrefsBlobSync, PrefsSnapshot,
+    SavedSticker,
 };
 use wavvon_sdk::HubCallOptions;
 
@@ -74,23 +75,30 @@ async fn active_sync(state: &AppState) -> Result<Option<(PrefsBlobSync, Vec<Stri
 /// readable on the hubs that answered" (a blob that does not open, a hub down
 /// next to one that 404s), and a caller that wrote on the second reading would
 /// replace the user's settings with defaults. So `Ok(None)` is returned only
-/// when every hub positively answered 404 and this account never saw a blob;
-/// anything else without a snapshot is an `Err`.
+/// when every hub positively answered 404, or with a blob of an era a recovery
+/// ended (its key is gone, nobody can read it), and this account never saw a
+/// newer one; anything else without a snapshot is an `Err`.
 async fn pull_checked(
     sync: &mut PrefsBlobSync,
     hubs: &[String],
     opts: &HubCallOptions,
 ) -> Result<Option<PrefsSnapshot>, String> {
     let floor = seen_version();
-    if let Some(snapshot) = sync.pull().await.map_err(|e| e.to_string())? {
+    let pulled = sync.pull().await.map_err(|e| e.to_string())?;
+    // What follows, and a push after it, reads the active account's own files.
+    if crate::accounts::active_identity_id()? != sync.identity_id() {
+        return Err("the account was switched".into());
+    }
+    if let Some(snapshot) = pulled {
         refuse_replay(snapshot.version, floor)?;
         note_seen_version(snapshot.version);
         return Ok(Some(snapshot));
     }
-    if floor > 0 {
-        return Err("no home hub returned the prefs blob this account has already seen".into());
-    }
     let id = sync.identity_id();
+    let chain = crate::accounts::active_identity()?
+        .chain()
+        .filter(|c| c.identity_id() == id)
+        .ok_or("the account was switched")?;
     let id = &id;
     let answers =
         wavvon_sdk::from_every_hub(
@@ -98,8 +106,18 @@ async fn pull_checked(
             |hub| async move { get_prefs_blob(&hub, id, opts).await },
         )
         .await;
-    if answers.iter().any(|(_, a)| !matches!(a, Ok(None))) {
-        return Err("no home hub answered with a current prefs blob".to_string());
+    let mut ended = 0;
+    for (_, answer) in &answers {
+        match answer {
+            Ok(None) => {}
+            Ok(Some(blob)) if is_ended_era_prefs_blob(blob, &chain) => {
+                ended = ended.max(blob.blob_version);
+            }
+            _ => return Err("no home hub answered with a current prefs blob".to_string()),
+        }
+    }
+    if floor > ended {
+        return Err("no home hub returned the prefs blob this account has already seen".into());
     }
     Ok(None)
 }
@@ -143,8 +161,7 @@ async fn push(
     stickers: Option<Vec<SavedSticker>>,
     setting: Option<SettingEdit<'_>>,
 ) -> Result<bool, String> {
-    let current = pull_checked(sync, hubs, opts).await?;
-    let version = current.map_or(0, |s| s.version) + 1;
+    pull_checked(sync, hubs, opts).await?;
     let blocked = crate::local_store::load_blocked_users().ok();
     let voice = serde_json::to_value(crate::local_store::load_voice_settings())
         .map_err(|e| e.to_string())?;
@@ -152,8 +169,8 @@ async fn push(
         .push(|c| apply_edit(c, blocked, voice, stickers, setting))
         .await
         .map_err(|e| e.to_string())?;
-    if accepted {
-        note_seen_version(version);
+    if accepted && crate::accounts::active_identity_id()? == sync.identity_id() {
+        note_seen_version(sync.version());
     }
     Ok(accepted)
 }
@@ -264,8 +281,16 @@ pub(crate) async fn synced_setting_get(
 }
 
 pub(crate) async fn setting_get(state: &AppState, key: &str) -> Result<Option<String>, String> {
-    let pulled = pull_prefs_blob(state).await;
     let local = local_settings().remove(key);
+    // Changed here and never arrived: it goes now, and an older value on the
+    // hubs does not undo it.
+    if let (Some(value), true) = (&local, unsent_settings().contains(key)) {
+        if let Err(e) = push_setting(state, key, value).await {
+            eprintln!("[prefs] {key} still to be sent: {e}");
+        }
+        return Ok(local);
+    }
+    let pulled = pull_prefs_blob(state).await;
     let synced = match pulled {
         Ok(blob) => blob
             .and_then(|c| c.settings)
@@ -285,6 +310,29 @@ fn local_settings() -> std::collections::HashMap<String, String> {
         .and_then(|p| std::fs::read_to_string(p).ok())
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default()
+}
+
+fn unsent_settings() -> std::collections::BTreeSet<String> {
+    crate::accounts::active_unsent_settings_path()
+        .ok()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+fn mark_unsent(key: &str, unsent: bool) -> Result<(), String> {
+    let path = crate::accounts::active_unsent_settings_path()?;
+    let mut keys = unsent_settings();
+    let changed = if unsent {
+        keys.insert(key.to_owned())
+    } else {
+        keys.remove(key)
+    };
+    if !changed {
+        return Ok(());
+    }
+    let text = serde_json::to_string(&keys).map_err(|e| e.to_string())?;
+    std::fs::write(&path, text).map_err(|e| e.to_string())
 }
 
 /// Written before the setting goes anywhere, so an app killed right after
@@ -314,6 +362,16 @@ pub(crate) async fn synced_setting_set(
 
 pub(crate) async fn setting_set(state: &AppState, key: &str, value: &str) -> Result<(), String> {
     keep_local_setting(key, value)?;
+    mark_unsent(key, true)?;
+    push_setting(state, key, value).await
+}
+
+/// Two pushes at once would refuse each other: they share a version counter.
+static PUSHING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+pub(crate) async fn push_setting(state: &AppState, key: &str, value: &str) -> Result<(), String> {
+    let _one = PUSHING.lock().await;
+    let account = crate::accounts::active_identity_id()?;
     let Some((mut sync, hubs)) = active_sync(state).await? else {
         return Ok(());
     };
@@ -327,6 +385,12 @@ pub(crate) async fn setting_set(state: &AppState, key: &str, value: &str) -> Res
     .await?
     {
         return Err("no home hub accepted the setting".to_string());
+    }
+    // Changed again, or another account opened, while this one travelled.
+    if crate::accounts::active_identity_id()? == account
+        && local_settings().get(key).is_some_and(|v| v == value)
+    {
+        mark_unsent(key, false)?;
     }
     Ok(())
 }

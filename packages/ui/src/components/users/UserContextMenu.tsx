@@ -4,6 +4,8 @@ import type { RoleInfo, User, PublicHubProfile, MemberHistoryEntry } from "../..
 import { formatPubkey, formatDateTime } from "@wavvon/core";
 import { safeRoleColor } from "../../utils/roleAppearance";
 import { askConfirm } from "../ConfirmDialog";
+import { TimedModeration } from "./TimedModeration";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 /** Platform-calling operations the roster context menu needs. Both clients
  * wire all of them; the optional ones hide their entry when unset. */
@@ -14,10 +16,12 @@ export interface UserContextMenuActions {
   removeRole: (pubkey: string, roleId: string) => Promise<void>;
   muteUser: (pubkey: string) => Promise<void>;
   kickUser: (pubkey: string) => Promise<void>;
-  banUser: (pubkey: string) => Promise<void>;
+  /** For good, or for `seconds`. */
+  banUser: (pubkey: string, seconds?: number) => Promise<void>;
+  timeoutUser: (pubkey: string, seconds: number) => Promise<void>;
   dm?: (user: User) => void;
-  /** Why DMs are off for this identity (no home hub): the entry stays, disabled, with the reason. */
-  dmDisabledReason?: string;
+  /** Why DMs and friends are off for this identity (no home hub): the entries stay, disabled, with the reason. */
+  homeHubReason?: string;
   addFriend?: (user: User) => void;
   toggleBlock?: (pubkey: string) => void;
   fetchPublicProfile?: (pubkey: string) => Promise<PublicHubProfile | null>;
@@ -31,7 +35,8 @@ export interface UserContextMenuActions {
 interface Props {
   user: User;
   publicKey: string | null;
-  isAdmin: boolean;
+  /** Whether the viewer holds a permission on this hub. */
+  can: (permission: string) => boolean;
   /** Whether the viewer can manage roles (admin or manage_roles). Gates the roles section. */
   canManageRoles?: boolean;
   /** Highest priority among the viewer's own roles; only lower-priority roles are assignable (matches the hub guard). */
@@ -49,7 +54,7 @@ interface Props {
 }
 
 export function UserContextMenu({
-  user, publicKey, isAdmin, canManageRoles, myMaxPriority, blockedUsers,
+  user, publicKey, can, canManageRoles, myMaxPriority, blockedUsers,
   position, actions, onClose, onToast, onError = onToast, onRolesChanged,
 }: Props) {
   const { t } = useTranslation();
@@ -57,12 +62,17 @@ export function UserContextMenu({
   const displayName = user.display_name;
   const menuRef = useRef<HTMLDivElement>(null);
   const [roles, setRoles] = useState<RoleInfo[] | null>(null);
+  const [rolesError, setRolesError] = useState<string | null>(null);
   const [assigned, setAssigned] = useState<Set<string>>(new Set());
   const [busyRole, setBusyRole] = useState<string | null>(null);
   const [profile, setProfile] = useState<PublicHubProfile | null | "loading">(actions.fetchPublicProfile ? "loading" : null);
   const [history, setHistory] = useState<MemberHistoryEntry[]>([]);
   const isSelf = pubkey === publicKey;
   const former = user.former === true;
+  const canMute = !isSelf && !former && can("moderation.mute");
+  const canKick = !isSelf && !former && can("moderation.kick");
+  const canBan = !isSelf && can("moderation.ban.permanent");
+  const canTimed = !isSelf && ((!former && can("moderation.timeout")) || can("moderation.ban.temporary"));
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -84,7 +94,7 @@ export function UserContextMenu({
         setRoles(all);
         setAssigned(new Set(mine.map((r) => r.id)));
       })
-      .catch((e) => { if (!cancelled) onError(`Failed to load roles: ${e}`); });
+      .catch((e) => { if (!cancelled) setRolesError(errorText(e)); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canManageRoles, pubkey]);
@@ -106,7 +116,7 @@ export function UserContextMenu({
   // a moderator seeing nothing is the same as today, whereas an error banner
   // over a context menu would be worse than the information is valuable.
   useEffect(() => {
-    if (!actions.fetchMemberHistory || !isAdmin || isSelf) {
+    if (!actions.fetchMemberHistory || !canBan || isSelf) {
       setHistory([]);
       return;
     }
@@ -117,7 +127,7 @@ export function UserContextMenu({
       .catch(() => { if (!cancelled) setHistory([]); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pubkey, isAdmin, isSelf]);
+  }, [pubkey, canBan, isSelf]);
 
   // Clamp menu to viewport after render (re-run once roles arrive and grow it).
   useEffect(() => {
@@ -131,9 +141,9 @@ export function UserContextMenu({
   async function handleCopyKey() {
     try {
       await navigator.clipboard.writeText(pubkey);
-      onToast("Public key copied");
+      onToast(t("user.ctx.key_copied"));
     } catch {
-      onError("Copy failed");
+      onError(t("user.ctx.copy_failed"));
     }
     onClose();
   }
@@ -144,9 +154,9 @@ export function UserContextMenu({
     if (!(await askConfirm({ title: t("message.ctx.kick_confirm", { name: displayName ?? formatPubkey(pubkey) }), confirmLabel: t("message.ctx.kick"), danger: true }))) return;
     try {
       await actions.kickUser(pubkey);
-      onToast("Kicked");
+      onToast(t("message.ctx.kicked"));
     } catch (e) {
-      onError(`Failed to kick: ${e}`);
+      onError(hubErrorText(errorText(e)));
     }
   }
 
@@ -156,20 +166,15 @@ export function UserContextMenu({
     if (!(await askConfirm({ title: t("message.ctx.ban_confirm", { name: displayName ?? formatPubkey(pubkey) }), confirmLabel: t("message.ctx.ban"), danger: true }))) return;
     try {
       await actions.banUser(pubkey);
-      onToast("Banned");
+      onToast(t("message.ctx.banned"));
     } catch (e) {
-      onError(`Failed to ban: ${e}`);
+      onError(hubErrorText(errorText(e)));
     }
   }
 
-  async function handleMute() {
-    try {
-      await actions.muteUser(pubkey);
-      onToast("Muted");
-    } catch (e) {
-      onError(`Failed to mute: ${e}`);
-    }
+  function moderate(action: () => Promise<void>, done: string) {
     onClose();
+    action().then(() => onToast(done), (e) => onError(hubErrorText(errorText(e))));
   }
 
   // Toggle a role without closing the menu (so several can be changed at once).
@@ -187,7 +192,7 @@ export function UserContextMenu({
       }
       onRolesChanged?.();
     } catch (e) {
-      onError(`Failed to update role: ${e}`);
+      onError(hubErrorText(errorText(e)));
     } finally {
       setBusyRole(null);
     }
@@ -217,17 +222,23 @@ export function UserContextMenu({
         {!isSelf && !former && actions.dm && (
           <button
             className="context-menu-item"
-            disabled={!!actions.dmDisabledReason}
-            title={actions.dmDisabledReason}
+            disabled={!!actions.homeHubReason}
+            title={actions.homeHubReason}
             onClick={() => { actions.dm!(user); onClose(); }}
           >
             {t("user.ctx.dm")}
-            {actions.dmDisabledReason && <span className="muted"> · {actions.dmDisabledReason}</span>}
+            {actions.homeHubReason && <span> · {actions.homeHubReason}</span>}
           </button>
         )}
         {!isSelf && !former && actions.addFriend && (
-          <button className="context-menu-item" onClick={() => { actions.addFriend!(user); onClose(); }}>
+          <button
+            className="context-menu-item"
+            disabled={!!actions.homeHubReason}
+            title={actions.homeHubReason}
+            onClick={() => { actions.addFriend!(user); onClose(); }}
+          >
             {t("user.ctx.add_friend")}
+            {actions.homeHubReason && <span> · {actions.homeHubReason}</span>}
           </button>
         )}
 
@@ -256,7 +267,9 @@ export function UserContextMenu({
           <>
             <div className="context-menu-separator" />
             <div className="context-menu-header">{t("user.ctx.roles")}</div>
-            {roles === null ? (
+            {rolesError ? (
+              <div className="context-menu-item muted" role="alert">{rolesError}</div>
+            ) : roles === null ? (
               <div className="context-menu-item muted">{t("user.ctx.roles_loading")}</div>
             ) : assignableRoles.length === 0 ? (
               <div className="context-menu-item muted">{t("user.ctx.roles_empty")}</div>
@@ -281,7 +294,7 @@ export function UserContextMenu({
           </>
         )}
 
-        {isAdmin && !isSelf && history.length > 0 && (
+        {canBan && history.length > 0 && (
           <>
             <div className="context-menu-separator" />
             {/* Shown immediately above the moderation actions on purpose:
@@ -309,12 +322,23 @@ export function UserContextMenu({
           </>
         )}
 
-        {isAdmin && !isSelf && (
+        {(canMute || canKick || canBan || canTimed) && (
           <>
             <div className="context-menu-separator" />
-            {!former && <button className="context-menu-item" onClick={handleMute}>{t("message.ctx.mute")}</button>}
-            {!former && <button className="context-menu-item danger" onClick={handleKick}>{t("message.ctx.kick")}</button>}
-            <button className="context-menu-item danger" onClick={handleBan}>{t("message.ctx.ban")}</button>
+            {canMute && <button className="context-menu-item" onClick={() => moderate(() => actions.muteUser(pubkey), t("message.ctx.muted"))}>{t("message.ctx.mute")}</button>}
+            {canTimed && (
+              <TimedModeration
+                name={displayName ?? formatPubkey(pubkey)}
+                former={former}
+                can={can}
+                run={moderate}
+                onClose={onClose}
+                onTimeout={(seconds) => actions.timeoutUser(pubkey, seconds)}
+                onBan={(seconds) => actions.banUser(pubkey, seconds)}
+              />
+            )}
+            {canKick && <button className="context-menu-item danger" onClick={handleKick}>{t("message.ctx.kick")}</button>}
+            {canBan && <button className="context-menu-item danger" onClick={handleBan}>{t("message.ctx.ban")}</button>}
           </>
         )}
 

@@ -158,7 +158,7 @@ export function ReportsPage({ reports, flags, channels, profiles, names, hubName
       <div className="vs-group">
         <h2 className="vs-group-title">{t("hub.admin.mod.reports.messages", { count: messages?.length ?? 0 })}</h2>
         <SettingsCard>
-          {messages === null && <p className="muted md-empty">{t("hub.admin.reports.loading")}</p>}
+          {messages === null && !error && <p className="muted md-empty">{t("hub.admin.reports.loading")}</p>}
           {messages?.length === 0 && <p className="muted md-empty">{t("hub.admin.reports.empty")}</p>}
           {messages?.map((m) => (
             <SettingsListRow
@@ -199,7 +199,7 @@ export function ReportsPage({ reports, flags, channels, profiles, names, hubName
             {onOpenBans && <button type="button" className="st-link" onClick={onOpenBans}>{t("hub.admin.mod.reports.lists_link")}</button>}
           </div>
           <SettingsCard>
-            {flagged === null && <p className="muted md-empty">{t("hub.admin.reports.loading")}</p>}
+            {flagged === null && !error && <p className="muted md-empty">{t("hub.admin.reports.loading")}</p>}
             {flagged?.length === 0 && <p className="muted md-empty">{t("hub.admin.banlist_flags.empty")}</p>}
             {flagged?.map((f) => {
               const source = f.source_name || hubName?.(f.source_hub_pubkey) || formatPubkey(f.source_hub_pubkey);

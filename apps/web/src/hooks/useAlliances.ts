@@ -24,8 +24,8 @@ export function useAlliances(setError: (msg: string) => void) {
       listAlliances,
       listSharedChannels: listAllianceSharedChannels,
       getChannelMessages: getAllianceChannelMessages,
-      sendChannelMessage: async (allianceId: string, channelId: string, content: string, attachmentIds?: string[], stickerId?: string) => {
-        await sendAllianceChannelMessage(allianceId, channelId, content, attachmentIds, stickerId);
+      sendChannelMessage: async (id: string, allianceId: string, channelId: string, content: string, attachmentIds?: string[], stickerId?: string) => {
+        await sendAllianceChannelMessage(id, allianceId, channelId, content, attachmentIds, stickerId);
       },
       ensureChannelSticker: ensureAllianceSticker,
       uploadChannelFile: (allianceId: string, channelId: string, file: File, asFile: boolean) =>

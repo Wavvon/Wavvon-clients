@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
 
 interface Props {
   trigger: React.ReactNode;
@@ -8,39 +8,54 @@ interface Props {
 
 export function HoverSubmenu({ trigger, children, triggerClassName }: Props) {
   const groupRef = useRef<HTMLDivElement>(null);
-  const [side, setSide] = useState<"right" | "left" | "below">("right");
-  const [shiftUp, setShiftUp] = useState(0);
+  const itemsRef = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState<React.CSSProperties>({});
+  // Opened by the keyboard. CSS alone would close it in the instant the focus
+  // goes from the trigger to an entry, and the entry would lose it.
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => { if (open) place(); }, [open]);
 
-  function handleMouseEnter() {
-    if (!groupRef.current) return;
+  // Placed on the screen, not in the menu: a menu that scrolls would cut it off.
+  function place() {
+    if (!groupRef.current || !itemsRef.current) return;
     const rect = groupRef.current.getBoundingClientRect();
-    const submenuWidth = 180;
-    if (rect.right + submenuWidth <= window.innerWidth) {
-      setSide("right");
-    } else if (rect.left >= submenuWidth) {
-      setSide("left");
-    } else {
-      setSide("below");
-    }
-    // Opened beside its trigger, the list starts at the trigger's top; low in
-    // a long sidebar that put most of it below the fold, out of reach. Lift it
-    // by what would overflow, never above the top of the viewport. Matches the
-    // .hover-submenu-items max-height, min(320px, 70vh).
-    const height = Math.min(320, window.innerHeight * 0.7);
-    const overflow = rect.top + height - window.innerHeight;
-    setShiftUp(overflow > 0 ? Math.min(overflow + 8, rect.top) : 0);
+    // Shown already, so it can be measured.
+    const { offsetWidth: submenuWidth, offsetHeight: height } = itemsRef.current;
+    // Lifted by what would fall below the window, never above its top.
+    const top = Math.max(0, Math.min(rect.top, window.innerHeight - height - 8));
+    if (rect.right + submenuWidth <= window.innerWidth) setAt({ top, left: rect.right });
+    else if (rect.left >= submenuWidth) setAt({ top, right: window.innerWidth - rect.left });
+    else setAt({ top: rect.bottom, left: rect.left });
+  }
+
+  function handleKeyDown(e: React.KeyboardEvent) {
+    const items = [...(itemsRef.current?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? [])];
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    let to: HTMLElement | null | undefined;
+    if (at < 0) {
+      if (e.key === "ArrowRight" || e.key === "Enter" || e.key === " ") to = items[0];
+    } else if (e.key === "ArrowLeft") to = groupRef.current?.querySelector<HTMLElement>(".hover-submenu-trigger button");
+    else if (e.key === "ArrowDown") to = items[(at + 1) % items.length];
+    else if (e.key === "ArrowUp") to = items[(at + items.length - 1) % items.length];
+    if (!to) return;
+    e.preventDefault();
+    to.focus();
   }
 
   return (
     <div
       ref={groupRef}
-      className={`hover-submenu-group hover-submenu-${side} ${triggerClassName ?? ""}`}
-      onMouseEnter={handleMouseEnter}
+      className={`hover-submenu-group${open ? " open" : ""} ${triggerClassName ?? ""}`}
+      onMouseEnter={place}
+      onFocus={(e) => { if (e.target.matches(":focus-visible")) setOpen(true); }}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}
+      onKeyDown={handleKeyDown}
     >
       <div className="hover-submenu-trigger">{trigger}</div>
       <div
         className="hover-submenu-items"
-        style={side !== "below" && shiftUp > 0 ? { top: -shiftUp } : undefined}
+        ref={itemsRef}
+        style={at}
       >
         {children}
       </div>

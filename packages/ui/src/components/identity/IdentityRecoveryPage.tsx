@@ -1,8 +1,9 @@
+import { placeText } from "./guardianPlace";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { formatPubkey } from "@wavvon/core";
+import { formatDate, formatPubkey } from "@wavvon/core";
 import type { GuardianKind, GuardianView, IdentityStatus } from "../../identityTypes";
-import { GUARDIAN_KIND_KEY, identityNeedsAttention, policyNamesOtherHubs } from "../../identityTypes";
+import { GUARDIAN_KIND_KEY, GUARDIAN_KIND_TITLE_KEY, identityNeedsAttention, isCutOff, policyNamesOtherHubs, policyOnNoHub } from "../../identityTypes";
 import { SettingsCard } from "../settings/voice/SettingsCard";
 import { SettingsListRow } from "../settings/SettingsListRow";
 import { RecoverySetupWizard, type HubOption, type RecoverySetupActions } from "./RecoverySetupWizard";
@@ -72,6 +73,7 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
   const noHub = status.homeHubs !== null && status.homeHubs.length === 0;
   const policy = status.policy;
   const locked = status.recoveries.some((r) => r.locked);
+  const cutOff = isCutOff(status);
   const editReason = !status.isMaster ? t("identity.page.managed_by", { master }) : locked ? t("identity.page.locked") : null;
 
   // The wizard starts from the home hubs: opened before they are read, it
@@ -117,8 +119,8 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
   function guardianLine(g: GuardianView): string {
     const parts: string[] = [];
     if (g.label) parts.push(t(GUARDIAN_KIND_KEY[g.kind]));
-    if (g.place) parts.push(t("identity.guardian.kept", { place: g.place }));
-    if (g.addedAt) parts.push(t("identity.guardian.added", { date: new Date(g.addedAt * 1000).toLocaleDateString() }));
+    if (g.place) parts.push(t("identity.guardian.kept", { place: placeText(t, g.place) }));
+    if (g.addedAt) parts.push(t("identity.guardian.added", { date: formatDate(new Date(g.addedAt * 1000)) }));
     if (g.kind === "passkey" && g.passkeyHubs) parts.push(t("identity.guardian.registered_on", { list: g.passkeyHubs.map(hostOf).join(", ") }));
     if (g.kind === "admin" && g.adminHubUrl) parts.push(hostOf(g.adminHubUrl));
     return parts.join(" · ");
@@ -177,11 +179,20 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
       {(status.policy?.behindHubs?.length ?? 0) > 0 && (
         <div className="identity-banner identity-banner-warning" role="status">
           <p className="identity-banner-text">
-            {t("identity.page.policy_behind", {
-              hubs: status.policy!.behindHubs!.map((h) => h.replace(/^https?:\/\//, "")).join(", "),
-              count: status.policy!.behindHubs!.length,
-            })}
+            {policyOnNoHub(status)
+              ? t("identity.page.policy_nowhere")
+              : t("identity.page.policy_behind", {
+                  hubs: status.policy!.behindHubs!.map((h) => h.replace(/^https?:\/\//, "")).join(", "),
+                  count: status.policy!.behindHubs!.length,
+                })}
           </p>
+          {policyOnNoHub(status) && !status.policy?.saveAgain && (
+            <div className="identity-banner-actions">
+              <button type="button" className="btn-small" disabled={!status.isMaster || locked} onClick={() => setWizard({ start: "guardians" })}>
+                {t("identity.page.review")}
+              </button>
+            </div>
+          )}
         </div>
       )}
       {status.reviewPending && !status.policy?.saveAgain && (
@@ -201,10 +212,10 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
           <SettingsListRow title={t("identity.page.identity_id")} description={<code>{formatPubkey(status.identityId)}</code>} />
           <SettingsListRow
             title={status.deviceLabel || t("identity.page.this_device")}
-            description={status.isMaster ? t("identity.page.this_is_master") : t("identity.page.this_is_linked", { master })}
+            description={cutOff ? t("identity.notice.detached") : status.isMaster ? t("identity.page.this_is_master") : t("identity.page.this_is_linked", { master })}
           >
-            <span className={`device-badge ${status.isMaster ? "device-badge-master" : ""}`}>
-              {status.isMaster ? t("identity.badge.master") : t("identity.badge.linked")}
+            <span className={`device-badge ${status.isMaster && !cutOff ? "device-badge-master" : ""}`}>
+              {cutOff ? t("identity.badge.unlinked") : status.isMaster ? t("identity.badge.master") : t("identity.badge.linked")}
             </span>
           </SettingsListRow>
         </SettingsCard>
@@ -219,7 +230,7 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
             <SettingsListRow key={h} title={hostOf(h)} description={i === 0 ? `${h} · ${t("identity.page.main_hub")}` : h} />
           ))}
         </SettingsCard>
-        <p className="muted">{t("identity.wizard.hubs.lead")}</p>
+        <p className="muted sc-hint">{t("identity.wizard.hubs.lead")}</p>
         <div className="st-actions">
           <button type="button" className="btn-small" disabled={!!editReason || status.homeHubs === null} title={editReason ?? undefined} onClick={() => setWizard({ start: "hubs" })}>
             {t("identity.page.change_hubs")}
@@ -232,9 +243,10 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
         <h2 className="vs-group-title">{t("identity.page.recovery")}</h2>
         {noHub && <p className="muted">{t("identity.needs_home_hub")}</p>}
         {policy === undefined && !noHub && <p className="muted">{t("identity.page.policy_unknown")}</p>}
+        {policy === null && !noHub && <SettingsCard><p className="md-empty">{t("identity.page.guardians_none")}</p></SettingsCard>}
         {policy && (
           <>
-            <p>{t("identity.wizard.review.summary", { k: policy.threshold, n: policy.guardians.length, days: policy.waitDays, hubs: policy.homeHubs.map(hostOf).join(", ") })}</p>
+            <p className="st-lead">{t("identity.wizard.review.summary", { k: policy.threshold, n: policy.guardians.length, days: policy.waitDays, hubs: policy.homeHubs.map(hostOf).join(", ") })}</p>
             <SettingsCard>
               {policy.guardians.map((g) => {
                 const dead = g.kind === "passkey" && g.passkeyHubs && g.passkeyHubs.length > 0 && g.unreachableHubs?.length === g.passkeyHubs.length;
@@ -252,7 +264,7 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
                 return (
                   <SettingsListRow
                     key={g.factorId}
-                    title={g.label || t(GUARDIAN_KIND_KEY[g.kind])}
+                    title={g.label || t(GUARDIAN_KIND_TITLE_KEY[g.kind])}
                     description={
                       <>
                         {guardianLine(g)}

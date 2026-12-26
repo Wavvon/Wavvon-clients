@@ -551,6 +551,11 @@ pub(crate) fn active_saved_hubs_path() -> Result<PathBuf, String> {
     Ok(active_account_dir()?.join(SAVED_HUBS_FILE))
 }
 
+/// The hub ids the shared list held when this device last agreed with it.
+pub(crate) fn active_synced_hubs_path() -> Result<PathBuf, String> {
+    Ok(active_account_dir()?.join("hubs_synced.json"))
+}
+
 pub(crate) fn active_selected_hub_path() -> Result<PathBuf, String> {
     Ok(active_account_dir()?.join("active_hub"))
 }
@@ -589,6 +594,11 @@ pub(crate) fn active_whisper_optout_path() -> Result<PathBuf, String> {
 
 pub(crate) fn active_local_settings_path() -> Result<PathBuf, String> {
     Ok(active_account_dir()?.join("local_settings.json"))
+}
+
+/// The synced settings changed here that no home hub has taken yet.
+pub(crate) fn active_unsent_settings_path() -> Result<PathBuf, String> {
+    Ok(active_account_dir()?.join("unsent_settings.json"))
 }
 
 pub(crate) fn active_default_profile_path() -> Result<PathBuf, String> {

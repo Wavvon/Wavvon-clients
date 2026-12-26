@@ -4,7 +4,7 @@ packages:
   - 'apps/web'
 
 allowBuilds:
-  '@wavvon/sdk@https://codeload.github.com/Wavvon/Wavvon-sdk-js/tar.gz/5a3456e29fd8713794c7e13b1a339caa6be137eb': true
+  '@wavvon/sdk@https://codeload.github.com/Wavvon/Wavvon-sdk-js/tar.gz/a76a9ad2de40da0a4c238b43a4d0763740fe2b18': true
   esbuild: true
 
 minimumReleaseAgeExclude:

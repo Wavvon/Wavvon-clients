@@ -583,6 +583,13 @@ export async function restorePersistedHubs(handlers: WsHandlers): Promise<Hub[]>
       // token would open a WS the hub immediately rejects.
       let scope: "member" | "lobby" = "member";
       let canonical: string | undefined;
+      if (token) {
+        const probed = await probeSessionScope(hub.hub_url, token);
+        // Signing in again tells at once whether the hub still wants us; the
+        // socket would only find out after its retries.
+        if (probed === "ended") token = null;
+        else scope = probed;
+      }
       if (!token) {
         // This branch re-authenticates from scratch, which is exactly where an
         // unfollowed rotation would file the same hub a second time.
@@ -606,8 +613,6 @@ export async function restorePersistedHubs(handlers: WsHandlers): Promise<Hub[]>
         scope = authRes.scope;
         canonical = authRes.canonicalPubkey || undefined;
         saveToken(hub.hub_id, token, hub.remember_token);
-      } else {
-        scope = await probeSessionScope(hub.hub_url, token);
       }
 
       const ws = scope === "lobby" ? null : new HubWebSocket(hub.hub_url, token, hub.hub_id, handlers);

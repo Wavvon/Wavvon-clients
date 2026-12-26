@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   claimPairingOffer,
+  keepHomeHubs,
   parsePairingCode,
   waitForPairingComplete,
   PairingError,
@@ -20,7 +21,9 @@ import {
 } from "@identity/index";
 import type { IdentityRecord } from "@identity/index";
 import { IdentityKeys, type PairingOffer } from "@wavvon/sdk";
-import { ProfileEditorSection, RecoverIdentityFlow, type RecoveryAttemptView } from "@wavvon/ui";
+import { PROFILE_PULL_MS, ProfileEditorSection, RecoverIdentityFlow, within, type RecoveryAttemptView } from "@wavvon/ui";
+import { pullDefaultProfile } from "../../utils/prefsSync";
+import { loadDefaultProfile } from "../../utils/profiles";
 import { profileEditorActions } from "../../utils/profileEditorActions";
 import { inviteCodeFromPath } from "@wavvon/core";
 import { DESKTOP_DOWNLOAD_URL, DISCOVERY_URL, MULTI_HUB, USER_CLIENT_URL } from "../../constants";
@@ -155,7 +158,7 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
     return t("identity_setup.label.suggestion", { n: existingAccountCount + 1 });
   }
 
-  function finishWithAccount(accountId: string) {
+  async function finishWithAccount(accountId: string) {
     // An identity exists on this origin again, by the user's own doing — the
     // "you moved to the user client" notice has to stop claiming otherwise.
     clearMigrated();
@@ -167,6 +170,12 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
       // nothing is active yet" default, which resolveOrCreateAccount skips
       // entirely when the identity already had a row on this device.
       setActiveAccountId(accountId);
+      // An identity that lives on another device brings its card along.
+      await within(pullDefaultProfile(), PROFILE_PULL_MS);
+      if (loadDefaultProfile(accountId)) {
+        onComplete({ accountId });
+        return;
+      }
       setStep("profile");
       setGeneratedAccountId(accountId);
     }
@@ -178,7 +187,7 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
   // — only a genuinely new row requires labeling first.
   function proceedAfterResolve(account: IdentityRecord, isNew: boolean) {
     if (!isNew) {
-      finishWithAccount(account.id);
+      void finishWithAccount(account.id);
       return;
     }
     setPendingAccount(account);
@@ -191,7 +200,7 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
     const label = labelDraft.trim().slice(0, 48);
     if (!label) return;
     await saveIdentity({ ...pendingAccount, account_label: label });
-    finishWithAccount(pendingAccount.id);
+    await finishWithAccount(pendingAccount.id);
   }
 
   // New-device pairing: claim the offer with a fresh subkey, then wait until the
@@ -200,6 +209,7 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
   function pairingErrorMessage(e: PairingError): string {
     switch (e.kind) {
       case "expired": return t("identity_setup.pair.error_expired");
+      case "refused": return t("identity_setup.pair.error_refused");
       case "unreachable": return t("identity_setup.pair.error_unreachable");
       case "timeout": return t("identity_setup.pair.error_expired_unapproved");
       case "wrong_identity": return t("identity_setup.pair.error_wrong_identity");
@@ -233,6 +243,7 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
       // paired and then fail authentication everywhere.
       const paired = await waitForPairingComplete(claimed, waiting.signal);
       const { account, isNew } = await saveIdentityKeys(paired.keys);
+      await keepHomeHubs(account.id, offer.home_hubs.map((url) => ({ url })));
       // The history the master sent is imported once this device reaches its home hub.
       if (paired.history?.length) await rememberPairedHistory(account.id, paired.history);
       proceedAfterResolve(account, isNew);
@@ -255,7 +266,7 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
       if (variant === "initial" && inviteCodeFromPath(window.location.pathname)) {
         const { account } = await saveIdentityKeys(keys, { account_label: suggestedLabel() });
         setSkippedLabel(true);
-        finishWithAccount(account.id);
+        void finishWithAccount(account.id);
         return;
       }
       const { account } = await saveIdentityKeys(keys);
@@ -357,7 +368,7 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
         onBack={() => { setStep("choose"); setError(null); }}
         onDone={() => {
           const id = getActiveAccountId();
-          if (id) finishWithAccount(id);
+          if (id) void finishWithAccount(id);
         }}
       />,
     );
@@ -421,7 +432,7 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
       <p className="onboarding-lede">{variant === "add" ? t("identity_setup.add.hint") : t("identity_setup.choose.hint")}</p>
       {dropped && dropped.length > 0 && (
         <p className="identity-banner identity-banner-info" role="status">
-          {t("identity.notice.upgrade_unlinked", { list: dropped.join(", ") })}
+          {t("identity.notice.upgrade_unlinked", { list: dropped.map((l) => l || t("identity.unnamed")).join(", ") })}
         </p>
       )}
       {/* This origin was left for the user client. Say so instead of

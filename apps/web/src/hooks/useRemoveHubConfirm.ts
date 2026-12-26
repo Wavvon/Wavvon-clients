@@ -38,11 +38,13 @@ export function useRemoveHubConfirm(removeHub: (hubId: string) => Promise<void>,
     setPending({ hubId, hubName: hub?.hub_name ?? hub?.hub_url ?? hubId });
 
     if (hub?.hub_url) {
-      void readInfo<{ invite_only?: boolean }>(hub.hub_url)
+      void readInfo<{ invite_only?: boolean; capabilities?: string[] }>(hub.hub_url)
         .then((info) => {
           // Leaving drops the roles and the invite gate is "has no roles", so
           // on an invite-only hub the return that is free today stops being.
           setLeaveNeedsInvite(info.invite_only === true);
+          // A hub joined on another device is not known here until it answers.
+          setCanLeave(info.capabilities?.includes("hub.leave") === true);
         })
         .catch(() => {});
     }

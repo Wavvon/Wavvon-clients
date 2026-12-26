@@ -93,7 +93,10 @@ async fn connect_hub(
     if crate::accounts::active_identity_id().is_ok_and(|now| now == account) {
         let profile = load_profile();
         let hub = session.api();
-        if let Ok(me_resp) = hub.op(|api| async move { api.get_me().send().await }).await {
+        if let Ok(me_resp) = hub
+            .op_ok(|api| async move { api.get_me().send().await })
+            .await
+        {
             if let Ok(me) = me_resp.json::<serde_json::Value>() {
                 let patch = match &profile.default_profile {
                     Some(default) => profile_on_join(default, &me),
@@ -319,6 +322,16 @@ pub(crate) struct UnreachableHub {
     error: String,
 }
 
+impl UnreachableHub {
+    pub(crate) fn of(hub: &SavedHub, error: String) -> Self {
+        UnreachableHub {
+            hub_name: hub.hub_name.clone(),
+            hub_url: hub.hub_url.clone(),
+            error,
+        }
+    }
+}
+
 /// A saved hub that came back under an unendorsed key: forgotten, and for the
 /// member to join as a new hub if they want to.
 #[derive(serde::Serialize)]
@@ -332,6 +345,65 @@ pub(crate) struct AutoConnectResult {
     hubs: Vec<HubInfo>,
     unreachable: Vec<UnreachableHub>,
     reinstalled: Vec<ReinstalledHub>,
+}
+
+/// The home hubs of an identity that just arrived on this device, by recovery
+/// or by linking, become its saved hubs: it signs in to them like to any hub it
+/// had joined. One that does not answer is kept when its key is known.
+pub(crate) async fn keep_home_hubs(
+    account_id: &str,
+    hubs: Vec<(String, Option<String>)>,
+) -> Result<(), String> {
+    let path =
+        crate::accounts::registered_account_dir(account_id)?.join(crate::accounts::SAVED_HUBS_FILE);
+    let mut saved: Vec<SavedHub> = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
+    for (url, key) in hubs {
+        let hub_url = url.trim().trim_end_matches('/').to_string();
+        let info = crate::http::info(&hub_url, 1, std::time::Duration::from_secs(8))
+            .await
+            .ok()
+            .and_then(|v| serde_json::from_value::<InfoResponse>(v).ok());
+        let (hub_id, hub_name) = match (info, key) {
+            (Some(i), _) => (i.public_key, i.name),
+            (None, Some(key)) => (key, hub_url.clone()),
+            (None, None) => continue,
+        };
+        if saved.iter().all(|h| h.hub_id != hub_id) {
+            saved.push(SavedHub {
+                hub_id,
+                hub_name,
+                hub_url,
+            });
+        }
+    }
+    let json = serde_json::to_string_pretty(&saved).map_err(|e| e.to_string())?;
+    std::fs::write(&path, json).map_err(|e| format!("Write failed: {e}"))
+}
+
+/// Signs in to a hub another device of this person already joined.
+pub(crate) async fn connect_saved_hub(
+    hub: &SavedHub,
+    state: &State<'_, AppState>,
+    app: &AppHandle,
+) -> Result<(), String> {
+    match connect_hub(
+        hub.hub_url.clone(),
+        None,
+        None,
+        Some(&hub.hub_id),
+        state,
+        app,
+    )
+    .await
+    {
+        Ok(_) => Ok(()),
+        Err(LoginError::Failed(error)) => Err(error),
+        // The next start offers it again as the new hub it is.
+        Err(LoginError::HubIdentityChanged) => Err("the hub was reinstalled".to_string()),
+    }
 }
 
 #[tauri::command]
@@ -383,11 +455,7 @@ pub(crate) async fn auto_connect_saved(
                     path,
                 ));
             }
-            unreachable.push(UnreachableHub {
-                hub_name: hub.hub_name.clone(),
-                hub_url: hub.hub_url.clone(),
-                error,
-            });
+            unreachable.push(UnreachableHub::of(hub, error));
         }
     }
 

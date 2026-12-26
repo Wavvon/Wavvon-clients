@@ -5,6 +5,8 @@ import type { CrestChoiceActions } from "../profile/useCrestDraft";
 
 interface Props extends PerAccountProps<ProfileAccountRef> {
   hubs: Hub[];
+  hubsReady?: boolean;
+  awayHubs?: string[];
   publicKey: string | null;
   onHubProfileSaved?: (hubId: string) => void;
   actions: ProfileEditorActions;
@@ -26,6 +28,8 @@ export function ProfileTab(props: Props) {
       {props.managing && (
         <ProfileEditorSection
           hubs={props.hubs}
+          hubsReady={props.hubsReady}
+          awayHubs={props.awayHubs}
           account={props.managing}
           isActive={managingIsActive}
           publicKey={props.publicKey}
