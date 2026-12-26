@@ -10,6 +10,7 @@ import {
   type RecoveryPolicy,
 } from "@wavvon/sdk";
 import i18n from "@wavvon/i18n";
+import { withAnswer } from "@wavvon/ui";
 import type { GuardianAnswer, GuardianInvite } from "@wavvon/ui";
 import { activeIdentityKeys } from "@identity/index";
 import { getScoped, setScoped } from "../utils/accountScope";
@@ -214,9 +215,10 @@ export async function checkGuardianAnswers(conversationId?: string): Promise<voi
 
 // ---- the friend ----
 
-/** How this identity answered each inviter. */
-export function guardianAnswers(): Record<string, GuardianAnswer> {
-  return read<GuardianAnswer>(ANSWERS_KEY);
+/** How this identity answered each inviter, invitation by invitation. */
+export function guardianAnswers(): Record<string, GuardianAnswer[]> {
+  // One answer per person was kept before.
+  return Object.fromEntries(Object.entries(read<unknown>(ANSWERS_KEY)).filter((e): e is [string, GuardianAnswer[]] => Array.isArray(e[1])));
 }
 
 /** Answers an invitation from `inviterId`, in the conversation it came in. */
@@ -229,5 +231,5 @@ export async function answerGuardianInvite(conversationId: string, inviterId: st
     content: i18n.t(accept ? "identity.guardian_invite.dm.accepted" : "identity.guardian_invite.dm.declined"),
     guardian,
   });
-  write(ANSWERS_KEY, { ...guardianAnswers(), [inviterId]: { answer: accept ? "accepted" : "declined", invitedAt } });
+  write(ANSWERS_KEY, { ...guardianAnswers(), [inviterId]: withAnswer(guardianAnswers()[inviterId], { answer: accept ? "accepted" : "declined", invitedAt }) });
 }

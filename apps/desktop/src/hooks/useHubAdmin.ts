@@ -149,7 +149,8 @@ export function useHubAdmin({
       const p = await invoke<PendingUser[]>("list_pending_members");
       setPendingMembers(p);
     } catch (e) {
-      setError(String(e));
+      // Someone who only approves recoveries opens this page too.
+      if (!String(e).includes("Missing permission")) setError(String(e));
     }
   }
 

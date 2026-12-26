@@ -74,7 +74,7 @@ interface Props {
   onAcceptIdentity?: (identityId: string) => void;
   onAcceptDevice?: (identityId: string, deviceId: string) => void;
   /** How this identity answered each friend who asked it to be a recovery guardian. */
-  guardianAnswers?: Record<string, GuardianAnswer>;
+  guardianAnswers?: Record<string, GuardianAnswer[]>;
   /** Answers the invitation of `inviterId`; without it an invitation reads as its text only. */
   onGuardianAnswer?: (inviterId: string, accept: boolean, invitedAt: number) => Promise<void>;
   /** Sends a poll, vote, event or answer into the conversation; without it a

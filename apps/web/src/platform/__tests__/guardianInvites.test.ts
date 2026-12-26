@@ -113,14 +113,21 @@ describe("the friend's answer", () => {
   it("sends the signed acceptance back and remembers it", async () => {
     await answerGuardianInvite("conv-anna", ANNA, true, 50);
     expect(sent.list).toEqual([expect.objectContaining({ guardian: { type: "acceptance", acceptance: { identity_id: ANNA, friend_id: ME } } })]);
-    expect(guardianAnswers()).toEqual({ [ANNA]: { answer: "accepted", invitedAt: 50 } });
+    expect(guardianAnswers()).toEqual({ [ANNA]: [{ answer: "accepted", invitedAt: 50 }] });
     expect(answerTo(guardianAnswers()[ANNA], 50)).toBe("accepted");
     expect(answerTo(guardianAnswers()[ANNA], 51)).toBeUndefined();
+  });
+
+  it("keeps the answer each invitation got", async () => {
+    await answerGuardianInvite("conv-anna", ANNA, false, 50);
+    await answerGuardianInvite("conv-anna", ANNA, true, 90);
+    const given = guardianAnswers()[ANNA];
+    expect([answerTo(given, 50), answerTo(given, 90), answerTo(given, 91)]).toEqual(["declined", "accepted", undefined]);
   });
 
   it("sends a decline naming the inviter", async () => {
     await answerGuardianInvite("conv-anna", ANNA, false, 50);
     expect(sent.list).toEqual([expect.objectContaining({ guardian: { type: "decline", identity_id: ANNA } })]);
-    expect(guardianAnswers()).toEqual({ [ANNA]: { answer: "declined", invitedAt: 50 } });
+    expect(guardianAnswers()).toEqual({ [ANNA]: [{ answer: "declined", invitedAt: 50 }] });
   });
 });

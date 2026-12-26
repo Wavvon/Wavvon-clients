@@ -1085,15 +1085,25 @@ async fn read_state(state: &AppState) -> Result<IdentityState, String> {
                 Vec::new()
             };
             for v in open {
-                let policy = before
+                let under = before
                     .iter()
                     .map(|e| &e.policy)
                     .find(|p| p.record_hash().is_ok_and(|h| h == v.request.policy_hash))
                     .cloned();
+                // The hub that answered may only have a copy.
+                let running_hub = under
+                    .as_ref()
+                    .or(policy.as_ref())
+                    .and_then(|p| {
+                        p.home_hubs
+                            .iter()
+                            .find(|h| h.hub_pubkey == v.request.running_hub)
+                    })
+                    .map_or_else(|| hub.clone(), |h| trim(&h.url));
                 recoveries.push(RecoveryRequestOnHub {
-                    running_hub: hub.clone(),
+                    running_hub,
                     view: v,
-                    policy,
+                    policy: under,
                 });
             }
         }
