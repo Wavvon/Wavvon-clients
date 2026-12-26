@@ -93,7 +93,10 @@ async fn connect_hub(
     if crate::accounts::active_identity_id().is_ok_and(|now| now == account) {
         let profile = load_profile();
         let hub = session.api();
-        if let Ok(me_resp) = hub.op(|api| async move { api.get_me().send().await }).await {
+        if let Ok(me_resp) = hub
+            .op_ok(|api| async move { api.get_me().send().await })
+            .await
+        {
             if let Ok(me) = me_resp.json::<serde_json::Value>() {
                 let patch = match &profile.default_profile {
                     Some(default) => profile_on_join(default, &me),

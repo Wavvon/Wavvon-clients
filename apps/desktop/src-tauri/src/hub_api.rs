@@ -88,7 +88,7 @@ impl HubApi {
         >,
         E: std::fmt::Debug,
     {
-        let resp = self.op(f).await.map_err(|e| format!("Failed: {e}"))?;
+        let resp = self.op(f).await.map_err(String::from)?;
         if !resp.status().is_success() {
             return Err(resp.refusal());
         }
@@ -115,13 +115,13 @@ impl HubApi {
     }
 }
 
-/// The answer of an `op`, read the way the commands that predate it read their
-/// own: "Request failed: ..." when nothing answered, the hub's words on a
-/// refusal, "Invalid response: ..." on a body that does not parse.
+/// The answer of an `op`: "The hub is not answering" bare, as the frontend
+/// words it, the hub's words on a refusal, "Invalid response: ..." on a body
+/// that does not parse.
 pub(crate) fn read_answer<T: DeserializeOwned>(
     res: Result<HubAnswer, NoAnswer>,
 ) -> Result<T, String> {
-    let resp = res.map_err(|e| format!("Request failed: {e}"))?;
+    let resp = res.map_err(String::from)?;
     if !resp.status().is_success() {
         return Err(resp.refusal());
     }
@@ -130,7 +130,7 @@ pub(crate) fn read_answer<T: DeserializeOwned>(
 
 /// `read_answer` for a call whose answer nobody reads.
 pub(crate) fn read_ok(res: Result<HubAnswer, NoAnswer>) -> Result<(), String> {
-    let resp = res.map_err(|e| format!("Request failed: {e}"))?;
+    let resp = res.map_err(String::from)?;
     if !resp.status().is_success() {
         return Err(resp.refusal());
     }
@@ -184,12 +184,23 @@ pub(crate) fn sdk_error_text(e: &Error) -> String {
             eprintln!("[hub] no answer: {last}");
             "The hub is not answering".to_string()
         }
-        Error::Status { body, .. } if !body.trim().is_empty() => body.clone(),
+        Error::Status { status, body, .. } => refusal_text(*status, body.as_bytes()),
         Error::Transient {
             answer: Some(answer),
             ..
-        } if !answer.body.is_empty() => String::from_utf8_lossy(&answer.body).into_owned(),
+        } => refusal_text(answer.status, &answer.body),
         other => other.to_string(),
+    }
+}
+
+/// The hub's own words, or its status as the SDK writes one with none: the
+/// frontend words that for the person.
+fn refusal_text(status: u16, body: &[u8]) -> String {
+    let text = String::from_utf8_lossy(body);
+    if text.trim().is_empty() {
+        format!("hub answered {status}:")
+    } else {
+        text.into_owned()
     }
 }
 
@@ -207,15 +218,8 @@ impl HubAnswer {
         String::from_utf8_lossy(&self.body).into_owned()
     }
 
-    /// The hub's own words, or its status as the SDK writes one with none: the
-    /// frontend words that for the person.
     pub(crate) fn refusal(&self) -> String {
-        let text = self.text();
-        if text.trim().is_empty() {
-            format!("hub answered {}:", self.status.as_u16())
-        } else {
-            text
-        }
+        refusal_text(self.status.as_u16(), &self.body)
     }
 
     pub(crate) fn json<T: DeserializeOwned>(&self) -> Result<T, String> {
@@ -324,7 +328,7 @@ mod tests {
         };
         let words = "No home hub of that master could be reached";
         assert_eq!(sdk_error_text(&kept_failing(words)), words);
-        assert!(sdk_error_text(&kept_failing("")).contains("HTTP 502"));
+        assert_eq!(sdk_error_text(&kept_failing("")), "hub answered 502:");
     }
 
     #[tokio::test]

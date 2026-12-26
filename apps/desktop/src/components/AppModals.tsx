@@ -461,7 +461,7 @@ export function AppModals(p: AppModalsProps) {
           onClose={() => setUserContextMenu(null)}
           onToast={showNotice}
           onError={setToast}
-          onRolesChanged={() => { void refreshMembers(); }}
+          onRolesChanged={() => { if (holds(myRoles, "members.read")) void refreshMembers(); }}
           actions={{
             listRoles: () => invoke<RoleInfo[]>("list_roles"),
             listUserRoles: (pubkey) => invoke<RoleInfo[]>("list_user_roles", { targetPublicKey: pubkey }),

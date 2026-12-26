@@ -61,3 +61,60 @@ describe("a hub that follows the default card", () => {
     expect(await open("Anna on the hub")).toEqual({ opened: 0, edited: 1, cancelled: 0 });
   });
 });
+
+/** Saves a new default name; `reads` is what the hub answers at each read, null when it is down. */
+async function saveOver(reads: (string | null)[]) {
+  let section: { save: () => Promise<void> } | null = null;
+  let n = 0;
+  const update = vi.fn(async (_id: string, _p: ProfileDraftFields) => {});
+  const actions = {
+    getMyProfileOnHub: async () => {
+      const name = reads[Math.min(n++, reads.length - 1)];
+      if (name === null) throw new Error("down");
+      return { ...anna, display_name: name, badges: [], hides_badges: false } as unknown as HubProfileSnapshot;
+    },
+    updateMyProfileOnHub: update,
+    noHubSessionError: "no_session",
+    loadDefaultProfile: () => anna,
+    saveDefaultProfile: () => {},
+    listMyCertifications: async () => [],
+  } as unknown as ProfileEditorActions;
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const hubs = [{ hub_id: "h", hub_name: "Hub", hub_url: "https://h.example" } as Hub];
+  await act(async () => {
+    root.render(
+      <I18nextProvider i18n={i18n}>
+        <DraftProvider value={(_id, s) => { section = s as never; }}>
+          <ProfileEditorSection hubs={hubs} account={{ id: "a" } as never} isActive publicKey={"ab".repeat(32)} actions={actions} />
+        </DraftProvider>
+      </I18nextProvider>,
+    );
+  });
+  const name = host.querySelector<HTMLInputElement>("#profile-editor-name")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, "Anna B");
+    name.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => { await (section as unknown as { save: () => Promise<void> }).save(); });
+  const notice = host.querySelector("[role=status]")?.textContent ?? "";
+  await act(async () => { root.unmount(); });
+  return { written: update.mock.calls.map(([, p]) => p.display_name), notice };
+}
+
+describe("saving the card for all hubs", () => {
+  it("reaches a hub that still mirrors it", async () => {
+    expect(await saveOver(["Anna"])).toEqual({ written: ["Anna B"], notice: "" });
+  });
+  it("leaves the card a hub was given on another device while the page was open", async () => {
+    expect(await saveOver(["Anna", "Anna elsewhere"])).toEqual({ written: [], notice: "" });
+  });
+  it("reaches a hub that was down at opening and is back", async () => {
+    expect(await saveOver([null, "Anna"])).toEqual({ written: ["Anna B"], notice: "" });
+  });
+  it("names a hub that does not answer", async () => {
+    const { written, notice } = await saveOver([null]);
+    expect(written).toEqual([]);
+    expect(notice).toContain("Hub did not answer");
+  });
+});

@@ -264,7 +264,9 @@ export function MessageRow({
         await actions.pinMessage(m.channel_id, m.id);
       }
       onPinToggle?.(m.id, !isPinned);
-    } catch { /* pin failed silently */ }
+    } catch (e) {
+      onError(String(e));
+    }
   }
 
   const contextMenu = ctxMenu ? (

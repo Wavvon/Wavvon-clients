@@ -19,8 +19,8 @@ describe("pollOfCard", () => {
 
   it("finds nothing once its own poll is deleted, even with the same question asked again", () => {
     expect(pollOfCard([poll("new", 1_800_000_500)], card(1_800_000_000_400))).toBeUndefined();
-    expect(pollOfCard([poll("new", 1_800_000_008)], card(1_800_000_000_400))).toBeUndefined();
-    expect(pollOfCard([poll("old", 1_800_000_000)], card(1_800_000_008_400))).toBeUndefined();
+    expect(pollOfCard([poll("new", 1_800_000_002)], card(1_800_000_000_400))).toBeUndefined();
+    expect(pollOfCard([poll("old", 1_800_000_000)], card(1_800_000_002_400))).toBeUndefined();
   });
 
   it("finds nothing for another message or an unknown question", () => {

@@ -245,7 +245,9 @@ export function useChannelMessages({
       await editMessage(selectedChannel.id, editingMessageId, editingDraft.trim());
       setEditingMessageId(null);
       setEditingDraft("");
-    } catch {}
+    } catch (e) {
+      onError(hubErrorText(e instanceof Error ? e.message : String(e)));
+    }
   }
 
   function handleCancelEdit() { setEditingMessageId(null); setEditingDraft(""); }
@@ -288,7 +290,9 @@ export function useChannelMessages({
     try {
       if (existing?.me) await removeReaction(selectedChannel.id, msgId, emoji);
       else await addReaction(selectedChannel.id, msgId, emoji);
-    } catch {}
+    } catch (e) {
+      onError(hubErrorText(e instanceof Error ? e.message : String(e)));
+    }
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {

@@ -72,9 +72,8 @@ async fn friends_api(state: &AppState) -> Result<HubApi, String> {
 #[tauri::command]
 pub(crate) async fn list_friends(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = friends_api(&state).await?;
-    hub.op(|api| async move { api.list_friends().send().await })
-        .await
-        .map_err(|e| format!("Failed: {e}"))?
+    hub.op_ok(|api| async move { api.list_friends().send().await })
+        .await?
         .json()
         .map_err(|e| format!("Invalid: {e}"))
 }
@@ -82,9 +81,8 @@ pub(crate) async fn list_friends(state: State<'_, AppState>) -> Result<Vec<Value
 #[tauri::command]
 pub(crate) async fn list_pending_friends(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = friends_api(&state).await?;
-    hub.op(|api| async move { api.list_pending_friends().send().await })
-        .await
-        .map_err(|e| format!("Failed: {e}"))?
+    hub.op_ok(|api| async move { api.list_pending_friends().send().await })
+        .await?
         .json()
         .map_err(|e| format!("Invalid: {e}"))
 }

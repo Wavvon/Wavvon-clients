@@ -78,15 +78,16 @@ export function SettingsPage(props: SettingsPageProps) {
   const activeId = accounts?.find((a) => a.is_active)?.id ?? null;
 
   useEffect(() => {
-    listAccounts()
+    // The card first: the editor reads it synchronously when the accounts
+    // arrive, and a blank one could be saved over it.
+    loadDefaultProfileAsync()
+      .catch(() => null)
+      .then(listAccounts)
       .then((list) => {
         setAccounts(list);
         setManagingId((prev) => prev ?? list.find((a) => a.is_active)?.id ?? list[0]?.id ?? null);
       })
       .catch(() => setAccounts([]));
-    // Warms profileEditorActions' default-profile cache so ProfileTab's
-    // first render already has it (loadDefaultProfile is synchronous).
-    void loadDefaultProfileAsync();
   }, []);
 
   const profileAccounts = useMemo(() => accounts?.map(toProfileAccountRef) ?? null, [accounts]);

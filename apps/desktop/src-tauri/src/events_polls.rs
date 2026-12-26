@@ -22,9 +22,6 @@ pub(crate) struct EventSlotInput {
     capacity: Option<i64>,
 }
 
-// The answers of delete, RSVP, create and the plain reads below are not
-// looked at for a status: a refusal has always read as the parse failure (or
-// as nothing) here, and still does.
 #[tauri::command]
 pub(crate) async fn delete_event(
     hub_url: String,
@@ -32,12 +29,11 @@ pub(crate) async fn delete_event(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    hub.op(|api| {
+    hub.op_ok(|api| {
         let event_id = event_id.clone();
         async move { api.delete_event().event_id(event_id).send().await }
     })
-    .await
-    .map_err(String::from)?;
+    .await?;
     Ok(())
 }
 
@@ -48,7 +44,7 @@ pub(crate) async fn get_hub_events(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    hub.op(|api| {
+    hub.op_ok(|api| {
         let channel_id = channel_id.clone();
         async move {
             let mut req = api.list_events().upcoming(true).limit(50);
@@ -60,8 +56,7 @@ pub(crate) async fn get_hub_events(
             req.send().await
         }
     })
-    .await
-    .map_err(String::from)?
+    .await?
     .json()
 }
 
@@ -76,12 +71,11 @@ pub(crate) async fn rsvp_event_hub(
     let hub = crate::state::api_for(&state, &hub_url)?;
     let body: RsvpEventBody =
         typed_body(serde_json::json!({ "status": status, "slot_id": slot_id }))?;
-    hub.op(|api| {
+    hub.op_ok(|api| {
         let (event_id, body) = (event_id.clone(), body.clone());
         async move { api.rsvp_event().event_id(event_id).body(body).send().await }
     })
-    .await
-    .map_err(String::from)?;
+    .await?;
     Ok(())
 }
 
@@ -134,12 +128,11 @@ pub(crate) async fn create_event_hub(
         body["propagate_to_children"] = serde_json::Value::Bool(p);
     }
     let body: CreateEventBody = typed_body(body)?;
-    hub.op(|api| {
+    hub.op_ok(|api| {
         let body = body.clone();
         async move { api.create_event().body(body).send().await }
     })
-    .await
-    .map_err(String::from)?
+    .await?
     .json()
 }
 
@@ -150,12 +143,11 @@ pub(crate) async fn get_event(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    hub.op(|api| {
+    hub.op_ok(|api| {
         let event_id = event_id.clone();
         async move { api.get_event().event_id(event_id).send().await }
     })
-    .await
-    .map_err(String::from)?
+    .await?
     .json()
 }
 
@@ -168,12 +160,11 @@ pub(crate) async fn get_event_assignments(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    hub.op(|api| {
+    hub.op_ok(|api| {
         let event_id = event_id.clone();
         async move { api.list_event_assignments().event_id(event_id).send().await }
     })
-    .await
-    .map_err(String::from)?
+    .await?
     .json()
 }
 
@@ -186,12 +177,11 @@ pub(crate) async fn get_event_rsvps(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    hub.op(|api| {
+    hub.op_ok(|api| {
         let event_id = event_id.clone();
         async move { api.list_event_rsvps().event_id(event_id).send().await }
     })
-    .await
-    .map_err(String::from)?
+    .await?
     .json()
 }
 
@@ -238,12 +228,11 @@ pub(crate) async fn vote_poll(
 ) -> Result<serde_json::Value, String> {
     let hub = active_api(&state)?;
     let body = VotePollBody { option_ids };
-    hub.op(|api| {
+    hub.op_ok(|api| {
         let (poll_id, body) = (poll_id.clone(), body.clone());
         async move { api.vote_poll().poll_id(poll_id).body(body).send().await }
     })
-    .await
-    .map_err(String::from)?;
+    .await?;
 
     // The vote endpoint returns 204 with no body, but MessageRowActions'
     // `votePoll` needs the updated `Poll` back for optimistic UI (same
@@ -254,12 +243,11 @@ pub(crate) async fn vote_poll(
     // `totals`/`your_vote`) and reshape
     // into the flat `Poll` client type.
     let raw: serde_json::Value = hub
-        .op(|api| {
+        .op_ok(|api| {
             let poll_id = poll_id.clone();
             async move { api.get_poll().poll_id(poll_id).send().await }
         })
-        .await
-        .map_err(String::from)?
+        .await?
         .json()?;
 
     let poll = raw.clone();
@@ -342,7 +330,7 @@ pub(crate) async fn create_poll(
         body["ends_at"] = serde_json::Value::Number(ts.into());
     }
     let body: CreateChannelPollBody = typed_body(body)?;
-    hub.op(|api| {
+    hub.op_ok(|api| {
         let (channel_id, body) = (channel_id.clone(), body.clone());
         async move {
             api.create_channel_poll()
@@ -352,8 +340,7 @@ pub(crate) async fn create_poll(
                 .await
         }
     })
-    .await
-    .map_err(String::from)?
+    .await?
     .json()
 }
 
@@ -399,12 +386,11 @@ pub(crate) async fn delete_poll(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    hub.op(|api| {
+    hub.op_ok(|api| {
         let poll_id = poll_id.clone();
         async move { api.delete_poll().poll_id(poll_id).send().await }
     })
-    .await
-    .map_err(String::from)?;
+    .await?;
     Ok(())
 }
 
@@ -466,7 +452,7 @@ pub(crate) async fn create_alliance_poll(
         .collect();
     let body: CreateAllianceChannelPollBody =
         typed_body(serde_json::json!({ "question": question, "options": option_objects }))?;
-    hub.op(|api| {
+    hub.op_ok(|api| {
         let (alliance_id, channel_id, body) =
             (alliance_id.clone(), channel_id.clone(), body.clone());
         async move {
@@ -478,8 +464,7 @@ pub(crate) async fn create_alliance_poll(
                 .await
         }
     })
-    .await
-    .map_err(String::from)?
+    .await?
     .json()
 }
 
@@ -495,7 +480,7 @@ pub(crate) async fn vote_alliance_poll(
 ) -> Result<serde_json::Value, String> {
     let hub = active_api(&state)?;
     let body = VoteAllianceChannelPollBody { option_ids };
-    hub.op(|api| {
+    hub.op_ok(|api| {
         let (alliance_id, channel_id, poll_id, body) = (
             alliance_id.clone(),
             channel_id.clone(),
@@ -512,8 +497,7 @@ pub(crate) async fn vote_alliance_poll(
                 .await
         }
     })
-    .await
-    .map_err(String::from)?;
+    .await?;
     let list = list_alliance_polls(alliance_id, channel_id, state).await?;
     list.as_array()
         .and_then(|a| {
@@ -533,7 +517,7 @@ pub(crate) async fn list_alliance_events(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = active_api(&state)?;
-    hub.op(|api| {
+    hub.op_ok(|api| {
         let (alliance_id, channel_id) = (alliance_id.clone(), channel_id.clone());
         async move {
             let mut req = api
@@ -549,8 +533,7 @@ pub(crate) async fn list_alliance_events(
             req.send().await
         }
     })
-    .await
-    .map_err(String::from)?
+    .await?
     .json()
 }
 
@@ -592,7 +575,7 @@ pub(crate) async fn create_alliance_event(
         );
     }
     let body: CreateAllianceChannelEventBody = typed_body(body)?;
-    hub.op(|api| {
+    hub.op_ok(|api| {
         let (alliance_id, channel_id, body) =
             (alliance_id.clone(), channel_id.clone(), body.clone());
         async move {
@@ -604,8 +587,7 @@ pub(crate) async fn create_alliance_event(
                 .await
         }
     })
-    .await
-    .map_err(String::from)?
+    .await?
     .json()
 }
 
@@ -621,7 +603,7 @@ pub(crate) async fn rsvp_alliance_event(
     let hub = active_api(&state)?;
     let body: RsvpAllianceChannelEventBody =
         typed_body(serde_json::json!({ "status": status, "slot_id": slot_id }))?;
-    hub.op(|api| {
+    hub.op_ok(|api| {
         let (alliance_id, channel_id, event_id, body) = (
             alliance_id.clone(),
             channel_id.clone(),
@@ -638,7 +620,6 @@ pub(crate) async fn rsvp_alliance_event(
                 .await
         }
     })
-    .await
-    .map_err(String::from)?;
+    .await?;
     Ok(())
 }

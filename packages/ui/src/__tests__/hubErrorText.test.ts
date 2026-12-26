@@ -33,6 +33,8 @@ describe("hubErrorText", () => {
 
   it("leaves any other text alone", () => {
     expect(hubErrorText("Something odd")).toBe("Something odd");
+    expect(hubErrorText("HubApiError: Something odd")).toBe("Something odd");
+    expect(hubErrorText("403:Something odd")).toBe("Something odd");
     expect(hubErrorText('"Something odd"')).toBe("Something odd");
   });
 });

@@ -41,8 +41,8 @@ function loadDefaultProfileSync(): ProfileDraftFields | null {
 }
 
 async function saveDefaultProfileAsync(profile: ProfileDraftFields): Promise<void> {
-  const current = await invoke<LocalProfileFile>("get_profile");
   cachedDefaultProfile = profile;
+  const current = await invoke<LocalProfileFile>("get_profile");
   await invoke("save_profile", { profile: { ...current, default_profile: profile } });
 }
 

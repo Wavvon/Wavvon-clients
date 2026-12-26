@@ -109,7 +109,7 @@ pub(crate) async fn get_me(state: State<'_, AppState>) -> Result<Value, String> 
     let res = hub
         .op(|api| async move { api.get_me().send().await })
         .await
-        .map_err(|e| format!("Failed: {e}"))?;
+        .map_err(String::from)?;
     // The status and the hub's own words, so the shell can tell a hub that
     // refuses this session (classifyHubRefusal) from one it failed to reach.
     if !res.status().is_success() {
@@ -128,9 +128,8 @@ pub(crate) async fn get_me(state: State<'_, AppState>) -> Result<Value, String> 
 pub(crate) async fn get_hub_branding(state: State<'_, AppState>) -> Result<HubBranding, String> {
     let hub = active_api(&state)?;
     let info: InfoResponse = hub
-        .op(|api| async move { api.get_info().send().await })
-        .await
-        .map_err(|e| format!("Failed: {e}"))?
+        .op_ok(|api| async move { api.get_info().send().await })
+        .await?
         .json()
         .map_err(|e| format!("Invalid: {e}"))?;
     Ok(HubBranding {
@@ -206,9 +205,8 @@ pub(crate) async fn update_hub_branding(
 #[tauri::command]
 pub(crate) async fn list_roles(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
-    hub.op(|api| async move { api.list_roles().send().await })
-        .await
-        .map_err(|e| format!("Failed: {e}"))?
+    hub.op_ok(|api| async move { api.list_roles().send().await })
+        .await?
         .json()
         .map_err(|e| format!("Invalid: {e}"))
 }
@@ -397,9 +395,8 @@ pub(crate) async fn unassign_role(
 #[tauri::command]
 pub(crate) async fn list_role_categories(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
-    hub.op(|api| async move { api.list_role_categories().send().await })
-        .await
-        .map_err(|e| format!("Failed: {e}"))?
+    hub.op_ok(|api| async move { api.list_role_categories().send().await })
+        .await?
         .json()
         .map_err(|e| format!("Invalid: {e}"))
 }
@@ -993,7 +990,7 @@ pub(crate) async fn list_permission_catalogue(
     let resp = hub
         .op(|api| async move { api.list_permissions().send().await })
         .await
-        .map_err(|e| format!("Failed: {e}"))?;
+        .map_err(String::from)?;
     if resp.status() == reqwest::StatusCode::NOT_FOUND {
         return Ok(Vec::new());
     }
@@ -1203,12 +1200,11 @@ pub(crate) async fn get_user_profile(
 ) -> Result<serde_json::Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
     let res = hub
-        .op(|api| {
+        .op_ok(|api| {
             let pubkey = pubkey.clone();
             async move { api.get_user_profile().pubkey(pubkey).send().await }
         })
-        .await
-        .map_err(|e| e.to_string())?;
+        .await?;
     res.json().map_err(|e| e.to_string())
 }
 

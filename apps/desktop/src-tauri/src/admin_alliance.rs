@@ -689,7 +689,7 @@ pub(crate) async fn alliance_managers(
         }
         other => return Err(format!("unknown action: {other}")),
     }
-    .map_err(|e| format!("Failed: {e}"))?;
+    .map_err(String::from)?;
     if action == "list" && resp.status() == reqwest::StatusCode::NOT_FOUND {
         return Ok(None);
     }
@@ -837,7 +837,7 @@ pub(crate) async fn alliance_roles(
         }
         other => return Err(format!("unknown action: {other}")),
     }
-    .map_err(|e| format!("Failed: {e}"))?;
+    .map_err(String::from)?;
     if !resp.status().is_success() {
         return Err(resp.refusal());
     }

@@ -1,7 +1,7 @@
 import i18n, { refusalOf } from "@wavvon/i18n";
 
-/** What wraps a refusal on its way here: a status, "Error:", the SDK's "hub answered 409:". */
-const WRAPPER = /^(?:hub answered \d{3}:\s*|\d{3}:\s*|Error:\s*)*/;
+/** What wraps a refusal on its way here: a status, "Error:" or "HubApiError:", the SDK's "hub answered 409:". */
+const WRAPPER = /^(?:hub answered \d{3}:\s*|\d{3}:\s*|(?:HubApi)?Error:\s*)*/;
 const MISSING_PERMISSION = /^Missing permission:\s*([\w.]+)\s*$/;
 
 /** The SDK's DM calls hand over a refusal as a JSON string, quotes included. */
@@ -28,8 +28,8 @@ function unwrap(message: string): string {
 }
 
 /** A hub's refusal in the reader's language, by its fixed code (Wavvon-server#633).
- *  Text that is no refusal the client knows stays as it came, without the
- *  "Error:" that `String(e)` puts in front. */
+ *  Text that is no refusal the client knows stays as it came, without what
+ *  wraps it. */
 export function hubErrorText(message: string | null | undefined): string {
   if (!message) return "";
   message = unquote(message);
@@ -43,7 +43,7 @@ export function hubErrorText(message: string | null | undefined): string {
     return i18n.t("errors.hub.missing_permission", { permission: label });
   }
   const refusal = refusalOf(text);
-  if (!refusal || !i18n.exists(`refusal.${refusal.code}`)) return message.replace(/^Error:\s*/, "");
+  if (!refusal || !i18n.exists(`refusal.${refusal.code}`)) return message.replace(WRAPPER, "");
   return i18n.t(`refusal.${refusal.code}`, Object.fromEntries(refusal.args.map((a, i) => [String(i), a])));
 }
 

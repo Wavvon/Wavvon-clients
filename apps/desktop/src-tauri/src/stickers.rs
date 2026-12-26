@@ -379,7 +379,7 @@ pub(crate) async fn hub_theme_package(
             async move { api.get_hub_theme_package().id(id).send().await }
         })
         .await
-        .map_err(|e| format!("Failed: {e}"))?;
+        .map_err(String::from)?;
     let status = resp.status();
     if !status.is_success() {
         return Err(status_error(status, resp.text()));
