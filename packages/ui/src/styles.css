@@ -5649,7 +5649,7 @@ select:focus-visible {
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-2) var(--space-3);
-  margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) var(--space-3);
+  margin: 0 0 var(--space-3);
   background: var(--danger);
   color: white;
   font-size: var(--text-sm);
@@ -12822,6 +12822,17 @@ button.activity-item:hover, button.activity-item:focus-visible { background: var
   gap: var(--space-3);
   max-width: 640px;
 }
+/* Named from the settings pane, whose own section rules would win otherwise. */
+.settings-content .recovery-wizard > section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+.settings-content .recovery-wizard > section > * { margin: 0; }
+.recovery-wizard .st-actions,
+.recover-flow .st-actions { display: flex; flex-wrap: wrap; align-items: center; }
+.recovery-guardian-list li > span:first-child { flex: 1; min-width: 0; }
 .recovery-wizard-steps {
   display: flex;
   flex-wrap: wrap;

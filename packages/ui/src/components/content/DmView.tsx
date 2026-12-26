@@ -14,6 +14,7 @@ import { LockIcon } from "../Icons";
 import { ChannelComposer } from "./ChannelComposer";
 import { Avatar } from "../Avatar";
 import { GuardianInviteCard } from "../identity/GuardianInviteCard";
+import { answerTo, type GuardianAnswer } from "../../identityTypes";
 import { PollCard } from "../polls/PollCard";
 import { PollComposer } from "../polls/PollComposer";
 import { EventCard } from "../events/EventCard";
@@ -73,9 +74,9 @@ interface Props {
   onAcceptIdentity?: (identityId: string) => void;
   onAcceptDevice?: (identityId: string, deviceId: string) => void;
   /** How this identity answered each friend who asked it to be a recovery guardian. */
-  guardianAnswers?: Record<string, "accepted" | "declined">;
+  guardianAnswers?: Record<string, GuardianAnswer>;
   /** Answers the invitation of `inviterId`; without it an invitation reads as its text only. */
-  onGuardianAnswer?: (inviterId: string, accept: boolean) => Promise<void>;
+  onGuardianAnswer?: (inviterId: string, accept: boolean, invitedAt: number) => Promise<void>;
   /** Sends a poll, vote, event or answer into the conversation; without it a
    *  DM offers neither and shows them as their text. */
   onSendItem?: (conversationId: string, item: DmItemMessage) => Promise<void>;
@@ -334,8 +335,8 @@ export function DmView({
                   {onGuardianAnswer && m.is_encrypted && m.guardian?.type === "invitation" && m.sender !== publicKey && m.guardian.identity_id === m.sender && (
                     <GuardianInviteCard
                       name={senderLabel}
-                      answered={guardianAnswers?.[m.sender]}
-                      onAnswer={(accept) => onGuardianAnswer(m.sender, accept)}
+                      answered={answerTo(guardianAnswers?.[m.sender], m.timestamp)}
+                      onAnswer={(accept) => onGuardianAnswer(m.sender, accept, m.timestamp)}
                     />
                   )}
                   {poll && (

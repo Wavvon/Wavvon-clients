@@ -78,6 +78,8 @@ interface RawState {
   behind: string[];
   recoveries: RawRecovery[];
   master_label: string | null;
+  /** This device was cut off and has to be linked again. */
+  cut_off: boolean;
 }
 
 let status: IdentityStatus | null = null;
@@ -266,7 +268,13 @@ export function pendingApprovals(): StoredApproval[] {
   return readList<StoredApproval>(APPROVALS_KEY);
 }
 
+
+const ANSWERED_KEY = "wavvon.friendApprovalsAnswered";
+
+/** The friend's hub sends an open request on every connection (Wavvon-server#758):
+ *  one approved, declined or dismissed here must not come back. */
 export function dropApproval(requestHash: string): void {
+  writeJson(ANSWERED_KEY, [...readList<string>(ANSWERED_KEY).filter((h) => h !== requestHash), requestHash].slice(-50));
   writeJson(APPROVALS_KEY, pendingApprovals().filter((a) => a.requestHash !== requestHash));
   if (status) publish({ ...status, approvals: pendingApprovals() });
 }
@@ -274,6 +282,43 @@ export function dropApproval(requestHash: string): void {
 function rememberApproval(a: StoredApproval): void {
   writeJson(APPROVALS_KEY, [...pendingApprovals().filter((x) => x.requestHash !== a.requestHash), a]);
   if (status) publish({ ...status, approvals: pendingApprovals() });
+}
+
+/** What the hub running a request says of it: "answered" when another device
+ *  of this user approved it, "open" when the hub does not answer. */
+function approvalState(a: StoredApproval): Promise<"open" | "answered" | "over"> {
+  return invoke<"open" | "answered" | "over">("recovery_approval_state", {
+    hubUrl: a.runningHubUrl, identityId: a.identityId, requestId: a.requestId, factorId: a.factorId,
+  }).catch(() => "open");
+}
+
+/** A request the hub sent, live or because this app was closed when it came. */
+async function takeApproval(a: StoredApproval, friendId: string): Promise<void> {
+  // It can come before the first read of who this is.
+  if (!ownId) await refreshIdentityStatus();
+  if (!pendingApprovals().some((p) => p.requestHash === a.requestHash)) {
+    if ((await approvalState(a)) !== "open") return;
+    // The account may have been switched meanwhile.
+    if (ownId !== friendId || readList<string>(ANSWERED_KEY).includes(a.requestHash)) return;
+    rememberApproval(a);
+    systemNotice(i18n.t("push.recovery_approval"), `recovery_approval:${a.requestHash}`);
+  }
+  // A new request often replaces one shown before.
+  await refreshIdentityStatus();
+}
+
+/** Asks the hub running each request whether it is still open: a guardian is
+ *  told when one starts, never when it ends. */
+async function checkApprovals(): Promise<void> {
+  const open = pendingApprovals().filter((a) => !a.over);
+  if (!open.length) return;
+  const ended = new Set<string>();
+  await Promise.all(open.map(async (a) => {
+    const now = await approvalState(a);
+    if (now === "over") ended.add(a.requestHash);
+    if (now === "answered") dropApproval(a.requestHash);
+  }));
+  if (ended.size) writeJson(APPROVALS_KEY, pendingApprovals().map((a) => (ended.has(a.requestHash) ? { ...a, over: true } : a)));
 }
 
 // ---- reading the state ----
@@ -350,7 +395,9 @@ async function read(): Promise<IdentityStatus | null> {
     return null;
   }
   ownId = raw.info.identity_id;
+  if (raw.cut_off && !readList<IdentityNotice>(NOTICES_KEY).some((n) => n.kind === "device_detached")) addIdentityNotice({ id: crypto.randomUUID(), kind: "device_detached" });
   await pullGuardianNotes();
+  await checkApprovals();
   if (raw.policy && raw.info.is_master) await restoreFriends?.(raw.policy).catch(() => undefined);
   const unreachable = new Set(raw.unreachable);
   // Behind: a home hub that answered with an older policy, or one that does
@@ -504,7 +551,7 @@ function onSocketEvent(e: { type: string } & Record<string, unknown>): void {
       if (e.identity_id === own) void refreshIdentityStatus();
       return;
     case "recovery_approval_requested":
-      rememberApproval({
+      void takeApproval({
         requestHash: String(e.request_hash),
         requestId: String(e.request_id),
         identityId: String(e.identity_id),
@@ -513,8 +560,7 @@ function onSocketEvent(e: { type: string } & Record<string, unknown>): void {
         runningHubUrl: String(e.running_hub_url),
         deviceLabel: String(e.device_label ?? ""),
         openedAt: Number(e.opened_at ?? 0),
-      });
-      systemNotice(i18n.t("push.recovery_approval"), `recovery_approval:${String(e.request_hash)}`);
+      }, String(e.friend_id)).catch(() => undefined);
       return;
     case "recovery_admin_decision_needed": {
       // This user decides as the admin of that hub (identity-control-ux.md §6):

@@ -3,8 +3,9 @@ import { identityErrorText } from "../../utils/identityErrorText";
 import i18n from "@wavvon/i18n";
 import { useTranslation } from "react-i18next";
 import { formatPubkey } from "@wavvon/core";
-import { GUARDIAN_KIND_KEY, type GuardianKind } from "../../identityTypes";
+import { GUARDIAN_KIND_TITLE_KEY, type GuardianKind } from "../../identityTypes";
 import { hubErrorText } from "../../utils/hubErrorText";
+import { HubWait } from "./HubWait";
 
 // "Recover an identity" (identity-control-ux.md §7) and the recovering
 // device's status page (§6): the home hub, how to find the identity, the
@@ -33,6 +34,8 @@ export interface RecoveryAttemptView {
   waitEndsAt: number | null;
   /** The master can no longer cancel it. */
   final?: boolean;
+  /** It runs under guardians replaced since. */
+  earlier?: boolean;
   /** The running hub does not answer: what was proven is not known. */
   unknown?: boolean;
   /** The running hub vouched: the recovery can complete. */
@@ -107,6 +110,9 @@ const ATTEMPT_STATE_KEY = {
 } as const;
 
 const errText = identityErrorText;
+
+/** The words as the phrase was made: people type capitals and extra spaces. */
+const phraseOf = (words: string) => words.trim().toLowerCase().split(/\s+/).join(" ");
 
 const ID_RE = /\b([0-9a-f]{64})\b/i;
 
@@ -196,7 +202,7 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
         : null;
 
   async function begin(identityId: string) {
-    await run(async () => setAttempt(await actions.start(identityId, hubs, label.trim(), how === "phrase" ? words : undefined)));
+    await run(async () => setAttempt(await actions.start(identityId, hubs, label.trim(), how === "phrase" ? phraseOf(words) : undefined)));
   }
 
   if (attempt) {
@@ -217,13 +223,13 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
               {attempt.factors.map((f) => (
                 <li key={f.factorId}>
                   <span>
-                    <strong>{t(GUARDIAN_KIND_KEY[f.kind])}</strong>{" "}
+                    <strong>{t(GUARDIAN_KIND_TITLE_KEY[f.kind])}</strong>{" "}
                     {f.proven ? <span className="muted">✓ {t("recover.factor.proven")}</span> : <span className="muted">{t(FACTOR_HOW_KEY[f.kind])}</span>}
                   </span>
                   {!f.proven && f.kind === "phrase" && (
                     <span className="recover-factor-input">
                       <textarea rows={2} value={words} aria-label={t("recover.factor.phrase_aria")} onChange={(e) => setWords(e.target.value)} />
-                      <button type="button" className="btn-small" disabled={busy || !words.trim()} onClick={() => void run(async () => setAttempt(await actions.provePhrase(words)))}>
+                      <button type="button" className="btn-small" disabled={busy || !words.trim()} onClick={() => void run(async () => setAttempt(await actions.provePhrase(phraseOf(words))))}>
                         {t("recover.factor.prove")}
                       </button>
                     </span>
@@ -269,7 +275,7 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
             )}
             {proven < attempt.threshold && !attempt.unknown && (
               <div className="st-actions">
-                <span className="muted">{t(noOther ? "recover.status.no_other_guardians" : proven > 0 ? "recover.status.other_guardians_again" : "recover.status.other_guardians_lead")}</span>
+                <span className="muted">{t(noOther ? "recover.status.no_other_guardians" : attempt.earlier ? "recover.status.using_previous" : proven > 0 ? "recover.status.other_guardians_again" : "recover.status.other_guardians_lead")}</span>
                 <button
                   type="button"
                   className="btn-small"
@@ -280,7 +286,7 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
                     else setNoOther(true);
                   })}
                 >
-                  {t("recover.status.other_guardians")}
+                  {t(attempt.earlier ? "recover.status.try_others" : "recover.status.other_guardians")}
                 </button>
               </div>
             )}
@@ -301,6 +307,7 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
             </div>
           </>
         )}
+        {busy && <HubWait />}
         {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
       </div>
     );
@@ -333,7 +340,7 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
         <>
           <textarea rows={3} value={words} aria-label={t("recover.factor.phrase_aria")} placeholder={t("recover.phrase_placeholder")} onChange={(e) => setWords(e.target.value)} />
           <div className="st-actions">
-            <button type="button" className="btn-small" disabled={busy || !words.trim() || !hubs.length} onClick={() => void run(async () => setFound(await actions.findByPhrase(hubs[0], words)))}>
+            <button type="button" className="btn-small" disabled={busy || !words.trim() || !hubs.length} onClick={() => void run(async () => setFound(await actions.findByPhrase(hubs[0], phraseOf(words))))}>
               {t("recover.find")}
             </button>
           </div>
@@ -414,6 +421,7 @@ export function RecoverIdentityFlow({ actions, attempt: initial, defaultDeviceLa
         </>
       )}
 
+      {busy && <HubWait />}
       {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
       <div className="st-actions">
         <button type="button" className="btn-small" onClick={onBack}>{t("identity.wizard.back")}</button>

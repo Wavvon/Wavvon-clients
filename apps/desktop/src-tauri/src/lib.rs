@@ -530,6 +530,7 @@ pub fn run() {
             recovery::recovery_prove_totp,
             recovery::recovery_passkey_page,
             recovery::recovery_refresh,
+            recovery::recovery_approval_state,
             recovery::recovery_complete,
             recovery::recovery_abandon,
             // Events and polls
@@ -606,6 +607,7 @@ pub fn run() {
             pairing::pairing_host_start,
             pairing::pairing_host_wait_claim,
             pairing::pairing_host_approve,
+            pairing::pairing_host_refuse,
             pairing::pairing_cancel,
             pairing::pairing_claim,
             pairing::pairing_wait_complete,

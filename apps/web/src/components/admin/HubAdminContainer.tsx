@@ -162,6 +162,7 @@ export function HubAdminContainer({
         onTab={hubAdmin.setHubAdminTab}
         onClose={onClose}
         hubName={hubAdmin.hubAdminName}
+        joinedHubName={hubName(activeHubId) ?? ""}
         onHubNameChange={hubAdmin.setHubAdminName}
         hubDescription={hubAdmin.hubAdminDescription}
         onHubDescriptionChange={hubAdmin.setHubAdminDescription}

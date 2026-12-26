@@ -28,6 +28,8 @@ interface Props {
   hubName?: (pubkey: string) => string | undefined;
   names: NameSource;
   recovery?: RecoveryQueueActions;
+  /** Why this user cannot answer who wants in; the recoveries are a permission of their own. */
+  admissionLocked?: string;
   onLoaded?: (count: number) => void;
 }
 
@@ -93,7 +95,7 @@ function RejectForm({ onReject, onCancel }: { onReject: (reason: string) => Prom
 }
 
 /** H-Richieste: who waits for an answer, those who want in and those who want their seat back. */
-export function RequestsPage({ pending, onApprove, onReject, rejectAny, loadApplication, loadHistory, hubName, names, recovery, onLoaded }: Props) {
+export function RequestsPage({ pending, onApprove, onReject, rejectAny, loadApplication, loadHistory, hubName, names, recovery, admissionLocked, onLoaded }: Props) {
   const { t } = useTranslation();
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [requests, setRequests] = useState<RecoveryAdminRequest[]>([]);
@@ -138,7 +140,8 @@ export function RequestsPage({ pending, onApprove, onReject, rejectAny, loadAppl
       <div className="vs-group">
         <h2 className="vs-group-title">{t("hub.admin.join.requests.want_in", { count: pending.length })}</h2>
         <SettingsCard>
-          {pending.length === 0 && <p className="md-empty">{t("hub.admin.onboarding.queue_empty")}</p>}
+          {admissionLocked && <p className="vs-row-desc jn-reason">{admissionLocked}</p>}
+          {!admissionLocked && pending.length === 0 && <p className="md-empty">{t("hub.admin.onboarding.queue_empty")}</p>}
           {pending.map((p) => {
             const name = p.display_name || t("hub.admin.members.pending.no_name");
             const canReject = !!onReject && (p.has_application || rejectAny);

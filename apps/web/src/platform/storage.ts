@@ -47,6 +47,17 @@ export function upsertSavedHub(hub: SavedHub): void {
   saveSavedHubs(list);
 }
 
+/** Hubs an account that is not the active one yet already belongs to. */
+export function addSavedHubsFor(accountId: string, hubs: SavedHub[]): void {
+  let held: SavedHub[] = [];
+  try {
+    held = JSON.parse(getScoped(SAVED_HUBS_KEY, accountId) ?? "[]") as SavedHub[];
+  } catch {
+    // unreadable: start again
+  }
+  setScoped(SAVED_HUBS_KEY, JSON.stringify([...held, ...hubs.filter((h) => !held.some((x) => x.hub_id === h.hub_id))]), accountId);
+}
+
 export function removeSavedHub(hubId: string): void {
   saveSavedHubs(loadSavedHubs().filter((h) => h.hub_id !== hubId));
   clearToken(hubId);

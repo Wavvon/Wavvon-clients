@@ -3,11 +3,13 @@ import { identityErrorText } from "../../utils/identityErrorText";
 import { useTranslation } from "react-i18next";
 import { formatPubkey } from "@wavvon/core";
 import type { GuardianKind, RecoveryPolicyView } from "../../identityTypes";
-import { GUARDIAN_KIND_KEY, WAIT_DAY_CHOICES } from "../../identityTypes";
+import { GUARDIAN_KIND_KEY, GUARDIAN_KIND_TITLE_KEY, WAIT_DAY_CHOICES } from "../../identityTypes";
 import { QrCode } from "./QrCode";
 import { FriendGuardianEnrol, type FriendGuardianActions } from "./FriendGuardianEnrol";
 import { HubCardContext } from "../HubCardPopover";
 import { hubErrorText } from "../../utils/hubErrorText";
+import { HubWait } from "./HubWait";
+import { PLACE_KEY, placeText, type GuardianPlace } from "./guardianPlace";
 
 // The recovery setup of identity-control-ux.md §3, master only: home hubs,
 // guardians, how many must agree, the wait, and a review that signs. Every
@@ -54,6 +56,7 @@ export interface RecoverySetupActions {
   /** Signs the home hub list and writes it to every hub in it. */
   saveHomeHubs: (urls: string[]) => Promise<void>;
   /** The home hubs, of `urls`, that offer the hub-admin guardian. */
+  /** The hubs that offer it. Rejects when none does but one did not answer. */
   adminHubs: (urls: string[]) => Promise<AdminGuardianHub[]>;
   /** A fresh recovery phrase, kept by the app until signing. */
   newPhrase: () => Promise<{ factorId: string; words: string[] }>;
@@ -89,11 +92,11 @@ const STEP_KEY = {
   review: "identity.wizard.step.review",
 } as const satisfies Record<Step, string>;
 const CARD_KEY = {
-  phrase: { title: "identity.wizard.card.phrase.title", body: "identity.wizard.card.phrase.body" },
-  totp: { title: "identity.wizard.card.totp.title", body: "identity.wizard.card.totp.body" },
-  passkey: { title: "identity.wizard.card.passkey.title", body: "identity.wizard.card.passkey.body" },
-  friend: { title: "identity.wizard.card.friend.title", body: "identity.wizard.card.friend.body" },
-  admin: { title: "identity.wizard.card.admin.title", body: "identity.wizard.card.admin.body" },
+  phrase: { title: GUARDIAN_KIND_TITLE_KEY.phrase, body: "identity.wizard.card.phrase.body" },
+  totp: { title: GUARDIAN_KIND_TITLE_KEY.totp, body: "identity.wizard.card.totp.body" },
+  passkey: { title: GUARDIAN_KIND_TITLE_KEY.passkey, body: "identity.wizard.card.passkey.body" },
+  friend: { title: GUARDIAN_KIND_TITLE_KEY.friend, body: "identity.wizard.card.friend.body" },
+  admin: { title: GUARDIAN_KIND_TITLE_KEY.admin, body: "identity.wizard.card.admin.body" },
 } as const satisfies Record<GuardianKind, { title: string; body: string }>;
 
 interface Props {
@@ -182,11 +185,15 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
   const [error, setError] = useState<string | null>(null);
   const [review, setReview] = useState<PolicyReview | null>(null);
   const [adminOffered, setAdminOffered] = useState<AdminGuardianHub[] | null>(null);
+  const [adminUnknown, setAdminUnknown] = useState<string | null>(null);
 
   useEffect(() => {
     if (step !== "guardians" || !savedHubs.length) return;
     let stale = false;
-    actions.adminHubs(savedHubs).then((h) => { if (!stale) setAdminOffered(h); }, () => { if (!stale) setAdminOffered([]); });
+    actions.adminHubs(savedHubs).then(
+      (h) => { if (!stale) { setAdminOffered(h); setAdminUnknown(null); } },
+      (e) => { if (!stale) { setAdminOffered([]); setAdminUnknown(errText(e)); } },
+    );
     return () => { stale = true; };
   }, [step, savedHubs]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -343,9 +350,9 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
               {guardians.map((g) => (
                 <li key={g.factorId}>
                   <span>
-                    <strong>{guardianName(g)}</strong>
+                    <strong>{g.label || t(GUARDIAN_KIND_TITLE_KEY[g.kind])}</strong>
                     {g.label && <span className="muted"> · {t(GUARDIAN_KIND_KEY[g.kind])}</span>}
-                    {g.place && <span className="muted"> · {t("identity.guardian.kept", { place: g.place })}</span>}
+                    {g.place && <span className="muted"> · {t("identity.guardian.kept", { place: placeText(t, g.place) })}</span>}
                     {g.kind === "passkey" && g.passkeyHubs && (
                       <span className="muted"> · {t("identity.guardian.passkey_hubs", { count: g.passkeyHubs.length, total: savedHubs.length })}</span>
                     )}
@@ -394,7 +401,7 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
             <div className="recovery-kind-cards">
               {(["phrase", "totp", "passkey", "friend", "admin"] as GuardianKind[]).map((kind) => {
                 const reason =
-                  kind === "admin" && adminOffered !== null && adminOffered.length === 0 ? t("identity.wizard.admin.none")
+                  kind === "admin" && adminOffered !== null && adminOffered.length === 0 ? (adminUnknown ?? t("identity.wizard.admin.none"))
                   : kind === "friend" ? actions.friendUnavailable
                   : kind === "phrase" && guardians.some((g) => g.kind === "phrase") ? t("identity.wizard.phrase.one")
                   : null;
@@ -409,14 +416,19 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
           )}
 
           {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
-          <div className="st-actions">
-            <button type="button" className="btn-small" onClick={onClose}>{t("modal.cancel")}</button>
-            {start === "hubs" && <button type="button" className="btn-small" onClick={() => setStep("hubs")}>{t("identity.wizard.back")}</button>}
-            <button type="button" className="btn-small btn-primary" disabled={guardians.length < 2 || !!enrolling} onClick={() => setStep("threshold")}>
-              {t("identity.wizard.next")}
-            </button>
-          </div>
-          {guardians.length < 2 && <p className="muted">{t("identity.wizard.guardians.min")}</p>}
+          {/* Adding one has its own Back or Cancel. */}
+          {!enrolling && !extending && (
+            <>
+              <div className="st-actions">
+                <button type="button" className="btn-small" onClick={onClose}>{t("modal.cancel")}</button>
+                {start === "hubs" && <button type="button" className="btn-small" onClick={() => setStep("hubs")}>{t("identity.wizard.back")}</button>}
+                <button type="button" className="btn-small btn-primary" disabled={guardians.length < 2 || !!enrolling} onClick={() => setStep("threshold")}>
+                  {t("identity.wizard.next")}
+                </button>
+              </div>
+              {guardians.length < 2 && <p className="muted">{t("identity.wizard.guardians.min")}</p>}
+            </>
+          )}
         </section>
       )}
 
@@ -467,8 +479,8 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
             {guardians.map((g) => (
               <li key={g.factorId}>
                 <span>
-                  <strong>{guardianName(g)}</strong>
-                  {g.place && <span className="muted"> · {t("identity.guardian.kept", { place: g.place })}</span>}
+                  <strong>{g.label || t(GUARDIAN_KIND_TITLE_KEY[g.kind])}</strong>
+                  {g.place && <span className="muted"> · {t("identity.guardian.kept", { place: placeText(t, g.place) })}</span>}
                 </span>
               </li>
             ))}
@@ -478,12 +490,12 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
             <p key={w.place} className="identity-warning-text">
               {t("identity.wizard.review.same_place", {
                 list: w.factorIds.map((id) => { const g = guardians.find((x) => x.factorId === id); return g ? guardianName(g) : id; }).join(", "),
-                place: w.place,
+                place: placeText(t, w.place),
               })}
             </p>
           ))}
           {review?.refusal && <p className="error-text" role="alert">{t("identity.wizard.review.refused", { reason: review.refusal })}</p>}
-          {!review && <p className="muted">{t("modal.loading")}</p>}
+          {(!review || busy) && <HubWait />}
           {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
           <div className="st-actions">
             <button type="button" className="btn-small" onClick={() => setStep("wait")}>{t("identity.wizard.back")}</button>
@@ -499,22 +511,15 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
 
 // ---- one guardian's enrolment ----
 
-const PLACES = ["password_manager", "this_phone", "paper", "hardware_key", "elsewhere"] as const;
-const PLACE_KEY = {
-  password_manager: "identity.wizard.place.password_manager",
-  this_phone: "identity.wizard.place.this_phone",
-  paper: "identity.wizard.place.paper",
-  hardware_key: "identity.wizard.place.hardware_key",
-  elsewhere: "identity.wizard.place.elsewhere",
-} as const satisfies Record<(typeof PLACES)[number], string>;
+const PLACES = Object.keys(PLACE_KEY) as GuardianPlace[];
 
 function WhereKept({ onDone, onCancel }: { onDone: (place: string, label: string) => void; onCancel: () => void }) {
   const { t } = useTranslation();
-  const [choice, setChoice] = useState<(typeof PLACES)[number] | null>(null);
+  const [choice, setChoice] = useState<GuardianPlace | null>(null);
   const [name, setName] = useState("");
   const [label, setLabel] = useState("");
   const needsName = choice === "password_manager" || choice === "elsewhere";
-  const place = choice ? (needsName ? name.trim() : t(PLACE_KEY[choice])) : "";
+  const place = choice ? (needsName ? name.trim() : choice) : "";
   return (
     <div className="recovery-where">
       <h3>{t("identity.wizard.place.title")}</h3>
@@ -791,7 +796,7 @@ function EnrolOwn({ kind, identityId, homeHubs, adminOffered, actions, onAdded, 
         </>
       )}
 
-      {busy && !phrase && !totp && !passkey && kind !== "admin" && <p className="muted">{t("modal.loading")}</p>}
+      {busy && !phrase && !totp && !passkey && kind !== "admin" && <HubWait />}
       {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
       {error && kind !== "admin" && !phrase && !totp && !passkey && (
         <div className="st-actions"><button type="button" className="btn-small" onClick={onCancel}>{t("modal.cancel")}</button></div>

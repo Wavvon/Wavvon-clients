@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   claimPairingOffer,
+  keepHomeHubs,
   parsePairingCode,
   waitForPairingComplete,
   PairingError,
@@ -200,6 +201,7 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
   function pairingErrorMessage(e: PairingError): string {
     switch (e.kind) {
       case "expired": return t("identity_setup.pair.error_expired");
+      case "refused": return t("identity_setup.pair.error_refused");
       case "unreachable": return t("identity_setup.pair.error_unreachable");
       case "timeout": return t("identity_setup.pair.error_expired_unapproved");
       case "wrong_identity": return t("identity_setup.pair.error_wrong_identity");
@@ -233,6 +235,7 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
       // paired and then fail authentication everywhere.
       const paired = await waitForPairingComplete(claimed, waiting.signal);
       const { account, isNew } = await saveIdentityKeys(paired.keys);
+      await keepHomeHubs(account.id, offer.home_hubs.map((url) => ({ url })));
       // The history the master sent is imported once this device reaches its home hub.
       if (paired.history?.length) await rememberPairedHistory(account.id, paired.history);
       proceedAfterResolve(account, isNew);

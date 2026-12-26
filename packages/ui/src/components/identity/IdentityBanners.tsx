@@ -127,7 +127,7 @@ export function IdentityNoticesBar({ notices, onDismiss, onOpenGuardians, onRemo
             text = t("identity.notice.master_changed", { device: n.masterLabel });
             break;
           case "recovery_cancelled":
-            text = t("identity.notice.recovery_cancelled", { list: guardianKindList(t, n.provenKinds) });
+            text = t("identity.notice.recovery_cancelled", { list: guardianKindList(t, n.provenKinds), count: n.provenKinds.length });
             action = { label: t("identity.notice.open_guardians"), run: onOpenGuardians };
             break;
           case "idle_warning":

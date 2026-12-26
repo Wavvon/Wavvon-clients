@@ -64,6 +64,8 @@ export interface HubAdminPageProps {
   onClose: () => void;
 
   hubName: string;
+  /** The name in the hub list: someone who may only answer requests is refused the settings. */
+  joinedHubName: string;
   onHubNameChange: (v: string) => void;
   hubDescription: string;
   onHubDescriptionChange: (v: string) => void;
@@ -506,7 +508,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
     entry: needs("hub.admission"),
     invites: needs("invites.manage", "hub.settings"),
     survey: needs("surveys.manage"),
-    requests: needs("hub.admission"),
+    requests: needs("hub.admission", "identity.recovery.approve"),
     members: needs("members.read"),
     roles: props.canManageRoles ? undefined : needs("roles.manage"),
     badges: needs("badges.manage"),
@@ -641,6 +643,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
             hubName={props.memberHistory?.hubName}
             names={names}
             recovery={props.recoveryQueue}
+            admissionLocked={needs("hub.admission")}
             onLoaded={setRecoveryCount}
           />
         )}
@@ -856,12 +859,13 @@ export function HubAdminPage(props: HubAdminPageProps) {
     );
   }
 
-  const iconNode = <Avatar src={props.hubIcon || null} name={props.hubName} pubkey={props.hubId} size={26} />;
+  const menuName = props.hubName || props.joinedHubName;
+  const iconNode = <Avatar src={props.hubIcon || null} name={menuName} pubkey={props.hubId} size={26} />;
   return (
     <DraftProvider value={drafts.register}>
     <DraftFlashContext.Provider value={drafts.state.flash}>
     <SettingsShell
-      header={<>{iconNode}<span className="settings-menu-hub-name">{props.hubName}</span></>}
+      header={<>{iconNode}<span className="settings-menu-hub-name">{menuName}</span></>}
       groups={groups}
       active={active}
       onSelect={props.onTab}

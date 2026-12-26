@@ -334,6 +334,42 @@ pub(crate) struct AutoConnectResult {
     reinstalled: Vec<ReinstalledHub>,
 }
 
+/// The home hubs of an identity that just arrived on this device, by recovery
+/// or by linking, become its saved hubs: it signs in to them like to any hub it
+/// had joined. One that does not answer is kept when its key is known.
+pub(crate) async fn keep_home_hubs(
+    account_id: &str,
+    hubs: Vec<(String, Option<String>)>,
+) -> Result<(), String> {
+    let path =
+        crate::accounts::registered_account_dir(account_id)?.join(crate::accounts::SAVED_HUBS_FILE);
+    let mut saved: Vec<SavedHub> = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
+    for (url, key) in hubs {
+        let hub_url = url.trim().trim_end_matches('/').to_string();
+        let info = crate::http::info(&hub_url, 1, std::time::Duration::from_secs(8))
+            .await
+            .ok()
+            .and_then(|v| serde_json::from_value::<InfoResponse>(v).ok());
+        let (hub_id, hub_name) = match (info, key) {
+            (Some(i), _) => (i.public_key, i.name),
+            (None, Some(key)) => (key, hub_url.clone()),
+            (None, None) => continue,
+        };
+        if saved.iter().all(|h| h.hub_id != hub_id) {
+            saved.push(SavedHub {
+                hub_id,
+                hub_name,
+                hub_url,
+            });
+        }
+    }
+    let json = serde_json::to_string_pretty(&saved).map_err(|e| e.to_string())?;
+    std::fs::write(&path, json).map_err(|e| format!("Write failed: {e}"))
+}
+
 #[tauri::command]
 pub(crate) async fn auto_connect_saved(
     state: State<'_, AppState>,

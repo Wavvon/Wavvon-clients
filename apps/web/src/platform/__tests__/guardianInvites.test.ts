@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { friendFactor, type RecoveryPolicy } from "@wavvon/sdk";
+import { answerTo } from "@wavvon/ui";
+import { friendFactor, friendGuardian, type RecoveryPolicy } from "@wavvon/sdk";
 
 const ME = "a".repeat(64);
 const ANNA = "b".repeat(64);
@@ -39,6 +40,7 @@ vi.mock("../identityStatus", () => ({
 import { acceptedFriend, answerGuardianInvite, guardianAnswers, friendsToRestore, guardianInvites, inviteGuardian, keepFriendGuardians, takeGuardianAnswer } from "../guardianInvites";
 
 beforeEach(() => {
+  vi.mocked(friendGuardian).mockClear();
   store.clear();
   sent.list = [];
   notices.list = [];
@@ -81,6 +83,14 @@ describe("the master's invitation", () => {
     expect(notices.list).toEqual([expect.objectContaining({ kind: "guardian_answered", accepted: true, name: "Anna" })]);
   });
 
+  it("takes an answer delivered twice once: a second run would draw another salt", async () => {
+    await inviteGuardian(ANNA, "Anna");
+    const answer = { type: "acceptance", acceptance: { identity_id: ME, friend_id: ANNA, ok: true } as never } as const;
+    await Promise.all([takeGuardianAnswer(ANNA, answer), takeGuardianAnswer(ANNA, answer)]);
+    expect(vi.mocked(friendGuardian)).toHaveBeenCalledTimes(1);
+    expect(notices.list).toHaveLength(1);
+  });
+
   it("ignores an acceptance that does not verify, one signed by someone else, and answers nobody was asked for", async () => {
     await inviteGuardian(ANNA, "Anna");
     await takeGuardianAnswer(ANNA, { type: "acceptance", acceptance: { identity_id: ME, friend_id: ANNA, ok: false } as never });
@@ -101,14 +111,16 @@ describe("the master's invitation", () => {
 
 describe("the friend's answer", () => {
   it("sends the signed acceptance back and remembers it", async () => {
-    await answerGuardianInvite("conv-anna", ANNA, true);
+    await answerGuardianInvite("conv-anna", ANNA, true, 50);
     expect(sent.list).toEqual([expect.objectContaining({ guardian: { type: "acceptance", acceptance: { identity_id: ANNA, friend_id: ME } } })]);
-    expect(guardianAnswers()).toEqual({ [ANNA]: "accepted" });
+    expect(guardianAnswers()).toEqual({ [ANNA]: { answer: "accepted", invitedAt: 50 } });
+    expect(answerTo(guardianAnswers()[ANNA], 50)).toBe("accepted");
+    expect(answerTo(guardianAnswers()[ANNA], 51)).toBeUndefined();
   });
 
   it("sends a decline naming the inviter", async () => {
-    await answerGuardianInvite("conv-anna", ANNA, false);
+    await answerGuardianInvite("conv-anna", ANNA, false, 50);
     expect(sent.list).toEqual([expect.objectContaining({ guardian: { type: "decline", identity_id: ANNA } })]);
-    expect(guardianAnswers()).toEqual({ [ANNA]: "declined" });
+    expect(guardianAnswers()).toEqual({ [ANNA]: { answer: "declined", invitedAt: 50 } });
   });
 });

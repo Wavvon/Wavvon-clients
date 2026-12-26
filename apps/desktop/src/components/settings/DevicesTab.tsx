@@ -115,7 +115,8 @@ export function DevicesTab({ accountId, onOpenIdentity }: Props) {
   }
 
   function resetLink() {
-    void invoke("pairing_cancel");
+    // Turned down or given up: the other device stops waiting (#1137).
+    void invoke("pairing_host_refuse").catch(() => undefined);
     setLink({ phase: "idle" });
   }
 

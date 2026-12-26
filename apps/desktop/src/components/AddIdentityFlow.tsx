@@ -23,6 +23,7 @@ interface Linked extends AccountSummary {
 /** The words for a pairing refusal (pairing.rs `pairing_err`). */
 const PAIR_ERROR_KEY: Record<string, string> = {
   "pairing:expired": "identity_setup.pair.error_expired",
+  "pairing:refused": "identity_setup.pair.error_refused",
   "pairing:unreachable": "identity_setup.pair.error_unreachable",
   "pairing:timeout": "identity_setup.pair.error_expired_unapproved",
   "pairing:wrong_identity": "identity_setup.pair.error_wrong_identity",

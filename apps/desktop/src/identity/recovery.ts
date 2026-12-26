@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-shell";
-import { recoveryPolicyWarnings, type Factor } from "@wavvon/sdk";
+import { friendFactor, recoveryPolicyWarnings, type Factor, type FriendGuardian } from "@wavvon/sdk";
 import i18n from "@wavvon/i18n";
 import type {
   BackupHint,
@@ -54,6 +54,11 @@ function hubDown(e: unknown): never {
 }
 
 export function recoverySetupActions(): RecoverySetupActions {
+  // The acceptance each friend factor added here was made from.
+  const added = new Map<string, unknown>();
+  const names = (factor: Factor) => (friend: unknown) =>
+    !!friend && friendFactor(factor.factor_id, friend as FriendGuardian).public_data[0] === factor.public_data[0];
+
   return {
     async saveHomeHubs(urls) {
       await invoke("recovery_save_home_hubs", { urls });
@@ -91,7 +96,9 @@ export function recoverySetupActions(): RecoverySetupActions {
       async add(friendId) {
         const friend = acceptedFriend(friendId);
         if (!friend) throw new Error(i18n.t("identity.wizard.error.lost_guardian"));
-        return invoke<string>("recovery_friend_add", { friend });
+        const factorId = await invoke<string>("recovery_friend_add", { friend });
+        added.set(factorId, friend);
+        return factorId;
       },
       subscribe: onGuardianInvitesChanged,
     },
@@ -110,11 +117,24 @@ export function recoverySetupActions(): RecoverySetupActions {
     async sign(guardians, threshold, waitDays) {
       // The hubs refuse a policy naming a friend their table does not hold,
       // and the table is replaced whole: the shell writes every friend first.
-      const friends = guardians.filter((g) => g.kind === "friend").map((g) => {
-        const f = g.friendId ? acceptedFriend(g.friendId) : null;
-        if (!f) throw new Error(i18n.t("identity.wizard.error.lost_guardian"));
-        return f;
-      });
+      // The very acceptance each factor was made from: one kept since may have
+      // another salt, and the hubs would refuse the policy (#1132).
+      const friends: unknown[] = [];
+      const withFriend = guardians.filter((g) => g.kind === "friend");
+      if (withFriend.length) {
+        const { factors } = await invoke<PolicyCheck>("recovery_review", { guardians: guardianArgs(guardians), threshold, waitDays }).catch(hubDown);
+        let table: unknown[] | null = null;
+        for (const g of withFriend) {
+          const factor = factors.find((x) => x.factor_id === g.factorId);
+          let f = factor && [added.get(g.factorId), g.friendId ? acceptedFriend(g.friendId) : null].find(names(factor));
+          if (factor && !f) {
+            table ??= (await invoke<{ guardian: unknown }[]>("recovery_friend_table")).map((r) => r.guardian);
+            f = table.find(names(factor));
+          }
+          if (!f) throw new Error(i18n.t("identity.wizard.error.lost_guardian"));
+          friends.push(f);
+        }
+      }
       rememberPolicyFriends(friends);
       // With today's notes until a hub holds the new policy.
       const notes = guardianNotes();

@@ -435,7 +435,8 @@ pub(crate) async fn recovery_admin_hubs(
         get_recovery_guardians(&on[&hub], id).await
     })
     .await;
-    Ok(answers
+    let answered = answers.iter().filter(|(_, g)| g.is_ok()).count();
+    let offered: Vec<AdminGuardianHub> = answers
         .into_iter()
         .filter_map(|(url, g)| {
             let g = g.ok().filter(|g| g.offers_admin_guardian)?;
@@ -444,7 +445,11 @@ pub(crate) async fn recovery_admin_hubs(
                 text: g.admin_guardian_text,
             })
         })
-        .collect())
+        .collect();
+    if offered.is_empty() && answered < urls.len() {
+        return Err("hub unreachable".into());
+    }
+    Ok(offered)
 }
 
 /// A friend guardian as a home hub holds it, with what the policy names it by.
@@ -1186,6 +1191,8 @@ pub(crate) struct AttemptView {
     /// The master can no longer cancel it.
     #[serde(rename = "final")]
     is_final: bool,
+    /// It runs under guardians replaced since.
+    earlier: bool,
     /// The running hub does not answer: what was proven is not known.
     unknown: bool,
     vouched: bool,
@@ -1218,6 +1225,7 @@ fn attempt_view(a: &RecoveryAttempt, v: Option<&RecoveryRequestView>) -> Attempt
             },
         ),
         wait_ends_at: v.and_then(|v| v.wait_ends_at),
+        earlier: a.state().earlier,
         is_final: v.is_some_and(|v| v.locked || v.earlier),
         unknown: v.is_none(),
         vouched: v.is_some_and(|v| v.vouch.is_some()),
@@ -1454,6 +1462,33 @@ pub(crate) async fn recovery_refresh(state: State<'_, AppState>) -> Result<Attem
     Ok(attempt_view(&a, Some(&v)))
 }
 
+/// Whether a request this user was asked to approve still runs. A hub that does
+/// not answer is an error, never "over".
+#[tauri::command]
+pub(crate) async fn recovery_approval_state(
+    hub_url: String,
+    identity_id: String,
+    request_id: String,
+    factor_id: String,
+    state: State<'_, AppState>,
+) -> Result<&'static str, String> {
+    let hub = trim(&hub_url);
+    match wavvon_sdk::recovery::get_recovery_request(
+        &hub,
+        &identity_id,
+        &request_id,
+        &call_opts(&state),
+    )
+    .await
+    {
+        Ok(v) if v.state != wavvon_sdk::recovery::RequestState::Open => Ok("over"),
+        Ok(v) if v.proven_factor_ids.contains(&factor_id) => Ok("answered"),
+        Ok(_) => Ok("open"),
+        Err(e) if crate::http::refused_status(&e) == Some(404) => Ok("over"),
+        Err(e) => Err(sdk_err(e)),
+    }
+}
+
 /// Completes the recovery: this device becomes the master of the identity,
 /// as an account of its own, with the post-recovery review pending.
 #[tauri::command]
@@ -1466,6 +1501,11 @@ pub(crate) async fn recovery_complete(
         .await
         .map_err(sdk_err)?;
     let (summary, _) = crate::accounts::save_identity(&out.identity, None, true)?;
+    let hubs = a.state().policy.home_hubs.iter();
+    let hubs: Vec<_> = hubs
+        .map(|h| (h.url.clone(), Some(h.hub_pubkey.clone())))
+        .collect();
+    crate::hub_session::keep_home_hubs(&summary.id, hubs).await?;
     save_attempt(None)?;
     Ok(summary)
 }

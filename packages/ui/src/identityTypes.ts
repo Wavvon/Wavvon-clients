@@ -13,6 +13,15 @@ export const GUARDIAN_KIND_KEY = {
   admin: "identity.guardian.kind.admin",
 } as const satisfies Record<GuardianKind, string>;
 
+/** The same names where they stand alone as a title. */
+export const GUARDIAN_KIND_TITLE_KEY = {
+  phrase: "identity.wizard.card.phrase.title",
+  totp: "identity.wizard.card.totp.title",
+  passkey: "identity.wizard.card.passkey.title",
+  friend: "identity.wizard.card.friend.title",
+  admin: "identity.wizard.card.admin.title",
+} as const satisfies Record<GuardianKind, string>;
+
 /** One guardian of the published policy, as the guardians page lists it. */
 export interface GuardianView {
   factorId: string;
@@ -91,6 +100,17 @@ export interface GuardianInvite {
   accepted: boolean;
 }
 
+/** How this identity answered an inviter, and when the invitation it answers was sent. */
+export interface GuardianAnswer {
+  answer: "accepted" | "declined";
+  invitedAt: number;
+}
+
+/** The answer to the invitation sent at `sentAt`: a newer one still waits for its own. */
+export function answerTo(a: GuardianAnswer | undefined, sentAt: number): GuardianAnswer["answer"] | undefined {
+  return a && a.invitedAt >= sentAt ? a.answer : undefined;
+}
+
 /** The identity as the settings and the banners read it. */
 export interface IdentityStatus {
   identityId: string;
@@ -117,7 +137,7 @@ export interface IdentityStatus {
  *  runs or a home hub misses the guardians, and nothing says when the hubs
  *  answer again: the app has to read the state again by itself. */
 export function readsAgain(s: IdentityStatus | null): boolean {
-  return !!s && (s.policy === undefined || s.recoveries.length > 0 || !!s.policy?.behindHubs?.length);
+  return !!s && (s.policy === undefined || s.recoveries.length > 0 || !!s.policy?.behindHubs?.length || s.approvals.some((a) => !a.over));
 }
 
 /** "Marco is recovering his identity on a new device, via hub A." (identity-control-ux.md §6) */
@@ -128,6 +148,8 @@ export interface FriendApprovalView {
   runningHubUrl: string;
   deviceLabel: string;
   openedAt: number;
+  /** Cancelled, replaced, completed or expired: nothing is left to approve. */
+  over?: boolean;
 }
 
 /** The attention dot on the Settings entry: no home hub, no recovery, the post-recovery review, or a policy naming other home hubs. */
@@ -144,6 +166,14 @@ export function policyNamesOtherHubs(s: IdentityStatus | null | undefined): bool
   const named = new Set(s.policy.homeHubs.map(norm));
   const chosen = new Set(s.homeHubs.map(norm));
   return named.size !== chosen.size || [...chosen].some((u) => !named.has(u));
+}
+
+/** No home hub holds the guardians shown: they cannot recover anything yet (#1132). */
+export function policyOnNoHub(s: IdentityStatus | null | undefined): boolean {
+  if (!s?.policy?.behindHubs?.length) return false;
+  const norm = (u: string) => u.replace(/\/+$/, "");
+  const behind = new Set(s.policy.behindHubs.map(norm));
+  return s.policy.homeHubs.every((u) => behind.has(norm(u)));
 }
 
 /** Why something that needs a home hub is off, or null when it is on. */

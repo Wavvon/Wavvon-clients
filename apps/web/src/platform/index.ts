@@ -107,6 +107,8 @@ export {
   createPairingHost,
   waitForPairingClaim,
   approvePairingClaim,
+  keepHomeHubs,
+  refusePairingClaim,
   claimPairingOffer,
   waitForPairingComplete,
   offerToTakeMaster,

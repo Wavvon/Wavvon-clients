@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import i18n from "@wavvon/i18n";
-import type { DmGuardian, GuardianInvite } from "@wavvon/ui";
+import type { GuardianAnswer, DmGuardian, GuardianInvite } from "@wavvon/ui";
 import type { Conversation, DmMessageFull, Friend } from "../types";
 import {
   addIdentityNotice,
@@ -108,8 +108,18 @@ export function forgetGuardianInvite(friendId: string): void {
   save(GUARDIAN_INVITES_KEY, all);
 }
 
+// One at a time: two home hubs deliver the same answer twice, and each run
+// would draw its own salt.
+let answers: Promise<void> = Promise.resolve();
+
 /** Reads one answer from a DM. Only an answer to an invitation this identity sent counts. */
-export async function takeGuardianAnswer(sender: string, g: DmGuardian): Promise<void> {
+export function takeGuardianAnswer(sender: string, g: DmGuardian): Promise<void> {
+  const run = answers.then(() => takeAnswer(sender, g));
+  answers = run.catch(() => undefined);
+  return run;
+}
+
+async function takeAnswer(sender: string, g: DmGuardian): Promise<void> {
   if (g.type === "invitation") return;
   const all = invites();
   const invite = all[sender];
@@ -129,7 +139,10 @@ export async function takeGuardianAnswer(sender: string, g: DmGuardian): Promise
   } catch {
     return;
   }
-  save(GUARDIAN_INVITES_KEY, { ...invites(), [sender]: { ...invite, guardian } });
+  // Read again: the user may have withdrawn the invitation meanwhile.
+  const held = invites()[sender];
+  if (!held || held.guardian || held.invitedAt !== invite.invitedAt) return;
+  save(GUARDIAN_INVITES_KEY, { ...invites(), [sender]: { ...held, guardian } });
   addIdentityNotice({ id: crypto.randomUUID(), kind: "guardian_answered", name: invite.name, accepted: true });
 }
 
@@ -146,11 +159,11 @@ export async function checkGuardianAnswers(conversationId?: string): Promise<voi
 
 // ---- the friend ----
 
-export function guardianAnswers(): Record<string, "accepted" | "declined"> {
-  return readSynced<"accepted" | "declined">(GUARDIAN_ANSWERS_KEY);
+export function guardianAnswers(): Record<string, GuardianAnswer> {
+  return readSynced<GuardianAnswer>(GUARDIAN_ANSWERS_KEY);
 }
 
-export async function answerGuardianInvite(conversationId: string, inviterId: string, accept: boolean): Promise<void> {
+export async function answerGuardianInvite(conversationId: string, inviterId: string, accept: boolean, invitedAt: number): Promise<void> {
   const guardian: DmGuardian = accept
     ? { type: "acceptance", acceptance: await invoke<{ identity_id: string; friend_id: string }>("recovery_accept_guardian", { inviterId }) }
     : { type: "decline", identity_id: inviterId };
@@ -161,5 +174,5 @@ export async function answerGuardianInvite(conversationId: string, inviterId: st
   }).catch((e: unknown) => {
     throw sendError(e);
   });
-  save(GUARDIAN_ANSWERS_KEY, { ...guardianAnswers(), [inviterId]: accept ? "accepted" : "declined" });
+  save(GUARDIAN_ANSWERS_KEY, { ...guardianAnswers(), [inviterId]: { answer: accept ? "accepted" : "declined", invitedAt } });
 }

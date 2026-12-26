@@ -142,10 +142,10 @@ export function useDms({
   const handleAcceptDevice = (identityId: string, deviceId: string) => accept(() => acceptDeviceKey(identityId, deviceId));
 
   /** Errors reach the card, which shows them; the log reloads to show the answer sent. */
-  async function handleGuardianAnswer(inviterId: string, accept: boolean) {
+  async function handleGuardianAnswer(inviterId: string, accept: boolean, invitedAt: number) {
     const conv = selectedConvRef.current;
     if (!conv) return;
-    await answerGuardianInvite(conv.id, inviterId, accept);
+    await answerGuardianInvite(conv.id, inviterId, accept, invitedAt);
     getDmMessages(conv.id).then((msgs) => showLog(conv.id, msgs)).catch(() => {});
   }
 

@@ -132,8 +132,8 @@ interface Props {
   dmSecurity?: import("../../identityTypes").DmSecurityState | null;
   onAcceptDmIdentity?: (identityId: string) => void;
   onAcceptDmDevice?: (identityId: string, deviceId: string) => void;
-  dmGuardianAnswers?: Record<string, "accepted" | "declined">;
-  onDmGuardianAnswer?: (inviterId: string, accept: boolean) => Promise<void>;
+  dmGuardianAnswers?: Record<string, import("../../identityTypes").GuardianAnswer>;
+  onDmGuardianAnswer?: (inviterId: string, accept: boolean, invitedAt: number) => Promise<void>;
   /** Polls and events in a DM; absent, a DM offers neither. */
   onSendDmItem?: (conversationId: string, item: DmItemMessage) => Promise<void>;
   onSendDmVoice?: (file: File) => Promise<void>;

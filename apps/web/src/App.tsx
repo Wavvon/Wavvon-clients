@@ -1408,7 +1408,7 @@ export default function App({ initialView }: AppProps = {}) {
         onSwitchToDms={() => { if (activeHubId) setView("dms"); }}
         onOpenActivity={() => (activity.open ? activity.close() : activity.openPanel())}
         activityOpen={activity.open}
-        activityAttention={!!identityStatus?.approvals.length}
+        activityAttention={!!identityStatus?.approvals.some((a) => !a.over)}
         onBackToChannels={goToChannelsView}
         onSwitchHub={handleSwitchHub}
         onRemoveHub={(hubId: string) => removeHubConfirm.requestRemoveHub(hubId, hubs)}

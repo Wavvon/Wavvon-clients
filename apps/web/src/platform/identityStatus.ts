@@ -6,6 +6,8 @@ import {
   getEarlierRecoveryPolicies,
   getRecoveryPolicy,
   recoveryPolicyHash,
+  getRecoveryRequest,
+  HubError,
   listRecoveryRequests,
   parsePasskeyDatum,
   type ControlChain,
@@ -14,6 +16,7 @@ import {
   type FriendGuardian,
   type RecoveryPolicy,
   type RecoveryRequestView,
+  type IdentityKeys,
 } from "@wavvon/sdk";
 import type {
   FriendApprovalView,
@@ -207,7 +210,13 @@ export function pendingApprovals(): StoredApproval[] {
   return readList<StoredApproval>(APPROVALS_KEY);
 }
 
+
+const ANSWERED_KEY = "wavvon.friendApprovalsAnswered";
+
+/** The friend's hub sends an open request on every connection (Wavvon-server#758):
+ *  one approved, declined or dismissed here must not come back. */
 export function dropApproval(requestHash: string): void {
+  setScoped(ANSWERED_KEY, JSON.stringify([...readList<string>(ANSWERED_KEY).filter((h) => h !== requestHash), requestHash].slice(-50)));
   setScoped(APPROVALS_KEY, JSON.stringify(pendingApprovals().filter((a) => a.requestHash !== requestHash)));
   if (status) publish({ ...status, approvals: pendingApprovals() });
 }
@@ -216,6 +225,45 @@ function rememberApproval(a: StoredApproval): void {
   const list = pendingApprovals().filter((x) => x.requestHash !== a.requestHash);
   setScoped(APPROVALS_KEY, JSON.stringify([...list, a]));
   if (status) publish({ ...status, approvals: pendingApprovals() });
+}
+
+/** What the hub running a request says of it: "answered" when another device
+ *  of this user approved it, "open" when the hub does not answer. */
+async function approvalState(a: StoredApproval): Promise<"open" | "answered" | "over"> {
+  try {
+    const v = await getRecoveryRequest(a.runningHubUrl, a.identityId, a.requestId, CALL);
+    if (v.state !== "open") return "over";
+    return v.proven_factor_ids.includes(a.factorId) ? "answered" : "open";
+  } catch (e) {
+    return e instanceof HubError && e.status === 404 ? "over" : "open";
+  }
+}
+
+/** A request the hub sent, live or because this app was closed when it came. */
+async function takeApproval(a: StoredApproval, friendId: string): Promise<void> {
+  if (!pendingApprovals().some((p) => p.requestHash === a.requestHash)) {
+    if ((await approvalState(a)) !== "open") return;
+    // The account may have been switched meanwhile, and another tab may have answered.
+    if ((await loadIdentity())?.id !== friendId || readList<string>(ANSWERED_KEY).includes(a.requestHash)) return;
+    rememberApproval(a);
+    systemNotice(i18n.t("push.recovery_approval"), `recovery_approval:${a.requestHash}`);
+  }
+  // A new request often replaces one shown before.
+  await refreshIdentityStatus();
+}
+
+/** Asks the hub running each request whether it is still open: a guardian is
+ *  told when one starts, never when it ends. */
+async function checkApprovals(): Promise<void> {
+  const open = pendingApprovals().filter((a) => !a.over);
+  if (!open.length) return;
+  const ended = new Set<string>();
+  await Promise.all(open.map(async (a) => {
+    const now = await approvalState(a);
+    if (now === "over") ended.add(a.requestHash);
+    if (now === "answered") dropApproval(a.requestHash);
+  }));
+  if (ended.size) setScoped(APPROVALS_KEY, JSON.stringify(pendingApprovals().map((a) => (ended.has(a.requestHash) ? { ...a, over: true } : a))));
 }
 
 // ---- reading the state ----
@@ -287,13 +335,33 @@ export function refreshIdentityStatus(): Promise<IdentityStatus | null> {
   return next;
 }
 
+/** A recovery on another device (or an unlink) ended this one: said once, and
+ *  its device layer stays stopped. The hubs close its sessions before any
+ *  event can reach it, so only the chain tells. */
+function giveUpIfCutOff(keys: IdentityKeys): boolean {
+  if (keys.chain.verifyCert(keys.subkeyCert)) return false;
+  if (!getScoped(relinkKey(keys.publicKey))) {
+    setScoped(relinkKey(keys.publicKey), "1");
+    stopIdentityLayer();
+    addIdentityNotice({ id: crypto.randomUUID(), kind: "device_detached" });
+  }
+  return true;
+}
+
 async function read(): Promise<IdentityStatus | null> {
+  if (!(await loadIdentity())) {
+    publish(null);
+    return null;
+  }
+  await refreshOwnControl().catch(() => undefined);
   const rec = await loadIdentity();
   if (!rec) {
     publish(null);
     return null;
   }
   const keys = await identityKeys(rec);
+  giveUpIfCutOff(keys);
+  await checkApprovals();
   const homeHubs = await readOwnHomeHubs(true).catch(() => null);
   let policy: RecoveryPolicy | null | undefined = homeHubs ? null : undefined;
   const unreachable = new Set<string>();
@@ -439,13 +507,18 @@ async function start(): Promise<void> {
   // A linked device that gave itself up stays out until it is linked again
   // (a new link is a new subkey): starting would publish a fresh DM key under
   // the old subkey and seat it again (multi-device-dms-plan.md §2).
-  const keys = await identityKeys(rec);
+  let keys = await identityKeys(rec);
   if (!keys.isMaster && getScoped(relinkKey(keys.publicKey))) {
     void refreshIdentityStatus();
     return;
   }
   // A transfer or recovery while this device was closed: adopt the chain first.
   await refreshOwnControl().catch(() => undefined);
+  keys = await identityKeys((await loadIdentity()) ?? rec);
+  if (giveUpIfCutOff(keys)) {
+    void refreshIdentityStatus();
+    return;
+  }
   let session;
   try {
     session = await homeHubSession();
@@ -582,7 +655,7 @@ export function onIdentitySocketEvent(e: { type: string } & Record<string, unkno
       if (e.identity_id === own) void refreshIdentityStatus();
       return;
     case "recovery_approval_requested":
-      rememberApproval({
+      void takeApproval({
         requestHash: String(e.request_hash),
         requestId: String(e.request_id),
         identityId: String(e.identity_id),
@@ -591,8 +664,7 @@ export function onIdentitySocketEvent(e: { type: string } & Record<string, unkno
         runningHubUrl: String(e.running_hub_url),
         deviceLabel: String(e.device_label ?? ""),
         openedAt: Number(e.opened_at ?? 0),
-      });
-      systemNotice(i18n.t("push.recovery_approval"), `recovery_approval:${String(e.request_hash)}`);
+      }, String(e.friend_id)).catch(() => undefined);
       return;
     case "recovery_admin_decision_needed":
       // This user decides as the admin of `hubId` (identity-control-ux.md §6):

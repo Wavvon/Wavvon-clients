@@ -1,6 +1,7 @@
 import type { HomeHubList, SignedPrefsBlob } from "@shared/types";
 import type { PublicHubProfile } from "@wavvon/ui";
-import { loadSavedHubs } from "../storage";
+import { addSavedHubsFor, loadSavedHubs, type SavedHub } from "../storage";
+import { MULTI_HUB } from "../../constants";
 import {
   NoHomeHubError,
   PairingError,
@@ -23,6 +24,7 @@ import {
   putHomeHubDesignation,
   readHomeHubs,
   refreshControl,
+  refusePairing,
   toEveryHub,
   transferControl,
   type ClaimedPairing,
@@ -57,6 +59,14 @@ async function ownKeys(): Promise<IdentityKeys> {
  *  list can be read before any home hub is known. */
 function sessionHubs(): string[] {
   return [...new Set(allSessions().map((s) => trim(s.hub_url)))];
+}
+
+/** Where this account's chain and home hub list can be read: the hubs it is
+ *  signed in to, else the saved ones, which answer that read without a session
+ *  (just after a load, or once they refuse this device). */
+function knownHubs(): string[] {
+  const on = sessionHubs();
+  return on.length ? on : [...new Set(loadSavedHubs().map((h) => trim(h.hub_url)))];
 }
 
 function memberSessions(): HubSession[] {
@@ -115,18 +125,32 @@ export function resetOwnHomeHubs(): void {
 export async function readOwnHomeHubs(fresh = false): Promise<string[]> {
   const keys = await ownKeys();
   if (!fresh && ownHomeHubs?.identityId === keys.identityId) return ownHomeHubs.hubs;
-  const hubs = sessionHubs();
+  const hubs = knownHubs();
   // A master on no hub at all cannot have chosen one: home hubs are picked
   // among joined hubs. A linked device always arrives with them, so for it
-  // no hub to ask stays "unknown". Neither is a master whose saved hubs have
-  // no session yet (just after a load): "none" there would let the wizard
-  // start empty and replace the list.
-  if (!hubs.length && keys.isMaster && !loadSavedHubs().length) return [];
+  // no hub to ask stays "unknown".
+  if (!hubs.length && keys.isMaster) return [];
   if (!hubs.length) throw new Error("no hub to ask");
   const list = await readHomeHubs(hubs, keys.chain, CALL);
   const out = (list?.hubs ?? []).map(trim);
   setOwnHomeHubs(keys.identityId, out);
   return out;
+}
+
+/** The home hubs of an identity that just arrived in this browser, by recovery
+ *  or by linking, become its saved hubs: it signs in to them like to any hub
+ *  it had joined. One that does not answer is kept when its key is known. The
+ *  hub build shows one hub only, so it keeps that one. */
+export async function keepHomeHubs(accountId: string, hubs: { url: string; hub_pubkey?: string }[]): Promise<void> {
+  const wanted = hubs.map((h) => ({ ...h, url: trim(h.url) })).filter((h) => MULTI_HUB || h.url === window.location.origin);
+  const infos = await fromEveryHub(wanted.map((h) => h.url), (hub) => hubInfo(hub, CALL));
+  const saved = wanted.flatMap((h, i): SavedHub[] => {
+    const a = infos[i]!;
+    const hub_id = a.ok ? a.value.public_key : h.hub_pubkey;
+    if (!hub_id) return [];
+    return [{ hub_id, hub_name: a.ok ? a.value.name : h.url, hub_url: h.url, hub_icon: (a.ok && a.value.icon) || null, remember_token: true }];
+  });
+  addSavedHubsFor(accountId, saved);
 }
 
 /**
@@ -296,7 +320,9 @@ export function getPrefsBlob(identityId: string): Promise<SignedPrefsBlob | null
 export async function refreshOwnControl(): Promise<RefreshControlResult> {
   const keys = await ownKeys();
   const home = await readOwnHomeHubs().catch(() => [] as string[]);
-  const result = await refreshControl(keys, [...new Set([...home, ...sessionHubs()])], CALL);
+  const hubs = [...new Set([...home, ...knownHubs()])];
+  if (!hubs.length) throw new Error("no hub to ask");
+  const result = await refreshControl(keys, notDown(hubs), CALL);
   if (result.change.verdict !== "same") resetOwnHomeHubs();
   return result;
 }
@@ -367,6 +393,9 @@ export async function approvePairingClaim(
   await rememberLinkIdleDays(activeKeyStore(), claim.subkeyPubkey, opts.idleDays);
   await asHubApiError(host.hubUrl, () => approvePairing(host, keys, claim, { ...CALL, history }));
 }
+
+/** Master: the claiming device is not wanted. It stops waiting and says so. */
+export const refusePairingClaim = (host: PairingHost): Promise<void> => refusePairing(host, CALL);
 
 export const claimPairingOffer = (offer: PairingOffer, deviceLabel: string): Promise<ClaimedPairing> =>
   claimPairing(offer, deviceLabel, CALL);

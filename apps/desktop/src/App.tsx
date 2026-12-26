@@ -1588,7 +1588,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
               onSwitchToDms={() => { if (!hasActiveHub) return; setView("dms"); loadConversations(); }}
               onOpenActivity={() => (activity.open ? activity.close() : activity.openPanel())}
               activityOpen={activity.open}
-              activityAttention={!!identityStatus?.approvals.length}
+              activityAttention={!!identityStatus?.approvals.some((a) => !a.over)}
               onBackToChannels={() => setView("channels")}
               onSwitchHub={(hubId) => { handleSwitchHub(hubId); setView("channels"); setShowDiscover(false); }}
               onRemoveHub={(hubId: string) => removeHubConfirm.requestRemoveHub(hubId, hubs)}

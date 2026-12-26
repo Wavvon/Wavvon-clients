@@ -69,6 +69,11 @@ test("a DM to someone with no home hub is refused, and goes once they choose one
     await expect(composer).toHaveValue(text);
 
     await chooseHomeHub(member);
+    // The key goes out just after the list; a message before it asks to go unencrypted.
+    const memberId = (await hubApi<{ public_key: string }>(member, "/me")).public_key;
+    await expect(async () => {
+      expect(JSON.stringify(await hubApi(page, `/identity/${memberId}/device-keys`))).toContain("dh_pubkey");
+    }).toPass({ timeout: 20000 });
     await composer.press("Enter");
     await expect(composer).toHaveValue("", { timeout: 10000 });
     // The wizard sits over the settings page: leave both. No reload.

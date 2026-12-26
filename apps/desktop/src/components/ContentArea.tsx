@@ -1,3 +1,4 @@
+import type { GuardianAnswer } from "@wavvon/ui";
 import { FORUM_CHANGED, type MentionRole } from "@wavvon/ui";
 import { useHubTrust } from "../hooks/useHubTrust";
 import { noteAppJoin, pollOptionsOf } from "@wavvon/core";
@@ -183,8 +184,8 @@ interface Props {
   dmSecurity?: DmSecurityState | null;
   onAcceptDmIdentity?: (identityId: string) => void;
   onAcceptDmDevice?: (identityId: string, deviceId: string) => void;
-  dmGuardianAnswers?: Record<string, "accepted" | "declined">;
-  onDmGuardianAnswer?: (inviterId: string, accept: boolean) => Promise<void>;
+  dmGuardianAnswers?: Record<string, GuardianAnswer>;
+  onDmGuardianAnswer?: (inviterId: string, accept: boolean, invitedAt: number) => Promise<void>;
   onSendDmItem?: (conversationId: string, item: DmItemMessage) => Promise<void>;
   onSendDmVoice?: (file: File) => Promise<void>;
   allianceFiles?: PendingFilesState;

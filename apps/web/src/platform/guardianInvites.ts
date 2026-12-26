@@ -4,12 +4,13 @@ import {
   friendGuardian,
   getHomeHubDesignation,
   verifyControlChain,
+  type Factor,
   type FriendGuardian,
   type GuardianMessage,
   type RecoveryPolicy,
 } from "@wavvon/sdk";
 import i18n from "@wavvon/i18n";
-import type { GuardianInvite } from "@wavvon/ui";
+import type { GuardianAnswer, GuardianInvite } from "@wavvon/ui";
 import { activeIdentityKeys } from "@identity/index";
 import { getScoped, setScoped } from "../utils/accountScope";
 import { SESSION_RETRY } from "./hubClients";
@@ -79,6 +80,17 @@ export function acceptedFriend(friendId: string): FriendGuardian | null {
   return read<StoredInvite>(INVITES_KEY)[friendId]?.guardian ?? null;
 }
 
+type TableRow = Omit<FriendGuardian, "acceptance"> & { acceptance?: FriendGuardian["acceptance"] };
+
+/** The friend `factor` names, among `table` as a home hub answers it. A row
+ *  from an older hub has no acceptance. */
+export async function friendInTable(factor: Factor, identityId: string, table: TableRow[]): Promise<FriendGuardian | null> {
+  const row = table.find((r) => friendFactor(factor.factor_id, r).public_data[0] === factor.public_data[0]);
+  if (!row?.acceptance || row.acceptance.friend_id !== row.friend_id) return null;
+  const checked = await friendGuardian(identityId, row.acceptance, row.friend_hubs).catch(() => null);
+  return checked && { ...checked, salt: row.salt };
+}
+
 /** The friend guardians `policy` names that this device does not hold: after a
  *  recovery the home hubs have the only copy. */
 export function friendsToRestore(policy: RecoveryPolicy): RecoveryPolicy["factors"] {
@@ -91,27 +103,26 @@ export function friendsToRestore(policy: RecoveryPolicy): RecoveryPolicy["factor
 export async function keepFriendGuardians(
   policy: RecoveryPolicy,
   identityId: string,
-  table: (Omit<FriendGuardian, "acceptance"> & { acceptance?: FriendGuardian["acceptance"] })[],
+  table: TableRow[],
   nameOf: (friendId: string) => string,
 ): Promise<void> {
   for (const factor of friendsToRestore(policy)) {
-    const row = table.find((r) => friendFactor(factor.factor_id, r).public_data[0] === factor.public_data[0]);
-    if (!row?.acceptance || row.acceptance.friend_id !== row.friend_id) continue;
-    const checked = await friendGuardian(identityId, row.acceptance, row.friend_hubs).catch(() => null);
-    if (!checked) continue;
-    const { friend_id: friendId, salt } = row;
+    const guardian = await friendInTable(factor, identityId, table);
+    if (!guardian) continue;
+    const friendId = guardian.friend_id;
+    const at = guardian.acceptance.accepted_at;
     const all = read<StoredInvite>(INVITES_KEY);
     const held: StoredInvite | undefined = all[friendId];
     const name = held?.name ?? nameOf(friendId);
     all[friendId] = {
       conversationId: held?.conversationId ?? "",
-      invitedAt: held?.invitedAt ?? row.acceptance.accepted_at,
+      invitedAt: held?.invitedAt ?? at,
       name,
-      guardian: { ...checked, salt },
+      guardian,
     };
     write(INVITES_KEY, all);
     const notes = guardianNotes();
-    saveGuardianNotes({ ...notes, [factor.factor_id]: { label: name, addedAt: row.acceptance.accepted_at, ...notes[factor.factor_id], friendId } });
+    saveGuardianNotes({ ...notes, [factor.factor_id]: { label: name, addedAt: at, ...notes[factor.factor_id], friendId } });
   }
 }
 
@@ -149,8 +160,18 @@ async function friendHubs(acceptance: FriendGuardian["acceptance"]): Promise<str
   return [];
 }
 
+// One at a time: two home hubs deliver the same answer twice, and each run
+// would draw its own salt.
+let answers: Promise<void> = Promise.resolve();
+
 /** Reads one answer from a DM. Only an answer to an invitation this identity sent counts. */
-export async function takeGuardianAnswer(sender: string, g: GuardianMessage): Promise<void> {
+export function takeGuardianAnswer(sender: string, g: GuardianMessage): Promise<void> {
+  const run = answers.then(() => takeAnswer(sender, g));
+  answers = run.catch(() => undefined);
+  return run;
+}
+
+async function takeAnswer(sender: string, g: GuardianMessage): Promise<void> {
   if (g.type === "invitation") return;
   const all = read<StoredInvite>(INVITES_KEY);
   const invite = all[sender];
@@ -170,8 +191,12 @@ export async function takeGuardianAnswer(sender: string, g: GuardianMessage): Pr
   } catch {
     return;
   }
-  all[sender] = { ...invite, guardian };
-  write(INVITES_KEY, all);
+  // Read again: another tab may have taken this answer meanwhile, or the user
+  // may have withdrawn the invitation.
+  const now = read<StoredInvite>(INVITES_KEY);
+  const held = now[sender];
+  if (!held || held.guardian || held.invitedAt !== invite.invitedAt) return;
+  write(INVITES_KEY, { ...now, [sender]: { ...held, guardian } });
   addIdentityNotice({ id: crypto.randomUUID(), kind: "guardian_answered", name: invite.name, accepted: true });
 }
 
@@ -190,12 +215,12 @@ export async function checkGuardianAnswers(conversationId?: string): Promise<voi
 // ---- the friend ----
 
 /** How this identity answered each inviter. */
-export function guardianAnswers(): Record<string, "accepted" | "declined"> {
-  return read<"accepted" | "declined">(ANSWERS_KEY);
+export function guardianAnswers(): Record<string, GuardianAnswer> {
+  return read<GuardianAnswer>(ANSWERS_KEY);
 }
 
 /** Answers an invitation from `inviterId`, in the conversation it came in. */
-export async function answerGuardianInvite(conversationId: string, inviterId: string, accept: boolean): Promise<void> {
+export async function answerGuardianInvite(conversationId: string, inviterId: string, accept: boolean, invitedAt: number): Promise<void> {
   const keys = await ownKeys();
   const guardian: GuardianMessage = accept
     ? { type: "acceptance", acceptance: acceptGuardianRole(keys, inviterId) }
@@ -204,5 +229,5 @@ export async function answerGuardianInvite(conversationId: string, inviterId: st
     content: i18n.t(accept ? "identity.guardian_invite.dm.accepted" : "identity.guardian_invite.dm.declined"),
     guardian,
   });
-  write(ANSWERS_KEY, { ...guardianAnswers(), [inviterId]: accept ? "accepted" : "declined" });
+  write(ANSWERS_KEY, { ...guardianAnswers(), [inviterId]: { answer: accept ? "accepted" : "declined", invitedAt } });
 }

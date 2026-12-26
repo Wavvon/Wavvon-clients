@@ -82,8 +82,8 @@ export interface DmsReturn {
   handleAcceptIdentity: (identityId: string) => Promise<void>;
   handleAcceptDevice: (identityId: string, deviceId: string) => Promise<void>;
   /** How this identity answered each friend who asked it to be a recovery guardian. */
-  guardianAnswers: Record<string, "accepted" | "declined">;
-  handleGuardianAnswer: (inviterId: string, accept: boolean) => Promise<void>;
+  guardianAnswers: ReturnType<typeof readGuardianAnswers>;
+  handleGuardianAnswer: (inviterId: string, accept: boolean, invitedAt: number) => Promise<void>;
   /** Sends a poll, vote, event or answer, encrypted or not at all. */
   handleSendItem: (conversationId: string, item: DmItemMessage) => Promise<void>;
   handleSendVoice: (file: File) => Promise<void>;
@@ -259,10 +259,10 @@ export function useDms({
   useEffect(() => { void checkGuardianAnswers().catch(() => {}); }, [accountId]);
 
   /** Errors reach the card, which shows them; the log reloads to show the answer sent. */
-  async function handleGuardianAnswer(inviterId: string, accept: boolean) {
+  async function handleGuardianAnswer(inviterId: string, accept: boolean, invitedAt: number) {
     const id = selectedConversationIdRef.current;
     if (!id) return;
-    await answerGuardianInvite(id, inviterId, accept);
+    await answerGuardianInvite(id, inviterId, accept, invitedAt);
     void loadHistory(id);
   }
 
