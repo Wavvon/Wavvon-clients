@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { formatDate } from "@wavvon/core";
 import { useTranslation } from "react-i18next";
 import { JoinForm } from "./JoinForm";
 import type { ApplicationStatus, Survey, SurveyAnswer } from "../types";
@@ -74,7 +75,7 @@ export function ApplicationPanel({ actions, refreshToken }: Props) {
             : t("application.rejected")}</p>
           {!mayApply && status.retry_after && (
             <p className="muted">
-              {t("application.retry_on", { date: new Date(status.retry_after * 1000).toLocaleDateString() })}
+              {t("application.retry_on", { date: formatDate(new Date(status.retry_after * 1000)) })}
             </p>
           )}
         </div>

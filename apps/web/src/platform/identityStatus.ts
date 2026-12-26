@@ -17,6 +17,7 @@ import {
   type RecoveryPolicy,
   type RecoveryRequestView,
   type IdentityKeys,
+  deviceFingerprint,
 } from "@wavvon/sdk";
 import type {
   FriendApprovalView,
@@ -229,23 +230,24 @@ function rememberApproval(a: StoredApproval): void {
 
 /** What the hub running a request says of it: "answered" when another device
  *  of this user approved it, "open" when the hub does not answer. */
-async function approvalState(a: StoredApproval): Promise<"open" | "answered" | "over"> {
+async function approvalState(a: StoredApproval): Promise<{ state: "open" | "answered" | "over"; fingerprint?: string }> {
   try {
     const v = await getRecoveryRequest(a.runningHubUrl, a.identityId, a.requestId, CALL);
-    if (v.state !== "open") return "over";
-    return v.proven_factor_ids.includes(a.factorId) ? "answered" : "open";
+    if (v.state !== "open") return { state: "over" };
+    return { state: v.proven_factor_ids.includes(a.factorId) ? "answered" : "open", fingerprint: deviceFingerprint(v.request.new_controller) };
   } catch (e) {
-    return e instanceof HubError && e.status === 404 ? "over" : "open";
+    return { state: e instanceof HubError && e.status === 404 ? "over" : "open" };
   }
 }
 
 /** A request the hub sent, live or because this app was closed when it came. */
 async function takeApproval(a: StoredApproval, friendId: string): Promise<void> {
   if (!pendingApprovals().some((p) => p.requestHash === a.requestHash)) {
-    if ((await approvalState(a)) !== "open") return;
+    const { state, fingerprint } = await approvalState(a);
+    if (state !== "open") return;
     // The account may have been switched meanwhile, and another tab may have answered.
     if ((await loadIdentity())?.id !== friendId || readList<string>(ANSWERED_KEY).includes(a.requestHash)) return;
-    rememberApproval(a);
+    rememberApproval({ ...a, fingerprint });
     systemNotice(i18n.t("push.recovery_approval"), `recovery_approval:${a.requestHash}`);
   }
   // A new request often replaces one shown before.
@@ -257,13 +259,14 @@ async function takeApproval(a: StoredApproval, friendId: string): Promise<void> 
 async function checkApprovals(): Promise<void> {
   const open = pendingApprovals().filter((a) => !a.over);
   if (!open.length) return;
-  const ended = new Set<string>();
+  const learnt = new Map<string, Partial<StoredApproval>>();
   await Promise.all(open.map(async (a) => {
-    const now = await approvalState(a);
-    if (now === "over") ended.add(a.requestHash);
-    if (now === "answered") dropApproval(a.requestHash);
+    const { state, fingerprint } = await approvalState(a);
+    if (state === "over") learnt.set(a.requestHash, { over: true });
+    else if (state === "answered") dropApproval(a.requestHash);
+    else if (fingerprint && !a.fingerprint) learnt.set(a.requestHash, { fingerprint });
   }));
-  if (ended.size) setScoped(APPROVALS_KEY, JSON.stringify(pendingApprovals().map((a) => (ended.has(a.requestHash) ? { ...a, over: true } : a))));
+  if (learnt.size) setScoped(APPROVALS_KEY, JSON.stringify(pendingApprovals().map((a) => ({ ...a, ...learnt.get(a.requestHash) }))));
 }
 
 // ---- reading the state ----

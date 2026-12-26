@@ -232,7 +232,7 @@ export function AddIdentityFlow({ variant, onDone, onCancel }: {
       <p className="onboarding-lede">{variant === "add" ? t("identity_setup.add.hint") : t("identity_setup.choose.hint")}</p>
       {dropped && dropped.length > 0 && (
         <p className="identity-banner identity-banner-info" role="status">
-          {t("identity.notice.upgrade_unlinked", { list: dropped.join(", ") })}
+          {t("identity.notice.upgrade_unlinked", { list: dropped.map((l) => l || t("identity.unnamed")).join(", ") })}
         </p>
       )}
       {/* Each option says what it does to your keys: that is the only

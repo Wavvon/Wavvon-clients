@@ -50,6 +50,7 @@ export function FriendApprovalCard({ approval, name, onApprove, onDecline }: {
   return (
     <div className="friend-approval" role="group" aria-label={t("recover.friend.aria", { name })}>
       <p>{t("recover.friend.body", { name, hub: hostOf(approval.runningHubUrl), device: approval.deviceLabel || t("identity.recovery_banner.unknown_device") })}</p>
+      {approval.fingerprint && <p className="muted">{t("recover.friend.request", { fingerprint: approval.fingerprint })}</p>}
       <p className="identity-warning-text">{t("recover.friend.only_if", { name })}</p>
       {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
       <div className="st-actions">

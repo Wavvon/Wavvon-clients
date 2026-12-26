@@ -50,7 +50,7 @@ import type {
   Conversation,
   Message,
 } from "@shared/types";
-import { SavedMessagesModal, hubErrorText, notifyReminder, type SavedMessage } from "@wavvon/ui";
+import { SavedMessagesModal, hubErrorText, identityErrorText, notifyReminder, type SavedMessage } from "@wavvon/ui";
 import { useSavedList } from "./hooks/useSavedList";
 import type { AppLaunchEvent, AppOpenEvent } from "./types";
 import { TakenKeysProvider, useKeysInUse } from "@wavvon/ui";
@@ -1077,11 +1077,11 @@ export default function App({ initialView }: AppProps = {}) {
       const hubUrl = hubs.find((h) => h.hub_id === activeHubId)?.hub_url;
       return handleStartConversation(user.public_key, hubUrl ? { hubUrl, displayName: user.display_name } : undefined);
     },
-    dmDisabledReason: homeHubMissing(identityStatus) ? t("identity.needs_home_hub") : undefined,
+    homeHubReason: homeHubMissing(identityStatus) ? t("identity.needs_home_hub") : undefined,
     addFriend: (user) => {
       void sendFriendRequest(user.public_key, undefined, user.display_name ?? undefined)
         .then(() => showNotice(t("toast.friend_request_sent", { name: user.display_name ?? user.public_key.slice(0, 8) })))
-        .catch((e) => showHubError(hubErrorText(e instanceof Error ? e.message : String(e))));
+        .catch((e) => showHubError(identityErrorText(e)));
     },
     toggleBlock: toggleBlockUser,
     fetchMemberHistory,

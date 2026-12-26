@@ -12,11 +12,13 @@ describe("pollOfCard", () => {
   const card = (created_at: number) => ({ content: "**Poll:** Pizza?", created_at });
 
   it("tells two polls with the same question apart by when they were posted", () => {
-    const polls = [poll("new", 2000), poll("old", 1000), poll("other", 1000, "Pasta?")];
-    expect(pollOfCard(polls, card(1_800_000_001_000))?.id).toBe("new");
-    const dated = [poll("new", 1_800_000_500), poll("old", 1_800_000_000)];
+    const dated = [poll("new", 1_800_000_500), poll("old", 1_800_000_000), poll("other", 1_800_000_000, "Pasta?")];
     expect(pollOfCard(dated, card(1_800_000_000_400))?.id).toBe("old");
     expect(pollOfCard(dated, card(1_800_000_500_400))?.id).toBe("new");
+  });
+
+  it("finds nothing once its own poll is deleted, even with the same question asked again", () => {
+    expect(pollOfCard([poll("new", 1_800_000_500)], card(1_800_000_000_400))).toBeUndefined();
   });
 
   it("finds nothing for another message or an unknown question", () => {

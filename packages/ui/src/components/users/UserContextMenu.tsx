@@ -4,6 +4,7 @@ import type { RoleInfo, User, PublicHubProfile, MemberHistoryEntry } from "../..
 import { formatPubkey, formatDateTime } from "@wavvon/core";
 import { safeRoleColor } from "../../utils/roleAppearance";
 import { askConfirm } from "../ConfirmDialog";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 /** Platform-calling operations the roster context menu needs. Both clients
  * wire all of them; the optional ones hide their entry when unset. */
@@ -16,8 +17,8 @@ export interface UserContextMenuActions {
   kickUser: (pubkey: string) => Promise<void>;
   banUser: (pubkey: string) => Promise<void>;
   dm?: (user: User) => void;
-  /** Why DMs are off for this identity (no home hub): the entry stays, disabled, with the reason. */
-  dmDisabledReason?: string;
+  /** Why DMs and friends are off for this identity (no home hub): the entries stay, disabled, with the reason. */
+  homeHubReason?: string;
   addFriend?: (user: User) => void;
   toggleBlock?: (pubkey: string) => void;
   fetchPublicProfile?: (pubkey: string) => Promise<PublicHubProfile | null>;
@@ -88,7 +89,7 @@ export function UserContextMenu({
         setRoles(all);
         setAssigned(new Set(mine.map((r) => r.id)));
       })
-      .catch((e) => { if (!cancelled) onError(`Failed to load roles: ${e}`); });
+      .catch((e) => { if (!cancelled) onError(hubErrorText(errorText(e))); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canManageRoles, pubkey]);
@@ -148,9 +149,9 @@ export function UserContextMenu({
     if (!(await askConfirm({ title: t("message.ctx.kick_confirm", { name: displayName ?? formatPubkey(pubkey) }), confirmLabel: t("message.ctx.kick"), danger: true }))) return;
     try {
       await actions.kickUser(pubkey);
-      onToast("Kicked");
+      onToast(t("message.ctx.kicked"));
     } catch (e) {
-      onError(`Failed to kick: ${e}`);
+      onError(hubErrorText(errorText(e)));
     }
   }
 
@@ -160,18 +161,18 @@ export function UserContextMenu({
     if (!(await askConfirm({ title: t("message.ctx.ban_confirm", { name: displayName ?? formatPubkey(pubkey) }), confirmLabel: t("message.ctx.ban"), danger: true }))) return;
     try {
       await actions.banUser(pubkey);
-      onToast("Banned");
+      onToast(t("message.ctx.banned"));
     } catch (e) {
-      onError(`Failed to ban: ${e}`);
+      onError(hubErrorText(errorText(e)));
     }
   }
 
   async function handleMute() {
     try {
       await actions.muteUser(pubkey);
-      onToast("Muted");
+      onToast(t("message.ctx.muted"));
     } catch (e) {
-      onError(`Failed to mute: ${e}`);
+      onError(hubErrorText(errorText(e)));
     }
     onClose();
   }
@@ -191,7 +192,7 @@ export function UserContextMenu({
       }
       onRolesChanged?.();
     } catch (e) {
-      onError(`Failed to update role: ${e}`);
+      onError(hubErrorText(errorText(e)));
     } finally {
       setBusyRole(null);
     }
@@ -221,17 +222,23 @@ export function UserContextMenu({
         {!isSelf && !former && actions.dm && (
           <button
             className="context-menu-item"
-            disabled={!!actions.dmDisabledReason}
-            title={actions.dmDisabledReason}
+            disabled={!!actions.homeHubReason}
+            title={actions.homeHubReason}
             onClick={() => { actions.dm!(user); onClose(); }}
           >
             {t("user.ctx.dm")}
-            {actions.dmDisabledReason && <span className="muted"> · {actions.dmDisabledReason}</span>}
+            {actions.homeHubReason && <span className="muted"> · {actions.homeHubReason}</span>}
           </button>
         )}
         {!isSelf && !former && actions.addFriend && (
-          <button className="context-menu-item" onClick={() => { actions.addFriend!(user); onClose(); }}>
+          <button
+            className="context-menu-item"
+            disabled={!!actions.homeHubReason}
+            title={actions.homeHubReason}
+            onClick={() => { actions.addFriend!(user); onClose(); }}
+          >
             {t("user.ctx.add_friend")}
+            {actions.homeHubReason && <span className="muted"> · {actions.homeHubReason}</span>}
           </button>
         )}
 

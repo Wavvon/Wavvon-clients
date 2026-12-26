@@ -353,6 +353,7 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
                     <strong>{g.label || t(GUARDIAN_KIND_TITLE_KEY[g.kind])}</strong>
                     {g.label && <span className="muted"> · {t(GUARDIAN_KIND_KEY[g.kind])}</span>}
                     {g.place && <span className="muted"> · {t("identity.guardian.kept", { place: placeText(t, g.place) })}</span>}
+                  {g.adminHubUrl && <span className="muted"> · {hostOf(g.adminHubUrl)}</span>}
                     {g.kind === "passkey" && g.passkeyHubs && (
                       <span className="muted"> · {t("identity.guardian.passkey_hubs", { count: g.passkeyHubs.length, total: savedHubs.length })}</span>
                     )}
@@ -481,6 +482,7 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
                 <span>
                   <strong>{g.label || t(GUARDIAN_KIND_TITLE_KEY[g.kind])}</strong>
                   {g.place && <span className="muted"> · {t("identity.guardian.kept", { place: placeText(t, g.place) })}</span>}
+                  {g.adminHubUrl && <span className="muted"> · {hostOf(g.adminHubUrl)}</span>}
                 </span>
               </li>
             ))}
@@ -782,7 +784,7 @@ function EnrolOwn({ kind, identityId, homeHubs, adminOffered, actions, onAdded, 
                     type="button"
                     className="btn-small"
                     disabled={busy || !offered}
-                    onClick={() => void run(async () => setReady({ factorId: await actions.adminGuardian(h), kind: "admin", adminHubUrl: h }))}
+                    onClick={() => void run(async () => onAdded({ factorId: await actions.adminGuardian(h), kind: "admin", adminHubUrl: h }))}
                   >
                     {t("identity.wizard.admin.pick")}
                   </button>

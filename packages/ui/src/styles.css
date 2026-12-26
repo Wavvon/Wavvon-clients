@@ -4064,6 +4064,11 @@ select:focus-visible {
   font-family: inherit;
 }
 
+/* The margin of a dialog's stacked fields would push the row's button down. */
+.modal .settings-row input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]) {
+  margin-bottom: 0;
+}
+
 /* Layout only. Setting a colour here beat every button class — the selector
    is (0,1,1) against .btn-secondary’s (0,1,0) — so a button was amber for
    being inside a row, whatever it was for. That is what .btn-secondary needed
@@ -4202,7 +4207,7 @@ select:focus-visible {
 /* The panes under the top bar. A modal mounted at this level is fixed to
    the viewport and must keep its full height, or its backdrop stops 44px
    short of the bottom. */
-.main-layout > :not(.top-bar):not(.sr-only):not(.mobile-shell-mobile):not(.notice-toast):not(.voice-move-toast):not(.hub-error-toast):not(.modal-overlay):not(.identity-banners),
+.main-layout > :not(.top-bar):not(.sr-only):not(.mobile-shell-mobile):not(.notice-toast):not(.voice-move-toast):not(.hub-error-toast):not(.away-notice):not(.modal-overlay):not(.identity-banners),
 .main-layout > .mobile-shell-desktop > :not(.top-bar):not(.modal-overlay) {
   height: calc(100% - 44px - var(--identity-banners-h, 0px));
   margin-top: var(--identity-banners-h, 0px);
@@ -5002,6 +5007,18 @@ select:focus-visible {
   color: var(--text-muted);
   font-size: var(--text-xs);
   cursor: pointer;
+  line-height: 1;
+}
+
+.message-actions .reaction-picker,
+.message-actions .reaction-add-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.message-actions .reaction-add-btn {
+  height: 26px;
   line-height: 1;
 }
 

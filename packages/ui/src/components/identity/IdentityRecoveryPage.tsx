@@ -1,7 +1,7 @@
 import { placeText } from "./guardianPlace";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { formatPubkey } from "@wavvon/core";
+import { formatDate, formatPubkey } from "@wavvon/core";
 import type { GuardianKind, GuardianView, IdentityStatus } from "../../identityTypes";
 import { GUARDIAN_KIND_KEY, GUARDIAN_KIND_TITLE_KEY, identityNeedsAttention, isCutOff, policyNamesOtherHubs, policyOnNoHub } from "../../identityTypes";
 import { SettingsCard } from "../settings/voice/SettingsCard";
@@ -120,7 +120,7 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
     const parts: string[] = [];
     if (g.label) parts.push(t(GUARDIAN_KIND_KEY[g.kind]));
     if (g.place) parts.push(t("identity.guardian.kept", { place: placeText(t, g.place) }));
-    if (g.addedAt) parts.push(t("identity.guardian.added", { date: new Date(g.addedAt * 1000).toLocaleDateString() }));
+    if (g.addedAt) parts.push(t("identity.guardian.added", { date: formatDate(new Date(g.addedAt * 1000)) }));
     if (g.kind === "passkey" && g.passkeyHubs) parts.push(t("identity.guardian.registered_on", { list: g.passkeyHubs.map(hostOf).join(", ") }));
     if (g.kind === "admin" && g.adminHubUrl) parts.push(hostOf(g.adminHubUrl));
     return parts.join(" · ");

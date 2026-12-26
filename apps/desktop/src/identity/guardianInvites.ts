@@ -92,10 +92,17 @@ setFriendRestorer(async (policy) => {
   rememberPolicyFriends(policy.factors.filter((f) => f.kind === "friend").map((f) => acceptedFriend(notes[f.factor_id]?.friendId ?? "")));
 });
 
+/** Where a friend is reached, as our home hub holds it; none for one local there. */
+async function friendAddress(friendId: string): Promise<string | undefined> {
+  const friends = await invoke<Friend[]>("list_friends").catch(() => []);
+  return friends.find((f) => f.public_key === friendId)?.hub_url ?? undefined;
+}
+
 export async function inviteGuardian(friendId: string, name: string): Promise<void> {
   const me = currentIdentityStatus()?.identityId;
   if (!me) throw new Error("No identity");
-  const conv = await invoke<Conversation>("create_conversation", { members: [friendId] });
+  const hubUrl = await friendAddress(friendId);
+  const conv = await invoke<Conversation>("create_conversation", { members: [friendId], memberHubs: hubUrl ? { [friendId]: hubUrl } : undefined });
   const guardian: DmGuardian = { type: "invitation", identity_id: me };
   await invoke("send_dm_guardian", { conversationId: conv.id, content: i18n.t("identity.guardian_invite.dm.invitation"), guardian }).catch((e: unknown) => {
     throw sendError(e);
@@ -136,7 +143,7 @@ async function takeAnswer(sender: string, g: DmGuardian): Promise<void> {
   if (g.acceptance.friend_id !== sender) return;
   let guardian: FriendGuardian;
   try {
-    guardian = await invoke<FriendGuardian>("recovery_friend_guardian", { acceptance: g.acceptance });
+    guardian = await invoke<FriendGuardian>("recovery_friend_guardian", { acceptance: g.acceptance, friendHub: await friendAddress(sender) });
   } catch {
     return;
   }

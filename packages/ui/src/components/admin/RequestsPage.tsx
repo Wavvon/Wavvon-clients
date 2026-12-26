@@ -7,7 +7,7 @@ import { SettingsCard } from "../settings/voice/SettingsCard";
 import { SettingsListRow } from "../settings/SettingsListRow";
 import { PendingHistoryMark } from "./PendingHistoryMark";
 import { useNames, type NameSource } from "./useNames";
-import { formatPubkey } from "@wavvon/core";
+import { formatDateTime, formatPubkey } from "@wavvon/core";
 import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 /** The recoveries this hub's admin is a guardian for (identity-recovery-guardians.md §2). */
@@ -15,6 +15,11 @@ export interface RecoveryQueueActions {
   list: () => Promise<RecoveryAdminRequest[]>;
   decide: (r: RecoveryAdminRequest, decision: "approve" | "decline") => Promise<void>;
 }
+
+const RELOAD_MS = 15_000;
+
+/** The recoveries nobody here has answered yet: what the badge counts. */
+export const waitingRecoveries = (requests: RecoveryAdminRequest[]) => requests.filter((r) => !r.decision).length;
 
 interface Props {
   pending: PendingUser[];
@@ -115,9 +120,15 @@ export function RequestsPage({ pending, onApprove, onReject, rejectAny, loadAppl
   useEffect(() => {
     const onChanged = () => void reload();
     window.addEventListener(RECOVERY_QUEUE_CHANGED, onChanged);
-    return () => window.removeEventListener(RECOVERY_QUEUE_CHANGED, onChanged);
+    // Nothing tells this page that another admin answered.
+    const poll = setInterval(onChanged, RELOAD_MS);
+    return () => {
+      window.removeEventListener(RECOVERY_QUEUE_CHANGED, onChanged);
+      clearInterval(poll);
+    };
   }, [recovery]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { onLoaded?.(requests.length); }, [requests.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const waiting = waitingRecoveries(requests);
+  useEffect(() => { onLoaded?.(waiting); }, [waiting]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const nameOf = useNames(requests.map((r) => r.identity_id), names);
 
@@ -175,7 +186,7 @@ export function RequestsPage({ pending, onApprove, onReject, rejectAny, loadAppl
       </div>
 
       <div className="vs-group">
-        <h2 className="vs-group-title">{t("hub.admin.join.requests.want_back", { count: requests.length })}</h2>
+        <h2 className="vs-group-title">{t("hub.admin.join.requests.want_back", { count: waiting })}</h2>
         <SettingsCard>
           {!recovery && <p className="vs-row-desc jn-reason">{t("hub.admin.join.requests.recovery_admin_only")}</p>}
           {error && <p className="vs-row-desc jn-reason error-text">{hubErrorText(error)}</p>}
@@ -189,7 +200,7 @@ export function RequestsPage({ pending, onApprove, onReject, rejectAny, loadAppl
                 title={t("hub.admin.join.requests.recovering", { name, device: r.device_label || t("identity.recovery_banner.unknown_device") })}
                 description={
                   <>
-                    {t("hub.admin.join.requests.recovery_opened", { date: new Date(r.opened_at * 1000).toLocaleString() })}
+                    {t("hub.admin.join.requests.recovery_opened", { date: formatDateTime(new Date(r.opened_at * 1000)) })}
                     <span className="jn-line">{t("hub.admin.join.requests.recovery_proven", { count: r.proven_factor_ids.length })}</span>
                     {r.decision && <span className="jn-line">{t(r.decision === "approve" ? "hub.admin.join.requests.recovery_decided_approve" : "hub.admin.join.requests.recovery_decided_decline")}</span>}
                   </>

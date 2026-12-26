@@ -745,16 +745,20 @@ pub(crate) fn recovery_accept_guardian(inviter_id: String) -> Result<GuardianAcc
 /// The master: checks a friend's acceptance and picks the salt. The friend's
 /// home hubs, where a recovery's approval request must reach them, are read
 /// from any of ours that holds them and checked against the friend's chain.
+/// Ours may never have heard of someone on another hub: `friend_hub`, the
+/// address on the friend row, is asked too, and kept when no list can be read.
 #[tauri::command]
 pub(crate) async fn recovery_friend_guardian(
     acceptance: GuardianAcceptance,
+    friend_hub: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<FriendGuardian, String> {
     let identity = crate::accounts::active_identity()?;
     let mut friend_hubs = Vec::new();
     if let Ok(chain) = verify_control_chain(&acceptance.friend_id, &acceptance.signer_chain) {
         let opts = call_opts(&state);
-        for hub in read_own_home_hubs(&state, false).await.unwrap_or_default() {
+        let own = read_own_home_hubs(&state, false).await.unwrap_or_default();
+        for hub in own.into_iter().chain(friend_hub.clone()) {
             if let Ok(Some(list)) = wavvon_sdk::home_hub::get_home_hub_designation(
                 &hub,
                 &acceptance.friend_id,
@@ -769,6 +773,9 @@ pub(crate) async fn recovery_friend_guardian(
                 }
             }
         }
+    }
+    if friend_hubs.is_empty() {
+        friend_hubs.extend(friend_hub);
     }
     friend_guardian(&identity.identity_id(), acceptance, friend_hubs).map_err(sdk_err)
 }
@@ -1462,6 +1469,14 @@ pub(crate) async fn recovery_refresh(state: State<'_, AppState>) -> Result<Attem
     Ok(attempt_view(&a, Some(&v)))
 }
 
+#[derive(Serialize)]
+pub(crate) struct ApprovalState {
+    /// `open`, `answered` or `over`.
+    state: &'static str,
+    /// What the recovering device shows, to tell two requests apart.
+    fingerprint: Option<String>,
+}
+
 /// Whether a request this user was asked to approve still runs. A hub that does
 /// not answer is an error, never "over".
 #[tauri::command]
@@ -1471,8 +1486,12 @@ pub(crate) async fn recovery_approval_state(
     request_id: String,
     factor_id: String,
     state: State<'_, AppState>,
-) -> Result<&'static str, String> {
+) -> Result<ApprovalState, String> {
     let hub = trim(&hub_url);
+    let over = ApprovalState {
+        state: "over",
+        fingerprint: None,
+    };
     match wavvon_sdk::recovery::get_recovery_request(
         &hub,
         &identity_id,
@@ -1481,10 +1500,18 @@ pub(crate) async fn recovery_approval_state(
     )
     .await
     {
-        Ok(v) if v.state != wavvon_sdk::recovery::RequestState::Open => Ok("over"),
-        Ok(v) if v.proven_factor_ids.contains(&factor_id) => Ok("answered"),
-        Ok(_) => Ok("open"),
-        Err(e) if crate::http::refused_status(&e) == Some(404) => Ok("over"),
+        Ok(v) if v.state != wavvon_sdk::recovery::RequestState::Open => Ok(over),
+        Ok(v) => Ok(ApprovalState {
+            state: if v.proven_factor_ids.contains(&factor_id) {
+                "answered"
+            } else {
+                "open"
+            },
+            fingerprint: Some(wavvon_sdk::pairing::device_fingerprint(
+                &v.request.new_controller,
+            )),
+        }),
+        Err(e) if crate::http::refused_status(&e) == Some(404) => Ok(over),
         Err(e) => Err(sdk_err(e)),
     }
 }

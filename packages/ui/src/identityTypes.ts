@@ -159,6 +159,8 @@ export interface FriendApprovalView {
   runningHubUrl: string;
   deviceLabel: string;
   openedAt: number;
+  /** What the recovering device shows for this request; unknown until its hub answered. */
+  fingerprint?: string;
   /** Cancelled, replaced, completed or expired: nothing is left to approve. */
   over?: boolean;
 }

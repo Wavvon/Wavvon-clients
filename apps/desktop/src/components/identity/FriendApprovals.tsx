@@ -13,10 +13,12 @@ export function FriendApprovals({ approvals, nameOf }: {
   // A friend is often no member of the hub on screen, which knows no name for them.
   const [friends, setFriends] = useState<Map<string, string>>(new Map());
   useEffect(() => {
+    // Asked again for a name still missing: the home hub may have been down.
+    if (approvals.every((a) => friends.has(a.identityId))) return;
     invoke<Friend[]>("list_friends")
       .then((list) => setFriends(new Map(list.flatMap((f) => (f.display_name ? [[f.public_key, f.display_name] as const] : [])))))
       .catch(() => {});
-  }, []);
+  }, [approvals]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       {approvals.map((a) => (

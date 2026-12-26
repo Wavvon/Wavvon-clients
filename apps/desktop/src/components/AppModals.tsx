@@ -480,7 +480,7 @@ export function AppModals(p: AppModalsProps) {
             banUser: (pubkey) => invoke("ban_user_cmd", { targetPublicKey: pubkey, reason: null }),
             fetchMemberHistory: (pubkey) => invoke<MemberHistoryEntry[]>("fetch_member_history", { pubkey }),
             dm: handleUserDm,
-            dmDisabledReason: homeHubMissing(identityStatus) ? t("identity.needs_home_hub") : undefined,
+            homeHubReason: homeHubMissing(identityStatus) ? t("identity.needs_home_hub") : undefined,
             addFriend: handleUserAddFriend,
             toggleBlock: toggleBlockUser,
             fetchPublicProfile: (pubkey) => invoke<PublicHubProfile | null>("fetch_public_profile", {

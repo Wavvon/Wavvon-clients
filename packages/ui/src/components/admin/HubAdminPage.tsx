@@ -13,7 +13,7 @@ import { HubIconsSection, type HubIconsSectionActions } from "./HubIconsSection"
 import { EmojiPage, type HubEmojiActions } from "./EmojiPage";
 import { SurveyPage, type SurveyAdminSectionActions } from "./SurveyPage";
 import type { JoinFormActions } from "./JoinFormBox";
-import { RequestsPage, type RecoveryQueueActions } from "./RequestsPage";
+import { RequestsPage, waitingRecoveries, type RecoveryQueueActions } from "./RequestsPage";
 import type { RecoveryAdminTextActions } from "./RecoveryAdminTextSection";
 import { RolesSection, type RolesSectionActions } from "./RolesSection";
 import type { MemberRoleManagerActions } from "./memberRoleActions";
@@ -386,7 +386,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
   useEffect(() => {
     if (!hasRecoveryQueue) return;
     let stale = false;
-    listRecoveryRef.current?.().then((r) => { if (!stale) setRecoveryCount(r.length); }, () => {});
+    listRecoveryRef.current?.().then((r) => { if (!stale) setRecoveryCount(waitingRecoveries(r)); }, () => {});
     return () => { stale = true; };
   }, [hasRecoveryQueue]);
   const listReportsRef = useRef(mod?.reports.listReports);

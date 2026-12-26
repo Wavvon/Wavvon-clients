@@ -8,13 +8,14 @@ const OTHER = "c".repeat(64);
 
 const sent = vi.hoisted(() => ({ list: [] as unknown[] }));
 const notices = vi.hoisted(() => ({ list: [] as unknown[] }));
+const createConversation = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => ({ id: "conv-anna" })));
 const store = vi.hoisted(() => new Map<string, string>());
 
 vi.mock("@wavvon/sdk", async (orig) => ({
   ...(await orig<typeof import("@wavvon/sdk")>()),
-  friendGuardian: vi.fn(async (identityId: string, acceptance: { identity_id: string; friend_id: string; ok?: boolean }) => {
+  friendGuardian: vi.fn(async (identityId: string, acceptance: { identity_id: string; friend_id: string; ok?: boolean }, hubs?: string[]) => {
     if (!acceptance.ok || acceptance.identity_id !== identityId) throw new Error("does not verify");
-    return { friend_id: acceptance.friend_id, salt: "s".repeat(64), friend_hubs: [], acceptance };
+    return { friend_id: acceptance.friend_id, salt: "s".repeat(64), friend_hubs: hubs ?? [], acceptance };
   }),
   acceptGuardianRole: vi.fn((_keys: unknown, identityId: string) => ({ identity_id: identityId, friend_id: ME })),
   verifyControlChain: vi.fn(async () => { throw new Error("no chain"); }),
@@ -26,10 +27,12 @@ vi.mock("../../utils/accountScope", () => ({
 }));
 vi.mock("../commands/identity", () => ({ readOwnHomeHubs: async () => [] }));
 vi.mock("../commands/dms", () => ({
-  createConversation: async () => ({ id: "conv-anna" }),
+  createConversation,
   getDmMessages: async () => [],
   sendDmMessage: vi.fn(async (_conv: string, p: unknown) => void sent.list.push(p)),
 }));
+const friends = vi.hoisted(() => ({ list: [] as { public_key: string; hub_url?: string }[] }));
+vi.mock("../commands/friends", () => ({ listFriends: async () => friends.list }));
 const notes = vi.hoisted(() => ({ map: {} as Record<string, { label?: string; friendId?: string }> }));
 vi.mock("../identityStatus", () => ({
   addIdentityNotice: (n: unknown) => void notices.list.push(n),
@@ -45,6 +48,17 @@ beforeEach(() => {
   sent.list = [];
   notices.list = [];
   notes.map = {};
+  friends.list = [];
+});
+
+describe("a friend on another hub", () => {
+  it("is invited there, and keeps that address when no home hub list can be read", async () => {
+    friends.list = [{ public_key: ANNA, hub_url: "https://b.example" }];
+    await inviteGuardian(ANNA, "Anna");
+    expect(createConversation).toHaveBeenLastCalledWith(ANNA, { hubUrl: "https://b.example" });
+    await takeGuardianAnswer(ANNA, { type: "acceptance", acceptance: { identity_id: ME, friend_id: ANNA, accepted_at: 7, ok: true } } as never);
+    expect(acceptedFriend(ANNA)?.friend_hubs).toEqual(["https://b.example"]);
+  });
 });
 
 describe("a device that recovered the identity", () => {

@@ -139,7 +139,7 @@ export function IdentityNoticesBar({ notices, onDismiss, onOpenGuardians, onRemo
             danger = true;
             break;
           case "upgrade_unlinked":
-            text = t("identity.notice.upgrade_unlinked", { list: n.labels.join(", ") });
+            text = t("identity.notice.upgrade_unlinked", { list: n.labels.map((l) => l || t("identity.unnamed")).join(", ") });
             break;
           case "devices_unlinked":
             text = t("identity.notice.devices_unlinked", { list: n.labels.join(", ") });

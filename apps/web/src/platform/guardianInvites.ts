@@ -17,6 +17,7 @@ import { getScoped, setScoped } from "../utils/accountScope";
 import { SESSION_RETRY } from "./hubClients";
 import { readOwnHomeHubs } from "./commands/identity";
 import { createConversation, getDmMessages, sendDmMessage } from "./commands/dms";
+import { listFriends } from "./commands/friends";
 import { addIdentityNotice, guardianNotes, saveGuardianNotes } from "./identityStatus";
 
 // A friend as a recovery guardian (decisions.md, "A guardian invitation is a
@@ -127,10 +128,17 @@ export async function keepFriendGuardians(
   }
 }
 
+/** Where a friend is reached, as our home hub holds it; none for one local there. */
+async function friendAddress(friendId: string): Promise<string | undefined> {
+  const friends = await listFriends().catch(() => []);
+  return friends.find((f) => f.public_key === friendId)?.hub_url ?? undefined;
+}
+
 /** Sends the invitation. It needs an encrypted conversation: the answer carries a signature only the friend's devices make. */
 export async function inviteGuardian(friendId: string, name: string): Promise<void> {
   const keys = await ownKeys();
-  const conv = await createConversation(friendId);
+  const hubUrl = await friendAddress(friendId);
+  const conv = await createConversation(friendId, hubUrl ? { hubUrl } : undefined);
   await sendDmMessage(conv.id, {
     content: i18n.t("identity.guardian_invite.dm.invitation"),
     guardian: { type: "invitation", identity_id: keys.identityId },
@@ -147,18 +155,21 @@ export function forgetGuardianInvite(friendId: string): void {
   write(INVITES_KEY, all);
 }
 
-/** The friend's home hubs, where a recovery's approval request must reach them. */
+/** The friend's home hubs, where a recovery's approval request must reach
+ *  them. Our own home hubs may never have heard of someone on another hub; the
+ *  address on the friend row is kept when no list can be read now. */
 async function friendHubs(acceptance: FriendGuardian["acceptance"]): Promise<string[]> {
+  const address = await friendAddress(acceptance.friend_id);
   try {
     const chain = await verifyControlChain(acceptance.friend_id, acceptance.signer_chain);
-    for (const hub of await readOwnHomeHubs()) {
+    for (const hub of [...(await readOwnHomeHubs()), ...(address ? [address] : [])]) {
       const list = await getHomeHubDesignation(hub, acceptance.friend_id, { ...CALL, chain }).catch(() => null);
       if (list?.hubs.length) return list.hubs;
     }
   } catch {
     // An unreadable chain fails verification below anyway.
   }
-  return [];
+  return address ? [address] : [];
 }
 
 // One at a time: two home hubs deliver the same answer twice, and each run

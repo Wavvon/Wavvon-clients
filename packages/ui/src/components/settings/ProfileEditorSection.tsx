@@ -104,15 +104,14 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
   }
 
   // Joining a hub gives it the default card: until it is edited there, saving
-  // the default reaches it too.
+  // the default reaches it too. Told from the card each time and never stored:
+  // a stored link would outlive an edit made on another device, and show that
+  // hub's own card as a change to save.
   function followIfSame(id: string, card: Draft, hub: { badges: EarnedHubBadge[]; hides_badges: boolean }) {
     const saved = actions.loadDefaultProfile(account.id);
     if (!saved) return;
     const d = fromExternal(saved);
     if (!sameDraft(card, { ...d, hidden_badges: hub.hides_badges ? hiddenOnHub(d.hidden_badges, hub.badges) : [] })) return;
-    const stored = actions.loadFollowsDefault(account.id);
-    if (stored.includes(id)) return;
-    actions.saveFollowsDefault([...stored, id], account.id);
     setFollowing((s) => new Set([...s, id]));
     setFollowingBaseline((s) => new Set([...s, id]));
   }

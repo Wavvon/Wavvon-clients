@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { formatRelative } from "@wavvon/core";
+import { formatDate, formatRelative } from "@wavvon/core";
 import type { DeviceView, IdentityStatus } from "../../../identityTypes";
 import { DEFAULT_IDLE_DAYS, IDLE_DAY_CHOICES, isCutOff } from "../../../identityTypes";
 import { SettingsCard } from "../voice/SettingsCard";
@@ -108,7 +108,7 @@ export function DevicesPage(props: Props) {
                   {[
                     d.lastSeenAt ? t("devices.last_used", { when: formatRelative(d.lastSeenAt) }) : t("devices.never_seen"),
                     !d.isMaster ? t("devices.idle.label", { value: idleText(t, d.idleDays) }) : null,
-                    t("devices.linked_at", { date: new Date(d.linkedAt * 1000).toLocaleDateString() }),
+                    t("devices.linked_at", { date: formatDate(new Date(d.linkedAt * 1000)) }),
                   ].filter(Boolean).join(" · ")}
                   {d.blocked && <span className="identity-warning-text jn-line">{t("devices.key_changed")}</span>}
                 </>

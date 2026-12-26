@@ -286,10 +286,10 @@ function rememberApproval(a: StoredApproval): void {
 
 /** What the hub running a request says of it: "answered" when another device
  *  of this user approved it, "open" when the hub does not answer. */
-function approvalState(a: StoredApproval): Promise<"open" | "answered" | "over"> {
-  return invoke<"open" | "answered" | "over">("recovery_approval_state", {
+function approvalState(a: StoredApproval): Promise<{ state: "open" | "answered" | "over"; fingerprint?: string | null }> {
+  return invoke<{ state: "open" | "answered" | "over"; fingerprint: string | null }>("recovery_approval_state", {
     hubUrl: a.runningHubUrl, identityId: a.identityId, requestId: a.requestId, factorId: a.factorId,
-  }).catch(() => "open");
+  }).catch(() => ({ state: "open" }));
 }
 
 /** A request the hub sent, live or because this app was closed when it came. */
@@ -297,10 +297,11 @@ async function takeApproval(a: StoredApproval, friendId: string): Promise<void> 
   // It can come before the first read of who this is.
   if (!ownId) await refreshIdentityStatus();
   if (!pendingApprovals().some((p) => p.requestHash === a.requestHash)) {
-    if ((await approvalState(a)) !== "open") return;
+    const { state, fingerprint } = await approvalState(a);
+    if (state !== "open") return;
     // The account may have been switched meanwhile.
     if (ownId !== friendId || readList<string>(ANSWERED_KEY).includes(a.requestHash)) return;
-    rememberApproval(a);
+    rememberApproval({ ...a, fingerprint: fingerprint ?? undefined });
     systemNotice(i18n.t("push.recovery_approval"), `recovery_approval:${a.requestHash}`);
   }
   // A new request often replaces one shown before.
@@ -312,13 +313,14 @@ async function takeApproval(a: StoredApproval, friendId: string): Promise<void> 
 async function checkApprovals(): Promise<void> {
   const open = pendingApprovals().filter((a) => !a.over);
   if (!open.length) return;
-  const ended = new Set<string>();
+  const learnt = new Map<string, Partial<StoredApproval>>();
   await Promise.all(open.map(async (a) => {
-    const now = await approvalState(a);
-    if (now === "over") ended.add(a.requestHash);
-    if (now === "answered") dropApproval(a.requestHash);
+    const { state, fingerprint } = await approvalState(a);
+    if (state === "over") learnt.set(a.requestHash, { over: true });
+    else if (state === "answered") dropApproval(a.requestHash);
+    else if (fingerprint && !a.fingerprint) learnt.set(a.requestHash, { fingerprint });
   }));
-  if (ended.size) writeJson(APPROVALS_KEY, pendingApprovals().map((a) => (ended.has(a.requestHash) ? { ...a, over: true } : a)));
+  if (learnt.size) writeJson(APPROVALS_KEY, pendingApprovals().map((a) => ({ ...a, ...learnt.get(a.requestHash) })));
 }
 
 // ---- reading the state ----
