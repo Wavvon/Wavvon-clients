@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { Friend } from "../../types";
 import { FocusTrap } from "../FocusTrap";
 import { errorText } from "../../utils/allianceSend";
-import { hubErrorText } from "../../utils/hubErrorText";
+import { identityErrorText } from "../../utils/identityErrorText";
 
 /** Platform-calling operations the friends modal needs. `sendFriendRequest`
  * takes an optional target hub URL — desktop lets a request specify which
@@ -118,7 +118,7 @@ export function FriendsModal({ actions, onClose, onToast, onMessage }: Props) {
         >
           <h3 id="friends-title">{t("friends.title")}</h3>
 
-          {error && <div className="error" style={{ marginBottom: "var(--space-2)" }}>{hubErrorText(error)}</div>}
+          {error && <div className="error" style={{ marginBottom: "var(--space-2)" }}>{identityErrorText(error)}</div>}
 
           <div className="settings-section">
             <label className="settings-label" htmlFor="friend-add-key">{t("friends.add.label")}</label>
