@@ -248,9 +248,15 @@ export function useChannelMessages({
     const place = `sticker/${channelId}`;
     // Failed, and yet it is there: picking it again is another one.
     if (messagesRef.current.some((m) => m.id === sendIds.failedId(place))) sendIds.forget(place);
-    const sent = await sendIds.send(place, stickerId, (id) => sendMessage(id, channelId, "", undefined, undefined, stickerId));
-    if (sent && sent.channel_id === selectedChannelIdRef.current) {
-      setMessages((prev) => prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]);
+    try {
+      const sent = await sendIds.send(place, stickerId, (id) => sendMessage(id, channelId, "", undefined, undefined, stickerId));
+      if (sent && sent.channel_id === selectedChannelIdRef.current) {
+        setMessages((prev) => prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]);
+      }
+    } catch (e) {
+      // Only the answer was lost: the hub has already shown the sticker here.
+      if (!messagesRef.current.some((m) => m.id === sendIds.failedId(place))) throw e;
+      sendIds.forget(place);
     }
     onMessageSent?.();
   }
