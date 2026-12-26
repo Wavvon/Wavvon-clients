@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { RECOVERY_QUEUE_CHANGED } from "../../utils/recoveryQueueChanged";
 import type { MemberHistoryEntry, PendingUser, RecoveryAdminRequest, SurveyResponseAdmin } from "../../types";
@@ -14,6 +14,8 @@ import { errorText, hubErrorText } from "../../utils/hubErrorText";
 export interface RecoveryQueueActions {
   list: () => Promise<RecoveryAdminRequest[]>;
   decide: (r: RecoveryAdminRequest, decision: "approve" | "decline") => Promise<void>;
+  /** The code the recovering device shows for this request. */
+  code: (r: RecoveryAdminRequest) => Promise<string | null>;
 }
 
 const RELOAD_MS = 15_000;
@@ -104,13 +106,24 @@ export function RequestsPage({ pending, onApprove, onReject, rejectAny, loadAppl
   const { t } = useTranslation();
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [requests, setRequests] = useState<RecoveryAdminRequest[]>([]);
+  const [codes, setCodes] = useState<Record<string, string>>({});
+  const asked = useRef(new Set<string>());
   const [error, setError] = useState<string | null>(null);
 
   async function reload() {
     if (!recovery) return;
     try {
-      setRequests(await recovery.list());
+      const list = await recovery.list();
+      setRequests(list);
       setError(null);
+      for (const r of list) {
+        if (asked.current.has(r.request_hash)) continue;
+        asked.current.add(r.request_hash);
+        recovery.code(r).then(
+          (code) => { if (code) setCodes((m) => ({ ...m, [r.request_hash]: code })); },
+          () => asked.current.delete(r.request_hash),
+        );
+      }
     } catch (e) {
       setError(errorText(e));
     }
@@ -201,6 +214,7 @@ export function RequestsPage({ pending, onApprove, onReject, rejectAny, loadAppl
                 description={
                   <>
                     {t("hub.admin.join.requests.recovery_opened", { date: formatDateTime(new Date(r.opened_at * 1000)) })}
+                    {codes[r.request_hash] && <span className="jn-line">{t("recover.friend.request", { fingerprint: codes[r.request_hash] })}</span>}
                     <span className="jn-line">{t("hub.admin.join.requests.recovery_proven", { count: r.proven_factor_ids.length })}</span>
                     {r.decision && <span className="jn-line">{t(r.decision === "approve" ? "hub.admin.join.requests.recovery_decided_approve" : "hub.admin.join.requests.recovery_decided_decline")}</span>}
                   </>

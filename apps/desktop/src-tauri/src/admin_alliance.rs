@@ -694,7 +694,7 @@ pub(crate) async fn alliance_managers(
         return Ok(None);
     }
     if !resp.status().is_success() {
-        return Err(resp.text());
+        return Err(resp.refusal());
     }
     if action != "list" {
         return Ok(None);
@@ -839,7 +839,7 @@ pub(crate) async fn alliance_roles(
     }
     .map_err(|e| format!("Failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text());
+        return Err(resp.refusal());
     }
     if matches!(action.as_str(), "list" | "list_local" | "holders") {
         resp.json().map_err(|e| format!("Invalid: {e}"))

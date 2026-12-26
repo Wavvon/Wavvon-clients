@@ -16,6 +16,7 @@ import {
   getRecoveryGuardians,
   getPasskeyLookup,
   getRecoveryPolicy,
+  getRecoveryRequest,
   hubInfo,
   hubPubkey,
   listAdminRecoveryRequests,
@@ -474,6 +475,8 @@ export function adminRecoveryQueue(client: () => Promise<WavvonClient>): Recover
     decide: async (r, decision) => {
       await decideAdminRecovery(await client(), r.request_hash, r.factor_id, decision);
     },
+    code: async (r) =>
+      deviceFingerprint((await getRecoveryRequest((await client()).hubUrl, r.identity_id, r.request_id, CALL)).request.new_controller),
   };
 }
 

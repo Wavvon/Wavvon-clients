@@ -33,7 +33,6 @@ import type {
   Friend,
   Hub,
   InviteInfo,
-  MemberAdminInfo,
   NotifyMode,
   PublicHubProfile,
   RoleInfo,
@@ -465,14 +464,7 @@ export function AppModals(p: AppModalsProps) {
           onRolesChanged={() => { void refreshMembers(); }}
           actions={{
             listRoles: () => invoke<RoleInfo[]>("list_roles"),
-            listUserRoles: async (pubkey) => {
-              const [all, members] = await Promise.all([
-                invoke<RoleInfo[]>("list_roles"),
-                invoke<MemberAdminInfo[]>("list_hub_members"),
-              ]);
-              const ids = new Set(members.find((m) => m.public_key === pubkey)?.roles.map((r) => r.id) ?? []);
-              return all.filter((r) => ids.has(r.id));
-            },
+            listUserRoles: (pubkey) => invoke<RoleInfo[]>("list_user_roles", { targetPublicKey: pubkey }),
             assignRole: (pubkey, roleId) => invoke("assign_role", { targetPublicKey: pubkey, roleId }),
             removeRole: (pubkey, roleId) => invoke("unassign_role", { targetPublicKey: pubkey, roleId }),
             muteUser: (pubkey) => invoke("mute_user_cmd", { targetPublicKey: pubkey, reason: null }),

@@ -191,6 +191,10 @@ export function adminRecoveryQueue(hubUrl: string): RecoveryQueueActions {
     decide: async (r, decision) => {
       await invoke("recovery_admin_decide", { hubUrl, requestHash: r.request_hash, factorId: r.factor_id, approve: decision === "approve" });
     },
+    code: (r) =>
+      invoke<{ fingerprint: string | null }>("recovery_approval_state", {
+        hubUrl, identityId: r.identity_id, requestId: r.request_id, factorId: r.factor_id,
+      }).then((s) => s.fingerprint),
   };
 }
 

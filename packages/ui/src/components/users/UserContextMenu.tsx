@@ -59,6 +59,7 @@ export function UserContextMenu({
   const displayName = user.display_name;
   const menuRef = useRef<HTMLDivElement>(null);
   const [roles, setRoles] = useState<RoleInfo[] | null>(null);
+  const [rolesError, setRolesError] = useState<string | null>(null);
   const [assigned, setAssigned] = useState<Set<string>>(new Set());
   const [busyRole, setBusyRole] = useState<string | null>(null);
   const [profile, setProfile] = useState<PublicHubProfile | null | "loading">(actions.fetchPublicProfile ? "loading" : null);
@@ -89,7 +90,7 @@ export function UserContextMenu({
         setRoles(all);
         setAssigned(new Set(mine.map((r) => r.id)));
       })
-      .catch((e) => { if (!cancelled) onError(hubErrorText(errorText(e))); });
+      .catch((e) => { if (!cancelled) setRolesError(errorText(e)); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canManageRoles, pubkey]);
@@ -227,7 +228,7 @@ export function UserContextMenu({
             onClick={() => { actions.dm!(user); onClose(); }}
           >
             {t("user.ctx.dm")}
-            {actions.homeHubReason && <span className="muted"> · {actions.homeHubReason}</span>}
+            {actions.homeHubReason && <span> · {actions.homeHubReason}</span>}
           </button>
         )}
         {!isSelf && !former && actions.addFriend && (
@@ -238,7 +239,7 @@ export function UserContextMenu({
             onClick={() => { actions.addFriend!(user); onClose(); }}
           >
             {t("user.ctx.add_friend")}
-            {actions.homeHubReason && <span className="muted"> · {actions.homeHubReason}</span>}
+            {actions.homeHubReason && <span> · {actions.homeHubReason}</span>}
           </button>
         )}
 
@@ -267,7 +268,9 @@ export function UserContextMenu({
           <>
             <div className="context-menu-separator" />
             <div className="context-menu-header">{t("user.ctx.roles")}</div>
-            {roles === null ? (
+            {rolesError ? (
+              <div className="context-menu-item muted" role="alert">{rolesError}</div>
+            ) : roles === null ? (
               <div className="context-menu-item muted">{t("user.ctx.roles_loading")}</div>
             ) : assignableRoles.length === 0 ? (
               <div className="context-menu-item muted">{t("user.ctx.roles_empty")}</div>

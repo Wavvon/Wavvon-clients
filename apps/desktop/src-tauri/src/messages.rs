@@ -677,7 +677,7 @@ pub(crate) async fn mark_channel_read(
         .await
         .map_err(String::from)?;
     if !resp.status().is_success() {
-        return Err(resp.text());
+        return Err(resp.refusal());
     }
     let json: Option<serde_json::Value> = resp.json().ok();
     Ok(json.and_then(|v| v["previous_last_read_at"].as_i64()))

@@ -998,7 +998,7 @@ pub(crate) async fn list_permission_catalogue(
         return Ok(Vec::new());
     }
     if !resp.status().is_success() {
-        return Err(resp.text());
+        return Err(resp.refusal());
     }
     let body: PermissionCatalogueResponse = resp.json().map_err(|e| format!("Invalid: {e}"))?;
     Ok(body.permissions)

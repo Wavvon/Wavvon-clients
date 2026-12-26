@@ -90,7 +90,7 @@ impl HubApi {
     {
         let resp = self.op(f).await.map_err(|e| format!("Failed: {e}"))?;
         if !resp.status().is_success() {
-            return Err(resp.text());
+            return Err(resp.refusal());
         }
         Ok(resp)
     }
@@ -123,7 +123,7 @@ pub(crate) fn read_answer<T: DeserializeOwned>(
 ) -> Result<T, String> {
     let resp = res.map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text());
+        return Err(resp.refusal());
     }
     resp.json().map_err(|e| format!("Invalid response: {e}"))
 }
@@ -132,7 +132,7 @@ pub(crate) fn read_answer<T: DeserializeOwned>(
 pub(crate) fn read_ok(res: Result<HubAnswer, NoAnswer>) -> Result<(), String> {
     let resp = res.map_err(|e| format!("Request failed: {e}"))?;
     if !resp.status().is_success() {
-        return Err(resp.text());
+        return Err(resp.refusal());
     }
     Ok(())
 }
@@ -145,7 +145,7 @@ pub(crate) fn plain_json<T: DeserializeOwned>(
 ) -> Result<T, String> {
     let resp = res.map_err(String::from)?;
     if !resp.status().is_success() {
-        return Err(resp.text());
+        return Err(resp.refusal());
     }
     resp.json()
 }
@@ -154,23 +154,17 @@ pub(crate) fn plain_json<T: DeserializeOwned>(
 pub(crate) fn plain_ok(res: Result<HubAnswer, NoAnswer>) -> Result<(), String> {
     let resp = res.map_err(String::from)?;
     if !resp.status().is_success() {
-        return Err(resp.text());
+        return Err(resp.refusal());
     }
     Ok(())
 }
 
 /// The answer of an `op`, a missing answer as it is. A refusal is the hub's
-/// own words, as web shows them (#961); `HTTP <status>` only when the hub
-/// gave none.
+/// own words, as web shows them (#961).
 pub(crate) fn status_answer(res: Result<HubAnswer, NoAnswer>) -> Result<HubAnswer, String> {
     let resp = res.map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        let text = resp.text();
-        return Err(if text.trim().is_empty() {
-            format!("HTTP {}", resp.status())
-        } else {
-            text
-        });
+        return Err(resp.refusal());
     }
     Ok(resp)
 }
@@ -211,6 +205,17 @@ impl HubAnswer {
 
     pub(crate) fn text(&self) -> String {
         String::from_utf8_lossy(&self.body).into_owned()
+    }
+
+    /// The hub's own words, or its status as the SDK writes one with none: the
+    /// frontend words that for the person.
+    pub(crate) fn refusal(&self) -> String {
+        let text = self.text();
+        if text.trim().is_empty() {
+            format!("hub answered {}:", self.status.as_u16())
+        } else {
+            text
+        }
     }
 
     pub(crate) fn json<T: DeserializeOwned>(&self) -> Result<T, String> {
@@ -399,7 +404,7 @@ mod tests {
         );
         assert_eq!(
             status_answer(log(&hub).await).err().unwrap(),
-            "HTTP 403 Forbidden"
+            "hub answered 403:"
         );
     }
 }

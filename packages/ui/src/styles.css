@@ -6947,6 +6947,11 @@ select:focus-visible {
   cursor: pointer;
 }
 
+.context-menu-item:disabled {
+  opacity: 1;
+  color: var(--text-muted);
+}
+
 .context-menu-item:hover {
   background: var(--surface);
 }
@@ -12716,12 +12721,14 @@ button.activity-item:hover, button.activity-item:focus-visible { background: var
 .away-notice {
   position: fixed;
   right: var(--space-5);
-  bottom: var(--space-5);
+  /* Above the message field, whose buttons sit in the same corner. */
+  bottom: calc(var(--space-5) + 64px);
   z-index: 1000;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4);
-  max-width: 420px;
+  gap: var(--space-3) var(--space-4);
+  max-width: min(420px, calc(100vw - 2 * var(--space-5)));
   padding: var(--space-3) var(--space-4);
   background: var(--bg-elevated);
   border: 1px solid var(--border);
@@ -12732,6 +12739,7 @@ button.activity-item:hover, button.activity-item:focus-visible { background: var
 }
 
 .away-notice-text {
+  flex: 1 1 160px;
   display: flex;
   flex-direction: column;
   gap: 2px;

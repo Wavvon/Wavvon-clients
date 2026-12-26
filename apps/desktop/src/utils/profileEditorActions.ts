@@ -56,35 +56,6 @@ export async function seedDefaultName(name: string): Promise<void> {
   });
 }
 
-const FOLLOWS_KEY = "wavvon.profileFollowsDefault";
-
-// Namespaces the key under the given account, mirroring web's
-// `wavvon:acct:<id>:*` convention (apps/web/src/utils/accountScope.ts) —
-// desktop's account id (AccountSummary.id) plays the same role as web's
-// pubkey there.
-function scopedKey(key: string, accountId?: string | null): string {
-  return accountId ? `wavvon:acct:${accountId}:${key}` : key;
-}
-
-function loadFollowsDefault(accountId?: string | null): string[] {
-  try {
-    const raw = localStorage.getItem(scopedKey(FOLLOWS_KEY, accountId));
-    if (!raw) return [];
-    const list = JSON.parse(raw) as unknown;
-    return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveFollowsDefault(hubIds: string[], accountId?: string | null): void {
-  try {
-    localStorage.setItem(scopedKey(FOLLOWS_KEY, accountId), JSON.stringify(hubIds));
-  } catch {
-    /* storage unavailable */
-  }
-}
-
 export function shapeHubProfile(raw: RawHubProfile, hidesBadges: boolean, listsEarned = false): HubProfileSnapshot {
   return {
     display_name: raw.display_name ?? "",
@@ -161,8 +132,6 @@ export function buildProfileEditorActions(hubs: Hub[]): ProfileEditorActions {
     noHubSessionError: NO_HUB_SESSION,
     loadDefaultProfile: () => loadDefaultProfileSync(),
     saveDefaultProfile: (profile) => { void saveDefaultProfileAsync(profile); },
-    loadFollowsDefault: (accountId) => loadFollowsDefault(accountId),
-    saveFollowsDefault: (hubIds, accountId) => saveFollowsDefault(hubIds, accountId),
     listMyCertifications: () => invoke<MyCertification[]>("fetch_my_certs"),
     // A hub that predates alliance discovery never sends the field, which
     // hides the switch.

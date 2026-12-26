@@ -10,8 +10,8 @@ export function pollCardQuestion(content: string | null | undefined): string | n
   return content?.match(POLL_CARD)?.[1] ?? null;
 }
 
-/** The hub posts the card right after it makes the poll. */
-const CARD_WITHIN_SECS = 60;
+/** The hub posts the card in the request that makes the poll. */
+const CARD_WITHIN_SECS = 5;
 
 /** The poll a message is the card of. The card does not name it, so among
  *  polls with the same question it is the one made when the card was posted;
@@ -19,6 +19,6 @@ const CARD_WITHIN_SECS = 60;
 export function pollOfCard(polls: Poll[], m: { content?: string | null; created_at: number }): Poll | undefined {
   const question = pollCardQuestion(m.content);
   if (question === null) return undefined;
-  const apart = (p: Poll) => Math.abs(toUnixSec(p.created_at) - toUnixSec(m.created_at));
-  return polls.filter((p) => p.question === question && apart(p) <= CARD_WITHIN_SECS).sort((a, b) => apart(a) - apart(b))[0];
+  const apart = (p: Poll) => toUnixSec(m.created_at) - toUnixSec(p.created_at);
+  return polls.filter((p) => p.question === question && apart(p) >= 0 && apart(p) <= CARD_WITHIN_SECS).sort((a, b) => apart(a) - apart(b))[0];
 }

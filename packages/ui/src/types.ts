@@ -377,8 +377,6 @@ export interface ProfileEditorActions {
   noHubSessionError: string;
   loadDefaultProfile: (accountId: string) => ProfileDraftFields | null;
   saveDefaultProfile: (profile: ProfileDraftFields, accountId: string) => void;
-  loadFollowsDefault: (accountId: string) => string[];
-  saveFollowsDefault: (hubIds: string[], accountId: string) => void;
   /** Identity-wide badges shown live in the Bio tab's default context —
    *  the same read MyCertificationsSection uses for its full list. */
   listMyCertifications: (pubkey: string) => Promise<MyCertification[]>;

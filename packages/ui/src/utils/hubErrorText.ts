@@ -34,6 +34,7 @@ export function hubErrorText(message: string | null | undefined): string {
   if (!message) return "";
   message = unquote(message);
   const text = unwrap(message);
+  if (!text) return i18n.t("errors.hub.no_reason");
   // The desktop shell's own words for no answer at all.
   if (text === "The hub is not answering") return i18n.t("identity.error.hub_silent");
   const perm = MISSING_PERMISSION.exec(text);
