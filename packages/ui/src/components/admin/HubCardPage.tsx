@@ -91,6 +91,7 @@ export function HubCardPage({ name, description, icon, hubId, onNameChange, onDe
   const [bgOpen, setBgOpen] = useState(false);
   const [tagEdit, setTagEdit] = useState("");
   const [imageError, setImageError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [createdAt, setCreatedAt] = useState<number | null>(null);
   const bgRef = useRef<HTMLDivElement>(null);
   const iconInput = useRef<HTMLInputElement>(null);
@@ -115,9 +116,10 @@ export function HubCardPage({ name, description, icon, hubId, onNameChange, onDe
         setCreatedAt(l.createdAt ?? null);
         setDisclosures(l.disclosures ?? []);
         setOwnCrest(c ?? null);
+        setLoadError(null);
         setLoaded(true);
       },
-      () => {},
+      (e) => { if (live) setLoadError(errorText(e)); },
     );
     return () => {
       live = false;
@@ -231,6 +233,7 @@ export function HubCardPage({ name, description, icon, hubId, onNameChange, onDe
     <section>
       <h1>{t("settings.menu.hub.card")}</h1>
       <p className="st-lead">{t("hub.admin.card.lead")}</p>
+      {loadError && <p role="alert" className="error-text">{hubErrorText(loadError)}</p>}
 
       <div className="hce-card" role="group" aria-label={t("hub.admin.landing.preview_aria")}>
         <div className="hce-banner" style={backdrop} ref={bgRef}>

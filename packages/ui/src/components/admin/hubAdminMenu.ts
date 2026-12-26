@@ -70,6 +70,7 @@ export const HUB_ADMIN_PERMISSIONS = [
   "hub.settings",
   "hub.appearance",
   "hub.admission",
+  "identity.recovery.approve",
   "directory.publish",
   "invites.manage",
   "surveys.manage",

@@ -1,7 +1,7 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type { ProfileDraftFields } from "@wavvon/ui";
-import { loadDefaultProfileAsync, seedDefaultName } from "../utils/profileEditorActions";
+import { PROFILE_PULL_MS, within, type ProfileDraftFields } from "@wavvon/ui";
+import { loadDefaultProfileAsync, pullDefaultProfile, seedDefaultName } from "../utils/profileEditorActions";
 import type { Hub, User } from "../types";
 
 interface MeProfileParams {
@@ -24,6 +24,9 @@ export function useMeProfile({ hubs, activeHubId, users, setUsers, publicKey, se
   const me = users.find((u) => u.public_key === publicKey);
   // "Skip for now" is an answer too; without remembering it the prompt came
   // back on every launch. Keyed by account, since each one is asked once.
+  // Once per account opened: another device may have saved the card since.
+  const pulled = useRef<Promise<void> | null>(null);
+  pulled.current ??= within(pullDefaultProfile(), PROFILE_PULL_MS);
   const nameSkipKey = `wavvon.displayNamePromptSkipped.${publicKey}`;
   useEffect(() => {
     // Every hub where we have no name yet, not only the first one joined
@@ -32,7 +35,8 @@ export function useMeProfile({ hubs, activeHubId, users, setUsers, publicKey, se
     const skipped = localStorage.getItem(nameSkipKey) === "1";
     // A default profile means the user already said who they want to be —
     // apply all of it instead of asking again, the same way web does.
-    void loadDefaultProfileAsync()
+    void pulled.current!
+      .then(loadDefaultProfileAsync)
       .then((def) => {
         if (def?.display_name?.trim()) return applyDefaultProfile(def);
         if (!skipped) setShowDisplayNamePrompt(true);

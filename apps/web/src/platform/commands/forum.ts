@@ -26,13 +26,14 @@ export async function forumCreatePost(
   channelId: string,
   title: string,
   body: string,
+  id: string,
   tagIds?: string[],
   attachmentIds?: string[],
 ): Promise<{ id: string }> {
   return (await hubCall((rest) =>
     rest.POST("/channels/{channel_id}/posts", {
       params: { path: { channel_id: channelId } },
-      body: { title, body, tag_ids: tagIds, attachment_ids: attachmentIds },
+      body: { id, title, body, tag_ids: tagIds, attachment_ids: attachmentIds },
     }),
   )) as { id: string };
 }
@@ -99,13 +100,14 @@ export async function forumCreateReply(
   channelId: string,
   postId: string,
   body: string,
+  id: string,
   replyToId?: string,
   attachmentIds?: string[],
 ): Promise<{ id: string }> {
   return (await hubCall((rest) =>
     rest.POST("/channels/{channel_id}/posts/{post_id}/replies", {
       params: { path: { channel_id: channelId, post_id: postId } },
-      body: { body, reply_to_id: replyToId, attachment_ids: attachmentIds },
+      body: { id, body, reply_to_id: replyToId, attachment_ids: attachmentIds },
     }),
   )) as { id: string };
 }
@@ -242,11 +244,12 @@ export async function createAllianceChannelPost(
   channelId: string,
   title: string,
   body: string,
+  id: string,
 ): Promise<{ id: string }> {
   return (await hubCall((rest) =>
     rest.POST("/alliances/{alliance_id}/channels/{channel_id}/posts", {
       params: { path: { alliance_id: allianceId, channel_id: channelId } },
-      body: { title, body },
+      body: { id, title, body },
     }),
   )) as { id: string };
 }
@@ -256,12 +259,13 @@ export async function createAllianceChannelReply(
   channelId: string,
   postId: string,
   body: string,
+  id: string,
   replyToId?: string,
 ): Promise<ReplyView> {
   return (await hubCall((rest) =>
     rest.POST("/alliances/{alliance_id}/channels/{channel_id}/posts/{post_id}/replies", {
       params: { path: { alliance_id: allianceId, channel_id: channelId, post_id: postId } },
-      body: { body, reply_to_id: replyToId },
+      body: { id, body, reply_to_id: replyToId },
     }),
   )) as unknown as ReplyView;
 }

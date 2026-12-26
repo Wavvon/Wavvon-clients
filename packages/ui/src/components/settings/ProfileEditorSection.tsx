@@ -12,10 +12,16 @@ import { earnedBadgeKey, hiddenOnHub, programLabel } from "../profile/hubBadges"
 import type { CardHubBadge } from "../profile/ProfileBadges";
 import { DEFAULT_CONTEXT, blankDraft, fromExternal, sameDraft, trimToNull, type Draft } from "../profile/profileDraft";
 import { useDraftSection } from "./SettingsDraft";
+import { PROFILE_PULL_MS, within } from "../../utils/within";
 import { hubErrorText } from "../../utils/hubErrorText";
 
 interface Props {
   hubs: Hub[];
+  /** False until the app has gone through its saved hubs at startup: a card
+   *  saved before that would reach none of them. */
+  hubsReady?: boolean;
+  /** Saved hubs that did not answer at startup and are not in `hubs`, by name. */
+  awayHubs?: string[];
   account: ProfileAccountRef;
   // Managing the active account? Hub contexts need its live sessions; for a
   // non-active account only the (purely local) default profile is editable.
@@ -40,7 +46,26 @@ interface Props {
 // hidden on the shared card are kept in the default profile and reach each
 // following hub as that hub's own `hidden_badges`.
 
-export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHubProfileSaved, actions, crest, onboarding }: Props) {
+//
+// The card for all hubs is synced between the user's devices, so it is asked
+// for before the editor opens: an older one would be saved over it.
+export function ProfileEditorSection(props: Props) {
+  const { t } = useTranslation();
+  const { account, isActive, onboarding, actions, hubsReady = true } = props;
+  const pull = isActive && !onboarding ? actions.pullDefaultProfile : undefined;
+  const [pulledFor, setPulledFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (!pull) return;
+    let live = true;
+    void within(pull(), PROFILE_PULL_MS).then(() => { if (live) setPulledFor(account.id); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [account.id, !pull]);
+  if ((pull && pulledFor !== account.id) || (isActive && !onboarding && !hubsReady)) return <p className="muted">{t("app.loading")}</p>;
+  return <ProfileEditor {...props} />;
+}
+
+function ProfileEditor({ hubs, awayHubs = [], account, isActive, publicKey, onHubProfileSaved, actions, crest, onboarding }: Props) {
   const { t } = useTranslation();
   const [context, setContext] = useState<string>(DEFAULT_CONTEXT);
   const [clean, setClean] = useState(false);
@@ -53,24 +78,28 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
   const [status, setStatus] = useState<"idle" | "loading" | "saving" | "saved">("idle");
   const [error, setError] = useState<"no_session" | "name_required" | string | null>(null);
   const [hasDefault, setHasDefault] = useState(false);
+  // Hubs that did not answer when the card for all hubs was last saved.
+  const [missedHubs, setMissedHubs] = useState<string[]>([]);
   // Hub contexts following the default profile: they mirror the default
   // draft LIVE (later default edits carry over) until the user edits a field
   // in that context, which detaches it. "Use default" links; typing unlinks.
-  // The link is persistent per account — `following` is the working copy,
-  // `followingBaseline` what's in storage; like field edits, link changes
-  // only persist on "Save changes".
+  // Told from the cards at every opening and never stored: a stored link would
+  // outlive an edit made on another device, and show that hub's own card as a
+  // change to save.
   const [following, setFollowing] = useState<Set<string>>(new Set());
-  const [followingBaseline, setFollowingBaseline] = useState<Set<string>>(new Set());
+  // Hubs the user sent back to the card for all: theirs is replaced on Save,
+  // whatever another device made of it meanwhile.
+  const [sentBack, setSentBack] = useState<Set<string>>(new Set());
 
   const isDefault = context === DEFAULT_CONTEXT;
   const contextHub = hubs.find((h) => h.hub_id === context);
   const isFollowing = following.has(context);
   // The default draft as one hub holds it: badge ids are per hub, so its
   // share of the hidden list is only its own badges.
-  const asHubCard = (c: string, d: Draft): Draft => {
-    const info = badgesByCtx[c];
-    return { ...d, hidden_badges: info?.hides ? hiddenOnHub(d.hidden_badges, info.badges) : [] };
-  };
+  const asHubCard = (c: string, d: Draft, info: { badges: EarnedHubBadge[]; hides: boolean } | undefined = badgesByCtx[c]): Draft => ({
+    ...d,
+    hidden_badges: info?.hides ? hiddenOnHub(d.hidden_badges, info.badges) : [],
+  });
   // What a context actually shows/saves: the default draft when following.
   const effectiveOf = (c: string): Draft | undefined => {
     const def = drafts[DEFAULT_CONTEXT];
@@ -92,37 +121,38 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
     setBadgesByCtx({});
     setContext(DEFAULT_CONTEXT);
     setHasDefault(loaded !== null);
-    // Restore the persistent follow links, pruning hubs no longer saved.
-    const stored = new Set(actions.loadFollowsDefault(account.id).filter((id) => hubs.some((h) => h.hub_id === id)));
-    setFollowing(stored);
-    setFollowingBaseline(new Set(stored));
+    setFollowing(new Set());
+    setSentBack(new Set());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [account.id]);
 
-  function draftFromHub(p: Awaited<ReturnType<typeof actions.getMyProfileOnHub>>): Draft {
-    return fromExternal(p);
+  /** A hub's card as it is now, and which badges it can hide. */
+  async function readHub(id: string, pubkey: string) {
+    const p = await actions.getMyProfileOnHub(id, pubkey);
+    return { card: fromExternal(p), info: { badges: p.badges, hides: p.hides_badges, earned: !!p.lists_earned_badges } };
   }
 
-  // Followed hubs need their baseline even if never opened this session —
-  // otherwise a default edit couldn't mark them dirty and Save would skip
-  // them. Hubs without a live session are silently left out: they can't be
-  // written right now anyway, and they'll catch up next time they're both
-  // connected and the default is saved.
+  // Every hub's card is read, opened or not: a default edit has to reach the
+  // hubs that follow it. Hubs without a live session are silently left out:
+  // they can't be written right now anyway.
   useEffect(() => {
     if (!publicKey || onboarding || !isActive) return;
-    for (const id of [...following, ...hubs.map((h) => h.hub_id)]) {
+    for (const { hub_id: id } of hubs) {
       if (baselines[id]) continue;
-      actions.getMyProfileOnHub(id, publicKey)
-        .then((p) => {
-          const d = draftFromHub(p);
+      readHub(id, publicKey)
+        .then(({ card: d, info }) => {
           setBaselines((b) => (b[id] ? b : { ...b, [id]: d }));
           setDrafts((ds) => (ds[id] ? ds : { ...ds, [id]: d }));
-          setBadgesByCtx((m) => ({ ...m, [id]: { badges: p.badges, hides: p.hides_badges, earned: !!p.lists_earned_badges } }));
+          const saved = actions.loadDefaultProfile(account.id);
+          if (saved && sameDraft(d, asHubCard(id, fromExternal(saved), info))) {
+            setFollowing((s) => new Set([...s, id]));
+          }
+          setBadgesByCtx((m) => ({ ...m, [id]: info }));
         })
         .catch(() => { /* offline hub — see comment above */ });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [following, account.id, publicKey, hubs]);
+  }, [account.id, publicKey, hubs]);
 
   // Hub contexts vanish when managing a non-active account; snap back.
   useEffect(() => {
@@ -147,13 +177,12 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
     if (!publicKey) return;
     let cancelled = false;
     setStatus("loading");
-    actions.getMyProfileOnHub(context, publicKey)
-      .then((p) => {
+    readHub(context, publicKey)
+      .then(({ card: d, info }) => {
         if (cancelled) return;
-        const d = draftFromHub(p);
         setBaselines((b) => ({ ...b, [context]: d }));
         setDrafts((ds) => ({ ...ds, [context]: d }));
-        setBadgesByCtx((m) => ({ ...m, [context]: { badges: p.badges, hides: p.hides_badges, earned: !!p.lists_earned_badges } }));
+        setBadgesByCtx((m) => ({ ...m, [context]: info }));
         setStatus("idle");
       })
       .catch((e) => {
@@ -168,15 +197,10 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [context, account.id]);
 
-  const contentDirty = Object.keys(drafts).filter((c) => {
+  const dirtyContexts = Object.keys(drafts).filter((c) => {
     const eff = effectiveOf(c);
     return baselines[c] && eff && !sameDraft(eff, baselines[c]);
   });
-  // A link/unlink is a change of its own even when values happen to match.
-  const followDirty = [...new Set([...following, ...followingBaseline])].filter(
-    (c) => following.has(c) !== followingBaseline.has(c),
-  );
-  const dirtyContexts = [...new Set([...contentDirty, ...followDirty])];
 
   function update(patch: Partial<Draft>) {
     setDrafts((ds) => {
@@ -194,56 +218,116 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
     }
     if (status === "saved") setStatus("idle");
     if (error === "name_required") setError(null);
+    setMissedHubs([]);
+  }
+
+  /** What is written for a card; a hub without `badges.hide` keeps whatever
+   *  hidden list it has. */
+  function toSave(d: Draft, withHidden: boolean): ProfileDraftFields {
+    return {
+      display_name: d.display_name.trim(),
+      avatar: d.avatar,
+      bio: trimToNull(d.bio),
+      pronouns: trimToNull(d.pronouns),
+      status_message: trimToNull(d.status_message),
+      activities: trimToNull(d.activities),
+      accent_color: d.accent_color,
+      name_color: d.name_color,
+      cover: d.cover,
+      favorite_hubs: d.favorite_hubs,
+      show_hubs: d.show_hubs,
+      birthday: d.birthday || null,
+      ...(withHidden ? { hidden_badges: d.hidden_badges } : {}),
+    };
+  }
+
+  async function writeHub(id: string, d: Draft, hides: boolean) {
+    await actions.updateMyProfileOnHub(id, toSave(d, hides));
+    onHubProfileSaved?.(id);
+    setBaselines((b) => ({ ...b, [id]: { ...d } }));
+  }
+
+  /** The hubs whose card could not be read at opening, asked once more: one
+   *  that is back and held the old card gets the new one. Answers the names of
+   *  those still silent. */
+  async function saveToUnreadHubs(old: Draft | undefined, saved: Draft): Promise<string[]> {
+    if (!publicKey || !isActive || onboarding) return [];
+    const missed = [...awayHubs];
+    for (const h of hubs) {
+      const id = h.hub_id;
+      if (baselines[id]) continue;
+      try {
+        const { card, info } = await readHub(id, publicKey);
+        const follows = !!old && sameDraft(card, asHubCard(id, old, info));
+        if (follows) await writeHub(id, asHubCard(id, saved, info), info.hides);
+        else setBaselines((b) => ({ ...b, [id]: card }));
+        setDrafts((ds) => ({ ...ds, [id]: card }));
+        setBadgesByCtx((m) => ({ ...m, [id]: info }));
+        if (follows) setFollowing((s) => new Set([...s, id]));
+      } catch {
+        missed.push(hubName(h));
+      }
+    }
+    return missed;
   }
 
   /** Resolves true when everything was written; the reason is in `error` otherwise. */
   async function saveAll(): Promise<boolean> {
     setError(null);
-    if (contentDirty.some((c) => !effectiveOf(c)?.display_name.trim())) {
+    setMissedHubs([]);
+    if (dirtyContexts.some((c) => !effectiveOf(c)?.display_name.trim())) {
       setError("name_required");
       return false;
     }
     setStatus("saving");
-    try {
-      for (const c of contentDirty) {
-        const d = effectiveOf(c)!;
-        const profile: ProfileDraftFields = {
-          display_name: d.display_name.trim(),
-          avatar: d.avatar,
-          bio: trimToNull(d.bio),
-          pronouns: trimToNull(d.pronouns),
-          status_message: trimToNull(d.status_message),
-          activities: trimToNull(d.activities),
-          accent_color: d.accent_color,
-          name_color: d.name_color,
-          cover: d.cover,
-          favorite_hubs: d.favorite_hubs,
-          show_hubs: d.show_hubs,
-          birthday: d.birthday || null,
-        };
-        // A hub without `badges.hide` keeps whatever it has: nothing to send.
-        if (c === DEFAULT_CONTEXT || badgesByCtx[c]?.hides) profile.hidden_badges = d.hidden_badges;
-        if (c === DEFAULT_CONTEXT) {
-          actions.saveDefaultProfile(profile, account.id);
-          setHasDefault(true);
-        } else {
-          await actions.updateMyProfileOnHub(c, profile);
-          onHubProfileSaved?.(c);
-        }
+    const oldDefault = hasDefault ? baselines[DEFAULT_CONTEXT] : undefined;
+    const failed: string[] = [];
+    async function saveContext(c: string) {
+      const d = effectiveOf(c)!;
+      if (c === DEFAULT_CONTEXT) {
+        actions.saveDefaultProfile(toSave(d, true), account.id);
+        setHasDefault(true);
         setBaselines((b) => ({ ...b, [c]: { ...d } }));
+        return;
       }
-      // Persist link changes (pure preference — no hub write of its own).
-      if (followDirty.length > 0) {
-        actions.saveFollowsDefault([...following], account.id);
-        setFollowingBaseline(new Set(following));
+      // A hub that only mirrors the card for all hubs may have been given its
+      // own on another device since this page opened: that one stays.
+      if (following.has(c) && !sentBack.has(c) && publicKey) {
+        const { card } = await readHub(c, publicKey);
+        if (!sameDraft(card, baselines[c])) {
+          setBaselines((b) => ({ ...b, [c]: card }));
+          setDrafts((ds) => ({ ...ds, [c]: card }));
+          if (!sameDraft(card, d)) setFollowing((s) => new Set([...s].filter((id) => id !== c)));
+          return;
+        }
+      }
+      await writeHub(c, d, !!badgesByCtx[c]?.hides);
+      setSentBack((s) => new Set([...s].filter((id) => id !== c)));
+    }
+    try {
+      // One hub that fails does not keep the change from the others.
+      for (const c of dirtyContexts) {
+        try {
+          await saveContext(c);
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          const why = msg === actions.noHubSessionError ? t("settings.profile.context.no_session") : hubErrorText(msg);
+          const hub = hubs.find((h) => h.hub_id === c);
+          failed.push(hub && c !== context ? `${hubName(hub)}: ${why}` : why);
+        }
+      }
+      if (dirtyContexts.includes(DEFAULT_CONTEXT)) setMissedHubs(await saveToUnreadHubs(oldDefault, drafts[DEFAULT_CONTEXT]));
+      if (failed.length > 0) {
+        setStatus("idle");
+        setError(failed.join("\n"));
+        return false;
       }
       setStatus("saved");
       onboarding?.onSaved();
       return true;
     } catch (e) {
       setStatus("idle");
-      const msg = e instanceof Error ? e.message : String(e);
-      setError(msg === actions.noHubSessionError ? "no_session" : msg);
+      setError(e instanceof Error ? e.message : String(e));
       return false;
     }
   }
@@ -254,7 +338,9 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
       for (const c of Object.keys(baselines)) next[c] = { ...baselines[c] };
       return next;
     });
-    setFollowing(new Set(followingBaseline));
+    const def = baselines[DEFAULT_CONTEXT];
+    setSentBack(new Set());
+    setFollowing(new Set(hubs.map((h) => h.hub_id).filter((id) => hasDefault && baselines[id] && sameDraft(baselines[id], asHubCard(id, def)))));
     setError(null);
   }
 
@@ -264,7 +350,7 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
     "profile-editor",
     onboarding ? 0 : dirtyContexts.length,
     async () => {
-      const nameMissing = contentDirty.some((c) => !effectiveOf(c)?.display_name.trim());
+      const nameMissing = dirtyContexts.some((c) => !effectiveOf(c)?.display_name.trim());
       if (!(await saveAll())) {
         throw new Error(nameMissing ? t("settings.profile.save_name_required") : t("settings.profile.save_failed"));
       }
@@ -308,6 +394,7 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
   );
 
   function backToAll() {
+    setSentBack((s) => new Set([...s, ...ownHubs.map((h) => h.hub_id)]));
     setFollowing((s) => new Set([...s, ...ownHubs.map((h) => h.hub_id)]));
     if (status === "saved") setStatus("idle");
   }
@@ -340,7 +427,13 @@ export function ProfileEditorSection({ hubs, account, isActive, publicKey, onHub
         </p>
       )}
       {error === "name_required" && <p className="error-text">{t("settings.profile.save_name_required")}</p>}
-      {error && error !== "no_session" && error !== "name_required" && <p className="error-text">{hubErrorText(error)}</p>}
+      {error && error !== "no_session" && error !== "name_required" && <p className="error-text" style={{ whiteSpace: "pre-line" }}>{hubErrorText(error)}</p>}
+
+      {missedHubs.length > 0 && (
+        <p className="identity-warning-text" role="status">
+          {t("settings.profile.hubs_missed", { count: missedHubs.length, hubs: missedHubs.join(", "), back: t("settings.profile.scope.back_to_all") })}
+        </p>
+      )}
 
       {draft && status !== "loading" && error !== "no_session" && (
         <>

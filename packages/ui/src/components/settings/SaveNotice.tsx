@@ -10,7 +10,8 @@ import type { DraftState } from "./SettingsDraft";
  */
 export function SaveNotice({ state }: { state: DraftState }) {
   const { t } = useTranslation();
-  if (!state.dirty && !state.saved) return null;
+  // A section may take its edits as saved while a hub has yet to answer.
+  if (!state.dirty && !state.saved && !state.saving) return null;
   const count = t("settings.draft.count", { count: state.count });
   return (
     <div
@@ -23,7 +24,7 @@ export function SaveNotice({ state }: { state: DraftState }) {
         {state.error
           ? <span className="error-text">{state.error}</span>
           : !state.dirty
-            ? t("settings.draft.saved")
+            ? t(state.saving ? "settings.draft.saving" : "settings.draft.saved")
             : state.flash
               ? `${count} · ${t("settings.draft.leave")}`
               : count}

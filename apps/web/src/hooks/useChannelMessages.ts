@@ -1,4 +1,4 @@
-import { slowmodeRetryAfter } from "@wavvon/core";
+import { fileKey, newId, sendIds, slowmodeRetryAfter } from "@wavvon/core";
 import i18n from "@wavvon/i18n";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -13,7 +13,7 @@ import {
   subscribeChannel,
   uploadFile,
 } from "@platform";
-import { firstUnreadId as findFirstUnread, takeText, useOlderPages, usePendingFiles } from "@wavvon/ui";
+import { alliancePlace, askConfirm, firstUnreadId as findFirstUnread, hubErrorText, takeText, useArrivedDraft, useJumpToMessage, useOlderPages, usePendingFiles } from "@wavvon/ui";
 import { saveDraft, loadDraft, clearDraft, allianceDraftKey } from "../utils/drafts";
 import type { SelectedAllianceChannel } from "./useAlliances";
 import type { Channel, Message, Attachment, AllianceInfo, AllianceSharedChannel } from "@shared/types";
@@ -30,6 +30,7 @@ export interface UseChannelMessagesParams {
   bumpUnread: (hubId: string, channelId: string) => void;
   publicKey: string | null;
   selectedAllianceChannel: SelectedAllianceChannel | null;
+  allianceMessages: Message[];
   clearSelectedAllianceChannel: () => void;
   selectAllianceChannel: (alliance: AllianceInfo, channel: AllianceSharedChannel) => Promise<void>;
   sendAllianceMessage: (content: string, files?: { file: File; asFile: boolean }[]) => Promise<boolean>;
@@ -47,7 +48,7 @@ export interface UseChannelMessagesParams {
 // existed.
 export function useChannelMessages({
   activeHubId, setView, clearConversationSelection, clearUnread, bumpUnread, publicKey,
-  selectedAllianceChannel, clearSelectedAllianceChannel, selectAllianceChannel, sendAllianceMessage, sendAllianceVoice,
+  selectedAllianceChannel, allianceMessages, clearSelectedAllianceChannel, selectAllianceChannel, sendAllianceMessage, sendAllianceVoice,
   onMessageSent, onError,
 }: UseChannelMessagesParams) {
   const [selectedChannel, setSelectedChannel] = useState<Channel | null>(null);
@@ -59,6 +60,8 @@ export function useChannelMessages({
   }, [selectedChannel]);
 
   const [messages, setMessages] = useState<Message[]>([]);
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
   const [inputText, setInputText] = useState("");
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editingDraft, setEditingDraft] = useState("");
@@ -73,7 +76,6 @@ export function useChannelMessages({
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<Message[] | null>(null);
   const [firstNotifyingMessageId, setFirstNotifyingMessageId] = useState<string | null>(null);
-  const [pendingScrollMessageId, setPendingScrollMessageId] = useState<string | null>(null);
   const [firstUnreadId, setFirstUnreadId] = useState<string | null>(null);
   // Set by "Mark as unread": leaving the channel must not mark it read again.
   const markedUnreadRef = useRef(false);
@@ -83,17 +85,7 @@ export function useChannelMessages({
   const messagesContainerRef = useRef<HTMLOListElement | null>(null);
   const messageInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Follow the newest message while the reader is at the bottom. Keyed on the
-  // newest id, not the count: an older page loaded by scrollback grows the
-  // list without anything new having arrived. Without it a channel opened at
-  // its oldest loaded message.
-  const newestMessageId = messages[messages.length - 1]?.id;
-  useEffect(() => {
-    if (stickToBottom) messagesEndChannelRef.current?.scrollIntoView({ block: "end" });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [newestMessageId]);
-
-  const loadOlderMessages = useOlderPages({
+  const { loadOlder: loadOlderMessages, loadUntil } = useOlderPages({
     containerRef: messagesContainerRef,
     items: messages,
     setItems: setMessages,
@@ -116,8 +108,8 @@ export function useChannelMessages({
       try {
         const r = await searchMessages(selectedChannel.id, q);
         if (!cancelled) setSearchResults(r);
-      } catch {
-        if (!cancelled) setSearchResults([]);
+      } catch (e) {
+        if (!cancelled) onError(hubErrorText(e instanceof Error ? e.message : String(e)));
       }
     }, 200);
     return () => {
@@ -126,34 +118,7 @@ export function useChannelMessages({
     };
   }, [searchQuery, selectedChannel]);
 
-  // Scrolls to and flashes an already-loaded message row (reply-jump,
-  // pinned-message jump, and the tail end of message-permalink navigation
-  // once the target channel's history has loaded — nested-channels-ux.md §1.3).
-  function handleScrollToMessage(id: string) {
-    const el = document.getElementById(`msg-${id}`);
-    if (!el) return;
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
-    el.classList.add("flash");
-    setTimeout(() => el.classList.remove("flash"), 1200);
-  }
-
-  // A channel-permalink message target may point at a channel that wasn't
-  // yet selected, so the message row doesn't exist until its history loads.
-  useEffect(() => {
-    if (!pendingScrollMessageId) return;
-    if (!messages.some((m) => m.id === pendingScrollMessageId)) return;
-    const id = pendingScrollMessageId;
-    setPendingScrollMessageId(null);
-    requestAnimationFrame(() => handleScrollToMessage(id));
-  }, [messages, pendingScrollMessageId]);
-
-  // Give up on a pending message-permalink scroll if the target isn't in
-  // the loaded history window (e.g. it's older than what's fetched).
-  useEffect(() => {
-    if (!pendingScrollMessageId) return;
-    const timer = setTimeout(() => setPendingScrollMessageId(null), 8000);
-    return () => clearTimeout(timer);
-  }, [pendingScrollMessageId]);
+  const handleScrollToMessage = useJumpToMessage({ channelId: selectedChannel?.id ?? null, items: messages, loadUntil, closeSearch: handleCloseSearch });
 
   async function handleSelectChannel(ch: Channel) {
     // Whatever arrived while the channel was open was read there.
@@ -223,11 +188,14 @@ export function useChannelMessages({
     const putTextBack = takeText(draftKey, text);
     setInputText("");
     clearDraft(draftKey);
+    const place = `channel/${selectedChannel.id}`;
     try {
-      const uploaded = await Promise.all(
-        taken.files.map((f) => uploadFile(selectedChannel.id, f.file, f.asFile)),
-      );
-      const sent = await sendMessage(selectedChannel.id, text, uploaded.length ? uploaded.map((a) => a.id) : undefined, replyTarget?.id);
+      const sent = await sendIds.send(place, [text, taken.files.map((f) => fileKey(f.file)), replyTarget?.id], async (id) => {
+        const uploaded = await Promise.all(
+          taken.files.map((f) => uploadFile(selectedChannel.id, f.file, f.asFile)),
+        );
+        return sendMessage(id, selectedChannel.id, text, uploaded.length ? uploaded.map((a) => a.id) : undefined, replyTarget?.id);
+      }, true);
       // Render what the hub stored instead of waiting for the socket to echo
       // it: a message sent while the socket is down or still reconnecting was
       // accepted (201) and then vanished from its own author view until the
@@ -240,6 +208,14 @@ export function useChannelMessages({
       setReplyTarget((current) => (current?.id === replyTarget?.id ? null : current));
       onMessageSent?.();
     } catch (e) {
+      // Only the answer was lost: the hub has already shown the message here.
+      if (messagesRef.current.some((m) => m.id === sendIds.failedId(place))) {
+        sendIds.forget(place);
+        taken.sent();
+        setReplyTarget((current) => (current?.id === replyTarget?.id ? null : current));
+        onMessageSent?.();
+        return;
+      }
       taken.putBack();
       const message = e instanceof Error ? e.message : String(e);
       const wait = slowmodeRetryAfter(message);
@@ -260,7 +236,7 @@ export function useChannelMessages({
     if (!selectedChannel) return;
     const channelId = selectedChannel.id;
     const uploaded = await uploadFile(channelId, file, true);
-    const sent = await sendMessage(channelId, "", [uploaded.id], replyTarget?.id);
+    const sent = await sendMessage(newId(), channelId, "", [uploaded.id], replyTarget?.id);
     if (sent && sent.channel_id === selectedChannelIdRef.current) {
       setMessages((prev) => prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]);
     }
@@ -270,9 +246,18 @@ export function useChannelMessages({
 
   // Throws so the sticker picker can say why: it owns the error wording.
   async function handleSendSticker(channelId: string, stickerId: string) {
-    const sent = await sendMessage(channelId, "", undefined, undefined, stickerId);
-    if (sent && sent.channel_id === selectedChannelIdRef.current) {
-      setMessages((prev) => prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]);
+    const place = `sticker/${channelId}`;
+    // Failed, and yet it is there: picking it again is another one.
+    if (messagesRef.current.some((m) => m.id === sendIds.failedId(place))) sendIds.forget(place);
+    try {
+      const sent = await sendIds.send(place, stickerId, (id) => sendMessage(id, channelId, "", undefined, undefined, stickerId));
+      if (sent && sent.channel_id === selectedChannelIdRef.current) {
+        setMessages((prev) => prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]);
+      }
+    } catch (e) {
+      // Only the answer was lost: the hub has already shown the sticker here.
+      if (!messagesRef.current.some((m) => m.id === sendIds.failedId(place))) throw e;
+      sendIds.forget(place);
     }
     onMessageSent?.();
   }
@@ -283,7 +268,9 @@ export function useChannelMessages({
       await editMessage(selectedChannel.id, editingMessageId, editingDraft.trim());
       setEditingMessageId(null);
       setEditingDraft("");
-    } catch {}
+    } catch (e) {
+      onError(hubErrorText(e instanceof Error ? e.message : String(e)));
+    }
   }
 
   function handleCancelEdit() { setEditingMessageId(null); setEditingDraft(""); }
@@ -310,10 +297,13 @@ export function useChannelMessages({
 
   async function handleDeleteMessage(msgId: string) {
     if (!selectedChannel) return;
+    if (!(await askConfirm({ title: i18n.t("confirm.delete_message"), confirmLabel: i18n.t("confirm.yes_delete"), danger: true }))) return;
     try {
       await deleteMessage(selectedChannel.id, msgId);
       setMessages((prev) => prev.filter((m) => m.id !== msgId));
-    } catch {}
+    } catch (e) {
+      onError(hubErrorText(e instanceof Error ? e.message : String(e)));
+    }
   }
 
   async function handleToggleReaction(msgId: string, emoji: string) {
@@ -323,7 +313,9 @@ export function useChannelMessages({
     try {
       if (existing?.me) await removeReaction(selectedChannel.id, msgId, emoji);
       else await addReaction(selectedChannel.id, msgId, emoji);
-    } catch {}
+    } catch (e) {
+      onError(hubErrorText(e instanceof Error ? e.message : String(e)));
+    }
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -346,8 +338,14 @@ export function useChannelMessages({
     loadOlderMessages();
   }
 
+  const boxPlace = selectedChannel
+    ? `channel/${selectedChannel.id}`
+    : selectedAllianceChannel ? alliancePlace(selectedAllianceChannel.alliance_id, selectedAllianceChannel.channel.channel_id) : null;
+  useArrivedDraft(boxPlace, inputText, selectedChannel ? messages : allianceMessages, selectedChannel ? pendingFiles.files.length : allianceFiles.files.length, () => handleInputTextChange(""));
+
   function handleInputTextChange(v: string) {
     setInputText(v);
+    if (!v && boxPlace) sendIds.forget(boxPlace);
     if (!activeHubId) return;
     if (selectedChannel) saveDraft(`${activeHubId}/${selectedChannel.id}`, v);
     else if (selectedAllianceChannel) saveDraft(allianceDraftKey(activeHubId, selectedAllianceChannel.alliance_id, selectedAllianceChannel.channel.channel_id), v);
@@ -373,7 +371,6 @@ export function useChannelMessages({
     searchQuery, setSearchQuery,
     searchResults, setSearchResults,
     firstNotifyingMessageId, setFirstNotifyingMessageId,
-    pendingScrollMessageId, setPendingScrollMessageId,
     messagesEndRef, messagesEndChannelRef, messagesContainerRef, messageInputRef,
     handleScrollToMessage,
     handleMarkUnread,

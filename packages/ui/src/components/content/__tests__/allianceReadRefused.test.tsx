@@ -63,7 +63,7 @@ describe("an alliance channel the owning hub will not let us read", () => {
   it("still reports any other failure as one", async () => {
     const { get, onError, done } = await select(() => Promise.reject(new Error("502:Failed to fetch messages from peer")));
     expect(get().allianceReadRefused).toBe(false);
-    expect(onError).toHaveBeenCalledWith("502:Failed to fetch messages from peer");
+    expect(onError).toHaveBeenCalledWith("Failed to fetch messages from peer");
     done();
   });
 

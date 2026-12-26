@@ -54,6 +54,7 @@ export { ownerHub, refuseOversizeShared, refuseOversize, smallerCap, uploadCapOf
 export { mergeMissedMessages } from "./utils/mergeMissedMessages";
 export { useDmDrafts, type DmDraft } from "./hooks/useDmDrafts";
 export { usePendingFiles } from "./hooks/usePendingFiles";
+export { useArrivedDraft } from "./hooks/useArrivedDraft";
 export type { PendingFile, PendingFilesState, TakenFiles } from "./hooks/usePendingFiles";
 export { StoredAttachment } from "./components/StoredAttachment";
 export { passphraseStrength, PASSPHRASE_STRENGTH_KEY } from "./utils/passphraseStrength";
@@ -463,6 +464,7 @@ export type { BadgeCatalogueActions } from "./components/admin/BadgeCatalogueAct
 // parity hoist, 2026-07-20)
 // ---------------------------------------------------------------------------
 export { ProfileTab } from "./components/settings/ProfileTab";
+export { PROFILE_PULL_MS, within } from "./utils/within";
 export { ProfileEditorSection } from "./components/settings/ProfileEditorSection";
 export { userSettingsLayout } from "./components/settings/userSettingsLayout";
 export type { UserSettingsSection } from "./components/settings/userSettingsLayout";
@@ -597,6 +599,7 @@ export { useUnreadCounts } from "./hooks/useUnreadCounts";
 export { useBatchedAnnouncement } from "./hooks/useBatchedAnnouncement";
 export { ROOM_MAP_ATTENUATION } from "./components/content/VoiceRoomMap";
 export type { VoiceRoomMapInfo } from "./components/content/VoiceRoomMap";
+export { useJumpToMessage } from "./hooks/useJumpToMessage";
 export { useOlderPages, mergeOlderPage, MESSAGE_PAGE_SIZE } from "./hooks/useOlderPages";
 export type { AllianceScrollback } from "./hooks/useAlliances";
 export { askConfirm, useConfirm } from "./components/ConfirmDialog";
@@ -654,7 +657,7 @@ export { useHubSetupWizardGate } from "./hooks/useHubSetupWizardGate";
 export { useSoundboardChips, parseSoundboardPlayedEvent } from "./hooks/useSoundboardChips";
 export type { SoundboardPlayedEvent } from "./hooks/useSoundboardChips";
 export { useWhisperKeybinds } from "./hooks/useWhisperKeybinds";
-export { useAlliances } from "./hooks/useAlliances";
+export { alliancePlace, useAlliances } from "./hooks/useAlliances";
 export type { AllianceDeps, AlliancesReturn, SelectedAllianceChannel } from "./hooks/useAlliances";
 export { applyWhisperLogEvent, pickReplyPubkey } from "./utils/whisperInbox";
 export type { InboundWhisperEntry } from "./utils/whisperInbox";
@@ -691,7 +694,9 @@ export {
 } from "./themes/statusColours";
 export type { StatusColours } from "./themes/statusColours";
 export { hubErrorText, errorText } from "./utils/hubErrorText";
+export { holds } from "./utils/holds";
 export { FORUM_CHANGED } from "./utils/forumChanged";
+export { POLL_DELETED, POLL_VOTES, type PollVotes } from "./utils/pollVotes";
 export { RECOVERY_QUEUE_CHANGED } from "./utils/recoveryQueueChanged";
 
 export * from "./identityTypes";

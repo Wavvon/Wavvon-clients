@@ -16,6 +16,7 @@ import {
   getRecoveryGuardians,
   getPasskeyLookup,
   getRecoveryPolicy,
+  getRecoveryRequest,
   hubInfo,
   hubPubkey,
   listAdminRecoveryRequests,
@@ -62,9 +63,9 @@ import { clientForToken, SESSION_RETRY } from "../hubClients";
 import { allSessions } from "../session";
 import { addIdentityNotice, dropAcceptedGuardianNotices, dropApproval, guardianNotes, keepPolicy, keptPolicy, knownPolicySeq, refreshIdentityStatus, rememberPolicyMissed, rememberPolicySeq, saveGuardianNotes, setFriendRestorer, setPolicyResender, startIdentityLayer, stopIdentityLayer, type StoredApproval } from "../identityStatus";
 import { getScoped, setScoped } from "../../utils/accountScope";
-import { answeringFirst, chooseHomeHubs, homeHubClient, isDown, notDown, readOwnHomeHubs, refreshOwnControl } from "./identity";
+import { keepHomeHubs, answeringFirst, chooseHomeHubs, homeHubClient, isDown, notDown, readOwnHomeHubs, refreshOwnControl } from "./identity";
 import { listFriends } from "./friends";
-import { acceptedFriend, forgetGuardianInvite, friendsToRestore, guardianInvites, inviteGuardian, keepFriendGuardians, onGuardianInvitesChanged } from "../guardianInvites";
+import { acceptedFriend, forgetGuardianInvite, friendInTable, friendsToRestore, guardianInvites, inviteGuardian, keepFriendGuardians, onGuardianInvitesChanged } from "../guardianInvites";
 
 const CALL = { retry: SESSION_RETRY };
 const trim = (u: string) => u.trim().replace(/\/+$/, "");
@@ -196,7 +197,7 @@ async function resignForHubs(keys: IdentityKeys, policy: RecoveryPolicy, urls: s
 export function recoverySetupActions(): RecoverySetupActions {
   // `keep`: the credentials a passkey already published, when it is being
   // registered on home hubs added since.
-  const pending = new Map<string, { factor?: Factor; baseline?: Map<string, Set<string>>; hubs?: string[]; keep?: string[] }>();
+  const pending = new Map<string, { factor?: Factor; friend?: FriendGuardian; baseline?: Map<string, Set<string>>; hubs?: string[]; keep?: string[] }>();
 
   async function passkeyBaseline(identityId: string): Promise<Map<string, Set<string>>> {
     const baseline = new Map<string, Set<string>>();
@@ -272,9 +273,11 @@ export function recoverySetupActions(): RecoverySetupActions {
     async adminHubs(urls) {
       const keys = await ownKeys();
       const out: { url: string; text: string | null }[] = [];
-      for (const { hub, value: g } of await onEveryClient(urls, (c) => getRecoveryGuardians(c, keys.identityId))) {
+      const answers = await onEveryClient(urls, (c) => getRecoveryGuardians(c, keys.identityId));
+      for (const { hub, value: g } of answers) {
         if (g.offers_admin_guardian) out.push({ url: hub, text: g.admin_guardian_text ?? null });
       }
+      if (!out.length && answers.length < urls.length) throw new Error("hub unreachable");
       return out;
     },
     async newPhrase() {
@@ -351,7 +354,7 @@ export function recoverySetupActions(): RecoverySetupActions {
         const guardian = acceptedFriend(friendId);
         if (!guardian) throw new Error(i18n.t("identity.wizard.error.lost_guardian"));
         const factorId = randomId();
-        pending.set(factorId, { factor: friendFactor(factorId, guardian) });
+        pending.set(factorId, { factor: friendFactor(factorId, guardian), friend: guardian });
         return factorId;
       },
       subscribe: onGuardianInvitesChanged,
@@ -379,9 +382,18 @@ export function recoverySetupActions(): RecoverySetupActions {
       const { keys, body: b } = await body(guardians, threshold, waitDays);
       // The hubs refuse a policy naming a friend their table does not hold,
       // and the table is replaced whole: write every friend of this policy first.
+      // The very acceptance each factor was made from: one kept since may have
+      // another salt, and the hubs would refuse the policy (#1132).
       const friends: FriendGuardian[] = [];
+      let tables: Awaited<ReturnType<typeof getRecoveryGuardians>>["friends"] | null = null;
       for (const g of guardians.filter((x) => x.kind === "friend")) {
-        const f = g.friendId ? acceptedFriend(g.friendId) : null;
+        const factor = b.factors.find((x) => x.factor_id === g.factorId);
+        const held = [pending.get(g.factorId)?.friend, g.friendId ? acceptedFriend(g.friendId) : null];
+        let f = factor && held.find((x) => x && friendFactor(factor.factor_id, x).public_data[0] === factor.public_data[0]);
+        if (factor && !f) {
+          tables ??= (await onEveryClient(notDown(await readOwnHomeHubs()), (c) => getRecoveryGuardians(c, keys.identityId))).flatMap((a) => a.value.friends);
+          f = await friendInTable(factor, keys.identityId, tables);
+        }
         if (!f) throw new Error(i18n.t("identity.wizard.error.lost_guardian"));
         friends.push(f);
       }
@@ -463,6 +475,8 @@ export function adminRecoveryQueue(client: () => Promise<WavvonClient>): Recover
     decide: async (r, decision) => {
       await decideAdminRecovery(await client(), r.request_hash, r.factor_id, decision);
     },
+    code: async (r) =>
+      deviceFingerprint((await getRecoveryRequest((await client()).hubUrl, r.identity_id, r.request_id, CALL)).request.new_controller),
   };
 }
 
@@ -498,6 +512,7 @@ function attemptView(a: RecoveryAttempt, v: RecoveryRequestView): RecoveryAttemp
     state: v.state,
     waitEndsAt: v.wait_ends_at ?? null,
     final: v.locked || !!v.earlier,
+    earlier: !!a.state.earlier,
     vouched: !!v.vouch,
     fingerprint: deviceFingerprint(a.newController),
   };
@@ -615,6 +630,7 @@ export function recoverActions(): RecoverActions {
       const a = await current();
       const { keys } = await a.complete(CALL);
       const { account } = await saveIdentityKeys(keys, { recovery_review: true });
+      await keepHomeHubs(account.id, a.state.policy.home_hubs);
       setActiveAccountId(account.id);
       await saveAttempt(null);
     },

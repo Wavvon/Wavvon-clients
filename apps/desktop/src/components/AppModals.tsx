@@ -24,7 +24,7 @@ import {
   type HubEvent,
   type HubIcon,
   type Poll,
-  EncryptionWarningModal, ScreenShareModal, ChannelPalette, createChannelsReason } from "@wavvon/ui";
+  EncryptionWarningModal, ScreenShareModal, ChannelPalette, createChannelsReason, holds } from "@wavvon/ui";
 import type {
   Channel,
   ChallengePrompt,
@@ -33,7 +33,6 @@ import type {
   Friend,
   Hub,
   InviteInfo,
-  MemberAdminInfo,
   NotifyMode,
   PublicHubProfile,
   RoleInfo,
@@ -98,7 +97,7 @@ export interface AppModalsProps {
   pollComposerChannelId: string | null;
   setPollComposerChannelId: (v: string | null) => void;
   createEventForComposer: (payload: CreateEventPayload) => Promise<HubEvent>;
-  createPollForComposer: (channelId: string, question: string, options: string[]) => Promise<Poll>;
+  createPollForComposer: (channelId: string, question: string, options: string[], id: string) => Promise<Poll>;
 
   // Channel context menu
   contextMenu: { x: number; y: number; channel: Channel } | null;
@@ -301,7 +300,7 @@ export function AppModals(p: AppModalsProps) {
         <EventComposer
           channelId={eventComposerChannelId}
           channels={channels}
-          canHubWide={isAdmin}
+          canHubWide={holds(myRoles, "events.create")}
           advancedFieldsSupported
           onSubmit={createEventForComposer}
           onCreated={() => {}}
@@ -338,7 +337,7 @@ export function AppModals(p: AppModalsProps) {
               setToast(String(e));
             }
           }}
-          onCreateEvent={isAdmin ? (channel) => setEventComposerChannelId(channel.id) : undefined}
+          onCreateEvent={holds(myRoles, "events.create") ? (channel) => setEventComposerChannelId(channel.id) : undefined}
           onCreatePoll={
             isAdmin || myRoles.some((r) => r.permissions?.includes("messages.send"))
               ? (channel) => setPollComposerChannelId(channel.id)
@@ -454,7 +453,7 @@ export function AppModals(p: AppModalsProps) {
         <UserContextMenu
           user={userContextMenu.user}
           publicKey={publicKey}
-          isAdmin={isAdmin}
+          can={(p) => holds(myRoles, p)}
           canManageRoles={canManageRoles}
           myMaxPriority={myMaxPriority}
           blockedUsers={blockedUsers}
@@ -462,25 +461,19 @@ export function AppModals(p: AppModalsProps) {
           onClose={() => setUserContextMenu(null)}
           onToast={showNotice}
           onError={setToast}
-          onRolesChanged={() => { void refreshMembers(); }}
+          onRolesChanged={() => { if (holds(myRoles, "members.read")) void refreshMembers(); }}
           actions={{
             listRoles: () => invoke<RoleInfo[]>("list_roles"),
-            listUserRoles: async (pubkey) => {
-              const [all, members] = await Promise.all([
-                invoke<RoleInfo[]>("list_roles"),
-                invoke<MemberAdminInfo[]>("list_hub_members"),
-              ]);
-              const ids = new Set(members.find((m) => m.public_key === pubkey)?.roles.map((r) => r.id) ?? []);
-              return all.filter((r) => ids.has(r.id));
-            },
+            listUserRoles: (pubkey) => invoke<RoleInfo[]>("list_user_roles", { targetPublicKey: pubkey }),
             assignRole: (pubkey, roleId) => invoke("assign_role", { targetPublicKey: pubkey, roleId }),
             removeRole: (pubkey, roleId) => invoke("unassign_role", { targetPublicKey: pubkey, roleId }),
             muteUser: (pubkey) => invoke("mute_user_cmd", { targetPublicKey: pubkey, reason: null }),
             kickUser: (pubkey) => invoke("kick_user_cmd", { targetPublicKey: pubkey, reason: null }),
-            banUser: (pubkey) => invoke("ban_user_cmd", { targetPublicKey: pubkey, reason: null }),
+            banUser: (pubkey, seconds) => invoke("ban_user_cmd", { targetPublicKey: pubkey, reason: null, durationSeconds: seconds ?? null }),
+            timeoutUser: (pubkey, seconds) => invoke("timeout_user_cmd", { targetPublicKey: pubkey, durationSeconds: seconds, reason: null }),
             fetchMemberHistory: (pubkey) => invoke<MemberHistoryEntry[]>("fetch_member_history", { pubkey }),
             dm: handleUserDm,
-            dmDisabledReason: homeHubMissing(identityStatus) ? t("identity.needs_home_hub") : undefined,
+            homeHubReason: homeHubMissing(identityStatus) ? t("identity.needs_home_hub") : undefined,
             addFriend: handleUserAddFriend,
             toggleBlock: toggleBlockUser,
             fetchPublicProfile: (pubkey) => invoke<PublicHubProfile | null>("fetch_public_profile", {

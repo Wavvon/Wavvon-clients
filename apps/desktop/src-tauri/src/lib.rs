@@ -19,6 +19,7 @@ mod dm;
 mod events_polls;
 mod http;
 mod hub_api;
+mod hub_list_sync;
 mod hub_session;
 mod hub_settings;
 #[cfg(test)]
@@ -182,7 +183,6 @@ pub fn run() {
             channels::delete_channel,
             channels::reorder_channels,
             channels::subscribe_channel,
-            channels::unsubscribe_channel,
             channels::set_typing,
             channels::set_dm_typing,
             channels::patch_channel_banner_file,
@@ -325,6 +325,8 @@ pub fn run() {
             local_store::save_whisper_optout,
             local_store::get_profile,
             local_store::save_profile,
+            local_store::sync_default_profile,
+            hub_list_sync::sync_saved_hubs,
             // Admin
             admin::get_banlist_settings,
             admin::get_banlist_entries,
@@ -530,6 +532,7 @@ pub fn run() {
             recovery::recovery_prove_totp,
             recovery::recovery_passkey_page,
             recovery::recovery_refresh,
+            recovery::recovery_approval_state,
             recovery::recovery_complete,
             recovery::recovery_abandon,
             // Events and polls
@@ -606,6 +609,7 @@ pub fn run() {
             pairing::pairing_host_start,
             pairing::pairing_host_wait_claim,
             pairing::pairing_host_approve,
+            pairing::pairing_host_refuse,
             pairing::pairing_cancel,
             pairing::pairing_claim,
             pairing::pairing_wait_complete,

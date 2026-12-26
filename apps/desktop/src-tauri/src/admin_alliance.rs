@@ -296,6 +296,7 @@ pub(crate) async fn get_alliance_channel_messages(
 
 #[tauri::command]
 pub(crate) async fn send_alliance_channel_message(
+    id: uuid::Uuid,
     alliance_id: String,
     channel_id: String,
     content: String,
@@ -304,7 +305,7 @@ pub(crate) async fn send_alliance_channel_message(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
-    let mut body = serde_json::json!({ "content": content });
+    let mut body = serde_json::json!({ "id": id, "content": content });
     if let Some(ids) = attachment_ids.filter(|ids| !ids.is_empty()) {
         body["attachment_ids"] = serde_json::json!(ids);
     }
@@ -425,6 +426,7 @@ pub(crate) async fn alliance_forum_get_post(
 /// Remote writes carry no tags and no attachments (forum.md §10.4).
 #[tauri::command]
 pub(crate) async fn alliance_forum_create_post(
+    id: uuid::Uuid,
     alliance_id: String,
     channel_id: String,
     title: String,
@@ -433,7 +435,7 @@ pub(crate) async fn alliance_forum_create_post(
 ) -> Result<serde_json::Value, String> {
     let hub = active_api(&state)?;
     let body: CreateAllianceChannelPostBody =
-        typed_body(serde_json::json!({ "title": title, "body": body }))?;
+        typed_body(serde_json::json!({ "id": id, "title": title, "body": body }))?;
     hub.op_json(|api| {
         let (alliance_id, channel_id, body) =
             (alliance_id.clone(), channel_id.clone(), body.clone());
@@ -451,6 +453,7 @@ pub(crate) async fn alliance_forum_create_post(
 
 #[tauri::command]
 pub(crate) async fn alliance_forum_create_reply(
+    id: uuid::Uuid,
     alliance_id: String,
     channel_id: String,
     post_id: String,
@@ -460,7 +463,7 @@ pub(crate) async fn alliance_forum_create_reply(
 ) -> Result<serde_json::Value, String> {
     let hub = active_api(&state)?;
     let body: CreateAllianceChannelPostReplyBody =
-        typed_body(serde_json::json!({ "body": body, "reply_to_id": reply_to_id }))?;
+        typed_body(serde_json::json!({ "id": id, "body": body, "reply_to_id": reply_to_id }))?;
     hub.op_json(|api| {
         let (alliance_id, channel_id, post_id, body) = (
             alliance_id.clone(),
@@ -689,12 +692,12 @@ pub(crate) async fn alliance_managers(
         }
         other => return Err(format!("unknown action: {other}")),
     }
-    .map_err(|e| format!("Failed: {e}"))?;
+    .map_err(String::from)?;
     if action == "list" && resp.status() == reqwest::StatusCode::NOT_FOUND {
         return Ok(None);
     }
     if !resp.status().is_success() {
-        return Err(resp.text());
+        return Err(resp.refusal());
     }
     if action != "list" {
         return Ok(None);
@@ -837,9 +840,9 @@ pub(crate) async fn alliance_roles(
         }
         other => return Err(format!("unknown action: {other}")),
     }
-    .map_err(|e| format!("Failed: {e}"))?;
+    .map_err(String::from)?;
     if !resp.status().is_success() {
-        return Err(resp.text());
+        return Err(resp.refusal());
     }
     if matches!(action.as_str(), "list" | "list_local" | "holders") {
         resp.json().map_err(|e| format!("Invalid: {e}"))

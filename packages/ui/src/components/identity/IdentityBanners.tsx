@@ -127,7 +127,7 @@ export function IdentityNoticesBar({ notices, onDismiss, onOpenGuardians, onRemo
             text = t("identity.notice.master_changed", { device: n.masterLabel });
             break;
           case "recovery_cancelled":
-            text = t("identity.notice.recovery_cancelled", { list: guardianKindList(t, n.provenKinds) });
+            text = t("identity.notice.recovery_cancelled", { list: guardianKindList(t, n.provenKinds), count: n.provenKinds.length });
             action = { label: t("identity.notice.open_guardians"), run: onOpenGuardians };
             break;
           case "idle_warning":
@@ -139,7 +139,7 @@ export function IdentityNoticesBar({ notices, onDismiss, onOpenGuardians, onRemo
             danger = true;
             break;
           case "upgrade_unlinked":
-            text = t("identity.notice.upgrade_unlinked", { list: n.labels.join(", ") });
+            text = t("identity.notice.upgrade_unlinked", { list: n.labels.map((l) => l || t("identity.unnamed")).join(", ") });
             break;
           case "devices_unlinked":
             text = t("identity.notice.devices_unlinked", { list: n.labels.join(", ") });

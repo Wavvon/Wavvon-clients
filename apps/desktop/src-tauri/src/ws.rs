@@ -27,7 +27,6 @@ const OPEN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 fn frame_of(cmd: WsCommand) -> Option<serde_json::Value> {
     let typed = match cmd {
         WsCommand::Subscribe(channel_id) => ClientMessage::Subscribe { channel_id },
-        WsCommand::Unsubscribe(channel_id) => ClientMessage::Unsubscribe { channel_id },
         // Run by the loop, which holds the stream the room takes.
         WsCommand::JoinVoice(_) => return None,
         WsCommand::Typing { channel_id, typing } => ClientMessage::Typing { channel_id, typing },
@@ -861,6 +860,13 @@ impl Dispatcher {
                     "totals": totals,
                 }),
             ),
+            Event::PollDeleted {
+                channel_id,
+                poll_id,
+            } => self.emit(
+                "poll-deleted",
+                serde_json::json!({ "channel_id": channel_id, "poll_id": poll_id }),
+            ),
             Event::VoiceWhisperStarted { sender_pubkey } => self.emit(
                 "voice-whisper-started",
                 serde_json::json!({ "sender_pubkey": sender_pubkey }),
@@ -933,9 +939,9 @@ impl Dispatcher {
                 "member-presence",
                 serde_json::json!({ "public_key": public_key, "online": true }),
             ),
-            Event::MemberOffline { public_key } => self.emit(
+            Event::MemberOffline { public_key, left } => self.emit(
                 "member-presence",
-                serde_json::json!({ "public_key": public_key, "online": false }),
+                serde_json::json!({ "public_key": public_key, "online": false, "left": left }),
             ),
             Event::Lagged { .. } => self.emit("hub-lagged", serde_json::json!({})),
             Event::MemberUpdated {

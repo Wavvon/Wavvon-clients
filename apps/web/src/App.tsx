@@ -50,7 +50,7 @@ import type {
   Conversation,
   Message,
 } from "@shared/types";
-import { SavedMessagesModal, hubErrorText, notifyReminder, type SavedMessage } from "@wavvon/ui";
+import { SavedMessagesModal, hubErrorText, identityErrorText, notifyReminder, type SavedMessage } from "@wavvon/ui";
 import { useSavedList } from "./hooks/useSavedList";
 import type { AppLaunchEvent, AppOpenEvent } from "./types";
 import { TakenKeysProvider, useKeysInUse } from "@wavvon/ui";
@@ -110,6 +110,7 @@ import {
   getMe,
   listChannels,
   muteUser,
+  timeoutMember,
   kickUser,
   banUser,
   HubApiError,
@@ -215,6 +216,7 @@ export default function App({ initialView }: AppProps = {}) {
   const [assertiveAnnouncement, setAssertiveAnnouncement] = useState("");
   const [showQuickInvite, setShowQuickInvite] = useState(false);
   const [homeHubUrl, setHomeHubUrl] = useState<string | undefined>(undefined);
+  const justOnboardedRef = useRef(false);
   const [channelCtxMenu, setChannelCtxMenu] = useState<{ channel: Channel; x: number; y: number } | null>(null);
   // "Create event"/"create poll" from the channel context menu (create-anything
   // task): both composers are self-contained modals that only need a target
@@ -257,6 +259,7 @@ export default function App({ initialView }: AppProps = {}) {
     bumpUnread,
     publicKey,
     selectedAllianceChannel,
+    allianceMessages,
     clearSelectedAllianceChannel,
     selectAllianceChannel,
     sendAllianceMessage,
@@ -275,7 +278,6 @@ export default function App({ initialView }: AppProps = {}) {
     searchQuery, setSearchQuery,
     searchResults, setSearchResults,
     firstNotifyingMessageId, setFirstNotifyingMessageId,
-    pendingScrollMessageId, setPendingScrollMessageId,
     messagesEndRef, messagesEndChannelRef, messagesContainerRef, messageInputRef,
     handleScrollToMessage,
     handleSelectChannel,
@@ -544,6 +546,7 @@ export default function App({ initialView }: AppProps = {}) {
   function handleIdentityComplete(result: IdentitySetupCompletion) {
     loadIdentity().then((rec) => {
       if (rec) setPublicKey(rec.id);
+      justOnboardedRef.current = true;
       setReady("ok");
       // Onboarding's suggestions end where the directory's own join does.
       if (result.join) {
@@ -775,7 +778,13 @@ export default function App({ initialView }: AppProps = {}) {
           }
         }
       }
-      if (usr.status === "fulfilled") setUsers(usr.value);
+      if (usr.status === "fulfilled") {
+        // The list can be read before the hub counts this socket, and the
+        // event that corrects it may have come already.
+        const own = me.status === "fulfilled" ? me.value.public_key : null;
+        const visible = myPresenceRef.current.status !== "invisible";
+        setUsers(visible ? usr.value.map((u) => u.public_key === own ? { ...u, online: true } : u) : usr.value);
+      }
       if (me.status === "fulfilled") {
         const meVal = me.value;
         setMeInfo(meVal);
@@ -851,7 +860,7 @@ export default function App({ initialView }: AppProps = {}) {
   // === Hub management ===
   // handleSwitchHub/handleRemoveHub now live in
   // useHubLifecycle; applyDeepLinkTarget stays here since it also drives
-  // handleSelectChannel/setPendingScrollMessageId (from useChannelMessages).
+  // handleSelectChannel/handleScrollToMessage (from useChannelMessages).
 
   // Applies a parsed channel/message permalink target once its hub is the
   // active one: selects the channel and, for a message target, queues the
@@ -882,7 +891,7 @@ export default function App({ initialView }: AppProps = {}) {
       return;
     }
     await handleSelectChannel(ch);
-    if (target.kind === "message") setPendingScrollMessageId(target.messageId);
+    if (target.kind === "message") handleScrollToMessage(target.messageId);
   }
 
   function toggleSaveMessage(m: Message) {
@@ -1065,16 +1074,17 @@ export default function App({ initialView }: AppProps = {}) {
     removeRole: removeRoleFromUser,
     muteUser: (pubkey) => muteUser(pubkey),
     kickUser: (pubkey) => kickUser(pubkey).then(() => dropMember(pubkey)),
-    banUser: (pubkey) => banUser(pubkey).then(() => dropMember(pubkey)),
+    banUser: (pubkey, seconds) => banUser(pubkey, seconds).then(() => dropMember(pubkey)),
+    timeoutUser: (pubkey, seconds) => timeoutMember(pubkey, seconds, null),
     dm: (user) => {
       const hubUrl = hubs.find((h) => h.hub_id === activeHubId)?.hub_url;
       return handleStartConversation(user.public_key, hubUrl ? { hubUrl, displayName: user.display_name } : undefined);
     },
-    dmDisabledReason: homeHubMissing(identityStatus) ? t("identity.needs_home_hub") : undefined,
+    homeHubReason: homeHubMissing(identityStatus) ? t("identity.needs_home_hub") : undefined,
     addFriend: (user) => {
       void sendFriendRequest(user.public_key, undefined, user.display_name ?? undefined)
         .then(() => showNotice(t("toast.friend_request_sent", { name: user.display_name ?? user.public_key.slice(0, 8) })))
-        .catch((e) => showHubError(hubErrorText(e instanceof Error ? e.message : String(e))));
+        .catch((e) => showHubError(identityErrorText(e)));
     },
     toggleBlock: toggleBlockUser,
     fetchMemberHistory,
@@ -1295,9 +1305,9 @@ export default function App({ initialView }: AppProps = {}) {
         <SearchBar
           onSearch={searchHub}
           onClose={() => setShowSearchBar(false)}
-          onNavigate={(channelId, _messageId) => {
+          onNavigate={(channelId, messageId) => {
             const ch = channels.find((c) => c.id === channelId);
-            if (ch) void handleSelectChannel(ch);
+            if (ch) void handleSelectChannel(ch).then(() => handleScrollToMessage(messageId));
             setShowSearchBar(false);
           }}
         />
@@ -1351,6 +1361,7 @@ export default function App({ initialView }: AppProps = {}) {
         settingsProfile={settingsProfile}
         notifyPrefs={notifyPrefs}
         hubs={hubs}
+        hubsReady={hubsRestored || hubs.length > 0}
         publicKey={publicKey}
         blockedUsers={blockedUsers}
         knownNames={pubkeyToName}
@@ -1363,7 +1374,7 @@ export default function App({ initialView }: AppProps = {}) {
         <UserContextMenu
           user={userContextMenu.user}
           publicKey={publicKey}
-          isAdmin={isAdmin}
+          can={can}
           canManageRoles={canManageRoles}
           myMaxPriority={myMaxPriority}
           blockedUsers={blockedUsers}
@@ -1408,7 +1419,7 @@ export default function App({ initialView }: AppProps = {}) {
         onSwitchToDms={() => { if (activeHubId) setView("dms"); }}
         onOpenActivity={() => (activity.open ? activity.close() : activity.openPanel())}
         activityOpen={activity.open}
-        activityAttention={!!identityStatus?.approvals.length}
+        activityAttention={!!identityStatus?.approvals.some((a) => !a.over)}
         onBackToChannels={goToChannelsView}
         onSwitchHub={handleSwitchHub}
         onRemoveHub={(hubId: string) => removeHubConfirm.requestRemoveHub(hubId, hubs)}
@@ -1511,6 +1522,7 @@ export default function App({ initialView }: AppProps = {}) {
               });
             }}
             initialHubUrl={homeHubUrl}
+            joinNow={justOnboardedRef.current}
             onBrowse={DISCOVERY_URL ? () => setShowDiscover(true) : undefined}
             directoryUnavailable={MULTI_HUB && !DISCOVERY_URL}
             suggestions={DISCOVERY_URL ? (

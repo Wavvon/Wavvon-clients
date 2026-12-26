@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { collectSyncedSettings, applySyncedSettings, markSavedHubsSynced, SYNCED_KEYS } from "../syncedSettings";
+import { collectSyncedSettings, applySyncedSettings, markAgreed, markSavedHubsSynced, settingsToPush, unsentSettings, SYNCED_KEYS } from "../syncedSettings";
 import { setActiveAccountId } from "../../identity/store";
 
 const store: Record<string, string> = {};
@@ -111,10 +111,54 @@ describe("the pulled hub list (#686)", () => {
     expect(hubs()).toEqual([a]);
   });
 
+  it("does not bring back a hub left here before the push went out", () => {
+    pull([a, b]);
+    localStorage.setItem(HUBS, JSON.stringify([a]));
+    pull([a, b, c]);
+    expect(hubs()).toEqual([a, c]);
+  });
+
   it("takes the remote list as it is when it already holds every local hub", () => {
     pull([a]);
     expect(pull([b, a])).toBe(true);
     expect(hubs()).toEqual([b, a]);
     expect(pull([b, a])).toBe(false);
+  });
+});
+
+describe("the last change to arrive wins, setting by setting (#1163)", () => {
+  const CARD = "wavvon.defaultProfile";
+  const card = (name: string) => JSON.stringify({ display_name: name });
+  const setCard = (name: string) => localStorage.setItem(`wavvon:acct:acct-1:${CARD}`, card(name));
+
+  it("brings the card for all hubs to another device", () => {
+    expect(applySyncedSettings({ [CARD]: card("anna") })).toBe(true);
+    expect(collectSyncedSettings()[CARD]).toBe(card("anna"));
+    expect(unsentSettings()).toEqual({});
+  });
+
+  it("pushes only what changed here, over what another device sent meanwhile", () => {
+    applySyncedSettings({ [CARD]: card("anna"), wavvon_language: "it" });
+    localStorage.setItem("wavvon_language", "de");
+    expect(unsentSettings()).toEqual({ wavvon_language: "de" });
+    expect(settingsToPush({ [CARD]: card("anna bis"), wavvon_language: "it" }, unsentSettings()))
+      .toEqual({ [CARD]: card("anna bis"), wavvon_language: "de" });
+  });
+
+  it("does not undo a change that never reached the hubs", () => {
+    applySyncedSettings({ [CARD]: card("anna") });
+    setCard("bea");
+    expect(applySyncedSettings({ [CARD]: card("anna") })).toBe(false);
+    expect(collectSyncedSettings()[CARD]).toBe(card("bea"));
+    markAgreed(unsentSettings());
+    expect(unsentSettings()).toEqual({});
+    applySyncedSettings({ [CARD]: card("carla") });
+    expect(collectSyncedSettings()[CARD]).toBe(card("carla"));
+  });
+
+  it("takes the hubs' values on a device that never synced", () => {
+    setCard("seeded from a hub");
+    applySyncedSettings({ [CARD]: card("anna") });
+    expect(collectSyncedSettings()[CARD]).toBe(card("anna"));
   });
 });

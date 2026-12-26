@@ -42,7 +42,8 @@ export interface WsHandlers {
   /** Roles changed on the hub (the list, or who holds one). */
   onRolesUpdated?: (hubId: string) => void;
   onMemberOnline?: (publicKey: string, hubId: string) => void;
-  onMemberOffline?: (publicKey: string, hubId: string) => void;
+  /** `left`: no longer a member (left, kicked or banned). */
+  onMemberOffline?: (publicKey: string, hubId: string, left: boolean) => void;
   onMemberUpdated?: (
     publicKey: string,
     displayName: string | null,
@@ -174,7 +175,7 @@ export class HubWebSocket {
       h.onScreenShare?.(tagged);
     } else if (type === "message_pinned" || type === "message_unpinned") {
       h.onPin?.(tagged);
-    } else if (type === "poll_vote_updated") {
+    } else if (type === "poll_vote_updated" || type === "poll_deleted") {
       h.onPoll?.(tagged);
     } else if (type === "soundboard_played") {
       h.onSoundboardPlayed?.(tagged);
@@ -193,7 +194,7 @@ export class HubWebSocket {
     } else if (type === "member_online") {
       h.onMemberOnline?.(tagged.public_key as string, this.hub_id);
     } else if (type === "member_offline") {
-      h.onMemberOffline?.(tagged.public_key as string, this.hub_id);
+      h.onMemberOffline?.(tagged.public_key as string, this.hub_id, tagged.left === true);
     } else if (type === "member_updated") {
       h.onMemberUpdated?.(
         tagged.public_key as string,

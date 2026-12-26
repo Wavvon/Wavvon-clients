@@ -26,7 +26,7 @@ async function removeFromRail(page: Page, url: string) {
     return;
   }
   await row.click({ button: "right" });
-  await page.getByText("Remove from this device").first().click();
+  await page.getByText("Remove from your hubs").first().click();
   await page.locator(".modal-actions .btn-primary.danger").click();
   await expect(railIcon(page, url)).toBeHidden({ timeout: 10000 });
   await page.keyboard.press("Escape");

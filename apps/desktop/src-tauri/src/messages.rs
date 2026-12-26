@@ -41,9 +41,7 @@ pub(crate) async fn get_thread_replies(
     state: State<'_, AppState>,
 ) -> Result<Vec<serde_json::Value>, String> {
     let hub = active_api(&state)?;
-    // The status is not looked at: a refusal reads as the parse failure it
-    // always did.
-    hub.op(|api| {
+    hub.op_ok(|api| {
         let (channel_id, thread_root) = (channel_id.clone(), thread_root.clone());
         async move {
             api.list_channel_messages()
@@ -54,8 +52,7 @@ pub(crate) async fn get_thread_replies(
                 .await
         }
     })
-    .await
-    .map_err(String::from)?
+    .await?
     .json()
 }
 
@@ -118,7 +115,7 @@ pub(crate) async fn search_messages(
 ) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
     let messages: Vec<Value> = hub
-        .op(|api| {
+        .op_ok(|api| {
             let (channel_id, query) = (channel_id.clone(), query.clone());
             async move {
                 api.list_channel_messages()
@@ -128,8 +125,7 @@ pub(crate) async fn search_messages(
                     .await
             }
         })
-        .await
-        .map_err(|e| format!("Failed: {e}"))?
+        .await?
         .json()
         .map_err(|e| format!("Invalid: {e}"))?;
     Ok(messages)
@@ -141,21 +137,17 @@ pub(crate) async fn search_messages_global(
     state: State<'_, AppState>,
 ) -> Result<Vec<serde_json::Value>, String> {
     let hub = active_api(&state)?;
-    let res = hub
-        .op(|api| {
-            let q = q.clone();
-            async move { api.search().q(q).limit(20).send().await }
-        })
-        .await
-        .map_err(String::from)?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
-    res.json::<Vec<serde_json::Value>>()
+    hub.op_ok(|api| {
+        let q = q.clone();
+        async move { api.search().q(q).limit(20).send().await }
+    })
+    .await?
+    .json()
 }
 
 #[tauri::command]
 pub(crate) async fn send_message(
+    id: uuid::Uuid,
     channel_id: String,
     content: String,
     attachment_ids: Option<Vec<String>>,
@@ -165,6 +157,7 @@ pub(crate) async fn send_message(
 ) -> Result<Value, String> {
     let hub = active_api(&state)?;
     let body: CreateChannelMessageBody = typed_body(serde_json::json!({
+        "id": id,
         "content": content,
         "attachment_ids": attachment_ids.unwrap_or_default(),
         "reply_to": reply_to,
@@ -289,6 +282,7 @@ pub(crate) async fn forum_get_post(
 
 #[tauri::command]
 pub(crate) async fn forum_create_post(
+    id: uuid::Uuid,
     channel_id: String,
     title: String,
     body: String,
@@ -298,6 +292,7 @@ pub(crate) async fn forum_create_post(
 ) -> Result<serde_json::Value, String> {
     let hub = active_api(&state)?;
     let body = CreateChannelPostBody {
+        id: Some(id),
         title,
         body,
         tag_ids: tag_ids.unwrap_or_default(),
@@ -320,6 +315,7 @@ pub(crate) async fn forum_create_post(
 
 #[tauri::command]
 pub(crate) async fn forum_create_reply(
+    id: uuid::Uuid,
     channel_id: String,
     post_id: String,
     body: String,
@@ -329,6 +325,7 @@ pub(crate) async fn forum_create_reply(
 ) -> Result<serde_json::Value, String> {
     let hub = active_api(&state)?;
     let body = CreateChannelPostReplyBody {
+        id: Some(id),
         body,
         reply_to_id,
         attachment_ids: attachment_ids.unwrap_or_default(),
@@ -677,7 +674,7 @@ pub(crate) async fn mark_channel_read(
         .await
         .map_err(String::from)?;
     if !resp.status().is_success() {
-        return Err(resp.text());
+        return Err(resp.refusal());
     }
     let json: Option<serde_json::Value> = resp.json().ok();
     Ok(json.and_then(|v| v["previous_last_read_at"].as_i64()))
@@ -814,7 +811,7 @@ pub(crate) async fn pin_message(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    hub.op(|api| {
+    hub.op_ok(|api| {
         let (channel_id, message_id) = (channel_id.clone(), message_id.clone());
         async move {
             api.pin_channel_message()
@@ -824,8 +821,7 @@ pub(crate) async fn pin_message(
                 .await
         }
     })
-    .await
-    .map_err(String::from)?;
+    .await?;
     Ok(())
 }
 
@@ -837,7 +833,7 @@ pub(crate) async fn unpin_message(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
-    hub.op(|api| {
+    hub.op_ok(|api| {
         let (channel_id, message_id) = (channel_id.clone(), message_id.clone());
         async move {
             api.unpin_channel_message()
@@ -847,8 +843,7 @@ pub(crate) async fn unpin_message(
                 .await
         }
     })
-    .await
-    .map_err(String::from)?;
+    .await?;
     Ok(())
 }
 

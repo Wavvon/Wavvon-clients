@@ -32,9 +32,8 @@ async fn patch_channel(
 #[tauri::command]
 pub(crate) async fn list_channels(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = active_api(&state)?;
-    hub.op(|api| async move { api.list_channels().send().await })
-        .await
-        .map_err(|e| format!("Failed: {e}"))?
+    hub.op_ok(|api| async move { api.list_channels().send().await })
+        .await?
         .json()
         .map_err(|e| format!("Invalid: {e}"))
 }
@@ -44,9 +43,8 @@ pub(crate) async fn list_hub_emojis(
     state: State<'_, AppState>,
 ) -> Result<Vec<serde_json::Value>, String> {
     let hub = active_api(&state)?;
-    hub.op(|api| async move { api.list_emojis().send().await })
-        .await
-        .map_err(String::from)?
+    hub.op_ok(|api| async move { api.list_emojis().send().await })
+        .await?
         .json()
 }
 
@@ -281,16 +279,6 @@ pub(crate) fn subscribe_channel(
 ) -> Result<(), String> {
     let tx = active_ws_tx(&state)?;
     tx.send(WsCommand::Subscribe(channel_id))
-        .map_err(|_| "WS closed".to_string())
-}
-
-#[tauri::command]
-pub(crate) fn unsubscribe_channel(
-    channel_id: String,
-    state: State<'_, AppState>,
-) -> Result<(), String> {
-    let tx = active_ws_tx(&state)?;
-    tx.send(WsCommand::Unsubscribe(channel_id))
         .map_err(|_| "WS closed".to_string())
 }
 

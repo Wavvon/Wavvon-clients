@@ -23,6 +23,7 @@ describe("the recovery queue", () => {
         return [] as RecoveryAdminRequest[];
       },
       decide: async () => {},
+      code: async () => null,
     };
     const host = document.createElement("div");
     document.body.appendChild(host);

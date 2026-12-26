@@ -20,6 +20,7 @@ import {
   listOwnDevices,
   offerToTakeMaster,
   PairingError,
+  refusePairingClaim,
   retireThisDevice,
   setDeviceIdleDays,
   transferMaster,
@@ -142,6 +143,8 @@ export function DevicesTab({ managing, activeId, onOpenIdentity }: Props) {
   }
 
   function resetLink() {
+    // Turned down or given up: the other device stops waiting (#1137).
+    if (link.phase === "claimed" || link.phase === "waiting") void refusePairingClaim(link.host).catch(() => undefined);
     abort.current?.abort();
     setLink({ phase: "idle" });
   }

@@ -1,10 +1,10 @@
 import { useState, useRef, useEffect, type RefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { playMentionPing, playSound, slowmodeRetryAfter } from "@wavvon/core";
+import { playMentionPing, playSound, slowmodeRetryAfter, fileKey, newId, sendIds } from "@wavvon/core";
 import { saveDraft, loadDraft, clearDraft, allianceDraftKey } from "../utils/drafts";
 import { MAX_ATTACHMENT_BYTES } from "../constants";
-import { takeText, addressedToMe, askConfirm, firstUnreadId as findFirstUnread, notifyDelivery, readFileAsB64, useOlderPages, usePendingFiles, type PendingFilesState, type SelectedAllianceChannel, type StickerToSend } from "@wavvon/ui";
+import { takeText, addressedToMe, askConfirm, firstUnreadId as findFirstUnread, notifyDelivery, readFileAsB64, useJumpToMessage, useOlderPages, usePendingFiles, type PendingFilesState, type SelectedAllianceChannel, type StickerToSend } from "@wavvon/ui";
 import { uploadAttachment } from "../utils/uploadAttachment";
 import { listenerScope } from "../utils/listenerScope";
 import type { Channel, Message, Attachment, AllianceInfo, AllianceSharedChannel, NotifyMode, PresenceStatus } from "../types";
@@ -135,6 +135,8 @@ export function useChannelMessages({
   sendAllianceSticker,
 }: ChannelMessagesParams): ChannelMessagesReturn {
   const [messages, setMessages] = useState<Message[]>([]);
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
   const [inputText, setInputTextState] = useState("");
   const [replyTarget, setReplyTarget] = useState<Message | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
@@ -192,7 +194,6 @@ export function useChannelMessages({
   const newestMessageId = messages[messages.length - 1]?.id;
   useEffect(() => {
     if (stickToBottom) {
-      (messagesEndChannelRef.current ?? messagesEndRef.current)?.scrollIntoView({ behavior: "smooth" });
       setNewWhileScrolledUp(0);
     } else {
       setNewWhileScrolledUp((n) => n + 1);
@@ -200,7 +201,7 @@ export function useChannelMessages({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [newestMessageId]);
 
-  const loadOlderMessages = useOlderPages({
+  const { loadOlder: loadOlderMessages, loadUntil } = useOlderPages({
     containerRef: messagesContainerRef,
     items: messages,
     setItems: setMessages,
@@ -416,8 +417,6 @@ export function useChannelMessages({
       if (!markedUnreadRef.current) {
         invoke("mark_channel_read", { channelId: selectedChannel.id }).catch(() => {});
       }
-      await invoke("unsubscribe_channel", { channelId: selectedChannel.id });
-      if (seq !== openSeqRef.current) return;
     }
     markedUnreadRef.current = false;
     setFirstUnreadId(null);
@@ -457,17 +456,10 @@ export function useChannelMessages({
   }
 
   async function selectAllianceChannel(alliance: AllianceInfo, ch: AllianceSharedChannel) {
-    // Desktop subscribes per channel, so leaving one is an explicit step —
-    // this is the platform half that stays here while the alliance half went
-    // to the shared hook. (A branch that opened a shared channel as a local
-    // one went with the merge: ChannelSidebar lists only channels with no
-    // local match, so it could never fire.)
-    const seq = ++openSeqRef.current;
-    if (selectedChannel) {
-      await invoke("unsubscribe_channel", { channelId: selectedChannel.id });
-      if (seq !== openSeqRef.current) return;
-      setSelectedChannel(null);
-    }
+    // The channel left behind stays subscribed: its unread marks and mentions
+    // come from the same events.
+    openSeqRef.current++;
+    setSelectedChannel(null);
     // The box held the channel's draft, which is saved under that channel.
     const hubId = activeHubIdRef.current;
     setInputText(hubId ? loadDraft(allianceDraftKey(hubId, alliance.id, ch.channel_id)) : "");
@@ -476,8 +468,17 @@ export function useChannelMessages({
 
   // Throws so the sticker picker can say why: it owns the error wording.
   async function handleSendSticker(channelId: string, stickerId: string) {
-    const msg = await invoke<Message>("send_message", { channelId, content: "", stickerId });
-    setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+    const place = `sticker/${channelId}`;
+    // Failed, and yet it is there: picking it again is another one.
+    if (messagesRef.current.some((m) => m.id === sendIds.failedId(place))) sendIds.forget(place);
+    try {
+      const msg = await sendIds.send(place, stickerId, (id) => invoke<Message>("send_message", { id, channelId, content: "", stickerId }));
+      setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+    } catch (e) {
+      // Only the answer was lost: the hub has already shown the sticker here.
+      if (!messagesRef.current.some((m) => m.id === sendIds.failedId(place))) throw e;
+      sendIds.forget(place);
+    }
   }
 
   async function handleSend() {
@@ -493,22 +494,32 @@ export function useChannelMessages({
     const putTextBack = takeText(draftKey, content);
     if (hubId) clearDraft(draftKey);
     setReplyTarget(null);
+    const place = `channel/${selectedChannel.id}`;
     try {
-      const uploaded = await Promise.all(
-        taken.files.map((f) => uploadAttachment(selectedChannel.id, f.file, f.asFile)),
-      );
-      const msg = await invoke<Message>("send_message", {
-        channelId: selectedChannel.id,
-        content,
-        attachmentIds: uploaded.length ? uploaded.map((a) => a.id) : null,
-        replyTo: reply?.id ?? null,
-      });
+      const msg = await sendIds.send(place, [content, taken.files.map((f) => fileKey(f.file)), reply?.id], async (id) => {
+        const uploaded = await Promise.all(
+          taken.files.map((f) => uploadAttachment(selectedChannel.id, f.file, f.asFile)),
+        );
+        return invoke<Message>("send_message", {
+          id,
+          channelId: selectedChannel.id,
+          content,
+          attachmentIds: uploaded.length ? uploaded.map((a) => a.id) : null,
+          replyTo: reply?.id ?? null,
+        });
+      }, true);
       taken.sent();
       if (seq === openSeqRef.current) setMessages((prev) => {
         if (prev.some((m) => m.id === msg.id)) return prev;
         return [...prev, msg];
       });
     } catch (e) {
+      // Only the answer was lost: the hub has already shown the message here.
+      if (messagesRef.current.some((m) => m.id === sendIds.failedId(place))) {
+        sendIds.forget(place);
+        taken.sent();
+        return;
+      }
       // A shell rejection is a string; a refusal made here (refuseOversize) an Error.
       const why = e instanceof Error ? e.message : String(e);
       const wait = slowmodeRetryAfter(why);
@@ -531,6 +542,7 @@ export function useChannelMessages({
     const reply = replyTarget;
     const uploaded = await uploadAttachment(selectedChannel.id, file, true);
     const msg = await invoke<Message>("send_message", {
+      id: newId(),
       channelId: selectedChannel.id,
       content: "",
       attachmentIds: [uploaded.id],
@@ -654,13 +666,7 @@ export function useChannelMessages({
     setFirstUnreadId(null);
   }
 
-  function scrollToMessage(id: string) {
-    const el = document.getElementById(`msg-${id}`);
-    if (!el) return;
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
-    el.classList.add("flash");
-    setTimeout(() => el.classList.remove("flash"), 1200);
-  }
+  const scrollToMessage = useJumpToMessage({ channelId: selectedChannel?.id ?? null, items: messages, loadUntil, closeSearch });
 
   function closeSearch() {
     setSearchOpen(false);

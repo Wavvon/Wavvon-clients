@@ -1,4 +1,5 @@
-import { FORUM_CHANGED, type MentionRole } from "@wavvon/ui";
+import type { GuardianAnswer } from "@wavvon/ui";
+import { FORUM_CHANGED, holds, POLL_DELETED, POLL_VOTES, type MentionRole, type PollVotes } from "@wavvon/ui";
 import { useHubTrust } from "../hooks/useHubTrust";
 import { noteAppJoin, pollOptionsOf } from "@wavvon/core";
 import { useEffect, useState } from "react";
@@ -62,10 +63,10 @@ const forumActions: ForumActions = {
   listPosts: async (channelId, cursor, tagId) =>
     forumPage(await invoke<PostSummary[]>("forum_list_posts", { channelId, cursor, tagId })),
   getPost: (channelId, postId, after) => invoke<PostDetail>("forum_get_post", { channelId, postId, after }),
-  createPost: (channelId, title, body, tagIds, attachmentIds) =>
-    invoke<{ id: string }>("forum_create_post", { channelId, title, body, tagIds, attachmentIds }),
-  createReply: (channelId, postId, body, replyToId, attachmentIds) =>
-    invoke<{ id: string }>("forum_create_reply", { channelId, postId, body, replyToId, attachmentIds }),
+  createPost: (channelId, title, body, id, tagIds, attachmentIds) =>
+    invoke<{ id: string }>("forum_create_post", { id, channelId, title, body, tagIds, attachmentIds }),
+  createReply: (channelId, postId, body, id, replyToId, attachmentIds) =>
+    invoke<{ id: string }>("forum_create_reply", { id, channelId, postId, body, replyToId, attachmentIds }),
   uploadAttachment: (channelId, file) => uploadAttachment(channelId, file),
   editPost: (channelId, postId, title, body, tagIds) =>
     invoke<void>("forum_edit_post", { channelId, postId, title, body, tagIds }),
@@ -99,10 +100,10 @@ const forumActions: ForumActions = {
     forumPage(await invoke<PostSummary[]>("alliance_forum_list_posts", { allianceId, channelId, cursor, tagId })),
   getAlliancePost: (allianceId, channelId, postId, after) =>
     invoke<PostDetail>("alliance_forum_get_post", { allianceId, channelId, postId, after }),
-  createAlliancePost: (allianceId, channelId, title, body) =>
-    invoke<{ id: string }>("alliance_forum_create_post", { allianceId, channelId, title, body }),
-  createAllianceReply: (allianceId, channelId, postId, body, replyToId) =>
-    invoke<ReplyView>("alliance_forum_create_reply", { allianceId, channelId, postId, body, replyToId }),
+  createAlliancePost: (allianceId, channelId, title, body, id) =>
+    invoke<{ id: string }>("alliance_forum_create_post", { id, allianceId, channelId, title, body }),
+  createAllianceReply: (allianceId, channelId, postId, body, id, replyToId) =>
+    invoke<ReplyView>("alliance_forum_create_reply", { id, allianceId, channelId, postId, body, replyToId }),
   reactAlliance: (allianceId, channelId, postId, replyId, emoji, add) =>
     invoke<void>("alliance_forum_react", { allianceId, channelId, postId, replyId, emoji, add }),
 };
@@ -183,8 +184,8 @@ interface Props {
   dmSecurity?: DmSecurityState | null;
   onAcceptDmIdentity?: (identityId: string) => void;
   onAcceptDmDevice?: (identityId: string, deviceId: string) => void;
-  dmGuardianAnswers?: Record<string, "accepted" | "declined">;
-  onDmGuardianAnswer?: (inviterId: string, accept: boolean) => Promise<void>;
+  dmGuardianAnswers?: Record<string, GuardianAnswer[]>;
+  onDmGuardianAnswer?: (inviterId: string, accept: boolean, invitedAt: number) => Promise<void>;
   onSendDmItem?: (conversationId: string, item: DmItemMessage) => Promise<void>;
   onSendDmVoice?: (file: File) => Promise<void>;
   allianceFiles?: PendingFilesState;
@@ -258,6 +259,20 @@ export function ContentArea(props: Props) {
     }).then((fn) => { if (cancelled) fn(); else unlisten = fn; });
     return () => { cancelled = true; unlisten?.(); };
   }, [activeHubId]);
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    void listen<PollVotes & { hub_id: string }>("poll-vote-updated", (event) => {
+      if (event.payload.hub_id !== activeHubId) return;
+      window.dispatchEvent(new CustomEvent(POLL_VOTES, { detail: event.payload }));
+    }).then((fn) => { if (cancelled) fn(); else unlisten = fn; });
+    let unlistenDeleted: (() => void) | undefined;
+    void listen<{ hub_id: string; poll_id: string }>("poll-deleted", (event) => {
+      if (event.payload.hub_id !== activeHubId) return;
+      window.dispatchEvent(new CustomEvent(POLL_DELETED, { detail: event.payload }));
+    }).then((fn) => { if (cancelled) fn(); else unlistenDeleted = fn; });
+    return () => { cancelled = true; unlisten?.(); unlistenDeleted?.(); };
+  }, [activeHubId]);
   const pinsChannelId = showPinned ? selectedChannel?.id : undefined;
   // An open pins modal reloads on every pin or unpin in its channel (#775).
   useEffect(() => {
@@ -300,7 +315,8 @@ export function ContentArea(props: Props) {
     fetchLinkPreview: fetchLinkPreviewAction,
     muteUser: (pubkey) => invoke("mute_user_cmd", { targetPublicKey: pubkey, reason: null }),
     kickUser: (pubkey) => invoke("kick_user_cmd", { targetPublicKey: pubkey, reason: null }),
-    banUser: (pubkey) => invoke("ban_user_cmd", { targetPublicKey: pubkey, reason: null }),
+    banUser: (pubkey, seconds) => invoke("ban_user_cmd", { targetPublicKey: pubkey, reason: null, durationSeconds: seconds ?? null }),
+    timeoutUser: (pubkey, seconds) => invoke("timeout_user_cmd", { targetPublicKey: pubkey, durationSeconds: seconds, reason: null }),
     votePoll: (pollId, optionId) => invoke<Poll>("vote_poll", { pollId, optionIds: [optionId] }),
     deletePoll: (pollId) => invoke("delete_poll", { hubUrl: activeHub?.hub_url ?? "", pollId }),
     reportMessage: (messageId, reason) => invoke("report_message", { messageId, reason }),
@@ -361,11 +377,11 @@ export function ContentArea(props: Props) {
     invoke("send_component_interaction", { hubUrl, messageId, customId, values }).catch(() => {});
   }
 
-  async function onCreatePoll(channelId: string, question: string, options: string[]): Promise<Poll> {
+  async function onCreatePoll(channelId: string, question: string, options: string[], id: string): Promise<Poll> {
     const raw = await invoke<{
       id: string; channel_id: string; creator_pubkey: string; question: string;
       options: unknown; ends_at: number | null; created_at: number;
-    }>("create_poll", { hubUrl: activeHub?.hub_url ?? "", channelId, question, options, closesAt: null });
+    }>("create_poll", { id, hubUrl: activeHub?.hub_url ?? "", channelId, question, options, closesAt: null });
     const rawOptions: Array<{ id: string; text: string }> = pollOptionsOf(raw.options);
     return {
       id: raw.id,
@@ -392,6 +408,7 @@ export function ContentArea(props: Props) {
   }
   function createEvent(payload: CreateEventPayload): Promise<HubEvent> {
     return invoke<HubEvent>("create_event_hub", {
+      id: payload.id,
       hubUrl: activeHub?.hub_url ?? "",
       title: payload.title,
       description: payload.description ?? "",
@@ -452,7 +469,7 @@ export function ContentArea(props: Props) {
       {showPinned && activeHub && selectedChannel && (
         <PinnedMessagesModal
           channelName={selectedChannel.name}
-          canUnpin={isAdmin}
+          canUnpin={holds(myRoles, "messages.manage")}
           getPins={() =>
             invoke<PinnedMessageEntry[]>("get_pinned_messages", {
               hubUrl: activeHub.hub_url,

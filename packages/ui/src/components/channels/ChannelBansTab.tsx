@@ -64,7 +64,7 @@ export function ChannelBansTab({ channelId, actions, users, supportsReason }: Pr
 
   function handleBan() {
     const key = pubkey.trim().toLowerCase();
-    if (!PUBKEY_RE.test(key)) { setError("Enter a 64-character public key."); return; }
+    if (!PUBKEY_RE.test(key)) { setError(t("errors.pubkey_format")); return; }
     void run(async () => {
       await actions.banFromChannel(channelId, key, supportsReason ? reason.trim() || undefined : undefined);
       setPubkey("");

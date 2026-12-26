@@ -1,3 +1,4 @@
+import { newId } from "@wavvon/core";
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WhisperTarget, WhisperList, WhisperReplyBind } from "../../types";
@@ -219,7 +220,7 @@ export function WhisperPanel({
                 autoFocus
               />
               <button disabled={!listName.trim()} onClick={() => {
-                onSaveList({ id: crypto.randomUUID(), name: listName.trim(), targets: selected });
+                onSaveList({ id: newId(), name: listName.trim(), targets: selected });
                 setShowSaveForm(false); setListName("");
               }}>{t("modal.save")}</button>
               <button onClick={() => { setShowSaveForm(false); setListName(""); }}>{t("modal.cancel")}</button>

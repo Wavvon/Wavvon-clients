@@ -224,7 +224,7 @@ export async function putLockdown(settings: LockdownSettings): Promise<LockdownS
   return hubCall((rest) => rest.PUT("/admin/settings/lockdown", { body: settings }));
 }
 
-/** Mutes, kicks and bans from the member menus: no reason, no duration. */
+/** Mutes, kicks and bans from the member menus: no reason. */
 export async function muteUser(pubkey: string): Promise<void> {
   await hubCall((rest) => rest.POST("/moderation/mutes", { body: { target_public_key: pubkey } }));
 }
@@ -233,8 +233,8 @@ export async function kickUser(pubkey: string): Promise<void> {
   await hubCall((rest) => rest.POST("/moderation/kick", { body: { target_public_key: pubkey } }));
 }
 
-export async function banUser(pubkey: string): Promise<void> {
-  await hubCall((rest) => rest.POST("/moderation/bans", { body: { target_public_key: pubkey } }));
+export async function banUser(pubkey: string, seconds?: number): Promise<void> {
+  await hubCall((rest) => rest.POST("/moderation/bans", { body: { target_public_key: pubkey, duration_seconds: seconds } }));
 }
 
 export async function unbanUser(pubkey: string): Promise<void> {

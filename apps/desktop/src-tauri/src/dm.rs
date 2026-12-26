@@ -72,9 +72,8 @@ async fn friends_api(state: &AppState) -> Result<HubApi, String> {
 #[tauri::command]
 pub(crate) async fn list_friends(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = friends_api(&state).await?;
-    hub.op(|api| async move { api.list_friends().send().await })
-        .await
-        .map_err(|e| format!("Failed: {e}"))?
+    hub.op_ok(|api| async move { api.list_friends().send().await })
+        .await?
         .json()
         .map_err(|e| format!("Invalid: {e}"))
 }
@@ -82,9 +81,8 @@ pub(crate) async fn list_friends(state: State<'_, AppState>) -> Result<Vec<Value
 #[tauri::command]
 pub(crate) async fn list_pending_friends(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
     let hub = friends_api(&state).await?;
-    hub.op(|api| async move { api.list_pending_friends().send().await })
-        .await
-        .map_err(|e| format!("Failed: {e}"))?
+    hub.op_ok(|api| async move { api.list_pending_friends().send().await })
+        .await?
         .json()
         .map_err(|e| format!("Invalid: {e}"))
 }
@@ -239,8 +237,13 @@ fn attachment_values(attachments: &[AttachmentInfo]) -> Vec<serde_json::Value> {
 /// Which i18n key explains an encrypted message this device could not read.
 /// One with no slot for this device was sent before it was linked: only the
 /// history handed over at linking brings those, and that is not breakage.
-fn unreadable_key(e: &Error) -> &'static str {
+/// One's own messages sent before a recovery are the same case: the device is
+/// gone and the recovery voided its certificate.
+fn unreadable_key(e: &Error, own: bool) -> &'static str {
     match e {
+        Error::Dm(DmError::UnknownDevice | DmError::NotSignedBySender) if own => {
+            "dm.not_for_this_device"
+        }
         Error::Dm(DmError::NotForThisDevice) => "dm.not_for_this_device",
         Error::Dm(DmError::DeviceBlocked) => "dm.device_blocked",
         Error::Dm(DmError::IdentityConflict) | Error::IdentityConflict { .. } => {
@@ -267,12 +270,13 @@ fn open_failed(e: &Error) -> bool {
     )
 }
 
-fn message_info(m: DmMessage) -> DmMessageInfo {
+fn message_info(m: DmMessage, me: &str) -> DmMessageInfo {
+    let own = m.sender == me;
     let (plain, unreadable, open_failed) = match m.content {
         Ok(plain) => (plain, None, false),
         Err(e) => (
             DmPlaintext::default(),
-            Some(unreadable_key(&e).to_string()),
+            Some(unreadable_key(&e, own).to_string()),
             open_failed(&e),
         ),
     };
@@ -322,7 +326,8 @@ pub(crate) async fn get_dm_messages(
     if let Some(sender) = &fresh_devices_of {
         read_other_copies(&state, &url, &conversation_id, sender, &page, &mut messages).await;
     }
-    Ok(messages.into_iter().map(message_info).collect())
+    let me = crate::accounts::active_identity_id()?;
+    Ok(messages.into_iter().map(|m| message_info(m, &me)).collect())
 }
 
 /// Each home hub holds its own copy of a message. Only an encrypted one is
@@ -371,7 +376,9 @@ async fn read_other_copies(
 /// after a first `dm:recipient_has_no_devices`), does it go as the signed
 /// plaintext DM. A lookup that merely failed never takes the clear path.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn send_dm(
+    id: String,
     conversation_id: String,
     members: Option<Vec<String>>,
     member_hubs: Option<HashMap<String, String>>,
@@ -388,7 +395,7 @@ pub(crate) async fn send_dm(
         ..Default::default()
     };
     let mut conversation_id = conversation_id;
-    let mut sent = dms.send(&conversation_id, &plain).await;
+    let mut sent = dms.send_with_id(&conversation_id, &id, &plain).await;
     // The home hub on duty never saw this conversation (it was made on
     // another home hub, now down): make it here, under the same id the hub
     // derives from the pair, and send once more (Wavvon-server#695).
@@ -401,13 +408,13 @@ pub(crate) async fn send_dm(
             let home = home_hub_client_and_url(&state).await?;
             let made = create_on(&home, peer, met_at).await;
             conversation_id = made.map_err(dm_err)?.id;
-            sent = dms.send(&conversation_id, &plain).await;
+            sent = dms.send_with_id(&conversation_id, &id, &plain).await;
         }
     }
     match sent {
         Ok(_) => Ok(()),
         Err(Error::RecipientHasNoDevices { .. }) if allow_plaintext == Some(true) => dms
-            .send_plaintext_with(&conversation_id, &content, &attachments)
+            .send_plaintext_with_id(&conversation_id, &id, &content, &attachments)
             .await
             .map(|_| ())
             .map_err(dm_err),
@@ -448,14 +455,16 @@ async fn has_no_home_hub(state: &AppState, peer: &str, met_at: Option<String>) -
 /// signature in an acceptance is for the inviter's devices only.
 #[tauri::command]
 pub(crate) async fn send_dm_guardian(
+    id: String,
     conversation_id: String,
     content: String,
     guardian: wavvon_sdk::GuardianMessage,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let (dms, _) = home_dms(&state).await?;
-    dms.send(
+    dms.send_with_id(
         &conversation_id,
+        &id,
         &DmPlaintext {
             content,
             guardian: Some(guardian),
@@ -471,7 +480,9 @@ pub(crate) async fn send_dm_guardian(
 /// open (wire-format.md, "DM plaintext"): encrypted
 /// or not at all, like a guardian message.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn send_dm_item(
+    id: String,
     conversation_id: String,
     content: String,
     poll: Option<wavvon_sdk::DmPollMessage>,
@@ -481,8 +492,9 @@ pub(crate) async fn send_dm_item(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let (dms, _) = home_dms(&state).await?;
-    dms.send(
+    dms.send_with_id(
         &conversation_id,
+        &id,
         &DmPlaintext {
             content,
             poll,
@@ -603,15 +615,28 @@ mod tests {
     #[test]
     fn an_unreadable_message_says_why() {
         assert_eq!(
-            unreadable_key(&Error::Dm(DmError::NotForThisDevice)),
+            unreadable_key(&Error::Dm(DmError::NotForThisDevice), false),
             "dm.not_for_this_device"
         );
         assert_eq!(
-            unreadable_key(&Error::Dm(DmError::DeviceBlocked)),
+            unreadable_key(&Error::Dm(DmError::DeviceBlocked), false),
             "dm.device_blocked"
         );
         assert_eq!(
-            unreadable_key(&Error::Dm(DmError::DecryptionFailed)),
+            unreadable_key(&Error::Dm(DmError::DecryptionFailed), true),
+            "dm.decryption_failed"
+        );
+        // Sent by a device a recovery unlinked.
+        assert_eq!(
+            unreadable_key(&Error::Dm(DmError::UnknownDevice), true),
+            "dm.not_for_this_device"
+        );
+        assert_eq!(
+            unreadable_key(&Error::Dm(DmError::NotSignedBySender), true),
+            "dm.not_for_this_device"
+        );
+        assert_eq!(
+            unreadable_key(&Error::Dm(DmError::NotSignedBySender), false),
             "dm.decryption_failed"
         );
     }

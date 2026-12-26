@@ -8,13 +8,14 @@ export async function createPoll(
   channelId: string,
   question: string,
   options: string[],
+  id: string,
   endsAt?: number,
 ): Promise<Poll> {
   const optionObjects = options.map((text, i) => ({ id: String(i), text }));
   const raw = (await hubCall((rest) =>
     rest.POST("/channels/{channel_id}/polls", {
       params: { path: { channel_id: channelId } },
-      body: { question, options: optionObjects, ends_at: endsAt ?? null },
+      body: { id, question, options: optionObjects, ends_at: endsAt ?? null },
     }),
   )) as unknown as Record<string, unknown>;
   const rawOptions: Array<{ id: string; text: string }> =
@@ -115,12 +116,13 @@ export async function createAlliancePoll(
   channelId: string,
   question: string,
   options: string[],
+  id: string,
 ): Promise<Poll> {
   const optionObjects = options.map((text, i) => ({ id: String(i), text }));
   const raw = (await hubCall((rest) =>
     rest.POST("/alliances/{alliance_id}/channels/{channel_id}/polls", {
       params: { path: { alliance_id: allianceId, channel_id: channelId } },
-      body: { question, options: optionObjects, ends_at: null },
+      body: { id, question, options: optionObjects, ends_at: null },
     }),
   )) as unknown as Record<string, unknown>;
   const rawOptions: Array<{ id: string; text: string }> =

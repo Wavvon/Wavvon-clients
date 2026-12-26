@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { RECOVERY_QUEUE_CHANGED } from "../../utils/recoveryQueueChanged";
 import type { MemberHistoryEntry, PendingUser, RecoveryAdminRequest, SurveyResponseAdmin } from "../../types";
@@ -7,14 +7,21 @@ import { SettingsCard } from "../settings/voice/SettingsCard";
 import { SettingsListRow } from "../settings/SettingsListRow";
 import { PendingHistoryMark } from "./PendingHistoryMark";
 import { useNames, type NameSource } from "./useNames";
-import { formatPubkey } from "@wavvon/core";
+import { formatDateTime, formatPubkey } from "@wavvon/core";
 import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 /** The recoveries this hub's admin is a guardian for (identity-recovery-guardians.md §2). */
 export interface RecoveryQueueActions {
   list: () => Promise<RecoveryAdminRequest[]>;
   decide: (r: RecoveryAdminRequest, decision: "approve" | "decline") => Promise<void>;
+  /** The code the recovering device shows for this request. */
+  code: (r: RecoveryAdminRequest) => Promise<string | null>;
 }
+
+const RELOAD_MS = 15_000;
+
+/** The recoveries nobody here has answered yet: what the badge counts. */
+export const waitingRecoveries = (requests: RecoveryAdminRequest[]) => requests.filter((r) => !r.decision).length;
 
 interface Props {
   pending: PendingUser[];
@@ -28,6 +35,8 @@ interface Props {
   hubName?: (pubkey: string) => string | undefined;
   names: NameSource;
   recovery?: RecoveryQueueActions;
+  /** Why this user cannot answer who wants in; the recoveries are a permission of their own. */
+  admissionLocked?: string;
   onLoaded?: (count: number) => void;
 }
 
@@ -93,17 +102,28 @@ function RejectForm({ onReject, onCancel }: { onReject: (reason: string) => Prom
 }
 
 /** H-Richieste: who waits for an answer, those who want in and those who want their seat back. */
-export function RequestsPage({ pending, onApprove, onReject, rejectAny, loadApplication, loadHistory, hubName, names, recovery, onLoaded }: Props) {
+export function RequestsPage({ pending, onApprove, onReject, rejectAny, loadApplication, loadHistory, hubName, names, recovery, admissionLocked, onLoaded }: Props) {
   const { t } = useTranslation();
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [requests, setRequests] = useState<RecoveryAdminRequest[]>([]);
+  const [codes, setCodes] = useState<Record<string, string>>({});
+  const asked = useRef(new Set<string>());
   const [error, setError] = useState<string | null>(null);
 
   async function reload() {
     if (!recovery) return;
     try {
-      setRequests(await recovery.list());
+      const list = await recovery.list();
+      setRequests(list);
       setError(null);
+      for (const r of list) {
+        if (asked.current.has(r.request_hash)) continue;
+        asked.current.add(r.request_hash);
+        recovery.code(r).then(
+          (code) => { if (code) setCodes((m) => ({ ...m, [r.request_hash]: code })); },
+          () => asked.current.delete(r.request_hash),
+        );
+      }
     } catch (e) {
       setError(errorText(e));
     }
@@ -113,9 +133,15 @@ export function RequestsPage({ pending, onApprove, onReject, rejectAny, loadAppl
   useEffect(() => {
     const onChanged = () => void reload();
     window.addEventListener(RECOVERY_QUEUE_CHANGED, onChanged);
-    return () => window.removeEventListener(RECOVERY_QUEUE_CHANGED, onChanged);
+    // Nothing tells this page that another admin answered.
+    const poll = setInterval(onChanged, RELOAD_MS);
+    return () => {
+      window.removeEventListener(RECOVERY_QUEUE_CHANGED, onChanged);
+      clearInterval(poll);
+    };
   }, [recovery]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { onLoaded?.(requests.length); }, [requests.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const waiting = waitingRecoveries(requests);
+  useEffect(() => { onLoaded?.(waiting); }, [waiting]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const nameOf = useNames(requests.map((r) => r.identity_id), names);
 
@@ -138,7 +164,8 @@ export function RequestsPage({ pending, onApprove, onReject, rejectAny, loadAppl
       <div className="vs-group">
         <h2 className="vs-group-title">{t("hub.admin.join.requests.want_in", { count: pending.length })}</h2>
         <SettingsCard>
-          {pending.length === 0 && <p className="md-empty">{t("hub.admin.onboarding.queue_empty")}</p>}
+          {admissionLocked && <p className="vs-row-desc jn-reason">{admissionLocked}</p>}
+          {!admissionLocked && pending.length === 0 && <p className="md-empty">{t("hub.admin.onboarding.queue_empty")}</p>}
           {pending.map((p) => {
             const name = p.display_name || t("hub.admin.members.pending.no_name");
             const canReject = !!onReject && (p.has_application || rejectAny);
@@ -172,7 +199,7 @@ export function RequestsPage({ pending, onApprove, onReject, rejectAny, loadAppl
       </div>
 
       <div className="vs-group">
-        <h2 className="vs-group-title">{t("hub.admin.join.requests.want_back", { count: requests.length })}</h2>
+        <h2 className="vs-group-title">{t("hub.admin.join.requests.want_back", { count: waiting })}</h2>
         <SettingsCard>
           {!recovery && <p className="vs-row-desc jn-reason">{t("hub.admin.join.requests.recovery_admin_only")}</p>}
           {error && <p className="vs-row-desc jn-reason error-text">{hubErrorText(error)}</p>}
@@ -186,7 +213,8 @@ export function RequestsPage({ pending, onApprove, onReject, rejectAny, loadAppl
                 title={t("hub.admin.join.requests.recovering", { name, device: r.device_label || t("identity.recovery_banner.unknown_device") })}
                 description={
                   <>
-                    {t("hub.admin.join.requests.recovery_opened", { date: new Date(r.opened_at * 1000).toLocaleString() })}
+                    {t("hub.admin.join.requests.recovery_opened", { date: formatDateTime(new Date(r.opened_at * 1000)) })}
+                    {codes[r.request_hash] && <span className="jn-line">{t("recover.friend.request", { fingerprint: codes[r.request_hash] })}</span>}
                     <span className="jn-line">{t("hub.admin.join.requests.recovery_proven", { count: r.proven_factor_ids.length })}</span>
                     {r.decision && <span className="jn-line">{t(r.decision === "approve" ? "hub.admin.join.requests.recovery_decided_approve" : "hub.admin.join.requests.recovery_decided_decline")}</span>}
                   </>

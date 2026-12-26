@@ -1,6 +1,8 @@
+import { sendIds } from "@wavvon/core";
 import { invoke } from "@tauri-apps/api/core";
 import i18n from "@wavvon/i18n";
-import type { DmGuardian, GuardianInvite } from "@wavvon/ui";
+import { withAnswer } from "@wavvon/ui";
+import type { GuardianAnswer, DmGuardian, GuardianInvite } from "@wavvon/ui";
 import type { Conversation, DmMessageFull, Friend } from "../types";
 import {
   addIdentityNotice,
@@ -91,12 +93,23 @@ setFriendRestorer(async (policy) => {
   rememberPolicyFriends(policy.factors.filter((f) => f.kind === "friend").map((f) => acceptedFriend(notes[f.factor_id]?.friendId ?? "")));
 });
 
+function sendGuardian(conversationId: string, content: string, guardian: DmGuardian): Promise<unknown> {
+  return sendIds.send(`dm-item/${conversationId}`, guardian, (id) => invoke("send_dm_guardian", { id, conversationId, content, guardian }));
+}
+
+/** Where a friend is reached, as our home hub holds it; none for one local there. */
+async function friendAddress(friendId: string): Promise<string | undefined> {
+  const friends = await invoke<Friend[]>("list_friends").catch(() => []);
+  return friends.find((f) => f.public_key === friendId)?.hub_url ?? undefined;
+}
+
 export async function inviteGuardian(friendId: string, name: string): Promise<void> {
   const me = currentIdentityStatus()?.identityId;
   if (!me) throw new Error("No identity");
-  const conv = await invoke<Conversation>("create_conversation", { members: [friendId] });
+  const hubUrl = await friendAddress(friendId);
+  const conv = await invoke<Conversation>("create_conversation", { members: [friendId], memberHubs: hubUrl ? { [friendId]: hubUrl } : undefined });
   const guardian: DmGuardian = { type: "invitation", identity_id: me };
-  await invoke("send_dm_guardian", { conversationId: conv.id, content: i18n.t("identity.guardian_invite.dm.invitation"), guardian }).catch((e: unknown) => {
+  await sendGuardian(conv.id, i18n.t("identity.guardian_invite.dm.invitation"), guardian).catch((e: unknown) => {
     throw sendError(e);
   });
   save(GUARDIAN_INVITES_KEY, { ...invites(), [friendId]: { name, conversationId: conv.id, invitedAt: Math.floor(Date.now() / 1000) } });
@@ -108,8 +121,18 @@ export function forgetGuardianInvite(friendId: string): void {
   save(GUARDIAN_INVITES_KEY, all);
 }
 
+// One at a time: two home hubs deliver the same answer twice, and each run
+// would draw its own salt.
+let answers: Promise<void> = Promise.resolve();
+
 /** Reads one answer from a DM. Only an answer to an invitation this identity sent counts. */
-export async function takeGuardianAnswer(sender: string, g: DmGuardian): Promise<void> {
+export function takeGuardianAnswer(sender: string, g: DmGuardian): Promise<void> {
+  const run = answers.then(() => takeAnswer(sender, g));
+  answers = run.catch(() => undefined);
+  return run;
+}
+
+async function takeAnswer(sender: string, g: DmGuardian): Promise<void> {
   if (g.type === "invitation") return;
   const all = invites();
   const invite = all[sender];
@@ -125,11 +148,14 @@ export async function takeGuardianAnswer(sender: string, g: DmGuardian): Promise
   if (g.acceptance.friend_id !== sender) return;
   let guardian: FriendGuardian;
   try {
-    guardian = await invoke<FriendGuardian>("recovery_friend_guardian", { acceptance: g.acceptance });
+    guardian = await invoke<FriendGuardian>("recovery_friend_guardian", { acceptance: g.acceptance, friendHub: await friendAddress(sender) });
   } catch {
     return;
   }
-  save(GUARDIAN_INVITES_KEY, { ...invites(), [sender]: { ...invite, guardian } });
+  // Read again: the user may have withdrawn the invitation meanwhile.
+  const held = invites()[sender];
+  if (!held || held.guardian || held.invitedAt !== invite.invitedAt) return;
+  save(GUARDIAN_INVITES_KEY, { ...invites(), [sender]: { ...held, guardian } });
   addIdentityNotice({ id: crypto.randomUUID(), kind: "guardian_answered", name: invite.name, accepted: true });
 }
 
@@ -146,20 +172,22 @@ export async function checkGuardianAnswers(conversationId?: string): Promise<voi
 
 // ---- the friend ----
 
-export function guardianAnswers(): Record<string, "accepted" | "declined"> {
-  return readSynced<"accepted" | "declined">(GUARDIAN_ANSWERS_KEY);
+/** How this identity answered each inviter, invitation by invitation. */
+export function guardianAnswers(): Record<string, GuardianAnswer[]> {
+  // One answer per person was kept before.
+  return Object.fromEntries(Object.entries(readSynced<unknown>(GUARDIAN_ANSWERS_KEY)).filter((e): e is [string, GuardianAnswer[]] => Array.isArray(e[1])));
 }
 
-export async function answerGuardianInvite(conversationId: string, inviterId: string, accept: boolean): Promise<void> {
+export async function answerGuardianInvite(conversationId: string, inviterId: string, accept: boolean, invitedAt: number): Promise<void> {
   const guardian: DmGuardian = accept
     ? { type: "acceptance", acceptance: await invoke<{ identity_id: string; friend_id: string }>("recovery_accept_guardian", { inviterId }) }
     : { type: "decline", identity_id: inviterId };
-  await invoke("send_dm_guardian", {
+  await sendGuardian(
     conversationId,
-    content: i18n.t(accept ? "identity.guardian_invite.dm.accepted" : "identity.guardian_invite.dm.declined"),
+    i18n.t(accept ? "identity.guardian_invite.dm.accepted" : "identity.guardian_invite.dm.declined"),
     guardian,
-  }).catch((e: unknown) => {
+  ).catch((e: unknown) => {
     throw sendError(e);
   });
-  save(GUARDIAN_ANSWERS_KEY, { ...guardianAnswers(), [inviterId]: accept ? "accepted" : "declined" });
+  save(GUARDIAN_ANSWERS_KEY, { ...guardianAnswers(), [inviterId]: withAnswer(guardianAnswers()[inviterId], { answer: accept ? "accepted" : "declined", invitedAt }) });
 }

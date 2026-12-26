@@ -143,6 +143,22 @@ pub(crate) fn session_hubs(state: &AppState) -> Vec<String> {
     out
 }
 
+/// Where this account's chain and home hub list can be read: the hubs it is
+/// signed in to, else the saved ones, which answer that read without a session
+/// (just after a start, or once they refuse this device).
+fn known_hubs(state: &AppState) -> Vec<String> {
+    let mut out = session_hubs(state);
+    if out.is_empty() {
+        for h in crate::local_store::load_saved_hubs() {
+            let u = trim(&h.hub_url);
+            if !out.contains(&u) {
+                out.push(u);
+            }
+        }
+    }
+    out
+}
+
 /// The client of a session on `hub_url`, when this account has one.
 pub(crate) fn client_on(state: &AppState, hub_url: &str) -> Option<Client> {
     let want = trim(hub_url);
@@ -212,7 +228,7 @@ pub(crate) async fn read_own_home_hubs(
         }
     }
     let started = OWN_HOME_HUBS_GEN.load(std::sync::atomic::Ordering::SeqCst);
-    let hubs = session_hubs(state);
+    let hubs = known_hubs(state);
     // A master on no hub at all cannot have chosen one: home hubs are picked
     // among joined hubs. A linked device always arrives with them, so for it
     // no hub to ask stays "unknown".
@@ -422,7 +438,7 @@ pub(crate) struct ChainChangeView {
 pub(crate) async fn refresh_own_control(state: &AppState) -> Result<ChainChangeView, String> {
     let identity = crate::accounts::active_identity()?;
     let mut hubs = read_own_home_hubs(state, false).await.unwrap_or_default();
-    for h in session_hubs(state) {
+    for h in known_hubs(state) {
         if !hubs.contains(&h) {
             hubs.push(h);
         }
@@ -430,6 +446,7 @@ pub(crate) async fn refresh_own_control(state: &AppState) -> Result<ChainChangeV
     if hubs.is_empty() {
         return Ok(ChainChangeView::default());
     }
+    let hubs = not_down(&hubs);
     let out = wavvon_sdk::refresh_control(&identity, &hubs, &opts_for(state, &hubs))
         .await
         .map_err(sdk_err)?;
@@ -605,12 +622,17 @@ pub(crate) async fn start(state: &AppState, app: &AppHandle) -> Result<(), Strin
     // A linked device that gave itself up stays out until it is linked again
     // (a new link is a new subkey): starting would publish a fresh DM key
     // under the old subkey and seat it again (multi-device-dms-plan.md §2).
-    let is_master = crate::accounts::active_identity().is_ok_and(|i| i.is_master());
-    if !is_master && gave_itself_up() {
+    let master = || crate::accounts::active_identity().is_ok_and(|i| i.is_master());
+    if !master() && gave_itself_up() {
         return Ok(());
     }
     // A transfer or recovery while this device was closed: adopt the chain first.
     let _ = refresh_own_control(state).await;
+    // The status read that follows says so.
+    if crate::accounts::active_identity().is_ok_and(|i| is_cut_off(&i)) {
+        return Ok(());
+    }
+    let is_master = master();
     let hubs = match home_hubs_on(state).await {
         Ok(h) => h,
         Err(_) => {
@@ -781,6 +803,16 @@ fn gave_itself_up() -> bool {
     gave_up_key().is_some_and(|(store, key)| store.get(&key).ok().flatten().is_some())
 }
 
+/// The chain no longer admits this device's cert: a recovery on another device
+/// (or an unlink) ended it. The hubs close its sessions before any event can
+/// reach it, so only the chain tells.
+fn is_cut_off(identity: &wavvon_sdk::Identity) -> bool {
+    identity
+        .chain()
+        .zip(identity.subkey_cert())
+        .is_some_and(|(chain, cert)| chain.verify_cert(&cert).is_err())
+}
+
 fn mark_given_up() {
     if let Some((store, key)) = gave_up_key() {
         let _ = store.put(&key, b"1");
@@ -888,6 +920,7 @@ pub(crate) fn on_socket_event(app: &AppHandle, hub_id: &str, event: &wavvon_sdk:
             serde_json::json!({ "type": "identity_recovery_requested", "identity_id": identity_id })
         }
         Event::RecoveryApprovalRequested {
+            friend_id,
             identity_id,
             request_id,
             request_hash,
@@ -898,7 +931,7 @@ pub(crate) fn on_socket_event(app: &AppHandle, hub_id: &str, event: &wavvon_sdk:
             opened_at,
             ..
         } => serde_json::json!({
-            "type": "recovery_approval_requested", "identity_id": identity_id,
+            "type": "recovery_approval_requested", "friend_id": friend_id, "identity_id": identity_id,
             "request_id": request_id, "request_hash": request_hash, "factor_id": factor_id,
             "salt": salt, "running_hub_url": running_hub_url, "device_label": device_label,
             "opened_at": opened_at,
@@ -965,10 +998,19 @@ pub(crate) struct IdentityState {
     behind: Vec<String>,
     recoveries: Vec<RecoveryRequestOnHub>,
     master_label: Option<String>,
+    /// This device was cut off and has to be linked again.
+    cut_off: bool,
 }
 
 async fn read_state(state: &AppState) -> Result<IdentityState, String> {
+    let _ = refresh_own_control(state).await;
     let identity = crate::accounts::active_identity()?;
+    // Said on every read: the window may close before its notice is stored.
+    let cut_off = is_cut_off(&identity) || (!identity.is_master() && gave_itself_up());
+    if cut_off && !gave_itself_up() {
+        mark_given_up();
+        stop();
+    }
     let id = identity.identity_id();
     let home_hubs = read_own_home_hubs(state, true).await.ok();
     let opts = opts_for(state, home_hubs.as_deref().unwrap_or_default());
@@ -1043,15 +1085,25 @@ async fn read_state(state: &AppState) -> Result<IdentityState, String> {
                 Vec::new()
             };
             for v in open {
-                let policy = before
+                let under = before
                     .iter()
                     .map(|e| &e.policy)
                     .find(|p| p.record_hash().is_ok_and(|h| h == v.request.policy_hash))
                     .cloned();
+                // The hub that answered may only have a copy.
+                let running_hub = under
+                    .as_ref()
+                    .or(policy.as_ref())
+                    .and_then(|p| {
+                        p.home_hubs
+                            .iter()
+                            .find(|h| h.hub_pubkey == v.request.running_hub)
+                    })
+                    .map_or_else(|| hub.clone(), |h| trim(&h.url));
                 recoveries.push(RecoveryRequestOnHub {
-                    running_hub: hub.clone(),
+                    running_hub,
                     view: v,
-                    policy,
+                    policy: under,
                 });
             }
         }
@@ -1098,6 +1150,7 @@ async fn read_state(state: &AppState) -> Result<IdentityState, String> {
         behind,
         recoveries,
         master_label,
+        cut_off,
     })
 }
 
