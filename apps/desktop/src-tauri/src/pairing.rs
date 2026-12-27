@@ -26,13 +26,6 @@ static CLAIMED: Mutex<Option<ClaimedPairing>> = Mutex::new(None);
 /// Ends whatever wait is running: the user closed the flow.
 static CANCEL: Notify = Notify::const_new();
 
-fn now_secs() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
-}
-
 /// The words the frontend matches on for a pairing refusal.
 fn pairing_err(e: Error) -> String {
     match e {
@@ -212,7 +205,7 @@ pub(crate) async fn pairing_claim(
     device_label: String,
     state: State<'_, AppState>,
 ) -> Result<Claimed, String> {
-    let offer = parse_pairing_code(&code, now_secs()).map_err(pairing_err)?;
+    let offer = parse_pairing_code(&code).map_err(pairing_err)?;
     let claimed = claim_pairing(&offer, &device_label, None, &call_opts(&state))
         .await
         .map_err(pairing_err)?;
