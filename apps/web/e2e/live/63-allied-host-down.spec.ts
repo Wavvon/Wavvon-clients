@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { confirmInApp, expectInHub, uniqueName, OWNER_NAME } from "./helpers/live";
-import { expectInRoom, hostHub, memberOn, message, NO_ALLIANCE, openChannel, row, say, WORLD } from "./helpers/alliance";
+import { closedWhileDown, expectInRoom, hostHub, memberOn, message, NO_ALLIANCE, openChannel, row, say, WORLD } from "./helpers/alliance";
 
 // P63 — the hub that owns the channel goes down under the people using it. The
 // channel stays listed and says so, their own hub goes on, and it is live
@@ -13,6 +13,8 @@ test("the owner hub is killed and comes back", async ({ page, browser }) => {
   test.setTimeout(240_000);
   const w = WORLD!;
   const cam = await memberOn(browser, w.third, uniqueName("Cam"));
+  const adaName = uniqueName("Ada");
+  const ada = await memberOn(browser, w.host, adaName);
   try {
     await page.goto("/");
     await expectInHub(page);
@@ -20,6 +22,7 @@ test("the owner hub is killed and comes back", async ({ page, browser }) => {
     const before = uniqueName("before");
     await say(page, before);
     await expect(message(cam.page, before)).toBeVisible({ timeout: 5_000 });
+    await expect(page.locator(".user-list-item:not(.offline)", { hasText: adaName })).toBeVisible({ timeout: 10_000 });
 
     await hostHub("stop");
     try {
@@ -27,6 +30,7 @@ test("the owner hub is killed and comes back", async ({ page, browser }) => {
         await expect(p.getByText(`${w.host.name}, which hosts this channel, is not answering right now`, { exact: false })).toBeVisible({ timeout: 60_000 });
         await expect(row(p, w.text.name)).toBeVisible();
         await expect(row(p, w.text.name)).toBeDisabled();
+        await closedWhileDown(p, adaName);
       }
       // The forum the home hub owns is untouched, for its ally too.
       await openChannel(cam.page, w.forum2.name);
@@ -43,6 +47,7 @@ test("the owner hub is killed and comes back", async ({ page, browser }) => {
     await say(cam.page, after);
     await expect(message(page, after)).toBeVisible({ timeout: 10_000 });
   } finally {
+    await ada.context.close();
     await cam.context.close();
   }
 });

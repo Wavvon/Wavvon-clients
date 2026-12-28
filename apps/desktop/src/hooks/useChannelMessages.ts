@@ -1,3 +1,4 @@
+import { forumUnread, type ForumNews } from "@wavvon/ui";
 import { useState, useRef, useEffect, type RefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -373,31 +374,15 @@ export function useChannelMessages({
       );
 
       scope.add(
-        listen<{ hub_id: string; channel_id: string; post_id: string }>(
-          "post-created",
-          (event) => {
-            const { hub_id, channel_id } = event.payload;
-            if (!channelsRef.current.some((c) => c.id === channel_id)) return;
-            const mode = effectiveNotifyModeRef.current(hub_id, channel_id);
-            if (mode !== "silent" && hub_id !== activeHubIdRef.current || channel_id !== selectedChannelIdRef.current) {
-              bumpUnread(hub_id, channel_id);
-            }
-          }
-        )
-      );
-
-      scope.add(
-        listen<{ hub_id: string; channel_id: string; post_id: string }>(
-          "reply-created",
-          (event) => {
-            const { hub_id, channel_id } = event.payload;
-            if (!channelsRef.current.some((c) => c.id === channel_id)) return;
-            const mode = effectiveNotifyModeRef.current(hub_id, channel_id);
-            if (mode !== "silent" && (hub_id !== activeHubIdRef.current || channel_id !== selectedChannelIdRef.current)) {
-              bumpUnread(hub_id, channel_id);
-            }
-          }
-        )
+        listen<{ hub_id: string; channel_id: string; event: ForumNews }>("forum-event", ({ payload }) => {
+          const { hub_id, channel_id } = payload;
+          if (forumUnread(payload.event, {
+            mode: effectiveNotifyModeRef.current(hub_id, channel_id),
+            me: publicKeyRef.current,
+            inActiveChannel: channel_id === selectedChannelIdRef.current && viewRef.current === "channels",
+            dnd: myPresenceRef.current?.status === "dnd",
+          })) bumpUnread(hub_id, channel_id);
+        })
       );
     })();
     return scope.close;

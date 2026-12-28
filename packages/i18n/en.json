@@ -1696,6 +1696,7 @@
   "hubs.tabs": "Pinned hubs",
   "hubs.search": "Search",
   "hubs.you_are_here": "You are here",
+  "hubs.not_answering": "Not answering",
   "hubs.mention_ago": "@mention · {ago}",
   "hubs.folder_empty": "No hubs in this folder yet",
   "hubs.drawer.title": "Your hubs",

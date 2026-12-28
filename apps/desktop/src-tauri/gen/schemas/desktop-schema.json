@@ -1515,12 +1515,6 @@
           "markdownDescription": "Enables the list_alliance_events command without any pre-configured scope."
         },
         {
-          "description": "Enables the list_alliance_people command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-list-alliance-people",
-          "markdownDescription": "Enables the list_alliance_people command without any pre-configured scope."
-        },
-        {
           "description": "Enables the list_alliance_polls command without any pre-configured scope.",
           "type": "string",
           "const": "allow-list-alliance-polls",
@@ -2473,12 +2467,6 @@
           "type": "string",
           "const": "allow-set-active-hub",
           "markdownDescription": "Enables the set_active_hub command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the set_alliance_people_visible command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-set-alliance-people-visible",
-          "markdownDescription": "Enables the set_alliance_people_visible command without any pre-configured scope."
         },
         {
           "description": "Enables the set_badge_def_hidden command without any pre-configured scope.",
@@ -4227,12 +4215,6 @@
           "markdownDescription": "Denies the list_alliance_events command without any pre-configured scope."
         },
         {
-          "description": "Denies the list_alliance_people command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-list-alliance-people",
-          "markdownDescription": "Denies the list_alliance_people command without any pre-configured scope."
-        },
-        {
           "description": "Denies the list_alliance_polls command without any pre-configured scope.",
           "type": "string",
           "const": "deny-list-alliance-polls",
@@ -5173,12 +5155,6 @@
           "type": "string",
           "const": "deny-set-active-hub",
           "markdownDescription": "Denies the set_active_hub command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the set_alliance_people_visible command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-set-alliance-people-visible",
-          "markdownDescription": "Denies the set_alliance_people_visible command without any pre-configured scope."
         },
         {
           "description": "Denies the set_badge_def_hidden command without any pre-configured scope.",

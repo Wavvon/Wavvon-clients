@@ -556,7 +556,7 @@ export type {
 export { useNoticeToast } from "./hooks/useNoticeToast";
 export type { Notice } from "./hooks/useNoticeToast";
 export { useVoiceMoveUx } from "./hooks/useVoiceMoveUx";
-export type { VoiceMoveMenuState } from "./hooks/useVoiceMoveUx";
+export type { VoiceMoveMenuState, VoiceChannelNameHint } from "./hooks/useVoiceMoveUx";
 export { useVoiceKickedUx } from "./hooks/useVoiceKickedUx";
 export { useFormerMembersState, FormerMembersContext } from "./hooks/useFormerMembers";
 
@@ -691,7 +691,7 @@ export {
 export type { StatusColours } from "./themes/statusColours";
 export { hubErrorText, errorText } from "./utils/hubErrorText";
 export { holds } from "./utils/holds";
-export { FORUM_CHANGED } from "./utils/forumChanged";
+export { FORUM_CHANGED, forumUnread, type ForumNews } from "./utils/forumChanged";
 export { POLL_DELETED, POLL_VOTES, type PollVotes } from "./utils/pollVotes";
 export { RECOVERY_QUEUE_CHANGED } from "./utils/recoveryQueueChanged";
 

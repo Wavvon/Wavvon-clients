@@ -109,6 +109,7 @@ export function ForumView({ channelId, channelName, channelDescription, can, myP
           publicKey={myPubkey}
           isAdmin={isAdmin}
           canManagePosts={canManagePosts}
+          canReply={can("messages.send")}
           forumRequireTag={forumRequireTag}
           actions={actions}
           users={users}

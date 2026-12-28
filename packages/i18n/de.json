@@ -1696,6 +1696,7 @@
   "hubs.tabs": "Angeheftete Hubs",
   "hubs.search": "Suchen",
   "hubs.you_are_here": "Du bist hier",
+  "hubs.not_answering": "Antwortet nicht",
   "hubs.mention_ago": "@Erwähnung · {ago}",
   "hubs.folder_empty": "Noch keine Hubs in diesem Ordner",
   "hubs.drawer.title": "Deine Hubs",

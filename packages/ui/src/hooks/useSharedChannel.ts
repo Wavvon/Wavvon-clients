@@ -73,7 +73,19 @@ export function useSharedChannel(deps: SharedChannelDeps): SharedChannelState {
 
   // Closed to the reader, its people are not theirs to see.
   const list = shared && !closed && members?.id === id ? members!.list : null;
-  const asUsers = useMemo(() => (list ? membersAsUsers(list, users) : null), [list, users]);
+  // The owner is who knows the others are online: while it does not answer,
+  // only this hub's own members are.
+  const down = !!channel?.allied?.unreachable;
+  const asUsers = useMemo(() => {
+    if (!list) return null;
+    const people = membersAsUsers(list, users);
+    if (!down) return people;
+    const here = new Map(users.map((u) => [u.public_key, u]));
+    return people.map((p) => {
+      const own = here.get(p.public_key);
+      return { ...p, online: !!own?.online, status: own?.status ?? null, status_custom: own?.status_custom ?? null };
+    });
+  }, [list, users, down]);
   const held = permissions?.id === id ? permissions : null;
   return {
     members: asUsers,

@@ -1,3 +1,4 @@
+import type { VoiceChannelNameHint } from "@wavvon/ui";
 import { useHubInfo } from "../hooks/useHubCapabilities";
 import { useEffect, useState } from "react";
 import type React from "react";
@@ -37,8 +38,7 @@ interface Props {
   myRoles: RoleInfo[];
   collapsedCategories: Record<string, Record<string, boolean>>;
   onToggleCategoryCollapsed: (hubId: string, categoryId: string) => void;
-  voiceChannelNameHint: string | null;
-  setVoiceChannelNameHint: (name: string | null) => void;
+  voiceChannelNameHint: VoiceChannelNameHint | null;
   setVoiceMoveMenu: (menu: VoiceMoveMenuState | null) => void;
   hubDropdownOpen: boolean;
   setHubDropdownOpen: (v: boolean) => void;
@@ -94,7 +94,7 @@ export function ChannelSidebarContainer({
   hubConnected,
   view, channels, users, publicKey, isAdmin, myRoles, onOpenSetupTemplates,
   collapsedCategories, onToggleCategoryCollapsed,
-  voiceChannelNameHint, setVoiceChannelNameHint, setVoiceMoveMenu,
+  voiceChannelNameHint, setVoiceMoveMenu,
   hubDropdownOpen, setHubDropdownOpen,
   hideSilenced, setHideSilenced, silencedChannelIds,
   alliedChannels,
@@ -169,7 +169,7 @@ export function ChannelSidebarContainer({
       collapsedCategories={collapsedCategories}
       voicePartByChannel={voice.voicePartByChannel}
       voiceChannelId={voice.voiceChannelId}
-      voiceChannelNameHint={voiceChannelNameHint ?? voice.visitedRoomName}
+      voiceChannelNameHint={voice.visitedRoomName ?? voiceChannelNameHint}
       selfMuted={voice.selfMuted}
       selfDeafened={voice.selfDeafened}
       micBelowGate={voice.micBelowGate}

@@ -45,7 +45,6 @@ import { DISCOVERY_URL, MULTI_HUB } from "./constants";
 import type {
   Channel,
   User,
-  VoiceParticipant,
   Hub,
   MeInfo,
   Conversation,
@@ -102,7 +101,7 @@ import { listFriends, listPendingFriendRequests, sendFriendRequest, acceptFriend
 import { MobileShell } from "@wavvon/ui";
 import { buildChannelTree } from "@wavvon/core";
 import type { TreeNode } from "@wavvon/core";
-import { listAppCommands, getDmBlocks, fetchVoiceRoster, kickFromVoice, activeSession, sendAppJoin, listConversations } from "@platform";
+import { listAppCommands, getDmBlocks, kickFromVoice, activeSession, sendAppJoin, listConversations } from "@platform";
 import { sendSetStatus, searchHub } from "@platform";
 import {
   listHubs,
@@ -489,7 +488,6 @@ export default function App({ initialView }: AppProps = {}) {
     whisperOptout: () => false,
     onKicked: () => {},
     setVoiceChannelNameHint: () => {},
-    clearVoiceChannelNameHint: () => {},
   });
   const voice = useVoice({
     publicKey, publicKeyRef, meInfoRef, showHubError, refetchChannels, extRef: voiceExtRef, channelsRef, visitRoom, silencedUsers: blockedUsers,
@@ -507,8 +505,7 @@ export default function App({ initialView }: AppProps = {}) {
     receiveWhisper: whisper.receiveWhisperEvent,
     whisperOptout: () => whisper.whisperOptout,
     onKicked: (channelId) => voiceKickedUx.onVoiceKickedPush({ type: "voice_kicked", channel_id: channelId }),
-    setVoiceChannelNameHint: (name) => voiceMoveUx.setVoiceChannelNameHint(name),
-    clearVoiceChannelNameHint: () => voiceMoveUx.setVoiceChannelNameHint(null),
+    setVoiceChannelNameHint: voiceMoveUx.setVoiceChannelNameHint,
   };
   const whisperOptoutRef = useRef(whisper.whisperOptout);
   whisperOptoutRef.current = whisper.whisperOptout;
@@ -671,7 +668,7 @@ export default function App({ initialView }: AppProps = {}) {
     setMessages, setStickToBottom, setNewWhileScrolledUp, bumpUnread,
     setUsers, setChannels, setHubs, setActiveHubTimezone,
     onRolesChanged: () => { getMe().then(setMeInfo).catch(() => {}); },
-    setVoicePartByChannel: voice.setVoicePartByChannel,
+    loadVoiceRoster: voice.loadRoster,
     onDm, onDmMemberChanged, onDmDeliveryFailed, onDmHubStatus, receiveTyping,
     onScreenShare, onStreamSocket, receiveSoundboardPlayed,
     handleStatusChange, setAssertiveAnnouncement, showHubError,
@@ -744,13 +741,13 @@ export default function App({ initialView }: AppProps = {}) {
         setSelectedChannel(null);
         return;
       }
-      const [ch, usr, me, convs, cmds, voiceRoster, dmBlocks] = await Promise.allSettled([
+      const [ch, usr, me, convs, cmds, , dmBlocks] = await Promise.allSettled([
         listChannels(),
         fetchAllUsers(),
         getMe(),
         listConversations(),
         listAppCommands().catch(() => [] as Array<{ command: string; description: string; app_name: string }>),
-        fetchVoiceRoster().catch(() => ({} as Record<string, VoiceParticipant[]>)),
+        voice.loadRoster().catch(() => voice.setVoicePartByChannel({})),
         getDmBlocks().catch(() => null),
       ]);
       // A lobby-scoped session (lobby-survey.md Feature 1) 403s every
@@ -862,7 +859,6 @@ export default function App({ initialView }: AppProps = {}) {
       }
       if (convs.status === "fulfilled") setConversations(convs.value);
       if (cmds.status === "fulfilled") setSlashCommands(cmds.value);
-      if (voiceRoster.status === "fulfilled") voice.setVoicePartByChannel(voiceRoster.value);
       // The hub is the source of truth for DM blocks; without this seed the
       // list silently reset to empty on every reload.
       if (dmBlocks.status === "fulfilled" && dmBlocks.value) setBlockedUsers(new Set(dmBlocks.value));

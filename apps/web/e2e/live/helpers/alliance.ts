@@ -252,3 +252,81 @@ export async function watchShare(viewer: Page): Promise<void> {
     .poll(() => frameWidth(viewer, ".screen-share-panel video.main-stream"), { timeout: 60_000 })
     .toBeGreaterThan(0);
 }
+
+/** The host is down under `viewer`, who has its text channel open: nothing can
+ *  be written, and `hostMember` is not shown as online. */
+export async function closedWhileDown(viewer: Page, hostMember: string): Promise<void> {
+  await expect(box(viewer)).toBeDisabled();
+  await expect(box(viewer)).toHaveAttribute("placeholder", `${WORLD!.host.name} is not answering right now`);
+  await expect(viewer.locator(".user-list-item.offline", { hasText: hostMember })).toBeVisible({ timeout: 10_000 });
+}
+
+export const listedIn = (page: Page, room: string, name: string) =>
+  page.locator(".channel-item-wrap", { has: row(page, room) }).getByText(name);
+
+/** `who` goes back and forth between the host's room and `own`, one of their
+ *  own hub: the bar follows and nobody, `others` included, sees them in the
+ *  room they left. */
+export async function switchesRooms(who: Page, name: string, own: string, others: Page, firstVisit: boolean): Promise<void> {
+  const allied = WORLD!.voice.name;
+  await row(who, allied).dblclick();
+  // Asked once per allied hub: it will see the address.
+  if (firstVisit) await confirmInApp(who);
+  await expectInRoom(who, allied);
+  await expect(listedIn(who, allied, name)).toHaveCount(1);
+  for (let i = 0; i < 2; i++) {
+    for (const [to, from] of [[own, allied], [allied, own]]) {
+      await row(who, to).dblclick();
+      await expectInRoom(who, to);
+      await expect(listedIn(who, to, name)).toHaveCount(1);
+      await expect(listedIn(who, from, name)).toHaveCount(0, { timeout: 5_000 });
+      // A roster read late would bring them back.
+      await who.waitForTimeout(2_000);
+      await expect(listedIn(who, from, name)).toHaveCount(0);
+      await expect(listedIn(others, allied, name)).toHaveCount(to === allied ? 1 : 0);
+    }
+  }
+}
+
+/** In the host's voice room, `who` turns invisible and visible again under
+ *  the eyes of `others`. */
+export async function vanishesFromRoom(who: Page, name: string, others: Page[]): Promise<void> {
+  const allied = WORLD!.voice.name;
+  const status = async (from: string, to: string) => {
+    await who.locator(".user-menu-trigger:visible").click();
+    await who.getByRole("menu").getByRole("menuitem", { name: new RegExp(`^${from}`) }).click();
+    await who.getByRole("menu").getByRole("menuitemradio", { name: new RegExp(`^${to}`) }).click();
+  };
+  await status("Online", "Invisible");
+  for (const p of others) await expect(listedIn(p, allied, name)).toHaveCount(0, { timeout: 10_000 });
+  await status("Invisible", "Online");
+  for (const p of others) await expect(listedIn(p, allied, name)).toHaveCount(1, { timeout: 10_000 });
+}
+
+/** A reply in the host's forum lights its row for `guest`, who may read it and,
+ *  without the permission, is told so instead of being let to write. */
+export async function forumNewsAndReadOnly(guest: Page, member: Page): Promise<void> {
+  const w = WORLD!;
+  const reply = (p: Page) => p.locator(".forum-reply-composer textarea");
+  const dot = row(guest, w.forum.name).locator(".channel-unread-dot");
+  await openChannel(guest, w.forum.name);
+  await openChannel(guest, w.text.name);
+  await expect(dot).toHaveCount(0);
+  await openChannel(member, w.forum.name);
+  await member.getByText(w.post).first().click();
+  await reply(member).fill(uniqueName("news"));
+  await member.locator(".forum-reply-send").click();
+  await expect(dot).toBeVisible({ timeout: 10_000 });
+  await openChannel(guest, w.forum.name);
+  await expect(dot).toHaveCount(0);
+  await guest.getByText(w.post).first().click();
+  await expect(reply(guest)).toBeEnabled();
+  await permit(w.forum.id, "messages.send", false);
+  try {
+    await expect(reply(guest)).toBeDisabled({ timeout: 10_000 });
+    await expect(reply(guest)).toHaveAttribute("placeholder", "You do not have permission to write here");
+  } finally {
+    await permit(w.forum.id, "messages.send", true);
+  }
+  await expect(reply(guest)).toBeEnabled({ timeout: 10_000 });
+}

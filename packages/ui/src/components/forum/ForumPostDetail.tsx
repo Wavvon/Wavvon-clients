@@ -36,6 +36,8 @@ interface Props {
   publicKey: string | null;
   isAdmin: boolean;
   canManagePosts: boolean;
+  /** Without `messages.send` the reply box is disabled and says so. */
+  canReply?: boolean;
   actions: ForumActions;
   onBack: () => void;
   hubUrl?: string;
@@ -134,10 +136,11 @@ function AttachmentList({ attachments, hubUrl = "" }: { attachments: (Attachment
 }
 
 export function ForumPostDetail({
-  postId, channelId, publicKey, isAdmin, canManagePosts, actions, onBack,
+  postId, channelId, publicKey, isAdmin, canManagePosts, canReply = true, actions, onBack,
   forumRequireTag, users, hubUrl, canAttach,
 }: Props) {
   const { t } = useTranslation();
+  const noReply = canReply ? undefined : t("composer.no_permission");
   const [post, setPost] = useState<PostDetail | null>(null);
   const [loading, setLoading] = useState(true);
   // The post could not be read, or could not be read again.
@@ -527,6 +530,7 @@ export function ForumPostDetail({
             placeholder={t("forum.detail.reply_placeholder")}
             value={replyBody}
             onChange={setReplyBody}
+            disabledReason={noReply}
             minHeight={3 * 21}
           />
           {canAttach && actions.uploadAttachment && (
@@ -561,14 +565,15 @@ export function ForumPostDetail({
           {/* One toolbar under the box, like the channel composer: tools on the
               left, the send action on the right. */}
           <div className="forum-reply-toolbar">
-            <EmojiPicker buttonClassName="composer-btn" onPick={(emoji) => setReplyBody((prev) => prev + emoji)} />
+            <EmojiPicker buttonClassName="composer-btn" disabledReason={noReply} onPick={(emoji) => setReplyBody((prev) => prev + emoji)} />
             {canAttach && actions.uploadAttachment && (
               <button
                 type="button"
                 className="composer-btn"
                 onClick={() => fileInputRef.current?.click()}
+                disabled={!!noReply}
                 aria-label={t("forum.detail.attach_file")}
-                title={t("forum.detail.attach_file")}
+                title={noReply ?? t("forum.detail.attach_file")}
               >
                 <PaperclipIcon size={18} />
               </button>
@@ -576,7 +581,8 @@ export function ForumPostDetail({
             <button
               className="btn-primary forum-reply-send"
               onClick={handleSendReply}
-              disabled={!replyBody.trim() || submitting}
+              disabled={!!noReply || !replyBody.trim() || submitting}
+              title={noReply}
             >
               {submitting ? t("forum.detail.sending") : t("forum.detail.reply")}
             </button>

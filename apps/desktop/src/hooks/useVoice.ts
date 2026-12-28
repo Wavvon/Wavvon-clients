@@ -1,3 +1,4 @@
+import type { VoiceChannelNameHint } from "@wavvon/ui";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useState, useEffect, useMemo, useRef } from "react";
@@ -102,7 +103,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
   const visitRef = useRef<VisitLease | null>(null);
   /** The hub of ours a visited room was entered from. */
   const [voiceVisitFrom, setVoiceVisitFrom] = useState<string | null>(null);
-  const [visitedRoomName, setVisitedRoomName] = useState<string | null>(null);
+  const [visitedRoomName, setVisitedRoomName] = useState<VoiceChannelNameHint | null>(null);
   const endVisit = () => {
     visitRef.current?.release();
     visitRef.current = null;
@@ -529,7 +530,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
       endVisit();
       visitRef.current = lease;
       setVoiceVisitFrom(lease ? from : null);
-      if (lease) setVisitedRoomName(channel!.name);
+      if (lease) setVisitedRoomName({ channelId, name: channel!.name });
       await invoke("voice_join", { channelId, visitId: lease?.linkId ?? null });
       if (voiceSoundsOn()) playVoiceTone("up");
       // The pipeline reads the saved threshold itself; the sub-threshold warning

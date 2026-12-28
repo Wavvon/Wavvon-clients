@@ -523,6 +523,8 @@ export function ContentArea({
     ? t(selectedChannel.allied.unreachable ? "alliance.view.owner_unreachable" : selectedChannel.allied.banned ? "alliance.channel.banned" : "alliance.channel.not_accessible", { hub: selectedChannel.allied.hub_name })
     : null;
 
+  const unreachableReason = closedNotice && t("alliance.channel.unreachable", { hub: selectedChannel!.allied!.hub_name });
+
   const eventsPanel = selectedChannel && (
     <EventsPanel
       channelId={selectedChannel.id}
@@ -604,7 +606,7 @@ export function ContentArea({
             channelId={selectedChannel.id}
             channelName={selectedChannel.name}
             channelDescription={selectedChannel.description}
-            can={(p) => (p === "forum.posts.create" && effectivePermissions ? effectivePermissions.has(p) : can(p))}
+            can={(p) => (p === "messages.send" ? may(p) : p === "forum.posts.create" && effectivePermissions ? effectivePermissions.has(p) : can(p))}
             myPubkey={publicKey}
             isAdmin={isAdmin && !selectedChannel.allied}
             actions={forumActions}
@@ -733,8 +735,7 @@ export function ContentArea({
             />
             {closedNotice && <p className="muted alliance-unreachable-note" role="status">{closedNotice}</p>}
             <ChannelComposer
-              sendDisabled={!!closedNotice}
-              disabledReason={may("messages.send") ? undefined : t("composer.no_permission")}
+              disabledReason={unreachableReason ?? (may("messages.send") ? undefined : t("composer.no_permission"))}
               channelName={selectedChannel.name}
               activeHubUrl={activeHub?.hub_url}
               inputText={inputText}

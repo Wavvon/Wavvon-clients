@@ -1,4 +1,5 @@
 import { useVoiceBarSlot } from "../../utils/voiceBarSlot";
+import type { VoiceChannelNameHint } from "../../hooks/useVoiceMoveUx";
 import { Avatar, avatarTone } from "../Avatar";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -112,10 +113,10 @@ interface Props {
   collapsedCategories: Record<string, Record<string, boolean>>;
   voicePartByChannel: Record<string, VoiceParticipant[]>;
   voiceChannelId: string | null;
-  /** Overrides the looked-up channel name for the voice HUD label — set from a
+  /** Overrides the looked-up channel name for the voice HUD label while in that channel — set from a
    *  voice_move push's `target_channel_name` (events.md §7.1), since a
    *  voice-only-presence destination may not be in the local channel list. */
-  voiceChannelNameHint?: string | null;
+  voiceChannelNameHint?: VoiceChannelNameHint | null;
   selfMuted: boolean;
   selfDeafened: boolean;
   /** Unmuted with VAD on, signal present, threshold never crossed. */
@@ -431,7 +432,7 @@ export function ChannelSidebar({
   const avatarByKey = useVoiceAvatars(voicePartByChannel, users, getChannelMembers);
   const voicePing = voiceLinkId ? pingByHub[voiceLinkId] : undefined;
   const visitedHub = alliedChannels.find((c) => c.id === voiceChannelId)?.allied?.hub_name;
-  const voiceChannelName = voiceChannelNameHint ?? (channels.find((c) => c.id === voiceChannelId) ?? alliedChannels.find((c) => c.id === voiceChannelId))?.name;
+  const voiceChannelName = voiceChannelNameHint?.channelId === voiceChannelId && voiceChannelNameHint ? voiceChannelNameHint.name : (channels.find((c) => c.id === voiceChannelId) ?? alliedChannels.find((c) => c.id === voiceChannelId))?.name;
 
   function resolveSoundboardChipName(pubkey: string): string {
     const known = users.find((u) => u.public_key === pubkey)?.display_name;

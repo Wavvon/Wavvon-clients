@@ -81,6 +81,7 @@ export function HubTopBar(p: HubTopBarProps) {
   );
 
   const hubIds = p.hubs.map((h) => h.hub_id);
+  const offlineHubIds = new Set(hubIds.filter((id) => p.pingByHub[id] === null));
   const badges = tabBadges(p.layout, hubIds, p.unreadByHub, p.mentionsByHub);
   const hubById = new Map(p.hubs.map((h) => [h.hub_id, h]));
   const tabs = p.layout.pinned.filter((id) => hubById.has(id) || p.layout.folders.some((f) => f.id === id));
@@ -108,7 +109,7 @@ export function HubTopBar(p: HubTopBarProps) {
 
   function hubTab(h: Hub) {
     const active = onChannels && h.hub_id === p.activeHubId;
-    const offline = p.pingByHub[h.hub_id] === null;
+    const offline = offlineHubIds.has(h.hub_id);
     const b = badges.tabs[h.hub_id];
     return (
       <SortableHubIcon key={h.hub_id} hubId={h.hub_id}>
@@ -194,22 +195,25 @@ export function HubTopBar(p: HubTopBarProps) {
                   const n = p.noticeByHub[h.hub_id];
                   const count = p.unreadByHub[h.hub_id] ?? 0;
                   const here = onChannels && h.hub_id === p.activeHubId;
+                  const offline = offlineHubIds.has(h.hub_id);
                   const ago = n ? formatRelative(Math.floor(n.at / 1000)) : "";
                   return (
                     <button
                       key={h.hub_id}
                       type="button"
                       role="menuitem"
-                      className={`hub-folder-item${here ? " here" : ""}`}
+                      className={`hub-folder-item${here ? " here" : ""}${offline ? " offline" : ""}`}
                       onClick={() => { setFolderOpen(null); p.onSwitchHub(h.hub_id); }}
                       onContextMenu={(e) => openContext(e, h)}
                     >
                       <Avatar src={h.hub_icon} name={h.hub_name} pubkey={h.hub_id} size={26} />
                       <span className="hub-folder-item-text">
                         <span className={count > 0 || here ? "strong" : undefined}>{h.hub_name}</span>
-                        {(here || (n && count > 0)) && (
-                          <span className={`hub-folder-item-sub${!here && n?.mention ? " mention" : ""}`}>
-                            {here
+                        {(offline || here || (n && count > 0)) && (
+                          <span className={`hub-folder-item-sub${!offline && !here && n?.mention ? " mention" : ""}`}>
+                            {offline
+                              ? t("hubs.not_answering")
+                              : here
                               ? t("hubs.you_are_here")
                               : t(n!.mention ? "hubs.mention_ago" : "hubs.messages_ago", { count, ago })}
                           </span>
@@ -309,6 +313,7 @@ export function HubTopBar(p: HubTopBarProps) {
           noticeByHub={p.noticeByHub}
           mentionsByHub={p.mentionsByHub}
           activeHubId={onChannels ? p.activeHubId : null}
+          offlineHubIds={offlineHubIds}
           voiceHubId={p.voiceHubId}
           onSwitchHub={p.onSwitchHub}
           onHubContextMenu={openContext}

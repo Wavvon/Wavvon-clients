@@ -4361,7 +4361,9 @@ select:focus-visible {
   opacity: 0.6;
 }
 
-.hub-tab.offline {
+.hub-tab.offline,
+.hub-drawer-row.offline .hub-drawer-open > :first-child,
+.hub-folder-item.offline > :first-child {
   opacity: 0.5;
 }
 

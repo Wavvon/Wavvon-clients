@@ -100,3 +100,21 @@ it("asks nothing for a channel nobody shares, a hub that is down or one too old"
     expect(state.members).toBeNull();
   }
 });
+
+it("shows only this hub's own members online while the owner does not answer", async () => {
+  const deps = { ...base(), users: [{ ...person("bea") as object, status: "away" }] as never, getMembers: async () => [person("ada"), person("bea")] };
+  let set!: (c: Channel) => void;
+  const Probe = () => {
+    const [channel, setChannel] = useState(deps.channel);
+    set = setChannel;
+    state = useSharedChannel({ ...deps, channel });
+    return null;
+  };
+  await act(async () => { root.render(<Probe />); });
+  const online = () => Object.fromEntries(state.members!.map((m) => [m.public_key, m.online]));
+  expect(online()).toEqual({ ada: true, bea: true });
+  await act(async () => { set(allied({ unreachable: true })); });
+  expect(online()).toEqual({ ada: false, bea: true });
+  await act(async () => { set(allied()); });
+  expect(online()).toEqual({ ada: true, bea: true });
+});

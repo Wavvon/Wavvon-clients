@@ -1,14 +1,15 @@
+import { forumUnread, type ForumNews } from "@wavvon/ui";
 import { useMemo, useRef } from "react";
 import { onIdentitySocketEvent } from "../platform/identityStatus";
 import type { RefObject } from "react";
 import {
   activeSession, getSession, sendSetStatusTo, listChannels, reauthorizeHub,
-  refreshHubInfo, listHubs, fetchVoiceRoster, fetchAllUsers, HubApiError, shareHomeHubs,
+  refreshHubInfo, listHubs, fetchAllUsers, HubApiError, shareHomeHubs,
 } from "@platform";
 import type { WsHandlers } from "@platform";
 import { classifyHubRefusal, playMentionPing, playSound, takeAppJoin, appSessionKey } from "@wavvon/core";
 import { addressedToMe, CHANNEL_ACCESS_CHANGED, CHANNEL_MEMBERS_CHANGED, CHANNEL_RESYNC, FORUM_CHANGED, notifyDelivery, POLL_DELETED, POLL_VOTES } from "@wavvon/ui";
-import type { Channel, Message, User, Hub, MeInfo, VoiceParticipant, NotifyMode } from "@shared/types";
+import type { Channel, Message, User, Hub, MeInfo, NotifyMode } from "@shared/types";
 import type { AppCloseEvent, AppLaunchEvent, AppOpenEvent, PresenceStatus } from "../types";
 import i18n from "@wavvon/i18n";
 import { PINS_CHANGED } from "../utils/pinsChanged";
@@ -39,7 +40,7 @@ export interface UseWsHandlersParams {
   /** Roles changed on the open hub: read `/me` again (own roles, and through
    *  them the composer's role list). */
   onRolesChanged: () => void;
-  setVoicePartByChannel: React.Dispatch<React.SetStateAction<Record<string, VoiceParticipant[]>>>;
+  loadVoiceRoster: () => Promise<void>;
   onDm: (raw: unknown) => void;
   onDmMemberChanged: (raw: unknown) => void;
   onDmDeliveryFailed: (raw: unknown) => void;
@@ -91,7 +92,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
     activeHubIdRef, hubsRef, viewRef, selectedChannelRef, meInfoRef, publicKeyRef,
     myPresenceRef, effectiveNotifyModeRef, mentionPingEnabledRef, whisperOptoutRef,
     setMessages, setStickToBottom, setNewWhileScrolledUp, bumpUnread,
-    setUsers, setChannels, setHubs, setActiveHubTimezone, onRolesChanged, setVoicePartByChannel,
+    setUsers, setChannels, setHubs, setActiveHubTimezone, onRolesChanged, loadVoiceRoster,
     onDm, onDmMemberChanged, onDmDeliveryFailed, onDmHubStatus, receiveTyping, onScreenShare, onStreamSocket,
     receiveSoundboardPlayed, handleStatusChange, setAssertiveAnnouncement, showHubError, onAnyMessageDeleted,
     loadHubDataRef, loadAlliancesRef, refreshOpenChannelRef, watchViewedRoomRef, voiceOnVoiceState, voiceOnVoiceZoneState, voiceOnVoiceZoneCreated,
@@ -188,6 +189,12 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
         if (msgHubId === activeHub && typeof m.channel_id === "string") {
           window.dispatchEvent(new CustomEvent(FORUM_CHANGED, { detail: m.channel_id }));
         }
+        if (msgHubId && typeof m.channel_id === "string" && forumUnread(m.event as ForumNews, {
+          mode: effectiveNotifyModeRef.current(msgHubId, m.channel_id),
+          me: publicKeyRef.current,
+          inActiveChannel: m.channel_id === selectedChannelRef.current?.id && viewRef.current === "channels",
+          dnd: myPresenceRef.current.status === "dnd",
+        })) bumpUnread(msgHubId, m.channel_id);
       } else if (type === "reactions_updated") {
         if (msgHubId !== activeHub) return;
         if (m.channel_id !== selectedChannelRef.current?.id) return;
@@ -265,7 +272,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
         if (open) resyncChannel(open.id);
         try { activeSession().ws?.requestStreamList(); } catch {}
         watchViewedRoomRef.current();
-        fetchVoiceRoster().then(setVoicePartByChannel).catch(() => {});
+        loadVoiceRoster().catch(() => {});
         window.dispatchEvent(new CustomEvent(CHANNEL_ACCESS_CHANGED));
       }
     },
@@ -360,7 +367,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       // the member roster (presence), and who's in which voice channel.
       listChannels().then(setChannels).catch(() => {});
       fetchAllUsers().then(setUsers).catch(() => {});
-      fetchVoiceRoster().then(setVoicePartByChannel).catch(() => {});
+      loadVoiceRoster().catch(() => {});
       void loadAlliancesRef.current();
       const open = selectedChannelRef.current;
       if (open) resyncChannel(open.id);

@@ -1849,7 +1849,6 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                   collapsedCategories={collapsedCategories}
                   onToggleCategoryCollapsed={toggleCategoryCollapsed}
                   voiceChannelNameHint={voiceChannelNameHint}
-                  setVoiceChannelNameHint={setVoiceChannelNameHint}
                   setVoiceMoveMenu={setVoiceMoveMenu}
                   hubDropdownOpen={hubDropdownOpen}
                   setHubDropdownOpen={setHubDropdownOpen}

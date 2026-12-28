@@ -1696,6 +1696,7 @@
   "hubs.tabs": "Hub fissati",
   "hubs.search": "Cerca",
   "hubs.you_are_here": "Sei qui",
+  "hubs.not_answering": "Non risponde",
   "hubs.mention_ago": "@menzione · {ago}",
   "hubs.folder_empty": "Nessun hub in questa cartella",
   "hubs.drawer.title": "I tuoi hub",

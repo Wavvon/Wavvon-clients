@@ -1,7 +1,8 @@
+import type { VoiceChannelNameHint } from "@wavvon/ui";
 import { useState, useEffect, useRef, useCallback } from "react";
 import type { RefObject } from "react";
 import type { VoiceEvent } from "@wavvon/sdk";
-import { activeSession, activeHubSupports, getMyChannelPermissions, fetchSoundboardAudioBytes, markSoundboardPlayed, fetchVoiceRoster, HubApiError } from "@platform";
+import { activeSession, activeHubSupports, getActiveHubId, getMyChannelPermissions, fetchSoundboardAudioBytes, markSoundboardPlayed, fetchVoiceRoster, HubApiError } from "@platform";
 import type { MyChannelPermissions } from "@platform";
 import { playSound, playVoiceTone, formatPubkey, isVoiceJoinNotGranted } from "@wavvon/core";
 import { CHANNEL_ACCESS_CHANGED, useBatchedAnnouncement, ROOM_MAP_ATTENUATION, heardSpeakers } from "@wavvon/ui";
@@ -50,8 +51,7 @@ export interface VoiceExtDeps {
   onKicked: (channelId: string) => void;
   /** Name the voice bar shows for a channel the open hub's list does not hold:
    *  a voice move's destination, or an ally's room once another hub is open. */
-  setVoiceChannelNameHint: (name: string | null) => void;
-  clearVoiceChannelNameHint: () => void;
+  setVoiceChannelNameHint: (hint: VoiceChannelNameHint | null) => void;
 }
 
 export interface UseVoiceParams {
@@ -276,7 +276,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
           setVoiceHands(null);
           setVoicePins(null);
           setMicBelowGate(false);
-          extRef.current.clearVoiceChannelNameHint();
+          extRef.current.setVoiceChannelNameHint(null);
           setSelfMuted(false);
           setSelfDeafened(false);
           showHubError(i18n.t("voice.connection_lost"));
@@ -447,10 +447,10 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
       }
       const { visit } = lease;
       voiceVisitRef.current = lease;
-      extRef.current.setVoiceChannelNameHint(channel!.name);
+      extRef.current.setVoiceChannelNameHint({ channelId: targetChannelId, name: channel!.name });
       await startVoiceSession(targetChannelId, (onChannel) => joinVisitRoom(visit, targetChannelId, onChannel));
     } catch (e) {
-      if (lease && voiceVisitRef.current === lease) { endVisit(); extRef.current.clearVoiceChannelNameHint(); }
+      if (lease && voiceVisitRef.current === lease) { endVisit(); extRef.current.setVoiceChannelNameHint(null); }
       if (e instanceof OwnerHubUnsupportedError) showHubError(i18n.t("voice.error.alliance_unsupported"));
       else if (lease === null && channel?.allied && isVoiceJoinNotGranted(e)) showHubError(i18n.t("voice.error.alliance_not_granted"));
       else showHubError(voiceErrorMessage(e));
@@ -477,7 +477,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     setVoiceHands(null);
     setVoicePins(null);
     setMicBelowGate(false);
-    extRef.current.clearVoiceChannelNameHint();
+    extRef.current.setVoiceChannelNameHint(null);
     setSelfMuted(false);
     setSelfDeafened(false);
     const me = meInfoRef.current;
@@ -553,6 +553,19 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     }
   }
 
+  // Counts who came and went. A roster asked for before the last of them would
+  // bring back whoever left while it was on its way, so it is asked again.
+  const movesRef = useRef(0);
+  async function loadRoster() {
+    const hub = getActiveHubId();
+    for (;;) {
+      const moves = movesRef.current;
+      const roster = await fetchVoiceRoster();
+      if (hub !== getActiveHubId()) return;
+      if (moves === movesRef.current) { setVoicePartByChannel(roster); return; }
+    }
+  }
+
   // The room open on screen without being in it: its hub tells who speaks, is
   // muted or has a camera on only to who watches it.
   const viewedRoomRef = useRef<string | null>(null);
@@ -561,7 +574,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     if (!viewed) return;
     activeSession().ws?.watchVoice(viewed);
     // How they were before we looked.
-    fetchVoiceRoster().then(setVoicePartByChannel).catch(() => {});
+    loadRoster().catch(() => {});
   }
   function viewRoom(channelId: string | null) {
     const was = viewedRoomRef.current;
@@ -584,6 +597,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     const m = raw as { type?: string; channel_id?: string; participants?: VoiceParticipant[]; participant?: VoiceParticipant; public_key?: string; speaking?: boolean; may_speak?: boolean; public_keys?: string[]; muted?: boolean; deafened?: boolean; camera?: boolean };
     if (!m.channel_id) return;
     const channelId = m.channel_id;
+    if (m.type === "voice_participant_left" || m.type === "voice_participant_joined") movesRef.current++;
 
     // The room (the SDK) answers `voice_joined`; what it says is read off it once joined.
     if (m.type === "voice_joined") {
@@ -803,6 +817,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     handleSetVoiceGain,
     voicePartByChannel,
     setVoicePartByChannel,
+    loadRoster,
     voicePoliteAnnouncement,
     roomZone,
     enableRoomMap,

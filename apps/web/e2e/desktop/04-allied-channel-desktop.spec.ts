@@ -1,8 +1,8 @@
 import { test, expect } from "@playwright/test";
 import { inviteLink } from "./helpers/hubLinks";
-import { chooseHomeHub, confirmInApp, expectInHub, newMemberPage, uniqueName, OWNER_NAME } from "../live/helpers/live";
+import { chooseHomeHub, confirmInApp, expectInHub, hubApi, newMemberPage, uniqueName, OWNER_NAME } from "../live/helpers/live";
 import {
-  asksForTheFloor, bannedAndLetBack, expectHears, expectInRoom, hostHub, losesAndGetsBack, memberOn, message, NO_ALLIANCE, openCameraOf, openChannel, person, roleOpensAndCloses, row, say, seesCrestOf,
+  asksForTheFloor, bannedAndLetBack, closedWhileDown, expectHears, forumNewsAndReadOnly, switchesRooms, vanishesFromRoom, expectInRoom, hostHub, losesAndGetsBack, memberOn, message, NO_ALLIANCE, openCameraOf, openChannel, person, roleOpensAndCloses, row, say, seesCrestOf,
   seesCameraFromOutside, shareScreen, transmitContinuously, watchShare, WORLD,
 } from "../live/helpers/alliance";
 import { backToChannels, becomeFriends, playsClip, refusesWhispers, whispers, writesPrivately } from "../live/helpers/alliedPeople";
@@ -178,6 +178,23 @@ test.describe.serial("desktop in allied channels", () => {
     }
   });
 
+  test("from room to room, invisible in one, and news in a forum", async ({ page, browser }) => {
+    const w = WORLD!;
+    const ada = await memberOn(browser, w.host, uniqueName("Ada"));
+    try {
+      await page.goto("/");
+      await expectInHub(page);
+      const own = uniqueName("den");
+      await hubApi(page, "/channels", { method: "POST", body: { name: own, channel_type: "voice" } });
+      await switchesRooms(desktop.page, me, own, ada.page, false);
+      await vanishesFromRoom(desktop.page, me, [ada.page, page]);
+      await desktop.page.getByRole("button", { name: "Leave voice" }).first().click();
+      await forumNewsAndReadOnly(desktop.page, ada.page);
+    } finally {
+      await ada.context.close();
+    }
+  });
+
   test("a raised hand gets the floor, and a crest from another hub shows", async ({ page, browser }) => {
     const w = WORLD!;
     const adaName = uniqueName("Ada");
@@ -216,14 +233,19 @@ test.describe.serial("desktop in allied channels", () => {
   test("the owner hub goes down and comes back", async ({ browser }) => {
     const w = WORLD!;
     const d = desktop.page;
+    const eveName = uniqueName("Eve");
+    const eve = await memberOn(browser, w.host, eveName);
     await openChannel(d, w.text.name);
+    await expect(d.locator(".user-list-item:not(.offline)", { hasText: eveName })).toBeVisible({ timeout: 10_000 });
     await hostHub("stop");
     try {
       await expect(d.getByText(`${w.host.name}, which hosts this channel, is not answering right now`, { exact: false })).toBeVisible({ timeout: 60_000 });
       await expect(row(d, w.text.name)).toBeDisabled();
+      await closedWhileDown(d, eveName);
       await d.screenshot({ path: "test-results/desktop-allied-down.png" });
     } finally {
       await hostHub("start");
+      await eve.context.close();
     }
     await expect(d.locator('form[aria-label="Compose message"] input[type=text]')).toBeVisible({ timeout: 60_000 });
     const ada = await memberOn(browser, w.host, uniqueName("Ada"));
@@ -259,6 +281,11 @@ test.describe.serial("desktop in allied channels", () => {
       desktop = await launchDesktopApp({ browserArgs: FAKE_MEDIA, home });
       desktop.page.setDefaultTimeout(20_000);
       await expect(desktop.page.locator(".top-bar-hubs:visible")).toContainText("2", { timeout: 60_000 });
+      await desktop.page.locator(".top-bar-hubs:visible").click();
+      await expect(desktop.page.locator(".hub-drawer-row.offline")).toHaveCount(1);
+      await expect(desktop.page.locator(".hub-drawer-row.offline")).toContainText(`${w.host.name}Not answering`);
+      await desktop.page.screenshot({ path: "test-results/desktop-hub-list.png" });
+      await desktop.page.keyboard.press("Escape");
       await openHost();
       await expect(desktop.page.getByRole("heading", { name: `${w.host.name} is not answering` })).toBeVisible();
       await desktop.page.screenshot({ path: "test-results/desktop-hub-away.png" });
