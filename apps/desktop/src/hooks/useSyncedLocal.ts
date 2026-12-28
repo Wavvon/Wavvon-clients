@@ -14,6 +14,14 @@ const KEYS = [APPEARANCE_KEY, LANGUAGE_CHOICE_KEY, MENTION_PING_KEY, VOICE_SOUND
 /** How often a change made here is looked for, as on web. */
 const POLL_MS = 5_000;
 
+/** Each setting as it was last received or sent. One that differs at the next
+ *  start was changed here just before the app closed. */
+const SEEN_KEY = "wavvon.syncedLocalSeen";
+
+function readSeen(): Record<string, string | null> {
+  try { return JSON.parse(localStorage.getItem(SEEN_KEY) ?? "{}") as Record<string, string | null>; } catch { return {}; }
+}
+
 /** Brings these settings from the person's other devices, then sends the ones
  *  changed here until the returned function is called. `onPulled` gets each
  *  key whose value came from another device, already in local storage. */
@@ -21,27 +29,36 @@ export function syncLocal(onPulled: (key: string) => void): () => void {
   let live = true;
   // The value the home hubs are known to hold, or were last sent.
   const known = new Map<string, string | null>();
+  const seen = readSeen();
+  const know = (key: string, value: string | null) => {
+    known.set(key, value);
+    if (seen[key] === value) return;
+    seen[key] = value;
+    localStorage.setItem(SEEN_KEY, JSON.stringify(seen));
+  };
   const send = (key: string) => {
     const value = localStorage.getItem(key);
     if (value === null || value === known.get(key)) return;
-    known.set(key, value);
+    know(key, value);
     invoke("synced_setting_set", { key, value })
       .catch(() => { /* the shell keeps it as unsent and tries again */ });
   };
   void (async () => {
     for (const key of KEYS) {
       const before = localStorage.getItem(key);
+      const changedHere = before !== null && key in seen && seen[key] !== before;
       const pulled = await invoke<string | null>("synced_setting_get", { key }).catch(() => undefined);
       if (!live) return;
-      // No home hub answered: only a change made from now on is sent.
-      if (pulled === undefined) known.set(key, before);
+      // Changed here before the app closed, or while it was asked: that is newer.
+      const keepOurs = changedHere || localStorage.getItem(key) !== before;
+      // No home hub answered: only a change made here is sent.
+      if (pulled === undefined) know(key, changedHere ? seen[key] : before);
       else {
-        known.set(key, pulled);
-        // Changed here while it was asked: that is newer.
-        if (pulled !== null && pulled !== before && localStorage.getItem(key) === before) {
+        if (pulled !== null && pulled !== before && !keepOurs) {
           localStorage.setItem(key, pulled);
           onPulled(key);
         }
+        know(key, pulled);
       }
       send(key);
     }

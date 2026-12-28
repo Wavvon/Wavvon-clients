@@ -51,6 +51,30 @@ describe("settings synced from local storage", () => {
     expect(shell.sent).toEqual([[VOICE_SOUNDS_KEY, "false"]]);
   });
 
+  it.each([false, true])("keeps and sends a change the app closed on before sending it (hub down: %s)", async (down) => {
+    localStorage.setItem(VOICE_SOUNDS_KEY, "1");
+    shell.held[VOICE_SOUNDS_KEY] = "1";
+    await open();
+    localStorage.setItem(VOICE_SOUNDS_KEY, "0");
+    stop();
+    shell.down = down;
+    const pulled = await open();
+    expect(localStorage.getItem(VOICE_SOUNDS_KEY)).toBe("0");
+    expect(pulled).not.toHaveBeenCalled();
+    expect(shell.sent).toEqual([[VOICE_SOUNDS_KEY, "0"]]);
+  });
+
+  it("takes another device's change made while this app was closed", async () => {
+    localStorage.setItem(VOICE_SOUNDS_KEY, "1");
+    shell.held[VOICE_SOUNDS_KEY] = "1";
+    await open();
+    stop();
+    shell.held[VOICE_SOUNDS_KEY] = "0";
+    await open();
+    expect(localStorage.getItem(VOICE_SOUNDS_KEY)).toBe("0");
+    expect(shell.sent).toEqual([]);
+  });
+
   it("does not push an old value over the others when no home hub answered", async () => {
     localStorage.setItem(VOICE_SOUNDS_KEY, "true");
     shell.down = true;

@@ -194,9 +194,7 @@ function adoptChannel(ch: RTCDataChannel): void {
   ch.binaryType = 'arraybuffer';
   ch.onmessage = (ev: MessageEvent<ArrayBuffer>) => scope.postMessage({ type: 'datagram', data: new Uint8Array(ev.data) });
   ch.onclose = () => {
-    if (rtcChannel !== ch) return;
-    if (channelOpen) scope.postMessage({ type: 'closed' });
-    else scope.postMessage({ type: 'failed' });
+    if (rtcChannel === ch) scope.postMessage({ type: 'closed' });
   };
   const opened = () => {
     if (rtcChannel !== ch) return;
