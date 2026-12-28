@@ -1,4 +1,4 @@
-use crate::hub_api::{read_answer, read_ok, typed_body, HubApi};
+use crate::hub_api::{read_answer, read_ok, typed_body, with_channel, HubApi};
 use crate::state::{active_api, AppState};
 use crate::types::{HubBranding, InfoResponse};
 use serde_json::Value;
@@ -746,13 +746,17 @@ pub(crate) async fn ban_user_cmd(
 pub(crate) async fn report_message(
     message_id: String,
     reason: Option<String>,
+    channel_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = active_api(&state)?;
     let body = ReportMessageBody { reason };
     hub.op_ok(|api| {
-        let (id, body) = (message_id.clone(), body.clone());
-        async move { api.report_message().id(id).body(body).send().await }
+        let (id, channel_id, body) = (message_id.clone(), channel_id.clone(), body.clone());
+        async move {
+            let req = api.report_message().id(id).body(body);
+            with_channel!(req, channel_id).send().await
+        }
     })
     .await?;
     Ok(())
@@ -1197,13 +1201,17 @@ pub(crate) async fn revoke_invite(code: String, state: State<'_, AppState>) -> R
 pub(crate) async fn get_user_profile(
     hub_url: String,
     pubkey: String,
+    channel_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
     let res = hub
         .op_ok(|api| {
-            let pubkey = pubkey.clone();
-            async move { api.get_user_profile().pubkey(pubkey).send().await }
+            let (pubkey, channel_id) = (pubkey.clone(), channel_id.clone());
+            async move {
+                let req = api.get_user_profile().pubkey(pubkey);
+                with_channel!(req, channel_id).send().await
+            }
         })
         .await?;
     res.json().map_err(|e| e.to_string())

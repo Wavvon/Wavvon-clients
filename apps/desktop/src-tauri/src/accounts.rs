@@ -657,6 +657,9 @@ fn teardown_live_sessions(state: &State<'_, AppState>) {
     for task in drained {
         task.abort();
     }
+    for (_, visit) in state.visits.lock().unwrap().drain() {
+        visit.end();
+    }
     *state.active_hub.lock().unwrap() = None;
     crate::local_store::save_active_hub_id(None);
 

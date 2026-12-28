@@ -97,7 +97,17 @@ pub(crate) async fn spawn_ws_task(
         )
         .await
         .map_err(|e| format!("WebSocket connect failed: {e}"))?;
+    run_socket(hub_id, hub_url, client, app).await
+}
 
+/// The socket of a session already signed in: a hub's, or a visit's to an
+/// ally's room, told apart by the id its events carry.
+pub(crate) async fn run_socket(
+    hub_id: String,
+    hub_url: String,
+    client: Client,
+    app: AppHandle,
+) -> Result<WsTask, String> {
     let mut stream = client.events(stream_options());
     if let Err(e) = stream.when_open(OPEN_TIMEOUT).await {
         // The web client holds the socket back for these sessions; failing
@@ -184,7 +194,7 @@ pub(crate) async fn spawn_ws_task(
                     if open != up {
                         up = open;
                         dispatch.status(up);
-                        if up {
+                        if up && !crate::visits::is_visit(&dispatch.hub_id) {
                             crate::identity_layer::spawn_share_home_hubs(&app);
                         }
                     }
@@ -800,6 +810,20 @@ impl Dispatcher {
                 "video-participants",
                 serde_json::json!({ "channel_id": channel_id, "pubkeys": pubkeys }),
             ),
+            Event::VideoRequestIn {
+                channel_id,
+                from_pubkey,
+                to_pubkey,
+                watch,
+            } => self.emit(
+                "video-request-in",
+                serde_json::json!({
+                    "channel_id": channel_id,
+                    "from_pubkey": from_pubkey,
+                    "to_pubkey": to_pubkey,
+                    "watch": watch,
+                }),
+            ),
             Event::VideoOfferIn {
                 channel_id,
                 from_pubkey,
@@ -931,6 +955,14 @@ impl Dispatcher {
                     "payload": m.payload,
                     "from_pubkey": m.from_pubkey,
                 }),
+            ),
+            Event::ChannelMembersChanged { channel_id } => self.emit(
+                "channel-members-changed",
+                serde_json::json!({ "channel_id": channel_id }),
+            ),
+            Event::ChannelResync { channel_id } => self.emit(
+                "channel-resync",
+                serde_json::json!({ "channel_id": channel_id }),
             ),
             Event::HubUpdated => self.emit("hub-updated", serde_json::json!({})),
             Event::ChannelsUpdated => self.emit("channels-updated", serde_json::json!({})),

@@ -1,12 +1,10 @@
-use crate::hub_api::{plain_json, typed_body};
+use crate::hub_api::{plain_json, typed_body, with_channel};
 use crate::state::{active_api, AppState};
 use serde::Deserialize;
 use serde_json::Value;
 use tauri::State;
 use wavvon_sdk::generated::types::{
-    CreateAllianceChannelEventBody, CreateAllianceChannelPollBody, CreateChannelPollBody,
-    CreateEventBody, CreateEventSquadRoomBody, RsvpAllianceChannelEventBody, RsvpEventBody,
-    VoteAllianceChannelPollBody, VotePollBody,
+    CreateChannelPollBody, CreateEventBody, CreateEventSquadRoomBody, RsvpEventBody, VotePollBody,
 };
 
 // =============================================================================
@@ -26,12 +24,16 @@ pub(crate) struct EventSlotInput {
 pub(crate) async fn delete_event(
     hub_url: String,
     event_id: String,
+    channel_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
     hub.op_ok(|api| {
-        let event_id = event_id.clone();
-        async move { api.delete_event().event_id(event_id).send().await }
+        let (event_id, channel_id) = (event_id.clone(), channel_id.clone());
+        async move {
+            let req = api.delete_event().event_id(event_id);
+            with_channel!(req, channel_id).send().await
+        }
     })
     .await?;
     Ok(())
@@ -66,14 +68,18 @@ pub(crate) async fn rsvp_event_hub(
     event_id: String,
     status: String,
     slot_id: Option<String>,
+    channel_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
     let body: RsvpEventBody =
         typed_body(serde_json::json!({ "status": status, "slot_id": slot_id }))?;
     hub.op_ok(|api| {
-        let (event_id, body) = (event_id.clone(), body.clone());
-        async move { api.rsvp_event().event_id(event_id).body(body).send().await }
+        let (event_id, channel_id, body) = (event_id.clone(), channel_id.clone(), body.clone());
+        async move {
+            let req = api.rsvp_event().event_id(event_id).body(body);
+            with_channel!(req, channel_id).send().await
+        }
     })
     .await?;
     Ok(())
@@ -142,12 +148,16 @@ pub(crate) async fn create_event_hub(
 pub(crate) async fn get_event(
     hub_url: String,
     event_id: String,
+    channel_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
     hub.op_ok(|api| {
-        let event_id = event_id.clone();
-        async move { api.get_event().event_id(event_id).send().await }
+        let (event_id, channel_id) = (event_id.clone(), channel_id.clone());
+        async move {
+            let req = api.get_event().event_id(event_id);
+            with_channel!(req, channel_id).send().await
+        }
     })
     .await?
     .json()
@@ -176,12 +186,16 @@ pub(crate) async fn get_event_assignments(
 pub(crate) async fn get_event_rsvps(
     hub_url: String,
     event_id: String,
+    channel_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
     hub.op_ok(|api| {
-        let event_id = event_id.clone();
-        async move { api.list_event_rsvps().event_id(event_id).send().await }
+        let (event_id, channel_id) = (event_id.clone(), channel_id.clone());
+        async move {
+            let req = api.list_event_rsvps().event_id(event_id);
+            with_channel!(req, channel_id).send().await
+        }
     })
     .await?
     .json()
@@ -226,13 +240,17 @@ pub(crate) async fn create_event_squad_rooms(
 pub(crate) async fn vote_poll(
     poll_id: String,
     option_ids: Vec<String>,
+    channel_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let hub = active_api(&state)?;
     let body = VotePollBody { option_ids };
     hub.op_ok(|api| {
-        let (poll_id, body) = (poll_id.clone(), body.clone());
-        async move { api.vote_poll().poll_id(poll_id).body(body).send().await }
+        let (poll_id, channel_id, body) = (poll_id.clone(), channel_id.clone(), body.clone());
+        async move {
+            let req = api.vote_poll().poll_id(poll_id).body(body);
+            with_channel!(req, channel_id).send().await
+        }
     })
     .await?;
 
@@ -246,8 +264,11 @@ pub(crate) async fn vote_poll(
     // into the flat `Poll` client type.
     let raw: serde_json::Value = hub
         .op_ok(|api| {
-            let poll_id = poll_id.clone();
-            async move { api.get_poll().poll_id(poll_id).send().await }
+            let (poll_id, channel_id) = (poll_id.clone(), channel_id.clone());
+            async move {
+                let req = api.get_poll().poll_id(poll_id);
+                with_channel!(req, channel_id).send().await
+            }
         })
         .await?
         .json()?;
@@ -387,245 +408,15 @@ pub(crate) async fn get_channel_polls(
 pub(crate) async fn delete_poll(
     hub_url: String,
     poll_id: String,
+    channel_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let hub = crate::state::api_for(&state, &hub_url)?;
     hub.op_ok(|api| {
-        let poll_id = poll_id.clone();
-        async move { api.delete_poll().poll_id(poll_id).send().await }
-    })
-    .await?;
-    Ok(())
-}
-
-// =============================================================================
-// Polls and events in an alliance channel (hub capabilities `alliance.polls`,
-// `alliance.events`): the active hub relays them to the hub owning the channel.
-// =============================================================================
-
-#[tauri::command]
-pub(crate) async fn list_alliance_polls(
-    alliance_id: String,
-    channel_id: String,
-    state: State<'_, AppState>,
-) -> Result<serde_json::Value, String> {
-    let hub = active_api(&state)?;
-    let rows = crate::paging::walk_pages_with(
-        move |cursor, limit| {
-            let (hub, alliance_id, channel_id) =
-                (hub.clone(), alliance_id.clone(), channel_id.clone());
-            async move {
-                hub.op_json::<Vec<Value>, _, _, _, _>(|api| {
-                    let (alliance_id, channel_id, cursor) =
-                        (alliance_id.clone(), channel_id.clone(), cursor.clone());
-                    async move {
-                        let mut req = api
-                            .list_alliance_channel_polls()
-                            .alliance_id(alliance_id)
-                            .channel_id(channel_id)
-                            .limit(limit);
-                        if let Some(c) = cursor {
-                            req = req.cursor(c);
-                        }
-                        req.send().await
-                    }
-                })
-                .await
-            }
-        },
-        crate::paging::field("id"),
-        "list_alliance_polls",
-    )
-    .await?;
-    Ok(serde_json::Value::Array(rows))
-}
-
-#[tauri::command]
-pub(crate) async fn create_alliance_poll(
-    id: uuid::Uuid,
-    alliance_id: String,
-    channel_id: String,
-    question: String,
-    options: Vec<String>,
-    state: State<'_, AppState>,
-) -> Result<serde_json::Value, String> {
-    let hub = active_api(&state)?;
-    let option_objects: Vec<serde_json::Value> = options
-        .iter()
-        .enumerate()
-        .map(|(i, text)| serde_json::json!({ "id": i.to_string(), "text": text }))
-        .collect();
-    let body: CreateAllianceChannelPollBody = typed_body(
-        serde_json::json!({ "id": id, "question": question, "options": option_objects }),
-    )?;
-    hub.op_ok(|api| {
-        let (alliance_id, channel_id, body) =
-            (alliance_id.clone(), channel_id.clone(), body.clone());
+        let (poll_id, channel_id) = (poll_id.clone(), channel_id.clone());
         async move {
-            api.create_alliance_channel_poll()
-                .alliance_id(alliance_id)
-                .channel_id(channel_id)
-                .body(body)
-                .send()
-                .await
-        }
-    })
-    .await?
-    .json()
-}
-
-/// Votes, then answers the poll as the channel's list shows it: an alliance
-/// has no single-poll route.
-#[tauri::command]
-pub(crate) async fn vote_alliance_poll(
-    alliance_id: String,
-    channel_id: String,
-    poll_id: String,
-    option_ids: Vec<String>,
-    state: State<'_, AppState>,
-) -> Result<serde_json::Value, String> {
-    let hub = active_api(&state)?;
-    let body = VoteAllianceChannelPollBody { option_ids };
-    hub.op_ok(|api| {
-        let (alliance_id, channel_id, poll_id, body) = (
-            alliance_id.clone(),
-            channel_id.clone(),
-            poll_id.clone(),
-            body.clone(),
-        );
-        async move {
-            api.vote_alliance_channel_poll()
-                .alliance_id(alliance_id)
-                .channel_id(channel_id)
-                .poll_id(poll_id)
-                .body(body)
-                .send()
-                .await
-        }
-    })
-    .await?;
-    let list = list_alliance_polls(alliance_id, channel_id, state).await?;
-    list.as_array()
-        .and_then(|a| {
-            a.iter()
-                .find(|p| p.get("id").and_then(Value::as_str) == Some(&poll_id))
-        })
-        .cloned()
-        .ok_or_else(|| "Poll not found".to_string())
-}
-
-#[tauri::command]
-pub(crate) async fn list_alliance_events(
-    alliance_id: String,
-    channel_id: String,
-    upcoming: Option<bool>,
-    limit: Option<i64>,
-    state: State<'_, AppState>,
-) -> Result<serde_json::Value, String> {
-    let hub = active_api(&state)?;
-    hub.op_ok(|api| {
-        let (alliance_id, channel_id) = (alliance_id.clone(), channel_id.clone());
-        async move {
-            let mut req = api
-                .list_alliance_channel_events()
-                .alliance_id(alliance_id)
-                .channel_id(channel_id);
-            if let Some(u) = upcoming {
-                req = req.upcoming(u);
-            }
-            if let Some(l) = limit {
-                req = req.limit(l);
-            }
-            req.send().await
-        }
-    })
-    .await?
-    .json()
-}
-
-#[tauri::command]
-#[allow(clippy::too_many_arguments)]
-pub(crate) async fn create_alliance_event(
-    id: uuid::Uuid,
-    alliance_id: String,
-    channel_id: String,
-    title: String,
-    description: String,
-    starts_at: i64,
-    ends_at: Option<i64>,
-    location: Option<String>,
-    reminder_minutes: Option<i64>,
-    slots: Option<Vec<EventSlotInput>>,
-    state: State<'_, AppState>,
-) -> Result<serde_json::Value, String> {
-    let hub = active_api(&state)?;
-    let mut body = serde_json::json!({
-        "id": id,
-        "title": title,
-        "description": description,
-        "starts_at": starts_at,
-    });
-    if let Some(ts) = ends_at {
-        body["ends_at"] = serde_json::Value::Number(ts.into());
-    }
-    if let Some(loc) = location {
-        body["location"] = serde_json::Value::String(loc);
-    }
-    if let Some(rm) = reminder_minutes {
-        body["reminder_minutes"] = serde_json::Value::Number(rm.into());
-    }
-    if let Some(slots) = slots {
-        body["slots"] = serde_json::Value::Array(
-            slots
-                .into_iter()
-                .map(|s| serde_json::json!({ "name": s.name, "capacity": s.capacity }))
-                .collect(),
-        );
-    }
-    let body: CreateAllianceChannelEventBody = typed_body(body)?;
-    hub.op_ok(|api| {
-        let (alliance_id, channel_id, body) =
-            (alliance_id.clone(), channel_id.clone(), body.clone());
-        async move {
-            api.create_alliance_channel_event()
-                .alliance_id(alliance_id)
-                .channel_id(channel_id)
-                .body(body)
-                .send()
-                .await
-        }
-    })
-    .await?
-    .json()
-}
-
-#[tauri::command]
-pub(crate) async fn rsvp_alliance_event(
-    alliance_id: String,
-    channel_id: String,
-    event_id: String,
-    status: String,
-    slot_id: Option<String>,
-    state: State<'_, AppState>,
-) -> Result<(), String> {
-    let hub = active_api(&state)?;
-    let body: RsvpAllianceChannelEventBody =
-        typed_body(serde_json::json!({ "status": status, "slot_id": slot_id }))?;
-    hub.op_ok(|api| {
-        let (alliance_id, channel_id, event_id, body) = (
-            alliance_id.clone(),
-            channel_id.clone(),
-            event_id.clone(),
-            body.clone(),
-        );
-        async move {
-            api.rsvp_alliance_channel_event()
-                .alliance_id(alliance_id)
-                .channel_id(channel_id)
-                .event_id(event_id)
-                .body(body)
-                .send()
-                .await
+            let req = api.delete_poll().poll_id(poll_id);
+            with_channel!(req, channel_id).send().await
         }
     })
     .await?;

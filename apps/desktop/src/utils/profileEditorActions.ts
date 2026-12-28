@@ -148,17 +148,6 @@ export function buildProfileEditorActions(hubs: Hub[]): ProfileEditorActions {
     saveDefaultProfile: (profile) => { void saveDefaultProfileAsync(profile); },
     pullDefaultProfile,
     listMyCertifications: () => invoke<MyCertification[]>("fetch_my_certs"),
-    // A hub that predates alliance discovery never sends the field, which
-    // hides the switch.
-    async loadFindableByAllies(hubId) {
-      const me = await invoke<{ findable_by_allies?: boolean }>("get_me_on_hub", { hubUrl: hubUrlFor(hubId) });
-      return me.findable_by_allies ?? null;
-    },
-    // An ally finds this member through the home-hub list the controller
-    // publishes when the home hubs are chosen, so the switch is all there is.
-    async saveFindableByAllies(hubId, value) {
-      await invoke("update_my_profile_on_hub", { hubUrl: hubUrlFor(hubId), profile: { findable_by_allies: value } });
-    },
     // A hub without the widget never sends the field, which hides the switch.
     async loadWidgetHidden(hubId) {
       const me = await invoke<{ widget_hidden?: boolean }>("get_me_on_hub", { hubUrl: hubUrlFor(hubId) });

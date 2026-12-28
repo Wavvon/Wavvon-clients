@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Dispatch, SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import type { DragEndEvent } from "@dnd-kit/core";
-import { ChannelSidebar, camerasOn, canOpenHubAdmin, useConfirm } from "@wavvon/ui";
+import { ChannelSidebar, camerasOn, canOpenHubAdmin } from "@wavvon/ui";
 import type { VoiceMoveMenuState, SoundboardChip, WhisperReplyBind, UnreadCounts } from "@wavvon/ui";
 import { formatPubkey, hubBannerUrl, type TreeNode } from "@wavvon/core";
 import { hasDraft } from "../utils/drafts";
@@ -12,8 +12,6 @@ import type {
   Channel,
   User,
   RoleInfo,
-  AllianceInfo,
-  AllianceSharedChannel,
   NotifyMode,
 } from "../types";
 import type { useVoice } from "../hooks/useVoice";
@@ -44,8 +42,7 @@ interface Props {
   hideSilenced: boolean;
   setHideSilenced: Dispatch<SetStateAction<boolean>>;
   silencedChannelIds: Set<string>;
-  userAlliances: AllianceInfo[];
-  allianceChannels: Record<string, AllianceSharedChannel[]>;
+  alliedChannels: Channel[];
   channelTree: TreeNode[];
   effectiveNotifyMode: (hubId: string, channelId: string) => NotifyMode;
   clearHubFirstNotify: (hubId: string) => void;
@@ -94,7 +91,7 @@ export function ChannelSidebarContainer({
   voiceChannelNameHint, setVoiceChannelNameHint, setVoiceMoveMenu,
   hubDropdownOpen, setHubDropdownOpen,
   hideSilenced, setHideSilenced, silencedChannelIds,
-  userAlliances, allianceChannels,
+  alliedChannels,
   channelTree, effectiveNotifyMode, clearHubFirstNotify,
   openHubAdmin, openHubAdminInvites, setShowQuickInvite,
   openCreateChannelUnder, onChannelContextMenu,
@@ -119,13 +116,8 @@ export function ChannelSidebarContainer({
   const canDo = (p: string) => isAdmin || myRoles.some((r) => r.permissions?.includes(p));
   const canUseSoundboard = isAdmin || myRoles.some((r) => r.permissions?.includes("voice.soundboard.use"));
   const { t } = useTranslation();
-  const { confirm, dialog } = useConfirm();
-
-  // Offered only where our own hub can mint the grant; the owning hub's half
-  // is checked at join time, by name.
   const activeHubUrl = hubLifecycle.hubs.find((h) => h.hub_id === hubLifecycle.activeHubId)?.hub_url ?? null;
   const { capabilities: caps, landing } = useHubInfo(activeHubUrl);
-  const allianceVoice = caps.includes("voice.alliance");
   const voiceChannelsOnly = caps.includes("channels.voice");
   // Separate grants only where the hub says so; elsewhere voice.join covers both.
   const mediaPerms = caps.includes("voice.media.permissions");
@@ -134,8 +126,6 @@ export function ChannelSidebarContainer({
   const canUseCamera = !mediaPerms || hasPerm("voice.camera");
 
   return (
-    <>
-    {dialog}
     <ChannelSidebar
       view={view}
       activeHubId={hubLifecycle.activeHubId}
@@ -147,7 +137,7 @@ export function ChannelSidebarContainer({
       collapsedCategories={collapsedCategories}
       voicePartByChannel={voice.voicePartByChannel}
       voiceChannelId={voice.voiceChannelId}
-      voiceChannelNameHint={voiceChannelNameHint}
+      voiceChannelNameHint={voiceChannelNameHint ?? voice.visitedRoomName}
       selfMuted={voice.selfMuted}
       selfDeafened={voice.selfDeafened}
       micBelowGate={voice.micBelowGate}
@@ -170,9 +160,7 @@ export function ChannelSidebarContainer({
       hubTimezone={hubLifecycle.activeHubTimezone}
       hideSilenced={hideSilenced}
       silencedChannelIds={silencedChannelIds}
-      userAlliances={userAlliances}
-      allianceChannels={allianceChannels}
-      selectedAllianceChannel={channelMessages.selectedAllianceChannel}
+      alliedChannels={alliedChannels}
       conversations={dms.conversations}
       selectedConversation={dms.selectedConversation}
       unreadDms={unreadCounts.unreadDms}
@@ -205,14 +193,6 @@ export function ChannelSidebarContainer({
           position: { x: e.clientX, y: e.clientY },
           currentChannelId: channelId,
         });
-      } : undefined}
-      onSelectAllianceChannel={channelMessages.selectAllianceChannel}
-      onJoinAllianceVoice={allianceVoice ? (a, c) => {
-        void voice.handleAllianceVoiceJoin(a.id, c.channel_id, (ownerHubUrl, channelName) => confirm({
-          title: t("alliance.voice.confirm.title", { channel: channelName }),
-          body: t("alliance.voice.confirm.body", { hub: ownerHubUrl }),
-          confirmLabel: t("alliance.voice.confirm.join"),
-        })).then((name) => { if (name) setVoiceChannelNameHint(name); });
       } : undefined}
       onSelectConversation={dms.selectConversation}
       onOpenFriends={openFriends}
@@ -255,6 +235,5 @@ export function ChannelSidebarContainer({
       soundboardPlayingClipId={soundboard.playingClipId}
       soundboardChips={voice.voiceChannelId ? soundboardChipsByChannel[voice.voiceChannelId] ?? [] : []}
     />
-    </>
   );
 }

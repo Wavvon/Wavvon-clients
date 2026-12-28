@@ -6,6 +6,7 @@ import { useScreenShare } from "./useScreenShare";
 import { VOICE_SOUNDS_KEY } from "./useSyncedLocal";
 import { useHubStreams } from "./useHubStreams";
 import { listenerScope } from "../utils/listenerScope";
+import type { VisitLease } from "../utils/allianceVisit";
 
 function voiceSoundsOn(): boolean {
   try { return localStorage.getItem(VOICE_SOUNDS_KEY) !== "0"; } catch { return true; }
@@ -24,17 +25,20 @@ interface UseVoiceParams {
   publicKey: string | null;
   /** Blocked people: you hear nothing from them. */
   silencedUsers: ReadonlySet<string>;
+  /** The open hub's channels and its allies'. */
+  channelsRef: React.RefObject<Channel[]>;
+  /** See useHubStreams: how an ally's room is reached. */
+  visitRoom: (channel: Channel) => Promise<VisitLease | "here" | null>;
 }
 
-export function useVoice({ activeHubId, selectedChannel, setError, setToast, publicKey, silencedUsers }: UseVoiceParams) {
+export function useVoice({ activeHubId, selectedChannel, setError, setToast, publicKey, silencedUsers, channelsRef, visitRoom }: UseVoiceParams) {
   useEffect(() => {
     invoke("voice_set_silenced", { pubkeys: [...silencedUsers] }).catch(() => {});
   }, [silencedUsers]);
   const publicKeyRef = useRef(publicKey);
   publicKeyRef.current = publicKey;
   const [voiceChannelId, setVoiceChannelId] = useState<string | null>(null);
-  // The hub carrying the call; unknown here on an alliance visit, whose
-  // owning hub need not be one of ours.
+  // The hub carrying the call, or the visit to an ally's.
   const [voiceHubId, setVoiceHubId] = useState<string | null>(null);
   const [selfMuted, setSelfMuted] = useState(false);
   const [selfDeafened, setSelfDeafened] = useState(false);
@@ -86,9 +90,15 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     [adminVoiceMutes],
   );
   const [showSharePicker, setShowSharePicker] = useState(false);
-  // The id voice events from an allied hub's socket carry while we are in a
-  // room there (alliance_voice_join); null on our own hubs.
-  const voiceVisitIdRef = useRef<string | null>(null);
+  // Held while in an ally's room, and the room's name, which the open hub's
+  // list no longer has once another hub is opened.
+  const visitRef = useRef<VisitLease | null>(null);
+  const [visitedRoomName, setVisitedRoomName] = useState<string | null>(null);
+  const endVisit = () => {
+    visitRef.current?.release();
+    visitRef.current = null;
+    setVisitedRoomName(null);
+  };
   // The channel a join is under way for: a repeated click must not send a
   // second `voice_join`, which makes the hub drop the first join's token.
   const joiningVoiceRef = useRef<string | null>(null);
@@ -128,12 +138,18 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
   const { sharing, startShare, stopShare, kbps: shareKbps, error: shareError, loadStreamLimits, audienceChoice: shareAudienceChoice, localStream: shareLocalStream } = useScreenShare(voiceHubId ?? activeHubId, voiceChannelId);
   const screenShareViewerRef = useRef<ScreenShareViewerRef | null>(null);
   const { hubStreams, openedStreams, openedIds, openStream, closeStream, streamsWebrtc } =
-    useHubStreams(activeHubId, screenShareViewerRef);
+    useHubStreams({
+      activeHubId,
+      viewerRef: screenShareViewerRef,
+      channelById: (id) => channelsRef.current.find((c) => c.id === id),
+      visitRoom,
+      onError: setError,
+    });
   // A hub without WebRTC streams cannot show its lives: say so rather than
   // let the click do nothing.
   const openStreamOrSay = useCallback((channelId: string, streamId: string) => {
     if (streamsWebrtc === false) setToast(i18n.t("voice.share.hub_too_old"));
-    else openStream(channelId, streamId);
+    else void openStream(channelId, streamId);
   }, [streamsWebrtc, openStream, setToast]);
 
   useEffect(() => {
@@ -458,7 +474,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     awaitingJoinRef.current = null;
     try {
       await invoke("voice_leave");
-      voiceVisitIdRef.current = null;
+      endVisit();
       setVoiceChannelId(null);
       setVoiceHubId(null);
       setSelfMuted(false);
@@ -486,12 +502,23 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
   async function joinVoiceNow(channelId: string) {
     // A join that was superseded while it waited has nothing left to do.
     if (joiningVoiceRef.current !== channelId) return;
+    const channel = channelsRef.current.find((c) => c.id === channelId);
+    let lease: VisitLease | null = null;
     try {
+      if (channel?.allied) {
+        // Before the old room goes: refused, the member stays where they are.
+        const got = await visitRoom(channel);
+        if (!got) return;
+        if (got !== "here") lease = got;
+      }
       // Unconditional: the shell refuses a second join while in voice, and
       // voiceChannelIdRef lags a join that has only just landed. Leaving when
       // not in voice is a no-op.
       await invoke("voice_leave");
-      await invoke("voice_join", { channelId });
+      endVisit();
+      visitRef.current = lease;
+      if (lease) setVisitedRoomName(channel!.name);
+      await invoke("voice_join", { channelId, visitId: lease?.linkId ?? null });
       if (voiceSoundsOn()) playVoiceTone("up");
       // The pipeline reads the saved threshold itself; the sub-threshold warning
       // needs the same value here, and nothing else loads it before Settings opens.
@@ -502,44 +529,16 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
       // instead of the move (#784). voice_joined or a refusal clears this.
       awaitingJoinRef.current = channelId;
     } catch (e) {
-      setError(String(e));
-    } finally {
-      if (joiningVoiceRef.current === channelId) joiningVoiceRef.current = null;
-    }
-  }
-
-  // Voice in an alliance channel (alliances.md, "Voice in alliance channels"):
-  // the owning hub's relay is the room, and the shell dials it directly.
-  // Returns the channel name the grant carries, for the voice bar.
-  async function handleAllianceVoiceJoin(
-    allianceId: string,
-    channelId: string,
-    confirmJoin: (ownerHubUrl: string, channelName: string) => Promise<boolean>,
-  ): Promise<string | null> {
-    if (voiceChannelId === channelId) return null;
-    try {
-      const minted = await invoke<{ owner_hub_url: string; channel_name: string }>("mint_alliance_voice_grant", {
-        allianceId,
-        channelId,
-      });
-      // The visitor dials the owning hub directly, so its operator sees this
-      // device's IP. Name the address before anything is signed over there.
-      if (!(await confirmJoin(minted.owner_hub_url, minted.channel_name))) return null;
-      // One session per identity per hub: the old room goes down first.
-      if (voiceChannelId) await handleVoiceLeave();
-      voiceVisitIdRef.current = await invoke<string>("alliance_voice_join", { channelId, minted });
-      if (voiceSoundsOn()) playVoiceTone("up");
-      return minted.channel_name;
-    } catch (e) {
-      voiceVisitIdRef.current = null;
+      if (lease && visitRef.current === lease) endVisit();
       setError(
         String(e) === "owner_hub_no_alliance_voice"
           ? i18n.t("voice.error.alliance_unsupported")
-          : isVoiceJoinNotGranted(e)
+          : !lease && channel?.allied && isVoiceJoinNotGranted(e)
             ? i18n.t("voice.error.alliance_not_granted")
-            : i18n.t("voice.error.join_refused", { reason: String(e) }),
+            : String(e),
       );
-      return null;
+    } finally {
+      if (joiningVoiceRef.current === channelId) joiningVoiceRef.current = null;
     }
   }
 
@@ -586,7 +585,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     awaitingJoinRef.current = null;
     setVoiceChannelId(channelId);
     setJoins((n) => n + 1);
-    setVoiceHubId(hubId.startsWith("alliance-visit:") ? null : hubId);
+    setVoiceHubId(hubId);
     setVoicePartByChannel((prev) => ({ ...prev, [channelId]: participants }));
     setMaySpeak(maySpeak);
     // Hands raised before we arrived: the push only covers what changes.
@@ -647,6 +646,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     try {
       await invoke("voice_leave");
     } catch {}
+    endVisit();
     setVoiceChannelId(null);
     setVoiceHubId(null);
   }
@@ -753,8 +753,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     toggleSelfMute,
     toggleSelfDeafen,
     handleVoiceJoin,
-    handleAllianceVoiceJoin,
-    voiceVisitIdRef,
+    visitedRoomName,
     handleVoiceLeave,
     refreshVoiceMutes,
     handleVoiceMuteMember,

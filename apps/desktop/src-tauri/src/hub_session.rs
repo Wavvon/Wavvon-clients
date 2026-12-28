@@ -536,16 +536,14 @@ pub(crate) async fn open_parked_socket(
     Ok(())
 }
 
-/// The base URL of a connected hub. Never the session token: the webview's
+/// The base URL of a connected hub, or of a visited one. Never the session token: the webview's
 /// own sockets take a URL from `get_hub_socket_url` instead.
 #[tauri::command]
 pub(crate) async fn get_hub_url(
     hub_id: String,
     state: State<'_, AppState>,
 ) -> Result<String, String> {
-    let hubs = state.hubs.lock().unwrap();
-    let s = hubs.get(&hub_id).ok_or("Hub not connected")?;
-    Ok(s.hub_url.clone())
+    Ok(crate::state::link(&state, &hub_id)?.0)
 }
 
 /// The socket URL the SDK would open for this hub's session: a single-use
@@ -557,10 +555,7 @@ pub(crate) async fn get_hub_socket_url(
     hub_id: String,
     state: State<'_, AppState>,
 ) -> Result<String, String> {
-    let client = {
-        let hubs = state.hubs.lock().unwrap();
-        hubs.get(&hub_id).ok_or("Hub not connected")?.client.clone()
-    };
+    let (_, client, _) = crate::state::link(&state, &hub_id)?;
     client.socket_url().await.map_err(|e| e.to_string())
 }
 

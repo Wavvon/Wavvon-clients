@@ -140,7 +140,8 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
           own: msg.sender === myPk,
           addressed,
           // Behind the direct messages the channel is open but not seen.
-          inActiveChannel: isActiveChannel && viewRef.current === "channels",
+          // One of two allied hubs brings what is read on the other.
+          inActiveChannel: m.channel_id === selCh?.id && viewRef.current === "channels",
           dnd: myPresenceRef.current.status === "dnd",
           focused: typeof document !== "undefined" && document.hasFocus(),
         });

@@ -337,9 +337,9 @@ export function AppModals(p: AppModalsProps) {
               setToast(String(e));
             }
           }}
-          onCreateEvent={holds(myRoles, "events.create") ? (channel) => setEventComposerChannelId(channel.id) : undefined}
+          onCreateEvent={contextMenu.channel.allied || holds(myRoles, "events.create") ? (channel) => setEventComposerChannelId(channel.id) : undefined}
           onCreatePoll={
-            isAdmin || myRoles.some((r) => r.permissions?.includes("messages.send"))
+            contextMenu.channel.allied || isAdmin || myRoles.some((r) => r.permissions?.includes("messages.send"))
               ? (channel) => setPollComposerChannelId(channel.id)
               : undefined
           }
