@@ -1,4 +1,4 @@
-import { fileKey, newId, sendIds, slowmodeRetryAfter } from "@wavvon/core";
+import { fileKey, newId, sendIds, withSent, slowmodeRetryAfter } from "@wavvon/core";
 import i18n from "@wavvon/i18n";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -211,7 +211,7 @@ export function useChannelMessages({
       // next channel load. The id dedupe is the one the socket handler
       // already applies, so the echo is a no-op when it arrives.
       if (sent && sent.channel_id === selectedChannelIdRef.current) {
-        setMessages((prev) => prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]);
+        setMessages((prev) => withSent(prev, sent));
       }
       taken.sent();
       setReplyTarget((current) => (current?.id === replyTarget?.id ? null : current));
@@ -247,7 +247,7 @@ export function useChannelMessages({
     const uploaded = await uploadFile(channelId, file, true);
     const sent = await sendMessage(newId(), channelId, "", [uploaded.id], replyTarget?.id);
     if (sent && sent.channel_id === selectedChannelIdRef.current) {
-      setMessages((prev) => prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]);
+      setMessages((prev) => withSent(prev, sent));
     }
     setReplyTarget(null);
     onMessageSent?.();
@@ -261,7 +261,7 @@ export function useChannelMessages({
     try {
       const sent = await sendIds.send(place, stickerId, (id) => sendMessage(id, channelId, "", undefined, undefined, stickerId));
       if (sent && sent.channel_id === selectedChannelIdRef.current) {
-        setMessages((prev) => prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]);
+        setMessages((prev) => withSent(prev, sent));
       }
     } catch (e) {
       // Only the answer was lost: the hub has already shown the sticker here.

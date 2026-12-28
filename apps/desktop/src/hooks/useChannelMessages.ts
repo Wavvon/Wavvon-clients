@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, type RefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { playMentionPing, playSound, slowmodeRetryAfter, fileKey, newId, sendIds } from "@wavvon/core";
+import { playMentionPing, playSound, slowmodeRetryAfter, fileKey, newId, sendIds, withSent } from "@wavvon/core";
 import { saveDraft, loadDraft, clearDraft, allianceDraftKey } from "../utils/drafts";
 import { MAX_ATTACHMENT_BYTES } from "../constants";
 import { takeText, addressedToMe, askConfirm, firstUnreadId as findFirstUnread, notifyDelivery, readFileAsB64, useJumpToMessage, useOlderPages, usePendingFiles, type PendingFilesState, type SelectedAllianceChannel, type StickerToSend } from "@wavvon/ui";
@@ -9,6 +9,7 @@ import { uploadAttachment } from "../utils/uploadAttachment";
 import { listenerScope } from "../utils/listenerScope";
 import type { Channel, Message, Attachment, AllianceInfo, AllianceSharedChannel, NotifyMode, PresenceStatus } from "../types";
 import i18n from "@wavvon/i18n";
+import { MENTION_PING_KEY } from "./useSyncedLocal";
 
 export interface ChannelMessagesParams {
   activeHubIdRef: RefObject<string | null>;
@@ -167,7 +168,7 @@ export function useChannelMessages({
   }, [view]);
 
   const [mentionPingEnabled, setMentionPingEnabledState] = useState<boolean>(() => {
-    try { return localStorage.getItem("wavvon.mentionPing") !== "0"; } catch { return true; }
+    try { return localStorage.getItem(MENTION_PING_KEY) !== "0"; } catch { return true; }
   });
   const mentionPingRef = useRef(mentionPingEnabled);
   const viewRef = useRef(view);
@@ -180,7 +181,7 @@ export function useChannelMessages({
   function setMentionPingEnabled(v: boolean) {
     setMentionPingEnabledState(v);
     mentionPingRef.current = v;
-    try { localStorage.setItem("wavvon.mentionPing", v ? "1" : "0"); } catch {}
+    try { localStorage.setItem(MENTION_PING_KEY, v ? "1" : "0"); } catch {}
   }
 
   function setInputText(v: string) {
@@ -487,7 +488,7 @@ export function useChannelMessages({
     if (messagesRef.current.some((m) => m.id === sendIds.failedId(place))) sendIds.forget(place);
     try {
       const msg = await sendIds.send(place, stickerId, (id) => invoke<Message>("send_message", { id, channelId, content: "", stickerId }));
-      setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+      setMessages((prev) => withSent(prev, msg));
     } catch (e) {
       // Only the answer was lost: the hub has already shown the sticker here.
       if (!messagesRef.current.some((m) => m.id === sendIds.failedId(place))) throw e;
@@ -525,7 +526,7 @@ export function useChannelMessages({
       taken.sent();
       if (seq === openSeqRef.current) setMessages((prev) => {
         if (prev.some((m) => m.id === msg.id)) return prev;
-        return [...prev, msg];
+        return withSent(prev, msg);
       });
     } catch (e) {
       // Only the answer was lost: the hub has already shown the message here.
@@ -563,7 +564,7 @@ export function useChannelMessages({
       replyTo: reply?.id ?? null,
     });
     setReplyTarget(null);
-    setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+    setMessages((prev) => withSent(prev, msg));
   }
 
   async function handleSendAllianceMessage() {

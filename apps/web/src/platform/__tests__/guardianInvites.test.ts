@@ -29,7 +29,7 @@ vi.mock("../commands/identity", () => ({ readOwnHomeHubs: async () => [] }));
 vi.mock("../commands/dms", () => ({
   createConversation,
   getDmMessages: async () => [],
-  sendDmMessage: vi.fn(async (_conv: string, p: unknown) => void sent.list.push(p)),
+  sendDmMessage: vi.fn(async (_conv: string, p: unknown) => { sent.list.push(p); return 40; }),
 }));
 const friends = vi.hoisted(() => ({ list: [] as { public_key: string; hub_url?: string }[] }));
 vi.mock("../commands/friends", () => ({ listFriends: async () => friends.list }));
@@ -86,7 +86,7 @@ describe("the master's invitation", () => {
   it("is sent as a DM naming this identity, and waits", async () => {
     await inviteGuardian(ANNA, "Anna");
     expect(sent.list).toEqual([expect.objectContaining({ guardian: { type: "invitation", identity_id: ME } })]);
-    expect(guardianInvites()).toEqual([{ friendId: ANNA, name: "Anna", invitedAt: expect.any(Number), accepted: false }]);
+    expect(guardianInvites()).toEqual([{ friendId: ANNA, name: "Anna", invitedAt: 40, accepted: false }]);
   });
 
   it("takes a verified acceptance from the friend asked", async () => {

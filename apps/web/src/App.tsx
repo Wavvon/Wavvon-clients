@@ -765,6 +765,12 @@ export default function App({ initialView }: AppProps = {}) {
           const first = ch.value.find((c) => !c.is_category && c.channel_type !== "banner" && c.channel_type !== "spawner");
           if (first) {
             setSelectedChannel(first);
+            // Opened, so read, like a channel that is clicked.
+            const openedHub = getActiveHubId();
+            if (openedHub) {
+              clearUnread(openedHub, first.id);
+              markChannelReadOn(openedHub, first.id).catch(() => {});
+            }
             // Load the auto-selected channel's history + subscribe. Without
             // this the message pane stays empty after a hub switch (only
             // handleSelectChannel fetched messages, and switching bypasses it).

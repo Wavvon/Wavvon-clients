@@ -460,7 +460,7 @@ pub(crate) async fn send_dm_guardian(
     content: String,
     guardian: wavvon_sdk::GuardianMessage,
     state: State<'_, AppState>,
-) -> Result<(), String> {
+) -> Result<i64, String> {
     let (dms, _) = home_dms(&state).await?;
     dms.send_with_id(
         &conversation_id,
@@ -472,7 +472,7 @@ pub(crate) async fn send_dm_guardian(
         },
     )
     .await
-    .map(|_| ())
+    .map(|sent| sent.created_at)
     .map_err(dm_err)
 }
 

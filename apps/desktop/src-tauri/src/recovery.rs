@@ -1248,7 +1248,11 @@ pub(crate) async fn recovery_current(
     let Some(a) = load_attempt() else {
         return Ok(None);
     };
-    let v = a.status(&call_opts(&state)).await.ok();
+    // Asked once: the page waits for this answer to show that a recovery is
+    // running at all, and it asks again by itself.
+    let mut opts = call_opts(&state);
+    opts.retry.max_attempts = 1;
+    let v = bounded(a.status(&opts)).await.and_then(Result::ok);
     Ok(Some(attempt_view(&a, v.as_ref())))
 }
 

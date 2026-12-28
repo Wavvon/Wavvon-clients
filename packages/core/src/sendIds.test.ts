@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { newId, SendIds } from "./sendIds";
+import { newId, SendIds, withSent } from "./sendIds";
 
 const V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const lost = async (id: string) => { throw new Error(id); };
@@ -86,5 +86,20 @@ describe("SendIds", () => {
     const ids = new SendIds();
     const [a, b] = await Promise.all([ids.send("c", "ok", sent), ids.send("c", "ok", sent)]);
     expect(a).not.toBe(b);
+  });
+});
+
+describe("withSent", () => {
+  const at = (id: string, created_at: number) => ({ id, created_at });
+  const list = [at("a", 1), at("b", 5), at("c", 5)];
+
+  it("puts a new message last, also within the same second", () => {
+    expect(withSent(list, at("d", 5)).map((m) => m.id)).toEqual(["a", "b", "c", "d"]);
+  });
+  it("puts an old one, sent again, where its time says", () => {
+    expect(withSent(list, at("d", 3)).map((m) => m.id)).toEqual(["a", "d", "b", "c"]);
+  });
+  it("leaves the list alone when the message is there", () => {
+    expect(withSent(list, at("b", 9))).toBe(list);
   });
 });

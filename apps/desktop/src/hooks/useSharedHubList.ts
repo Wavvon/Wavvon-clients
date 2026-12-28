@@ -4,8 +4,12 @@ import { PROFILE_PULL_MS, within } from "@wavvon/ui";
 import type { Hub } from "../types";
 
 export interface AwayHub {
+  hub_id: string;
   hub_name: string;
   hub_url: string;
+  error: string;
+  /** It answered, and `error` is why it will not let this person in. */
+  refused: boolean;
 }
 
 interface HubListSync {

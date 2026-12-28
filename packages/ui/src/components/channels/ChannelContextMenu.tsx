@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { Channel } from "@wavvon/core";
 import type { NotifyMode } from "../../types";
+import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 import { HoverSubmenu } from "../HoverSubmenu";
 import { MuteForItems } from "../layout/MuteForItems";
 
@@ -54,6 +55,7 @@ export function ChannelContextMenu({
   const { t } = useTranslation();
   const { x, y, channel } = menu;
   const menuRef = useRef<HTMLDivElement>(null);
+  useCloseOnEscape(onClose);
 
   // Clamp to the viewport after render, as MessageContextMenu does: opened
   // on a channel low in the sidebar, the menu ran past the bottom edge and

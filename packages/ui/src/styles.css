@@ -6918,6 +6918,8 @@ select:focus-visible {
 .context-menu-overlay {
   position: fixed;
   inset: 0;
+  /* A bar that centres its children (.top-bar) would shrink it to nothing. */
+  align-self: stretch;
   z-index: 2000;
 }
 
@@ -9714,8 +9716,9 @@ a.embed-title:hover {
 }
 
 /* Numbered, because people transcribe these by hand and lose their place. */
-.recovery-phrase {
+.recovery-phrase-words {
   display: grid;
+  list-style: none;
   grid-template-columns: repeat(4, 1fr);
   gap: 0 var(--space-4);
   counter-reset: phrase-word;
@@ -9726,20 +9729,24 @@ a.embed-title:hover {
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   padding: var(--space-4) var(--space-5);
-  margin-bottom: var(--space-5);
+  margin: 0 0 var(--space-2);
 }
 
-.recovery-phrase span {
+.recovery-phrase-words li {
   counter-increment: phrase-word;
   white-space: nowrap;
 }
 
-.recovery-phrase span::before {
+.recovery-phrase-words li::before {
   content: counter(phrase-word);
   display: inline-block;
   width: 2.2em;
   font-size: var(--text-xs);
   color: var(--text-faint);
+}
+
+@media (max-width: 480px) {
+  .recovery-phrase-words { grid-template-columns: repeat(2, 1fr); }
 }
 
 .onboarding-field {
@@ -12929,7 +12936,6 @@ button.activity-item:hover, button.activity-item:focus-visible { background: var
 .recovery-choice:has(input:checked) { border-color: var(--accent); background: var(--accent-wash); }
 .recovery-where,
 .recovery-enrol { display: flex; flex-direction: column; gap: var(--space-2); }
-.recovery-phrase-words { margin-bottom: var(--space-2); }
 .recovery-phrase-meta {
   list-style: none;
   padding: 0;

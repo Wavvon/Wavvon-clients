@@ -3,11 +3,12 @@ import { listen } from "@tauri-apps/api/event";
 import { useCallback, useState, useEffect, useMemo, useRef } from "react";
 import type { Channel, VoiceParticipant, VoiceMuteInfo, ScreenShareOpts } from "../types";
 import { useScreenShare } from "./useScreenShare";
+import { VOICE_SOUNDS_KEY } from "./useSyncedLocal";
 import { useHubStreams } from "./useHubStreams";
 import { listenerScope } from "../utils/listenerScope";
 
 function voiceSoundsOn(): boolean {
-  try { return localStorage.getItem("wavvon.voiceSounds") !== "0"; } catch { return true; }
+  try { return localStorage.getItem(VOICE_SOUNDS_KEY) !== "0"; } catch { return true; }
 }
 import { playSound, playVoiceTone, INITIAL_SUB_GATE_STATE, nextSubGateState, createPositionCoalescer, isVoiceJoinNotGranted, type PositionCoalescer } from "@wavvon/core";
 import i18n from "@wavvon/i18n";

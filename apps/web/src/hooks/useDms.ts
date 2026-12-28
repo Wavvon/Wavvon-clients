@@ -81,7 +81,7 @@ export function useDms({
     storageKey: accountKey("wavvon.dmUnopenedTold"),
     me: getActiveAccountId(),
     readAgain: readDmsAgain,
-    tell: (convId, ids) => sendDmMessage(convId, { content: i18n.t("dm.items.unopened_content"), unreadable: ids }),
+    tell: async (convId, ids) => { await sendDmMessage(convId, { content: i18n.t("dm.items.unopened_content"), unreadable: ids }); },
   });
   const { received, undelivered, markRead, askAgain } = useDmReadMarks({
     storageKey: accountKey("wavvon.dmReadUpTo"),

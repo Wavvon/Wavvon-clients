@@ -255,17 +255,17 @@ export async function sendDmMessage(
   conversation_id: string,
   plaintext: DmPlaintext,
   noDevicesKey = "identity.guardian_invite.no_devices",
-): Promise<void> {
+): Promise<number> {
   const sent = await sendIds.send(`dm-item/${conversation_id}`, plaintext, (id) => onDmHub(async (d) => {
     try {
-      await d.send(conversation_id, plaintext, { id });
-      return true;
+      return await d.send(conversation_id, plaintext, { id });
     } catch (e) {
-      if (e instanceof RecipientHasNoDevicesError) return false;
+      if (e instanceof RecipientHasNoDevicesError) return null;
       throw e;
     }
   }));
   if (!sent) throw new Error(i18n.t(noDevicesKey));
+  return sent.createdAt;
 }
 
 // ---- what the conversation shows about devices (multi-device-dms.md §7) ----

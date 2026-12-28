@@ -36,12 +36,12 @@ import {
   type PairingHost,
   type PairingOffer,
   type RefreshControlResult,
-  type WavvonClient,
+  WavvonClient,
 } from "@wavvon/sdk";
 import { activeIdentityKeys, loadIdentity } from "@identity/index";
 import { hubCall, asHubApiError, HubApiError } from "../http";
 import { clientForToken, SESSION_RETRY } from "../hubClients";
-import { activeKeyStore } from "../keyStore";
+import { activeKeyStore, keyStoreFor } from "../keyStore";
 import { rememberLinkIdleDays } from "../deviceDuties";
 import { activeSession, allSessions, type HubSession } from "../session";
 
@@ -399,6 +399,21 @@ export const refusePairingClaim = (host: PairingHost): Promise<void> => refusePa
 
 export const claimPairingOffer = (offer: PairingOffer, deviceLabel: string): Promise<ClaimedPairing> =>
   claimPairing(offer, deviceLabel, CALL);
+
+/** Publishes a device just linked on the first home hub that takes its key,
+ *  which hands it to the others. Done before the person is asked for a name: a
+ *  DM written meanwhile could never be read here. */
+export async function publishLinkedDevice(accountId: string, keys: PairedDevice["keys"], homeHubs: string[]): Promise<void> {
+  for (const hubUrl of homeHubs) {
+    try {
+      const client = new WavvonClient({ hubUrl, identity: keys, retry: { ...SESSION_RETRY, maxAttempts: 1 }, keyStore: keyStoreFor(accountId) });
+      await client.devices().ensurePublished();
+      return;
+    } catch (e) {
+      console.warn("[identity] the new device's key was not taken by", hubUrl, e);
+    }
+  }
+}
 
 export const waitForPairingComplete = (claimed: ClaimedPairing, signal?: AbortSignal): Promise<PairedDevice> =>
   awaitPairingComplete(claimed, { ...CALL, signal });

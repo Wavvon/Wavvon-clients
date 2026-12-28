@@ -77,16 +77,20 @@ static OPEN: Mutex<Option<(PathBuf, Arc<FileStore>)>> = Mutex::new(None);
 /// state per store, so two handles over one directory would not exclude each
 /// other.
 pub(crate) fn active() -> Result<Arc<dyn StateStore>, String> {
-    let dir = crate::accounts::active_account_dir()?;
+    Ok(of(crate::accounts::active_account_dir()?))
+}
+
+/// The store of the account at `dir`, under the same rule.
+pub(crate) fn of(dir: PathBuf) -> Arc<dyn StateStore> {
     let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((held, store)) = open.as_ref() {
         if *held == dir {
-            return Ok(store.clone());
+            return store.clone();
         }
     }
     let store = Arc::new(open_in(&dir));
     *open = Some((dir, store.clone()));
-    Ok(store)
+    store
 }
 
 #[cfg(test)]

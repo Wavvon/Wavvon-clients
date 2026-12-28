@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { NotificationsSettings, type NotificationValues } from "@wavvon/ui";
+import { VOICE_SOUNDS_KEY } from "../../hooks/useSyncedLocal";
 
 interface Props {
   mentionPingEnabled: boolean;
@@ -7,8 +8,6 @@ interface Props {
   hideBirthdays: boolean;
   onToggleHideBirthdays: () => void;
 }
-
-const VOICE_SOUNDS_KEY = "wavvon.voiceSounds";
 
 function voiceSoundsOn(): boolean {
   try { return localStorage.getItem(VOICE_SOUNDS_KEY) !== "0"; } catch { return true; }

@@ -247,6 +247,13 @@ pub(crate) async fn pairing_wait_complete(state: State<'_, AppState>) -> Result<
         let json = serde_json::to_string(&history).map_err(|e| e.to_string())?;
         std::fs::write(path, json).map_err(|e| e.to_string())?;
     }
+    // Now, not when the app opens the account: the person is asked for a name
+    // first, and a DM written meanwhile could never be read here.
+    if let Ok(dir) = crate::accounts::registered_account_dir(&account.id) {
+        crate::auth_creds::AuthCredentials::new(paired.identity.clone())
+            .publish_device_key(&home_hubs, &state.http_client, crate::key_store::of(dir))
+            .await;
+    }
     // The block list follows the identity: the new device starts with the
     // one the other devices synced. Best effort; it syncs again later.
     if let Ok(mut sync) = wavvon_sdk::prefs_blob::PrefsBlobSync::new(

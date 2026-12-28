@@ -100,6 +100,15 @@ export class SendIds {
 /** The chats' one; a composer that opens and closes keeps its own. */
 export const sendIds = new SendIds();
 
+/** `list` with `sent` where its time puts it: what is sent again may be an
+ *  old message, already followed by newer ones. */
+export function withSent<T extends { id: string; created_at: number }>(list: T[], sent: T): T[] {
+  if (list.some((m) => m.id === sent.id)) return list;
+  let at = list.length;
+  while (at > 0 && list[at - 1]!.created_at > sent.created_at) at--;
+  return [...list.slice(0, at), sent, ...list.slice(at)];
+}
+
 /** What makes a picked file the same one at the next attempt. */
 export function fileKey(f: File): [string, number, number] {
   return [f.name, f.size, f.lastModified];

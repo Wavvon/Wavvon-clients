@@ -850,8 +850,10 @@ async fn check_detached_while_away(state: &AppState, app: &AppHandle) {
             .authenticate(&hub_url, &state.http_client, Default::default())
             .await
         {
-            Err(crate::auth_creds::LoginError::Failed(body))
-                if crate::device_duties::is_detached_refusal(&body) => {}
+            Err(
+                crate::auth_creds::LoginError::Refused(body)
+                | crate::auth_creds::LoginError::Failed(body),
+            ) if crate::device_duties::is_detached_refusal(&body) => {}
             _ => continue,
         }
         mark_given_up();
