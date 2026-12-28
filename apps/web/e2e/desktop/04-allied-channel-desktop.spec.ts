@@ -183,7 +183,9 @@ test.describe.serial("desktop in allied channels", () => {
     const adaName = uniqueName("Ada");
     const ada = await memberOn(browser, w.host, adaName);
     try {
-      await asksForTheFloor(desktop.page, me, ada.page, adaName);
+      // The real microphone's silence is not sent; a clip is.
+      await asksForTheFloor(desktop.page, me, ada.page, adaName, () =>
+        playsClip({ page: desktop.page, name: me }, { page: ada.page, name: adaName }, w.clip));
       await desktop.page.getByRole("button", { name: /Leave|Disconnect/ }).first().click();
       await page.goto("/");
       await expectInHub(page);

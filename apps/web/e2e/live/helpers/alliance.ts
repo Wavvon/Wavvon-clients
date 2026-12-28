@@ -129,8 +129,9 @@ export async function bannedAndLetBack(guest: Page, guestName: string, member: P
 }
 
 /** `mod`, of the host, may give the floor; a guest asks for it and gets it.
- *  Neither is in the host's voice room before. */
-export async function asksForTheFloor(guest: Page, guestName: string, mod: Page, modName: string): Promise<void> {
+ *  Neither is in the host's voice room before. `sound` makes the guest send
+ *  something where silence is not transmitted. */
+export async function asksForTheFloor(guest: Page, guestName: string, mod: Page, modName: string, sound?: () => Promise<void>): Promise<void> {
   const room = WORLD!.voice.name;
   const soon = { timeout: 10_000 };
   await ask("moderator", { name: modName });
@@ -152,6 +153,7 @@ export async function asksForTheFloor(guest: Page, guestName: string, mod: Page,
     await expect(guest.getByRole("button", { name: "Lower hand" })).toBeVisible(soon);
     await tile.getByRole("button", { name: "Give the floor" }).click(soon);
     await expect(guest.getByRole("button", { name: /Raise hand|Lower hand/ })).toHaveCount(0, soon);
+    await sound?.();
     await expectHears(mod);
   } finally {
     await ask("talk", { power: "0" });
