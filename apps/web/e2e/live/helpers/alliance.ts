@@ -1,4 +1,4 @@
-import { expect, type Browser, type Page } from "@playwright/test";
+import { expect, type Browser, type Locator, type Page } from "@playwright/test";
 import { newMemberPage, uniqueName } from "./live";
 
 interface AlliedHub { url: string; name: string; invite: string }
@@ -53,6 +53,79 @@ export async function roleOpensAndCloses(page: Page, name: string): Promise<void
   await expect(row(page, channel)).toBeDisabled({ timeout: 5_000 });
   await expect(message(page, text)).toHaveCount(0);
   await expect(composer).toHaveCount(0);
+}
+
+const ask = async (path: string, query: Record<string, string>) => {
+  const res = await fetch(`${WORLD!.control}/${path}?${new URLSearchParams(query)}`);
+  expect(res.ok, await res.text()).toBe(true);
+};
+/** What the host lets everyone from an ally do in one of its channels. */
+export const permit = (channel: string, permission: string, ok: boolean) => ask("permit", { channel, permission, ok: String(ok) });
+export const ban = (name: string, on: boolean) => ask("ban", { name, on: String(on) });
+
+const box = (page: Page) => page.locator("form[aria-label=\"Compose message\"] input[type=text]");
+
+/** The host takes things away from `guest` under their eyes and `member`'s, one
+ *  of its own: each control stays, says why it is off, and is back with the
+ *  permission. Both are in the host's voice room. */
+export async function losesAndGetsBack(guest: Page, guestName: string, member: Page): Promise<void> {
+  const w = WORLD!;
+  const soon = { timeout: 10_000 };
+  const off = async (button: Locator, why: string) => {
+    await expect(button).toBeDisabled(soon);
+    await expect(button).toHaveAttribute("title", why);
+  };
+
+  await guest.getByRole("button", { name: "Turn on camera" }).click();
+  const tile = member.locator(".voice-tile", { hasText: guestName });
+  await expect(tile.locator(".cam-badge")).toBeVisible({ timeout: 30_000 });
+  await shareScreen(guest);
+  await expect(member.locator(".live-chip")).toHaveCount(1, { timeout: 30_000 });
+  await permit(w.voice.id, "voice.camera", false);
+  await permit(w.voice.id, "voice.screen_share", false);
+  await off(guest.locator(".voice-media-bar .voice-dock-group.self button").nth(2), "You do not have permission to use the camera in this room");
+  await off(guest.locator(".voice-media-bar .voice-dock-group.media button").first(), "You do not have permission to share your screen in this room");
+  await expect(tile.locator(".cam-badge")).toHaveCount(0, soon);
+  await expect(member.locator(".live-chip")).toHaveCount(0, soon);
+
+  await permit(w.voice.id, "voice.join", false);
+  await expect(guest.locator(".voice-status-room")).toHaveCount(0, soon);
+  await expect(guest.getByText("removed from the voice", { exact: false }).first()).toBeVisible(soon);
+  await off(guest.locator(".voice-room-join-btn"), "You do not have permission to join this room");
+  await expect(tile).toHaveCount(0, soon);
+  for (const p of ["voice.join", "voice.camera", "voice.screen_share"]) await permit(w.voice.id, p, true);
+  await expect(guest.locator(".voice-room-join-btn")).toBeEnabled(soon);
+
+  await openChannel(guest, w.text.name);
+  await openChannel(member, w.text.name);
+  await permit(w.text.id, "messages.send", false);
+  await expect(box(guest)).toBeDisabled(soon);
+  await expect(box(guest)).toHaveAttribute("placeholder", "You do not have permission to write here");
+  await permit(w.text.id, "messages.send", true);
+  await expect(box(guest)).toBeEnabled(soon);
+}
+
+/** Banned by the host, a guest sees the channel close and why; the ban over,
+ *  they are back in it and in its list. */
+export async function bannedAndLetBack(guest: Page, guestName: string, member: Page): Promise<void> {
+  const w = WORLD!;
+  const soon = { timeout: 10_000 };
+  await openChannel(guest, w.text.name);
+  await openChannel(member, w.text.name);
+  await expect(person(member, guestName)).toBeVisible(soon);
+  await ban(guestName, true);
+  await expect(guest.getByText(`${w.host.name} has banned you from this channel`).first()).toBeVisible(soon);
+  await expect(row(guest, w.text.name)).toBeDisabled();
+  await expect(box(guest)).toHaveCount(0);
+  await expect(guest.locator(".user-list-item")).toHaveCount(0);
+  await expect(person(member, guestName)).toHaveCount(0, soon);
+  await ban(guestName, false);
+  await expect(row(guest, w.text.name)).toBeEnabled(soon);
+  await openChannel(guest, w.text.name);
+  await expect(person(member, guestName)).toBeVisible(soon);
+  const back = uniqueName("back");
+  await say(guest, back);
+  await expect(message(member, back)).toHaveCount(1, soon);
 }
 
 export const row = (page: Page, name: string) => page.locator(".channel-item", { hasText: name });

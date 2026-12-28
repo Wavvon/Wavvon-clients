@@ -38,6 +38,8 @@ test("a visitor hears, watches and shares in the allied hub's room", async ({ pa
     await expectHears(page);
     await openChannel(ada, w.voice.name);
     await expectHears(ada);
+    // A visitor has a face in the channel list too.
+    await expect(ada.locator(".channel-item-wrap", { has: row(ada, w.voice.name) }).locator(".avatar-img")).toBeVisible();
 
     // Cameras, each way.
     await page.getByRole("button", { name: "Turn on camera" }).click();

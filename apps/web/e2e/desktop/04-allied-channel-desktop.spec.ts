@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { inviteLink } from "./helpers/hubLinks";
 import { chooseHomeHub, confirmInApp, expectInHub, newMemberPage, uniqueName, OWNER_NAME } from "../live/helpers/live";
 import {
-  expectHears, expectInRoom, hostHub, memberOn, message, NO_ALLIANCE, openCameraOf, openChannel, person, roleOpensAndCloses, row, say,
+  bannedAndLetBack, expectHears, expectInRoom, hostHub, losesAndGetsBack, memberOn, message, NO_ALLIANCE, openCameraOf, openChannel, person, roleOpensAndCloses, row, say,
   seesCameraFromOutside, shareScreen, transmitContinuously, watchShare, WORLD,
 } from "../live/helpers/alliance";
 import { backToChannels, becomeFriends, playsClip, refusesWhispers, whispers, writesPrivately } from "../live/helpers/alliedPeople";
@@ -159,6 +159,23 @@ test.describe.serial("desktop in allied channels", () => {
       await context.close();
     }
     await expect(d.locator(".ss-overlay")).toHaveCount(0, { timeout: 15_000 });
+  });
+
+  test("what the host takes away is off with the reason, a ban included", async ({ browser }) => {
+    const w = WORLD!;
+    const { context, page: ada } = await memberOn(browser, w.host, uniqueName("Ada"));
+    try {
+      await openChannel(ada, w.voice.name);
+      await openChannel(desktop.page, w.voice.name);
+      await row(desktop.page, w.voice.name).dblclick();
+      await expectInRoom(desktop.page, w.voice.name);
+      await row(ada, w.voice.name).dblclick();
+      await expectInRoom(ada, w.voice.name);
+      await losesAndGetsBack(desktop.page, me, ada);
+      await bannedAndLetBack(desktop.page, me, ada);
+    } finally {
+      await context.close();
+    }
   });
 
   test("someone met in an allied channel is written to in private and befriended", async ({ browser }) => {

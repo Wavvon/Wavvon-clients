@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
-import { expectInHub, uniqueName } from "./helpers/live";
-import { hostHub, memberOn, message, NO_ALLIANCE, openChannel, row, say, WORLD } from "./helpers/alliance";
+import { confirmInApp, expectInHub, uniqueName, OWNER_NAME } from "./helpers/live";
+import { expectInRoom, hostHub, memberOn, message, NO_ALLIANCE, openChannel, row, say, WORLD } from "./helpers/alliance";
 
 // P63 — the hub that owns the channel goes down under the people using it. The
 // channel stays listed and says so, their own hub goes on, and it is live
@@ -44,5 +44,40 @@ test("the owner hub is killed and comes back", async ({ page, browser }) => {
     await expect(message(page, after)).toBeVisible({ timeout: 10_000 });
   } finally {
     await cam.context.close();
+  }
+});
+
+test("the owner hub goes down under someone in its voice room", async ({ page, browser }) => {
+  test.setTimeout(240_000);
+  const w = WORLD!;
+  const ada = await memberOn(browser, w.host, uniqueName("Ada"));
+  const inRoom = ada.page.locator(".channel-item-wrap", { has: row(ada.page, w.voice.name) }).getByText(OWNER_NAME);
+  try {
+    await page.goto("/");
+    await expectInHub(page);
+    await row(page, w.voice.name).dblclick();
+    await confirmInApp(page);
+    await expectInRoom(page, w.voice.name);
+    await expect(inRoom).toBeVisible({ timeout: 10_000 });
+    await page.locator(".top-bar-hubs:visible").click();
+    await expect(page.locator(".hub-tab-voice").first()).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await hostHub("stop");
+    try {
+      await expect(page.locator(".voice-footer-dot:not(.down)")).toHaveCount(0, { timeout: 5_000 });
+    } finally {
+      await hostHub("start");
+    }
+    // Both sides end up saying the same thing: nobody is left behind as a ghost.
+    await expect(row(page, w.voice.name)).toBeEnabled({ timeout: 60_000 });
+    await expect.poll(async () => {
+      const here = await page.locator(".voice-footer-dot:not(.down)").count();
+      return here === await inRoom.count();
+    }, { timeout: 60_000, intervals: [5_000] }).toBe(true);
+    if (await page.locator(".voice-status-room").count()) await page.getByRole("button", { name: /Leave|Disconnect/ }).first().click();
+    await expect(inRoom).toHaveCount(0, { timeout: 10_000 });
+  } finally {
+    await ada.context.close();
   }
 });
