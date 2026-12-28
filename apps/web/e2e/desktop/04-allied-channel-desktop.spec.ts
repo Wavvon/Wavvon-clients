@@ -1,10 +1,11 @@
 import { test, expect } from "@playwright/test";
 import { inviteLink } from "./helpers/hubLinks";
-import { confirmInApp, expectInHub, uniqueName, OWNER_NAME } from "../live/helpers/live";
+import { chooseHomeHub, confirmInApp, expectInHub, newMemberPage, uniqueName, OWNER_NAME } from "../live/helpers/live";
 import {
   expectHears, expectInRoom, hostHub, memberOn, message, NO_ALLIANCE, openCameraOf, openChannel, person, roleOpensAndCloses, row, say,
   seesCameraFromOutside, shareScreen, transmitContinuously, watchShare, WORLD,
 } from "../live/helpers/alliance";
+import { backToChannels, becomeFriends, playsClip, refusesWhispers, whispers, writesPrivately } from "../live/helpers/alliedPeople";
 import { tourForum, tourText } from "../live/helpers/alliedTour";
 import { attachDesktopOnFailure, launchDesktopApp, type DesktopApp } from "./helpers/desktopApp";
 import { createDesktopIdentity, joinHub } from "./helpers/onboardDesktop";
@@ -140,6 +141,13 @@ test.describe.serial("desktop in allied channels", () => {
       await expect(ada.getByRole("button", { name: /Stop (sharing|screen)/i }).first()).toBeVisible();
       await watchShare(d);
 
+      const [mine, hers] = [{ page: d, name: me }, { page: ada, name: adaName }];
+      await whispers(mine, hers);
+      await whispers(hers, mine);
+      await refusesWhispers(mine, hers);
+      await playsClip(mine, hers, w.clip);
+      await playsClip(hers, mine, w.clip);
+
       await d.getByRole("button", { name: "Leave voice" }).first().click();
       await expect(d.locator(".voice-status-room")).toHaveCount(0);
       await row(d, w.voice.name).dblclick();
@@ -151,6 +159,21 @@ test.describe.serial("desktop in allied channels", () => {
       await context.close();
     }
     await expect(d.locator(".ss-overlay")).toHaveCount(0, { timeout: 15_000 });
+  });
+
+  test("someone met in an allied channel is written to in private and befriended", async ({ browser }) => {
+    const w = WORLD!;
+    const name = uniqueName("Ada");
+    const ada = await newMemberPage(browser, name, { url: w.host.url, inviteCode: w.host.invite });
+    try {
+      await chooseHomeHub(desktop.page, w.home.url);
+      const [mine, hers] = [{ page: desktop.page, name: me }, { page: ada.page, name }];
+      await writesPrivately(mine, hers);
+      await becomeFriends(mine, hers);
+      await backToChannels(desktop.page);
+    } finally {
+      await ada.context.close();
+    }
   });
 
   test("the owner hub goes down and comes back", async ({ browser }) => {

@@ -420,6 +420,7 @@ export function ChannelSidebar({
   const activeHub = hubs.find((h) => h.hub_id === activeHubId);
   const avatarByKey = useMemo(() => new Map(users.map((u) => [u.public_key, u.avatar])), [users]);
   const activePing = activeHubId ? pingByHub[activeHubId] : undefined;
+  const visitedHub = alliedChannels.find((c) => c.id === voiceChannelId)?.allied?.hub_name;
   const voiceChannelName = voiceChannelNameHint ?? (channels.find((c) => c.id === voiceChannelId) ?? alliedChannels.find((c) => c.id === voiceChannelId))?.name;
 
   function resolveSoundboardChipName(pubkey: string): string {
@@ -526,8 +527,8 @@ export function ChannelSidebar({
   }
 
   /** What only the hub that owns the channel may do is shown, disabled. */
-  function ownerOnly(c: Channel): string | undefined {
-    return c.allied ? t("alliance.channel.owner_only", { hub: c.allied.hub_name }) : undefined;
+  function ownerOnly(c: Channel, what: "owner_only" | "settings_owner_only"): string | undefined {
+    return c.allied ? t(`alliance.channel.${what}`, { hub: c.allied.hub_name }) : undefined;
   }
 
   /** `index` is the row's place among all of them, for the arrow keys. */
@@ -551,9 +552,9 @@ export function ChannelSidebar({
         onContextMenu={(e) => { e.stopPropagation(); onChannelContextMenu(e, n.node); }}
         onKeyDown={(e) => handleChannelKeyDown(e, index)}
         onAdd={() => onOpenCreateChannel(n.node.id, false)}
-        addDisabledReason={ownerOnly(n.node) ?? createReason}
+        addDisabledReason={ownerOnly(n.node, "owner_only") ?? createReason}
         onSettings={(canOpenChannelSettings ?? isAdmin) && onOpenChannelSettings ? (_e) => onOpenChannelSettings!(n.node) : undefined}
-        settingsDisabledReason={ownerOnly(n.node)}
+        settingsDisabledReason={ownerOnly(n.node, "settings_owner_only")}
         onFocusSubtree={n.depth >= DRILL_DEPTH ? () => handleFocusSubtree(n.node) : undefined}
         focusSubtreeLabel={t("channel.sidebar.drill_in", { name: n.node.name })}
       />
@@ -609,7 +610,7 @@ export function ChannelSidebar({
         onContextMenu={(e) => { e.stopPropagation(); onChannelContextMenu(e, n.node); }}
         onKeyDown={(e) => handleChannelKeyDown(e, index)}
         onSettings={(canOpenChannelSettings ?? isAdmin) && onOpenChannelSettings ? (_e) => onOpenChannelSettings!(n.node) : undefined}
-        settingsDisabledReason={ownerOnly(n.node)}
+        settingsDisabledReason={ownerOnly(n.node, "settings_owner_only")}
         onParticipantContextMenu={onParticipantContextMenu ? (e, p) => onParticipantContextMenu(e, p, n.node.id) : undefined}
       />
     );
@@ -998,6 +999,7 @@ export function ChannelSidebar({
                           whisperOptout={whisperOptout}
                           onSetWhisperOptout={onSetWhisperOptout}
                           onListWhisperRoles={onListWhisperRoles}
+                          roomOnlyReason={visitedHub && t("voice.whisper.allied_room_only", { hub: visitedHub })}
                           whisperReplyBind={whisperReplyBind}
                           onSetWhisperReplyBind={onSetWhisperReplyBind}
                         />

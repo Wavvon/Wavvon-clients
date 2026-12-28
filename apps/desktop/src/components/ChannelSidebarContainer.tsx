@@ -1,4 +1,5 @@
 import { useHubInfo } from "../hooks/useHubCapabilities";
+import { useEffect, useState } from "react";
 import type React from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Dispatch, SetStateAction } from "react";
@@ -114,16 +115,29 @@ export function ChannelSidebarContainer({
     );
   const canCreateInvites = isAdmin || myRoles.some((r) => r.permissions?.includes("channels.manage"));
   const canDo = (p: string) => isAdmin || myRoles.some((r) => r.permissions?.includes(p));
-  const canUseSoundboard = isAdmin || myRoles.some((r) => r.permissions?.includes("voice.soundboard.use"));
   const { t } = useTranslation();
   const activeHubUrl = hubLifecycle.hubs.find((h) => h.hub_id === hubLifecycle.activeHubId)?.hub_url ?? null;
   const { capabilities: caps, landing } = useHubInfo(activeHubUrl);
   const voiceChannelsOnly = caps.includes("channels.voice");
   // Separate grants only where the hub says so; elsewhere voice.join covers both.
   const mediaPerms = caps.includes("voice.media.permissions");
-  const hasPerm = (p: string) => isAdmin || myRoles.some((r) => r.permissions?.includes(p));
-  const canScreenShare = !mediaPerms || hasPerm("voice.screen_share");
-  const canUseCamera = !mediaPerms || hasPerm("voice.camera");
+  // What the room lets us do: an ally's is ruled by its owner, not by our hub.
+  // The hub's roles stand in until it answers; the server check decides.
+  const [roomPerms, setRoomPerms] = useState<{ permissions: string[]; is_owner?: boolean } | null>(null);
+  const { voiceChannelId } = voice;
+  useEffect(() => {
+    setRoomPerms(null);
+    if (!voiceChannelId) return;
+    let cancelled = false;
+    invoke<{ permissions: string[]; is_owner?: boolean }>("get_my_channel_permissions", { channelId: voiceChannelId })
+      .then((p) => { if (!cancelled) setRoomPerms(p); })
+      .catch(() => { /* the roles stay in charge */ });
+    return () => { cancelled = true; };
+  }, [voiceChannelId]);
+  const canInVoice = (p: string) => (roomPerms ? !!roomPerms.is_owner || roomPerms.permissions.includes(p) : canDo(p));
+  const canUseSoundboard = canInVoice("voice.soundboard.use");
+  const canScreenShare = !mediaPerms || canInVoice("voice.screen_share");
+  const canUseCamera = !mediaPerms || canInVoice("voice.camera");
 
   return (
     <ChannelSidebar

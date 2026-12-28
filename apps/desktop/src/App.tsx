@@ -30,7 +30,7 @@ import { useSavedList } from "./hooks/useSavedList";
 import { PendingApplication } from "./components/PendingApplication";
 import { AppLaunchCard, DiscoverPage, Lobby, type CreateEventPayload, type HubEvent, type Poll, ClockIcon, HubRefusedPanel, HubUnreachablePanel, SettingsModal } from "@wavvon/ui";
 import { useConfirm, useNoticeToast, useVoiceKickedUx, NoticeToast, VoiceMoveMenu, VoiceMoveToast, VoiceMovePromptModal, SearchBar, homeHubMissing, identityNeedsAttention, moveChannelOptions } from "@wavvon/ui";
-import { useVoiceMoveUx, usePresenceStatus, useHubSetupWizardGate, useSoundboardChips } from "@wavvon/ui";
+import { visitorHubUrl, useVoiceMoveUx, usePresenceStatus, useHubSetupWizardGate, useSoundboardChips } from "@wavvon/ui";
 import { WhisperToasts, ActivityPanel, useActivity, useAwaySummary, AwaySummaryNotice, folderOf, whisperActivity, type HubNotification, type MentionRole, type RoleInfo } from "@wavvon/ui";
 import type { GlobalSearchResult } from "@wavvon/ui";
 import { useWhisperReply } from "./hooks/useWhisperReply";
@@ -541,7 +541,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     setUserContextMenu(null);
     if (u.public_key === publicKey) return;
     // Our home hub may never have heard of them: say where they were met.
-    const hubUrl = hubs.find((h) => h.hub_id === activeHubId)?.hub_url;
+    const hubUrl = visitorHubUrl(u, activeHubId) ?? hubs.find((h) => h.hub_id === activeHubId)?.hub_url;
     await dms.handleStartConversation(
       u.public_key,
       hubUrl ? { hubUrl, identityId: u.public_key, displayName: u.display_name } : undefined,
@@ -554,6 +554,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       u.public_key,
       publicKey,
       u.display_name || formatPubkey(u.public_key),
+      visitorHubUrl(u, activeHubId),
     );
   }
 
@@ -647,7 +648,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     publicKey,
   });
 
-  const whisper = useWhisper({ activeHubId, voiceChannelId: voice.voiceChannelId });
+  const whisper = useWhisper({ activeHubId, voiceChannelId: voice.voiceChannelId, voiceLinkId: voice.voiceHubId });
   const soundboard = useSoundboard(voice.voiceChannelId);
   const { chipsByChannel: soundboardChipsByChannel, receiveSoundboardPlayed } = useSoundboardChips(voice.selfDeafened, blockedUsers);
   const cameras = useMemo(() => {

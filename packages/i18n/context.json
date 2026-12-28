@@ -1433,6 +1433,12 @@
       "name": "the whisperer's display name"
     }
   },
+  "voice.whisper.allied_room_only": {
+    "note": "Tooltip of the disabled Channels and Roles tabs in the whisper panel, while in an allied hub's voice room.",
+    "placeholders": {
+      "hub": "name of the hub that owns the room"
+    }
+  },
   "webhooks.channel.label": {
     "note": "Label of the picker choosing the channel an incoming webhook posts in."
   },
@@ -4849,6 +4855,12 @@
     "note": "Tooltip of the disabled + on a category an allied hub shares",
     "placeholders": {
       "hub": "name of the hub that owns the category"
+    }
+  },
+  "alliance.channel.settings_owner_only": {
+    "note": "Tooltip of the disabled settings gear on a channel or category an allied hub owns.",
+    "placeholders": {
+      "hub": "name of the hub that owns the channel"
     }
   },
   "alliance.channel.not_accessible": {

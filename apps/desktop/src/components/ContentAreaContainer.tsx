@@ -1,5 +1,5 @@
 import type { MentionRole } from "@wavvon/ui";
-import { camerasOn, memberActivity, useArrivedDraft, useSharedChannel } from "@wavvon/ui";
+import { camerasOn, memberActivity, useArrivedDraft, useSharedChannel, visitorHubUrl } from "@wavvon/ui";
 import type { AlliancesReturn, ChannelMember, MessageRowActions, SoundboardChip } from "@wavvon/ui";
 import { HubStreamsPanel, liveScreenShares, typingForScope } from "@wavvon/ui";
 import { ContentArea } from "./ContentArea";
@@ -317,8 +317,8 @@ export function ContentAreaContainer({
         onMoveMember={handleMoveMember}
         onStartConversation={(pubkey, name) => {
           const displayName = name ?? people.get(pubkey)?.display_name;
-          // An ally's member: the hub they are in knows where to reach them.
-          const hubUrl = hubLifecycle.hubs.find((h) => h.hub_id === activeHubId)?.hub_url;
+          const hubUrl = visitorHubUrl(shared.members?.find((m) => m.public_key === pubkey), activeHubId)
+            ?? hubLifecycle.hubs.find((h) => h.hub_id === activeHubId)?.hub_url;
           void dms.handleStartConversation(pubkey, hubUrl ? { hubUrl, identityId: pubkey, displayName } : undefined);
         }}
         dmPeerNames={dms.peerNames}

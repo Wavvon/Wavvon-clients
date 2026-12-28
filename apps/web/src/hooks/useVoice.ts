@@ -44,6 +44,8 @@ export interface VoiceExtDeps {
   disposeVideo: () => void;
   stopShare: () => void;
   stopWhisperIfActive: () => void;
+  receiveWhisper: (senderPubkey: string, active: boolean) => void;
+  whisperOptout: () => boolean;
   /** Name the voice bar shows for a channel the open hub's list does not hold:
    *  a voice move's destination, or an ally's room once another hub is open. */
   setVoiceChannelNameHint: (name: string | null) => void;
@@ -335,6 +337,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
       });
     }
     if (!visit) { try { activeSession().ws?.watchVoice(channelId); } catch { /* ws not ready */ } }
+    else room.setWhisperOptout(extRef.current.whisperOptout());
     // Spin up the video session now (camera off) so it catches the
     // hub's video_participants roster pushed at voice-join.
     extRef.current.createVideoSession(channelId, joined.linkId);
@@ -383,6 +386,9 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
         break;
       case "pins":
         apply({ type: "voice_pins", channel_id, public_keys: ev.publicKeys });
+        break;
+      case "whisper":
+        extRef.current.receiveWhisper(ev.publicKey, ev.active);
         break;
       case "talk_granted":
         apply({ type: "voice_talk_granted", channel_id, public_key: publicKeyRef.current });

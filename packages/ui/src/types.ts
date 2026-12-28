@@ -139,6 +139,7 @@ export type User = Omit<Sdk.components["schemas"]["UserInfo"], "status" | "statu
   /** The hub they are a member of, for someone in a channel shared in an alliance. */
   hub_public_key?: string;
   hub_name?: string;
+  hub_url?: string;
   /** Set client-side on the context-menu stand-in for a sender the hub
    *  reports as no longer a member. Never sent by the hub. */
   former?: boolean;

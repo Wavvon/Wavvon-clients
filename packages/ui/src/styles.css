@@ -8824,6 +8824,7 @@ a.embed-title:hover {
 .whisper-active-banner button { padding: 3px 8px; border-radius: 3px; background: var(--danger); color: #fff; border: none; cursor: pointer; font-size: 11px; }
 .whisper-tabs { display: flex; border-bottom: 1px solid var(--border); }
 .whisper-tab { flex: 1; padding: 8px; font-size: 12px; border: none; background: none; cursor: pointer; color: var(--text-muted); }
+.whisper-tab:disabled { cursor: not-allowed; opacity: 0.5; }
 .whisper-tab.active { color: var(--accent); border-bottom: 2px solid var(--accent); }
 .whisper-target-list { max-height: 160px; overflow-y: auto; padding: 6px 8px; }
 .whisper-target-item { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 4px; cursor: pointer; font-size: 13px; }

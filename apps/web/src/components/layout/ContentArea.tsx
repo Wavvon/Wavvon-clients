@@ -1,5 +1,5 @@
 import type { MentionRole } from "@wavvon/ui";
-import { camerasOn, liveScreenShares, memberActivity, useSharedChannel } from "@wavvon/ui";
+import { camerasOn, liveScreenShares, memberActivity, useSharedChannel, visitorHubUrl } from "@wavvon/ui";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PINS_CHANGED } from "../../utils/pinsChanged";
@@ -416,8 +416,8 @@ export function ContentArea(props: Props) {
         liveShareCount={liveScreenShares(screenShare.hubStreams).length}
         onStartConversation={(pubkey, name) => {
           const displayName = name ?? people.get(pubkey)?.display_name;
-          // An ally's member: the hub they are in knows where to reach them.
-          const hubUrl = hubLifecycle.hubs.find((h) => h.hub_id === hubLifecycle.activeHubId)?.hub_url;
+          const hubUrl = visitorHubUrl(shared.members?.find((m) => m.public_key === pubkey), hubLifecycle.activeHubId)
+            ?? hubLifecycle.hubs.find((h) => h.hub_id === hubLifecycle.activeHubId)?.hub_url;
           void dms.handleStartConversation(pubkey, hubUrl ? { hubUrl, displayName } : undefined);
         }}
         dmPeerNames={dms.peerNames}

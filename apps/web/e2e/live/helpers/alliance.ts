@@ -17,6 +17,8 @@ export interface AllianceWorld {
   forum2: { id: string; name: string };
   /** A text channel only the alliance role Officers may read. */
   officers: { id: string; name: string };
+  /** A soundboard clip the host and the home hub both have. */
+  clip: string;
   post: string;
   reply: string;
   /** Stops and starts the host hub, gives and takes the role on the home hub. */
@@ -91,6 +93,7 @@ export async function expectInRoom(page: Page, room: string): Promise<void> {
 /** Voice packets arrived, were opened with a key and decoded: the inbound loss
  *  stays "—" until then. */
 export async function expectHears(page: Page): Promise<void> {
+  await page.bringToFront();
   await page.locator(".conn-chip").click({ timeout: 15_000 });
   await expect(page.locator(".conn-panel .conn-row").filter({ hasText: "Packet loss (in)" }).locator(".conn-val"))
     .toHaveText(/^\d+(\.\d+)? %$/, { timeout: 90_000 });

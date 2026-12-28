@@ -23,7 +23,14 @@ export function membersAsUsers(members: ChannelMember[], users: User[]): User[] 
     group_role_priority: m.group_role_priority,
     hub_public_key: m.hub_public_key,
     hub_name: m.hub_name,
+    hub_url: m.hub_url,
   }));
+}
+
+/** Where an ally's member is reached for a DM or a friend request: their own
+ *  hub, since ours holds nothing of them. Undefined for a member of ours. */
+export function visitorHubUrl(member: User | undefined, activeHubId: string | null): string | undefined {
+  return member?.hub_public_key && member.hub_public_key !== activeHubId ? member.hub_url : undefined;
 }
 
 /** Everyone a name can be resolved from: the hub's members, then the people of

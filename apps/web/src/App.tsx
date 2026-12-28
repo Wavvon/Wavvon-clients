@@ -57,7 +57,7 @@ import type { AppLaunchEvent, AppOpenEvent } from "./types";
 import { TakenKeysProvider, useKeysInUse } from "@wavvon/ui";
 import { HubTopBar, useHubLayout, useKeybindings, formatBinding, KEYBINDS_SETTING, type KeybindStorage } from "@wavvon/ui";
 import { useUserMenu } from "./hooks/useUserMenu";
-import { useSoundboardChips } from "@wavvon/ui";
+import { visitorHubUrl, useSoundboardChips } from "@wavvon/ui";
 import { WhisperToasts, ActivityPanel, useActivity, useAwaySummary, AwaySummaryNotice, folderOf, whisperActivity, type MentionRole } from "@wavvon/ui";
 import { ContentArea } from "@components/layout/ContentArea";
 import { ChannelSidebarContainer } from "@components/layout/ChannelSidebarContainer";
@@ -485,6 +485,8 @@ export default function App({ initialView }: AppProps = {}) {
     disposeVideo: () => {},
     stopShare: () => {},
     stopWhisperIfActive: () => {},
+    receiveWhisper: () => {},
+    whisperOptout: () => false,
     setVoiceChannelNameHint: () => {},
     clearVoiceChannelNameHint: () => {},
   });
@@ -501,6 +503,8 @@ export default function App({ initialView }: AppProps = {}) {
     disposeVideo: video.disposeVideo,
     stopShare: () => stopShareRef.current(),
     stopWhisperIfActive: () => { if (whisper.isWhispering) whisper.stopWhisper(); },
+    receiveWhisper: whisper.receiveWhisperEvent,
+    whisperOptout: () => whisper.whisperOptout,
     setVoiceChannelNameHint: (name) => voiceMoveUx.setVoiceChannelNameHint(name),
     clearVoiceChannelNameHint: () => voiceMoveUx.setVoiceChannelNameHint(null),
   };
@@ -1145,12 +1149,12 @@ export default function App({ initialView }: AppProps = {}) {
     banUser: (pubkey, seconds) => banUser(pubkey, seconds).then(() => dropMember(pubkey)),
     timeoutUser: (pubkey, seconds) => timeoutMember(pubkey, seconds, null),
     dm: (user) => {
-      const hubUrl = hubs.find((h) => h.hub_id === activeHubId)?.hub_url;
+      const hubUrl = visitorHubUrl(user, activeHubId) ?? hubs.find((h) => h.hub_id === activeHubId)?.hub_url;
       return handleStartConversation(user.public_key, hubUrl ? { hubUrl, displayName: user.display_name } : undefined);
     },
     homeHubReason: homeHubMissing(identityStatus) ? t("identity.needs_home_hub") : undefined,
     addFriend: (user) => {
-      void sendFriendRequest(user.public_key, undefined, user.display_name ?? undefined)
+      void sendFriendRequest(user.public_key, visitorHubUrl(user, activeHubId), user.display_name ?? undefined)
         .then(() => showNotice(t("toast.friend_request_sent", { name: user.display_name ?? user.public_key.slice(0, 8) })))
         .catch((e) => showHubError(identityErrorText(e)));
     },

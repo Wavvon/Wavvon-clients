@@ -15,10 +15,10 @@ export function useFriends({ setError, setToast }: UseFriendsParams) {
     setShowFriends(true);
   }
 
-  async function handleUserAddFriend(publicKey: string, selfPublicKey: string | null, displayName: string) {
+  async function handleUserAddFriend(publicKey: string, selfPublicKey: string | null, displayName: string, hubUrl?: string) {
     if (publicKey === selfPublicKey) return;
     try {
-      await invoke("send_friend_request", { targetPublicKey: publicKey, displayName });
+      await invoke("send_friend_request", { targetPublicKey: publicKey, friendHubUrl: hubUrl ?? null, displayName });
       setToast(i18n.t("toast.friend_request_sent", { name: displayName }));
     } catch (e) {
       setError(identityErrorText(e));
