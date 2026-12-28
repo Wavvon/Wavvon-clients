@@ -137,6 +137,7 @@ export async function asksForTheFloor(guest: Page, guestName: string, mod: Page,
   await ask("talk", { power: "50" });
   try {
     for (const p of [guest, mod]) await openChannel(p, room);
+    await transmitContinuously(guest);
     await row(mod, room).dblclick();
     await expectInRoom(mod, room);
     await row(guest, room).dblclick();
@@ -151,7 +152,6 @@ export async function asksForTheFloor(guest: Page, guestName: string, mod: Page,
     await expect(guest.getByRole("button", { name: "Lower hand" })).toBeVisible(soon);
     await tile.getByRole("button", { name: "Give the floor" }).click(soon);
     await expect(guest.getByRole("button", { name: /Raise hand|Lower hand/ })).toHaveCount(0, soon);
-    await transmitContinuously(guest);
     await expectHears(mod);
   } finally {
     await ask("talk", { power: "0" });

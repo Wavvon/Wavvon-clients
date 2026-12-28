@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { inviteLink } from "./helpers/hubLinks";
 import { chooseHomeHub, confirmInApp, expectInHub, newMemberPage, uniqueName, OWNER_NAME } from "../live/helpers/live";
 import {
-  bannedAndLetBack, expectHears, expectInRoom, hostHub, losesAndGetsBack, memberOn, message, NO_ALLIANCE, openCameraOf, openChannel, person, roleOpensAndCloses, row, say,
+  asksForTheFloor, bannedAndLetBack, expectHears, expectInRoom, hostHub, losesAndGetsBack, memberOn, message, NO_ALLIANCE, openCameraOf, openChannel, person, roleOpensAndCloses, row, say, seesCrestOf,
   seesCameraFromOutside, shareScreen, transmitContinuously, watchShare, WORLD,
 } from "../live/helpers/alliance";
 import { backToChannels, becomeFriends, playsClip, refusesWhispers, whispers, writesPrivately } from "../live/helpers/alliedPeople";
@@ -175,6 +175,24 @@ test.describe.serial("desktop in allied channels", () => {
       await bannedAndLetBack(desktop.page, me, ada);
     } finally {
       await context.close();
+    }
+  });
+
+  test("a raised hand gets the floor, and a crest from another hub shows", async ({ page, browser }) => {
+    const w = WORLD!;
+    const adaName = uniqueName("Ada");
+    const ada = await memberOn(browser, w.host, adaName);
+    try {
+      await asksForTheFloor(desktop.page, me, ada.page, adaName);
+      await desktop.page.getByRole("button", { name: /Leave|Disconnect/ }).first().click();
+      await page.goto("/");
+      await expectInHub(page);
+      for (const p of [page, desktop.page]) await openChannel(p, w.text.name);
+      const text = uniqueName("crested");
+      await say(page, text);
+      await seesCrestOf(desktop.page, OWNER_NAME, text);
+    } finally {
+      await ada.context.close();
     }
   });
 

@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
-import { expectInHub, openHubAdminSection, uniqueName, OWNER_NAME } from "./helpers/live";
+import { expectInHub, uniqueName, OWNER_NAME } from "./helpers/live";
+import { openHubAdminSection } from "../helpers/settings";
 import {
   asksForTheFloor, memberOn, message, NO_ALLIANCE, openChannel, person, row, say, seesCrestOf, thirdLeaves, WORLD,
 } from "./helpers/alliance";
