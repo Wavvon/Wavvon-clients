@@ -498,10 +498,9 @@ impl AudioPipeline {
                 // silence" in the voice settings has always promised and what
                 // nothing here actually did: `vad_enabled` only chose how the
                 // speaking indicator behaved, and every frame went out
-                // regardless. The clip mix is summed into `denoised` before the
-                // VAD above, so a playing soundboard clip holds `is_speaking`
-                // and is not gated.
-                let suppress = (muted_now && !clip_playing) || (vad_enabled && !is_speaking);
+                // regardless. A playing soundboard clip always goes out: its
+                // quiet passages are part of it, not silence of yours.
+                let suppress = !clip_playing && (muted_now || (vad_enabled && !is_speaking));
 
                 for opus in packets {
                     if !suppress {
