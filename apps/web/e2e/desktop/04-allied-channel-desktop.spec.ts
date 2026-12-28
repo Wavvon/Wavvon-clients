@@ -259,7 +259,7 @@ test.describe.serial("desktop in allied channels", () => {
     }
   });
 
-  test("a hub that is down when the app opens stays listed and comes back by itself", async () => {
+  test("a hub that is down when the app opens stays listed and comes back by itself", async ({ browser }) => {
     const w = WORLD!;
     // The host too, so one hub is up and one is down at the start.
     await desktop.page.locator(".top-bar-hubs:visible").click();
@@ -295,5 +295,21 @@ test.describe.serial("desktop in allied channels", () => {
     await expect(desktop.page.locator(".hub-header-name")).toHaveText(w.host.name, { timeout: 60_000 });
     await openChannel(desktop.page, w.text.name);
     await say(desktop.page, uniqueName("again"));
+
+    // A member of both hubs now: a mention is one, and read on one is read on both.
+    const ada = await memberOn(browser, w.host, uniqueName("Ada"));
+    try {
+      const badges = desktop.page.locator(".hub-unread-pill.mention:visible");
+      await openChannel(desktop.page, w.forum.name);
+      await openChannel(ada.page, w.text.name);
+      await expect(person(ada.page, me)).toHaveCount(1, { timeout: 15_000 });
+      await say(ada.page, `@${me} raid tonight`);
+      await expect(badges.first()).toHaveText("1", { timeout: 10_000 });
+      await expect(badges.filter({ hasText: /^2$/ })).toHaveCount(0);
+      await openChannel(desktop.page, w.text.name);
+      await expect(badges).toHaveCount(0, { timeout: 10_000 });
+    } finally {
+      await ada.context.close();
+    }
   });
 });

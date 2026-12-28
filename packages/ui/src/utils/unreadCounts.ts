@@ -132,8 +132,10 @@ export function unreadCountsByHub(map: UnreadMap, hidden: HiddenMap = {}): Recor
   return out;
 }
 
-export function totalUnread(byHub: Record<string, number>): number {
-  return Object.values(byHub).reduce((n, v) => n + v, 0);
+/** Unread channels over every hub; one that two allied hubs share is one. */
+export function totalUnread(map: UnreadMap, hidden: HiddenMap = {}): number {
+  const ids = Object.entries(map).flatMap(([hub, m]) => Object.keys(m).filter((id) => !hidden[hub]?.[id]));
+  return new Set(ids).size;
 }
 
 export function unreadDocumentTitle(total: number): string {

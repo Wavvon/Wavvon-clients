@@ -60,6 +60,8 @@ export type { PendingFile, PendingFilesState, TakenFiles } from "./hooks/usePend
 export { StoredAttachment } from "./components/StoredAttachment";
 export { passphraseStrength, PASSPHRASE_STRENGTH_KEY } from "./utils/passphraseStrength";
 export { countsToShow, firstUnreadId } from "./utils/unreadCounts";
+export { toggleReaction } from "./utils/toggleReaction";
+export { withOwnRow } from "./utils/ownRow";
 export { checkDmPeer, type DmPeerCheck } from "./utils/dmPeer";
 export { heardSpeakers } from "./utils/heardSpeakers";
 export { readFileAsB64 } from "./utils/attachments";

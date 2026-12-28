@@ -524,6 +524,7 @@ export function ContentArea({
     : null;
 
   const unreachableReason = closedNotice && t("alliance.channel.unreachable", { hub: selectedChannel!.allied!.hub_name });
+  const noWriting = unreachableReason ?? (may("messages.send") ? undefined : t("composer.no_permission"));
 
   const eventsPanel = selectedChannel && (
     <EventsPanel
@@ -715,6 +716,7 @@ export function ContentArea({
               onSaveEdit={onSaveEdit}
               onCancelEdit={onCancelEdit}
               onStartEdit={onStartEdit}
+              editDisabledReason={noWriting}
               onDeleteMessage={onDeleteMessage}
               onSetEditingDraft={onSetEditingDraft}
               onScrollToMessage={onScrollToMessage}
@@ -735,7 +737,7 @@ export function ContentArea({
             />
             {closedNotice && <p className="muted alliance-unreachable-note" role="status">{closedNotice}</p>}
             <ChannelComposer
-              disabledReason={unreachableReason ?? (may("messages.send") ? undefined : t("composer.no_permission"))}
+              disabledReason={noWriting}
               channelName={selectedChannel.name}
               activeHubUrl={activeHub?.hub_url}
               inputText={inputText}

@@ -4869,6 +4869,12 @@
       "hub": "name of the hub that owns the channel"
     }
   },
+  "user.profile.hub_unreachable": {
+    "note": "On a person's card, in place of the details their own hub did not send",
+    "placeholders": {
+      "hub": "name of the hub the person is a member of"
+    }
+  },
   "user.profile.from_hub": {
     "note": "On the profile card of someone from an allied hub",
     "placeholders": {

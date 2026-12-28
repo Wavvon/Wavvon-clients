@@ -63,6 +63,8 @@ export interface UseWsHandlersParams {
   loadHubDataRef: RefObject<() => Promise<void>>;
   /** The allies' channels, read again. */
   loadAlliancesRef: RefObject<() => Promise<unknown>>;
+  /** The open hub, while it does not answer. */
+  unreachableHubIdRef: RefObject<string | null>;
   /** The open channel's messages, read again. */
   refreshOpenChannelRef: RefObject<() => Promise<void>>;
   /** Watches the voice room on screen again, on a socket that is new. */
@@ -95,7 +97,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
     setUsers, setChannels, setHubs, setActiveHubTimezone, onRolesChanged, loadVoiceRoster,
     onDm, onDmMemberChanged, onDmDeliveryFailed, onDmHubStatus, receiveTyping, onScreenShare, onStreamSocket,
     receiveSoundboardPlayed, handleStatusChange, setAssertiveAnnouncement, showHubError, onAnyMessageDeleted,
-    loadHubDataRef, loadAlliancesRef, refreshOpenChannelRef, watchViewedRoomRef, voiceOnVoiceState, voiceOnVoiceZoneState, voiceOnVoiceZoneCreated,
+    unreachableHubIdRef, loadHubDataRef, loadAlliancesRef, refreshOpenChannelRef, watchViewedRoomRef, voiceOnVoiceState, voiceOnVoiceZoneState, voiceOnVoiceZoneCreated,
     voiceOnVoiceZoneDestroyed, voiceOnVoicePositionUpdated, voiceOnVoicePositionRefused, handleVideoMessage,
     receiveWhisperEvent, onVoiceMovePush, onVoiceKickedPush, setActiveApps, setActiveOpenApp,
   } = deps;
@@ -264,7 +266,9 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
         // (re)connect, same reasoning as the presence push above.
         try { getSession(hubId)?.ws?.setWhisperOptout(whisperOptoutRef.current); } catch { /* ws not ready */ }
       }
-      if (connected && hubId === activeHubIdRef.current) {
+      if (connected && hubId === unreachableHubIdRef.current) {
+        void loadHubDataRef.current();
+      } else if (connected && hubId === activeHubIdRef.current) {
         fetchAllUsers().then(setUsers).catch(() => {});
         void loadAlliancesRef.current();
         // What happened while the socket was down never comes over it.

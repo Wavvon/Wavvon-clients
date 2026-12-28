@@ -1336,6 +1336,7 @@
   "user.profile.no_activities": "Aún no hay nada aquí.",
   "user.profile.no_bio": "Aún no hay biografía.",
   "user.profile.from_hub": "Miembro de {hub}",
+  "user.profile.hub_unreachable": "{hub}, el hub al que pertenece esta persona, no responde: el resto de la ficha se verá cuando vuelva.",
   "user.profile.roles": "Roles",
   "users.list.filter_placeholder": "Filtrar miembros…",
   "users.list.no_matches": "Sin resultados",

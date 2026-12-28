@@ -1,0 +1,123 @@
+import { test, expect, type Page } from "@playwright/test";
+import { expectInHub, uniqueName } from "./helpers/live";
+import { hostHub, memberOn, message, NO_ALLIANCE, openChannel, person, row, say, thirdHub, WORLD } from "./helpers/alliance";
+
+// P71b — someone who is a member of two allied hubs has each shared channel
+// twice and reads it once; and what stays of people and channels when a hub is
+// down while another one, or the page, starts again.
+
+test.skip(!WORLD, NO_ALLIANCE);
+test.use({ actionTimeout: 15_000 });
+
+const tab = (page: Page, url: string) => page.locator(`.hub-tab[title*="${new URL(url).host}"]`).first();
+
+async function openHub(page: Page, url: string): Promise<void> {
+  if ((await tab(page, url).count()) === 0) {
+    await page.locator(".top-bar-hubs:visible").click();
+    await page.locator(`.hub-drawer-open[title*="${new URL(url).host}"]`).first().click();
+  } else await tab(page, url).click();
+  await expect(tab(page, url)).toHaveAttribute("aria-selected", "true");
+}
+
+async function alsoJoins(page: Page, hub: { url: string; invite: string }): Promise<void> {
+  await page.locator(".top-bar-hubs:visible").click();
+  await page.getByRole("dialog", { name: "Your hubs" }).getByRole("button", { name: "Join a hub" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox").first().fill(`${hub.url}/join/${hub.invite}`);
+  await dialog.getByRole("textbox").first().press("Enter");
+  await expect(tab(page, hub.url)).toHaveAttribute("aria-selected", "true", { timeout: 30_000 });
+}
+
+test("a mention read on one of two allied hubs is read on both", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const w = WORLD!;
+  const danaName = uniqueName("Dana");
+  const dana = await memberOn(browser, w.third, danaName);
+  const ada = await memberOn(browser, w.host, uniqueName("Ada"));
+  const badges = dana.page.locator(".hub-unread-pill.mention:visible");
+  try {
+    await alsoJoins(dana.page, w.host);
+    await openChannel(dana.page, w.forum.name);
+    await openChannel(ada.page, w.text.name);
+    await expect(person(ada.page, danaName)).toHaveCount(1, { timeout: 15_000 });
+
+    await say(ada.page, `@${danaName} raid tonight`);
+    // Whatever stands for more than one hub counts it once.
+    await expect(badges.first()).toHaveText("1", { timeout: 10_000 });
+    await expect(badges.filter({ hasText: /^2$/ })).toHaveCount(0);
+
+    await openChannel(dana.page, w.text.name);
+    await expect(badges).toHaveCount(0, { timeout: 10_000 });
+    await dana.page.waitForTimeout(1_000);
+    await dana.page.reload();
+    await openHub(dana.page, w.third.url);
+    await expect(row(dana.page, w.text.name)).toBeVisible({ timeout: 20_000 });
+    await dana.page.waitForTimeout(3_000);
+    await expect(badges).toHaveCount(0);
+  } finally {
+    await dana.context.close();
+    await ada.context.close();
+  }
+});
+
+test("a person keeps their name while their hub is down and the owner starts again", async ({ page, browser }) => {
+  test.setTimeout(240_000);
+  const w = WORLD!;
+  const camName = uniqueName("Cam");
+  const cam = await memberOn(browser, w.third, camName);
+  try {
+    await openChannel(cam.page, w.text.name);
+    const text = uniqueName("from Cam");
+    await say(cam.page, text);
+    await page.goto("/");
+    await expectInHub(page);
+    await openChannel(page, w.text.name);
+    await expect(message(page, text)).toBeVisible({ timeout: 10_000 });
+    await thirdHub("stop");
+    try {
+      await hostHub("stop");
+      await hostHub("start");
+      await expect(row(page, w.text.name)).toBeEnabled({ timeout: 60_000 });
+      await openChannel(page, w.text.name);
+      await expect(page.locator(".user-list-item.offline", { hasText: camName })).toBeVisible({ timeout: 20_000 });
+      await message(page, text).getByText(camName).first().click();
+      const viewProfile = page.getByText("View profile");
+      if (await viewProfile.isVisible().catch(() => false)) await viewProfile.click();
+      const card = page.getByRole("dialog", { name: "User profile" });
+      await expect(card.getByText(`${w.third.name}, the hub this person belongs to, is not answering`, { exact: false })).toBeVisible({ timeout: 8_000 });
+      await expect(card.getByText(camName)).toBeVisible();
+      await page.screenshot({ path: "test-results/card-hub-down.png" });
+    } finally {
+      await thirdHub("start");
+    }
+  } finally {
+    await cam.context.close();
+  }
+});
+
+test("a hub that is down when the page starts says so and opens when it is back", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const w = WORLD!;
+  const dana = await memberOn(browser, w.third, uniqueName("Dana"));
+  try {
+    await alsoJoins(dana.page, w.host);
+    await openHub(dana.page, w.third.url);
+    await expect(row(dana.page, w.forum2.name)).toBeVisible({ timeout: 20_000 });
+    await hostHub("stop");
+    try {
+      await dana.page.reload();
+      await openHub(dana.page, w.third.url);
+      await expect(row(dana.page, w.forum2.name)).toBeVisible({ timeout: 30_000 });
+      await openHub(dana.page, w.host.url);
+      await expect(dana.page.getByRole("heading", { name: `${w.host.name} is not answering` })).toBeVisible({ timeout: 30_000 });
+      await expect(row(dana.page, w.forum2.name)).toHaveCount(0);
+      await dana.page.screenshot({ path: "test-results/hub-down.png" });
+    } finally {
+      await hostHub("start");
+    }
+    await expect(row(dana.page, w.text.name)).toBeVisible({ timeout: 90_000 });
+    await expect(dana.page.getByRole("heading", { name: `${w.host.name} is not answering` })).toHaveCount(0);
+  } finally {
+    await dana.context.close();
+  }
+});

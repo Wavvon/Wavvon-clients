@@ -15,7 +15,7 @@ function voiceSoundsOn(): boolean {
 import { playSound, playVoiceTone, INITIAL_SUB_GATE_STATE, nextSubGateState, createPositionCoalescer, isVoiceJoinNotGranted, type PositionCoalescer } from "@wavvon/core";
 import i18n from "@wavvon/i18n";
 import type { ScreenShareViewerRef, StoredVoiceValues } from "@wavvon/ui";
-import { identityErrorText, voiceTransportFailure, ROOM_MAP_ATTENUATION, heardSpeakers } from "@wavvon/ui";
+import { identityErrorText, voiceTransportFailure, ROOM_MAP_ATTENUATION, heardSpeakers, withOwnRow } from "@wavvon/ui";
 
 interface UseVoiceParams {
   activeHubId: string | null;
@@ -24,6 +24,8 @@ interface UseVoiceParams {
   setToast: (msg: string) => void;
   /** Our key in the room's positions, to find where the hub last placed us. */
   publicKey: string | null;
+  /** The member's name on the open hub. */
+  ownName: string | null;
   /** Blocked people: you hear nothing from them. */
   silencedUsers: ReadonlySet<string>;
   /** The open hub's channels and its allies'. */
@@ -32,7 +34,7 @@ interface UseVoiceParams {
   visitRoom: (channel: Channel) => Promise<VisitLease | "here" | null>;
 }
 
-export function useVoice({ activeHubId, selectedChannel, setError, setToast, publicKey, silencedUsers, channelsRef, visitRoom }: UseVoiceParams) {
+export function useVoice({ activeHubId, selectedChannel, setError, setToast, publicKey, ownName, silencedUsers, channelsRef, visitRoom }: UseVoiceParams) {
   useEffect(() => {
     invoke("voice_set_silenced", { pubkeys: [...silencedUsers] }).catch(() => {});
   }, [silencedUsers]);
@@ -47,6 +49,10 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
   const [voicePartByChannel, setVoicePartByChannel] = useState<Record<string, VoiceParticipant[]>>({});
   const voicePartByChannelRef = useRef(voicePartByChannel);
   voicePartByChannelRef.current = voicePartByChannel;
+  const shownRooms = useMemo(
+    () => withOwnRow(voicePartByChannel, voiceChannelId, publicKey ? { public_key: publicKey, display_name: ownName } : null),
+    [voicePartByChannel, voiceChannelId, publicKey, ownName],
+  );
   // Names stay after the roster has dropped someone, for the announcement that they left.
   const seenRef = useRef(new Map<string, VoiceParticipant>());
   useEffect(() => {
@@ -716,7 +722,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     // Deafened you hear nobody, and blocked you hear not them:
     // whoever you cannot hear does not light up as speaking.
     speakingPubkeys: heardSpeakers(speakingPubkeys, selfDeafened, silencedUsers),
-    voicePartByChannel,
+    voicePartByChannel: shownRooms,
     voiceInputDevice,
     voiceOutputDevice,
     vadThreshold,

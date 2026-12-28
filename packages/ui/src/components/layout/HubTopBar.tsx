@@ -7,6 +7,7 @@ import { SortableContext, horizontalListSortingStrategy, sortableKeyboardCoordin
 import { formatRelative } from "@wavvon/core";
 import type { Hub, NotifyMode } from "../../types";
 import type { HubNotice } from "../../hooks/useUnreadCounts";
+import { mentionCountsByHub, type MentionMap } from "../../utils/unreadCounts";
 import { Avatar } from "../Avatar";
 import { SortableHubIcon } from "../SortableItems";
 import { MessagesIcon, SearchIcon, ClockIcon, BellIcon, BellOffIcon, MenuIcon, ChevronIcon } from "../Icons";
@@ -30,7 +31,7 @@ export interface HubTopBarProps {
   unreadByHub: Record<string, number>;
   noticeByHub: Record<string, HubNotice>;
   /** Mentions and replies addressed to the member, per hub. */
-  mentionsByHub: Record<string, number>;
+  mentionsByChannel: MentionMap;
   unreadDmCount: number;
   pingByHub: Record<string, number | null>;
   hubNotifyMode: Record<string, NotifyMode>;
@@ -82,7 +83,8 @@ export function HubTopBar(p: HubTopBarProps) {
 
   const hubIds = p.hubs.map((h) => h.hub_id);
   const offlineHubIds = new Set(hubIds.filter((id) => p.pingByHub[id] === null));
-  const badges = tabBadges(p.layout, hubIds, p.unreadByHub, p.mentionsByHub);
+  const badges = tabBadges(p.layout, hubIds, p.unreadByHub, p.mentionsByChannel);
+  const mentionsByHub = mentionCountsByHub(p.mentionsByChannel);
   const hubById = new Map(p.hubs.map((h) => [h.hub_id, h]));
   const tabs = p.layout.pinned.filter((id) => hubById.has(id) || p.layout.folders.some((f) => f.id === id));
   const onChannels = p.view === "channels";
@@ -220,7 +222,7 @@ export function HubTopBar(p: HubTopBarProps) {
                         )}
                       </span>
                       {p.voiceHubId === h.hub_id && <span className="hub-tab-voice">{t("hubs.in_voice")}</span>}
-                      <UnreadMark mentions={count > 0 ? p.mentionsByHub[h.hub_id] ?? 0 : 0} unread={count > 0} />
+                      <UnreadMark mentions={count > 0 ? mentionsByHub[h.hub_id] ?? 0 : 0} unread={count > 0} />
                     </button>
                   );
                 })}
@@ -311,7 +313,7 @@ export function HubTopBar(p: HubTopBarProps) {
           onLayoutChange={p.onLayoutChange}
           unreadByHub={p.unreadByHub}
           noticeByHub={p.noticeByHub}
-          mentionsByHub={p.mentionsByHub}
+          mentionsByHub={mentionsByHub}
           activeHubId={onChannels ? p.activeHubId : null}
           offlineHubIds={offlineHubIds}
           voiceHubId={p.voiceHubId}

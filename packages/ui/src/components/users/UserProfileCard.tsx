@@ -277,6 +277,11 @@ export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, channe
                 {t("user.profile.message")}
               </button>
             )}
+            {profile.unreachable_hub !== undefined ? (
+              <p role="status" className="muted" style={{ fontSize: "var(--text-sm)", margin: 0 }}>
+                {t("user.profile.hub_unreachable", { hub: profile.unreachable_hub })}
+              </p>
+            ) : (<>
             <div style={{ fontSize: "var(--text-sm)", color: "var(--text-muted)" }}>
               {t("user.profile.joined", { date: formatRelative(profile.joined_at) })}
             </div>
@@ -405,6 +410,7 @@ export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, channe
                 )
               )}
             </div>
+            </>)}
 
             {dirty && (
               <div className="settings-row" style={{ gap: "var(--space-2)", alignItems: "center" }}>

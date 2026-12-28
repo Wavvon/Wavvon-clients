@@ -1336,6 +1336,7 @@
   "user.profile.no_activities": "Nothing here yet.",
   "user.profile.no_bio": "No bio yet.",
   "user.profile.from_hub": "Member of {hub}",
+  "user.profile.hub_unreachable": "{hub}, the hub this person belongs to, is not answering: the rest of the card will show when it is back.",
   "user.profile.roles": "Roles",
   "users.list.filter_placeholder": "Filter members…",
   "users.list.no_matches": "No matches",

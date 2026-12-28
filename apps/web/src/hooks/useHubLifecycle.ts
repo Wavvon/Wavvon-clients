@@ -43,6 +43,8 @@ export function useHubLifecycle({ loadHubData, resetChannelSelectionState, goToC
   const [lobbyHubs, setLobbyHubs] = useState<Set<string>>(new Set());
   const [pendingApprovalHubs, setPendingApprovalHubs] = useState<Set<string>>(new Set());
   const [refusedHubs, setRefusedHubs] = useState<Map<string, HubRefusal>>(new Map());
+  // The open hub, when it gave nothing to show because it does not answer.
+  const [unreachableHubId, setUnreachableHubId] = useState<string | null>(null);
 
 
   async function handleSwitchHub(hubId: string) {
@@ -76,6 +78,7 @@ export function useHubLifecycle({ loadHubData, resetChannelSelectionState, goToC
     lobbyHubs, setLobbyHubs,
     pendingApprovalHubs, setPendingApprovalHubs,
     refusedHubs, setRefusedHubs,
+    unreachableHubId, setUnreachableHubId,
     handleSwitchHub,
     handleRemoveHub,
   };

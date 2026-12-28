@@ -5,7 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { canOpenChannel, playMentionPing, playSound, slowmodeRetryAfter, fileKey, newId, sendIds, withSent } from "@wavvon/core";
 import { saveDraft, loadDraft, clearDraft } from "../utils/drafts";
 import { MAX_ATTACHMENT_BYTES } from "../constants";
-import { resyncMessages, takeText, addressedToMe, askConfirm, firstUnreadId as findFirstUnread, notifyDelivery, readFileAsB64, useJumpToMessage, useOlderPages, usePendingFiles, type PendingFilesState } from "@wavvon/ui";
+import { toggleReaction as reactionsAfter, resyncMessages, takeText, addressedToMe, askConfirm, firstUnreadId as findFirstUnread, notifyDelivery, readFileAsB64, useJumpToMessage, useOlderPages, usePendingFiles, type PendingFilesState } from "@wavvon/ui";
 import { uploadAttachment } from "../utils/uploadAttachment";
 import { listenerScope } from "../utils/listenerScope";
 import type { Channel, Message, Attachment, NotifyMode, PresenceStatus } from "../types";
@@ -580,37 +580,14 @@ export function useChannelMessages({
   async function toggleReaction(messageId: string, emoji: string) {
     if (!selectedChannel) return;
     const before = messages.find((m) => m.id === messageId)?.reactions;
-    let optimisticMine = false;
-    setMessages((prev) =>
-      prev.map((m) => {
-        if (m.id !== messageId) return m;
-        const reactions = m.reactions ? [...m.reactions] : [];
-        const idx = reactions.findIndex((r) => r.emoji === emoji);
-        if (idx === -1) {
-          reactions.push({ emoji, count: 1, me: true });
-          optimisticMine = true;
-        } else {
-          const r = reactions[idx];
-          if (r.me) {
-            const next = { ...r, count: r.count - 1, me: false };
-            if (next.count <= 0) reactions.splice(idx, 1);
-            else reactions[idx] = next;
-          } else {
-            reactions[idx] = { ...r, count: r.count + 1, me: true };
-            optimisticMine = true;
-          }
-        }
-        return { ...m, reactions };
-      })
-    );
+    const mine = before?.some((r) => r.emoji === emoji && r.me);
+    const show = (reactions: Message["reactions"]) =>
+      setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, reactions } : m)));
+    show(reactionsAfter(before, emoji));
     try {
-      if (optimisticMine) {
-        await invoke("add_reaction", { channelId: selectedChannel.id, messageId, emoji });
-      } else {
-        await invoke("remove_reaction", { channelId: selectedChannel.id, messageId, emoji });
-      }
+      await invoke(mine ? "remove_reaction" : "add_reaction", { channelId: selectedChannel.id, messageId, emoji });
     } catch (e) {
-      setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, reactions: before } : m)));
+      show(before);
       setError(String(e));
     }
   }

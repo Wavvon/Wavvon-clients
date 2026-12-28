@@ -13,7 +13,7 @@ import {
   subscribeChannel,
   uploadFile,
 } from "@platform";
-import { resyncMessages, askConfirm, firstUnreadId as findFirstUnread, hubErrorText, takeText, useArrivedDraft, useJumpToMessage, useOlderPages, usePendingFiles } from "@wavvon/ui";
+import { toggleReaction, resyncMessages, askConfirm, firstUnreadId as findFirstUnread, hubErrorText, takeText, useArrivedDraft, useJumpToMessage, useOlderPages, usePendingFiles } from "@wavvon/ui";
 import { saveDraft, loadDraft, clearDraft } from "../utils/drafts";
 import type { Channel, Message } from "@shared/types";
 
@@ -302,12 +302,16 @@ export function useChannelMessages({
 
   async function handleToggleReaction(msgId: string, emoji: string) {
     if (!selectedChannel) return;
-    const msg = messages.find((m) => m.id === msgId);
-    const existing = msg?.reactions?.find((r) => r.emoji === emoji);
+    const before = messages.find((m) => m.id === msgId)?.reactions;
+    const existing = before?.find((r) => r.emoji === emoji);
+    const show = (reactions: Message["reactions"]) =>
+      setMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, reactions } : m)));
+    show(toggleReaction(before, emoji));
     try {
       if (existing?.me) await removeReaction(selectedChannel.id, msgId, emoji);
       else await addReaction(selectedChannel.id, msgId, emoji);
     } catch (e) {
+      show(before);
       onError(hubErrorText(e instanceof Error ? e.message : String(e)));
     }
   }

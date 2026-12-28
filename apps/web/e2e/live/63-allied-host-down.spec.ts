@@ -32,6 +32,10 @@ test("the owner hub is killed and comes back", async ({ page, browser }) => {
         await expect(row(p, w.text.name)).toBeDisabled();
         await closedWhileDown(p, adaName);
       }
+      await message(page, before).hover();
+      const edit = message(page, before).getByRole("button", { name: "Edit message" });
+      await expect(edit).toBeDisabled();
+      await expect(edit).toHaveAttribute("title", `${w.host.name} is not answering right now`);
       // The forum the home hub owns is untouched, for its ally too.
       await openChannel(cam.page, w.forum2.name);
       await expect(cam.page.getByText("is not answering right now", { exact: false })).toHaveCount(0);

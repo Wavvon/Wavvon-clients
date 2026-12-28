@@ -2944,6 +2944,25 @@ button.crest-mark { cursor: pointer; }
   align-items: center;
   gap: 4px;
 }
+/* No room for words in the strip: the face opens it, marked in its corner. */
+.voice-tiles.audience.size-strip .voice-tile-open-camera {
+  position: absolute;
+  inset: 0;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 0;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font-size: 0;
+}
+.voice-tiles.audience.size-strip .voice-tile-open-camera svg {
+  box-sizing: content-box;
+  padding: 3px;
+  border-radius: 7px;
+  background: var(--surface);
+}
 .voice-tile-badges {
   position: absolute;
   top: 6px;

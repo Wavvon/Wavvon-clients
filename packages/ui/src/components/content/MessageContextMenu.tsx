@@ -28,6 +28,7 @@ interface Props {
   onRemindCustom?: () => void;
   onPinToggle: () => void;
   onEdit: () => void;
+  editDisabledReason?: string;
   onDelete: () => void;
   onReport?: () => void;
   onViewProfile: () => void;
@@ -43,7 +44,7 @@ interface Props {
  * UserContextMenu (the menu the author's name/avatar opens). */
 export function MessageContextMenu({
   position, senderLabel, senderPubkey, senderFormer, isMine, canDelete, can, isPinned,
-  onClose, onReply, onCopyText, onCopyLink, onMarkUnread, isSaved, onToggleSave, onRemind, onRemindCustom, onPinToggle, onEdit, onDelete,
+  onClose, onReply, onCopyText, onCopyLink, onMarkUnread, isSaved, onToggleSave, onRemind, onRemindCustom, onPinToggle, onEdit, editDisabledReason, onDelete,
   onReport, onViewProfile, onToast, onMute, onKick, onBan, onTimeout,
 }: Props) {
   const { t } = useTranslation();
@@ -162,7 +163,7 @@ export function MessageContextMenu({
           </button>
         )}
         {isMine && (
-          <button className="context-menu-item" onClick={pick(onEdit)}>
+          <button className="context-menu-item" disabled={!!editDisabledReason} title={editDisabledReason} onClick={pick(onEdit)}>
             {t("message.action.edit")}
           </button>
         )}

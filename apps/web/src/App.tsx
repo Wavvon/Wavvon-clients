@@ -1,7 +1,7 @@
 import type { SettingsTab } from "@components/settings/SettingsPage";
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { confirmVisit, canOpenHubAdmin, countsToShow, withShown, useConfirm, useUnreadCounts, useNoticeToast, NoticeToast, ClockIcon, HubRefusedPanel, AdmissionChallenge, ApplicationPanel, ApplicationPreview } from "@wavvon/ui";
+import { confirmVisit, canOpenHubAdmin, countsToShow, withShown, useConfirm, useUnreadCounts, useNoticeToast, NoticeToast, ClockIcon, HubRefusedPanel, HubUnreachablePanel, AdmissionChallenge, ApplicationPanel, ApplicationPreview } from "@wavvon/ui";
 import { useNotificationPrefs } from "./hooks/useNotificationPrefs";
 import { useRemoveHubConfirm } from "./hooks/useRemoveHubConfirm";
 import { useTypingIndicators } from "./hooks/useTypingIndicators";
@@ -120,7 +120,7 @@ import {
   getLobbyWelcome,
   submitLobbyPow,
 } from "@platform";
-import { getActiveHubId, getSession, rejoinHub, getUnreadCountsFor, hubSupports, listNotificationsFor, markChannelReadOn } from "@platform";
+import { getActiveHubId, getSession, rejoinHub, reauthorizeHub, reconnectHubWebSocket, getUnreadCountsFor, hubSupports, listNotificationsFor, markChannelReadOn } from "@platform";
 import {
   getMessages,
   getUnreadCounts,
@@ -149,6 +149,9 @@ const KEYBIND_STORAGE: KeybindStorage = {
   read: () => { try { return localStorage.getItem(KEYBINDS_SETTING); } catch { return null; } },
   write: (raw) => { try { localStorage.setItem(KEYBINDS_SETTING, raw); } catch { /* storage unavailable */ } },
 };
+
+/** A hub that has not answered by now stops showing the one before it. */
+const SLOW_HUB_MS = 1500;
 
 export default function App({ initialView }: AppProps = {}) {
   const { t, i18n } = useTranslation();
@@ -200,6 +203,7 @@ export default function App({ initialView }: AppProps = {}) {
     lobbyHubs, setLobbyHubs,
     pendingApprovalHubs, setPendingApprovalHubs,
     refusedHubs, setRefusedHubs,
+    unreachableHubId, setUnreachableHubId,
     handleSwitchHub,
     handleRemoveHub,
   } = hubLifecycle;
@@ -535,6 +539,10 @@ export default function App({ initialView }: AppProps = {}) {
   useEffect(() => { if (!activeOpenApp) voice.clearRoomMover(); }, [activeOpenApp]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadingHub = useRef(false);
+  // Whose channels are on screen: until the next hub answers they are the last one's.
+  const shownHubRef = useRef<string | null>(null);
+  const unreachableHubIdRef = useRef(unreachableHubId);
+  unreachableHubIdRef.current = unreachableHubId;
 
   // === Identity init ===
 
@@ -673,7 +681,7 @@ export default function App({ initialView }: AppProps = {}) {
     onScreenShare, onStreamSocket, receiveSoundboardPlayed,
     handleStatusChange, setAssertiveAnnouncement, showHubError,
     onAnyMessageDeleted: saved.markDeleted,
-    loadHubDataRef, loadAlliancesRef, refreshOpenChannelRef, watchViewedRoomRef,
+    unreachableHubIdRef, loadHubDataRef, loadAlliancesRef, refreshOpenChannelRef, watchViewedRoomRef,
     voiceOnVoiceState: voice.onVoiceState,
     voiceOnVoiceZoneState: voice.onVoiceZoneState,
     voiceOnVoiceZoneCreated: voice.onVoiceZoneCreated,
@@ -712,6 +720,13 @@ export default function App({ initialView }: AppProps = {}) {
   async function loadHubData() {
     if (loadingHub.current) return;
     loadingHub.current = true;
+    const loading = getActiveHubId();
+    const clearShown = () => {
+      if (shownHubRef.current === loading || getActiveHubId() !== loading) return;
+      setChannels([]);
+      setUsers([]);
+    };
+    const slow = setTimeout(clearShown, SLOW_HUB_MS);
     // Self-heal the locally-cached hub name+icon (stored at add-time): a
     // rename or icon change done in hub admin — possibly on another device —
     // otherwise never reaches the sidebar, not even across reloads.
@@ -750,6 +765,8 @@ export default function App({ initialView }: AppProps = {}) {
         voice.loadRoster().catch(() => voice.setVoicePartByChannel({})),
         getDmBlocks().catch(() => null),
       ]);
+      // Another hub was opened meanwhile: its turn comes in `finally`.
+      if (getActiveHubId() !== loading) return;
       // A lobby-scoped session (lobby-survey.md Feature 1) 403s every
       // route outside the lobby allowlist — /channels is always in that
       // batch, so its rejection reason is the signal. Checked before
@@ -800,8 +817,19 @@ export default function App({ initialView }: AppProps = {}) {
           return next;
         });
       }
+      if (ch.status === "rejected") {
+        clearShown();
+        const silent = !(ch.reason instanceof HubApiError) && shownHubRef.current !== loading;
+        setUnreachableHubId(silent ? loading : null);
+        if (silent) {
+          if (convs.status === "fulfilled") setConversations(convs.value);
+          return;
+        }
+      }
       void loadAlliances();
       if (ch.status === "fulfilled") {
+        shownHubRef.current = loading;
+        setUnreachableHubId(null);
         setChannels(ch.value);
         if (!selectedChannelRef.current) {
           const first = ch.value.find((c) => !c.is_category && c.channel_type !== "banner" && c.channel_type !== "spawner");
@@ -882,7 +910,9 @@ export default function App({ initialView }: AppProps = {}) {
         }
       }).catch(() => {});
     } finally {
+      clearTimeout(slow);
       loadingHub.current = false;
+      if (getActiveHubId() && getActiveHubId() !== loading) void loadHubDataRef.current();
     }
   }
 
@@ -908,6 +938,14 @@ export default function App({ initialView }: AppProps = {}) {
   }
 
   // === Hub management ===
+
+  function markHubRead(hubId: string) {
+    for (const channelId of Object.keys(unreadByChannel[hubId] ?? {})) {
+      clearUnread(hubId, channelId);
+      markChannelReadOn(hubId, channelId).catch(() => {});
+    }
+    unreadCounts.clearHubUnread(hubId);
+  }
   // handleSwitchHub/handleRemoveHub now live in
   // useHubLifecycle; applyDeepLinkTarget stays here since it also drives
   // handleSelectChannel/handleScrollToMessage (from useChannelMessages).
@@ -1485,7 +1523,7 @@ export default function App({ initialView }: AppProps = {}) {
         onLayoutChange={setHubLayout}
         unreadByHub={unreadByHub}
         noticeByHub={noticeByHub}
-        mentionsByHub={unreadCounts.mentionsByHub}
+        mentionsByChannel={unreadCounts.mentionsByChannel}
         unreadDmCount={view === "dms" ? 0 : Object.keys(unreadDms).length}
         pingByHub={pingByHub}
         hubNotifyMode={hubNotifyMode}
@@ -1548,6 +1586,7 @@ export default function App({ initialView }: AppProps = {}) {
         onOpenQuickInvite={() => setShowQuickInvite(true)}
         onOpenSetupTemplates={() => setShowHubSetupWizard(true)}
         onChannelContextMenu={(e, channel) => { e.preventDefault(); setChannelCtxMenu({ channel, x: e.clientX, y: e.clientY }); }}
+        onMarkHubRead={markHubRead}
         onOpenFriends={() => setShowFriends(true)}
         onOpenVoiceSettings={() => { settingsProfile.setSettingsTab("voice"); setShowSettings(true); }}
         onChooseHomeHub={homeHubMissing(identityStatus) ? () => { settingsProfile.setSettingsTab("recovery"); setShowSettings(true); } : undefined}
@@ -1620,6 +1659,19 @@ export default function App({ initialView }: AppProps = {}) {
             refusal={refusedHubs.get(activeHubId)!}
             onRedeemInvite={async (code) => {
               await rejoinHub(activeHubId, code, stableHandlersRef.current);
+              await loadHubData();
+            }}
+            onRemoveHub={() => removeHubConfirm.requestRemoveHub(activeHubId, hubs)}
+          />
+        </main>
+      ) : activeHubId && unreachableHubId === activeHubId && view !== "dms" ? (
+        <main className="content" style={{ overflow: "auto" }}>
+          <HubUnreachablePanel
+            key={activeHubId}
+            hubName={hubs.find((h) => h.hub_id === activeHubId)?.hub_name ?? ""}
+            onRetry={async () => {
+              if (!getSession(activeHubId)?.token) await reauthorizeHub(activeHubId, stableHandlersRef.current).catch(() => {});
+              else reconnectHubWebSocket(activeHubId);
               await loadHubData();
             }}
             onRemoveHub={() => removeHubConfirm.requestRemoveHub(activeHubId, hubs)}

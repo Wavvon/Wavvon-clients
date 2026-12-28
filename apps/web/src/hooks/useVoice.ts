@@ -1,11 +1,11 @@
 import type { VoiceChannelNameHint } from "@wavvon/ui";
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import type { RefObject } from "react";
 import type { VoiceEvent } from "@wavvon/sdk";
 import { activeSession, activeHubSupports, getActiveHubId, getMyChannelPermissions, fetchSoundboardAudioBytes, markSoundboardPlayed, fetchVoiceRoster, HubApiError } from "@platform";
 import type { MyChannelPermissions } from "@platform";
 import { playSound, playVoiceTone, formatPubkey, isVoiceJoinNotGranted } from "@wavvon/core";
-import { CHANNEL_ACCESS_CHANGED, useBatchedAnnouncement, ROOM_MAP_ATTENUATION, heardSpeakers } from "@wavvon/ui";
+import { CHANNEL_ACCESS_CHANGED, useBatchedAnnouncement, ROOM_MAP_ATTENUATION, heardSpeakers, withOwnRow } from "@wavvon/ui";
 import i18n from "@wavvon/i18n";
 import type { Channel, VoiceParticipant, MeInfo, SoundboardClip } from "@shared/types";
 import { mergeRoster } from "../utils/voiceRoster";
@@ -104,6 +104,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
   // through a ref to name whoever just left.
   const voicePartByChannelRef = useRef(voicePartByChannel);
   voicePartByChannelRef.current = voicePartByChannel;
+  const shownRooms = useMemo(() => withOwnRow(voicePartByChannel, voiceChannelId, meInfoRef.current), [voicePartByChannel, voiceChannelId, meInfoRef]);
   const { announcement: voicePoliteAnnouncement, announce: announceVoice } = useBatchedAnnouncement();
   // The room map: the first voice zone in the room we are in, as the UI draws
   // it. VoiceSession keeps its own copy for the attenuation.
@@ -240,6 +241,12 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
   // closed=true before the room leaves, so the old session's onClose does not
   // fire and cannot clobber the new session's state.
   function teardownCurrentVoice() {
+    // The hub says that someone left, but not who is invisible.
+    const left = voiceChannelIdRef.current;
+    const me = publicKeyRef.current;
+    if (left) {
+      setVoicePartByChannel((prev) => (prev[left] ? { ...prev, [left]: prev[left].filter((p) => p.public_key !== me) } : prev));
+    }
     extRef.current.disposeVideo();
     extRef.current.stopShare();
     if (voiceSessionRef.current) {
@@ -816,7 +823,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     voiceSessionRef,
     voiceGains,
     handleSetVoiceGain,
-    voicePartByChannel,
+    voicePartByChannel: shownRooms,
     setVoicePartByChannel,
     loadRoster,
     voicePoliteAnnouncement,

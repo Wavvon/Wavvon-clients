@@ -55,6 +55,7 @@ interface Props {
   onSaveEdit: () => void;
   onCancelEdit: () => void;
   onStartEdit: (message: Message) => void;
+  editDisabledReason?: string;
   onDeleteMessage: (messageId: string) => void;
   onSetEditingDraft: (v: string) => void;
   onScrollToMessage: (id: string) => void;
@@ -129,6 +130,7 @@ export function ChannelMessageList({
   onSaveEdit,
   onCancelEdit,
   onStartEdit,
+  editDisabledReason,
   onDeleteMessage,
   onSetEditingDraft,
   onScrollToMessage,
@@ -280,6 +282,7 @@ export function ChannelMessageList({
             onSaveEdit={onSaveEdit}
             onCancelEdit={onCancelEdit}
             onStartEdit={onStartEdit}
+            editDisabledReason={editDisabledReason}
             onDeleteMessage={onDeleteMessage}
             onSetEditingDraft={onSetEditingDraft}
             onScrollToMessage={onScrollToMessage}

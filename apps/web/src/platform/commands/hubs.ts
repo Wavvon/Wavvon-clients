@@ -650,35 +650,30 @@ export async function restorePersistedHubs(handlers: WsHandlers): Promise<Hub[]>
         is_active: hub.hub_id === savedActiveId,
       });
     } catch (e) {
-      // Skip a hub we cannot reach on startup -- but say which, and why. A
-      // silent drop here is indistinguishable from never having joined it,
-      // and it is the only thing the user is shown: no session, no hub in the
-      // list, and if it was the only one, the welcome screen back.
+      // The hub said no, or did not answer. Dropping it would read as "never
+      // joined": it stays listed, with the reason or as unreachable, and the
+      // socket signs in again once the hub is back.
       const refusal = e instanceof HubApiError ? classifyHubRefusal(e.status, e.message) : null;
-      if (refusal) {
-        // The hub answered and said no. Dropping it would read as "never
-        // joined"; keep it listed so the shell can show the reason.
-        setSession(hub.hub_id, {
-          hub_id: hub.hub_id,
-          hub_url: hub.hub_url,
-          hub_pubkey: hub.hub_id,
-          hub_name: hub.hub_name,
-          hub_icon: hub.hub_icon,
-          token: "",
-          ws: null,
-          refusal,
-          capabilities: hub.capabilities,
-          hub_version: hub.hub_version,
-        });
-        result.push({
-          hub_id: hub.hub_id,
-          hub_name: hub.hub_name,
-          hub_url: hub.hub_url,
-          hub_icon: hub.hub_icon,
-          is_active: hub.hub_id === savedActiveId,
-        });
-      }
-      console.warn(`[restore] skipping ${hub.hub_url}:`, e);
+      setSession(hub.hub_id, {
+        hub_id: hub.hub_id,
+        hub_url: hub.hub_url,
+        hub_pubkey: hub.hub_id,
+        hub_name: hub.hub_name,
+        hub_icon: hub.hub_icon,
+        token: "",
+        ws: refusal ? null : new HubWebSocket(hub.hub_url, "", hub.hub_id, handlers),
+        refusal: refusal ?? undefined,
+        capabilities: hub.capabilities,
+        hub_version: hub.hub_version,
+      });
+      result.push({
+        hub_id: hub.hub_id,
+        hub_name: hub.hub_name,
+        hub_url: hub.hub_url,
+        hub_icon: hub.hub_icon,
+        is_active: hub.hub_id === savedActiveId,
+      });
+      console.warn(`[restore] no session with ${hub.hub_url}:`, e);
     }
   }
 

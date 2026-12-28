@@ -31,6 +31,7 @@ export const WORLD: AllianceWorld | null = process.env.WAVVON_E2E_ALLIANCE
 export const NO_ALLIANCE = "no alliance set up: run e2e-topology's alliancebrowser stage";
 
 export const hostHub = (what: "stop" | "start") => fetch(`${WORLD!.control}/${what}`);
+export const thirdHub = (what: "stop" | "start") => fetch(`${WORLD!.control}/${what}?hub=third`);
 
 /** The home hub gives its member `name` the role Officers, or takes it back. */
 export async function officer(name: string, holds: boolean): Promise<void> {
@@ -81,6 +82,7 @@ export async function losesAndGetsBack(guest: Page, guestName: string, member: P
   await expect(tile.locator(".cam-badge")).toBeVisible({ timeout: 30_000 });
   await shareScreen(guest);
   await expect(member.locator(".live-chip")).toHaveCount(1, { timeout: 30_000 });
+  await opensCameraFromStrip(member, guestName);
   await permit(w.voice.id, "voice.camera", false);
   await permit(w.voice.id, "voice.screen_share", false);
   await off(guest.locator(".voice-media-bar .voice-dock-group.self button").nth(2), "You do not have permission to use the camera in this room");
@@ -224,9 +226,26 @@ export async function openCameraOf(viewer: Page, name: string): Promise<void> {
   const tile = viewer.locator(".voice-tile", { hasText: name });
   await expect(tile.locator(".cam-badge")).toBeVisible({ timeout: 30_000 });
   await tile.locator(".voice-tile-open-camera").click();
-  await expect
+  await showsCamera(tile);
+}
+
+const showsCamera = (tile: Locator) =>
+  expect
     .poll(() => tile.locator("video").evaluate((v: HTMLVideoElement) => v.videoWidth).catch(() => 0), { timeout: 60_000 })
     .toBeGreaterThan(0);
+
+/** Beside a share the faces are small: the camera still opens from one, and its
+ *  button stays inside it. */
+async function opensCameraFromStrip(viewer: Page, name: string): Promise<void> {
+  await watchShare(viewer);
+  const face = viewer.locator(".voice-tiles.size-strip .voice-tile", { hasText: name });
+  const button = face.locator(".voice-tile-open-camera");
+  await expect(button).toBeVisible();
+  const [f, b] = [await face.boundingBox(), await button.boundingBox()];
+  expect(b!.width).toBeLessThanOrEqual(f!.width);
+  expect(b!.height).toBeLessThanOrEqual(f!.height);
+  await button.click();
+  await showsCamera(face);
 }
 
 /** `owner`, in the room, turns the camera on and off under `viewer`'s eyes, who
@@ -299,6 +318,9 @@ export async function vanishesFromRoom(who: Page, name: string, others: Page[]):
   };
   await status("Online", "Invisible");
   for (const p of others) await expect(listedIn(p, allied, name)).toHaveCount(0, { timeout: 10_000 });
+  // To themselves they are still there, as in a room of their own hub.
+  await expect(listedIn(who, allied, name)).toHaveCount(1);
+  await expect(who.locator(".voice-tile", { hasText: name })).toHaveCount(1);
   await status("Invisible", "Online");
   for (const p of others) await expect(listedIn(p, allied, name)).toHaveCount(1, { timeout: 10_000 });
 }

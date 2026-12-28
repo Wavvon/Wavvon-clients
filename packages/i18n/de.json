@@ -1336,6 +1336,7 @@
   "user.profile.no_activities": "Noch nichts hier.",
   "user.profile.no_bio": "Noch keine Bio.",
   "user.profile.from_hub": "Mitglied von {hub}",
+  "user.profile.hub_unreachable": "{hub}, der Hub dieser Person, antwortet nicht: Der Rest der Karte erscheint, sobald er zurück ist.",
   "user.profile.roles": "Rollen",
   "users.list.filter_placeholder": "Mitglieder filtern…",
   "users.list.no_matches": "Keine Treffer",

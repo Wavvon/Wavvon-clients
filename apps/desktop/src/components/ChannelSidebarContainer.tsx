@@ -49,6 +49,7 @@ interface Props {
   channelTree: TreeNode[];
   effectiveNotifyMode: (hubId: string, channelId: string) => NotifyMode;
   clearHubFirstNotify: (hubId: string) => void;
+  onMarkHubRead: (hubId: string) => void;
   openHubAdmin: () => void;
   openHubAdminInvites: () => void;
   setShowQuickInvite: (v: boolean) => void;
@@ -98,7 +99,7 @@ export function ChannelSidebarContainer({
   hubDropdownOpen, setHubDropdownOpen,
   hideSilenced, setHideSilenced, silencedChannelIds,
   alliedChannels,
-  channelTree, effectiveNotifyMode, clearHubFirstNotify,
+  channelTree, effectiveNotifyMode, clearHubFirstNotify, onMarkHubRead,
   openHubAdmin, openHubAdminInvites, setShowQuickInvite,
   openCreateChannelUnder, onChannelContextMenu,
   setShowCreateChannel, setChannelSettingsModal,
@@ -203,7 +204,7 @@ export function ChannelSidebarContainer({
       onSetHubMode={(hubId, mode) => notifyPrefs.setHubMode(hubId, mode)}
       hubMuteUntil={notifyPrefs.muteDeadlines.hubs}
       onMuteHubUntil={(hubId, until) => notifyPrefs.setHubMode(hubId, "silent", until)}
-      onClearHubUnread={(hubId) => { unreadCounts.clearHubUnread(hubId); clearHubFirstNotify(hubId); }}
+      onClearHubUnread={(hubId) => { onMarkHubRead(hubId); clearHubFirstNotify(hubId); }}
       onRemoveHub={onRequestRemoveHub}
       onOpenHubAdmin={() => { setHubDropdownOpen(false); openHubAdmin(); }}
       onOpenHubAdminInvites={() => { setHubDropdownOpen(false); openHubAdminInvites(); }}

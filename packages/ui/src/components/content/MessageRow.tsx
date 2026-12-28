@@ -108,6 +108,8 @@ interface Props {
   onSaveEdit: () => void;
   onCancelEdit: () => void;
   onStartEdit: (message: Message) => void;
+  /** Why the member's own messages cannot be edited now: shown disabled with it. */
+  editDisabledReason?: string;
   onDeleteMessage: (messageId: string) => void;
   onSetEditingDraft: (v: string) => void;
   onScrollToMessage: (id: string) => void;
@@ -161,6 +163,7 @@ export function MessageRow({
   onSaveEdit,
   onCancelEdit,
   onStartEdit,
+  editDisabledReason,
   onDeleteMessage,
   onSetEditingDraft,
   onScrollToMessage,
@@ -296,6 +299,7 @@ export function MessageRow({
       onRemindCustom={actions.remind ? () => setPickingRemind(true) : undefined}
       onPinToggle={() => void togglePin()}
       onEdit={() => onStartEdit(m)}
+      editDisabledReason={editDisabledReason}
       onDelete={() => onDeleteMessage(m.id)}
       onReport={actions.reportMessage ? () => setReporting(true) : undefined}
       onViewProfile={() => onAuthorClick(m.sender)}
@@ -494,7 +498,7 @@ export function MessageRow({
                 </button>
               )}
               {isMine && (
-                <button className="message-action" onClick={() => onStartEdit(m)} title={t("message.action.edit")} aria-label={t("message.action.edit")}>
+                <button className="message-action" disabled={!!editDisabledReason} onClick={() => onStartEdit(m)} title={editDisabledReason ?? t("message.action.edit")} aria-label={t("message.action.edit")}>
                   <EditIcon size={14} />
                 </button>
               )}

@@ -49,6 +49,7 @@ export interface ChannelSidebarContainerProps {
   hubLifecycle: HubLifecycleState;
   onRequestRemoveHub: (hubId: string) => void;
   unreadCounts: UnreadCountsState;
+  onMarkHubRead: (hubId: string) => void;
   dms: DmsState;
   alliances: AlliancesState;
   screenShare: ScreenShareState;
@@ -92,7 +93,7 @@ export interface ChannelSidebarContainerProps {
 // (decisions.md state-access-design.md Phase 1). Also owns the two bits of
 // UI-local state (hub dropdown, whisper panel) that only this component reads.
 export function ChannelSidebarContainer({
-  hubConnected, voice, video, whisper, voiceMoveUx, notifyPrefs, hubLifecycle, unreadCounts, onRequestRemoveHub,
+  hubConnected, voice, video, whisper, voiceMoveUx, notifyPrefs, hubLifecycle, unreadCounts, onMarkHubRead, onRequestRemoveHub,
   dms, alliances, screenShare, channelCrud, channelMessages, hubAdmin,
   view, channels, channelTree, users, publicKey, isAdmin, canCreateInvites, canOpenHubAdmin, canOpenHubAdminInvites,
   canManageRoles, canEditChannelPermissions, canMoveMembers, canUseSoundboard, canScreenShare, canUseCamera, silencedChannelIds,
@@ -173,7 +174,7 @@ export function ChannelSidebarContainer({
       hubMuteUntil={notifyPrefs.muteDeadlines.hubs}
       onMuteHubUntil={(hubId, until) => notifyPrefs.setHubMode(hubId, "silent", until)}
       onToggleHideSilenced={notifyPrefs.toggleHideSilenced}
-      onClearHubUnread={unreadCounts.clearHubUnread}
+      onClearHubUnread={onMarkHubRead}
       onRemoveHub={onRequestRemoveHub}
       onOpenHubAdmin={() => void hubAdmin.openHubAdmin()}
       onOpenHubAdminInvites={() => { void hubAdmin.openHubAdmin(); hubAdmin.setHubAdminTab("invites"); }}

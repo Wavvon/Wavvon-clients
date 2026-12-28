@@ -485,7 +485,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     view,
     effectiveNotifyMode,
     bumpUnread,
-    clearUnread: clearUnreadOn,
+    clearUnread,
     setFirstNotify,
     clearFirstNotify,
     clearAllTyping,
@@ -616,7 +616,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     myDisplayNameRef.current = myDisplayName;
   }, [myDisplayName]);
 
-  const voice = useVoice({ activeHubId, selectedChannel: channelMessages.selectedChannel, setError, setToast, publicKey, silencedUsers: blockedUsers, channelsRef, visitRoom });
+  const voice = useVoice({ activeHubId, selectedChannel: channelMessages.selectedChannel, setError, setToast, publicKey, ownName: myDisplayName, silencedUsers: blockedUsers, channelsRef, visitRoom });
   const voiceLinkIdRef = useRef(voice.voiceHubId);
   voiceLinkIdRef.current = voice.voiceHubId;
 
@@ -1679,7 +1679,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
               onLayoutChange={setHubLayout}
               unreadByHub={unreadByHub}
               noticeByHub={noticeByHub}
-              mentionsByHub={unreadCounts.mentionsByHub}
+              mentionsByChannel={unreadCounts.mentionsByChannel}
               unreadDmCount={view === "dms" ? 0 : Object.keys(unreadDms).length}
               pingByHub={{ ...pingByHub, ...Object.fromEntries(awayHubs.away.map((u) => [u.hub_id, null])) }}
               hubNotifyMode={hubNotifyMode}
@@ -1859,6 +1859,14 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                   channelTree={channelTree}
                   effectiveNotifyMode={effectiveNotifyMode}
                   clearHubFirstNotify={clearHubFirstNotify}
+                  onMarkHubRead={(hubId) => {
+                    const hubUrl = hubs.find((h) => h.hub_id === hubId)?.hub_url;
+                    for (const channelId of Object.keys(unreadCounts.unreadByChannel[hubId] ?? {})) {
+                      clearUnread(hubId, channelId);
+                      if (hubUrl) invoke("mark_channel_read", { channelId, hubUrl }).catch(() => {});
+                    }
+                    clearHubUnread(hubId);
+                  }}
                   openHubAdmin={openHubAdmin}
                   openHubAdminInvites={openHubAdminInvites}
                   setShowQuickInvite={setShowQuickInvite}
