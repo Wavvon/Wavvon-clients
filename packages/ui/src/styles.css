@@ -8852,7 +8852,6 @@ a.embed-title:hover {
 
 /* A visitor from an allied hub. Muted and never badge-styled: the name beside
    it is hub-asserted, not proven, so it must not read as a verified marker. */
-.participant-visiting-from { font-size: var(--text-xs); color: var(--text-faint); }
 
 /* ============================================================
    GLOBAL MESSAGE SEARCH (Task #28)

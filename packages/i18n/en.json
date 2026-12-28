@@ -1384,7 +1384,6 @@
   "voice.mic_below_gate.action": "Adjust sensitivity",
   "voice.mute": "Mute microphone",
   "voice.mute.short": "Mute mic",
-  "voice.participant.visiting_from": "Visiting from {hub}",
   "voice.screen_share": "Share screen",
   "voice.screen_share.overlay.expand": "Expand",
   "voice.screen_share.overlay.minimize": "Minimize",

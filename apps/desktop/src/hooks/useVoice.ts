@@ -44,6 +44,8 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
   const [selfDeafened, setSelfDeafened] = useState(false);
   const [speakingPubkeys, setSpeakingPubkeys] = useState<Set<string>>(new Set());
   const [voicePartByChannel, setVoicePartByChannel] = useState<Record<string, VoiceParticipant[]>>({});
+  const voicePartByChannelRef = useRef(voicePartByChannel);
+  voicePartByChannelRef.current = voicePartByChannel;
   // The floor (`voice.hands`): whether the relay carries what we send in the
   // room we are in, and who there has a hand up. Keyed by channel because
   // voice-hands can arrive before voice-joined.
@@ -140,6 +142,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
   const { hubStreams, openedStreams, openedIds, openStream, closeStream, streamsWebrtc } =
     useHubStreams({
       activeHubId,
+      roomLinkId: voiceChannelId ? voiceHubId : null,
       viewerRef: screenShareViewerRef,
       channelById: (id) => channelsRef.current.find((c) => c.id === id),
       visitRoom,
@@ -609,7 +612,9 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     });
   }
 
-  function onParticipantLeft(channelId: string, publicKey: string) {
+  /** Answers with who left, for the announcement: an ally's guest is in no member list here. */
+  function onParticipantLeft(channelId: string, publicKey: string): VoiceParticipant | undefined {
+    const left = voicePartByChannelRef.current[channelId]?.find((p) => p.public_key === publicKey);
     setVoicePartByChannel((prev) => {
       const existing = prev[channelId];
       if (!existing) return prev;
@@ -620,6 +625,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
       }
       return { ...prev, [channelId]: next };
     });
+    return left;
   }
 
   // Mirrors effective_config in crates/voice/src/pipeline.rs.

@@ -1384,7 +1384,6 @@
   "voice.mic_below_gate.action": "Ajustar sensibilidad",
   "voice.mute": "Silenciar micrófono",
   "voice.mute.short": "Silenciar micro",
-  "voice.participant.visiting_from": "De visita desde {hub}",
   "voice.screen_share": "Compartir pantalla",
   "voice.screen_share.overlay.expand": "Expandir",
   "voice.screen_share.overlay.minimize": "Minimizar",

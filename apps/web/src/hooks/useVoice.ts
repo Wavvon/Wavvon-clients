@@ -369,7 +369,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
         apply({
           type: "voice_roster_update",
           channel_id,
-          participants: ev.participants.map((p) => ({ sender_id: p.senderId, public_key: p.publicKey, display_name: p.displayName, visiting_from: p.visitingFrom })),
+          participants: ev.participants.map((p) => ({ sender_id: p.senderId, public_key: p.publicKey, display_name: p.displayName })),
         });
         break;
       case "speaking":

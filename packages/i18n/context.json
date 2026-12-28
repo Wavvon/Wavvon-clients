@@ -1354,12 +1354,6 @@
       "reason": "the reason the moderator wrote"
     }
   },
-  "voice.participant.visiting_from": {
-    "note": "Tooltip of the mark on a person who joined voice from an allied hub.",
-    "placeholders": {
-      "hub": "name of their hub"
-    }
-  },
   "voice.screen_share.overlay.expand": {
     "note": "Button that enlarges the small window of a screen share you are watching."
   },

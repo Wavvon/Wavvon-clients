@@ -1,0 +1,194 @@
+import { test, expect } from "@playwright/test";
+import { inviteLink } from "./helpers/hubLinks";
+import { confirmInApp, expectInHub, uniqueName, OWNER_NAME } from "../live/helpers/live";
+import {
+  expectHears, expectInRoom, hostHub, memberOn, message, NO_ALLIANCE, openCameraOf, openChannel, person, row, say,
+  shareScreen, transmitContinuously, watchShare, WORLD,
+} from "../live/helpers/alliance";
+import { attachDesktopOnFailure, launchDesktopApp, type DesktopApp } from "./helpers/desktopApp";
+import { createDesktopIdentity, joinHub } from "./helpers/onboardDesktop";
+
+// D04 — the desktop app in channels an allied hub owns, as live P59, P60 and
+// P63 have it on web: the shell runs its own hub sockets and voice pipeline, so
+// none of the web's proof carries over. Then its own hub is down when it opens.
+
+const NOW = { timeout: 5_000 };
+const FAKE_MEDIA = [
+  "--use-fake-ui-for-media-stream",
+  "--use-fake-device-for-media-stream",
+  "--mute-audio",
+  '--auto-select-desktop-capture-source="Entire screen"',
+];
+
+test.describe.serial("desktop in allied channels", () => {
+  test.skip(!WORLD, NO_ALLIANCE);
+  test.use({ actionTimeout: 20_000 });
+  let desktop: DesktopApp;
+  const me = uniqueName("Desk");
+
+  test.beforeAll(async () => {
+    test.setTimeout(900_000);
+    desktop = await launchDesktopApp({ browserArgs: FAKE_MEDIA, timeoutMs: 800_000 });
+    desktop.page.setDefaultTimeout(20_000);
+    await createDesktopIdentity(desktop.page, me);
+    await joinHub(desktop.page, me, inviteLink(WORLD!.home.url, WORLD!.home.invite), { homeHub: false });
+  });
+  // eslint-disable-next-line no-empty-pattern
+  test.afterEach(async ({}, testInfo) => attachDesktopOnFailure(desktop, testInfo));
+  test.afterAll(async () => { await desktop?.close(); });
+
+  test("text and forums, live with web clients on other hubs", async ({ page, browser }) => {
+    const w = WORLD!;
+    const d = desktop.page;
+    const adaName = uniqueName("Ada");
+    const ada = await memberOn(browser, w.host, adaName);
+    try {
+      await page.goto("/");
+      await expectInHub(page);
+      for (const p of [page, ada.page, d]) await openChannel(p, w.text.name);
+
+      const hello = uniqueName("hello");
+      await say(d, hello);
+      for (const p of [page, ada.page]) {
+        await expect(message(p, hello)).toHaveCount(1, NOW);
+        await expect(message(p, hello)).toContainText(me);
+      }
+      await expect(message(d, hello)).toHaveCount(1);
+      await ada.page.locator('form[aria-label="Compose message"] input[type=text]').pressSequentially("typing now", { delay: 60 });
+      await expect(d.getByText(new RegExp(`${adaName}.*typing`))).toBeVisible(NOW);
+
+      const answer = uniqueName("answer");
+      await say(ada.page, answer);
+      await expect(message(d, answer)).toHaveCount(1, NOW);
+      await message(d, answer).hover();
+      await message(d, answer).locator(".reaction-add-btn").click();
+      await d.locator(".reaction-picker-popup .reaction-picker-emoji").first().click();
+      for (const p of [page, ada.page, d]) await expect(message(p, answer).locator(".reaction-chip")).toHaveText(/1/, NOW);
+
+      for (const name of [adaName, me, OWNER_NAME]) await expect(person(d, name)).toBeVisible({ timeout: 15_000 });
+      await d.screenshot({ path: "test-results/desktop-allied-text.png" });
+
+      await openChannel(d, w.forum.name);
+      await d.getByText(w.post).first().click();
+      await expect(d.locator(".forum-post-title")).toContainText(w.post);
+      await expect(row(d, w.text.name).locator(".channel-unread-dot")).toHaveCount(0);
+      await say(ada.page, uniqueName("later"));
+      await expect(row(d, w.text.name).locator(".channel-unread-dot")).toBeVisible(NOW);
+
+      await openChannel(ada.page, w.forum2.name);
+      await openChannel(d, w.forum2.name);
+      const title = uniqueName("Raid");
+      await d.getByRole("button", { name: /new post/i }).first().click();
+      await d.getByPlaceholder(/title/i).fill(title);
+      await d.locator("textarea").last().fill("with details");
+      await d.getByRole("button", { name: /^(post|publish|create post)$/i }).last().click();
+      await expect(ada.page.getByText(title).first()).toBeVisible({ timeout: 10_000 });
+    } finally {
+      await ada.context.close();
+    }
+  });
+
+  test("voice, cameras and screens in the allied room, both ways", async ({ browser }) => {
+    const w = WORLD!;
+    const d = desktop.page;
+    const adaName = uniqueName("Ada");
+    const { context, page: ada } = await memberOn(browser, w.host, adaName);
+    try {
+      await transmitContinuously(ada);
+      await row(ada, w.voice.name).dblclick();
+      await expectInRoom(ada, w.voice.name);
+
+      await expect(d.locator(".channel-item-wrap", { has: row(d, w.voice.name) })).toContainText(adaName);
+      await openChannel(d, w.voice.name);
+      await row(d, w.voice.name).dblclick();
+      await expect(d.locator(".confirm-modal")).toContainText(w.host.name);
+      await confirmInApp(d);
+      await expectInRoom(d, w.voice.name);
+      await ada.bringToFront();
+      await expectHears(d);
+
+      await openChannel(ada, w.voice.name);
+      await d.getByRole("button", { name: "Turn on camera" }).click();
+      await openCameraOf(ada, me);
+      await ada.getByRole("button", { name: "Turn on camera" }).click();
+      await openCameraOf(d, adaName);
+      await d.screenshot({ path: "test-results/desktop-allied-voice.png" });
+
+      await shareScreen(d);
+      await watchShare(ada);
+      await d.getByRole("button", { name: /Stop (sharing|screen)/i }).first().click();
+      await expect(ada.locator(".live-chip")).toHaveCount(0, { timeout: 20_000 });
+      await shareScreen(ada);
+      await expect(ada.getByRole("button", { name: /Stop (sharing|screen)/i }).first()).toBeVisible();
+      await watchShare(d);
+
+      await d.getByRole("button", { name: "Leave voice" }).first().click();
+      await expect(d.locator(".voice-status-room")).toHaveCount(0);
+      await row(d, w.voice.name).dblclick();
+      await expectInRoom(d, w.voice.name);
+      await d.getByRole("button", { name: "Leave voice" }).first().click();
+      // Still watching from outside the room, until whoever shares goes.
+      await expect(d.locator(".ss-overlay__title")).toHaveText(adaName);
+    } finally {
+      await context.close();
+    }
+    await expect(d.locator(".ss-overlay")).toHaveCount(0, { timeout: 15_000 });
+  });
+
+  test("the owner hub goes down and comes back", async ({ browser }) => {
+    const w = WORLD!;
+    const d = desktop.page;
+    await openChannel(d, w.text.name);
+    await hostHub("stop");
+    try {
+      await expect(d.getByText(`${w.host.name}, which hosts this channel, is not answering right now`, { exact: false })).toBeVisible({ timeout: 60_000 });
+      await expect(row(d, w.text.name)).toBeDisabled();
+      await d.screenshot({ path: "test-results/desktop-allied-down.png" });
+    } finally {
+      await hostHub("start");
+    }
+    await expect(d.locator('form[aria-label="Compose message"] input[type=text]')).toBeVisible({ timeout: 60_000 });
+    const ada = await memberOn(browser, w.host, uniqueName("Ada"));
+    try {
+      await openChannel(ada.page, w.text.name);
+      const back = uniqueName("back");
+      await say(d, back);
+      await expect(message(ada.page, back)).toHaveCount(1, { timeout: 10_000 });
+    } finally {
+      await ada.context.close();
+    }
+  });
+
+  test("a hub that is down when the app opens stays listed and comes back by itself", async () => {
+    const w = WORLD!;
+    // The host too, so one hub is up and one is down at the start.
+    await desktop.page.locator(".top-bar-hubs:visible").click();
+    await desktop.page.getByRole("dialog", { name: "Your hubs" }).getByRole("button", { name: "Join a hub" }).click();
+    const address = desktop.page.getByRole("dialog").getByRole("textbox");
+    await address.fill(inviteLink(w.host.url, w.host.invite));
+    await address.press("Enter");
+    const openHost = async () => {
+      await desktop.page.locator(".top-bar-hubs:visible").click();
+      await desktop.page.locator(`.hub-drawer-open[title*="${new URL(w.host.url).host}"]`).click();
+    };
+    await openHost();
+    await expect(desktop.page.locator(".hub-header-name")).toHaveText(w.host.name);
+
+    const home = desktop.home;
+    await desktop.close({ keepHome: true });
+    await hostHub("stop");
+    try {
+      desktop = await launchDesktopApp({ browserArgs: FAKE_MEDIA, home });
+      desktop.page.setDefaultTimeout(20_000);
+      await expect(desktop.page.locator(".top-bar-hubs:visible")).toContainText("2", { timeout: 60_000 });
+      await openHost();
+      await expect(desktop.page.getByRole("heading", { name: `${w.host.name} is not answering` })).toBeVisible();
+      await desktop.page.screenshot({ path: "test-results/desktop-hub-away.png" });
+    } finally {
+      await hostHub("start");
+    }
+    await expect(desktop.page.locator(".hub-header-name")).toHaveText(w.host.name, { timeout: 60_000 });
+    await openChannel(desktop.page, w.text.name);
+    await say(desktop.page, uniqueName("again"));
+  });
+});

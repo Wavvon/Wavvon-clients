@@ -489,8 +489,10 @@ export function AppModals(p: AppModalsProps) {
         ref={voice.screenShareViewerRef}
         streams={voice.openedStreams}
         mediaOutputDeviceId={voice.mediaOutputDeviceId || undefined}
-        hubId={activeHubId}
-        nameFor={(pk) => users.find((u) => u.public_key === pk)?.display_name || pk.slice(0, 8)}
+        nameFor={(pk) =>
+          users.find((u) => u.public_key === pk)?.display_name
+          || Object.values(voice.voicePartByChannel).flat().find((p) => p.public_key === pk)?.display_name
+          || pk.slice(0, 8)}
       />
 
       {voice.showSharePicker && (

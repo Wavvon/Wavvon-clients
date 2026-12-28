@@ -39,7 +39,7 @@ export interface WsHandlersParams {
   cancelAllReconnectTimers: () => void;
   onVoiceJoined: (channelId: string, participants: VoiceParticipant[], maySpeak: boolean, hubId: string) => void;
   onParticipantJoined: (channelId: string, participant: VoiceParticipant) => void;
-  onParticipantLeft: (channelId: string, pubkey: string) => void;
+  onParticipantLeft: (channelId: string, pubkey: string) => VoiceParticipant | undefined;
   onMicLevel: (level: number) => void;
   onHubErrorVoiceJoin: () => Promise<void>;
   /** The hub the voice room is on, or the visit to it. */
@@ -446,10 +446,9 @@ export function useWsHandlers({
           "voice-participant-left",
           (event) => {
             if (!isVoiceHub(event.payload.hub_id)) return;
-            onParticipantLeft(event.payload.channel_id, event.payload.public_key);
+            const left = onParticipantLeft(event.payload.channel_id, event.payload.public_key);
             if (event.payload.public_key !== publicKeyRef.current && announces(event.payload.hub_id)) {
-              const u = users.find((u) => u.public_key === event.payload.public_key);
-              const name = u?.display_name || formatPubkey(event.payload.public_key);
+              const name = left?.display_name || formatPubkey(event.payload.public_key);
               announceVoice(i18n.t("voice.announce.left", { name }));
             }
           }

@@ -110,11 +110,6 @@ export function VoiceParticipantRow({
         </span>
       )}
       <SelfStateIcon participant={participant} />
-      {participant.visiting_from && (
-        <span className="participant-visiting-from" title={t("voice.participant.visiting_from", { hub: participant.visiting_from })}>
-          {participant.visiting_from}
-        </span>
-      )}
       {isWhisperingToMe && (
         <span className="participant-whisper-badge" title={`${label} is whispering`}>
           whispering
