@@ -91,6 +91,7 @@ export type {
 export { AppLaunchCard } from "./components/AppLaunchCard";
 export { ErrorRetry } from "./components/ErrorRetry";
 export { HubRefusedPanel } from "./components/HubRefusedPanel";
+export { HubUnreachablePanel } from "./components/HubUnreachablePanel";
 export { DisplayNamePrompt } from "./components/DisplayNamePrompt";
 export { FocusTrap } from "./components/FocusTrap";
 export { JoinForm } from "./components/JoinForm";

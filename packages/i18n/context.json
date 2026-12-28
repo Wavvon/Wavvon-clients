@@ -1528,6 +1528,10 @@
       "messages": "number of direct messages in the archive"
     }
   },
+  "hub.unreachable.title": {
+    "note": "Panel in place of a saved hub's channels while it does not answer.",
+    "placeholders": { "hub": "name of the hub" }
+  },
   "app.hub_unreachable_at_start": {
     "note": "Shown at startup when saved hubs did not answer.",
     "placeholders": {

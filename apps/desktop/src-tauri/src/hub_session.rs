@@ -411,15 +411,15 @@ pub(crate) async fn connect_saved_hub(
     }
 }
 
-#[tauri::command]
-pub(crate) async fn auto_connect_saved(
-    state: State<'_, AppState>,
-    app: AppHandle,
-) -> Result<AutoConnectResult, String> {
-    let saved = load_saved_hubs();
+/// Signs in to each of `saved` and files what came of it.
+async fn restore_hubs(
+    saved: &[SavedHub],
+    state: &State<'_, AppState>,
+    app: &AppHandle,
+) -> (Vec<UnreachableHub>, Vec<ReinstalledHub>) {
     let mut unreachable = Vec::new();
     let mut reinstalled = Vec::new();
-    for hub in &saved {
+    for hub in saved {
         // A saved hub now presenting a key its old one never endorsed was
         // reinstalled: a new hub at a familiar address. Signing in would seat
         // us there as a stranger and file it under the old hub's name, so the
@@ -430,8 +430,8 @@ pub(crate) async fn auto_connect_saved(
             None,
             None,
             Some(&hub.hub_id),
-            &state,
-            &app,
+            state,
+            app,
         )
         .await
         {
@@ -447,26 +447,53 @@ pub(crate) async fn auto_connect_saved(
             Err(LoginError::Refused(error)) => (error, true),
             Err(LoginError::Failed(error)) => (error, false),
         };
-        {
-            // A hub that no longer lets us in still answers the public read,
-            // without what it revoked, so the copy stops claiming it
-            // (Wavvon-clients#565). add_hub refreshed it on success.
-            if let (Ok(creds), Ok(path)) = (
-                crate::auth_creds::load_active_credentials(),
-                crate::certs::cert_copy_path(),
-            ) {
-                tauri::async_runtime::spawn(crate::certs::refresh_cert_copy(
-                    hub.hub_url.clone(),
-                    creds.cert_subject(),
-                    path,
-                ));
-            }
-            unreachable.push(UnreachableHub {
-                refused,
-                ..UnreachableHub::of(hub, error)
-            });
+        // A hub that no longer lets us in still answers the public read,
+        // without what it revoked, so the copy stops claiming it
+        // (Wavvon-clients#565). add_hub refreshed it on success.
+        if let (Ok(creds), Ok(path)) = (
+            crate::auth_creds::load_active_credentials(),
+            crate::certs::cert_copy_path(),
+        ) {
+            tauri::async_runtime::spawn(crate::certs::refresh_cert_copy(
+                hub.hub_url.clone(),
+                creds.cert_subject(),
+                path,
+            ));
         }
+        unreachable.push(UnreachableHub {
+            refused,
+            ..UnreachableHub::of(hub, error)
+        });
     }
+    (unreachable, reinstalled)
+}
+
+/// Asks one saved hub again: it did not answer, or refused, when the app started.
+#[tauri::command]
+pub(crate) async fn retry_saved_hub(
+    hub_id: String,
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<AutoConnectResult, String> {
+    let connected = state.hubs.lock().unwrap().contains_key(&hub_id);
+    let saved: Vec<SavedHub> = load_saved_hubs()
+        .into_iter()
+        .filter(|h| h.hub_id == hub_id && !connected)
+        .collect();
+    let (unreachable, reinstalled) = restore_hubs(&saved, &state, &app).await;
+    Ok(AutoConnectResult {
+        hubs: list_hubs(state),
+        unreachable,
+        reinstalled,
+    })
+}
+
+#[tauri::command]
+pub(crate) async fn auto_connect_saved(
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<AutoConnectResult, String> {
+    let (unreachable, reinstalled) = restore_hubs(&load_saved_hubs(), &state, &app).await;
 
     if let Some(persisted) = load_active_hub_id() {
         let hubs = state.hubs.lock().unwrap();
@@ -536,8 +563,8 @@ pub(crate) async fn open_parked_socket(
     Ok(())
 }
 
-/// The base URL of a connected hub, or of a visited one. Never the session token: the webview's
-/// own sockets take a URL from `get_hub_socket_url` instead.
+/// The base URL of a connected hub, or of a visited one. Never the session
+/// token: the webview's own sockets take a URL from `get_hub_socket_url`.
 #[tauri::command]
 pub(crate) async fn get_hub_url(
     hub_id: String,

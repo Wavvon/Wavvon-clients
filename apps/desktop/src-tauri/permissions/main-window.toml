@@ -11,6 +11,7 @@ commands.allow = [
   "remove_hub",
   "leave_hub",
   "auto_connect_saved",
+  "retry_saved_hub",
   "reconnect_hub",
   "preview_hub_info",
   "get_hub_url",

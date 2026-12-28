@@ -28,7 +28,7 @@ import { TakenKeysProvider, useKeysInUse } from "@wavvon/ui";
 import { useKeybindings, formatBinding, KEYBINDS_SETTING, type KeybindStorage } from "@wavvon/ui";
 import { useSavedList } from "./hooks/useSavedList";
 import { PendingApplication } from "./components/PendingApplication";
-import { AppLaunchCard, DiscoverPage, Lobby, type CreateEventPayload, type HubEvent, type Poll, ClockIcon, HubRefusedPanel, SettingsModal } from "@wavvon/ui";
+import { AppLaunchCard, DiscoverPage, Lobby, type CreateEventPayload, type HubEvent, type Poll, ClockIcon, HubRefusedPanel, HubUnreachablePanel, SettingsModal } from "@wavvon/ui";
 import { useConfirm, useNoticeToast, useVoiceKickedUx, NoticeToast, VoiceMoveMenu, VoiceMoveToast, VoiceMovePromptModal, SearchBar, homeHubMissing, identityNeedsAttention, moveChannelOptions } from "@wavvon/ui";
 import { useVoiceMoveUx, usePresenceStatus, useHubSetupWizardGate, useSoundboardChips } from "@wavvon/ui";
 import { WhisperToasts, ActivityPanel, useActivity, useAwaySummary, AwaySummaryNotice, folderOf, whisperActivity, type HubNotification, type MentionRole, type RoleInfo } from "@wavvon/ui";
@@ -84,6 +84,7 @@ import { useWsHandlers } from "./hooks/useWsHandlers";
 import { useUpdateBanner } from "./hooks/useUpdateBanner";
 import { useFirstNotify } from "./hooks/useFirstNotify";
 import { useRemoveHubConfirm } from "./hooks/useRemoveHubConfirm";
+import { useAwayHubs, type AutoConnectResult, type ReinstalledHub } from "./hooks/useAwayHubs";
 import { useSharedHubList, type AwayHub } from "./hooks/useSharedHubList";
 import { useSlashCommands } from "./hooks/useSlashCommands";
 import { SettingsPageContainer } from "./components/SettingsPageContainer";
@@ -274,6 +275,21 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   } = hubLifecycle;
   useApplySavedCrest(hubs, publicKey);
 
+  // `hubs` holds the connected ones only.
+  const awayHubs = useAwayHubs(hubs, (hubId, result) => {
+    setHubs(result.hubs);
+    void offerReinstalled(result.reinstalled);
+    if (!result.hubs.some((h) => h.hub_id === hubId)) return;
+    if (activeHubIdRef.current && awayHubs.opened?.hub_id !== hubId) return;
+    awayHubs.open(null);
+    void handleSwitchHub(hubId);
+  });
+  const listedHubs = useMemo<Hub[]>(
+    () => [...hubs, ...awayHubs.away.map((u) => ({ hub_id: u.hub_id, hub_name: u.hub_name, hub_url: u.hub_url, hub_icon: null, is_active: false }))],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [hubs, awayHubs.away.map((u) => u.hub_id).join()],
+  );
+
   // Every hub's counts come from that hub, not only the open one's, so each
   // tab shows its mentions after a restart. A failure is tried again on the
   // next change to the list.
@@ -447,9 +463,12 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
 
   // Ctrl+K quick-switcher palette.
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const removeHubConfirm = useRemoveHubConfirm(handleRemoveHub);
+  const removeHubConfirm = useRemoveHubConfirm(async (hubId, leave) => {
+    await handleRemoveHub(hubId, leave);
+    awayHubs.forget(hubId);
+  });
   // Per account: App is remounted on a switch, and every account has its own hubs.
-  const [hubLayout, setHubLayout] = useSyncedHubLayout(accountId, hubs.map((h) => h.hub_id));
+  const [hubLayout, setHubLayout] = useSyncedHubLayout(accountId, listedHubs.map((h) => h.hub_id));
   const [showKeyboardShortcuts, setShowKeyboardShortcuts] = useState(false);
 
   const myMentionRolesRef = useRef<string[]>([]);
@@ -759,18 +778,20 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   // No dismiss, as on web: with no hub there is nothing else to show. Not
   // before the saved hubs are restored, and not when they were saved but
   // unreachable: that is not "no hub".
-  const [startup, setStartup] = useState<"loading" | "done" | "unreachable">("loading");
-  // Saved hubs that did not answer at startup: `hubs` holds the connected ones only.
-  const [unreachableHubs, setUnreachableHubs] = useState<AwayHub[]>([]);
-  const showWelcome = startup === "done" && hubs.length === 0;
-  const refusedAtStart = unreachableHubs.find((u) => u.refused && !hubs.some((h) => h.hub_url === u.hub_url));
+  const [startup, setStartup] = useState<"loading" | "done">("loading");
+  const showWelcome = startup === "done" && hubs.length === 0 && awayHubs.away.length === 0;
+  // The panel of a hub this device has no session with: the one opened, or
+  // with no other hub the first of them.
+  const shownAway = view === "dms" && hasActiveHub
+    ? undefined
+    : awayHubs.opened ?? (hasActiveHub ? undefined : awayHubs.away.find((u) => u.refused) ?? awayHubs.away[0]);
   const hubListReady = useSharedHubList({
     started: startup !== "loading",
     hubs,
     noHomeHub: homeHubMissing(identityStatus),
     onHubs: (list, away) => {
       setHubs(list);
-      setUnreachableHubs((prev) => [...prev, ...away]);
+      awayHubs.add(away);
       if (list.some((h) => h.hub_id === activeHubIdRef.current)) return;
       const next = list[0]?.hub_id ?? null;
       if (next) void invoke("set_active_hub", { hubId: next }).catch(() => {});
@@ -1175,6 +1196,23 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
 
   const { updateStatus, dismissUpdate } = useUpdateBanner();
 
+  // Said once, and joining is the member's explicit act: adopting an
+  // unendorsed key is exactly what the Rust side refused to do.
+  async function offerReinstalled(reinstalled: ReinstalledHub[]) {
+    for (const h of reinstalled) {
+      const join = await confirmReinstalled({
+        title: t("hub.reinstalled.title", { name: h.hub_name }),
+        body: t("hub.reinstalled.body", { url: h.hub_url }),
+        confirmLabel: t("hub.reinstalled.join"),
+      });
+      if (join) {
+        setHubUrl(h.hub_url);
+        setShowAddHub(true);
+        break;
+      }
+    }
+  }
+
   // Auto-connect saved hubs on app start + load our own public key once
   useEffect(() => {
     (async () => {
@@ -1196,25 +1234,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
         } catch {}
       }
       try {
-        const { hubs: allHubs, unreachable, reinstalled } = await invoke<{
-          hubs: Hub[];
-          unreachable: AwayHub[];
-          reinstalled: { hub_name: string; hub_url: string }[];
-        }>("auto_connect_saved");
-        // Said once, and joining is the member's explicit act: adopting an
-        // unendorsed key is exactly what the Rust side refused to do.
-        for (const h of reinstalled) {
-          const join = await confirmReinstalled({
-            title: t("hub.reinstalled.title", { name: h.hub_name }),
-            body: t("hub.reinstalled.body", { url: h.hub_url }),
-            confirmLabel: t("hub.reinstalled.join"),
-          });
-          if (join) {
-            setHubUrl(h.hub_url);
-            setShowAddHub(true);
-            break;
-          }
-        }
+        const { hubs: allHubs, unreachable, reinstalled } = await invoke<AutoConnectResult>("auto_connect_saved");
+        await offerReinstalled(reinstalled);
         // A hub that could not be reached is still saved; say so rather than
         // let it vanish, and never fall back to the welcome screen for it.
         for (const h of unreachable) console.warn("Saved hub unreachable at startup:", h.hub_url, h.error);
@@ -1223,8 +1244,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
         if (silent.length > 0) setToast(t("app.hub_unreachable_at_start", { hub: names(silent) }));
         // With no other hub its panel shows instead.
         else if (unreachable.length > 0 && allHubs.length > 0) setToast(t("hub.refused.body", { hub: names(unreachable) }));
-        setUnreachableHubs(unreachable);
-        setStartup(unreachable.length > 0 && allHubs.length === 0 ? "unreachable" : "done");
+        awayHubs.add(unreachable);
+        setStartup("done");
         if (allHubs.length > 0) {
           setHubs(allHubs);
           const active = allHubs.find((h) => h.is_active) ?? allHubs[0];
@@ -1630,7 +1651,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
             }}
             hubs={hubs}
             hubsReady={startup !== "loading" && hubListReady}
-            awayHubs={unreachableHubs.filter((u) => !hubs.some((h) => h.hub_url === u.hub_url)).map((u) => u.hub_name || u.hub_url)}
+            awayHubs={awayHubs.away.map((u) => u.hub_name || u.hub_url)}
             activeHubId={activeHubId}
             publicKey={publicKey}
             blockedUsers={blockedUsers}
@@ -1646,8 +1667,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
         )}
           <div className="main-layout">
             <HubTopBar
-              hubs={hubs}
-              activeHubId={activeHubId}
+              hubs={listedHubs}
+              activeHubId={shownAway?.hub_id ?? activeHubId}
               view={view}
               multiHub
               layout={hubLayout}
@@ -1656,7 +1677,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
               noticeByHub={noticeByHub}
               mentionsByHub={unreadCounts.mentionsByHub}
               unreadDmCount={view === "dms" ? 0 : Object.keys(unreadDms).length}
-              pingByHub={pingByHub}
+              pingByHub={{ ...pingByHub, ...Object.fromEntries(awayHubs.away.map((u) => [u.hub_id, null])) }}
               hubNotifyMode={hubNotifyMode}
               lobbyHubIds={lobbyHubIds}
               voiceHubId={voice.voiceHubId}
@@ -1670,8 +1691,14 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
               activityOpen={activity.open}
               activityAttention={!!identityStatus?.approvals.some((a) => !a.over)}
               onBackToChannels={() => setView("channels")}
-              onSwitchHub={(hubId) => { handleSwitchHub(hubId); setView("channels"); setShowDiscover(false); }}
-              onRemoveHub={(hubId: string) => removeHubConfirm.requestRemoveHub(hubId, hubs)}
+              onSwitchHub={(hubId) => {
+                const away = awayHubs.away.some((u) => u.hub_id === hubId);
+                awayHubs.open(away ? hubId : null);
+                if (!away) void handleSwitchHub(hubId);
+                setView("channels");
+                setShowDiscover(false);
+              }}
+              onRemoveHub={(hubId: string) => removeHubConfirm.requestRemoveHub(hubId, listedHubs)}
               onSetHubNotifyMode={setHubMode}
               hubMuteUntil={notifyPrefs.muteDeadlines.hubs}
               onMuteHubUntil={(hubId, until) => setHubMode(hubId, "silent", until)}
@@ -1713,23 +1740,24 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
             // A hub that refuses or holds this person back shows its panel in
             // place of its channels, never in place of the direct messages,
             // which follow the person to every hub (Wavvon-clients#912).
-            ) : !hasActiveHub && refusedAtStart ? (
+            ) : shownAway?.refused ? (
               <HubRefusedPanel
-                key={refusedAtStart.hub_id}
-                hubName={refusedAtStart.hub_name}
-                refusal={classifyHubRefusal(403, refusedAtStart.error) ?? { kind: "other", reason: refusedAtStart.error }}
+                key={shownAway.hub_id}
+                hubName={shownAway.hub_name}
+                refusal={classifyHubRefusal(403, shownAway.error) ?? { kind: "other", reason: shownAway.error }}
                 onRedeemInvite={async (code) => {
-                  const joined = await invoke<Hub>("add_hub", { hubUrl: refusedAtStart.hub_url, inviteCode: code });
+                  const joined = await invoke<Hub>("add_hub", { hubUrl: shownAway.hub_url, inviteCode: code });
                   setHubs(await invoke<Hub[]>("list_hubs"));
                   setActiveHubId(joined.hub_id);
                 }}
-                onRemoveHub={() => {
-                  void invoke("remove_hub", { hubId: refusedAtStart.hub_id }).then(() => {
-                    const left = unreachableHubs.filter((u) => u.hub_id !== refusedAtStart.hub_id);
-                    setUnreachableHubs(left);
-                    if (!left.length) setStartup("done");
-                  }, (e: unknown) => setError(String(e)));
-                }}
+                onRemoveHub={() => removeHubConfirm.requestRemoveHub(shownAway.hub_id, listedHubs)}
+              />
+            ) : shownAway ? (
+              <HubUnreachablePanel
+                key={shownAway.hub_id}
+                hubName={shownAway.hub_name || shownAway.hub_url}
+                onRetry={() => awayHubs.retryNow(shownAway.hub_id)}
+                onRemoveHub={() => removeHubConfirm.requestRemoveHub(shownAway.hub_id, listedHubs)}
               />
             ) : !hasActiveHub ? (
               startup === "loading" ? null : <div className="empty-state">
