@@ -427,7 +427,7 @@ export function ContentArea({
       setSlashSuggestions([]);
     }
 
-    const mentionMatch = /@([\w.]*)$/.exec(value);
+    const mentionMatch = /@([^\s@]*)$/.exec(value);
     if (mentionMatch) {
       setMentionQuery(mentionMatch[1].toLowerCase());
       setMentionSelectedIdx(0);
@@ -442,7 +442,7 @@ export function ContentArea({
   );
 
   function fillMention(displayName: string) {
-    const next = inputText.replace(/@([\w.]*)$/, `@${displayName} `);
+    const next = inputText.replace(/@([^\s@]*)$/, `@${displayName} `);
     onInputTextChange(next);
     setMentionQuery(null);
   }

@@ -5,6 +5,7 @@ import {
   expectHears, expectInRoom, hostHub, memberOn, message, NO_ALLIANCE, openCameraOf, openChannel, person, row, say,
   shareScreen, transmitContinuously, watchShare, WORLD,
 } from "../live/helpers/alliance";
+import { tourForum, tourText } from "../live/helpers/alliedTour";
 import { attachDesktopOnFailure, launchDesktopApp, type DesktopApp } from "./helpers/desktopApp";
 import { createDesktopIdentity, joinHub } from "./helpers/onboardDesktop";
 
@@ -87,6 +88,18 @@ test.describe.serial("desktop in allied channels", () => {
       await ada.context.close();
     }
   });
+
+  for (const [what, tour] of [["text channel", tourText], ["forum", tourForum]] as const) {
+    test(`a guest has everything a member has in the ${what}`, async ({ browser }) => {
+      const name = uniqueName("Ada");
+      const ada = await memberOn(browser, WORLD!.host, name);
+      try {
+        await tour(WORLD!, { page: desktop.page, name: me }, { page: ada.page, name });
+      } finally {
+        await ada.context.close();
+      }
+    });
+  }
 
   test("voice, cameras and screens in the allied room, both ways", async ({ browser }) => {
     const w = WORLD!;

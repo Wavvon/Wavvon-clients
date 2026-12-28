@@ -7,6 +7,7 @@ import { formatRelative, formatPubkey, fileKey, SendIds } from "@wavvon/core";
 import { ForumTagPicker } from "./ForumTagPicker";
 import { toggleTagSelection } from "../../utils/forumTags";
 import { mergeReplies } from "../../utils/forumReplies";
+import { FORUM_CHANGED } from "../../utils/forumChanged";
 import { MessageContent } from "../MessageContent";
 import { AutoGrowTextarea } from "../profile/AutoGrowTextarea";
 import { EmojiPicker } from "../content/EmojiPicker";
@@ -193,6 +194,17 @@ export function ForumPostDetail({
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [postId, channelId]);
+
+  // Someone else wrote, edited or moderated while this post is open.
+  const reloadRef = useRef(reload);
+  reloadRef.current = reload;
+  useEffect(() => {
+    const onChanged = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === channelId) void reloadRef.current();
+    };
+    window.addEventListener(FORUM_CHANGED, onChanged);
+    return () => window.removeEventListener(FORUM_CHANGED, onChanged);
+  }, [channelId]);
 
   function handleReplyFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const picked = Array.from(e.target.files ?? []);
@@ -536,7 +548,7 @@ export function ForumPostDetail({
                         className="btn-ghost danger"
                         onClick={() => removeReplyFile(f.objectUrl)}
                         aria-label={t("forum.detail.remove_file", { name: f.file.name })}
-                      >
+                      >
                         <CloseIcon size={13} />
                       </button>
                     </li>

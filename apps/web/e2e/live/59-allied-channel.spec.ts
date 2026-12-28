@@ -1,6 +1,7 @@
 import { test, expect, type Locator } from "@playwright/test";
 import { expectInHub, uniqueName, OWNER_NAME } from "./helpers/live";
 import { memberOn, message, NO_ALLIANCE, openChannel, person, row, say, WORLD } from "./helpers/alliance";
+import { tourForum, tourText } from "./helpers/alliedTour";
 
 // P59 — a channel an allied hub owns is, for the people in it, a normal channel:
 // the same screen and controls, and what one says is on the others' at once.
@@ -137,6 +138,9 @@ test("someone who joined both hubs is one person, and writes from either", async
     await expectInHub(page);
     await openChannel(page, w.text.name);
     await openChannel(dot.page, w.text.name);
+    // It opens where they are a member of the hub that owns it.
+    await expect(dot.page.locator(".hub-header-name")).toHaveText(w.host.name);
+    await expect(dot.page.getByPlaceholder(`Message #${w.text.name}`)).toBeVisible();
     const text = uniqueName("both");
     await say(dot.page, text);
     await expect(message(page, text)).toHaveCount(1, NOW);
@@ -147,5 +151,31 @@ test("someone who joined both hubs is one person, and writes from either", async
     await expect(person(page, name)).toHaveCount(1, { timeout: 15_000 });
   } finally {
     await dot.context.close();
+  }
+});
+
+test("a guest has everything a member has in the text channel", async ({ page, browser }) => {
+  test.setTimeout(240_000);
+  const name = uniqueName("Ada");
+  const ada = await memberOn(browser, WORLD!.host, name);
+  try {
+    await page.goto("/");
+    await expectInHub(page);
+    await tourText(WORLD!, { page, name: OWNER_NAME }, { page: ada.page, name });
+  } finally {
+    await ada.context.close();
+  }
+});
+
+test("a guest has everything a member has in the forum", async ({ page, browser }) => {
+  test.setTimeout(240_000);
+  const name = uniqueName("Ada");
+  const ada = await memberOn(browser, WORLD!.host, name);
+  try {
+    await page.goto("/");
+    await expectInHub(page);
+    await tourForum(WORLD!, { page, name: OWNER_NAME }, { page: ada.page, name });
+  } finally {
+    await ada.context.close();
   }
 });
