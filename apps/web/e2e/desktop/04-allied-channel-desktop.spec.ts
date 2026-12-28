@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { inviteLink } from "./helpers/hubLinks";
 import { chooseHomeHub, confirmInApp, expectInHub, hubApi, newMemberPage, uniqueName, OWNER_NAME } from "../live/helpers/live";
 import {
-  asksForTheFloor, bannedAndLetBack, closedWhileDown, expectHears, forumNewsAndReadOnly, switchesRooms, vanishesFromRoom, expectInRoom, hostHub, losesAndGetsBack, memberOn, message, NO_ALLIANCE, openCameraOf, openChannel, person, roleOpensAndCloses, row, say, seesCrestOf,
+  asksForTheFloor, bannedAndLetBack, closedWhileDown, expectHears, forumNewsAndReadOnly, switchesRooms, vanishesFromRoom, expectInRoom, hostHub, leavesRoom, losesAndGetsBack, memberOn, message, NO_ALLIANCE, openCameraOf, openChannel, person, roleOpensAndCloses, row, say, seesCrestOf,
   seesCameraFromOutside, shareScreen, transmitContinuously, watchShare, WORLD,
 } from "../live/helpers/alliance";
 import { backToChannels, becomeFriends, playsClip, refusesWhispers, whispers, writesPrivately } from "../live/helpers/alliedPeople";
@@ -188,7 +188,7 @@ test.describe.serial("desktop in allied channels", () => {
       await hubApi(page, "/channels", { method: "POST", body: { name: own, channel_type: "voice" } });
       await switchesRooms(desktop.page, me, own, ada.page, false);
       await vanishesFromRoom(desktop.page, me, [ada.page, page]);
-      await desktop.page.getByRole("button", { name: "Leave voice" }).first().click();
+      await leavesRoom(desktop.page);
       await forumNewsAndReadOnly(desktop.page, ada.page);
     } finally {
       await ada.context.close();

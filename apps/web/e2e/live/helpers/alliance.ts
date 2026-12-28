@@ -303,6 +303,14 @@ export async function vanishesFromRoom(who: Page, name: string, others: Page[]):
   for (const p of others) await expect(listedIn(p, allied, name)).toHaveCount(1, { timeout: 10_000 });
 }
 
+/** Out of the host's room, nothing says "in voice" any more. */
+export async function leavesRoom(who: Page): Promise<void> {
+  await expect(who.locator(".hub-tab-voice").first()).toBeVisible();
+  await who.getByRole("button", { name: "Leave voice" }).first().click();
+  await expect(who.locator(".voice-status-room")).toHaveCount(0);
+  await expect(who.locator(".hub-tab-voice")).toHaveCount(0);
+}
+
 /** A reply in the host's forum lights its row for `guest`, who may read it and,
  *  without the permission, is told so instead of being let to write. */
 export async function forumNewsAndReadOnly(guest: Page, member: Page): Promise<void> {

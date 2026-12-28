@@ -108,6 +108,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     visitRef.current?.release();
     visitRef.current = null;
     setVisitedRoomName(null);
+    setVoiceVisitFrom(null);
   };
   // The channel a join is under way for: a repeated click must not send a
   // second `voice_join`, which makes the hub drop the first join's token.

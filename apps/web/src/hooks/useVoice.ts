@@ -224,12 +224,13 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
   // room itself reports is applied to the screen here, ahead of the member's
   // own hub, which brings the same news over the link between the two.
   const voiceVisitRef = useRef<VisitLease | null>(null);
+  /** The hub of ours a visited room was entered from. */
+  const [voiceVisitFrom, setVoiceVisitFrom] = useState<string | null>(null);
   const endVisit = () => {
     voiceVisitRef.current?.release();
     voiceVisitRef.current = null;
+    setVoiceVisitFrom(null);
   };
-  /** The hub of ours a visited room was entered from. */
-  const [voiceVisitFrom, setVoiceVisitFrom] = useState<string | null>(null);
   const latestRef = useRef<{ onVoiceState: (raw: unknown) => void } | null>(null);
 
   // Tear the current room down before opening another. Without this, repeated

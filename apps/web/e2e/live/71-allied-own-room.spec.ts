@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { expectInHub, hubApi, uniqueName, OWNER_NAME } from "./helpers/live";
-import { forumNewsAndReadOnly, memberOn, NO_ALLIANCE, switchesRooms, vanishesFromRoom, WORLD } from "./helpers/alliance";
+import { forumNewsAndReadOnly, leavesRoom, memberOn, NO_ALLIANCE, switchesRooms, vanishesFromRoom, WORLD } from "./helpers/alliance";
 
 // P71 — an ally's rooms and forums beside the own hub's: from one room straight
 // into another, invisible in a room, and news in a forum.
@@ -20,6 +20,7 @@ test("switching between an allied room and an own one leaves nothing behind, and
   try {
     await switchesRooms(page, OWNER_NAME, own, cam.page, true);
     await vanishesFromRoom(page, OWNER_NAME, [cam.page, ada.page]);
+    await leavesRoom(page);
   } finally {
     await cam.context.close();
     await ada.context.close();
