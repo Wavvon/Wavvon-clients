@@ -66,9 +66,6 @@ export {
   sendDmTypingEvent,
   sendSetStatus,
   sendSetStatusTo,
-  getAllianceChannelMessages,
-  sendAllianceChannelMessage,
-  ensureAllianceSticker,
 } from "./commands/messages";
 export type { UnreadCount } from "./commands/messages";
 
@@ -172,21 +169,14 @@ export {
   forumCreateTag,
   forumEditTag,
   forumDeleteTag,
-  getAllianceChannelPosts,
-  getAllianceChannelPost,
-  createAllianceChannelPost,
-  createAllianceChannelReply,
-  reactAllianceForum,
-  allianceForumWriteErrorCode,
 } from "./commands/forum";
-export type { AllianceForumWriteErrorCode } from "./commands/forum";
 
-export { uploadFile, uploadAllianceFile, getAttachmentSettings, saveAttachmentSettings, getRecoveryAdminText, saveRecoveryAdminText } from "./commands/uploads";
+export { uploadFile, getAttachmentSettings, saveAttachmentSettings, getRecoveryAdminText, saveRecoveryAdminText } from "./commands/uploads";
 
 export { fetchLinkPreview } from "./commands/linkPreview";
 
 export { pinMessage, unpinMessage, getPins } from "./commands/pins";
-export { listChannels, createChannel, updateChannel, deleteChannel } from "./commands/channels";
+export { listChannels, listChannelsOn, createChannel, updateChannel, deleteChannel } from "./commands/channels";
 export { listHubEmojis } from "./commands/emojis";
 
 export { getUserProfile, getMe, patchMe, type MePatch } from "./commands/profiles";
@@ -196,7 +186,7 @@ export { listWidgets, createWidget, updateWidget, deleteWidget, previewWidget } 
 export { listHubThemes, fetchHubThemePackage, createHubTheme, publishHubTheme, setHubThemeInUse, removeHubTheme } from "./commands/hubThemes";
 export { listHubLanguages, uploadHubLanguage, fetchHubLanguage, removeHubLanguage } from "./commands/hubLanguages";
 
-export { createPoll, getPolls, votePoll, deletePoll, getAlliancePolls, createAlliancePoll, voteAlliancePoll } from "./commands/polls";
+export { createPoll, getPolls, votePoll, deletePoll } from "./commands/polls";
 
 export {
   getEvents,
@@ -207,9 +197,6 @@ export {
   getEventRsvps,
   getEventAssignments,
   createEventSquadRooms,
-  getAllianceEvents,
-  createAllianceEvent,
-  rsvpAllianceEvent,
 } from "./commands/events";
 export type { CreateEventSlotInput } from "./commands/events";
 
@@ -261,6 +248,7 @@ export {
   getChannelPermissions,
   listPermissionCatalogue,
   getMyChannelPermissions,
+  getChannelMembers,
   setChannelRolePermissions,
   clearChannelRolePermissions,
 } from "./commands/channelPermissions";

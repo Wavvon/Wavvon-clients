@@ -51,7 +51,8 @@ export { MessageAttachments, PendingAttachments } from "./components/Attachments
 export { PendingFiles } from "./components/PendingFiles";
 export { takeText } from "./utils/unsentText";
 export { ownerHub, refuseOversizeShared, refuseOversize, smallerCap, uploadCapOf, UPLOAD_CEILING_BYTES } from "./utils/uploadCap";
-export { mergeMissedMessages } from "./utils/mergeMissedMessages";
+export { CHANNEL_RESYNC, resyncMessages } from "./utils/resyncMessages";
+export { confirmVisit } from "./utils/confirmVisit";
 export { useDmDrafts, type DmDraft } from "./hooks/useDmDrafts";
 export { usePendingFiles } from "./hooks/usePendingFiles";
 export { useArrivedDraft } from "./hooks/useArrivedDraft";

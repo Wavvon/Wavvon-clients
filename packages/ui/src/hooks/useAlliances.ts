@@ -14,7 +14,9 @@ export interface AlliancesReturn {
   allianceChannels: Record<string, AllianceSharedChannel[]>;
   /** What allied hubs share with this one, as channels. */
   alliedChannels: Channel[];
-  loadAlliances: () => Promise<void>;
+  /** Answers what it read, for a caller that cannot wait for a render; null
+   *  when the hub did not answer. */
+  loadAlliances: () => Promise<Channel[] | null>;
   resetAlliances: () => void;
   /** Applies a sidebar choice the hub has saved. */
   setAlliedShown: (channelIds: string[], shown: boolean) => void;
@@ -29,7 +31,7 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
   // would put its alliances under the new one.
   const loadSeqRef = useRef(0);
 
-  async function loadAlliances() {
+  async function loadAlliances(): Promise<Channel[] | null> {
     const seq = ++loadSeqRef.current;
     let list: AllianceInfo[];
     try {
@@ -37,7 +39,7 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
     } catch (e) {
       // Not asked is not "in no alliance": what is on screen stays.
       console.warn("[alliances] could not list alliances:", e);
-      return;
+      return null;
     }
     const lists = await Promise.all(
       list.map((a) => deps.listSharedChannels(a.id).catch((e) => {
@@ -45,9 +47,10 @@ export function useAlliances(deps: AllianceDeps): AlliancesReturn {
         return null;
       })),
     );
-    if (seq !== loadSeqRef.current) return;
+    if (seq !== loadSeqRef.current) return null;
     setUserAlliances(list);
     setAllianceChannels((prev) => Object.fromEntries(list.map((a, i) => [a.id, lists[i] ?? prev[a.id] ?? []])));
+    return toChannels(list, Object.fromEntries(list.map((a, i) => [a.id, lists[i] ?? []])), null);
   }
 
   const resetAlliances = useCallback(() => {

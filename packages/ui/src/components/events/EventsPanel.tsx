@@ -13,12 +13,12 @@ type EventsView = "list" | "month";
 interface Props {
   channelId: string;
   myPubkey: string | null;
-  /** Who may delete an event here. Nobody in an alliance channel. */
+  /** Who may delete an event here. */
   canManage: (event: HubEvent) => boolean;
   channels: Channel[];
   getEvents: (params?: { upcoming?: boolean; limit?: number; channelId?: string }) => Promise<HubEvent[]>;
-  deleteEvent: (eventId: string) => Promise<void>;
-  rsvpEvent: (eventId: string, status: RsvpStatus, slotId?: string) => Promise<void>;
+  deleteEvent: (eventId: string, channelId: string) => Promise<void>;
+  rsvpEvent: (eventId: string, status: RsvpStatus, slotId: string | undefined, channelId: string) => Promise<void>;
   createEvent: (payload: CreateEventPayload) => Promise<HubEvent>;
   advancedFieldsSupported?: boolean;
   canCreate: boolean;
@@ -69,7 +69,7 @@ export function EventsPanel({
 
   async function handleDelete(eventId: string) {
     try {
-      await deleteEvent(eventId);
+      await deleteEvent(eventId, channelId);
       setError(null);
       setEvents((prev) => prev.filter((e) => e.id !== eventId));
     } catch (e) {
@@ -168,7 +168,7 @@ export function EventsPanel({
           event={event}
           myPubkey={myPubkey}
           canManage={canManage(event)}
-          onRsvp={rsvpEvent}
+          onRsvp={(eventId, status, slotId) => rsvpEvent(eventId, status, slotId, channelId)}
           onUpdate={handleUpdate}
           onDelete={handleDelete}
           staging={staging}

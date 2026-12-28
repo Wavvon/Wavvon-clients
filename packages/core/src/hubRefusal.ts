@@ -40,18 +40,8 @@ export function isVoiceJoinNotGranted(e: unknown): boolean {
   return String(e instanceof Error ? e.message : e).includes("voice_join_not_granted");
 }
 
-/** The owning hub of an alliance channel refused a visitor's read (messages,
- *  forum posts, one post) because the visitor's alliance roles are not granted
- *  `messages.read` there. A closed channel, not a broken one; writing is a
- *  separate permission and may still be open. Matched like the voice one. */
-export function isAllianceReadNotGranted(e: unknown): boolean {
-  return String(e instanceof Error ? e.message : e).includes("alliance_read_not_granted");
-}
-
-/** The hub that owns an alliance channel did not answer the member's hub
- *  (502, Wavvon-server#729): the channel is there but out of reach for now,
- *  not gone. Matched by its code or its English text. */
-export function isAllianceOwnerUnreachable(e: unknown): boolean {
-  const text = String(e instanceof Error ? e.message : e);
-  return text.includes("alliance_owner_unreachable") || text.includes("The hub that owns this alliance channel did not answer");
+/** The hub that owns an allied channel did not answer the member's hub (503):
+ *  out of reach for now, not gone. */
+export function isAlliedHubUnreachable(e: unknown): boolean {
+  return String(e instanceof Error ? e.message : e).includes("allied_hub_unreachable");
 }

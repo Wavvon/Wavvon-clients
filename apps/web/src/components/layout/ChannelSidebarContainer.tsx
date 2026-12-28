@@ -4,7 +4,7 @@ import type React from "react";
 import type { DragEndEvent } from "@dnd-kit/core";
 import { formatPubkey, hubBannerUrl } from "@wavvon/core";
 import type { Channel, TreeNode } from "@wavvon/core";
-import { ChannelSidebar, camerasOn, useConfirm } from "@wavvon/ui";
+import { ChannelSidebar, camerasOn } from "@wavvon/ui";
 import type { WhisperReplyBind } from "@wavvon/ui";
 import { listRoles, listSoundboardClips } from "@platform";
 import { activeHubLanding, activeHubSupports } from "../../platform/session";
@@ -22,7 +22,7 @@ import type { useChannelCrud } from "../../hooks/useChannelCrud";
 import type { useChannelMessages } from "../../hooks/useChannelMessages";
 import type { useHubAdmin } from "../../hooks/useHubAdmin";
 import type { SoundboardChip, UnreadCounts } from "@wavvon/ui";
-import type { AllianceSharedChannel, User } from "@shared/types";
+import type { User } from "@shared/types";
 
 type VoiceState = ReturnType<typeof useVoice>;
 type VideoState = ReturnType<typeof useVideo>;
@@ -103,21 +103,12 @@ export function ChannelSidebarContainer({
   const canManageChannels = canCreateInvites;
   const [hubDropdownOpen, setHubDropdownOpen] = useState(false);
   const [showWhisperPanel, setShowWhisperPanel] = useState(false);
-  // Our hub has to sign the grant, so its capability decides whether the
-  // affordance exists at all. The owning hub's half is checked when the grant
-  // is redeemed — asking every allied hub for its /info on every load would be
-  // a request storm for a button almost nobody presses.
-  const allianceVoice = activeHubSupports("voice.alliance");
   const activeHubUrl = hubLifecycle.hubs.find((h) => h.hub_id === hubLifecycle.activeHubId)?.hub_url ?? null;
 
-  const { selectedChannel, handleSelectChannel, handleSelectAllianceChannel } = channelMessages;
+  const { selectedChannel, handleSelectChannel } = channelMessages;
   const { activeHubId, hubs, activeHubTimezone, pingByHub } = hubLifecycle;
 
-  const { confirm, dialog } = useConfirm();
-
   return (
-    <>
-    {dialog}
     <ChannelSidebar
       view={view}
       activeHubId={activeHubId}
@@ -150,9 +141,7 @@ export function ChannelSidebarContainer({
       hubTimezone={activeHubTimezone}
       hideSilenced={notifyPrefs.hideSilenced}
       silencedChannelIds={silencedChannelIds}
-      userAlliances={alliances.userAlliances}
-      allianceChannels={alliances.allianceChannels}
-      selectedAllianceChannel={alliances.selectedAllianceChannel}
+      alliedChannels={alliances.alliedChannels}
       conversations={dms.conversations}
       selectedConversation={dms.selectedConversation}
       unreadDms={unreadCounts.unreadDms}
@@ -202,18 +191,6 @@ export function ChannelSidebarContainer({
           currentChannelId: channelId,
         });
       } : undefined}
-      onSelectAllianceChannel={(a, c) => handleSelectAllianceChannel(a, c as AllianceSharedChannel)}
-      onJoinAllianceVoice={allianceVoice ? (a, c) => void voice.handleAllianceVoiceJoin(
-        a.id,
-        c.channel_id,
-        // The visitor dials the owning hub directly, so its operator sees
-        // this IP. Name the address before anything is minted.
-        (ownerHubUrl, channelName) => confirm({
-          title: t("alliance.voice.confirm.title", { channel: channelName }),
-          body: t("alliance.voice.confirm.body", { hub: ownerHubUrl }),
-          confirmLabel: t("alliance.voice.confirm.join"),
-        }),
-      ) : undefined}
       onOpenFriends={onOpenFriends}
       onSelectConversation={dms.handleSelectConversation}
       onToggleSelfMute={voice.handleToggleMute}
@@ -256,6 +233,5 @@ export function ChannelSidebarContainer({
       whisperOptout={whisper.whisperOptout}
       onSetWhisperOptout={whisper.setWhisperOptout}
     />
-    </>
   );
 }

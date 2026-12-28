@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyHubRefusal, isVoiceJoinNotGranted, isAllianceOwnerUnreachable, isAllianceReadNotGranted, joinRefusalKey } from "./hubRefusal";
+import { classifyHubRefusal, isVoiceJoinNotGranted, isAlliedHubUnreachable, joinRefusalKey } from "./hubRefusal";
 
 describe("classifyHubRefusal", () => {
   it("reads the invite gate", () => {
@@ -34,15 +34,6 @@ describe("isVoiceJoinNotGranted", () => {
   });
 });
 
-describe("isAllianceReadNotGranted", () => {
-  it("reads the owning hub's read refusal however it is wrapped", () => {
-    expect(isAllianceReadNotGranted(new Error("403:alliance_read_not_granted"))).toBe(true);
-    expect(isAllianceReadNotGranted("Peer returned HTTP 403 Forbidden: alliance_read_not_granted")).toBe(true);
-    expect(isAllianceReadNotGranted(new Error("403:Missing permission: messages.read"))).toBe(false);
-    expect(isAllianceReadNotGranted(new Error("502:Failed to fetch messages from peer"))).toBe(false);
-  });
-});
-
 describe("joinRefusalKey", () => {
   it("names the invite refusal however it arrives, and nothing else", () => {
     expect(joinRefusalKey(new Error("This hub requires an invite code"))).toBe("hub.refused.reason_invite_required");
@@ -51,10 +42,10 @@ describe("joinRefusalKey", () => {
   });
 });
 
-describe("isAllianceOwnerUnreachable (Wavvon-server#729)", () => {
-  it("reads the 502 by its text or its code, and nothing else", () => {
-    expect(isAllianceOwnerUnreachable(new Error("hub answered 502: The hub that owns this alliance channel did not answer"))).toBe(true);
-    expect(isAllianceOwnerUnreachable("502:alliance_owner_unreachable: the hub that owns this channel did not answer")).toBe(true);
-    expect(isAllianceOwnerUnreachable(new Error("404:Alliance channel not found on any member hub"))).toBe(false);
+describe("isAlliedHubUnreachable", () => {
+  it("reads an ally that is down, and nothing else", () => {
+    expect(isAlliedHubUnreachable(new Error("503:allied_hub_unreachable"))).toBe(true);
+    expect(isAlliedHubUnreachable("hub answered 503: allied_hub_unreachable")).toBe(true);
+    expect(isAlliedHubUnreachable(new Error("404:Channel not found"))).toBe(false);
   });
 });

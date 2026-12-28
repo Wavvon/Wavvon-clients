@@ -51,15 +51,16 @@ export async function getPolls(channelId: string): Promise<Poll[]> {
   });
 }
 
-export async function votePoll(pollId: string, optionId: string): Promise<Poll> {
+/** `channelId` lets the hub find a poll of an allied channel, as in every call here that names none in its path. */
+export async function votePoll(pollId: string, optionId: string, channelId?: string): Promise<Poll> {
   await hubCall((rest) =>
     rest.POST("/polls/{poll_id}/vote", {
-      params: { path: { poll_id: pollId } },
+      params: { path: { poll_id: pollId }, query: { channel_id: channelId } },
       body: { option_ids: [optionId] },
     }),
   );
   const raw = (await hubCall((rest) =>
-    rest.GET("/polls/{poll_id}", { params: { path: { poll_id: pollId } } }),
+    rest.GET("/polls/{poll_id}", { params: { path: { poll_id: pollId }, query: { channel_id: channelId } } }),
   )) as unknown as Record<string, unknown>;
   // The hub flattens the poll into the response body (PollWithTotals).
   const rawPoll = raw;
@@ -87,74 +88,8 @@ export async function votePoll(pollId: string, optionId: string): Promise<Poll> 
   return poll;
 }
 
-export async function deletePoll(pollId: string): Promise<void> {
-  await hubCall((rest) => rest.DELETE("/polls/{poll_id}", { params: { path: { poll_id: pollId } } }));
-}
-
-// Polls in an alliance channel (hub capability `alliance.polls`): the
-// caller's own hub relays them to the hub that owns the channel.
-
-export async function getAlliancePolls(allianceId: string, channelId: string): Promise<Poll[]> {
-  return fetchAllPages<Poll>({
-    capabilities: activeHubCapabilities(),
-    capability: LIST_CURSOR_CAP,
-    pageSize: LIST_PAGE_SIZE,
-    maxPages: LIST_MAX_PAGES,
-    cursorOf: (p) => p.id,
-    fetchPage: async (params) =>
-      (await hubCall((rest) =>
-        rest.GET("/alliances/{alliance_id}/channels/{channel_id}/polls", {
-          params: { path: { alliance_id: allianceId, channel_id: channelId }, query: pageQuery(params) },
-        }),
-      )) as unknown as Poll[],
-    label: "getAlliancePolls",
-  });
-}
-
-export async function createAlliancePoll(
-  allianceId: string,
-  channelId: string,
-  question: string,
-  options: string[],
-  id: string,
-): Promise<Poll> {
-  const optionObjects = options.map((text, i) => ({ id: String(i), text }));
-  const raw = (await hubCall((rest) =>
-    rest.POST("/alliances/{alliance_id}/channels/{channel_id}/polls", {
-      params: { path: { alliance_id: allianceId, channel_id: channelId } },
-      body: { id, question, options: optionObjects, ends_at: null },
-    }),
-  )) as unknown as Record<string, unknown>;
-  const rawOptions: Array<{ id: string; text: string }> =
-    pollOptionsOf(raw.options);
-  return {
-    id: raw.id as string,
-    channel_id: raw.channel_id as string,
-    question: raw.question as string,
-    options: rawOptions.map((o) => ({ id: o.id, text: o.text, vote_count: 0, voted: false })),
-    total_votes: 0,
-    created_by: (raw.creator_pubkey ?? "") as string,
-    created_at: raw.created_at as number,
-    ends_at: (raw.ends_at ?? null) as number | null,
-    is_deleted: false,
-  };
-}
-
-/** Votes, then reads the poll back from the channel's list: an alliance has
- *  no single-poll route, and the totals are the owning hub's. */
-export async function voteAlliancePoll(
-  allianceId: string,
-  channelId: string,
-  pollId: string,
-  optionId: string,
-): Promise<Poll> {
+export async function deletePoll(pollId: string, channelId?: string): Promise<void> {
   await hubCall((rest) =>
-    rest.POST("/alliances/{alliance_id}/channels/{channel_id}/polls/{poll_id}/vote", {
-      params: { path: { alliance_id: allianceId, channel_id: channelId, poll_id: pollId } },
-      body: { option_ids: [optionId] },
-    }),
+    rest.DELETE("/polls/{poll_id}", { params: { path: { poll_id: pollId }, query: { channel_id: channelId } } }),
   );
-  const poll = (await getAlliancePolls(allianceId, channelId)).find((p) => p.id === pollId);
-  if (!poll) throw new Error("Poll not found");
-  return poll;
 }

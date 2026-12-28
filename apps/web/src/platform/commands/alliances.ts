@@ -1,7 +1,7 @@
 import { hubCall } from "../http";
-import type { Alliance, AllianceMember, AlliancePerson, AllianceDetail, AllianceInvite, PendingAllianceInvite, SharedChannel, AllianceManager, AllianceRole, AllianceRoleHolder } from "@wavvon/ui";
+import type { Alliance, AllianceMember, AllianceDetail, AllianceInvite, PendingAllianceInvite, SharedChannel, AllianceManager, AllianceRole, AllianceRoleHolder } from "@wavvon/ui";
 
-export type { Alliance, AllianceMember, AlliancePerson, AllianceDetail, AllianceInvite, PendingAllianceInvite, SharedChannel };
+export type { Alliance, AllianceMember, AllianceDetail, AllianceInvite, PendingAllianceInvite, SharedChannel };
 
 export async function listAlliances(): Promise<Alliance[]> {
   return (await hubCall((rest) => rest.GET("/alliances"))) as Alliance[];
@@ -122,28 +122,6 @@ export async function getAlliance(allianceId: string): Promise<AllianceDetail> {
 /** The active hub's own key, as `/info` gives it. */
 export async function getOwnHubKey(): Promise<string> {
   return ((await hubCall((rest) => rest.GET("/info"))) as { public_key: string }).public_key;
-}
-
-export async function setAlliancePeopleVisible(allianceId: string, visible: boolean): Promise<void> {
-  await hubCall((rest) =>
-    rest.PUT("/alliances/{alliance_id}/people-visibility", {
-      params: { path: { alliance_id: allianceId } },
-      body: { visible },
-    }),
-  );
-}
-
-export async function listAlliancePeople(
-  allianceId: string,
-  hubPublicKey: string,
-  opts: { q: string; cursor: string | null; limit: number },
-): Promise<AlliancePerson[]> {
-  const query: { hub: string; limit: number; q?: string; cursor?: string } = { hub: hubPublicKey, limit: opts.limit };
-  if (opts.q) query.q = opts.q;
-  if (opts.cursor) query.cursor = opts.cursor;
-  return (await hubCall((rest) =>
-    rest.GET("/alliances/{alliance_id}/people", { params: { path: { alliance_id: allianceId }, query } }),
-  )) as AlliancePerson[];
 }
 
 export async function listAllianceManagers(allianceId: string): Promise<AllianceManager[]> {

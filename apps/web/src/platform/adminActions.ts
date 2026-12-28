@@ -30,7 +30,7 @@ import {
   listPendingAllianceInvites, acceptAllianceInvite, declineAllianceInvite,
   listAllianceSharedChannels, shareChannelWithAlliance, unshareChannelFromAlliance,
   createAllianceInvite, sendAlliancePushInvite, joinAllianceByCode,
-  getAlliance, getOwnHubKey, setAlliancePeopleVisible,
+  getAlliance, getOwnHubKey,
   listAllianceManagers, grantAllianceManager, revokeAllianceManager,
   listAllianceRoles, createAllianceRole, updateAllianceRole, deleteAllianceRole,
   listAllianceRoleHolders, addAllianceRoleHolder, removeAllianceRoleHolder,
@@ -63,7 +63,7 @@ import type {
 } from "@wavvon/ui";
 
 export const profileCardActions: UserProfileCardActions = {
-  getUserProfile: (pubkey) => getUserProfile(pubkey),
+  getUserProfile,
   listRoleCategories: () => listRoleCategories(),
   saveMyProfile: (hubId, fields) => patchMyProfileOnHub(hubId, fields),
 };
@@ -202,7 +202,6 @@ export const allianceActions = {
   listAllianceSharedChannels, shareChannelWithAlliance, unshareChannelFromAlliance,
   createAllianceInvite, sendAlliancePushInvite,
   getAlliance, ownHubKey: getOwnHubKey,
-  setAlliancePeopleVisible,
   listAllianceManagers: (allianceId: string) =>
     activeHubSupports("alliance.permissions") ? listAllianceManagers(allianceId) : Promise.resolve(null),
   grantAllianceManager,

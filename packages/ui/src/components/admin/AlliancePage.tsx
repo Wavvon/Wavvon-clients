@@ -377,33 +377,31 @@ export function AlliancePage({ alliance, activeHubUrl, hubName, channels, action
         <div className="vs-group">
           <h2 className="vs-group-title">{t("hub.admin.links.alliance.settings")}</h2>
           <SettingsCard>
-            {managers !== null && (
-              <SettingsListRow
-                title={t("hub.admin.links.alliance.managers")}
-                description={managerIds.length > 0 ? managerIds.map(roleName).join(", ") : t("alliances.managers.empty")}
-                extra={editingManagers ? (
-                  <div className="lk-checks">
-                    {delegable.length === 0 && <span className="vs-row-desc">{t("hub.admin.links.alliance.no_roles")}</span>}
-                    {delegable.map((r) => (
-                      <label key={r.id} className="lk-check">
-                        <input
-                          type="checkbox"
-                          checked={managerIds.includes(r.id)}
-                          onChange={(e) => draft.setManagers(e.target.checked ? [...managerIds, r.id] : managerIds.filter((id) => id !== r.id))}
-                        />
-                        <span>{r.name}</span>
-                      </label>
-                    ))}
-                  </div>
-                ) : undefined}
-              >
-                {canEditManagers && (
-                  <button type="button" className="btn-small" aria-expanded={editingManagers} onClick={() => setEditingManagers((v) => !v)}>
-                    {t("hub.admin.links.alliance.change")}
-                  </button>
-                )}
-              </SettingsListRow>
-            )}
+            <SettingsListRow
+              title={t("hub.admin.links.alliance.managers")}
+              description={managerIds.length > 0 ? managerIds.map(roleName).join(", ") : t("alliances.managers.empty")}
+              extra={editingManagers ? (
+                <div className="lk-checks">
+                  {delegable.length === 0 && <span className="vs-row-desc">{t("hub.admin.links.alliance.no_roles")}</span>}
+                  {delegable.map((r) => (
+                    <label key={r.id} className="lk-check">
+                      <input
+                        type="checkbox"
+                        checked={managerIds.includes(r.id)}
+                        onChange={(e) => draft.setManagers(e.target.checked ? [...managerIds, r.id] : managerIds.filter((id) => id !== r.id))}
+                      />
+                      <span>{r.name}</span>
+                    </label>
+                  ))}
+                </div>
+              ) : undefined}
+            >
+              {canEditManagers && (
+                <button type="button" className="btn-small" aria-expanded={editingManagers} onClick={() => setEditingManagers((v) => !v)}>
+                  {t("hub.admin.links.alliance.change")}
+                </button>
+              )}
+            </SettingsListRow>
           </SettingsCard>
         </div>
       )}

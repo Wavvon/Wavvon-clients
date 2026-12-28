@@ -29,10 +29,10 @@ function type(el: HTMLInputElement | HTMLTextAreaElement, text: string) {
 describe("what the hub refuses", () => {
   beforeAll(async () => { await initI18n("en"); });
 
-  async function reply(allianceId?: string) {
+  async function reply() {
     const refuse = () => Promise.reject(new Error("403:Missing permission: messages.send"));
     const actions = { getPost: async () => ({ ...POST }), getAlliancePost: async () => ({ ...POST }), createReply: refuse, createAllianceReply: refuse, markPostRead: async () => {} } as unknown as ForumActions;
-    const m = await mount(<ForumPostDetail postId="p1" channelId="f1" publicKey={null} isAdmin={false} canManagePosts={false} actions={actions} onBack={() => {}} allianceId={allianceId} users={[]} />);
+    const m = await mount(<ForumPostDetail postId="p1" channelId="f1" publicKey={null} isAdmin={false} canManagePosts={false} actions={actions} onBack={() => {}} users={[]} />);
     const box = () => m.host.querySelector<HTMLTextAreaElement>(".forum-reply-composer textarea")!;
     await act(async () => { type(box(), "my long answer"); });
     await act(async () => { m.host.querySelector<HTMLButtonElement>(".forum-reply-send")!.click(); });
@@ -45,10 +45,6 @@ describe("what the hub refuses", () => {
     const seen = await reply();
     expect(seen).toMatchObject({ post: true, box: "my long answer" });
     expect(seen.error).toBe(i18n.t("errors.hub.missing_permission", { permission: i18n.t("hub.admin.roles.perm.messages.send") }));
-  });
-
-  it("speaks of alliances only in an allied hub's forum", async () => {
-    expect((await reply("al1")).error).toBe(i18n.t("forum.errors.not_granted"));
   });
 
   it("is not a search that found nothing", async () => {

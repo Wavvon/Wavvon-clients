@@ -13,9 +13,9 @@ import type {
   MuteInfo,
 } from "../../types";
 
-export async function reportMessage(messageId: string, reason: string): Promise<void> {
+export async function reportMessage(messageId: string, reason: string, channelId?: string): Promise<void> {
   await hubCall((rest) =>
-    rest.POST("/messages/{id}/report", { params: { path: { id: messageId } }, body: { reason } }),
+    rest.POST("/messages/{id}/report", { params: { path: { id: messageId }, query: { channel_id: channelId } }, body: { reason } }),
   );
 }
 

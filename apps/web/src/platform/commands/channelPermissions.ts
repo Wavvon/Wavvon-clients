@@ -1,6 +1,7 @@
 import type { components } from "@wavvon/sdk";
 import { hubCall } from "../http";
 import type {
+  ChannelMember,
   ChannelPermissionsResponse,
   ChannelRoleOverwrites,
   ChannelRolePermissions,
@@ -21,6 +22,11 @@ export async function getMyChannelPermissions(channelId: string): Promise<MyChan
   return hubCall((rest) =>
     rest.GET("/channels/{channel_id}/my-permissions", { params: { path: { channel_id: channelId } } }),
   );
+}
+
+/** Everyone who can read a channel shared in an alliance, over every hub of it. */
+export async function getChannelMembers(channelId: string): Promise<ChannelMember[]> {
+  return hubCall((rest) => rest.GET("/channels/{channel_id}/members", { params: { path: { channel_id: channelId } } }));
 }
 
 export async function setChannelRolePermissions(

@@ -3,30 +3,35 @@ import type { ScreenShareOpts, ScreenShareViewerRef, StreamLimits } from "@wavvo
 import { shareVideoConstraints, declaredQuality } from "@wavvon/ui";
 import { StreamRtc, type SharedStream } from "@wavvon/sdk";
 import i18n from "@wavvon/i18n";
-import { activeSession, allSessions, getSession, hubSupports, readInfo } from "@platform";
+import { activeSession, readInfo } from "@platform";
+import { hubLink, linkSupports, type VisitLease } from "../platform/allianceVisit";
+import type { Channel } from "@shared/types";
 import type { ActiveStream, HubStreamInfo } from "../types";
 
 interface UseScreenShareParams {
   activeHubIdRef: React.MutableRefObject<string | null>;
   showHubError: (msg: string) => void;
   /** The voice room we are in, on whichever hub: what a share is sent into. */
-  room: { channelId: string; hubUrl: string } | null;
+  room: { channelId: string; hubUrl: string; linkId: string } | null;
+  /** The visit to an ally's room; "here" once the channel is open on a hub the
+   *  member is in, null when it was refused. */
+  visitRoom: (channel: Channel) => Promise<VisitLease | "here" | null>;
+  channelById: (id: string) => Channel | undefined;
 }
 
 interface Watched {
-  hubId: string;
+  linkId: string;
   /** Goes up once its picture arrived. */
   shown: boolean;
+  lease?: VisitLease;
 }
-
-const hubIdOf = (hubUrl: string | undefined) => allSessions().find((s) => s.hub_url === hubUrl)?.hub_id ?? null;
 
 // Outbound screen share, the lives announced to us, and which of them we
 // opened. A stream travels over WebRTC through the hub (screen-share-sfu.md):
 // opening one is a receive-only connection and the viewer plays its
 // MediaStream. Nothing opens by itself (#259). A hub without `streams.webrtc`
 // can be neither shared to nor watched.
-export function useScreenShare({ activeHubIdRef, showHubError, room }: UseScreenShareParams) {
+export function useScreenShare({ activeHubIdRef, showHubError, room, visitRoom, channelById }: UseScreenShareParams) {
   const roomRef = useRef(room);
   roomRef.current = room;
   // A viewer that mounts again (the stage switching layout, the member coming
@@ -51,7 +56,7 @@ export function useScreenShare({ activeHubIdRef, showHubError, room }: UseScreen
   const requested = useRef<Map<string, Watched>>(new Map());
   const screenShareSessionRef = useRef<SharedStream | null>(null);
   const cameraSessionRef = useRef<SharedStream | null>(null);
-  const shareHubRef = useRef<string | null>(null);
+  const shareLinkRef = useRef<string | null>(null);
   // Goes up with every start and stop, so a capture chosen after the member
   // left the room is released instead of shared.
   const attemptRef = useRef(0);
@@ -64,28 +69,28 @@ export function useScreenShare({ activeHubIdRef, showHubError, room }: UseScreen
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
   const liveRef = useRef(liveStreams);
   liveRef.current = liveStreams;
-  // One StreamRtc per hub, replaced with its socket: the hub closes its side
+  // One StreamRtc per hub or visit, replaced with its socket: the hub closes its side
   // of every connection with the socket that asked for it.
-  const rtcs = useRef<Map<string, { ws: unknown; rtc: StreamRtc }>>(new Map());
+  const rtcs = useRef<Map<string, { link: unknown; rtc: StreamRtc }>>(new Map());
   const rtcMedia = useRef<Map<string, MediaStream>>(new Map());
   const onRtcFailed = useRef<(streamId: string, role: "publish" | "view") => void>(() => {});
-  function streamRtc(hubId: string | null): StreamRtc | null {
-    if (!hubId || !hubSupports(hubId, "streams.webrtc")) return null;
-    const ws = getSession(hubId)?.ws;
-    if (!ws) return null;
-    const held = rtcs.current.get(hubId);
-    if (held?.ws === ws) return held.rtc;
+  function streamRtc(linkId: string): StreamRtc | null {
+    if (!linkSupports(linkId, "streams.webrtc")) return null;
+    const link = hubLink(linkId);
+    if (!link) return null;
+    const held = rtcs.current.get(linkId);
+    if (held?.link === link) return held.rtc;
     held?.rtc.closeAll();
-    const rtc = new StreamRtc((m) => ws.send(m), { onFailed: (id, role) => onRtcFailed.current(id, role) });
-    rtcs.current.set(hubId, { ws, rtc });
+    const rtc = new StreamRtc((m) => link.send(m), { onFailed: (id, role) => onRtcFailed.current(id, role) });
+    rtcs.current.set(linkId, { link, rtc });
     return rtc;
   }
 
   function openRtc(streamId: string) {
     const watched = requested.current.get(streamId);
     // While the socket is down nothing can be asked; its return opens it again.
-    if (!watched || !getSession(watched.hubId)?.ws?.isOpen()) return;
-    const rtc = streamRtc(watched.hubId);
+    if (!watched || !hubLink(watched.linkId)?.isOpen()) return;
+    const rtc = streamRtc(watched.linkId);
     if (!rtc) return;
     const hasAudio = liveRef.current.find((s) => s.stream_id === streamId)?.has_audio ?? false;
     rtc.view(streamId, hasAudio).then((media) => {
@@ -96,7 +101,7 @@ export function useScreenShare({ activeHubIdRef, showHubError, room }: UseScreen
     }).catch((e: unknown) => {
       if (requested.current.get(streamId) !== watched) return;
       const msg = e instanceof Error ? e.message : String(e);
-      if (msg === "closed" || !getSession(watched.hubId)?.ws?.isOpen()) return;
+      if (msg === "closed" || !hubLink(watched.linkId)?.isOpen()) return;
       // A live that ended while the hub was away was never announced as over.
       if (msg.startsWith("No active stream")) forget(streamId);
       else handleStopWatchStream("", streamId);
@@ -111,6 +116,7 @@ export function useScreenShare({ activeHubIdRef, showHubError, room }: UseScreen
       attemptRef.current++;
       screenShareSessionRef.current?.stop();
       for (const { rtc } of rtcs.current.values()) rtc.closeAll();
+      for (const { lease } of requested.current.values()) lease?.release();
     };
   }, []);
 
@@ -127,10 +133,9 @@ export function useScreenShare({ activeHubIdRef, showHubError, room }: UseScreen
   async function handleShareChosen({ quality, includeWebcam, webcamDeviceId }: ScreenShareOpts) {
     setShareDialogOpen(false);
     if (sharing || !room) return;
-    const { channelId } = room;
-    const hubId = hubIdOf(room.hubUrl);
-    if (!hubId || !getSession(hubId)?.ws?.isOpen()) { showHubError("Not connected"); return; }
-    const rtc = streamRtc(hubId);
+    const { channelId, linkId } = room;
+    if (!hubLink(linkId)?.isOpen()) { showHubError("Not connected"); return; }
+    const rtc = streamRtc(linkId);
     if (!rtc) { showHubError("Screen share: " + i18n.t("voice.share.hub_too_old")); return; }
     const attempt = ++attemptRef.current;
     const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -150,7 +155,7 @@ export function useScreenShare({ activeHubIdRef, showHubError, room }: UseScreen
       for (const track of screen.getTracks()) track.stop();
       return;
     }
-    shareHubRef.current = hubId;
+    shareLinkRef.current = linkId;
     const share = rtc.share(channelId, screen, {
       maxKbps: quality.kbps,
       declared: declaredQuality(quality, screen.getVideoTracks()[0]),
@@ -159,7 +164,7 @@ export function useScreenShare({ activeHubIdRef, showHubError, room }: UseScreen
         cameraSessionRef.current?.stop();
         cameraSessionRef.current = null;
         screenShareSessionRef.current = null;
-        shareHubRef.current = null;
+        shareLinkRef.current = null;
         setSharing(false);
         setShareKbps(0);
         setShareLocalStream(null);
@@ -208,20 +213,40 @@ export function useScreenShare({ activeHubIdRef, showHubError, room }: UseScreen
     try { activeSession().ws?.requestStreamList(); } catch { /* ws not ready */ }
     setShowHubStreams(true);
   }
-  function handleWatchStream(channelId: string, streamId: string) {
-    const hubId = activeHubIdRef.current;
-    if (!hubId || !streamRtc(hubId)) { showHubError("Live: " + i18n.t("voice.share.hub_too_old")); return; }
-    if (!requested.current.has(streamId)) requested.current.set(streamId, { hubId, shown: false });
+  async function handleWatchStream(channelId: string, streamId: string) {
     // A live from another channel may not have been announced here.
     const listed = hubStreams.find((s) => s.stream_id === streamId);
+    const channel = channelById(channelId);
+    let linkId = activeHubIdRef.current;
+    let lease: VisitLease | undefined;
+    if (channel?.allied && !requested.current.has(streamId)) {
+      try {
+        const got = await visitRoom(channel);
+        if (!got) return;
+        if (got !== "here") { lease = got; linkId = got.visit.linkId; }
+        else linkId = activeHubIdRef.current;
+      } catch (e) {
+        showHubError("Live: " + (e instanceof Error ? e.message : String(e)));
+        return;
+      }
+      // Asked twice while it was connecting, or over by now.
+      if (requested.current.has(streamId)) { lease?.release(); return; }
+    }
+    if (!linkId || !streamRtc(linkId)) {
+      lease?.release();
+      showHubError("Live: " + i18n.t("voice.share.hub_too_old"));
+      return;
+    }
+    if (!requested.current.has(streamId)) requested.current.set(streamId, { linkId, shown: false, lease });
     if (listed) {
       setLiveStreams((prev) => prev.some((s) => s.stream_id === streamId) ? prev : [...prev, { ...listed, channel_id: channelId }]);
     }
     setOpenedIds((prev) => new Set(prev).add(streamId));
   }
   function closeView(streamId: string) {
-    const hubId = requested.current.get(streamId)?.hubId;
-    if (hubId) rtcs.current.get(hubId)?.rtc.closeView(streamId);
+    const watched = requested.current.get(streamId);
+    if (watched) rtcs.current.get(watched.linkId)?.rtc.closeView(streamId);
+    watched?.lease?.release();
     requested.current.delete(streamId);
     rtcMedia.current.delete(streamId);
   }
@@ -259,16 +284,16 @@ export function useScreenShare({ activeHubIdRef, showHubError, room }: UseScreen
     for (const [id, media] of rtcMedia.current) screenShareViewerRef.current?.attachStream(id, media);
   };
 
-  /** A hub's socket came up or went down. The hub ended a share with the
+  /** A hub's socket, or a visit's, came up or went down. The hub ended a share with the
    *  socket that announced it, and a new socket holds none of the lives open. */
-  function onStreamSocket(hubId: string, connected: boolean) {
+  function onStreamSocket(linkId: string, connected: boolean) {
     if (!connected) {
-      if (shareHubRef.current !== hubId) return;
+      if (shareLinkRef.current !== linkId) return;
       showHubError(i18n.t("errors.screen_share_connection"));
       handleStopShare();
       return;
     }
-    for (const [id, watched] of [...requested.current]) if (watched.hubId === hubId) openRtc(id);
+    for (const [id, watched] of [...requested.current]) if (watched.linkId === linkId) openRtc(id);
   }
 
   function forget(streamId: string) {

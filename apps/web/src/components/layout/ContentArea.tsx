@@ -1,6 +1,7 @@
 import type { MentionRole } from "@wavvon/ui";
-import { liveScreenShares, memberActivity } from "@wavvon/ui";
+import { camerasOn, liveScreenShares, memberActivity, useSharedChannel } from "@wavvon/ui";
 import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { PINS_CHANGED } from "../../utils/pinsChanged";
 import { useConnectionStats } from "../../hooks/useConnectionStats";
 import { useFriendKeys } from "../../hooks/useFriendKeys";
@@ -15,6 +16,8 @@ import type { useAlliances } from "../../hooks/useAlliances";
 import type { useHubLifecycle } from "../../hooks/useHubLifecycle";
 import type { useHubConnection } from "../../hooks/useHubConnection";
 import type { useVoice } from "../../hooks/useVoice";
+import type { useVideo } from "../../hooks/useVideo";
+import { linkSupports } from "../../platform/allianceVisit";
 import type { useScreenShare } from "../../hooks/useScreenShare";
 import type { useNotificationPrefs } from "../../hooks/useNotificationPrefs";
 import type { useChannelCrud } from "../../hooks/useChannelCrud";
@@ -25,7 +28,6 @@ import {
   type MessageRowActions,
   type CreateEventPayload,
   type HubEvent,
-  type RsvpStatus,
   type SoundboardChip,
   PinnedMessagesModal,
   ConnectionStatus,
@@ -38,14 +40,10 @@ import {
   forumCreateReply, forumEditReply, forumDeleteReply, forumPinPost, forumLockPost,
   markPostRead, forumAddPostReaction, forumRemovePostReaction, forumAddReplyReaction,
   forumRemoveReplyReaction, forumListTags, forumCreateTag, forumEditTag, forumDeleteTag,
-  getAllianceChannelPosts, getAllianceChannelPost,
-  createAllianceChannelPost, createAllianceChannelReply, reactAllianceForum,
   getEvents, getEvent, createEvent, rsvpEvent, deleteEvent,
   getEventRsvps, getEventAssignments, createEventSquadRooms, reconnectHubWebSocket,
   uploadFile,
-  getAllianceMembers, listAlliancePeople, activeHubSupports,
-  getAlliancePolls, createAlliancePoll, voteAlliancePoll,
-  getAllianceEvents, createAllianceEvent, rsvpAllianceEvent,
+  getChannelMembers, getMyChannelPermissions, activeHubSupports,
 } from "@platform";
 import { activeSession } from "../../platform/session";
 import { useStickers } from "../../hooks/useStickers";
@@ -54,10 +52,6 @@ import { getScoped, setScoped } from "@shared/utils/accountScope";
 import { profileCardActions } from "../../platform/adminActions";
 import { useHubTrust } from "../../utils/hubTrust";
 import { useMediaOutputDevice } from "../../hooks/useMediaOutputDevice";
-
-const alliancePeopleActions = { getAllianceMembers, listAlliancePeople };
-const alliancePollActions = { list: getAlliancePolls, create: createAlliancePoll, vote: voteAlliancePoll };
-const allianceEventActions = { list: getAllianceEvents, create: createAllianceEvent, rsvp: rsvpAllianceEvent };
 
 type ChannelMessagesState = ReturnType<typeof useChannelMessages>;
 type DmsState = ReturnType<typeof useDms>;
@@ -74,14 +68,10 @@ type TypingIndicatorsState = ReturnType<typeof useTypingIndicators>;
 // (/channels/{cid}/posts/{pid}/…), so channelId is required all the way down.
 const forumActions: ForumActions = {
   listPosts: (channelId, cursor, tagId) => forumListPosts(channelId, cursor, tagId),
-  listAlliancePosts: getAllianceChannelPosts,
   getPost: (channelId, postId, after) => forumGetPost(channelId, postId, after),
-  getAlliancePost: getAllianceChannelPost,
   createPost: forumCreatePost,
-  createAlliancePost: createAllianceChannelPost,
   uploadAttachment: (channelId, file) => uploadFile(channelId, file),
   createReply: forumCreateReply,
-  createAllianceReply: createAllianceChannelReply,
   editPost: (channelId, postId, title, body, tagIds) => forumEditPost(channelId, postId, title, body, tagIds),
   deletePost: (channelId, postId) => forumDeletePost(channelId, postId),
   editReply: (channelId, postId, replyId, body) => forumEditReply(channelId, postId, replyId, body),
@@ -94,7 +84,6 @@ const forumActions: ForumActions = {
   addReplyReaction: (channelId, postId, replyId, emoji) => forumAddReplyReaction(channelId, postId, replyId, emoji),
   removeReplyReaction: (channelId, postId, replyId, emoji) =>
     forumRemoveReplyReaction(channelId, postId, replyId, emoji),
-  reactAlliance: reactAllianceForum,
   listTags: (channelId) => forumListTags(channelId),
   createTag: (channelId, label, color, position) => forumCreateTag(channelId, label, color, position),
   editTag: (tagId, updates) => forumEditTag(tagId, updates),
@@ -144,6 +133,7 @@ interface Props {
   hubLifecycle: HubLifecycleState;
   hubConnection: HubConnectionState;
   voice: VoiceState;
+  video: ReturnType<typeof useVideo>;
   screenShare: ScreenShareState;
   notifyPrefs: NotifyPrefsState;
   channelCrud: ChannelCrudState;
@@ -180,6 +170,7 @@ interface Props {
 }
 
 export function ContentArea(props: Props) {
+  const { t } = useTranslation();
   const hubTrust = useHubTrust();
   const [showPinsModal, setShowPinsModal] = useState(false);
   const [pinsVersion, setPinsVersion] = useState(0);
@@ -195,7 +186,7 @@ export function ContentArea(props: Props) {
   const friendKeys = useFriendKeys(props.channelMessages.selectedChannel?.id);
   const mediaOutputDeviceId = useMediaOutputDevice();
   const {
-    channelMessages, dms, alliances, hubLifecycle, hubConnection, voice, screenShare,
+    channelMessages, dms, alliances, hubLifecycle, hubConnection, voice, video, screenShare,
     notifyPrefs, channelCrud, typing,
     view, channels, onBreadcrumbCategoryClick, users, publicKey, blockedUsers,
     knownDisplayNames, mentionRoles, canMentionEveryone, myDisplayName, isAdmin, myRoles, memberSidebarHidden, onSetMemberSidebarHidden,
@@ -203,13 +194,30 @@ export function ContentArea(props: Props) {
   } = props;
   const { selectedChannel } = channelMessages;
 
+  const allied = selectedChannel?.allied;
+  const shared = useSharedChannel({
+    channel: selectedChannel,
+    allianceChannels: alliances.allianceChannels,
+    users,
+    supported: activeHubSupports("alliance.channels"),
+    getMembers: getChannelMembers,
+    getPermissions: getMyChannelPermissions,
+  });
+  const people = useMemo(
+    () => new Map([...users, ...(shared.members ?? [])].map((u) => [u.public_key, u])),
+    [users, shared.members],
+  );
   const hasPerm = (p: string) => isAdmin || myRoles.some((r) => r.permissions?.includes(p));
+  // An ally's channel answers to its owner's rules, not to our hub's roles.
+  const can = (p: string) => shared.permissions?.has(p) ?? hasPerm(p);
+  const inThisRoom = !!selectedChannel && voice.voiceChannelId === selectedChannel.id;
   const stickerActions = useStickers({
     hub: hubLifecycle.hubs.find((h) => h.hub_id === hubLifecycle.activeHubId),
     joinedHubs: hubLifecycle.hubs,
     supported: activeHubSupports("stickers"),
     canManagePacks: hasPerm("stickers.packs.manage"),
-    canUseExternal: hasPerm("stickers.external"),
+    canUseExternal: can("stickers.external"),
+    allied: !!allied,
     canHold: activeHubSupports("stickers.hold"),
     sendSticker: channelMessages.handleSendSticker,
   });
@@ -239,11 +247,12 @@ export function ContentArea(props: Props) {
     [typing.dmTypingByKey, selectedConversation],
   );
 
+  const channelForumActions = useMemo<ForumActions>(
+    () => (allied ? { ...forumActions, uploadAttachment: (id, file) => uploadFile(id, file, false, allied) } : forumActions),
+    [allied],
+  );
   function getEventsAction(params?: { upcoming?: boolean; limit?: number; channelId?: string }): Promise<HubEvent[]> {
     return getEvents(params);
-  }
-  function rsvpEventAction(eventId: string, status: RsvpStatus, slotId?: string): Promise<void> {
-    return rsvpEvent(eventId, status, slotId);
   }
   function createEventAction(payload: CreateEventPayload): Promise<HubEvent> {
     return createEvent(payload);
@@ -262,22 +271,22 @@ export function ContentArea(props: Props) {
           participants: voice.voicePartByChannel[selectedChannel.id] ?? [],
           friends: friendKeys,
           speaking: voice.voiceActiveUsers,
-          avatars: new Map(users.map((u) => [u.public_key, u.avatar])),
-          inThisRoom: voice.voiceChannelId === selectedChannel.id,
+          avatars: new Map([...people].map(([pk, u]) => [pk, u.avatar])),
+          inThisRoom,
           onJoin: () => void voice.handleVoiceJoin(selectedChannel.id),
           publicKey,
-          floor: voice.floor && voice.voiceChannelId === selectedChannel.id && activeHubSupports("voice.hands")
-            ? { ...voice.floor, canGrant: isAdmin || myRoles.some((r) => r.permissions.includes("moderation.mute")) }
+          floor: voice.floor && inThisRoom && activeHubSupports("voice.hands")
+            ? { ...voice.floor, canGrant: can("moderation.mute") }
             : undefined,
           stagePins: activeHubSupports("voice.pins")
-            ? voice.stagePins && voice.voiceChannelId === selectedChannel.id
+            ? voice.stagePins && inThisRoom
               ? voice.stagePins
               : { pins: [], canPin: false, onPin: () => {}, onUnpin: () => {} }
             : undefined,
-          room: voice.voiceChannelId === selectedChannel.id
+          room: inThisRoom
             ? {
                 zone: voice.roomZone,
-                canManage: isAdmin || myRoles.some((r) => r.permissions.includes("channels.manage")),
+                canManage: can("channels.manage"),
                 onEnable: voice.enableRoomMap,
                 onDisable: voice.disableRoomMap,
                 onMove: (p) => voice.moveInRoom(p),
@@ -288,27 +297,32 @@ export function ContentArea(props: Props) {
           live: {
             streams: screenShare.liveStreams.filter((s) => s.channel_id === selectedChannel.id),
             opened: screenShare.openedIds,
-            nameFor: (pk) => users.find((u) => u.public_key === pk)?.display_name || pk.slice(0, 8),
-            onOpen: (id) => screenShare.handleWatchStream(selectedChannel.id, id),
+            nameFor: (pk) => people.get(pk)?.display_name || pk.slice(0, 8),
+            onOpen: (id) => void screenShare.handleWatchStream(selectedChannel.id, id),
             onClose: (id) => screenShare.handleStopWatchStream(selectedChannel.id, id),
           },
-          selfShare: screenShare.sharing && screenShare.shareLocalStream && voice.voiceChannelId === selectedChannel.id
+          selfShare: screenShare.sharing && screenShare.shareLocalStream && inThisRoom
             ? { stream: screenShare.shareLocalStream, kbps: screenShare.shareKbps, onStop: screenShare.handleStopShare }
             : undefined,
-          cameras: voice.voiceChannelId === selectedChannel.id ? props.cameras : undefined,
+          cameras: inThisRoom ? props.cameras : undefined,
+          camerasOn: inThisRoom
+            ? video.camerasOn
+            : camerasOn(screenShare.hubStreams.filter((s) => s.channel_id === selectedChannel.id)),
+          onWatchCamera: inThisRoom ? video.watchCamera : undefined,
+          cameraUnavailable: !inThisRoom
+            ? t("voice.stage.camera_join_first")
+            : voice.voiceLinkId && !linkSupports(voice.voiceLinkId, "voice.camera.request") ? t("voice.stage.camera_old_hub") : undefined,
           soundboardChips: props.soundboardChipsByChannel[selectedChannel.id],
         } : undefined}
         selectedConversation={selectedConversation}
-        selectedAllianceChannel={alliances.selectedAllianceChannel}
         messages={channelMessages.messages}
         searchResults={channelMessages.searchResults}
         searchOpen={channelMessages.searchOpen}
         searchQuery={channelMessages.searchQuery}
         dmMessages={dms.dmMessages}
-        allianceMessages={alliances.allianceMessages}
-        allianceReadRefused={alliances.allianceReadRefused}
-        allianceScrollback={alliances.allianceScrollback}
         users={users}
+        channelMembers={shared.members}
+        channelPermissions={shared.permissions}
         publicKey={publicKey}
         blockedUsers={blockedUsers}
         knownDisplayNames={knownDisplayNames}
@@ -342,7 +356,6 @@ export function ContentArea(props: Props) {
           />
         }
         selfInvisible={selfInvisible}
-        allianceForumReactions={activeHubSupports("alliance.forumreactions")}
         mediaOutputDeviceId={mediaOutputDeviceId || undefined}
         hideBirthdays={notifyPrefs.hideBirthdays}
         inputText={view === "dms" ? dms.inputText : channelMessages.inputText}
@@ -371,10 +384,6 @@ export function ContentArea(props: Props) {
         onDmGuardianAnswer={dms.handleGuardianAnswer}
         onSendDmItem={dms.handleSendItem}
         onSendDmVoice={dms.handleSendVoice}
-        allianceFiles={activeHubSupports("alliance.attachments") ? channelMessages.allianceFiles : undefined}
-        onSendAllianceVoice={activeHubSupports("alliance.attachments") ? channelMessages.handleSendAllianceVoice : undefined}
-        onSendAllianceSticker={activeHubSupports("alliance.stickers") ? alliances.sendAllianceSticker : undefined}
-        onSendAllianceMessage={() => void channelMessages.handleSendAllianceMessage()}
         onPingTyping={typing.pingTyping}
         onPingDmTyping={typing.pingDmTyping}
         channelFiles={activeHubSupports("attachments.stored") ? channelMessages.pendingFiles : undefined}
@@ -405,16 +414,13 @@ export function ContentArea(props: Props) {
         screenShareViewerRef={screenShare.screenShareViewerRef}
         onOpenHubStreams={screenShare.handleOpenHubStreams}
         liveShareCount={liveScreenShares(screenShare.hubStreams).length}
-        onStartConversation={(pubkey, via, displayName) => {
+        onStartConversation={(pubkey, name) => {
+          const displayName = name ?? people.get(pubkey)?.display_name;
+          // An ally's member: the hub they are in knows where to reach them.
           const hubUrl = hubLifecycle.hubs.find((h) => h.hub_id === hubLifecycle.activeHubId)?.hub_url;
-          void dms.handleStartConversation(pubkey, via ?? (hubUrl ? { hubUrl, displayName } : undefined));
+          void dms.handleStartConversation(pubkey, hubUrl ? { hubUrl, displayName } : undefined);
         }}
         dmPeerNames={dms.peerNames}
-        alliancePeopleActions={activeHubSupports("alliance.people") ? alliancePeopleActions : undefined}
-        allianceChatActions={{
-          polls: activeHubSupports("alliance.polls") ? alliancePollActions : undefined,
-          events: activeHubSupports("alliance.events") ? allianceEventActions : undefined,
-        }}
         profileCardActions={{
           ...profileCardActions,
           hubTrust: {
@@ -427,7 +433,7 @@ export function ContentArea(props: Props) {
             : undefined,
         }}
         formerMembersEnabled={activeHubSupports("members.former")}
-        forumActions={forumActions}
+        forumActions={channelForumActions}
         messageRowActions={{
           ...messageRowActions,
           ...props.savedActions,
@@ -444,7 +450,7 @@ export function ContentArea(props: Props) {
         onCreatePoll={createPoll}
         getEvents={getEventsAction}
         deleteEvent={deleteEvent}
-        rsvpEvent={rsvpEventAction}
+        rsvpEvent={rsvpEvent}
         createEvent={createEventAction}
         eventStaging={{
           channels, users, voicePartByChannel: voice.voicePartByChannel, canMoveMembers, onMoveMember,
@@ -456,7 +462,7 @@ export function ContentArea(props: Props) {
       {showPinsModal && selectedChannel && (
         <PinnedMessagesModal
           channelName={selectedChannel.name}
-          canUnpin={hasPerm("messages.manage")}
+          canUnpin={can("messages.manage")}
           getPins={() => getPins(selectedChannel.id)}
           unpinMessage={(messageId) => unpinMessage(selectedChannel.id, messageId)}
           onClose={() => setShowPinsModal(false)}

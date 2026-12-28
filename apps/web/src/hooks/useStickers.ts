@@ -41,12 +41,15 @@ interface Args {
   canUseExternal: boolean;
   /** The hub advertises `stickers.hold`. */
   canHold: boolean;
+  /** An ally's channel: its owner has none of this hub's packs, so it is
+   *  handed the sticker first, as with a saved one. */
+  allied: boolean;
   sendSticker: (channelId: string, stickerId: string) => Promise<void>;
 }
 
 /** Undefined where the hub does not advertise `stickers`, which hides every
  *  sticker control in the shared UI. */
-export function useStickers({ hub, joinedHubs, supported, canManagePacks, canUseExternal, canHold, sendSticker }: Args): StickerActions | undefined {
+export function useStickers({ hub, joinedHubs, supported, canManagePacks, canUseExternal, canHold, allied, sendSticker }: Args): StickerActions | undefined {
   const collection = useStickerCollection();
   return useMemo(() => {
     if (!supported || !hub) return undefined;
@@ -55,7 +58,12 @@ export function useStickers({ hub, joinedHubs, supported, canManagePacks, canUse
       hubName: hub.hub_name,
       joinedHubUrls: joinedHubs.map((h) => h.hub_url),
       listPacks: listStickerPacks,
-      sendPackSticker: (channelId, s) => sendSticker(channelId, s.id),
+      sendPackSticker: async (channelId, s) => {
+        const held = allied
+          ? await ensureChannelSticker(channelId, { sha256: s.sha256, origin_hub_url: hub.hub_url, origin_hub_name: hub.hub_name, name: s.name, saved_at: 0 })
+          : s;
+        await sendSticker(channelId, held.id);
+      },
       sendSavedSticker: async (channelId, entry) => {
         const s = await ensureChannelSticker(channelId, entry);
         await sendSticker(channelId, s.id);
@@ -66,5 +74,5 @@ export function useStickers({ hub, joinedHubs, supported, canManagePacks, canUse
       canManagePacks,
       canUseExternal,
     };
-  }, [supported, hub, joinedHubs, collection, canManagePacks, canUseExternal, canHold, sendSticker]);
+  }, [supported, hub, joinedHubs, collection, canManagePacks, canUseExternal, canHold, allied, sendSticker]);
 }

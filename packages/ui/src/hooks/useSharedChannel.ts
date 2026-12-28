@@ -11,7 +11,7 @@ export interface SharedChannelDeps {
   /** The hub has `alliance.channels`. */
   supported: boolean;
   getMembers: (channelId: string) => Promise<ChannelMember[]>;
-  getPermissions: (channelId: string) => Promise<{ permissions: string[]; is_owner: boolean }>;
+  getPermissions: (channelId: string) => Promise<{ permissions: string[] }>;
 }
 
 export interface SharedChannelState {

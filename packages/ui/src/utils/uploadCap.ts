@@ -24,13 +24,11 @@ export function refuseOversize(file: File, cap: number | null): void {
  *  list names its hub by key, the alliance's members give that key an
  *  address. Null when either does not say. */
 export function ownerHub(
-  channels: { channel_id: string; hub_public_key: string; hub_name?: string }[],
-  members: { hub_public_key: string; hub_url: string }[],
-  channelId: string,
+  members: { hub_public_key: string; hub_name: string; hub_url: string }[],
+  hubPublicKey: string,
 ): { url: string; name: string } | null {
-  const channel = channels.find((c) => c.channel_id === channelId);
-  const url = channel && members.find((m) => m.hub_public_key === channel.hub_public_key)?.hub_url;
-  return url ? { url, name: channel.hub_name || url } : null;
+  const hub = members.find((m) => m.hub_public_key === hubPublicKey);
+  return hub ? { url: hub.hub_url, name: hub.hub_name } : null;
 }
 
 /** A file for a shared channel passes the member's hub, then the owner's.

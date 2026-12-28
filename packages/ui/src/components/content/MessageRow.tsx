@@ -50,8 +50,8 @@ interface HubEmojiEntry { id: string; name: string; url: string; }
 export interface MessageRowActions {
   pinMessage: (channelId: string, messageId: string) => Promise<void>;
   unpinMessage: (channelId: string, messageId: string) => Promise<void>;
-  votePoll?: (pollId: string, optionId: string) => Promise<Poll>;
-  deletePoll?: (pollId: string) => Promise<void>;
+  votePoll?: (pollId: string, optionId: string, channelId: string) => Promise<Poll>;
+  deletePoll?: (pollId: string, channelId: string) => Promise<void>;
   sendAppJoin: (appId: string, channelId: string) => void;
   fetchLinkPreview: (hubUrl: string, url: string, token?: string | null) => Promise<LinkPreview>;
   muteUser: (pubkey: string) => Promise<void>;
@@ -59,7 +59,7 @@ export interface MessageRowActions {
   /** For good, or for `seconds`. */
   banUser: (pubkey: string, seconds?: number) => Promise<void>;
   timeoutUser: (pubkey: string, seconds: number) => Promise<void>;
-  reportMessage?: (messageId: string, reason: string) => Promise<void>;
+  reportMessage?: (messageId: string, reason: string, channelId: string) => Promise<void>;
   /** Move the reader's marker back to just before this message. Absent on a
    * hub without `channels.markunread`, which would mark the channel read. */
   markUnread?: (message: Message) => Promise<void>;
@@ -437,9 +437,9 @@ export function MessageRow({
               <PollCard
                 poll={matchedPoll}
                 canDelete={can("messages.manage") || matchedPoll.created_by === publicKey}
-                onVote={actions.votePoll}
+                onVote={(pollId, optionId) => actions.votePoll!(pollId, optionId, m.channel_id)}
                 onUpdate={onPollUpdate}
-                onDeletePoll={actions.deletePoll}
+                onDeletePoll={(pollId) => actions.deletePoll!(pollId, m.channel_id)}
                 onDelete={onPollDelete}
               />
             )}
@@ -540,7 +540,7 @@ export function MessageRow({
                   disabled={!reportDraft.trim()}
                   onClick={async () => {
                     try {
-                      await actions.reportMessage!(m.id, reportDraft.trim());
+                      await actions.reportMessage!(m.id, reportDraft.trim(), m.channel_id);
                       setReporting(false);
                       setReportDraft("");
                       setReported(true);

@@ -73,6 +73,8 @@ export interface VoiceStageInfo {
   /** Opens or closes someone's camera for you alone; nothing is received
    *  before you ask. */
   onWatchCamera?: (publicKey: string, open: boolean) => void;
+  /** Why nobody's camera can be opened here (a hub too old to ask through). */
+  cameraUnavailable?: string;
   /** Recent soundboard plays in this room, for the burst on the player. */
   soundboardChips?: SoundboardChip[];
   /** The room's stage as the hub holds it; absent on a hub without `voice.pins`,
@@ -130,7 +132,7 @@ function SelfShareTile({ stream, onStop, label, stopLabel, sent, fullscreenLabel
  * the room. `children` is the viewer of the opened streams.
  */
 export function VoiceStage({
-  participants, friends, speaking, avatars, inThisRoom, onJoin, publicKey, floor, live, selfShare, room, cameras, camerasOn, onWatchCamera, soundboardChips, stagePins,
+  participants, friends, speaking, avatars, inThisRoom, onJoin, publicKey, floor, live, selfShare, room, cameras, camerasOn, onWatchCamera, cameraUnavailable, soundboardChips, stagePins,
   roomName, connectionStatus, onOpenEvents, onOpenHubStreams, liveShareCount = 0, children,
 }: VoiceStageInfo & {
   children?: React.ReactNode;
@@ -331,7 +333,7 @@ export function VoiceStage({
           {name}
         </span>
         {closedCamera && inThisRoom && onWatchCamera && (
-          <button type="button" className="btn-small voice-tile-open-camera" aria-label={t("voice.stage.open_camera_of", { name })} onClick={() => onWatchCamera(p.public_key, true)}>
+          <button type="button" className="btn-small voice-tile-open-camera" disabled={!!cameraUnavailable} title={cameraUnavailable} aria-label={t("voice.stage.open_camera_of", { name })} onClick={() => onWatchCamera(p.public_key, true)}>
             <CameraOnIcon size={13} /> {t("voice.stage.open_camera")}
           </button>
         )}

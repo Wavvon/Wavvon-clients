@@ -46,28 +46,38 @@ describe("VoiceStage floor", () => {
 describe("VoiceStage cameras", () => {
   const people = (n: number) =>
     Array.from({ length: n }, (_, i) => ({ public_key: i === 0 ? "cam" : `p${i}`, display_name: `P${i}` }));
-  function withCamera(roomSize: number) {
+  function stage(over: object) {
     return renderToStaticMarkup(
       <VoiceStage
-        participants={people(roomSize)}
+        participants={people(3)}
         speaking={new Set()}
         avatars={new Map()}
         inThisRoom
         onJoin={noop}
         publicKey="me"
-        cameras={new Map([["cam", {} as MediaStream]])}
+        camerasOn={new Set(["cam"])}
+        onWatchCamera={noop}
+        {...over}
       />,
     );
   }
-  it("shows a camera in its owner's tile while the room is small", () => {
-    const html = withCamera(3);
+  it("tells that a camera is on, and opens it only when asked", () => {
+    const html = stage({});
+    expect(html).toContain("cam-badge");
+    expect(html).toContain("voice.stage.open_camera_of");
+    expect(html).not.toContain("voice-tile-camera");
+  });
+  it.each([3, 13])("shows an opened camera in its owner's tile, and a way to close it (%i people)", (n) => {
+    const html = stage({ participants: people(n), cameras: new Map([["cam", {} as MediaStream]]) });
     expect(html).toContain("voice-tile-camera");
+    expect(html).toContain("voice.stage.close_camera_of");
     expect(html).not.toContain("cam-badge");
   });
-  it("shows only a badge in a big room's audience", () => {
-    const html = withCamera(13);
-    expect(html).not.toContain("voice-tile-camera");
-    expect(html).toContain("cam-badge");
+  it("says why a camera cannot be opened", () => {
+    expect(stage({ cameraUnavailable: "too old" })).toMatch(/voice-tile-open-camera" disabled="" title="too old"/);
+  });
+  it("shows whose camera is on before the room is entered", () => {
+    expect(stage({ inThisRoom: false, onWatchCamera: undefined })).toContain("cam-badge");
   });
 });
 

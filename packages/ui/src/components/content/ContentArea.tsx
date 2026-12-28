@@ -28,6 +28,7 @@ import { holds } from "../../utils/holds";
 import { withChannelMembers } from "../../utils/channelMembers";
 import { pollCardQuestion } from "../../utils/pollCard";
 import { POLL_DELETED, POLL_VOTES, withVotes, type PollVotes } from "../../utils/pollVotes";
+import { CHANNEL_RESYNC } from "../../utils/resyncMessages";
 import { EventsPanel } from "../events/EventsPanel";
 import type { CreateEventPayload } from "../events/EventComposer";
 import type { EventStagingCapability } from "../events/EventCard";
@@ -194,8 +195,8 @@ interface Props {
   onCreatePoll: (channelId: string, question: string, options: string[], id: string) => Promise<Poll>;
 
   getEvents: (params?: { upcoming?: boolean; limit?: number; channelId?: string }) => Promise<HubEvent[]>;
-  deleteEvent: (eventId: string) => Promise<void>;
-  rsvpEvent: (eventId: string, status: RsvpStatus, slotId?: string) => Promise<void>;
+  deleteEvent: (eventId: string, channelId: string) => Promise<void>;
+  rsvpEvent: (eventId: string, status: RsvpStatus, slotId: string | undefined, channelId: string) => Promise<void>;
   createEvent: (payload: CreateEventPayload) => Promise<HubEvent>;
   eventStaging?: EventStagingCapability;
   /** The room a selected voice channel opens to (decisions.md, "Voice lives
@@ -291,6 +292,13 @@ export function ContentArea({
 
   useEffect(() => setChannelPolls([]), [selectedChannel?.id]);
   // A new poll's card arrives as a message; its options come from the list.
+  const [resyncs, setResyncs] = useState(0);
+  useEffect(() => {
+    const id = selectedChannel?.id;
+    const onResync = (e: Event) => { if ((e as CustomEvent<string>).detail === id) setResyncs((n) => n + 1); };
+    window.addEventListener(CHANNEL_RESYNC, onResync);
+    return () => window.removeEventListener(CHANNEL_RESYNC, onResync);
+  }, [selectedChannel?.id]);
   const pollCards = messages.filter((m) => pollCardQuestion(m.content) !== null).length;
   useEffect(() => {
     if (!selectedChannel || pollCards === 0) return;
@@ -298,7 +306,7 @@ export function ContentArea({
     loadChannelPolls(selectedChannel.id).then((polls) => { if (live) setChannelPolls(polls); }).catch(() => {});
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedChannel?.id, pollCards]);
+  }, [selectedChannel?.id, pollCards, resyncs]);
   useEffect(() => {
     const onVotes = (e: Event) => {
       const votes = (e as CustomEvent<PollVotes>).detail;
@@ -520,7 +528,7 @@ export function ContentArea({
       rsvpEvent={rsvpEvent}
       createEvent={createEvent}
       advancedFieldsSupported
-      staging={eventStaging}
+      staging={selectedChannel.allied ? undefined : eventStaging}
       onClose={() => setShowEventsModal(false)}
     />
   );

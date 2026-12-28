@@ -7,8 +7,10 @@ import { absoluteCrest, withProgramNames } from "@wavvon/ui";
 import { activeSession } from "../session";
 import { listApps } from "./apps";
 
-export async function getUserProfile(pubkey: string): Promise<UserProfile> {
-  const read = await hubCall((rest) => rest.GET("/users/{pubkey}/profile", { params: { path: { pubkey } } }));
+export async function getUserProfile(pubkey: string, channelId?: string): Promise<UserProfile> {
+  const read = await hubCall((rest) =>
+    rest.GET("/users/{pubkey}/profile", { params: { path: { pubkey }, query: { channel_id: channelId } } }),
+  );
   const profile = absoluteCrest({ ...read, pubkey: read.public_key } as UserProfile, activeSession().hub_url);
   if (!profile.badges) return profile;
   return { ...profile, badges: await withProgramNames(profile.badges, listApps) };

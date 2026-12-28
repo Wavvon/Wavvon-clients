@@ -41,9 +41,9 @@
     "note": "Button that removes a member from the hub; they can come back by joining again. The action, not the state."
   },
   "alliance.voice.confirm.body": {
-    "note": "Second line of the confirmation shown before joining a voice channel that belongs to an allied hub.",
+    "note": "Second line of the question asked once per allied hub, before joining a voice room it owns or opening a live there.",
     "placeholders": {
-      "hub": "address of the allied hub that hosts the channel"
+      "hub": "name of the allied hub that owns the room"
     }
   },
   "alliance.voice.confirm.title": {
@@ -4881,5 +4881,17 @@
     "placeholders": {
       "name": "the person whose camera it is"
     }
+  },
+  "alliance.channel.managed_by": {
+    "note": "Tooltip of the disabled edit and delete entries in the menu of a channel an allied hub owns",
+    "placeholders": {
+      "hub": "name of the hub that owns the channel"
+    }
+  },
+  "voice.stage.camera_join_first": {
+    "note": "Tooltip of the disabled button that opens somebody's camera, before entering the voice room"
+  },
+  "voice.stage.camera_old_hub": {
+    "note": "Tooltip of the disabled button that opens somebody's camera, on a hub of an older version"
   }
 }

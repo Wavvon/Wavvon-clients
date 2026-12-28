@@ -7,7 +7,7 @@ import { useHubPing } from "@wavvon/ui";
 
 export interface UseHubLifecycleParams {
   loadHubData: () => Promise<void>;
-  // Clears channel/conversation/alliance selection shared with the message
+  // Clears the channel and conversation selection shared with the message
   // and DM hooks; App owns the wiring since those hooks' setters live
   // outside this one. `clearMessages` matches handleSwitchHub (true) vs
   // handleRemoveHub (false), same as the original inline bodies.

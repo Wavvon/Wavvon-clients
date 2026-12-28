@@ -1,12 +1,20 @@
 import type { paths } from "@wavvon/sdk";
 import type { Channel } from "@shared/types";
-import { hubCall } from "../http";
+import { hubCall, hubCallWithToken } from "../http";
+import { getSession } from "../session";
 
 export type CreateChannelBody = paths["/channels"]["post"]["requestBody"]["content"]["application/json"];
 export type UpdateChannelBody = paths["/channels/{channel_id}"]["patch"]["requestBody"]["content"]["application/json"];
 
 export async function listChannels(): Promise<Channel[]> {
   return (await hubCall((rest) => rest.GET("/channels"))) as unknown as Channel[];
+}
+
+/** The channels a hub the member is in shows them, open or not. */
+export async function listChannelsOn(hubId: string): Promise<Channel[]> {
+  const s = getSession(hubId);
+  if (!s) throw new Error("Hub not connected");
+  return (await hubCallWithToken(s.hub_url, s.token, (rest) => rest.GET("/channels"))) as unknown as Channel[];
 }
 
 export async function createChannel(body: CreateChannelBody): Promise<Channel> {

@@ -3,11 +3,11 @@ import { onIdentitySocketEvent } from "../platform/identityStatus";
 import type { RefObject } from "react";
 import {
   activeSession, getSession, sendSetStatusTo, listChannels, reauthorizeHub,
-  refreshHubInfo, listHubs, fetchVoiceRoster, fetchAllUsers, getMessages, HubApiError, shareHomeHubs,
+  refreshHubInfo, listHubs, fetchVoiceRoster, fetchAllUsers, HubApiError, shareHomeHubs,
 } from "@platform";
 import type { WsHandlers } from "@platform";
 import { classifyHubRefusal, playMentionPing, playSound, takeAppJoin, appSessionKey } from "@wavvon/core";
-import { addressedToMe, FORUM_CHANGED, mergeMissedMessages, notifyDelivery, POLL_DELETED, POLL_VOTES } from "@wavvon/ui";
+import { addressedToMe, CHANNEL_MEMBERS_CHANGED, CHANNEL_RESYNC, FORUM_CHANGED, notifyDelivery, POLL_DELETED, POLL_VOTES } from "@wavvon/ui";
 import type { Channel, Message, User, Hub, MeInfo, VoiceParticipant, NotifyMode } from "@shared/types";
 import type { AppCloseEvent, AppLaunchEvent, AppOpenEvent, PresenceStatus } from "../types";
 import i18n from "@wavvon/i18n";
@@ -60,6 +60,10 @@ export interface UseWsHandlersParams {
   // App every render (`loadHubDataRef.current = loadHubData`), same pattern
   // as stableHandlersRef below.
   loadHubDataRef: RefObject<() => Promise<void>>;
+  /** The allies' channels, read again. */
+  loadAlliancesRef: RefObject<() => Promise<unknown>>;
+  /** The open channel's messages, read again. */
+  refreshOpenChannelRef: RefObject<() => Promise<void>>;
   voiceOnVoiceState: (raw: unknown) => void;
   voiceOnVoiceZoneState: (raw: unknown) => void;
   voiceOnVoiceZoneCreated: (raw: unknown) => void;
@@ -88,7 +92,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
     setUsers, setChannels, setHubs, setActiveHubTimezone, onRolesChanged, setVoicePartByChannel,
     onDm, onDmMemberChanged, onDmDeliveryFailed, onDmHubStatus, receiveTyping, onScreenShare, onStreamSocket,
     receiveSoundboardPlayed, handleStatusChange, setAssertiveAnnouncement, showHubError, onAnyMessageDeleted,
-    loadHubDataRef, voiceOnVoiceState, voiceOnVoiceZoneState, voiceOnVoiceZoneCreated,
+    loadHubDataRef, loadAlliancesRef, refreshOpenChannelRef, voiceOnVoiceState, voiceOnVoiceZoneState, voiceOnVoiceZoneCreated,
     voiceOnVoiceZoneDestroyed, voiceOnVoicePositionUpdated, voiceOnVoicePositionRefused, handleVideoMessage,
     receiveWhisperEvent, onVoiceMovePush, onVoiceKickedPush, setActiveApps, setActiveOpenApp,
   } = deps;
@@ -98,6 +102,17 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
   // Hubs that turned us away: asked again on this timer only, so an unban or
   // an approval is noticed without knocking all the time.
   const refusedRetry = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  // Messages already told about: a member of two allied hubs gets a shared
+  // channel's from both.
+  const notified = useRef<Set<string>>(new Set());
+
+  /** Reads all a channel shows again, whatever kind it is. */
+  function resyncChannel(channelId: string) {
+    if (selectedChannelRef.current?.id === channelId) void refreshOpenChannelRef.current();
+    for (const type of [CHANNEL_RESYNC, FORUM_CHANGED, PINS_CHANGED, CHANNEL_MEMBERS_CHANGED]) {
+      window.dispatchEvent(new CustomEvent(type, { detail: channelId }));
+    }
+  }
 
   const stableHandlers: WsHandlers = useMemo(() => ({
     onMessage: (raw) => {
@@ -137,6 +152,9 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
         if (d.unread && msgHubId && m.channel_id) {
           bumpUnread(msgHubId, m.channel_id as string, d.unreadMention);
         }
+        if (notified.current.has(msg.id)) return;
+        if (notified.current.size > 500) notified.current.clear();
+        notified.current.add(msg.id);
         if (d.mentionPing && mentionPingEnabledRef.current) {
           try { playMentionPing(); } catch { /* audio context may not be ready */ }
         }
@@ -210,7 +228,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
     },
     onVoiceState: (raw) => {
       const m = raw as { _hub_id?: string; type?: string };
-      if (m.type === "voice_joined") handleVideoMessage(raw as Record<string, unknown>);
+      if (m.type === "voice_joined" || m.type === "voice_participant_left") handleVideoMessage(raw as Record<string, unknown>);
       // The answer to our own join also comes while another hub is open.
       if (m._hub_id !== activeHubIdRef.current && m.type !== "voice_joined") return;
       voiceOnVoiceState(raw);
@@ -240,13 +258,10 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       }
       if (connected && hubId === activeHubIdRef.current) {
         fetchAllUsers().then(setUsers).catch(() => {});
-        // Messages written while the socket was down never come over it.
+        void loadAlliancesRef.current();
+        // What happened while the socket was down never comes over it.
         const open = selectedChannelRef.current;
-        if (open) {
-          getMessages(open.id).then((fresh) => {
-            if (selectedChannelRef.current?.id === open.id) setMessages((prev) => mergeMissedMessages(prev, fresh));
-          }).catch(() => {});
-        }
+        if (open) resyncChannel(open.id);
         try { activeSession().ws?.requestStreamList(); } catch {}
       }
     },
@@ -324,6 +339,14 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       listChannels().then((list) => {
         setChannels(list);
       }).catch(() => {});
+      void loadAlliancesRef.current();
+    },
+    onChannelMembersChanged: (channelId, hubId) => {
+      if (hubId !== activeHubIdRef.current) return;
+      window.dispatchEvent(new CustomEvent(CHANNEL_MEMBERS_CHANGED, { detail: channelId }));
+    },
+    onChannelResync: (channelId, hubId) => {
+      if (hubId === activeHubIdRef.current) resyncChannel(channelId);
     },
     onLagged: (hubId) => {
       if (hubId !== activeHubIdRef.current) return;
@@ -333,6 +356,9 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       listChannels().then(setChannels).catch(() => {});
       fetchAllUsers().then(setUsers).catch(() => {});
       fetchVoiceRoster().then(setVoicePartByChannel).catch(() => {});
+      void loadAlliancesRef.current();
+      const open = selectedChannelRef.current;
+      if (open) resyncChannel(open.id);
     },
     onRolesUpdated: (hubId) => {
       if (hubId === activeHubIdRef.current) onRolesChanged();
