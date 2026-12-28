@@ -1524,7 +1524,9 @@
   },
   "hub.unreachable.title": {
     "note": "Panel in place of a saved hub's channels while it does not answer.",
-    "placeholders": { "hub": "name of the hub" }
+    "placeholders": {
+      "hub": "name of the hub"
+    }
   },
   "app.hub_unreachable_at_start": {
     "note": "Shown at startup when saved hubs did not answer.",
@@ -4323,12 +4325,6 @@
     "note": "A hub's refusal shown as an error.",
     "placeholders": {
       "0": "the channel name"
-    }
-  },
-  "refusal.channel_type_does_not_accept_alliance": {
-    "note": "A hub's refusal shown as an error.",
-    "placeholders": {
-      "0": "the channel type"
     }
   },
   "refusal.choice_id_is_already_used": {
