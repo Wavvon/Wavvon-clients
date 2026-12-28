@@ -191,7 +191,7 @@ export { listHubEmojis } from "./commands/emojis";
 
 export { getUserProfile, getMe, patchMe, type MePatch } from "./commands/profiles";
 
-export { getMyProfileOnHub, updateMyProfileOnHub, patchMyProfileOnHub, getFindableByAllies, setFindableByAllies, getWidgetHidden, setWidgetHidden, NO_HUB_SESSION, type MyHubProfile } from "./commands/myProfile";
+export { getMyProfileOnHub, updateMyProfileOnHub, patchMyProfileOnHub, getWidgetHidden, setWidgetHidden, NO_HUB_SESSION, type MyHubProfile } from "./commands/myProfile";
 export { listWidgets, createWidget, updateWidget, deleteWidget, previewWidget } from "./commands/widget";
 export { listHubThemes, fetchHubThemePackage, createHubTheme, publishHubTheme, setHubThemeInUse, removeHubTheme } from "./commands/hubThemes";
 export { listHubLanguages, uploadHubLanguage, fetchHubLanguage, removeHubLanguage } from "./commands/hubLanguages";
@@ -290,7 +290,7 @@ export {
   listPendingAllianceInvites, acceptAllianceInvite, declineAllianceInvite,
   listAllianceSharedChannels, shareChannelWithAlliance, unshareChannelFromAlliance,
   createAllianceInvite, sendAlliancePushInvite, joinAllianceByCode,
-  getAllianceMembers, getAlliance, getOwnHubKey, setAlliancePeopleVisible, listAlliancePeople,
+  getAllianceMembers, getAlliance, getOwnHubKey, 
   listAllianceManagers, grantAllianceManager, revokeAllianceManager,
   listAllianceRoles, createAllianceRole, updateAllianceRole, deleteAllianceRole,
   listAllianceRoleHolders, addAllianceRoleHolder, removeAllianceRoleHolder,

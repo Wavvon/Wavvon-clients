@@ -1,13 +1,81 @@
 import type { components } from "@wavvon/sdk";
-import type { ChannelKind } from "./hubWire";
+import type { AllianceSharedChannel, ChannelKind } from "./hubWire";
 
 /** A channel as the hub sends it. The type is left out on a category, and null
  *  clears what the hub would leave out. */
 export type Channel = Omit<components["schemas"]["Channel"], "channel_type" | "is_temporary" | Clearable> & {
   channel_type?: ChannelKind;
   is_temporary?: boolean;
+  /** Set on a channel an allied hub shares; absent on the hub's own. */
+  allied?: AlliedChannel;
 } & { [K in Clearable]?: string | null };
 type Clearable = "banner_url" | "banner_file_id" | "owner_pubkey" | "spawner_name_template" | "event_id";
+
+/** Where an allied channel comes from, and what stands between it and the reader. */
+export interface AlliedChannel {
+  alliance_id: string;
+  alliance_name: string;
+  hub_public_key: string;
+  hub_name: string;
+  /** Its hub does not answer; the channel is back when the hub is. */
+  unreachable: boolean;
+  /** False when none of the reader's alliance roles opens it. */
+  accessible: boolean;
+}
+
+/** The channels allied hubs share, as channels: everything that lists, opens
+ *  or counts a channel takes them as they are. One shared in two alliances is
+ *  there once, from the alliance that opens it. */
+export function alliedChannels(
+  alliances: { id: string; name: string }[],
+  shared: Record<string, AllianceSharedChannel[]>,
+  ownHubId: string | null,
+): Channel[] {
+  const byId = new Map<string, Channel>();
+  for (const alliance of alliances) {
+    const list = (shared[alliance.id] ?? []).filter((c) => c.hub_public_key !== ownHubId);
+    const ids = new Set(list.map((c) => c.channel_id));
+    list.forEach((c, i) => {
+      const held = byId.get(c.channel_id);
+      if (held?.allied?.accessible || (held && c.accessible === false)) return;
+      byId.set(c.channel_id, {
+        id: c.channel_id,
+        name: c.channel_name,
+        created_by: c.hub_public_key,
+        created_at: 0,
+        parent_id: c.parent_id && ids.has(c.parent_id) ? c.parent_id : null,
+        is_category: c.is_category,
+        display_order: i,
+        description: c.description ?? null,
+        icon: c.icon ?? null,
+        color: c.color ?? null,
+        custom_icon_svg: c.custom_icon_svg ?? null,
+        channel_type: c.is_category ? undefined : c.channel_type,
+        banner_url: c.banner_url,
+        banner_file_id: c.banner_file_id,
+        forum_require_tag: c.forum_require_tag,
+        nsfw: c.nsfw,
+        slowmode_secs: c.slowmode_secs,
+        shown: c.shown,
+        allied: {
+          alliance_id: alliance.id,
+          alliance_name: alliance.name,
+          hub_public_key: c.hub_public_key,
+          hub_name: c.hub_name,
+          unreachable: !!c.unreachable,
+          accessible: c.accessible !== false,
+        },
+      });
+    });
+  }
+  return [...byId.values()];
+}
+
+/** Whether the reader can open it now. The hub's own channels always open:
+ *  the ones that do not are not in the list. */
+export function canOpenChannel(c: Channel): boolean {
+  return !c.allied || (c.allied.accessible && !c.allied.unreachable);
+}
 
 export interface TreeNode {
   node: Channel;

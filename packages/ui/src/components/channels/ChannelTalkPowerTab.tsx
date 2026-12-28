@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { errorText } from "../../utils/allianceSend";
+import { errorText } from "../../utils/hubErrorText";
 import { hubErrorText } from "../../utils/hubErrorText";
 
 export interface ChannelTalkPowerTabActions {

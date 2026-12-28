@@ -1,7 +1,7 @@
 import type { MemberActivity } from "../../utils/memberActivity";
 import React, { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import type { Channel } from "@wavvon/core";
+import { canOpenChannel, type Channel } from "@wavvon/core";
 import type {
   Hub,
   Message,
@@ -10,7 +10,6 @@ import type {
   User,
   RoleInfo,
   Conversation,
-  AllianceSharedChannel,
   ActiveStream,
   Poll,
   HubEmoji,
@@ -21,13 +20,12 @@ import { UserListGrouped } from "../users/UserListGrouped";
 import { UserProfileCard, type UserProfileCardActions } from "../users/UserProfileCard";
 import { ScreenShareViewer, type ScreenShareViewerRef } from "../ScreenShareViewer";
 import { ErrorBoundary } from "../ErrorBoundary";
-import { AllianceView, type AllianceChatActions } from "./AllianceView";
 import type { PendingFilesState } from "../../hooks/usePendingFiles";
-import type { AlliancePeopleActions } from "./AlliancePeoplePanel";
 import { ReconnectBanner } from "./ReconnectBanner";
 import { ForumView, type ForumActions } from "../forum/ForumView";
 import { PollComposer } from "../polls/PollComposer";
 import { holds } from "../../utils/holds";
+import { withChannelMembers } from "../../utils/channelMembers";
 import { pollCardQuestion } from "../../utils/pollCard";
 import { POLL_DELETED, POLL_VOTES, withVotes, type PollVotes } from "../../utils/pollVotes";
 import { EventsPanel } from "../events/EventsPanel";
@@ -46,14 +44,7 @@ import { CloseIcon } from "../Icons";
 import { FocusTrap } from "../FocusTrap";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 import { useFormerMembersState, FormerMembersContext } from "../../hooks/useFormerMembers";
-import type { AllianceScrollback } from "../../hooks/useAlliances";
 import { markdownToPlain } from "../../utils/plainText";
-
-interface SelectedAllianceChannel {
-  alliance_id: string;
-  alliance_name: string;
-  channel: AllianceSharedChannel;
-}
 
 interface TypingEntry { name: string; ts: number }
 
@@ -71,17 +62,18 @@ interface Props {
   onBreadcrumbCategoryClick: (categoryId: string) => void;
   selectedChannel: Channel | null;
   selectedConversation: Conversation | null;
-  selectedAllianceChannel: SelectedAllianceChannel | null;
   messages: Message[];
   searchResults: Message[] | null;
   searchOpen: boolean;
   searchQuery: string;
   dmMessages: Record<string, DmMessage[]>;
-  allianceMessages: Message[];
-  /** See `AlliancesReturn.allianceReadRefused`. */
-  allianceReadRefused?: boolean;
-  allianceScrollback: AllianceScrollback;
   users: User[];
+  /** Everyone who can read the open channel when it is shared in an alliance:
+   *  the member list then, and names for people of other hubs. */
+  channelMembers?: User[] | null;
+  /** What the reader may do in the open channel when it is an ally's; null
+   *  when the hub's own roles decide. */
+  channelPermissions?: ReadonlySet<string> | null;
   publicKey: string | null;
   blockedUsers: Set<string>;
   knownDisplayNames: Set<string>;
@@ -107,9 +99,6 @@ interface Props {
   /** Live connection readout for the channel header, rendered by the app. */
   connectionStatus?: React.ReactNode;
   selfInvisible?: boolean;
-  /** The hub has `alliance.forumreactions`: in an alliance forum you can take
-   *  a reaction back and react to replies. */
-  allianceForumReactions?: boolean;
   /** Output device for screen-share audio; the system default when unset. */
   mediaOutputDeviceId?: string;
   /** Viewer opt-out from the 🎂 badge (member list + message author rows). */
@@ -140,12 +129,6 @@ interface Props {
   /** Polls and events in a DM; absent, a DM offers neither. */
   onSendDmItem?: (conversationId: string, item: DmItemMessage) => Promise<void>;
   onSendDmVoice?: (file: File) => Promise<void>;
-  /** Files for the next alliance message; absent where the hubs cannot carry them. */
-  allianceFiles?: PendingFilesState;
-  onSendAllianceVoice?: (file: File) => Promise<void>;
-  /** Sends a sticker to the open alliance channel; absent without `alliance.stickers`. */
-  onSendAllianceSticker?: (sticker: StickerToSend) => Promise<void>;
-  onSendAllianceMessage: () => void;
   onPingTyping: () => void;
   onPingDmTyping: () => void;
   onSetPendingAttachments: (items: Attachment[]) => void;
@@ -185,12 +168,7 @@ interface Props {
   liveShareCount?: number;
   pinnedMessageIds?: Set<string>;
   onPinToggle?: (messageId: string, isPinned: boolean) => void;
-  alliancePeopleActions?: AlliancePeopleActions;
-  /** Polls and events in an alliance channel; a half is absent where the hub
-   *  lacks `alliance.polls` / `alliance.events`. */
-  allianceChatActions?: AllianceChatActions;
-  /** `via` for someone found through an alliance; `name` for a member of this hub. */
-  onStartConversation?: (pubkey: string, via?: { hubUrl: string; identityId: string; displayName?: string | null }, name?: string | null) => void;
+  onStartConversation?: (pubkey: string, name?: string | null) => void;
   /** See dmPeerLabel. */
   dmPeerNames?: Record<string, string>;
   onShowPinned: () => void;
@@ -229,22 +207,21 @@ interface Props {
 
 export function ContentArea({
   view, activeHubId, hubs, channels, onBreadcrumbCategoryClick,
-  selectedChannel, selectedConversation, selectedAllianceChannel,
+  selectedChannel, selectedConversation,
   messages, searchResults, searchOpen, searchQuery,
-  dmMessages, allianceMessages, allianceReadRefused, allianceScrollback,
-  users, publicKey, blockedUsers, knownDisplayNames, mentionRoles, canMentionEveryone, myDisplayName,
+  dmMessages,
+  users: hubUsers, channelMembers, channelPermissions, publicKey, blockedUsers, knownDisplayNames: hubNames, mentionRoles, canMentionEveryone, myDisplayName,
   isAdmin, myRoles, editingMessageId, editingDraft, replyTarget,
   pendingAttachments, channelFiles, stickToBottom, newWhileScrolledUp,
   hubConnected, reconnectingHubs, memberSidebarHidden, voiceActiveUsers, connectionStatus, voiceStage, memberActivity,
   selfInvisible,
-  allianceForumReactions = false,
   mediaOutputDeviceId,
   hideBirthdays,
   inputText, typingByKey, dmTypingByKey,
   messagesEndRef, messagesEndChannelRef, messagesContainerRef, messageInputRef,
   onReconnect, onToggleReaction, onSetReplyTarget,
   onSaveEdit, onCancelEdit, onStartEdit, onDeleteMessage,
-  onSend, onSendDm, sendingDm, dmSecurity, onAcceptDmIdentity, onAcceptDmDevice, dmGuardianAnswers, onDmGuardianAnswer, onSendDmItem, onSendDmVoice, allianceFiles, onSendAllianceVoice, onSendAllianceSticker, onSendAllianceMessage,
+  onSend, onSendDm, sendingDm, dmSecurity, onAcceptDmIdentity, onAcceptDmDevice, dmGuardianAnswers, onDmGuardianAnswer, onSendDmItem, onSendDmVoice,
   onPingTyping, onPingDmTyping,
   onSetPendingAttachments, onAttachFiles,
   onOpenEditDescription, onShowChannel, firstNotifyingMessageId, onClearFirstNotify, firstUnreadId, onMarkRead, onScrollToMessage,
@@ -260,8 +237,6 @@ export function ContentArea({
   onPinToggle,
   onStartConversation,
   dmPeerNames,
-  alliancePeopleActions,
-  allianceChatActions,
   onShowPinned,
   profileCardActions, formerMembersEnabled,
   forumActions, messageRowActions, stickerActions, onSendVoice,
@@ -271,11 +246,19 @@ export function ContentArea({
   getEvents, deleteEvent, rsvpEvent, createEvent, eventStaging,
 }: Props) {
   const { t } = useTranslation();
+  const users = useMemo(() => withChannelMembers(hubUsers, channelMembers), [hubUsers, channelMembers]);
+  const knownDisplayNames = useMemo(() => {
+    if (users === hubUsers) return hubNames;
+    return new Set([...hubNames, ...users.flatMap((u) => (u.display_name ? [u.display_name] : []))]);
+  }, [users, hubUsers, hubNames]);
+  // Who is gone from a hub is that hub's to say: an allied channel is asked
+  // about on its own, once its people are known.
+  const alliedId = selectedChannel?.allied ? selectedChannel.id : null;
   const formerMembers = useFormerMembersState({
-    enabled: !!formerMembersEnabled,
-    hubId: activeHubId,
+    enabled: !!formerMembersEnabled && (!alliedId || !!channelMembers),
+    hubId: alliedId ? `${activeHubId}/${alliedId}` : activeHubId,
     users,
-    getProfile: profileCardActions.getUserProfile,
+    getProfile: (pubkey) => profileCardActions.getUserProfile(pubkey, selectedChannel?.id),
   });
 
   const [slashSuggestions, setSlashSuggestions] = useState<SlashCommandEntry[]>([]);
@@ -517,7 +500,12 @@ export function ContentArea({
   }
 
   const activeHub = hubs.find((h) => h.hub_id === activeHubId);
-  const can = (permission: string) => holds(myRoles, permission);
+  const cardUser = profileCardPubkey ? users.find((u) => u.public_key === profileCardPubkey) : undefined;
+  const cardHub = cardUser?.hub_public_key && cardUser.hub_public_key !== activeHubId ? cardUser.hub_name : null;
+  const can = (permission: string) => (channelPermissions ? channelPermissions.has(permission) : holds(myRoles, permission));
+  const closedNotice = selectedChannel?.allied && !canOpenChannel(selectedChannel)
+    ? t(selectedChannel.allied.unreachable ? "alliance.view.owner_unreachable" : "alliance.channel.not_accessible", { hub: selectedChannel.allied.hub_name })
+    : null;
 
   const eventsPanel = selectedChannel && (
     <EventsPanel
@@ -525,7 +513,7 @@ export function ContentArea({
       myPubkey={publicKey}
       canManage={(e) => can("events.manage") || e.creator_pubkey === publicKey}
       canCreate={can("events.create")}
-      canHubWide={can("events.create")}
+      canHubWide={!selectedChannel.allied && can("events.create")}
       channels={channels}
       getEvents={getEvents}
       deleteEvent={deleteEvent}
@@ -592,15 +580,17 @@ export function ContentArea({
           ) : (
             <div className="no-channel"><p>{t("dm.no_selection")}</p></div>
           )
+        ) : closedNotice && (selectedChannel?.channel_type !== "text" || !selectedChannel.allied?.accessible) ? (
+          <div className="no-channel"><p role="status">{closedNotice}</p></div>
         ) : selectedChannel && selectedChannel.channel_type === "forum" ? (
           <ForumView
             key={selectedChannel.id}
             channelId={selectedChannel.id}
             channelName={selectedChannel.name}
             channelDescription={selectedChannel.description}
-            myRoles={myRoles}
+            can={can}
             myPubkey={publicKey}
-            isAdmin={isAdmin}
+            isAdmin={isAdmin && !selectedChannel.allied}
             actions={forumActions}
             forumRequireTag={selectedChannel.forum_require_tag ?? false}
             users={users}
@@ -617,7 +607,7 @@ export function ContentArea({
               searchOpen={searchOpen}
               searchQuery={searchQuery}
               searchResults={searchResults}
-              canEditDescription={can("channels.manage")}
+              canEditDescription={!selectedChannel.allied && can("channels.manage")}
               onShowPinned={onShowPinned}
               onToggleSearch={() => searchOpen ? onCloseSearch() : onSetSearchOpen(true)}
               onCloseSearch={onCloseSearch}
@@ -724,7 +714,9 @@ export function ContentArea({
               onMessageKeyDown={handleMessageKeyDown}
               onComponentInteract={onComponentInteract}
             />
+            {closedNotice && <p className="muted alliance-unreachable-note" role="status">{closedNotice}</p>}
             <ChannelComposer
+              sendDisabled={!!closedNotice}
               channelName={selectedChannel.name}
               activeHubUrl={activeHub?.hub_url}
               inputText={inputText}
@@ -753,51 +745,6 @@ export function ContentArea({
             /></>
             </>)}
           </div>
-        ) : selectedAllianceChannel && selectedAllianceChannel.channel.channel_type === "forum" ? (
-          <ForumView
-            key={selectedAllianceChannel.channel.channel_id}
-            channelId={selectedAllianceChannel.channel.channel_id}
-            channelName={selectedAllianceChannel.channel.channel_name}
-            myRoles={myRoles}
-            myPubkey={publicKey}
-            isAdmin={isAdmin}
-            actions={forumActions}
-            users={users}
-            hubUrl={activeHub?.hub_url}
-            allianceContext={{
-              allianceId: selectedAllianceChannel.alliance_id,
-              allianceName: selectedAllianceChannel.alliance_name,
-              hubName: selectedAllianceChannel.channel.hub_name,
-              fullReactions: allianceForumReactions,
-            }}
-          />
-        ) : selectedAllianceChannel ? (
-          <AllianceView
-            hubUrl={activeHub?.hub_url}
-            connectionStatus={connectionStatus}
-            selectedAllianceChannel={selectedAllianceChannel}
-            allianceMessages={allianceMessages}
-            readRefused={allianceReadRefused}
-            scrollback={allianceScrollback}
-            inputText={inputText}
-            knownDisplayNames={knownDisplayNames}
-            myDisplayName={myDisplayName}
-            onInputTextChange={onInputTextChange}
-            onSendAllianceMessage={onSendAllianceMessage}
-            files={allianceFiles}
-            onSendVoice={onSendAllianceVoice}
-            onVoiceError={onError}
-            stickers={stickerActions}
-            onSendSticker={onSendAllianceSticker}
-            onOpenImage={onOpenImage}
-            chat={allianceChatActions}
-            myPubkey={publicKey}
-            people={alliancePeopleActions && onStartConversation ? {
-              actions: alliancePeopleActions,
-              ownHubId: activeHubId,
-              onMessage: (p, hubUrl) => onStartConversation(p.public_key, { hubUrl, identityId: p.identity_id, displayName: p.display_name }),
-            } : undefined}
-          />
         ) : (
           <div className="no-channel"><p>{t("channel.no_selection")}</p></div>
         )}
@@ -812,7 +759,7 @@ export function ContentArea({
             <CloseIcon />
           </button>
           <UserListGrouped
-            users={users}
+            users={(selectedChannel && channelMembers) || hubUsers}
             speaking={voiceActiveUsers}
             activity={memberActivity}
             myPubkey={publicKey}
@@ -833,11 +780,13 @@ export function ContentArea({
           myPubkey={publicKey}
           activeHubId={activeHubId}
           actions={profileCardActions}
+          channelId={view === "channels" ? selectedChannel?.id : undefined}
+          fromHub={cardHub}
           memberName={(pk) => users.find((u) => u.public_key === pk)?.display_name ?? null}
           onClose={() => setProfileCardPubkey(null)}
           onStartConversation={onStartConversation ? (pubkey) => {
             setProfileCardPubkey(null);
-            onStartConversation(pubkey, undefined, users.find((u) => u.public_key === pubkey)?.display_name);
+            onStartConversation(pubkey, users.find((u) => u.public_key === pubkey)?.display_name);
           } : undefined}
         />
       )}

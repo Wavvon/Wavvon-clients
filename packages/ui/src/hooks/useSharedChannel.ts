@@ -1,0 +1,73 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { Channel } from "@wavvon/core";
+import type { AllianceSharedChannel, User } from "../types";
+import { CHANNEL_MEMBERS_CHANGED, membersAsUsers, type ChannelMember } from "../utils/channelMembers";
+
+export interface SharedChannelDeps {
+  /** The open channel. */
+  channel: Channel | null;
+  allianceChannels: Record<string, AllianceSharedChannel[]>;
+  users: User[];
+  /** The hub has `alliance.channels`. */
+  supported: boolean;
+  getMembers: (channelId: string) => Promise<ChannelMember[]>;
+  getPermissions: (channelId: string) => Promise<{ permissions: string[]; is_owner: boolean }>;
+}
+
+export interface SharedChannelState {
+  /** Everyone who can read the open channel, over every hub of the alliance;
+   *  null when it is not shared, or not read yet. */
+  members: User[] | null;
+  /** What the reader may do in an allied channel, as its owner says; null in
+   *  the hub's own channels, where the hub's roles decide. */
+  permissions: ReadonlySet<string> | null;
+}
+
+/** What a channel shared in an alliance needs beyond the open hub's roster and
+ *  roles. Read when it opens and again when the hub says it changed. */
+export function useSharedChannel(deps: SharedChannelDeps): SharedChannelState {
+  const { channel, allianceChannels, users, supported } = deps;
+  const id = channel?.id ?? null;
+  const allied = !!channel?.allied;
+  const reachable = !channel?.allied || (channel.allied.accessible && !channel.allied.unreachable);
+  const shared = useMemo(
+    () => allied || Object.values(allianceChannels).some((l) => l.some((c) => c.channel_id === id)),
+    [allianceChannels, id, allied],
+  );
+  const [members, setMembers] = useState<{ id: string; list: ChannelMember[] } | null>(null);
+  const [permissions, setPermissions] = useState<{ id: string; set: ReadonlySet<string> } | null>(null);
+  const depsRef = useRef(deps);
+  depsRef.current = deps;
+
+  useEffect(() => {
+    if (!id || !shared || !supported || !reachable) return;
+    let live = true;
+    // Answers can cross: only the last question asked is written.
+    let seq = 0;
+    const read = () => {
+      const mine = ++seq;
+      const current = () => live && mine === seq;
+      depsRef.current.getMembers(id)
+        .then((list) => { if (current()) setMembers({ id, list }); })
+        .catch((e) => console.warn("[alliances] could not list the people of a channel:", e));
+      if (!allied) return;
+      depsRef.current.getPermissions(id)
+        .then((p) => { if (current()) setPermissions({ id, set: new Set(p.permissions) }); })
+        .catch((e) => console.warn("[alliances] could not read the permissions in a channel:", e));
+    };
+    read();
+    const onChanged = (e: Event) => { if ((e as CustomEvent<string>).detail === id) read(); };
+    window.addEventListener(CHANNEL_MEMBERS_CHANGED, onChanged);
+    return () => {
+      live = false;
+      window.removeEventListener(CHANNEL_MEMBERS_CHANGED, onChanged);
+    };
+  }, [id, shared, supported, reachable, allied]);
+
+  const list = shared && members?.id === id ? members!.list : null;
+  const asUsers = useMemo(() => (list ? membersAsUsers(list, users) : null), [list, users]);
+  const held = permissions?.id === id ? permissions!.set : NONE;
+  return { members: asUsers, permissions: allied ? held : null };
+}
+
+const NONE: ReadonlySet<string> = new Set();

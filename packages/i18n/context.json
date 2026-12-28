@@ -52,12 +52,6 @@
       "channel": "name of the voice channel"
     }
   },
-  "alliance.voice.join_title": {
-    "note": "Tooltip and screen-reader label of the join button on a voice channel of an allied hub, in the channel list.",
-    "placeholders": {
-      "hub": "name of the allied hub that hosts the channel"
-    }
-  },
   "alliances.detail.leave": {
     "note": "Confirm button of the dialog that leaves an alliance: the hub stops sharing channels with its partners."
   },
@@ -1533,12 +1527,6 @@
       "conversations": "number of direct conversations in the archive",
       "messages": "number of direct messages in the archive"
     }
-  },
-  "alliance.people.tab": {
-    "note": "Tab of an allied channel that lists the people of the alliance."
-  },
-  "alliance.people.message": {
-    "note": "Button that opens a direct conversation with a person of an allied hub. The verb, not the noun."
   },
   "app.hub_unreachable_at_start": {
     "note": "Shown at startup when saved hubs did not answer.",
@@ -3864,12 +3852,6 @@
   "hub.admin.recovery_text.too_long": {
     "note": "Error when saving a text over the hub's limit. Placeholder: max."
   },
-  "alliance.view.hosted_on": {
-    "note": "Line under an allied channel's name: the alliance it is shared through and the hub that owns the channel. Placeholders: alliance, hub (names, not translated)."
-  },
-  "alliance.view.placeholder": {
-    "note": "Placeholder of the message box in an allied channel. Placeholders: hub (the owning hub's name), channel (the channel name)."
-  },
   "recover.passkey.lead": {
     "note": "Explanation under 'With a passkey' before starting: the home hub opens a web page in the browser where the user uses their passkey; the hub then reports which identity it belongs to."
   },
@@ -4827,12 +4809,6 @@
       "max": "the hub's limit, e.g. 25 MB"
     }
   },
-  "alliance.channel.hosted_on": {
-    "note": "Tooltip on a shared alliance channel in the sidebar, naming the hub that hosts it.",
-    "placeholders": {
-      "hub": "Name of the hub that hosts the channel"
-    }
-  },
   "alliance.channel.unreachable": {
     "note": "Under a shared alliance channel in the sidebar, and as the composer placeholder, when the hub that hosts the channel does not answer.",
     "placeholders": {
@@ -4873,6 +4849,37 @@
     "note": "After the title of an event, in the message that reminds of it.",
     "placeholders": {
       "count": "Minutes until the event starts"
+    }
+  },
+  "alliance.channel.owner_only": {
+    "note": "Tooltip of the disabled + on a category an allied hub shares",
+    "placeholders": {
+      "hub": "name of the hub that owns the category"
+    }
+  },
+  "alliance.channel.not_accessible": {
+    "note": "Why a shared channel in the sidebar cannot be opened",
+    "placeholders": {
+      "hub": "name of the hub that owns the channel"
+    }
+  },
+  "user.profile.from_hub": {
+    "note": "On the profile card of someone from an allied hub",
+    "placeholders": {
+      "hub": "name of the hub they are a member of"
+    }
+  },
+  "voice.stage.open_camera": {
+    "note": "Button on a person's tile whose camera is on: shows the picture"
+  },
+  "voice.stage.open_camera_of": {
+    "placeholders": {
+      "name": "the person whose camera it is"
+    }
+  },
+  "voice.stage.close_camera_of": {
+    "placeholders": {
+      "name": "the person whose camera it is"
     }
   }
 }

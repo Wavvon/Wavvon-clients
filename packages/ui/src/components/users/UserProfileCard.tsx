@@ -29,7 +29,9 @@ const trimToNull = (s: string) => {
  * degrade gracefully when omitted: no `listRoleCategories` → flat role list;
  * no `saveMyProfile` → view-only own-profile fields. */
 export interface UserProfileCardActions {
-  getUserProfile: (pubkey: string) => Promise<UserProfile>;
+  /** `channelId` is the channel the person was met in: it is how someone from
+   *  an allied hub is found. */
+  getUserProfile: (pubkey: string, channelId?: string) => Promise<UserProfile>;
   /** Moderator's Unban on a former member's card. Omit unless the viewer may unban. */
   unbanUser?: (pubkey: string) => Promise<void>;
   listRoleCategories?: (hubId: string) => Promise<RoleCategory[]>;
@@ -71,6 +73,10 @@ interface Props {
   myPubkey?: string | null;
   activeHubId?: string | null;
   actions: UserProfileCardActions;
+  /** The channel the card was opened from. */
+  channelId?: string;
+  /** The hub they are a member of, when it is not the open one. */
+  fromHub?: string | null;
   onClose: () => void;
   /** Resolves a key to a member's name, for "by whom" on a former member's card. */
   memberName?: (pubkey: string) => string | null;
@@ -94,7 +100,7 @@ function loadRoleCategories(hubId: string, listRoleCategories: (hubId: string) =
   return cached;
 }
 
-export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClose, memberName, onStartConversation }: Props) {
+export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, channelId, fromHub, onClose, memberName, onStartConversation }: Props) {
   useCloseOnEscape(onClose);
   const { t } = useTranslation();
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -160,7 +166,7 @@ export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClos
   }
 
   useEffect(() => {
-    actions.getUserProfile(pubkey)
+    actions.getUserProfile(pubkey, channelId)
       .then(setProfile)
       .catch((e) => setError(String(e)));
     if (activeHubId && actions.listRoleCategories) {
@@ -255,6 +261,7 @@ export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClos
               >
                 {pubkey.slice(0, 16)}…{pubkey.slice(-8)}
               </div>
+              {fromHub && <div className="muted" style={{ fontSize: "var(--text-sm)" }}>{t("user.profile.from_hub", { hub: fromHub })}</div>}
               {profile.crest && <div className="profile-card-crest"><CrestMark crest={profile.crest} size={24} /></div>}
             </div>
 

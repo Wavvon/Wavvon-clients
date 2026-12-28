@@ -7,6 +7,8 @@ export interface BrowseGroup {
   /** The category's place in the tree, outermost first, for nested categories. */
   path: string[];
   channels: Channel[];
+  /** Set on the channels allied hubs share. */
+  alliance?: { id: string; name: string };
 }
 
 /** A channel a hub without `channels.browse` sends carries no `shown`: it is
@@ -67,4 +69,15 @@ export function browseGroups(channels: Channel[]): BrowseGroup[] {
   };
   visit(null);
   return groups;
+}
+
+/** The hub's own channels first, then what each alliance shares. */
+export function browseGroupsByAlliance(channels: Channel[]): BrowseGroup[] {
+  const alliances = new Map<string, { id: string; name: string }>();
+  for (const { allied } of channels) if (allied) alliances.set(allied.alliance_id, { id: allied.alliance_id, name: allied.alliance_name });
+  return [
+    ...browseGroups(channels.filter((c) => !c.allied)),
+    ...[...alliances.values()].flatMap((alliance) =>
+      browseGroups(channels.filter((c) => c.allied?.alliance_id === alliance.id)).map((g) => ({ ...g, alliance }))),
+  ];
 }

@@ -136,6 +136,9 @@ export type User = Omit<Sdk.components["schemas"]["UserInfo"], "status" | "statu
   status_custom?: string | null;
   birthday?: string | null;
   is_webhook?: boolean;
+  /** The hub they are a member of, for someone in a channel shared in an alliance. */
+  hub_public_key?: string;
+  hub_name?: string;
   /** Set client-side on the context-menu stand-in for a sender the hub
    *  reports as no longer a member. Never sent by the hub. */
   former?: boolean;
@@ -254,7 +257,6 @@ export interface PostListResponse {
 export type AllianceManager = Sdk.components["schemas"]["AllianceManager"];
 export type Alliance = Sdk.components["schemas"]["AllianceInfo"];
 export type AllianceMember = Sdk.components["schemas"]["AllianceMember"];
-export type AlliancePerson = Sdk.components["schemas"]["AlliancePerson"];
 
 export type SharedChannel = AllianceSharedChannel;
 
@@ -385,11 +387,6 @@ export interface ProfileEditorActions {
   /** Identity-wide badges shown live in the Bio tab's default context —
    *  the same read MyCertificationsSection uses for its full list. */
   listMyCertifications: (pubkey: string) => Promise<MyCertification[]>;
-  /** Per-hub "findable by allies" switch. Both omitted where the platform has
-   *  no wrapper; `loadFindableByAllies` resolves null for a hub without the
-   *  `alliance.people` capability, which hides the control. */
-  loadFindableByAllies?: (hubId: string) => Promise<boolean | null>;
-  saveFindableByAllies?: (hubId: string, value: boolean) => Promise<void>;
   /** Per-hub "leave me out of the online widget" switch; null where the hub
    *  has no widget, which hides the control. */
   loadWidgetHidden?: (hubId: string) => Promise<boolean | null>;

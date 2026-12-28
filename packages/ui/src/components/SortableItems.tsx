@@ -199,6 +199,7 @@ export function SortableChannelItem({
   soundboardChips,
   hasDraft,
   joinable = true,
+  unavailable,
   onClick,
   onDoubleClick,
   onContextMenu,
@@ -246,6 +247,8 @@ export function SortableChannelItem({
   /** A double click joins voice here; false on a hub where only voice
    *  channels can be joined and this is not one. */
   joinable?: boolean;
+  /** Why the channel cannot be opened now; the row stays, disabled. */
+  unavailable?: string;
   onClick: () => void;
   onDoubleClick: () => void;
   onContextMenu: (e: React.MouseEvent) => void;
@@ -273,7 +276,9 @@ export function SortableChannelItem({
   const bannerSrc = channel.banner_url
     ? channel.banner_url
     : channel.banner_file_id && hubUrl
-      ? uploadUrl(hubUrl, channel.banner_file_id)
+      ? channel.allied
+        ? `${hubUrl}/alliances/${encodeURIComponent(channel.allied.alliance_id)}/uploads/${encodeURIComponent(channel.banner_file_id)}`
+        : uploadUrl(hubUrl, channel.banner_file_id)
       : undefined;
 
   if (isBanner) {
@@ -333,9 +338,10 @@ export function SortableChannelItem({
     if (mc > 0) ariaLabelParts.push(`${mc} ${mc === 1 ? "mention" : "mentions"}`);
     if (participants.length > 0) ariaLabelParts.push(`${participants.length} ${participants.length === 1 ? "person" : "people"} in voice`);
   }
+  if (unavailable) ariaLabelParts.push(unavailable);
   const channelAriaLabel = ariaLabelParts.join(", ");
 
-  const itemTitle = isSpawner
+  const itemTitle = unavailable ? unavailable : isSpawner
     ? t("channel.spawner.tooltip")
     : isTemporary
       ? t("channel.temp.owner_tooltip", { name: ownerDisplayName || (channel.owner_pubkey ?? "").slice(0, 12) })
@@ -365,13 +371,14 @@ export function SortableChannelItem({
           unread ? "unread" : ""
         } ${muted ? "muted" : ""} ${
           isCurrentVoiceChannel ? "in-voice-here" : ""
-        } ${isSpawner ? "channel-item-spawner" : ""}`}
-        onClick={onClick}
-        onDoubleClick={onDoubleClick}
+        } ${isSpawner ? "channel-item-spawner" : ""} ${unavailable ? "unavailable" : ""}`}
+        onClick={unavailable ? undefined : onClick}
+        onDoubleClick={unavailable ? undefined : onDoubleClick}
         onContextMenu={onContextMenu}
         title={itemTitle}
         {...attributes}
         {...listeners}
+        aria-disabled={unavailable ? true : undefined}
         aria-label={channelAriaLabel}
       >
         {depthOverflow && (

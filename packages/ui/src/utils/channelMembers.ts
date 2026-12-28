@@ -1,0 +1,36 @@
+import type * as Sdk from "@wavvon/sdk";
+import type { User } from "../types";
+
+export type ChannelMember = Sdk.components["schemas"]["ChannelMember"];
+
+/** Window event raised when who can read a channel, or how they appear in it,
+ *  changed; its detail is the channel id. */
+export const CHANNEL_MEMBERS_CHANGED = "wavvon:channel-members-changed";
+
+/** People who can read a shared channel, as the member list draws them. What
+ *  this hub knows of its own members (birthday, crest, name color) is kept. */
+export function membersAsUsers(members: ChannelMember[], users: User[]): User[] {
+  const known = new Map(users.map((u) => [u.public_key, u]));
+  return members.map((m) => ({
+    ...(known.get(m.public_key) ?? { name_color: null }),
+    public_key: m.public_key,
+    display_name: m.display_name,
+    avatar: m.avatar,
+    online: m.online,
+    status: m.status ?? null,
+    status_custom: m.status_custom ?? null,
+    group_role: m.group_role,
+    group_role_priority: m.group_role_priority,
+    hub_public_key: m.hub_public_key,
+    hub_name: m.hub_name,
+  }));
+}
+
+/** Everyone a name can be resolved from: the hub's members, then the people of
+ *  the open channel who come from another hub. */
+export function withChannelMembers(users: User[], members: User[] | null | undefined): User[] {
+  if (!members?.length) return users;
+  const known = new Set(users.map((u) => u.public_key));
+  const others = members.filter((m) => !known.has(m.public_key));
+  return others.length ? [...users, ...others] : users;
+}

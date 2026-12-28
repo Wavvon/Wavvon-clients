@@ -18,13 +18,11 @@ import { errorText, hubErrorText } from "../../utils/hubErrorText";
 /** The two settings of one alliance are a draft, held by the list page so a
  *  back link does not drop them. */
 export interface AllianceDraft {
-  people: boolean | undefined;
-  setPeople: (v: boolean) => void;
   /** Role ids that manage the alliance here, as the draft has them. */
   managers: string[] | undefined;
   setManagers: (ids: string[]) => void;
   /** What the hub said, once it has: the page reports it so the draft has a base. */
-  onLoaded: (people: boolean | null, managers: AllianceManager[] | null) => void;
+  onLoaded: (managers: AllianceManager[] | null) => void;
   roles: AllianceRolesDraft;
 }
 
@@ -62,7 +60,7 @@ function errorMessage(e: unknown): string {
 }
 
 /** H-Alleanza. Sharing, unsharing, inviting and leaving happen at once; the
- *  people switch, who manages the alliance and the alliance roles' names and
+ *  who manages the alliance and the alliance roles' names and
  *  colours are a draft. */
 export function AlliancePage({ alliance, activeHubUrl, hubName, channels, actions, managerRoles, canManageHubAlliances, draft, onBack, onLeft }: Props) {
   const { t, i18n } = useTranslation();
@@ -104,7 +102,7 @@ export function AlliancePage({ alliance, activeHubUrl, hubName, channels, action
       // A 403 means we cannot see the list; that is the same as no list here.
       const m = actions.listAllianceManagers ? await actions.listAllianceManagers(alliance.id).catch(() => null) : null;
       setManagers(m);
-      draft.onLoaded(actions.setAlliancePeopleVisible ? !!d.people_visible : null, m);
+      draft.onLoaded(m);
     } catch (e) {
       setLoadError(errorMessage(e));
     }
@@ -223,7 +221,6 @@ export function AlliancePage({ alliance, activeHubUrl, hubName, channels, action
   const roleName = (id: string) => roles.find((r) => r.id === id)?.name ?? managers?.find((m) => m.role_id === id)?.role_name ?? id;
   const canEditManagers = !!(managerRoles?.canManageRoles && actions.grantAllianceManager && actions.revokeAllianceManager);
   const delegable = roles.filter((r) => r.priority < (managerRoles?.myMaxPriority ?? 0) || managerIds.includes(r.id));
-  const people = draft.people;
 
   if (!detail || shared === null) {
     return (
@@ -376,15 +373,10 @@ export function AlliancePage({ alliance, activeHubUrl, hubName, channels, action
 
       <AllyChannelsBlock groups={allyGroups} typeLabel={typeLabel} />
 
-      {(people !== undefined || managers !== null) && (
+      {managers !== null && (
         <div className="vs-group">
           <h2 className="vs-group-title">{t("hub.admin.links.alliance.settings")}</h2>
           <SettingsCard>
-            {people !== undefined && (
-              <SettingsListRow title={t("hub.admin.links.alliance.people")}>
-                <Switch label={t("hub.admin.links.alliance.people")} checked={people} onChange={draft.setPeople} />
-              </SettingsListRow>
-            )}
             {managers !== null && (
               <SettingsListRow
                 title={t("hub.admin.links.alliance.managers")}

@@ -1,5 +1,5 @@
 import type { ProfileEditorActions } from "@wavvon/ui";
-import { getMyProfileOnHub, updateMyProfileOnHub, getFindableByAllies, setFindableByAllies, getWidgetHidden, setWidgetHidden, NO_HUB_SESSION, listMyCertifications } from "@platform";
+import { getMyProfileOnHub, updateMyProfileOnHub, getWidgetHidden, setWidgetHidden, NO_HUB_SESSION, listMyCertifications } from "@platform";
 import { loadDefaultProfile, saveDefaultProfile } from "./profiles";
 import { pullDefaultProfile } from "./prefsSync";
 
@@ -14,8 +14,6 @@ export const profileEditorActions: ProfileEditorActions = {
   saveDefaultProfile: (profile, accountId) => saveDefaultProfile(profile, accountId),
   pullDefaultProfile,
   listMyCertifications,
-  loadFindableByAllies: getFindableByAllies,
-  saveFindableByAllies: setFindableByAllies,
   loadWidgetHidden: getWidgetHidden,
   saveWidgetHidden: setWidgetHidden,
 };
