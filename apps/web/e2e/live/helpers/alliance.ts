@@ -1,5 +1,5 @@
 import { expect, type Browser, type Locator, type Page } from "@playwright/test";
-import { newMemberPage, uniqueName } from "./live";
+import { confirmInApp, newMemberPage, uniqueName } from "./live";
 
 interface AlliedHub { url: string; name: string; invite: string }
 
@@ -127,6 +127,46 @@ export async function bannedAndLetBack(guest: Page, guestName: string, member: P
   await say(guest, back);
   await expect(message(member, back)).toHaveCount(1, soon);
 }
+
+/** `mod`, of the host, may give the floor; a guest asks for it and gets it.
+ *  Neither is in the host's voice room before. */
+export async function asksForTheFloor(guest: Page, guestName: string, mod: Page, modName: string): Promise<void> {
+  const room = WORLD!.voice.name;
+  const soon = { timeout: 10_000 };
+  await ask("moderator", { name: modName });
+  await ask("talk", { power: "50" });
+  try {
+    for (const p of [guest, mod]) await openChannel(p, room);
+    await row(mod, room).dblclick();
+    await expectInRoom(mod, room);
+    await row(guest, room).dblclick();
+    const warning = guest.locator(".confirm-modal");
+    await expect(warning.or(guest.locator(".voice-status-room")).first()).toBeVisible({ timeout: 30_000 });
+    if (await warning.isVisible()) await confirmInApp(guest);
+    await expectInRoom(guest, room);
+    const tile = mod.locator(".voice-tile", { hasText: guestName });
+    await guest.getByRole("button", { name: "Raise hand" }).click();
+    await tile.getByRole("button", { name: "Lower", exact: true }).click(soon);
+    await guest.getByRole("button", { name: "Raise hand" }).click(soon);
+    await expect(guest.getByRole("button", { name: "Lower hand" })).toBeVisible(soon);
+    await tile.getByRole("button", { name: "Give the floor" }).click(soon);
+    await expect(guest.getByRole("button", { name: /Raise hand|Lower hand/ })).toHaveCount(0, soon);
+    await transmitContinuously(guest);
+    await expectHears(mod);
+  } finally {
+    await ask("talk", { power: "0" });
+  }
+}
+
+/** The crest `name` wears on their own hub, drawn wherever `viewer` meets them. */
+export async function seesCrestOf(viewer: Page, name: string, text: string): Promise<void> {
+  const drawn = (at: Locator) =>
+    expect.poll(() => at.locator(".crest-mark img").first().evaluate((i: HTMLImageElement) => i.naturalWidth).catch(() => 0), { timeout: 15_000 }).toBeGreaterThan(0);
+  await drawn(person(viewer, name));
+  await drawn(message(viewer, text));
+}
+
+export const thirdLeaves = () => ask("leave", {});
 
 export const row = (page: Page, name: string) => page.locator(".channel-item", { hasText: name });
 

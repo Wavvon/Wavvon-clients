@@ -21,6 +21,7 @@ export function membersAsUsers(members: ChannelMember[], users: User[]): User[] 
     display_name: m.display_name,
     avatar: m.avatar,
     name_color: m.name_color ?? null,
+    crest: known.get(m.public_key)?.crest ?? m.crest,
     online: m.online,
     status: m.status ?? null,
     status_custom: m.status_custom ?? null,

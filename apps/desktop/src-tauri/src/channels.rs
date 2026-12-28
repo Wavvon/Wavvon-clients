@@ -374,8 +374,9 @@ pub(crate) async fn patch_channel_banner_url(
 pub(crate) async fn get_channel_members(
     channel_id: String,
     state: State<'_, AppState>,
-) -> Result<Value, String> {
-    active_api(&state)?
+) -> Result<Vec<Value>, String> {
+    let hub = active_api(&state)?;
+    let members: Vec<Value> = hub
         .op_ok(|api| {
             let channel_id = channel_id.clone();
             async move {
@@ -386,7 +387,11 @@ pub(crate) async fn get_channel_members(
             }
         })
         .await?
-        .json()
+        .json()?;
+    Ok(members
+        .into_iter()
+        .map(|m| crate::admin::with_absolute_crest(m, hub.hub_url()))
+        .collect())
 }
 
 /// What the member may do in a channel, as the hub that owns it resolves it.

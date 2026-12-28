@@ -4114,6 +4114,7 @@
   "refusal.max_upload_bytes_must_be_between": "max_upload_bytes must be between {0} and {1} bytes",
   "refusal.max_uses_must_be_at_least": "max_uses must be at least 1",
   "refusal.member_hub_names_is_too_long": "member_hub_names is too long",
+  "refusal.member_of_allied_hub": "This person belongs to an allied hub: you can ban them from here, only their own hub can kick them",
   "refusal.member_of_owning_hub": "You are a member of the hub that owns this channel: open it from there",
   "refusal.message_id_must_be_a_uuid": "message_id must be a UUID",
   "refusal.message_id_must_be_the_sender": "message_id must be the sender''s fresh UUID",

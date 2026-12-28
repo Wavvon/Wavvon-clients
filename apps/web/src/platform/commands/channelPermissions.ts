@@ -1,5 +1,7 @@
 import type { components } from "@wavvon/sdk";
 import { hubCall } from "../http";
+import { activeSession } from "../session";
+import { absoluteCrest } from "@wavvon/ui";
 import type {
   ChannelMember,
   ChannelPermissionsResponse,
@@ -26,7 +28,11 @@ export async function getMyChannelPermissions(channelId: string): Promise<MyChan
 
 /** Everyone who can read a channel shared in an alliance, over every hub of it. */
 export async function getChannelMembers(channelId: string): Promise<ChannelMember[]> {
-  return hubCall((rest) => rest.GET("/channels/{channel_id}/members", { params: { path: { channel_id: channelId } } }));
+  const hubUrl = activeSession().hub_url;
+  const members = await hubCall((rest) =>
+    rest.GET("/channels/{channel_id}/members", { params: { path: { channel_id: channelId } } }),
+  );
+  return members.map((m) => absoluteCrest(m, hubUrl));
 }
 
 export async function setChannelRolePermissions(
