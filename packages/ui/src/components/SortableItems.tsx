@@ -200,6 +200,7 @@ export function SortableChannelItem({
   onContextMenu,
   onKeyDown,
   onSettings,
+  settingsDisabledReason,
   onParticipantContextMenu,
   selfPubkey,
 }: {
@@ -249,6 +250,8 @@ export function SortableChannelItem({
   onContextMenu: (e: React.MouseEvent) => void;
   onKeyDown?: (e: React.KeyboardEvent) => void;
   onSettings?: (e: React.MouseEvent) => void;
+  /** Why the settings cannot be opened here; the gear stays, disabled. */
+  settingsDisabledReason?: string;
   /** Right-click on a roster participant — the mover's "Move to channel…" surface (events.md §7.1). */
   onParticipantContextMenu?: (e: React.MouseEvent, participant: VoiceParticipant) => void;
   /** Self, named "you" in the summary of a busy room. */
@@ -312,7 +315,8 @@ export function SortableChannelItem({
             <button
               className="channel-settings-btn"
               onClick={(e) => { e.stopPropagation(); onSettings(e); }}
-              title={t("channel.sidebar.channel_settings")}
+              disabled={!!settingsDisabledReason}
+              title={settingsDisabledReason ?? t("channel.sidebar.channel_settings")}
               aria-label={t("channel.sidebar.channel_settings")}
             >
               <GearIcon size={14} />
@@ -409,7 +413,8 @@ export function SortableChannelItem({
           <button
             className="channel-settings-btn"
             onClick={(e) => { e.stopPropagation(); onSettings(e); }}
-            title={t("channel.sidebar.channel_settings")}
+            disabled={!!settingsDisabledReason}
+            title={settingsDisabledReason ?? t("channel.sidebar.channel_settings")}
             aria-label={t("channel.sidebar.channel_settings")}
           >
             <GearIcon size={14} />
@@ -472,6 +477,7 @@ export function SortableCategoryItem({
   onAdd,
   addDisabledReason,
   onSettings,
+  settingsDisabledReason,
   onFocusSubtree,
   focusSubtreeLabel,
 }: {
@@ -494,6 +500,8 @@ export function SortableCategoryItem({
   /** Set when the viewer cannot create a channel here: the "+" is disabled and says why. */
   addDisabledReason?: string;
   onSettings?: (e: React.MouseEvent) => void;
+  /** Why the settings cannot be opened here; the gear stays, disabled. */
+  settingsDisabledReason?: string;
   /** Provided only past DRILL_DEPTH — re-roots the sidebar to this category (§2.2 drill-in). */
   onFocusSubtree?: () => void;
   focusSubtreeLabel?: string;
@@ -579,7 +587,8 @@ export function SortableCategoryItem({
           <button
             className="btn-icon-small category-settings-btn"
             onClick={(e) => { e.stopPropagation(); onSettings(e); }}
-            title={t("channel.sidebar.category_settings")}
+            disabled={!!settingsDisabledReason}
+            title={settingsDisabledReason ?? t("channel.sidebar.category_settings")}
           >
             <GearIcon size={14} />
           </button>

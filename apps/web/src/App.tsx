@@ -641,6 +641,14 @@ export default function App({ initialView }: AppProps = {}) {
   loadAlliancesRef.current = loadAlliances;
   const refreshOpenChannelRef = useRef(refreshOpenChannel);
   refreshOpenChannelRef.current = refreshOpenChannel;
+  const watchViewedRoomRef = useRef(voice.watchViewedRoom);
+  watchViewedRoomRef.current = voice.watchViewedRoom;
+
+  const viewedRoom = selectedChannel?.channel_type === "voice" && selectedChannel.id !== voice.voiceChannelId ? selectedChannel.id : null;
+  useEffect(() => {
+    voice.viewRoom(viewedRoom);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewedRoom, activeHubId]);
 
   // An ally's channel changes without being opened again: its hub goes and
   // comes back, its roles open or close it, it stops being shared.
@@ -661,7 +669,7 @@ export default function App({ initialView }: AppProps = {}) {
     onScreenShare, onStreamSocket, receiveSoundboardPlayed,
     handleStatusChange, setAssertiveAnnouncement, showHubError,
     onAnyMessageDeleted: saved.markDeleted,
-    loadHubDataRef, loadAlliancesRef, refreshOpenChannelRef,
+    loadHubDataRef, loadAlliancesRef, refreshOpenChannelRef, watchViewedRoomRef,
     voiceOnVoiceState: voice.onVoiceState,
     voiceOnVoiceZoneState: voice.onVoiceZoneState,
     voiceOnVoiceZoneCreated: voice.onVoiceZoneCreated,
@@ -1400,7 +1408,9 @@ export default function App({ initialView }: AppProps = {}) {
           subscribedIds={openedIds}
           currentChannelId={selectedChannel?.id ?? null}
           channels={allChannels}
-          nameFor={(pk) => users.find((u) => u.public_key === pk)?.display_name || pk.slice(0, 8)}
+          nameFor={(pk) => users.find((u) => u.public_key === pk)?.display_name
+            || Object.values(voice.voicePartByChannel).flat().find((p) => p.public_key === pk)?.display_name
+            || pk.slice(0, 8)}
           onWatch={(channelId, streamId) => void handleWatchStream(channelId, streamId)}
           onStopWatch={handleStopWatchStream}
           onClose={() => setShowHubStreams(false)}

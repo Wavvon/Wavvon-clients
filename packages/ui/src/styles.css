@@ -1929,8 +1929,12 @@ button.crest-mark { cursor: pointer; }
   opacity: 1;
 }
 
-.channel-settings-btn:hover {
+.channel-settings-btn:hover:not(:disabled) {
   color: var(--text);
+}
+
+.channel-settings-btn:disabled {
+  cursor: not-allowed;
 }
 
 .channel-item {

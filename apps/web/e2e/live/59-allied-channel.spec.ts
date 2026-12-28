@@ -1,6 +1,6 @@
 import { test, expect, type Locator } from "@playwright/test";
 import { expectInHub, uniqueName, OWNER_NAME } from "./helpers/live";
-import { memberOn, message, NO_ALLIANCE, openChannel, person, row, say, WORLD } from "./helpers/alliance";
+import { memberOn, message, NO_ALLIANCE, openChannel, person, roleOpensAndCloses, row, say, WORLD } from "./helpers/alliance";
 import { tourForum, tourText } from "./helpers/alliedTour";
 
 // P59 — a channel an allied hub owns is, for the people in it, a normal channel:
@@ -177,5 +177,39 @@ test("a guest has everything a member has in the forum", async ({ page, browser 
     await tourForum(WORLD!, { page, name: OWNER_NAME }, { page: ada.page, name });
   } finally {
     await ada.context.close();
+  }
+});
+
+test("an alliance role opens and closes a channel for who is looking", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const name = uniqueName("Olga");
+  const olga = await memberOn(browser, WORLD!.home, name);
+  try {
+    await roleOpensAndCloses(olga.page, name);
+  } finally {
+    await olga.context.close();
+  }
+});
+
+test("a mention in an allied channel is still counted after a reload", async ({ page, browser }) => {
+  test.setTimeout(240_000);
+  const w = WORLD!;
+  const name = uniqueName("Mia");
+  const mia = await memberOn(browser, w.home, name);
+  try {
+    await openChannel(mia.page, w.forum2.name);
+    await page.goto("/");
+    await expectInHub(page);
+    await openChannel(page, w.text.name);
+    await say(page, `@${name} look here`);
+    const pill = row(mia.page, w.text.name).locator(".channel-mention-pill");
+    await expect(pill).toHaveText("1", { timeout: 15_000 });
+    await mia.page.reload();
+    await expectInHub(mia.page);
+    await expect(pill).toHaveText("1", { timeout: 15_000 });
+    await openChannel(mia.page, w.text.name);
+    await expect(pill).toHaveCount(0);
+  } finally {
+    await mia.context.close();
   }
 });

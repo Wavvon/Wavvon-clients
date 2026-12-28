@@ -291,6 +291,10 @@ export class HubWebSocket {
     this.sendFrame({ type: "voice_watch", channel_id: channelId });
   }
 
+  unwatchVoice(): void {
+    this.sendFrame({ type: "voice_unwatch" });
+  }
+
   /** Not the room's own `setSelfState`: that also mutes the room locally, and a
    *  muted member's soundboard still goes out (the worker mixes it over silence). */
   sendVoiceSelfState(channelId: string, muted: boolean, deafened: boolean): void {

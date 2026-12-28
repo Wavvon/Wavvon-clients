@@ -497,6 +497,7 @@ fn info_of(p: &Participant) -> VoiceParticipantInfo {
         visiting_from: p.visiting_from.clone(),
         muted: false,
         deafened: false,
+        camera: None,
     }
 }
 

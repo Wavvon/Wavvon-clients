@@ -525,6 +525,11 @@ export function ChannelSidebar({
       : t("alliance.channel.not_accessible", { hub: c.allied.hub_name });
   }
 
+  /** What only the hub that owns the channel may do is shown, disabled. */
+  function ownerOnly(c: Channel): string | undefined {
+    return c.allied ? t("alliance.channel.owner_only", { hub: c.allied.hub_name }) : undefined;
+  }
+
   /** `index` is the row's place among all of them, for the arrow keys. */
   function renderRow(n: SidebarFlatNode, index: number) {
     const indent = computeIndent(n.indentDepth);
@@ -546,8 +551,9 @@ export function ChannelSidebar({
         onContextMenu={(e) => { e.stopPropagation(); onChannelContextMenu(e, n.node); }}
         onKeyDown={(e) => handleChannelKeyDown(e, index)}
         onAdd={() => onOpenCreateChannel(n.node.id, false)}
-        addDisabledReason={n.node.allied ? t("alliance.channel.owner_only", { hub: n.node.allied.hub_name }) : createReason}
-        onSettings={!n.node.allied && (canOpenChannelSettings ?? isAdmin) && onOpenChannelSettings ? (_e) => onOpenChannelSettings!(n.node) : undefined}
+        addDisabledReason={ownerOnly(n.node) ?? createReason}
+        onSettings={(canOpenChannelSettings ?? isAdmin) && onOpenChannelSettings ? (_e) => onOpenChannelSettings!(n.node) : undefined}
+        settingsDisabledReason={ownerOnly(n.node)}
         onFocusSubtree={n.depth >= DRILL_DEPTH ? () => handleFocusSubtree(n.node) : undefined}
         focusSubtreeLabel={t("channel.sidebar.drill_in", { name: n.node.name })}
       />
@@ -602,7 +608,8 @@ export function ChannelSidebar({
         }}
         onContextMenu={(e) => { e.stopPropagation(); onChannelContextMenu(e, n.node); }}
         onKeyDown={(e) => handleChannelKeyDown(e, index)}
-        onSettings={!n.node.allied && (canOpenChannelSettings ?? isAdmin) && onOpenChannelSettings ? (_e) => onOpenChannelSettings!(n.node) : undefined}
+        onSettings={(canOpenChannelSettings ?? isAdmin) && onOpenChannelSettings ? (_e) => onOpenChannelSettings!(n.node) : undefined}
+        settingsDisabledReason={ownerOnly(n.node)}
         onParticipantContextMenu={onParticipantContextMenu ? (e, p) => onParticipantContextMenu(e, p, n.node.id) : undefined}
       />
     );

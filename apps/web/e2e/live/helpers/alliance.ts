@@ -1,5 +1,5 @@
 import { expect, type Browser, type Page } from "@playwright/test";
-import { newMemberPage } from "./live";
+import { newMemberPage, uniqueName } from "./live";
 
 interface AlliedHub { url: string; name: string; invite: string }
 
@@ -15,9 +15,11 @@ export interface AllianceWorld {
   /** One forum on the host, another on the home hub. */
   forum: { id: string; name: string };
   forum2: { id: string; name: string };
+  /** A text channel only the alliance role Officers may read. */
+  officers: { id: string; name: string };
   post: string;
   reply: string;
-  /** Stops and starts the host hub. */
+  /** Stops and starts the host hub, gives and takes the role on the home hub. */
   control: string;
 }
 
@@ -27,6 +29,29 @@ export const WORLD: AllianceWorld | null = process.env.WAVVON_E2E_ALLIANCE
 export const NO_ALLIANCE = "no alliance set up: run e2e-topology's alliancebrowser stage";
 
 export const hostHub = (what: "stop" | "start") => fetch(`${WORLD!.control}/${what}`);
+
+/** The home hub gives its member `name` the role Officers, or takes it back. */
+export async function officer(name: string, holds: boolean): Promise<void> {
+  const res = await fetch(`${WORLD!.control}/officer?holds=${holds}&name=${encodeURIComponent(name)}`);
+  expect(res.ok, await res.text()).toBe(true);
+}
+
+/** A role opens and closes a channel for someone who is looking. */
+export async function roleOpensAndCloses(page: Page, name: string): Promise<void> {
+  const channel = WORLD!.officers.name;
+  const composer = page.locator("form[aria-label=\"Compose message\"] input[type=text]");
+  await expect(row(page, channel)).toBeDisabled({ timeout: 20_000 });
+  await officer(name, true);
+  await expect(row(page, channel)).toBeEnabled({ timeout: 5_000 });
+  await openChannel(page, channel);
+  const text = uniqueName("order");
+  await say(page, text);
+  await expect(message(page, text)).toHaveCount(1);
+  await officer(name, false);
+  await expect(row(page, channel)).toBeDisabled({ timeout: 5_000 });
+  await expect(message(page, text)).toHaveCount(0);
+  await expect(composer).toHaveCount(0);
+}
 
 export const row = (page: Page, name: string) => page.locator(".channel-item", { hasText: name });
 
@@ -84,6 +109,18 @@ export async function openCameraOf(viewer: Page, name: string): Promise<void> {
   await expect
     .poll(() => tile.locator("video").evaluate((v: HTMLVideoElement) => v.videoWidth).catch(() => 0), { timeout: 60_000 })
     .toBeGreaterThan(0);
+}
+
+/** `owner`, in the room, turns the camera on and off under `viewer`'s eyes, who
+ *  has the room open without being in it. */
+export async function seesCameraFromOutside(viewer: Page, owner: Page, name: string): Promise<void> {
+  const tile = viewer.locator(".voice-tile", { hasText: name });
+  await owner.getByRole("button", { name: "Turn on camera" }).click();
+  await expect(tile.locator(".cam-badge")).toBeVisible({ timeout: 10_000 });
+  await expect(tile.locator(".voice-tile-open-camera")).toBeDisabled();
+  await expect(tile.locator(".voice-tile-open-camera")).toHaveAttribute("title", "Join the room to open it");
+  await owner.getByRole("button", { name: "Turn off camera" }).click();
+  await expect(tile.locator(".cam-badge")).toHaveCount(0, { timeout: 10_000 });
 }
 
 export async function shareScreen(page: Page): Promise<void> {

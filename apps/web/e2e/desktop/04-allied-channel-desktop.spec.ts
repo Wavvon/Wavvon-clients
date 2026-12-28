@@ -2,8 +2,8 @@ import { test, expect } from "@playwright/test";
 import { inviteLink } from "./helpers/hubLinks";
 import { confirmInApp, expectInHub, uniqueName, OWNER_NAME } from "../live/helpers/live";
 import {
-  expectHears, expectInRoom, hostHub, memberOn, message, NO_ALLIANCE, openCameraOf, openChannel, person, row, say,
-  shareScreen, transmitContinuously, watchShare, WORLD,
+  expectHears, expectInRoom, hostHub, memberOn, message, NO_ALLIANCE, openCameraOf, openChannel, person, roleOpensAndCloses, row, say,
+  seesCameraFromOutside, shareScreen, transmitContinuously, watchShare, WORLD,
 } from "../live/helpers/alliance";
 import { tourForum, tourText } from "../live/helpers/alliedTour";
 import { attachDesktopOnFailure, launchDesktopApp, type DesktopApp } from "./helpers/desktopApp";
@@ -101,6 +101,10 @@ test.describe.serial("desktop in allied channels", () => {
     });
   }
 
+  test("an alliance role opens and closes a channel for who is looking", async () => {
+    await roleOpensAndCloses(desktop.page, me);
+  });
+
   test("voice, cameras and screens in the allied room, both ways", async ({ browser }) => {
     const w = WORLD!;
     const d = desktop.page;
@@ -113,6 +117,7 @@ test.describe.serial("desktop in allied channels", () => {
 
       await expect(d.locator(".channel-item-wrap", { has: row(d, w.voice.name) })).toContainText(adaName);
       await openChannel(d, w.voice.name);
+      await seesCameraFromOutside(d, ada, adaName);
       await row(d, w.voice.name).dblclick();
       await expect(d.locator(".confirm-modal")).toContainText(w.host.name);
       await confirmInApp(d);

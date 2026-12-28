@@ -593,6 +593,7 @@ impl Dispatcher {
                 public_key,
                 muted,
                 deafened,
+                camera,
             } => self.emit(
                 "voice-participant-self-state",
                 serde_json::json!({
@@ -600,6 +601,7 @@ impl Dispatcher {
                     "public_key": public_key,
                     "muted": muted,
                     "deafened": deafened,
+                    "camera": camera,
                 }),
             ),
             Event::VoiceParticipantSpeaking {

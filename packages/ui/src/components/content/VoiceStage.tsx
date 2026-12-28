@@ -73,7 +73,8 @@ export interface VoiceStageInfo {
   /** Opens or closes someone's camera for you alone; nothing is received
    *  before you ask. */
   onWatchCamera?: (publicKey: string, open: boolean) => void;
-  /** Why nobody's camera can be opened here (a hub too old to ask through). */
+  /** Why nobody's camera can be opened here: you are not in the room, or its
+   *  hub is too old to ask through. */
   cameraUnavailable?: string;
   /** Recent soundboard plays in this room, for the burst on the player. */
   soundboardChips?: SoundboardChip[];
@@ -83,19 +84,6 @@ export interface VoiceStageInfo {
 }
 
 const MIN_STAGE = 120;
-/** Up to this many people, every camera opens by itself. */
-export const SMALL_ROOM = 12;
-
-/** Cameras to open without asking: a pinned person's, or anyone's in a small room. */
-export function camerasToOpen(
-  streams: { stream_id: string; sharer_pubkey: string; kind?: string }[],
-  pins: string[],
-  roomSize: number,
-): string[] {
-  return streams
-    .filter((s) => s.kind === "webcam" && (pins.includes(s.sharer_pubkey) || roomSize <= SMALL_ROOM))
-    .map((s) => s.stream_id);
-}
 
 function CameraVideo({ stream, mirrored }: { stream: MediaStream; mirrored: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
@@ -180,17 +168,6 @@ export function VoiceStage({
   }, [openedCount]);
 
   const barRef = useCallback((el: HTMLDivElement | null) => setVoiceBarSlot(el), []);
-
-  // Each camera is opened for you at most once: closing it is a choice that sticks.
-  const autoOpened = useRef<Set<string>>(new Set());
-  useEffect(() => {
-    if (!live || !inThisRoom) return;
-    for (const id of camerasToOpen(live.streams, pins, participants.length)) {
-      if (autoOpened.current.has(id) || live.opened.has(id)) continue;
-      autoOpened.current.add(id);
-      live.onOpen(id);
-    }
-  }, [live, pins, participants.length, inThisRoom]);
 
   function togglePin(pk: string) {
     const pinned = pins.includes(pk);
@@ -332,8 +309,8 @@ export function VoiceStage({
           {handUp && <span className="voice-stage-hand" role="img" aria-label={t("voice.stage.hand_raised")}>✋ </span>}
           {name}
         </span>
-        {closedCamera && inThisRoom && onWatchCamera && (
-          <button type="button" className="btn-small voice-tile-open-camera" disabled={!!cameraUnavailable} title={cameraUnavailable} aria-label={t("voice.stage.open_camera_of", { name })} onClick={() => onWatchCamera(p.public_key, true)}>
+        {closedCamera && (onWatchCamera || cameraUnavailable) && (
+          <button type="button" className="btn-small voice-tile-open-camera" disabled={!!cameraUnavailable} title={cameraUnavailable} aria-label={t("voice.stage.open_camera_of", { name })} onClick={() => onWatchCamera?.(p.public_key, true)}>
             <CameraOnIcon size={13} /> {t("voice.stage.open_camera")}
           </button>
         )}

@@ -64,6 +64,8 @@ export interface UseWsHandlersParams {
   loadAlliancesRef: RefObject<() => Promise<unknown>>;
   /** The open channel's messages, read again. */
   refreshOpenChannelRef: RefObject<() => Promise<void>>;
+  /** Watches the voice room on screen again, on a socket that is new. */
+  watchViewedRoomRef: RefObject<() => void>;
   voiceOnVoiceState: (raw: unknown) => void;
   voiceOnVoiceZoneState: (raw: unknown) => void;
   voiceOnVoiceZoneCreated: (raw: unknown) => void;
@@ -92,7 +94,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
     setUsers, setChannels, setHubs, setActiveHubTimezone, onRolesChanged, setVoicePartByChannel,
     onDm, onDmMemberChanged, onDmDeliveryFailed, onDmHubStatus, receiveTyping, onScreenShare, onStreamSocket,
     receiveSoundboardPlayed, handleStatusChange, setAssertiveAnnouncement, showHubError, onAnyMessageDeleted,
-    loadHubDataRef, loadAlliancesRef, refreshOpenChannelRef, voiceOnVoiceState, voiceOnVoiceZoneState, voiceOnVoiceZoneCreated,
+    loadHubDataRef, loadAlliancesRef, refreshOpenChannelRef, watchViewedRoomRef, voiceOnVoiceState, voiceOnVoiceZoneState, voiceOnVoiceZoneCreated,
     voiceOnVoiceZoneDestroyed, voiceOnVoicePositionUpdated, voiceOnVoicePositionRefused, handleVideoMessage,
     receiveWhisperEvent, onVoiceMovePush, onVoiceKickedPush, setActiveApps, setActiveOpenApp,
   } = deps;
@@ -264,6 +266,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
         const open = selectedChannelRef.current;
         if (open) resyncChannel(open.id);
         try { activeSession().ws?.requestStreamList(); } catch {}
+        watchViewedRoomRef.current();
       }
     },
     onError: (raw) => {

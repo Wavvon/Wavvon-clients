@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { confirmInApp, expectInHub, uniqueName, OWNER_NAME } from "./helpers/live";
 import {
-  expectHears, expectInRoom, memberOn, NO_ALLIANCE, openCameraOf, openChannel, row, shareScreen,
+  expectHears, expectInRoom, memberOn, NO_ALLIANCE, openCameraOf, openChannel, row, seesCameraFromOutside, shareScreen,
   transmitContinuously, watchShare, WORLD,
 } from "./helpers/alliance";
 
@@ -27,7 +27,9 @@ test("a visitor hears, watches and shares in the allied hub's room", async ({ pa
     await transmitContinuously(page);
     await expect(page.locator(".channel-item-wrap", { has: row(page, w.voice.name) })).toContainText(adaName, { timeout: 20_000 });
 
+    // From outside, a camera shows as on, and says how to open it.
     await openChannel(page, w.voice.name);
+    await seesCameraFromOutside(page, ada, adaName);
     await row(page, w.voice.name).dblclick();
     // The hub's operator will see this person's address, so it is named first.
     await expect(page.locator(".confirm-modal")).toContainText(w.host.name, { timeout: 20_000 });

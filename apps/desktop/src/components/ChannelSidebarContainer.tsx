@@ -209,7 +209,7 @@ export function ChannelSidebarContainer({
       onSetVoiceGain={voice.setVoiceGain}
       inboundWhispers={whisper.inboundWhispers}
       speaking={voice.speakingPubkeys}
-      cameraOn={camerasOn(voice.hubStreams)}
+      cameraOn={camerasOn(voice.hubStreams, Object.values(voice.voicePartByChannel).flat())}
       isWhispering={whisper.isWhispering}
       whisperTargets={whisper.whisperTargets}
       whisperLists={whisper.whisperLists}

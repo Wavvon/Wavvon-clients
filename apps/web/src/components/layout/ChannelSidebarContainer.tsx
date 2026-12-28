@@ -108,6 +108,10 @@ export function ChannelSidebarContainer({
   const { selectedChannel, handleSelectChannel } = channelMessages;
   const { activeHubId, hubs, activeHubTimezone, pingByHub } = hubLifecycle;
 
+  // Told live in the room we are in and in the one on screen.
+  const onScreen = selectedChannel ? voice.voicePartByChannel[selectedChannel.id] : undefined;
+  const cameraOn = new Set([...camerasOn(screenShare.hubStreams, onScreen), ...video.camerasOn]);
+
   return (
     <ChannelSidebar
       view={view}
@@ -202,7 +206,7 @@ export function ChannelSidebarContainer({
       onSetVoiceGain={voice.handleSetVoiceGain}
       inboundWhispers={whisper.inboundWhispers}
       speaking={voice.voiceActiveUsers}
-      cameraOn={camerasOn(screenShare.hubStreams)}
+      cameraOn={cameraOn}
       hasDraft={hasDraft}
       canUseSoundboard={canUseSoundboard}
       onListSoundboardClips={listSoundboardClips}

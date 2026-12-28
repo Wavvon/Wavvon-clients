@@ -214,7 +214,7 @@ export function ContentAreaContainer({
           cameras: inThisRoom ? cameras : undefined,
           camerasOn: inThisRoom
             ? video.camerasOn
-            : camerasOn(voice.hubStreams.filter((s) => s.channel_id === selectedChannel.id)),
+            : camerasOn([], voice.voicePartByChannel[selectedChannel.id]),
           onWatchCamera: inThisRoom ? video.watchCamera : undefined,
           cameraUnavailable: !inThisRoom
             ? t("voice.stage.camera_join_first")
@@ -336,7 +336,9 @@ export function ContentAreaContainer({
           subscribedIds={voice.openedIds}
           currentChannelId={selectedChannel?.id ?? null}
           channels={channels}
-          nameFor={(pk) => people.get(pk)?.display_name || pk.slice(0, 8)}
+          nameFor={(pk) => people.get(pk)?.display_name
+            || Object.values(voice.voicePartByChannel).flat().find((p) => p.public_key === pk)?.display_name
+            || pk.slice(0, 8)}
           onWatch={voice.openStream}
           onStopWatch={voice.closeStream}
           onClose={() => setShowHubStreams(false)}

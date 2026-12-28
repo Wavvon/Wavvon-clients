@@ -77,7 +77,9 @@ describe("VoiceStage cameras", () => {
     expect(stage({ cameraUnavailable: "too old" })).toMatch(/voice-tile-open-camera" disabled="" title="too old"/);
   });
   it("shows whose camera is on before the room is entered", () => {
-    expect(stage({ inThisRoom: false, onWatchCamera: undefined })).toContain("cam-badge");
+    const html = stage({ inThisRoom: false, onWatchCamera: undefined, cameraUnavailable: "join first" });
+    expect(html).toContain("cam-badge");
+    expect(html).toMatch(/voice-tile-open-camera" disabled="" title="join first"/);
   });
 });
 

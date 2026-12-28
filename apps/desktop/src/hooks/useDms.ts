@@ -59,7 +59,7 @@ export interface DmsReturn {
   selectConversation: (conv: Conversation) => Promise<void>;
   startDmWith: (targetKey: string, targetHubUrl?: string | null, name?: string | null) => Promise<void>;
   /** Starts a DM with someone who may be a stranger to the active hub, such as
-   *  a person on an allied hub's People list: `via` says where they live. */
+   *  someone met in an allied hub's channel: `via` says where they live. */
   handleStartConversation: (
     pubkey: string,
     via?: { hubUrl: string; identityId: string; displayName?: string | null },

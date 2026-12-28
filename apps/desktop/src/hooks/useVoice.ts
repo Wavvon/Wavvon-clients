@@ -194,13 +194,13 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
         return next;
       });
     };
-    scope.add(listen<{ channel_id: string; public_key: string; muted: boolean; deafened: boolean }>("voice-participant-self-state", (e) => {
+    scope.add(listen<{ channel_id: string; public_key: string; muted: boolean; deafened: boolean; camera?: boolean | null }>("voice-participant-self-state", (e) => {
       if (cancelled) return;
-      const { channel_id, public_key, muted, deafened } = e.payload;
+      const { channel_id, public_key, muted, deafened, camera } = e.payload;
       setVoicePartByChannel((prev) => {
         const list = prev[channel_id];
         if (!list) return prev;
-        return { ...prev, [channel_id]: list.map((p) => (p.public_key === public_key ? { ...p, muted, deafened } : p)) };
+        return { ...prev, [channel_id]: list.map((p) => (p.public_key === public_key ? { ...p, muted, deafened, camera: camera ?? p.camera } : p)) };
       });
     }));
     scope.add(listen<{ public_key: string; speaking: boolean }>("voice-participant-speaking", (e) => {

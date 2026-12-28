@@ -307,7 +307,7 @@ export function ContentArea(props: Props) {
           cameras: inThisRoom ? props.cameras : undefined,
           camerasOn: inThisRoom
             ? video.camerasOn
-            : camerasOn(screenShare.hubStreams.filter((s) => s.channel_id === selectedChannel.id)),
+            : camerasOn([], voice.voicePartByChannel[selectedChannel.id]),
           onWatchCamera: inThisRoom ? video.watchCamera : undefined,
           cameraUnavailable: !inThisRoom
             ? t("voice.stage.camera_join_first")

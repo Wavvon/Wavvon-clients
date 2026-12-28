@@ -537,9 +537,35 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     }
   }
 
+  // The room open on screen without being in it: its hub tells who speaks, is
+  // muted or has a camera on only to who watches it.
+  const viewedRoomRef = useRef<string | null>(null);
+  function watchViewedRoom() {
+    const viewed = viewedRoomRef.current;
+    if (!viewed) return;
+    activeSession().ws?.watchVoice(viewed);
+    // How they were before we looked.
+    fetchVoiceRoster().then(setVoicePartByChannel).catch(() => {});
+  }
+  function viewRoom(channelId: string | null) {
+    const was = viewedRoomRef.current;
+    if (was === channelId) return;
+    viewedRoomRef.current = channelId;
+    if (was) {
+      // Whoever was speaking there is no longer followed.
+      const gone = new Set((voicePartByChannel[was] ?? []).map((p) => p.public_key));
+      if (was !== voiceChannelIdRef.current) setVoiceActiveUsers((prev) => new Set([...prev].filter((pk) => !gone.has(pk))));
+      if (!channelId) {
+        const own = voiceVisitRef.current === null ? voiceChannelIdRef.current : null;
+        try { if (own) activeSession().ws?.watchVoice(own); else activeSession().ws?.unwatchVoice(); } catch { /* ws not ready */ }
+      }
+    }
+    try { watchViewedRoom(); } catch { /* the reconnect asks again */ }
+  }
+
   // WS arms — plugged into App's handler registry after its own hub-id filter.
   function onVoiceState(raw: unknown) {
-    const m = raw as { type?: string; channel_id?: string; participants?: VoiceParticipant[]; participant?: VoiceParticipant; public_key?: string; speaking?: boolean; may_speak?: boolean; public_keys?: string[]; muted?: boolean; deafened?: boolean };
+    const m = raw as { type?: string; channel_id?: string; participants?: VoiceParticipant[]; participant?: VoiceParticipant; public_key?: string; speaking?: boolean; may_speak?: boolean; public_keys?: string[]; muted?: boolean; deafened?: boolean; camera?: boolean };
     if (!m.channel_id) return;
     const channelId = m.channel_id;
 
@@ -553,7 +579,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
           setVoicePartByChannel((prev) => {
             const list = prev[channelId];
             if (!list) return prev;
-            return { ...prev, [channelId]: list.map((p) => { const k = known.get(p.public_key); return k ? { ...p, muted: k.muted, deafened: k.deafened } : p; }) };
+            return { ...prev, [channelId]: list.map((p) => { const k = known.get(p.public_key); return k ? { ...p, muted: k.muted, deafened: k.deafened, camera: k.camera } : p; }) };
           });
         }).catch(() => {});
       }
@@ -616,7 +642,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
       setVoicePartByChannel((prev) => {
         const list = prev[channelId];
         if (!list) return prev;
-        return { ...prev, [channelId]: list.map((p) => (p.public_key === pk ? { ...p, muted, deafened } : p)) };
+        return { ...prev, [channelId]: list.map((p) => (p.public_key === pk ? { ...p, muted, deafened, camera: m.camera ?? p.camera } : p)) };
       });
     } else if (m.type === "voice_participant_speaking") {
       if (!m.public_key) return;
@@ -740,6 +766,8 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
   latestRef.current = { onVoiceState, handleVoiceLeave };
 
   return {
+    viewRoom,
+    watchViewedRoom,
     voiceChannelId,
     voiceHubUrl,
     voiceLinkId,
