@@ -57,8 +57,8 @@ entry points, which is why it is a flag and not a second app.
 - Dropped in the hub build: the `+` menu, AddHubModal, the create-hub wizard,
   the directory, the home-hub editor. **Kept**: everything cross-hub that
   routes through the hub itself — alliance channels, messages, forum, *and*
-  alliance voice, which dials the owning hub's relay directly. Defining the
-  flag as "one origin only" breaks alliance voice.
+  alliance voice, whose visit opens a session with the owning hub. Defining
+  the flag as "one origin only" breaks alliance voice.
 - `scripts/check-hub-build.mjs` asserts three **code-only** markers are in
   `dist` and absent from `dist-hub`. i18n keys are useless as markers — every
   catalogue is in both builds (English in the entry chunk, the others as
@@ -198,12 +198,23 @@ sealed, opened and paced by `wavvon-sdk`'s `Voice` (`apps/desktop/src-tauri/src/
 feeds it the pipeline's packets from a task on the audio thread's runtime, so a
 busy command path never delays a frame, and turns its typed events back into
 the webview events). The hub socket's event stream is lent to the room
-(`Client::join_voice_on`) for as long as it lasts; an alliance visit uses a
-visitor client and a socket of its own. Mute is the pipeline's, never the
+(`Client::join_voice_on`) for as long as it lasts. Mute is the pipeline's, never the
 room's `set_self_state` (that would stop the soundboard too); the self-state
 report is the frontend's own frame on the same socket. The SDK seals one 20 ms
 frame per packet, so the pipeline encodes 20 ms and no frame-duration setting is
 offered (web's encoder is fixed at 20 ms too).
+
+**A channel an allied hub owns is a channel of ours.** The client asks its own
+hub at the ordinary paths and that hub forwards, so nothing in a screen or a
+command asks whose channel it is, except for what the owner alone may do
+(channel settings, shown disabled with the reason). Live media is the one thing
+that does not pass through our hub: for a voice room, its cameras and its shares
+the client opens a *visit*, one session with the owning hub per room, shared and
+counted (`platform/allianceVisit.ts` on web, `utils/allianceVisit.ts` over
+`src-tauri/src/visits.rs` on desktop). Its id, `visit:<channel>`, stands wherever
+a hub id does. Someone who is also a member of the owning hub is sent to their
+own session there instead, since that hub refuses writes relayed for its own
+members.
 
 **Every identity goes through the SDK.** A room is always joined with
 `join_voice_on_as` / `join_voice_as` and a `DhSigner` from
@@ -319,9 +330,9 @@ the (correct, deliberate) "skip this peer". Nobody could wrap for anybody, and
 the room came up silent with every assertion green. Two rules fall out: a
 lookup that happens *during* an alliance visit belongs to the visited hub,
 not the active session (on web the SDK's visitor client does it:
-`joinAllianceVoice`, `platform/voiceRoom.ts`); and anything we
+`platform/allianceVisit.ts`); and anything we
 publish for peers to read has to be published **where those peers will look**,
-which for a visit means the hub we just authenticated to with a voice-only
+which for a visit means the hub we just authenticated to with a room-only
 token. The hub's visitor allowlist had carried both DH routes from the start
 for exactly this.
 

@@ -31,7 +31,7 @@ describe("what the hub refuses", () => {
 
   async function reply() {
     const refuse = () => Promise.reject(new Error("403:Missing permission: messages.send"));
-    const actions = { getPost: async () => ({ ...POST }), getAlliancePost: async () => ({ ...POST }), createReply: refuse, createAllianceReply: refuse, markPostRead: async () => {} } as unknown as ForumActions;
+    const actions = { getPost: async () => ({ ...POST }), createReply: refuse, markPostRead: async () => {} } as unknown as ForumActions;
     const m = await mount(<ForumPostDetail postId="p1" channelId="f1" publicKey={null} isAdmin={false} canManagePosts={false} actions={actions} onBack={() => {}} users={[]} />);
     const box = () => m.host.querySelector<HTMLTextAreaElement>(".forum-reply-composer textarea")!;
     await act(async () => { type(box(), "my long answer"); });
