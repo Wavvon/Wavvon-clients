@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { channelButton, createChannel, expectInHub, newMemberPage, uniqueName } from "./helpers/live";
+import { channelButton, createChannel, expectInHub, newMemberPage, openTheirCamera, uniqueName } from "./helpers/live";
 
 // P84 — one camera can go fullscreen from its tile (#489).
 //
@@ -32,6 +32,7 @@ test("a camera tile goes fullscreen", async ({ page, browser }) => {
   const { context, page: member } = await newMemberPage(browser, uniqueName("CamMate"));
   try {
     await joinVoiceAndEnableCamera(member, channel);
+    await openTheirCamera(page);
     const remote = page.locator(".voice-tile.has-camera").filter({ has: page.locator(".voice-tile-camera:not(.mirrored)") }).first();
     await expect(remote).toBeVisible({ timeout: 30000 });
     await remote.hover();

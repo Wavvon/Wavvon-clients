@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { channelButton, createChannel, expectInHub, hubApi, newMemberPage, uniqueName } from "./helpers/live";
+import { channelButton, createChannel, expectInHub, newMemberPage, openTheirCamera, uniqueName } from "./helpers/live";
 
 // P20 — camera video: full-mesh WebRTC over the main WS. Two clients join
 // voice in the same channel and enable their cameras; each should see the
@@ -37,6 +37,10 @@ test("two members see each other's camera over WebRTC", async ({ page, browser }
   try {
     await joinVoiceAndEnableCamera(member, channel);
 
+    for (const p of [page, member]) {
+      await expect(p.locator(".voice-tile-camera:not(.mirrored)")).toHaveCount(0);
+      await openTheirCamera(p);
+    }
     // Each side receives the other's remote video track, which shows in the
     // peer's own tile; yours is the mirrored one.
     await expect(page.locator(".voice-tile-camera:not(.mirrored)").first())
