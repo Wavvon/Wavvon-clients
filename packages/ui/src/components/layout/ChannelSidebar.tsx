@@ -36,6 +36,8 @@ import { PhoneOffIcon, ChannelIcon, MicOnIcon, MicOffIcon, DeafenIcon, ScreenSha
 import { HubClock } from "../HubClock";
 import { SortableCategoryItem, SortableChannelItem } from "../SortableItems";
 import { useMenuInWindow } from "../../hooks/useMenuInWindow";
+import { useVoiceAvatars } from "../../hooks/useVoiceAvatars";
+import type { ChannelMember } from "../../utils/channelMembers";
 import { HubMenuItems, createChannelsReason } from "./HubMenuItems";
 import { SoundboardPopover } from "../voice/SoundboardPopover";
 import { WhisperPanel } from "../voice/WhisperPanel";
@@ -222,6 +224,14 @@ interface Props {
   whisperOptout?: boolean;
   onSetWhisperOptout?: (enabled: boolean) => void;
   canUseSoundboard?: boolean;
+  /** Why the camera cannot be turned on in this room: its button shows disabled with it. */
+  cameraUnavailableReason?: string;
+  /** The connection the room is held on: the id of a joined hub, or of a visit to an ally. */
+  voiceLinkId?: string | null;
+  /** The connection to the room's hub is down and being made again. */
+  voiceLinkDown?: boolean;
+  /** Who can enter a room, where the hub lists it: the pictures of visitors. */
+  getChannelMembers?: (channelId: string) => Promise<ChannelMember[]>;
   onListSoundboardClips?: () => Promise<SoundboardClip[]>;
   onTriggerSoundboardClip?: (clip: SoundboardClip) => void;
   soundboardPlayingClipId?: string | null;
@@ -252,7 +262,7 @@ export function ChannelSidebar({
   onSelectConversation,
   onOpenFriends, onToggleSelfMute, onToggleSelfDeafen,
   onDragEnd, onToggleHideSilenced, sharing, onScreenShare, screenShareUnavailableReason,
-  videoEnabled, onToggleVideo,
+  videoEnabled, onToggleVideo, cameraUnavailableReason, voiceLinkId, voiceLinkDown, getChannelMembers,
   voiceGains, onSetVoiceGain, inboundWhispers, speaking, cameraOn, hasDraft,
   isWhispering, whisperTargets, whisperLists, showWhisperPanel,
   onToggleWhisperPanel, onCloseWhisperPanel, onStartWhisper, onStopWhisper,
@@ -418,8 +428,8 @@ export function ChannelSidebar({
   }
 
   const activeHub = hubs.find((h) => h.hub_id === activeHubId);
-  const avatarByKey = useMemo(() => new Map(users.map((u) => [u.public_key, u.avatar])), [users]);
-  const activePing = activeHubId ? pingByHub[activeHubId] : undefined;
+  const avatarByKey = useVoiceAvatars(voicePartByChannel, users, getChannelMembers);
+  const voicePing = voiceLinkId ? pingByHub[voiceLinkId] : undefined;
   const visitedHub = alliedChannels.find((c) => c.id === voiceChannelId)?.allied?.hub_name;
   const voiceChannelName = voiceChannelNameHint ?? (channels.find((c) => c.id === voiceChannelId) ?? alliedChannels.find((c) => c.id === voiceChannelId))?.name;
 
@@ -523,7 +533,7 @@ export function ChannelSidebar({
     if (!c.allied || canOpenChannel(c)) return undefined;
     return c.allied.unreachable
       ? t("alliance.channel.unreachable", { hub: c.allied.hub_name })
-      : t("alliance.channel.not_accessible", { hub: c.allied.hub_name });
+      : t(c.allied.banned ? "alliance.channel.banned" : "alliance.channel.not_accessible", { hub: c.allied.hub_name });
   }
 
   /** What only the hub that owns the channel may do is shown, disabled. */
@@ -899,10 +909,11 @@ export function ChannelSidebar({
           <>
             {micBelowGate && onOpenVoiceSettings && <MicBelowGateWarning onOpenSensitivity={onOpenVoiceSettings} />}
             <div className="user-actions">
-              <span className="voice-footer-dot" aria-hidden="true" />
+              <span className={`voice-footer-dot${voiceLinkDown ? " down" : ""}`} aria-hidden="true" />
               <span className="voice-status-label">
                 <strong className="voice-status-room">{voiceChannelName}</strong>
-                {typeof activePing === "number" && <span className="muted"> · {t("voice.footer.ping", { ms: activePing })}</span>}
+                {voiceLinkDown && <span className="muted" role="status"> · {t("reconnect.reconnecting")}</span>}
+                {!voiceLinkDown && typeof voicePing === "number" && <span className="muted"> · {t("voice.footer.ping", { ms: voicePing })}</span>}
               </span>
               <div className="user-actions-icons">
                 <button
@@ -947,8 +958,9 @@ export function ChannelSidebar({
                         <button
                           onClick={handleToggleVideo}
                           className={`btn-icon-gear${videoEnabled ? " on" : ""}`}
+                          disabled={!videoEnabled && !!cameraUnavailableReason}
                           aria-pressed={videoEnabled}
-                          title={videoEnabled ? t("voice.camera.off") : t("voice.camera.on")}
+                          title={videoEnabled ? t("voice.camera.off") : cameraUnavailableReason ?? t("voice.camera.on")}
                           aria-label={videoEnabled ? t("voice.camera.off") : t("voice.camera.on")}
                         >
                           {videoEnabled ? <CameraOnIcon /> : <CameraOffIcon />}
@@ -1006,12 +1018,12 @@ export function ChannelSidebar({
                       </div>,
                       document.body
                     )}
-                    {canUseSoundboard && onTriggerSoundboardClip && onListSoundboardClips && (
+                    {onTriggerSoundboardClip && onListSoundboardClips && (
                       <SoundboardPopover
                         onListClips={onListSoundboardClips}
                         onTrigger={onTriggerSoundboardClip}
                         playingClipId={soundboardPlayingClipId ?? null}
-                        disabledReason={selfDeafened ? t("voice.soundboard_deafened") : null}
+                        disabledReason={!canUseSoundboard ? t("voice.soundboard.no_permission") : selfDeafened ? t("voice.soundboard_deafened") : null}
                       />
                     )}
                     </div>

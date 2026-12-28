@@ -46,6 +46,11 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
   const [voicePartByChannel, setVoicePartByChannel] = useState<Record<string, VoiceParticipant[]>>({});
   const voicePartByChannelRef = useRef(voicePartByChannel);
   voicePartByChannelRef.current = voicePartByChannel;
+  // Names stay after the roster has dropped someone, for the announcement that they left.
+  const seenRef = useRef(new Map<string, VoiceParticipant>());
+  useEffect(() => {
+    for (const p of Object.values(voicePartByChannel).flat()) seenRef.current.set(p.public_key, p);
+  }, [voicePartByChannel]);
   // The floor (`voice.hands`): whether the relay carries what we send in the
   // room we are in, and who there has a hand up. Keyed by channel because
   // voice-hands can arrive before voice-joined.
@@ -95,6 +100,8 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
   // Held while in an ally's room, and the room's name, which the open hub's
   // list no longer has once another hub is opened.
   const visitRef = useRef<VisitLease | null>(null);
+  /** The hub of ours a visited room was entered from. */
+  const [voiceVisitFrom, setVoiceVisitFrom] = useState<string | null>(null);
   const [visitedRoomName, setVisitedRoomName] = useState<string | null>(null);
   const endVisit = () => {
     visitRef.current?.release();
@@ -507,6 +514,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
     if (joiningVoiceRef.current !== channelId) return;
     const channel = channelsRef.current.find((c) => c.id === channelId);
     let lease: VisitLease | null = null;
+    const from = activeHubId;
     try {
       if (channel?.allied) {
         // Before the old room goes: refused, the member stays where they are.
@@ -520,6 +528,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
       await invoke("voice_leave");
       endVisit();
       visitRef.current = lease;
+      setVoiceVisitFrom(lease ? from : null);
       if (lease) setVisitedRoomName(channel!.name);
       await invoke("voice_join", { channelId, visitId: lease?.linkId ?? null });
       if (voiceSoundsOn()) playVoiceTone("up");
@@ -614,7 +623,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
 
   /** Answers with who left, for the announcement: an ally's guest is in no member list here. */
   function onParticipantLeft(channelId: string, publicKey: string): VoiceParticipant | undefined {
-    const left = voicePartByChannelRef.current[channelId]?.find((p) => p.public_key === publicKey);
+    const left = voicePartByChannelRef.current[channelId]?.find((p) => p.public_key === publicKey) ?? seenRef.current.get(publicKey);
     setVoicePartByChannel((prev) => {
       const existing = prev[channelId];
       if (!existing) return prev;
@@ -684,6 +693,7 @@ export function useVoice({ activeHubId, selectedChannel, setError, setToast, pub
   return {
     voiceChannelId,
     voiceHubId,
+    voiceVisitFrom,
     joins,
     roomZone,
     enableRoomMap,

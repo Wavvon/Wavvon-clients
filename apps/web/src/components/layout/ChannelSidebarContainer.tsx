@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type React from "react";
 import type { DragEndEvent } from "@dnd-kit/core";
@@ -6,7 +6,7 @@ import { formatPubkey, hubBannerUrl } from "@wavvon/core";
 import type { Channel, TreeNode } from "@wavvon/core";
 import { ChannelSidebar, camerasOn } from "@wavvon/ui";
 import type { WhisperReplyBind } from "@wavvon/ui";
-import { listRoles, listSoundboardClips } from "@platform";
+import { getChannelMembers, listRoles, listSoundboardClips } from "@platform";
 import { activeHubLanding, activeHubSupports } from "../../platform/session";
 import { hasDraft } from "../../utils/drafts";
 import type { useVoice } from "../../hooks/useVoice";
@@ -39,6 +39,8 @@ type ChannelMessagesState = ReturnType<typeof useChannelMessages>;
 type HubAdminState = ReturnType<typeof useHubAdmin>;
 
 export interface ChannelSidebarContainerProps {
+  /** Hubs and visits by whether their socket is up. */
+  hubConnected: Record<string, boolean>;
   voice: VoiceState;
   video: VideoState;
   whisper: WhisperState;
@@ -90,7 +92,7 @@ export interface ChannelSidebarContainerProps {
 // (decisions.md state-access-design.md Phase 1). Also owns the two bits of
 // UI-local state (hub dropdown, whisper panel) that only this component reads.
 export function ChannelSidebarContainer({
-  voice, video, whisper, voiceMoveUx, notifyPrefs, hubLifecycle, unreadCounts, onRequestRemoveHub,
+  hubConnected, voice, video, whisper, voiceMoveUx, notifyPrefs, hubLifecycle, unreadCounts, onRequestRemoveHub,
   dms, alliances, screenShare, channelCrud, channelMessages, hubAdmin,
   view, channels, channelTree, users, publicKey, isAdmin, canCreateInvites, canOpenHubAdmin, canOpenHubAdminInvites,
   canManageRoles, canEditChannelPermissions, canMoveMembers, canUseSoundboard, canScreenShare, canUseCamera, silencedChannelIds,
@@ -98,6 +100,14 @@ export function ChannelSidebarContainer({
   onOpenQuickInvite, onOpenSetupTemplates, onChannelContextMenu, onOpenFriends, onOpenVoiceSettings, onChooseHomeHub,
   onDragEnd, onSetChannelShown, onChangeSurveyAnswers,
 }: ChannelSidebarContainerProps) {
+  // The hub ends what we may no longer send; the capture here ends with it.
+  const lostShare = !!voice.myVoicePerms && !canScreenShare && screenShare.sharing;
+  const lostCamera = !!voice.myVoicePerms && !canUseCamera && video.videoEnabled;
+  useEffect(() => {
+    if (lostShare) screenShare.handleStopShare();
+    if (lostCamera) void video.handleToggleVideo();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lostShare, lostCamera]);
   const { t } = useTranslation();
   // Inviting and editing a channel are the same grant on the hub: channels.manage.
   const canManageChannels = canCreateInvites;
@@ -214,13 +224,17 @@ export function ChannelSidebarContainer({
       soundboardPlayingClipId={voice.soundboardPlayingClipId}
       soundboardChips={voice.voiceChannelId ? soundboardChipsByChannel[voice.voiceChannelId] ?? [] : []}
       sharing={screenShare.sharing}
-      onScreenShare={canScreenShare || screenShare.sharing ? () => {
+      onScreenShare={() => {
         if (screenShare.sharing) screenShare.handleStopShare();
         else screenShare.handleStartShare();
-      } : undefined}
-      screenShareUnavailableReason={activeHubSupports("streams.webrtc") ? undefined : t("voice.share.hub_too_old")}
+      }}
+      screenShareUnavailableReason={!activeHubSupports("streams.webrtc") ? t("voice.share.hub_too_old") : canScreenShare ? undefined : t("voice.screen_share.no_permission")}
       videoEnabled={video.videoEnabled}
-      onToggleVideo={canUseCamera || video.videoEnabled ? video.handleToggleVideo : undefined}
+      onToggleVideo={video.handleToggleVideo}
+      cameraUnavailableReason={canUseCamera ? undefined : t("voice.camera.no_permission")}
+      voiceLinkId={voice.voiceLinkId}
+      voiceLinkDown={!!voice.voiceLinkId && hubConnected[voice.voiceLinkId] === false}
+      getChannelMembers={activeHubSupports("alliance.channels") ? getChannelMembers : undefined}
       isWhispering={whisper.isWhispering}
       whisperTargets={whisper.whisperTargets}
       whisperLists={whisper.whisperLists}

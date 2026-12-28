@@ -182,7 +182,7 @@ export function ChannelPermissionsTab({ channelId, actions, myMaxPriority }: Pro
                 className={`role-list-item${selectedRoleId === r.role_id ? " active" : ""}`}
                 onClick={() => setSelectedRoleId(r.role_id)}
               >
-                <span className="role-list-name">{r.role_name}</span>
+                <span className="role-list-name">{r.builtin ? t("alliance.role.base") : r.role_name}</span>
               </button>
             </div>
           ))}

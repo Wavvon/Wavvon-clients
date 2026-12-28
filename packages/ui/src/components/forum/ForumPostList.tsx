@@ -116,9 +116,7 @@ export function ForumPostList({ channelId, channelName, channelDescription, canC
             </button>
           ))}
         </div>
-        {canCreatePost && (
-          <button className="forum-new-post" onClick={onNewPost}>{t("forum.list.new_post")}</button>
-        )}
+        <button className="forum-new-post" disabled={!canCreatePost} title={canCreatePost ? undefined : t("forum.list.no_permission")} onClick={onNewPost}>{t("forum.list.new_post")}</button>
       </div>
 
       <div className="forum-filters">

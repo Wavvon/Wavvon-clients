@@ -75,6 +75,11 @@ interface Props {
   /** What the reader may do in the open channel when it is an ally's; null
    *  when the hub's own roles decide. */
   channelPermissions?: ReadonlySet<string> | null;
+  /** What the reader may do in the open channel with its overrides applied;
+   *  null while unknown, which takes nothing away. */
+  effectivePermissions?: ReadonlySet<string> | null;
+  /** Why no private message can be sent now (no home hub yet). */
+  messageUnavailable?: string;
   publicKey: string | null;
   blockedUsers: Set<string>;
   knownDisplayNames: Set<string>;
@@ -206,12 +211,14 @@ interface Props {
   memberActivity?: Map<string, MemberActivity>;
 }
 
+const NOBODY: User[] = [];
+
 export function ContentArea({
   view, activeHubId, hubs, channels, onBreadcrumbCategoryClick,
   selectedChannel, selectedConversation,
   messages, searchResults, searchOpen, searchQuery,
   dmMessages,
-  users: hubUsers, channelMembers, channelPermissions, publicKey, blockedUsers, knownDisplayNames: hubNames, mentionRoles, canMentionEveryone, myDisplayName,
+  users: hubUsers, channelMembers, channelPermissions, effectivePermissions, messageUnavailable, publicKey, blockedUsers, knownDisplayNames: hubNames, mentionRoles, canMentionEveryone, myDisplayName,
   isAdmin, myRoles, editingMessageId, editingDraft, replyTarget,
   pendingAttachments, channelFiles, stickToBottom, newWhileScrolledUp,
   hubConnected, reconnectingHubs, memberSidebarHidden, voiceActiveUsers, connectionStatus, voiceStage, memberActivity,
@@ -511,8 +518,9 @@ export function ContentArea({
   const cardUser = profileCardPubkey ? users.find((u) => u.public_key === profileCardPubkey) : undefined;
   const cardHub = cardUser?.hub_public_key && cardUser.hub_public_key !== activeHubId ? cardUser.hub_name : null;
   const can = (permission: string) => (channelPermissions ? channelPermissions.has(permission) : holds(myRoles, permission));
+  const may = (permission: string) => effectivePermissions?.has(permission) ?? true;
   const closedNotice = selectedChannel?.allied && !canOpenChannel(selectedChannel)
-    ? t(selectedChannel.allied.unreachable ? "alliance.view.owner_unreachable" : "alliance.channel.not_accessible", { hub: selectedChannel.allied.hub_name })
+    ? t(selectedChannel.allied.unreachable ? "alliance.view.owner_unreachable" : selectedChannel.allied.banned ? "alliance.channel.banned" : "alliance.channel.not_accessible", { hub: selectedChannel.allied.hub_name })
     : null;
 
   const eventsPanel = selectedChannel && (
@@ -596,7 +604,7 @@ export function ContentArea({
             channelId={selectedChannel.id}
             channelName={selectedChannel.name}
             channelDescription={selectedChannel.description}
-            can={can}
+            can={(p) => (p === "forum.posts.create" && effectivePermissions ? effectivePermissions.has(p) : can(p))}
             myPubkey={publicKey}
             isAdmin={isAdmin && !selectedChannel.allied}
             actions={forumActions}
@@ -637,6 +645,7 @@ export function ContentArea({
               <>
               <VoiceStage
                 {...voiceStage}
+                joinUnavailable={may("voice.join") ? undefined : t("voice.join.no_permission")}
                 roomName={selectedChannel.name}
                 connectionStatus={connectionStatus}
                 onOpenEvents={() => setShowEventsModal(true)}
@@ -725,6 +734,7 @@ export function ContentArea({
             {closedNotice && <p className="muted alliance-unreachable-note" role="status">{closedNotice}</p>}
             <ChannelComposer
               sendDisabled={!!closedNotice}
+              disabledReason={may("messages.send") ? undefined : t("composer.no_permission")}
               channelName={selectedChannel.name}
               activeHubUrl={activeHub?.hub_url}
               inputText={inputText}
@@ -767,7 +777,7 @@ export function ContentArea({
             <CloseIcon />
           </button>
           <UserListGrouped
-            users={(selectedChannel && channelMembers) || hubUsers}
+            users={(selectedChannel && channelMembers) || (selectedChannel?.allied && !selectedChannel.allied.accessible ? NOBODY : hubUsers)}
             speaking={voiceActiveUsers}
             activity={memberActivity}
             myPubkey={publicKey}
@@ -791,6 +801,7 @@ export function ContentArea({
           channelId={view === "channels" ? selectedChannel?.id : undefined}
           fromHub={cardHub}
           memberName={(pk) => users.find((u) => u.public_key === pk)?.display_name ?? null}
+          messageUnavailable={messageUnavailable}
           onClose={() => setProfileCardPubkey(null)}
           onStartConversation={onStartConversation ? (pubkey) => {
             setProfileCardPubkey(null);

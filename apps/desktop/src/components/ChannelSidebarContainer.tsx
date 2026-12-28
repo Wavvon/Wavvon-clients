@@ -5,8 +5,8 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Dispatch, SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import type { DragEndEvent } from "@dnd-kit/core";
-import { ChannelSidebar, camerasOn, canOpenHubAdmin } from "@wavvon/ui";
-import type { VoiceMoveMenuState, SoundboardChip, WhisperReplyBind, UnreadCounts } from "@wavvon/ui";
+import { CHANNEL_ACCESS_CHANGED, ChannelSidebar, camerasOn, canOpenHubAdmin } from "@wavvon/ui";
+import type { ChannelMember, VoiceMoveMenuState, SoundboardChip, WhisperReplyBind, UnreadCounts } from "@wavvon/ui";
 import { formatPubkey, hubBannerUrl, type TreeNode } from "@wavvon/core";
 import { hasDraft } from "../utils/drafts";
 import type {
@@ -25,6 +25,8 @@ import type { useChannelMessages } from "../hooks/useChannelMessages";
 import type { useDms } from "../hooks/useDms";
 
 interface Props {
+  /** Hubs and visits by whether their socket is up. */
+  hubConnected: Record<string, boolean>;
   onRequestRemoveHub: (hubId: string) => void;
   onOpenSetupTemplates: () => void;
   view: "channels" | "dms";
@@ -86,7 +88,10 @@ interface Props {
 // each only close over values already in one of those groups or the
 // singular props here) move in with them. ChannelSidebar's own prop surface
 // is untouched.
+const getChannelMembers = (channelId: string) => invoke<ChannelMember[]>("get_channel_members", { channelId });
+
 export function ChannelSidebarContainer({
+  hubConnected,
   view, channels, users, publicKey, isAdmin, myRoles, onOpenSetupTemplates,
   collapsedCategories, onToggleCategoryCollapsed,
   voiceChannelNameHint, setVoiceChannelNameHint, setVoiceMoveMenu,
@@ -128,16 +133,29 @@ export function ChannelSidebarContainer({
   useEffect(() => {
     setRoomPerms(null);
     if (!voiceChannelId) return;
-    let cancelled = false;
-    invoke<{ permissions: string[]; is_owner?: boolean }>("get_my_channel_permissions", { channelId: voiceChannelId })
-      .then((p) => { if (!cancelled) setRoomPerms(p); })
-      .catch(() => { /* the roles stay in charge */ });
-    return () => { cancelled = true; };
+    let seq = 0;
+    const read = () => {
+      const mine = ++seq;
+      invoke<{ permissions: string[]; is_owner?: boolean }>("get_my_channel_permissions", { channelId: voiceChannelId })
+        .then((p) => { if (mine === seq) setRoomPerms(p); })
+        .catch(() => { /* the roles stay in charge */ });
+    };
+    read();
+    window.addEventListener(CHANNEL_ACCESS_CHANGED, read);
+    return () => { seq = -1; window.removeEventListener(CHANNEL_ACCESS_CHANGED, read); };
   }, [voiceChannelId]);
   const canInVoice = (p: string) => (roomPerms ? !!roomPerms.is_owner || roomPerms.permissions.includes(p) : canDo(p));
   const canUseSoundboard = canInVoice("voice.soundboard.use");
   const canScreenShare = !mediaPerms || canInVoice("voice.screen_share");
   const canUseCamera = !mediaPerms || canInVoice("voice.camera");
+  // The hub ends what we may no longer send; the capture here ends with it.
+  const lostShare = !!roomPerms && !canScreenShare && voice.sharing;
+  const lostCamera = !!roomPerms && !canUseCamera && video.videoEnabled;
+  useEffect(() => {
+    if (lostShare) voice.handleScreenShare();
+    if (lostCamera) void video.disableVideo();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lostShare, lostCamera]);
 
   return (
     <ChannelSidebar
@@ -217,8 +235,8 @@ export function ChannelSidebarContainer({
       onChangeSurveyAnswers={onChangeSurveyAnswers}
       onToggleHideSilenced={() => setHideSilenced((v) => !v)}
       sharing={voice.sharing}
-      onScreenShare={canScreenShare || voice.sharing ? voice.handleScreenShare : undefined}
-      screenShareUnavailableReason={voice.streamsWebrtc === false ? t("voice.share.hub_too_old") : undefined}
+      onScreenShare={voice.handleScreenShare}
+      screenShareUnavailableReason={voice.streamsWebrtc === false ? t("voice.share.hub_too_old") : canScreenShare ? undefined : t("voice.screen_share.no_permission")}
       voiceGains={voice.voiceGains}
       onSetVoiceGain={voice.setVoiceGain}
       inboundWhispers={whisper.inboundWhispers}
@@ -242,7 +260,11 @@ export function ChannelSidebarContainer({
       whisperOptout={whisper.whisperOptout}
       onSetWhisperOptout={whisper.setWhisperOptout}
       videoEnabled={video.videoEnabled}
-      onToggleVideo={!canUseCamera && !video.videoEnabled ? undefined : (deviceId) => (video.videoEnabled ? video.disableVideo() : video.enableVideo(deviceId))}
+      onToggleVideo={(deviceId) => (video.videoEnabled ? video.disableVideo() : video.enableVideo(deviceId))}
+      cameraUnavailableReason={canUseCamera ? undefined : t("voice.camera.no_permission")}
+      voiceLinkId={voice.voiceHubId}
+      voiceLinkDown={!!voice.voiceHubId && hubConnected[voice.voiceHubId] === false}
+      getChannelMembers={caps.includes("alliance.channels") ? getChannelMembers : undefined}
       canUseSoundboard={canUseSoundboard}
       onListSoundboardClips={soundboard.listClips}
       onTriggerSoundboardClip={soundboard.triggerClip}

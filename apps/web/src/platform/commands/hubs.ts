@@ -393,10 +393,11 @@ export function setActiveHub(hub_id: string): void {
 
 export async function removeHub(hub_id: string): Promise<void> {
   const s = getSession(hub_id);
+  // Out of the sessions first: a socket closing is a lost hub only while we have one there.
+  removeSession(hub_id);
   s?.ws?.close();
   const hubUrl = s?.hub_url ?? loadSavedHubs().find((h) => h.hub_id === hub_id)?.hub_url;
   if (hubUrl) forgetCertCopy(hubUrl);
-  removeSession(hub_id);
   removeSavedHub(hub_id);
   clearToken(hub_id);
 

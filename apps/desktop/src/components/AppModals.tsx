@@ -452,6 +452,7 @@ export function AppModals(p: AppModalsProps) {
       {userContextMenu && (
         <UserContextMenu
           user={userContextMenu.user}
+          activeHubId={activeHubId}
           publicKey={publicKey}
           can={(p) => holds(myRoles, p)}
           canManageRoles={canManageRoles}

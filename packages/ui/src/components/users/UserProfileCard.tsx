@@ -81,6 +81,8 @@ interface Props {
   /** Resolves a key to a member's name, for "by whom" on a former member's card. */
   memberName?: (pubkey: string) => string | null;
   onStartConversation?: (pubkey: string) => void;
+  /** Why a message cannot be sent now: the button shows disabled with it. */
+  messageUnavailable?: string;
 }
 
 // Categories rarely change and are shared by every profile card opened
@@ -100,7 +102,7 @@ function loadRoleCategories(hubId: string, listRoleCategories: (hubId: string) =
   return cached;
 }
 
-export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, channelId, fromHub, onClose, memberName, onStartConversation }: Props) {
+export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, channelId, fromHub, onClose, memberName, onStartConversation, messageUnavailable }: Props) {
   useCloseOnEscape(onClose);
   const { t } = useTranslation();
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -268,6 +270,8 @@ export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, channe
             {onStartConversation && myPubkey !== pubkey && (
               <button
                 className="btn-primary"
+                disabled={!!messageUnavailable}
+                title={messageUnavailable}
                 onClick={() => onStartConversation(pubkey)}
               >
                 {t("user.profile.message")}

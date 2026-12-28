@@ -167,6 +167,8 @@ interface Props {
   soundboardChipsByChannel: Record<string, SoundboardChip[]>;
   /** Shows a channel the member hid; present on hubs with `channels.browse`. */
   onShowChannel?: (channel: Channel) => void;
+  /** Why no private message can be sent now. */
+  messageUnavailable?: string;
 }
 
 export function ContentArea(props: Props) {
@@ -323,6 +325,8 @@ export function ContentArea(props: Props) {
         users={users}
         channelMembers={shared.members}
         channelPermissions={shared.permissions}
+        effectivePermissions={shared.effective}
+        messageUnavailable={props.messageUnavailable}
         publicKey={publicKey}
         blockedUsers={blockedUsers}
         knownDisplayNames={knownDisplayNames}

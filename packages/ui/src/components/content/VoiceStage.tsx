@@ -55,6 +55,8 @@ export interface VoiceStageInfo {
   /** You are already in this room. */
   inThisRoom: boolean;
   onJoin: () => void;
+  /** Why the room cannot be joined: the way in shows disabled with it. */
+  joinUnavailable?: string;
   /** Your own pubkey, to find your raised hand. */
   publicKey?: string | null;
   /** Absent on a hub without `voice.hands`, and when you are not in the room. */
@@ -120,7 +122,7 @@ function SelfShareTile({ stream, onStop, label, stopLabel, sent, fullscreenLabel
  * the room. `children` is the viewer of the opened streams.
  */
 export function VoiceStage({
-  participants, friends, speaking, avatars, inThisRoom, onJoin, publicKey, floor, live, selfShare, room, cameras, camerasOn, onWatchCamera, cameraUnavailable, soundboardChips, stagePins,
+  participants, friends, speaking, avatars, inThisRoom, onJoin, joinUnavailable, publicKey, floor, live, selfShare, room, cameras, camerasOn, onWatchCamera, cameraUnavailable, soundboardChips, stagePins,
   roomName, connectionStatus, onOpenEvents, onOpenHubStreams, liveShareCount = 0, children,
 }: VoiceStageInfo & {
   children?: React.ReactNode;
@@ -487,7 +489,7 @@ export function VoiceStage({
             <h2><SpeakerIcon size={26} /> {roomName}</h2>
             <p>{t("voice.stage.empty")}</p>
             {!inThisRoom && (
-              <button type="button" className="voice-room-join-btn" onClick={onJoin}>{t("voice.stage.join")}</button>
+              <button type="button" className="voice-room-join-btn" disabled={!!joinUnavailable} title={joinUnavailable} onClick={onJoin}>{t("voice.stage.join")}</button>
             )}
           </div>
         ) : (
@@ -530,7 +532,7 @@ export function VoiceStage({
       {/* With people in the room the way in sits where the dock will be. */}
       {!inThisRoom && participants.length > 0 && (
         <div className="voice-room-join">
-          <button type="button" className="voice-room-join-btn" onClick={onJoin}>{t("voice.stage.join")}</button>
+          <button type="button" className="voice-room-join-btn" disabled={!!joinUnavailable} title={joinUnavailable} onClick={onJoin}>{t("voice.stage.join")}</button>
         </div>
       )}
       {inThisRoom && floor && !floor.maySpeak && (

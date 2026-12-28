@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import React, { act } from "react";
+import React, { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Channel } from "@wavvon/core";
 import { useSharedChannel, type SharedChannelDeps, type SharedChannelState } from "../useSharedChannel";
-import { CHANNEL_MEMBERS_CHANGED } from "../../utils/channelMembers";
+import { useVoiceAvatars } from "../useVoiceAvatars";
+import { CHANNEL_ACCESS_CHANGED, CHANNEL_MEMBERS_CHANGED, membersAsUsers, withChannelMembers } from "../../utils/channelMembers";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root;
@@ -44,7 +45,51 @@ it("lists everyone in a channel this hub shares, under this hub's own rules", as
   await show(deps);
   expect(state.members).toHaveLength(1);
   expect(state.permissions).toBeNull();
-  expect(deps.getPermissions).not.toHaveBeenCalled();
+});
+
+it("says what may be done in any open channel, and again when access changes", async () => {
+  const deps = { ...base(), channel: { id: "own" } as Channel };
+  await show(deps);
+  expect(state.effective!.has("messages.send")).toBe(true);
+  vi.mocked(deps.getPermissions).mockResolvedValue({ permissions: [] });
+  await act(async () => { window.dispatchEvent(new CustomEvent(CHANNEL_ACCESS_CHANGED)); });
+  expect(state.effective!.has("messages.send")).toBe(false);
+  // The hub's owner is held to no list.
+  vi.mocked(deps.getPermissions).mockResolvedValue({ permissions: [], is_owner: true });
+  await act(async () => { window.dispatchEvent(new CustomEvent(CHANNEL_ACCESS_CHANGED)); });
+  expect(state.effective).toBeNull();
+});
+
+it("lists nobody once the channel is closed to the reader", async () => {
+  const deps = base();
+  let set!: (c: Channel) => void;
+  const Probe = () => {
+    const [channel, setChannel] = useState(deps.channel);
+    set = setChannel;
+    state = useSharedChannel({ ...deps, channel });
+    return null;
+  };
+  await act(async () => root.render(<Probe />));
+  expect(state.members).toHaveLength(1);
+  await act(async () => set(allied({ accessible: false, banned: true })));
+  expect(state.members).toBeNull();
+});
+
+it("draws a name in the color the alliance gives it", () => {
+  const user = { public_key: "ada", name_color: "#111111", birthday: "01-02" } as never;
+  const [ada, bea] = withChannelMembers([user], membersAsUsers([{ ...(person("ada") as object), name_color: "#222222" } as never, person("bea")], [user]));
+  expect([ada.name_color, ada.birthday, bea.name_color]).toEqual(["#222222", "01-02", null]);
+});
+
+it("finds a visitor's picture in a voice room through its member list", async () => {
+  const getMembers = vi.fn(async () => [{ ...(person("bea") as object), avatar: "pic" } as never]);
+  let avatars!: Map<string, string | null>;
+  const parts = { room: [{ public_key: "ada" }, { public_key: "bea" }], own: [{ public_key: "ada" }] } as never;
+  const users = [{ public_key: "ada", avatar: "mine" }] as never;
+  const Probe = () => { avatars = useVoiceAvatars(parts, users, getMembers); return null; };
+  await act(async () => root.render(<Probe />));
+  expect(getMembers.mock.calls).toEqual([["room"]]);
+  expect([avatars.get("ada"), avatars.get("bea")]).toEqual(["mine", "pic"]);
 });
 
 it("asks nothing for a channel nobody shares, a hub that is down or one too old", async () => {

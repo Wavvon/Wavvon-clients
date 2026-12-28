@@ -6,6 +6,7 @@ import { listenerScope } from "../utils/listenerScope";
 import type { DmMessage, VoiceParticipant, Conversation, User, AppLaunchEvent, AppOpenEvent, AppCloseEvent, PresenceStatus } from "../types";
 import i18n from "@wavvon/i18n";
 import { forgetVisit, isVisit } from "../utils/allianceVisit";
+import { leavingHubs } from "./useHubLifecycle";
 
 export interface WsHandlersParams {
   activeHubIdRef: RefObject<string | null>;
@@ -130,8 +131,13 @@ export function useWsHandlers({
           "hub-ws-status",
           (event) => {
             const { hub_id, connected } = event.payload;
-            // Not a hub the user joined: nothing to mark or reconnect.
-            if (isVisit(hub_id)) return;
+            // Not a hub the user joined: nothing to announce or reconnect.
+            if (isVisit(hub_id)) {
+              setHubConnected((prev) => (prev[hub_id] === connected ? prev : { ...prev, [hub_id]: connected }));
+              return;
+            }
+            if (connected) leavingHubs.delete(hub_id);
+            else if (leavingHubs.has(hub_id)) return;
             setHubConnected((prev) => {
               const was = prev[hub_id];
               const next = { ...prev, [hub_id]: connected };
@@ -317,7 +323,7 @@ export function useWsHandlers({
 
       scope.add(
         listen<{ hub_id: string; channel_id: string }>("voice-kicked", (event) => {
-          if (event.payload.hub_id !== activeHubIdRef.current) return;
+          // Whichever hub is open: it names the room.
           onVoiceKicked(event.payload);
         })
       );

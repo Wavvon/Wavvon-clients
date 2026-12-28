@@ -21,6 +21,8 @@ export interface AlliedChannel {
   unreachable: boolean;
   /** False when none of the reader's alliance roles opens it. */
   accessible: boolean;
+  /** Not accessible because the hub that owns it banned the reader. */
+  banned?: boolean;
 }
 
 /** The channels allied hubs share, as channels: everything that lists, opens
@@ -64,6 +66,7 @@ export function alliedChannels(
           hub_name: c.hub_name,
           unreachable: !!c.unreachable,
           accessible: c.accessible !== false,
+          banned: !!c.banned,
         },
       });
     });

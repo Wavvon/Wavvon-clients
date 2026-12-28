@@ -4,7 +4,7 @@ import type { VoiceEvent } from "@wavvon/sdk";
 import { activeSession, activeHubSupports, getMyChannelPermissions, fetchSoundboardAudioBytes, markSoundboardPlayed, fetchVoiceRoster, HubApiError } from "@platform";
 import type { MyChannelPermissions } from "@platform";
 import { playSound, playVoiceTone, formatPubkey, isVoiceJoinNotGranted } from "@wavvon/core";
-import { useBatchedAnnouncement, ROOM_MAP_ATTENUATION, heardSpeakers } from "@wavvon/ui";
+import { CHANNEL_ACCESS_CHANGED, useBatchedAnnouncement, ROOM_MAP_ATTENUATION, heardSpeakers } from "@wavvon/ui";
 import i18n from "@wavvon/i18n";
 import type { Channel, VoiceParticipant, MeInfo, SoundboardClip } from "@shared/types";
 import { mergeRoster } from "../utils/voiceRoster";
@@ -46,6 +46,8 @@ export interface VoiceExtDeps {
   stopWhisperIfActive: () => void;
   receiveWhisper: (senderPubkey: string, active: boolean) => void;
   whisperOptout: () => boolean;
+  /** The hub took us out of the room: leave it and say so. */
+  onKicked: (channelId: string) => void;
   /** Name the voice bar shows for a channel the open hub's list does not hold:
    *  a voice move's destination, or an ally's room once another hub is open. */
   setVoiceChannelNameHint: (name: string | null) => void;
@@ -206,11 +208,16 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
   const [myVoicePerms, setMyVoicePerms] = useState<MyChannelPermissions | null>(null);
   useEffect(() => {
     if (!voiceChannelId) { setMyVoicePerms(null); return; }
-    let cancelled = false;
-    getMyChannelPermissions(voiceChannelId)
-      .then((p) => { if (!cancelled) setMyVoicePerms(p); })
-      .catch(() => { if (!cancelled) setMyVoicePerms(null); });
-    return () => { cancelled = true; };
+    let seq = 0;
+    const read = () => {
+      const mine = ++seq;
+      getMyChannelPermissions(voiceChannelId)
+        .then((p) => { if (mine === seq) setMyVoicePerms(p); })
+        .catch(() => { if (mine === seq) setMyVoicePerms(null); });
+    };
+    read();
+    window.addEventListener(CHANNEL_ACCESS_CHANGED, read);
+    return () => { seq = -1; window.removeEventListener(CHANNEL_ACCESS_CHANGED, read); };
   }, [voiceChannelId]);
 
   // An ally's room lives on the owning hub, over a visit's socket: what the
@@ -221,7 +228,9 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     voiceVisitRef.current?.release();
     voiceVisitRef.current = null;
   };
-  const latestRef = useRef<{ onVoiceState: (raw: unknown) => void; handleVoiceLeave: () => void } | null>(null);
+  /** The hub of ours a visited room was entered from. */
+  const [voiceVisitFrom, setVoiceVisitFrom] = useState<string | null>(null);
+  const latestRef = useRef<{ onVoiceState: (raw: unknown) => void } | null>(null);
 
   // Tear the current room down before opening another. Without this, repeated
   // joins stack independent VoiceSessions (joining several rooms at once)
@@ -249,6 +258,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
   async function startVoiceSession(targetChannelId: string, join: (onChannel: ChannelSink) => Promise<JoinedRoom>) {
     const myPk = publicKeyRef.current ?? "";
     const visit = voiceVisitRef.current !== null;
+    setVoiceVisitFrom(visit ? activeSession().hub_id : null);
     const session: VoiceSession = new VoiceSession(
       {
         onClose: () => {
@@ -366,7 +376,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
   function applyVisitEvent(ev: VoiceEvent) {
     const channel_id = currentRoom()?.channelId;
     if (!channel_id) return;
-    const { onVoiceState: apply, handleVoiceLeave: leave } = latestRef.current!;
+    const { onVoiceState: apply } = latestRef.current!;
     switch (ev.type) {
       case "roster":
         apply({
@@ -394,7 +404,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
         apply({ type: "voice_talk_granted", channel_id, public_key: publicKeyRef.current });
         break;
       case "kicked":
-        leave();
+        extRef.current.onKicked(channel_id);
         break;
     }
   }
@@ -609,8 +619,9 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
       const leftKey = m.public_key;
       if (channelId === voiceChannelIdRef.current) {
         if (leftKey !== publicKeyRef.current) {
+          // An ally's room is told twice, by its own hub and by ours: said once.
           const left = voicePartByChannelRef.current[channelId]?.find((p) => p.public_key === leftKey);
-          announceVoice(i18n.t("voice.announce.left", { name: left?.display_name || formatPubkey(leftKey) }));
+          if (left) announceVoice(i18n.t("voice.announce.left", { name: left.display_name || formatPubkey(leftKey) }));
         }
       }
       setVoicePartByChannel((prev) => {
@@ -632,7 +643,8 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     } else if (m.type === "voice_participant_joined") {
       if (!m.participant) return;
       const joined = m.participant;
-      if (channelId === voiceChannelIdRef.current && joined.public_key !== publicKeyRef.current) {
+      if (channelId === voiceChannelIdRef.current && joined.public_key !== publicKeyRef.current
+        && !voicePartByChannelRef.current[channelId]?.some((p) => p.public_key === joined.public_key)) {
         announceVoice(i18n.t("voice.announce.joined", { name: joined.display_name || formatPubkey(joined.public_key) }));
       }
       setVoicePartByChannel((prev) => {
@@ -769,7 +781,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     onUnpin: (pk: string) => floorCall(roomCall((r) => r.unpin(pk))),
   } : null;
 
-  latestRef.current = { onVoiceState, handleVoiceLeave };
+  latestRef.current = { onVoiceState };
 
   return {
     viewRoom,
@@ -777,6 +789,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
     voiceChannelId,
     voiceHubUrl,
     voiceLinkId,
+    voiceVisitFrom,
     pttConfig,
     isInOrJoiningVoice: () => !!voiceChannelIdRef.current || !!joiningVoiceRef.current,
     getVoiceChannelId: () => voiceChannelIdRef.current,

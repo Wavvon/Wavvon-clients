@@ -71,10 +71,12 @@ interface Props {
   savedActions: Pick<MessageRowActions, "isSaved" | "toggleSaved" | "remind">;
   /** Shows a channel the member hid; present on hubs with `channels.browse`. */
   onShowChannel?: (channel: Channel) => void;
+  /** Why no private message can be sent now. */
+  messageUnavailable?: string;
 }
 
 const getChannelMembers = (channelId: string) => invoke<ChannelMember[]>("get_channel_members", { channelId });
-const getMyChannelPermissions = (channelId: string) => invoke<{ permissions: string[] }>("get_my_channel_permissions", { channelId });
+const getMyChannelPermissions = (channelId: string) => invoke<{ permissions: string[]; is_owner?: boolean }>("get_my_channel_permissions", { channelId });
 
 // Absorbs desktop's ContentArea call site (itself an app-local wrapper
 // around the shared ContentArea) the same way ChannelSidebarContainer
@@ -92,7 +94,7 @@ export function ContentAreaContainer({
   showNotice, setError, showHubStreams, setShowHubStreams,
   canMoveMembers, handleMoveMember,
   voice, hubLifecycle, hubConnections, typing, channelMessages, dms, firstNotify, savedActions,
-  onShowChannel,
+  onShowChannel, messageUnavailable,
 }: Props) {
   const { t } = useTranslation();
   const { activeHubId } = hubLifecycle;
@@ -230,6 +232,8 @@ export function ContentAreaContainer({
         users={users}
         channelMembers={shared.members}
         channelPermissions={shared.permissions}
+        effectivePermissions={shared.effective}
+        messageUnavailable={messageUnavailable}
         publicKey={publicKey}
         blockedUsers={blockedUsers}
         knownDisplayNames={knownDisplayNames}

@@ -23,7 +23,7 @@ import type {
   LobbyStatus,
   Message,
 } from "./types";
-import { SavedMessagesModal, hubErrorText, confirmVisit, CHANNEL_MEMBERS_CHANGED, CHANNEL_RESYNC, FORUM_CHANGED, notifyReminder, type SavedMessage, HubCardContext, type HubCardActions } from "@wavvon/ui";
+import { SavedMessagesModal, hubErrorText, confirmVisit, CHANNEL_ACCESS_CHANGED, CHANNEL_MEMBERS_CHANGED, CHANNEL_RESYNC, FORUM_CHANGED, notifyReminder, type SavedMessage, HubCardContext, type HubCardActions } from "@wavvon/ui";
 import { TakenKeysProvider, useKeysInUse } from "@wavvon/ui";
 import { useKeybindings, formatBinding, KEYBINDS_SETTING, type KeybindStorage } from "@wavvon/ui";
 import { useSavedList } from "./hooks/useSavedList";
@@ -948,7 +948,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     onOpenActivity: activity.openPanel,
   });
   const whisperName = (pk: string) => users.find((u) => u.public_key === pk)?.display_name || pk.slice(0, 8);
-  const voiceHub = hubs.find((h) => h.hub_id === voice.voiceHubId) ?? null;
+  // An ally's room is entered from a hub of ours: that one shows we are in voice.
+  const voiceHub = hubs.find((h) => h.hub_id === (voice.voiceVisitFrom ?? voice.voiceHubId)) ?? null;
 
   const {
     showFriends,
@@ -1008,6 +1009,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       onDmHubStatus(hubId, true);
       if (hubId !== activeHubIdRef.current) return;
       void latestRef.current.loadAlliances();
+      window.dispatchEvent(new CustomEvent(CHANNEL_ACCESS_CHANGED));
       // What happened while the socket was down never comes over it.
       if (selectedChannelIdRef.current) latestRef.current.resyncChannel(selectedChannelIdRef.current);
     },
@@ -1036,6 +1038,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     onVoiceMove: onVoiceMovePush,
     onVoiceKicked: voiceKickedUx.onVoiceKickedPush,
     onChannelsChanged: () => {
+      window.dispatchEvent(new CustomEvent(CHANNEL_ACCESS_CHANGED));
       invoke<Channel[]>("list_channels").then(setChannels).catch(() => {});
       void latestRef.current.loadAlliances();
     },
@@ -1681,7 +1684,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
               pingByHub={{ ...pingByHub, ...Object.fromEntries(awayHubs.away.map((u) => [u.hub_id, null])) }}
               hubNotifyMode={hubNotifyMode}
               lobbyHubIds={lobbyHubIds}
-              voiceHubId={voice.voiceHubId}
+              voiceHubId={voiceHub?.hub_id ?? null}
               onSwitchToDms={() => {
                 // While the hubs are still connecting the list comes with the home hubs.
                 if (hasActiveHub) loadConversations();
@@ -1831,6 +1834,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
             ) : (
               <>
                 <ChannelSidebarContainer
+                  hubConnected={hubConnected}
                   onRequestRemoveHub={(hubId) => removeHubConfirm.requestRemoveHub(hubId, hubs)}
                   onOpenSetupTemplates={() => setShowHubSetupWizard(true)}
                   view={view}
@@ -1946,6 +1950,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                   );
                 })()}
                 <ContentAreaContainer
+                  messageUnavailable={homeHubMissing(identityStatus) ? t("identity.needs_home_hub") : undefined}
                   cameras={cameras}
                   soundboardChipsByChannel={soundboardChipsByChannel}
                   allianceChannels={alliances.allianceChannels}

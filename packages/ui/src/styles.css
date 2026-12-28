@@ -2048,6 +2048,7 @@ button.crest-mark { cursor: pointer; }
   border-radius: 50%;
   background: var(--success);
 }
+.voice-footer-dot.down { background: var(--warning); }
 
 .user-actions .btn-icon-gear {
   width: 32px;

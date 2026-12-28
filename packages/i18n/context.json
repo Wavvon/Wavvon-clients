@@ -4899,5 +4899,38 @@
   },
   "voice.stage.camera_old_hub": {
     "note": "Tooltip of the disabled button that opens somebody's camera, on a hub of an older version"
+  },
+  "alliance.channel.banned": {
+    "note": "Why a channel of an allied hub is closed to the reader",
+    "placeholders": {
+      "hub": "the hub that owns the channel"
+    }
+  },
+  "alliance.role.base": {
+    "note": "Name of the base alliance role that everyone from an allied hub holds"
+  },
+  "composer.no_permission": {
+    "note": "In place of the message box placeholder, disabled"
+  },
+  "forum.list.no_permission": {
+    "note": "Tooltip of the disabled New post button"
+  },
+  "voice.join.no_permission": {
+    "note": "Tooltip of the disabled join button of a voice room"
+  },
+  "voice.camera.no_permission": {
+    "note": "Tooltip of the disabled camera button"
+  },
+  "voice.screen_share.no_permission": {
+    "note": "Tooltip of the disabled screen share button"
+  },
+  "voice.soundboard.no_permission": {
+    "note": "Tooltip of the disabled Soundboard button"
+  },
+  "message.ctx.kick_visitor": {
+    "note": "Why Kick is disabled for a visitor from an allied hub, shown after the word Kick",
+    "placeholders": {
+      "hub": "the hub the person is a member of"
+    }
   }
 }

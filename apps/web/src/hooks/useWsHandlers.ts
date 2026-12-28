@@ -7,7 +7,7 @@ import {
 } from "@platform";
 import type { WsHandlers } from "@platform";
 import { classifyHubRefusal, playMentionPing, playSound, takeAppJoin, appSessionKey } from "@wavvon/core";
-import { addressedToMe, CHANNEL_MEMBERS_CHANGED, CHANNEL_RESYNC, FORUM_CHANGED, notifyDelivery, POLL_DELETED, POLL_VOTES } from "@wavvon/ui";
+import { addressedToMe, CHANNEL_ACCESS_CHANGED, CHANNEL_MEMBERS_CHANGED, CHANNEL_RESYNC, FORUM_CHANGED, notifyDelivery, POLL_DELETED, POLL_VOTES } from "@wavvon/ui";
 import type { Channel, Message, User, Hub, MeInfo, VoiceParticipant, NotifyMode } from "@shared/types";
 import type { AppCloseEvent, AppLaunchEvent, AppOpenEvent, PresenceStatus } from "../types";
 import i18n from "@wavvon/i18n";
@@ -224,11 +224,8 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       onVoiceMovePush(raw);
     },
     onIdentityEvent: (e, hubId) => onIdentitySocketEvent(e, hubId),
-    onVoiceKicked: (raw) => {
-      const m = raw as { _hub_id?: string };
-      if (m._hub_id !== activeHubIdRef.current) return;
-      onVoiceKickedPush(raw);
-    },
+    // Whichever hub is open: it names the room.
+    onVoiceKicked: (raw) => onVoiceKickedPush(raw),
     onVoiceState: (raw) => {
       const m = raw as { _hub_id?: string; type?: string };
       if (m.type === "voice_joined" || m.type === "voice_participant_left") handleVideoMessage(raw as Record<string, unknown>);
@@ -241,6 +238,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
     },
     onScreenShare: (raw) => { onScreenShare(raw); },
     onStatusChange: (connected, hubId) => {
+      if (!connected && !getSession(hubId)) return;
       onStreamSocket(hubId, connected);
       onDmHubStatus(hubId, connected);
       const hubName = hubsRef.current.find((h) => h.hub_id === hubId)?.hub_name ?? "hub";
@@ -267,6 +265,8 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
         if (open) resyncChannel(open.id);
         try { activeSession().ws?.requestStreamList(); } catch {}
         watchViewedRoomRef.current();
+        fetchVoiceRoster().then(setVoicePartByChannel).catch(() => {});
+        window.dispatchEvent(new CustomEvent(CHANNEL_ACCESS_CHANGED));
       }
     },
     onError: (raw) => {
@@ -340,6 +340,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
     },
     onChannelsUpdated: (hubId) => {
       if (hubId !== activeHubIdRef.current) return;
+      window.dispatchEvent(new CustomEvent(CHANNEL_ACCESS_CHANGED));
       listChannels().then((list) => {
         setChannels(list);
       }).catch(() => {});

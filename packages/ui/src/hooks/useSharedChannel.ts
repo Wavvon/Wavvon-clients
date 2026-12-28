@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Channel } from "@wavvon/core";
 import type { AllianceSharedChannel, User } from "../types";
-import { CHANNEL_MEMBERS_CHANGED, membersAsUsers, type ChannelMember } from "../utils/channelMembers";
+import { CHANNEL_ACCESS_CHANGED, CHANNEL_MEMBERS_CHANGED, membersAsUsers, type ChannelMember } from "../utils/channelMembers";
 
 export interface SharedChannelDeps {
   /** The open channel. */
@@ -11,7 +11,7 @@ export interface SharedChannelDeps {
   /** The hub has `alliance.channels`. */
   supported: boolean;
   getMembers: (channelId: string) => Promise<ChannelMember[]>;
-  getPermissions: (channelId: string) => Promise<{ permissions: string[] }>;
+  getPermissions: (channelId: string) => Promise<{ permissions: string[]; is_owner?: boolean }>;
 }
 
 export interface SharedChannelState {
@@ -21,6 +21,9 @@ export interface SharedChannelState {
   /** What the reader may do in an allied channel, as its owner says; null in
    *  the hub's own channels, where the hub's roles decide. */
   permissions: ReadonlySet<string> | null;
+  /** What the reader may do in the open channel, whoever owns it, with its own
+   *  overrides applied; null while unknown and for the hub's owner. */
+  effective: ReadonlySet<string> | null;
 }
 
 /** What a channel shared in an alliance needs beyond the open hub's roster and
@@ -34,40 +37,49 @@ export function useSharedChannel(deps: SharedChannelDeps): SharedChannelState {
     () => allied || Object.values(allianceChannels).some((l) => l.some((c) => c.channel_id === id)),
     [allianceChannels, id, allied],
   );
+  const closed = !!channel?.allied && !channel.allied.accessible;
   const [members, setMembers] = useState<{ id: string; list: ChannelMember[] } | null>(null);
-  const [permissions, setPermissions] = useState<{ id: string; set: ReadonlySet<string> } | null>(null);
+  const [permissions, setPermissions] = useState<{ id: string; set: ReadonlySet<string>; owner: boolean } | null>(null);
   const depsRef = useRef(deps);
   depsRef.current = deps;
 
   useEffect(() => {
-    if (!id || !shared || !supported || !reachable) return;
+    if (!id || !reachable) return;
     let live = true;
     // Answers can cross: only the last question asked is written.
     let seq = 0;
     const read = () => {
       const mine = ++seq;
       const current = () => live && mine === seq;
-      depsRef.current.getMembers(id)
-        .then((list) => { if (current()) setMembers({ id, list }); })
-        .catch((e) => console.warn("[alliances] could not list the people of a channel:", e));
-      if (!allied) return;
+      if (shared && supported) {
+        depsRef.current.getMembers(id)
+          .then((list) => { if (current()) setMembers({ id, list }); })
+          .catch((e) => console.warn("[alliances] could not list the people of a channel:", e));
+      }
       depsRef.current.getPermissions(id)
-        .then((p) => { if (current()) setPermissions({ id, set: new Set(p.permissions) }); })
-        .catch((e) => console.warn("[alliances] could not read the permissions in a channel:", e));
+        .then((p) => { if (current()) setPermissions({ id, set: new Set(p.permissions), owner: !!p.is_owner }); })
+        .catch((e) => console.warn("could not read the permissions in a channel:", e));
     };
     read();
     const onChanged = (e: Event) => { if ((e as CustomEvent<string>).detail === id) read(); };
     window.addEventListener(CHANNEL_MEMBERS_CHANGED, onChanged);
+    window.addEventListener(CHANNEL_ACCESS_CHANGED, read);
     return () => {
       live = false;
       window.removeEventListener(CHANNEL_MEMBERS_CHANGED, onChanged);
+      window.removeEventListener(CHANNEL_ACCESS_CHANGED, read);
     };
   }, [id, shared, supported, reachable, allied]);
 
-  const list = shared && members?.id === id ? members!.list : null;
+  // Closed to the reader, its people are not theirs to see.
+  const list = shared && !closed && members?.id === id ? members!.list : null;
   const asUsers = useMemo(() => (list ? membersAsUsers(list, users) : null), [list, users]);
-  const held = permissions?.id === id ? permissions!.set : NONE;
-  return { members: asUsers, permissions: allied ? held : null };
+  const held = permissions?.id === id ? permissions : null;
+  return {
+    members: asUsers,
+    permissions: allied ? held?.set ?? NONE : null,
+    effective: held && !held.owner ? held.set : null,
+  };
 }
 
 const NONE: ReadonlySet<string> = new Set();

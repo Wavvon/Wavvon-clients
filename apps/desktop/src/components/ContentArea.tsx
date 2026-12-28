@@ -122,6 +122,8 @@ interface Props {
   /** Who can read the open channel, when it is shared; see useSharedChannel. */
   channelMembers?: User[] | null;
   channelPermissions?: ReadonlySet<string> | null;
+  effectivePermissions?: ReadonlySet<string> | null;
+  messageUnavailable?: string;
   publicKey: string | null;
   blockedUsers: Set<string>;
   knownDisplayNames: Set<string>;

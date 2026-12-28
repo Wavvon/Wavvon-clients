@@ -487,6 +487,7 @@ export default function App({ initialView }: AppProps = {}) {
     stopWhisperIfActive: () => {},
     receiveWhisper: () => {},
     whisperOptout: () => false,
+    onKicked: () => {},
     setVoiceChannelNameHint: () => {},
     clearVoiceChannelNameHint: () => {},
   });
@@ -505,6 +506,7 @@ export default function App({ initialView }: AppProps = {}) {
     stopWhisperIfActive: () => { if (whisper.isWhispering) whisper.stopWhisper(); },
     receiveWhisper: whisper.receiveWhisperEvent,
     whisperOptout: () => whisper.whisperOptout,
+    onKicked: (channelId) => voiceKickedUx.onVoiceKickedPush({ type: "voice_kicked", channel_id: channelId }),
     setVoiceChannelNameHint: (name) => voiceMoveUx.setVoiceChannelNameHint(name),
     clearVoiceChannelNameHint: () => voiceMoveUx.setVoiceChannelNameHint(null),
   };
@@ -604,8 +606,9 @@ export default function App({ initialView }: AppProps = {}) {
     handleStartShare, handleOpenHubStreams, handleWatchStream,
     handleStopWatchStream, onScreenShare, onStreamSocket,
   } = screenShare;
-  const visitSocketRef = useRef(onStreamSocket);
-  visitSocketRef.current = onStreamSocket;
+  const onVisitSocket = (linkId: string, open: boolean) => { onStreamSocket(linkId, open); hubConnection.markVisit(linkId, open); };
+  const visitSocketRef = useRef(onVisitSocket);
+  visitSocketRef.current = onVisitSocket;
 
   const hubsRef = useRef<Hub[]>([]);
   useEffect(() => { hubsRef.current = hubs; }, [hubs]);
@@ -1016,7 +1019,8 @@ export default function App({ initialView }: AppProps = {}) {
     onOpenActivity: activity.openPanel,
   });
   const whisperName = (pk: string) => users.find((u) => u.public_key === pk)?.display_name || pk.slice(0, 8);
-  const voiceHub = hubs.find((h) => h.hub_url === voice.voiceHubUrl) ?? null;
+  // An ally's room is entered from a hub of ours: that one shows we are in voice.
+  const voiceHub = hubs.find((h) => (voice.voiceVisitFrom ? h.hub_id === voice.voiceVisitFrom : h.hub_url === voice.voiceHubUrl)) ?? null;
 
   // addHub only points the session's active hub at the new one when there was
   // none, so for a second hub the React state said "new hub" while every
@@ -1447,6 +1451,7 @@ export default function App({ initialView }: AppProps = {}) {
       {userContextMenu && (
         <UserContextMenu
           user={userContextMenu.user}
+          activeHubId={activeHubId}
           publicKey={publicKey}
           can={can}
           canManageRoles={canManageRoles}
@@ -1510,6 +1515,7 @@ export default function App({ initialView }: AppProps = {}) {
       />
 
       <ChannelSidebarContainer
+        hubConnected={hubConnected}
         voice={voice}
         video={video}
         whisper={whisper}
@@ -1670,6 +1676,7 @@ export default function App({ initialView }: AppProps = {}) {
           );
         })()}
         <ContentArea
+          messageUnavailable={homeHubMissing(identityStatus) ? t("identity.needs_home_hub") : undefined}
           onShowChannel={activeHubSupports("channels.browse")
             ? (ch) => void handleSetChannelShown([ch.id], true).catch((e) => showNotice(String(e)))
             : undefined}
