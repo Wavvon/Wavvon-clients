@@ -6,6 +6,7 @@ import {
   keepHomeHubs,
   parsePairingCode,
   waitForPairingComplete,
+  publishLinkedDevice,
   PairingError,
   previewHubInfo,
   previewInvite,
@@ -246,6 +247,7 @@ export function IdentitySetupScreen({ variant = "initial", onComplete, onCancel 
       await keepHomeHubs(account.id, offer.home_hubs.map((url) => ({ url })));
       // The history the master sent is imported once this device reaches its home hub.
       if (paired.history?.length) await rememberPairedHistory(account.id, paired.history);
+      await publishLinkedDevice(account.id, paired.keys, offer.home_hubs);
       proceedAfterResolve(account, isNew);
     } catch (e) {
       if (!(e instanceof PairingError && e.kind === "aborted")) {

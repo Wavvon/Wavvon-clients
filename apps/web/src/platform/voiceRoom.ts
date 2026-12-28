@@ -25,6 +25,11 @@ export function currentRoom(): Voice | null {
   return current?.room ?? null;
 }
 
+/** Whether the room the user is in is carried by this hub. */
+export function roomIsOn(hubUrl: string): boolean {
+  return current?.hubUrl === hubUrl;
+}
+
 /** A call on the current room, with the failure a hub gives as `HubApiError`. */
 export function roomCall<T>(run: (room: Voice) => Promise<T>): Promise<T> {
   if (!current) return Promise.reject(new Error("not in a voice room"));

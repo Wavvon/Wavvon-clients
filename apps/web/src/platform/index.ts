@@ -111,6 +111,7 @@ export {
   refusePairingClaim,
   claimPairingOffer,
   waitForPairingComplete,
+  publishLinkedDevice,
   offerToTakeMaster,
   listMasterCandidates,
   transferMaster,

@@ -33,6 +33,8 @@ pub struct LoginOptions<'a> {
 pub enum LoginError {
     /// A new hub at a familiar address: never signed in to.
     HubIdentityChanged,
+    /// The hub answered and will not let this person in (403), in its words.
+    Refused(String),
     Failed(String),
 }
 
@@ -48,12 +50,16 @@ impl From<LoginError> for String {
             LoginError::HubIdentityChanged => {
                 "the hub presents a key its saved one never endorsed".to_string()
             }
-            LoginError::Failed(msg) => msg,
+            LoginError::Refused(msg) | LoginError::Failed(msg) => msg,
         }
     }
 }
 
 impl AuthCredentials {
+    pub fn new(identity: SdkIdentity) -> Self {
+        Self { identity }
+    }
+
     /// This device's subkey: what a hub sees it sign with.
     pub fn subkey_pubkey(&self) -> String {
         self.identity.public_key_hex()
@@ -78,6 +84,30 @@ impl AuthCredentials {
             certification_provider: Some(provider),
             http: Some(http.clone()),
             ..Default::default()
+        }
+    }
+
+    /// Publishes this device's DM key on the first of `home_hubs` that takes it,
+    /// which hands it to the others. Until then nobody can write to it.
+    pub async fn publish_device_key(
+        &self,
+        home_hubs: &[String],
+        http: &reqwest::Client,
+        store: std::sync::Arc<dyn wavvon_sdk::StateStore>,
+    ) {
+        for hub in home_hubs {
+            let mut connect = self.connect_options(http, LoginOptions::default());
+            connect.store = Some(store.clone());
+            connect.retry.max_attempts = 1;
+            let publish = async {
+                let client = Client::connect(hub, self.identity.clone(), connect).await?;
+                client.devices().ensure_published().await
+            };
+            match tokio::time::timeout(ATTEMPT_TIMEOUT, publish).await {
+                Ok(Ok(_)) => return,
+                Ok(Err(e)) => eprintln!("identity: {hub} did not take the new device's key: {e}"),
+                Err(_) => eprintln!("identity: {hub} did not answer the new device"),
+            }
         }
     }
 
@@ -149,6 +179,9 @@ impl AuthCredentials {
             .await
             .map_err(|e| match e {
                 Error::HubIdentityChanged { .. } => LoginError::HubIdentityChanged,
+                Error::Status {
+                    status: 403, body, ..
+                } => LoginError::Refused(body),
                 // The hub's own words, without the status in front.
                 Error::Status { body, .. } if !body.trim().is_empty() => failed(body),
                 other => failed(other.to_string()),
@@ -161,7 +194,5 @@ impl AuthCredentials {
 
 /// The active account's credentials.
 pub fn load_active_credentials() -> Result<AuthCredentials, String> {
-    Ok(AuthCredentials {
-        identity: crate::accounts::active_identity()?,
-    })
+    Ok(AuthCredentials::new(crate::accounts::active_identity()?))
 }

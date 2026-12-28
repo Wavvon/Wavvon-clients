@@ -314,7 +314,7 @@ export { createIdbPackageStore, createMemoryPackageStore, newPackageId, bytesToB
 export type { PackageStore, StoredPackage } from "./themes/packageStore";
 export { deviceThemeStore, themesForArchive, restoreThemes } from "./themes/themeStore";
 export type { ThemeStore, ArchiveTheme, RestoredTheme } from "./themes/themeStore";
-export { useThemes, primeHubTheme, hubThemeWanted } from "./hooks/useThemes";
+export { useThemes, primeHubTheme, hubThemeWanted, APPEARANCE_KEY } from "./hooks/useThemes";
 export type { ThemesController, UseThemesOptions } from "./hooks/useThemes";
 export {
   deviceLanguageStore,

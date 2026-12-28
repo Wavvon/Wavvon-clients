@@ -19,7 +19,7 @@ import type { HubTheme } from "../themes/hubTheme";
 // Shared by web and desktop. Device-wide: installed packages in IndexedDB,
 // the choice (`themeId`, `mode`) in localStorage under the synced
 // "wavvon:appearance" key.
-const APPEARANCE_KEY = "wavvon:appearance";
+export const APPEARANCE_KEY = "wavvon:appearance";
 
 interface Appearance {
   mode: SchemeMode;
@@ -165,6 +165,12 @@ export function useThemes(store: ThemeStore, opts: UseThemesOptions = {}) {
     localStorage.setItem(APPEARANCE_KEY, JSON.stringify(next));
   }, []);
 
+  /** Another device's choice was just put in storage. */
+  const reload = useCallback(() => {
+    latest.current = readAppearance();
+    setAppearance(latest.current);
+  }, []);
+
   const select = useCallback((themeId: string | null) => persist({ ...latest.current, themeId }), [persist]);
   const setUserLayout = useCallback(
     (key: LayoutKey, value: string | null) => {
@@ -211,7 +217,7 @@ export function useThemes(store: ThemeStore, opts: UseThemesOptions = {}) {
     [store, persist],
   );
 
-  return { themes, active, preview: preview?.pkg ?? null, startPreview, discardPreview, keepPreview, mode: appearance.mode, userLayout: appearance.layout, soundVolume: appearance.soundVolume, setSoundVolume: setSoundVolumeChoice, systemDark, select, setMode, hubTheme, setHubTheme, hubThemesOn, setHubThemesOn, setUserLayout, saveTheme: save, remove };
+  return { themes, active, preview: preview?.pkg ?? null, startPreview, discardPreview, keepPreview, mode: appearance.mode, userLayout: appearance.layout, soundVolume: appearance.soundVolume, setSoundVolume: setSoundVolumeChoice, systemDark, reload, select, setMode, hubTheme, setHubTheme, hubThemesOn, setHubThemesOn, setUserLayout, saveTheme: save, remove };
 }
 
 export type ThemesController = ReturnType<typeof useThemes>;

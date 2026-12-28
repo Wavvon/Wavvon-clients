@@ -317,17 +317,22 @@ pub(crate) fn remove_hub(hub_id: String, state: State<'_, AppState>) -> Result<(
 /// were no hubs at all.
 #[derive(serde::Serialize)]
 pub(crate) struct UnreachableHub {
+    hub_id: String,
     hub_name: String,
     hub_url: String,
     error: String,
+    /// It answered, and `error` is why it will not let this person in.
+    refused: bool,
 }
 
 impl UnreachableHub {
     pub(crate) fn of(hub: &SavedHub, error: String) -> Self {
         UnreachableHub {
+            hub_id: hub.hub_id.clone(),
             hub_name: hub.hub_name.clone(),
             hub_url: hub.hub_url.clone(),
             error,
+            refused: false,
         }
     }
 }
@@ -400,7 +405,7 @@ pub(crate) async fn connect_saved_hub(
     .await
     {
         Ok(_) => Ok(()),
-        Err(LoginError::Failed(error)) => Err(error),
+        Err(LoginError::Refused(error) | LoginError::Failed(error)) => Err(error),
         // The next start offers it again as the new hub it is.
         Err(LoginError::HubIdentityChanged) => Err("the hub was reinstalled".to_string()),
     }
@@ -420,7 +425,7 @@ pub(crate) async fn auto_connect_saved(
         // us there as a stranger and file it under the old hub's name, so the
         // SDK refuses and it is forgotten instead, offered to the member as a
         // new hub. Any other failure (a 429 included) keeps the hub saved.
-        let error = match connect_hub(
+        let (error, refused) = match connect_hub(
             hub.hub_url.clone(),
             None,
             None,
@@ -439,7 +444,8 @@ pub(crate) async fn auto_connect_saved(
                 });
                 continue;
             }
-            Err(LoginError::Failed(error)) => error,
+            Err(LoginError::Refused(error)) => (error, true),
+            Err(LoginError::Failed(error)) => (error, false),
         };
         {
             // A hub that no longer lets us in still answers the public read,
@@ -455,7 +461,10 @@ pub(crate) async fn auto_connect_saved(
                     path,
                 ));
             }
-            unreachable.push(UnreachableHub::of(hub, error));
+            unreachable.push(UnreachableHub {
+                refused,
+                ..UnreachableHub::of(hub, error)
+            });
         }
     }
 

@@ -1,3 +1,4 @@
+import { roomIsOn } from "../voiceRoom";
 import { hubCall, hubCallWithToken, HubApiError } from "../http";
 import { readInfo, readPublic } from "../publicHub";
 import type { HubLanguagesInfo, HubThemeRef } from "@wavvon/ui";
@@ -435,6 +436,9 @@ export async function reauthorizeHub(
     }
     throw e;
   }
+  // A room on this socket ends with it. The SDK is reconnecting already and
+  // joins the room again.
+  if (roomIsOn(s.hub_url) && s.ws?.isRetrying()) return;
   const { token, scope, canonicalPubkey } = await loginToHub(client);
 
   s.ws?.close();

@@ -93,8 +93,8 @@ setFriendRestorer(async (policy) => {
   rememberPolicyFriends(policy.factors.filter((f) => f.kind === "friend").map((f) => acceptedFriend(notes[f.factor_id]?.friendId ?? "")));
 });
 
-function sendGuardian(conversationId: string, content: string, guardian: DmGuardian): Promise<unknown> {
-  return sendIds.send(`dm-item/${conversationId}`, guardian, (id) => invoke("send_dm_guardian", { id, conversationId, content, guardian }));
+function sendGuardian(conversationId: string, content: string, guardian: DmGuardian): Promise<number> {
+  return sendIds.send(`dm-item/${conversationId}`, guardian, (id) => invoke<number>("send_dm_guardian", { id, conversationId, content, guardian }));
 }
 
 /** Where a friend is reached, as our home hub holds it; none for one local there. */
@@ -109,10 +109,11 @@ export async function inviteGuardian(friendId: string, name: string): Promise<vo
   const hubUrl = await friendAddress(friendId);
   const conv = await invoke<Conversation>("create_conversation", { members: [friendId], memberHubs: hubUrl ? { [friendId]: hubUrl } : undefined });
   const guardian: DmGuardian = { type: "invitation", identity_id: me };
-  await sendGuardian(conv.id, i18n.t("identity.guardian_invite.dm.invitation"), guardian).catch((e: unknown) => {
+  // The hub's time: the answer is dated by the hub too.
+  const invitedAt = await sendGuardian(conv.id, i18n.t("identity.guardian_invite.dm.invitation"), guardian).catch((e: unknown) => {
     throw sendError(e);
   });
-  save(GUARDIAN_INVITES_KEY, { ...invites(), [friendId]: { name, conversationId: conv.id, invitedAt: Math.floor(Date.now() / 1000) } });
+  save(GUARDIAN_INVITES_KEY, { ...invites(), [friendId]: { name, conversationId: conv.id, invitedAt } });
 }
 
 export function forgetGuardianInvite(friendId: string): void {

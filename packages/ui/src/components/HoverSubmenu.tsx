@@ -25,7 +25,8 @@ export function HoverSubmenu({ trigger, children, triggerClassName }: Props) {
     const top = Math.max(0, Math.min(rect.top, window.innerHeight - height - 8));
     if (rect.right + submenuWidth <= window.innerWidth) setAt({ top, left: rect.right });
     else if (rect.left >= submenuWidth) setAt({ top, right: window.innerWidth - rect.left });
-    else setAt({ top: rect.bottom, left: rect.left });
+    // No room on either side: over the menu, whole.
+    else setAt({ top: Math.max(0, Math.min(rect.bottom, window.innerHeight - height - 8)), left: Math.max(0, Math.min(rect.left, window.innerWidth - submenuWidth - 8)) });
   }
 
   function handleKeyDown(e: React.KeyboardEvent) {

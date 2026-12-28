@@ -1,4 +1,4 @@
-import { VoiceError, type AudioFrame, type Participant, type Voice, type VoiceEvent, type Zone } from '@wavvon/sdk';
+import { type AudioFrame, type Participant, type Voice, type VoiceEvent, type Zone } from '@wavvon/sdk';
 import { getScoped, setScoped } from '../utils/accountScope';
 import { nextPlayoutStart } from './voicePlayout';
 import { lossPercent, trackPacket, type LossTracker } from './connectionStats';
@@ -63,8 +63,8 @@ export function computeAttenuation(dist: number, cfg: VoiceZoneAttenuation): num
 }
 
 export interface VoiceSessionHandlers {
-  /** The room is gone from under the session (the data channel closed, the
-   *  encoder failed, a rejoin did not come back). */
+  /** The room is gone from under the session (the encoder failed, the audio
+   *  connection was lost for good, a rejoin did not come back). */
   onClose: () => void;
   /** Local speech edges, from the detector: the room's own speaking report to
    *  the hub follows what is actually sent. */
@@ -144,6 +144,7 @@ export class VoiceSession {
   private muted = false;
   private deafened = false;
   private closed = false;
+  private kicked = false;
   private room: Voice | null = null;
   private gainNodes: Map<number, GainNode> = new Map();
   private senderIdToPubkey: Map<number, string> = new Map();
@@ -221,6 +222,8 @@ export class VoiceSession {
         this.onRoomEvent(ev);
       }
     } catch { /* the room ended */ }
+    // A kick has its own notice, and whoever shows it leaves the room.
+    if (!this.closed && !this.kicked) this.handlers.onClose();
   }
 
   private onRoomEvent(ev: VoiceEvent): void {
@@ -237,10 +240,8 @@ export class VoiceSession {
       case 'position':
         this.handlePositionUpdated(ev.zoneId, ev.publicKey, ev.position);
         break;
-      case 'error':
-        // Refusals of single requests (a zone, a position) are the caller's
-        // to show; only a room that lost its transport is over.
-        if (ev.error instanceof VoiceError && ev.error.kind === 'transport' && !this.closed) this.handlers.onClose();
+      case 'kicked':
+        this.kicked = true;
         break;
     }
     this.handlers.onRoomEvent?.(ev);
@@ -337,7 +338,8 @@ export class VoiceSession {
           this.room?.receive(msg.data);
           break;
         case 'closed':
-          this.room?.channelClosed();
+          if (this.started) this.room?.channelClosed();
+          else this.workerStart?.reject(new Error('Voice channel closed before it opened'));
           break;
         case 'transmitting':
           this.room?.setSpeaking(msg.on);

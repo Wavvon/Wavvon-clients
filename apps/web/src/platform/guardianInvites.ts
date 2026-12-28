@@ -139,12 +139,13 @@ export async function inviteGuardian(friendId: string, name: string): Promise<vo
   const keys = await ownKeys();
   const hubUrl = await friendAddress(friendId);
   const conv = await createConversation(friendId, hubUrl ? { hubUrl } : undefined);
-  await sendDmMessage(conv.id, {
+  // The hub's time: the answer is dated by the hub too.
+  const invitedAt = await sendDmMessage(conv.id, {
     content: i18n.t("identity.guardian_invite.dm.invitation"),
     guardian: { type: "invitation", identity_id: keys.identityId },
   });
   const all = read<StoredInvite>(INVITES_KEY);
-  all[friendId] = { name, conversationId: conv.id, invitedAt: Math.floor(Date.now() / 1000) };
+  all[friendId] = { name, conversationId: conv.id, invitedAt };
   write(INVITES_KEY, all);
 }
 

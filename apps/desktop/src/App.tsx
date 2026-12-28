@@ -42,6 +42,8 @@ import { startIdentityLayer } from "./identity/status";
 import { useSyncedFlag } from "./hooks/useSyncedFlag";
 import { useHubTrustSync } from "./hooks/useHubTrust";
 import { useStatusColoursSync } from "./hooks/useStatusColours";
+import { useSyncedLocal, MENTION_PING_KEY } from "./hooks/useSyncedLocal";
+import { resolveLanguage, setLanguage } from "@wavvon/i18n";
 import { useBlockedUsers } from "./hooks/useBlockedUsers";
 import { useActiveApps } from "./hooks/useActiveApps";
 import { useMiniAppVoiceBridge } from "./hooks/useMiniAppVoiceBridge";
@@ -92,7 +94,7 @@ import { ChannelSidebarContainer } from "./components/ChannelSidebarContainer";
 import { ContentAreaContainer } from "./components/ContentAreaContainer";
 import { fetchWithTimeout } from "./utils/fetchWithTimeout";
 import { conversationsOrNone } from "./utils/conversationsOrNone";
-import { WelcomeScreen, HubSuggestions, hubInterestsOrDefault } from "@wavvon/ui";
+import { WelcomeScreen, HubSuggestions, hubInterestsOrDefault, APPEARANCE_KEY, LANGUAGE_CHOICE_KEY } from "@wavvon/ui";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { setSwitchGuard } from "./accounts/store";
 import { DisplayNamePrompt } from "@wavvon/ui";
@@ -767,6 +769,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   // Saved hubs that did not answer at startup: `hubs` holds the connected ones only.
   const [unreachableHubs, setUnreachableHubs] = useState<AwayHub[]>([]);
   const showWelcome = startup === "done" && hubs.length === 0;
+  const refusedAtStart = unreachableHubs.find((u) => u.refused && !hubs.some((h) => h.hub_url === u.hub_url));
   const hubListReady = useSharedHubList({
     started: startup !== "loading",
     hubs,
@@ -906,6 +909,12 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
 
   useHubTrustSync(accountId);
   useStatusColoursSync(accountId);
+  useSyncedLocal(accountId, (key) => {
+    const raw = localStorage.getItem(key);
+    if (key === APPEARANCE_KEY) settingsProfile.themes.reload();
+    else if (key === LANGUAGE_CHOICE_KEY) void setLanguage(resolveLanguage(raw, navigator.language.slice(0, 2)));
+    else if (key === MENTION_PING_KEY) channelMessages.setMentionPingEnabled(raw !== "0");
+  });
   const [hideSilenced, setHideSilenced] = useSyncedFlag(accountId, "wavvon.hideSilenced");
   const [hideBirthdays, setHideBirthdays] = useSyncedFlag(accountId, "wavvon.hideBirthdays");
 
@@ -1148,7 +1157,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       try {
         const { hubs: allHubs, unreachable, reinstalled } = await invoke<{
           hubs: Hub[];
-          unreachable: { hub_name: string; hub_url: string; error: string }[];
+          unreachable: AwayHub[];
           reinstalled: { hub_name: string; hub_url: string }[];
         }>("auto_connect_saved");
         // Said once, and joining is the member's explicit act: adopting an
@@ -1167,10 +1176,12 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
         }
         // A hub that could not be reached is still saved; say so rather than
         // let it vanish, and never fall back to the welcome screen for it.
-        if (unreachable.length > 0) {
-          for (const h of unreachable) console.warn("Saved hub unreachable at startup:", h.hub_url, h.error);
-          setToast(t("app.hub_unreachable_at_start", { hub: unreachable.map((h) => h.hub_name || h.hub_url).join(", ") }));
-        }
+        for (const h of unreachable) console.warn("Saved hub unreachable at startup:", h.hub_url, h.error);
+        const names = (list: AwayHub[]) => list.map((h) => h.hub_name || h.hub_url).join(", ");
+        const silent = unreachable.filter((h) => !h.refused);
+        if (silent.length > 0) setToast(t("app.hub_unreachable_at_start", { hub: names(silent) }));
+        // With no other hub its panel shows instead.
+        else if (unreachable.length > 0 && allHubs.length > 0) setToast(t("hub.refused.body", { hub: names(unreachable) }));
         setUnreachableHubs(unreachable);
         setStartup(unreachable.length > 0 && allHubs.length === 0 ? "unreachable" : "done");
         if (allHubs.length > 0) {
@@ -1662,6 +1673,24 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
             // A hub that refuses or holds this person back shows its panel in
             // place of its channels, never in place of the direct messages,
             // which follow the person to every hub (Wavvon-clients#912).
+            ) : !hasActiveHub && refusedAtStart ? (
+              <HubRefusedPanel
+                key={refusedAtStart.hub_id}
+                hubName={refusedAtStart.hub_name}
+                refusal={classifyHubRefusal(403, refusedAtStart.error) ?? { kind: "other", reason: refusedAtStart.error }}
+                onRedeemInvite={async (code) => {
+                  const joined = await invoke<Hub>("add_hub", { hubUrl: refusedAtStart.hub_url, inviteCode: code });
+                  setHubs(await invoke<Hub[]>("list_hubs"));
+                  setActiveHubId(joined.hub_id);
+                }}
+                onRemoveHub={() => {
+                  void invoke("remove_hub", { hubId: refusedAtStart.hub_id }).then(() => {
+                    const left = unreachableHubs.filter((u) => u.hub_id !== refusedAtStart.hub_id);
+                    setUnreachableHubs(left);
+                    if (!left.length) setStartup("done");
+                  }, (e: unknown) => setError(String(e)));
+                }}
+              />
             ) : !hasActiveHub ? (
               startup === "loading" ? null : <div className="empty-state">
                 <p className="muted">{t("app.no_hubs")}</p>

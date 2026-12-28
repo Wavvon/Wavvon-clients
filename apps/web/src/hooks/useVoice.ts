@@ -256,6 +256,7 @@ export function useVoice({ publicKey, publicKeyRef, meInfoRef, showHubError, ref
           extRef.current.clearVoiceChannelNameHint();
           setSelfMuted(false);
           setSelfDeafened(false);
+          showHubError(i18n.t("voice.connection_lost"));
         },
         onSpeaking: (speaking) => {
           // The hub tells everyone else; your own row lights from the local
