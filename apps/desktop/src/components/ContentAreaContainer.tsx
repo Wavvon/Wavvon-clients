@@ -76,7 +76,7 @@ interface Props {
 }
 
 const getChannelMembers = (channelId: string) => invoke<ChannelMember[]>("get_channel_members", { channelId });
-const getMyChannelPermissions = (channelId: string) => invoke<{ permissions: string[]; is_owner?: boolean }>("get_my_channel_permissions", { channelId });
+const getMyChannelPermissions = (channelId: string) => invoke<{ permissions: string[]; is_owner?: boolean; member_of_owner?: boolean }>("get_my_channel_permissions", { channelId });
 
 // Absorbs desktop's ContentArea call site (itself an app-local wrapper
 // around the shared ContentArea) the same way ChannelSidebarContainer
@@ -233,6 +233,7 @@ export function ContentAreaContainer({
         channelMembers={shared.members}
         channelPermissions={shared.permissions}
         effectivePermissions={shared.effective}
+        memberOfOwner={shared.memberOfOwner}
         messageUnavailable={messageUnavailable}
         publicKey={publicKey}
         blockedUsers={blockedUsers}

@@ -4809,6 +4809,24 @@
       "max": "the hub's limit, e.g. 25 MB"
     }
   },
+  "alliance.channel.write_there": {
+    "note": "Under the messages of a shared alliance channel, and as the title of what is off in it, for somebody who is also a member of the hub that owns the channel.",
+    "placeholders": {
+      "hub": "Name of the hub that owns the channel"
+    }
+  },
+  "alliance.channel.open_there": {
+    "note": "Button beside that sentence: opens that hub.",
+    "placeholders": {
+      "hub": "Name of the hub that owns the channel"
+    }
+  },
+  "user.profile.alliance_role": {
+    "note": "On a person's card opened from a shared alliance channel, under the hub they belong to.",
+    "placeholders": {
+      "role": "Name of their alliance role"
+    }
+  },
   "alliance.channel.unreachable": {
     "note": "Under a shared alliance channel in the sidebar, and as the composer placeholder, when the hub that hosts the channel does not answer.",
     "placeholders": {

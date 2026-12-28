@@ -326,6 +326,7 @@ export function ContentArea(props: Props) {
         channelMembers={shared.members}
         channelPermissions={shared.permissions}
         effectivePermissions={shared.effective}
+        memberOfOwner={shared.memberOfOwner}
         messageUnavailable={props.messageUnavailable}
         publicKey={publicKey}
         blockedUsers={blockedUsers}

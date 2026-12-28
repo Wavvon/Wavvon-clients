@@ -5072,6 +5072,10 @@ select:focus-visible {
   color: var(--accent);
 }
 
+.message-sender.name-colored {
+  color: color-mix(in srgb, var(--role-color) 70%, var(--text));
+}
+
 .message-content {
   color: color-mix(in srgb, var(--text) 92%, var(--text-muted));
   font-size: 14px;

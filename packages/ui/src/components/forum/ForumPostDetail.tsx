@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useContext, useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { StoredAttachment } from "../StoredAttachment";
 import { isAttachmentRef } from "../../utils/attachments";
@@ -11,6 +11,7 @@ import { FORUM_CHANGED } from "../../utils/forumChanged";
 import { MessageContent } from "../MessageContent";
 import { AutoGrowTextarea } from "../profile/AutoGrowTextarea";
 import { EmojiPicker } from "../content/EmojiPicker";
+import { WritingOff, useWritingOff } from "../content/WritingOff";
 import type { ForumActions } from "./ForumView";
 import { PinIcon, LockIcon, CloseIcon, ReactionAddIcon, PaperclipIcon } from "../Icons";
 import { FormerMemberPillFor } from "../users/FormerMemberPill";
@@ -56,6 +57,7 @@ interface ReactionBarProps {
 
 function ReactionBar({ reactions, onToggle }: ReactionBarProps) {
   const { t } = useTranslation();
+  const off = useWritingOff();
   const [pickerOpen, setPickerOpen] = useState(false);
 
   const shown = reactions.filter((r) => r.count > 0);
@@ -68,7 +70,7 @@ function ReactionBar({ reactions, onToggle }: ReactionBarProps) {
             key={r.emoji}
             className={`reaction-chip${r.me ? " active" : ""}`}
             onClick={() => onToggle(r.emoji, r.me)}
-            title={r.me ? t("forum.reaction.remove") : t("forum.reaction.add")}
+            {...off(r.me ? t("forum.reaction.remove") : t("forum.reaction.add"))}
           >
             {r.emoji} {r.count}
           </button>
@@ -78,7 +80,7 @@ function ReactionBar({ reactions, onToggle }: ReactionBarProps) {
         <button
           className="btn-ghost reaction-add-btn"
           onClick={() => setPickerOpen((v) => !v)}
-          title={t("forum.reaction.add")}
+          {...off(t("forum.reaction.add"))}
           aria-label={t("forum.reaction.add")}
         >
           <ReactionAddIcon size={15} />
@@ -140,7 +142,8 @@ export function ForumPostDetail({
   forumRequireTag, users, hubUrl, canAttach,
 }: Props) {
   const { t } = useTranslation();
-  const noReply = canReply ? undefined : t("composer.no_permission");
+  const off = useWritingOff();
+  const noReply = useContext(WritingOff) ?? (canReply ? undefined : t("composer.no_permission"));
   const [post, setPost] = useState<PostDetail | null>(null);
   const [loading, setLoading] = useState(true);
   // The post could not be read, or could not be read again.
@@ -407,10 +410,10 @@ export function ForumPostDetail({
           <div className="forum-post-actions">
             {canModerate && (
               <>
-                <button className="btn-secondary" onClick={handlePin}>
+                <button className="btn-secondary" {...off()} onClick={handlePin}>
                   {post.is_pinned ? t("forum.detail.unpin") : t("forum.detail.pin")}
                 </button>
-                <button className="btn-secondary" onClick={handleLock}>
+                <button className="btn-secondary" {...off()} onClick={handleLock}>
                   {post.is_locked ? t("forum.detail.unlock") : t("forum.detail.lock")}
                 </button>
               </>
@@ -419,6 +422,7 @@ export function ForumPostDetail({
               <>
                 <button
                   className="btn-secondary"
+                  {...off()}
                   onClick={() => {
                     if (editingPostBody === null) {
                       setEditingPostBody(post.body ?? "");
@@ -431,7 +435,7 @@ export function ForumPostDetail({
                 >
                   {t("forum.detail.edit")}
                 </button>
-                <button className="btn-secondary danger" onClick={handleDeletePost}>{t("forum.detail.delete")}</button>
+                <button className="btn-secondary danger" {...off()} onClick={handleDeletePost}>{t("forum.detail.delete")}</button>
               </>
             )}
           </div>
@@ -621,6 +625,7 @@ function ForumReplyRow({
   refused, users, hubUrl,
 }: ReplyRowProps) {
   const { t } = useTranslation();
+  const off = useWritingOff();
   const quotedReply = reply.reply_to_id ? replies.find((r) => r.id === reply.reply_to_id) : null;
   const isEditing = editingId === reply.id;
 
@@ -666,13 +671,13 @@ function ForumReplyRow({
             onToggle={onReaction}
           />
           <div className="forum-reply-actions">
-            <button className="btn-ghost" onClick={() => onReplyTo(reply.id)}>
+            <button className="btn-ghost" {...off()} onClick={() => onReplyTo(reply.id)}>
               {replyingTo === reply.id ? t("forum.detail.cancel_reply") : t("forum.detail.reply")}
             </button>
             {(canModerate || reply.author_pubkey === publicKey) && (
               <>
-                <button className="btn-ghost" onClick={() => onEditStart(reply)}>{t("forum.detail.edit")}</button>
-                <button className="btn-ghost danger" onClick={() => onDelete(reply.id)}>{t("forum.detail.delete")}</button>
+                <button className="btn-ghost" {...off()} onClick={() => onEditStart(reply)}>{t("forum.detail.edit")}</button>
+                <button className="btn-ghost danger" {...off()} onClick={() => onDelete(reply.id)}>{t("forum.detail.delete")}</button>
               </>
             )}
           </div>

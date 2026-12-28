@@ -123,6 +123,7 @@ interface Props {
   channelMembers?: User[] | null;
   channelPermissions?: ReadonlySet<string> | null;
   effectivePermissions?: ReadonlySet<string> | null;
+  memberOfOwner?: boolean;
   messageUnavailable?: string;
   publicKey: string | null;
   blockedUsers: Set<string>;

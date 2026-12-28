@@ -149,6 +149,15 @@ export async function launchDesktopApp(opts?: {
     page,
     home,
     async close(opts) {
+      // Opened again by the same person: closed as they would, by its window,
+      // or the last things it wrote to localStorage are lost.
+      if (opts?.keepHome) {
+        for (const pid of appPids()) {
+          if (preexisting.has(pid)) continue;
+          try { execFileSync("taskkill", ["/pid", String(pid)], { stdio: "ignore" }); } catch { /* already gone */ }
+        }
+        await waitForPortFree(port, 10_000);
+      }
       await browser.close().catch(() => {});
       kill();
       // The next spec file launches as soon as this returns, and it refuses to

@@ -50,7 +50,7 @@ export function useScreenShare({ activeHubIdRef, showHubError, room, visitRoom, 
     };
   }, []);
   const resyncRef = useRef<() => void>(() => {});
-  const [liveStreams, setLiveStreams] = useState<(ActiveStream & { channel_id: string })[]>([]);
+  const [liveStreams, setLiveStreams] = useState<(ActiveStream & { channel_id: string; from?: string })[]>([]);
   const [openedIds, setOpenedIds] = useState<Set<string>>(new Set());
   // Opened, by stream id. A live keeps playing while another hub is open.
   const requested = useRef<Map<string, Watched>>(new Map());
@@ -320,7 +320,7 @@ export function useScreenShare({ activeHubIdRef, showHubError, room, visitRoom, 
       const ev = m as unknown as ActiveStream & { channel_id: string; _hub_id: string };
       setLiveStreams((prev) => {
         if (prev.some((s) => s.stream_id === ev.stream_id)) return prev;
-        return [...prev, { channel_id: ev.channel_id, stream_id: ev.stream_id, sharer_pubkey: ev.sharer_pubkey, kind: ev.kind, mime: ev.mime, has_audio: ev.has_audio }];
+        return [...prev, { channel_id: ev.channel_id, stream_id: ev.stream_id, sharer_pubkey: ev.sharer_pubkey, kind: ev.kind, mime: ev.mime, has_audio: ev.has_audio, from: ev._hub_id }];
       });
       // Keep the cross-channel discovery list live.
       if (here) setHubStreams((prev) => prev.some((s) => s.stream_id === ev.stream_id) ? prev : [...prev, {
@@ -330,8 +330,12 @@ export function useScreenShare({ activeHubIdRef, showHubError, room, visitRoom, 
       const streamId = m.stream_id as string;
       forget(streamId);
       setHubStreams((prev) => prev.filter((s) => s.stream_id !== streamId));
-    } else if (m.type === "hub_streams" && here) {
-      setHubStreams((m.streams as HubStreamInfo[]) ?? []);
+    } else if (m.type === "hub_streams") {
+      const listed = new Set(((m.streams as HubStreamInfo[]) ?? []).map((s) => s.stream_id));
+      // One that ended while this hub was away was never announced as over. One
+      // being watched may come from another hub, which says so itself.
+      setLiveStreams((prev) => prev.filter((s) => s.from !== m._hub_id || listed.has(s.stream_id) || requested.current.has(s.stream_id)));
+      if (here) setHubStreams((m.streams as HubStreamInfo[]) ?? []);
     }
     return false;
   }

@@ -255,6 +255,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       if (connected) {
         // Entering a hub says how to reach this person: their home hubs.
         void shareHomeHubs();
+        getSession(hubId)?.ws?.requestStreamList();
         // Presence is global: push this device's status to the hub that
         // just (re)connected, but only if the user ever picked one here —
         // a fresh device must not stomp a status set elsewhere.
@@ -274,7 +275,6 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
         // What happened while the socket was down never comes over it.
         const open = selectedChannelRef.current;
         if (open) resyncChannel(open.id);
-        try { activeSession().ws?.requestStreamList(); } catch {}
         watchViewedRoomRef.current();
         loadVoiceRoster().catch(() => {});
         window.dispatchEvent(new CustomEvent(CHANNEL_ACCESS_CHANGED));

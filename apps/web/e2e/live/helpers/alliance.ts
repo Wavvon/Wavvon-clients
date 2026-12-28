@@ -260,8 +260,9 @@ export async function seesCameraFromOutside(viewer: Page, owner: Page, name: str
   await expect(tile.locator(".cam-badge")).toHaveCount(0, { timeout: 10_000 });
 }
 
-export async function shareScreen(page: Page): Promise<void> {
+export async function shareScreen(page: Page, withTheHub = false): Promise<void> {
   await page.getByRole("button", { name: "Share screen" }).click();
+  if (withTheHub) await page.getByRole("dialog").getByText("Anyone in the hub", { exact: false }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Share", exact: true }).click({ timeout: 30_000 });
 }
 

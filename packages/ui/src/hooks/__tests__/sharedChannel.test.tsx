@@ -35,6 +35,13 @@ it("takes an allied channel's people and permissions from the hub, and again whe
   expect(state.members).toHaveLength(2);
 });
 
+it("knows a member of the hub that owns the channel", async () => {
+  await show({ ...base(), getPermissions: async () => ({ permissions: ["messages.read"], member_of_owner: true }) });
+  expect(state.memberOfOwner).toBe(true);
+  await show(base());
+  expect(state.memberOfOwner).toBe(false);
+});
+
 it("grants nothing in an allied channel whose permissions are not known yet", async () => {
   await show({ ...base(), getPermissions: () => new Promise(() => {}) });
   expect(state.permissions!.size).toBe(0);

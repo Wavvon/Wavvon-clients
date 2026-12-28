@@ -77,6 +77,8 @@ interface Props {
   channelId?: string;
   /** The hub they are a member of, when it is not the open one. */
   fromHub?: string | null;
+  /** The alliance role the shared channel lists them under. */
+  allianceRole?: string | null;
   onClose: () => void;
   /** Resolves a key to a member's name, for "by whom" on a former member's card. */
   memberName?: (pubkey: string) => string | null;
@@ -102,7 +104,7 @@ function loadRoleCategories(hubId: string, listRoleCategories: (hubId: string) =
   return cached;
 }
 
-export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, channelId, fromHub, onClose, memberName, onStartConversation, messageUnavailable }: Props) {
+export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, channelId, fromHub, allianceRole, onClose, memberName, onStartConversation, messageUnavailable }: Props) {
   useCloseOnEscape(onClose);
   const { t } = useTranslation();
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -264,6 +266,7 @@ export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, channe
                 {pubkey.slice(0, 16)}…{pubkey.slice(-8)}
               </div>
               {fromHub && <div className="muted" style={{ fontSize: "var(--text-sm)" }}>{t("user.profile.from_hub", { hub: fromHub })}</div>}
+              {allianceRole && <div className="muted" style={{ fontSize: "var(--text-sm)" }}>{t("user.profile.alliance_role", { role: allianceRole })}</div>}
               {profile.crest && <div className="profile-card-crest"><CrestMark crest={profile.crest} size={24} /></div>}
             </div>
 

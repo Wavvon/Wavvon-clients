@@ -11,7 +11,7 @@ export interface SharedChannelDeps {
   /** The hub has `alliance.channels`. */
   supported: boolean;
   getMembers: (channelId: string) => Promise<ChannelMember[]>;
-  getPermissions: (channelId: string) => Promise<{ permissions: string[]; is_owner?: boolean }>;
+  getPermissions: (channelId: string) => Promise<{ permissions: string[]; is_owner?: boolean; member_of_owner?: boolean }>;
 }
 
 export interface SharedChannelState {
@@ -24,6 +24,9 @@ export interface SharedChannelState {
   /** What the reader may do in the open channel, whoever owns it, with its own
    *  overrides applied; null while unknown and for the hub's owner. */
   effective: ReadonlySet<string> | null;
+  /** The reader is a member of the hub that owns the channel, which takes what
+   *  they write only from themselves. */
+  memberOfOwner: boolean;
 }
 
 /** What a channel shared in an alliance needs beyond the open hub's roster and
@@ -39,7 +42,7 @@ export function useSharedChannel(deps: SharedChannelDeps): SharedChannelState {
   );
   const closed = !!channel?.allied && !channel.allied.accessible;
   const [members, setMembers] = useState<{ id: string; list: ChannelMember[] } | null>(null);
-  const [permissions, setPermissions] = useState<{ id: string; set: ReadonlySet<string>; owner: boolean } | null>(null);
+  const [permissions, setPermissions] = useState<{ id: string; set: ReadonlySet<string>; owner: boolean; atOwner: boolean } | null>(null);
   const depsRef = useRef(deps);
   depsRef.current = deps;
 
@@ -57,7 +60,7 @@ export function useSharedChannel(deps: SharedChannelDeps): SharedChannelState {
           .catch((e) => console.warn("[alliances] could not list the people of a channel:", e));
       }
       depsRef.current.getPermissions(id)
-        .then((p) => { if (current()) setPermissions({ id, set: new Set(p.permissions), owner: !!p.is_owner }); })
+        .then((p) => { if (current()) setPermissions({ id, set: new Set(p.permissions), owner: !!p.is_owner, atOwner: !!p.member_of_owner }); })
         .catch((e) => console.warn("could not read the permissions in a channel:", e));
     };
     read();
@@ -91,6 +94,7 @@ export function useSharedChannel(deps: SharedChannelDeps): SharedChannelState {
     members: asUsers,
     permissions: allied ? held?.set ?? NONE : null,
     effective: held && !held.owner ? held.set : null,
+    memberOfOwner: !!held?.atOwner,
   };
 }
 

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { expectInHub, uniqueName } from "./helpers/live";
-import { hostHub, memberOn, message, NO_ALLIANCE, openChannel, person, row, say, thirdHub, WORLD } from "./helpers/alliance";
+import { expectInRoom, hostHub, memberOn, message, NO_ALLIANCE, openChannel, person, row, say, shareScreen, thirdHub, WORLD } from "./helpers/alliance";
 
 // P71b — someone who is a member of two allied hubs has each shared channel
 // twice and reads it once; and what stays of people and channels when a hub is
@@ -119,5 +119,98 @@ test("a hub that is down when the page starts says so and opens when it is back"
     await expect(dana.page.getByRole("heading", { name: `${w.host.name} is not answering` })).toHaveCount(0);
   } finally {
     await dana.context.close();
+  }
+});
+
+test("a device that knows only the guest hub reads, and is told where to write", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const w = WORLD!;
+  const dana = await memberOn(browser, w.third, uniqueName("Dana"));
+  const before = await dana.context.storageState({ indexedDB: true });
+  const reason = `You are a member of ${w.host.name}: open this channel there to write`;
+  const other = await browser.newContext({ storageState: before });
+  try {
+    await alsoJoins(dana.page, w.host);
+    await openChannel(dana.page, w.text.name);
+    const text = uniqueName("mine");
+    await say(dana.page, text);
+
+    const page = await other.newPage();
+    await page.goto("/");
+    await expect(row(page, w.text.name)).toBeEnabled({ timeout: 30_000 });
+    await openChannel(page, w.text.name);
+    await expect(message(page, text)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole("status").filter({ hasText: reason })).toBeVisible();
+    await expect(page.locator('form[aria-label="Compose message"] input[type=text]')).toBeDisabled();
+    await message(page, text).hover();
+    const bar = message(page, text).getByRole("toolbar");
+    for (const b of [/Reply/, /Edit message/, /Delete message/]) {
+      await expect(bar.getByRole("button", { name: b })).toBeDisabled();
+      await expect(bar.getByRole("button", { name: b })).toHaveAttribute("title", reason);
+    }
+    await expect(bar.locator(".reaction-add-btn")).toBeDisabled();
+    await page.screenshot({ path: "test-results/write-there.png" });
+
+    await openChannel(page, w.forum.name);
+    await expect(page.locator(".forum-new-post")).toBeDisabled();
+    await expect(page.locator(".forum-new-post")).toHaveAttribute("title", reason);
+
+    await page.getByRole("button", { name: `Open ${w.host.name}` }).click();
+    await expect(page.getByRole("dialog").getByRole("textbox").first()).toHaveValue(new RegExp(new URL(w.host.url).host));
+    await page.getByRole("dialog").getByRole("textbox").first().press("Enter");
+    await expect(tab(page, w.host.url)).toHaveAttribute("aria-selected", "true", { timeout: 30_000 });
+    await openChannel(page, w.text.name);
+    await say(page, uniqueName("from the other device"));
+
+    // The client the guest hub serves knows no other hub: it opens the owner's own.
+    if ((await fetch(`${w.third.url}/index.html`)).ok) {
+      const origins = before.origins.map((o) => ({ ...o, origin: new URL(w.third.url).origin }));
+      const served = await browser.newContext({ storageState: { cookies: [], origins }, baseURL: w.third.url });
+      try {
+        const own = await served.newPage();
+        await own.goto("/");
+        await expect(row(own, w.text.name)).toBeEnabled({ timeout: 30_000 });
+        await openChannel(own, w.text.name);
+        await expect(own.locator('form[aria-label="Compose message"] input[type=text]')).toHaveAttribute("placeholder", reason);
+        const popup = own.waitForEvent("popup");
+        await own.getByRole("button", { name: `Open ${w.host.name}` }).click();
+        expect(new URL((await popup).url()).origin).toBe(new URL(w.host.url).origin);
+        await own.screenshot({ path: "test-results/hub-build.png" });
+      } finally {
+        await served.close();
+      }
+    }
+  } finally {
+    await other.close();
+    await dana.context.close();
+  }
+});
+
+test("a share that ends while the guest hub is down is not live when it is back", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const w = WORLD!;
+  const ada = await memberOn(browser, w.host, uniqueName("Ada"));
+  const cam = await memberOn(browser, w.third, uniqueName("Cam"));
+  const live = cam.page.locator(".live-chip");
+  try {
+    await openChannel(ada.page, w.voice.name);
+    await openChannel(cam.page, w.voice.name);
+    await row(ada.page, w.voice.name).dblclick();
+    await expectInRoom(ada.page, w.voice.name);
+    await shareScreen(ada.page, true);
+    await expect(live).toHaveCount(1, { timeout: 30_000 });
+    await thirdHub("stop");
+    try {
+      await ada.page.getByRole("button", { name: /Stop (sharing|screen)/i }).first().click();
+    } finally {
+      await thirdHub("start");
+    }
+    await expect(live).toHaveCount(0, { timeout: 60_000 });
+    // And a new one shows.
+    await shareScreen(ada.page, true);
+    await expect(live).toHaveCount(1, { timeout: 60_000 });
+  } finally {
+    await ada.context.close();
+    await cam.context.close();
   }
 });

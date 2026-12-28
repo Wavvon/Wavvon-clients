@@ -1,4 +1,5 @@
 import type { Reaction } from "../../types";
+import { useWritingOff } from "./WritingOff";
 import { useTranslation } from "react-i18next";
 
 export function MessageReactions({
@@ -10,6 +11,7 @@ export function MessageReactions({
   onToggle?: (emoji: string) => void;
 }) {
   const { t } = useTranslation();
+  const off = useWritingOff()(undefined);
   if (!reactions || reactions.length === 0) return null;
   return (
     <div className="message-reactions">
@@ -17,9 +19,9 @@ export function MessageReactions({
         <button
           key={r.emoji}
           className={`reaction-chip ${r.me ? "mine" : ""}`}
-          disabled={!onToggle}
+          disabled={!onToggle || off.disabled}
           onClick={() => onToggle?.(r.emoji)}
-          title={onToggle ? (r.me ? t("message.reaction.remove") : t("message.reaction.add")) : undefined}
+          title={off.title ?? (onToggle ? (r.me ? t("message.reaction.remove") : t("message.reaction.add")) : undefined)}
         >
           <span className="reaction-emoji">{r.emoji}</span>
           <span className="reaction-count">{r.count}</span>

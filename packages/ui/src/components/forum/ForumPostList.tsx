@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback } from "react";
+import { useContext, useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
+import { WritingOff } from "../content/WritingOff";
 import type { PostSummary, ForumTagDef, User } from "../../types";
 import { formatRelative, formatPubkey } from "@wavvon/core";
 import type { ForumActions } from "./ForumView";
@@ -34,6 +35,7 @@ interface Props {
 
 export function ForumPostList({ channelId, channelName, channelDescription, canCreatePost, publicKey, actions, onOpenPost, onNewPost, users }: Props) {
   const { t } = useTranslation();
+  const writingOff = useContext(WritingOff);
   const [posts, setPosts] = useState<PostSummary[]>([]);
   const [cursor, setCursor] = useState<string | undefined>(undefined);
   const [hasMore, setHasMore] = useState(false);
@@ -116,7 +118,7 @@ export function ForumPostList({ channelId, channelName, channelDescription, canC
             </button>
           ))}
         </div>
-        <button className="forum-new-post" disabled={!canCreatePost} title={canCreatePost ? undefined : t("forum.list.no_permission")} onClick={onNewPost}>{t("forum.list.new_post")}</button>
+        <button className="forum-new-post" disabled={!canCreatePost} title={writingOff ?? (canCreatePost ? undefined : t("forum.list.no_permission"))} onClick={onNewPost}>{t("forum.list.new_post")}</button>
       </div>
 
       <div className="forum-filters">

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { useWritingOff } from "./WritingOff";
 import { HoverSubmenu } from "../HoverSubmenu";
 import { REMIND_IN, remindDeadline } from "../../utils/savedMessages";
 import { askConfirm } from "../ConfirmDialog";
@@ -48,6 +49,7 @@ export function MessageContextMenu({
   onReport, onViewProfile, onToast, onMute, onKick, onBan, onTimeout,
 }: Props) {
   const { t } = useTranslation();
+  const off = useWritingOff();
   const menuRef = useRef<HTMLDivElement>(null);
   const remindLabels: Record<(typeof REMIND_IN)[number], string> = {
     "20m": t("remind.in_20m"),
@@ -117,7 +119,7 @@ export function MessageContextMenu({
         style={{ top: position.y, left: position.x, maxHeight: "80vh", overflowY: "auto" }}
         onClick={(e) => e.stopPropagation()}
       >
-        <button className="context-menu-item" onClick={pick(onReply)}>
+        <button className="context-menu-item" disabled={!!editDisabledReason} title={editDisabledReason} onClick={pick(onReply)}>
           {t("message.action.reply")}
         </button>
         <button className="context-menu-item" onClick={pick(onCopyText)}>
@@ -158,7 +160,7 @@ export function MessageContextMenu({
           </button>
         )}
         {can("messages.manage") && (
-          <button className="context-menu-item" onClick={pick(onPinToggle)}>
+          <button className="context-menu-item" {...off()} onClick={pick(onPinToggle)}>
             {isPinned ? t("message.action.unpin") : t("message.action.pin")}
           </button>
         )}
@@ -168,12 +170,12 @@ export function MessageContextMenu({
           </button>
         )}
         {canDelete && (
-          <button className="context-menu-item danger" onClick={pick(onDelete)}>
+          <button className="context-menu-item danger" {...off()} onClick={pick(onDelete)}>
             {t("message.action.delete")}
           </button>
         )}
         {!isMine && onReport && (
-          <button className="context-menu-item" onClick={pick(onReport)}>
+          <button className="context-menu-item" {...off()} onClick={pick(onReport)}>
             {t("message.ctx.report")}
           </button>
         )}

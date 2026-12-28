@@ -1,6 +1,8 @@
 import type { MemberActivity } from "../../utils/memberActivity";
-import React, { useState, useCallback, useRef, useEffect, useMemo } from "react";
+import React, { useContext, useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { HubCardContext } from "../HubCardPopover";
+import { WritingOff } from "./WritingOff";
 import { canOpenChannel, type Channel } from "@wavvon/core";
 import type {
   Hub,
@@ -78,6 +80,9 @@ interface Props {
   /** What the reader may do in the open channel with its overrides applied;
    *  null while unknown, which takes nothing away. */
   effectivePermissions?: ReadonlySet<string> | null;
+  /** The reader is a member of the hub that owns the open channel, and may
+   *  write in it only there. */
+  memberOfOwner?: boolean;
   /** Why no private message can be sent now (no home hub yet). */
   messageUnavailable?: string;
   publicKey: string | null;
@@ -218,7 +223,7 @@ export function ContentArea({
   selectedChannel, selectedConversation,
   messages, searchResults, searchOpen, searchQuery,
   dmMessages,
-  users: hubUsers, channelMembers, channelPermissions, effectivePermissions, messageUnavailable, publicKey, blockedUsers, knownDisplayNames: hubNames, mentionRoles, canMentionEveryone, myDisplayName,
+  users: hubUsers, channelMembers, channelPermissions, effectivePermissions, memberOfOwner, messageUnavailable, publicKey, blockedUsers, knownDisplayNames: hubNames, mentionRoles, canMentionEveryone, myDisplayName,
   isAdmin, myRoles, editingMessageId, editingDraft, replyTarget,
   pendingAttachments, channelFiles, stickToBottom, newWhileScrolledUp,
   hubConnected, reconnectingHubs, memberSidebarHidden, voiceActiveUsers, connectionStatus, voiceStage, memberActivity,
@@ -514,6 +519,7 @@ export function ContentArea({
     onKeyDown(e);
   }
 
+  const hubCard = useContext(HubCardContext);
   const activeHub = hubs.find((h) => h.hub_id === activeHubId);
   const cardUser = profileCardPubkey ? users.find((u) => u.public_key === profileCardPubkey) : undefined;
   const cardHub = cardUser?.hub_public_key && cardUser.hub_public_key !== activeHubId ? cardUser.hub_name : null;
@@ -524,7 +530,21 @@ export function ContentArea({
     : null;
 
   const unreachableReason = closedNotice && t("alliance.channel.unreachable", { hub: selectedChannel!.allied!.hub_name });
-  const noWriting = unreachableReason ?? (may("messages.send") ? undefined : t("composer.no_permission"));
+  const owner = selectedChannel?.allied;
+  const atOwnerReason = owner && memberOfOwner ? t("alliance.channel.write_there", { hub: owner.hub_name }) : null;
+  const ownerUrl = channelMembers?.find((m) => m.hub_public_key === owner?.hub_public_key)?.hub_url?.replace(/\/+$/, "");
+  const writingOff = view === "channels" ? unreachableReason ?? atOwnerReason ?? undefined : undefined;
+  const atOwnerNote = !closedNotice && atOwnerReason && (
+    <p className="muted alliance-unreachable-note" role="status">
+      {atOwnerReason}{" "}
+      {ownerUrl && hubCard && (
+        <button type="button" className="btn-small" onClick={() => (hubCard.isJoined(ownerUrl) ? hubCard.open(ownerUrl) : hubCard.join(ownerUrl))}>
+          {t("alliance.channel.open_there", { hub: owner!.hub_name })}
+        </button>
+      )}
+    </p>
+  );
+  const noWriting = writingOff ?? (may("messages.send") ? undefined : t("composer.no_permission"));
 
   const eventsPanel = selectedChannel && (
     <EventsPanel
@@ -545,6 +565,7 @@ export function ContentArea({
   );
 
   return (
+    <WritingOff.Provider value={writingOff}>
     <FormerMembersContext.Provider value={formerMembers}>
       <div
         role="status"
@@ -602,6 +623,8 @@ export function ContentArea({
         ) : closedNotice && (selectedChannel?.channel_type !== "text" || !selectedChannel.allied?.accessible) ? (
           <div className="no-channel"><p role="status">{closedNotice}</p></div>
         ) : selectedChannel && selectedChannel.channel_type === "forum" ? (
+          <>
+          {atOwnerNote}
           <ForumView
             key={selectedChannel.id}
             channelId={selectedChannel.id}
@@ -616,6 +639,7 @@ export function ContentArea({
             hubUrl={activeHub?.hub_url}
             canAttach={!!channelFiles}
           />
+          </>
         ) : selectedChannel ? (
           <div className={`chat-column${selectedChannel.channel_type === "voice" && voiceStage ? " voice" : ""}`}>
             {!(selectedChannel.channel_type === "voice" && voiceStage) && <ChannelHeader
@@ -736,6 +760,7 @@ export function ContentArea({
               onComponentInteract={onComponentInteract}
             />
             {closedNotice && <p className="muted alliance-unreachable-note" role="status">{closedNotice}</p>}
+            {atOwnerNote}
             <ChannelComposer
               disabledReason={noWriting}
               channelName={selectedChannel.name}
@@ -803,6 +828,7 @@ export function ContentArea({
           actions={profileCardActions}
           channelId={view === "channels" ? selectedChannel?.id : undefined}
           fromHub={cardHub}
+          allianceRole={channelMembers?.find((m) => m.public_key === profileCardPubkey)?.group_role}
           memberName={(pk) => users.find((u) => u.public_key === pk)?.display_name ?? null}
           messageUnavailable={messageUnavailable}
           onClose={() => setProfileCardPubkey(null)}
@@ -841,5 +867,6 @@ export function ContentArea({
         </div>
       )}
     </FormerMembersContext.Provider>
+    </WritingOff.Provider>
   );
 }

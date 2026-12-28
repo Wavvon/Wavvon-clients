@@ -5,6 +5,7 @@ import { EMOJI_CATALOG } from "../../emojiCatalog";
 import { FocusTrap } from "../FocusTrap";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 import { ReactionAddIcon } from "../Icons";
+import { useWritingOff } from "./WritingOff";
 
 const POPUP_HEIGHT = 300; // estimated max height in px
 
@@ -14,6 +15,7 @@ export function ReactionPicker({
   onPick: (emoji: string) => void;
 }) {
   const { t } = useTranslation();
+  const off = useWritingOff();
   const [open, setOpen] = useState(false);
   const [popupStyle, setPopupStyle] = useState<CSSProperties>({});
   const [query, setQuery] = useState("");
@@ -76,7 +78,7 @@ export function ReactionPicker({
         ref={btnRef}
         className="reaction-add-btn"
         onClick={handleOpen}
-        title={t("reaction.add")}
+        {...off(t("reaction.add"))}
       >
         <ReactionAddIcon size={15} />
       </button>

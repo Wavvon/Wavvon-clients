@@ -14,6 +14,7 @@ import {
 } from "@wavvon/core";
 import { MessageReactions } from "./MessageReactions";
 import { ReactionPicker } from "./ReactionPicker";
+import { useWritingOff } from "./WritingOff";
 import { MessageEmbeds } from "./MessageEmbeds";
 import { MessageComponents } from "./MessageComponents";
 import { LinkPreviewInMessage } from "./LinkPreviewInMessage";
@@ -181,6 +182,7 @@ export function MessageRow({
   onPollDelete,
 }: Props) {
   const { t } = useTranslation();
+  const off = useWritingOff();
   const [reporting, setReporting] = useState(false);
   const [reportDraft, setReportDraft] = useState("");
   const [reported, setReported] = useState(false);
@@ -476,7 +478,7 @@ export function MessageRow({
             )}
             <div role="toolbar" aria-label={t("message.actions.aria")} className="message-actions">
               <ReactionPicker onPick={(emoji) => onToggleReaction(m.id, emoji)} />
-              <button className="message-action" onClick={() => onSetReplyTarget(m)} title={t("message.action.reply")} aria-label={t("message.action.reply")}>
+              <button className="message-action" disabled={!!editDisabledReason} onClick={() => onSetReplyTarget(m)} title={editDisabledReason ?? t("message.action.reply")} aria-label={t("message.action.reply")}>
                 <ReplyIcon size={14} />
               </button>
               <button
@@ -491,7 +493,7 @@ export function MessageRow({
                 <button
                   className="message-action"
                   onClick={() => void togglePin()}
-                  title={pinnedMessageIds.has(m.id) ? t("message.action.unpin") : t("message.action.pin")}
+                  {...off(pinnedMessageIds.has(m.id) ? t("message.action.unpin") : t("message.action.pin"))}
                   aria-label={pinnedMessageIds.has(m.id) ? t("message.action.unpin") : t("message.action.pin")}
                 >
                   <PinIcon size={14} />
@@ -506,7 +508,7 @@ export function MessageRow({
                 <button
                   className="message-action danger"
                   onClick={() => onDeleteMessage(m.id)}
-                  title={t("message.action.delete")}
+                  {...off(t("message.action.delete"))}
                   aria-label={t("message.action.delete")}
                 >
                   <TrashIcon size={14} />
@@ -520,7 +522,7 @@ export function MessageRow({
                 ) : (
                   <button
                     className="message-action"
-                    title={t("message.report.button")}
+                    {...off(t("message.report.button"))}
                     aria-label={t("message.report.button")}
                     onClick={() => setReporting((v) => !v)}
                   >
