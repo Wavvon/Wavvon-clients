@@ -9,7 +9,7 @@ import { FriendGuardianEnrol, type FriendGuardianActions } from "./FriendGuardia
 import { HubCardContext } from "../HubCardPopover";
 import { hubErrorText } from "../../utils/hubErrorText";
 import { HubWait } from "./HubWait";
-import { PLACE_KEY, placeText, type GuardianPlace } from "./guardianPlace";
+import { PLACE_KEY, onPhone, placeText, thisDevicePlace, type GuardianPlace } from "./guardianPlace";
 
 // The recovery setup of identity-control-ux.md §3, master only: home hubs,
 // guardians, how many must agree, the wait, and a review that signs. Every
@@ -101,6 +101,8 @@ const CARD_KEY = {
 
 interface Props {
   identityId: string;
+  /** This device's name, offered as a place to keep a guardian. */
+  deviceLabel: string;
   /** Hubs the identity has joined, offered as home hubs. */
   joined: HubOption[];
   /** The current home hubs. */
@@ -150,7 +152,7 @@ function onHubs(list: DraftGuardian[], hubs: string[]): DraftGuardian[] {
   });
 }
 
-export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, start, openKind, drop, extend, actions, onClose }: Props) {
+export function RecoverySetupWizard({ identityId, deviceLabel, joined, homeHubs, policy, start, openKind, drop, extend, actions, onClose }: Props) {
   const { t } = useTranslation();
   const [step, setStep] = useState<Step>(start);
   const [hubs, setHubs] = useState<string[]>(homeHubs.map(clean));
@@ -378,6 +380,7 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
 
           {extending ? (
             <EnrolGuardian
+              deviceLabel={deviceLabel}
               kind="passkey"
               identityId={identityId}
               homeHubs={savedHubs}
@@ -389,6 +392,7 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
             />
           ) : enrolling ? (
             <EnrolGuardian
+              deviceLabel={deviceLabel}
               kind={enrolling}
               identityId={identityId}
               homeHubs={savedHubs}
@@ -492,7 +496,8 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
             <p key={w.place} className="identity-warning-text">
               {t("identity.wizard.review.same_place", {
                 list: w.factorIds.map((id) => { const g = guardians.find((x) => x.factorId === id); return g ? guardianName(g) : id; }).join(", "),
-                place: placeText(t, w.place),
+                // The SDK compares places in lower case, and answers so.
+                place: placeText(t, guardians.find((g) => g.factorId === w.factorIds[0])?.place ?? w.place),
               })}
             </p>
           ))}
@@ -515,19 +520,23 @@ export function RecoverySetupWizard({ identityId, joined, homeHubs, policy, star
 
 const PLACES = Object.keys(PLACE_KEY) as GuardianPlace[];
 
-function WhereKept({ onDone, onCancel }: { onDone: (place: string, label: string) => void; onCancel: () => void }) {
+function WhereKept({ deviceLabel, onDone, onCancel }: { deviceLabel: string; onDone: (place: string, label: string) => void; onCancel: () => void }) {
   const { t } = useTranslation();
-  const [choice, setChoice] = useState<GuardianPlace | null>(null);
+  const [choice, setChoice] = useState<GuardianPlace | "this_device" | null>(null);
   const [name, setName] = useState("");
   const [label, setLabel] = useState("");
   const needsName = choice === "password_manager" || choice === "elsewhere";
-  const place = choice ? (needsName ? name.trim() : choice) : "";
+  const place = !choice ? "" : needsName ? name.trim() : choice === "this_device" ? thisDevicePlace(deviceLabel) : choice;
   return (
     <div className="recovery-where">
       <h3>{t("identity.wizard.place.title")}</h3>
       <p className="muted">{t("identity.wizard.place.lead")}</p>
       <div className="recovery-choice-row" role="radiogroup" aria-label={t("identity.wizard.place.title")}>
-        {PLACES.map((p) => (
+        <label className="recovery-choice">
+          <input type="radio" name="recovery-place" checked={choice === "this_device"} onChange={() => setChoice("this_device")} />{" "}
+          {deviceLabel ? t("identity.wizard.place.this_device_named", { name: deviceLabel }) : t("identity.page.this_device")}
+        </label>
+        {PLACES.filter((p) => p !== "this_phone" || !onPhone()).map((p) => (
           <label key={p} className="recovery-choice">
             <input type="radio" name="recovery-place" checked={choice === p} onChange={() => setChoice(p)} /> {t(PLACE_KEY[p])}
           </label>
@@ -573,6 +582,7 @@ function pickThree(n: number): number[] {
 interface EnrolProps {
   kind: GuardianKind;
   identityId: string;
+  deviceLabel: string;
   homeHubs: string[];
   adminOffered: AdminGuardianHub[];
   /** Friends already in the policy: the picker leaves them out. */
@@ -598,7 +608,7 @@ function EnrolGuardian(props: EnrolProps) {
   return <EnrolOwn {...props} />;
 }
 
-function EnrolOwn({ kind, identityId, homeHubs, adminOffered, actions, onAdded, onCancel, extend }: EnrolProps) {
+function EnrolOwn({ kind, identityId, deviceLabel, homeHubs, adminOffered, actions, onAdded, onCancel, extend }: EnrolProps) {
   const { t } = useTranslation();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -638,7 +648,7 @@ function EnrolOwn({ kind, identityId, homeHubs, adminOffered, actions, onAdded, 
   }, [kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (ready) {
-    return <WhereKept onCancel={onCancel} onDone={(place, label) => onAdded({ ...ready, place, label: label || undefined })} />;
+    return <WhereKept deviceLabel={deviceLabel} onCancel={onCancel} onDone={(place, label) => onAdded({ ...ready, place, label: label || undefined })} />;
   }
 
   return (

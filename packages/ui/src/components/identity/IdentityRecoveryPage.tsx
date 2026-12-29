@@ -94,6 +94,7 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
         <h1>{t("identity.page.title")}</h1>
         <RecoverySetupWizard
           identityId={status.identityId}
+          deviceLabel={status.deviceLabel}
           joined={joined}
           homeHubs={wizardHubs}
           policy={policy ?? null}

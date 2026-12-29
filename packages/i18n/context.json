@@ -2790,6 +2790,12 @@
       "count": "number of members"
     }
   },
+  "identity.wizard.place.this_device_named": {
+    "note": "Choice of where a recovery guardian is kept: the device in use.",
+    "placeholders": {
+      "name": "name of the device, for example Chrome on Windows"
+    }
+  },
   "errors.hub.cannot_grant": {
     "note": "Refusal when someone gives a role a permission they do not hold.",
     "placeholders": {
