@@ -274,6 +274,7 @@
   "channel.temp.rename_title": "Rename your room",
   "color_picker.apply": "Apply",
   "composer.attach": "Attach file",
+  "composer.pasted_image": "Pasted image {when}",
   "composer.file_too_large": "“{name}” is too large: this hub takes files up to {max}.",
   "composer.file_too_large_on": "“{name}” is too large: {hub}, which hosts this channel, takes files up to {max}.",
   "composer.create_poll": "Create poll",
