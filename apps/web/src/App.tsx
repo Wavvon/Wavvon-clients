@@ -662,6 +662,14 @@ export default function App({ initialView }: AppProps = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewedRoom, activeHubId]);
 
+  // Renamed or edited by someone else while it is open.
+  useEffect(() => {
+    if (!selectedChannel || selectedChannel.allied) return;
+    const now = channels.find((c) => c.id === selectedChannel.id);
+    if (now) setSelectedChannel(now);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [channels]);
+
   // An ally's channel changes without being opened again: its hub goes and
   // comes back, its roles open or close it, it stops being shared.
   useEffect(() => {

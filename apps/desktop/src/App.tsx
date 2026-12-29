@@ -869,6 +869,15 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     ));
   }
 
+  // Renamed or edited by someone else while it is open.
+  useEffect(() => {
+    const open = channelMessages.selectedChannel;
+    if (!open || open.allied) return;
+    const now = channels.find((c) => c.id === open.id);
+    if (now) channelMessages.setSelectedChannel(now);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [channels]);
+
   // An ally's channel changes without being opened again: its hub goes and
   // comes back, its roles open or close it, it stops being shared.
   useEffect(() => {
@@ -1263,7 +1272,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       // can be matched against the hubs this account has joined.
       try {
         const link = await invoke<string | null>("get_pending_deep_link");
-        if (link) routeDeepLinkRef.current(link, hubsRef.current);
+        if (link) void routeDeepLinkRef.current(link, hubsRef.current);
       } catch { /* no launch link */ }
       // The device layer runs on a home hub, once one is connected.
       void startIdentityLayer();
@@ -2025,7 +2034,14 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
             settingsProfile.setSettingsTab("recovery");
             setShowSettings(true);
           }}
-          addHub={addHubFlow}
+          addHub={{
+            ...addHubFlow,
+            // A link to a channel is opened, on whichever joined hub shows it.
+            handleHubUrlChange: (v) => {
+              addHubFlow.handleHubUrlChange(v);
+              if (parseHubInput(v)?.target) void routeDeepLinkRef.current(v, hubsRef.current);
+            },
+          }}
           channelCrud={channelCrud}
           voice={voice}
           hubs={hubs}

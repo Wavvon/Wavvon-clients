@@ -36,9 +36,11 @@ export function useSharedChannel(deps: SharedChannelDeps): SharedChannelState {
   const id = channel?.id ?? null;
   const allied = !!channel?.allied;
   const reachable = !channel?.allied || (channel.allied.accessible && !channel.allied.unreachable);
+  // Shared while it was open: its own hub says so with the first change of the list.
+  const [told, setTold] = useState<string | null>(null);
   const shared = useMemo(
-    () => allied || Object.values(allianceChannels).some((l) => l.some((c) => c.channel_id === id)),
-    [allianceChannels, id, allied],
+    () => allied || (!!id && told === id) || Object.values(allianceChannels).some((l) => l.some((c) => c.channel_id === id)),
+    [allianceChannels, id, allied, told],
   );
   const closed = !!channel?.allied && !channel.allied.accessible;
   const [members, setMembers] = useState<{ id: string; list: ChannelMember[] } | null>(null);
@@ -64,7 +66,7 @@ export function useSharedChannel(deps: SharedChannelDeps): SharedChannelState {
         .catch((e) => console.warn("could not read the permissions in a channel:", e));
     };
     read();
-    const onChanged = (e: Event) => { if ((e as CustomEvent<string>).detail === id) read(); };
+    const onChanged = (e: Event) => { if ((e as CustomEvent<string>).detail === id) { setTold(id); read(); } };
     window.addEventListener(CHANNEL_MEMBERS_CHANGED, onChanged);
     window.addEventListener(CHANNEL_ACCESS_CHANGED, read);
     return () => {

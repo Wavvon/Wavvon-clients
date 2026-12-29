@@ -135,6 +135,8 @@ export function VoiceStage({
   liveShareCount?: number;
 }) {
   const { t } = useTranslation();
+  // Ours is not among those announced to us.
+  const filming = new Set([...(camerasOn ?? []), ...(publicKey && cameras?.has(publicKey) ? [publicKey] : [])]).size;
   // Without hub pins they last one voice session: leaving the room or moving
   // to another one clears them, so nobody is still pinned next time.
   const [localPins, setLocalPins] = useState<string[]>([]);
@@ -369,7 +371,7 @@ export function VoiceStage({
             <span className="voice-room-name">{roomName}</span>
             <span className="voice-room-count">
               {t("voice.stage.in_voice", { count: participants.length })}
-              {!!camerasOn?.size && <>{" · "}{t("voice.stage.cameras", { count: camerasOn.size })}</>}
+              {filming > 0 && <>{" · "}{t("voice.stage.cameras", { count: filming })}</>}
             </span>
           </span>
         )}

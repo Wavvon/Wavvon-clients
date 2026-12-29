@@ -248,6 +248,7 @@ export {
   getChannelPermissions,
   listPermissionCatalogue,
   getMyChannelPermissions,
+  getMyChannelPermissionsOn,
   getChannelMembers,
   setChannelRolePermissions,
   clearChannelRolePermissions,

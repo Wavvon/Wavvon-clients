@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
-import { expectInHub, uniqueName } from "./helpers/live";
-import { expectInRoom, hostHub, memberOn, message, NO_ALLIANCE, openChannel, person, row, say, shareScreen, thirdHub, WORLD } from "./helpers/alliance";
+import { confirmInApp, expectInHub, uniqueName } from "./helpers/live";
+import { expel, expectInRoom, hostHub, listedIn, makeChannel, memberOn, message, NO_ALLIANCE, openChannel, person, row, say, shareChannel, shareScreen, thirdHub, WORLD } from "./helpers/alliance";
 
 // P71b — someone who is a member of two allied hubs has each shared channel
 // twice and reads it once; and what stays of people and channels when a hub is
@@ -209,6 +209,59 @@ test("a share that ends while the guest hub is down is not live when it is back"
     // And a new one shows.
     await shareScreen(ada.page, true);
     await expect(live).toHaveCount(1, { timeout: 60_000 });
+  } finally {
+    await ada.context.close();
+    await cam.context.close();
+  }
+});
+
+test("put out by their own hub, a guest is out of the allied room at once", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const w = WORLD!;
+  const [adaName, timName] = [uniqueName("Ada"), uniqueName("Tim")];
+  const ada = await memberOn(browser, w.host, adaName);
+  const tim = await memberOn(browser, w.third, timName);
+  try {
+    await openChannel(ada.page, w.voice.name);
+    await openChannel(tim.page, w.voice.name);
+    await row(tim.page, w.voice.name).dblclick();
+    await confirmInApp(tim.page);
+    await expectInRoom(tim.page, w.voice.name);
+    await expect(listedIn(ada.page, w.voice.name, timName)).toHaveCount(1, { timeout: 10_000 });
+    await expel(timName);
+    await expect(listedIn(ada.page, w.voice.name, timName)).toHaveCount(0, { timeout: 10_000 });
+    await expect(tim.page.locator(".voice-status-room")).toHaveCount(0, { timeout: 10_000 });
+  } finally {
+    await ada.context.close();
+    await tim.context.close();
+  }
+});
+
+test("a channel shared while it is open lists the allies, and a link to it opens from their hub", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const w = WORLD!;
+  const camName = uniqueName("Cam");
+  const [ada, cam] = [await memberOn(browser, w.host, uniqueName("Ada")), await memberOn(browser, w.third, camName)];
+  const name = uniqueName("hall");
+  try {
+    await makeChannel(name);
+    await openChannel(ada.page, name);
+    const text = uniqueName("welcome");
+    await say(ada.page, text);
+    await shareChannel(name);
+    await expect(person(ada.page, camName)).toHaveCount(1, { timeout: 10_000 });
+
+    await ada.context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await message(ada.page, text).hover();
+    await message(ada.page, text).getByRole("button", { name: "Copy message link" }).click();
+    const link = await ada.page.evaluate(() => navigator.clipboard.readText());
+    expect(link).toContain(new URL(w.host.url).host);
+    await expect(row(cam.page, name)).toBeEnabled({ timeout: 10_000 });
+    await cam.page.locator(".top-bar-hubs:visible").click();
+    await cam.page.getByRole("dialog", { name: "Your hubs" }).getByRole("button", { name: "Join a hub" }).click();
+    await cam.page.getByRole("dialog").getByRole("textbox").first().fill(link);
+    await expect(message(cam.page, text)).toBeVisible({ timeout: 10_000 });
+    await expect(cam.page.getByRole("dialog")).toHaveCount(0);
   } finally {
     await ada.context.close();
     await cam.context.close();

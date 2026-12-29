@@ -398,9 +398,10 @@ pub(crate) async fn get_channel_members(
 #[tauri::command]
 pub(crate) async fn get_my_channel_permissions(
     channel_id: String,
+    hub_url: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
-    active_api(&state)?
+    crate::state::api_or_active(&state, hub_url)?
         .op_ok(|api| {
             let channel_id = channel_id.clone();
             async move {

@@ -15,3 +15,4 @@ export * from "./hubRefusal";
 export * from "./miniAppVoice";
 export * from "./pollOptions";
 export * from "./sendIds";
+export * from "./hubOfChannel";

@@ -1,6 +1,6 @@
 import type { components } from "@wavvon/sdk";
-import { hubCall } from "../http";
-import { activeSession } from "../session";
+import { hubCall, hubCallWithToken } from "../http";
+import { activeSession, getSession } from "../session";
 import { absoluteCrest } from "@wavvon/ui";
 import type {
   ChannelMember,
@@ -22,6 +22,15 @@ export type MyChannelPermissions = components["schemas"]["MyChannelPermissions"]
  * gate UI affordances (soundboard button, composer, settings gear) on it. */
 export async function getMyChannelPermissions(channelId: string): Promise<MyChannelPermissions> {
   return hubCall((rest) =>
+    rest.GET("/channels/{channel_id}/my-permissions", { params: { path: { channel_id: channelId } } }),
+  );
+}
+
+/** The same on another joined hub. */
+export async function getMyChannelPermissionsOn(hubId: string, channelId: string): Promise<MyChannelPermissions> {
+  const s = getSession(hubId);
+  if (!s) throw new Error("Hub not connected");
+  return hubCallWithToken(s.hub_url, s.token, (rest) =>
     rest.GET("/channels/{channel_id}/my-permissions", { params: { path: { channel_id: channelId } } }),
   );
 }

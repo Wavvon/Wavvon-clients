@@ -62,6 +62,11 @@ const ask = async (path: string, query: Record<string, string>) => {
 };
 /** What the host lets everyone from an ally do in one of its channels. */
 export const permit = (channel: string, permission: string, ok: boolean) => ask("permit", { channel, permission, ok: String(ok) });
+/** The third hub puts one of its own members out. */
+export const expel = (name: string) => ask("expel", { name });
+/** The host makes a text channel, and shares it later. */
+export const makeChannel = (name: string) => ask("room", { name });
+export const shareChannel = (name: string) => ask("share", { name });
 export const ban = (name: string, on: boolean) => ask("ban", { name, on: String(on) });
 
 const box = (page: Page) => page.locator("form[aria-label=\"Compose message\"] input[type=text]");
