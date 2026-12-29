@@ -758,6 +758,7 @@ export default function App({ initialView }: AppProps = {}) {
         setRefusedHubs((prev) => new Map(prev).set(getActiveHubId()!, sessionRefusal));
         setChannels([]);
         setUsers([]);
+        resetAlliances();
         // Not the conversations: they live on the home hubs and follow the
         // person to every hub, including one that refuses them (#912).
         void listConversations().then(setConversations).catch(() => {});
@@ -791,6 +792,7 @@ export default function App({ initialView }: AppProps = {}) {
         // this state and would otherwise show a stale, unrelated hub's data.
         setChannels([]);
         setUsers([]);
+        resetAlliances();
         if (convs.status === "fulfilled") setConversations(convs.value);
         setSelectedChannel(null);
         return;
@@ -813,6 +815,7 @@ export default function App({ initialView }: AppProps = {}) {
       if (refusal) {
         setChannels([]);
         setUsers([]);
+        resetAlliances();
         if (convs.status === "fulfilled") setConversations(convs.value);
         setSelectedChannel(null);
         return;

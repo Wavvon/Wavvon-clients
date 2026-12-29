@@ -234,6 +234,7 @@ export function ContentAreaContainer({
         channelPermissions={shared.permissions}
         effectivePermissions={shared.effective}
         memberOfOwner={shared.memberOfOwner}
+        sharedIn={shared.allianceId}
         messageUnavailable={messageUnavailable}
         publicKey={publicKey}
         blockedUsers={blockedUsers}

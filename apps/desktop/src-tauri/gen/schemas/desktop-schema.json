@@ -1509,6 +1509,12 @@
           "markdownDescription": "Enables the list_accounts command without any pre-configured scope."
         },
         {
+          "description": "Enables the list_alliance_emojis command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-alliance-emojis",
+          "markdownDescription": "Enables the list_alliance_emojis command without any pre-configured scope."
+        },
+        {
           "description": "Enables the list_alliance_events command without any pre-configured scope.",
           "type": "string",
           "const": "allow-list-alliance-events",
@@ -4207,6 +4213,12 @@
           "type": "string",
           "const": "deny-list-accounts",
           "markdownDescription": "Denies the list_accounts command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the list_alliance_emojis command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-alliance-emojis",
+          "markdownDescription": "Denies the list_alliance_emojis command without any pre-configured scope."
         },
         {
           "description": "Denies the list_alliance_events command without any pre-configured scope.",

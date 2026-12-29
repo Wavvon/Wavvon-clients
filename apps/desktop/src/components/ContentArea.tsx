@@ -38,6 +38,7 @@ import {
   type UserProfileCardActions,
   type EventStagingCapability,
   type CreateEventPayload,
+  type AllianceEmoji,
   type HubEmoji,
   type Poll,
   type HubEvent,
@@ -121,6 +122,8 @@ interface Props {
   users: User[];
   /** Who can read the open channel, when it is shared; see useSharedChannel. */
   channelMembers?: User[] | null;
+  /** The alliance the open channel is shared in. */
+  sharedIn: string | null;
   channelPermissions?: ReadonlySet<string> | null;
   effectivePermissions?: ReadonlySet<string> | null;
   memberOfOwner?: boolean;
@@ -440,6 +443,7 @@ export function ContentArea(props: Props) {
         onSendVoice={props.onSendVoice}
         profileCardActions={profileCardActions}
         loadHubEmojis={loadHubEmojis}
+        loadAllianceEmojis={(allianceId) => invoke<AllianceEmoji[]>("list_alliance_emojis", { allianceId })}
         loadChannelPolls={loadChannelPolls}
         loadThreadReplies={loadThreadReplies}
         loadExpandedThreads={loadExpandedThreads}

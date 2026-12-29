@@ -7,6 +7,12 @@ export function stickerSrc(hubUrl: string, sha256: string): string {
   return stickerUrl(hubUrl, sha256);
 }
 
+/** A sticker in an allied channel: the hub that owns the channel holds it, and
+ *  ours passes it on. */
+export function alliedStickerSrc(hubUrl: string, allianceId: string, sha256: string): string {
+  return `${hubUrl.replace(/\/+$/, "")}/alliances/${encodeURIComponent(allianceId)}/stickers/${encodeURIComponent(sha256)}`;
+}
+
 /** Only http(s) origins become links: the URL is the hub's own record of where
  *  it fetched the sticker, but an `<a href>` is the wrong place to trust that. */
 export function safeOriginHref(url: string | null | undefined): string | null {

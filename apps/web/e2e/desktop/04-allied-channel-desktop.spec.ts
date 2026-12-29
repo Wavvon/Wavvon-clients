@@ -1,3 +1,7 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { test, expect } from "@playwright/test";
 import { inviteLink } from "./helpers/hubLinks";
 import { chooseHomeHub, confirmInApp, expectInHub, hubApi, newMemberPage, uniqueName, OWNER_NAME } from "../live/helpers/live";
@@ -58,6 +62,9 @@ test.describe.serial("desktop in allied channels", () => {
       await expect(message(d, hello)).toHaveCount(1);
       await ada.page.locator('form[aria-label="Compose message"] input[type=text]').pressSequentially("typing now", { delay: 60 });
       await expect(d.getByText(new RegExp(`${adaName}.*typing`))).toBeVisible(NOW);
+
+      await say(ada.page, uniqueName("raid") + " :pact:");
+      await expect.poll(() => d.locator(".message .inline-emoji").last().evaluate((i: HTMLImageElement) => i.naturalWidth), { timeout: 10_000 }).toBeGreaterThan(0);
 
       const answer = uniqueName("answer");
       await say(ada.page, answer);
@@ -364,6 +371,29 @@ test.describe.serial("desktop in allied channels", () => {
       await expect(badges).toHaveCount(0, { timeout: 10_000 });
     } finally {
       await ada.context.close();
+    }
+  });
+
+  test("a hub that takes the question and never answers does not hold the others", async () => {
+    const w = WORLD!;
+    const home = desktop.home;
+    await desktop.close({ keepHome: true });
+    const silent = createServer(() => {});
+    await new Promise<void>((ok) => silent.listen(0, "127.0.0.1", ok));
+    const list = readdirSync(home, { recursive: true, encoding: "utf8" }).find((p) => basename(p) === "hubs.json")!;
+    const saved = JSON.parse(readFileSync(join(home, list), "utf8")) as { hub_id: string; hub_name: string; hub_url: string }[];
+    const url = `http://127.0.0.1:${(silent.address() as AddressInfo).port}`;
+    writeFileSync(join(home, list), JSON.stringify([{ hub_id: "ab".repeat(32), hub_name: "Silent", hub_url: url }, ...saved]));
+    try {
+      desktop = await launchDesktopApp({ browserArgs: FAKE_MEDIA, home });
+      desktop.page.setDefaultTimeout(20_000);
+      await expect(desktop.page.locator(".top-bar-hubs:visible")).toContainText("3", { timeout: 8_000 });
+      await expect(row(desktop.page, w.text.name)).toBeEnabled({ timeout: 10_000 });
+      await desktop.page.locator(".top-bar-hubs:visible").click();
+      await expect(desktop.page.locator(".hub-drawer-row.offline")).toContainText("SilentNot answering");
+    } finally {
+      silent.closeAllConnections();
+      silent.close();
     }
   });
 });

@@ -172,6 +172,7 @@ pub fn run() {
             // Channels
             channels::list_channels,
             channels::list_hub_emojis,
+            channels::list_alliance_emojis,
             channels::create_channel,
             channels::update_channel_description,
             channels::rename_channel,

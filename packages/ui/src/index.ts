@@ -652,6 +652,7 @@ export { useSoundboardChips, parseSoundboardPlayedEvent } from "./hooks/useSound
 export type { SoundboardPlayedEvent } from "./hooks/useSoundboardChips";
 export { useWhisperKeybinds } from "./hooks/useWhisperKeybinds";
 export { useSharedChannel } from "./hooks/useSharedChannel";
+export type { AllianceEmoji } from "./hooks/useMessageEmojis";
 export type { SharedChannelDeps, SharedChannelState } from "./hooks/useSharedChannel";
 export { CHANNEL_ACCESS_CHANGED, CHANNEL_MEMBERS_CHANGED, visitorHubUrl, withChannelMembers } from "./utils/channelMembers";
 export type { ChannelMember } from "./utils/channelMembers";

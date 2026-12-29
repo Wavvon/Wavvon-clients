@@ -35,7 +35,7 @@
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "@fontsource/ibm-plex-sans": "^5.3.0",
-    "@wavvon/sdk": "github:Wavvon/Wavvon-sdk-js#facbb8deb17e13d76b1758aaff19f11f366041b5",
+    "@wavvon/sdk": "github:Wavvon/Wavvon-sdk-js#ffca37c82c46f0c6aef000400b4db2f260442282",
     "fflate": "^0.8.3",
     "uqr": "0.1.3"
   }

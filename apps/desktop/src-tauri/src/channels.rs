@@ -42,6 +42,21 @@ pub(crate) async fn list_channels(
         .map_err(|e| format!("Invalid: {e}"))
 }
 
+/// What the other hubs of an alliance call `:name:`.
+#[tauri::command]
+pub(crate) async fn list_alliance_emojis(
+    alliance_id: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<Value>, String> {
+    active_api(&state)?
+        .op_ok(|api| {
+            let id = alliance_id.clone();
+            async move { api.list_alliance_emojis().alliance_id(id).send().await }
+        })
+        .await?
+        .json()
+}
+
 #[tauri::command]
 pub(crate) async fn list_hub_emojis(
     state: State<'_, AppState>,

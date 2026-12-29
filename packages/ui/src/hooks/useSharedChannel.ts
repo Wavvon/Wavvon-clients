@@ -27,6 +27,8 @@ export interface SharedChannelState {
   /** The reader is a member of the hub that owns the channel, which takes what
    *  they write only from themselves. */
   memberOfOwner: boolean;
+  /** The alliance the open channel is shared in, whoever owns it. */
+  allianceId: string | null;
 }
 
 /** What a channel shared in an alliance needs beyond the open hub's roster and
@@ -97,6 +99,8 @@ export function useSharedChannel(deps: SharedChannelDeps): SharedChannelState {
     permissions: allied ? held?.set ?? NONE : null,
     effective: held && !held.owner ? held.set : null,
     memberOfOwner: !!held?.atOwner,
+    allianceId: channel?.allied?.alliance_id
+      ?? Object.keys(allianceChannels).find((a) => allianceChannels[a].some((c) => c.channel_id === id)) ?? null,
   };
 }
 

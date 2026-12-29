@@ -565,10 +565,34 @@ async function authenticateForRestore(client: WavvonClient): Promise<HubTokenRes
   }
 }
 
+/** How long the start waits for every hub: once one of them is in, and while
+ *  none is. The second leaves room for a rate-limited sign-in to go through. */
+const PATIENCE_WITH_ONE_MS = 3000;
+const PATIENCE_WITH_NONE_MS = 15_000;
+
+/** The hub said no, or did not answer. Dropping it would read as "never
+ *  joined": it stays listed, with the reason or as unreachable, and the socket
+ *  signs in again once the hub is back. */
+function listWithoutSession(hub: SavedHub, e: unknown, handlers: WsHandlers): void {
+  const refusal = e instanceof HubApiError ? classifyHubRefusal(e.status, e.message) : null;
+  setSession(hub.hub_id, {
+    hub_id: hub.hub_id,
+    hub_url: hub.hub_url,
+    hub_pubkey: hub.hub_id,
+    hub_name: hub.hub_name,
+    hub_icon: hub.hub_icon,
+    token: "",
+    ws: refusal ? null : new HubWebSocket(hub.hub_url, "", hub.hub_id, handlers),
+    refusal: refusal ?? undefined,
+    capabilities: hub.capabilities,
+    hub_version: hub.hub_version,
+  });
+  console.warn(`[restore] no session with ${hub.hub_url}:`, e);
+}
+
 export async function restorePersistedHubs(handlers: WsHandlers): Promise<Hub[]> {
   const { loadSavedHubs, loadToken, loadActiveHubId } = await import("../storage");
   const saved = loadSavedHubs();
-  const result: Hub[] = [];
 
   const identity = await loadIdentity();
   if (!identity) return [];
@@ -580,7 +604,7 @@ export async function restorePersistedHubs(handlers: WsHandlers): Promise<Hub[]>
   // the copy stops claiming them (Wavvon-clients#565).
   for (const hub of saved) void refreshCertCopy(hub.hub_url, identity.id, identity.id);
 
-  for (const hub of saved) {
+  const restoreOne = async (hub: SavedHub, givenUp: () => boolean): Promise<boolean> => {
     try {
       let token = loadToken(hub.hub_id);
       // Cached tokens don't carry a scope, so it has to be re-probed on
@@ -611,7 +635,7 @@ export async function restorePersistedHubs(handlers: WsHandlers): Promise<Hub[]>
         } catch (e) {
           if (!(e instanceof HubIdentityChangedError)) throw e;
           await forgetReinstalledHub(hub.hub_id, hub.hub_url, hub.hub_name);
-          continue;
+          return false;
         }
         const authRes = await authenticateForRestore(client);
         token = authRes.token;
@@ -620,6 +644,8 @@ export async function restorePersistedHubs(handlers: WsHandlers): Promise<Hub[]>
         saveToken(hub.hub_id, token, hub.remember_token);
       }
 
+      // Its socket is already trying on its own.
+      if (givenUp()) return true;
       const ws = scope === "lobby" ? null : new HubWebSocket(hub.hub_url, token, hub.hub_id, handlers);
       setSession(hub.hub_id, {
         hub_id: hub.hub_id,
@@ -642,39 +668,44 @@ export async function restorePersistedHubs(handlers: WsHandlers): Promise<Hub[]>
       });
       if (scope !== "lobby") applySavedCrest(hub.hub_url);
 
-      result.push({
-        hub_id: hub.hub_id,
-        hub_name: hub.hub_name,
-        hub_url: hub.hub_url,
-        hub_icon: hub.hub_icon,
-        is_active: hub.hub_id === savedActiveId,
-      });
+      return true;
     } catch (e) {
-      // The hub said no, or did not answer. Dropping it would read as "never
-      // joined": it stays listed, with the reason or as unreachable, and the
-      // socket signs in again once the hub is back.
-      const refusal = e instanceof HubApiError ? classifyHubRefusal(e.status, e.message) : null;
-      setSession(hub.hub_id, {
-        hub_id: hub.hub_id,
-        hub_url: hub.hub_url,
-        hub_pubkey: hub.hub_id,
-        hub_name: hub.hub_name,
-        hub_icon: hub.hub_icon,
-        token: "",
-        ws: refusal ? null : new HubWebSocket(hub.hub_url, "", hub.hub_id, handlers),
-        refusal: refusal ?? undefined,
-        capabilities: hub.capabilities,
-        hub_version: hub.hub_version,
-      });
-      result.push({
-        hub_id: hub.hub_id,
-        hub_name: hub.hub_name,
-        hub_url: hub.hub_url,
-        hub_icon: hub.hub_icon,
-        is_active: hub.hub_id === savedActiveId,
-      });
-      console.warn(`[restore] no session with ${hub.hub_url}:`, e);
+      if (!givenUp()) listWithoutSession(hub, e, handlers);
+      return true;
     }
+  };
+
+  // All at once: one that never answers must not keep the others off screen.
+  // After a while whoever is in shows, and the rest are listed as not
+  // answering while their sockets go on trying.
+  const kept = new Map<string, boolean>();
+  let over = false;
+  const tries = saved.map(async (hub) => {
+    const keep = await restoreOne(hub, () => over);
+    if (!over) kept.set(hub.hub_url, keep);
+  });
+  const pause = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+  const first = Promise.race(saved.map(async (hub, i) => {
+    await tries[i];
+    if (!getSession(hub.hub_id)?.token) await Promise.all(tries);
+  }));
+  await Promise.race([
+    Promise.all(tries),
+    Promise.all([pause(PATIENCE_WITH_ONE_MS), first]),
+    pause(PATIENCE_WITH_NONE_MS),
+  ]);
+  over = true;
+  const result: Hub[] = [];
+  for (const hub of saved) {
+    if (kept.get(hub.hub_url) === false) continue;
+    if (!kept.has(hub.hub_url)) listWithoutSession(hub, new Error("no answer yet"), handlers);
+    result.push({
+      hub_id: hub.hub_id,
+      hub_name: hub.hub_name,
+      hub_url: hub.hub_url,
+      hub_icon: hub.hub_icon,
+      is_active: hub.hub_id === savedActiveId,
+    });
   }
 
   if (savedActiveId && getSession(savedActiveId)) {

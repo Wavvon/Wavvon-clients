@@ -38,8 +38,8 @@ import type { MentionRole } from "../../utils/roleMentions";
 import { cardText } from "../../utils/cardText";
 import { pollOfCard } from "../../utils/pollCard";
 import { markdownToPlain } from "../../utils/plainText";
-
-interface HubEmojiEntry { id: string; name: string; url: string; }
+import { alliedStickerSrc } from "../../utils/stickers";
+import type { EmojisOf } from "../../hooks/useMessageEmojis";
 
 /** Platform-calling operations a hoisted MessageRow needs — desktop wires
  * these to Tauri `invoke()`, web to its HTTP/WS `@platform` adapter.
@@ -98,7 +98,9 @@ interface Props {
   /** Hub custom-emoji `:name:` shortcode resolution — desktop feature web
    * lacked, so a custom emoji inserted via the composer rendered as literal
    * text instead of an image. Omit to skip substitution. */
-  hubEmojiMap?: Map<string, HubEmojiEntry>;
+  emojisOf?: EmojisOf;
+  /** Set when an allied hub owns the channel: it is who holds its stickers. */
+  ownerAllianceId?: string;
   hubBaseUrl?: string;
   displayedMessages: Message[];
   messageRowRef: (el: HTMLLIElement | null) => void;
@@ -153,7 +155,8 @@ export function MessageRow({
   sessionHubUrl,
   sessionToken,
   hideBirthdays,
-  hubEmojiMap,
+  emojisOf,
+  ownerAllianceId,
   hubBaseUrl,
   displayedMessages,
   messageRowRef,
@@ -358,7 +361,7 @@ export function MessageRow({
           {m.masquerade && <span className="app-badge">{t("message.via", { name: senderLabel })}</span>}
           {showBirthdayBadge && <span className="birthday-badge" title={t("message.birthday")} aria-label={t("message.birthday")}><CakeIcon size={13} /></span>}
           <span className="action-text">
-            <MessageContent content={actionText} knownNames={knownDisplayNames} myName={myDisplayName} hubEmojiMap={hubEmojiMap} hubBaseUrl={hubBaseUrl ?? activeHub?.hub_url} roles={mentionRoles} />
+            <MessageContent content={actionText} knownNames={knownDisplayNames} myName={myDisplayName} hubEmojiMap={emojisOf?.(m.sender)} hubBaseUrl={hubBaseUrl ?? activeHub?.hub_url} roles={mentionRoles} />
           </span>
           {contextMenu}{pickingRemind && <RemindAtModal onPick={remindAt} onClose={() => setPickingRemind(false)} />}
         </li>
@@ -437,7 +440,7 @@ export function MessageRow({
         ) : (
           <span className="message-main">
             <span className="message-content">
-              <MessageContent content={cardText(m.content)} knownNames={knownDisplayNames} myName={myDisplayName} hubEmojiMap={hubEmojiMap} hubBaseUrl={hubBaseUrl ?? activeHub?.hub_url} roles={mentionRoles} />
+              <MessageContent content={cardText(m.content)} knownNames={knownDisplayNames} myName={myDisplayName} hubEmojiMap={emojisOf?.(m.sender)} hubBaseUrl={hubBaseUrl ?? activeHub?.hub_url} roles={mentionRoles} />
             </span>
             {matchedPoll && actions.votePoll && actions.deletePoll && (
               <PollCard
@@ -464,6 +467,7 @@ export function MessageRow({
               <StickerMessage
                 sticker={m.sticker}
                 hubUrl={(hubBaseUrl ?? activeHub?.hub_url) as string}
+                src={ownerAllianceId && alliedStickerSrc((hubBaseUrl ?? activeHub?.hub_url) as string, ownerAllianceId, m.sticker.sha256)}
                 actions={stickerActions}
                 onError={onError}
               />
@@ -626,7 +630,7 @@ export function MessageRow({
                         {formatRelative(reply.created_at)}
                       </span>
                       <span className="message-content">
-                        <MessageContent content={reply.content} knownNames={knownDisplayNames} myName={myDisplayName} hubEmojiMap={hubEmojiMap} hubBaseUrl={hubBaseUrl ?? activeHub?.hub_url} roles={mentionRoles} />
+                        <MessageContent content={reply.content} knownNames={knownDisplayNames} myName={myDisplayName} hubEmojiMap={emojisOf?.(reply.sender)} hubBaseUrl={hubBaseUrl ?? activeHub?.hub_url} roles={mentionRoles} />
                       </span>
                     </div>
                   );

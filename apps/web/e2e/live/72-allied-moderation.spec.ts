@@ -1,8 +1,8 @@
 import { test, expect } from "@playwright/test";
-import { expectInHub, uniqueName, OWNER_NAME } from "./helpers/live";
+import { confirmInApp, expectInHub, uniqueName, OWNER_NAME } from "./helpers/live";
 import { openHubAdminSection } from "../helpers/settings";
 import {
-  asksForTheFloor, memberOn, message, NO_ALLIANCE, openChannel, person, row, say, seesCrestOf, thirdLeaves, WORLD,
+  asksForTheFloor, expectInRoom, memberOn, message, NO_ALLIANCE, openChannel, person, row, say, seesCrestOf, thirdLeaves, WORLD,
 } from "./helpers/alliance";
 
 // P72 — what an admin or a moderator does around an allied channel: the floor
@@ -84,7 +84,11 @@ test("a hub leaves the alliance under someone reading", async ({ page, browser }
     const last = uniqueName("last");
     await say(cam.page, last);
     await expect(message(page, last)).toHaveCount(1);
+    await row(cam.page, w.voice.name).dblclick();
+    await confirmInApp(cam.page);
+    await expectInRoom(cam.page, w.voice.name);
     await thirdLeaves();
+    await expect(cam.page.locator(".voice-status-room")).toHaveCount(0, { timeout: 5_000 });
     await expect(row(cam.page, w.text.name)).toHaveCount(0, { timeout: 10_000 });
     await expect(message(cam.page, last)).toHaveCount(0);
     await expect(cam.page.locator("form[aria-label=\"Compose message\"]")).toHaveCount(0);

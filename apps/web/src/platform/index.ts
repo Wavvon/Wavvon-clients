@@ -177,7 +177,7 @@ export { fetchLinkPreview } from "./commands/linkPreview";
 
 export { pinMessage, unpinMessage, getPins } from "./commands/pins";
 export { listChannels, listChannelsOn, createChannel, updateChannel, deleteChannel } from "./commands/channels";
-export { listHubEmojis } from "./commands/emojis";
+export { listAllianceEmojis, listHubEmojis } from "./commands/emojis";
 
 export { getUserProfile, getMe, patchMe, type MePatch } from "./commands/profiles";
 

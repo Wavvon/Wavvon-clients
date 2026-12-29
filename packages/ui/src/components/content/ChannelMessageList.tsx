@@ -9,8 +9,7 @@ import { TypingIndicator } from "../TypingIndicator";
 import { WaveIcon } from "../Icons";
 import { SESSION_STARTED_AT } from "../../utils/activity";
 import { toUnixSec } from "@wavvon/core";
-
-type HubEmojiEntry = { id: string; name: string; url: string };
+import type { EmojisOf } from "../../hooks/useMessageEmojis";
 
 type TypingEntry = { name: string; ts: number };
 
@@ -39,7 +38,9 @@ interface Props {
   sessionHubUrl: string | null;
   sessionToken?: string | null;
   hideBirthdays?: boolean;
-  hubEmojiMap: Map<string, HubEmojiEntry>;
+  emojisOf: EmojisOf;
+  /** Set when an allied hub owns the channel. */
+  ownerAllianceId?: string;
   hubBaseUrl?: string;
   actions: MessageRowActions;
   stickerActions?: StickerActions;
@@ -114,7 +115,8 @@ export function ChannelMessageList({
   sessionHubUrl,
   sessionToken,
   hideBirthdays,
-  hubEmojiMap,
+  emojisOf,
+  ownerAllianceId,
   hubBaseUrl,
   actions,
   stickerActions,
@@ -270,7 +272,8 @@ export function ChannelMessageList({
             sessionHubUrl={sessionHubUrl}
             sessionToken={sessionToken}
             hideBirthdays={hideBirthdays}
-            hubEmojiMap={hubEmojiMap}
+            emojisOf={emojisOf}
+            ownerAllianceId={ownerAllianceId}
             hubBaseUrl={hubBaseUrl}
             actions={actions}
             stickerActions={stickerActions}

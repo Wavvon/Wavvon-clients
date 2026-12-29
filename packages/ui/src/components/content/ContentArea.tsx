@@ -46,6 +46,7 @@ import { DmView, type DmItemMessage } from "./DmView";
 import { CloseIcon } from "../Icons";
 import { FocusTrap } from "../FocusTrap";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
+import { useMessageEmojis, type AllianceEmoji } from "../../hooks/useMessageEmojis";
 import { useFormerMembersState, FormerMembersContext } from "../../hooks/useFormerMembers";
 import { markdownToPlain } from "../../utils/plainText";
 
@@ -197,6 +198,9 @@ interface Props {
   /** Send a recorded voice message to the selected channel. */
   onSendVoice?: (file: File) => Promise<void>;
   loadHubEmojis: () => Promise<HubEmoji[]>;
+  /** The alliance the open channel is shared in, whoever owns it. */
+  sharedIn: string | null;
+  loadAllianceEmojis: (allianceId: string) => Promise<AllianceEmoji[]>;
   loadChannelPolls: (channelId: string) => Promise<Poll[]>;
   loadThreadReplies: (channelId: string, messageId: string) => Promise<Message[]>;
   loadExpandedThreads: (channelId: string) => Set<string>;
@@ -253,7 +257,7 @@ export function ContentArea({
   onShowPinned,
   profileCardActions, formerMembersEnabled,
   forumActions, messageRowActions, stickerActions, onSendVoice,
-  loadHubEmojis, loadChannelPolls, loadThreadReplies,
+  loadHubEmojis, sharedIn, loadAllianceEmojis, loadChannelPolls, loadThreadReplies,
   loadExpandedThreads, saveExpandedThreads,
   onComponentInteract, onCreatePoll,
   getEvents, deleteEvent, rsvpEvent, createEvent, eventStaging,
@@ -336,18 +340,9 @@ export function ContentArea({
     };
   }, []);
 
-  // Hub custom-emoji `:name:` shortcode resolution for message content.
-  const [hubEmojis, setHubEmojis] = useState<HubEmoji[]>([]);
-  useEffect(() => {
-    if (!activeHubId) return;
-    loadHubEmojis().then(setHubEmojis).catch(() => setHubEmojis([]));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeHubId]);
-  const hubEmojiMap = useMemo(() => {
-    const map = new Map<string, HubEmoji>();
-    for (const e of hubEmojis) map.set(e.name, e);
-    return map;
-  }, [hubEmojis]);
+  const emojisOf = useMessageEmojis({
+    activeHubId, allianceId: sharedIn ?? null, members: channelMembers, loadHubEmojis, loadAllianceEmojis,
+  });
 
   async function toggleThread(messageId: string) {
     if (expandedThreads.has(messageId)) {
@@ -721,7 +716,8 @@ export function ContentArea({
               pinnedMessageIds={pinnedMessageIds}
               sessionHubUrl={activeHub?.hub_url ?? null}
               hideBirthdays={hideBirthdays}
-              hubEmojiMap={hubEmojiMap}
+              emojisOf={emojisOf}
+              ownerAllianceId={selectedChannel.allied?.alliance_id}
               hubBaseUrl={activeHub?.hub_url}
               actions={messageRowActions}
               stickerActions={stickerActions}

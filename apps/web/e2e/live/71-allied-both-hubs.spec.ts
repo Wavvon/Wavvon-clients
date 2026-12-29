@@ -103,6 +103,15 @@ test("a hub that is down when the page starts says so and opens when it is back"
     await alsoJoins(dana.page, w.host);
     await openHub(dana.page, w.third.url);
     await expect(row(dana.page, w.forum2.name)).toBeVisible({ timeout: 20_000 });
+
+    // One that takes the question and never answers does not hold the others.
+    const silent = `${w.host.url}/**`;
+    await dana.context.route(silent, () => {});
+    await dana.page.reload();
+    await expect(row(dana.page, w.forum2.name)).toBeVisible({ timeout: 8_000 });
+    await expect(dana.page.locator(".top-bar-hubs:visible")).toContainText("2");
+    await dana.context.unroute(silent);
+
     await hostHub("stop");
     try {
       await dana.page.reload();
@@ -265,5 +274,34 @@ test("a channel shared while it is open lists the allies, and a link to it opens
   } finally {
     await ada.context.close();
     await cam.context.close();
+  }
+});
+
+test("a sticker and an emoji of one hub show on a third that has neither", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const w = WORLD!;
+  const ada = await memberOn(browser, w.host, uniqueName("Ada"));
+  const bea = await memberOn(browser, w.home, uniqueName("Bea"));
+  const cam = await memberOn(browser, w.third, uniqueName("Cam"));
+  const drawn = (page: Page, selector: string) =>
+    expect.poll(() => page.locator(selector).last().evaluate((i: HTMLImageElement) => i.naturalWidth), { timeout: 15_000 }).toBeGreaterThan(0);
+  try {
+    for (const p of [ada.page, bea.page, cam.page]) await openChannel(p, w.text.name);
+    const text = uniqueName("raid");
+    await say(ada.page, `${text} :pact:`);
+    for (const p of [ada.page, bea.page, cam.page]) {
+      await expect(message(p, text)).toHaveCount(1, { timeout: 10_000 });
+      await drawn(p, ".message .inline-emoji");
+    }
+    const before = await cam.page.locator(".sticker-message-img").count();
+    await bea.page.getByRole("button", { name: "Stickers" }).click();
+    await bea.page.getByRole("tab", { name: "Home pack" }).click();
+    await bea.page.locator(".sticker-picker-popup .sticker-cell-btn").first().click();
+    for (const p of [ada.page, bea.page, cam.page]) {
+      await expect(p.locator(".sticker-message-img")).toHaveCount(before + 1, { timeout: 15_000 });
+      await drawn(p, ".sticker-message-img");
+    }
+  } finally {
+    for (const who of [ada, bea, cam]) await who.context.close();
   }
 });

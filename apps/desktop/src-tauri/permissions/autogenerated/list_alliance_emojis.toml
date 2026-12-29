@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-list-alliance-emojis"
+description = "Enables the list_alliance_emojis command without any pre-configured scope."
+commands.allow = ["list_alliance_emojis"]
+
+[[permission]]
+identifier = "deny-list-alliance-emojis"
+description = "Denies the list_alliance_emojis command without any pre-configured scope."
+commands.deny = ["list_alliance_emojis"]

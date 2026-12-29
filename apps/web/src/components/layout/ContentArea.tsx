@@ -34,7 +34,7 @@ import {
   typingForScope,
 } from "@wavvon/ui";
 import {
-  listHubEmojis, getThreadReplies, muteUser, kickUser, banUser, unbanUser, timeoutMember, getPolls, createPoll, sendAppJoin,
+  listAllianceEmojis, listHubEmojis, getThreadReplies, muteUser, kickUser, banUser, unbanUser, timeoutMember, getPolls, createPoll, sendAppJoin,
   pinMessage, unpinMessage, getPins, votePoll, deletePoll, fetchLinkPreview, reportMessage,
   forumListPosts, forumGetPost, forumCreatePost, forumEditPost, forumDeletePost,
   forumCreateReply, forumEditReply, forumDeleteReply, forumPinPost, forumLockPost,
@@ -447,6 +447,8 @@ export function ContentArea(props: Props) {
         stickerActions={stickerActions}
         onSendVoice={channelMessages.handleSendVoice}
         loadHubEmojis={listHubEmojis}
+        sharedIn={shared.allianceId}
+        loadAllianceEmojis={listAllianceEmojis}
         loadChannelPolls={getPolls}
         loadThreadReplies={getThreadReplies}
         loadExpandedThreads={loadExpandedThreads}

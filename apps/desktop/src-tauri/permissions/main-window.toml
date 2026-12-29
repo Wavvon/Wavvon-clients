@@ -19,6 +19,7 @@ commands.allow = [
   "get_hub_socket_url",
   "list_channels",
   "list_hub_emojis",
+  "list_alliance_emojis",
   "create_channel",
   "update_channel_description",
   "rename_channel",
