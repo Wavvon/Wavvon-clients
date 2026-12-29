@@ -11,7 +11,7 @@ import { Switch } from "../settings/Switch";
 import { SettingsCard } from "../settings/voice/SettingsCard";
 import { SettingsListRow } from "../settings/SettingsListRow";
 import { CrestMark } from "../users/CrestMark";
-import { fileToDataUrl } from "../../utils/imageFile";
+import { askPicture, pictureErrorKey, type PictureShape } from "../PictureEditor";
 import { createdMonth } from "../../utils/hubCard";
 import { LanguagePicker } from "./LanguagePicker";
 import type { MessageDisclosure } from "../../utils/messageDisclosure";
@@ -174,14 +174,14 @@ export function HubCardPage({ name, description, icon, hubId, onNameChange, onDe
     },
   );
 
-  async function pickImage(file: File | undefined, width: number, height: number, then: (url: string) => void) {
+  async function pickImage(file: File | undefined, shape: PictureShape, then: (url: string) => void) {
     if (!file) return;
     try {
       setImageError(null);
-      then(await fileToDataUrl(file, width, height));
+      const url = await askPicture(file, shape);
+      if (url) then(url);
     } catch (e) {
-      const code = e instanceof Error ? e.message : "";
-      setImageError(code === "not_image" ? t("settings.profile.cover.error_not_image") : code === "too_large" ? t("settings.profile.cover.error_too_large") : t("settings.profile.cover.error_load_failed"));
+      setImageError(t(pictureErrorKey(e)));
     }
   }
 
@@ -244,7 +244,7 @@ export function HubCardPage({ name, description, icon, hubId, onNameChange, onDe
             <div className="hce-bg-panel">
               <label className="btn-small">
                 {t("hub.admin.landing.image_pick")}
-                <input type="file" accept="image/*" hidden onChange={(e) => { void pickImage(e.target.files?.[0], 1280, 720, (url) => set({ imageUrl: url })); e.target.value = ""; }} />
+                <input type="file" accept="image/*" hidden onChange={(e) => { void pickImage(e.target.files?.[0], "background", (url) => set({ imageUrl: url })); e.target.value = ""; }} />
               </label>
               <input type="color" value={(look.colors ?? DEFAULT_COLORS)[0]} onChange={(e) => changeColor(0, e.target.value)} aria-label={t("hub.admin.landing.color_first")} />
               <input type="color" value={(look.colors ?? DEFAULT_COLORS)[1]} onChange={(e) => changeColor(1, e.target.value)} aria-label={t("hub.admin.landing.color_second")} />
@@ -262,7 +262,7 @@ export function HubCardPage({ name, description, icon, hubId, onNameChange, onDe
             <button type="button" className="hce-pen hce-pen-corner" aria-label={t("hub.admin.card.change_icon")} title={t("hub.admin.card.change_icon")} onClick={() => iconInput.current?.click()}>
               <EditIcon size={14} />
             </button>
-            <input ref={iconInput} type="file" accept="image/*" hidden onChange={(e) => { void pickImage(e.target.files?.[0], 128, 128, onIconChange); e.target.value = ""; }} />
+            <input ref={iconInput} type="file" accept="image/*" hidden onChange={(e) => { void pickImage(e.target.files?.[0], "hub", onIconChange); e.target.value = ""; }} />
           </div>
           {imageError && <p role="alert" className="error-text">{hubErrorText(imageError)}</p>}
           <div className="hce-name">

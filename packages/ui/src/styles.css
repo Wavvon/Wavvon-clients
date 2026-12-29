@@ -9799,6 +9799,30 @@ a.embed-title:hover {
 /* ============================================================
    CONFIRM DIALOG
    ============================================================ */
+/* The picture editor: a frame to drag the picture in, over a checkerboard
+   where it is transparent. */
+.picture-editor { min-width: 0; width: min(420px, 94vw); }
+.picture-editor-stage {
+  width: 100%;
+  max-width: 320px;
+  margin: 0 auto var(--space-3);
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  outline: 1px solid var(--border-strong);
+  background: repeating-conic-gradient(var(--surface-hover) 0% 25%, var(--bg-sunken) 0% 50%) 0 0 / 16px 16px;
+}
+.picture-editor-stage:active { cursor: grabbing; }
+.picture-editor-stage:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.picture-editor-stage .picture-editor-canvas { display: block; width: 100% !important; height: 100% !important; }
+.picture-editor-hub { border-radius: 22%; }
+.picture-editor-avatar { border-radius: 50%; }
+.picture-editor-background,
+.picture-editor-cover { border-radius: var(--r-md); }
+.picture-editor-zoom,
+.picture-editor-small { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
+.picture-editor-zoom input { flex: 1; min-width: 0; }
+
 .confirm-modal {
   max-width: 420px;
 }

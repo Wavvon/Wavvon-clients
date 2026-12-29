@@ -1,61 +1,32 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { askPicture, pictureErrorKey } from "./PictureEditor";
 
-/**
- * Drop-zone + button file picker. Resizes the chosen image (center-crop) to
- * a JPEG data URL before handing it back, so the payload stays small
- * regardless of what the user drags in. Defaults to 128×128 (avatars); pass
- * width/height for other aspects (e.g. a wide profile cover).
- */
+/** Drop zone and button for an avatar: the chosen file goes through the
+ *  picture editor and comes back as a small data URL. */
 export function ImagePicker({
   onPick,
   onClear,
   hasValue,
   buttonLabel,
-  width = 128,
-  height = 128,
-  quality = 0.85,
 }: {
   onPick: (dataUrl: string) => void;
   onClear: () => void;
   hasValue: boolean;
   buttonLabel: string;
-  width?: number;
-  height?: number;
-  quality?: number;
 }) {
   const { t } = useTranslation();
   const [dragOver, setDragOver] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  function handleFile(file: File) {
-    if (!file.type.startsWith("image/")) {
-      alert("Pick an image file");
-      return;
+  async function handleFile(file: File) {
+    setError(null);
+    try {
+      const url = await askPicture(file, "avatar");
+      if (url) onPick(url);
+    } catch (e) {
+      setError(t(pictureErrorKey(e)));
     }
-    if (file.size > 10 * 1024 * 1024) {
-      alert("Image too large (max 10 MB)");
-      return;
-    }
-    const objectUrl = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      const canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext("2d")!;
-      // Center-crop: scale so the image covers the target box, then center.
-      const scale = Math.max(width / img.naturalWidth, height / img.naturalHeight);
-      const w = img.naturalWidth * scale;
-      const h = img.naturalHeight * scale;
-      ctx.drawImage(img, (width - w) / 2, (height - h) / 2, w, h);
-      onPick(canvas.toDataURL("image/jpeg", quality));
-      URL.revokeObjectURL(objectUrl);
-    };
-    img.onerror = () => {
-      alert("Could not load image — try a different file.");
-      URL.revokeObjectURL(objectUrl);
-    };
-    img.src = objectUrl;
   }
 
   return (
@@ -71,7 +42,7 @@ export function ImagePicker({
         e.preventDefault();
         setDragOver(false);
         const f = e.dataTransfer.files?.[0];
-        if (f) handleFile(f);
+        if (f) void handleFile(f);
       }}
     >
       <label className="btn-secondary image-picker-button">
@@ -82,7 +53,7 @@ export function ImagePicker({
           style={{ display: "none" }}
           onChange={(e) => {
             const f = e.target.files?.[0];
-            if (f) handleFile(f);
+            if (f) void handleFile(f);
             e.target.value = "";
           }}
         />
@@ -93,6 +64,7 @@ export function ImagePicker({
           {t("image_picker.clear")}
         </button>
       )}
+      {error && <p className="error-text" role="alert">{error}</p>}
     </div>
   );
 }
