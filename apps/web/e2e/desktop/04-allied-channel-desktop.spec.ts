@@ -400,9 +400,33 @@ test.describe.serial("desktop in allied channels", () => {
     d.setDefaultTimeout(20_000);
     await expect(d.locator(".top-bar-hubs:visible")).toContainText("2", { timeout: 60_000 });
     await expect(row(d, w.text.name)).toBeVisible();
-    await d.locator(".top-bar-hubs:visible").click();
-    await d.locator(`.hub-drawer-open[title*="${new URL(w.host.url).host}"]`).click();
-    await expect(d.getByText("This hub hasn't admitted you")).toBeVisible();
+    await row(d, w.voice.name).dblclick();
+    await expectInRoom(d, w.voice.name);
+    const refused = d.getByText("This hub hasn't admitted you");
+    const openHost = async () => {
+      await d.locator(".top-bar-hubs:visible").click();
+      await d.locator(`.hub-drawer-open[title*="${new URL(w.host.url).host}"]`).click();
+      await expect(refused).toBeVisible();
+    };
+    await openHost();
+    await expect(d.locator(".hub-header-name")).toHaveText(w.host.name);
+
+    // The page takes the place of the messages only: the room, the search,
+    // what was saved and the palette are where they always are.
+    await expect(d.locator(".voice-status-room")).toHaveText(w.voice.name);
+    await expect(row(d, w.text.name)).toHaveCount(0);
+    await d.keyboard.press("Control+k");
+    await expect(d.locator(".global-search-input")).toBeVisible();
+    await d.keyboard.press("Escape");
+    await expect(d.locator(".global-search-input")).toHaveCount(0);
+    await d.keyboard.press("Control+p");
+    await d.locator(".palette-input").fill(w.text.name);
+    await d.keyboard.press("Enter");
+    await expect(refused).toHaveCount(0);
+    await expect(d.locator('form[aria-label="Compose message"] input[type=text]')).toBeVisible();
+    await openHost();
+    await d.getByRole("button", { name: "Leave voice" }).first().click();
+    await expect(d.locator(".voice-status-room")).toHaveCount(0);
 
     // A notice from another hub leads there, from this page too.
     const eve = await memberOn(browser, w.home, uniqueName("Eve"));

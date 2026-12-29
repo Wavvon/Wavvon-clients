@@ -113,6 +113,7 @@ export interface AppModalsProps {
 
   // Channel palette
   paletteOpen: boolean;
+  paletteChannels: Channel[];
   setPaletteOpen: (v: boolean) => void;
   onSelectChannel: (channel: Channel) => void;
 
@@ -179,7 +180,7 @@ export function AppModals(p: AppModalsProps) {
     showHubSetupWizard,
     closeHubSetupWizard,
     handleHubSetupWizardComplete,
-    paletteOpen,
+    paletteOpen, paletteChannels,
     setPaletteOpen,
     onSelectChannel,
     userContextMenu,
@@ -443,7 +444,7 @@ export function AppModals(p: AppModalsProps) {
 
       {paletteOpen && (
         <ChannelPalette
-          channels={channels.filter((c) => !c.is_category)}
+          channels={paletteChannels}
           onClose={() => setPaletteOpen(false)}
           onSelect={(c) => { setPaletteOpen(false); onSelectChannel(c); }}
         />

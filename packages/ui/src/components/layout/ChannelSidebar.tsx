@@ -431,8 +431,13 @@ export function ChannelSidebar({
   const activeHub = hubs.find((h) => h.hub_id === activeHubId);
   const avatarByKey = useVoiceAvatars(voicePartByChannel, users, getChannelMembers);
   const voicePing = voiceLinkId ? pingByHub[voiceLinkId] : undefined;
-  const visitedHub = alliedChannels.find((c) => c.id === voiceChannelId)?.allied?.hub_name;
-  const voiceChannelName = voiceChannelNameHint?.channelId === voiceChannelId && voiceChannelNameHint ? voiceChannelNameHint.name : (channels.find((c) => c.id === voiceChannelId) ?? alliedChannels.find((c) => c.id === voiceChannelId))?.name;
+  const room = channels.find((c) => c.id === voiceChannelId) ?? alliedChannels.find((c) => c.id === voiceChannelId);
+  // While another hub is looked at, the room is in none of the lists.
+  const [lastRoom, setLastRoom] = useState<Channel>();
+  if (room && room !== lastRoom) setLastRoom(room);
+  const voiceRoom = room ?? (lastRoom?.id === voiceChannelId ? lastRoom : undefined);
+  const visitedHub = voiceRoom?.allied?.hub_name;
+  const voiceChannelName = voiceChannelNameHint?.channelId === voiceChannelId && voiceChannelNameHint ? voiceChannelNameHint.name : voiceRoom?.name;
 
   function resolveSoundboardChipName(pubkey: string): string {
     const known = users.find((u) => u.public_key === pubkey)?.display_name;

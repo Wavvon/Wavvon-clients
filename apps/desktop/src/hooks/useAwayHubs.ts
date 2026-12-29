@@ -106,6 +106,7 @@ export function useAwayHubs(hubs: Hub[], onBack: (hubId: string, result: AutoCon
     /** The one whose panel the member opened. */
     opened: away.find((u) => u.hub_id === openId),
     open: setOpenId,
+    close: (hubId: string) => setOpenId((now) => (now === hubId ? null : now)),
     retryNow,
   };
 }

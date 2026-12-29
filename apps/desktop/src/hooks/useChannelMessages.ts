@@ -22,7 +22,8 @@ export interface ChannelMessagesParams {
   hubsRef: RefObject<{ hub_id: string; hub_name: string }[]>;
   selectedChannelIdRef: RefObject<string | null>;
   myPresenceRef: RefObject<{ status: PresenceStatus }>;
-  view: "channels" | "dms";
+  /** "away": the page of a hub that is away covers the open channel. */
+  view: "channels" | "dms" | "away";
   effectiveNotifyMode: (hubId: string, channelId: string) => NotifyMode;
   bumpUnread: (hubId: string, channelId: string, mention?: boolean) => void;
   clearUnread: (hubId: string, channelId: string) => void;
@@ -135,7 +136,7 @@ export function useChannelMessages({
   // Set by "Mark as unread": leaving the channel must not mark it read again.
   const markedUnreadRef = useRef(false);
 
-  // Back from the direct messages: what came to the open channel is seen now.
+  // Back from the direct messages, or from a hub that is away: what came to the open channel is seen now.
   useEffect(() => {
     if (view !== "channels" || !selectedChannel || markedUnreadRef.current) return;
     if (activeHubIdRef.current) clearUnread(activeHubIdRef.current, selectedChannel.id);
@@ -412,7 +413,7 @@ export function useChannelMessages({
     const seq = ++openSeqRef.current;
     if (selectedChannel && selectedChannel.id !== channel.id) {
       // Whatever arrived while the channel was open was read there.
-      if (!markedUnreadRef.current) {
+      if (!markedUnreadRef.current && viewRef.current === "channels") {
         invoke("mark_channel_read", { channelId: selectedChannel.id }).catch(() => {});
       }
     }
