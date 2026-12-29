@@ -385,7 +385,7 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
           talkPower={!!actions.talkPower}
           categories={supportsCategories ? effectiveCategories : undefined}
           onDraft={(patch) => {
-            if (patch.category_id !== undefined) dropGroupOf(open.id);
+            if (patch.category_id !== undefined && patch.category_id !== role.category_id) dropGroupOf(open.id);
             draftRole(open.id, patch);
           }}
           permissionIds={roleEditorIds(offered, open.permissions.filter((p) => emojisPermission || p !== "emojis.manage"))}

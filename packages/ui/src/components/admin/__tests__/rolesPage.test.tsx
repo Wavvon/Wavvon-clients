@@ -265,6 +265,18 @@ describe("a group named and not confirmed", () => {
     p.done();
   });
 
+  it("stays when it is chosen again from the menu", async () => {
+    const { state, p } = await typed();
+    const made = p.field("Group").value;
+    await p.type(p.field("Group"), "+");
+    await p.type(p.field("Group"), made);
+    await p.save();
+    expect(p.draft.current!.error).toBeNull();
+    expect(state.groups.map((g) => g.name)).toEqual(["Staff"]);
+    expect(state.roles.at(-1)).toMatchObject({ category_id: state.groups[0].id });
+    p.done();
+  });
+
   it("goes away with the new role it was for", async () => {
     const { p } = await typed();
     await p.click("Discard");
