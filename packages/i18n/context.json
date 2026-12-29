@@ -2784,11 +2784,16 @@
       "name": "name of the role"
     }
   },
-  "hub.admin.people.role.count": {
-    "note": "Counter on the permission list of a role.",
+  "hub.admin.people.role.members_tab": {
+    "note": "Tab of a role's page listing who holds it.",
     "placeholders": {
-      "on": "permissions turned on",
-      "total": "permissions in the list"
+      "count": "number of members"
+    }
+  },
+  "hub.admin.people.role.section_all": {
+    "note": "Name, for screen readers, of the switch that gives a role every permission of a section.",
+    "placeholders": {
+      "section": "name of the section, for example Messages"
     }
   },
   "hub.admin.people.badges.levels": {

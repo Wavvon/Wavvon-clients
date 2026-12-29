@@ -16,18 +16,20 @@ test("create a role with a permission, edit its permissions, then delete it", as
     (await hubApi<Role[]>(page, "/roles")).find((r) => r.name === roleName);
   await expect.poll(async () => (await findRole())?.id).toBeTruthy();
 
-  // The page opens on the main permissions; one switch can cover two of the
-  // hub's, and the full list keeps them apart.
-  await editor.getByRole("switch", { name: "Mute and kick", exact: true }).check();
+  // One switch gives a whole section.
+  await editor.getByRole("tab", { name: "Permissions" }).click();
+  await editor.getByRole("switch", { name: "All of Moderation", exact: true }).click();
   await saveRole(page);
   await expect.poll(async () => (await findRole())?.permissions).toEqual(
-    expect.arrayContaining(["moderation.mute", "moderation.kick"]),
+    expect.arrayContaining(["moderation.mute", "moderation.kick", "moderation.ban.permanent"]),
   );
 
-  await editor.getByRole("button", { name: "Show all" }).click();
-  await editor.getByRole("switch", { name: "Ban members permanently", exact: true }).check();
+  // Open, it still changes them one by one.
+  await editor.getByRole("button", { name: /^Moderation/ }).click();
+  await editor.getByRole("switch", { name: "Ban members permanently", exact: true }).uncheck();
   await saveRole(page);
-  await expect.poll(async () => (await findRole())?.permissions).toContain("moderation.ban.permanent");
+  await expect.poll(async () => (await findRole())?.permissions).not.toContain("moderation.ban.permanent");
+  expect((await findRole())?.permissions).toContain("moderation.kick");
 
   await deleteSelectedRole(page);
   await expect(page.getByRole("button", { name: `Edit ${roleName}` })).toHaveCount(0);

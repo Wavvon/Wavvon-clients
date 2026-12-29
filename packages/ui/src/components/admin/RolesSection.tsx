@@ -7,8 +7,8 @@ import { askConfirm } from "../ConfirmDialog";
 import { useDraftSection } from "../settings/SettingsDraft";
 import { useSettingsSubpage } from "../settings/SettingsSubpage";
 import { RoleList } from "./RoleList";
-import { RolePage } from "./RolePage";
-import { draftChangeCount, effectiveDraft, type RoleDraft } from "./roleDraft";
+import { RolePage, type RoleTab } from "./RolePage";
+import { NEW_ROLE_ID, adoptId, blankRole, draftChangeCount, effectiveDraft, regroup, withDraft, type RoleDraft } from "./roleDraft";
 import { movableRoles } from "./RoleOrderEditor";
 import { roleName } from "./peopleFormat";
 import { errorText } from "../../utils/hubErrorText";
@@ -162,7 +162,8 @@ interface Props {
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
 /** H-Ruoli and, one level down, H-Ruolo. Every edit on either is part of the
- *  page's draft; creating and deleting a role or a group are immediate. */
+ *  page's draft, a new role and a group made on its page included. Deleting a
+ *  role or a group, and "+ New role group" under the list, are immediate. */
 export function RolesSection({ actions, myMaxPriority, members, onMemberRolesChanged, emojisPermission, initialOpenId }: Props) {
   const { t } = useTranslation();
   const [roles, setRoles] = useState<RoleInfo[] | null>(null);
@@ -174,6 +175,9 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
   const [holderDrafts, setHolderDrafts] = useState<Record<string, string[]>>({});
   const [order, setOrder] = useState<string[] | null>(null);
   const [catDrafts, setCatDrafts] = useState<Record<string, RoleCategoryUpdate>>({});
+  const [tab, setTab] = useState<RoleTab>("permissions");
+  // Groups named on a role's page, made on the hub when the page is saved.
+  const [newGroups, setNewGroups] = useState<RoleCategory[]>([]);
 
   const supportsCategories = !!(
     actions.listRoleCategories && actions.createRoleCategory && actions.updateRoleCategory && actions.deleteRoleCategory
@@ -220,19 +224,36 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
     return n + next.filter((p) => !saved.includes(p)).length + saved.filter((p) => !next.includes(p)).length;
   }, 0);
   const roleChanges = (roles ?? []).reduce((n, r) => n + draftChangeCount(r, roleDrafts[r.id]), 0);
+  const blank = blankRole(roles);
+  const newRoleTouched = draftChangeCount(blank, roleDrafts[NEW_ROLE_ID]) + (holderDrafts[NEW_ROLE_ID]?.length ?? 0) > 0;
 
   function resetDrafts() {
     setRoleDrafts({});
     setHolderDrafts({});
     setOrder(null);
     setCatDrafts({});
+    setNewGroups([]);
   }
 
   useDraftSection(
     "roles",
-    roleChanges + holderChanges + catChanges + (orderChanged ? 1 : 0),
+    roleChanges + holderChanges + catChanges + newGroups.length + (orderChanged ? 1 : 0) + draftChangeCount(blank, roleDrafts[NEW_ROLE_ID]),
     async () => {
       if (!roles) return;
+      const nameless = (newRoleTouched && !roleDrafts[NEW_ROLE_ID]?.name?.trim()) || roles.some((r) => roleDrafts[r.id]?.name?.trim() === "");
+      if (nameless) throw new Error(t("hub.admin.people.role.name_required"));
+      let drafts = roleDrafts;
+      let holders = holderDrafts;
+      let saved = roles;
+      // Each thing made here takes its hub id in the draft at once: a save that
+      // fails later and is tried again must not make it twice.
+      for (const g of newGroups) {
+        const made = await actions.createRoleCategory!({ name: g.name, position: g.position });
+        drafts = regroup(drafts, g.id, made.id);
+        setRoleDrafts(drafts);
+        setNewGroups((list) => list.filter((x) => x.id !== g.id));
+        setCategories((list) => [...list, made]);
+      }
       for (const [id, d] of Object.entries(catDrafts)) {
         const c = categories.find((x) => x.id === id);
         if (!c) continue;
@@ -243,21 +264,38 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
         if (Object.keys(patch).length) await actions.updateRoleCategory!(id, patch);
       }
       if (orderChanged && order) await actions.reorderRoles!(order);
-      for (const r of roles) {
-        const eff = effectiveDraft(r, roleDrafts[r.id]);
+      if (newRoleTouched) {
+        const wanted = withDraft(blank, drafts[NEW_ROLE_ID]);
+        const made = await actions.createRole({
+          name: wanted.name.trim(),
+          permissions: wanted.permissions,
+          priority: blank.priority,
+          display_separately: !!wanted.display_separately,
+          ...(wanted.talk_power ? { talk_power: wanted.talk_power } : {}),
+        });
+        drafts = adoptId(drafts, NEW_ROLE_ID, made.id);
+        holders = adoptId(holders, NEW_ROLE_ID, made.id);
+        saved = [...saved, made];
+        setRoleDrafts(drafts);
+        setHolderDrafts(holders);
+        setRoles(saved);
+        setOpenId((id) => (id === NEW_ROLE_ID ? made.id : id));
+      }
+      for (const r of saved) {
+        const eff = effectiveDraft(r, drafts[r.id]);
         if (Object.keys(eff).length) await actions.updateRole(r.id, eff);
       }
-      const roleById = new Map(roles.map((r) => [r.id, r]));
-      for (const [roleId, next] of Object.entries(holderDrafts)) {
-        const saved = holdersOf(roleId);
+      const roleById = new Map(saved.map((r) => [r.id, r]));
+      for (const [roleId, next] of Object.entries(holders)) {
+        const had = holdersOf(roleId);
         const role = roleById.get(roleId);
         if (!role) continue;
-        for (const pk of next.filter((p) => !saved.includes(p))) {
+        for (const pk of next.filter((p) => !had.includes(p))) {
           await actions.assignRoleToUser!(pk, roleId);
           const m = members?.find((x) => x.public_key === pk);
           if (m) onMemberRolesChanged?.(pk, [...m.roles, role]);
         }
-        for (const pk of saved.filter((p) => !next.includes(p))) {
+        for (const pk of had.filter((p) => !next.includes(p))) {
           await actions.removeRoleFromUser!(pk, roleId);
           const m = members?.find((x) => x.public_key === pk);
           if (m) onMemberRolesChanged?.(pk, m.roles.filter((x) => x.id !== roleId));
@@ -269,8 +307,14 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
     resetDrafts,
   );
 
-  const open = roles?.find((r) => r.id === openId) ?? null;
-  useSettingsSubpage(open ? { title: roleName({ id: open.id, name: roleDrafts[open.id]?.name ?? open.name }), onBack: () => setOpenId(null) } : null);
+  const open = openId === NEW_ROLE_ID ? blank : roles?.find((r) => r.id === openId) ?? null;
+  const openName = open ? roleName({ id: open.id, name: roleDrafts[open.id]?.name ?? open.name }).trim() || t("hub.admin.roles.new_default") : "";
+  useSettingsSubpage(open ? { title: openName, onBack: () => setOpenId(null) } : null);
+
+  function openRole(id: string, on: RoleTab = "permissions") {
+    setTab(on);
+    setOpenId(id);
+  }
 
   async function guarded(fn: () => Promise<void>) {
     setError(null);
@@ -293,40 +337,42 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
     return <p className="muted">{t("hub.admin.roles.loading")}</p>;
   }
 
-  const effectiveCategories = categories.map((c) => ({ ...c, ...catDrafts[c.id] }) as RoleCategory);
-  const effectiveRoles = roles.map((r) => {
-    const d = roleDrafts[r.id];
-    if (!d) return r;
-    return {
-      ...r,
-      name: d.name ?? r.name,
-      color: d.color !== undefined ? d.color : r.color,
-      icon: d.icon !== undefined ? d.icon : r.icon,
-      category_id: d.category_id !== undefined ? d.category_id : r.category_id,
-      display_separately: d.display_separately ?? r.display_separately,
-      mentionable: d.mentionable ?? r.mentionable,
-      talk_power: d.talk_power ?? r.talk_power,
-      permissions: d.permissions ?? r.permissions,
-    };
-  });
+  const effectiveCategories = [...categories.map((c) => ({ ...c, ...catDrafts[c.id] }) as RoleCategory), ...newGroups];
+  const nextPosition = effectiveCategories.length ? Math.max(...effectiveCategories.map((c) => c.position)) + 1 : 0;
+  const draftRole = (id: string, patch: RoleDraft) => setRoleDrafts((d) => ({ ...d, [id]: { ...d[id], ...patch } }));
+  const effectiveRoles = roles.map((r) => withDraft(r, roleDrafts[r.id]));
+  // A new role left half written stays in the list, to be found again.
+  if (newRoleTouched) effectiveRoles.push(withDraft(blank, roleDrafts[NEW_ROLE_ID]));
   const offered = catalogue.map((e) => e.id).filter((id) => emojisPermission || id !== "emojis.manage");
   const canAssign = !!(members && actions.assignRoleToUser && actions.removeRoleFromUser);
   const holderCount = (roleId: string) => (holderDrafts[roleId] ?? holdersOf(roleId)).length;
 
   if (open) {
-    const role = effectiveRoles.find((r) => r.id === open.id)!;
+    const role = withDraft(open, roleDrafts[open.id]);
     const builtin = open.id.startsWith("builtin-");
     return (
       <section>
-        <h1>{roleName(role)}</h1>
+        <h1>{openName}</h1>
         {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
         <RolePage
           role={role}
+          tab={tab}
+          onTab={setTab}
+          isNew={open.id === NEW_ROLE_ID}
+          onNewGroup={
+            supportsCategories
+              ? (name) => {
+                  const id = `new-group-${crypto.randomUUID()}`;
+                  setNewGroups((list) => [...list, { id, name, position: nextPosition, color: null, icon: null, created_at: 0 }]);
+                  draftRole(open.id, { category_id: id });
+                }
+              : undefined
+          }
           memberCount={open.id === "builtin-everyone" ? null : holderCount(open.id)}
           showAppearance={!builtin}
           talkPower={!!actions.talkPower}
           categories={supportsCategories ? effectiveCategories : undefined}
-          onDraft={(patch) => setRoleDrafts((d) => ({ ...d, [open.id]: { ...d[open.id], ...patch } }))}
+          onDraft={(patch) => draftRole(open.id, patch)}
           permissionIds={roleEditorIds(offered, open.permissions.filter((p) => emojisPermission || p !== "emojis.manage"))}
           catalogue={catalogue}
           membersPanel={
@@ -347,6 +393,12 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
             builtin
               ? undefined
               : async () => {
+                  if (open.id === NEW_ROLE_ID) {
+                    setRoleDrafts(({ [NEW_ROLE_ID]: _gone, ...rest }) => rest);
+                    setHolderDrafts(({ [NEW_ROLE_ID]: _gone, ...rest }) => rest);
+                    setOpenId(null);
+                    return;
+                  }
                   if (!(await askConfirm({ title: t("hub.admin.roles.delete_confirm", { name: open.name }), confirmLabel: t("hub.admin.roles.delete"), danger: true }))) return;
                   await guarded(async () => {
                     await actions.deleteRole(open.id);
@@ -373,14 +425,9 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
         order={order}
         memberCount={(r) => (r.id === "builtin-everyone" ? null : holderCount(r.id))}
         allPermissions={offered}
-        onOpen={setOpenId}
-        onNew={() =>
-          void guarded(async () => {
-            const created = await actions.createRole({ name: t("hub.admin.roles.new_default"), permissions: [], priority: 1, display_separately: false });
-            await load();
-            setOpenId(created.id);
-          })
-        }
+        onOpen={(id) => openRole(id, id === NEW_ROLE_ID ? "appearance" : "permissions")}
+        onOpenMembers={canAssign ? (id) => openRole(id, "members") : undefined}
+        onNew={() => openRole(NEW_ROLE_ID, "appearance")}
         reorder={
           actions.reorderRoles && myMaxPriority !== undefined
             ? { myMaxPriority, everyoneMovable: !!actions.everyoneMovable, onReorder: (ids) => setOrder(ids) }
@@ -389,18 +436,27 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
         groups={
           supportsCategories
             ? {
-                onEdit: (id, patch) => setCatDrafts((d) => ({ ...d, [id]: { ...d[id], ...patch } })),
+                onMove: (roleId, categoryId) => draftRole(roleId, { category_id: categoryId }),
+                onEdit: (id, patch) => {
+                  if (newGroups.some((g) => g.id === id)) setNewGroups((list) => list.map((g) => (g.id === id ? ({ ...g, ...patch } as RoleCategory) : g)));
+                  else setCatDrafts((d) => ({ ...d, [id]: { ...d[id], ...patch } }));
+                },
                 onCreate: (name) =>
                   guarded(async () => {
-                    const position = categories.length ? Math.max(...categories.map((c) => c.position)) + 1 : 0;
-                    await actions.createRoleCategory!({ name, position });
+                    await actions.createRoleCategory!({ name, position: nextPosition });
                     await load();
                   }),
                 onDelete: async (c) => {
-                  const count = roles.filter((r) => r.category_id === c.id).length;
+                  if (newGroups.some((g) => g.id === c.id)) {
+                    setNewGroups((list) => list.filter((g) => g.id !== c.id));
+                    setRoleDrafts((d) => regroup(d, c.id, null));
+                    return;
+                  }
+                  const count = effectiveRoles.filter((r) => r.category_id === c.id).length;
                   if (!(await askConfirm({ title: t("hub.admin.roles.cat.delete_confirm_n", { name: c.name, count }), confirmLabel: t("hub.admin.people.roles.delete_group"), danger: true }))) return;
                   await guarded(async () => {
                     await actions.deleteRoleCategory!(c.id);
+                    setRoleDrafts((d) => regroup(d, c.id, null));
                     setCatDrafts(({ [c.id]: _gone, ...rest }) => rest);
                     await load();
                   });

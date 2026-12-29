@@ -12,6 +12,44 @@ export interface RoleDraft {
   talk_power?: number;
 }
 
+/** The role being written before its first save: only the page knows it. */
+export const NEW_ROLE_ID = "new-role";
+export const NEW_ROLE: RoleInfo = { id: NEW_ROLE_ID, name: "", permissions: [], priority: 1, display_separately: false, talk_power: 0 } as unknown as RoleInfo;
+
+/** The new role as this hub would answer it: a field its roles lack is one it does not support. */
+export function blankRole(roles: RoleInfo[] | null): RoleInfo {
+  const known = (k: "mentionable" | "talk_power") => !roles?.length || roles.some((r) => r[k] !== undefined);
+  return { ...NEW_ROLE, mentionable: known("mentionable") ? false : undefined, talk_power: known("talk_power") ? 0 : undefined } as RoleInfo;
+}
+
+/** The role as it reads with its unsaved edits. */
+export function withDraft(r: RoleInfo, d: RoleDraft | undefined): RoleInfo {
+  if (!d) return r;
+  return {
+    ...r,
+    name: d.name ?? r.name,
+    color: d.color !== undefined ? d.color : r.color,
+    icon: d.icon !== undefined ? d.icon : r.icon,
+    category_id: d.category_id !== undefined ? d.category_id : r.category_id,
+    display_separately: d.display_separately ?? r.display_separately,
+    mentionable: d.mentionable ?? r.mentionable,
+    talk_power: d.talk_power ?? r.talk_power,
+    permissions: d.permissions ?? r.permissions,
+  };
+}
+
+/** The drafts with one role or group id replaced by the one the hub gave it. */
+export function adoptId<T>(drafts: Record<string, T>, from: string, to: string): Record<string, T> {
+  if (!(from in drafts)) return drafts;
+  const { [from]: draft, ...rest } = drafts;
+  return { ...rest, [to]: draft };
+}
+
+/** The role drafts with every use of a group replaced; null takes the roles out of it. */
+export function regroup(drafts: Record<string, RoleDraft>, from: string, to: string | null): Record<string, RoleDraft> {
+  return Object.fromEntries(Object.entries(drafts).map(([id, d]) => [id, d.category_id === from ? { ...d, category_id: to } : d]));
+}
+
 const same = (a: unknown, b: unknown) => (a ?? null) === (b ?? null);
 
 /** The draft reduced to fields that actually differ from the saved role. */
