@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { formatDateTime, formatPubkey } from "@wavvon/core";
 import type { MemberAdminInfo } from "../../types";
 import type { BadgeCatalogueActions } from "./BadgeCatalogueActions";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 interface Row {
   key: string;
@@ -35,7 +36,7 @@ export function BadgeAwardsList({ actions, members }: { actions: BadgeCatalogueA
 
   const nameOf = (pk: string) => members.find((m) => m.public_key === pk)?.display_name || formatPubkey(pk);
 
-  if (error) return <p className="error-text" role="alert">{error}</p>;
+  if (error) return <p className="error-text" role="alert">{hubErrorText(error)}</p>;
   if (!rows) return <p className="muted">{t("hub.admin.certs.loading")}</p>;
   if (rows.length === 0) return <p className="muted">{t("hub.admin.badges.awarded_empty")}</p>;
   return (

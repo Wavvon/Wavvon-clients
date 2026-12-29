@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { formatClock, waveformPeaks } from "../utils/voiceMessage";
+import { formatClock, waveformPeaks, type VoiceUpload } from "../utils/voiceMessage";
+import { publicHub } from "../utils/publicHub";
 
 const BARS = 48;
 const SPEEDS = [1, 1.5, 2] as const;
 
 /** Inline player for a voice message: play/pause, a waveform that doubles as
- *  the seek bar, the time, and playback speed. */
-export function VoiceMessagePlayer({ url, name }: { url: string; name: string }) {
+ *  the seek bar, the time, and playback speed. `url` plays it; the waveform
+ *  reads the same upload through the hub's public upload route, or the bytes
+ *  themselves when `url` is a `data:` URL (one sealed into a DM). */
+export function VoiceMessagePlayer({ url, name, hubUrl, upload }: { url: string; name: string; hubUrl: string; upload: VoiceUpload | null }) {
   const { t } = useTranslation();
   const audioRef = useRef<HTMLAudioElement>(null);
   const [peaks, setPeaks] = useState<number[] | null>(null);
@@ -18,10 +21,22 @@ export function VoiceMessagePlayer({ url, name }: { url: string; name: string })
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
 
+  // Primitives, not `upload`: the caller builds a fresh object every render.
+  const uploadId = upload?.id;
+  const allianceId = upload?.allianceId;
   useEffect(() => {
+    const hub = () => publicHub(hubUrl, 30_000);
+    const bytes = uploadId
+      ? (allianceId
+          ? hub().GET("/alliances/{alliance_id}/uploads/{id}", { params: { path: { alliance_id: allianceId, id: uploadId } }, parseAs: "arrayBuffer" })
+          : hub().GET("/uploads/{id}", { params: { path: { id: uploadId } }, parseAs: "arrayBuffer" }))
+          .then(({ data }) => (data ? (data as unknown as ArrayBuffer) : Promise.reject(new Error("no voice message"))))
+      : url.startsWith("data:")
+        ? fetch(url).then((r) => r.arrayBuffer())
+        : null;
+    if (!bytes) return;
     let cancelled = false;
-    fetch(url)
-      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+    bytes
       .then((buf) => new OfflineAudioContext(1, 1, 48_000).decodeAudioData(buf))
       .then((audio) => {
         if (cancelled) return;
@@ -30,7 +45,7 @@ export function VoiceMessagePlayer({ url, name }: { url: string; name: string })
       })
       .catch(() => { /* no waveform: the bars stay flat and the element still plays */ });
     return () => { cancelled = true; };
-  }, [url]);
+  }, [hubUrl, uploadId, allianceId, url]);
 
   useEffect(() => { if (audioRef.current) audioRef.current.playbackRate = speed; }, [speed]);
 
@@ -62,7 +77,8 @@ export function VoiceMessagePlayer({ url, name }: { url: string; name: string })
         onEnded={() => { setPlaying(false); setCurrent(0); }}
         onTimeUpdate={(e) => setCurrent(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => {
-          if (Number.isFinite(e.currentTarget.duration)) setDuration((d) => d ?? e.currentTarget.duration);
+          const d = e.currentTarget.duration;
+          if (Number.isFinite(d)) setDuration((prev) => prev ?? d);
           e.currentTarget.playbackRate = speed;
         }}
       />

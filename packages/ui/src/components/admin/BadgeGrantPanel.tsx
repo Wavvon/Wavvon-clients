@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { formatPubkey } from "@wavvon/core";
 import type { BadgeDef, MemberAdminInfo } from "../../types";
 import type { BadgeCatalogueActions } from "./BadgeCatalogueActions";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 interface Props {
   def: BadgeDef;
@@ -78,7 +79,7 @@ export function BadgeGrantPanel({ def, members, actions, onDone }: Props) {
           {t("hub.admin.badges.detail.grant_n", { count: picked.size })}
         </button>
       </div>
-      {error && <p className="error-text" role="alert">{error}</p>}
+      {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
     </div>
   );
 }

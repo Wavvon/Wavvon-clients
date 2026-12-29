@@ -1,78 +1,21 @@
-use crate::identity::{MasterIdentity, SignedPrefsBlob};
-use aes_gcm::{
-    aead::{Aead, AeadCore, KeyInit, OsRng},
-    Aes256Gcm, Nonce,
+// The hub-synced prefs blob. The protocol (envelope, AES-GCM layout, picking
+// the highest verified version, the version race) is the Rust SDK's
+// `wavvon_sdk::prefs_blob`; the key is the identity's blob key, which the
+// master makes and pairing hands to every linked device, so any of them reads
+// and writes. The blob lives on the home hubs and nowhere else: with none
+// chosen there is no sync (identity-control-ux.md §1). What stays here is what
+// only the desktop knows: which local files feed the blob, the highest version
+// this account has seen, and the commands the UI calls.
+
+use serde_json::{Map, Value};
+use wavvon_sdk::prefs_blob::{
+    get_prefs_blob, is_ended_era_prefs_blob, PrefsBlobContents, PrefsBlobSync, PrefsSnapshot,
+    SavedSticker,
 };
-use anyhow::{anyhow, Result};
-use hkdf::Hkdf;
-use sha2::Sha256;
+use wavvon_sdk::HubCallOptions;
 
-// ---- Types ----
-
-#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
-pub struct LocalPrefs {
-    pub blocked_users: Vec<String>,
-    pub voice_settings: crate::local_store::StoredVoiceSettings,
-    /// Viewer opt-out from the 🎂 birthday badge, the field older web
-    /// clients wrote. Both clients now keep it in `settings` under
-    /// "wavvon.hideBirthdays"; carried forward so the wire shape matches
-    /// packages/core's PrefsBlobContents.
-    #[serde(default)]
-    pub hide_birthdays: Option<bool>,
-    /// Web's generic settings map (packages/core `PrefsBlobContents.settings`):
-    /// storage key -> raw stored string. This client reads and writes single
-    /// keys of it (`synced_setting_get` / `synced_setting_set`) and MUST
-    /// carry the rest forward on every push — dropping it would wipe the other
-    /// client's synced settings on the next write from here.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub settings: Option<serde_json::Value>,
-    /// The saved-sticker collection (packages/core PrefsBlobContents.stickers).
-    /// Kept as raw JSON so an entry written by a newer client survives. Every
-    /// push must carry it forward: dropping it erases the collection.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub stickers: Option<Vec<serde_json::Value>>,
-}
-
-// ---- Blob key derivation ----
-
-pub fn derive_blob_key(master: &MasterIdentity) -> [u8; 32] {
-    let hk = Hkdf::<Sha256>::new(None, master.secret_seed().as_ref());
-    let mut key = [0u8; 32];
-    hk.expand(b"wavvon/prefs-blob-key/v1", &mut key)
-        .expect("HKDF expand");
-    key
-}
-
-// ---- Encryption / decryption ----
-
-pub fn encrypt_prefs(blob_key: &[u8; 32], prefs: &LocalPrefs) -> Result<Vec<u8>> {
-    let json = serde_json::to_vec(prefs)?;
-    let cipher = Aes256Gcm::new_from_slice(blob_key).map_err(|e| anyhow!("{e}"))?;
-    let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
-    let ciphertext = cipher
-        .encrypt(&nonce, json.as_ref())
-        .map_err(|e| anyhow!("{e}"))?;
-    let mut out = Vec::with_capacity(12 + ciphertext.len());
-    out.extend_from_slice(&nonce);
-    out.extend_from_slice(&ciphertext);
-    Ok(out)
-}
-
-/// Generic so the archive export can keep fields this client does not model.
-pub fn decrypt_prefs<T: serde::de::DeserializeOwned>(
-    blob_key: &[u8; 32],
-    data: &[u8],
-) -> Result<T> {
-    if data.len() < 12 {
-        return Err(anyhow!("ciphertext too short"));
-    }
-    let nonce = Nonce::from_slice(&data[..12]);
-    let cipher = Aes256Gcm::new_from_slice(blob_key).map_err(|e| anyhow!("{e}"))?;
-    let plaintext = cipher
-        .decrypt(nonce, &data[12..])
-        .map_err(|e| anyhow!("decrypt: {e}"))?;
-    Ok(serde_json::from_slice(&plaintext)?)
-}
+use crate::identity_layer::{opts_for, read_own_home_hubs, NO_HOME_HUB};
+use crate::state::AppState;
 
 // ---- Hub I/O ----
 
@@ -99,224 +42,187 @@ fn note_seen_version(version: u64) {
     }
 }
 
-/// The newest of the blobs the home hubs returned, ignoring any older than
-/// `floor`.
-fn newest(found: Vec<(u64, LocalPrefs)>, floor: u64) -> Option<(u64, LocalPrefs)> {
-    found
-        .into_iter()
-        .filter(|(v, _)| *v >= floor)
-        .max_by_key(|(v, _)| *v)
+/// A snapshot older than one this account already saw is a replay.
+fn refuse_replay(version: u64, floor: u64) -> Result<(), String> {
+    if version < floor {
+        return Err(format!(
+            "the newest prefs blob the home hubs returned (version {version}) is older than one already seen (version {floor})"
+        ));
+    }
+    Ok(())
 }
 
-/// The newest verified blob across every home hub. Asking them all matters: a
-/// hub that answers 404 or holds an old copy must not stand in for the one
-/// that has the current blob, or the next push drops what only that one held.
-/// Ok(None) means a hub answered and none holds a blob; Err means no hub
-/// answered at all, which callers must not read as "empty".
-async fn read_latest(
-    master_pubkey: &str,
+/// The sync over the active identity and its home hubs. `None` when there is
+/// nothing to sync with: no home hub chosen, or no blob key on this device.
+async fn active_sync(state: &AppState) -> Result<Option<(PrefsBlobSync, Vec<String>)>, String> {
+    let identity = crate::accounts::active_identity()?;
+    if identity.blob_key().is_none() {
+        return Ok(None);
+    }
+    let hubs = match read_own_home_hubs(state, false).await {
+        Ok(h) if !h.is_empty() => h,
+        Ok(_) => return Ok(None),
+        Err(e) if e == NO_HOME_HUB => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let hubs = crate::identity_layer::not_down(&hubs);
+    let sync = PrefsBlobSync::new(identity, None, hubs.clone(), opts_for(state, &hubs))
+        .map_err(|e| e.to_string())?;
+    Ok(Some((sync, hubs)))
+}
+
+/// The SDK's pull answers `Ok(None)` for both "no blob anywhere" and "nothing
+/// readable on the hubs that answered" (a blob that does not open, a hub down
+/// next to one that 404s), and a caller that wrote on the second reading would
+/// replace the user's settings with defaults. So `Ok(None)` is returned only
+/// when every hub positively answered 404, or with a blob of an era a recovery
+/// ended (its key is gone, nobody can read it), and this account never saw a
+/// newer one; anything else without a snapshot is an `Err`.
+async fn pull_checked(
+    sync: &mut PrefsBlobSync,
     hubs: &[String],
-    blob_key: &[u8; 32],
-    client: &reqwest::Client,
-) -> Result<Option<(u64, LocalPrefs)>, String> {
-    let mut reachable = false;
-    let mut found = Vec::new();
-    for url in hubs {
-        let endpoint = format!(
-            "{}/identity/{}/prefs",
-            url.trim_end_matches('/'),
-            master_pubkey
-        );
-        let Ok(resp) = client.get(&endpoint).send().await else {
-            continue;
-        };
-        if resp.status() == reqwest::StatusCode::NOT_FOUND {
-            reachable = true;
-            continue;
-        }
-        if !resp.status().is_success() {
-            continue;
-        }
-        let Ok(blob) = resp.json::<SignedPrefsBlob>().await else {
-            continue;
-        };
-        if blob.master_pubkey != master_pubkey || blob.verify().is_err() {
-            continue;
-        }
-        let Some(prefs) = hex::decode(&blob.ciphertext_hex)
-            .ok()
-            .and_then(|ct| decrypt_prefs::<LocalPrefs>(blob_key, &ct).ok())
-        else {
-            continue;
-        };
-        reachable = true;
-        found.push((blob.blob_version, prefs));
-    }
+    opts: &HubCallOptions,
+) -> Result<Option<PrefsSnapshot>, String> {
     let floor = seen_version();
-    match newest(found, floor) {
-        Some((version, prefs)) => {
-            note_seen_version(version);
-            Ok(Some((version, prefs)))
-        }
-        None if reachable => Ok(None),
-        None => Err("no home hub answered with a current prefs blob".to_string()),
+    let pulled = sync.pull().await.map_err(|e| e.to_string())?;
+    // What follows, and a push after it, reads the active account's own files.
+    if crate::accounts::active_identity_id()? != sync.identity_id() {
+        return Err("the account was switched".into());
     }
+    if let Some(snapshot) = pulled {
+        refuse_replay(snapshot.version, floor)?;
+        note_seen_version(snapshot.version);
+        return Ok(Some(snapshot));
+    }
+    let id = sync.identity_id();
+    let chain = crate::accounts::active_identity()?
+        .chain()
+        .filter(|c| c.identity_id() == id)
+        .ok_or("the account was switched")?;
+    let id = &id;
+    let answers =
+        wavvon_sdk::from_every_hub(
+            hubs,
+            |hub| async move { get_prefs_blob(&hub, id, opts).await },
+        )
+        .await;
+    let mut ended = 0;
+    for (_, answer) in &answers {
+        match answer {
+            Ok(None) => {}
+            Ok(Some(blob)) if is_ended_era_prefs_blob(blob, &chain) => {
+                ended = ended.max(blob.blob_version);
+            }
+            _ => return Err("no home hub answered with a current prefs blob".to_string()),
+        }
+    }
+    if floor > ended {
+        return Err("no home hub returned the prefs blob this account has already seen".into());
+    }
+    Ok(None)
 }
 
 /// One key of the generic settings map, set to a raw stored string.
 pub type SettingEdit<'a> = (&'a str, &'a str);
 
-/// What a push writes: this client's own fields, with everything it does not
-/// manage carried forward from the blob already on the hub.
-fn next_prefs(
-    current: Option<LocalPrefs>,
-    blocked_users: Vec<String>,
-    voice_settings: crate::local_store::StoredVoiceSettings,
-    stickers: Option<Vec<serde_json::Value>>,
+/// What a push changes in the contents read from the hub; every field it does
+/// not name (including ones this client has never heard of) is carried forward
+/// by the SDK. `blocked` is None when the local list could not be read, so the
+/// hub's copy is kept rather than replaced by an empty one.
+fn apply_edit(
+    contents: &mut PrefsBlobContents,
+    blocked: Option<Vec<String>>,
+    voice_settings: Value,
+    stickers: Option<Vec<SavedSticker>>,
     setting: Option<SettingEdit>,
-) -> LocalPrefs {
-    let mut settings = current.as_ref().and_then(|p| p.settings.clone());
-    if let Some((key, value)) = setting {
-        let map = settings.get_or_insert_with(|| serde_json::json!({}));
-        if !map.is_object() {
-            *map = serde_json::json!({});
-        }
-        map[key] = serde_json::Value::String(value.to_owned());
+) {
+    if let Some(blocked) = blocked {
+        contents.blocked_users = blocked;
     }
-    LocalPrefs {
-        blocked_users,
-        voice_settings,
-        hide_birthdays: current.as_ref().and_then(|p| p.hide_birthdays),
-        stickers: stickers.or_else(|| current.and_then(|p| p.stickers)),
-        settings,
+    contents.voice_settings = voice_settings;
+    if let Some(stickers) = stickers {
+        contents.stickers = Some(stickers);
+    }
+    if let Some((key, value)) = setting {
+        contents
+            .settings
+            .get_or_insert_with(Map::new)
+            .insert(key.to_owned(), Value::String(value.to_owned()));
     }
 }
 
-/// Sign and PUT the prefs blob to every home hub in the list. `stickers`
-/// replaces the collection when given; None keeps the one on the hub. `setting`
-/// sets one key of the settings map. Returns how many hubs accepted it.
-pub async fn push_prefs_blob(
-    master: &MasterIdentity,
-    blob_key: &[u8; 32],
-    home_hubs: &[String],
-    client: &reqwest::Client,
-    stickers: Option<Vec<serde_json::Value>>,
+/// Signs and PUTs the next blob to every home hub. `stickers` replaces the
+/// collection when given; None keeps the one on the hub. `setting` sets one key
+/// of the settings map. Returns whether at least one hub took it.
+async fn push(
+    sync: &mut PrefsBlobSync,
+    hubs: &[String],
+    opts: &HubCallOptions,
+    stickers: Option<Vec<SavedSticker>>,
     setting: Option<SettingEdit<'_>>,
-) -> Result<usize> {
-    let master_pubkey = master.public_key_hex();
-    let latest = read_latest(&master_pubkey, home_hubs, blob_key, client)
+) -> Result<bool, String> {
+    pull_checked(sync, hubs, opts).await?;
+    let blocked = crate::local_store::load_blocked_users().ok();
+    let voice = serde_json::to_value(crate::local_store::load_voice_settings())
+        .map_err(|e| e.to_string())?;
+    let accepted = sync
+        .push(|c| apply_edit(c, blocked, voice, stickers, setting))
         .await
-        .map_err(|e| anyhow!(e))?;
-    let current_version = latest.as_ref().map_or(0, |(v, _)| *v).max(seen_version());
-    let current = latest.map(|(_, p)| p);
-
-    let blocked = crate::local_store::load_blocked_users().unwrap_or_default();
-    let voice = crate::local_store::load_voice_settings();
-    let prefs = next_prefs(current, blocked, voice, stickers, setting);
-
-    let ciphertext = encrypt_prefs(blob_key, &prefs)?;
-    let ciphertext_hex = hex::encode(&ciphertext);
-
-    let blob_version = current_version + 1;
-
-    let signing_bytes = SignedPrefsBlob::signing_bytes(&master_pubkey, blob_version, &ciphertext);
-    let signature = hex::encode(master.sign(&signing_bytes).to_bytes());
-
-    let blob = SignedPrefsBlob {
-        master_pubkey: master_pubkey.clone(),
-        blob_version,
-        ciphertext_hex,
-        signature,
-    };
-
-    let mut accepted = 0;
-    for hub_url in home_hubs {
-        let endpoint = format!(
-            "{}/identity/{}/prefs",
-            hub_url.trim_end_matches('/'),
-            master_pubkey
-        );
-        if let Ok(resp) = client.put(&endpoint).json(&blob).send().await {
-            if resp.status().is_success() {
-                accepted += 1;
-            }
-        }
-    }
-    if accepted > 0 {
-        note_seen_version(blob_version);
+        .map_err(|e| e.to_string())?;
+    if accepted && crate::accounts::active_identity_id()? == sync.identity_id() {
+        note_seen_version(sync.version());
     }
     Ok(accepted)
 }
 
-/// The newest verified blob across the home hubs, decrypted.
-pub async fn pull_prefs_blob(
-    master_pubkey: &str,
-    home_hubs: &[String],
-    blob_key: &[u8; 32],
-    client: &reqwest::Client,
-) -> Result<LocalPrefs> {
-    read_latest(master_pubkey, home_hubs, blob_key, client)
-        .await
-        .map_err(|e| anyhow!(e))?
-        .map(|(_, prefs)| prefs)
-        .ok_or_else(|| anyhow!("no home hub holds a prefs blob"))
+/// The newest verified blob across the home hubs, decrypted, when there is
+/// anything to sync with.
+pub(crate) async fn pull_prefs_blob(state: &AppState) -> Result<Option<PrefsBlobContents>, String> {
+    let Some((mut sync, hubs)) = active_sync(state).await? else {
+        return Ok(None);
+    };
+    let opts = opts_for(state, &hubs);
+    Ok(pull_checked(&mut sync, &hubs, &opts)
+        .await?
+        .map(|s| s.contents))
 }
 
 // ---- Saved-sticker collection ----
 
 #[derive(serde::Serialize)]
 pub(crate) struct StickerCollection {
-    /// Only a device holding the master seed can write the blob (v1,
-    /// stickers.md section 2). A paired desktop gets an empty, read-only list.
+    /// False while there is nothing to sync with (no home hub chosen yet).
     editable: bool,
     stickers: Vec<serde_json::Value>,
 }
 
-fn load_master() -> Result<MasterIdentity, String> {
-    let path = crate::identity::Identity::default_path().map_err(|e| e.to_string())?;
-    let identity = crate::identity::Identity::load(&path).map_err(|e| e.to_string())?;
-    identity.master().map_err(|e| e.to_string())
-}
-
-/// The designated home hubs, and only those: the blob also holds the block
-/// list and synced settings, so it is never written to a hub just because it
-/// is the active one.
-fn collection_hubs() -> Vec<String> {
-    crate::home_hub::read_cached_designation()
-        .map(|d| d.hubs)
-        .unwrap_or_default()
+fn sticker_values(contents: Option<&PrefsBlobContents>) -> Result<Vec<serde_json::Value>, String> {
+    contents
+        .and_then(|c| c.stickers.as_ref())
+        .map(|list| {
+            list.iter()
+                .map(|s| serde_json::to_value(s).map_err(|e| e.to_string()))
+                .collect()
+        })
+        .unwrap_or_else(|| Ok(Vec::new()))
 }
 
 /// An unreachable hub is an error, never an empty list: a caller that read
 /// "empty" for "could not ask" would save over the real collection.
-async fn read_stickers(
-    master_pubkey: &str,
-    hubs: &[String],
-    blob_key: &[u8; 32],
-    client: &reqwest::Client,
-) -> Result<Vec<serde_json::Value>, String> {
-    Ok(read_latest(master_pubkey, hubs, blob_key, client)
-        .await?
-        .and_then(|(_, prefs)| prefs.stickers)
-        .unwrap_or_default())
-}
-
 #[tauri::command]
 pub(crate) async fn sticker_collection_get(
-    state: tauri::State<'_, crate::state::AppState>,
+    state: tauri::State<'_, AppState>,
 ) -> Result<StickerCollection, String> {
-    let hubs = collection_hubs();
-    let (Ok(master), false) = (load_master(), hubs.is_empty()) else {
+    let Some((mut sync, hubs)) = active_sync(&state).await? else {
         return Ok(StickerCollection {
             editable: false,
             stickers: Vec::new(),
         });
     };
-    let key = derive_blob_key(&master);
-    let stickers = read_stickers(&master.public_key_hex(), &hubs, &key, &state.http_client).await?;
+    let snapshot = pull_checked(&mut sync, &hubs, &opts_for(&state, &hubs)).await?;
     Ok(StickerCollection {
         editable: true,
-        stickers,
+        stickers: sticker_values(snapshot.as_ref().map(|s| &s.contents))?,
     })
 }
 
@@ -343,27 +249,19 @@ fn apply_collection_op(
 pub(crate) async fn sticker_collection_update(
     add: Option<serde_json::Value>,
     remove: Option<String>,
-    state: tauri::State<'_, crate::state::AppState>,
+    state: tauri::State<'_, AppState>,
 ) -> Result<Vec<serde_json::Value>, String> {
-    let master = load_master()?;
-    let hubs = collection_hubs();
-    if hubs.is_empty() {
-        return Err("no home hub designated".to_string());
-    }
-    let key = derive_blob_key(&master);
-    let current = read_stickers(&master.public_key_hex(), &hubs, &key, &state.http_client).await?;
+    let (mut sync, hubs) = active_sync(&state).await?.ok_or(NO_HOME_HUB)?;
+    let opts = opts_for(&state, &hubs);
+    let snapshot = pull_checked(&mut sync, &hubs, &opts).await?;
+    let current = sticker_values(snapshot.as_ref().map(|s| &s.contents))?;
     let next = apply_collection_op(current, add, remove.as_deref());
-    let accepted = push_prefs_blob(
-        &master,
-        &key,
-        &hubs,
-        &state.http_client,
-        Some(next.clone()),
-        None,
-    )
-    .await
-    .map_err(|e| e.to_string())?;
-    if accepted == 0 {
+    let typed = next
+        .iter()
+        .map(|v| serde_json::from_value::<SavedSticker>(v.clone()))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("sticker entry: {e}"))?;
+    if !push(&mut sync, &hubs, &opts, Some(typed), None).await? {
         return Err("no home hub accepted the collection".to_string());
     }
     Ok(next)
@@ -372,56 +270,127 @@ pub(crate) async fn sticker_collection_update(
 // ---- Synced settings (the generic map web shares) ----
 
 /// One key of the synced settings map, as the newest blob holds it. None when
-/// this device cannot read the blob (paired, or no home hub) or the key is
-/// unset; an unreachable hub is an error, so the caller keeps its local value.
+/// there is nothing to sync with or the key is unset; an unreachable hub is an
+/// error, so the caller keeps its local value.
 #[tauri::command]
 pub(crate) async fn synced_setting_get(
     key: String,
-    state: tauri::State<'_, crate::state::AppState>,
+    state: tauri::State<'_, AppState>,
 ) -> Result<Option<String>, String> {
-    let hubs = collection_hubs();
-    let (Ok(master), false) = (load_master(), hubs.is_empty()) else {
-        return Ok(None);
+    setting_get(&state, &key).await
+}
+
+pub(crate) async fn setting_get(state: &AppState, key: &str) -> Result<Option<String>, String> {
+    let local = local_settings().remove(key);
+    // Changed here and never arrived: it goes now, and an older value on the
+    // hubs does not undo it.
+    if let (Some(value), true) = (&local, unsent_settings().contains(key)) {
+        if let Err(e) = push_setting(state, key, value).await {
+            eprintln!("[prefs] {key} still to be sent: {e}");
+        }
+        return Ok(local);
+    }
+    let pulled = pull_prefs_blob(state).await;
+    let synced = match pulled {
+        Ok(blob) => blob
+            .and_then(|c| c.settings)
+            .and_then(|map| map.get(key)?.as_str().map(str::to_owned)),
+        // Home hubs that do not answer: this device's copy, if it has one.
+        Err(e) if local.is_none() => return Err(e),
+        Err(_) => None,
     };
-    let blob_key = derive_blob_key(&master);
-    let latest = read_latest(
-        &master.public_key_hex(),
-        &hubs,
-        &blob_key,
-        &state.http_client,
-    )
-    .await?;
-    Ok(latest
-        .and_then(|(_, prefs)| prefs.settings)
-        .and_then(|map| map.get(&key)?.as_str().map(str::to_owned)))
+    Ok(synced.or(local))
+}
+
+/// This device's copy of the synced settings, per account: what an account
+/// with no home hub reads back.
+fn local_settings() -> std::collections::HashMap<String, String> {
+    crate::accounts::active_local_settings_path()
+        .ok()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+fn unsent_settings() -> std::collections::BTreeSet<String> {
+    crate::accounts::active_unsent_settings_path()
+        .ok()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+fn mark_unsent(key: &str, unsent: bool) -> Result<(), String> {
+    let path = crate::accounts::active_unsent_settings_path()?;
+    let mut keys = unsent_settings();
+    let changed = if unsent {
+        keys.insert(key.to_owned())
+    } else {
+        keys.remove(key)
+    };
+    if !changed {
+        return Ok(());
+    }
+    let text = serde_json::to_string(&keys).map_err(|e| e.to_string())?;
+    std::fs::write(&path, text).map_err(|e| e.to_string())
+}
+
+/// Written before the setting goes anywhere, so an app killed right after
+/// still reads it back.
+fn keep_local_setting(key: &str, value: &str) -> Result<(), String> {
+    let path = crate::accounts::active_local_settings_path()?;
+    let mut map = local_settings();
+    map.insert(key.to_owned(), value.to_owned());
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let text = serde_json::to_string(&map).map_err(|e| e.to_string())?;
+    std::fs::write(&path, text).map_err(|e| e.to_string())
 }
 
 /// Write one key of the synced settings map to the home hubs, last writer
-/// wins like every other synced value. A device that cannot write the blob
-/// keeps the value locally only.
+/// wins like every other synced value. This device keeps a copy too, which is
+/// all there is for an account with no home hub.
 #[tauri::command]
 pub(crate) async fn synced_setting_set(
     key: String,
     value: String,
-    state: tauri::State<'_, crate::state::AppState>,
+    state: tauri::State<'_, AppState>,
 ) -> Result<(), String> {
-    let hubs = collection_hubs();
-    let (Ok(master), false) = (load_master(), hubs.is_empty()) else {
+    setting_set(&state, &key, &value).await
+}
+
+pub(crate) async fn setting_set(state: &AppState, key: &str, value: &str) -> Result<(), String> {
+    keep_local_setting(key, value)?;
+    mark_unsent(key, true)?;
+    push_setting(state, key, value).await
+}
+
+/// Two pushes at once would refuse each other: they share a version counter.
+static PUSHING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+pub(crate) async fn push_setting(state: &AppState, key: &str, value: &str) -> Result<(), String> {
+    let _one = PUSHING.lock().await;
+    let account = crate::accounts::active_identity_id()?;
+    let Some((mut sync, hubs)) = active_sync(state).await? else {
         return Ok(());
     };
-    let blob_key = derive_blob_key(&master);
-    let accepted = push_prefs_blob(
-        &master,
-        &blob_key,
+    if !push(
+        &mut sync,
         &hubs,
-        &state.http_client,
+        &opts_for(state, &hubs),
         None,
-        Some((&key, &value)),
+        Some((key, value)),
     )
-    .await
-    .map_err(|e| e.to_string())?;
-    if accepted == 0 {
+    .await?
+    {
         return Err("no home hub accepted the setting".to_string());
+    }
+    // Changed again, or another account opened, while this one travelled.
+    if crate::accounts::active_identity_id()? == account
+        && local_settings().get(key).is_some_and(|v| v == value)
+    {
+        mark_unsent(key, false)?;
     }
     Ok(())
 }
@@ -430,86 +399,75 @@ pub(crate) async fn synced_setting_set(
 mod tests {
     use super::*;
 
-    fn stickers() -> Vec<serde_json::Value> {
-        vec![serde_json::json!({
-            "sha256": "ab".repeat(32),
-            "name": "wave",
-            "origin_hub_url": "https://a.example",
-            "origin_hub_name": "A",
-            "saved_at": 1700000000,
-            "from_a_newer_client": true,
-        })]
-    }
-
-    fn prefs(stickers: Option<Vec<serde_json::Value>>) -> LocalPrefs {
-        LocalPrefs {
-            blocked_users: vec![],
-            voice_settings: Default::default(),
-            hide_birthdays: None,
-            settings: None,
-            stickers,
+    fn sticker() -> SavedSticker {
+        SavedSticker {
+            sha256: "ab".repeat(32),
+            name: Some("wave".into()),
+            origin_hub_url: "https://a.example".into(),
+            origin_hub_name: Some("A".into()),
+            saved_at: Some(1700000000),
+            extra: Default::default(),
         }
     }
 
-    #[test]
-    fn collection_survives_an_encrypt_decrypt_round_trip() {
-        let key = [7u8; 32];
-        let ct = encrypt_prefs(&key, &prefs(Some(stickers()))).unwrap();
-        let back: LocalPrefs = decrypt_prefs(&key, &ct).unwrap();
-        assert_eq!(back.stickers, Some(stickers()));
+    fn apply(
+        contents: &mut PrefsBlobContents,
+        stickers: Option<Vec<SavedSticker>>,
+        s: Option<SettingEdit>,
+    ) {
+        apply_edit(contents, Some(vec![]), serde_json::json!({}), stickers, s);
     }
 
     #[test]
     fn a_push_that_does_not_touch_stickers_carries_them_forward() {
-        let next = next_prefs(
-            Some(prefs(Some(stickers()))),
-            vec![],
-            Default::default(),
-            None,
-            None,
-        );
-        assert_eq!(next.stickers, Some(stickers()));
+        let mut contents = PrefsBlobContents {
+            stickers: Some(vec![sticker()]),
+            ..Default::default()
+        };
+        apply(&mut contents, None, None);
+        assert_eq!(contents.stickers, Some(vec![sticker()]));
     }
 
     #[test]
     fn a_setting_edit_keeps_the_other_keys() {
-        let mut current = prefs(None);
-        current.settings =
-            Some(serde_json::json!({ "wavvon.ptt": "x", "wavvon.hubLayout": "old" }));
-        let next = next_prefs(
-            Some(current),
-            vec![],
-            Default::default(),
-            None,
-            Some(("wavvon.hubLayout", "new")),
-        );
+        let mut contents = PrefsBlobContents {
+            settings: serde_json::from_value(
+                serde_json::json!({ "wavvon.ptt": "x", "wavvon.hubLayout": "old" }),
+            )
+            .ok(),
+            ..Default::default()
+        };
+        apply(&mut contents, None, Some(("wavvon.hubLayout", "new")));
         assert_eq!(
-            next.settings,
-            Some(serde_json::json!({ "wavvon.ptt": "x", "wavvon.hubLayout": "new" }))
+            serde_json::to_value(&contents.settings).unwrap(),
+            serde_json::json!({ "wavvon.ptt": "x", "wavvon.hubLayout": "new" })
         );
-        let fresh = next_prefs(
-            None,
-            vec![],
-            Default::default(),
-            None,
-            Some(("wavvon.hubLayout", "new")),
-        );
+        let mut fresh = PrefsBlobContents::default();
+        apply(&mut fresh, None, Some(("wavvon.hubLayout", "new")));
         assert_eq!(
-            fresh.settings,
-            Some(serde_json::json!({ "wavvon.hubLayout": "new" }))
+            serde_json::to_value(&fresh.settings).unwrap(),
+            serde_json::json!({ "wavvon.hubLayout": "new" })
         );
     }
 
     #[test]
     fn a_push_with_a_new_list_replaces_it() {
-        let next = next_prefs(
-            Some(prefs(Some(stickers()))),
-            vec![],
-            Default::default(),
-            Some(vec![]),
-            None,
-        );
-        assert_eq!(next.stickers, Some(vec![]));
+        let mut contents = PrefsBlobContents {
+            stickers: Some(vec![sticker()]),
+            ..Default::default()
+        };
+        apply(&mut contents, Some(vec![]), None);
+        assert_eq!(contents.stickers, Some(vec![]));
+    }
+
+    #[test]
+    fn an_unreadable_local_block_list_keeps_the_one_on_the_hub() {
+        let mut contents = PrefsBlobContents {
+            blocked_users: vec!["aa".into()],
+            ..Default::default()
+        };
+        apply_edit(&mut contents, None, serde_json::json!({}), None, None);
+        assert_eq!(contents.blocked_users, vec!["aa".to_string()]);
     }
 
     #[test]
@@ -526,24 +484,9 @@ mod tests {
     }
 
     #[test]
-    fn the_newest_blob_wins_and_an_older_one_than_seen_is_refused() {
-        let found = || {
-            vec![
-                (3, prefs(None)),
-                (5, prefs(Some(stickers()))),
-                (4, prefs(None)),
-            ]
-        };
-        assert_eq!(newest(found(), 0).map(|(v, _)| v), Some(5));
-        assert_eq!(newest(found(), 5).map(|(v, _)| v), Some(5));
-        assert!(newest(found(), 6).is_none());
-    }
-
-    #[test]
-    fn a_blob_without_the_field_decodes_and_re_encodes_without_it() {
-        let json = r#"{"blocked_users":[],"voice_settings":{}}"#;
-        let p: LocalPrefs = serde_json::from_str(json).unwrap();
-        assert!(p.stickers.is_none());
-        assert!(!serde_json::to_string(&p).unwrap().contains("stickers"));
+    fn a_snapshot_older_than_one_already_seen_is_refused() {
+        assert!(refuse_replay(5, 5).is_ok());
+        assert!(refuse_replay(6, 5).is_ok());
+        assert!(refuse_replay(4, 5).is_err());
     }
 }

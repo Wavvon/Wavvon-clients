@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { channelPath, findTreeNode, buildChannelTree, type Channel } from "./channels";
+import type { AllianceSharedChannel } from "./types";
+import { alliedChannels, canOpenChannel, channelPath, findTreeNode, buildChannelTree, type Channel } from "./channels";
 
 function makeChannel(id: string, parent_id: string | null, overrides: Partial<Channel> = {}): Channel {
   return {
@@ -68,5 +69,37 @@ describe("channelPath (nested-channels-ux.md §1.4)", () => {
     it("returns null for an unknown id", () => {
       expect(findTreeNode(tree, "does-not-exist")).toBeNull();
     });
+  });
+});
+
+describe("alliedChannels", () => {
+  const shared = (channel_id: string, over: Partial<AllianceSharedChannel> = {}) => ({
+    channel_id, channel_name: channel_id, hub_public_key: "ally", hub_name: "Ally",
+    channel_type: "text", parent_id: null, is_category: false, ...over,
+  }) as AllianceSharedChannel;
+  const pact = [{ id: "p", name: "Pact" }];
+
+  it("leaves out what the open hub shares itself", () => {
+    const list = alliedChannels(pact, { p: [shared("ours", { hub_public_key: "me" }), shared("theirs")] }, "me");
+    expect(list.map((c) => c.id)).toEqual(["theirs"]);
+    expect(list[0].allied).toMatchObject({ alliance_id: "p", alliance_name: "Pact", hub_name: "Ally", accessible: true, unreachable: false });
+  });
+
+  it("keeps a category's channels under it, and roots a channel whose category is not shared", () => {
+    const list = alliedChannels(pact, { p: [shared("cat", { is_category: true }), shared("in", { parent_id: "cat" }), shared("alone", { parent_id: "secret" })] }, null);
+    expect(list.map((c) => c.parent_id)).toEqual([null, "cat", null]);
+  });
+
+  it("lists a channel shared in two alliances once, from the one that opens it", () => {
+    const two = [...pact, { id: "q", name: "Other" }];
+    const list = alliedChannels(two, { p: [shared("x", { accessible: false })], q: [shared("x")] }, null);
+    expect(list).toHaveLength(1);
+    expect(list[0].allied!.alliance_id).toBe("q");
+  });
+
+  it("opens only what its roles open, on a hub that answers", () => {
+    const [closed, down, open] = alliedChannels(pact, { p: [shared("a", { accessible: false }), shared("b", { unreachable: true }), shared("c")] }, null);
+    expect([closed, down, open].map(canOpenChannel)).toEqual([false, false, true]);
+    expect(canOpenChannel(makeChannel("own", null))).toBe(true);
   });
 });

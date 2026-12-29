@@ -1,4 +1,6 @@
-import { rawFetch, hubFetch, HubApiError } from "../http";
+import { roomIsOn } from "../voiceRoom";
+import { hubCall, hubCallWithToken, HubApiError } from "../http";
+import { readInfo, readPublic } from "../publicHub";
 import type { HubLanguagesInfo, HubThemeRef } from "@wavvon/ui";
 import {
   getSession,
@@ -23,15 +25,16 @@ import {
   clearToken,
   type SavedHub,
 } from "../storage";
-import { loadIdentity, saveIdentity } from "../../identity/store";
-import { farmAuthUrl, publicKeyHex, rotationAppliesTo, type HubLanding, classifyHubRefusal, type HubKeyRotation, type ChallengePrompt, type ChallengeResult } from "@wavvon/core";
+import { loadIdentity } from "../../identity/store";
+import { loginIdentity } from "../hubClients";
+import { type HubLanding, classifyHubRefusal, type ChallengePrompt, type ChallengeResult } from "@wavvon/core";
+import { HubIdentityChangedError, rotationAppliesTo, type HubKeyRotation, type WavvonClient } from "@wavvon/sdk";
 import type { Hub } from "@shared/types";
 import type { Survey } from "@wavvon/ui";
 import { probeSessionScope } from "./lobby";
-import { acquireHubToken as authenticate, admitFarmToken } from "./hubAuth";
+import { hubClient, loginToHub, readHubInfo, type HubTokenResult } from "./hubAuth";
 import { forgetCertCopy, refreshCertCopy } from "./certifications";
 import { applySavedCrest } from "./crest";
-import { ensureHomeHubDesignation, ensureSelfDeviceCert } from "./identity";
 
 interface InfoResponse {
   public_key: string;
@@ -59,21 +62,6 @@ interface InfoResponse {
   rotation?: HubKeyRotation | null;
 }
 
-/** Where this identity's `/auth/*` calls go.
- *
- * A farm-managed hub tells clients to authenticate at the farm
- * (`/info.farm_url`; the hub's health.rs says so in as many words), and for an
- * ordinary identity that is the point: one farm token works on every hub of
- * the farm.
- *
- * A **paired device is the exception.** Resolving a subkey to the identity it
- * actually speaks for happens in the *hub's* `/auth/verify` — off the cert the
- * client presents, or off the device the pairing flow registered with that hub
- * — and the farm has neither. Sending a paired device to the farm made it land
- * on every farm-hosted hub as a brand-new stranger, with no error anywhere:
- * the join succeeded and the device was simply somebody else. Authenticating
- * at the hub costs that one device farm SSO and is otherwise identical.
- */
 /**
  * How much of a pubkey a log line carries. Enough to recognise which hub a
  * message is about, short enough to stay readable — never used to compare or
@@ -81,11 +69,6 @@ interface InfoResponse {
  */
 const LOG_KEY_CHARS = 8;
 const logKey = (key: string): string => key.slice(0, LOG_KEY_CHARS);
-
-function authBaseUrl(info: InfoResponse, hub_url: string, subkeyCert?: unknown): string {
-  if (subkeyCert) return hub_url;
-  return farmAuthUrl(info.farm_url, hub_url);
-}
 
 /**
  * Follow a hub that has rotated its identity key, and return the id to carry
@@ -116,8 +99,10 @@ function followKeyRotation(info: InfoResponse, hub_id: string): string {
   }
   if (info.public_key === hub_id) return hub_id;
   if (!rotationAppliesTo(info.rotation, hub_id)) return hub_id;
+  return moveToRotatedKey(hub_id, info.public_key);
+}
 
-  const newId = info.public_key;
+function moveToRotatedKey(hub_id: string, newId: string): string {
   if (!rekeySavedHub(hub_id, newId)) return hub_id;
 
   const s = getSession(hub_id);
@@ -177,8 +162,7 @@ export function isChallengeRequired(e: unknown): boolean {
 
 /** One challenge for the identity about to join `hubUrl`. */
 export async function fetchAdmissionChallenge(hubUrl: string, pubkey: string): Promise<ChallengePrompt> {
-  const r = await rawFetch(`${hubUrl}/challenge/new?pubkey=${encodeURIComponent(pubkey)}`);
-  return r.json() as Promise<ChallengePrompt>;
+  return readPublic<ChallengePrompt>(hubUrl, (h) => h.GET("/challenge/new", { params: { query: { pubkey } } }));
 }
 
 export async function submitAdmissionChallenge(
@@ -187,11 +171,7 @@ export async function submitAdmissionChallenge(
   pubkey: string,
   answer: string | null,
 ): Promise<ChallengeResult> {
-  const r = await rawFetch(`${hubUrl}/challenge/verify`, {
-    method: "POST",
-    body: JSON.stringify({ id, pubkey, answer }),
-  });
-  return r.json() as Promise<ChallengeResult>;
+  return readPublic<ChallengeResult>(hubUrl, (h) => h.POST("/challenge/verify", { body: { id, pubkey, answer: answer ?? undefined } }));
 }
 
 export async function addHub(
@@ -201,51 +181,32 @@ export async function addHub(
 ): Promise<Hub> {
   const url = hub_url.replace(/\/$/, "");
 
-  const info: InfoResponse = await rawFetch(`${url}/info`).then(
-    (r) => r.json() as Promise<InfoResponse>,
-  );
   const identity = await loadIdentity();
   if (!identity) throw new Error("No identity — generate one first");
 
-  const authBase = authBaseUrl(info, url, identity.subkey_cert);
+  const login = await loginIdentity(identity);
+  const client = hubClient({
+    hubUrl: url,
+    identity: login,
+    inviteCode: opts?.invite_code,
+    challengeToken: opts?.challenge_token,
+  });
+  const info = await readHubInfo<InfoResponse>(client);
   // Whether this join needs the admission challenge is the hub's call — it
   // waives it for a member and for a named invite — so ask by trying, and
   // offer the challenge only when it says so. The refusal comes before the
   // hub writes anything, so the retry starts clean.
-  const res = await authenticate(
-    authBase,
-    publicKeyHex(identity.seed_hex),
-    identity.seed_hex,
-    identity.security_nonce,
-    identity.security_level,
-    opts?.invite_code,
-    identity.subkey_cert,
-    undefined,
-    opts?.challenge_token,
-  ).catch((e: unknown) => {
+  const res = await loginToHub(client).catch((e: unknown) => {
     if (!opts?.challenge_token && isChallengeRequired(e)) {
       // The hub binds the token to the key /auth/verify presents, which is
-      // this device's own — not the canonical identity a paired device shows.
-      throw new ChallengeRequiredError(url, publicKeyHex(identity.seed_hex));
+      // this device's own subkey — not the identity id.
+      throw new ChallengeRequiredError(url, login.keys.publicKey);
     }
     throw e;
   });
   const token = res.token;
   const scope = res.scope;
   const canonical = res.canonicalPubkey || undefined;
-  if (authBase !== url) await admitFarmToken(url, token, opts?.invite_code);
-
-  // Paired device: persist the canonical identity the hub attributes our
-  // actions to, so the UI self-identifies as the shared user rather than
-  // this device's own subkey pubkey.
-  if (
-    identity.subkey_cert &&
-    res.canonicalPubkey &&
-    res.canonicalPubkey !== publicKeyHex(identity.seed_hex) &&
-    identity.canonical_pubkey !== res.canonicalPubkey
-  ) {
-    await saveIdentity({ ...identity, canonical_pubkey: res.canonicalPubkey });
-  }
 
   const rememberMe = opts?.rememberMe ?? false;
   saveToken(info.public_key, token, rememberMe);
@@ -274,10 +235,6 @@ export async function addHub(
   };
   setSession(info.public_key, session);
 
-  // Read before upsertSavedHub below: "does this identity already know a hub"
-  // is the question, and a moment later this hub is one of them.
-  const isFirstHub = !loadSavedHubs().some((h) => h.hub_id !== info.public_key);
-
   if (!getActiveHubId()) {
     setActiveHubId(info.public_key);
     saveActiveHubId(info.public_key);
@@ -294,29 +251,9 @@ export async function addHub(
   };
   upsertSavedHub(saved);
   if (scope !== "lobby") applySavedCrest(url);
-  const pubkeyHex = publicKeyHex(identity.seed_hex);
-  void refreshCertCopy(url, identity.subkey_cert?.master_pubkey ?? pubkeyHex, pubkeyHex);
+  void refreshCertCopy(url, identity.id, identity.id);
 
   const isActive = getActiveHubId() === info.public_key;
-
-  // Only for the hub that ends up active: hubFetch inside targets the active
-  // hub, so these read from — and publish to — this very hub. Fire and forget;
-  // a hub too old to serve either must not fail a join, and Settings can always
-  // publish both by hand.
-  //
-  // The cert goes first: it is what lets this hub (and every hub it federates
-  // to) resolve our roster pubkey to the master the designation is stored
-  // under, so publishing the designation before the link exists would leave a
-  // list nobody can look up.
-  if (isActive && scope !== "lobby") {
-    void loadIdentity()
-      .then(async (id) => {
-        if (!id) return;
-        await ensureSelfDeviceCert(id, url).catch(() => {});
-        if (isFirstHub) await ensureHomeHubDesignation(id, url);
-      })
-      .catch(() => {});
-  }
 
   return {
     hub_id: info.public_key,
@@ -333,7 +270,18 @@ export async function addHub(
  *  route that auto-approves and applies the invite's role grant
  *  (`routes/invites.rs::join_with_invite`). Answers with a bare status. */
 export async function redeemInvite(code: string): Promise<void> {
-  await hubFetch(`/join/${encodeURIComponent(code)}`, { method: "POST" });
+  await hubCall((rest) => rest.POST("/join/{code}", { params: { path: { code } } }));
+}
+
+/** Back into a hub that has turned this identity away: sign in again with the
+ *  invite. `redeemInvite` cannot do it, since it needs the session the hub has
+ *  just closed. */
+export async function rejoinHub(hub_id: string, code: string, handlers: WsHandlers): Promise<void> {
+  const refused = getSession(hub_id);
+  if (!refused) throw new Error("Hub not connected");
+  const rememberMe = loadSavedHubs().find((h) => h.hub_id === hub_id)?.remember_token;
+  await addHub(refused.hub_url, handlers, { invite_code: code, rememberMe });
+  refused.ws?.close();
 }
 
 export function listHubs(): Hub[] {
@@ -369,9 +317,7 @@ export async function refreshHubInfo(
   const s = getSession(hub_id);
   if (!s) return null;
   try {
-    const info = await rawFetch(`${s.hub_url}/info`).then(
-      (r) => r.json() as Promise<InfoResponse & { timezone?: string | null }>,
-    );
+    const info = await readInfo<InfoResponse & { timezone?: string | null }>(s.hub_url);
     const capabilities = info.capabilities ?? [];
 
     if (isReinstalled(info, hub_id)) {
@@ -396,9 +342,12 @@ export async function refreshHubInfo(
       updateSavedHubUrl(hub_id, movedTo);
     }
 
+    // As it is now: removed, or signed in again, while this was asked.
+    const now = getSession(hub_id);
+    if (!now) return null;
     setSession(hub_id, {
-      ...s,
-      hub_url: movedTo ?? s.hub_url,
+      ...now,
+      hub_url: movedTo ?? now.hub_url,
       hub_name: info.name,
       hub_icon: info.icon,
       capabilities,
@@ -430,7 +379,7 @@ async function verifiedMove(info: InfoResponse, hub_id: string, currentUrl: stri
   try {
     const u = new URL(target);
     if (u.protocol !== "https:" && u.protocol !== "http:") return null;
-    const there = await rawFetch(`${target}/info`).then((r) => r.json() as Promise<InfoResponse>);
+    const there = await readInfo<InfoResponse>(target);
     if (there.public_key === hub_id) return target;
   } catch {
     // Unreachable or not a hub: stay where we are.
@@ -447,10 +396,11 @@ export function setActiveHub(hub_id: string): void {
 
 export async function removeHub(hub_id: string): Promise<void> {
   const s = getSession(hub_id);
+  // Out of the sessions first: a socket closing is a lost hub only while we have one there.
+  removeSession(hub_id);
   s?.ws?.close();
   const hubUrl = s?.hub_url ?? loadSavedHubs().find((h) => h.hub_id === hub_id)?.hub_url;
   if (hubUrl) forgetCertCopy(hubUrl);
-  removeSession(hub_id);
   removeSavedHub(hub_id);
   clearToken(hub_id);
 
@@ -466,44 +416,8 @@ export async function pingHub(hub_id: string): Promise<number> {
   const s = getSession(hub_id);
   if (!s) throw new Error("Hub not connected");
   const start = Date.now();
-  await rawFetch(`${s.hub_url}/health`);
+  await readPublic(s.hub_url, (h) => h.GET("/health"));
   return Date.now() - start;
-}
-
-// Re-authenticate the active hub presenting the stored subkey cert, refreshing
-// the session token in place (the existing WebSocket stays valid). Called right
-// after enabling multi-device so the hub records the master on this user's row
-// immediately — a prerequisite for a newly paired device to resolve to the same
-// canonical identity. No-op if the identity has no cert or no active hub.
-export async function upgradeActiveHubIdentity(): Promise<void> {
-  const identity = await loadIdentity();
-  if (!identity?.subkey_cert) return;
-  const hub_id = getActiveHubId();
-  if (!hub_id) return;
-  const s = getSession(hub_id);
-  if (!s) return;
-
-  const info: InfoResponse = await rawFetch(`${s.hub_url}/info`).then(
-    (r) => r.json() as Promise<InfoResponse>,
-  );
-  const res = await authenticate(
-    authBaseUrl(info, s.hub_url, identity.subkey_cert),
-    publicKeyHex(identity.seed_hex),
-    identity.seed_hex,
-    identity.security_nonce,
-    identity.security_level,
-    undefined,
-    identity.subkey_cert,
-  );
-  saveToken(hub_id, res.token, true);
-  setSession(hub_id, { ...s, token: res.token, canonical_pubkey: res.canonicalPubkey || s.canonical_pubkey });
-  if (
-    res.canonicalPubkey &&
-    res.canonicalPubkey !== publicKeyHex(identity.seed_hex) &&
-    identity.canonical_pubkey !== res.canonicalPubkey
-  ) {
-    await saveIdentity({ ...identity, canonical_pubkey: res.canonicalPubkey });
-  }
 }
 
 export async function reauthorizeHub(
@@ -513,35 +427,38 @@ export async function reauthorizeHub(
   const s = getSession(hub_id);
   if (!s) throw new Error("Hub not connected");
 
-  const info: InfoResponse = await rawFetch(`${s.hub_url}/info`).then(
-    (r) => r.json() as Promise<InfoResponse>,
-  );
-  if (isReinstalled(info, hub_id)) {
-    await forgetReinstalledHub(hub_id, s.hub_url, s.hub_name);
-    throw new Error("hub_reinstalled");
-  }
-
   const identity = await loadIdentity();
   if (!identity) throw new Error("No identity");
 
-  const seedHex = identity.seed_hex;
-  const pubkeyHex = publicKeyHex(seedHex);
-  const { token, scope, canonicalPubkey } = await authenticate(
-    authBaseUrl(info, s.hub_url, identity.subkey_cert),
-    pubkeyHex,
-    seedHex,
-    identity.security_nonce,
-    identity.security_level,
-    undefined,
-    identity.subkey_cert,
-  );
+  const client = hubClient({ hubUrl: s.hub_url, identity: await loginIdentity(identity), hubPublicKey: hub_id });
+  try {
+    await readHubInfo<InfoResponse>(client);
+  } catch (e) {
+    if (e instanceof HubIdentityChangedError) {
+      await forgetReinstalledHub(hub_id, s.hub_url, s.hub_name);
+      throw new Error("hub_reinstalled");
+    }
+    throw e;
+  }
+  // A room on this socket ends with it. The SDK is reconnecting already and
+  // joins the room again.
+  if (roomIsOn(s.hub_url) && s.ws?.isRetrying()) return;
+  const { token, scope, canonicalPubkey } = await loginToHub(client).catch((e: unknown) => {
+    // Silent since the start, and now it answers no: say that instead.
+    const refusal = e instanceof HubApiError ? classifyHubRefusal(e.status, e.message) : null;
+    const now = getSession(hub_id);
+    if (refusal && now?.token === "") setSession(hub_id, { ...now, refusal });
+    throw e;
+  });
+  // Removed while it was signing in.
+  if (!getSession(hub_id)) return;
 
   s.ws?.close();
   // A fresh handshake landing back in "lobby" (e.g. min_security_level was
   // raised after the original join) must not reopen
   // the WS — that's exactly the reconnect storm this scope check prevents.
   const ws = scope === "lobby" ? null : new HubWebSocket(s.hub_url, token, hub_id, handlers);
-  setSession(hub_id, { ...s, token, ws, scope, canonical_pubkey: canonicalPubkey || s.canonical_pubkey });
+  setSession(hub_id, { ...s, token, ws, scope, refusal: undefined, canonical_pubkey: canonicalPubkey || s.canonical_pubkey });
 }
 
 export function reconnectHubWebSocket(hub_id: string): void {
@@ -577,18 +494,19 @@ export async function verifyLanFingerprint(
   return (info.lan_fingerprint ?? "").toLowerCase() === expectedFingerprint;
 }
 
-/** The public invite preview: how the hub looks and how busy it is. Null
- *  when the hub does not answer; fields a hub is too old to send are absent. */
-export async function previewInvite(hub_url: string, code: string): Promise<{
+interface InvitePreview {
   hub_name: string;
   description?: string | null;
   member_count?: number;
   online_count?: number;
   landing?: { image?: string; colors?: [string, string] };
-} | null> {
+}
+
+/** The public invite preview: how the hub looks and how busy it is. Null
+ *  when the hub does not answer; fields a hub is too old to send are absent. */
+export async function previewInvite(hub_url: string, code: string): Promise<InvitePreview | null> {
   const url = hub_url.replace(/\/$/, "");
-  const res = await rawFetch(`${url}/join/${encodeURIComponent(code)}`, { headers: { accept: "application/json" } });
-  return res.ok ? res.json() : null;
+  return readPublic<InvitePreview>(url, (h) => h.GET("/join/{code}", { params: { path: { code } }, headers: { accept: "application/json" } }));
 }
 
 export async function previewHubInfo(hub_url: string): Promise<{
@@ -598,7 +516,7 @@ export async function previewHubInfo(hub_url: string): Promise<{
   lan_fingerprint: string | null;
 }> {
   const url = hub_url.replace(/\/$/, "");
-  const info: InfoResponse = await rawFetch(`${url}/info`).then((r) => r.json() as Promise<InfoResponse>);
+  const info = await readInfo<InfoResponse>(url);
   return {
     name: info.name,
     public_key: info.public_key,
@@ -614,9 +532,9 @@ export async function previewHubInfo(hub_url: string): Promise<{
 export async function previewApplication(hub_url: string): Promise<Survey | null> {
   const url = hub_url.replace(/\/$/, "");
   try {
-    const info: InfoResponse = await rawFetch(`${url}/info`).then((r) => r.json() as Promise<InfoResponse>);
+    const info = await readInfo<InfoResponse>(url);
     if (!info.capabilities?.includes("admission.application")) return null;
-    return await rawFetch(`${url}/application`).then((r) => r.json() as Promise<Survey | null>);
+    return await readPublic<Survey | null>(url, (h) => h.GET("/application"));
   } catch {
     return null;
   }
@@ -647,12 +565,10 @@ function isTransient(e: unknown): boolean {
 // wait 2s, 429, give up.
 const RESTORE_RETRY_DELAYS_MS = [2000, 4000, 8000];
 
-async function authenticateForRestore(
-  ...args: Parameters<typeof authenticate>
-): Promise<Awaited<ReturnType<typeof authenticate>>> {
+async function authenticateForRestore(client: WavvonClient): Promise<HubTokenResult> {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await authenticate(...args);
+      return await loginToHub(client);
     } catch (e) {
       if (attempt >= RESTORE_RETRY_DELAYS_MS.length || !isTransient(e)) throw e;
       await new Promise((r) => setTimeout(r, RESTORE_RETRY_DELAYS_MS[attempt]));
@@ -660,24 +576,46 @@ async function authenticateForRestore(
   }
 }
 
+/** How long the start waits for every hub: once one of them is in, and while
+ *  none is. The second leaves room for a rate-limited sign-in to go through. */
+const PATIENCE_WITH_ONE_MS = 3000;
+const PATIENCE_WITH_NONE_MS = 15_000;
+
+/** The hub said no, or did not answer. Dropping it would read as "never
+ *  joined": it stays listed, with the reason or as unreachable, and the socket
+ *  signs in again once the hub is back. */
+function listWithoutSession(hub: SavedHub, e: unknown, handlers: WsHandlers): void {
+  const refusal = e instanceof HubApiError ? classifyHubRefusal(e.status, e.message) : null;
+  setSession(hub.hub_id, {
+    hub_id: hub.hub_id,
+    hub_url: hub.hub_url,
+    hub_pubkey: hub.hub_id,
+    hub_name: hub.hub_name,
+    hub_icon: hub.hub_icon,
+    token: "",
+    ws: refusal ? null : new HubWebSocket(hub.hub_url, "", hub.hub_id, handlers),
+    refusal: refusal ?? undefined,
+    capabilities: hub.capabilities,
+    hub_version: hub.hub_version,
+  });
+  console.warn(`[restore] no session with ${hub.hub_url}:`, e);
+}
+
 export async function restorePersistedHubs(handlers: WsHandlers): Promise<Hub[]> {
   const { loadSavedHubs, loadToken, loadActiveHubId } = await import("../storage");
   const saved = loadSavedHubs();
-  const result: Hub[] = [];
 
   const identity = await loadIdentity();
   if (!identity) return [];
 
-  const seedHex = identity.seed_hex;
-  const pubkeyHex = publicKeyHex(seedHex);
+  const login = await loginIdentity(identity);
   const savedActiveId = loadActiveHubId();
   // Every saved hub, including one that no longer lets us in: the read is
   // public, and a hub that removed us answers without its certificates, so
   // the copy stops claiming them (Wavvon-clients#565).
-  const certSubject = identity.subkey_cert?.master_pubkey ?? pubkeyHex;
-  for (const hub of saved) void refreshCertCopy(hub.hub_url, certSubject, pubkeyHex);
+  for (const hub of saved) void refreshCertCopy(hub.hub_url, identity.id, identity.id);
 
-  for (const hub of saved) {
+  const restoreOne = async (hub: SavedHub, givenUp: () => boolean): Promise<boolean> => {
     try {
       let token = loadToken(hub.hub_id);
       // Cached tokens don't carry a scope, so it has to be re-probed on
@@ -685,42 +623,40 @@ export async function restorePersistedHubs(handlers: WsHandlers): Promise<Hub[]>
       // token would open a WS the hub immediately rejects.
       let scope: "member" | "lobby" = "member";
       let canonical: string | undefined;
+      if (token) {
+        const probed = await probeSessionScope(hub.hub_url, token);
+        // Signing in again tells at once whether the hub still wants us; the
+        // socket would only find out after its retries.
+        if (probed === "ended") token = null;
+        else scope = probed;
+      }
       if (!token) {
-        const hubInfo: InfoResponse = await rawFetch(`${hub.hub_url}/info`).then(
-          (r) => r.json() as Promise<InfoResponse>,
-        );
-        if (isReinstalled(hubInfo, hub.hub_id)) {
-          await forgetReinstalledHub(hub.hub_id, hub.hub_url, hub.hub_name);
-          continue;
-        }
         // This branch re-authenticates from scratch, which is exactly where an
         // unfollowed rotation would file the same hub a second time.
-        hub.hub_id = followKeyRotation(hubInfo, hub.hub_id);
-        const authRes = await authenticateForRestore(
-          authBaseUrl(hubInfo, hub.hub_url, identity.subkey_cert),
-          pubkeyHex,
-          seedHex,
-          identity.security_nonce,
-          identity.security_level,
-          undefined,
-          identity.subkey_cert,
-        );
+        const client = hubClient({
+          hubUrl: hub.hub_url,
+          identity: login,
+          hubPublicKey: hub.hub_id,
+          onHubKeyRotation: (oldId, newId) => {
+            hub.hub_id = moveToRotatedKey(oldId, newId);
+          },
+        });
+        try {
+          await readHubInfo<InfoResponse>(client);
+        } catch (e) {
+          if (!(e instanceof HubIdentityChangedError)) throw e;
+          await forgetReinstalledHub(hub.hub_id, hub.hub_url, hub.hub_name);
+          return false;
+        }
+        const authRes = await authenticateForRestore(client);
         token = authRes.token;
         scope = authRes.scope;
         canonical = authRes.canonicalPubkey || undefined;
-        if (
-          identity.subkey_cert &&
-          authRes.canonicalPubkey &&
-          authRes.canonicalPubkey !== pubkeyHex &&
-          identity.canonical_pubkey !== authRes.canonicalPubkey
-        ) {
-          await saveIdentity({ ...identity, canonical_pubkey: authRes.canonicalPubkey });
-        }
         saveToken(hub.hub_id, token, hub.remember_token);
-      } else {
-        scope = await probeSessionScope(hub.hub_url, token);
       }
 
+      // Its socket is already trying on its own.
+      if (givenUp()) return true;
       const ws = scope === "lobby" ? null : new HubWebSocket(hub.hub_url, token, hub.hub_id, handlers);
       setSession(hub.hub_id, {
         hub_id: hub.hub_id,
@@ -743,44 +679,47 @@ export async function restorePersistedHubs(handlers: WsHandlers): Promise<Hub[]>
       });
       if (scope !== "lobby") applySavedCrest(hub.hub_url);
 
-      result.push({
-        hub_id: hub.hub_id,
-        hub_name: hub.hub_name,
-        hub_url: hub.hub_url,
-        hub_icon: hub.hub_icon,
-        is_active: hub.hub_id === savedActiveId,
-      });
+      return true;
     } catch (e) {
-      // Skip a hub we cannot reach on startup -- but say which, and why. A
-      // silent drop here is indistinguishable from never having joined it,
-      // and it is the only thing the user is shown: no session, no hub in the
-      // list, and if it was the only one, the welcome screen back.
-      const refusal = e instanceof HubApiError ? classifyHubRefusal(e.status, e.message) : null;
-      if (refusal) {
-        // The hub answered and said no. Dropping it would read as "never
-        // joined"; keep it listed so the shell can show the reason.
-        setSession(hub.hub_id, {
-          hub_id: hub.hub_id,
-          hub_url: hub.hub_url,
-          hub_pubkey: hub.hub_id,
-          hub_name: hub.hub_name,
-          hub_icon: hub.hub_icon,
-          token: "",
-          ws: null,
-          refusal,
-          capabilities: hub.capabilities,
-          hub_version: hub.hub_version,
-        });
-        result.push({
-          hub_id: hub.hub_id,
-          hub_name: hub.hub_name,
-          hub_url: hub.hub_url,
-          hub_icon: hub.hub_icon,
-          is_active: hub.hub_id === savedActiveId,
-        });
-      }
-      console.warn(`[restore] skipping ${hub.hub_url}:`, e);
+      if (!givenUp()) listWithoutSession(hub, e, handlers);
+      return true;
     }
+  };
+
+  // All at once: one that never answers must not keep the others off screen.
+  // After a while whoever is in shows, and the rest are listed as not
+  // answering while their sockets go on trying.
+  const kept = new Map<string, boolean>();
+  let over = false;
+  const tries = saved.map(async (hub) => {
+    const keep = await restoreOne(hub, () => over);
+    if (!over) kept.set(hub.hub_url, keep);
+  });
+  const pause = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+  const first = Promise.race(saved.map(async (hub, i) => {
+    await tries[i];
+    if (!getSession(hub.hub_id)?.token) await Promise.all(tries);
+  }));
+  await Promise.race([
+    Promise.all(tries),
+    Promise.all([pause(PATIENCE_WITH_ONE_MS), first]),
+    pause(PATIENCE_WITH_NONE_MS),
+  ]);
+  over = true;
+  const result: Hub[] = [];
+  for (const hub of saved) {
+    if (kept.get(hub.hub_url) === false) continue;
+    if (!kept.has(hub.hub_url)) {
+      listWithoutSession(hub, new Error("no answer yet"), handlers);
+      handlers.onStatusChange?.(false, hub.hub_id);
+    }
+    result.push({
+      hub_id: hub.hub_id,
+      hub_name: hub.hub_name,
+      hub_url: hub.hub_url,
+      hub_icon: hub.hub_icon,
+      is_active: hub.hub_id === savedActiveId,
+    });
   }
 
   if (savedActiveId && getSession(savedActiveId)) {
@@ -793,7 +732,7 @@ export async function restorePersistedHubs(handlers: WsHandlers): Promise<Hub[]>
 }
 
 /** Leave a hub for real: the hub clears this identity's profile and roles
- *  (`DELETE /me`), then the client forgets it locally like any removal.
+ *  (`DELETE /me`). The caller then forgets the hub locally like any removal.
  *
  *  Distinct from `removeHub`, which only forgets. Gated on the `hub.leave`
  *  capability at the call site — a hub without it answers 404, and offering
@@ -805,10 +744,5 @@ export async function restorePersistedHubs(handlers: WsHandlers): Promise<Hub[]>
 export async function leaveHub(hub_id: string): Promise<void> {
   const s = getSession(hub_id);
   if (!s) throw new Error("Hub not connected");
-  const res = await rawFetch(`${s.hub_url}/me`, {
-    method: "DELETE",
-    headers: { Authorization: `Bearer ${s.token}` },
-  });
-  if (!res.ok) throw new Error(await res.text());
-  await removeHub(hub_id);
+  await hubCallWithToken(s.hub_url, s.token, (rest) => rest.DELETE("/me"));
 }

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Survey, SurveyAnswer, SurveyQuestion } from "../types";
+import { hubErrorText } from "../utils/hubErrorText";
 
 interface Props {
   form: Survey;
@@ -142,7 +143,7 @@ export function JoinForm({ form, submitting, error, onSubmit, onCancel, cancelLa
       {refusedConsent && (
         <p className="error-text">{t("join_form.consent_required", { prompt: refusedConsent.prompt })}</p>
       )}
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{hubErrorText(error)}</p>}
 
       <div className="survey-actions">
         {onCancel && (

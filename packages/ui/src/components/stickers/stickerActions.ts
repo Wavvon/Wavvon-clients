@@ -1,5 +1,5 @@
-import type { SavedSticker } from "@wavvon/core";
-import type { StickerPack } from "../../types";
+import type { SavedSticker } from "@wavvon/sdk";
+import type { Sticker, StickerPack } from "../../types";
 
 export interface StickerCollectionState {
   stickers: SavedSticker[];
@@ -22,9 +22,12 @@ export interface StickerActions {
   /** Every hub the user has joined; a saved sticker loads from its origin only if listed. */
   joinedHubUrls: string[];
   listPacks: () => Promise<StickerPack[]>;
-  sendPackSticker: (channelId: string, stickerId: string) => Promise<void>;
+  sendPackSticker: (channelId: string, sticker: Sticker) => Promise<void>;
   sendSavedSticker: (channelId: string, entry: SavedSticker) => Promise<void>;
   addToPack: (packId: string, sha256: string) => Promise<void>;
+  /** Has the active hub hold a saved sticker whose image it serves because
+   *  the user never joined the origin (`stickers.hold`); absent elsewhere. */
+  hold?: (entry: SavedSticker) => Promise<void>;
   collection: StickerCollectionState;
   canManagePacks: boolean;
   canUseExternal: boolean;

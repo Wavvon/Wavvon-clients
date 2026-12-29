@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-widget-preview"
+description = "Enables the widget_preview command without any pre-configured scope."
+commands.allow = ["widget_preview"]
+
+[[permission]]
+identifier = "deny-widget-preview"
+description = "Denies the widget_preview command without any pre-configured scope."
+commands.deny = ["widget_preview"]

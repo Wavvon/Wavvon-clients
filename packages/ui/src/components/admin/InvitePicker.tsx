@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { InviteInfo } from "../../types";
 import { ChevronIcon } from "../Icons";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 interface Props {
   label: string;
@@ -67,7 +68,7 @@ export function InvitePicker({ label, invites, value, onChange, createLabel, onC
       if (inv) onChange(inv.code);
       setOpen(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -106,7 +107,7 @@ export function InvitePicker({ label, invites, value, onChange, createLabel, onC
               {t("hub.admin.visibility.invite_none")}
             </button>
           </li>
-          {error && <li role="alert" className="error-text invite-picker-error">{error}</li>}
+          {error && <li role="alert" className="error-text invite-picker-error">{hubErrorText(error)}</li>}
         </ul>
       )}
     </div>

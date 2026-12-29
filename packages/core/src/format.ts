@@ -8,6 +8,8 @@
 // startup and again on every `languageChanged`, so the one place that knows
 // the chosen language is the one place that answers for it — rather than four
 // call sites across two apps, each able to forget.
+import { hubLandingImageUrl, type components } from "@wavvon/sdk";
+
 let formatLocale: string | undefined;
 
 /** Point the date/duration formatters at a locale. See `formatLocale`. */
@@ -195,6 +197,10 @@ export function formatRelative(unixSec: number): string {
   // negative offset "-85797s ago"; clamping would have turned that into a
   // confident "0s ago", which is the quieter kind of wrong. Intl says
   // "in 23h", and a clock-skewed message reads as one.
+  // Clocks a few seconds apart are ordinary, though: up to a minute ahead is now.
+  if (diff > -60 && diff <= 0) {
+    return new Intl.RelativeTimeFormat(formatLocale, { numeric: "auto", style: "narrow" }).format(0, "second");
+  }
   return new Intl.RelativeTimeFormat(formatLocale, {
     numeric: "always",
     style: "narrow",
@@ -234,10 +240,7 @@ export function formatRelativeSigned(unixSec: number): RelativeTimeResult | null
 }
 
 /** The hub's landing look as `/info` reports it; `image` only when one is set. */
-export interface HubLanding {
-  image?: string;
-  colors?: [string, string];
-}
+export type HubLanding = Omit<components["schemas"]["Landing"], "colors"> & { colors?: [string, string] };
 
 /** The banner image to load for a hub, if any. A hub that reports `landing`
  *  says whether an image exists, so the client asks only when one does; an
@@ -249,7 +252,6 @@ export function hubBannerUrl(
   landing: HubLanding | undefined,
 ): string | undefined {
   if (!hubUrl || !supportsLanding) return undefined;
-  const base = hubUrl.replace(/\/+$/, "");
-  if (landing === undefined) return `${base}/hub/landing-image`;
-  return landing.image ? `${base}${landing.image}` : undefined;
+  if (landing === undefined) return hubLandingImageUrl(hubUrl);
+  return landing.image ? `${hubUrl.replace(/\/+$/, "")}${landing.image}` : undefined;
 }

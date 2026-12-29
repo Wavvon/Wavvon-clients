@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pairing-host-refuse"
+description = "Enables the pairing_host_refuse command without any pre-configured scope."
+commands.allow = ["pairing_host_refuse"]
+
+[[permission]]
+identifier = "deny-pairing-host-refuse"
+description = "Denies the pairing_host_refuse command without any pre-configured scope."
+commands.deny = ["pairing_host_refuse"]

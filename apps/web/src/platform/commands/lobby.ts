@@ -1,42 +1,25 @@
-import { hubFetch, rawFetch, HubApiError } from "../http";
+import type { components } from "@wavvon/sdk";
+import { publicHub } from "@wavvon/ui";
+import { hubCall, HubApiError } from "../http";
 
-export interface LobbyStatus {
-  status: "member" | "lobby" | "none";
-  required_level: number;
-  current_level: number;
-  entered_at: number | null;
-  welcome_md: string | null;
-}
+export type LobbyStatus = components["schemas"]["LobbyStatus"];
 
-export interface LobbyWelcome {
-  welcome_md: string;
-  hub_name: string;
-  required_level: number;
-}
+export type LobbyWelcome = components["schemas"]["LobbyWelcome"];
 
-export interface SubmitPowResult {
-  promoted: boolean;
-  new_level: number;
-}
+export type SubmitPowResult = components["schemas"]["LobbyPowResult"];
 
 // Active-hub variants (used once the lobby screen is mounted for the
 // current session).
 export async function getLobbyStatus(): Promise<LobbyStatus> {
-  const r = await hubFetch("/lobby/status");
-  return r.json() as Promise<LobbyStatus>;
+  return hubCall((rest) => rest.GET("/lobby/status"));
 }
 
 export async function getLobbyWelcome(): Promise<LobbyWelcome> {
-  const r = await hubFetch("/lobby/welcome");
-  return r.json() as Promise<LobbyWelcome>;
+  return hubCall((rest) => rest.GET("/lobby/welcome"));
 }
 
 export async function submitLobbyPow(powProof: string): Promise<SubmitPowResult> {
-  const r = await hubFetch("/lobby/submit-pow", {
-    method: "POST",
-    body: JSON.stringify({ pow_proof: powProof }),
-  });
-  return r.json() as Promise<SubmitPowResult>;
+  return hubCall((rest) => rest.POST("/lobby/submit-pow", { body: { pow_proof: powProof } }));
 }
 
 // Un-activated variant — probes a hub+token pair that isn't necessarily the
@@ -48,17 +31,19 @@ export async function submitLobbyPow(powProof: string): Promise<SubmitPowResult>
 // the socket yet" — the lobby screen's own /lobby/status poll and the
 // regular 403 fallback in loadHubData() correct any false positive (e.g. an
 // owner on a hub with a PoW gate) on the very next load.
-export async function probeSessionScope(hubUrl: string, token: string): Promise<"member" | "lobby"> {
+export async function probeSessionScope(hubUrl: string, token: string): Promise<"member" | "lobby" | "ended"> {
   try {
-    const res = await rawFetch(`${hubUrl}/lobby/status`, {
+    // One attempt bounded at 10 s, no re-login: startup restore waits on
+    // this probe for every saved hub, so a dead hub must fail fast.
+    const { data, error, response } = await publicHub(hubUrl, 10_000).GET("/lobby/status", {
       headers: { Authorization: `Bearer ${token}` },
     });
-    const status = (await res.json()) as LobbyStatus;
-    return status.status === "member" ? "member" : "lobby";
-  } catch (e) {
-    // 403 lobby_scope_confined never happens here (this route is
-    // lobby-allowed); a 404/network error means no lobby feature at all.
-    if (e instanceof HubApiError) return "member";
+    if (response.status === 401) return "ended";
+    // As before: a JSON answer is "member" only when it says so; a body that
+    // is not JSON (an older hub's 404) means no lobby feature at all.
+    if (data) return data.status === "member" ? "member" : "lobby";
+    return typeof error === "object" && error !== null ? "lobby" : "member";
+  } catch {
     return "member";
   }
 }

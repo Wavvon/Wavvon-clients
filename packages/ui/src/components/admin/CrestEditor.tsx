@@ -1,3 +1,4 @@
+import type { components } from "@wavvon/sdk";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { BadgeDef } from "../../types";
@@ -8,26 +9,12 @@ import { SettingsListRow } from "../settings/SettingsListRow";
 import { CrestMark } from "../users/CrestMark";
 import { CrestLevelEditor } from "./CrestLevelEditor";
 import { thresholdText } from "./peopleFormat";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 /** One level as the hub returns it from `GET /crest`, image made absolute. */
-export interface OwnCrestLevel {
-  level: number;
-  name: string;
-  kind: "editor" | "image";
-  icon?: string | null;
-  text?: string | null;
-  colors: string[];
-  image_url?: string | null;
-  alt?: string | null;
-}
+export type OwnCrestLevel = components["schemas"]["CrestLevel"];
 
-export interface OwnCrest {
-  enabled: boolean;
-  hub_name: string;
-  badge_id: string | null;
-  show_join_button: boolean;
-  levels: OwnCrestLevel[];
-}
+export type OwnCrest = Pick<components["schemas"]["Crest"], "enabled" | "hub_name" | "badge_id" | "show_join_button" | "levels">;
 
 export interface CrestLevelRequest {
   level: number;
@@ -111,7 +98,7 @@ export function CrestEditor({ actions, badges }: Props) {
       setCrest(c);
       setSaved(fromCrest(c));
       setState(fromCrest(c));
-    }).catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    }).catch((e) => setError(errorText(e)));
   }, [actions]);
 
   const withLevels = badges.filter((b) => b.levels.length > 0);
@@ -173,15 +160,19 @@ export function CrestEditor({ actions, badges }: Props) {
   return (
     <div className="vs-group">
       <h2 className="vs-group-title">{t("hub.admin.people.crest.title")}</h2>
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{hubErrorText(error)}</p>}
       {!error && (!state || !crest) && <p className="muted">{t("hub.admin.crest.loading")}</p>}
       {state && crest && (
         <SettingsCard>
           <SettingsListRow title={t("hub.admin.people.crest.enabled")} description={t("hub.admin.people.crest.enabled_desc")}>
             <Switch label={t("hub.admin.people.crest.enabled")} checked={state.enabled} onChange={(v) => update({ enabled: v })} />
           </SettingsListRow>
-          <SettingsListRow title={t("hub.admin.people.crest.badge")} description={t("hub.admin.people.crest.badge_desc")}>
-            <select aria-label={t("hub.admin.people.crest.badge")} value={state.badgeId ?? ""} onChange={(e) => update({ badgeId: e.target.value || null })}>
+          <SettingsListRow
+            className={state.enabled ? undefined : "pp-crest-off"}
+            title={t("hub.admin.people.crest.badge")}
+            description={state.enabled ? t("hub.admin.people.crest.badge_desc") : t("hub.admin.people.crest.off_reason")}
+          >
+            <select aria-label={t("hub.admin.people.crest.badge")} disabled={!state.enabled} value={state.badgeId ?? ""} onChange={(e) => update({ badgeId: e.target.value || null })}>
               <option value="">{t("hub.admin.people.crest.badge_none")}</option>
               {withLevels.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select>
@@ -195,17 +186,19 @@ export function CrestEditor({ actions, badges }: Props) {
             return (
               <SettingsListRow
                 key={r.level}
-                className="pp-crest-row"
+                className={`pp-crest-row${state.enabled ? "" : " pp-crest-off"}`}
                 lead={look ? (
                   <CrestMark card={false} crest={{
                     hub_url: "", hub_name: crest.hub_name, level: r.level, level_name: r.name, kind: look.kind,
                     icon: look.icon, text: look.text, colors: look.colors, image_url: look.imagePreview, alt: look.alt, verified: true,
                   }} />
                 ) : (
-                  <span className="pp-crest-empty">{t(r.level === 0 ? "hub.admin.crest.required" : "hub.admin.crest.not_drawn")}</span>
+                  <span className="pp-crest-empty" aria-hidden="true" />
                 )}
                 title={r.title}
-                description={r.desc}
+                description={look ? r.desc : (
+                  <>{r.desc}<br />{t(r.level === 0 ? "hub.admin.crest.required" : "hub.admin.crest.not_drawn")}</>
+                )}
                 extra={open ? (
                   <CrestLevelEditor
                     level={r.level}
@@ -216,7 +209,7 @@ export function CrestEditor({ actions, badges }: Props) {
                   />
                 ) : undefined}
               >
-                <button type="button" className="btn-small" aria-expanded={open} onClick={() => setEditing(open ? null : r.level)}>
+                <button type="button" className="btn-small" aria-expanded={open} disabled={!state.enabled} onClick={() => setEditing(open ? null : r.level)}>
                   {t(open ? "hub.admin.people.close" : "hub.admin.people.edit")}
                 </button>
               </SettingsListRow>

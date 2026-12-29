@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import { restorePersistedHubs, listHubs, getActiveHubId, loadSavedHubs, publishDhKey } from "@platform";
+import { restorePersistedHubs, listHubs, getActiveHubId, getSession, loadSavedHubs, onOwnHomeHubs } from "@platform";
 import { startPrefsSync } from "../utils/prefsSync";
+import { startIdentityLayer } from "../platform/identityStatus";
 
 type WsHandlers = Parameters<typeof restorePersistedHubs>[0];
 
-// One reload per page load is enough to let pulled boot-time settings
-// (language, theme) take hold; the flag lives in sessionStorage so a
-// reload loop is impossible even if a pull somehow keeps reporting changes.
+// One reload per page the user loads is enough to let pulled settings (the
+// language, the list of hubs) take hold. The page that reload brings up finds
+// the flag and does not reload again, so a pull that somehow keeps reporting
+// changes cannot loop.
 const PREFS_RELOAD_FLAG = "wavvon.prefsReloaded";
+let mayReload = sessionStorage.getItem(PREFS_RELOAD_FLAG) === null;
+sessionStorage.removeItem(PREFS_RELOAD_FLAG);
 
 /** Hub restore on startup, once the identity is ready. Returns `hubsRestored`
  *  so the path-invite effect can tell "restored, and this is what we've got"
@@ -39,7 +43,8 @@ export function useHubRestore({
     if (prefsSyncRef.current || prefsSyncStarting.current) return;
     prefsSyncStarting.current = true;
     startPrefsSync(() => {
-      if (!sessionStorage.getItem(PREFS_RELOAD_FLAG)) {
+      if (mayReload) {
+        mayReload = false;
         sessionStorage.setItem(PREFS_RELOAD_FLAG, "1");
         window.location.reload();
       }
@@ -61,6 +66,10 @@ export function useHubRestore({
     if (hubsRestored && hubCount > 0) ensurePrefsSync();
   }, [hubsRestored, hubCount]);
 
+  // Settings sync through the home hubs, and nothing picks one: the sync that
+  // found none at startup starts once the user chooses one.
+  useEffect(() => onOwnHomeHubs((hubs) => { if (hubs.length) ensurePrefsSync(); }), []);
+
   useEffect(() => {
     if (ready !== "ok") return;
     let cancelled = false;
@@ -68,13 +77,14 @@ export function useHubRestore({
     async function restore() {
       const list = await restorePersistedHubs(stableHandlers);
       setHubs(list);
+      for (const h of list) if (getSession(h.hub_id)?.refusal) stableHandlers.onRefused?.(h.hub_id);
       void offerReinstalledHubs();
       const id = getActiveHubId();
       if (id) {
         setActiveHubIdState(id);
         await loadHubData();
-        publishDhKey().catch(() => {});
       }
+      void startIdentityLayer();
       // The path-invite effect needs "restored, and this is what we've
       // got" — hubs.length alone cannot tell that apart from "not yet run".
       setHubsRestored(true);

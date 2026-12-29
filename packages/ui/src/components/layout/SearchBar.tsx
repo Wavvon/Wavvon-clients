@@ -1,6 +1,8 @@
 import React, { useState, useRef, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import type { GlobalSearchResult } from "../../types";
+import { markdownToPlain } from "../../utils/plainText";
+import { errorText } from "../../utils/hubErrorText";
 
 interface Props {
   onSearch: (query: string) => Promise<GlobalSearchResult[]>;
@@ -13,6 +15,7 @@ export function SearchBar({ onSearch, onClose, onNavigate }: Props) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<GlobalSearchResult[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -32,6 +35,7 @@ export function SearchBar({ onSearch, onClose, onNavigate }: Props) {
     const q = e.target.value;
     setQuery(q);
     if (debounceRef.current) clearTimeout(debounceRef.current);
+    setError(null);
     if (q.trim().length < 2) {
       setResults([]);
       return;
@@ -41,8 +45,9 @@ export function SearchBar({ onSearch, onClose, onNavigate }: Props) {
       try {
         const data = await onSearch(q);
         setResults(Array.isArray(data) ? data : []);
-      } catch {
+      } catch (err) {
         setResults([]);
+        setError(errorText(err));
       } finally {
         setLoading(false);
       }
@@ -123,14 +128,16 @@ export function SearchBar({ onSearch, onClose, onNavigate }: Props) {
                   {r.sender_name ?? r.sender.slice(0, 8)}
                 </div>
                 <div className="global-search-result-preview" style={{ fontSize: "var(--text-sm)", color: "var(--text-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                  {r.content_preview}
+                  {markdownToPlain(r.content_preview)}
                 </div>
               </div>
             ))}
           </div>
         )}
 
-        {query.trim().length >= 2 && !loading && results.length === 0 && (
+        {error && <p className="error-text" role="alert" style={{ padding: "8px 12px", margin: 0 }}>{error}</p>}
+
+        {query.trim().length >= 2 && !loading && !error && results.length === 0 && (
           <p className="muted" style={{ padding: "8px 12px", margin: 0, fontSize: "var(--text-sm)" }}>
             {t("search.no_results")}
           </p>

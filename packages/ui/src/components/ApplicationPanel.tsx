@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
+import { formatDate } from "@wavvon/core";
 import { useTranslation } from "react-i18next";
 import { JoinForm } from "./JoinForm";
 import type { ApplicationStatus, Survey, SurveyAnswer } from "../types";
+import { errorText, hubErrorText } from "../utils/hubErrorText";
 
 export interface ApplicationActions {
   getForm: () => Promise<Survey | null>;
@@ -14,10 +16,6 @@ interface Props {
   /** Read the status again whenever this changes: the caller's "check again"
    *  is when a joiner expects to learn they were rejected, and why. */
   refreshToken?: unknown;
-}
-
-function errorText(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
 }
 
 /** The join application, for a joiner the hub holds `pending`
@@ -44,7 +42,7 @@ export function ApplicationPanel({ actions, refreshToken }: Props) {
 
   useEffect(() => { void load(); }, [load, refreshToken]);
 
-  if (!form || !status) return error ? <p className="error-text">{error}</p> : null;
+  if (!form || !status) return error ? <p className="error-text">{hubErrorText(error)}</p> : null;
 
   const now = Math.floor(Date.now() / 1000);
   const mayApply =
@@ -77,7 +75,7 @@ export function ApplicationPanel({ actions, refreshToken }: Props) {
             : t("application.rejected")}</p>
           {!mayApply && status.retry_after && (
             <p className="muted">
-              {t("application.retry_on", { date: new Date(status.retry_after * 1000).toLocaleDateString() })}
+              {t("application.retry_on", { date: formatDate(new Date(status.retry_after * 1000)) })}
             </p>
           )}
         </div>

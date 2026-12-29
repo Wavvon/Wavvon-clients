@@ -1,10 +1,10 @@
 import { test, expect } from "@playwright/test";
-import { expectInHub, hubApi, newMemberPage, uniqueName } from "./helpers/live";
+import { expectInHub, hubApi, identityIdOfSeed, newMemberPage, randomSeedHex, uniqueName } from "./helpers/live";
 
 // P61 — the branch where a DM would leave this device readable.
 //
-// It cannot be provoked against a healthy hub: every web client publishes its
-// DH key on load, so a real recipient always has one. The route interception
+// It cannot be provoked against a healthy hub: every client with a home hub
+// publishes its device key there, so a real recipient always has one. The route interception
 // is the point rather than a shortcut — what is under test is the client's
 // answer to what the hub says, and this is the only way to make the hub say
 // it. Before 2026-09-07 the answer was to post the message in the clear and
@@ -27,13 +27,15 @@ test("a recipient with no published key gets asked about, not sent to", async ({
   await expectInHub(page);
 
   const memberName = uniqueName("Keyless");
-  const { context, page: member } = await newMemberPage(browser, memberName);
+  const seed = randomSeedHex();
+  const { context, page: member } = await newMemberPage(browser, memberName, undefined, seed);
+  const memberDevices = `**/identity/${identityIdOfSeed(seed)}/device-keys*`;
   try {
     await hubApi(page, "/channels", { method: "POST", body: { name: uniqueName("consent") } });
 
-    // The hub reports this identity as having published no DH key.
-    await page.route("**/identity/*/dh-key", (route) =>
-      route.fulfill({ status: 404, body: "no key" }),
+    // The hub reports this identity as having no device key at all.
+    await page.route(memberDevices, (route) =>
+      route.request().method() === "GET" ? route.fulfill({ status: 404, body: "no device keys" }) : route.fallback(),
     );
 
     await page.reload();
@@ -65,20 +67,51 @@ test("a recipient with no published key gets asked about, not sent to", async ({
   }
 });
 
+test("a home hub that does not answer is said in plain words, and the send shows meanwhile", async ({ page, browser }) => {
+  test.setTimeout(90000);
+  await page.goto("/");
+  await expectInHub(page);
+  const memberName = uniqueName("Unreachable");
+  const seed = randomSeedHex();
+  const { context } = await newMemberPage(browser, memberName, undefined, seed);
+  try {
+    await hubApi(page, "/channels", { method: "POST", body: { name: uniqueName("consent") } });
+    // What the hub answers after its own wait for the other home hubs.
+    await page.route(`**/identity/${identityIdOfSeed(seed)}/device-keys*`, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      await new Promise((r) => setTimeout(r, 2500));
+      await route.fulfill({ status: 502, body: "No home hub of that master could be reached" });
+    });
+    await page.reload();
+    await expectInHub(page);
+    const composer = await startDmWith(page, memberName);
+    await composer.fill("are you there");
+    await composer.press("Enter");
+    await expect(page.getByRole("status").filter({ hasText: "Sending…" })).toBeVisible();
+    await expect(page.getByText("None of this person's home hubs is answering right now").first()).toBeVisible({ timeout: 40000 });
+    await expect(page.getByText("Sending…")).toHaveCount(0);
+    await expect(composer).toHaveValue("are you there");
+  } finally {
+    await context.close();
+  }
+});
+
 test("a key lookup that fails is not read as a missing key", async ({ page, browser }) => {
   test.setTimeout(90000);
   await page.goto("/");
   await expectInHub(page);
 
   const memberName = uniqueName("Ratelimited");
-  const { context, page: member } = await newMemberPage(browser, memberName);
+  const seed = randomSeedHex();
+  const { context, page: member } = await newMemberPage(browser, memberName, undefined, seed);
+  const memberDevices = `**/identity/${identityIdOfSeed(seed)}/device-keys*`;
   try {
     await hubApi(page, "/channels", { method: "POST", body: { name: uniqueName("consent") } });
 
     // The shared per-IP auth limiter answers this way under load, and so does
     // a hub halfway through a restart.
-    await page.route("**/identity/*/dh-key", (route) =>
-      route.fulfill({ status: 429, body: "Rate limit exceeded" }),
+    await page.route(memberDevices, (route) =>
+      route.request().method() === "GET" ? route.fulfill({ status: 429, body: "Rate limit exceeded" }) : route.fallback(),
     );
 
     await page.reload();

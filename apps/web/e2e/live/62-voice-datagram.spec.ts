@@ -40,7 +40,6 @@ const MUSIC_PROFILE = JSON.stringify({
   vadThreshold: 0.02,
   customVadThreshold: 0.02,
   customChannels: 1,
-  customFrameMs: 20,
   customComplexity: 9,
 });
 

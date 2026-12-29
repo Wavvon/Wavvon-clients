@@ -5,6 +5,7 @@ import type { AuditLogEntry, AuditLogPage } from "../../types";
 import { ErrorRetry } from "../ErrorRetry";
 import { SettingsCard } from "../settings/voice/SettingsCard";
 import { useNames, type NameSource } from "./useNames";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 export interface AuditLogQuery {
   cursor?: number;
@@ -23,7 +24,7 @@ interface Props {
   actions: AuditLogSectionActions;
   /** The people offered in the "who" filter. */
   members: { public_key: string; display_name: string | null }[];
-  channels: { id: string; name: string }[];
+  channels: { id: string; name: string; is_category?: boolean; channel_type?: string }[];
   names: NameSource;
   /** The hub has `moderation.pages`, so it can filter to staff actions. */
   canFilterStaff: boolean;
@@ -153,7 +154,12 @@ export function AuditLogSection({ actions, members, channels, names, canFilterSt
 
   function what(e: AuditLogEntry): ReactNode {
     const payload = (e.payload ?? {}) as { name?: string; role_name?: string; code?: string; fields?: string[]; enabled?: boolean };
-    const channel = payload.name ?? channels.find((c) => c.id === e.channel_id)?.name ?? t("hub.admin.audit.deleted_channel");
+    const known = channels.find((c) => c.id === e.channel_id);
+    const name = payload.name ?? known?.name;
+    // Only a text channel or a forum is written with a #, the way the sidebar draws it:
+    // a category, a voice room or a channel no longer here is just its name.
+    const hashed = known && !known.is_category && (known.channel_type ?? "text") !== "voice" && known.channel_type !== "spawner";
+    const channel = name ? (hashed ? `#${name}` : name) : t("hub.admin.audit.deleted_channel");
     const bold = { b: <strong /> };
     if (e.event_type === "hub.updated") {
       const fields = payload.fields ?? [];
@@ -212,7 +218,7 @@ export function AuditLogSection({ actions, members, channels, names, canFilterSt
           ))}
         </select>
       </div>
-      {error && entries.length > 0 && <p className="error-text">{error}</p>}
+      {error && entries.length > 0 && <p className="error-text">{hubErrorText(error)}</p>}
 
       {entries.length === 0 && !loading && error ? (
         <ErrorRetry message={error} onRetry={() => load()} />

@@ -7,6 +7,7 @@ import { useConfirm } from "../ConfirmDialog";
 import { useSettingsSubpage } from "../settings/SettingsSubpage";
 import { SettingsCard, SettingsCardRow } from "../settings/voice/SettingsCard";
 import type { StickerPacksActions } from "./StickersPage";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 const STICKER_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
@@ -191,7 +192,7 @@ export function PackView({
             </div>
           ))}
         </div>
-        {error && <p className="vs-error" role="alert">{error}</p>}
+        {error && <p className="vs-error" role="alert">{hubErrorText(error)}</p>}
         <p className="pp-foot ct-foot">{t(onStickerName ? "hub.admin.stickers.foot" : "hub.admin.stickers.foot_no_rename")}</p>
       </div>
 

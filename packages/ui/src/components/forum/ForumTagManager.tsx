@@ -5,6 +5,7 @@ import { safeRoleColor } from "../../utils/roleAppearance";
 import { ColorSwatchPicker } from "../admin/ColorSwatchPicker";
 import { useConfirm } from "../ConfirmDialog";
 import { ChevronIcon } from "../Icons";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 export interface ForumTagManagerActions {
   createTag: (channelId: string, label: string, color?: string | null, position?: number) => Promise<ForumTagDef>;
@@ -98,7 +99,7 @@ export function ForumTagManager({ channelId, tags, onChange, actions }: Props) {
       {dialog}
       <label className="settings-label">{t("forum.tags.title")}</label>
       <p className="muted">{t("forum.tags.hint")}</p>
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{hubErrorText(error)}</p>}
 
       {sorted.length === 0 && <p className="muted">{t("forum.tags.empty")}</p>}
 

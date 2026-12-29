@@ -1,5 +1,8 @@
+use crate::hub_api::{read_answer, read_ok, typed_body};
 use crate::state::{AppState, WsCommand};
+use serde_json::Value;
 use tauri::State;
+use wavvon_sdk::generated::types::{AppNeed, CreateAdminWebhookBody};
 
 /// GET /apps -- the apps registered on this hub, with the slash commands
 /// each one answers. Readable by any member; registering is the gated act.
@@ -7,22 +10,12 @@ use tauri::State;
 pub(crate) async fn list_apps(
     hub_url: String,
     state: State<'_, AppState>,
-) -> Result<Vec<AppProfileResult>, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .get(format!("{base}/apps"))
-        .bearer_auth(&token)
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
-    }
-    resp.json()
-        .await
-        .map_err(|e| format!("Invalid response: {e}"))
+) -> Result<Vec<Value>, String> {
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    read_answer(
+        hub.op(|api| async move { api.list_apps().send().await })
+            .await,
+    )
 }
 
 /// The admin side of programs (`apps.needs`, roles.manage): `list` is
@@ -35,25 +28,45 @@ pub(crate) async fn admin_apps(
     need: Option<serde_json::Value>,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let (hub_url, token) = crate::state::active_session(&state)?;
+    let hub = crate::state::active_api(&state)?;
     let key = || {
         pubkey
             .clone()
             .filter(|k| !k.is_empty() && k.chars().all(|c| c.is_ascii_hexdigit()))
             .ok_or("pubkey required".to_string())
     };
-    let req = match action.as_str() {
-        "list" => state.http_client.get(format!("{hub_url}/admin/apps")),
-        "grant" => state
-            .http_client
-            .post(format!("{hub_url}/admin/apps/{}/needs/grant", key()?))
-            .json(&need.clone().ok_or("need required".to_string())?),
-        "grant_all" => state
-            .http_client
-            .post(format!("{hub_url}/admin/apps/{}/needs/grant-all", key()?)),
-        other => return Err(format!("unknown action: {other}")),
-    };
-    crate::http::send_json(req.bearer_auth(&token)).await
+    match action.as_str() {
+        "list" => {
+            hub.op_json::<Value, _, _, _, _>(
+                |api| async move { api.admin_list_apps().send().await },
+            )
+            .await
+        }
+        "grant" => {
+            let key = key()?;
+            let need: AppNeed = typed_body(need.ok_or("need required".to_string())?)?;
+            hub.op_json::<Value, _, _, _, _>(|api| {
+                let (key, need) = (key.clone(), need.clone());
+                async move {
+                    api.admin_grant_app_need()
+                        .pubkey(key)
+                        .body(need)
+                        .send()
+                        .await
+                }
+            })
+            .await
+        }
+        "grant_all" => {
+            let key = key()?;
+            hub.op_json::<Value, _, _, _, _>(|api| {
+                let key = key.clone();
+                async move { api.admin_grant_all_app_needs().pubkey(key).send().await }
+            })
+            .await
+        }
+        other => Err(format!("unknown action: {other}")),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -86,65 +99,19 @@ pub(crate) async fn send_component_interaction(
 }
 
 // ---------------------------------------------------------------------------
-// App profile
-// ---------------------------------------------------------------------------
-
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(crate) struct AppCommandDef {
-    pub name: String,
-    pub description: String,
-}
-
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(crate) struct AppProfileResult {
-    pub pubkey: String,
-    pub name: String,
-    pub avatar_url: Option<String>,
-    pub description: Option<String>,
-    pub commands: Vec<AppCommandDef>,
-}
-
-// ---------------------------------------------------------------------------
 // Webhooks
 // ---------------------------------------------------------------------------
-
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub(crate) struct WebhookInfo {
-    pub id: String,
-    pub display_name: String,
-    pub channel_id: String,
-    pub channel_name: Option<String>,
-    pub webhook_url: String,
-    pub created_by: String,
-    pub created_at: i64,
-}
-
-#[derive(serde::Serialize, serde::Deserialize)]
-pub(crate) struct WebhookCreatedResult {
-    pub id: String,
-    pub webhook_url: String,
-}
 
 #[tauri::command]
 pub(crate) async fn admin_list_webhooks(
     hub_url: String,
     state: State<'_, AppState>,
-) -> Result<Vec<WebhookInfo>, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .get(format!("{base}/admin/webhooks"))
-        .bearer_auth(&token)
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
-    }
-    resp.json()
-        .await
-        .map_err(|e| format!("Invalid response: {e}"))
+) -> Result<Vec<Value>, String> {
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    read_answer(
+        hub.op(|api| async move { api.list_admin_webhooks().send().await })
+            .await,
+    )
 }
 
 #[tauri::command]
@@ -154,27 +121,20 @@ pub(crate) async fn admin_create_webhook(
     display_name: String,
     avatar_url: Option<String>,
     state: State<'_, AppState>,
-) -> Result<WebhookCreatedResult, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .post(format!("{base}/admin/webhooks"))
-        .bearer_auth(&token)
-        .json(&serde_json::json!({
-            "channel_id": channel_id,
-            "display_name": display_name,
-            "avatar_url": avatar_url,
-        }))
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
-    }
-    resp.json()
-        .await
-        .map_err(|e| format!("Invalid response: {e}"))
+) -> Result<Value, String> {
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let body: CreateAdminWebhookBody = typed_body(serde_json::json!({
+        "channel_id": channel_id,
+        "display_name": display_name,
+        "avatar_url": avatar_url,
+    }))?;
+    read_answer(
+        hub.op(|api| {
+            let body = body.clone();
+            async move { api.create_admin_webhook().body(body).send().await }
+        })
+        .await,
+    )
 }
 
 #[tauri::command]
@@ -182,23 +142,15 @@ pub(crate) async fn admin_regenerate_webhook(
     hub_url: String,
     webhook_id: String,
     state: State<'_, AppState>,
-) -> Result<WebhookCreatedResult, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .patch(format!("{base}/admin/webhooks/{webhook_id}"))
-        .bearer_auth(&token)
-        .json(&serde_json::json!({}))
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
-    }
-    resp.json()
-        .await
-        .map_err(|e| format!("Invalid response: {e}"))
+) -> Result<Value, String> {
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    read_answer(
+        hub.op(|api| {
+            let id = webhook_id.clone();
+            async move { api.regenerate_admin_webhook().id(id).send().await }
+        })
+        .await,
+    )
 }
 
 #[tauri::command]
@@ -207,17 +159,12 @@ pub(crate) async fn admin_delete_webhook(
     webhook_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let base = hub_url.trim_end_matches('/');
-    let resp = state
-        .http_client
-        .delete(format!("{base}/admin/webhooks/{webhook_id}"))
-        .bearer_auth(&token)
-        .send()
-        .await
-        .map_err(|e| format!("Request failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
-    }
-    Ok(())
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    read_ok(
+        hub.op(|api| {
+            let id = webhook_id.clone();
+            async move { api.delete_admin_webhook().id(id).send().await }
+        })
+        .await,
+    )
 }

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatDateTime, formatPubkey } from "@wavvon/core";
 import type { MemberExit } from "../../types";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 interface Props {
   pubkey: string;
@@ -27,7 +28,7 @@ export function FormerMemberCard({ pubkey, displayName, exit, memberName, onUnba
       await onUnban(pubkey);
       setUnbanned(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -63,7 +64,7 @@ export function FormerMemberCard({ pubkey, displayName, exit, memberName, onUnba
               </button>
             )
           )}
-          {error && <p style={{ color: "var(--danger)", fontSize: "var(--text-sm)" }}>{error}</p>}
+          {error && <p style={{ color: "var(--danger)", fontSize: "var(--text-sm)" }}>{hubErrorText(error)}</p>}
         </div>
       )}
     </div>

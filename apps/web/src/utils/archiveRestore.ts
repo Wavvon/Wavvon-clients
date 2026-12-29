@@ -21,17 +21,6 @@ const DRAFTS_KEY = "wavvon.drafts";
 const VOICE_GAINS_KEY = "wavvon.voice_gains";
 const MENTION_PING_KEY = "wavvon.mentionPing";
 
-// The archive's `identity` section is whatever fields happened to be on the
-// exporting device's IdentityRecord — read leniently, the same fields
-// resolveOrCreateAccount accepts for the plain identity-backup import.
-export interface ArchiveIdentityInput {
-  seed_hex: string;
-  master_pubkey?: string;
-  device_label?: string;
-  subkey_cert?: unknown;
-  account_label?: string;
-}
-
 function safeJsonParse<T>(raw: string | null, fallback: T): T {
   if (!raw) return fallback;
   try {

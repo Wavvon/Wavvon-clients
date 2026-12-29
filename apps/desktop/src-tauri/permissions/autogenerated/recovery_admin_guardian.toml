@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-recovery-admin-guardian"
+description = "Enables the recovery_admin_guardian command without any pre-configured scope."
+commands.allow = ["recovery_admin_guardian"]
+
+[[permission]]
+identifier = "deny-recovery-admin-guardian"
+description = "Denies the recovery_admin_guardian command without any pre-configured scope."
+commands.deny = ["recovery_admin_guardian"]

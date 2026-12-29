@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pairing-host-wait-claim"
+description = "Enables the pairing_host_wait_claim command without any pre-configured scope."
+commands.allow = ["pairing_host_wait_claim"]
+
+[[permission]]
+identifier = "deny-pairing-host-wait-claim"
+description = "Denies the pairing_host_wait_claim command without any pre-configured scope."
+commands.deny = ["pairing_host_wait_claim"]

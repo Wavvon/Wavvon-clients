@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { MoreIcon } from "../../Icons";
 
 interface Props {
   onEdit: () => void;
@@ -41,7 +42,7 @@ export function WidgetRowMenu({ onEdit, onDuplicate, onRename, onDelete }: Props
         const r = e.currentTarget.getBoundingClientRect();
         setPos({ top: r.bottom + 4, right: window.innerWidth - r.right });
         setOpen((v) => !v);
-      }}>⋯</button>
+      }}><MoreIcon /></button>
       {open && (
         <ul className="st-menu-list wg-menu" style={pos ? { top: pos.top, right: pos.right } : undefined} role="menu" aria-label={t("hub.admin.widgets.more")}>
           {item(t("hub.admin.widgets.edit"), onEdit)}

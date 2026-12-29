@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useStatusColours } from "../hooks/useStatusColours";
 import { useTranslation } from "react-i18next";
 import type { Hub } from "../types";
 import { DISCOVERY_URL } from "../constants";
@@ -17,6 +18,7 @@ import {
   type KeybindingsState,
   KeybindsPage,
   userSettingsLayout,
+  identityNeedsAttention,
   type UserSettingsSection,
   type PerAccountProps,
   type ProfileAccountRef,
@@ -25,12 +27,9 @@ import { listAccounts, switchAccountGuarded, SWITCH_BLOCKED_COOLDOWN, type Accou
 import { buildProfileEditorActions, loadDefaultProfileAsync } from "../utils/profileEditorActions";
 import { buildCrestChoiceActions } from "../utils/crestActions";
 import { ManageAccountsTab } from "./settings/ManageAccountsTab";
-import { RecoveryTab } from "./settings/RecoveryTab";
-import { HomeHubsTab } from "./settings/HomeHubsTab";
-import { identityNeedsBackup } from "../utils/identityBackup";
-import { loadTrustRoots, saveTrustRoots } from "../utils/trustRoots";
-import type { TrustRoot } from "@wavvon/ui";
+import { IdentityTab } from "./settings/IdentityTab";
 import { DevicesTab } from "./settings/DevicesTab";
+import { useIdentityStatus } from "../hooks/useIdentityStatus";
 import { VoiceTab } from "./settings/VoiceTab";
 import type { useVoice } from "../hooks/useVoice";
 import { PrivacyTab } from "./settings/PrivacyTab";
@@ -46,6 +45,8 @@ export interface SettingsPageProps {
   onHubProfileSaved?: (hubId: string) => void;
   onClose: () => void;
   hubs: Hub[];
+  hubsReady: boolean;
+  awayHubs: string[];
 
   themes: ThemesController;
   activeHubId: string | null;
@@ -54,8 +55,6 @@ export interface SettingsPageProps {
   voice: ReturnType<typeof useVoice>;
   mentionPingEnabled: boolean;
   onMentionPingChange: (v: boolean) => void;
-  recoveryPhrase: string | null;
-  onShowRecovery: () => void;
   onClearLocalData: () => void;
   blocks: BlockEntry[];
   onUnblock: (pubkey: string) => void;
@@ -71,6 +70,7 @@ function toProfileAccountRef(a: AccountSummary): ProfileAccountRef {
 
 export function SettingsPage(props: SettingsPageProps) {
   const { t } = useTranslation();
+  const statusColours = useStatusColours();
 
   // Desktop's own multi-account list, for the shared ProfileTab's account
   // scope line — Devices/Privacy stay active-account-only for now (see
@@ -78,23 +78,18 @@ export function SettingsPage(props: SettingsPageProps) {
   const [accounts, setAccounts] = useState<AccountSummary[] | null>(null);
   const [managingId, setManagingId] = useState<string | null>(null);
   const activeId = accounts?.find((a) => a.is_active)?.id ?? null;
-  // Bumped when a backup is exported, so the tab marker clears at once;
-  // revealing the phrase already re-renders through the recoveryPhrase prop.
-  const [, setBackupTick] = useState(0);
-  const accountsAttention = identityNeedsBackup(accounts?.find((a) => a.is_active))
-    ? t("settings.identity_backup.badge")
-    : undefined;
 
   useEffect(() => {
-    listAccounts()
+    // The card first: the editor reads it synchronously when the accounts
+    // arrive, and a blank one could be saved over it.
+    loadDefaultProfileAsync()
+      .catch(() => null)
+      .then(listAccounts)
       .then((list) => {
         setAccounts(list);
         setManagingId((prev) => prev ?? list.find((a) => a.is_active)?.id ?? list[0]?.id ?? null);
       })
       .catch(() => setAccounts([]));
-    // Warms profileEditorActions' default-profile cache so ProfileTab's
-    // first render already has it (loadDefaultProfile is synchronous).
-    void loadDefaultProfileAsync();
   }, []);
 
   const profileAccounts = useMemo(() => accounts?.map(toProfileAccountRef) ?? null, [accounts]);
@@ -112,23 +107,19 @@ export function SettingsPage(props: SettingsPageProps) {
   );
 
   // Loaded per account, so switching identity switches whom you believe.
-  const [trustRoots, setTrustRoots] = useState<TrustRoot[]>([]);
-  useEffect(() => setTrustRoots(loadTrustRoots(activeId)), [activeId]);
-  function updateTrustRoots(roots: TrustRoot[]) {
-    setTrustRoots(roots);
-    saveTrustRoots(activeId, roots);
-  }
 
-  const { groups, pinned, deviceWide } = userSettingsLayout(t, accountsAttention);
+  const identity = useIdentityStatus();
+  const identityWarning = identityNeedsAttention(identity) ? t("identity.page.attention") : undefined;
+  const { groups, pinned, deviceWide } = userSettingsLayout(t, undefined, identityWarning);
   const drafts = useDraftRegistry();
 
   function renderSection(section: SettingsTab) {
     return (
       <>
-        {/* Desktop's Manage accounts, Devices and Privacy act on the active
+        {/* Desktop's Manage accounts, Identity & recovery, Devices and Privacy act on the active
             account only (their Tauri commands are scoped to it), so picking
             another account says so, once at the top of each of their pages. */}
-        {managing && managing.id !== activeId && (section === "account" || section === "privacy") && (
+        {managing && managing.id !== activeId && (section === "account" || section === "privacy" || section === "recovery" || section === "devices") && (
           <ActiveAccountOnlyNotice
             label={managing.account_label || managing.id.slice(0, 12)}
             onSwitch={() => {
@@ -141,6 +132,8 @@ export function SettingsPage(props: SettingsPageProps) {
         {section === "profile" && (
           <ProfileTab
             hubs={props.hubs}
+            hubsReady={props.hubsReady}
+            awayHubs={props.awayHubs}
             publicKey={props.publicKey}
             actions={profileEditorActions}
             onHubProfileSaved={props.onHubProfileSaved}
@@ -152,20 +145,15 @@ export function SettingsPage(props: SettingsPageProps) {
         {section === "account" && accounts && (
           <ManageAccountsTab
             activeHubUrl={props.activeHubUrl}
-            recoveryPhrase={props.recoveryPhrase}
-            onShowRecovery={props.onShowRecovery}
             onClearLocalData={props.onClearLocalData}
-            onBackedUp={() => setBackupTick((n) => n + 1)}
           />
         )}
 
-        {section === "recovery" && <RecoveryTab hubs={props.hubs} activeHubUrl={props.activeHubUrl} refuseChange={drafts.refuseLeave} />}
+        {section === "recovery" && <IdentityTab hubs={props.hubs} />}
 
         {section === "devices" && (
-          <DevicesTab hubs={props.hubs} accountId={activeId} />
+          <DevicesTab accountId={activeId} onOpenIdentity={() => props.onTab("recovery")} />
         )}
-
-        {section === "homehubs" && <HomeHubsTab hubs={props.hubs} activeHubUrl={props.activeHubUrl} />}
 
         {section === "privacy" && (
           <PrivacyTab
@@ -174,8 +162,6 @@ export function SettingsPage(props: SettingsPageProps) {
             onUnblock={props.onUnblock}
             knownNames={props.knownNames}
             visibility={profileEditorActions}
-            trustRoots={trustRoots}
-            onTrustChange={updateTrustRoots}
           />
         )}
 
@@ -193,6 +179,7 @@ export function SettingsPage(props: SettingsPageProps) {
             themes={props.themes}
             clientVersion={import.meta.env.VITE_APP_VERSION}
             gallery={DISCOVERY_URL ? { fetchWithTimeout, discoveryUrl: DISCOVERY_URL } : undefined}
+            statusColours={statusColours}
           />
         )}
 
@@ -200,7 +187,7 @@ export function SettingsPage(props: SettingsPageProps) {
 
         {section === "keybinds" && <KeybindsPage keybindings={props.keybindings} />}
 
-        {section === "help" && <HelpPage version={import.meta.env.VITE_APP_VERSION} extraCredits={["Tauri", "Opus", "RNNoise (nnnoiseless)", "cpal", "wtransport"]} />}
+        {section === "help" && <HelpPage version={import.meta.env.VITE_APP_VERSION} place="app" extraCredits={["Tauri", "Opus", "RNNoise (nnnoiseless)", "cpal"]} />}
       </>
     );
   }

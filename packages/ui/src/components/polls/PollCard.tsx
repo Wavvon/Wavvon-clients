@@ -1,21 +1,24 @@
 import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useWritingOff } from "../content/WritingOff";
 import type { Poll } from "../../types";
 import { CloseIcon } from "../Icons";
 import { useConfirm } from "../ConfirmDialog";
 import { formatDate } from "@wavvon/core";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 interface Props {
   poll: Poll;
-  isAdmin: boolean;
+  canDelete: boolean;
   onVote: (pollId: string, optionId: string) => Promise<Poll>;
   onUpdate: (poll: Poll) => void;
   onDeletePoll: (pollId: string) => Promise<void>;
   onDelete: (pollId: string) => void;
 }
 
-export function PollCard({ poll, isAdmin, onVote, onUpdate, onDeletePoll, onDelete }: Props) {
+export function PollCard({ poll, canDelete, onVote, onUpdate, onDeletePoll, onDelete }: Props) {
   const { t } = useTranslation();
+  const off = useWritingOff();
   const [voting, setVoting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { confirm, dialog } = useConfirm();
@@ -27,7 +30,7 @@ export function PollCard({ poll, isAdmin, onVote, onUpdate, onDeletePoll, onDele
       const updated = await onVote(poll.id, optionId);
       onUpdate(updated);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setVoting(null);
     }
@@ -45,7 +48,7 @@ export function PollCard({ poll, isAdmin, onVote, onUpdate, onDeletePoll, onDele
       await onDeletePoll(poll.id);
       onDelete(poll.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     }
   }
 
@@ -56,12 +59,12 @@ export function PollCard({ poll, isAdmin, onVote, onUpdate, onDeletePoll, onDele
       {dialog}
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 8 }}>
         <strong style={{ fontSize: "var(--text-sm)" }}>{poll.question}</strong>
-        {isAdmin && (
+        {canDelete && (
           <button
             className="btn-ghost"
             style={{ fontSize: "var(--text-xs)", color: "var(--danger)" }}
             onClick={handleDelete}
-            title={t("polls.card.delete")}
+            {...off(t("polls.card.delete"))}
             aria-label={t("polls.card.delete")}
           >
             <CloseIcon size={14} />
@@ -76,7 +79,8 @@ export function PollCard({ poll, isAdmin, onVote, onUpdate, onDeletePoll, onDele
             <button
               key={opt.id}
               className={opt.voted ? "poll-option poll-option--voted" : "poll-option"}
-              disabled={voting !== null}
+              {...off()}
+              disabled={voting !== null || off().disabled}
               onClick={() => handleVote(opt.id)}
               style={{
                 position: "relative",
@@ -128,7 +132,7 @@ export function PollCard({ poll, isAdmin, onVote, onUpdate, onDeletePoll, onDele
         )}
       </div>
 
-      {error && <p style={{ color: "var(--danger)", fontSize: "var(--text-xs)", marginTop: 4 }}>{error}</p>}
+      {error && <p style={{ color: "var(--danger)", fontSize: "var(--text-xs)", marginTop: 4 }}>{hubErrorText(error)}</p>}
     </div>
   );
 }

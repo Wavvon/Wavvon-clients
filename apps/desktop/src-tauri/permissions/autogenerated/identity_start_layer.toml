@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-identity-start-layer"
+description = "Enables the identity_start_layer command without any pre-configured scope."
+commands.allow = ["identity_start_layer"]
+
+[[permission]]
+identifier = "deny-identity-start-layer"
+description = "Denies the identity_start_layer command without any pre-configured scope."
+commands.deny = ["identity_start_layer"]

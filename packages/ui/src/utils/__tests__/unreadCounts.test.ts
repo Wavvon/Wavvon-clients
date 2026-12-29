@@ -15,10 +15,20 @@ import {
   clearHubMention,
   seedHubMentions,
   mentionCountsByHub,
+  countsToShow,
   type UnreadMap,
 } from "../unreadCounts";
 
 const MAP: UnreadMap = { hubA: { general: true }, hubB: {} };
+
+describe("countsToShow", () => {
+  it("shows what the notify level lets through", () => {
+    const count = { channel_id: "c", unread_count: 5, mention_count: 2 };
+    expect(countsToShow([count], () => "all")).toEqual([count]);
+    expect(countsToShow([count], () => "mentions")).toEqual([{ ...count, unread_count: 2 }]);
+    expect(countsToShow([count], () => "silent")).toEqual([{ ...count, unread_count: 0, mention_count: 0 }]);
+  });
+});
 
 describe("unread map transitions", () => {
   // The identity checks are the point of these tests: desktop persists on
@@ -70,7 +80,13 @@ describe("derived counts and title", () => {
   it("counts unread channels per hub", () => {
     const map = bumpChannelUnread(bumpChannelUnread(MAP, "hubA", "random"), "hubB", "news");
     expect(unreadCountsByHub(map)).toEqual({ hubA: 2, hubB: 1 });
-    expect(totalUnread(unreadCountsByHub(map))).toBe(3);
+    expect(totalUnread(map)).toBe(3);
+  });
+
+  it("counts a channel two allied hubs share once, and a hidden one not at all", () => {
+    const map = { hubA: { shared: true, own: true }, hubB: { shared: true } };
+    expect(totalUnread(map)).toBe(2);
+    expect(totalUnread(map, { hubA: { own: true } })).toBe(1);
   });
 
   it("caps the title at 99+ and drops the prefix at zero", () => {

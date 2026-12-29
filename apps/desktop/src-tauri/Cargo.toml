@@ -29,30 +29,35 @@ anyhow = { workspace = true }
 # working. `default-features = false` turns off the whole default set, so
 # everything in it except `default-tls` is named back: charset, http2,
 # system-proxy.
-reqwest = { version = "0.12", default-features = false, features = [
+reqwest = { version = "0.13", default-features = false, features = [
     "json",
     "multipart",
     "charset",
     "http2",
     "system-proxy",
-    "rustls-tls-native-roots",
+    "rustls",
+    "query",
+    "form",
 ] }
 hex = "0.4"
 rand = "0.8"
 ed25519-dalek = "3"
-bip39 = { version = "2", features = ["zeroize"] }
 zeroize = "1"
-curve25519-dalek = "5.1"
 x25519-dalek = { version = "3", features = ["static_secrets"] }
 aes-gcm = "0.10"
-argon2 = "0.5"
 hkdf = "0.12"
 sha2 = "0.10"
 wavvon-voice = { path = "../../../crates/voice" }
-# Same swap as reqwest above, same reason for native-roots over webpki.
-tokio-tungstenite = { version = "0.24", features = ["rustls-tls-native-roots"] }
 futures-util = "0.3"
 dirs = "6"
 url = "2"
 mime_guess = "2"
 base64 = "0.22"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
+# Wavvon Rust SDK: login, session,
+# the hub socket, the retry rules, E2E DMs, the device, pairing, recovery and backup protocol, and
+# (`voice`) a voice room: signalling, key distribution, frame seal/open and pacing. native-roots
+# keeps hubs behind a corporate CA reachable.
+wavvon-sdk = { version = "0.5.0", default-features = false, features = ["native-roots", "voice"] }
+wavvon-identity = "0.10.0"
+uuid = { version = "1", features = ["serde"] }

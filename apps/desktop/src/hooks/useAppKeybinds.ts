@@ -3,16 +3,16 @@ import { requestComposerEmoji, useShortcuts, type Keybindings } from "@wavvon/ui
 import type { Channel, Hub } from "../types";
 import type { useChannelMessages } from "./useChannelMessages";
 import type { useDms } from "./useDms";
-import type { useHubLifecycle } from "./useHubLifecycle";
 import type { useVoice } from "./useVoice";
 
 interface AppKeybindsParams {
   bindings: Keybindings;
   hubs: Hub[];
   activeHubId: string | null;
+  /** The page of a hub that is away covers the channel open under it. */
+  onAwayPage: boolean;
   channels: Channel[];
   view: ReturnType<typeof useDms>["view"];
-  setView: ReturnType<typeof useDms>["setView"];
   voice: ReturnType<typeof useVoice>;
   channelMessages: ReturnType<typeof useChannelMessages>;
   unreadByChannel: Record<string, Record<string, boolean>>;
@@ -22,7 +22,7 @@ interface AppKeybindsParams {
   setPaletteOpen: (v: boolean) => void;
   setShowSearchBar: (update: (v: boolean) => boolean) => void;
   setShowKeyboardShortcuts: (update: (v: boolean) => boolean) => void;
-  handleSwitchHub: ReturnType<typeof useHubLifecycle>["handleSwitchHub"];
+  openHub: (hubId: string) => void;
   openSettings: () => Promise<void>;
   leaveVoiceChannel: () => void;
 }
@@ -34,9 +34,9 @@ export function useAppKeybinds({
   bindings,
   hubs,
   activeHubId,
+  onAwayPage,
   channels,
   view,
-  setView,
   voice,
   channelMessages,
   unreadByChannel,
@@ -46,7 +46,7 @@ export function useAppKeybinds({
   setPaletteOpen,
   setShowSearchBar,
   setShowKeyboardShortcuts,
-  handleSwitchHub,
+  openHub,
   openSettings,
   leaveVoiceChannel,
 }: AppKeybindsParams) {
@@ -54,10 +54,7 @@ export function useAppKeybinds({
     const idx = hubs.findIndex((h) => h.hub_id === activeHubId);
     if (idx < 0) return;
     const next = hubs[idx + dir];
-    if (next) {
-      handleSwitchHub(next.hub_id);
-      setView("channels");
-    }
+    if (next) openHub(next.hub_id);
   }
 
   function stepChannel(dir: 1 | -1) {
@@ -83,7 +80,7 @@ export function useAppKeybinds({
     voice: () => {
       if (voice.voiceChannelId) {
         leaveVoiceChannel();
-      } else if (channelMessages.selectedChannel && !channelMessages.selectedChannel.is_category) {
+      } else if (!onAwayPage && channelMessages.selectedChannel && !channelMessages.selectedChannel.is_category) {
         voice.handleVoiceJoin(channelMessages.selectedChannel);
       }
     },

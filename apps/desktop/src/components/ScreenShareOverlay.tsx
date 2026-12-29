@@ -3,8 +3,10 @@ import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { ScreenShareViewer } from "@wavvon/ui";
+import type { RawClientMessage } from "@wavvon/sdk";
+import { openHubStream } from "../utils/hubStream";
 import type { ScreenShareViewerRef } from "@wavvon/ui";
-import type { ActiveStream } from "../types";
+import type { Opened } from "../hooks/useHubStreams";
 
 // One native pop-out window per stream, keyed by stream id: the window and
 // its events carry the key, so several float over a game at once.
@@ -38,68 +40,75 @@ function listenOsPipClose(key: string, onClosed: () => void) {
  *  so the pop-out holds no session token and the hub sees a session of its
  *  own (one viewer per stream per session: sharing this window's socket
  *  would replace the in-app viewer). Returns the teardown. */
-async function startPipRelay(hubId: string, key: string, hasAudio: boolean): Promise<() => void> {
-  const info = await invoke<{ hub_url: string; token: string }>("get_hub_ws_info", { hubId });
-  const ws = new WebSocket(`${info.hub_url.replace(/^http/, "ws")}/ws?token=${encodeURIComponent(info.token)}`);
-  let open = false;
+function startPipRelay(linkId: string, key: string, hasAudio: boolean): () => void {
+  const events = openHubStream(linkId);
   let ready = false;
   const start = () => {
-    if (open && ready) void emit(`pip-rtc-${key}`, { hasAudio }).catch(() => {});
+    if (ready && events.state === "open") void emit(`pip-rtc-${key}`, { hasAudio }).catch(() => {});
   };
-  ws.addEventListener("open", () => { open = true; start(); }, { once: true });
-  ws.onmessage = (e) => {
-    if (typeof e.data !== "string") return;
-    let m: { type?: string; stream_id?: string };
-    try { m = JSON.parse(e.data); } catch { return; }
-    if (m.stream_id === key && (m.type === "stream_view_answer" || m.type === "stream_rtc_error")) {
-      void emit(`pip-rtc-in-${key}`, m).catch(() => {});
-    }
+  // Again after a reconnect: the new socket does not hold the old view.
+  events.onStateChange(start);
+  const answer = (m: { stream_id: string }) => {
+    if (m.stream_id === key) void emit(`pip-rtc-in-${key}`, m).catch(() => {});
   };
+  events.on("stream_view_answer", answer);
+  events.on("stream_rtc_error", answer);
   const unlisteners = [
-    listen<Record<string, unknown>>(`pip-rtc-out-${key}`, (e) => {
-      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(e.payload));
+    listen<RawClientMessage>(`pip-rtc-out-${key}`, (e) => {
+      if (events.state === "open") events.sendRaw(e.payload);
     }),
     listen(`pip-ready-${key}`, () => { ready = true; start(); }),
   ];
   return () => {
-    ws.close();
+    events.close();
     for (const u of unlisteners) void u.then((f) => f());
   };
 }
 
 interface Props {
-  streams: ActiveStream[];
+  streams: Opened[];
   mediaOutputDeviceId?: string;
-  hubId?: string | null;
+  /** The sharer's name for the tile's title. */
+  nameFor: (pubkey: string) => string;
+}
+
+const TILE = { w: 420, h: 260 };
+
+/** Where a tile first opens: the top right of the content area, under its
+ *  header, so the room's control bar at the bottom stays clear (#927). Each
+ *  further sharer steps down and left. */
+function initialTilePos(index: number) {
+  const area = document.querySelector("main.content")?.getBoundingClientRect();
+  const right = area ? area.right : window.innerWidth;
+  const top = area ? area.top : 0;
+  return {
+    x: Math.max(16, right - TILE.w - 16 - index * 30),
+    y: top + 64 + index * 30,
+  };
 }
 
 function SharerWindow({
   sharerPubkey,
+  sharerName,
   streams,
   mediaOutputDeviceId,
   viewerRef,
   defaultIndex,
-  hubId,
 }: {
   sharerPubkey: string;
-  streams: ActiveStream[];
+  sharerName: string;
+  streams: Opened[];
   mediaOutputDeviceId?: string;
-  hubId?: string | null;
   viewerRef: React.RefObject<ScreenShareViewerRef | null>;
   defaultIndex: number;
 }) {
   const { t } = useTranslation();
-  const [pos, setPos] = useState(() => ({
-    x: window.innerWidth - 500 - 16 - defaultIndex * 30,
-    y: window.innerHeight - 310 - 16 - defaultIndex * 30,
-  }));
-  const [size, setSize] = useState({ w: 500, h: 310 });
+  const [pos, setPos] = useState(() => initialTilePos(defaultIndex));
+  const [size, setSize] = useState(TILE);
   const [minimized, setMinimized] = useState(false);
 
   const dragOffset = useRef({ x: 0, y: 0 });
   const resizeStart = useRef({ x: 0, y: 0, w: 0, h: 0 });
-
-  const label = sharerPubkey.length > 8 ? sharerPubkey.slice(0, 8) : sharerPubkey;
 
   const relays = useRef<Map<string, () => void>>(new Map());
   const stopRelay = useCallback((key: string) => {
@@ -111,13 +120,13 @@ function SharerWindow({
     return () => { for (const stop of open.values()) stop(); open.clear(); };
   }, []);
   const openPip = useCallback(async (key: string) => {
-    if (hubId) {
+    const stream = streams.find((s) => s.stream_id === key);
+    if (stream) {
       stopRelay(key);
-      const hasAudio = streams.find((s) => s.stream_id === key)?.has_audio ?? false;
-      relays.current.set(key, await startPipRelay(hubId, key, hasAudio));
+      relays.current.set(key, startPipRelay(stream.linkId, key, stream.has_audio));
     }
     await openOsPipWindow(key);
-  }, [hubId, streams, stopRelay]);
+  }, [streams, stopRelay]);
   const closePip = useCallback((key: string) => {
     stopRelay(key);
     return closeOsPipWindow(key);
@@ -171,7 +180,7 @@ function SharerWindow({
         onPointerUp={onHeaderPointerUp}
       >
         <span className="ss-overlay__drag-icon">⠿</span>
-        <span className="ss-overlay__title">{label}</span>
+        <span className="ss-overlay__title" title={sharerPubkey}>{sharerName}</span>
         <div className="ss-overlay__spacer" />
         <button
           className="ss-overlay__btn"
@@ -208,11 +217,11 @@ function SharerWindow({
 }
 
 export const ScreenShareOverlay = forwardRef<ScreenShareViewerRef, Props>(
-  ({ streams, mediaOutputDeviceId, hubId }, ref) => {
+  ({ streams, mediaOutputDeviceId, nameFor }, ref) => {
     const viewerRefsMap = useRef<Map<string, React.RefObject<ScreenShareViewerRef | null>>>(new Map());
 
     // Group streams by sharer.
-    const sharerMap = new Map<string, ActiveStream[]>();
+    const sharerMap = new Map<string, Opened[]>();
     for (const s of streams) {
       const arr = sharerMap.get(s.sharer_pubkey) ?? [];
       arr.push(s);
@@ -253,11 +262,11 @@ export const ScreenShareOverlay = forwardRef<ScreenShareViewerRef, Props>(
             <SharerWindow
               key={sharerPubkey}
               sharerPubkey={sharerPubkey}
+              sharerName={nameFor(sharerPubkey)}
               streams={sharerStreams}
               mediaOutputDeviceId={mediaOutputDeviceId}
               viewerRef={viewerRef}
               defaultIndex={i}
-              hubId={hubId}
             />
           );
         })}

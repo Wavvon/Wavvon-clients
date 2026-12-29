@@ -3,7 +3,6 @@ import type { BackgroundMode } from "../../../utils/backgroundProcessor";
 export type VoiceMode = "vad" | "ptt";
 export type AudioProfileId = "standard" | "music" | "custom";
 export type SignalType = "voip" | "audio" | "lowdelay";
-export type PacketMs = 20 | 40 | 60;
 
 export interface DeviceOption {
   id: string;
@@ -23,7 +22,6 @@ export interface VoiceSettingsValues {
   customBitrate: number | null;
   customNoiseSuppress: boolean;
   customVad: boolean;
-  customFrameMs: PacketMs;
   customComplexity: number;
   mediaOutputDevice: string;
   cameraDevice: string;

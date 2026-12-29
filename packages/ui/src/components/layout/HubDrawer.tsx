@@ -53,7 +53,7 @@ export function FolderMosaic({ hubs }: { hubs: Hub[] }) {
  * hubs are filed into folders by dragging them onto one.
  */
 export function HubDrawer({
-  hubs, layout, onLayoutChange, unreadByHub, noticeByHub, mentionsByHub, activeHubId, voiceHubId,
+  hubs, layout, onLayoutChange, unreadByHub, noticeByHub, mentionsByHub, activeHubId, offlineHubIds, voiceHubId,
   onSwitchHub, onHubContextMenu, onAddHub, onDiscover, directoryUnavailable, onClose,
 }: {
   hubs: Hub[];
@@ -63,6 +63,8 @@ export function HubDrawer({
   noticeByHub: Record<string, HubNotice>;
   mentionsByHub: Record<string, number>;
   activeHubId: string | null;
+  /** Hubs that do not answer. */
+  offlineHubIds: Set<string>;
   voiceHubId?: string | null;
   onSwitchHub: (hubId: string) => void;
   onHubContextMenu: (e: React.MouseEvent, hub: Hub) => void;
@@ -127,6 +129,7 @@ export function HubDrawer({
   }
 
   function meta(h: Hub): { text: string; mention: boolean } | null {
+    if (offlineHubIds.has(h.hub_id)) return { text: t("hubs.not_answering"), mention: false };
     if (h.hub_id === activeHubId) return { text: t("hubs.you_are_here"), mention: false };
     const n = noticeByHub[h.hub_id];
     const c = count(h.hub_id);
@@ -160,7 +163,7 @@ export function HubDrawer({
       <DraggableRow
         key={h.hub_id}
         id={h.hub_id}
-        className={`hub-drawer-row${h.hub_id === activeHubId ? " active" : ""}${nested ? " nested" : ""}`}
+        className={`hub-drawer-row${h.hub_id === activeHubId ? " active" : ""}${offlineHubIds.has(h.hub_id) ? " offline" : ""}${nested ? " nested" : ""}`}
       >
         <button
           type="button"

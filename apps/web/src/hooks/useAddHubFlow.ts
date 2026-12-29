@@ -1,14 +1,17 @@
 import { useRef, useState } from "react";
+import { startIdentityLayer } from "../platform/identityStatus";
 import type { RefObject } from "react";
-import { parseHubInput } from "@wavvon/core";
+import { hubOfChannel, joinRefusalKey, parseHubInput } from "@wavvon/core";
+import i18n from "@wavvon/i18n";
 import type { HubInputResult } from "@wavvon/core";
 import {
-  addHub, listHubs, previewHubInfo, previewApplication, verifyLanFingerprint,
-  publishDhKey, HubApiError, ChallengeRequiredError,
+  addHub, getMyChannelPermissionsOn, listHubs, previewHubInfo, previewApplication, verifyLanFingerprint,
+  HubApiError, ChallengeRequiredError,
 } from "@platform";
 import type { WsHandlers } from "@platform";
 import type { Hub } from "@shared/types";
 import type { Survey } from "@wavvon/ui";
+import { errorText } from "@wavvon/ui";
 
 export type HubPreview =
   | { state: "idle" }
@@ -34,8 +37,15 @@ export function useAddHubFlow({
   publicKey, stableHandlers, hubsRef, setHubs, activateJoinedHub, loadHubData,
   applyDeepLinkTarget, t,
 }: UseAddHubFlowParams) {
-  const [hubUrl, setHubUrl] = useState("");
+  const [hubUrl, setAddress] = useState("");
+  // What the field shows: the link as pasted, code included, so a wrong code can be seen and corrected.
+  const [hubInput, setHubInput] = useState("");
   const [inviteCode, setInviteCode] = useState("");
+  /** A plain address, set by a hub picked elsewhere: the field shows it too. */
+  function setHubUrl(url: string) {
+    setAddress(url);
+    setHubInput(url);
+  }
   const [hubPreview, setHubPreview] = useState<HubPreview>({ state: "idle" });
   const [addingHub, setAddingHub] = useState(false);
   const [addHubError, setAddHubError] = useState<string | null>(null);
@@ -68,8 +78,9 @@ export function useAddHubFlow({
   // owning it, same as any other invite redemption.
   function handleHubUrlInput(v: string) {
     const p = parseHubInput(v);
-    setHubUrl(p?.hubUrl ?? v);
-    if (p?.inviteCode) setInviteCode(p.inviteCode);
+    setHubInput(v);
+    setAddress(p?.hubUrl ?? v);
+    setInviteCode(p?.inviteCode ?? "");
     setExpectedFingerprint(p?.fingerprint);
     setHubPreview({ state: "idle" });
     setAddHubError(null);
@@ -81,7 +92,14 @@ export function useAddHubFlow({
         void applyDeepLinkTarget(existing.hub_id, p.target);
         return;
       }
-      pendingDeepLinkTargetRef.current = p.target;
+      const target = p.target;
+      pendingDeepLinkTargetRef.current = target;
+      void hubOfChannel(hubsRef.current, target.channelId, (h, c) => getMyChannelPermissionsOn(h.hub_id, c)).then((hub) => {
+        if (!hub || pendingDeepLinkTargetRef.current !== target) return;
+        pendingDeepLinkTargetRef.current = null;
+        setShowAddHub(false);
+        void applyDeepLinkTarget(hub.hub_id, target);
+      });
     } else {
       pendingDeepLinkTargetRef.current = null;
     }
@@ -94,7 +112,7 @@ export function useAddHubFlow({
       const info = await previewHubInfo(hubUrl);
       setHubPreview({ state: "ok", url: hubUrl, name: info.name, icon: info.icon });
     } catch (e) {
-      setHubPreview({ state: "error", message: String(e) });
+      setHubPreview({ state: "error", message: errorText(e) });
     }
   }
 
@@ -131,7 +149,7 @@ export function useAddHubFlow({
       setInviteCode("");
       setHubPreview({ state: "idle" });
       await loadHubData();
-      publishDhKey().catch(() => {});
+      void startIdentityLayer();
       const target = pendingDeepLinkTargetRef.current;
       if (target) {
         pendingDeepLinkTargetRef.current = null;
@@ -139,14 +157,17 @@ export function useAddHubFlow({
       }
     } catch (e) {
       if (e instanceof ChallengeRequiredError) setAdmissionChallenge({ hubUrl: e.hubUrl, pubkey: e.pubkey });
-      else setAddHubError(e instanceof HubApiError ? e.message : String(e));
+      else {
+        const key = joinRefusalKey(e);
+        setAddHubError(key ? i18n.t(key) : errorText(e));
+      }
     } finally {
       setAddingHub(false);
     }
   }
 
   return {
-    hubUrl, setHubUrl,
+    hubUrl, setHubUrl, hubInput,
     inviteCode, setInviteCode,
     hubPreview, setHubPreview,
     addingHub,

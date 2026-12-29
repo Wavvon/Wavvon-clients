@@ -6,6 +6,7 @@ import { useDraftSection } from "../settings/SettingsDraft";
 import { Switch } from "../settings/Switch";
 import { SettingsCard } from "../settings/voice/SettingsCard";
 import { SettingsListRow } from "../settings/SettingsListRow";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 export interface MemberCertActions {
   listCertIssuances: () => Promise<CertIssuance[]>;
@@ -105,7 +106,7 @@ export function CertificatesPage({ actions, issuances, types, onTypesChanged, on
     <section>
       <h1>{t("settings.menu.hub.certificates")}</h1>
       <p className="st-lead">{t("hub.admin.people.certs.lead")}</p>
-      {error && <p className="error-text" role="alert">{error}</p>}
+      {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
 
       {rule && (
         <div className="vs-group">
@@ -115,15 +116,17 @@ export function CertificatesPage({ actions, issuances, types, onTypesChanged, on
               <Switch label={t("hub.admin.people.certs.auto_on")} checked={rule.cert_auto_issue} onChange={(v) => setRule({ ...rule, cert_auto_issue: v })} />
             </SettingsListRow>
             <SettingsListRow title={t("hub.admin.people.certs.after")}>
-              <input
-                type="number"
-                className="hb-number"
-                aria-label={t("hub.admin.people.certs.after")}
-                min={1}
-                max={3650}
-                value={rule.cert_min_age_days}
-                onChange={(e) => setRule({ ...rule, cert_min_age_days: num(e.target.value) })}
-              />
+              <label className="pp-unit-field">
+                <input
+                  type="number"
+                  aria-label={t("hub.admin.people.certs.after")}
+                  min={1}
+                  max={3650}
+                  value={rule.cert_min_age_days}
+                  onChange={(e) => setRule({ ...rule, cert_min_age_days: num(e.target.value) })}
+                />
+                <span>{t("hub.admin.people.certs.days_unit", { count: rule.cert_min_age_days })}</span>
+              </label>
             </SettingsListRow>
             <SettingsListRow title={t("hub.admin.people.certs.validity")} description={t("hub.admin.people.certs.validity_desc")}>
               <label className="pp-unit-field">

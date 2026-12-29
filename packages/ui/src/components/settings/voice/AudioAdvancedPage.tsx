@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { SettingsCard, SettingsCardRow } from "./SettingsCard";
-import type { AudioProfileId, DeviceOption, PacketMs, SignalType, VoiceSettingsValues } from "./voiceSettingsTypes";
+import type { AudioProfileId, DeviceOption, SignalType, VoiceSettingsValues } from "./voiceSettingsTypes";
 
 interface Props {
   values: VoiceSettingsValues;
@@ -19,7 +19,6 @@ const SIGNALS: { id: SignalType; label: string }[] = [
   { id: "audio", label: "settings.voice.page.signal_audio" },
   { id: "lowdelay", label: "settings.voice.page.signal_lowdelay" },
 ];
-const PACKETS: PacketMs[] = [20, 40, 60];
 const DEFAULT_BITRATE = 64;
 
 function Switch({ id, label, checked, onChange }: { id: string; label: string; checked: boolean; onChange: (v: boolean) => void }) {
@@ -87,11 +86,6 @@ export function AudioAdvancedPage({ values, patch, mediaOutputs }: Props) {
             </SettingsCardRow>
             <SettingsCardRow title={t("settings.voice.page.vad_detect")} description={t("settings.voice.page.vad_detect_desc")} htmlFor="adv-vad">
               <Switch id="adv-vad" label={t("settings.voice.page.vad_detect")} checked={values.customVad} onChange={(customVad) => patch({ customVad })} />
-            </SettingsCardRow>
-            <SettingsCardRow title={t("settings.voice.page.packet")} description={t("settings.voice.page.packet_desc")} htmlFor="adv-packet">
-              <select id="adv-packet" value={values.customFrameMs} onChange={(e) => patch({ customFrameMs: Number(e.target.value) as PacketMs })}>
-                {PACKETS.map((ms) => <option key={ms} value={ms}>{t("settings.voice.page.packet_ms", { ms })}</option>)}
-              </select>
             </SettingsCardRow>
             <SettingsCardRow title={t("settings.voice.complexity.label")} description={t("settings.voice.page.complexity_desc")} htmlFor="adv-complexity">
               <input

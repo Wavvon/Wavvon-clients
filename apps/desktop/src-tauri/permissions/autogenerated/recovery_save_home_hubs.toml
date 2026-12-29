@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-recovery-save-home-hubs"
+description = "Enables the recovery_save_home_hubs command without any pre-configured scope."
+commands.allow = ["recovery_save_home_hubs"]
+
+[[permission]]
+identifier = "deny-recovery-save-home-hubs"
+description = "Denies the recovery_save_home_hubs command without any pre-configured scope."
+commands.deny = ["recovery_save_home_hubs"]

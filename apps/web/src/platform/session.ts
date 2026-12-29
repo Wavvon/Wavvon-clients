@@ -2,6 +2,7 @@ import type { HubLanding } from "@wavvon/core";
 import type { HubLanguagesInfo, HubThemeRef } from "@wavvon/ui";
 import { loadSavedHubs } from "./storage";
 import type { HubRefusal } from "@wavvon/core";
+import type { WavvonClient } from "@wavvon/sdk";
 import type { HubWebSocket } from "./ws";
 import { resetDmHubCache } from "./dmHub";
 
@@ -52,6 +53,12 @@ export function setSession(hubId: string, session: HubSession): void {
   sessions.set(hubId, session);
 }
 
+/** A hub that has not answered since the start: its socket is still trying. */
+export function notSignedIn(hubId: string): boolean {
+  const s = sessions.get(hubId);
+  return s?.token === "" && !s.refusal;
+}
+
 export function removeSession(hubId: string): void {
   sessions.delete(hubId);
 }
@@ -68,6 +75,7 @@ export function allSessions(): HubSession[] {
 // ever closed. Called once by AccountRoot's switch handler, before the new
 // account's App instance mounts.
 export function resetHubSessions(): void {
+  sessionClients.clear();
   // The DM hub is resolved from this map; a stale entry would point the next
   // account's DMs at the previous one's hub.
   resetDmHubCache();
@@ -76,6 +84,19 @@ export function resetHubSessions(): void {
   }
   sessions.clear();
   activeHubId = null;
+}
+
+// One SDK client per (hub, token): REST and the event stream of a session share
+// it, so a token it renews is the one both use.
+const sessionClients = new Map<string, WavvonClient>();
+const clientKey = (hubUrl: string, token: string) => `${hubUrl.replace(/\/+$/, "")}\n${token}`;
+
+export function getSessionClient(hubUrl: string, token: string): WavvonClient | undefined {
+  return sessionClients.get(clientKey(hubUrl, token));
+}
+
+export function setSessionClient(hubUrl: string, token: string, client: WavvonClient): void {
+  sessionClients.set(clientKey(hubUrl, token), client);
 }
 
 export function getActiveHubId(): string | null {
@@ -142,10 +163,4 @@ export function activeHubLanding(): HubLanding | undefined {
 
 export function activeHubCapabilities(): string[] | null {
   return activeHubId ? hubCapabilities(activeHubId) : null;
-}
-
-// Returns hub_url + token for the active session (screen-share uses this).
-export function get_hub_ws_info(): { hub_url: string; token: string } {
-  const s = activeSession();
-  return { hub_url: s.hub_url, token: s.token };
 }

@@ -1,11 +1,13 @@
 import { useMemo } from "react";
 import { useHubCapabilities } from "../hooks/useHubCapabilities";
-import { HubAdminPage, type HubAdminPageProps, type RecoveryAdminRequest } from "@wavvon/ui";
+import { HubAdminPage, type HubAdminPageProps, type RolesSectionActions } from "@wavvon/ui";
+import { adminRecoveryQueue } from "../identity/recovery";
 import type { Hub, RoleInfo } from "../types";
 import {
   rolesActions,
   rolesActionsWithOrder,
   rolesActionsWithEveryoneOrder,
+  withTalkPower,
   memberRoleActions,
   serverTagsActions,
   inviteActions,
@@ -31,8 +33,9 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { stickerPacksActions, stickerPacksActionsWithEdit, stickerStorageActions, stickerSettingsActions } from "../hooks/stickerActions";
 import { emojiActions, emojiActionsWithRename, saveSoundboardSettings, updateSoundboardClipEmoji } from "../hooks/emojiActions";
-import { attachmentSettingsActions } from "../hooks/attachmentActions";
-import { widgetActions } from "../hooks/widgetActions";
+import { attachmentSettingsActions, recoveryAdminTextActions } from "../hooks/attachmentActions";
+import { inviteClientsActions } from "../hooks/inviteClientsActions";
+import { widgetActions, widgetActionsOldHub } from "../hooks/widgetActions";
 import { hubThemeActions } from "../hooks/hubThemeActions";
 import { makeHubLanguagesActions } from "../hooks/hubLanguagesActions";
 import { crestEditorActionsFor, crestPolicyActionsFor } from "../hooks/crestPolicyActions";
@@ -42,7 +45,7 @@ import { DISCOVERY_URL } from "../constants";
 
 type PassthroughProps = Omit<
   HubAdminPageProps,
-  | "saveError"
+  | "saveError" | "hubId" | "joinedHubName"
   | "rolesActions" | "memberRoleActions" | "serverTagsActions" | "inviteActions"
   | "allianceActions" | "hubIconActions" | "submitToDirectory"
   | "webhookActions"
@@ -83,13 +86,10 @@ export function HubAdminContainer({
   const hubCaps = useHubCapabilities(activeHubUrl || null);
   const settingsReadback = hubCaps.includes("settings.readback");
   const entryActions = useMemo(() => makeEntryActions(() => activeHubUrl, settingsReadback), [activeHubUrl, settingsReadback]);
-  const recoveryQueue = useMemo(() => (isAdmin && activeHubUrl
-    ? {
-        list: () => invoke<RecoveryAdminRequest[]>("list_admin_recovery_requests", { hubUrl: activeHubUrl }),
-        approve: (requestId: string) => invoke<void>("decide_recovery_request", { hubUrl: activeHubUrl, requestId, approve: true }),
-        deny: (requestId: string) => invoke<void>("decide_recovery_request", { hubUrl: activeHubUrl, requestId, approve: false }),
-      }
-    : undefined), [isAdmin, activeHubUrl]);
+  // Whoever holds the permission decides, as the hub itself checks; the hub
+  // tells exactly those members that a request waits.
+  const mayDecide = isAdmin || myRoles.some((r) => r.permissions?.includes("identity.recovery.approve"));
+  const recoveryQueue = useMemo(() => (mayDecide && activeHubUrl ? adminRecoveryQueue(activeHubUrl) : undefined), [mayDecide, activeHubUrl]);
   const badgeActions = useMemo(() => makeBadgeActions(() => activeHubUrl), [activeHubUrl]);
   const surveyBrowse = hubCaps.includes("channels.browse");
   const surveyActions = useMemo(() => makeSurveyActions(getActiveHubUrl, surveyBrowse), [activeHubUrl, surveyBrowse]);
@@ -100,11 +100,10 @@ export function HubAdminContainer({
   const crestPolicyActions = useMemo(() => (activeHubUrl ? crestPolicyActionsFor() : null), [activeHubUrl]);
   const crestEditorActions = useMemo(() => (activeHubUrl ? crestEditorActionsFor(activeHubUrl) : undefined), [activeHubUrl]);
   const inviteLandingActions = useMemo(() => (activeHubUrl ? makeInviteLandingActions(activeHubUrl) : null), [activeHubUrl]);
-  const alliancePeople = hubCaps.includes("alliance.people");
   const allianceRolesCap = hubCaps.includes("alliance.roles");
   const allianceActions = useMemo(
-    () => makeAllianceActions(activeHubUrl, alliancePeople, allianceRolesCap),
-    [activeHubUrl, alliancePeople, allianceRolesCap],
+    () => makeAllianceActions(activeHubUrl, allianceRolesCap),
+    [activeHubUrl, allianceRolesCap],
   );
   const loadDirectoryListing = useMemo(
     () => (DISCOVERY_URL && activeHubUrl ? () => loadHubDirectoryListing(DISCOVERY_URL!, activeHubUrl) : undefined),
@@ -137,6 +136,8 @@ export function HubAdminContainer({
   return (
     <HubAdminPage
       {...rest}
+      hubId={activeHubId ?? ""}
+      joinedHubName={hubName(activeHubId ?? "") ?? ""}
       isAdmin={isAdmin}
       hubSupports={(cap) => hubCaps.includes(cap)}
       supportsBoundInvites={hubCaps.includes("invites.bound")}
@@ -154,6 +155,7 @@ export function HubAdminContainer({
         pages: hubCaps.includes("moderation.pages"),
       }}
       recoveryQueue={recoveryQueue}
+      recoveryAdminTextActions={hubCaps.includes("recovery.admin.guardiantext") && can("hub.settings") ? recoveryAdminTextActions : undefined}
       rejectAny={hubCaps.includes("admission.rejectany")}
       outgoingWebhookActions={outgoingWebhookActions}
       programsActions={hubCaps.includes("apps.needs") ? programsActions : undefined}
@@ -171,14 +173,17 @@ export function HubAdminContainer({
       }}
       stickersAdmin={stickersAdmin}
       attachmentSettingsActions={hubCaps.includes("attachments.stored") && can("hub.settings") ? attachmentSettingsActions : undefined}
-      widgetActions={hubCaps.includes("hub.widgets") && can("hub.settings") ? widgetActions : undefined}
+      widgetActions={hubCaps.includes("hub.widgets") && can("hub.settings") ? (hubCaps.includes("hub.widgets.layout") ? widgetActions : widgetActionsOldHub) : undefined}
+      inviteClientsActions={hubCaps.includes("invite.clients") && can("hub.settings") ? inviteClientsActions : undefined}
       crestPolicyActions={hubCaps.includes("hub.crest") && can("hub.settings") && crestPolicyActions ? crestPolicyActions : undefined}
       hubThemeActions={hubCaps.includes("hub.themes") && can("hub.appearance") ? hubThemeActions : undefined}
       inviteLandingActions={hubCaps.includes("hub.landing") && can("hub.settings") && inviteLandingActions ? inviteLandingActions : undefined}
       hubLanguagesActions={hubCaps.includes("hub.languages") && isAdmin && hubLanguagesActions ? hubLanguagesActions : undefined}
       clientVersion={import.meta.env.VITE_APP_VERSION}
       canManageHubAlliances={canManageHubAlliances}
-      rolesActions={hubCaps.includes("roles.order.everyone") ? rolesActionsWithEveryoneOrder : hubCaps.includes("roles.order") ? rolesActionsWithOrder : rolesActions}
+      rolesActions={(hubCaps.includes("roles.talkpower") ? withTalkPower : (a: RolesSectionActions) => a)(
+        hubCaps.includes("roles.order.everyone") ? rolesActionsWithEveryoneOrder : hubCaps.includes("roles.order") ? rolesActionsWithOrder : rolesActions,
+      )}
       memberRoleActions={memberRoleActions}
       serverTagsActions={serverTagsActions}
       inviteActions={inviteActions}

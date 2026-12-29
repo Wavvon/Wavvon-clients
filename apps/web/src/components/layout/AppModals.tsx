@@ -14,7 +14,7 @@ import {
   EncryptionWarningModal,
   Lightbox,
   BannerEditModal,
-  IdentityBackupPrompt,
+  createChannelsReason,
 } from "@wavvon/ui";
 import {
   createEvent,
@@ -32,6 +32,7 @@ import { allianceActions } from "../../platform/adminActions";
 import { DESKTOP_DOWNLOAD_URL, DISCOVERY_URL, MULTI_HUB } from "../../constants";
 import { HubAdminContainer } from "../admin/HubAdminContainer";
 import type { AppModalsProps } from "./appModalsProps";
+import { hubErrorText } from "@wavvon/ui";
 
 // Every modal and context menu the app can put over itself.
 //
@@ -84,7 +85,7 @@ export function AppModals(p: AppModalsProps) {
     handleSaveFirstRunName,
     hubAdminState,
     hubPreview,
-    hubUrl,
+    hubInput,
     hubs,
     isAdmin,
     myMaxPriority,
@@ -120,9 +121,6 @@ export function AppModals(p: AppModalsProps) {
     showHubAdmin,
     showHubError,
     showHubSetupWizard,
-    showBackupPrompt,
-    onBackupPromptShowPhrase,
-    onBackupPromptLater,
     showQuickInvite,
     users,
   } = p;
@@ -150,7 +148,7 @@ export function AppModals(p: AppModalsProps) {
 
       {MULTI_HUB && showAddHub && (
         <AddHubModal
-          hubUrl={hubUrl}
+          hubUrl={hubInput}
           onHubUrlChange={handleHubUrlInput}
           hubPreview={hubPreview}
           loading={addingHub}
@@ -163,13 +161,6 @@ export function AppModals(p: AppModalsProps) {
           }}
           onBrowse={DISCOVERY_URL ? () => { setShowAddHub(false); setShowDiscover(true); } : undefined}
           directoryUnavailable={MULTI_HUB && !DISCOVERY_URL}
-        />
-      )}
-
-      {showBackupPrompt && (
-        <IdentityBackupPrompt
-          onShowPhrase={onBackupPromptShowPhrase}
-          onLater={onBackupPromptLater}
         />
       )}
 
@@ -186,7 +177,7 @@ export function AppModals(p: AppModalsProps) {
         <EventComposer
           channelId={eventComposerChannelId}
           channels={channels}
-          canHubWide={isAdmin}
+          canHubWide={canDo("events.create")}
           advancedFieldsSupported
           onSubmit={createEvent}
           onCreated={() => {}}
@@ -217,6 +208,7 @@ export function AppModals(p: AppModalsProps) {
           error={channelSettingsCtx ? channelSettingsError : createChannelError}
           canEditChannelPermissions={canEditChannelPermissions}
           isAdmin={isAdmin}
+          canManageChannel={canDo("channels.manage")}
           myMaxPriority={myMaxPriority}
           hubUrl={hubs.find((h) => h.hub_id === activeHubId)?.hub_url}
           onSave={channelSettingsCtx ? handleSaveChannelSettings : handleCreateChannel}
@@ -227,6 +219,7 @@ export function AppModals(p: AppModalsProps) {
           }}
           permissionsActions={channelPermissionsTabActions}
           bansActions={channelBansTabActions}
+          canBanInChannel={canDo("moderation.ban.permanent")}
           bansUsers={users}
           talkPowerActions={channelTalkPowerTabActions}
           allianceActions={allianceActions}
@@ -271,8 +264,8 @@ export function AppModals(p: AppModalsProps) {
             }
           }}
           onEditBanner={p.setBannerEditChannel}
-          onCreateEvent={isAdmin ? (channel) => setEventComposerChannelId(channel.id) : undefined}
-          onCreatePoll={canSendMessages ? (channel) => setPollComposerChannelId(channel.id) : undefined}
+          onCreateEvent={channelCtxMenu.channel.allied || canDo("events.create") ? (channel) => setEventComposerChannelId(channel.id) : undefined}
+          onCreatePoll={channelCtxMenu.channel.allied || canSendMessages ? (channel) => setPollComposerChannelId(channel.id) : undefined}
           onRenameTempRoom={
             channelCtxMenu.channel.is_temporary && channelCtxMenu.channel.owner_pubkey === publicKey && !isAdmin
               ? (channel) => {
@@ -282,11 +275,12 @@ export function AppModals(p: AppModalsProps) {
                 }
               : undefined
           }
-          onCreateChannelIn={isAdmin ? (parentId) => { setChannelSettingsCtx(null); setCreateChannelCtx({ parentId, isCategory: false }); setCreateChannelError(null); } : undefined}
-          onCreateChannel={isAdmin ? () => { setChannelSettingsCtx(null); setCreateChannelCtx({ parentId: null, isCategory: false }); setCreateChannelError(null); } : undefined}
-          onCreateCategory={isAdmin ? () => { setChannelSettingsCtx(null); setCreateChannelCtx({ parentId: null, isCategory: true }); setCreateChannelError(null); } : undefined}
-          onEditChannel={isAdmin ? (channel) => { setCreateChannelCtx(null); setChannelSettingsCtx(channel); setChannelSettingsError(null); } : undefined}
-          onDeleteChannel={isAdmin ? (channel) => { setCreateChannelCtx(null); setChannelSettingsCtx(channel); setChannelSettingsError(null); } : undefined}
+          onCreateChannelIn={canDo("channels.manage") ? (parentId) => { setChannelSettingsCtx(null); setCreateChannelCtx({ parentId, isCategory: false }); setCreateChannelError(null); } : undefined}
+          onCreateChannel={canDo("channels.manage") ? () => { setChannelSettingsCtx(null); setCreateChannelCtx({ parentId: null, isCategory: false }); setCreateChannelError(null); } : undefined}
+          onCreateCategory={canDo("channels.manage") ? () => { setChannelSettingsCtx(null); setCreateChannelCtx({ parentId: null, isCategory: true }); setCreateChannelError(null); } : undefined}
+          createDisabledReason={canDo("channels.manage") ? undefined : createChannelsReason(t)}
+          onEditChannel={canDo("channels.manage") || canEditChannelPermissions ? (channel) => { setCreateChannelCtx(null); setChannelSettingsCtx(channel); setChannelSettingsError(null); } : undefined}
+          onDeleteChannel={canDo("channels.manage") ? (channel) => { setCreateChannelCtx(null); setChannelSettingsCtx(channel); setChannelSettingsError(null); } : undefined}
         />
       )}
 
@@ -316,7 +310,7 @@ export function AppModals(p: AppModalsProps) {
                 autoFocus
                 style={{ display: "block", width: "100%", marginBottom: "var(--space-3)" }}
               />
-              {renameRoomError && <div className="error" style={{ marginBottom: 8 }}>{renameRoomError}</div>}
+              {renameRoomError && <div className="error" style={{ marginBottom: 8 }}>{hubErrorText(renameRoomError)}</div>}
               <div className="modal-actions">
                 <button className="btn-secondary" onClick={() => setRenameRoomCtx(null)}>{t("modal.cancel")}</button>
                 <button onClick={() => void handleRenameRoom()} disabled={renameRoomSaving || !renameRoomName.trim()}>

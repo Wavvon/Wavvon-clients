@@ -1,3 +1,4 @@
+import i18n from "@wavvon/i18n";
 import { useState, useCallback } from "react";
 
 export function useHubConnection() {
@@ -9,9 +10,9 @@ export function useHubConnection() {
       setHubConnected((prev) => {
         const was = prev[hubId];
         if (connected && was === false) {
-          setAssertive(`Reconnected to ${hubName}.`);
+          setAssertive(i18n.t("toast.reconnected_announce", { hub: hubName }));
         } else if (!connected && was !== false) {
-          setAssertive(`Disconnected from ${hubName}. Reconnecting…`);
+          setAssertive(i18n.t("toast.disconnected_announce", { hub: hubName }));
           setReconnectingHubs((r) => ({ ...r, [hubId]: true }));
         }
         if (connected) {
@@ -23,7 +24,13 @@ export function useHubConnection() {
     [],
   );
 
+  /** A visit to an allied room is no hub of the member's: kept, not announced. */
+  const markVisit = useCallback((linkId: string, connected: boolean) => {
+    setHubConnected((prev) => (prev[linkId] === connected ? prev : { ...prev, [linkId]: connected }));
+  }, []);
+
   return {
+    markVisit,
     hubConnected,
     reconnectingHubs,
     handleStatusChange,

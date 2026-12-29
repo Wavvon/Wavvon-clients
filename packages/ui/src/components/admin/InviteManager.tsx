@@ -6,6 +6,7 @@ import { SettingsCard } from "../settings/voice/SettingsCard";
 import { SettingsListRow } from "../settings/SettingsListRow";
 import { useDraftSection } from "../settings/SettingsDraft";
 import { roleGrantsAdmin, grantableRoles, defaultInviteRoleOptions } from "../../utils/inviteRoles";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 // Mirrors hub/src/routes/invites.rs::ADMIN_GRANT_DEFAULT_EXPIRY_SECS — for
 // client-side annotation only, the server remains authoritative and clamps
@@ -52,7 +53,8 @@ interface Props {
 
 const plural = (n: number) => ({ count: n });
 
-/** H-Inviti: a new link, the valid ones, and the role everyone gets. */
+/** H-Inviti: the role everyone gets, a new link, and the valid ones. The
+ *  fixed setting comes first so a long list never pushes it out of reach. */
 export function InviteManager(props: Props) {
   const { t } = useTranslation();
   const { actions } = props;
@@ -68,6 +70,7 @@ export function InviteManager(props: Props) {
   const [roles, setRoles] = useState<RoleInfo[]>([]);
   const [defaultRoleId, setDefaultRoleId] = useState("");
   const [savedDefaultRoleId, setSavedDefaultRoleId] = useState("");
+  const [defaultKnown, setDefaultKnown] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -77,14 +80,13 @@ export function InviteManager(props: Props) {
   }, []);
 
   useEffect(() => {
-    if (!props.isAdmin) return;
     let cancelled = false;
     actions.getHubSettings()
-      .then((s) => { if (!cancelled) { setDefaultRoleId(s.default_invite_role_id ?? ""); setSavedDefaultRoleId(s.default_invite_role_id ?? ""); } })
+      .then((s) => { if (!cancelled) { setDefaultKnown(true); setDefaultRoleId(s.default_invite_role_id ?? ""); setSavedDefaultRoleId(s.default_invite_role_id ?? ""); } })
       .catch(() => {});
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.isAdmin]);
+  }, []);
 
   useDraftSection(
     "invite-default-role",
@@ -100,7 +102,7 @@ export function InviteManager(props: Props) {
   const rolesById = new Map(roles.map((r) => [r.id, r]));
   const grantable = grantableRoles(roles, props.myMaxPriority);
   const defaultOptions = defaultInviteRoleOptions(roles);
-  const defaultName = rolesById.get(savedDefaultRoleId)?.name ?? t("hub.admin.join.invites.no_role");
+  const defaultName = rolesById.get(savedDefaultRoleId)?.name ?? t(defaultKnown ? "hub.admin.join.invites.no_role" : "hub.admin.join.invites.hub_default");
 
   const selectedRole = grantRoleId ? rolesById.get(grantRoleId) : undefined;
   const bound = boundPubkey.trim();
@@ -131,7 +133,7 @@ export function InviteManager(props: Props) {
       setBoundPubkey("");
       setCustomCode("");
     } catch (e) {
-      setCreateError(e instanceof Error ? e.message : String(e));
+      setCreateError(errorText(e));
     }
   }
 
@@ -153,6 +155,21 @@ export function InviteManager(props: Props) {
     <section>
       <h1>{t("settings.menu.hub.invites")}</h1>
       <p className="st-lead">{t("hub.admin.join.invites.lead")}</p>
+
+      <div className="vs-group">
+        <h2 className="vs-group-title">{t("hub.admin.join.invites.everyone")}</h2>
+        <SettingsCard>
+          <SettingsListRow
+            title={t("hub.admin.join.invites.default_role")}
+            description={props.isAdmin ? t("hub.admin.join.invites.default_role_hint") : t("hub.admin.join.invites.default_role_admin_only")}
+          >
+            <select aria-label={t("hub.admin.join.invites.default_role")} disabled={!props.isAdmin} value={defaultRoleId} onChange={(e) => setDefaultRoleId(e.target.value)}>
+              <option value="">{defaultKnown ? t("hub.admin.join.invites.no_role") : t("hub.admin.join.invites.hub_default")}</option>
+              {defaultOptions.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+            </select>
+          </SettingsListRow>
+        </SettingsCard>
+      </div>
 
       <div className="vs-group">
         <h2 className="vs-group-title">{t("hub.admin.join.invites.new")}</h2>
@@ -224,7 +241,7 @@ export function InviteManager(props: Props) {
             />
           </SettingsListRow>
           <div className="vs-row jn-end">
-            {createError && <span className="error-text" role="alert">{createError}</span>}
+            {createError && <span className="error-text" role="alert">{hubErrorText(createError)}</span>}
             <button type="button" className="btn-primary btn-small" disabled={codeLooksWrong || boundLooksWrong || usesBad || expiryBad} onClick={() => void create()}>
               {t("hub.admin.join.invites.create")}
             </button>
@@ -236,13 +253,15 @@ export function InviteManager(props: Props) {
         <h2 className="vs-group-title">{t("hub.admin.join.invites.valid")}</h2>
         <SettingsCard>
           <div className="jn-links">
-            <div className="jn-links-head">
-              <span>{t("hub.admin.join.invites.col_link")}</span>
-              <span>{t("hub.admin.join.invites.col_used")}</span>
-              <span>{t("hub.admin.join.invites.col_expires")}</span>
-              <span />
-            </div>
-            {props.invites.length === 0 && <p className="vs-row-desc jn-links-empty">{t("hub.admin.join.invites.none")}</p>}
+            {props.invites.length > 0 && (
+              <div className="jn-links-head">
+                <span>{t("hub.admin.join.invites.col_link")}</span>
+                <span>{t("hub.admin.join.invites.col_used")}</span>
+                <span>{t("hub.admin.join.invites.col_expires")}</span>
+                <span />
+              </div>
+            )}
+            {props.invites.length === 0 && <p className="md-empty">{t("hub.admin.join.invites.none")}</p>}
             {props.invites.map((inv) => {
               const link = buildInviteLink(props.activeHubUrl, inv.code);
               const role = inv.grant_role_id ? rolesById.get(inv.grant_role_id)?.name : undefined;
@@ -273,20 +292,6 @@ export function InviteManager(props: Props) {
         </SettingsCard>
       </div>
 
-      <div className="vs-group">
-        <h2 className="vs-group-title">{t("hub.admin.join.invites.everyone")}</h2>
-        <SettingsCard>
-          <SettingsListRow
-            title={t("hub.admin.join.invites.default_role")}
-            description={props.isAdmin ? t("hub.admin.join.invites.default_role_hint") : t("hub.admin.join.invites.default_role_admin_only")}
-          >
-            <select aria-label={t("hub.admin.join.invites.default_role")} disabled={!props.isAdmin} value={defaultRoleId} onChange={(e) => setDefaultRoleId(e.target.value)}>
-              <option value="">{t("hub.admin.join.invites.no_role")}</option>
-              {defaultOptions.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-            </select>
-          </SettingsListRow>
-        </SettingsCard>
-      </div>
     </section>
   );
 }

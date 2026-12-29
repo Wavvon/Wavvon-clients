@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-recovery-admin-hubs"
+description = "Enables the recovery_admin_hubs command without any pre-configured scope."
+commands.allow = ["recovery_admin_hubs"]
+
+[[permission]]
+identifier = "deny-recovery-admin-hubs"
+description = "Denies the recovery_admin_hubs command without any pre-configured scope."
+commands.deny = ["recovery_admin_hubs"]

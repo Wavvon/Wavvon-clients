@@ -11,6 +11,7 @@ import { BadgeDetailDialog } from "./BadgeDetailDialog";
 import { BadgeListRow } from "./BadgeListRow";
 import { LegacyBadgeGrant } from "./LegacyBadgeGrant";
 import { CrestEditor, type CrestEditorActions } from "./CrestEditor";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 export interface BadgesSectionActions {
   /** Present only on hubs advertising `badges.catalogue`. */
@@ -154,7 +155,7 @@ export function BadgesSection({ actions, members, listRoles }: Props) {
             </select>
             <button type="button" className="btn-primary btn-small" onClick={() => setCreating(true)}>{t("hub.admin.people.badges.new")}</button>
           </div>
-          {error && <p className="error-text" role="alert">{error}</p>}
+          {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
           {shown.length === 0 ? (
             <p className="muted">{t(defs.length === 0 ? "hub.admin.badges.empty" : "hub.admin.badges.empty_filtered")}</p>
           ) : (

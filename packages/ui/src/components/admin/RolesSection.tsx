@@ -11,6 +11,8 @@ import { RolePage } from "./RolePage";
 import { draftChangeCount, effectiveDraft, type RoleDraft } from "./roleDraft";
 import { movableRoles } from "./RoleOrderEditor";
 import { roleName } from "./peopleFormat";
+import { errorText } from "../../utils/hubErrorText";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 /** Permission ids this build ships a label for.
  *
@@ -98,6 +100,8 @@ export interface RoleUpdateInput {
   icon?: string | null;
   category_id?: string | null;
   mentionable?: boolean;
+  /** 0 to 1,000,000; a hub with `roles.talkpower`. */
+  talk_power?: number;
 }
 
 export interface RoleCategoryUpdate {
@@ -120,6 +124,7 @@ export interface RolesSectionActions extends Partial<RoleCategoryManagerActions>
     permissions: string[];
     priority: number;
     display_separately: boolean;
+    talk_power?: number;
   }) => Promise<RoleInfo>;
   updateRole: (roleId: string, updates: RoleUpdateInput) => Promise<RoleInfo>;
   deleteRole: (roleId: string) => Promise<void>;
@@ -134,6 +139,8 @@ export interface RolesSectionActions extends Partial<RoleCategoryManagerActions>
   reorderRoles?: (roleIdsHighestFirst: string[]) => Promise<RoleInfo[]>;
   /** The hub orders `everyone` like any other role (`roles.order.everyone`). */
   everyoneMovable?: boolean;
+  /** The hub gives roles a talk power (`roles.talkpower`). */
+  talkPower?: boolean;
   /** A role's members. Both absent means the members of a role are not shown. */
   assignRoleToUser?: (pubkey: string, roleId: string) => Promise<void>;
   removeRoleFromUser?: (pubkey: string, roleId: string) => Promise<void>;
@@ -182,7 +189,7 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
       setRoles(r);
       setCategories(c);
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
     }
   }
 
@@ -270,7 +277,7 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
     try {
       await fn();
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
     }
   }
 
@@ -298,6 +305,7 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
       category_id: d.category_id !== undefined ? d.category_id : r.category_id,
       display_separately: d.display_separately ?? r.display_separately,
       mentionable: d.mentionable ?? r.mentionable,
+      talk_power: d.talk_power ?? r.talk_power,
       permissions: d.permissions ?? r.permissions,
     };
   });
@@ -311,11 +319,12 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
     return (
       <section>
         <h1>{roleName(role)}</h1>
-        {error && <p className="error-text" role="alert">{error}</p>}
+        {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
         <RolePage
           role={role}
           memberCount={open.id === "builtin-everyone" ? null : holderCount(open.id)}
           showAppearance={!builtin}
+          talkPower={!!actions.talkPower}
           categories={supportsCategories ? effectiveCategories : undefined}
           onDraft={(patch) => setRoleDrafts((d) => ({ ...d, [open.id]: { ...d[open.id], ...patch } }))}
           permissionIds={roleEditorIds(offered, open.permissions.filter((p) => emojisPermission || p !== "emojis.manage"))}
@@ -357,7 +366,7 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
     <section>
       <h1>{t("settings.menu.hub.roles")}</h1>
       <p className="st-lead">{t("hub.admin.people.roles.lead")}</p>
-      {error && <p className="error-text" role="alert">{error}</p>}
+      {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
       <RoleList
         roles={effectiveRoles}
         categories={effectiveCategories}

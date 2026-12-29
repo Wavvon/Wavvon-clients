@@ -116,10 +116,7 @@ async function setupBaseRoutes(page: import("@playwright/test").Page) {
 test.describe("Forum post list", () => {
   test("renders two posts from mocked channel endpoint", async ({ page }) => {
     await setupBaseRoutes(page);
-    await mockJson(page, `${HUB_URL}/channels/ch1/posts*`, {
-      posts: [POST_1, POST_2],
-      cursor: undefined,
-    });
+    await mockJson(page, `${HUB_URL}/channels/ch1/posts*`, [POST_1, POST_2]);
 
     await page.goto("/");
 
@@ -131,7 +128,7 @@ test.describe("Forum post list", () => {
 test.describe("Viewing a post", () => {
   test("renders post title, body, reply count, and reply bodies", async ({ page }) => {
     await setupBaseRoutes(page);
-    await mockJson(page, `${HUB_URL}/channels/ch1/posts*`, { posts: [POST_1], cursor: undefined });
+    await mockJson(page, `${HUB_URL}/channels/ch1/posts*`, [POST_1]);
 
     const postDetail = {
       ...POST_1,
@@ -156,7 +153,7 @@ test.describe("Viewing a post", () => {
 test.describe("Reactions on a post", () => {
   test("shows reaction chip and calls add-reaction endpoint on click", async ({ page }) => {
     await setupBaseRoutes(page);
-    await mockJson(page, `${HUB_URL}/channels/ch1/posts*`, { posts: [POST_1], cursor: undefined });
+    await mockJson(page, `${HUB_URL}/channels/ch1/posts*`, [POST_1]);
 
     const postWithReaction = {
       ...POST_1,
@@ -207,7 +204,7 @@ test.describe("Reactions on a post", () => {
 test.describe("Toggling off a reaction", () => {
   test("active reaction chip has active class and calls delete endpoint on click", async ({ page }) => {
     await setupBaseRoutes(page);
-    await mockJson(page, `${HUB_URL}/channels/ch1/posts*`, { posts: [POST_1], cursor: undefined });
+    await mockJson(page, `${HUB_URL}/channels/ch1/posts*`, [POST_1]);
 
     const postWithMyReaction = {
       ...POST_1,
@@ -246,7 +243,7 @@ test.describe("Toggling off a reaction", () => {
 test.describe("Reactions on a reply", () => {
   test("renders reaction chip on reply row", async ({ page }) => {
     await setupBaseRoutes(page);
-    await mockJson(page, `${HUB_URL}/channels/ch1/posts*`, { posts: [POST_1], cursor: undefined });
+    await mockJson(page, `${HUB_URL}/channels/ch1/posts*`, [POST_1]);
 
     const replyWithReaction = {
       ...REPLY_1,

@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { marked } from "marked";
+import { Marked } from "marked";
 import DOMPurify from "dompurify";
 import { nameAt } from "@wavvon/core";
 import { roleAt, type MentionRole } from "../utils/roleMentions";
@@ -23,9 +23,25 @@ if (typeof DOMPurify.addHook === "function") {
   });
 }
 
+// .md-content keeps newlines (pre-wrap), so the "\n" marked puts between
+// block elements rendered as blank lines: a list became one item every other
+// line. Only newlines touching a block tag go; one inside a paragraph is a
+// line break the author typed. Code text cannot match: its < and > are escaped.
+const BLOCK_NEWLINES = /\n+(?=<\/?(?:p|ul|ol|li|blockquote|pre|h[1-6]|hr)\b)|(?<=<\/?(?:p|ul|ol|li|blockquote|pre|h[1-6]|hr)\b[^>]*>)\n+/g;
+
+export function tidyBlockNewlines(html: string): string {
+  return html.replace(BLOCK_NEWLINES, "").replace(/\n<\/code><\/pre>/g, "</code></pre>");
+}
+
+const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+// HTML in a message is text somebody typed, so it shows as typed; left as
+// markup, the sanitizer dropped it and the words around it lost their meaning.
+const markdown = new Marked({ renderer: { html: ({ text }) => escapeHtml(text) } });
+
 function renderMarkdown(text: string): string {
-  const raw = marked.parse(text, { async: false }) as string;
-  return DOMPurify.sanitize(raw, { ALLOWED_TAGS, ALLOWED_ATTR });
+  const raw = markdown.parse(text, { async: false }) as string;
+  return DOMPurify.sanitize(tidyBlockNewlines(raw), { ALLOWED_TAGS, ALLOWED_ATTR });
 }
 
 // Emoji and mentions are added after DOMPurify, so the sanitizer never sees

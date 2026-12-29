@@ -8,6 +8,12 @@ export interface VoiceMoveMenuState {
   currentChannelId: string;
 }
 
+/** The name of a voice channel the open hub's list may not hold. */
+export interface VoiceChannelNameHint {
+  channelId: string;
+  name: string;
+}
+
 export interface VoiceMoveUxDeps {
   // Joins (or switches to) a voice channel. Read through a ref internally,
   // so a stale-captured onVoiceMovePush (frozen WS handler registries) still
@@ -32,7 +38,7 @@ export function useVoiceMoveUx({ joinVoice, isInVoice }: VoiceMoveUxDeps) {
   isInVoiceRef.current = isInVoice;
 
   const [voiceMoveMenu, setVoiceMoveMenu] = useState<VoiceMoveMenuState | null>(null);
-  const [voiceChannelNameHint, setVoiceChannelNameHint] = useState<string | null>(null);
+  const [voiceChannelNameHint, setVoiceChannelNameHint] = useState<VoiceChannelNameHint | null>(null);
   const [voiceMovePrompt, setVoiceMovePrompt] = useState<{
     targetChannelId: string;
     targetChannelName: string;
@@ -70,7 +76,7 @@ export function useVoiceMoveUx({ joinVoice, isInVoice }: VoiceMoveUxDeps) {
     if (!voiceMovePrompt) return;
     const { targetChannelId, targetChannelName } = voiceMovePrompt;
     setVoiceMovePrompt(null);
-    setVoiceChannelNameHint(targetChannelName);
+    setVoiceChannelNameHint({ channelId: targetChannelId, name: targetChannelName });
     void joinVoiceRef.current(targetChannelId);
   }
 
@@ -85,7 +91,7 @@ export function useVoiceMoveUx({ joinVoice, isInVoice }: VoiceMoveUxDeps) {
     const decision = decideVoiceMove(raw as Parameters<typeof decideVoiceMove>[0], isInVoiceRef.current());
     if (decision.kind === "ignore") return;
     if (decision.kind === "auto") {
-      setVoiceChannelNameHint(decision.targetChannelName);
+      setVoiceChannelNameHint({ channelId: decision.targetChannelId, name: decision.targetChannelName });
       void joinVoiceRef.current(decision.targetChannelId);
       showVoiceMoveToast(decision.targetChannelName, decision.sourceChannelId);
     } else {

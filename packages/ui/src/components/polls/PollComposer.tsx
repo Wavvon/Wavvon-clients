@@ -1,13 +1,15 @@
 import React, { useState, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { SendIds } from "@wavvon/core";
 import type { Poll } from "../../types";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 import { CloseIcon } from "../Icons";
 import { FocusTrap } from "../FocusTrap";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 interface Props {
   channelId: string;
-  onCreatePoll: (channelId: string, question: string, options: string[]) => Promise<Poll>;
+  onCreatePoll: (channelId: string, question: string, options: string[], id: string) => Promise<Poll>;
   onCreated: (poll: Poll) => void;
   onClose: () => void;
 }
@@ -21,6 +23,7 @@ export function PollComposer({ channelId, onCreatePoll, onCreated, onClose }: Pr
     { id: 0, value: "" },
     { id: 1, value: "" },
   ]);
+  const [ids] = useState(() => new SendIds());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,11 +50,11 @@ export function PollComposer({ channelId, onCreatePoll, onCreated, onClose }: Pr
     setSaving(true);
     setError(null);
     try {
-      const poll = await onCreatePoll(channelId, question.trim(), filled);
+      const poll = await ids.send(channelId, [question.trim(), filled], (id) => onCreatePoll(channelId, question.trim(), filled, id));
       onCreated(poll);
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setSaving(false);
     }
@@ -119,7 +122,7 @@ export function PollComposer({ channelId, onCreatePoll, onCreated, onClose }: Pr
               </button>
             </div>
 
-            {error && <p className="modal-form-error" role="alert">{error}</p>}
+            {error && <p className="modal-form-error" role="alert">{hubErrorText(error)}</p>}
 
             <div className="modal-form-actions">
               <button type="button" className="btn-secondary" onClick={onClose}>

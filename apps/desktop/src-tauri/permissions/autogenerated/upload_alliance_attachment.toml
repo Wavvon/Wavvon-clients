@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-upload-alliance-attachment"
+description = "Enables the upload_alliance_attachment command without any pre-configured scope."
+commands.allow = ["upload_alliance_attachment"]
+
+[[permission]]
+identifier = "deny-upload-alliance-attachment"
+description = "Denies the upload_alliance_attachment command without any pre-configured scope."
+commands.deny = ["upload_alliance_attachment"]

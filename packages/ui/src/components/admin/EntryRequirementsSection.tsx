@@ -6,6 +6,7 @@ import { CertAdmissionBlock } from "./CertAdmissionBlock";
 import { EntryBaseRules, type EntryBaseRulesActions } from "./EntryBaseRules";
 import { useDraftSection } from "../settings/SettingsDraft";
 import { SettingsCard } from "../settings/voice/SettingsCard";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 export interface EntryRequirementsActions extends EntryBaseRulesActions {
   getCertSettings: () => Promise<CertAdmissionSettings>;
@@ -75,7 +76,7 @@ export function EntryRequirementsSection({ actions, hubName, requireApproval, ap
 
   const usable = !!settings && settings.cert_others !== undefined;
   const reason = loadError
-    ? loadError
+    ? hubErrorText(loadError)
     : !settings
       ? t("hub.admin.certs.loading")
       : settings.cert_others === undefined

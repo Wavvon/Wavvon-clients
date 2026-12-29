@@ -18,12 +18,12 @@ describe("parseGameLaunchCard", () => {
     });
   });
 
-  it("parses a minimal card, filling optional fields with null", () => {
+  it("parses a minimal card, leaving optional fields out", () => {
     expect(parseGameLaunchCard({ entry_url: "https://app.example/ttt", name: "Tic-Tac-Toe" })).toEqual({
       entry_url: "https://app.example/ttt",
       name: "Tic-Tac-Toe",
-      description: null,
-      thumbnail_url: null,
+      description: undefined,
+      thumbnail_url: undefined,
     });
   });
 
@@ -47,8 +47,8 @@ describe("parseGameLaunchCard", () => {
     ).toEqual({
       entry_url: "https://app.example/ttt",
       name: "T",
-      description: null,
-      thumbnail_url: null,
+      description: undefined,
+      thumbnail_url: undefined,
     });
   });
 });

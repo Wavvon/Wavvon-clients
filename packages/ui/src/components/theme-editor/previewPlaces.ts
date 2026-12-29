@@ -47,8 +47,8 @@ export const PLACES: Place[] = [
   { part: "members", selector: ".user-list-filter", roles: ["--surface", "--border", "--text-muted"] },
   { part: "members", selector: ".user-section-title", roles: ["--text-muted"] },
   { part: "members", selector: ".user-status-line", roles: ["--text-muted"] },
-  { part: "members", selector: ".status-dot.online", roles: ["--success"] },
-  { part: "members", selector: ".status-dot.away", roles: ["--warning"] },
+  { part: "members", selector: ".status-dot.online", roles: ["--status-online", "--success"] },
+  { part: "members", selector: ".status-dot.away", roles: ["--status-away", "--warning"] },
   { part: "members", selector: ".status-dot.offline", roles: ["--text-faint"] },
 ];
 

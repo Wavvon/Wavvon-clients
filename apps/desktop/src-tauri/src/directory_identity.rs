@@ -1,51 +1,12 @@
-//! The invite directory listing of this identity (invite-directory.md):
-//! published, read and removed against the directory, signed with the master
-//! key. The document itself is built in `@wavvon/core` so web and desktop
-//! submit the same bytes; the shell only checks that it names this master,
-//! signs it, and sends it, since the master seed never leaves Rust.
+//! The invite directory listing of this identity (invite-directory.md), read
+//! by identity id. The SDK files it under the identity id with the control
+//! chain and signs it with the controller key, so only the master device
+//! publishes or removes it.
 
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use tauri::State;
+use wavvon_sdk::directory::{Contact, Listing, ListingKind};
 
-use crate::identity::{Identity, MasterIdentity};
 use crate::state::AppState;
-
-fn load_master() -> Result<MasterIdentity, String> {
-    let path = Identity::default_path().map_err(|e| e.to_string())?;
-    let identity = Identity::load(&path).map_err(|e| e.to_string())?;
-    identity.master().map_err(|e| e.to_string())
-}
-
-fn sign_b64(master: &MasterIdentity, message: &str) -> String {
-    URL_SAFE_NO_PAD.encode(master.sign(message.as_bytes()).to_bytes())
-}
-
-/// The listing must be a person's identity document naming this master: the
-/// shell signs nothing else with the master key on the frontend's behalf.
-fn check_listing(payload: &str, master_hex: &str) -> Result<(), String> {
-    let doc: serde_json::Value =
-        serde_json::from_str(payload).map_err(|e| format!("listing is not JSON: {e}"))?;
-    if doc["format"] != "wavvon.identity" {
-        return Err("not an identity listing".into());
-    }
-    if doc["pubkey"] != format!("ed25519:{master_hex}") {
-        return Err("This device does not hold the master key this listing names.".into());
-    }
-    Ok(())
-}
-
-fn delete_message(master_hex: &str, listed_at: i64) -> String {
-    format!("wavvon-directory/delete/v1:identity:{master_hex}:{listed_at}")
-}
-
-async fn error_of(res: reqwest::Response) -> String {
-    let status = res.status();
-    let body: serde_json::Value = res.json().await.unwrap_or_default();
-    body["error"]
-        .as_str()
-        .map(str::to_owned)
-        .unwrap_or_else(|| format!("HTTP {status}"))
-}
 
 /// This identity's listing document, or None when it has none.
 #[tauri::command]
@@ -53,11 +14,11 @@ pub(crate) async fn directory_identity_get(
     directory_url: String,
     state: State<'_, AppState>,
 ) -> Result<Option<serde_json::Value>, String> {
-    let master_hex = load_master()?.public_key_hex();
+    let identity_id = crate::accounts::active_identity_id()?;
     let res = state
         .http_client
         .get(format!(
-            "{}/api/identities/{master_hex}",
+            "{}/api/identities/{identity_id}",
             directory_url.trim_end_matches('/')
         ))
         .send()
@@ -66,89 +27,53 @@ pub(crate) async fn directory_identity_get(
     if res.status() == reqwest::StatusCode::NOT_FOUND {
         return Ok(None);
     }
-    if !res.status().is_success() {
-        return Err(error_of(res).await);
+    let status = res.status();
+    let body: serde_json::Value = res.json().await.unwrap_or_default();
+    if !status.is_success() {
+        return Err(body["error"]
+            .as_str()
+            .map_or_else(|| format!("HTTP {status}"), str::to_owned));
     }
-    let body: serde_json::Value = res.json().await.map_err(|e| e.to_string())?;
     Ok(Some(body["doc"].clone()))
 }
 
+/// Whether this device can publish: it holds the controller key.
+#[tauri::command]
+pub(crate) fn directory_identity_can_publish() -> Result<bool, String> {
+    Ok(crate::accounts::active_identity()?.is_master())
+}
+
+/// Publishes (or replaces) this identity's listing as a person, with invites
+/// routed to `home_hub`.
 #[tauri::command]
 pub(crate) async fn directory_identity_publish(
     directory_url: String,
-    payload: String,
-    state: State<'_, AppState>,
+    home_hub: String,
+    name: String,
+    tagline: String,
+    tags: Vec<String>,
+    languages: Vec<String>,
 ) -> Result<(), String> {
-    let master = load_master()?;
-    check_listing(&payload, &master.public_key_hex())?;
-    let sig = sign_b64(&master, &payload);
-    let res = state
-        .http_client
-        .post(format!(
-            "{}/api/identities",
-            directory_url.trim_end_matches('/')
-        ))
-        .json(&serde_json::json!({ "payload": payload, "sig": sig }))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        return Err(error_of(res).await);
-    }
-    Ok(())
-}
-
-#[tauri::command]
-pub(crate) async fn directory_identity_unpublish(
-    directory_url: String,
-    state: State<'_, AppState>,
-) -> Result<(), String> {
-    let master = load_master()?;
-    let master_hex = master.public_key_hex();
-    let Some(doc) = directory_identity_get(directory_url.clone(), state.clone()).await? else {
-        return Ok(());
+    let identity = crate::accounts::active_identity()?;
+    let listing = Listing {
+        tagline,
+        kind: ListingKind::Person,
+        tags,
+        languages,
+        ..Listing::new(name, Contact::HomeHub(home_hub))
     };
-    let listed_at = doc["listed_at"]
-        .as_i64()
-        .ok_or("the listing has no listed_at")?;
-    let sig = sign_b64(&master, &delete_message(&master_hex, listed_at));
-    let res = state
-        .http_client
-        .delete(format!(
-            "{}/api/identities/{master_hex}",
-            directory_url.trim_end_matches('/')
-        ))
-        .header("x-wavvon-signature", sig)
-        .send()
+    wavvon_sdk::publish_listing(&identity, &listing, &directory_url)
         .await
-        .map_err(|e| e.to_string())?;
-    if !res.status().is_success() && res.status() != reqwest::StatusCode::NOT_FOUND {
-        return Err(error_of(res).await);
-    }
-    Ok(())
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use ed25519_dalek::Verifier;
-
-    #[test]
-    fn signs_the_payload_bytes_as_base64url_and_refuses_another_key() {
-        let master = MasterIdentity::derive_from_entropy(&[7u8; 32]).unwrap();
-        let hex = master.public_key_hex();
-        let payload = format!(r#"{{"format":"wavvon.identity","pubkey":"ed25519:{hex}"}}"#);
-        assert!(check_listing(&payload, &hex).is_ok());
-        assert!(check_listing(&payload, &"00".repeat(32)).is_err());
-
-        let sig = URL_SAFE_NO_PAD.decode(sign_b64(&master, &payload)).unwrap();
-        let key_bytes: [u8; 32] = hex::decode(&hex).unwrap().try_into().unwrap();
-        let key = ed25519_dalek::VerifyingKey::from_bytes(&key_bytes).unwrap();
-        let sig = ed25519_dalek::Signature::from_slice(&sig).unwrap();
-        assert!(key.verify(payload.as_bytes(), &sig).is_ok());
-        assert_eq!(
-            delete_message(&hex, 5),
-            format!("wavvon-directory/delete/v1:identity:{hex}:5")
-        );
-    }
+/// Sends the signed delete. Ok even when there was no listing.
+#[tauri::command]
+pub(crate) async fn directory_identity_unpublish(directory_url: String) -> Result<(), String> {
+    let identity = crate::accounts::active_identity()?;
+    wavvon_sdk::unpublish_listing(&identity, &directory_url)
+        .await
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }

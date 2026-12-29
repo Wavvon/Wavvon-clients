@@ -1,86 +1,122 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { formatPubkey, formatDate } from "@wavvon/core";
-import { addTrustRoot, normalizePubkey, removeTrustRoot, type TrustRoot } from "../../../utils/trustRoots";
+import { formatPubkey } from "@wavvon/core";
+import { markHub, normalizePubkey, type HubStanding, type HubTrust } from "../../../utils/hubTrust";
 import { Avatar } from "../../Avatar";
 import { IssuerHubPicker, type IssuerHub } from "../IssuerHubPicker";
 import { SettingsCard } from "../voice/SettingsCard";
 import { SettingsListRow } from "../SettingsListRow";
 
 interface Props {
-  roots: TrustRoot[];
-  /** Trusting and untrusting are actions, saved at once. */
-  onChange: (roots: TrustRoot[]) => void;
+  trust: HubTrust;
+  /** Marking and removing are actions, saved at once. */
+  onChange: (trust: HubTrust) => void;
   lookupHub?: (url: string) => Promise<IssuerHub>;
 }
 
-/** "Badge di hub di cui non fai parte": the hubs whose badges you chose to believe. Trust is
- *  added from an unverified badge on a profile; removing it is here. */
-export function TrustedHubsCard({ roots, onChange, lookupHub }: Props) {
+const TITLE = {
+  trusted: "settings.privacy.page.trusted_hubs",
+  distrusted: "settings.privacy.page.distrusted_hubs",
+} as const;
+
+const ADD_LABEL = {
+  trusted: "user.profile.badge_trust",
+  distrusted: "user.profile.badge_distrust",
+} as const;
+
+/** One list: its hubs with Remove, and a visible way to add one by address or key. */
+function HubList({ standing, trust, onChange, lookupHub }: Props & { standing: HubStanding }) {
   const { t } = useTranslation();
-  const [pubkeyInput, setPubkeyInput] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [keyInput, setKeyInput] = useState("");
   const [labelInput, setLabelInput] = useState("");
-  const pending = normalizePubkey(pubkeyInput);
-  const alreadyTrusted = !!pending && roots.some((r) => r.pubkey === pending);
-  const malformed = pubkeyInput.trim().length > 0 && !pending;
+  const list = trust[standing];
+  const pending = normalizePubkey(keyInput);
+  const malformed = keyInput.trim().length > 0 && !pending;
+  const listed = new Set(list.map((h) => h.pubkey));
 
   return (
-    <div className="vs-group">
-      <h2 className="vs-group-title">{t("settings.privacy.page.badges")}</h2>
-      <SettingsCard>
-        <SettingsListRow title={t("settings.privacy.page.badges_when")} description={t("settings.privacy.page.badges_explain")} />
-        {roots.map((r) => {
-          const name = r.label || formatPubkey(r.pubkey);
-          return (
-            <SettingsListRow
-              key={r.pubkey}
-              lead={<Avatar name={name} pubkey={r.pubkey} size={36} />}
-              title={name}
-              description={r.since ? t("settings.privacy.page.trusted_since", { date: formatDate(r.since, { day: "numeric", month: "long" }) }) : t("settings.privacy.page.trusted")}
-            >
-              <button type="button" className="btn-small" onClick={() => onChange(removeTrustRoot(roots, r.pubkey))}>
-                {t("settings.privacy.page.untrust")}
-              </button>
-            </SettingsListRow>
-          );
-        })}
-        <SettingsListRow
-          title={t("settings.privacy.page.badges_add")}
-          description={t("settings.privacy.page.badges_add_desc")}
-          extra={
-            <details>
-              <summary className="muted">{t("settings.privacy.page.badges_manual")}</summary>
+    <SettingsCard>
+      <SettingsListRow title={t(TITLE[standing])} />
+      {list.length === 0 && <p className="md-empty hub-trust-empty">{t("settings.privacy.page.hubs_empty")}</p>}
+      {list.map((h) => {
+        const name = h.label || formatPubkey(h.pubkey);
+        return (
+          <SettingsListRow
+            key={h.pubkey}
+            lead={<Avatar name={name} pubkey={h.pubkey} size={32} />}
+            title={name}
+            description={h.label ? formatPubkey(h.pubkey) : undefined}
+          >
+            <button type="button" className="btn-small" onClick={() => onChange(markHub(trust, h, null))}>
+              {t("settings.privacy.page.hub_remove")}
+            </button>
+          </SettingsListRow>
+        );
+      })}
+      <div className="hub-trust-add-row">
+        {adding ? (
+            <div className="hub-trust-add">
               {lookupHub && (
                 <IssuerHubPicker
                   hubs={[]}
                   hideEmpty
-                  trusted={new Set(roots.map((r) => r.pubkey))}
-                  onToggle={(hub, on) => onChange(on ? addTrustRoot(roots, hub.pubkey, hub.name, hub.url) : removeTrustRoot(roots, hub.pubkey))}
+                  trusted={listed}
+                  onToggle={(hub, on) => onChange(markHub(trust, { pubkey: hub.pubkey, label: hub.name }, on ? standing : null))}
                   lookupHub={lookupHub}
                 />
               )}
               <div className="st-field-row">
-                <input type="text" value={pubkeyInput} onChange={(e) => setPubkeyInput(e.target.value)} placeholder={t("settings.privacy.trusted_issuers.pubkey_placeholder")} />
-                <input type="text" value={labelInput} onChange={(e) => setLabelInput(e.target.value)} placeholder={t("settings.privacy.trusted_issuers.label_placeholder")} />
+                <input
+                  type="text"
+                  value={keyInput}
+                  onChange={(e) => setKeyInput(e.target.value)}
+                  placeholder={t("settings.privacy.trusted_issuers.pubkey_placeholder")}
+                  aria-label={t("settings.privacy.trusted_issuers.pubkey_placeholder")}
+                />
+                <input
+                  type="text"
+                  value={labelInput}
+                  onChange={(e) => setLabelInput(e.target.value)}
+                  placeholder={t("settings.privacy.trusted_issuers.label_placeholder")}
+                  aria-label={t("settings.privacy.trusted_issuers.label_placeholder")}
+                />
                 <button
                   type="button"
                   className="btn-small"
-                  disabled={!pending || alreadyTrusted}
+                  disabled={!pending || listed.has(pending)}
                   onClick={() => {
-                    onChange(addTrustRoot(roots, pubkeyInput, labelInput));
-                    setPubkeyInput("");
+                    onChange(markHub(trust, { pubkey: keyInput, label: labelInput }, standing));
+                    setKeyInput("");
                     setLabelInput("");
                   }}
                 >
-                  {t("settings.privacy.trusted_issuers.add")}
+                  {t(ADD_LABEL[standing])}
                 </button>
               </div>
               {malformed && <p className="muted">{t("settings.privacy.trusted_issuers.malformed")}</p>}
-              {alreadyTrusted && <p className="muted">{t("settings.privacy.trusted_issuers.already")}</p>}
-            </details>
-          }
-        />
-      </SettingsCard>
+            </div>
+          ) : (
+            <button type="button" className="btn-secondary btn-small" onClick={() => setAdding(true)}>
+              {t("settings.privacy.page.hub_add")}
+            </button>
+          )}
+      </div>
+    </SettingsCard>
+  );
+}
+
+/** The viewer's trusted and distrusted hubs: whose badges are marked on the
+ *  profiles they open. Marking happens from a badge; this is where both lists
+ *  are seen and edited. */
+export function TrustedHubsCard(props: Props) {
+  const { t } = useTranslation();
+  return (
+    <div className="vs-group">
+      <h2 className="vs-group-title">{t("settings.privacy.page.hubs_title")}</h2>
+      <p className="st-lead">{t("settings.privacy.page.hubs_explain")}</p>
+      <HubList standing="trusted" {...props} />
+      <HubList standing="distrusted" {...props} />
     </div>
   );
 }

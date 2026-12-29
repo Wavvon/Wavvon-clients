@@ -1,3 +1,4 @@
+import type { components } from "@wavvon/sdk";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatDate } from "@wavvon/core";
@@ -7,34 +8,15 @@ import { SettingsListRow } from "../settings/SettingsListRow";
 import { SettingsCard } from "../settings/voice/SettingsCard";
 import type { InviteInfo } from "../../types";
 import { hubInitials } from "./AlliancePage";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 /** One permission a program declared, and whether its roles already give it. */
-export interface AppNeedStatus {
-  permission: string;
-  channel_id?: string;
-  channel_name?: string;
-  held: boolean;
-}
+export type AppNeedStatus = components["schemas"]["AppNeedStatus"];
 
-export interface AppNeed {
-  permission: string;
-  channel_id?: string;
-}
+export type AppNeed = components["schemas"]["AppNeed"];
 
 /** One program as `GET /admin/apps` describes it (capability `apps.needs`). */
-export interface AdminApp {
-  pubkey: string;
-  name: string;
-  avatar_url?: string;
-  description?: string;
-  commands: { name: string; description: string }[];
-  /** The role the first grant made for it; absent until then. */
-  role?: { id: string; name: string };
-  roles: { id: string; name: string }[];
-  added_by?: { pubkey: string; display_name?: string };
-  added_at: number;
-  needs: AppNeedStatus[];
-}
+export type AdminApp = components["schemas"]["AdminApp"];
 
 export interface ProgramsActions {
   listApps: () => Promise<AdminApp[]>;
@@ -106,7 +88,7 @@ export function needLines(needs: AppNeedStatus[], t: (k: string, o?: Record<stri
 }
 
 function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  return errorText(e);
 }
 
 /** H-Programmi: the hub's programs with what each needs, and adding one
@@ -308,7 +290,7 @@ export function ProgramsPage({ actions, createBoundInvite, boundSeatsApproved, o
           </SettingsCard>
         </div>
       )}
-      {error && <p className="vs-error" role="alert">{error}</p>}
+      {error && <p className="vs-error" role="alert">{hubErrorText(error)}</p>}
       {onOpenIntegrations && (
         <p className="lk-note">
           {t("hub.admin.links.programs.webhook_note")}{" "}

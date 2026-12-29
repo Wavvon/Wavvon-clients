@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-list-alliance-events"
+description = "Enables the list_alliance_events command without any pre-configured scope."
+commands.allow = ["list_alliance_events"]
+
+[[permission]]
+identifier = "deny-list-alliance-events"
+description = "Denies the list_alliance_events command without any pre-configured scope."
+commands.deny = ["list_alliance_events"]

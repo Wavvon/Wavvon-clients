@@ -1,3 +1,5 @@
+import { ok, type components } from "@wavvon/sdk";
+import { publicHub, PUBLIC_READ_TIMEOUT_MS } from "../utils/publicHub";
 import { sha256Hex } from "./gallery";
 import type { StoredPackage } from "./packageStore";
 import { loadTheme, type ThemeManifest } from "./theme";
@@ -9,16 +11,7 @@ export interface HubThemeRef {
 }
 
 /** One saved theme of the hub's collection (`hub.themes`); at most one is in use. */
-export interface HubThemeEntry {
-  id: string;
-  name: string;
-  sha256: string;
-  has_preview: boolean;
-  in_use: boolean;
-  /** RFC 3339. */
-  uploaded_at: string;
-  updated_at: string;
-}
+export type HubThemeEntry = components["schemas"]["HubTheme"];
 
 /** The hub's theme collection, each call one route of `HUB_APPEARANCE`. */
 export interface HubThemeActions {
@@ -36,28 +29,22 @@ export interface HubThemeActions {
 
 export type HubTheme = StoredPackage<ThemeManifest>;
 
-export function hubThemeUrl(hubUrl: string, sha256: string): string {
-  return `${hubUrl.replace(/\/+$/, "")}/hub/theme/${sha256}`;
-}
-
 // One download per hash for the life of the page: switching back to a hub
 // reuses it, and the URL is immutable so the browser cache covers reloads.
 const loaded = new Map<string, Promise<HubTheme>>();
 
-/** Fetch a hub's theme by its hash URL, check the hash and validate it like
+/** Fetch a hub's theme by its hash, check the hash and validate it like
  *  any other package. Rejects on any failure; the caller shows no theme then. */
-export function loadHubTheme(
-  hubUrl: string,
-  sha256: string,
-  fetchFn: (url: string) => Promise<Response>,
-): Promise<HubTheme> {
-  const url = hubThemeUrl(hubUrl, sha256);
+export function loadHubTheme(hubUrl: string, sha256: string, timeoutMs = PUBLIC_READ_TIMEOUT_MS): Promise<HubTheme> {
+  const url = `${hubUrl.replace(/\/+$/, "")}#${sha256}`;
   let p = loaded.get(url);
   if (!p) {
     p = (async () => {
-      const res = await fetchFn(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const bytes = new Uint8Array(await res.arrayBuffer());
+      const res = await publicHub(hubUrl, timeoutMs).GET("/hub/theme/{sha256}", {
+        params: { path: { sha256 } },
+        parseAs: "arrayBuffer",
+      });
+      const bytes = new Uint8Array(ok(res) as unknown as ArrayBuffer);
       if ((await sha256Hex(bytes)).toLowerCase() !== sha256.toLowerCase()) {
         throw new Error("The hub theme does not match its hash");
       }

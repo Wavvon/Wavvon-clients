@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MicOnIcon } from "../Icons";
+import { errorText } from "../../utils/hubErrorText";
 import {
   VOICE_BITS_PER_SECOND, VOICE_MAX_MS, VOICE_MIN_MS, formatClock, pickVoiceMime, voiceFileName,
 } from "../../utils/voiceMessage";
@@ -19,9 +20,13 @@ interface Recording {
 
 /** Hold to record, release to send, slide away to cancel. Space or Enter held
  *  on the focused button does the same from the keyboard. */
-export function VoiceRecordButton({ onSend, onError }: {
+export function VoiceRecordButton({ onSend, onError, disabled, disabledReason }: {
   onSend: (file: File) => Promise<void> | void;
   onError: (msg: string) => void;
+  /** Shown but inert while the place cannot send (a DM blocked by an identity conflict). */
+  disabled?: boolean;
+  /** Shown but inert with this reason as its tooltip: the hub cannot take one here. */
+  disabledReason?: string;
 }) {
   const { t } = useTranslation();
   const rec = useRef<Recording | null>(null);
@@ -76,7 +81,7 @@ export function VoiceRecordButton({ onSend, onError }: {
       if (r.cancel) return;
       if (duration < VOICE_MIN_MS) { onError(t("voice_message.too_short")); return; }
       const file = new File(r.chunks, voiceFileName(mime), { type: mime.split(";")[0] });
-      void Promise.resolve(onSend(file)).catch((e) => onError(String(e)));
+      void Promise.resolve(onSend(file)).catch((e) => onError(errorText(e)));
     };
     recorder.start(1000);
     rec.current = r;
@@ -137,9 +142,10 @@ export function VoiceRecordButton({ onSend, onError }: {
       <button
         type="button"
         className={`composer-btn${recording ? " open" : ""}`}
-        title={t("voice_message.hold")}
+        title={disabledReason ?? t("voice_message.hold")}
         aria-label={t("voice_message.hold")}
         aria-pressed={recording}
+        disabled={disabled || !!disabledReason}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}

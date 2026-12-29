@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { InviteInfo } from "../../types";
 import { useDraftSection } from "../settings/SettingsDraft";
@@ -11,6 +11,7 @@ import { useCopy } from "./useCopy";
 import { WidgetsSection } from "./widgets/WidgetsSection";
 import type { VoiceRoom } from "./widgets/WidgetPartEditors";
 import type { WidgetActions } from "./widgets/widgetModel";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 /** What the directory holds for this hub (`GET <directory>/api/hubs/<pubkey>`). */
 export interface HubDirectoryListing {
@@ -53,12 +54,13 @@ function DirectoryCard({ directoryUrl, actions, invites, onCreateInvite }: { dir
   const [saved, setSaved] = useState<Dir | null>(null);
   const [dir, setDir] = useState<Dir | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const saving = useRef(false);
 
   useEffect(() => {
     let live = true;
     actions.load().then(
       ({ hubPubkey, listing }) => {
-        if (!live) return;
+        if (!live || saving.current) return;
         const d: Dir = {
           listed: actions.listed,
           invite: listing?.invite_code ?? null,
@@ -67,7 +69,7 @@ function DirectoryCard({ directoryUrl, actions, invites, onCreateInvite }: { dir
         setSaved(d);
         setDir(d);
       },
-      (e) => { if (live) setError(e instanceof Error ? e.message : String(e)); },
+      (e) => { if (live) setError(errorText(e)); },
     );
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -79,9 +81,17 @@ function DirectoryCard({ directoryUrl, actions, invites, onCreateInvite }: { dir
     changes,
     async () => {
       if (!dir || !saved) return;
-      if (dir.listed !== saved.listed) await actions.setListed(dir.listed);
-      if (dir.listed) await actions.submit(dir.invite);
-      setSaved(dir);
+      saving.current = true;
+      try {
+        if (dir.listed !== saved.listed) {
+          await actions.setListed(dir.listed);
+          setSaved((s) => (s ? { ...s, listed: dir.listed } : s));
+        }
+        if (dir.listed) await actions.submit(dir.invite);
+        setSaved(dir);
+      } finally {
+        saving.current = false;
+      }
     },
     () => setDir(saved),
   );
@@ -115,7 +125,7 @@ function DirectoryCard({ directoryUrl, actions, invites, onCreateInvite }: { dir
           </button>
         </SettingsListRow>
       </SettingsCard>
-      {error && <p role="alert" className="error-text">{error}</p>}
+      {error && <p role="alert" className="error-text">{hubErrorText(error)}</p>}
     </div>
   );
 }

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-soundboard-set-clip-emoji"
+description = "Enables the soundboard_set_clip_emoji command without any pre-configured scope."
+commands.allow = ["soundboard_set_clip_emoji"]
+
+[[permission]]
+identifier = "deny-soundboard-set-clip-emoji"
+description = "Denies the soundboard_set_clip_emoji command without any pre-configured scope."
+commands.deny = ["soundboard_set_clip_emoji"]

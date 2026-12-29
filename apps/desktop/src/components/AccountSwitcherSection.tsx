@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { suggestBackupFilename } from "@wavvon/core";
+import { suggestBackupFilename } from "@wavvon/sdk";
 import { AccountPage, ExportIdentityModal, IdentityModal, useConfirm, type FullArchiveSectionActions } from "@wavvon/ui";
 import { AddIdentityFlow } from "./AddIdentityFlow";
-import { identityNeedsBackup, markIdentityBackedUp } from "../utils/identityBackup";
 import { useTranslation } from "react-i18next";
 import {
   listAccounts,
@@ -15,19 +14,17 @@ import {
   SWITCH_BLOCKED_COOLDOWN,
   type AccountSummary,
 } from "../accounts/store";
+import { hubErrorText } from "@wavvon/ui";
 
 // The accounts on this device, drawn by the shared AccountList and wired
 // straight into the Rust accounts.rs commands.
 interface Props {
-  onBackedUp?: () => void;
-  recoveryPhrase: string | null;
-  onShowRecovery: () => void;
   onClearLocalData: () => void;
   canExportArchive: boolean;
   archiveActions: FullArchiveSectionActions;
 }
 
-export function AccountSwitcherSection({ onBackedUp, recoveryPhrase, onShowRecovery, onClearLocalData, canExportArchive, archiveActions }: Props) {
+export function AccountSwitcherSection({ onClearLocalData, canExportArchive, archiveActions }: Props) {
   const { t } = useTranslation();
   const [accounts, setAccounts] = useState<AccountSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -37,7 +34,9 @@ export function AccountSwitcherSection({ onBackedUp, recoveryPhrase, onShowRecov
   const [exportingId, setExportingId] = useState<string | null>(null);
   const exporting = accounts.find((a) => a.id === exportingId);
 
-  // Rust opens the save dialog and encrypts: the key never enters the renderer.
+  // One account as a .wavvon-backup: the identity id, its label and its home
+  // hubs. It holds no key: importing it fills in the recovery screen
+  // (identity-control-ux.md §9). Rust opens the save dialog and encrypts.
   async function exportBackup(account: AccountSummary, passphrase: string) {
     await invoke("export_account_backup", {
       id: account.id,
@@ -45,8 +44,6 @@ export function AccountSwitcherSection({ onBackedUp, recoveryPhrase, onShowRecov
       suggestedName: suggestBackupFilename(account.label || account.id),
       filterName: t("settings.account.identity_backup.file_filter"),
     });
-    markIdentityBackedUp(account.id);
-    onBackedUp?.();
   }
 
   async function refresh() {
@@ -80,15 +77,16 @@ export function AccountSwitcherSection({ onBackedUp, recoveryPhrase, onShowRecov
     }
   }
 
+  // Removing the master device takes the controller key with it: a warning,
+  // never a refused option (identity-control-ux.md §5).
   async function handleRemove(account: AccountSummary) {
-    const unsaved = identityNeedsBackup(account);
-    const body = unsaved
-      ? `${t("settings.account.accounts.remove_unsaved_warning")} ${t("settings.account.accounts.remove_unsaved_save_first")}`
-      : `${t("settings.account.accounts.remove_body")} ${t(account.kind === "paired" ? "settings.account.accounts.remove_paired_hint" : "settings.account.accounts.remove_backed_up_hint")}`;
+    const hint = account.kind === "master"
+      ? t("settings.account.accounts.remove_master_warning")
+      : t("settings.account.accounts.remove_paired_hint");
     const confirmed = await confirm({
       title: t("settings.account.accounts.remove_title", { label: account.label ?? account.id.slice(0, 12) }),
-      body,
-      confirmLabel: t(unsaved ? "settings.account.accounts.remove_anyway" : "settings.account.accounts.remove"),
+      body: `${t("settings.account.accounts.remove_body")} ${hint}`,
+      confirmLabel: t("settings.account.accounts.remove"),
       danger: true,
     });
     if (!confirmed) return;
@@ -113,8 +111,6 @@ export function AccountSwitcherSection({ onBackedUp, recoveryPhrase, onShowRecov
     }
   }
 
-  const active = accounts.find((a) => a.is_active);
-
   return (
     <AccountPage
       accounts={accounts.map((a) => ({
@@ -123,7 +119,7 @@ export function AccountSwitcherSection({ onBackedUp, recoveryPhrase, onShowRecov
         name: a.label || a.id.slice(0, 12),
         publicKey: a.id,
         active: a.is_active,
-        exportable: a.kind === "owned",
+        exportable: true,
       }))}
       switchBlockedReason={(() => {
         const block = currentSwitchBlock();
@@ -135,16 +131,12 @@ export function AccountSwitcherSection({ onBackedUp, recoveryPhrase, onShowRecov
       onRemove={(id) => { const acc = accounts.find((x) => x.id === id); if (acc) void handleRemove(acc); }}
       onReorder={(ids) => { void reorderAccounts(ids).then(setAccounts).catch((e) => setError(String(e))); }}
       onAdd={() => setAdding(true)}
-      needsBackup={identityNeedsBackup(active)}
-      recoveryPhrase={recoveryPhrase}
-      phraseHeldElsewhere={active?.kind === "paired"}
-      onShowPhrase={onShowRecovery}
       fullArchive={{ canExport: canExportArchive, actions: archiveActions }}
       onClearLocalData={onClearLocalData}
       accountNotices={
         <>
           {dialog}
-          {error && <p className="error-text">{error}</p>}
+          {error && <p className="error-text">{hubErrorText(error)}</p>}
           {loading && <p className="muted">{t("modal.loading")}</p>}
           {exporting && (
             <ExportIdentityModal

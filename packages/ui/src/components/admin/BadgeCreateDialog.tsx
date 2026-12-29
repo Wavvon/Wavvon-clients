@@ -6,6 +6,7 @@ import { ruleUnits, toThreshold, type BadgeUnit } from "../../utils/badgeUnits";
 import { FocusTrap } from "../FocusTrap";
 import { CloseIcon } from "../Icons";
 import type { BadgeCatalogueActions } from "./BadgeCatalogueActions";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 const RULES: Exclude<BadgeRule, "manual">[] = ["member_age", "online", "messages", "active_days", "voice", "role_held"];
 
@@ -259,7 +260,7 @@ export function BadgeCreateDialog({ actions, roles, onClose, onCreated }: Props)
             </aside>
           </div>
 
-          {error && <p className="error-text" role="alert">{error}</p>}
+          {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
           <div className="badge-dialog-foot">
             <button type="button" className="btn-ghost" onClick={onClose}>{t("modal.cancel")}</button>
             <button type="button" className="btn-primary" disabled={!request || busy} onClick={() => void submit()}>

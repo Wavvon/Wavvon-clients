@@ -1,192 +1,150 @@
-import { hexToBytes, bytesToHex, masterPublicKeyHex, masterSeedHex } from "@wavvon/core";
-import { dmFetch, dmSession } from "../dmHub";
-import { fetchAllPages, LIST_CURSOR_CAP, LIST_MAX_PAGES, LIST_PAGE_SIZE } from "./paged";
-import { hubFetch, rawFetch, HubApiError } from "../http";
-import { activeSession, allSessions } from "../session";
-import { seatOf } from "../seat";
-import i18n from "@wavvon/i18n";
-import { holdsMasterSeed, loadIdentity, loadOwnDmAttachments, saveOwnDmAttachments } from "../../identity/store";
-import type { IdentityRecord } from "../../identity/store";
-import { getScoped, setScoped } from "../../utils/accountScope";
-import { checkDmPeer } from "@wavvon/ui";
-
-const PLAINTEXT_SIGNER_CERT_CAP = "dms.plaintext.signercert";
-const PLAINTEXT_V2_CAP = "dms.plaintext.v2";
+import { sendIds } from "@wavvon/core";
 import {
-  dhKeypairFromSeed,
-  encryptDm,
-  decryptDm,
-  encryptDmDr,
-  decryptDmDr,
-  initDrSession,
-  signBytes,
-  publicKeyHex,
-  dhKeySigningBytes,
-  verifyDhKeyRecord,
-  dhPinVerdict,
-  federatedPlaintextDmSigningBytes,
-  federatedPlaintextDmV2SigningBytes,
-  verifyDmEnvelopeSigner,
-  type DmEnvelope,
-  type DRSession,
-  type DrEnvelope,
-  type SubkeyCert,
-} from "@wavvon/core";
-import type { Conversation, DmMessage, DmMessageFull, Attachment } from "@shared/types";
+  DmError,
+  HubError,
+  IdentityConflictError,
+  RecipientHasNoDevicesError,
+  getHomeHubDesignation,
+  type DeviceEvent,
+  type Dms,
+  type DmMessage as SdkDmMessage,
+  type DmPlaintext,
+} from "@wavvon/sdk";
+import i18n, { refusalOf } from "@wavvon/i18n";
+import type { DmSecurityState } from "@wavvon/ui";
+import { dmClient } from "../dmHub";
+import { otherHomeHubClients } from "./identity";
+import { SESSION_RETRY } from "../hubClients";
+import { allSessions } from "../session";
+import { asHubApiError, HubApiError } from "../http";
+import { getScoped, setScoped } from "../../utils/accountScope";
+import { loadIdentity } from "../../identity/store";
+import type { Conversation, DmMessageFull, Attachment } from "@shared/types";
 
-// ---------------------------------------------------------------------------
-// Cert-chained DM attribution (decisions.md "Paired-device DMs attribute to
-// canonical via cert-chained envelopes; DH capability is a wrapped canonical
-// scalar"). Pulled out as a pure function of the identity record so the
-// paired-vs-unpaired decision is unit-testable without a network mock.
-// ---------------------------------------------------------------------------
+// Direct messages on the identity's home hub (multi-device-dms.md): every
+// linked device reads and writes every conversation. The SDK seals one body
+// per message and wraps its key for every device of both sides; this file
+// only maps its answers to the app's shapes and words.
 
-export interface DmSendAttribution {
-  /** The seed this device actually signs with — always its own. */
-  signingSeedHex: string;
-  /** Always the canonical identity — what the envelope's sender_pubkey carries. */
-  senderPubkey: string;
-  /** Attached only when this device's signing key differs from the canonical
-   *  identity (a paired device signing with its own subkey). */
-  signerCert?: SubkeyCert;
-  /** The DH scalar to use for key agreement: the unwrapped canonical scalar
-   *  for a paired device, or derived from this device's own seed otherwise. */
-  dhPriv: Uint8Array;
+async function dms(): Promise<{ dms: Dms; me: string; hubUrl: string }> {
+  const client = await dmClient();
+  const me = (await loadIdentity())?.id;
+  if (!me) throw new Error("No identity");
+  return { dms: client.dms({ canonicalPubkey: me }), me, hubUrl: client.hubUrl };
 }
 
-export function resolveDmSendAttribution(
-  identity: Pick<IdentityRecord, "seed_hex" | "canonical_pubkey" | "subkey_cert" | "canonical_dh_priv_hex">,
-): DmSendAttribution {
-  const signingSeedHex = identity.seed_hex;
-  const senderPubkey = identity.canonical_pubkey ?? publicKeyHex(signingSeedHex);
-  const dhPriv = identity.canonical_dh_priv_hex
-    ? hexToBytes(identity.canonical_dh_priv_hex)
-    : dhKeypairFromSeed(signingSeedHex).dhPriv;
-  return {
-    signingSeedHex,
-    senderPubkey,
-    signerCert: identity.subkey_cert,
-    dhPriv,
-  };
+async function onDmHub<T>(run: (d: Dms, me: string) => Promise<T>): Promise<T> {
+  const { dms: d, me, hubUrl } = await dms();
+  try {
+    return await asHubApiError(hubUrl, () => run(d, me));
+  } catch (e) {
+    throw presentable(e);
+  }
+}
+
+/** The refusals the user reads, in words. */
+function presentable(e: unknown): unknown {
+  if (e instanceof DmError) {
+    if (e.kind === "not_direct") return new Error(i18n.t("dm.not_direct"));
+    if (e.kind === "no_peer") return new Error(i18n.t("dm.encryption_warning.no_peer"));
+    if (e.kind === "peer_changed") return new Error(i18n.t("dm.encryption_warning.peer_changed"));
+    if (e.kind === "identity_conflict") return new Error(i18n.t("dm.identity_conflict.send_refused"));
+  }
+  if (e instanceof IdentityConflictError) return new Error(i18n.t("dm.identity_conflict.send_refused"));
+  if (e instanceof HubApiError) {
+    if (e.message === "no_home_hub") return new Error(i18n.t("dm.no_home_hub"));
+    if (refusalOf(e.message)?.code === "no_home_hub_of_that_master") return new Error(i18n.t("dm.home_hub_down"));
+  }
+  return e;
 }
 
 /** Which message to show for an encrypted DM this device could not read.
  *
- *  A message *we* sent is not a failure: a ratchet cannot decrypt its own
- *  envelopes, so the only readable copy is the one the sending device stashed
- *  locally. Getting here with our own pubkey as sender means this device has
- *  no such copy — it was sent from another device, or this one's storage was
- *  cleared. Both are the same fact, and neither is breakage.
- *
- *  Saying "decryption failed" for that made a known design limit look like a
- *  bug every time someone paired a second device. Someone else's message that
- *  will not open *is* a failure and still says so — as does a message whose
- *  cert chain did not verify, which this is deliberately not consulted for.
- *
- *  Returns the key rather than the text so the decision is testable without a
- *  translator. */
-export function unreadableDmKey(sender: string, mySenderPubkey: string | null): string {
-  return mySenderPubkey && sender === mySenderPubkey
-    ? "dm.own_message_other_device"
-    : "dm.decryption_failed";
+ *  A message with no slot for this device was sent before it was linked (or
+ *  before the update that gave every device its own key): only a history
+ *  transfer at linking brings those over, and that is not breakage. One that
+ *  did not verify, or will not open, is a failure and says so. */
+export function unreadableDmKey(error: Error | null, own = false): string {
+  if (error instanceof DmError) {
+    if (error.kind === "not_for_this_device" || (own && OWN_BEFORE_RECOVERY.has(error.kind))) return "dm.not_for_this_device";
+    if (error.kind === "device_blocked") return "dm.device_blocked";
+    if (error.kind === "identity_conflict") return "dm.identity_conflict.unreadable";
+  }
+  return "dm.decryption_failed";
 }
+
+/** How one's own messages sent before a recovery answer: the device is gone
+ *  and the recovery voided its certificate. */
+const OWN_BEFORE_RECOVERY = new Set(["unknown_device", "not_signed_by_sender"]);
+
+/** The failures worth reading again and telling the sender about: another
+ *  copy, or the message sent again, may open. Not a message held back until
+ *  the user accepts a key. */
+const OPEN_FAILED = new Set(["not_signed_by_sender", "decryption_failed", "no_session", "too_many_skipped", "malformed", "unknown_device"]);
 
 export async function listConversations(): Promise<Conversation[]> {
-  // The DM hub, not the active one — this is the only list read against a hub
-  // the user may not be looking at, so its capabilities come from the session
-  // `dmFetch` routes to rather than from `activeHubCapabilities`.
-  const caps = (await dmSession()).capabilities ?? null;
-  const all = await fetchAllPages<Conversation>({
-    capabilities: caps,
-    capability: LIST_CURSOR_CAP,
-    pageSize: LIST_PAGE_SIZE,
-    maxPages: LIST_MAX_PAGES,
-    cursorOf: (c) => c.id,
-    fetchPage: async (params) =>
-      (await (
-        await dmFetch(params ? `/conversations?${params}` : "/conversations")
-      ).json()) as Conversation[],
-    label: "listConversations",
-  });
-  // Direct messages are 1:1 only (decisions.md, "Direct messages are 1:1
-  // only"): a group an older hub still holds is not shown.
-  return all.filter(isDirect);
+  return (await onDmHub((d) => d.conversations())) as unknown as Conversation[];
 }
 
-function isDirect(c: Pick<Conversation, "conv_type" | "members">): boolean {
-  return c.conv_type === "dm" && c.members.length === 2;
-}
-
-/** `via` is for a person found through an alliance: they are a stranger to our
- *  hub, so it needs their hub's URL to deliver to and their master key to look
- *  their home hubs up by. */
+/** `via` is where the person was met: the hub on screen, or theirs for someone
+ *  found through an alliance. Our home hub may never have heard of them, so it
+ *  needs that address to find their keys and deliver. */
 export async function createConversation(
-  member_pubkeys: string[],
-  /** Where a member of another hub is reached; the master key when known
-   *  (the alliance People list has it, a friend record does not). */
-  via?: { hubUrl: string; masterPubkey?: string },
+  member: string,
+  via?: { hubUrl: string },
 ): Promise<Conversation> {
-  // Server contract (hub routes/dms/conversations.rs CreateConversationRequest)
-  // names the field `members`.
-  const res = await dmFetch("/conversations", {
-    method: "POST",
-    body: JSON.stringify({
-      members: member_pubkeys,
-      ...(via && { member_hubs: { [member_pubkeys[0]]: via.hubUrl } }),
-      ...(via?.masterPubkey && { member_masters: { [member_pubkeys[0]]: via.masterPubkey } }),
-    }),
-  });
-  return res.json() as Promise<Conversation>;
+  if (via) rememberPeerHub(member, via.hubUrl);
+  // Met on the home hub itself: they are local there, with no other address.
+  const { hubUrl: own } = await dms();
+  const remote = via && !sameHub(via.hubUrl, own) ? { hubUrl: via.hubUrl } : undefined;
+  return (await onDmHub((d) => d.createConversation(member, remote))) as unknown as Conversation;
 }
 
-interface RawDmMessage {
-  id: string;
-  conversation_id: string;
-  sender: string;
-  sender_name: string | null;
-  content: string | null;
-  created_at: number;
-  attachments?: Attachment[];
-  is_encrypted?: boolean;
-  encrypted_envelope?: DmEnvelope | DrEnvelope;
-  delivery_failed?: boolean;
+function sameHub(a: string, b: string): boolean {
+  return a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
 }
 
-function loadDrSession(convId: string): DRSession | null {
+/** Where a person on another hub is reached, kept so that a conversation made
+ *  again on another home hub (Wavvon-server#695) can still deliver to them. */
+const PEER_HUBS_KEY = "wavvon.dmPeerHubs";
+
+function peerHubs(): Record<string, string> {
   try {
-    const raw = getScoped(`wavvon_dr_${convId}`);
-    return raw ? (JSON.parse(raw) as DRSession) : null;
+    return JSON.parse(getScoped(PEER_HUBS_KEY) ?? "{}") as Record<string, string>;
   } catch {
-    return null;
+    return {};
   }
 }
 
-function saveDrSession(convId: string, session: DRSession): void {
-  setScoped(`wavvon_dr_${convId}`, JSON.stringify(session));
+function rememberPeerHub(member: string, hubUrl: string): void {
+  setScoped(PEER_HUBS_KEY, JSON.stringify({ ...peerHubs(), [member]: hubUrl }));
 }
 
-function emptyDrSession(): DRSession {
+/** One conversation as the DM hub has it. Exported because the WS arm that
+ *  reacts to membership changes needs the same hub the list came from. */
+export async function getConversation(conversation_id: string): Promise<Conversation> {
+  return (await onDmHub((d) => d.conversation(conversation_id))) as unknown as Conversation;
+}
+
+function present(m: SdkDmMessage, me: string): DmMessageFull {
+  const plain = m.content;
   return {
-    rk: "", cks: null, ckr: null,
-    ns: 0, nr: 0, pn: 0,
-    dhsPriv: "", dhsPub: "", dhr: null,
-    mkskipped: {},
+    id: m.id,
+    conversation_id: m.conversationId,
+    sender: m.sender,
+    sender_name: m.senderName,
+    content: plain ? plain.content : i18n.t(unreadableDmKey(m.error, m.sender === me)),
+    created_at: m.createdAt,
+    attachments: plain?.attachments,
+    is_encrypted: m.encrypted,
+    delivery_failed: m.deliveryFailed,
+    guardian: plain?.guardian,
+    poll: plain?.poll,
+    event: plain?.event,
+    sticker: plain?.sticker,
+    unopened: plain?.unreadable,
+    open_failed: m.error instanceof DmError && OPEN_FAILED.has(m.error.kind),
   };
-}
-
-// A ratchet can't decrypt its own outbound envelopes (the message keys are
-// consumed at encrypt time and the receiving chain belongs to the peer), so
-// the sender's plaintext is stashed locally at send time and read back when
-// rendering history. Desktop keeps DM history in its per-account local
-// store; this is web's minimal equivalent.
-// One localStorage key per sent encrypted DM, never pruned —
-// move into a bounded per-conversation blob if it ever matters.
-function saveOwnPlaintext(messageId: string, content: string): void {
-  try { setScoped(`wavvon_dm_own_${messageId}`, content); } catch {}
-}
-
-function loadOwnPlaintext(messageId: string): string | null {
-  return getScoped(`wavvon_dm_own_${messageId}`);
 }
 
 export async function getDmMessages(
@@ -194,91 +152,33 @@ export async function getDmMessages(
   before?: string,
   limit = 50,
 ): Promise<DmMessageFull[]> {
-  const params = new URLSearchParams({ limit: String(limit) });
-  if (before) params.set("cursor", before);
-  const res = await dmFetch(`/conversations/${conversation_id}/messages?${params}`);
-  const raw = (await res.json()) as RawDmMessage[];
+  const { me } = await dms();
+  return onDmHub(async (d) => (await d.messages(conversation_id, { limit, cursor: before })).map((m) => present(m, me)));
+}
 
-  const identity = await loadIdentity();
-  const identitySeed = identity?.seed_hex ?? null;
-  const attribution = identity ? resolveDmSendAttribution(identity) : null;
-  const dhPriv = attribution?.dhPriv ?? null;
-  const mySenderPubkey = attribution?.senderPubkey ?? null;
-
-  const unreadable = (sender: string) => i18n.t(unreadableDmKey(sender, mySenderPubkey));
-
-  const results: DmMessageFull[] = [];
-  for (const m of raw) {
-    let content = m.content ?? "";
-    // An encrypted message's attachments come from its plaintext only:
-    // anything the hub lists beside an envelope is not covered by it.
-    let attachments = m.is_encrypted ? undefined : m.attachments;
-    const ownPlaintext = m.is_encrypted ? loadOwnPlaintext(m.id) : null;
-    if (ownPlaintext !== null) {
-      content = ownPlaintext;
-      try {
-        attachments = await loadOwnDmAttachments(m.id);
-      } catch (e) {
-        console.warn("[dm] could not read our own stashed attachments:", e);
-      }
-    } else if (m.is_encrypted && m.encrypted_envelope) {
-      const env = m.encrypted_envelope;
-      // The hub relays the envelope and is not trusted with it, so every
-      // envelope is verified here, not only cert-chained ones: signed by the
-      // member the hub names as sender (directly, or through a device cert
-      // that member issued — decisions.md "Paired-device DMs attribute to
-      // canonical via cert-chained envelopes"), for this conversation.
-      const envelopeTrusted =
-        env.sender_pubkey === m.sender &&
-        env.conv_id === m.conversation_id &&
-        (!env.signer_cert || env.signer_cert.master_pubkey === env.sender_pubkey) &&
-        verifyDmEnvelopeSigner(env);
-
-      if (!envelopeTrusted) {
-        // Not `unreadable()`: this is a cert chain that did not verify, which
-        // is a trust failure and stays one even when the envelope claims our
-        // own canonical identity as sender. Softening it to "sent from
-        // another device" would be the reassuring way to hide exactly the
-        // case worth noticing.
-        content = i18n.t("dm.decryption_failed");
-      } else if ((env as DrEnvelope).v === 2 && identitySeed) {
-        try {
-          const senderDhPubHex = await fetchDhKey(m.sender) ?? "";
-          const session = loadDrSession(m.conversation_id) ?? emptyDrSession();
-          const { plaintext, attachments: files, updatedSession } = decryptDmDr(
-            env as DrEnvelope,
-            session,
-            identitySeed,
-            senderDhPubHex,
-            dhPriv ?? undefined,
-          );
-          saveDrSession(m.conversation_id, updatedSession);
-          content = plaintext;
-          attachments = files;
-        } catch {
-          content = unreadable(m.sender);
-        }
-      } else if (dhPriv) {
-        try {
-          content = decryptDm(m.conversation_id, env as DmEnvelope, dhPriv);
-        } catch {
-          content = unreadable(m.sender);
-        }
-      }
+/** The newest messages again, with `sender`'s device list asked anew. What
+ *  still does not open is read from the other home hubs: each holds its own
+ *  copy, and only an encrypted one is taken, since its signature ties it to
+ *  the sender and the message id. */
+export async function readDmsAgain(conversation_id: string, sender: string): Promise<DmMessageFull[]> {
+  await onDmHub(async (d) => { d.devices.invalidate(sender); });
+  let messages = await getDmMessages(conversation_id);
+  const { me, hubUrl } = await dms();
+  for (const client of await otherHomeHubClients(hubUrl)) {
+    if (!messages.some((m) => m.open_failed)) break;
+    try {
+      const d = client.dms({ canonicalPubkey: me });
+      d.devices.invalidate(sender);
+      const copies = new Map((await d.messages(conversation_id, { limit: 50 })).map((m) => [m.id, m]));
+      messages = messages.map((m) => {
+        const copy = m.open_failed ? copies.get(m.id) : undefined;
+        return copy?.content && copy.encrypted && copy.sender === m.sender ? present(copy, me) : m;
+      });
+    } catch {
+      // that hub does not answer, or never got the conversation: the next one
     }
-    results.push({
-      id: m.id,
-      conversation_id: m.conversation_id,
-      sender: m.sender,
-      sender_name: m.sender_name,
-      content,
-      created_at: m.created_at,
-      attachments,
-      is_encrypted: m.is_encrypted,
-      delivery_failed: m.delivery_failed,
-    });
   }
-  return results;
+  return messages;
 }
 
 export interface SendDmOptions {
@@ -286,360 +186,184 @@ export interface SendDmOptions {
    *  false abandons the send with the composer untouched.
    *
    *  Required in practice: without it this refuses rather than guessing, which
-   *  is the one direction that cannot leak. Web used to take the other one —
-   *  a recipient with no published key got a plaintext DM and no notice, and
-   *  so did anyone whose key lookup merely failed. */
+   *  is the one direction that cannot leak. */
   confirmUnencrypted?: () => Promise<boolean>;
+  /** The conversation's members. When the home hub on duty never saw the
+   *  conversation (it was made on another home hub that is now down), it is
+   *  made here under the same id, which the hub derives from the pair, and
+   *  the message goes again (Wavvon-server#695). */
+  members?: string[];
+}
+
+/** Runs `send` on the conversation; on a 404 from this hub, makes the
+ *  conversation with the other member here and runs it once more. */
+async function onConversation<T>(
+  d: Dms,
+  me: string,
+  conversationId: string,
+  members: string[] | undefined,
+  send: (id: string) => Promise<T>,
+): Promise<T> {
+  try {
+    return await send(conversationId);
+  } catch (e) {
+    const peer = members?.find((m) => m !== me);
+    if (!(e instanceof HubError) || e.status !== 404 || !peer) throw e;
+    const hubUrl = peerHubs()[peer];
+    const conv = await d.createConversation(peer, hubUrl ? { hubUrl } : undefined);
+    return send(conv.id);
+  }
+}
+
+/** Whether the hub where `peer` was met holds no home hub for them. */
+async function hasNoHomeHub(peer: string | undefined, ownHub: string): Promise<boolean> {
+  if (!peer) return false;
+  const list = await getHomeHubDesignation(peerHubs()[peer] ?? ownHub, peer, { retry: SESSION_RETRY }).catch(() => undefined);
+  return list === null || list?.hubs.length === 0;
 }
 
 export type SendDmResult = "sent" | "cancelled";
 
 export async function sendDm(
+  id: string,
   conversation_id: string,
   content: string,
   attachments?: Attachment[],
   opts?: SendDmOptions,
 ): Promise<SendDmResult> {
-  const identity = await loadIdentity();
-  if (!identity) throw new Error("No identity");
-
-  const { signingSeedHex, senderPubkey, signerCert, dhPriv } = resolveDmSendAttribution(identity);
-  const conversation = await getConversation_(conversation_id);
-
-  // A group an older hub still holds is never written to.
-  if (!isDirect(conversation)) throw new Error(i18n.t("dm.not_direct"));
-
-  // Conversation membership is keyed to the canonical pubkey, not this
-  // device's own signing key — a paired device's subkey never appears in
-  // it (see decisions.md "Paired-device DMs attribute to canonical via
-  // cert-chained envelopes").
-  const pinKey = `wavvon_dm_peer_${conversation_id}`;
-  const check = checkDmPeer(conversation.members, senderPubkey, getScoped(pinKey));
-  if ("refused" in check) throw new Error(i18n.t(`dm.encryption_warning.${check.refused}`));
-  setScoped(pinKey, check.peer);
-  const recipientPubkey = check.peer;
-
-  const sendPlaintext = async () => {
-    // A recipient on another hub only takes a plaintext DM the sender signed;
-    // unsigned, it is refused there and sits in our hub's outbox. A device
-    // signing with a key other than the one the conversation knows us by
-    // sends the cert that ties the two together -- where the hub takes it; an
-    // older hub refuses such a signature, so there it goes unsigned as before.
-    const caps = (await dmSession()).capabilities ?? [];
-    const asSelf = publicKeyHex(signingSeedHex) === senderPubkey;
-    const certOk = !asSelf && !!signerCert && caps.includes(PLAINTEXT_SIGNER_CERT_CAP);
-    // v2 signs an id and time we choose, and the members as the hub just
-    // told us, so a peer can neither replay the message nor move it into a
-    // conversation we did not pick (Wavvon-server#311).
-    const v2 = caps.includes(PLAINTEXT_V2_CAP);
-    const message_id = v2 ? crypto.randomUUID() : undefined;
-    const created_at = v2 ? Math.floor(Date.now() / 1000) : undefined;
-    const signed = v2
-      ? federatedPlaintextDmV2SigningBytes(
-          conversation_id,
-          conversation.conv_type,
-          content,
-          message_id!,
-          created_at!,
-          conversation.members,
-        )
-      : federatedPlaintextDmSigningBytes(conversation_id, conversation.conv_type, content);
-    const plaintext_signature = asSelf || certOk ? signBytes(signed, signingSeedHex) : undefined;
-    const plaintext_signer_cert = certOk ? signerCert : undefined;
-    await dmFetch(`/conversations/${conversation_id}/messages`, {
-      method: "POST",
-      body: JSON.stringify({
-        content,
-        attachments,
-        plaintext_signature,
-        plaintext_signer_cert,
-        ...(plaintext_signature && v2 ? { message_id, created_at } : {}),
-      }),
-    });
-  };
-
-  // Throws rather than answering null when the lookup itself failed — that
-  // used to read as "no key" and send the message in the clear.
-  const recipientDhPubHex = await lookupDhKey(recipientPubkey);
-  if (!recipientDhPubHex) {
-    // A real absence, and the user's call to make: the message would reach
-    // their hub readable. No callback means no consent, and no consent means
-    // no send.
-    if (!opts?.confirmUnencrypted || !(await opts.confirmUnencrypted())) {
-      return "cancelled";
+  return onDmHub(async (d, me) => {
+    try {
+      await onConversation(d, me, conversation_id, opts?.members, (conv) => d.send(conv, { content, attachments }, { id }));
+      return "sent";
+    } catch (e) {
+      // A real absence of any device of the peer, and the user's call to
+      // make: the message would reach their hub readable. A lookup that
+      // merely failed is another error and is never offered the clear path.
+      if (!(e instanceof RecipientHasNoDevicesError)) throw e;
     }
-    await sendPlaintext();
+    if (!opts?.confirmUnencrypted) return "cancelled";
+    if (await hasNoHomeHub(opts.members?.find((m) => m !== me), (await dmClient()).hubUrl)) throw new Error(i18n.t("dm.no_home_hub"));
+    if (!(await opts.confirmUnencrypted())) return "cancelled";
+    await onConversation(d, me, conversation_id, opts?.members, (conv) => d.sendPlaintext(conv, content, attachments, { id }));
     return "sent";
-  }
-
-  let drSession = loadDrSession(conversation_id);
-  if (!drSession) {
-    drSession = initDrSession(conversation_id, signingSeedHex, recipientDhPubHex, dhPriv);
-  }
-  const { envelope: drEnvelope, updatedSession } = encryptDmDr(
-    conversation_id,
-    { content, attachments },
-    drSession,
-    signingSeedHex,
-    senderPubkey,
-    signerCert,
-  );
-  saveDrSession(conversation_id, updatedSession);
-
-  const res = await dmFetch(`/conversations/${conversation_id}/messages`, {
-    method: "POST",
-    // Attachments are inside the envelope; listing them here too would hand
-    // the hub the files in the clear.
-    body: JSON.stringify({ encrypted_envelope: drEnvelope }),
   });
-  await stashOwnCopy(res, content, attachments);
-  return "sent";
 }
 
-// Stash own plaintext for history rendering — a ratchet can't decrypt
-// its own outbound envelopes (see saveOwnPlaintext).
-async function stashOwnCopy(res: Response, content: string, attachments?: Attachment[]): Promise<void> {
-  try {
-    const created = (await res.json()) as { id?: string };
-    if (created.id) {
-      saveOwnPlaintext(created.id, content);
-      if (attachments?.length) await saveOwnDmAttachments(created.id, attachments);
+/** A message that must go encrypted or not at all (a guardian invitation or
+ *  its answer: the signature in it is for the other side only). */
+export async function sendDmMessage(
+  conversation_id: string,
+  plaintext: DmPlaintext,
+  noDevicesKey = "identity.guardian_invite.no_devices",
+): Promise<number> {
+  const sent = await sendIds.send(`dm-item/${conversation_id}`, plaintext, (id) => onDmHub(async (d) => {
+    try {
+      return await d.send(conversation_id, plaintext, { id });
+    } catch (e) {
+      if (e instanceof RecipientHasNoDevicesError) return null;
+      throw e;
     }
-  } catch (e) {
-    // The message is sent; only our own readable copy is missing, and the
-    // symptom is this message reading "you sent this from another device"
-    // in history. Worth a line rather than nothing.
-    console.warn("[dm] sent, but could not stash our own plaintext copy:", e);
-  }
+  }));
+  if (!sent) throw new Error(i18n.t(noDevicesKey));
+  return sent.createdAt;
 }
 
-/** One conversation as the DM hub has it. Exported because the WS arm that
- *  reacts to membership changes needs the same hub the list came from. */
-export async function getConversation(conversation_id: string): Promise<Conversation> {
-  const res = await dmFetch(`/conversations/${conversation_id}`);
-  return (await res.json()) as Conversation;
-}
+// ---- what the conversation shows about devices (multi-device-dms.md §7) ----
 
-async function getConversation_(conversation_id: string): Promise<Conversation> {
-  const res = await dmFetch(`/conversations/${conversation_id}`);
-  return (await res.json()) as Conversation;
-}
+type Notice = DmSecurityState["notices"][number];
+const NOTICE_KEY = "wavvon:dm_notices";
+const NOTICE_CAP = 50;
 
-const dhKeyCache = new Map<string, { hex: string; ts: number }>();
-
-/** A peer's DH key differs from the one remembered for them. Nothing is
- *  encrypted to it until the user accepts it (`acceptDhKey`). */
-export class DhKeyChangedError extends Error {
-  constructor(readonly pubkey: string, readonly dhPubkeyHex: string) {
-    super("dh_key_changed");
-  }
-}
-
-const DH_PINS_KEY = "wavvon_dh_pins";
-
-function loadDhPins(): Record<string, string> {
+function noticeStore(accountId: string): Record<string, Notice[]> {
   try {
-    return JSON.parse(getScoped(DH_PINS_KEY) ?? "{}") as Record<string, string>;
+    return JSON.parse(localStorage.getItem(`wavvon:acct:${accountId}:${NOTICE_KEY}`) ?? "{}") as Record<string, Notice[]>;
   } catch {
     return {};
   }
 }
 
-function saveDhPin(pubkey: string, dhPubkeyHex: string): void {
-  setScoped(DH_PINS_KEY, JSON.stringify({ ...loadDhPins(), [pubkey]: dhPubkeyHex }));
+const noticeListeners = new Set<(identityId: string) => void>();
+
+/** Called when a notice is recorded for `identityId`'s conversations. */
+export function onDmNotice(fn: (identityId: string) => void): () => void {
+  noticeListeners.add(fn);
+  return () => noticeListeners.delete(fn);
 }
 
-/** The signed record the hub holds for `pubkey`, verified, with no pin
- *  check. Null when none is published. */
-async function fetchVerifiedDhKey(pubkey: string, hub_url?: string): Promise<string | null> {
-  const base = hub_url ?? activeSession().hub_url;
-  let res: Response;
+function recordNotice(accountId: string, identityId: string, notice: Omit<Notice, "id" | "at">): void {
+  const all = noticeStore(accountId);
+  const list = [...(all[identityId] ?? []), { ...notice, id: crypto.randomUUID(), at: Math.floor(Date.now() / 1000) }].slice(-NOTICE_CAP);
+  all[identityId] = list;
   try {
-    res = await rawFetch(`${base}/identity/${pubkey}/dh-key`);
-  } catch (e) {
-    if (e instanceof HubApiError && e.status === 404) return null;
-    throw e;
-  }
-  const record = (await res.json()) as {
-    dh_pubkey_hex: string;
-    signature_hex: string;
-  };
-  // A key its owner did not sign is one the hub may have swapped in. Refused
-  // rather than read as "no key": a DM must not go out in the clear because
-  // a hub tampered with the record.
-  if (!verifyDhKeyRecord(pubkey, record.dh_pubkey_hex, record.signature_hex)) {
-    throw new Error("dh_key_signature_invalid");
-  }
-  return record.dh_pubkey_hex;
-}
-
-/** The user checked with the peer and accepts the key the hub now holds. */
-export async function acceptDhKey(pubkey: string): Promise<void> {
-  const hex = await fetchVerifiedDhKey(pubkey);
-  if (!hex) return;
-  saveDhPin(pubkey, hex);
-  dhKeyCache.set(pubkey, { hex, ts: Date.now() });
-}
-
-/** The 1:1 peer whose key changed since we pinned it, for the warning shown
- *  on opening a conversation; null otherwise. A failed lookup is not a
- *  change: sending checks again and refuses then. */
-export async function dmPeerKeyChanged(conversation: Pick<Conversation, "conv_type" | "members">): Promise<string | null> {
-  const identity = await loadIdentity();
-  if (!identity) return null;
-  const { senderPubkey } = resolveDmSendAttribution(identity);
-  const peer = conversation.members.find((m) => m !== senderPubkey);
-  if (!peer) return null;
-  try {
-    await lookupDhKey(peer);
-    return null;
-  } catch (e) {
-    return e instanceof DhKeyChangedError ? peer : null;
-  }
-}
-const DH_CACHE_TTL = 24 * 60 * 60 * 1000;
-
-/** Null means the hub answered and this identity has published no DH key.
- *  Anything else — a 429 off the shared limiter, a hub mid-restart, no
- *  network — throws, because the caller that matters treats null as "cannot
- *  encrypt" and a failed lookup is not that. */
-export async function lookupDhKey(
-  pubkey: string,
-  hub_url?: string,
-): Promise<string | null> {
-  const cached = dhKeyCache.get(pubkey);
-  if (cached && Date.now() - cached.ts < DH_CACHE_TTL) return cached.hex;
-
-  const hex = await fetchVerifiedDhKey(pubkey, hub_url);
-  if (!hex) return null;
-  const pins = loadDhPins();
-  const verdict = dhPinVerdict(pins[pubkey], hex);
-  if (verdict === "changed") throw new DhKeyChangedError(pubkey, hex);
-  if (verdict === "new") saveDhPin(pubkey, hex);
-  dhKeyCache.set(pubkey, { hex, ts: Date.now() });
-  return hex;
-}
-
-/** The lenient reading, for callers where a missing key means "skip this
- *  peer" and a failed lookup means the same thing in practice — voice key
- *  distribution drops a participant either way and retries on the next
- *  rekey. Never use it to decide whether to encrypt a message. */
-export async function fetchDhKey(
-  pubkey: string,
-  hub_url?: string,
-): Promise<string | null> {
-  try {
-    return await lookupDhKey(pubkey, hub_url);
+    localStorage.setItem(`wavvon:acct:${accountId}:${NOTICE_KEY}`, JSON.stringify(all));
   } catch {
-    return null;
+    // storage full: the notice is shown this session only
   }
-}
-
-/** Publish guard (decisions.md "DH capability via a wrapped canonical
- *  scalar"): only a device holding the canonical signing seed may publish —
- *  i.e. its own pubkey IS the canonical identity the hub attributes it to.
- *  A paired device (whose signing pubkey differs from canonical) must skip
- *  publish; the primary device already published the canonical DH key for
- *  this identity, and a paired device signing as itself would publish the
- *  wrong (non-canonical) DH key under the canonical pubkey's URL — it can't
- *  actually do so anyway (the hub verifies the record's signature against
- *  the canonical pubkey), but skipping client-side avoids a wasted round
- *  trip and a confusing rejection.
- */
-export function canPublishDhKey(
-  identity: Pick<IdentityRecord, "seed_hex" | "canonical_pubkey">,
-): boolean {
-  const myPubkeyHex = publicKeyHex(identity.seed_hex);
-  return !identity.canonical_pubkey || identity.canonical_pubkey === myPubkeyHex;
-}
-
-/** The signed record itself, plus where it goes. Null when this device may
- *  not publish (a paired device — see `canPublishDhKey`). */
-async function dhKeyRecord(seatedAs?: string): Promise<{ path: string; body: string } | null> {
-  const identity = await loadIdentity();
-  if (!identity) throw new Error("No identity");
-  return dhKeyRecordFor(identity, seatedAs);
-}
-
-/** `dhKeyRecord` without the storage read, for a given identity. */
-export function dhKeyRecordFor(
-  identity: Pick<IdentityRecord, "seed_hex" | "canonical_pubkey" | "subkey_cert">,
-  seatedAs?: string,
-): { path: string; body: string } | null {
-  const seedHex = identity.seed_hex;
-  const { dhPub } = dhKeypairFromSeed(seedHex);
-  const dhPubkeyHex = bytesToHex(dhPub);
-  const myPubkeyHex = publicKeyHex(seedHex);
-  // A record must be signed by the key the hub knows us by. With no hub to
-  // ask, fall back to the account-wide guess.
-  const seat = seatedAs ?? (canPublishDhKey(identity) ? myPubkeyHex : null);
-  if (!seat) return null;
-  if (seat === myPubkeyHex) {
-    return {
-      path: `/identity/${myPubkeyHex}/dh-key`,
-      body: JSON.stringify({
-        dh_pubkey_hex: dhPubkeyHex,
-        signature_hex: signBytes(dhKeySigningBytes(myPubkeyHex, dhPubkeyHex), seedHex),
-      }),
-    };
-  }
-  // Seated under the master (a hub that met us with a cert, or any farm).
-  // Only the device holding the master's entropy can sign for it.
-  if (!holdsMasterSeed(identity) || seat !== masterPublicKeyHex(seedHex)) return null;
-  return {
-    path: `/identity/${seat}/dh-key`,
-    body: JSON.stringify({
-      dh_pubkey_hex: dhPubkeyHex,
-      signature_hex: signBytes(dhKeySigningBytes(seat, dhPubkeyHex), masterSeedHex(seedHex)),
-    }),
-  };
+  for (const fn of noticeListeners) fn(identityId);
 }
 
 /**
- * Publish our DH key on every hub we hold a session with, each under the
- * pubkey that hub seated us as (as desktop's `publish_dh_key` does). A sender
- * looks the key up on their own hub, so it has to exist on every hub we use,
- * not only the active one or the DM hub. Without it voice key distribution
- * skips us and DMs to us cannot be encrypted.
+ * Turns the SDK's device notices into lines in the conversations they concern:
+ * a device appeared or went, an identity was recovered (a transfer shows
+ * nothing to contacts). Own devices are recorded under the own identity and
+ * shown in every conversation.
  */
-export async function publishDhKey(): Promise<void> {
-  const sessions = allSessions().filter((s) => s.token && !s.refusal && s.scope !== "lobby");
-  await Promise.all(sessions.map(async (s) => {
-    try {
-      const record = await dhKeyRecord(await seatOf(s));
-      if (!record) return;
-      await rawFetch(`${s.hub_url}${record.path}`, {
-        method: "PUT",
-        headers: { Authorization: `Bearer ${s.token}` },
-        body: record.body,
+export function recordDeviceEvent(accountId: string, e: DeviceEvent): void {
+  switch (e.type) {
+    case "device_added":
+      recordNotice(accountId, e.identityId, { kind: "device_added", own: e.own, label: e.record.label });
+      break;
+    case "device_removed":
+      recordNotice(accountId, e.identityId, { kind: "device_removed", own: e.own, label: e.label, reason: e.reason, idleDays: e.idleDays });
+      break;
+    case "identity_changed":
+      if (e.kind === "recovery") recordNotice(accountId, e.identityId, {
+        kind: "recovered",
+        own: e.own,
+        vouchedBy: e.vouchedBy,
+        vouchedByName: e.vouchedBy ? allSessions().find((s) => s.hub_pubkey === e.vouchedBy)?.hub_name : undefined,
       });
-    } catch {
-      // One unreachable hub must not stop the others; the next session
-      // (re)start publishes again.
-    }
-  }));
+      break;
+    case "device_key_changed":
+      recordNotice(accountId, e.identityId, { kind: "key_changed", own: e.own, label: e.label });
+      break;
+    default:
+      break;
+  }
 }
 
 /**
- * Publish the same record to a hub we are not a member of, with the
- * voice-only token that let us in.
- *
- * The other half of the rule above, for the one case where "every hub we
- * actually use" includes a hub we never joined: in an alliance voice room our
- * peers are members of the *owning* hub and look our key up there. Without
- * this the room is one-directional — they hear us (we can read their keys and
- * wrap for them) and we hear nothing, because nobody can wrap for a key that
- * is not published where they are looking. The hub's visitor allowlist has
- * carried both DH routes from the start for exactly this
- * (auth/middleware.rs, `ALLIANCE_VOICE_ALLOWED_PATHS`); no client ever used
- * the publish half.
+ * What the conversation's banner and notice lines show: whether the peer's
+ * identity is in conflict (two transfers: the whole conversation is blocked),
+ * which devices are left out because their key changed (only those, until
+ * accepted), and the notices about the peer's and our own devices. A failed
+ * lookup blocks nothing here: sending checks again and refuses then.
  */
-export async function publishDhKeyTo(hubUrl: string, token: string, seatedAs?: string): Promise<void> {
-  const record = await dhKeyRecord(seatedAs);
-  if (!record) return;
-  await rawFetch(`${hubUrl}${record.path}`, {
-    method: "PUT",
-    headers: { Authorization: `Bearer ${token}` },
-    body: record.body,
-  });
+export async function dmSecurityState(conversation: Pick<Conversation, "id" | "members" | "conv_type">): Promise<DmSecurityState> {
+  const { dms: d, me } = await dms();
+  const peer = conversation.members.find((m) => m !== me) ?? null;
+  const all = noticeStore(me);
+  const notices = [...(peer ? (all[peer] ?? []) : []), ...(all[me] ?? [])].sort((a, b) => a.at - b.at);
+  const state: DmSecurityState = { peer, conflict: false, blockedDevices: [], notices };
+  for (const id of peer ? [peer, me] : [me]) {
+    try {
+      const list = await d.devices.list(id);
+      for (const dev of list.devices) {
+        if (dev.blocked) state.blockedDevices.push({ identityId: id, deviceId: dev.record.device_id, label: dev.record.label, own: id === me });
+      }
+    } catch (e) {
+      if (e instanceof IdentityConflictError && id === peer) state.conflict = true;
+    }
+  }
+  return state;
+}
+
+/** The user checked with the peer out of band and accepts the identity served now. */
+export async function acceptIdentityHead(identityId: string): Promise<void> {
+  await onDmHub((d) => d.acceptIdentityHead(identityId));
+}
+
+/** The user checked and accepts one device's new key. */
+export async function acceptDeviceKey(identityId: string, deviceId: string): Promise<void> {
+  await onDmHub((d) => d.acceptDeviceKey(identityId, deviceId));
 }

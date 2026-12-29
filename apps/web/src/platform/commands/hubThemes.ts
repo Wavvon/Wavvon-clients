@@ -1,8 +1,9 @@
 import type { HubThemeEntry, HubThemeRef } from "@wavvon/ui";
-import { hubFetch } from "../http";
+import { hubCall } from "../http";
 import { getActiveHubId, getSession, setSession } from "../session";
 
-const ZIP = { "Content-Type": "application/zip" };
+const asBytes = (b: Uint8Array) => b as never;
+const keepBody = (b: unknown) => b as BodyInit;
 
 // The session carries the theme the client applies; a change to the theme in
 // use updates it at once instead of waiting for the next `/info` refresh.
@@ -16,30 +17,39 @@ function rememberInUse(entries: HubThemeEntry[]): void {
 }
 
 export async function listHubThemes(): Promise<HubThemeEntry[]> {
-  const entries = (await (await hubFetch("/hub/themes")).json()) as HubThemeEntry[];
+  const entries = (await hubCall((rest) => rest.GET("/hub/themes"))) as HubThemeEntry[];
   rememberInUse(entries);
   return entries;
 }
 
 export async function fetchHubThemePackage(id: string): Promise<Uint8Array> {
-  const res = await hubFetch(`/hub/themes/${encodeURIComponent(id)}/package`);
-  return new Uint8Array(await res.arrayBuffer());
+  const buf = await hubCall((rest) =>
+    rest.GET("/hub/themes/{id}/package", { params: { path: { id } }, parseAs: "arrayBuffer" }),
+  );
+  return new Uint8Array(buf as unknown as ArrayBuffer);
 }
 
 export async function createHubTheme(bytes: Uint8Array): Promise<HubThemeEntry> {
-  const res = await hubFetch("/hub/themes", { method: "POST", headers: ZIP, body: bytes as BodyInit });
-  return (await res.json()) as HubThemeEntry;
+  return (await hubCall((rest) =>
+    rest.POST("/hub/themes", { body: asBytes(bytes), bodySerializer: keepBody, headers: { "Content-Type": "application/zip" } }),
+  )) as HubThemeEntry;
 }
 
 export async function publishHubTheme(id: string, bytes: Uint8Array): Promise<HubThemeEntry> {
-  const res = await hubFetch(`/hub/themes/${encodeURIComponent(id)}`, { method: "PUT", headers: ZIP, body: bytes as BodyInit });
-  return (await res.json()) as HubThemeEntry;
+  return (await hubCall((rest) =>
+    rest.PUT("/hub/themes/{id}", {
+      params: { path: { id } },
+      body: asBytes(bytes),
+      bodySerializer: keepBody,
+      headers: { "Content-Type": "application/zip" },
+    }),
+  )) as HubThemeEntry;
 }
 
 export async function setHubThemeInUse(id: string): Promise<void> {
-  await hubFetch(`/hub/themes/${encodeURIComponent(id)}/use`, { method: "PUT" });
+  await hubCall((rest) => rest.PUT("/hub/themes/{id}/use", { params: { path: { id } } }));
 }
 
 export async function removeHubTheme(id: string): Promise<void> {
-  await hubFetch(`/hub/themes/${encodeURIComponent(id)}`, { method: "DELETE" });
+  await hubCall((rest) => rest.DELETE("/hub/themes/{id}", { params: { path: { id } } }));
 }

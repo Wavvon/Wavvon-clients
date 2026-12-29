@@ -1,6 +1,6 @@
 ---
 name: voice-e2e
-description: Drive two web clients into a voice channel against a local hub and prove audio actually flowed end to end — Chromium flags, hub requirements, and the instrumentation that distinguishes "connected" from "audible". Use when testing, debugging or verifying voice, WebTransport, soundboard or the audio pipeline.
+description: Drive two web clients into a voice channel against a local hub and prove audio actually flowed end to end — Chromium flags, hub requirements, and the instrumentation that distinguishes "connected" from "audible". Use when testing, debugging or verifying voice, WebRTC, soundboard or the audio pipeline.
 ---
 
 # Two-client voice, end to end
@@ -9,6 +9,16 @@ Voice is the feature where "it connected" and "it worked" are different
 statements, and where a unit suite tells you nothing. This recipe caught five
 bugs no test suite saw. Start from the `run-web` skill for the dev server and the
 Playwright setup; this file covers what is different about voice.
+
+## Start from the specs that exist
+
+The recipe below is already automated in `apps/web/e2e/live/`, and each spec
+measures what arrived, not what the roster says: `62-voice-datagram` (audio
+unsealed and decoded), `64-screen-share-frames`, `65-camera-frames`,
+`66-soundboard-audio`, `80-screen-share-late-viewer`,
+`96-voice-without-home-hub`. Desktop against web is `e2e/desktop/04` and `06`.
+Launch recipes: the README in each folder. Write a new driver only for what
+they don't cover.
 
 ## Chromium flags — all three are required
 
@@ -30,18 +40,15 @@ permission prompt, so no click is needed to grant mic access.
 
 ## Hub requirements
 
-Voice needs a hub with a public URL: `WAVVON_PUBLIC_URL=http://localhost:3000`.
-Without it `/info.voice_wt_url` is **null** and clients cannot connect voice at
-all — everything else about the hub works fine, which is what makes this
-confusing. See the `run-hub` skill in the Wavvon-server repo.
-
-Sanity check before driving anything:
+The hub must list `voice.webrtc` in `/info` capabilities. A client on another
+machine also needs `WAVVON_PUBLIC_URL` set to an address it can reach. See the
+`run-hub` skill in the Wavvon-server repo.
 
 ```bash
-curl -s http://localhost:3000/info | grep -o '"voice_wt_url":[^,]*'
+curl -s http://localhost:3000/info | grep -o '"voice.webrtc"'
 ```
 
-The relay is **UDP 3001** (WebTransport/QUIC). If it isn't reachable, voice
+The relay is **UDP 3001** (WebRTC data channels). If it isn't reachable, voice
 fails and nothing else does.
 
 ## Two clients
@@ -77,7 +84,7 @@ the receiver with a healthy session means the failure is downstream of transport
 
 Two more wrappers worth having in place from the start:
 
-- **`window.WebTransport`** — subclass it and log the session URL, `ready` and `closed`. This separates "never opened a session" from "opened and then dropped", which look identical from the UI.
+- **`window.RTCPeerConnection`** — subclass it and log `connectionState` changes. This separates "never connected" from "connected and then dropped", which look identical from the UI.
 - **`WebSocket.prototype.send`** and the `message` listener — tally message types. Voice key exchange rides the WebSocket, so this is how you see whether `voice_key_offer` / `voice_key_received` actually flowed. A silent key exchange is a silent voice channel.
 
 ## Gotchas
@@ -90,6 +97,6 @@ Two more wrappers worth having in place from the start:
 
 ## What to report
 
-`__play` counts per side, whether the WebTransport session opened and stayed
+`__play` counts per side, whether the peer connection opened and stayed
 open, which WebSocket message types were seen, and the console error list. "Voice
 works" without those numbers is not a verification — say what you measured.

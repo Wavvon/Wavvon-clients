@@ -14,6 +14,9 @@ import { CloseIcon } from "../Icons";
 import { FormerMemberCard } from "./FormerMemberCard";
 import { CrestMark } from "./CrestMark";
 import { MemberBadgeChip } from "./MemberBadgeChip";
+import { hubMark, hubStanding } from "../../utils/hubTrust";
+import type { HubStanding, HubTrustControl } from "../../utils/hubTrust";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 const ACTIVITIES_MAX = 500;
 
@@ -26,7 +29,9 @@ const trimToNull = (s: string) => {
  * degrade gracefully when omitted: no `listRoleCategories` → flat role list;
  * no `saveMyProfile` → view-only own-profile fields. */
 export interface UserProfileCardActions {
-  getUserProfile: (pubkey: string) => Promise<UserProfile>;
+  /** `channelId` is the channel the person was met in: it is how someone from
+   *  an allied hub is found. */
+  getUserProfile: (pubkey: string, channelId?: string) => Promise<UserProfile>;
   /** Moderator's Unban on a former member's card. Omit unless the viewer may unban. */
   unbanUser?: (pubkey: string) => Promise<void>;
   listRoleCategories?: (hubId: string) => Promise<RoleCategory[]>;
@@ -34,6 +39,32 @@ export interface UserProfileCardActions {
     hubId: string,
     fields: { status_message: string | null; bio: string | null; activities: string | null },
   ) => Promise<void>;
+  /** The viewer's trusted and distrusted hubs, to mark each badge by the hub
+   *  that signed it. Omit and badges show unmarked. */
+  hubTrust?: ProfileHubTrust;
+}
+
+export interface ProfileHubTrust extends HubTrustControl {
+  /** The name the viewer knows a hub by, from its key. */
+  hubName: (pubkey: string) => string | null;
+}
+
+/** "You trust: A, B" and "You distrust: C" under the badges, for the hubs
+ *  among `issuers` on each list; nothing for a hub on neither. */
+function TrustLines({ issuers, control }: { issuers: string[]; control: ProfileHubTrust }) {
+  const { t } = useTranslation();
+  const names = (standing: HubStanding) => [...new Set(issuers)]
+    .filter((k) => hubStanding(control.trust, k) === standing)
+    .map((k) => hubMark(control.trust, k)?.label || control.hubName(k) || k.slice(0, 8));
+  const trusted = names("trusted");
+  const distrusted = names("distrusted");
+  if (trusted.length === 0 && distrusted.length === 0) return null;
+  return (
+    <div className="badge-trust-lines">
+      {trusted.length > 0 && <p>{t("user.profile.you_trust", { hubs: trusted.join(", ") })}</p>}
+      {distrusted.length > 0 && <p>{t("user.profile.you_distrust", { hubs: distrusted.join(", ") })}</p>}
+    </div>
+  );
 }
 
 interface Props {
@@ -42,10 +73,18 @@ interface Props {
   myPubkey?: string | null;
   activeHubId?: string | null;
   actions: UserProfileCardActions;
+  /** The channel the card was opened from. */
+  channelId?: string;
+  /** The hub they are a member of, when it is not the open one. */
+  fromHub?: string | null;
+  /** The alliance role the shared channel lists them under. */
+  allianceRole?: string | null;
   onClose: () => void;
   /** Resolves a key to a member's name, for "by whom" on a former member's card. */
   memberName?: (pubkey: string) => string | null;
   onStartConversation?: (pubkey: string) => void;
+  /** Why a message cannot be sent now: the button shows disabled with it. */
+  messageUnavailable?: string;
 }
 
 // Categories rarely change and are shared by every profile card opened
@@ -65,7 +104,7 @@ function loadRoleCategories(hubId: string, listRoleCategories: (hubId: string) =
   return cached;
 }
 
-export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClose, memberName, onStartConversation }: Props) {
+export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, channelId, fromHub, allianceRole, onClose, memberName, onStartConversation, messageUnavailable }: Props) {
   useCloseOnEscape(onClose);
   const { t } = useTranslation();
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -124,14 +163,14 @@ export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClos
       await actions.saveMyProfile(activeHubId, fields);
       setProfile((p) => (p ? { ...p, ...fields } : p));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setSaving(false);
     }
   }
 
   useEffect(() => {
-    actions.getUserProfile(pubkey)
+    actions.getUserProfile(pubkey, channelId)
       .then(setProfile)
       .catch((e) => setError(String(e)));
     if (activeHubId && actions.listRoleCategories) {
@@ -162,12 +201,12 @@ export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClos
         <button
           onClick={onClose}
           aria-label={t("user.profile.close")}
-          style={{ position: "absolute", top: 10, right: 12, zIndex: 2, background: "rgba(0,0,0,0.3)", border: "none", cursor: "pointer", fontSize: 18, lineHeight: 1, color: "#fff", borderRadius: "var(--r-pill)", width: 26, height: 26 }}
-        >
+          style={{ position: "absolute", top: 10, right: 12, zIndex: 2, background: "rgba(0,0,0,0.3)", border: "none", cursor: "pointer", fontSize: 18, lineHeight: 1, color: "#fff", borderRadius: "var(--r-pill)", width: 26, height: 26, minWidth: 0, padding: 0, display: "inline-flex", alignItems: "center", justifyContent: "center" }}
+        >
           <CloseIcon size={13} />
         </button>
 
-        {error && <p style={{ color: "var(--danger)", padding: 24 }}>{error}</p>}
+        {error && <p style={{ color: "var(--danger)", padding: 24 }}>{hubErrorText(error)}</p>}
 
         {!profile && !error && (
           <p className="muted" style={{ textAlign: "center", padding: 24 }}>
@@ -226,17 +265,26 @@ export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClos
               >
                 {pubkey.slice(0, 16)}…{pubkey.slice(-8)}
               </div>
+              {fromHub && <div className="muted" style={{ fontSize: "var(--text-sm)" }}>{t("user.profile.from_hub", { hub: fromHub })}</div>}
+              {allianceRole && <div className="muted" style={{ fontSize: "var(--text-sm)" }}>{t("user.profile.alliance_role", { role: allianceRole })}</div>}
               {profile.crest && <div className="profile-card-crest"><CrestMark crest={profile.crest} size={24} /></div>}
             </div>
 
             {onStartConversation && myPubkey !== pubkey && (
               <button
                 className="btn-primary"
+                disabled={!!messageUnavailable}
+                title={messageUnavailable}
                 onClick={() => onStartConversation(pubkey)}
               >
                 {t("user.profile.message")}
               </button>
             )}
+            {profile.unreachable_hub !== undefined ? (
+              <p role="status" className="muted" style={{ fontSize: "var(--text-sm)", margin: 0 }}>
+                {t("user.profile.hub_unreachable", { hub: profile.unreachable_hub })}
+              </p>
+            ) : (<>
             <div style={{ fontSize: "var(--text-sm)", color: "var(--text-muted)" }}>
               {t("user.profile.joined", { date: formatRelative(profile.joined_at) })}
             </div>
@@ -300,8 +348,22 @@ export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClos
                     <div>
                       <div className="profile-section-label">{t("user.profile.badges")}</div>
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-                        {profile.badges.map((b) => <MemberBadgeChip key={b.id} badge={b} />)}
+                        {profile.badges.map((b) => {
+                          const trust = myPubkey !== pubkey && activeHubId ? actions.hubTrust : undefined;
+                          const issuer = activeHubId ?? "";
+                          const hubName = trust?.hubName(issuer) ?? undefined;
+                          return (
+                            <MemberBadgeChip
+                              key={b.id}
+                              badge={b}
+                              hubName={hubName}
+                              standing={trust ? hubStanding(trust.trust, issuer) : null}
+                              onMark={trust ? (s) => trust.mark({ pubkey: issuer, label: hubMark(trust.trust, issuer)?.label ?? hubName }, s) : undefined}
+                            />
+                          );
+                        })}
                       </div>
+                      {myPubkey !== pubkey && activeHubId && actions.hubTrust && <TrustLines issuers={[activeHubId]} control={actions.hubTrust} />}
                     </div>
                   )}
                 </>
@@ -331,7 +393,7 @@ export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClos
               {tab === "hubs" && (
                 // The hub gates this to empty when the member hides it, so a
                 // non-empty list means they chose to show it.
-                profile.favorite_hubs.length > 0 ? (
+                profile.favorite_hubs?.length ? (
                   <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                     {profile.favorite_hubs.map((h) => (
                       <div key={h.url} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "var(--text-sm)" }}>
@@ -351,6 +413,7 @@ export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClos
                 )
               )}
             </div>
+            </>)}
 
             {dirty && (
               <div className="settings-row" style={{ gap: "var(--space-2)", alignItems: "center" }}>

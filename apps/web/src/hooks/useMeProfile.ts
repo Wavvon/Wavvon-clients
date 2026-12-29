@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { hubFetch, fetchAllUsers, getActiveHubId, HubApiError } from "@platform";
+import { getMe, patchMe, fetchAllUsers, getActiveHubId, HubApiError } from "@platform";
 import { loadDefaultProfile, saveDefaultProfile, type DefaultProfile } from "../utils/profiles";
 import type { MeInfo, User } from "@shared/types";
 
@@ -21,9 +21,7 @@ export function useMeProfile({ meInfo, setMeInfo, setUsers, activeHubId, showHub
   // scoped storage at use time — no App state to go stale.
   async function handleUpdateHubProfile(profile: DefaultProfile) {
     try {
-      await hubFetch("/me", {
-        method: "PATCH",
-        body: JSON.stringify({
+      await patchMe({
           display_name: profile.display_name,
           avatar: profile.avatar ?? "",
           bio: profile.bio ?? "",
@@ -36,9 +34,8 @@ export function useMeProfile({ meInfo, setMeInfo, setUsers, activeHubId, showHub
           favorite_hubs: profile.favorite_hubs,
           show_hubs: profile.show_hubs,
           birthday: profile.birthday ?? "",
-        }),
       });
-      hubFetch("/me").then((r) => r.json() as Promise<MeInfo>).then(setMeInfo).catch(() => {});
+      getMe().then(setMeInfo).catch(() => {});
       fetchAllUsers().then(setUsers).catch(() => {});
     } catch (e) {
       showHubError(e instanceof HubApiError ? e.message : String(e));
@@ -49,7 +46,7 @@ export function useMeProfile({ meInfo, setMeInfo, setUsers, activeHubId, showHub
   // session); App only needs to refresh its active-hub mirrors afterwards.
   function handleHubProfileSaved(hubId: string) {
     if (hubId !== activeHubId) return;
-    hubFetch("/me").then((r) => r.json() as Promise<MeInfo>).then(setMeInfo).catch(() => {});
+    getMe().then(setMeInfo).catch(() => {});
     fetchAllUsers().then(setUsers).catch(() => {});
   }
 
@@ -66,17 +63,17 @@ export function useMeProfile({ meInfo, setMeInfo, setUsers, activeHubId, showHub
     if (loadDefaultProfile()) return;
     saveDefaultProfile({
       display_name: meInfo.display_name,
-      avatar: meInfo.avatar,
-      bio: meInfo.bio,
-      pronouns: meInfo.pronouns,
-      status_message: meInfo.status_message,
-      activities: meInfo.activities,
-      accent_color: meInfo.accent_color,
-      name_color: meInfo.name_color,
-      cover: meInfo.cover,
-      favorite_hubs: meInfo.favorite_hubs,
-      show_hubs: meInfo.show_hubs,
-      birthday: meInfo.birthday,
+      avatar: meInfo.avatar ?? null,
+      bio: meInfo.bio ?? null,
+      pronouns: meInfo.pronouns ?? null,
+      status_message: meInfo.status_message ?? null,
+      activities: meInfo.activities ?? null,
+      accent_color: meInfo.accent_color ?? null,
+      name_color: meInfo.name_color ?? null,
+      cover: meInfo.cover ?? null,
+      favorite_hubs: meInfo.favorite_hubs ?? [],
+      show_hubs: meInfo.show_hubs ?? false,
+      birthday: meInfo.birthday ?? null,
     });
   }, [meInfo]);
 
@@ -107,7 +104,7 @@ export function useMeProfile({ meInfo, setMeInfo, setUsers, activeHubId, showHub
     const name = typed.trim();
     if (!name) { setShowDisplayNamePrompt(false); return; }
     try {
-      await hubFetch("/me", { method: "PATCH", body: JSON.stringify({ display_name: name }) });
+      await patchMe({ display_name: name });
       setMeInfo((prev) => prev ? { ...prev, display_name: name } : prev);
     } catch { /* non-critical, ignore */ }
     setShowDisplayNamePrompt(false);

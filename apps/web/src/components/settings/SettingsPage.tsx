@@ -2,20 +2,19 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Hub, BlockEntry } from "@shared/types";
 import type { WebPush } from "../../hooks/useWebPush";
-import type { KeybindingsState, ThemesController, TrustRoot, UserSettingsSection } from "@wavvon/ui";
+import type { KeybindingsState, ThemesController, UserSettingsSection } from "@wavvon/ui";
 import { DraftProvider, HelpPage, KeybindsPage, ProfileTab, resolveManagingAccount, SettingsAccountPicker, SettingsShell, useDraftRegistry, userSettingsLayout } from "@wavvon/ui";
 import { listAccountsOrdered, getActiveAccountId, onAccountsChanged, type IdentityRecord } from "@identity/index";
 import { profileEditorActions } from "../../utils/profileEditorActions";
 import { crestChoiceActions } from "../../platform/commands/crest";
-import { loadTrustRoots, saveTrustRoots } from "@shared/utils/trustRoots";
-import { identityNeedsBackup } from "../../utils/identityBackup";
 import { NotificationsTab } from "./tabs/NotificationsTab";
 import { AppearanceTab } from "./tabs/AppearanceTab";
 import { VoiceTab } from "./tabs/VoiceTab";
 import { ManageAccountsTab } from "./tabs/ManageAccountsTab";
-import { RecoveryTab } from "./tabs/RecoveryTab";
-import { HomeHubsTab } from "./tabs/HomeHubsTab";
+import { IdentityTab } from "./tabs/IdentityTab";
 import { DevicesTab } from "./tabs/DevicesTab";
+import { identityNeedsAttention } from "@wavvon/ui";
+import { useIdentityStatus } from "../../hooks/useIdentityStatus";
 import { PrivacyTab } from "./tabs/PrivacyTab";
 
 export type SettingsTab = UserSettingsSection;
@@ -25,14 +24,13 @@ interface SettingsPageProps {
   onTab: (t: SettingsTab) => void;
   onClose: () => void;
   hubs: Hub[];
+  hubsReady: boolean;
   publicKey: string | null;
   themes: ThemesController;
   onHubProfileSaved?: (hubId: string) => void;
   mentionPingEnabled?: boolean;
   onMentionPingChange?: (v: boolean) => void;
   webPush?: WebPush;
-  recoveryPhrase: string | null;
-  onShowRecovery: () => void;
   blocks: BlockEntry[];
   onUnblock: (pubkey: string) => void;
   knownNames: Record<string, string | null>;
@@ -47,11 +45,6 @@ export function SettingsPage(props: SettingsPageProps) {
   // Trust roots are read in two tabs — Privacy edits the list, Profile marks
   // each badge with it — so the state is owned here rather than in either,
   // and an issuer trusted from a badge shows up in the list immediately.
-  const [trustRoots, setTrustRoots] = useState<TrustRoot[]>(() => loadTrustRoots());
-  function updateTrustRoots(next: TrustRoot[]) {
-    setTrustRoots(next);
-    saveTrustRoots(next);
-  }
   // Managing-account state is owned here, not per tab, so picking an account
   // in Profile carries over to Devices/Privacy instead of resetting on every
   // tab change. Ephemeral by design: remounts (and re-defaults to the active
@@ -82,17 +75,13 @@ export function SettingsPage(props: SettingsPageProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Bumped when a backup is exported, so the tab marker clears at once;
-  // revealing the phrase already re-renders through the recoveryPhrase prop.
-  const [, setBackupTick] = useState(0);
-  const accountsAttention = identityNeedsBackup(accounts?.find((a) => a.id === activeId))
-    ? t("settings.identity_backup.badge")
-    : undefined;
 
   const managing = resolveManagingAccount(accounts, managingId, activeId);
   const perAccount = { accounts, activeId, managing, onManagingChange: setManagingId };
 
-  const { groups, pinned, deviceWide } = userSettingsLayout(t, accountsAttention);
+  const identity = useIdentityStatus();
+  const identityWarning = identityNeedsAttention(identity) ? t("identity.page.attention") : undefined;
+  const { groups, pinned, deviceWide } = userSettingsLayout(t, undefined, identityWarning);
   const drafts = useDraftRegistry();
 
   const crestActions = useMemo(
@@ -106,6 +95,7 @@ export function SettingsPage(props: SettingsPageProps) {
         {section === "profile" && (
           <ProfileTab
             hubs={props.hubs}
+            hubsReady={props.hubsReady}
             publicKey={props.publicKey}
             onHubProfileSaved={props.onHubProfileSaved}
             actions={profileEditorActions}
@@ -117,20 +107,15 @@ export function SettingsPage(props: SettingsPageProps) {
         {section === "account" && (
           <ManageAccountsTab
             publicKey={props.publicKey}
-            recoveryPhrase={props.recoveryPhrase}
-            onShowRecovery={props.onShowRecovery}
             inVoice={props.inVoice}
-            onBackedUp={() => setBackupTick((n) => n + 1)}
             {...perAccount}
           />
         )}
 
-        {section === "recovery" && <RecoveryTab hubs={props.hubs} refuseChange={drafts.refuseLeave} />}
-
-        {section === "homehubs" && <HomeHubsTab hubs={props.hubs} {...perAccount} />}
+        {section === "recovery" && <IdentityTab hubs={props.hubs} onOpenDevices={() => props.onTab("devices")} {...perAccount} />}
 
         {section === "devices" && (
-          <DevicesTab hubs={props.hubs} {...perAccount} />
+          <DevicesTab hubs={props.hubs} onOpenIdentity={() => props.onTab("recovery")} {...perAccount} />
         )}
 
         {section === "privacy" && (
@@ -139,8 +124,6 @@ export function SettingsPage(props: SettingsPageProps) {
             blocks={props.blocks}
             onUnblock={props.onUnblock}
             knownNames={props.knownNames}
-            trustRoots={trustRoots}
-            onTrustChange={updateTrustRoots}
             {...perAccount}
           />
         )}
@@ -165,7 +148,7 @@ export function SettingsPage(props: SettingsPageProps) {
 
         {section === "keybinds" && <KeybindsPage keybindings={props.keybindings} />}
 
-        {section === "help" && <HelpPage version={import.meta.env.VITE_APP_VERSION} />}
+        {section === "help" && <HelpPage version={import.meta.env.VITE_APP_VERSION} place="browser" />}
       </>
     );
   }

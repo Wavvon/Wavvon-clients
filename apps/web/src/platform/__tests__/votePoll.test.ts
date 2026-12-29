@@ -1,28 +1,45 @@
-import { describe, it, expect, vi } from "vitest";
-
-const calls: string[] = [];
-vi.mock("../http", () => ({
-  hubFetch: async (path: string) => {
-    calls.push(path);
-    if (path.endsWith("/vote")) return new Response(null, { status: 204 });
-    return new Response(
-      JSON.stringify({
-        id: "p1",
-        channel_id: "c1",
-        creator_pubkey: "abc",
-        question: "Which night?",
-        options: JSON.stringify([{ id: "a", text: "Thu" }, { id: "b", text: "Fri" }]),
-        ends_at: null,
-        max_choices: 1,
-        created_at: 1,
-        totals: { a: 1, b: 2 },
-        your_vote: ["b"],
-      }),
-    );
-  },
-}));
-
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { setSession, setActiveHubId, resetHubSessions } from "../session";
+import { stubFetch, clientFor } from "./fetchStub";
 import { votePoll } from "../commands/polls";
+
+const HUB_URL = "https://hub.example";
+const HUB_ID = "hub-pub-key";
+
+beforeEach(async () => {
+  resetHubSessions();
+  setSession(HUB_ID, {
+    hub_id: HUB_ID,
+    hub_url: HUB_URL,
+    hub_pubkey: HUB_ID,
+    hub_name: "Hub",
+    hub_icon: null,
+    token: "tok",
+    ws: null,
+  });
+  setActiveHubId(HUB_ID);
+  await clientFor(HUB_URL, "tok");
+  stubFetch(
+    vi.fn(async (url: string) => {
+      if (url.endsWith("/vote")) return new Response(null, { status: 204 });
+      return new Response(
+        JSON.stringify({
+          id: "p1",
+          channel_id: "c1",
+          creator_pubkey: "abc",
+          question: "Which night?",
+          options: JSON.stringify([{ id: "a", text: "Thu" }, { id: "b", text: "Fri" }]),
+          ends_at: null,
+          max_choices: 1,
+          created_at: 1,
+          totals: { a: 1, b: 2 },
+          your_vote: ["b"],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }),
+  );
+});
 
 // GET /polls/:id flattens the poll into the body (PollWithTotals). The client
 // read it from a nested `poll` key, so every vote landed on the hub and then

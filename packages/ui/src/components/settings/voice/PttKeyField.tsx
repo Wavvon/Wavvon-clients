@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { keyLabel } from "./keyLabel";
 import { canonical } from "../../../keybinds/keybinds";
 import { PTT_OWNER, takenBy, useTakenKeys } from "../../../keybinds/takenKeys";
+import { hubErrorText } from "../../../utils/hubErrorText";
 
 interface Props {
   value: string;
@@ -42,7 +43,7 @@ export function PttKeyField({ value, onChange }: Props) {
       <button type="button" className="btn-small" onClick={() => setListening((v) => !v)}>
         {t("settings.ptt.change")}
       </button>
-      {error && <span className="kb-error" role="alert">{error}</span>}
+      {error && <span className="kb-error" role="alert">{hubErrorText(error)}</span>}
     </div>
   );
 }

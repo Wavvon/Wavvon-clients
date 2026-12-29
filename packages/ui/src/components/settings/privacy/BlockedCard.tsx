@@ -3,6 +3,7 @@ import { formatDate } from "@wavvon/core";
 import { Avatar } from "../../Avatar";
 import { SettingsCard } from "../voice/SettingsCard";
 import { SettingsListRow } from "../SettingsListRow";
+import { hubErrorText } from "../../../utils/hubErrorText";
 
 export interface BlockedRow {
   pubkey: string;
@@ -25,7 +26,7 @@ export function BlockedCard({ rows, notMember, error, onUnblock }: {
       <h2 className="vs-group-title">{t("settings.privacy.page.blocked")}</h2>
       <SettingsCard>
         {notMember && <p className="muted vs-row">{notMember}</p>}
-        {!notMember && rows.length === 0 && <p className="muted vs-row">{t("settings.account.blocked_users.empty")}</p>}
+        {!notMember && rows.length === 0 && <p className="md-empty">{t("settings.account.blocked_users.empty")}</p>}
         {rows.map((b) => (
           <SettingsListRow
             key={b.pubkey}
@@ -37,7 +38,7 @@ export function BlockedCard({ rows, notMember, error, onUnblock }: {
           </SettingsListRow>
         ))}
       </SettingsCard>
-      {error && <p className="vs-error" role="alert">{error}</p>}
+      {error && <p className="vs-error" role="alert">{hubErrorText(error)}</p>}
     </div>
   );
 }

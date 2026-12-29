@@ -1,7 +1,9 @@
 import type { MemberActivity } from "../../utils/memberActivity";
-import React, { useState, useCallback, useRef, useEffect, useMemo } from "react";
+import React, { useContext, useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import type { Channel } from "@wavvon/core";
+import { HubCardContext } from "../HubCardPopover";
+import { WritingOff } from "./WritingOff";
+import { canOpenChannel, type Channel } from "@wavvon/core";
 import type {
   Hub,
   Message,
@@ -10,7 +12,6 @@ import type {
   User,
   RoleInfo,
   Conversation,
-  AllianceSharedChannel,
   ActiveStream,
   Poll,
   HubEmoji,
@@ -21,12 +22,15 @@ import { UserListGrouped } from "../users/UserListGrouped";
 import { UserProfileCard, type UserProfileCardActions } from "../users/UserProfileCard";
 import { ScreenShareViewer, type ScreenShareViewerRef } from "../ScreenShareViewer";
 import { ErrorBoundary } from "../ErrorBoundary";
-import { AllianceView } from "./AllianceView";
 import type { PendingFilesState } from "../../hooks/usePendingFiles";
-import type { AlliancePeopleActions } from "./AlliancePeoplePanel";
 import { ReconnectBanner } from "./ReconnectBanner";
 import { ForumView, type ForumActions } from "../forum/ForumView";
 import { PollComposer } from "../polls/PollComposer";
+import { holds } from "../../utils/holds";
+import { withChannelMembers } from "../../utils/channelMembers";
+import { pollCardQuestion } from "../../utils/pollCard";
+import { POLL_DELETED, POLL_VOTES, withVotes, type PollVotes } from "../../utils/pollVotes";
+import { CHANNEL_RESYNC } from "../../utils/resyncMessages";
 import { EventsPanel } from "../events/EventsPanel";
 import type { CreateEventPayload } from "../events/EventComposer";
 import type { EventStagingCapability } from "../events/EventCard";
@@ -37,18 +41,14 @@ import { ChannelMessageList } from "./ChannelMessageList";
 import { VoiceStage, type VoiceStageInfo } from "./VoiceStage";
 import type { MessageRowActions } from "./MessageRow";
 import type { StickerActions } from "../stickers/stickerActions";
-import { DmView } from "./DmView";
+import type { StickerToSend } from "../stickers/chatStickerActions";
+import { DmView, type DmItemMessage } from "./DmView";
 import { CloseIcon } from "../Icons";
 import { FocusTrap } from "../FocusTrap";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
+import { useMessageEmojis, type AllianceEmoji } from "../../hooks/useMessageEmojis";
 import { useFormerMembersState, FormerMembersContext } from "../../hooks/useFormerMembers";
-import type { AllianceScrollback } from "../../hooks/useAlliances";
-
-interface SelectedAllianceChannel {
-  alliance_id: string;
-  alliance_name: string;
-  channel: AllianceSharedChannel;
-}
+import { markdownToPlain } from "../../utils/plainText";
 
 interface TypingEntry { name: string; ts: number }
 
@@ -66,17 +66,26 @@ interface Props {
   onBreadcrumbCategoryClick: (categoryId: string) => void;
   selectedChannel: Channel | null;
   selectedConversation: Conversation | null;
-  selectedAllianceChannel: SelectedAllianceChannel | null;
   messages: Message[];
   searchResults: Message[] | null;
   searchOpen: boolean;
   searchQuery: string;
   dmMessages: Record<string, DmMessage[]>;
-  allianceMessages: Message[];
-  /** See `AlliancesReturn.allianceReadRefused`. */
-  allianceReadRefused?: boolean;
-  allianceScrollback: AllianceScrollback;
   users: User[];
+  /** Everyone who can read the open channel when it is shared in an alliance:
+   *  the member list then, and names for people of other hubs. */
+  channelMembers?: User[] | null;
+  /** What the reader may do in the open channel when it is an ally's; null
+   *  when the hub's own roles decide. */
+  channelPermissions?: ReadonlySet<string> | null;
+  /** What the reader may do in the open channel with its overrides applied;
+   *  null while unknown, which takes nothing away. */
+  effectivePermissions?: ReadonlySet<string> | null;
+  /** The reader is a member of the hub that owns the open channel, and may
+   *  write in it only there. */
+  memberOfOwner?: boolean;
+  /** Why no private message can be sent now (no home hub yet). */
+  messageUnavailable?: string;
   publicKey: string | null;
   blockedUsers: Set<string>;
   knownDisplayNames: Set<string>;
@@ -102,9 +111,6 @@ interface Props {
   /** Live connection readout for the channel header, rendered by the app. */
   connectionStatus?: React.ReactNode;
   selfInvisible?: boolean;
-  /** The hub has `alliance.forumreactions`: in an alliance forum you can take
-   *  a reaction back and react to replies. */
-  allianceForumReactions?: boolean;
   /** Output device for screen-share audio; the system default when unset. */
   mediaOutputDeviceId?: string;
   /** Viewer opt-out from the 🎂 badge (member list + message author rows). */
@@ -116,7 +122,7 @@ interface Props {
   messagesEndChannelRef: React.RefObject<HTMLLIElement | null>;
   messagesContainerRef: React.RefObject<HTMLOListElement | null>;
   messageInputRef: React.RefObject<HTMLInputElement | null>;
-  onReconnect: () => void;
+  onReconnect: () => void | Promise<void>;
   onToggleReaction: (messageId: string, emoji: string) => void;
   onSetReplyTarget: (message: Message | null) => void;
   onSaveEdit: () => void;
@@ -125,10 +131,16 @@ interface Props {
   onDeleteMessage: (messageId: string) => void;
   onSend: () => void;
   onSendDm: () => void;
-  /** The DM peer whose encryption key changed; see DmView. */
-  dmKeyChangedPeer?: string | null;
-  onAcceptDmKeyChange?: () => void;
-  onSendAllianceMessage: () => void;
+  sendingDm?: boolean;
+  /** What the open conversation shows about devices; see DmView. */
+  dmSecurity?: import("../../identityTypes").DmSecurityState | null;
+  onAcceptDmIdentity?: (identityId: string) => void;
+  onAcceptDmDevice?: (identityId: string, deviceId: string) => void;
+  dmGuardianAnswers?: Record<string, import("../../identityTypes").GuardianAnswer[]>;
+  onDmGuardianAnswer?: (inviterId: string, accept: boolean, invitedAt: number) => Promise<void>;
+  /** Polls and events in a DM; absent, a DM offers neither. */
+  onSendDmItem?: (conversationId: string, item: DmItemMessage) => Promise<void>;
+  onSendDmVoice?: (file: File) => Promise<void>;
   onPingTyping: () => void;
   onPingDmTyping: () => void;
   onSetPendingAttachments: (items: Attachment[]) => void;
@@ -168,8 +180,7 @@ interface Props {
   liveShareCount?: number;
   pinnedMessageIds?: Set<string>;
   onPinToggle?: (messageId: string, isPinned: boolean) => void;
-  alliancePeopleActions?: AlliancePeopleActions;
-  onStartConversation?: (pubkey: string, via?: { hubUrl: string; masterPubkey: string; displayName?: string | null }) => void;
+  onStartConversation?: (pubkey: string, name?: string | null) => void;
   /** See dmPeerLabel. */
   dmPeerNames?: Record<string, string>;
   onShowPinned: () => void;
@@ -187,16 +198,19 @@ interface Props {
   /** Send a recorded voice message to the selected channel. */
   onSendVoice?: (file: File) => Promise<void>;
   loadHubEmojis: () => Promise<HubEmoji[]>;
+  /** The alliance the open channel is shared in, whoever owns it. */
+  sharedIn: string | null;
+  loadAllianceEmojis: (allianceId: string) => Promise<AllianceEmoji[]>;
   loadChannelPolls: (channelId: string) => Promise<Poll[]>;
   loadThreadReplies: (channelId: string, messageId: string) => Promise<Message[]>;
   loadExpandedThreads: (channelId: string) => Set<string>;
   saveExpandedThreads: (channelId: string, ids: Set<string>) => void;
   onComponentInteract: (messageId: string, customId: string, values: string[]) => void;
-  onCreatePoll: (channelId: string, question: string, options: string[]) => Promise<Poll>;
+  onCreatePoll: (channelId: string, question: string, options: string[], id: string) => Promise<Poll>;
 
   getEvents: (params?: { upcoming?: boolean; limit?: number; channelId?: string }) => Promise<HubEvent[]>;
-  deleteEvent: (eventId: string) => Promise<void>;
-  rsvpEvent: (eventId: string, status: RsvpStatus, slotId?: string) => Promise<void>;
+  deleteEvent: (eventId: string, channelId: string) => Promise<void>;
+  rsvpEvent: (eventId: string, status: RsvpStatus, slotId: string | undefined, channelId: string) => Promise<void>;
   createEvent: (payload: CreateEventPayload) => Promise<HubEvent>;
   eventStaging?: EventStagingCapability;
   /** The room a selected voice channel opens to (decisions.md, "Voice lives
@@ -206,24 +220,25 @@ interface Props {
   memberActivity?: Map<string, MemberActivity>;
 }
 
+const NOBODY: User[] = [];
+
 export function ContentArea({
   view, activeHubId, hubs, channels, onBreadcrumbCategoryClick,
-  selectedChannel, selectedConversation, selectedAllianceChannel,
+  selectedChannel, selectedConversation,
   messages, searchResults, searchOpen, searchQuery,
-  dmMessages, allianceMessages, allianceReadRefused, allianceScrollback,
-  users, publicKey, blockedUsers, knownDisplayNames, mentionRoles, canMentionEveryone, myDisplayName,
+  dmMessages,
+  users: hubUsers, channelMembers, channelPermissions, effectivePermissions, memberOfOwner, messageUnavailable, publicKey, blockedUsers, knownDisplayNames: hubNames, mentionRoles, canMentionEveryone, myDisplayName,
   isAdmin, myRoles, editingMessageId, editingDraft, replyTarget,
   pendingAttachments, channelFiles, stickToBottom, newWhileScrolledUp,
   hubConnected, reconnectingHubs, memberSidebarHidden, voiceActiveUsers, connectionStatus, voiceStage, memberActivity,
   selfInvisible,
-  allianceForumReactions = false,
   mediaOutputDeviceId,
   hideBirthdays,
   inputText, typingByKey, dmTypingByKey,
   messagesEndRef, messagesEndChannelRef, messagesContainerRef, messageInputRef,
   onReconnect, onToggleReaction, onSetReplyTarget,
   onSaveEdit, onCancelEdit, onStartEdit, onDeleteMessage,
-  onSend, onSendDm, dmKeyChangedPeer, onAcceptDmKeyChange, onSendAllianceMessage,
+  onSend, onSendDm, sendingDm, dmSecurity, onAcceptDmIdentity, onAcceptDmDevice, dmGuardianAnswers, onDmGuardianAnswer, onSendDmItem, onSendDmVoice,
   onPingTyping, onPingDmTyping,
   onSetPendingAttachments, onAttachFiles,
   onOpenEditDescription, onShowChannel, firstNotifyingMessageId, onClearFirstNotify, firstUnreadId, onMarkRead, onScrollToMessage,
@@ -239,21 +254,28 @@ export function ContentArea({
   onPinToggle,
   onStartConversation,
   dmPeerNames,
-  alliancePeopleActions,
   onShowPinned,
   profileCardActions, formerMembersEnabled,
   forumActions, messageRowActions, stickerActions, onSendVoice,
-  loadHubEmojis, loadChannelPolls, loadThreadReplies,
+  loadHubEmojis, sharedIn, loadAllianceEmojis, loadChannelPolls, loadThreadReplies,
   loadExpandedThreads, saveExpandedThreads,
   onComponentInteract, onCreatePoll,
   getEvents, deleteEvent, rsvpEvent, createEvent, eventStaging,
 }: Props) {
   const { t } = useTranslation();
+  const users = useMemo(() => withChannelMembers(hubUsers, channelMembers), [hubUsers, channelMembers]);
+  const knownDisplayNames = useMemo(() => {
+    if (users === hubUsers) return hubNames;
+    return new Set([...hubNames, ...users.flatMap((u) => (u.display_name ? [u.display_name] : []))]);
+  }, [users, hubUsers, hubNames]);
+  // Who is gone from a hub is that hub's to say: an allied channel is asked
+  // about on its own, once its people are known.
+  const alliedId = selectedChannel?.allied ? selectedChannel.id : null;
   const formerMembers = useFormerMembersState({
-    enabled: !!formerMembersEnabled,
-    hubId: activeHubId,
+    enabled: !!formerMembersEnabled && (!alliedId || !!channelMembers),
+    hubId: alliedId ? `${activeHubId}/${alliedId}` : activeHubId,
     users,
-    getProfile: profileCardActions.getUserProfile,
+    getProfile: (pubkey) => profileCardActions.getUserProfile(pubkey, selectedChannel?.id),
   });
 
   const [slashSuggestions, setSlashSuggestions] = useState<SlashCommandEntry[]>([]);
@@ -284,26 +306,43 @@ export function ContentArea({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedChannel?.id]);
 
+  useEffect(() => setChannelPolls([]), [selectedChannel?.id]);
+  // A new poll's card arrives as a message; its options come from the list.
+  const [resyncs, setResyncs] = useState(0);
   useEffect(() => {
-    setChannelPolls([]);
-    if (selectedChannel) {
-      loadChannelPolls(selectedChannel.id).then(setChannelPolls).catch(() => {});
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const id = selectedChannel?.id;
+    const onResync = (e: Event) => { if ((e as CustomEvent<string>).detail === id) setResyncs((n) => n + 1); };
+    window.addEventListener(CHANNEL_RESYNC, onResync);
+    return () => window.removeEventListener(CHANNEL_RESYNC, onResync);
   }, [selectedChannel?.id]);
-
-  // Hub custom-emoji `:name:` shortcode resolution for message content.
-  const [hubEmojis, setHubEmojis] = useState<HubEmoji[]>([]);
+  const pollCards = messages.filter((m) => pollCardQuestion(m.content) !== null).length;
   useEffect(() => {
-    if (!activeHubId) return;
-    loadHubEmojis().then(setHubEmojis).catch(() => setHubEmojis([]));
+    if (!selectedChannel || pollCards === 0) return;
+    let live = true;
+    loadChannelPolls(selectedChannel.id).then((polls) => { if (live) setChannelPolls(polls); }).catch(() => {});
+    return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeHubId]);
-  const hubEmojiMap = useMemo(() => {
-    const map = new Map<string, HubEmoji>();
-    for (const e of hubEmojis) map.set(e.name, e);
-    return map;
-  }, [hubEmojis]);
+  }, [selectedChannel?.id, pollCards, resyncs]);
+  useEffect(() => {
+    const onVotes = (e: Event) => {
+      const votes = (e as CustomEvent<PollVotes>).detail;
+      setChannelPolls((prev) => prev.map((p) => withVotes(p, votes)));
+    };
+    const onDeleted = (e: Event) => {
+      const { poll_id } = (e as CustomEvent<{ poll_id: string }>).detail;
+      setChannelPolls((prev) => prev.filter((p) => p.id !== poll_id));
+    };
+    window.addEventListener(POLL_VOTES, onVotes);
+    window.addEventListener(POLL_DELETED, onDeleted);
+    return () => {
+      window.removeEventListener(POLL_VOTES, onVotes);
+      window.removeEventListener(POLL_DELETED, onDeleted);
+    };
+  }, []);
+
+  const emojisOf = useMessageEmojis({
+    activeHubId, channelId: selectedChannel?.id ?? null, allianceId: sharedIn, members: channelMembers, loadHubEmojis, loadAllianceEmojis,
+  });
 
   async function toggleThread(messageId: string) {
     if (expandedThreads.has(messageId)) {
@@ -328,7 +367,9 @@ export function ContentArea({
     if (document.hidden) return;
     const latestMsg = messages[messages.length - 1];
     if (!latestMsg) return;
-    pendingAnnouncementsRef.current.push(`${latestMsg.sender_name ?? 'Unknown'}: ${latestMsg.content}`);
+    pendingAnnouncementsRef.current.push(
+      t("message.announce", { name: latestMsg.sender_name ?? t("message.unknown_sender"), text: markdownToPlain(latestMsg.content) }),
+    );
     if (announceTimerRef.current) return;
     announceTimerRef.current = setTimeout(() => {
       const batch = pendingAnnouncementsRef.current.splice(0);
@@ -393,7 +434,7 @@ export function ContentArea({
       setSlashSuggestions([]);
     }
 
-    const mentionMatch = /@([\w.]*)$/.exec(value);
+    const mentionMatch = /@([^\s@]*)$/.exec(value);
     if (mentionMatch) {
       setMentionQuery(mentionMatch[1].toLowerCase());
       setMentionSelectedIdx(0);
@@ -408,7 +449,7 @@ export function ContentArea({
   );
 
   function fillMention(displayName: string) {
-    const next = inputText.replace(/@([\w.]*)$/, `@${displayName} `);
+    const next = inputText.replace(/@([^\s@]*)$/, `@${displayName} `);
     onInputTextChange(next);
     setMentionQuery(null);
   }
@@ -473,25 +514,53 @@ export function ContentArea({
     onKeyDown(e);
   }
 
+  const hubCard = useContext(HubCardContext);
   const activeHub = hubs.find((h) => h.hub_id === activeHubId);
+  const cardUser = profileCardPubkey ? users.find((u) => u.public_key === profileCardPubkey) : undefined;
+  const cardHub = cardUser?.hub_public_key && cardUser.hub_public_key !== activeHubId ? cardUser.hub_name : null;
+  const can = (permission: string) => (channelPermissions ? channelPermissions.has(permission) : holds(myRoles, permission));
+  const may = (permission: string) => effectivePermissions?.has(permission) ?? true;
+  const closedNotice = selectedChannel?.allied && !canOpenChannel(selectedChannel)
+    ? t(selectedChannel.allied.unreachable ? "alliance.view.owner_unreachable" : selectedChannel.allied.banned ? "alliance.channel.banned" : "alliance.channel.not_accessible", { hub: selectedChannel.allied.hub_name })
+    : null;
+
+  const unreachableReason = closedNotice && t("alliance.channel.unreachable", { hub: selectedChannel!.allied!.hub_name });
+  const owner = selectedChannel?.allied;
+  const atOwnerReason = owner && memberOfOwner ? t("alliance.channel.write_there", { hub: owner.hub_name }) : null;
+  const ownerUrl = channelMembers?.find((m) => m.hub_public_key === owner?.hub_public_key)?.hub_url?.replace(/\/+$/, "");
+  const writingOff = view === "channels" ? unreachableReason ?? atOwnerReason ?? undefined : undefined;
+  const atOwnerNote = !closedNotice && atOwnerReason && (
+    <p className="muted alliance-unreachable-note" role="status">
+      {atOwnerReason}{" "}
+      {ownerUrl && hubCard && (
+        <button type="button" className="btn-small" onClick={() => (hubCard.isJoined(ownerUrl) ? hubCard.open(ownerUrl) : hubCard.join(ownerUrl))}>
+          {t("alliance.channel.open_there", { hub: owner!.hub_name })}
+        </button>
+      )}
+    </p>
+  );
+  const noWriting = writingOff ?? (may("messages.send") ? undefined : t("composer.no_permission"));
 
   const eventsPanel = selectedChannel && (
     <EventsPanel
       channelId={selectedChannel.id}
       myPubkey={publicKey}
-      isAdmin={isAdmin}
+      canManage={(e) => can("events.manage") || e.creator_pubkey === publicKey}
+      canCreate={can("events.create")}
+      canHubWide={!selectedChannel.allied && can("events.create")}
       channels={channels}
       getEvents={getEvents}
       deleteEvent={deleteEvent}
       rsvpEvent={rsvpEvent}
       createEvent={createEvent}
       advancedFieldsSupported
-      staging={eventStaging}
+      staging={selectedChannel.allied ? undefined : eventStaging}
       onClose={() => setShowEventsModal(false)}
     />
   );
 
   return (
+    <WritingOff.Provider value={writingOff}>
     <FormerMembersContext.Provider value={formerMembers}>
       <div
         role="status"
@@ -530,27 +599,42 @@ export function ContentArea({
               onInputTextChange={onInputTextChange}
               onPingDmTyping={onPingDmTyping}
               onSendDm={onSendDm}
+              sending={sendingDm}
               onOpenImage={onOpenImage}
-              keyChangedPeer={dmKeyChangedPeer}
-              onAcceptKeyChange={onAcceptDmKeyChange}
+              security={dmSecurity}
+              onAcceptIdentity={onAcceptDmIdentity}
+              onAcceptDevice={onAcceptDmDevice}
+              guardianAnswers={dmGuardianAnswers}
+              onGuardianAnswer={onDmGuardianAnswer}
+              onSendItem={onSendDmItem}
+              stickers={stickerActions}
+              onStickerError={onError}
+              onSendVoice={onSendDmVoice}
+              onVoiceError={onError}
             />
           ) : (
             <div className="no-channel"><p>{t("dm.no_selection")}</p></div>
           )
+        ) : closedNotice && (selectedChannel?.channel_type !== "text" || !selectedChannel.allied?.accessible) ? (
+          <div className="no-channel"><p role="status">{closedNotice}</p></div>
         ) : selectedChannel && selectedChannel.channel_type === "forum" ? (
+          <>
+          {atOwnerNote}
           <ForumView
+            key={selectedChannel.id}
             channelId={selectedChannel.id}
             channelName={selectedChannel.name}
             channelDescription={selectedChannel.description}
-            myRoles={myRoles}
+            can={(p) => (p === "messages.send" ? may(p) : p === "forum.posts.create" && effectivePermissions ? effectivePermissions.has(p) : can(p))}
             myPubkey={publicKey}
-            isAdmin={isAdmin}
+            isAdmin={isAdmin && !selectedChannel.allied}
             actions={forumActions}
             forumRequireTag={selectedChannel.forum_require_tag ?? false}
             users={users}
             hubUrl={activeHub?.hub_url}
             canAttach={!!channelFiles}
           />
+          </>
         ) : selectedChannel ? (
           <div className={`chat-column${selectedChannel.channel_type === "voice" && voiceStage ? " voice" : ""}`}>
             {!(selectedChannel.channel_type === "voice" && voiceStage) && <ChannelHeader
@@ -561,7 +645,7 @@ export function ContentArea({
               searchOpen={searchOpen}
               searchQuery={searchQuery}
               searchResults={searchResults}
-              isAdmin={isAdmin}
+              canEditDescription={!selectedChannel.allied && can("channels.manage")}
               onShowPinned={onShowPinned}
               onToggleSearch={() => searchOpen ? onCloseSearch() : onSetSearchOpen(true)}
               onCloseSearch={onCloseSearch}
@@ -583,6 +667,7 @@ export function ContentArea({
               <>
               <VoiceStage
                 {...voiceStage}
+                joinUnavailable={may("voice.join") ? undefined : t("voice.join.no_permission")}
                 roomName={selectedChannel.name}
                 connectionStatus={connectionStatus}
                 onOpenEvents={() => setShowEventsModal(true)}
@@ -609,6 +694,7 @@ export function ContentArea({
 
             <>
             <ChannelMessageList
+              key={selectedChannel.id}
               selectedChannelName={selectedChannel.name}
               selectedChannelDescription={selectedChannel.description}
               messages={messages}
@@ -616,7 +702,6 @@ export function ContentArea({
               blockedUsers={blockedUsers}
               publicKey={publicKey}
               myDisplayName={myDisplayName}
-              myRoles={myRoles}
               users={users}
               knownDisplayNames={knownDisplayNames}
               mentionRoles={mentionRoles}
@@ -627,11 +712,12 @@ export function ContentArea({
               threadReplies={threadReplies}
               hubs={hubs}
               activeHubId={activeHubId}
-              isAdmin={isAdmin}
+              can={can}
               pinnedMessageIds={pinnedMessageIds}
               sessionHubUrl={activeHub?.hub_url ?? null}
               hideBirthdays={hideBirthdays}
-              hubEmojiMap={hubEmojiMap}
+              emojisOf={emojisOf}
+              ownerAllianceId={selectedChannel.allied?.alliance_id}
               hubBaseUrl={activeHub?.hub_url}
               actions={messageRowActions}
               stickerActions={stickerActions}
@@ -650,6 +736,7 @@ export function ContentArea({
               onSaveEdit={onSaveEdit}
               onCancelEdit={onCancelEdit}
               onStartEdit={onStartEdit}
+              editDisabledReason={noWriting}
               onDeleteMessage={onDeleteMessage}
               onSetEditingDraft={onSetEditingDraft}
               onScrollToMessage={onScrollToMessage}
@@ -668,7 +755,10 @@ export function ContentArea({
               onMessageKeyDown={handleMessageKeyDown}
               onComponentInteract={onComponentInteract}
             />
+            {closedNotice && <p className="muted alliance-unreachable-note" role="status">{closedNotice}</p>}
+            {atOwnerNote}
             <ChannelComposer
+              disabledReason={noWriting}
               channelName={selectedChannel.name}
               activeHubUrl={activeHub?.hub_url}
               inputText={inputText}
@@ -697,43 +787,6 @@ export function ContentArea({
             /></>
             </>)}
           </div>
-        ) : selectedAllianceChannel && selectedAllianceChannel.channel.channel_type === "forum" ? (
-          <ForumView
-            channelId={selectedAllianceChannel.channel.channel_id}
-            channelName={selectedAllianceChannel.channel.channel_name}
-            myRoles={myRoles}
-            myPubkey={publicKey}
-            isAdmin={isAdmin}
-            actions={forumActions}
-            users={users}
-            hubUrl={activeHub?.hub_url}
-            allianceContext={{
-              allianceId: selectedAllianceChannel.alliance_id,
-              allianceName: selectedAllianceChannel.alliance_name,
-              hubName: selectedAllianceChannel.channel.hub_name,
-              fullReactions: allianceForumReactions,
-            }}
-          />
-        ) : selectedAllianceChannel ? (
-          <AllianceView
-            hubUrl={activeHub?.hub_url}
-            connectionStatus={connectionStatus}
-            selectedAllianceChannel={selectedAllianceChannel}
-            allianceMessages={allianceMessages}
-            readRefused={allianceReadRefused}
-            scrollback={allianceScrollback}
-            inputText={inputText}
-            knownDisplayNames={knownDisplayNames}
-            myDisplayName={myDisplayName}
-            onInputTextChange={onInputTextChange}
-            onSendAllianceMessage={onSendAllianceMessage}
-            onOpenImage={onOpenImage}
-            people={alliancePeopleActions && onStartConversation ? {
-              actions: alliancePeopleActions,
-              ownHubId: activeHubId,
-              onMessage: (p, hubUrl) => onStartConversation(p.public_key, { hubUrl, masterPubkey: p.master_pubkey, displayName: p.display_name }),
-            } : undefined}
-          />
         ) : (
           <div className="no-channel"><p>{t("channel.no_selection")}</p></div>
         )}
@@ -748,7 +801,7 @@ export function ContentArea({
             <CloseIcon />
           </button>
           <UserListGrouped
-            users={users}
+            users={(selectedChannel && channelMembers) || (selectedChannel?.allied && !selectedChannel.allied.accessible ? NOBODY : hubUsers)}
             speaking={voiceActiveUsers}
             activity={memberActivity}
             myPubkey={publicKey}
@@ -769,11 +822,15 @@ export function ContentArea({
           myPubkey={publicKey}
           activeHubId={activeHubId}
           actions={profileCardActions}
+          channelId={view === "channels" ? selectedChannel?.id : undefined}
+          fromHub={cardHub}
+          allianceRole={channelMembers?.find((m) => m.public_key === profileCardPubkey)?.group_role}
           memberName={(pk) => users.find((u) => u.public_key === pk)?.display_name ?? null}
+          messageUnavailable={messageUnavailable}
           onClose={() => setProfileCardPubkey(null)}
           onStartConversation={onStartConversation ? (pubkey) => {
             setProfileCardPubkey(null);
-            onStartConversation(pubkey);
+            onStartConversation(pubkey, users.find((u) => u.public_key === pubkey)?.display_name);
           } : undefined}
         />
       )}
@@ -806,5 +863,6 @@ export function ContentArea({
         </div>
       )}
     </FormerMembersContext.Provider>
+    </WritingOff.Provider>
   );
 }

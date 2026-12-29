@@ -1,4 +1,4 @@
-import { slowmodeRetryAfter } from "@wavvon/core";
+import { canOpenChannel, fileKey, newId, sendIds, withSent, slowmodeRetryAfter } from "@wavvon/core";
 import i18n from "@wavvon/i18n";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -13,15 +13,15 @@ import {
   subscribeChannel,
   uploadFile,
 } from "@platform";
-import { firstUnreadId as findFirstUnread, useOlderPages, usePendingFiles } from "@wavvon/ui";
+import { toggleReaction, resyncMessages, askConfirm, firstUnreadId as findFirstUnread, hubErrorText, takeText, useArrivedDraft, useJumpToMessage, useOlderPages, usePendingFiles } from "@wavvon/ui";
 import { saveDraft, loadDraft, clearDraft } from "../utils/drafts";
-import type { SelectedAllianceChannel } from "./useAlliances";
-import type { Channel, Message, Attachment, AllianceInfo, AllianceSharedChannel } from "@shared/types";
+import type { Channel, Message } from "@shared/types";
 
 export interface UseChannelMessagesParams {
   activeHubId: string | null;
+  view: "channels" | "dms";
   setView: (v: "channels" | "dms") => void;
-  // App-side navigation on entering a channel/alliance channel (deselect the
+  // App-side navigation on entering a channel (deselect the
   // DM conversation) — `setSelectedConversation` itself lives in useDms,
   // which is wired to accept `setSelectedChannel` from this hook the same
   // way, so one of the two directions has to go through a callback.
@@ -29,10 +29,9 @@ export interface UseChannelMessagesParams {
   clearUnread: (hubId: string, channelId: string) => void;
   bumpUnread: (hubId: string, channelId: string) => void;
   publicKey: string | null;
-  selectedAllianceChannel: SelectedAllianceChannel | null;
-  clearSelectedAllianceChannel: () => void;
-  selectAllianceChannel: (alliance: AllianceInfo, channel: AllianceSharedChannel) => Promise<void>;
-  sendAllianceMessage: (content: string) => Promise<boolean>;
+  /** Opens an ally's channel on its own hub when the member is in that one
+   *  too; false when it is to be used from here. */
+  openAtOwner: (channel: Channel) => Promise<boolean>;
   /** A message of the user's own just reached the hub. */
   onMessageSent?: () => void;
   onError: (msg: string) => void;
@@ -45,9 +44,8 @@ export interface UseChannelMessagesParams {
 // read — same ref objects every consumer already relied on before this hook
 // existed.
 export function useChannelMessages({
-  activeHubId, setView, clearConversationSelection, clearUnread, bumpUnread, publicKey,
-  selectedAllianceChannel, clearSelectedAllianceChannel, selectAllianceChannel, sendAllianceMessage,
-  onMessageSent, onError,
+  activeHubId, view, setView, clearConversationSelection, clearUnread, bumpUnread, publicKey,
+  openAtOwner, onMessageSent, onError,
 }: UseChannelMessagesParams) {
   const [selectedChannel, setSelectedChannel] = useState<Channel | null>(null);
   const selectedChannelRef = useRef<Channel | null>(null);
@@ -58,39 +56,37 @@ export function useChannelMessages({
   }, [selectedChannel]);
 
   const [messages, setMessages] = useState<Message[]>([]);
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
   const [inputText, setInputText] = useState("");
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editingDraft, setEditingDraft] = useState("");
   const [replyTarget, setReplyTarget] = useState<Message | null>(null);
-  const [pendingAttachments, setPendingAttachments] = useState<Attachment[]>([]);
-  const pendingFiles = usePendingFiles();
+  const pendingFiles = usePendingFiles(selectedChannel?.id ?? null);
   const [stickToBottom, setStickToBottom] = useState(true);
   const [newWhileScrolledUp, setNewWhileScrolledUp] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<Message[] | null>(null);
   const [firstNotifyingMessageId, setFirstNotifyingMessageId] = useState<string | null>(null);
-  const [pendingScrollMessageId, setPendingScrollMessageId] = useState<string | null>(null);
   const [firstUnreadId, setFirstUnreadId] = useState<string | null>(null);
   // Set by "Mark as unread": leaving the channel must not mark it read again.
   const markedUnreadRef = useRef(false);
+
+  // Back from the direct messages: what came to the open channel is seen now.
+  useEffect(() => {
+    if (view !== "channels" || !selectedChannel || !activeHubId || markedUnreadRef.current) return;
+    clearUnread(activeHubId, selectedChannel.id);
+    markChannelRead(selectedChannel.id).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view]);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const messagesEndChannelRef = useRef<HTMLLIElement | null>(null);
   const messagesContainerRef = useRef<HTMLOListElement | null>(null);
   const messageInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Follow the newest message while the reader is at the bottom. Keyed on the
-  // newest id, not the count: an older page loaded by scrollback grows the
-  // list without anything new having arrived. Without it a channel opened at
-  // its oldest loaded message.
-  const newestMessageId = messages[messages.length - 1]?.id;
-  useEffect(() => {
-    if (stickToBottom) messagesEndChannelRef.current?.scrollIntoView({ block: "end" });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [newestMessageId]);
-
-  const loadOlderMessages = useOlderPages({
+  const { loadOlder: loadOlderMessages, loadUntil } = useOlderPages({
     containerRef: messagesContainerRef,
     items: messages,
     setItems: setMessages,
@@ -113,8 +109,8 @@ export function useChannelMessages({
       try {
         const r = await searchMessages(selectedChannel.id, q);
         if (!cancelled) setSearchResults(r);
-      } catch {
-        if (!cancelled) setSearchResults([]);
+      } catch (e) {
+        if (!cancelled) onError(hubErrorText(e instanceof Error ? e.message : String(e)));
       }
     }, 200);
     return () => {
@@ -123,36 +119,26 @@ export function useChannelMessages({
     };
   }, [searchQuery, selectedChannel]);
 
-  // Scrolls to and flashes an already-loaded message row (reply-jump,
-  // pinned-message jump, and the tail end of message-permalink navigation
-  // once the target channel's history has loaded — nested-channels-ux.md §1.3).
-  function handleScrollToMessage(id: string) {
-    const el = document.getElementById(`msg-${id}`);
-    if (!el) return;
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
-    el.classList.add("flash");
-    setTimeout(() => el.classList.remove("flash"), 1200);
+  const handleScrollToMessage = useJumpToMessage({ channelId: selectedChannel?.id ?? null, items: messages, loadUntil, closeSearch: handleCloseSearch });
+
+  /** Reads the open channel again, for whoever knows something was missed. */
+  async function refreshOpenChannel() {
+    const id = selectedChannelRef.current?.id;
+    if (!id) return;
+    const asked = new Set(messagesRef.current.map((m) => m.id));
+    const fresh = await getMessages(id).catch(() => null);
+    if (fresh && selectedChannelRef.current?.id === id) setMessages((prev) => resyncMessages(prev, fresh, asked));
   }
 
-  // A channel-permalink message target may point at a channel that wasn't
-  // yet selected, so the message row doesn't exist until its history loads.
+  // Its hub is back, or its roles opened it: what it holds was never read.
+  const canOpen = !!selectedChannel && canOpenChannel(selectedChannel);
   useEffect(() => {
-    if (!pendingScrollMessageId) return;
-    if (!messages.some((m) => m.id === pendingScrollMessageId)) return;
-    const id = pendingScrollMessageId;
-    setPendingScrollMessageId(null);
-    requestAnimationFrame(() => handleScrollToMessage(id));
-  }, [messages, pendingScrollMessageId]);
-
-  // Give up on a pending message-permalink scroll if the target isn't in
-  // the loaded history window (e.g. it's older than what's fetched).
-  useEffect(() => {
-    if (!pendingScrollMessageId) return;
-    const timer = setTimeout(() => setPendingScrollMessageId(null), 8000);
-    return () => clearTimeout(timer);
-  }, [pendingScrollMessageId]);
+    if (selectedChannel?.allied && canOpen) void refreshOpenChannel();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canOpen]);
 
   async function handleSelectChannel(ch: Channel) {
+    if (ch.allied && await openAtOwner(ch)) return;
     // Whatever arrived while the channel was open was read there.
     const prev = selectedChannelRef.current;
     if (prev && prev.id !== ch.id && !markedUnreadRef.current) markChannelRead(prev.id).catch(() => {});
@@ -160,7 +146,6 @@ export function useChannelMessages({
     setFirstUnreadId(null);
     setSelectedChannel(ch);
     clearConversationSelection();
-    clearSelectedAllianceChannel();
     setView("channels");
     setMessages([]);
     setReplyTarget(null);
@@ -171,65 +156,71 @@ export function useChannelMessages({
     } else {
       setInputText("");
     }
+    if (!canOpenChannel(ch)) return;
     const marker = markChannelRead(ch.id).catch(() => null);
     // Channels created after the WS connected are not in the hub's
     // auto-subscribe set; subscribing is idempotent for the rest.
     subscribeChannel(ch.id).catch(() => {});
     try {
       const msgs = await getMessages(ch.id);
+      // Another channel was opened before this one answered.
+      if (selectedChannelIdRef.current !== ch.id) return;
       setMessages(msgs);
-      setFirstUnreadId(findFirstUnread(msgs, await marker, publicKey));
+      const readUpTo = await marker;
+      if (selectedChannelIdRef.current !== ch.id) return;
+      setFirstUnreadId(findFirstUnread(msgs, readUpTo, publicKey));
       setStickToBottom(true);
       setNewWhileScrolledUp(0);
     } catch {}
   }
 
-  function handleSelectAllianceChannel(alliance: AllianceInfo, channel: AllianceSharedChannel) {
-    setSelectedChannel(null);
-    clearConversationSelection();
-    setView("channels");
-    setInputText("");
-    setReplyTarget(null);
-    setEditingMessageId(null);
-    void selectAllianceChannel(alliance, channel);
-  }
-
-  async function handleSendAllianceMessage() {
-    if (!selectedAllianceChannel || !inputText.trim()) return;
-    // Clear on success only: this used to empty the box first, so a refused
-    // send (an alliance revoked, a hub down) took the message with it.
-    if (await sendAllianceMessage(inputText)) setInputText("");
-  }
-
   async function handleSend() {
     if (!selectedChannel || (!inputText.trim() && pendingFiles.files.length === 0)) return;
     const text = inputText.trim();
+    const taken = pendingFiles.take();
+    const draftKey = `${activeHubId}/${selectedChannel.id}`;
+    const putTextBack = takeText(draftKey, text);
     setInputText("");
-    if (activeHubId) clearDraft(`${activeHubId}/${selectedChannel.id}`);
+    clearDraft(draftKey);
+    const place = `channel/${selectedChannel.id}`;
     try {
-      const uploaded = await Promise.all(
-        pendingFiles.files.map((f) => uploadFile(selectedChannel.id, f.file, f.asFile)),
-      );
-      const sent = await sendMessage(selectedChannel.id, text, uploaded.length ? uploaded.map((a) => a.id) : undefined, replyTarget?.id);
+      const sent = await sendIds.send(place, [text, taken.files.map((f) => fileKey(f.file)), replyTarget?.id], async (id) => {
+        const uploaded = await Promise.all(
+          taken.files.map((f) => uploadFile(selectedChannel.id, f.file, f.asFile, selectedChannel.allied)),
+        );
+        return sendMessage(id, selectedChannel.id, text, uploaded.length ? uploaded.map((a) => a.id) : undefined, replyTarget?.id);
+      }, true);
       // Render what the hub stored instead of waiting for the socket to echo
       // it: a message sent while the socket is down or still reconnecting was
       // accepted (201) and then vanished from its own author view until the
       // next channel load. The id dedupe is the one the socket handler
       // already applies, so the echo is a no-op when it arrives.
       if (sent && sent.channel_id === selectedChannelIdRef.current) {
-        setMessages((prev) => prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]);
+        setMessages((prev) => withSent(prev, sent));
       }
-      pendingFiles.clear();
-      setReplyTarget(null);
+      taken.sent();
+      setReplyTarget((current) => (current?.id === replyTarget?.id ? null : current));
       onMessageSent?.();
     } catch (e) {
+      // Only the answer was lost: the hub has already shown the message here.
+      if (messagesRef.current.some((m) => m.id === sendIds.failedId(place))) {
+        sendIds.forget(place);
+        taken.sent();
+        setReplyTarget((current) => (current?.id === replyTarget?.id ? null : current));
+        onMessageSent?.();
+        return;
+      }
+      taken.putBack();
       const message = e instanceof Error ? e.message : String(e);
       const wait = slowmodeRetryAfter(message);
       onError(wait === null ? message : i18n.t("channel.slowmode_wait", { seconds: wait }));
       // Nothing here can raise a toast, so put the text back rather than
       // dropping it silently — a rejected send (rate limit, hub down) left
-      // the composer empty and the words gone.
-      setInputText((cur) => cur || text);
+      // the composer empty and the words gone. Back into the box it came from,
+      // which may no longer be the open one.
+      const unsent = putTextBack(loadDraft(draftKey));
+      saveDraft(draftKey, unsent);
+      if (selectedChannelIdRef.current === selectedChannel.id) setInputText(unsent);
     }
   }
 
@@ -238,10 +229,10 @@ export function useChannelMessages({
   async function handleSendVoice(file: File) {
     if (!selectedChannel) return;
     const channelId = selectedChannel.id;
-    const uploaded = await uploadFile(channelId, file, true);
-    const sent = await sendMessage(channelId, "", [uploaded.id], replyTarget?.id);
+    const uploaded = await uploadFile(channelId, file, true, selectedChannel.allied);
+    const sent = await sendMessage(newId(), channelId, "", [uploaded.id], replyTarget?.id);
     if (sent && sent.channel_id === selectedChannelIdRef.current) {
-      setMessages((prev) => prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]);
+      setMessages((prev) => withSent(prev, sent));
     }
     setReplyTarget(null);
     onMessageSent?.();
@@ -249,9 +240,18 @@ export function useChannelMessages({
 
   // Throws so the sticker picker can say why: it owns the error wording.
   async function handleSendSticker(channelId: string, stickerId: string) {
-    const sent = await sendMessage(channelId, "", undefined, undefined, stickerId);
-    if (sent && sent.channel_id === selectedChannelIdRef.current) {
-      setMessages((prev) => prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]);
+    const place = `sticker/${channelId}`;
+    // Failed, and yet it is there: picking it again is another one.
+    if (messagesRef.current.some((m) => m.id === sendIds.failedId(place))) sendIds.forget(place);
+    try {
+      const sent = await sendIds.send(place, stickerId, (id) => sendMessage(id, channelId, "", undefined, undefined, stickerId));
+      if (sent && sent.channel_id === selectedChannelIdRef.current) {
+        setMessages((prev) => withSent(prev, sent));
+      }
+    } catch (e) {
+      // Only the answer was lost: the hub has already shown the sticker here.
+      if (!messagesRef.current.some((m) => m.id === sendIds.failedId(place))) throw e;
+      sendIds.forget(place);
     }
     onMessageSent?.();
   }
@@ -262,7 +262,9 @@ export function useChannelMessages({
       await editMessage(selectedChannel.id, editingMessageId, editingDraft.trim());
       setEditingMessageId(null);
       setEditingDraft("");
-    } catch {}
+    } catch (e) {
+      onError(hubErrorText(e instanceof Error ? e.message : String(e)));
+    }
   }
 
   function handleCancelEdit() { setEditingMessageId(null); setEditingDraft(""); }
@@ -289,20 +291,29 @@ export function useChannelMessages({
 
   async function handleDeleteMessage(msgId: string) {
     if (!selectedChannel) return;
+    if (!(await askConfirm({ title: i18n.t("confirm.delete_message"), confirmLabel: i18n.t("confirm.yes_delete"), danger: true }))) return;
     try {
       await deleteMessage(selectedChannel.id, msgId);
       setMessages((prev) => prev.filter((m) => m.id !== msgId));
-    } catch {}
+    } catch (e) {
+      onError(hubErrorText(e instanceof Error ? e.message : String(e)));
+    }
   }
 
   async function handleToggleReaction(msgId: string, emoji: string) {
     if (!selectedChannel) return;
-    const msg = messages.find((m) => m.id === msgId);
-    const existing = msg?.reactions?.find((r) => r.emoji === emoji);
+    const before = messages.find((m) => m.id === msgId)?.reactions;
+    const existing = before?.find((r) => r.emoji === emoji);
+    const show = (reactions: Message["reactions"]) =>
+      setMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, reactions } : m)));
+    show(toggleReaction(before, emoji));
     try {
       if (existing?.me) await removeReaction(selectedChannel.id, msgId, emoji);
       else await addReaction(selectedChannel.id, msgId, emoji);
-    } catch {}
+    } catch (e) {
+      show(before);
+      onError(hubErrorText(e instanceof Error ? e.message : String(e)));
+    }
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -325,8 +336,12 @@ export function useChannelMessages({
     loadOlderMessages();
   }
 
+  const boxPlace = selectedChannel ? `channel/${selectedChannel.id}` : null;
+  useArrivedDraft(boxPlace, inputText, messages, pendingFiles.files.length, () => handleInputTextChange(""));
+
   function handleInputTextChange(v: string) {
     setInputText(v);
+    if (!v && boxPlace) sendIds.forget(boxPlace);
     if (activeHubId && selectedChannel) saveDraft(`${activeHubId}/${selectedChannel.id}`, v);
   }
 
@@ -343,22 +358,20 @@ export function useChannelMessages({
     editingMessageId, setEditingMessageId,
     editingDraft, setEditingDraft,
     replyTarget, setReplyTarget,
-    pendingAttachments, setPendingAttachments, pendingFiles,
+    pendingFiles,
     stickToBottom, setStickToBottom,
     newWhileScrolledUp, setNewWhileScrolledUp,
     searchOpen, setSearchOpen,
     searchQuery, setSearchQuery,
     searchResults, setSearchResults,
     firstNotifyingMessageId, setFirstNotifyingMessageId,
-    pendingScrollMessageId, setPendingScrollMessageId,
     messagesEndRef, messagesEndChannelRef, messagesContainerRef, messageInputRef,
     handleScrollToMessage,
     handleMarkUnread,
     handleMarkRead,
     firstUnreadId,
     handleSelectChannel,
-    handleSelectAllianceChannel,
-    handleSendAllianceMessage,
+    refreshOpenChannel,
     handleSend,
     handleSendSticker,
     handleSaveEdit,

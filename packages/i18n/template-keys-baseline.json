@@ -1,7 +1,6 @@
 {
   "total": 53,
   "calls": [
-    "apps/web/src/platform/commands/dms.ts :: dm.encryption_warning.${check.refused}",
     "packages/ui/src/components/HubCardPopover.tsx :: hub_card.${way}",
     "packages/ui/src/components/KeyboardShortcuts.tsx :: shortcuts.action.${s.id}",
     "packages/ui/src/components/MobileShell.tsx :: mobile.panel.${panel}",
@@ -46,13 +45,14 @@
     "packages/ui/src/components/layout/UserMenu.tsx :: presence.${p.status}",
     "packages/ui/src/components/layout/UserMenu.tsx :: presence.${s}",
     "packages/ui/src/components/settings/appearance/AppearancePage.tsx :: settings.appearance.layout.${m || \"classic\"}",
-    "packages/ui/src/components/settings/help/HelpPage.tsx :: settings.help.faq.${k}.a",
     "packages/ui/src/components/settings/help/HelpPage.tsx :: settings.help.faq.${k}.q",
     "packages/ui/src/components/settings/notifications/NotificationsSettings.tsx :: settings.notif.system_desc.${permission}",
     "packages/ui/src/components/settings/notifications/NotificationsSettings.tsx :: settings.notif.system_desc_app.${permission}",
     "packages/ui/src/components/settings/userSettingsLayout.ts :: settings.menu.user.${id}",
     "packages/ui/src/components/settings/voice/WebcamCard.tsx :: settings.voice.page.bg.${m}",
     "packages/ui/src/components/users/FormerMemberCard.tsx :: member.former.mod.kind.${exit.kind}",
-    "packages/ui/src/components/voice/WhisperPanel.tsx :: voice.whisper.tab.${id}"
+    "packages/ui/src/components/voice/WhisperPanel.tsx :: voice.whisper.tab.${id}",
+    "packages/ui/src/utils/hubErrorText.ts :: hub.admin.roles.perm.${perm[1]}",
+    "packages/ui/src/utils/hubErrorText.ts :: refusal.${refusal.code}"
   ]
 }

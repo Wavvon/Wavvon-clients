@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-crest-put"
+description = "Enables the crest_put command without any pre-configured scope."
+commands.allow = ["crest_put"]
+
+[[permission]]
+identifier = "deny-crest-put"
+description = "Denies the crest_put command without any pre-configured scope."
+commands.deny = ["crest_put"]

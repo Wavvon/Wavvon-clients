@@ -1,3 +1,4 @@
+import type { components } from "@wavvon/sdk";
 import type { EarnedHubBadge, Hub, MyCertification } from "../../types";
 
 /** The capability a hub advertises when its badges can be hidden from everyone. */
@@ -6,13 +7,20 @@ export const BADGES_HIDE_CAP = "badges.hide";
  *  own catalogue awards, each with its icon and, for a program badge, its key. */
 export const BADGES_EARNED_CAP = "badges.earned";
 
-type RawHubBadge = { id?: string; label: string; hidden?: boolean; icon?: string | null; program_pubkey?: string | null };
+type BadgeSummary = components["schemas"]["BadgeSummary"];
+/** Hubs before `badges.hide` send no id, older ones only the label. */
+type RawHubBadge = Partial<BadgeSummary> & Pick<BadgeSummary, "label">;
+
+/** `GET /users/{key}/profile` from a hub of any age. */
+export type RawHubProfile = Partial<Omit<components["schemas"]["UserProfile"], "badges">> & {
+  badges?: ReadonlyArray<RawHubBadge | string>;
+};
 
 /** The holder's own profile read of one hub, as the card needs it: the badges
  *  and, on a hub with `badges.hide`, the ids it hides. A hub too old to send
  *  ids or flags yields badges without ids, which nothing can hide. */
 export function readHubBadges(
-  raw: ReadonlyArray<RawHubBadge | string> | undefined,
+  raw: RawHubProfile["badges"],
   hidesBadges: boolean,
 ): { badges: EarnedHubBadge[]; hidden_badges: string[] } {
   const badges: EarnedHubBadge[] = (raw ?? []).map((b) =>

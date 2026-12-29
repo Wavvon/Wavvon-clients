@@ -28,7 +28,7 @@ test("a DM attachment reaches the recipient and survives the sender's reload", a
     const composer = page.getByPlaceholder("Write a message");
     await expect(composer).toBeVisible({ timeout: 10000 });
     const fileName = `${uniqueName("note")}.txt`;
-    await page.locator(".input-area .btn-attach input[type=file]").setInputFiles({
+    await page.locator("form.input-area input[type=file]").setInputFiles({
       name: fileName,
       mimeType: "text/plain",
       buffer: Buffer.from("attached in a DM"),

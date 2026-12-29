@@ -92,7 +92,7 @@ export function ThemePreview({ vars, scheme, background, chips }: Props) {
           onLayoutChange={noop}
           unreadByHub={{ "hub-red": 3 }}
           noticeByHub={{ "hub-red": { mention: true, at: 0 } }}
-          mentionsByHub={{ "hub-red": 3 }}
+          mentionsByChannel={{ "hub-red": { general: 3 } }}
           unreadDmCount={0}
           pingByHub={{}}
           hubNotifyMode={NOTIFY}
@@ -146,7 +146,7 @@ export function ThemePreview({ vars, scheme, background, chips }: Props) {
             </ol>
           </Part>
           <Part id="event" label={t(PART_LABEL.event)} className="te-event">
-            <EventCard event={event} myPubkey={null} isAdmin={false} onRsvp={async () => {}} onUpdate={noop} onDelete={noop} />
+            <EventCard event={event} myPubkey={null} canManage={false} onRsvp={async () => {}} onUpdate={noop} onDelete={noop} />
           </Part>
           <Part id="composer" label={t(PART_LABEL.composer)} className="te-composer">
             <div className="input-area">

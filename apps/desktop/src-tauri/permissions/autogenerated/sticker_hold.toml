@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-sticker-hold"
+description = "Enables the sticker_hold command without any pre-configured scope."
+commands.allow = ["sticker_hold"]
+
+[[permission]]
+identifier = "deny-sticker-hold"
+description = "Denies the sticker_hold command without any pre-configured scope."
+commands.deny = ["sticker_hold"]

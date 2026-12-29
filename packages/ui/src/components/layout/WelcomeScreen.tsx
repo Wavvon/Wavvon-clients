@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { hasHubAddress } from "@wavvon/core";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 type HubPreview =
   | { state: "idle" }
@@ -73,7 +75,7 @@ export function WelcomeScreen({
               style={{ flex: 1 }}
             />
           )}
-          <button onClick={onJoin} disabled={loading} className="btn-primary">
+          <button onClick={onJoin} disabled={loading || (!hubUrlLocked && !hasHubAddress(hubUrl))} className="btn-primary">
             {loading ? t("hub.connecting") : t("welcome.join")}
           </button>
         </div>
@@ -89,7 +91,7 @@ export function WelcomeScreen({
         {hubPreview.state === "loading" && (
           <p className="muted hub-preview-status" style={{ fontSize: "var(--text-sm)" }}>{t("welcome.looking_up")}</p>
         )}
-        {hubPreview.state === "error" && (
+        {hubPreview.state === "error" && !error && (
           <p className="hub-preview-error" style={{ color: "var(--danger)", fontSize: "var(--text-sm)" }}>{hubPreview.message}</p>
         )}
         {hubPreview.state === "ok" && (
@@ -144,6 +146,11 @@ export function WelcomeScreen({
           </button>
         )}
       </div>
+      {!onBrowse && directoryUnavailable && (
+        <p className="muted welcome-browse-reason" style={{ fontSize: "var(--text-sm)", marginTop: -16, marginBottom: 24 }}>
+          {t("directory.unavailable")}
+        </p>
+      )}
 
       {suggestions && (
         <section style={{ width: "100%", maxWidth: 880, marginBottom: 24 }}>
@@ -172,7 +179,7 @@ export function WelcomeScreen({
         </ul>
       </details>
 
-      {error && <div className="error" style={{ marginTop: 12, color: "var(--danger)" }}>{error}</div>}
+      {error && <div className="error" style={{ marginTop: 12, color: "var(--danger)" }}>{hubErrorText(error)}</div>}
     </div>
   );
 }

@@ -1,15 +1,15 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { publicKeyHex } from "@wavvon/core";
+import { TEST_KEYS, testLogin, testRecord } from "./testKeys";
 
 // A hub with challenge_mode on refuses /auth/verify without a solved
 // challenge's token (Wavvon-clients#134) — but only for a key it is admitting:
 // a member and a named invite are waived (#142). So the client asks by trying,
 // and offers the challenge only on that refusal.
 
-const SEED = "11".repeat(32);
-
-vi.mock("../../identity/store", () => ({
-  loadIdentity: async () => ({ id: "acct", seed_hex: SEED, security_nonce: 0, security_level: 0 }),
+vi.mock("../../identity/store", async (orig) => ({
+  ...(await orig<typeof import("../../identity/store")>()),
+  loadIdentity: async () => testRecord(),
+  identityKeys: async () => TEST_KEYS,
   saveIdentity: async () => {},
 }));
 
@@ -40,7 +40,7 @@ describe("joining a hub that runs an admission challenge", { timeout: 30_000 }, 
 
     const err = await addHub("https://hub.example", {}).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ChallengeRequiredError);
-    expect((err as InstanceType<typeof ChallengeRequiredError>).pubkey).toBe(publicKeyHex(SEED));
+    expect((err as InstanceType<typeof ChallengeRequiredError>).pubkey).toBe(TEST_KEYS.publicKey);
   });
 
   it("does not ask when the hub waives it", async () => {
@@ -56,15 +56,22 @@ describe("joining a hub that runs an admission challenge", { timeout: 30_000 }, 
   it("carries the solved challenge's token to /auth/verify", async () => {
     let verifyBody: Record<string, unknown> = {};
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/info")) return new Response(JSON.stringify({ public_key: "hub-pk" }), { status: 200 });
       if (url.endsWith("/auth/challenge")) {
         return new Response(JSON.stringify({ challenge: "ab".repeat(32), scheme: "tagged-v1" }), { status: 200 });
       }
       verifyBody = JSON.parse(String(init?.body));
       return new Response(JSON.stringify({ token: "t", scope: "member" }), { status: 200 });
     }));
-    const { acquireHubToken } = await import("../commands/hubAuth");
+    const { hubClient, loginToHub } = await import("../commands/hubAuth");
 
-    await acquireHubToken("https://hub.example", publicKeyHex(SEED), SEED, 0, 0, undefined, undefined, undefined, "ch-tok");
+    await loginToHub(
+      hubClient({
+        hubUrl: "https://hub.example",
+        identity: testLogin(),
+        challengeToken: "ch-tok",
+      }),
+    );
     expect(verifyBody.challenge_token).toBe("ch-tok");
   });
 });

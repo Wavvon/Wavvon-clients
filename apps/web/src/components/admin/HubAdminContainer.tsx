@@ -1,15 +1,19 @@
 import { useMemo } from "react";
-import { hubFetch, searchMemberKeys, activeHubSupports, badgeCatalogueActions, getApplicationResponse, rejectApplication, getAttachmentSettings, saveAttachmentSettings } from "@platform";
+import { adminRecoveryQueue } from "../../platform/commands/recovery";
+import { clientForToken } from "../../platform/hubClients";
+import { activeSession } from "../../platform/session";
+import { hubCall, searchMemberKeys, activeHubSupports, badgeCatalogueActions, getApplicationResponse, rejectApplication, getAttachmentSettings, saveAttachmentSettings, getRecoveryAdminText, saveRecoveryAdminText } from "@platform";
 import {
   submitToDirectory, loadDirectoryListing,
-  listAdminRecoveryRequests, approveRecoveryRequest, denyRecoveryRequest,
 } from "@platform";
 import { HubAdminPage, SettingsModal, readDisclosures } from "@wavvon/ui";
 import { DISCOVERY_URL } from "../../constants";
-import type { InviteLandingActions, WidgetActions } from "@wavvon/ui";
+import type { InviteLandingActions, RolesSectionActions, WidgetActions } from "@wavvon/ui";
 import type { HubLanding } from "@wavvon/core";
+
+type HubPatch = { landing_image?: string; landing_colors?: string[]; spoken_languages?: string[] };
 import {
-  rolesActions, rolesActionsWithOrder, rolesActionsWithEveryoneOrder, memberRoleActions, serverTagsActions, inviteActions,
+  rolesActions, rolesActionsWithOrder, rolesActionsWithEveryoneOrder, withTalkPower, memberRoleActions, serverTagsActions, inviteActions,
   webhookActions, auditLogActions,
   memberCertActions, entryActions, badgeActions, soundboardActions, allianceActions, allianceRoleActions,
   hubIconActions, surveyActions, surveyActionsWithChannels, applicationActions,
@@ -40,7 +44,9 @@ import {
 } from "@platform";
 
 // Module-level: the section reloads whenever its actions object changes.
-const widgetActions: WidgetActions = { list: listWidgets, create: createWidget, update: updateWidget, remove: deleteWidget, preview: previewWidget };
+const widgetCalls: Omit<WidgetActions, "layout"> = { list: listWidgets, create: createWidget, update: updateWidget, remove: deleteWidget, preview: previewWidget };
+const widgetActions: WidgetActions = { ...widgetCalls, layout: true };
+const widgetActionsOldHub: WidgetActions = { ...widgetCalls, layout: false };
 const hubThemeActions = { list: listHubThemes, fetchPackage: fetchHubThemePackage, create: createHubTheme, publish: publishHubTheme, use: setHubThemeInUse, remove: removeHubTheme };
 const emojiActions = { listEmojis: listHubEmojis, uploadEmoji: uploadHubEmoji, deleteEmoji: deleteHubEmoji };
 const emojiActionsWithRename = { ...emojiActions, renameEmoji: renameHubEmoji };
@@ -53,23 +59,23 @@ const hubLanguagesActions = { list: listHubLanguages, upload: uploadHubLanguage,
 const crestPolicyActions = { get: getCrestPolicy, save: saveCrestPolicy };
 const crestEditorActions = { get: getOwnCrest, save: saveOwnCrest };
 const contentReportActions = { listReports, reviewReport };
-const recoveryQueue = { list: listAdminRecoveryRequests, approve: approveRecoveryRequest, deny: denyRecoveryRequest };
+// The recoveries this hub's admin is a guardian for, on the hub being administered.
+const recoveryQueue = adminRecoveryQueue(() => { const s = activeSession(); return clientForToken(s.hub_url, s.token); });
 const entryActionsWithReadback = { ...entryActions, getEntrySettings };
 const lockdownActions = { getLockdown, putLockdown };
 const banlistFlagActions = { listFlags: listBanlistFlags, dismissFlag: dismissBanlistFlag };
 const lookupName = (pk: string) => getUserProfile(pk).then((p) => p.display_name ?? null);
 const programsActions = { listApps: adminListApps, grantNeed: adminGrantAppNeed, grantAllNeeds: adminGrantAllAppNeeds };
-const allianceActionsFor = (people: boolean, roles: boolean) => ({
+const allianceActionsFor = (roles: boolean) => ({
   ...allianceActions,
-  setAlliancePeopleVisible: people ? allianceActions.setAlliancePeopleVisible : undefined,
   roles: roles ? allianceRoleActions : undefined,
 });
 const allianceActionsByCaps = [
-  allianceActionsFor(false, false), allianceActionsFor(true, false),
-  allianceActionsFor(false, true), allianceActionsFor(true, true),
+  allianceActionsFor(false), allianceActionsFor(true),
 ];
 import { adminListApps, adminGrantAppNeed, adminGrantAllAppNeeds } from "../../platform/commands/apps";
 import { outgoingWebhookActions } from "./outgoingWebhookActions";
+import { inviteClientsActions } from "../../platform/commands/inviteClients";
 import { getCrestPolicy, getOwnCrest, saveCrestPolicy, saveOwnCrest } from "../../platform/commands/crestPolicy";
 import type { useHubAdmin } from "../../hooks/useHubAdmin";
 import type { Channel, Hub, InviteInfo, User } from "@shared/types";
@@ -97,6 +103,8 @@ export interface HubAdminContainerProps {
 // stay as render props since they need `channels`) and forwards the dynamic
 // admin state App/useHubAdmin own. Per-app action-wiring wrappers are
 // explicitly allowed to live outside packages/ui (decisions.md 2026-07-18/20).
+const recoveryAdminTextActions = { get: getRecoveryAdminText, save: saveRecoveryAdminText };
+
 export function HubAdminContainer({
   hubAdmin, channels, users, hubs, activeHubId, publicKey,
   isAdmin, canDo, canManageRoles, canManageSoundboard, canManageHubAlliances, myMaxPriority, onClose,
@@ -119,13 +127,13 @@ export function HubAdminContainer({
   const inviteLandingActions = useMemo<InviteLandingActions | undefined>(() => {
     if (!activeHubUrl) return undefined;
     const base = activeHubUrl.replace(/\/+$/, "");
-    const patch = (body: object) => hubFetch("/hub", { method: "PATCH", body: JSON.stringify(body) }).then(() => {});
+    const patch = (body: HubPatch) => hubCall((rest) => rest.PATCH("/hub", { body })).then(() => {});
     return {
       load: async () => {
         const [s, info, crest] = (await Promise.all([
-          hubFetch("/hub/settings").then((r) => r.json()),
-          hubFetch("/info").then((r) => r.json()),
-          hubFetch("/crest").then((r) => r.json()).catch(() => null),
+          hubCall((rest) => rest.GET("/hub/settings")),
+          hubCall((rest) => rest.GET("/info")),
+          hubCall((rest) => rest.GET("/crest")).catch(() => null),
         ])) as [{ landing?: HubLanding }, { spoken_languages?: string[]; description?: string | null; created_at?: number }, { member_count_approx?: number; online_count?: number } | null];
         return {
           // The path never changes, so a fresh query keeps a replaced image out of the cache.
@@ -152,10 +160,12 @@ export function HubAdminContainer({
         onTab={hubAdmin.setHubAdminTab}
         onClose={onClose}
         hubName={hubAdmin.hubAdminName}
+        joinedHubName={hubName(activeHubId) ?? ""}
         onHubNameChange={hubAdmin.setHubAdminName}
         hubDescription={hubAdmin.hubAdminDescription}
         onHubDescriptionChange={hubAdmin.setHubAdminDescription}
         hubIcon={hubAdmin.hubAdminIcon}
+        hubId={activeHubId}
         onHubIconChange={hubAdmin.setHubAdminIcon}
         inviteLandingActions={activeHubSupports("hub.landing") && canDo("hub.settings") ? inviteLandingActions : undefined}
         requireApproval={hubAdmin.hubAdminRequireApproval}
@@ -183,7 +193,7 @@ export function HubAdminContainer({
         discoveryUrl={DISCOVERY_URL ?? undefined}
         loadDirectoryListing={directoryListing}
         pendingMembers={hubAdmin.hubAdminPending}
-        onApproveMember={(pk) => hubFetch(`/hub/pending/${pk}/approve`, { method: "POST" })
+        onApproveMember={(pk) => hubCall((rest) => rest.POST("/hub/pending/{pubkey}/approve", { params: { path: { pubkey: pk } } }))
           .then(() => hubAdmin.dropPending(pk)).catch(() => {})}
         loadApplication={getApplicationResponse}
         rejectAny={activeHubSupports("admission.rejectany")}
@@ -215,16 +225,18 @@ export function HubAdminContainer({
         supportsBoundInvites={activeHubSupports("invites.bound")}
         supportsCustomInviteCode={activeHubSupports("invites.customcode")}
         onCreateInvite={(maxUses, expiresIn, grantRoleId, boundPubkey, code) =>
-          hubFetch("/invites", { method: "POST", body: JSON.stringify({ max_uses: maxUses, expires_in_seconds: expiresIn, grant_role_id: grantRoleId, bound_pubkey: boundPubkey, ...(code ? { code } : {}) }) })
-            .then((r) => r.json() as Promise<InviteInfo>)
+          hubCall((rest) => rest.POST("/invites", { body: { max_uses: maxUses, expires_in_seconds: expiresIn, grant_role_id: grantRoleId, bound_pubkey: boundPubkey, ...(code ? { code } : {}) } }))
+            .then((r) => r as InviteInfo)
             .then((inv) => { hubAdmin.addInvite(inv); return inv; })
         }
         onRevokeInvite={(code) => {
-          hubFetch(`/invites/${code}`, { method: "DELETE" }).catch(() => {});
+          hubCall((rest) => rest.DELETE("/invites/{code}", { params: { path: { code } } })).catch(() => {});
           hubAdmin.removeInvite(code);
         }}
         channels={channels}
-        rolesActions={activeHubSupports("roles.order.everyone") ? rolesActionsWithEveryoneOrder : activeHubSupports("roles.order") ? rolesActionsWithOrder : rolesActions}
+        rolesActions={(activeHubSupports("roles.talkpower") ? withTalkPower : (a: RolesSectionActions) => a)(
+          activeHubSupports("roles.order.everyone") ? rolesActionsWithEveryoneOrder : activeHubSupports("roles.order") ? rolesActionsWithOrder : rolesActions,
+        )}
         memberRoleActions={memberRoleActions}
         serverTagsActions={serverTagsActions}
         inviteActions={inviteActions}
@@ -242,12 +254,13 @@ export function HubAdminContainer({
         attachmentSettingsActions={activeHubSupports("attachments.stored") && canDo("hub.settings")
           ? { getSettings: getAttachmentSettings, saveSettings: saveAttachmentSettings }
           : undefined}
-        widgetActions={activeHubSupports("hub.widgets") && canDo("hub.settings") ? widgetActions : undefined}
+        inviteClientsActions={activeHubSupports("invite.clients") && canDo("hub.settings") ? inviteClientsActions : undefined}
+        widgetActions={activeHubSupports("hub.widgets") && canDo("hub.settings") ? (activeHubSupports("hub.widgets.layout") ? widgetActions : widgetActionsOldHub) : undefined}
         crestPolicyActions={activeHubSupports("hub.crest") && canDo("hub.settings") ? crestPolicyActions : undefined}
         hubThemeActions={activeHubSupports("hub.themes") && canDo("hub.appearance") ? hubThemeActions : undefined}
         hubLanguagesActions={activeHubSupports("hub.languages") && isAdmin ? hubLanguagesActions : undefined}
         clientVersion={import.meta.env.VITE_APP_VERSION}
-        allianceActions={allianceActionsByCaps[(activeHubSupports("alliance.people") ? 1 : 0) + (activeHubSupports("alliance.roles") ? 2 : 0)]}
+        allianceActions={allianceActionsByCaps[activeHubSupports("alliance.roles") ? 1 : 0]}
         hubIconActions={hubIconActions}
         emojiActions={(activeHubSupports("emojis.manage") ? canDo("emojis.manage") : isAdmin)
           ? (activeHubSupports("content.edit") ? emojiActionsWithRename : emojiActions)
@@ -271,7 +284,10 @@ export function HubAdminContainer({
         outgoingWebhookActions={outgoingWebhookActions}
         programsActions={activeHubSupports("apps.needs") ? programsActions : undefined}
         boundSeatsApproved={activeHubSupports("apps.boundinvite")}
-        recoveryQueue={isAdmin ? recoveryQueue : undefined}
+        // Whoever holds the permission decides, as the hub itself checks; the
+        // hub tells exactly those members that a request waits.
+        recoveryAdminTextActions={activeHubSupports("recovery.admin.guardiantext") && canDo("hub.settings") ? recoveryAdminTextActions : undefined}
+        recoveryQueue={canDo("identity.recovery.approve") && activeHubSupports("recovery.admin.guardian") ? recoveryQueue : undefined}
       />
     </SettingsModal>
   );

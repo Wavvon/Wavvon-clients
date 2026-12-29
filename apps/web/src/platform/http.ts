@@ -1,16 +1,19 @@
-import { activeSession } from "./session";
+import { HubError, HubUnavailableError } from "@wavvon/sdk";
 import i18n from "@wavvon/i18n";
+import type { WavvonClient } from "@wavvon/sdk";
+import { clientForToken, type SessionClientOptions } from "./hubClients";
+import { activeSession } from "./session";
 
 export class HubApiError extends Error {
   constructor(public status: number, message: string) {
-    super(message);
+    super(message.trim() ? message : i18n.t("errors.hub.no_reason"));
     this.name = "HubApiError";
   }
 }
 
 // A hub-side per-account list (dm-blocks) 404s or
-// 403s when the account being managed (via hubFetchAs — see
-// platform/hubFetchAs.ts) has never joined the active hub. Sections managing
+// 403s when the account being managed (via hubCallAs — see
+// platform/hubCallAs.ts) has never joined the active hub. Sections managing
 // a non-active account use this to show a friendly "not a member" notice
 // instead of a raw error string.
 export function isNotMemberError(e: unknown): boolean {
@@ -31,6 +34,13 @@ function hostOf(url: string): string {
   }
 }
 
+/** Why nothing answered. A browser turns any text into a host (spaces become
+ *  `%20`), so a name that is not an address has to be told apart here. */
+function unreachable(url: string): Error {
+  const host = hostOf(url);
+  return new Error(/[%\s]/.test(host) ? i18n.t("errors.not_a_hub_address") : i18n.t("errors.could_not_reach", { host }));
+}
+
 // fetch() with a timeout that turns "host unreachable / hung" into a clear,
 // user-presentable Error instead of an indefinite pending promise. If the
 // caller passes its own AbortSignal it is respected (and not overridden).
@@ -49,7 +59,7 @@ export async function fetchWithTimeout(
     }
     if (e instanceof TypeError) {
       // Browser network failure (DNS, refused, CORS, offline).
-      throw new Error(i18n.t("errors.could_not_reach", { host: hostOf(url) }));
+      throw unreachable(url);
     }
     throw e;
   } finally {
@@ -70,60 +80,100 @@ export async function fetchWithTimeout(
 // exist here" — including for isNotMemberError, which reads 404 as the latter.
 const UNROUTED_404_BODY = "Not Found";
 
-async function checkResponse(res: Response): Promise<Response> {
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    if (import.meta.env.DEV && res.status >= 400 && res.status < 500) {
-      console.warn(`[hubFetch] ${res.status} ${res.url} — ${text || res.statusText}`);
-    }
-    if (res.status === 404 && (text === UNROUTED_404_BODY || text === "")) {
-      throw new HubApiError(
-        404,
-        "This hub doesn't support that yet — it's running an older version.",
-      );
-    }
-    throw new HubApiError(res.status, text || res.statusText);
+function throwForStatus(status: number, url: string, text: string): never {
+  if (import.meta.env.DEV && status >= 400 && status < 500) {
+    console.warn(`[hub] ${status} ${url} — ${text}`);
   }
+  if (status === 404 && (text === UNROUTED_404_BODY || text === "")) {
+    throw new HubApiError(404, i18n.t("errors.hub_too_old"));
+  }
+  throw new HubApiError(status, text);
+}
+
+async function checkResponse(res: Response): Promise<Response> {
+  if (!res.ok) throwForStatus(res.status, res.url, await res.text().catch(() => ""));
   return res;
 }
 
-// Authenticated fetch against an explicit hub + token — the shared core
-// behind both hubFetch (active session) and hubFetchAs (a non-active local
-// account's background-acquired token; see platform/hubFetchAs.ts).
-export async function hubFetchWithToken(
+/** Reads `/info` with `run`: a web page, or nothing, at `/info` is no hub. */
+export async function orNotAHub<T>(hubUrl: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    if (e instanceof SyntaxError || (e instanceof HubApiError && e.status === 404)) {
+      throw new Error(i18n.t("errors.not_a_hub", { host: hostOf(hubUrl) }));
+    }
+    throw e;
+  }
+}
+
+/**
+ * Runs an SDK call and keeps the app's error contract: a hub that answered is a
+ * HubApiError with its status; a 429 or 5xx that outlasted the retry budget
+ * keeps its status; an unreachable hub or a timeout reads as it always did.
+ * `olderHub` words an unrouted 404 as an older hub, as the reads that went
+ * through fetch did.
+ */
+export async function asHubApiError<T>(
+  hubUrl: string,
+  run: () => Promise<T>,
+  olderHub = false,
+): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    if (e instanceof HubError) {
+      if (olderHub) throwForStatus(e.status, hubUrl, e.body);
+      throw new HubApiError(e.status, e.body);
+    }
+    if (e instanceof HubUnavailableError) {
+      if (e.lastStatus !== undefined) throw new HubApiError(e.lastStatus, e.lastBody ?? "");
+      if (((e as { cause?: { name?: string } }).cause)?.name === "TimeoutError") {
+        throw new Error(i18n.t("errors.timed_out_reaching", { host: hostOf(hubUrl) }));
+      }
+      throw unreachable(hubUrl);
+    }
+    throw e;
+  }
+}
+
+type HubRest = WavvonClient["rest"];
+type RestResult<T> = { data?: T; error?: unknown; response: Response };
+
+/**
+ * One typed operation of the SDK against the active hub, with the app's
+ * error texts: `run` gets the session's REST client and returns its
+ * `rest.GET(...)` (or POST, PUT, ...) result; a refusal throws the HubApiError
+ * the app has always thrown for the same answer.
+ */
+export async function hubCall<T>(run: (rest: HubRest) => Promise<RestResult<T>>): Promise<T> {
+  const { hub_url, token } = activeSession();
+  return hubCallWithToken(hub_url, token, run);
+}
+
+/** `hubCall` against an explicit hub and token. */
+export async function hubCallWithToken<T>(
   hub_url: string,
   token: string,
-  path: string,
-  init?: RequestInit,
-): Promise<Response> {
-  const headers: Record<string, string> = {
-    ...(init?.headers as Record<string, string>),
-    Authorization: `Bearer ${token}`,
-  };
-  if (init?.body && typeof init.body === "string") {
-    headers["Content-Type"] = "application/json";
+  run: (rest: HubRest) => Promise<RestResult<T>>,
+  who?: SessionClientOptions,
+): Promise<T> {
+  const client = await clientForToken(hub_url, token, who);
+  const { data, error, response } = await asHubApiError(hub_url, () => run(client.rest));
+  if (!response.ok) {
+    const text = typeof error === "string" ? error : error === undefined ? "" : JSON.stringify(error);
+    throwForStatus(response.status, response.url, text);
   }
-  const res = await fetchWithTimeout(`${hub_url}${path}`, { ...init, headers });
-  return checkResponse(res);
+  return data as T;
 }
 
-// Authenticated fetch against the active hub.
-export async function hubFetch(
-  path: string,
-  init?: RequestInit,
-): Promise<Response> {
-  const { hub_url, token } = activeSession();
-  return hubFetchWithToken(hub_url, token, path, init);
-}
-
-// Unauthenticated fetch to any URL (used during hub add).
-export async function rawFetch(url: string, init?: RequestInit): Promise<Response> {
-  const headers: Record<string, string> = {
-    ...(init?.headers as Record<string, string>),
-  };
-  if (init?.body && typeof init.body === "string") {
-    headers["Content-Type"] = "application/json";
-  }
-  const res = await fetchWithTimeout(url, { ...init, headers });
-  return checkResponse(res);
+/** A JSON POST to the invite directory, which is not a hub: its refusal reads
+ *  as a HubApiError with the directory's own words. */
+export async function postToDirectory(url: string, body: unknown): Promise<void> {
+  const res = await fetchWithTimeout(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  await checkResponse(res);
 }

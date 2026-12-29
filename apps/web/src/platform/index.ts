@@ -1,6 +1,7 @@
-export { get_hub_ws_info, activeSession, getActiveHubId, setActiveHubId, resetHubSessions, getSession, allSessions, hubSupports, activeHubCapabilities, activeHubSupports } from "./session";
-export { hubFetch, rawFetch, HubApiError, fetchWithTimeout, isNotMemberError } from "./http";
-export { hubFetchAs } from "./hubFetchAs";
+export { activeSession, getActiveHubId, setActiveHubId, resetHubSessions, getSession, notSignedIn, allSessions, hubSupports, activeHubCapabilities, activeHubSupports } from "./session";
+export { hubCall, HubApiError, asHubApiError, fetchWithTimeout, isNotMemberError } from "./http";
+export { readPublic, readInfo } from "./publicHub";
+export { hubCallAs } from "./hubCallAs";
 export { HubWebSocket } from "./ws";
 export type { WsHandlers } from "./ws";
 export {
@@ -23,9 +24,9 @@ export {
   removeHub,
   leaveHub,
   redeemInvite,
+  rejoinHub,
   pingHub,
   reauthorizeHub,
-  upgradeActiveHubIdentity,
   refreshHubInfo,
   takeReinstalledHubs,
   previewHubInfo,
@@ -51,6 +52,8 @@ export {
   addReaction,
   removeReaction,
   searchMessages,
+  searchHub,
+  getThreadReplies,
   subscribeChannel,
   unsubscribeChannel,
   getUnreadCounts,
@@ -63,8 +66,6 @@ export {
   sendDmTypingEvent,
   sendSetStatus,
   sendSetStatusTo,
-  getAllianceChannelMessages,
-  sendAllianceChannelMessage,
 } from "./commands/messages";
 export type { UnreadCount } from "./commands/messages";
 
@@ -76,27 +77,45 @@ export {
   createConversation,
   getDmMessages,
   sendDm,
-  acceptDhKey,
-  dmPeerKeyChanged,
-  DhKeyChangedError,
-  fetchDhKey,
-  publishDhKey,
+  dmSecurityState,
+  acceptIdentityHead,
+  acceptDeviceKey,
+  onDmNotice,
+  recordDeviceEvent,
 } from "./commands/dms";
 
 export {
   getHomeHubDesignation,
   fetchPublicProfile,
-  putHomeHubDesignation,
-  listDeviceCerts,
-  registerDeviceCert,
-  listDeviceRevocations,
-  postDeviceRevocation,
+  readOwnHomeHubs,
+  chooseHomeHubs,
+  shareHomeHubs,
+  onOwnHomeHubs,
+  homeHubSession,
+  homeHubClient,
+  NotOnHomeHubError,
+  NoHomeHubError,
   getPrefsBlob,
-  postPairingOffer,
-  postPairingClaim,
-  postPairingComplete,
-  getPairingStatus,
+  refreshOwnControl,
+  listOwnDevices,
+  unlinkDevice,
+  setDeviceIdleDays,
+  retireThisDevice,
+  createPairingHost,
+  waitForPairingClaim,
+  approvePairingClaim,
+  keepHomeHubs,
+  refusePairingClaim,
+  claimPairingOffer,
+  waitForPairingComplete,
+  publishLinkedDevice,
+  offerToTakeMaster,
+  listMasterCandidates,
+  transferMaster,
+  parsePairingCode,
+  PairingError,
 } from "./commands/identity";
+export type { ClaimedPairing, PairedDevice, PairingClaimInfo, PairingHost, MasterCandidate, ApproveLinkOptions } from "./commands/identity";
 
 export {
   getDiscoveryTags,
@@ -118,15 +137,6 @@ export {
   createCertType,
   deleteCertType,
   revokeCert,
-  getRecoveryContacts,
-  setRecoveryContacts,
-  removeRecoveryContact,
-  listAdminRecoveryRequests,
-  approveRecoveryRequest,
-  denyRecoveryRequest,
-  openRotationRequest,
-  getRotationRequestBundle,
-  attestRotationRequest,
   updateDmBlocks,
   getDmBlocks,
   moveChannel,
@@ -159,24 +169,19 @@ export {
   forumCreateTag,
   forumEditTag,
   forumDeleteTag,
-  getAllianceChannelPosts,
-  getAllianceChannelPost,
-  createAllianceChannelPost,
-  createAllianceChannelReply,
-  reactAllianceForum,
-  allianceForumWriteErrorCode,
 } from "./commands/forum";
-export type { AllianceForumWriteErrorCode } from "./commands/forum";
 
-export { uploadFile, getAttachmentSettings, saveAttachmentSettings } from "./commands/uploads";
+export { uploadFile, getAttachmentSettings, saveAttachmentSettings, getRecoveryAdminText, saveRecoveryAdminText } from "./commands/uploads";
 
 export { fetchLinkPreview } from "./commands/linkPreview";
 
 export { pinMessage, unpinMessage, getPins } from "./commands/pins";
+export { listChannels, listChannelsOn, createChannel, updateChannel, deleteChannel } from "./commands/channels";
+export { listAllianceEmojis, listHubEmojis } from "./commands/emojis";
 
-export { getUserProfile } from "./commands/profiles";
+export { getUserProfile, getMe, patchMe, type MePatch } from "./commands/profiles";
 
-export { getMyProfileOnHub, updateMyProfileOnHub, patchMyProfileOnHub, getFindableByAllies, setFindableByAllies, getWidgetHidden, setWidgetHidden, NO_HUB_SESSION, type MyHubProfile } from "./commands/myProfile";
+export { getMyProfileOnHub, updateMyProfileOnHub, patchMyProfileOnHub, getWidgetHidden, setWidgetHidden, NO_HUB_SESSION, type MyHubProfile } from "./commands/myProfile";
 export { listWidgets, createWidget, updateWidget, deleteWidget, previewWidget } from "./commands/widget";
 export { listHubThemes, fetchHubThemePackage, createHubTheme, publishHubTheme, setHubThemeInUse, removeHubTheme } from "./commands/hubThemes";
 export { listHubLanguages, uploadHubLanguage, fetchHubLanguage, removeHubLanguage } from "./commands/hubLanguages";
@@ -205,7 +210,6 @@ export {
   uploadSoundboardClip,
   deleteSoundboardClip,
   markSoundboardPlayed,
-  soundboardAudioPath,
   fetchSoundboardAudioBytes,
 } from "./commands/soundboard";
 
@@ -233,6 +237,10 @@ export {
   voiceUnmuteMember,
   listVoiceMutes,
   listBans,
+  muteUser,
+  kickUser,
+  banUser,
+  unbanUser,
 } from "./commands/moderation";
 export type { VoiceMuteInfo } from "./commands/moderation";
 
@@ -240,6 +248,8 @@ export {
   getChannelPermissions,
   listPermissionCatalogue,
   getMyChannelPermissions,
+  getMyChannelPermissionsOn,
+  getChannelMembers,
   setChannelRolePermissions,
   clearChannelRolePermissions,
 } from "./commands/channelPermissions";
@@ -269,7 +279,7 @@ export {
   listPendingAllianceInvites, acceptAllianceInvite, declineAllianceInvite,
   listAllianceSharedChannels, shareChannelWithAlliance, unshareChannelFromAlliance,
   createAllianceInvite, sendAlliancePushInvite, joinAllianceByCode,
-  getAllianceMembers, getAlliance, getOwnHubKey, setAlliancePeopleVisible, listAlliancePeople,
+  getAllianceMembers, getAlliance, getOwnHubKey, 
   listAllianceManagers, grantAllianceManager, revokeAllianceManager,
   listAllianceRoles, createAllianceRole, updateAllianceRole, deleteAllianceRole,
   listAllianceRoleHolders, addAllianceRoleHolder, removeAllianceRoleHolder,

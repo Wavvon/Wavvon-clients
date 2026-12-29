@@ -43,30 +43,24 @@ test.describe("desktop → web pairing", () => {
     await createDesktopIdentity(desktop.page, desktopName);
     await joinHub(desktop.page, desktopName, inviteLink(HUB_URL, invite.code));
 
-    // Desktop: Settings → Devices → pair a new device, against the hub it just
-    // joined, and read the code it shows.
+    // Desktop: Settings → Devices → Link a device. The hub it just joined is
+    // its home hub, which is where the code points the new device.
     await desktop.page.locator(".user-menu-trigger:visible").click();
 
     await desktop.page.getByRole("menu").getByRole("menuitem", { name: "Profile", exact: true }).click();
     await desktop.page.getByRole("button", { name: "Devices", exact: true }).click();
-    await desktop.page.getByRole("button", { name: "Show the code" }).click();
-    // With one hub the app generates the code straight away; with more it
-    // asks which hubs the code is for first.
-    const codeArea = desktop.page.locator("textarea.pairing-code-area");
-    const hubBox = desktop.page.locator(".pairing-hub-list input[type=checkbox]").first();
-    await codeArea.or(hubBox).first().waitFor({ state: "visible", timeout: 30_000 });
-    if (!(await codeArea.isVisible())) {
-      // The hub list re-renders as the app settles, and a click that lands mid
-      // re-render is swallowed by the controlled input — so click until it takes.
-      await expect(async () => {
-        await hubBox.click();
-        await expect(hubBox).toBeChecked({ timeout: 2_000 });
-      }).toPass({ timeout: 30_000 });
-      await desktop.page.getByRole("button", { name: "Generate pairing code" }).click();
-    }
+    const devices = desktop.page.locator(".settings-content");
+    await devices.getByRole("button", { name: "Link a device" }).click();
+    await expect(devices.getByRole("combobox")).toHaveValue("90");
+    await devices.getByRole("button", { name: "Show the code" }).click();
+    const codeArea = devices.getByRole("textbox", { name: "Pairing code" });
     await expect(codeArea).toBeVisible({ timeout: 30_000 });
-    const code = await codeArea.inputValue();
-    const offer = JSON.parse(code) as { master_pubkey: string; signature: string };
+    let code = "";
+    await expect(async () => {
+      code = await codeArea.inputValue();
+      expect(code.length).toBeGreaterThan(20);
+    }).toPass({ timeout: 30_000 });
+    const offer = JSON.parse(code) as { identity_id: string; signature: string };
     expect(offer.signature).toMatch(/^[0-9a-f]{128}$/);
 
     // A fresh browser claims it — no identity, no storage state.
@@ -77,25 +71,25 @@ test.describe("desktop → web pairing", () => {
     try {
       const nd = await context.newPage();
       await nd.goto("/");
-      await nd.getByRole("button", { name: "Pair with an existing device" }).click();
+      await nd.getByRole("button", { name: /^Link to a device/ }).click();
       await nd.getByLabel("Device name").fill("Paired browser");
       await nd.getByLabel("Pairing code").fill(code);
-      await nd.getByRole("button", { name: "Pair this device" }).click();
+      await nd.getByRole("button", { name: "Link this device" }).click();
 
       // Desktop: the claim arrives with a fingerprint to confirm.
       const confirm = desktop.page.getByRole("button", { name: "Confirm pairing" });
       await expect(confirm).toBeVisible({ timeout: 60_000 });
       await confirm.click();
-      await expect(desktop.page.getByText("✅ Device paired successfully.")).toBeVisible({
+      await expect(devices.getByText(/^Linked/).filter({ hasText: "Paired browser" })).toBeVisible({
         timeout: 60_000,
       });
 
       // The hub's device registry is the neutral witness: the browser's subkey
-      // now hangs off the desktop identity's master.
+      // now hangs off the desktop's identity.
       await expect(async () => {
         const certs = await hubApi<{ device_label: string }[]>(
           page,
-          `/identity/${offer.master_pubkey}/devices`,
+          `/identity/${offer.identity_id}/devices`,
         );
         expect(certs.map((c) => c.device_label)).toContain("Paired browser");
       }).toPass({ timeout: 30_000 });

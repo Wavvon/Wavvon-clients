@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorRetry } from "../ErrorRetry";
 import type { HubIcon } from "../../types";
 import { sanitizeSvgMarkup } from "../../utils/svgSanitize";
 import { useConfirm } from "../ConfirmDialog";
 import { SettingRow } from "../SettingRow";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 const RASTER_SIZE = 64;
 
@@ -65,7 +66,7 @@ interface Props {
 }
 
 function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  return errorText(e);
 }
 
 // SVG icon library for the hub (MANAGE_HUB_ICONS). SVG markup, ≤50KB.
@@ -75,6 +76,7 @@ export function HubIconsSection({ actions }: Props) {
   const [renames, setRenames] = useState<Record<string, string>>({});
   const [icons, setIcons] = useState<HubIcon[] | null>(null);
   const [name, setName] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
   const [svg, setSvg] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -126,12 +128,12 @@ export function HubIconsSection({ actions }: Props) {
       {dialog}
       <h1>{t("settings.menu.hub.channelicons")}</h1>
       <p className="st-lead">{t("hub.admin.icons.hint", { size: RASTER_SIZE })}</p>
-      {error && <p className="error-text">{error}</p>}
+      {error && icons !== null && <p className="error-text">{hubErrorText(error)}</p>}
 
       <SettingRow
         title={t("hub.admin.icons.add.title")}
         state={icons === null
-          ? t("hub.admin.icons.loading")
+          ? error ? undefined : t("hub.admin.icons.loading")
           : t("hub.admin.icons.state.count", { count: icons.length })}
       >
       <div className="settings-section">
@@ -144,9 +146,13 @@ export function HubIconsSection({ actions }: Props) {
           style={{ width: "100%", maxWidth: 280 }}
         />
         <div className="settings-row" style={{ marginTop: "var(--space-2)", alignItems: "center" }}>
-          <label className="btn-secondary">
+          {/* A real button: a <label> styled .btn-secondary gets only the
+              background, and read as plain text. */}
+          <button type="button" className="btn-secondary" onClick={() => fileInput.current?.click()}>
             {t("hub.admin.icons.choose_image")}
-            <input
+          </button>
+          <input
+              ref={fileInput}
               type="file"
               accept=".svg,.png,.jpg,.jpeg,.gif,image/svg+xml,image/png,image/jpeg,image/gif"
               style={{ display: "none" }}
@@ -156,7 +162,6 @@ export function HubIconsSection({ actions }: Props) {
                 e.target.value = "";
               }}
             />
-          </label>
           {svg.trim() && (
             <div
               aria-hidden="true"
@@ -166,7 +171,7 @@ export function HubIconsSection({ actions }: Props) {
             />
           )}
         </div>
-        {pickerError && <p className="error-text">{pickerError}</p>}
+        {pickerError && <p className="error-text">{hubErrorText(pickerError)}</p>}
 
         <details style={{ marginTop: "var(--space-2)" }} open={showAdvanced} onToggle={(e) => setShowAdvanced(e.currentTarget.open)}>
           <summary style={{ cursor: "pointer", fontSize: "var(--text-sm)", color: "var(--text-muted)" }}>
@@ -184,6 +189,11 @@ export function HubIconsSection({ actions }: Props) {
 
         <div className="settings-row" style={{ marginTop: "var(--space-2)" }}>
           <button className="btn-primary" onClick={handleCreate} disabled={busy || !name.trim() || !svg.trim()}>{t("hub.admin.icons.add")}</button>
+          {!busy && (!name.trim() || !svg.trim()) && (
+            <span className="muted" style={{ fontSize: "var(--text-sm)", alignSelf: "center" }}>
+              {t("hub.admin.icons.add_needs")}
+            </span>
+          )}
         </div>
       </div>
       </SettingRow>

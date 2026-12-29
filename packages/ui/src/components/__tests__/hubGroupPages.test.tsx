@@ -106,8 +106,8 @@ describe("HubCardPage", () => {
     expect(html).toContain("Simulatori di volo</textarea>");
     expect(html).toContain("hub.admin.card.change_background");
     expect(html).toContain("hub.admin.card.change_icon");
-    expect(html).toContain("hub.admin.card.edit_tags");
-    expect(html).toContain("hub.admin.card.edit_languages");
+    expect(html).toContain('placeholder="hub.admin.landing.tags"');
+    expect(html).toContain('placeholder="hub.admin.landing.languages"');
   });
 
   it("has the button menu, the adult switch and the crest link under the card", () => {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { HubLanding } from "@wavvon/core";
 import type { HubLanguagesInfo, HubThemeRef } from "@wavvon/ui";
-import { fetchWithTimeout } from "../utils/fetchWithTimeout";
+import { readInfo } from "../utils/publicHub";
 
 interface HubInfo {
   capabilities: string[];
@@ -21,8 +21,7 @@ export function useHubInfo(hubUrl: string | null): HubInfo {
     setInfo({ capabilities: [] });
     if (!hubUrl) return;
     let cancelled = false;
-    void fetchWithTimeout(`${hubUrl.replace(/\/+$/, "")}/info`)
-      .then((r) => r.json() as Promise<{ capabilities?: string[]; landing?: HubLanding; theme?: HubThemeRef; languages?: HubLanguagesInfo }>)
+    void readInfo<{ capabilities?: string[]; landing?: HubLanding; theme?: HubThemeRef; languages?: HubLanguagesInfo }>(hubUrl)
       .then((i) => { if (!cancelled) setInfo({ capabilities: i.capabilities ?? [], landing: i.landing, theme: i.theme, languages: i.languages }); })
       .catch(() => {});
     return () => { cancelled = true; };

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Alliance, SharedChannel } from "../../types";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 export interface ChannelAlliancesTabActions {
   listAlliances: () => Promise<Alliance[]>;
@@ -66,7 +67,7 @@ export function ChannelAlliancesTab({ channelId, isCategory, actions }: Props) {
         );
         if (!cancelled) setRows(loaded);
       } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+        if (!cancelled) setError(errorText(e));
       }
     })();
     return () => {
@@ -96,11 +97,11 @@ export function ChannelAlliancesTab({ channelId, isCategory, actions }: Props) {
       // Left unchanged rather than optimistically flipped: a share that did
       // not happen must not look like one that did.
       update(row.alliance.id, { busy: false });
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     }
   }
 
-  if (error && !rows) return <p className="error-text">{error}</p>;
+  if (error && !rows) return <p className="error-text">{hubErrorText(error)}</p>;
   if (!rows) return <p className="muted">{t("channel.alliances.loading")}</p>;
   if (rows.length === 0) return <p className="muted">{t("channel.alliances.none")}</p>;
 
@@ -110,7 +111,7 @@ export function ChannelAlliancesTab({ channelId, isCategory, actions }: Props) {
         {t("channel.alliances.hint")}
       </p>
 
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{hubErrorText(error)}</p>}
 
       {rows.map((row) => (
         <div key={row.alliance.id} style={{ marginBottom: "var(--space-3)" }}>

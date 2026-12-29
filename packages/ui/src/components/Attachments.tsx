@@ -1,6 +1,8 @@
 import type { Attachment, AttachmentRef } from "../types";
 import { isAttachmentRef } from "../utils/attachments";
 import { DownloadLink, StoredAttachment } from "./StoredAttachment";
+import { VoiceMessagePlayer } from "./VoiceMessagePlayer";
+import { isVoiceMessage } from "../utils/voiceMessage";
 import { useTranslation } from "react-i18next";
 import { CloseIcon } from "./Icons";
 
@@ -30,7 +32,7 @@ export function PendingAttachments({
             onClick={() => onRemove(i)}
             title={t("attachment.remove")}
             aria-label={t("attachment.remove")}
-          >
+          >
             <CloseIcon size={13} />
           </button>
         </div>
@@ -70,6 +72,7 @@ export function MessageAttachments({
             </button>
           );
         }
+        if (isVoiceMessage(a.name)) return <VoiceMessagePlayer key={a.name} url={url} name={a.name} hubUrl={hubUrl} upload={null} />;
         return <DownloadLink key={a.name} href={url} name={a.name} />;
       })}
     </div>

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { HubListing } from "../../types";
 import { CloseIcon } from "../Icons";
 import { POPULAR_TAGS } from "../../utils/hubInterests";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 interface Props {
   onClose: () => void;
@@ -171,7 +172,7 @@ export function DiscoverPage({ onClose, onJoinHub, fetchUrl, directoryUrl }: Pro
         </div>
       )}
 
-      {error && !unavailable && <p className="error-text">{error}</p>}
+      {error && !unavailable && <p className="error-text">{hubErrorText(error)}</p>}
 
       {!unavailable && visibleHubs.length === 0 && !loading && !error && (
         <div className="discover-empty">

@@ -5,6 +5,7 @@ import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 import { loadLangPack, type LangManifest } from "../../languages/langPack";
 import { FocusTrap } from "../FocusTrap";
 import type { TranslationSeed } from "./translationSession";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 type Start = "empty" | "app" | "pack" | "file";
 
@@ -28,7 +29,7 @@ interface Props {
 }
 
 const APP_LANGUAGES = LANGUAGES.filter((l) => l.id !== "en");
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const message = (e: unknown) => (errorText(e));
 
 function canonicalCode(raw: string): string | null {
   try {
@@ -152,7 +153,7 @@ export function NewTranslationDialog({ packs, loadPack, taken, clientVersion, on
             <button type="button" className="btn-small" onClick={() => fileRef.current?.click()}>{t("translations.new.choose")}</button>
           ))}
           {replaces && <p className="tr-dialog-note">{t("translations.new.replaces", { code: canonical, name: replaces })}</p>}
-          {error && <p role="alert" className="tr-dialog-note bad">{error}</p>}
+          {error && <p role="alert" className="tr-dialog-note bad">{hubErrorText(error)}</p>}
           <div className="confirm-modal-actions">
             <button type="button" className="btn-secondary" onClick={onCancel}>{t("modal.cancel")}</button>
             <button type="button" className="btn-primary" disabled={!ready || busy} onClick={() => void open()}>{t("translations.new.open")}</button>

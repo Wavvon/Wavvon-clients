@@ -59,7 +59,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
 
-      - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+      - uses: Swatinem/rust-cache@770a4141d216c808f6a0edd5ce7e70f2a7731e2f # v2
         with:
           workspaces: |
             _server
@@ -91,7 +91,6 @@ jobs:
           WAVVON_HTTP_PORT: ${{ env.HUB_HTTP_PORT }}
           WAVVON_VOICE_UDP_PORT: ${{ env.HUB_VOICE_UDP_PORT }}
           WAVVON_PUBLIC_URL: http://localhost:${{ env.HUB_HTTP_PORT }}
-          WAVVON_WEB_CLIENT_DIR: ""
           WAVVON_AUTH_RATE_BURST: "200"
           WAVVON_AUTH_RATE_PER_SEC: "50"
         run: |

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { VoiceSettings, type StoredVoiceValues } from "@wavvon/ui";
 import { loadPttConfig, savePttConfig } from "../../../utils/pttConfig";
-import { useWebAudioDevices } from "../useWebAudioDevices";
+import { PICK_OUTPUT, promptOutputDevice, useWebAudioDevices } from "../useWebAudioDevices";
 import { readMediaOutputDevice, writeMediaOutputDevice } from "../../../hooks/useMediaOutputDevice";
 import { useWebMicTest } from "../useWebMicTest";
 
@@ -23,7 +23,6 @@ interface AudioProfileConfig {
    *  settings page has a single sensitivity. */
   customVadThreshold: number;
   customChannels: 1 | 2;
-  customFrameMs: 20 | 40 | 60;
   customComplexity: number;
 }
 
@@ -36,7 +35,6 @@ const DEFAULT_AUDIO_PROFILE: AudioProfileConfig = {
   vadThreshold: 0.02,
   customVadThreshold: 0.02,
   customChannels: 1,
-  customFrameMs: 20,
   customComplexity: 9,
 };
 
@@ -66,7 +64,6 @@ function loadValues(): StoredVoiceValues {
     customBitrate: p.customBitrate,
     customNoiseSuppress: p.customNoiseSuppress,
     customVad: p.customVad,
-    customFrameMs: p.customFrameMs,
     customComplexity: p.customComplexity,
     mediaOutputDevice: readMediaOutputDevice(),
   };
@@ -85,6 +82,10 @@ export function VoiceTab() {
   const micTest = useWebMicTest(() => void devices.refresh());
 
   async function save(v: StoredVoiceValues) {
+    if (v.outputDevice === PICK_OUTPUT) {
+      v = { ...v, outputDevice: await promptOutputDevice() };
+      void devices.refresh();
+    }
     const prev = loadAudioProfile();
     localStorage.setItem(VOICE_PROFILE_KEY, JSON.stringify({
       ...prev,
@@ -95,7 +96,6 @@ export function VoiceTab() {
       customVad: v.customVad,
       vadThreshold: v.vadThreshold,
       customVadThreshold: v.vadThreshold,
-      customFrameMs: v.customFrameMs,
       customComplexity: v.customComplexity,
     }));
     setOrRemove(INPUT_KEY, v.inputDevice);

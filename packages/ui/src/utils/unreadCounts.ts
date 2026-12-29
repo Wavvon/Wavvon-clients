@@ -1,3 +1,5 @@
+import type { NotifyMode } from "../types";
+
 export type UnreadMap = Record<string, Record<string, boolean>>;
 
 // The map transitions behind useUnreadCounts, pulled out so they can be tested
@@ -130,8 +132,10 @@ export function unreadCountsByHub(map: UnreadMap, hidden: HiddenMap = {}): Recor
   return out;
 }
 
-export function totalUnread(byHub: Record<string, number>): number {
-  return Object.values(byHub).reduce((n, v) => n + v, 0);
+/** Unread channels over every hub; one that two allied hubs share is one. */
+export function totalUnread(map: UnreadMap, hidden: HiddenMap = {}): number {
+  const ids = Object.entries(map).flatMap(([hub, m]) => Object.keys(m).filter((id) => !hidden[hub]?.[id]));
+  return new Set(ids).size;
 }
 
 export function unreadDocumentTitle(total: number): string {
@@ -148,4 +152,18 @@ export function firstUnreadId(
 ): string | null {
   if (!marker) return null;
   return messages.find((m) => m.created_at > marker && m.sender !== me)?.id ?? null;
+}
+
+/** A hub's counts as the notify levels let them show, like the live marks:
+ *  a silent channel owes nothing, a mentions-only one just its mentions. */
+export function countsToShow<T extends { channel_id: string; unread_count: number; mention_count?: number }>(
+  counts: T[],
+  modeOf: (channelId: string) => NotifyMode,
+): T[] {
+  return counts.map((c) => {
+    const mode = modeOf(c.channel_id);
+    if (mode === "all") return c;
+    const mentions = mode === "mentions" ? (c.mention_count ?? 0) : 0;
+    return { ...c, unread_count: mentions, mention_count: mentions };
+  });
 }

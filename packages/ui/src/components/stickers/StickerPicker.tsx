@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
-import type { SavedSticker } from "@wavvon/core";
+import type { SavedSticker } from "@wavvon/sdk";
 import type { Sticker, StickerPack } from "../../types";
-import { needsExternal, savedStickerSrc, stickerErrorKey, stickerSrc } from "../../utils/stickers";
+import { needsExternal, parseHubError, readsThroughCurrentHub, savedStickerSrc, stickerErrorKey, stickerSrc } from "../../utils/stickers";
+import { hubErrorText } from "../../utils/hubErrorText";
 import { FocusTrap } from "../FocusTrap";
 import type { StickerActions } from "./stickerActions";
 
@@ -23,11 +24,15 @@ export function StickerPicker({ channelId, actions, onError }: Props) {
   const [packsFailed, setPacksFailed] = useState(false);
   const [popupStyle, setPopupStyle] = useState<CSSProperties>({});
   const [sending, setSending] = useState(false);
+  // A refused send stays in the picker, which stays open: a toast elsewhere
+  // on screen was missed (Wavvon-clients#1096).
+  const [refusal, setRefusal] = useState<string | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
   const { collection } = actions;
 
   function close() {
     setOpen(false);
+    setRefusal(null);
   }
 
   // Capture phase: the composer's own Escape handling must not swallow this.
@@ -63,11 +68,20 @@ export function StickerPicker({ channelId, actions, onError }: Props) {
   async function send(run: () => Promise<void>) {
     if (sending) return;
     setSending(true);
+    setRefusal(null);
     try {
       await run();
       close();
     } catch (e) {
-      onError(t(stickerErrorKey(e, "send")));
+      // A missing permission other than stickers.external names itself, as
+      // a refused text message does. Read from the text: the desktop shell
+      // hands the refusal on without its status.
+      const { body } = parseHubError(e);
+      const why = body.includes("Missing permission") && !body.includes("stickers.external")
+        ? hubErrorText(body)
+        : t(stickerErrorKey(e, "send"));
+      setRefusal(why);
+      onError(why);
     } finally {
       setSending(false);
     }
@@ -101,6 +115,7 @@ export function StickerPicker({ channelId, actions, onError }: Props) {
               style={popupStyle}
               onClick={(e) => e.stopPropagation()}
             >
+              {refusal && <p className="error-text sticker-picker-refusal" role="alert">{refusal}</p>}
               <div className="sticker-picker-tabs" role="tablist">
                 <button
                   type="button"
@@ -134,6 +149,7 @@ export function StickerPicker({ channelId, actions, onError }: Props) {
                   hubUrl={actions.hubUrl}
                   joinedHubUrls={actions.joinedHubUrls}
                   sending={sending}
+                  hold={actions.hold}
                   onPick={(entry) => void send(() => actions.sendSavedSticker(channelId, entry))}
                   onRemove={collection.editable ? (sha) => void collection.remove(sha).catch((e) => onError(t(stickerErrorKey(e, "manage")))) : undefined}
                 />
@@ -142,7 +158,7 @@ export function StickerPicker({ channelId, actions, onError }: Props) {
                   stickers={activePack?.stickers ?? []}
                   hubUrl={actions.hubUrl}
                   sending={sending}
-                  onPick={(s) => void send(() => actions.sendPackSticker(channelId, s.id))}
+                  onPick={(s) => void send(() => actions.sendPackSticker(channelId, s))}
                 />
               )}
               {packsFailed && (
@@ -159,7 +175,7 @@ export function StickerPicker({ channelId, actions, onError }: Props) {
   );
 }
 
-function SavedGrid({ saved, editable, status, canUseExternal, hubUrl, joinedHubUrls, sending, onPick, onRemove }: {
+function SavedGrid({ saved, editable, status, canUseExternal, hubUrl, joinedHubUrls, sending, hold, onPick, onRemove }: {
   saved: SavedSticker[];
   editable: boolean;
   status: "loading" | "ready" | "error";
@@ -167,6 +183,7 @@ function SavedGrid({ saved, editable, status, canUseExternal, hubUrl, joinedHubU
   hubUrl: string;
   joinedHubUrls: string[];
   sending: boolean;
+  hold?: (entry: SavedSticker) => Promise<void>;
   onPick: (s: SavedSticker) => void;
   onRemove?: (sha256: string) => void;
 }) {
@@ -189,11 +206,11 @@ function SavedGrid({ saved, editable, status, canUseExternal, hubUrl, joinedHubU
               title={blocked ? t("stickers.picker.external_off", { name: s.name }) : t("stickers.picker.from", { name: s.name, hub: s.origin_hub_name })}
               onClick={() => onPick(s)}
             >
-              <img
+              <SavedThumb
+                entry={s}
                 src={savedStickerSrc(s, hubUrl, joinedHubUrls)}
-                alt={s.name}
                 className={`sticker-cell-img${blocked ? " sticker-cell-img-off" : ""}`}
-                loading="lazy"
+                hold={hold && readsThroughCurrentHub(s, hubUrl, joinedHubUrls) ? hold : undefined}
               />
             </button>
             {onRemove && (
@@ -232,5 +249,38 @@ function PackGrid({ stickers, hubUrl, sending, onPick }: {
         </span>
       ))}
     </div>
+  );
+}
+
+/** A saved sticker's image. Read from the current hub, it may not be held
+ *  there (saved from an ally or a DM, or aged out since): ask the hub to hold
+ *  it, once, and load it again. */
+function SavedThumb({ entry, src, className, hold }: { entry: SavedSticker; src: string; className: string; hold?: (entry: SavedSticker) => Promise<void> }) {
+  const [attempt, setAttempt] = useState(0);
+  return (
+    <img
+      key={attempt}
+      src={attempt ? `${src}?held=${attempt}` : src}
+      alt={entry.name}
+      className={className}
+      loading="lazy"
+      onError={() => {
+        if (!hold || attempt) return;
+        void hold(entry).then(() => setAttempt(1), () => undefined);
+      }}
+    />
+  );
+}
+
+/** The sticker button where this hub cannot send stickers here: shown, disabled, with why. */
+export function StickerButtonUnavailable({ reason }: { reason: string }) {
+  const { t } = useTranslation();
+  return (
+    <button type="button" className="composer-btn" disabled title={reason} aria-label={t("stickers.picker.open")}>
+      <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M4 3h12a1 1 0 0 1 1 1v8l-5 5H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" />
+        <path d="M17 12h-4a1 1 0 0 0-1 1v4" />
+      </svg>
+    </button>
   );
 }

@@ -1,4 +1,4 @@
-import { hubFetchWithToken } from "./http";
+import { hubCallWithToken } from "./http";
 import { getSession, setSession, type HubSession } from "./session";
 
 /**
@@ -8,8 +8,7 @@ import { getSession, setSession, type HubSession } from "./session";
  */
 export async function seatOf(s: HubSession): Promise<string> {
   if (s.canonical_pubkey) return s.canonical_pubkey;
-  const res = await hubFetchWithToken(s.hub_url, s.token, "/me");
-  const me = (await res.json()) as { public_key: string };
+  const me = await hubCallWithToken(s.hub_url, s.token, (rest) => rest.GET("/me"));
   const current = getSession(s.hub_id);
   if (current) setSession(s.hub_id, { ...current, canonical_pubkey: me.public_key });
   return me.public_key;

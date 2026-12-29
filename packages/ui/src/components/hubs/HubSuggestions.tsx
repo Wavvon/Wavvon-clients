@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { HubError } from "@wavvon/sdk";
 import type { HubListing } from "../../types";
+import { fetchHubInfo } from "../../utils/publicHub";
 import { matchHubs, orderByLatency, type HubInterests, type HubSuggestion } from "../../utils/hubInterests";
 import { languageName } from "./InterestsStep";
 
@@ -40,10 +42,10 @@ export function HubSuggestions({ directoryUrl, fetchUrl, interests, onJoinHub, o
         const timed = await Promise.all(picked.map(async (s) => {
           const start = performance.now();
           try {
-            const r = await fetchUrl(`${s.hub.hub_url.replace(/\/$/, "")}/info`);
-            return { ...s, latencyMs: r.ok ? Math.round(performance.now() - start) : null };
-          } catch {
-            return s;
+            await fetchHubInfo(s.hub.hub_url);
+            return { ...s, latencyMs: Math.round(performance.now() - start) };
+          } catch (e) {
+            return e instanceof HubError ? { ...s, latencyMs: null } : s;
           }
         }));
         if (!cancelled) setList(interests.nearestFirst ? orderByLatency(timed) : timed);

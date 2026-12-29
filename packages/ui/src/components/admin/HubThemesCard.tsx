@@ -7,7 +7,7 @@ import { useConfirm } from "../ConfirmDialog";
 import { NewThemeDialog, type OwnTheme } from "../theme-editor/NewThemeDialog";
 import { ThemeEditor, type ThemeSeed } from "../theme-editor/ThemeEditor";
 import { builtinColors, manifestColors, ThemeTiles, type TileTheme } from "../settings/appearance/ThemeTiles";
-import type { SeedSource } from "../../themes/themeSeed";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 interface Props {
   actions: HubThemeActions;
@@ -17,7 +17,7 @@ interface Props {
 
 type Session = { kind: "new" } | { kind: "edit"; seed: ThemeSeed };
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const message = (e: unknown) => (errorText(e));
 
 /** The hub's collection of themes as tiles, one in use, each editable in the same editor as the user's own. */
 export function HubThemesCard({ actions, store = deviceThemeStore }: Props) {
@@ -101,7 +101,6 @@ export function HubThemesCard({ actions, store = deviceThemeStore }: Props) {
 
   const inUse = entries?.find((e) => e.in_use);
   const inUsePackage = inUse ? packages[inUse.id] : undefined;
-  const fallback: SeedSource = { builtin: "dark" };
   const tiles: TileTheme[] = (entries ?? []).map((e) => ({
     id: e.id,
     name: e.name,
@@ -113,7 +112,7 @@ export function HubThemesCard({ actions, store = deviceThemeStore }: Props) {
   return (
     <div className="vs-group">
       <h2 className="vs-group-title">{t("hub.admin.look.theme_section")}</h2>
-      <p className="st-lead">{t("hub.admin.look.themes_hint")}</p>
+      {entries !== null && <p className="st-lead">{t(entries.length === 0 ? "hub.admin.look.themes_none" : "hub.admin.look.themes_hint")}</p>}
       {entries === null && !error && <p className="muted">{t("hub.admin.theme.loading")}</p>}
       {entries !== null && (
         <ThemeTiles
@@ -131,11 +130,13 @@ export function HubThemesCard({ actions, store = deviceThemeStore }: Props) {
           onNew={() => setSession({ kind: "new" })}
         />
       )}
-      {error && <p role="alert" className="error-text">{error}</p>}
+      {error && <p role="alert" className="error-text">{hubErrorText(error)}</p>}
       {dialog}
       {session?.kind === "new" && (
         <NewThemeDialog
-          inUse={inUsePackage ? { name: inUse!.name, source: { pkg: inUsePackage } } : { name: t("settings.theme.mode.dark"), source: fallback }}
+          inUse={inUsePackage ? { name: inUse!.name, source: { pkg: inUsePackage } } : null}
+          currentLabel={t("themeeditor.new.hub_current")}
+          currentNone={t("themeeditor.new.hub_current_none")}
           own={own}
           onCancel={() => setSession(null)}
           onOpen={(pkg) => setSession({ kind: "edit", seed: { id: null, pkg } })}

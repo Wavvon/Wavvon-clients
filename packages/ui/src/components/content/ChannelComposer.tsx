@@ -5,12 +5,13 @@ import type { PendingFilesState } from "../../hooks/usePendingFiles";
 import { formatPubkey } from "@wavvon/core";
 import { EmojiPicker } from "./EmojiPicker";
 import { PendingFiles } from "../PendingFiles";
-import { CloseIcon } from "../Icons";
-import { StickerPicker } from "../stickers/StickerPicker";
+import { CloseIcon, SendIcon } from "../Icons";
+import { StickerButtonUnavailable, StickerPicker } from "../stickers/StickerPicker";
 import { VoiceRecordButton } from "./VoiceRecordButton";
 import { safeRoleColor } from "../../utils/roleAppearance";
 import type { MentionSuggestion } from "../../utils/roleMentions";
 import type { StickerActions } from "../stickers/stickerActions";
+import { markdownToPlain } from "../../utils/plainText";
 
 interface SlashCommandEntry {
   command: string;
@@ -25,29 +26,47 @@ interface Props {
   replyTarget: Message | null;
   /** Absent when the hub cannot store attachments (`attachments.stored`): no attach control then. */
   files?: PendingFilesState;
+  /** Attachments a place keeps itself (a DM seals them into the message):
+   *  the composer only adds to them; the place lists what is pending. */
+  attach?: { add: (files: FileList | null) => void; count: number };
   users: User[];
-  slashSuggestions: SlashCommandEntry[];
-  slashSelectedIdx: number;
-  mentionSuggestions: MentionSuggestion[];
-  mentionSelectedIdx: number;
-  mentionQuery: string | null;
+  slashSuggestions?: SlashCommandEntry[];
+  slashSelectedIdx?: number;
+  mentionSuggestions?: MentionSuggestion[];
+  mentionSelectedIdx?: number;
+  mentionQuery?: string | null;
+  /** Overrides "Message #channel", for a place that is not a channel. */
+  placeholder?: string;
+  /** Why nothing can be written here at all: every control shows disabled with it. */
+  disabledReason?: string;
+  /** Sending is not possible right now (a DM blocked by an identity conflict). */
+  sendDisabled?: boolean;
+  /** Pending files stay listed but no more can be added (the place cannot
+   *  take them right now); the attach button shows `unsupportedReason`. */
+  attachDisabled?: boolean;
   /** Tracks IME (CJK input method) composition so an in-progress composition
    * isn't reset mid-character — folded in from desktop's copy. */
   isComposing?: React.RefObject<boolean>;
   messageInputRef: React.RefObject<HTMLInputElement | null>;
-  loadHubEmojis: () => Promise<HubEmoji[]>;
+  /** Absent where the hub's own emoji would not render: the standard set only. */
+  loadHubEmojis?: () => Promise<HubEmoji[]>;
   onInputTextChange: (v: string) => void;
   onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => void;
   onSend: () => void;
   onPingTyping: () => void;
   onSetReplyTarget: (msg: Message | null) => void;
-  onFillMention: (displayName: string) => void;
-  onFillSlashCommand: (command: string) => void;
-  onShowPollComposer: () => void;
+  onFillMention?: (displayName: string) => void;
+  onFillSlashCommand?: (command: string) => void;
+  /** Absent where polls cannot be posted yet: no "Create poll" then. */
+  onShowPollComposer?: () => void;
   /** Present on a hub advertising `stickers`. */
   stickers?: { channelId: string; actions: StickerActions; onError: (msg: string) => void };
+  /** Why an absent attach, poll or sticker control is absent (the hub does
+   *  not support it here): given, those show disabled with this reason
+   *  instead of disappearing. */
+  unsupportedReason?: string;
   /** Hold-to-record voice messages, sent as an attachment. Shown only where
-   *  attachments are (`files`). */
+   *  attachments are (`files` or `attach`). */
   onSendVoice?: (file: File) => Promise<void>;
   onVoiceError?: (msg: string) => void;
 }
@@ -58,12 +77,18 @@ export function ChannelComposer({
   inputText,
   replyTarget,
   files,
+  attach,
+  unsupportedReason: missingReason,
+  disabledReason,
   users,
-  slashSuggestions,
-  slashSelectedIdx,
-  mentionSuggestions,
-  mentionSelectedIdx,
-  mentionQuery,
+  slashSuggestions = [],
+  slashSelectedIdx = 0,
+  mentionSuggestions = [],
+  mentionSelectedIdx = 0,
+  mentionQuery = null,
+  placeholder,
+  sendDisabled,
+  attachDisabled,
   isComposing,
   messageInputRef,
   loadHubEmojis,
@@ -74,15 +99,18 @@ export function ChannelComposer({
   onSetReplyTarget,
   onFillMention,
   onFillSlashCommand,
-  onShowPollComposer,
+  onShowPollComposer: showPollComposer,
   stickers,
   onSendVoice,
   onVoiceError,
 }: Props) {
+  const unsupportedReason = disabledReason ?? missingReason;
+  const onShowPollComposer = disabledReason ? undefined : showPollComposer;
   const { t } = useTranslation();
   const [moreOpen, setMoreOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const canSend = inputText.trim().length > 0 || (files?.files.length ?? 0) > 0;
+  const canSend = !sendDisabled && !disabledReason && (inputText.trim().length > 0 || (files?.files.length ?? attach?.count ?? 0) > 0);
+  const addFiles = attachDisabled || disabledReason ? undefined : files ? (l: FileList | null) => files.add(l) : attach?.add;
 
   function closeMore() {
     setMoreOpen(false);
@@ -96,7 +124,7 @@ export function ChannelComposer({
 
   function handleCreatePoll() {
     closeMore();
-    onShowPollComposer();
+    onShowPollComposer?.();
   }
 
   function handleShellKeyDown(e: React.KeyboardEvent) {
@@ -127,7 +155,7 @@ export function ChannelComposer({
               replyTarget.sender_name ||
               formatPubkey(replyTarget.sender)}
           </strong>
-          <span className="reply-snippet">{replyTarget.content.slice(0, 80)}</span>
+          <span className="reply-snippet">{markdownToPlain(replyTarget.content).slice(0, 80)}</span>
           <button className="reply-banner-close" onClick={() => onSetReplyTarget(null)} title={t("composer.reply_banner.cancel")}>
             <CloseIcon size={13} />
           </button>
@@ -139,21 +167,21 @@ export function ChannelComposer({
         className="input-area"
         onSubmit={(e) => { e.preventDefault(); onSend(); }}
         onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }}
-        onDrop={(e) => { e.preventDefault(); if (files) files.add(e.dataTransfer.files); }}
+        onDrop={(e) => { e.preventDefault(); addFiles?.(e.dataTransfer.files); }}
         onKeyDown={handleShellKeyDown}
         onClick={handleContainerClick}
       >
-        {files && (
+        {addFiles && (
           <input
             ref={fileInputRef}
             type="file"
             multiple
             style={{ display: "none" }}
-            onChange={(e) => { files.add(e.target.files); (e.target as HTMLInputElement).value = ""; }}
+            onChange={(e) => { addFiles(e.target.files); (e.target as HTMLInputElement).value = ""; }}
           />
         )}
         <div className="composer-shell">
-          <div className="composer-more">
+          {(addFiles || onShowPollComposer || unsupportedReason) && <div className="composer-more">
             <button
               type="button"
               className={`composer-btn${moreOpen ? " open" : ""}`}
@@ -175,10 +203,12 @@ export function ChannelComposer({
                   aria-hidden="true"
                 />
                 <div className="composer-more-menu" role="menu">
-                  {files && <button
+                  {(addFiles || unsupportedReason) && <button
                     type="button"
                     className="composer-more-item"
                     role="menuitem"
+                    disabled={!addFiles}
+                    title={addFiles ? undefined : unsupportedReason}
                     onClick={handleAttachClick}
                   >
                     <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -186,10 +216,12 @@ export function ChannelComposer({
                     </svg>
                     {t("composer.attach")}
                   </button>}
-                  <button
+                  {(onShowPollComposer || unsupportedReason) && <button
                     type="button"
                     className="composer-more-item"
                     role="menuitem"
+                    disabled={!onShowPollComposer}
+                    title={onShowPollComposer ? undefined : unsupportedReason}
                     onClick={handleCreatePoll}
                   >
                     <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -198,11 +230,11 @@ export function ChannelComposer({
                       <rect x="14" y="3" width="4" height="15" rx="1" />
                     </svg>
                     {t("composer.create_poll")}
-                  </button>
+                  </button>}
                 </div>
               </>
             )}
-          </div>
+          </div>}
           <div style={{ position: "relative", flex: 1 }}>
             {mentionSuggestions.length > 0 && mentionQuery !== null && (
               <div className="mention-popup">
@@ -210,7 +242,7 @@ export function ChannelComposer({
                   <div
                     key={s.key}
                     className={`mention-popup-item${i === mentionSelectedIdx ? " selected" : ""}`}
-                    onMouseDown={(e) => { e.preventDefault(); onFillMention(s.name); }}
+                    onMouseDown={(e) => { e.preventDefault(); onFillMention?.(s.name); }}
                   >
                     {s.kind === "role" && <span className="mention-popup-role-dot" style={{ background: safeRoleColor(s.color) ?? undefined }} aria-hidden="true" />}
                     <span className="mention-popup-name">{s.kind === "user" ? s.name : `@${s.name}`}</span>
@@ -226,7 +258,7 @@ export function ChannelComposer({
                   <div
                     key={s.command}
                     className={`slash-command-item${i === slashSelectedIdx ? " selected" : ""}`}
-                    onMouseDown={(e) => { e.preventDefault(); onFillSlashCommand(s.command); }}
+                    onMouseDown={(e) => { e.preventDefault(); onFillSlashCommand?.(s.command); }}
                   >
                     <span className="slash-command-name">/{s.command}</span>
                     <span className="slash-command-desc">{s.description}</span>
@@ -238,6 +270,8 @@ export function ChannelComposer({
             <input
               ref={messageInputRef}
               type="text"
+              disabled={!!disabledReason}
+              title={disabledReason}
               value={inputText}
               onChange={(e) => {
                 if (isComposing?.current) return;
@@ -251,21 +285,24 @@ export function ChannelComposer({
               }}
               onKeyDown={onKeyDown}
               placeholder={
-                replyTarget
+                disabledReason ?? placeholder ?? (replyTarget
                   ? t("composer.placeholder.reply", { name: users.find((u) => u.public_key === replyTarget.sender)?.display_name ?? "user" })
-                  : t("composer.placeholder", { channel: channelName })
+                  : t("composer.placeholder", { channel: channelName }))
               }
             />
           </div>
           <div className="composer-actions">
-            {files && onSendVoice && (
-              <VoiceRecordButton onSend={onSendVoice} onError={onVoiceError ?? (() => {})} />
+            {(files || attach) && onSendVoice && !disabledReason ? (
+              <VoiceRecordButton onSend={onSendVoice} onError={onVoiceError ?? (() => {})} disabled={sendDisabled} />
+            ) : unsupportedReason && (
+              <VoiceRecordButton onSend={() => {}} onError={() => {}} disabledReason={unsupportedReason} />
             )}
-            {stickers && <StickerPicker {...stickers} />}
+            {stickers && !disabledReason ? <StickerPicker {...stickers} /> : unsupportedReason && <StickerButtonUnavailable reason={unsupportedReason} />}
             <EmojiPicker
               hubUrl={activeHubUrl}
               buttonClassName="composer-btn"
-              shortcut
+              shortcut={!disabledReason}
+              disabledReason={disabledReason}
               loadHubEmojis={loadHubEmojis}
               onPick={(emoji) => {
                 onInputTextChange(inputText + emoji);
@@ -279,8 +316,9 @@ export function ChannelComposer({
           className="composer-send"
           disabled={!canSend}
           aria-label={t("composer.send.aria")}
+          title={t("composer.send")}
         >
-          {t("composer.send")}
+          <SendIcon size={18} />
         </button>
       </form>
     </>

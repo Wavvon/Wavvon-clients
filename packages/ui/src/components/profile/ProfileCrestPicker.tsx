@@ -28,8 +28,8 @@ export function ProfileCrestPicker({ crest, clean }: { crest: CrestDraft; clean:
 
   return (
     <span ref={root} className="pc-crest">
-      <button type="button" className="pc-crest-btn" aria-haspopup="listbox" aria-expanded={open} aria-label={t("crest.choice.title")} onClick={() => setOpen((v) => !v)}>
-        {selected ? <CrestMark card={false} crest={selected} size={24} /> : <span className="muted">{t("crest.choice.none")}</span>}
+      <button type="button" className="pc-crest-btn" aria-haspopup="listbox" aria-expanded={open} aria-label={t("crest.choice.title")} title={t("crest.choice.title")} onClick={() => setOpen((v) => !v)}>
+        {selected ? <CrestMark card={false} crest={selected} size={24} /> : <span className="muted">{t("crest.choice.none_button")}</span>}
         <span className="pc-crest-caret" aria-hidden="true">▾</span>
       </button>
       {open && (

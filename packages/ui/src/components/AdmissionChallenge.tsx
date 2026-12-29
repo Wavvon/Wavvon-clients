@@ -4,6 +4,7 @@ import { FocusTrap } from "./FocusTrap";
 import { sanitizeSvgMarkup } from "../utils/svgSanitize";
 import { useCloseOnEscape } from "../hooks/useCloseOnEscape";
 import type { ChallengePrompt, ChallengeResult } from "../types";
+import { hubErrorText } from "../utils/hubErrorText";
 
 /** The hub's anti-spam check before a join (challenge_mode). The two calls
  *  are the platform's: they reach the hub being joined, for the identity that
@@ -88,12 +89,13 @@ export function AdmissionChallenge({ fetchPrompt: fetchChallenge, submit, onPass
           setTimeout(() => onPassed(result.token!), 1000);
         }
       } else {
+        // The hub leaves it out; the desktop shell passes that on as null.
         const remaining = result.attempts_remaining;
-        if (remaining !== null && remaining <= 0) {
+        if (remaining != null && remaining <= 0) {
           fetchPrompt();
         } else {
           setWrongMsg(
-            remaining !== null
+            remaining != null
               ? t("challenge.wrong_remaining", { count: remaining })
               : t("challenge.wrong_retry")
           );
@@ -106,7 +108,7 @@ export function AdmissionChallenge({ fetchPrompt: fetchChallenge, submit, onPass
   }
 
   return (
-    <div className="modal-overlay" onClick={onCancel}>
+    <div className="modal-overlay join-flow-overlay" onClick={onCancel}>
       <FocusTrap>
       <div
         className="modal challenge-modal"
@@ -122,7 +124,7 @@ export function AdmissionChallenge({ fetchPrompt: fetchChallenge, submit, onPass
         {phase === "error" && (
           <>
             <h3>{t("challenge.unavailable")}</h3>
-            <p className="muted">{fetchError}</p>
+            <p className="muted">{hubErrorText(fetchError)}</p>
             <div className="modal-actions">
               <button className="btn-secondary" onClick={onCancel}>{t("modal.cancel")}</button>
               <button onClick={fetchPrompt}>{t("modal.retry")}</button>

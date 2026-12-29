@@ -22,10 +22,18 @@ describe("hubLayout", () => {
     expect(badgeHome(layout, "a")).toBe("f1");
     expect(badgeHome(layout, "b")).toBe("b");
     expect(badgeHome(layout, "c")).toBeNull();
-    const { tabs, rest } = tabBadges(layout, ["a", "b", "c", "d"], { a: 2, b: 1, c: 4, d: 0 }, { a: 3, d: 5 });
+    const { tabs, rest } = tabBadges(layout, ["a", "b", "c", "d"], { a: 2, b: 1, c: 4, d: 0 }, { a: { x: 3 }, d: { y: 5 } });
     expect(tabs).toEqual({ f1: { mentions: 3, unread: true }, b: { mentions: 0, unread: true } });
     // A hub read to zero counts nothing, whatever stale mentions say.
     expect(rest).toEqual({ mentions: 0, unread: true });
+  });
+
+  it("counts a mention in a channel two allied hubs share once", () => {
+    const { tabs, rest } = tabBadges(withFolder, ["a", "b", "c", "d"], { a: 1, b: 1, c: 2, d: 1 }, {
+      a: { shared: 1 }, b: { shared: 1 }, c: { shared: 1, own: 2 }, d: { shared: 1 },
+    });
+    expect(tabs.f1.mentions).toBe(1);
+    expect(rest.mentions).toBe(3);
   });
 
   it("a hub moved into a folder loses its own tab", () => {

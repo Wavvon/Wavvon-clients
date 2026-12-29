@@ -43,7 +43,7 @@ export interface AppModalsProps {
   // Add a hub
   showAddHub: boolean;
   setShowAddHub: (v: boolean) => void;
-  hubUrl: AddHubFlow["hubUrl"];
+  hubInput: AddHubFlow["hubInput"];
   handleHubUrlInput: AddHubFlow["handleHubUrlInput"];
   hubPreview: AddHubFlow["hubPreview"];
   setHubPreview: AddHubFlow["setHubPreview"];
@@ -54,12 +54,6 @@ export interface AppModalsProps {
   setAddHubError: (v: string | null) => void;
   handleAddHub: () => void | Promise<void>;
   setShowDiscover: (v: boolean) => void;
-
-  // Identity backup — one prompt at the first message an unsaved identity
-  // sends (utils/identityBackup.ts).
-  showBackupPrompt: boolean;
-  onBackupPromptShowPhrase: () => void;
-  onBackupPromptLater: () => void;
 
   // Invites
   showQuickInvite: boolean;

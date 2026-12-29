@@ -1,8 +1,16 @@
-import type { SavedSticker } from "@wavvon/core";
+import i18n from "@wavvon/i18n";
+import { isAlliedHubUnreachable } from "@wavvon/core";
+import { stickerUrl, type SavedSticker } from "@wavvon/sdk";
 import type { Sticker } from "../types";
 
 export function stickerSrc(hubUrl: string, sha256: string): string {
-  return `${hubUrl.replace(/\/+$/, "")}/stickers/${sha256}`;
+  return stickerUrl(hubUrl, sha256);
+}
+
+/** A sticker in an allied channel: the hub that owns the channel holds it, and
+ *  ours passes it on. */
+export function alliedStickerSrc(hubUrl: string, allianceId: string, sha256: string): string {
+  return `${hubUrl.replace(/\/+$/, "")}/alliances/${encodeURIComponent(allianceId)}/stickers/${encodeURIComponent(sha256)}`;
 }
 
 /** Only http(s) origins become links: the URL is the hub's own record of where
@@ -17,7 +25,7 @@ export function safeOriginHref(url: string | null | undefined): string | null {
   }
 }
 
-function sameHub(a: string, b: string): boolean {
+export function sameHub(a: string, b: string): boolean {
   return a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
 }
 
@@ -28,6 +36,12 @@ function sameHub(a: string, b: string): boolean {
 export function savedStickerSrc(entry: SavedSticker, currentHubUrl: string, joinedHubUrls: string[]): string {
   const trusted = joinedHubUrls.some((u) => sameHub(u, entry.origin_hub_url));
   return stickerSrc(trusted ? entry.origin_hub_url : currentHubUrl, entry.sha256);
+}
+
+/** Whether the picker reads a saved sticker from the current hub rather than
+ *  its origin (see savedStickerSrc), so the current hub has to hold it. */
+export function readsThroughCurrentHub(entry: SavedSticker, currentHubUrl: string, joinedHubUrls: string[]): boolean {
+  return !sameHub(entry.origin_hub_url, currentHubUrl) && !joinedHubUrls.some((u) => sameHub(u, entry.origin_hub_url));
 }
 
 /** The entry "Save to my collection" records. A sticker with no origin is one
@@ -64,7 +78,7 @@ export function withoutSaved(collection: SavedSticker[], sha256: string): SavedS
   return collection.filter((s) => s.sha256 !== sha256);
 }
 
-export type StickerErrorContext = "send" | "manage";
+export type StickerErrorContext = "send" | "manage" | "settings";
 
 /** Web's HubApiError carries `status`; desktop's shell rejects with
  *  `<status>:<body>`. No status at all means the request never got an answer,
@@ -81,15 +95,25 @@ export function parseHubError(e: unknown): { status: number | null; body: string
 /** Maps a hub's answer to an i18n key. A 502 is "not available right now",
  *  never "does not exist": the origin may only be offline. */
 export function stickerErrorKey(e: unknown, ctx: StickerErrorContext = "send"): string {
+  // The hub owning an alliance channel is down: not the sticker's fault.
+  if (isAlliedHubUnreachable(e)) return "refusal.allied_hub_unreachable";
   const { status, body } = parseHubError(e);
   switch (status) {
     case 400:
-      return "stickers.error.bad_image";
+      return ctx === "settings" ? "stickers.error.bad_value" : "stickers.error.bad_image";
     case 403:
       if (body.includes("sticker_blocked")) return "stickers.error.blocked";
       if (body.includes("sticker_removed")) return "stickers.error.removed";
-      return ctx === "send" ? "stickers.error.external_only" : "stickers.error.forbidden";
+      // Another missing permission (messages.send in a shared channel, say)
+      // is not this hub refusing other hubs' stickers.
+      if (ctx === "send" && (body.includes("stickers.external") || !body.includes("Missing permission"))) {
+        return "stickers.error.external_only";
+      }
+      return "stickers.error.forbidden";
     case 404:
+      // No route behind it: an older hub, not a missing sticker. The web
+      // client has already worded it (platform/http.ts).
+      if (body.trim() === "" || body.trim() === "Not Found" || body === i18n.t("errors.hub_too_old")) return "errors.hub_too_old";
       return "stickers.error.not_found";
     case 409:
       if (body.includes("packs_full")) return "stickers.error.packs_full";
@@ -106,6 +130,8 @@ export function stickerErrorKey(e: unknown, ctx: StickerErrorContext = "send"): 
     case 502:
       return "stickers.error.unavailable";
     case null:
+      // dmStickerOf could not read the bytes, or they did not match.
+      if (body.includes("sticker_unavailable")) return "stickers.error.unavailable";
       return "stickers.error.network";
     default:
       return "stickers.error.generic";

@@ -69,7 +69,7 @@ test("a device without a hub keeps that hub's pin for the others", async ({ page
     // B: drop the second hub from this device only, then make an edit of its own.
     await openDrawer(other);
     await drawerRow(other, SECOND!).click({ button: "right" });
-    await other.getByText("Remove from this device").first().click();
+    await other.getByText("Remove from your hubs").first().click();
     await other.locator(".modal-actions .btn-primary.danger").click();
     await expect.poll(() => hubIdOf(other, SECOND!), { timeout: 10000 }).toBeNull();
     await dismissHubSetupWizard(other, 3000);

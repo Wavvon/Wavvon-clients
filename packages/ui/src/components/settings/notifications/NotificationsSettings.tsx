@@ -57,11 +57,13 @@ export function NotificationsSettings({ saved, onSave, closedApp, appShell }: Pr
   const systemDesc = appShell
     ? t(`settings.notif.system_desc_app.${permission}`)
     : t(`settings.notif.system_desc.${permission}`);
-  const closedAppDisabled = !closedApp?.supported;
+  // Blocked is said once, on the row above; this one only points at it.
+  const blocked = (!appShell && permission === "denied") || !!closedApp?.denied;
+  const closedAppDisabled = !closedApp?.supported || blocked;
   const closedDesc = !closedApp
     ? t("settings.notif.closed_app_unavailable")
-    : closedApp.denied
-      ? t("settings.notifications.push.denied")
+    : blocked
+      ? t("settings.notif.closed_needs_system")
       : !closedApp.supported
         ? t("settings.notifications.push.unsupported")
         : t("settings.notif.closed_desc");
@@ -87,7 +89,7 @@ export function NotificationsSettings({ saved, onSave, closedApp, appShell }: Pr
         <h2 className="vs-group-title">{t("settings.notif.alerts")}</h2>
         <SettingsCard>
           <SettingsCardRow title={t("settings.notif.system")} description={systemDesc}>
-            <button type="button" className="btn-small btn-primary" disabled={permission !== "default"} onClick={() => void request()}>{t("settings.notif.allow")}</button>
+            {permission === "default" && <button type="button" className="btn-small btn-primary" onClick={() => void request()}>{t("settings.notif.allow")}</button>}
           </SettingsCardRow>
           <SettingsCardRow
             title={t("settings.notif.closed")}

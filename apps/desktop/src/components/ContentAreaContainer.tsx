@@ -1,16 +1,20 @@
 import type { MentionRole } from "@wavvon/ui";
-import { memberActivity } from "@wavvon/ui";
-import type { AllianceMember, AlliancePeopleActions, AlliancePerson, AllianceScrollback, MessageRowActions, SoundboardChip } from "@wavvon/ui";
+import { camerasOn, memberActivity, useArrivedDraft, useSharedChannel, visitorHubUrl } from "@wavvon/ui";
+import type { AlliancesReturn, ChannelMember, MessageRowActions, SoundboardChip } from "@wavvon/ui";
 import { HubStreamsPanel, liveScreenShares, typingForScope } from "@wavvon/ui";
 import { ContentArea } from "./ContentArea";
-import { useEffect } from "react";
+import { useMemo } from "react";
+import { useRoomSupports } from "../hooks/useSelfState";
+import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
+import { sendIds } from "@wavvon/core";
 import { useHubCapabilities } from "../hooks/useHubCapabilities";
 import { useStickers } from "../hooks/useStickers";
 import { useFriendKeys } from "../hooks/useFriendKeys";
 import { saveDraft } from "../utils/drafts";
 import type { Channel, User, RoleInfo } from "../types";
 import type { useVoice } from "../hooks/useVoice";
+import type { useVideo } from "../hooks/useVideo";
 import type { useHubLifecycle } from "../hooks/useHubLifecycle";
 import type { useHubConnections } from "../hooks/useHubConnections";
 import type { useTypingIndicators } from "../hooks/useTypingIndicators";
@@ -28,8 +32,8 @@ interface Props {
   /** Cameras on in the call, by pubkey, yours included. */
   cameras: Map<string, MediaStream>;
   soundboardChipsByChannel: Record<string, SoundboardChip[]>;
-  allianceScrollback: AllianceScrollback;
-  allianceReadRefused: boolean;
+  allianceChannels: AlliancesReturn["allianceChannels"];
+  video: ReturnType<typeof useVideo>;
   view: "channels" | "dms";
   channels: Channel[];
   users: User[];
@@ -67,19 +71,12 @@ interface Props {
   savedActions: Pick<MessageRowActions, "isSaved" | "toggleSaved" | "remind">;
   /** Shows a channel the member hid; present on hubs with `channels.browse`. */
   onShowChannel?: (channel: Channel) => void;
+  /** Why no private message can be sent now. */
+  messageUnavailable?: string;
 }
 
-const alliancePeopleActions: AlliancePeopleActions = {
-  getAllianceMembers: (allianceId) => invoke<AllianceMember[]>("get_alliance_members", { allianceId }),
-  listAlliancePeople: (allianceId, hubPublicKey, opts) =>
-    invoke<AlliancePerson[]>("list_alliance_people", {
-      allianceId,
-      hub: hubPublicKey,
-      q: opts.q,
-      cursor: opts.cursor,
-      limit: opts.limit,
-    }),
-};
+const getChannelMembers = (channelId: string) => invoke<ChannelMember[]>("get_channel_members", { channelId });
+const getMyChannelPermissions = (channelId: string) => invoke<{ permissions: string[]; is_owner?: boolean; member_of_owner?: boolean }>("get_my_channel_permissions", { channelId });
 
 // Absorbs desktop's ContentArea call site (itself an app-local wrapper
 // around the shared ContentArea) the same way ChannelSidebarContainer
@@ -90,42 +87,60 @@ const alliancePeopleActions: AlliancePeopleActions = {
 export function ContentAreaContainer({
   cameras,
   soundboardChipsByChannel,
-  allianceScrollback, allianceReadRefused, view, channels, users, publicKey, onBreadcrumbCategoryClick, selfInvisible, blockedUsers,
+  allianceChannels, video, view, channels, users, publicKey, onBreadcrumbCategoryClick, selfInvisible, blockedUsers,
   knownDisplayNames, mentionRoles, canMentionEveryone, myDisplayName, isAdmin, myRoles,
   memberSidebarHidden, setMemberSidebarHidden, hideBirthdays,
   openEditDescription, setUserContextMenu, slashCommands, openImage,
   showNotice, setError, showHubStreams, setShowHubStreams,
   canMoveMembers, handleMoveMember,
   voice, hubLifecycle, hubConnections, typing, channelMessages, dms, firstNotify, savedActions,
-  onShowChannel,
+  onShowChannel, messageUnavailable,
 }: Props) {
+  const { t } = useTranslation();
   const { activeHubId } = hubLifecycle;
   const caps = useHubCapabilities(hubLifecycle.hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? null);
 
-  // Tell the room our mute and deafen state (hubs with voice.mute.state).
-  // Push-to-talk mutes between key presses, which is not being muted, so a
-  // push-to-talk member reports only a deafen.
-  const supportsSelfState = caps.includes("voice.mute.state");
-  useEffect(() => {
-    if (!voice.voiceChannelId || !supportsSelfState) return;
-    invoke("send_hub_ws_raw", {
-      payload: JSON.stringify({
-        type: "voice_self_state",
-        channel_id: voice.voiceChannelId,
-        muted: voice.voiceMode !== "ptt" && voice.selfMuted,
-        deafened: voice.selfDeafened,
-      }),
-    }).catch(() => { /* the next change resends */ });
-  }, [voice.voiceChannelId, voice.selfMuted, voice.selfDeafened, voice.voiceMode, supportsSelfState]);
+  const roomSupports = useRoomSupports(voice.voiceHubId, hubLifecycle.hubs);
   const { selectedChannel } = channelMessages;
+  const boxPlace = selectedChannel ? `channel/${selectedChannel.id}` : null;
+  useArrivedDraft(
+    boxPlace,
+    channelMessages.inputText,
+    channelMessages.messages,
+    channelMessages.pendingFiles.files.length,
+    () => typeInChannel(""),
+  );
+
+  function typeInChannel(v: string) {
+    channelMessages.setInputText(v);
+    if (!v && boxPlace) sendIds.forget(boxPlace);
+    if (activeHubId && selectedChannel) saveDraft(`${activeHubId}/${selectedChannel.id}`, v);
+  }
   const friendKeys = useFriendKeys(selectedChannel?.id);
+  const shared = useSharedChannel({
+    channel: selectedChannel,
+    allianceChannels,
+    users,
+    supported: caps.includes("alliance.channels"),
+    getMembers: getChannelMembers,
+    getPermissions: getMyChannelPermissions,
+  });
+  const people = useMemo(
+    () => new Map([...users, ...(shared.members ?? [])].map((u) => [u.public_key, u])),
+    [users, shared.members],
+  );
   const hasPerm = (p: string) => isAdmin || myRoles.some((r) => r.permissions?.includes(p));
+  // An ally's channel answers to its owner's rules, not to our hub's roles.
+  const can = (p: string) => shared.permissions?.has(p) ?? hasPerm(p);
+  const inThisRoom = !!selectedChannel && voice.voiceChannelId === selectedChannel.id;
   const stickerActions = useStickers({
     hub: hubLifecycle.hubs.find((h) => h.hub_id === activeHubId),
     joinedHubs: hubLifecycle.hubs,
     supported: caps.includes("stickers"),
     canManagePacks: hasPerm("stickers.packs.manage"),
-    canUseExternal: hasPerm("stickers.external"),
+    canUseExternal: can("stickers.external"),
+    allied: !!selectedChannel?.allied,
+    canHold: caps.includes("stickers.hold"),
     sendSticker: channelMessages.handleSendSticker,
   });
 
@@ -141,26 +156,26 @@ export function ContentAreaContainer({
           participants: voice.voicePartByChannel[selectedChannel.id] ?? [],
           friends: friendKeys,
           speaking: voice.speakingPubkeys,
-          avatars: new Map(users.map((u) => [u.public_key, u.avatar])),
-          inThisRoom: voice.voiceChannelId === selectedChannel.id,
+          avatars: new Map([...people].map(([pk, u]) => [pk, u.avatar])),
+          inThisRoom,
           onJoin: () => void voice.handleVoiceJoin(selectedChannel),
           publicKey,
-          floor: voice.floor && voice.voiceChannelId === selectedChannel.id && caps.includes("voice.hands")
+          floor: voice.floor && inThisRoom && caps.includes("voice.hands")
             ? {
                 ...voice.floor,
                 onLower: () => { if (publicKey) voice.floor?.onDismiss(publicKey); },
-                canGrant: isAdmin || myRoles.some((r) => r.permissions.includes("moderation.mute")),
+                canGrant: can("moderation.mute"),
               }
             : undefined,
           stagePins: caps.includes("voice.pins")
-            ? voice.stagePins && voice.voiceChannelId === selectedChannel.id
+            ? voice.stagePins && inThisRoom
               ? voice.stagePins
               : { pins: [], canPin: false, onPin: () => {}, onUnpin: () => {} }
             : undefined,
-          room: voice.voiceChannelId === selectedChannel.id
+          room: inThisRoom
             ? {
                 zone: voice.roomZone,
-                canManage: hasPerm("channels.manage"),
+                canManage: can("channels.manage"),
                 onEnable: voice.enableRoomMap,
                 onDisable: voice.disableRoomMap,
                 onMove: (p) => voice.moveInRoom(p),
@@ -171,27 +186,36 @@ export function ContentAreaContainer({
           live: {
             streams: voice.hubStreams.filter((s) => s.channel_id === selectedChannel.id),
             opened: voice.openedIds,
-            nameFor: (pk) => users.find((u) => u.public_key === pk)?.display_name || pk.slice(0, 8),
+            nameFor: (pk) => people.get(pk)?.display_name || pk.slice(0, 8),
             onOpen: (id) => voice.openStream(selectedChannel.id, id),
             onClose: (id) => voice.closeStream(selectedChannel.id, id),
           },
-          selfShare: voice.sharing && voice.shareLocalStream && voice.voiceChannelId === selectedChannel.id
+          selfShare: voice.sharing && voice.shareLocalStream && inThisRoom
             ? { stream: voice.shareLocalStream, kbps: voice.shareKbps, onStop: voice.stopShare }
             : undefined,
-          cameras: voice.voiceChannelId === selectedChannel.id ? cameras : undefined,
+          cameras: inThisRoom ? cameras : undefined,
+          camerasOn: inThisRoom
+            ? video.camerasOn
+            : camerasOn([], voice.voicePartByChannel[selectedChannel.id]),
+          onWatchCamera: inThisRoom ? video.watchCamera : undefined,
+          cameraUnavailable: !inThisRoom
+            ? t("voice.stage.camera_join_first")
+            : !roomSupports("voice.camera.request") ? t("voice.stage.camera_old_hub") : undefined,
           soundboardChips: soundboardChipsByChannel[selectedChannel.id],
         } : undefined}
         selectedConversation={dms.selectedConversation}
-        selectedAllianceChannel={channelMessages.selectedAllianceChannel}
         messages={channelMessages.messages}
         searchResults={channelMessages.searchResults}
         searchOpen={channelMessages.searchOpen}
         searchQuery={channelMessages.searchQuery}
         dmMessages={dms.dmMessages}
-        allianceMessages={channelMessages.allianceMessages}
-        allianceScrollback={allianceScrollback}
-        allianceReadRefused={allianceReadRefused}
         users={users}
+        channelMembers={shared.members}
+        channelPermissions={shared.permissions}
+        effectivePermissions={shared.effective}
+        memberOfOwner={shared.memberOfOwner}
+        sharedIn={shared.allianceId}
+        messageUnavailable={messageUnavailable}
         publicKey={publicKey}
         blockedUsers={blockedUsers}
         knownDisplayNames={knownDisplayNames}
@@ -203,7 +227,7 @@ export function ContentAreaContainer({
         editingMessageId={channelMessages.editingMessageId}
         editingDraft={channelMessages.editingDraft}
         replyTarget={channelMessages.replyTarget}
-        pendingAttachments={channelMessages.pendingAttachments}
+        pendingAttachments={dms.pendingAttachments}
         channelFiles={caps.includes("attachments.stored") ? channelMessages.pendingFiles : undefined}
         stickToBottom={channelMessages.stickToBottom}
         newWhileScrolledUp={channelMessages.newWhileScrolledUp}
@@ -214,7 +238,7 @@ export function ContentAreaContainer({
         memberActivity={memberActivity(voice.voicePartByChannel, voice.hubStreams, (id) => channels.find((c) => c.id === id)?.name)}
         hideBirthdays={hideBirthdays}
         formerMembersEnabled={caps.includes("members.former")}
-        inputText={channelMessages.inputText}
+        inputText={view === "dms" ? dms.inputText : channelMessages.inputText}
         typingByKey={typingForScope(typing.typingByKey, selectedChannel?.id)}
         dmTypingByKey={typingForScope(typing.dmTypingByKey, dms.selectedConversation?.id)}
         messagesEndRef={channelMessages.messagesEndRef}
@@ -230,13 +254,18 @@ export function ContentAreaContainer({
         onDeleteMessage={channelMessages.handleDeleteMessage}
         onSend={channelMessages.handleSend}
         onSendDm={dms.handleSendDm}
-        dmKeyChangedPeer={dms.keyChangedPeer}
-        onAcceptDmKeyChange={dms.handleAcceptKeyChange}
-        onSendAllianceMessage={channelMessages.handleSendAllianceMessage}
+        sendingDm={dms.sending}
+        dmSecurity={dms.dmSecurity}
+        onAcceptDmIdentity={dms.handleAcceptIdentity}
+        onAcceptDmDevice={dms.handleAcceptDevice}
+        dmGuardianAnswers={dms.guardianAnswers}
+        onDmGuardianAnswer={dms.handleGuardianAnswer}
+        onSendDmItem={dms.handleSendItem}
+        onSendDmVoice={dms.handleSendVoice}
         onPingTyping={typing.pingTyping}
         onPingDmTyping={typing.pingDmTyping}
-        onSetPendingAttachments={channelMessages.setPendingAttachments}
-        onAttachFiles={channelMessages.attachFiles}
+        onSetPendingAttachments={dms.setPendingAttachments}
+        onAttachFiles={(files) => void dms.attachFiles(files)}
         onOpenEditDescription={openEditDescription}
         onShowChannel={onShowChannel}
         firstNotifyingMessageId={
@@ -259,8 +288,8 @@ export function ContentAreaContainer({
         onSetUserContextMenu={setUserContextMenu}
         onSetEditingDraft={channelMessages.setEditingDraft}
         onInputTextChange={(v: string) => {
-          channelMessages.setInputText(v);
-          if (activeHubId && selectedChannel) saveDraft(`${activeHubId}/${selectedChannel.id}`, v);
+          if (view === "dms") dms.setInputText(v);
+          else typeInChannel(v);
         }}
         onKeyDown={channelMessages.handleKeyDown}
         slashCommands={slashCommands}
@@ -272,13 +301,16 @@ export function ContentAreaContainer({
         voicePartByChannel={voice.voicePartByChannel}
         canMoveMembers={canMoveMembers}
         onMoveMember={handleMoveMember}
-        onStartConversation={(pubkey, via) => void dms.handleStartConversation(pubkey, via)}
+        onStartConversation={(pubkey, name) => {
+          const displayName = name ?? people.get(pubkey)?.display_name;
+          const hubUrl = visitorHubUrl(shared.members?.find((m) => m.public_key === pubkey), activeHubId)
+            ?? hubLifecycle.hubs.find((h) => h.hub_id === activeHubId)?.hub_url;
+          void dms.handleStartConversation(pubkey, hubUrl ? { hubUrl, identityId: pubkey, displayName } : undefined);
+        }}
         dmPeerNames={dms.peerNames}
         mediaOutputDeviceId={voice.mediaOutputDeviceId || undefined}
         onBreadcrumbCategoryClick={onBreadcrumbCategoryClick}
         selfInvisible={selfInvisible}
-        allianceForumReactions={caps.includes("alliance.forumreactions")}
-        alliancePeopleActions={caps.includes("alliance.people") ? alliancePeopleActions : undefined}
         stickerActions={stickerActions}
         onSendVoice={channelMessages.handleSendVoice}
         savedActions={savedActions}
@@ -290,7 +322,9 @@ export function ContentAreaContainer({
           subscribedIds={voice.openedIds}
           currentChannelId={selectedChannel?.id ?? null}
           channels={channels}
-          nameFor={(pk) => users.find((u) => u.public_key === pk)?.display_name || pk.slice(0, 8)}
+          nameFor={(pk) => people.get(pk)?.display_name
+            || Object.values(voice.voicePartByChannel).flat().find((p) => p.public_key === pk)?.display_name
+            || pk.slice(0, 8)}
           onWatch={voice.openStream}
           onStopWatch={voice.closeStream}
           onClose={() => setShowHubStreams(false)}

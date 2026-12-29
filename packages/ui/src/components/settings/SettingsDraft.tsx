@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { errorText } from "../../utils/hubErrorText";
 
 /** A settings section with edits the hub has not received yet. */
 interface DirtySection {
@@ -100,7 +101,7 @@ export function useDraftRegistry(afterSave?: (savedIds: string[]) => Promise<voi
       setSaved(true);
       setFlash(0);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setSaving(false);
     }

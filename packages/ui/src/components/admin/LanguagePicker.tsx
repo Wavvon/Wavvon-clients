@@ -115,7 +115,7 @@ export function LanguagePicker({ value, onChange, max = MAX_SPOKEN_LANGUAGES }: 
           aria-autocomplete="list"
           aria-activedescendant={showList ? `${listId}-${Math.min(active, matches.length - 1)}` : undefined}
           title={full ? t("hub.admin.landing.languages_full", { max }) : undefined}
-          placeholder={full ? t("hub.admin.landing.languages_full", { max }) : t("hub.admin.landing.languages_placeholder")}
+          placeholder={full ? t("hub.admin.landing.languages_full", { max }) : value.length === 0 ? t("hub.admin.landing.languages") : ""}
           onChange={(e) => { setQuery(e.target.value); setActive(0); setOpen(true); }}
           onFocus={() => setOpen(true)}
           onBlur={() => setOpen(false)}

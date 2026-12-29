@@ -4,6 +4,8 @@ import { defineConfig, devices } from "@playwright/test";
 // or point the suite at a hub serving its own baked-in client.
 const APP_URL = process.env.WAVVON_E2E_APP_URL ?? "http://localhost:1421";
 const APP_PORT = new URL(APP_URL).port || "1421";
+// A silent fake microphone, for a run that also plays through a sound card.
+const SILENT_MIC = process.env.WAVVON_E2E_SILENT_WAV ? [`--use-file-for-fake-audio-capture=${process.env.WAVVON_E2E_SILENT_WAV}`] : [];
 
 export default defineConfig({
   testDir: "./e2e",
@@ -49,6 +51,7 @@ export default defineConfig({
           args: [
             "--use-fake-ui-for-media-stream",
             "--use-fake-device-for-media-stream",
+            ...SILENT_MIC,
             // Let getDisplayMedia() resolve to a fake source without a picker.
             "--auto-select-desktop-capture-source=Entire screen",
             "--autoplay-policy=no-user-gesture-required",
@@ -83,6 +86,8 @@ export default defineConfig({
           args: [
             "--use-fake-ui-for-media-stream",
             "--use-fake-device-for-media-stream",
+            ...SILENT_MIC,
+            "--auto-select-desktop-capture-source=Entire screen",
             "--autoplay-policy=no-user-gesture-required",
             // The fake microphone is a continuous beep, and these specs run on
             // a developer machine with its speakers on.

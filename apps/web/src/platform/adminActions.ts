@@ -6,7 +6,7 @@ import {
   getUserProfile, listRoleCategories, patchMyProfileOnHub,
   activeHubSupports, listPermissionCatalogue,
 } from "@platform";
-import { getHubSettings, saveHubSettings, hubFetch } from "@platform";
+import { getHubSettings, saveHubSettings, hubCall } from "@platform";
 import {
   getChannelPermissions, setChannelRolePermissions, clearChannelRolePermissions,
   listChannelBans, banFromChannel, unbanFromChannel,
@@ -30,11 +30,11 @@ import {
   listPendingAllianceInvites, acceptAllianceInvite, declineAllianceInvite,
   listAllianceSharedChannels, shareChannelWithAlliance, unshareChannelFromAlliance,
   createAllianceInvite, sendAlliancePushInvite, joinAllianceByCode,
-  getAlliance, getOwnHubKey, setAlliancePeopleVisible,
+  getAlliance, getOwnHubKey,
   listAllianceManagers, grantAllianceManager, revokeAllianceManager,
   listAllianceRoles, createAllianceRole, updateAllianceRole, deleteAllianceRole,
   listAllianceRoleHolders, addAllianceRoleHolder, removeAllianceRoleHolder,
-  getAllianceMembers, listHubs, getActiveHubId, rawFetch,
+  getAllianceMembers, listHubs, getActiveHubId, readInfo,
 } from "@platform";
 import { knownIssuerHubs, type AllianceRoleActions, type IssuerHub, type StickerPacksActions, type StickerStorageActions, type StickerSettingsActions } from "@wavvon/ui";
 import {
@@ -54,7 +54,6 @@ import {
 } from "./commands/moderation";
 import {
 } from "@platform";
-import { loadDefaultProfile, saveDefaultProfile, loadFollowsDefault } from "../utils/profiles";
 import type {
   UserProfileCardActions,
   ChannelPermissionsTabActions, ChannelBansTabActions, ChannelTalkPowerTabActions,
@@ -63,25 +62,10 @@ import type {
   SoundboardAdminSectionActions,
 } from "@wavvon/ui";
 
-// The member profile card's own-profile save also propagates to every other
-// hub following the account's default profile (see utils/profiles.ts) — pure
-// module-level plumbing, no App state needed.
 export const profileCardActions: UserProfileCardActions = {
-  getUserProfile: (pubkey) => getUserProfile(pubkey),
+  getUserProfile,
   listRoleCategories: () => listRoleCategories(),
-  saveMyProfile: async (hubId, fields) => {
-    await patchMyProfileOnHub(hubId, fields);
-    const follows = loadFollowsDefault();
-    if (follows.includes(hubId)) {
-      const def = loadDefaultProfile();
-      if (def) saveDefaultProfile({ ...def, ...fields });
-      for (const hid of follows) {
-        if (hid !== hubId) {
-          try { await patchMyProfileOnHub(hid, fields); } catch { /* offline hub catches up later */ }
-        }
-      }
-    }
-  },
+  saveMyProfile: (hubId, fields) => patchMyProfileOnHub(hubId, fields),
 };
 
 export const channelPermissionsTabActions: ChannelPermissionsTabActions = {
@@ -120,6 +104,19 @@ export const rolesActions = {
 export const rolesActionsWithOrder: RolesSectionActions = { ...rolesActions, reorderRoles };
 export const rolesActionsWithEveryoneOrder: RolesSectionActions = { ...rolesActionsWithOrder, everyoneMovable: true };
 
+const talkPowerVariants = new WeakMap<RolesSectionActions, RolesSectionActions>();
+
+/** `actions` on a hub advertising `roles.talkpower`. One object per input,
+ *  so the roles section, which reloads when its actions change, does not. */
+export function withTalkPower(actions: RolesSectionActions): RolesSectionActions {
+  let variant = talkPowerVariants.get(actions);
+  if (!variant) {
+    variant = { ...actions, talkPower: true };
+    talkPowerVariants.set(actions, variant);
+  }
+  return variant;
+}
+
 export const memberRoleActions = { listRoles, listUserRoles, assignRoleToUser, removeRoleFromUser } as MemberRoleManagerActions;
 
 export const serverTagsActions = {
@@ -141,7 +138,7 @@ export const auditLogActions = { getAuditLog } as AuditLogSectionActions;
 /** A hub's `/info`, as an issuer the user can trust by address. */
 export async function lookupIssuerHub(url: string): Promise<IssuerHub> {
   const base = url.trim().replace(/\/$/, "");
-  const info = (await (await rawFetch(`${base}/info`)).json()) as { name: string; icon?: string | null; public_key: string };
+  const info = await readInfo<{ name: string; icon?: string | null; public_key: string }>(base);
   return { pubkey: info.public_key, name: info.name, url: base, icon: info.icon ?? null };
 }
 
@@ -205,7 +202,6 @@ export const allianceActions = {
   listAllianceSharedChannels, shareChannelWithAlliance, unshareChannelFromAlliance,
   createAllianceInvite, sendAlliancePushInvite,
   getAlliance, ownHubKey: getOwnHubKey,
-  setAlliancePeopleVisible,
   listAllianceManagers: (allianceId: string) =>
     activeHubSupports("alliance.permissions") ? listAllianceManagers(allianceId) : Promise.resolve(null),
   grantAllianceManager,
@@ -246,6 +242,6 @@ export const surveyActions = {
 export const surveyActionsWithChannels = {
   ...surveyActions,
   loadChannels: () =>
-    hubFetch("/channels").then((r) => r.json() as Promise<{ id: string; name: string; is_category: boolean }[]>),
+    hubCall((rest) => rest.GET("/channels")).then((r) => r as { id: string; name: string; is_category: boolean }[]),
 };
 

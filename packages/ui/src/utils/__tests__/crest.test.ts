@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { serveHub } from "./serveHub";
 import { absoluteCrest, applyCrestChoice, crestBackground, loadCrestOptions } from "../crest";
 
 const def = {
@@ -9,10 +10,6 @@ const def = {
     { level: 2, name: "Veteran", kind: "image" as const, colors: [], image_url: "/crest/image/2", alt: "V" },
   ],
 };
-
-function getJsonFrom(table: Record<string, unknown>) {
-  return async (url: string) => table[url] ?? null;
-}
 
 describe("crest helpers", () => {
   it("makes a cached image path absolute and leaves full URLs alone", () => {
@@ -29,35 +26,33 @@ describe("crest helpers", () => {
   });
 
   it("offers only hubs that give a crest and say the member holds one", async () => {
-    const options = await loadCrestOptions(
-      ["https://a", "https://b", "https://c"],
-      "me",
-      getJsonFrom({
-        "https://a/crest": def,
-        "https://a/crest/me": { level: 2 },
-        "https://b/crest": def,
-        "https://c/crest/me": { level: 0 },
-      }),
-    );
+    serveHub({
+      "https://a/crest": def,
+      "https://a/crest/me": { level: 2 },
+      "https://b/crest": def,
+      "https://c/crest/me": { level: 0 },
+    });
+    const options = await loadCrestOptions(["https://a", "https://b", "https://c"], "me");
     expect(options).toHaveLength(1);
     expect(options[0]).toMatchObject({ hub_url: "https://a", level: 2, level_name: "Veteran", kind: "image", image_url: "https://a/crest/image/2" });
   });
 
   it("falls back to level 0's look for a level with none of its own", async () => {
-    const [o] = await loadCrestOptions(["https://a"], "me", getJsonFrom({ "https://a/crest": def, "https://a/crest/me": { level: 1 } }));
+    serveHub({ "https://a/crest": def, "https://a/crest/me": { level: 1 } });
+    const [o] = await loadCrestOptions(["https://a"], "me");
     expect(o).toMatchObject({ level: 1, kind: "editor", text: "CLAN" });
   });
 
   it("tells only hubs with hub.crest, and one refusal leaves the rest", async () => {
     const told: string[] = [];
+    serveHub({
+      "https://old/info": { capabilities: [] },
+      "https://new/info": { capabilities: ["hub.crest"] },
+      "https://refuses/info": { capabilities: ["hub.crest"] },
+    });
     await applyCrestChoice(
       ["https://old", "https://new", "https://refuses"],
       "https://a",
-      getJsonFrom({
-        "https://old/info": { capabilities: [] },
-        "https://new/info": { capabilities: ["hub.crest"] },
-        "https://refuses/info": { capabilities: ["hub.crest"] },
-      }),
       async (url) => {
         if (url === "https://refuses") throw new Error("400");
         told.push(url);

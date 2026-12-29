@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   stickerErrorKey,
+  readsThroughCurrentHub,
   parseHubError,
   savedEntryFor,
   savedStickerSrc,
@@ -17,6 +18,28 @@ const base: Sticker = {
 };
 
 describe("stickerErrorKey", () => {
+  it("blames the owning hub, not the sticker, when an alliance channel's owner is down", () => {
+    expect(stickerErrorKey(new Error("503:allied_hub_unreachable"))).toBe("refusal.allied_hub_unreachable");
+    expect(stickerErrorKey("502:bad gateway")).toBe("stickers.error.unavailable");
+  });
+
+  it("does not call a refused settings value a bad image", () => {
+    expect(stickerErrorKey("400:limit", "settings")).toBe("stickers.error.bad_value");
+    expect(stickerErrorKey("400:limit", "manage")).toBe("stickers.error.bad_image");
+  });
+
+  it("tells another missing permission from a hub that takes only its own stickers", () => {
+    expect(stickerErrorKey("403:Missing permission: stickers.external")).toBe("stickers.error.external_only");
+    expect(stickerErrorKey("403:Missing permission: messages.send")).toBe("stickers.error.forbidden");
+  });
+
+  it("reads a route the hub does not have as an older hub, and unreadable DM bytes as unavailable", () => {
+    expect(stickerErrorKey({ status: 404, message: "" })).toBe("errors.hub_too_old");
+    expect(stickerErrorKey("404:Not Found")).toBe("errors.hub_too_old");
+    expect(stickerErrorKey("404:sticker not found")).toBe("stickers.error.not_found");
+    expect(stickerErrorKey(new Error("sticker_unavailable"))).toBe("stickers.error.unavailable");
+  });
+
   it("reads a web HubApiError by status", () => {
     expect(stickerErrorKey({ status: 502, message: "origin_hash_mismatch" })).toBe("stickers.error.unavailable");
   });
@@ -91,5 +114,14 @@ describe("savedStickerSrc", () => {
   it("asks the current hub for an origin the user never joined", () => {
     expect(savedStickerSrc({ ...entry, origin_hub_url: "https://tracker.example" }, "https://here.example", ["https://a.example"]))
       .toBe("https://here.example/stickers/ab");
+  });
+});
+
+describe("readsThroughCurrentHub (Wavvon-clients#1092)", () => {
+  const e = { sha256: "ab", name: "apple", origin_hub_url: "https://ally.example", origin_hub_name: "Ally", saved_at: 1 };
+  it("is true only for an origin that is neither this hub nor one the user joined", () => {
+    expect(readsThroughCurrentHub(e, "https://here.example", ["https://here.example"])).toBe(true);
+    expect(readsThroughCurrentHub(e, "https://here.example", ["https://ally.example/"])).toBe(false);
+    expect(readsThroughCurrentHub(e, "https://ally.example", [])).toBe(false);
   });
 });

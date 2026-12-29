@@ -4,6 +4,7 @@ import { formatDateTime, formatPubkey } from "@wavvon/core";
 import type { BadgeAward, BadgeDef, MemberAdminInfo } from "../../types";
 import type { BadgeCatalogueActions } from "./BadgeCatalogueActions";
 import { BadgeRuleText } from "./BadgeRuleText";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 interface Props {
   def: BadgeDef;
@@ -167,7 +168,7 @@ export function BadgeDetailDialog({ def, programName, actions, members, onChange
         </table>
       )}
 
-      {error && <p className="error-text" role="alert">{error}</p>}
+      {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
       <p className="muted badge-detail-foot">{t(hand ? "hub.admin.badges.detail.foot_hand" : "hub.admin.badges.detail.foot_auto")}</p>
     </div>
   );

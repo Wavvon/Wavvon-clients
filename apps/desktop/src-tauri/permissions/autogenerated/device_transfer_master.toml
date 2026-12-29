@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-device-transfer-master"
+description = "Enables the device_transfer_master command without any pre-configured scope."
+commands.allow = ["device_transfer_master"]
+
+[[permission]]
+identifier = "deny-device-transfer-master"
+description = "Denies the device_transfer_master command without any pre-configured scope."
+commands.deny = ["device_transfer_master"]

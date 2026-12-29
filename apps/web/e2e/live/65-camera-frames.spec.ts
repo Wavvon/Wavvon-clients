@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { OWNER_PUBKEY, channelButton, createChannel, expectInHub, newMemberPage, seedWithKeyBelow, uniqueName } from "./helpers/live";
+import { OWNER_PUBKEY, channelButton, createChannel, expectInHub, newMemberPage, openTheirCamera, seedWithKeyBelow, uniqueName } from "./helpers/live";
 
 // P65 — a camera anyone can actually see, the WebRTC half of P64's claim.
 //
@@ -54,6 +54,7 @@ test("a remote camera decodes frames, not just a tile", async ({ page, browser }
   try {
     await joinVoiceAndEnableCamera(member, channel);
 
+    for (const p of [page, member]) await openTheirCamera(p);
     await expect(remoteVideo(page)).toBeVisible({ timeout: 30000 });
     await expect(remoteVideo(member)).toBeVisible({ timeout: 30000 });
 
@@ -99,6 +100,7 @@ test("a newcomer whose key sorts first sees a camera that was already on", async
   const { context, page: member } = await newMemberPage(browser, uniqueName("CamFirst"), undefined, seed);
   try {
     await joinVoiceAndEnableCamera(member, channel);
+    for (const p of [page, member]) await openTheirCamera(p);
     for (const [name, side] of [["owner", page], ["member", member]] as const) {
       await expect
         .poll(async () => ((await remoteVideo(side).count()) > 0 ? (await decoded(side)).videoWidth : 0), {

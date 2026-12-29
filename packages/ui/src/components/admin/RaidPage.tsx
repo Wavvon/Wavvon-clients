@@ -1,20 +1,14 @@
+import type { components } from "@wavvon/sdk";
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { formatDate } from "@wavvon/core";
 import { Switch } from "../settings/Switch";
 import { SettingsCard } from "../settings/voice/SettingsCard";
 import { SettingsListRow } from "../settings/SettingsListRow";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 /** The hub's raid response settings (`/admin/settings/lockdown`). */
-export interface LockdownSettings {
-  enabled: boolean;
-  freeze_minutes: number;
-  raid_join_threshold: number;
-  auto_lockdown: boolean;
-  /** The most recent lockdown, on a hub with `moderation.pages`; null if
-   *  there never was one, `ended_at` null while it holds. */
-  last_lockdown?: { started_at: number; ended_at: number | null } | null;
-}
+export type LockdownSettings = components["schemas"]["LockdownSettings"] & Partial<Pick<components["schemas"]["LockdownView"], "last_lockdown">>;
 
 export interface LockdownActions {
   getLockdown: () => Promise<LockdownSettings>;
@@ -51,7 +45,7 @@ export function RaidPage({ actions }: { actions: LockdownActions }) {
   }
 
   useEffect(() => {
-    actions.getLockdown().then(show, (e) => setError(e instanceof Error ? e.message : String(e)));
+    actions.getLockdown().then(show, (e) => setError(errorText(e)));
   }, [actions]);
 
   async function save(next: LockdownSettings) {
@@ -64,14 +58,14 @@ export function RaidPage({ actions }: { actions: LockdownActions }) {
       // the doors is what writes one.
       show(await actions.getLockdown());
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
       if (settings) show(settings);
     } finally {
       setSaving(false);
     }
   }
 
-  if (!settings) return error ? <p className="error-text">{error}</p> : null;
+  if (!settings) return error ? <p className="error-text">{hubErrorText(error)}</p> : null;
 
   function commitNumbers() {
     if (!settings) return;
@@ -99,7 +93,7 @@ export function RaidPage({ actions }: { actions: LockdownActions }) {
     <section>
       <h1>{t("settings.menu.hub.raid")}</h1>
       <p className="st-lead">{t("hub.admin.mod.raid.lead")}</p>
-      {error && <p className="error-text" role="alert">{error}</p>}
+      {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
 
       <div className={`st-alert md-doors${settings.enabled ? " closed" : ""}`} role="status">
         <div className="st-alert-text">

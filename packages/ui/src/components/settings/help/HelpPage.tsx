@@ -10,7 +10,7 @@ const LICENSE_URL = "https://www.gnu.org/licenses/agpl-3.0.html";
 const FAQ_KEYS = [
   "home_hub",
   "other_device",
-  "unverified_cert",
+  "hub_trust",
   "no_voice",
   "identity_home",
   "browser_wipe",
@@ -29,17 +29,24 @@ const fold = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").to
 
 interface Props {
   version: string;
+  /** Where this client keeps the key: a browser's storage or an installed app's. */
+  place: "browser" | "app";
   extraCredits?: string[];
 }
 
 /** U-Aiuto: search the help, the frequent questions, and what this build is. */
-export function HelpPage({ version, extraCredits = [] }: Props) {
+export function HelpPage({ version, place, extraCredits = [] }: Props) {
   const { t } = useTranslation();
+  // The installed app has no browser to clear: its own wording for the two
+  // answers about where the key lives (#937).
+  const keys = FAQ_KEYS.map((k) => (place === "app" && k === "browser_wipe" ? "app_wipe" : k));
+  const answer = (k: string) =>
+    t(place === "app" && k === "identity_home" ? "settings.help.faq.identity_home.a_app" : `settings.help.faq.${k}.a`);
   const [query, setQuery] = useState("");
   const [credits, setCredits] = useState(false);
   const words = fold(query).split(/\s+/).filter(Boolean);
-  const shown = FAQ_KEYS.filter((k) => {
-    const hay = fold(`${t(`settings.help.faq.${k}.q`)} ${t(`settings.help.faq.${k}.a`)}`);
+  const shown = keys.filter((k) => {
+    const hay = fold(`${t(`settings.help.faq.${k}.q`)} ${answer(k)}`);
     return words.every((w) => hay.includes(w));
   });
 
@@ -58,11 +65,11 @@ export function HelpPage({ version, extraCredits = [] }: Props) {
       <div className="vs-group">
         <h2 className="vs-group-title">{t("settings.help.page.faq")}</h2>
         <SettingsCard>
-          {shown.length === 0 && <p className="muted vs-row">{t("settings.help.page.none")}</p>}
+          {shown.length === 0 && <p className="md-empty">{t("settings.help.page.none")}</p>}
           {shown.map((k) => (
             <details key={k} className="st-faq">
               <summary>{t(`settings.help.faq.${k}.q`)}</summary>
-              <p className="st-faq-answer">{t(`settings.help.faq.${k}.a`)}</p>
+              <p className="st-faq-answer">{answer(k)}</p>
             </details>
           ))}
         </SettingsCard>

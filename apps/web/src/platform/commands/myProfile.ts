@@ -1,10 +1,11 @@
-import { hubFetchWithToken } from "../http";
+import { HubApiError, hubCallWithToken } from "../http";
+import type { MePatch } from "./profiles";
 import { getSession, hubSupports } from "../session";
 import { seatOf } from "../seat";
 import { getHomeHubDesignation } from "./identity";
-import { loadIdentity, masterPubkeyOf } from "../../identity/store";
+import { loadIdentity } from "../../identity/store";
 import type { FavoriteHub } from "@shared/types";
-import { BADGES_EARNED_CAP, BADGES_HIDE_CAP, readHubBadges, withProgramNames, type EarnedHubBadge } from "@wavvon/ui";
+import { BADGES_EARNED_CAP, BADGES_HIDE_CAP, readHubBadges, withProgramNames, type EarnedHubBadge, type RawHubProfile } from "@wavvon/ui";
 
 // My member profile on a specific hub — not necessarily the active one. The
 // app holds a live session (token) for every connected hub, so reading and
@@ -72,31 +73,15 @@ export async function getMyProfileOnHub(hubId: string, _accountPubkey: string): 
   // see, which a colored role overrides. Read from the profile, a role color
   // made such a hub "have its own" card and was saved back as the member's.
   const me = await seatOf(s);
-  const [res, meRes] = await Promise.all([
-    hubFetchWithToken(s.hub_url, s.token, `/users/${me}/profile`),
-    hubFetchWithToken(s.hub_url, s.token, "/me"),
+  const [profile, own] = await Promise.all([
+    hubCallWithToken(s.hub_url, s.token, (rest) => rest.GET("/users/{pubkey}/profile", { params: { path: { pubkey: me } } })),
+    hubCallWithToken(s.hub_url, s.token, (rest) => rest.GET("/me")),
   ]);
-  const own = (await meRes.json()) as { name_color?: string | null };
-  const p = (await res.json()) as {
-    display_name?: string | null;
-    avatar?: string | null;
-    bio?: string | null;
-    pronouns?: string | null;
-    status_message?: string | null;
-    activities?: string | null;
-    accent_color?: string | null;
-    name_color?: string | null;
-    cover?: string | null;
-    favorite_hubs?: FavoriteHub[];
-    show_hubs?: boolean;
-    badges?: { id: string; label: string; hidden?: boolean; icon?: string | null; program_pubkey?: string | null }[];
-    birthday?: string | null;
-  };
+  const p = profile as RawHubProfile;
   const hides = hubSupports(hubId, BADGES_HIDE_CAP);
   const read = readHubBadges(p.badges, hides);
   const badges = await withProgramNames(read.badges, async () => {
-    const r = await hubFetchWithToken(s.hub_url, s.token, "/apps");
-    return (await r.json()) as { pubkey: string; name: string }[];
+    return hubCallWithToken(s.hub_url, s.token, (rest) => rest.GET("/apps"));
   });
   return {
     display_name: p.display_name ?? null,
@@ -129,16 +114,14 @@ export async function patchMyProfileOnHub(
   const s = sessionOf(hubId);
   const body: Record<string, string> = {};
   for (const [k, v] of Object.entries(fields)) body[k] = v ?? "";
-  await hubFetchWithToken(s.hub_url, s.token, "/me", { method: "PATCH", body: JSON.stringify(body) });
+  await patchMeOn(s, body as MePatch);
 }
 
 export async function updateMyProfileOnHub(hubId: string, profile: MyProfileUpdate): Promise<void> {
   const s = sessionOf(hubId);
   // PATCH semantics on the hub: absent = unchanged, "" = clear. Map null to
   // "" so emptying a field in the editor actually clears it hub-side.
-  await hubFetchWithToken(s.hub_url, s.token, "/me", {
-    method: "PATCH",
-    body: JSON.stringify({
+  await patchMeOn(s, {
       display_name: profile.display_name,
       avatar: profile.avatar ?? "",
       bio: profile.bio ?? "",
@@ -152,52 +135,25 @@ export async function updateMyProfileOnHub(hubId: string, profile: MyProfileUpda
       show_hubs: profile.show_hubs,
       birthday: profile.birthday ?? "",
       ...(profile.hidden_badges ? { hidden_badges: profile.hidden_badges } : {}),
-    }),
   });
+}
+
+function patchMeOn(s: { hub_url: string; token: string }, body: MePatch): Promise<unknown> {
+  return hubCallWithToken(s.hub_url, s.token, (rest) => rest.PATCH("/me", { body }));
+}
+
+function meOn(s: { hub_url: string; token: string }) {
+  return hubCallWithToken(s.hub_url, s.token, (rest) => rest.GET("/me"));
 }
 
 // null = the hub has no online widget; the toggle hides.
 export async function getWidgetHidden(hubId: string): Promise<boolean | null> {
   if (!hubSupports(hubId, "hub.widget")) return null;
   const s = sessionOf(hubId);
-  const res = await hubFetchWithToken(s.hub_url, s.token, "/me");
-  return ((await res.json()) as { widget_hidden?: boolean }).widget_hidden ?? false;
+  return (await meOn(s)).widget_hidden ?? false;
 }
 
 export async function setWidgetHidden(hubId: string, value: boolean): Promise<void> {
   const s = sessionOf(hubId);
-  await hubFetchWithToken(s.hub_url, s.token, "/me", {
-    method: "PATCH",
-    body: JSON.stringify({ widget_hidden: value }),
-  });
-}
-
-// null = the hub does not offer alliance member discovery; the toggle hides.
-export async function getFindableByAllies(hubId: string): Promise<boolean | null> {
-  if (!hubSupports(hubId, "alliance.people")) return null;
-  const s = sessionOf(hubId);
-  const res = await hubFetchWithToken(s.hub_url, s.token, "/me");
-  return ((await res.json()) as { findable_by_allies?: boolean }).findable_by_allies ?? false;
-}
-
-// Turning it on also hands that hub the signed home-hub list it will be
-// looked up by: the hub lists only members whose designation it holds, and an
-// ally's DM resolves delivery from it. The list is re-posted as signed, so a
-// paired device (which cannot sign one) can do it too.
-export async function setFindableByAllies(hubId: string, value: boolean): Promise<void> {
-  const s = sessionOf(hubId);
-  if (value) {
-    const identity = await loadIdentity();
-    const list = identity ? await getHomeHubDesignation(masterPubkeyOf(identity)) : null;
-    if (list) {
-      await hubFetchWithToken(s.hub_url, s.token, `/identity/${list.master_pubkey}/designation`, {
-        method: "POST",
-        body: JSON.stringify(list),
-      });
-    }
-  }
-  await hubFetchWithToken(s.hub_url, s.token, "/me", {
-    method: "PATCH",
-    body: JSON.stringify({ findable_by_allies: value }),
-  });
+  await patchMeOn(s, { widget_hidden: value });
 }

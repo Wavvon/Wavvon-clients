@@ -7,7 +7,7 @@ import { useHubPing } from "@wavvon/ui";
 
 export interface UseHubLifecycleParams {
   loadHubData: () => Promise<void>;
-  // Clears channel/conversation/alliance selection shared with the message
+  // Clears the channel and conversation selection shared with the message
   // and DM hooks; App owns the wiring since those hooks' setters live
   // outside this one. `clearMessages` matches handleSwitchHub (true) vs
   // handleRemoveHub (false), same as the original inline bodies.
@@ -43,6 +43,8 @@ export function useHubLifecycle({ loadHubData, resetChannelSelectionState, goToC
   const [lobbyHubs, setLobbyHubs] = useState<Set<string>>(new Set());
   const [pendingApprovalHubs, setPendingApprovalHubs] = useState<Set<string>>(new Set());
   const [refusedHubs, setRefusedHubs] = useState<Map<string, HubRefusal>>(new Map());
+  // The open hub, when it gave nothing to show because it does not answer.
+  const [unreachableHubId, setUnreachableHubId] = useState<string | null>(null);
 
 
   async function handleSwitchHub(hubId: string) {
@@ -76,6 +78,7 @@ export function useHubLifecycle({ loadHubData, resetChannelSelectionState, goToC
     lobbyHubs, setLobbyHubs,
     pendingApprovalHubs, setPendingApprovalHubs,
     refusedHubs, setRefusedHubs,
+    unreachableHubId, setUnreachableHubId,
     handleSwitchHub,
     handleRemoveHub,
   };

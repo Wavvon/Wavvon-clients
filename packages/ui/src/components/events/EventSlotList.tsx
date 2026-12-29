@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { formatPubkey } from "@wavvon/core";
 import type { EventSlot, RsvpStatus } from "../../types";
 import { canClaimSlot, isClaimedByMe, isSlotFull } from "../../utils/events";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 interface Props {
   eventId: string;
@@ -45,7 +46,7 @@ export function EventSlotList({ eventId, slots, myPubkey, users, onRsvp, onSlots
       await onRsvp(eventId, "going", slot.id);
       onSlotsChange(applyClaim(slots, myPubkey, slot.id));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setPendingSlotId(null);
     }
@@ -59,7 +60,7 @@ export function EventSlotList({ eventId, slots, myPubkey, users, onRsvp, onSlots
       await onRsvp(eventId, "going");
       onSlotsChange(applyClaim(slots, myPubkey, null));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setPendingSlotId(null);
     }
@@ -118,7 +119,7 @@ export function EventSlotList({ eventId, slots, myPubkey, users, onRsvp, onSlots
           </div>
         );
       })}
-      {error && <p style={{ color: "var(--danger)", fontSize: "var(--text-xs)", marginTop: 4 }}>{error}</p>}
+      {error && <p style={{ color: "var(--danger)", fontSize: "var(--text-xs)", marginTop: 4 }}>{hubErrorText(error)}</p>}
     </div>
   );
 }

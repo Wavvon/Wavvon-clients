@@ -27,7 +27,6 @@ const store = () => memoryStore.current as ThemeStore;
 function opened() {
   return {
     account_id: "acct-1",
-    was_first_account: false,
     existing: { hub_list: [{ hub_id: "kept", hub_name: "Kept", hub_url: "https://kept" }], voice_gains: {} },
     archive: {
       version: 1,

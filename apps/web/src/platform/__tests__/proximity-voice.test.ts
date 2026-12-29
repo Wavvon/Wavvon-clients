@@ -49,22 +49,12 @@ import { VoiceSession } from "../voice";
 import type { VoiceZone } from "../voice";
 
 const STUB_HANDLERS = {
-  onReady: vi.fn(),
   onClose: vi.fn(),
-  sendKeyOffer: vi.fn(), sendSpeaking: vi.fn(),
-};
-
-const JOIN_INFO = {
-  channelId: "ch1",
-  senderId: 0,
-  participants: [],
-  token: "token",
-  hubUrl: "https://hub.example",
-  rtcSignal: async () => "",
+  onSpeaking: vi.fn(),
 };
 
 function makeSession(myPubkey = "mypk") {
-  return new VoiceSession(JOIN_INFO, STUB_HANDLERS, undefined, myPubkey);
+  return new VoiceSession(STUB_HANDLERS, undefined, myPubkey);
 }
 
 beforeEach(() => {
@@ -169,7 +159,7 @@ describe("VoiceSession proximity gains", () => {
     session.handleRosterUpdate([{ sender_id: 1, public_key: "sender1" }]);
 
     const zone = makeZone({ positions: {} });
-    session.handleZoneState("ch1", [zone]);
+    session.handleZoneState([zone]);
 
     // No position for either party — proximity gain = 1, manual = 100 → effective = 100 → 1.0
     // gainNode not created yet until audio plays, so no assertion on value needed;
@@ -222,34 +212,24 @@ describe("VoiceSession proximity gains", () => {
     const gain = computeAttenuation(50, linearCfg(100));
     expect(gain).toBeCloseTo(0.5);
 
-    session.handleZoneState("ch1", [zone]);
+    session.handleZoneState([zone]);
     session.handlePositionUpdated("z1", "sender2", [75, 0]);
 
     const gain2 = computeAttenuation(75, linearCfg(100));
     expect(gain2).toBeCloseTo(0.25);
   });
 
-  it("handleZoneCreated adds zone, handleZoneDestroyed removes it", () => {
+  it("a zone list replaces the zones, an empty one removes them", () => {
     const session = makeSession("mypk");
-    session.handleZoneCreated({
-      zone_id: "z2",
-      name: "Arena",
-      coordinate_system: "cartesian",
-      attenuation: linearCfg(50),
-    });
+    session.handleZoneState([makeZone({ zone_id: "z2", name: "Arena", attenuation: linearCfg(50) })]);
     // Destroy triggers recompute (no gain nodes, so no-op), just verify no throw
-    session.handleZoneDestroyed("z2");
+    session.handleZoneState([]);
     expect(true).toBe(true);
   });
 
   it("setMyPosition updates own position in zone and triggers recompute", () => {
     const session = makeSession("mypk");
-    session.handleZoneCreated({
-      zone_id: "z3",
-      name: "Stage",
-      coordinate_system: "cartesian",
-      attenuation: linearCfg(100),
-    });
+    session.handleZoneState([makeZone({ zone_id: "z3", name: "Stage", attenuation: linearCfg(100) })]);
     // Should not throw even with no roster members
     session.setMyPosition("z3", [10, 20]);
     expect(true).toBe(true);

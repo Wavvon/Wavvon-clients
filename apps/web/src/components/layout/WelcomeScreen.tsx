@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   addHub, previewHubInfo, verifyLanFingerprint,
@@ -6,10 +6,12 @@ import {
 } from "@platform";
 import type { WsHandlers } from "@platform";
 import type { Hub } from "@shared/types";
-import { parseHubInput } from "@wavvon/core";
+import { joinRefusalKey, parseHubInput } from "@wavvon/core";
+import i18n from "@wavvon/i18n";
 import type { HubInputResult } from "@wavvon/core";
 import { AdmissionChallenge, WelcomeScreen } from "@wavvon/ui";
 import { MULTI_HUB } from "../../constants";
+import { errorText } from "@wavvon/ui";
 
 type HubPreview =
   | { state: "idle" }
@@ -23,12 +25,14 @@ interface WelcomeScreenContainerProps {
   /** target is set when hubUrl was pasted from a channel/message permalink. */
   onHubAdded: (hub: Hub, target?: HubInputResult["target"]) => void;
   initialHubUrl?: string;
+  /** The identity was just made on this hub's own invite link: go in. */
+  joinNow?: boolean;
   onBrowse?: () => void;
   directoryUnavailable?: boolean;
   suggestions?: ReactNode;
 }
 
-export function WelcomeScreenContainer({ wsHandlers, onHubAdded, initialHubUrl, onBrowse, directoryUnavailable, suggestions }: WelcomeScreenContainerProps) {
+export function WelcomeScreenContainer({ wsHandlers, onHubAdded, initialHubUrl, joinNow, onBrowse, directoryUnavailable, suggestions }: WelcomeScreenContainerProps) {
   const { t } = useTranslation();
   const [hubUrl, setHubUrl] = useState(initialHubUrl ?? "");
   const [loading, setLoading] = useState(false);
@@ -53,7 +57,7 @@ export function WelcomeScreenContainer({ wsHandlers, onHubAdded, initialHubUrl, 
         const info = await previewHubInfo(cleanUrl);
         setHubPreview({ state: "ok", url: cleanUrl, name: info.name, icon: info.icon });
       } catch (e) {
-        setHubPreview({ state: "error", message: e instanceof Error ? e.message : String(e) });
+        setHubPreview({ state: "error", message: errorText(e) });
       }
     }, 600);
     return () => clearTimeout(timer);
@@ -63,6 +67,14 @@ export function WelcomeScreenContainer({ wsHandlers, onHubAdded, initialHubUrl, 
     setHubUrl(v);
     setError(null);
   }
+
+  const joined = useRef(false);
+  useEffect(() => {
+    if (MULTI_HUB || !joinNow || !initialHubUrl || hubUrl !== initialHubUrl || joined.current) return;
+    joined.current = true;
+    void handleJoin();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hubUrl, initialHubUrl]);
 
   async function handleJoin(challengeToken?: string) {
     if (!hubUrl.trim()) return;
@@ -79,7 +91,10 @@ export function WelcomeScreenContainer({ wsHandlers, onHubAdded, initialHubUrl, 
       onHubAdded(hub, parsed?.target);
     } catch (e) {
       if (e instanceof ChallengeRequiredError) setChallenge({ hubUrl: e.hubUrl, pubkey: e.pubkey });
-      else setError(e instanceof Error ? e.message : String(e));
+      else {
+        const key = joinRefusalKey(e);
+        setError(key ? i18n.t(key) : errorText(e));
+      }
     } finally {
       setLoading(false);
     }

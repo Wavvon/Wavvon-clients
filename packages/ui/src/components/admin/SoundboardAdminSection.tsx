@@ -10,6 +10,7 @@ import { SettingsCard } from "../settings/voice/SettingsCard";
 import { useNames, type NameSource } from "./useNames";
 import { NewSoundPage, type SoundClipLimits } from "./NewSoundPage";
 import { FALLBACK_CLIP_LIMITS } from "../../utils/soundClip";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 const OGG_TYPE = "audio/ogg";
 const MIN_SECS = 1;
@@ -252,7 +253,7 @@ export function SoundboardAdminSection({ actions, names }: Props) {
             </SettingsListRow>
           )}
         </SettingsCard>
-        {error && clips !== null && <p className="vs-error" role="alert">{error}</p>}
+        {error && clips !== null && <p className="vs-error" role="alert">{hubErrorText(error)}</p>}
       </div>
     </section>
   );

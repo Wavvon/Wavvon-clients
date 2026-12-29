@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useConfirm } from "@wavvon/ui";
 import type { UpdateStatus } from "../hooks/useUpdateBanner";
 import { etaSeconds, smoothRate, toMb } from "../utils/updateProgress";
+import { hubErrorText } from "@wavvon/ui";
 
 interface Props {
   status: UpdateStatus;
@@ -103,7 +104,7 @@ export function UpdateBanner({ status, isInVoice, onDismiss }: Props) {
             </span>
           </>
         )}
-        {shownError && <span className="update-banner-error">{shownError}</span>}
+        {shownError && <span className="update-banner-error">{hubErrorText(shownError)}</span>}
       </div>
       <div className="update-banner-actions">
         {phase === "ready" && (

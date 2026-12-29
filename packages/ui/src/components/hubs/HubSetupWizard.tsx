@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FocusTrap } from "../FocusTrap";
 import { HUB_TEMPLATES, orderPlanSteps, firstTextChannelKey, type HubTemplateChannelSpec, type HubTemplateId } from "./hubTemplates";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 export interface HubSetupWizardCreateChannelFields {
   name: string;
@@ -78,7 +79,7 @@ export function HubSetupWizard({ actions, voiceChannels, onDismiss, onComplete }
         ids[step.key] = created.id;
       } catch (e) {
         setRun({ templateId, steps, index: i, createdIds: ids });
-        setError(e instanceof Error ? e.message : String(e));
+        setError(errorText(e));
         setCreating(false);
         return;
       }
@@ -150,7 +151,7 @@ export function HubSetupWizard({ actions, voiceChannels, onDismiss, onComplete }
               </div>
               {error && (
                 <>
-                  <p className="error-text">{error}</p>
+                  <p className="error-text">{hubErrorText(error)}</p>
                   <div className="modal-actions">
                     <button className="btn-secondary" onClick={onDismiss}>{t("modal.cancel")}</button>
                     <button onClick={retry} disabled={creating}>{t("modal.retry")}</button>

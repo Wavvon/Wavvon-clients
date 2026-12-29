@@ -1,4 +1,4 @@
-import { minePowChunk } from "@wavvon/core";
+import { securityLevelOf } from "@wavvon/sdk";
 
 // Runs the lobby proof-of-work search off the main thread so the lobby UI
 // stays responsive. `self` is typed as `Worker` (the interface the main
@@ -59,25 +59,19 @@ function run(msg: StartMessage, token: number): void {
 
   function tick(): void {
     if (stopped || token !== runToken) return;
-    const result = minePowChunk(msg.pubkeyHex, nonce, msg.targetLevel, CHUNK_SIZE, bestLevel);
-    attempts += CHUNK_SIZE;
-    nonce = result.lastNonce;
-
-    if (result.bestLevel > bestLevel) {
-      bestLevel = result.bestLevel;
-      const progress: PowProgressMessage = {
-        type: "progress",
-        nonce: result.bestNonce.toString(),
-        level: bestLevel,
-        attempts,
-      };
+    for (let i = 0; i < CHUNK_SIZE; i++) {
+      nonce += 1n;
+      attempts += 1;
+      const level = securityLevelOf(msg.pubkeyHex, nonce);
+      if (level <= bestLevel) continue;
+      bestLevel = level;
+      const progress: PowProgressMessage = { type: "progress", nonce: nonce.toString(), level, attempts };
       ctx.postMessage(progress);
-    }
-
-    if (result.reachedTarget) {
-      const done: PowDoneMessage = { type: "done", nonce: result.bestNonce.toString(), level: bestLevel };
-      ctx.postMessage(done);
-      return;
+      if (level >= msg.targetLevel) {
+        const done: PowDoneMessage = { type: "done", nonce: nonce.toString(), level };
+        ctx.postMessage(done);
+        return;
+      }
     }
 
     setTimeout(tick, 0);

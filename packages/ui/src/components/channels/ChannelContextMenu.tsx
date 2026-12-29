@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { Channel } from "@wavvon/core";
 import type { NotifyMode } from "../../types";
+import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 import { HoverSubmenu } from "../HoverSubmenu";
 import { MuteForItems } from "../layout/MuteForItems";
 
@@ -32,6 +33,9 @@ export interface ChannelContextMenuProps {
   onCreateChannelIn?: (parentId: string) => void;
   onCreateChannel?: () => void;
   onCreateCategory?: () => void;
+  /** Why the viewer cannot create a channel (no `channels.manage`): the
+   *  create entries are then shown disabled with it instead of the callbacks. */
+  createDisabledReason?: string;
   onEditChannel?: (channel: Channel) => void;
   onDeleteChannel?: (channel: Channel) => void;
 }
@@ -45,12 +49,13 @@ const NOTIFY_MODES: NotifyMode[] = ["all", "mentions", "silent"];
 export function ChannelContextMenu({
   menu, activeHubId, effectiveNotifyMode, onSetNotifyMode, onClose, muteUntil, onMuteUntil,
   onCopyLink, onOpenInDesktop, onGetDesktop, onCreateEvent, onCreatePoll, onRenameTempRoom, onEditBanner,
-  onCreateChannelIn, onCreateChannel, onCreateCategory,
+  onCreateChannelIn, onCreateChannel, onCreateCategory, createDisabledReason,
   onEditChannel, onDeleteChannel,
 }: ChannelContextMenuProps) {
   const { t } = useTranslation();
   const { x, y, channel } = menu;
   const menuRef = useRef<HTMLDivElement>(null);
+  useCloseOnEscape(onClose);
 
   // Clamp to the viewport after render, as MessageContextMenu does: opened
   // on a channel low in the sidebar, the menu ran past the bottom edge and
@@ -76,6 +81,7 @@ export function ChannelContextMenu({
 
   const item = (label: string, onPick: () => void, danger = false) => (
     <button
+      key={label}
       className={danger ? "context-menu-item danger" : "context-menu-item"}
       onClick={() => { onClose(); onPick(); }}
     >
@@ -122,24 +128,43 @@ export function ChannelContextMenu({
       item(t("channel.ctx.create_event"), () => onCreateEvent(channel)),
     isComposerTarget && onCreatePoll &&
       item(t("channel.ctx.create_poll"), () => onCreatePoll(channel)),
-    !channel.is_category && onRenameTempRoom &&
+    !channel.is_category && !channel.allied && onRenameTempRoom &&
       item(t("channel.temp.rename"), () => onRenameTempRoom(channel)),
-    channel.channel_type === "banner" && onEditBanner &&
+    channel.channel_type === "banner" && !channel.allied && onEditBanner &&
       item(t("channel.ctx.edit_banner"), () => onEditBanner(channel)),
   ].filter(Boolean);
 
-  const createEntries = [
-    channel.is_category && onCreateChannelIn &&
-      item(t("channel.ctx.create_in", { name: channel.name }), () => onCreateChannelIn(channel.id)),
-    onCreateChannel && item(t("channel.create.button"), onCreateChannel),
-    onCreateCategory && item(t("channel.ctx.create_category"), onCreateCategory),
-  ].filter(Boolean);
+  // An ally's channel is its own hub's to edit, whatever the reader may do here.
+  const owner = channel.allied?.hub_name;
+  const ownerOnly = owner === undefined ? undefined : t("alliance.channel.managed_by", { hub: owner });
+
+  const unavailable = (label: string, reason = createDisabledReason) => (
+    <button key={label} className="context-menu-item" disabled title={reason}>
+      {label}
+    </button>
+  );
+
+  const createEntries = createDisabledReason
+    ? [
+        channel.is_category && unavailable(t("channel.ctx.create_in", { name: channel.name })),
+        unavailable(t("channel.create.button")),
+        unavailable(t("channel.ctx.create_category")),
+      ].filter(Boolean)
+    : [
+        channel.is_category && onCreateChannelIn && (owner !== undefined
+          ? unavailable(t("channel.ctx.create_in", { name: channel.name }), t("alliance.channel.owner_only", { hub: owner }))
+          : item(t("channel.ctx.create_in", { name: channel.name }), () => onCreateChannelIn(channel.id))),
+        onCreateChannel && item(t("channel.create.button"), onCreateChannel),
+        onCreateCategory && item(t("channel.ctx.create_category"), onCreateCategory),
+      ].filter(Boolean);
 
   const manageEntries = [
-    onEditChannel &&
-      item(t("channel.ctx.edit_name", { name: channel.name }), () => onEditChannel(channel)),
-    onDeleteChannel &&
-      item(t("channel.ctx.delete_name", { name: channel.name }), () => onDeleteChannel(channel), true),
+    onEditChannel && (ownerOnly
+      ? unavailable(t("channel.ctx.edit_name", { name: channel.name }), ownerOnly)
+      : item(t("channel.ctx.edit_name", { name: channel.name }), () => onEditChannel(channel))),
+    onDeleteChannel && (ownerOnly
+      ? unavailable(t("channel.ctx.delete_name", { name: channel.name }), ownerOnly)
+      : item(t("channel.ctx.delete_name", { name: channel.name }), () => onDeleteChannel(channel), true)),
   ].filter(Boolean);
 
   const divider = (key: string) => (

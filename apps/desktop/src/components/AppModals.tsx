@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { allianceActions } from "../hooks/hubAdminActions";
 import {
   AddHubModal,
+  homeHubMissing,
   AdmissionChallenge,
   ApplicationPreview,
   ChannelContextMenu,
@@ -23,7 +24,7 @@ import {
   type HubEvent,
   type HubIcon,
   type Poll,
-  EncryptionWarningModal, ScreenShareModal, ChannelPalette } from "@wavvon/ui";
+  EncryptionWarningModal, ScreenShareModal, ChannelPalette, createChannelsReason, holds } from "@wavvon/ui";
 import type {
   Channel,
   ChallengePrompt,
@@ -32,7 +33,6 @@ import type {
   Friend,
   Hub,
   InviteInfo,
-  MemberAdminInfo,
   NotifyMode,
   PublicHubProfile,
   RoleInfo,
@@ -46,6 +46,7 @@ import type { useVoice } from "../hooks/useVoice";
 import type { EncryptionWarning, Keybindings, MemberHistoryEntry } from "@wavvon/ui";
 import { ScreenShareOverlay } from "./ScreenShareOverlay";
 import { SurveyComponent } from "./Survey";
+import { useIdentityStatus } from "../hooks/useIdentityStatus";
 
 // Every modal, overlay and context menu the app can put over itself.
 //
@@ -88,7 +89,7 @@ export interface AppModalsProps {
   setShowQuickInvite: (v: boolean) => void;
   showFriends: boolean;
   setShowFriends: (v: boolean) => void;
-  startDmWithAndClose: (targetKey: string, targetHubUrl?: string | null) => void | Promise<void>;
+  startDmWithAndClose: (targetKey: string, targetHubUrl?: string | null, name?: string | null) => void | Promise<void>;
 
   // Composers
   eventComposerChannelId: string | null;
@@ -96,7 +97,7 @@ export interface AppModalsProps {
   pollComposerChannelId: string | null;
   setPollComposerChannelId: (v: string | null) => void;
   createEventForComposer: (payload: CreateEventPayload) => Promise<HubEvent>;
-  createPollForComposer: (channelId: string, question: string, options: string[]) => Promise<Poll>;
+  createPollForComposer: (channelId: string, question: string, options: string[], id: string) => Promise<Poll>;
 
   // Channel context menu
   contextMenu: { x: number; y: number; channel: Channel } | null;
@@ -112,6 +113,7 @@ export interface AppModalsProps {
 
   // Channel palette
   paletteOpen: boolean;
+  paletteChannels: Channel[];
   setPaletteOpen: (v: boolean) => void;
   onSelectChannel: (channel: Channel) => void;
 
@@ -178,7 +180,7 @@ export function AppModals(p: AppModalsProps) {
     showHubSetupWizard,
     closeHubSetupWizard,
     handleHubSetupWizardComplete,
-    paletteOpen,
+    paletteOpen, paletteChannels,
     setPaletteOpen,
     onSelectChannel,
     userContextMenu,
@@ -197,11 +199,13 @@ export function AppModals(p: AppModalsProps) {
     keybindings,
   } = p;
   const { t } = useTranslation();
+  const identityStatus = useIdentityStatus();
   const hubCaps = useHubCapabilities(hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? null);
   const myMaxPriority = myRoles.reduce((m, r) => Math.max(m, r.priority), 0);
   const canManageRoles = isAdmin || myRoles.some((r) => r.permissions?.includes("roles.manage"));
   const canEditChannelPermissions =
     canManageRoles || myRoles.some((r) => r.permissions?.includes("channels.permissions"));
+  const canManageChannels = isAdmin || myRoles.some((r) => r.permissions?.includes("channels.manage"));
   const challenge = addHub.admissionChallenge;
 
   return (
@@ -297,7 +301,7 @@ export function AppModals(p: AppModalsProps) {
         <EventComposer
           channelId={eventComposerChannelId}
           channels={channels}
-          canHubWide={isAdmin}
+          canHubWide={holds(myRoles, "events.create")}
           advancedFieldsSupported
           onSubmit={createEventForComposer}
           onCreated={() => {}}
@@ -334,9 +338,9 @@ export function AppModals(p: AppModalsProps) {
               setToast(String(e));
             }
           }}
-          onCreateEvent={isAdmin ? (channel) => setEventComposerChannelId(channel.id) : undefined}
+          onCreateEvent={contextMenu.channel.allied || holds(myRoles, "events.create") ? (channel) => setEventComposerChannelId(channel.id) : undefined}
           onCreatePoll={
-            isAdmin || myRoles.some((r) => r.permissions?.includes("messages.send"))
+            contextMenu.channel.allied || isAdmin || myRoles.some((r) => r.permissions?.includes("messages.send"))
               ? (channel) => setPollComposerChannelId(channel.id)
               : undefined
           }
@@ -346,11 +350,12 @@ export function AppModals(p: AppModalsProps) {
               : undefined
           }
           onEditBanner={channelCrud.setBannerEditChannel}
-          onCreateChannelIn={(parentId) => channelCrud.openCreateChannelUnder(parentId)}
-          onCreateChannel={isAdmin ? () => channelCrud.openCreateChannelUnder(null) : undefined}
-          onCreateCategory={isAdmin ? () => channelCrud.openCreateChannelUnder(null, true) : undefined}
-          onEditChannel={channelCrud.setChannelSettingsModal}
-          onDeleteChannel={(channel) => channelCrud.handleDeleteChannel(channel.id)}
+          onCreateChannelIn={canManageChannels ? (parentId) => channelCrud.openCreateChannelUnder(parentId) : undefined}
+          onCreateChannel={canManageChannels ? () => channelCrud.openCreateChannelUnder(null) : undefined}
+          onCreateCategory={canManageChannels ? () => channelCrud.openCreateChannelUnder(null, true) : undefined}
+          createDisabledReason={canManageChannels ? undefined : createChannelsReason(t)}
+          onEditChannel={canManageChannels || canEditChannelPermissions ? channelCrud.setChannelSettingsModal : undefined}
+          onDeleteChannel={canManageChannels ? (channel) => channelCrud.handleDeleteChannel(channel.id) : undefined}
         />
       )}
 
@@ -391,6 +396,7 @@ export function AppModals(p: AppModalsProps) {
           error={channelCrud.channelSettingsModal ? channelCrud.channelSettingsError : channelCrud.createChannelError}
           canEditChannelPermissions={canEditChannelPermissions}
           isAdmin={isAdmin}
+          canManageChannel={canManageChannels}
           myMaxPriority={myMaxPriority}
           hubUrl={hubs.find((h) => h.hub_id === activeHubId)?.hub_url}
           voiceChannels={hubCaps.includes("channels.voice")}
@@ -404,6 +410,7 @@ export function AppModals(p: AppModalsProps) {
           }}
           permissionsActions={channelCrud.channelPermissionsTabActions}
           bansActions={channelCrud.channelBansTabActions}
+          canBanInChannel={isAdmin || myRoles.some((r) => r.permissions?.includes("moderation.ban.permanent"))}
           bansUsers={users}
           bansSupportReason
           talkPowerActions={channelCrud.channelTalkPowerTabActions}
@@ -437,7 +444,7 @@ export function AppModals(p: AppModalsProps) {
 
       {paletteOpen && (
         <ChannelPalette
-          channels={channels.filter((c) => !c.is_category)}
+          channels={paletteChannels}
           onClose={() => setPaletteOpen(false)}
           onSelect={(c) => { setPaletteOpen(false); onSelectChannel(c); }}
         />
@@ -446,8 +453,9 @@ export function AppModals(p: AppModalsProps) {
       {userContextMenu && (
         <UserContextMenu
           user={userContextMenu.user}
+          activeHubId={activeHubId}
           publicKey={publicKey}
-          isAdmin={isAdmin}
+          can={(p) => holds(myRoles, p)}
           canManageRoles={canManageRoles}
           myMaxPriority={myMaxPriority}
           blockedUsers={blockedUsers}
@@ -455,24 +463,19 @@ export function AppModals(p: AppModalsProps) {
           onClose={() => setUserContextMenu(null)}
           onToast={showNotice}
           onError={setToast}
-          onRolesChanged={() => { void refreshMembers(); }}
+          onRolesChanged={() => { if (holds(myRoles, "members.read")) void refreshMembers(); }}
           actions={{
             listRoles: () => invoke<RoleInfo[]>("list_roles"),
-            listUserRoles: async (pubkey) => {
-              const [all, members] = await Promise.all([
-                invoke<RoleInfo[]>("list_roles"),
-                invoke<MemberAdminInfo[]>("list_hub_members"),
-              ]);
-              const ids = new Set(members.find((m) => m.public_key === pubkey)?.roles.map((r) => r.id) ?? []);
-              return all.filter((r) => ids.has(r.id));
-            },
+            listUserRoles: (pubkey) => invoke<RoleInfo[]>("list_user_roles", { targetPublicKey: pubkey }),
             assignRole: (pubkey, roleId) => invoke("assign_role", { targetPublicKey: pubkey, roleId }),
             removeRole: (pubkey, roleId) => invoke("unassign_role", { targetPublicKey: pubkey, roleId }),
             muteUser: (pubkey) => invoke("mute_user_cmd", { targetPublicKey: pubkey, reason: null }),
             kickUser: (pubkey) => invoke("kick_user_cmd", { targetPublicKey: pubkey, reason: null }),
-            banUser: (pubkey) => invoke("ban_user_cmd", { targetPublicKey: pubkey, reason: null }),
+            banUser: (pubkey, seconds) => invoke("ban_user_cmd", { targetPublicKey: pubkey, reason: null, durationSeconds: seconds ?? null }),
+            timeoutUser: (pubkey, seconds) => invoke("timeout_user_cmd", { targetPublicKey: pubkey, durationSeconds: seconds, reason: null }),
             fetchMemberHistory: (pubkey) => invoke<MemberHistoryEntry[]>("fetch_member_history", { pubkey }),
             dm: handleUserDm,
+            homeHubReason: homeHubMissing(identityStatus) ? t("identity.needs_home_hub") : undefined,
             addFriend: handleUserAddFriend,
             toggleBlock: toggleBlockUser,
             fetchPublicProfile: (pubkey) => invoke<PublicHubProfile | null>("fetch_public_profile", {
@@ -488,7 +491,10 @@ export function AppModals(p: AppModalsProps) {
         ref={voice.screenShareViewerRef}
         streams={voice.openedStreams}
         mediaOutputDeviceId={voice.mediaOutputDeviceId || undefined}
-        hubId={activeHubId}
+        nameFor={(pk) =>
+          users.find((u) => u.public_key === pk)?.display_name
+          || Object.values(voice.voicePartByChannel).flat().find((p) => p.public_key === pk)?.display_name
+          || pk.slice(0, 8)}
       />
 
       {voice.showSharePicker && (

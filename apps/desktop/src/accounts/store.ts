@@ -11,25 +11,37 @@
 import { invoke } from "@tauri-apps/api/core";
 
 export interface AccountSummary {
+  /** The identity id (identity-control.md §3). */
   id: string;
   label: string | null;
   order: number;
   is_active: boolean;
-  /** "owned" (has its own identity.json), "paired" (claimed via QR pairing,
-   * no master seed on this device), or "empty" (registered but not yet
-   * populated — shouldn't normally be observed by the UI). */
-  kind: "owned" | "paired" | "empty";
+  /** "master": this device holds the controller key; "linked": a device the
+   *  master linked. */
+  kind: "master" | "linked";
+  /** This device's name in the identity's device list. */
+  device_label: string;
+  /** After a completed recovery, until the master signs a policy again. */
+  recovery_review: boolean;
 }
 
 export function listAccounts(): Promise<AccountSummary[]> {
   return invoke<AccountSummary[]>("list_accounts");
 }
 
-export function createAccount(opts: { label?: string; phrase?: string } = {}): Promise<AccountSummary> {
+/** Makes a new identity on this device: keys only, no phrase, no recovery
+ *  and no home hub (identity-control-ux.md §1). */
+export function createAccount(opts: { label?: string; deviceLabel: string }): Promise<AccountSummary> {
   return invoke<AccountSummary>("create_account", {
     label: opts.label ?? null,
-    phrase: opts.phrase ?? null,
+    deviceLabel: opts.deviceLabel,
   });
+}
+
+/** The labels of identities from before identity control that were dropped
+ *  on upgrade: returned once, then forgotten. */
+export function takeDroppedIdentities(): Promise<string[] | null> {
+  return invoke<string[] | null>("take_dropped_identities");
 }
 
 export async function removeAccount(id: string): Promise<void> {

@@ -11,16 +11,23 @@ mod backup;
 mod certs;
 mod channels;
 mod deep_link;
+mod device_duties;
 mod devices;
 mod directory_identity;
 mod discovery;
 mod dm;
 mod events_polls;
-mod home_hub;
 mod http;
+mod hub_api;
+mod hub_list_sync;
 mod hub_session;
+mod hub_settings;
+#[cfg(test)]
 mod identity;
 mod identity_cmd;
+mod identity_layer;
+mod invite_clients;
+mod key_store;
 mod lobby;
 mod local_store;
 mod messages;
@@ -35,8 +42,9 @@ mod state;
 mod stickers;
 mod types;
 mod updater;
+mod visits;
 mod voice_cmd;
-mod voice_keys;
+mod voice_room;
 #[cfg(test)]
 mod wire_vectors;
 mod ws;
@@ -46,9 +54,25 @@ use tauri::Manager;
 use state::AppState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// The client every hub call shares. A hub that accepts the connection and
+/// never answers must not hold a button forever: the same 30 s per request
+/// the SDK's own client uses, and uploads lift it per request.
+fn shared_http_client() -> reqwest::Client {
+    reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .unwrap_or_default()
+}
+
 pub fn run() {
     use tauri::menu::{Menu, MenuItem};
     use tauri::tray::TrayIconBuilder;
+
+    // reqwest 0.13 and the SDK bring aws-lc-rs while tokio-tungstenite brings
+    // ring; with two providers linked, rustls refuses to guess and a bare
+    // ClientConfig::builder() (the websocket path) would panic. Pick one.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
     tauri::Builder::default()
         // First, so a second launch (a wavvon:// link clicked while the app
@@ -73,11 +97,12 @@ pub fn run() {
         .setup(|app| {
             app.manage(AppState {
                 hubs: Default::default(),
+                visits: Default::default(),
                 conn_stats: Default::default(),
                 active_hub: Default::default(),
                 voice: Default::default(),
                 voice_silenced: Default::default(),
-                http_client: reqwest::Client::new(),
+                http_client: shared_http_client(),
             });
             app.manage(updater::UpdaterState::default());
             app.manage(mini_app::MiniAppRegistry::default());
@@ -138,12 +163,16 @@ pub fn run() {
             hub_session::remove_hub,
             hub_session::leave_hub,
             hub_session::auto_connect_saved,
+            hub_session::retry_saved_hub,
             hub_session::reconnect_hub,
             hub_session::preview_hub_info,
-            hub_session::get_hub_ws_info,
+            hub_session::get_hub_url,
+            hub_session::open_parked_socket,
+            hub_session::get_hub_socket_url,
             // Channels
             channels::list_channels,
             channels::list_hub_emojis,
+            channels::list_alliance_emojis,
             channels::create_channel,
             channels::update_channel_description,
             channels::rename_channel,
@@ -158,7 +187,6 @@ pub fn run() {
             channels::delete_channel,
             channels::reorder_channels,
             channels::subscribe_channel,
-            channels::unsubscribe_channel,
             channels::set_typing,
             channels::set_dm_typing,
             channels::patch_channel_banner_file,
@@ -198,6 +226,7 @@ pub fn run() {
             messages::upload_file,
             messages::upload_file_bytes,
             messages::upload_attachment,
+            messages::upload_cap,
             messages::pin_message,
             messages::unpin_message,
             messages::get_pinned_messages,
@@ -205,9 +234,9 @@ pub fn run() {
             voice_cmd::voice_channel_participants,
             voice_cmd::voice_floor,
             voice_cmd::voice_pins,
+            visits::open_visit,
+            visits::close_visit,
             voice_cmd::voice_join,
-            voice_cmd::mint_alliance_voice_grant,
-            voice_cmd::alliance_voice_join,
             voice_cmd::voice_leave,
             voice_cmd::voice_room_map_enable,
             voice_cmd::voice_room_map_disable,
@@ -236,11 +265,51 @@ pub fn run() {
             soundboard::soundboard_delete_clip,
             soundboard::soundboard_get_settings,
             soundboard::soundboard_play_clip,
-            stickers::sticker_api,
+            stickers::sticker_packs_list,
+            stickers::sticker_pack_create,
+            stickers::sticker_pack_rename,
+            stickers::sticker_pack_delete,
             stickers::sticker_upload,
+            stickers::sticker_copy_to_pack,
+            stickers::sticker_rename,
+            stickers::sticker_remove,
+            stickers::sticker_limits,
+            stickers::sticker_ensure_in_channel,
+            stickers::sticker_hold,
+            stickers::sticker_stored_list,
+            stickers::sticker_usage,
+            stickers::sticker_stored_delete,
+            stickers::sticker_blocklist,
+            stickers::sticker_unblock,
+            stickers::soundboard_save_settings,
+            stickers::soundboard_set_clip_emoji,
             stickers::hub_theme_save,
             stickers::hub_theme_package,
             stickers::hub_language_upload,
+            hub_settings::hub_settings_get,
+            invite_clients::invite_clients_list,
+            invite_clients::invite_client_create,
+            invite_clients::invite_client_update,
+            invite_clients::invite_client_delete,
+            invite_clients::invite_clients_reorder,
+            hub_settings::hub_settings_patch,
+            hub_settings::crest_policy_get,
+            hub_settings::crest_policy_put,
+            hub_settings::crest_get,
+            hub_settings::crest_put,
+            hub_settings::widget_list,
+            hub_settings::widget_create,
+            hub_settings::widget_update,
+            hub_settings::widget_remove,
+            hub_settings::widget_preview,
+            hub_settings::emoji_list,
+            hub_settings::emoji_upload,
+            hub_settings::emoji_delete,
+            hub_settings::emoji_rename,
+            hub_settings::hub_themes_list,
+            hub_settings::hub_theme_use,
+            hub_settings::hub_theme_remove,
+            hub_settings::hub_language_remove,
             prefs_blob::sticker_collection_get,
             prefs_blob::sticker_collection_update,
             prefs_blob::synced_setting_get,
@@ -259,6 +328,8 @@ pub fn run() {
             local_store::save_whisper_optout,
             local_store::get_profile,
             local_store::save_profile,
+            local_store::sync_default_profile,
+            hub_list_sync::sync_saved_hubs,
             // Admin
             admin::get_banlist_settings,
             admin::get_banlist_entries,
@@ -333,10 +404,11 @@ pub fn run() {
             admin::update_my_profile_on_hub,
             admin::get_me_on_hub,
             // Alliance / federation
+            channels::get_channel_members,
+            channels::get_my_channel_permissions,
             admin_alliance::list_alliances,
             admin_alliance::get_alliance_members,
             admin_alliance::get_alliance,
-            admin_alliance::set_alliance_people_visible,
             admin_alliance::create_alliance,
             admin_alliance::create_alliance_invite,
             admin_alliance::join_alliance,
@@ -345,14 +417,6 @@ pub fn run() {
             admin_alliance::list_pending_alliance_invites,
             admin_alliance::respond_to_alliance_invite,
             admin_alliance::list_alliance_shared_channels,
-            admin_alliance::get_alliance_channel_messages,
-            admin_alliance::send_alliance_channel_message,
-            admin_alliance::list_alliance_people,
-            admin_alliance::alliance_forum_list_posts,
-            admin_alliance::alliance_forum_get_post,
-            admin_alliance::alliance_forum_create_post,
-            admin_alliance::alliance_forum_create_reply,
-            admin_alliance::alliance_forum_react,
             admin_alliance::share_channel_with_alliance,
             admin_alliance::unshare_channel_from_alliance,
             admin_alliance::alliance_managers,
@@ -364,19 +428,19 @@ pub fn run() {
             accounts::remove_account,
             accounts::rename_account,
             accounts::reorder_accounts,
+            accounts::take_dropped_identities,
             // Identity backup (unified .wavvon-backup, settings-ia.md §4a)
             backup::export_account_backup,
-            backup::import_account_backup,
+            backup::open_account_backup,
             archive::export_full_archive,
             archive::open_full_archive,
             archive::apply_full_archive_restore,
             // Identity
-            identity_cmd::get_recovery_phrase,
-            identity_cmd::recover_identity_from_phrase,
             identity_cmd::get_my_public_key,
             identity_cmd::fetch_public_profile,
             identity_cmd::submit_to_directory,
             directory_identity::directory_identity_get,
+            directory_identity::directory_identity_can_publish,
             directory_identity::directory_identity_publish,
             directory_identity::directory_identity_unpublish,
             // DM / friends / E2E crypto
@@ -389,12 +453,12 @@ pub fn run() {
             dm::create_conversation,
             dm::get_dm_messages,
             dm::send_dm,
+            dm::send_dm_guardian,
+            dm::send_dm_item,
             dm::update_dm_blocks,
-            dm::publish_dh_key,
-            dm::fetch_dh_key,
-            dm::accept_dh_key,
-            dm::init_dr_session,
-            dm::encrypt_dm_dr,
+            dm::dm_security_state,
+            dm::dm_accept_identity,
+            dm::dm_accept_device,
             // Apps / webhooks
             apps::list_apps,
             apps::admin_apps,
@@ -431,15 +495,41 @@ pub fn run() {
             lobby::survey_admin_put,
             lobby::survey_admin_responses,
             // Identity recovery + key rotation
-            recovery::get_recovery_contacts,
-            recovery::list_recovery_requests_to_attest,
-            recovery::set_recovery_contacts,
-            recovery::remove_recovery_contact,
-            recovery::list_admin_recovery_requests,
-            recovery::decide_recovery_request,
-            recovery::submit_rotation_request,
-            recovery::get_rotation_request_bundle,
-            recovery::attest_rotation_request,
+            recovery::recovery_save_home_hubs,
+            recovery::recovery_admin_hubs,
+            recovery::recovery_friend_table,
+            recovery::recovery_new_phrase,
+            recovery::recovery_enrol_totp,
+            recovery::recovery_confirm_totp,
+            recovery::recovery_start_passkey,
+            recovery::recovery_extend_passkey,
+            recovery::recovery_register_passkey,
+            recovery::recovery_passkey_hubs,
+            recovery::recovery_admin_guardian,
+            recovery::recovery_accept_guardian,
+            recovery::recovery_friend_guardian,
+            recovery::recovery_friend_add,
+            recovery::recovery_review,
+            recovery::recovery_other_guardians,
+            recovery::recovery_sign,
+            recovery::recovery_resend_policy,
+            recovery::recovery_cancel,
+            recovery::recovery_approve_friend,
+            recovery::recovery_admin_list,
+            recovery::recovery_admin_decide,
+            recovery::recovery_current,
+            recovery::recovery_find_by_phrase,
+            recovery::recovery_passkey_lookup_available,
+            recovery::recovery_passkey_lookup_start,
+            recovery::recovery_passkey_lookup_read,
+            recovery::recovery_start,
+            recovery::recovery_prove_phrase,
+            recovery::recovery_prove_totp,
+            recovery::recovery_passkey_page,
+            recovery::recovery_refresh,
+            recovery::recovery_approval_state,
+            recovery::recovery_complete,
+            recovery::recovery_abandon,
             // Events and polls
             events_polls::vote_poll,
             events_polls::create_poll,
@@ -500,20 +590,25 @@ pub fn run() {
             updater::set_tray_unread,
             // Deep links
             deep_link::get_pending_deep_link,
-            // Pairing / home hub / devices
-            home_hub::set_home_hub_list,
-            home_hub::get_home_hub_list,
-            home_hub::fetch_home_hub_list,
-            pairing::start_pairing_offer,
-            pairing::poll_pairing_status,
-            pairing::complete_pairing,
-            pairing::fingerprint_pubkey,
-            pairing::parse_pairing_offer,
-            pairing::claim_pairing_offer,
-            pairing::save_paired_identity,
-            pairing::get_paired_identity,
+            // Identity control: home hubs, linking, devices
+            identity_layer::identity_state,
+            identity_layer::identity_home_hubs,
+            identity_layer::identity_refresh_control,
+            identity_layer::identity_start_layer,
+            pairing::pairing_host_start,
+            pairing::pairing_host_wait_claim,
+            pairing::pairing_host_approve,
+            pairing::pairing_host_refuse,
+            pairing::pairing_cancel,
+            pairing::pairing_claim,
+            pairing::pairing_wait_complete,
             devices::device_list,
-            devices::device_revoke,
+            devices::device_unlink,
+            devices::device_set_idle_days,
+            devices::device_retire_this,
+            devices::device_offer_master,
+            devices::device_master_candidates,
+            devices::device_transfer_master,
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
@@ -530,30 +625,7 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use crate::local_store::{DefaultProfileFields, LocalProfile, StoredVoiceSettings};
-    use crate::messages::urlencoding_emoji;
-    use crate::types::{default_approval_status, SavedHub};
-
-    #[test]
-    fn urlencoding_emoji_passes_unreserved_chars_through() {
-        assert_eq!(urlencoding_emoji(""), "");
-        assert_eq!(urlencoding_emoji("hello"), "hello");
-        assert_eq!(urlencoding_emoji("a-b_c.d~e"), "a-b_c.d~e");
-        assert_eq!(urlencoding_emoji("0123456789"), "0123456789");
-    }
-
-    #[test]
-    fn urlencoding_emoji_percent_encodes_reserved_and_unicode() {
-        assert_eq!(urlencoding_emoji(" "), "%20");
-        assert_eq!(urlencoding_emoji("a/b"), "a%2Fb");
-        assert_eq!(urlencoding_emoji("?&="), "%3F%26%3D");
-        assert_eq!(urlencoding_emoji("\u{1F44D}"), "%F0%9F%91%8D");
-        assert_eq!(urlencoding_emoji("\u{2764}"), "%E2%9D%A4");
-    }
-
-    #[test]
-    fn default_approval_status_is_approved() {
-        assert_eq!(default_approval_status(), "approved");
-    }
+    use crate::types::SavedHub;
 
     #[test]
     fn local_profile_default_is_empty_with_no_theme() {

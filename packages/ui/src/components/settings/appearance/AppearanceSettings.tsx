@@ -17,6 +17,7 @@ import { AppearancePage, type AppearanceValues, type MemberListChoice } from "./
 import { chooseLanguage } from "./languageChoice";
 import { MODE_LABEL } from "../../theme-editor/themeLabels";
 import { builtinColors, manifestColors, type TileTheme } from "./ThemeTiles";
+import { applyStatusColours, serializeStatusColours, type StatusColours } from "../../../themes/statusColours";
 
 interface Props {
   themes: ThemesController;
@@ -24,6 +25,8 @@ interface Props {
   clientVersion: string;
   /** The directory the galleries read; without it "Sfoglia i temi" and "Sfoglia le lingue" are inert. */
   gallery?: { fetchWithTimeout: (url: string) => Promise<Response>; discoveryUrl: string };
+  /** The colour-vision layer, kept by the app in the synced prefs. */
+  statusColours: { value: StatusColours; onChange: (next: StatusColours) => void };
 }
 
 type View = { kind: "list" } | { kind: "gallery" } | { kind: "languages" };
@@ -41,7 +44,7 @@ function memberListOf(layout: ThemesController["userLayout"]): MemberListChoice 
 }
 
 /** Aspetto, its theme tiles with the editor over them, and Sfoglia i temi, edited as one draft. */
-export function AppearanceSettings({ themes, clientVersion, gallery }: Props) {
+export function AppearanceSettings({ themes, clientVersion, gallery, statusColours }: Props) {
   const { t, i18n } = useTranslation();
   const { confirm, dialog } = useConfirm();
   const [view, setView] = useState<View>({ kind: "list" });
@@ -63,11 +66,20 @@ export function AppearanceSettings({ themes, clientVersion, gallery }: Props) {
     volume: themes.soundVolume,
     bursts: savedBursts,
     language: currentLanguageId(),
+    statusColours: statusColours.value,
   };
   const values: AppearanceValues = { ...base, ...edits };
-  const valueKeys = (Object.keys(edits) as (keyof AppearanceValues)[]).filter((k) => edits[k] !== base[k]);
+  const valueKeys = (Object.keys(edits) as (keyof AppearanceValues)[]).filter((k) =>
+    k === "statusColours"
+      ? serializeStatusColours(edits.statusColours!) !== serializeStatusColours(base.statusColours)
+      : edits[k] !== base[k]);
 
-  const patch = useCallback((p: Partial<AppearanceValues>) => setEdits((e) => ({ ...e, ...p })), []);
+  const patch = useCallback((p: Partial<AppearanceValues>) => {
+    // Shown at once, before Save, so the samples and the warnings read the
+    // colours being chosen; Cancel puts the saved ones back.
+    if (p.statusColours) applyStatusColours(p.statusColours);
+    setEdits((e) => ({ ...e, ...p }));
+  }, []);
 
   async function save() {
     if (valueKeys.includes("tile")) {
@@ -84,10 +96,12 @@ export function AppearanceSettings({ themes, clientVersion, gallery }: Props) {
       setSavedBursts(values.bursts);
     }
     if (valueKeys.includes("language")) await chooseLanguage(values.language);
+    if (valueKeys.includes("statusColours")) statusColours.onChange(values.statusColours);
     setEdits({});
   }
 
   function reset() {
+    if (edits.statusColours) applyStatusColours(statusColours.value);
     setEdits({});
   }
 

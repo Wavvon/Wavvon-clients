@@ -9,6 +9,7 @@ export interface RoleDraft {
   category_id?: string | null;
   display_separately?: boolean;
   mentionable?: boolean;
+  talk_power?: number;
 }
 
 const same = (a: unknown, b: unknown) => (a ?? null) === (b ?? null);
@@ -25,6 +26,7 @@ export function effectiveDraft(role: RoleInfo, draft: RoleDraft | undefined): Ro
     out.display_separately = draft.display_separately;
   }
   if (draft.mentionable !== undefined && draft.mentionable !== !!role.mentionable) out.mentionable = draft.mentionable;
+  if (draft.talk_power !== undefined && draft.talk_power !== (role.talk_power ?? 0)) out.talk_power = draft.talk_power;
   if (draft.permissions && changedPermissions(role.permissions, draft.permissions) > 0) out.permissions = draft.permissions;
   return out;
 }

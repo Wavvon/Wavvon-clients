@@ -1,6 +1,6 @@
 import type { Channel } from "@wavvon/core";
 import { useTranslation } from "react-i18next";
-import type { HubStreamInfo } from "../types";
+import type { HubStreamInfo, VoiceParticipant } from "../types";
 import { FocusTrap } from "./FocusTrap";
 import { useCloseOnEscape } from "../hooks/useCloseOnEscape";
 
@@ -21,9 +21,12 @@ export function liveScreenShares(streams: HubStreamInfo[]): HubStreamInfo[] {
   return streams.filter((s) => s.kind === "screen");
 }
 
-/** Who has a camera on, for the sidebar roster. */
-export function camerasOn(streams: HubStreamInfo[]): Set<string> {
-  return new Set(streams.filter((s) => s.kind === "webcam").map((s) => s.sharer_pubkey));
+/** Who has a camera on, their own or the one beside a share. */
+export function camerasOn(streams: HubStreamInfo[], participants: VoiceParticipant[] = []): Set<string> {
+  return new Set([
+    ...streams.filter((s) => s.kind === "webcam").map((s) => s.sharer_pubkey),
+    ...participants.filter((p) => p.camera).map((p) => p.public_key),
+  ]);
 }
 
 // What is live across the hub, one heading per voice channel in sidebar

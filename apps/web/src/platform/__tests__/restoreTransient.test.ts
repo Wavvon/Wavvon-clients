@@ -40,14 +40,11 @@ vi.mock("../ws", () => ({
 
 vi.mock("../../identity/store", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../identity/store")>();
+  const { TEST_KEYS, testRecord } = await import("./testKeys");
   return {
     ...actual,
-    loadIdentity: async () => ({
-      id: "acct",
-      seed_hex: "aa".repeat(32),
-      security_nonce: 0,
-      security_level: 0,
-    }),
+    loadIdentity: async () => testRecord(TEST_KEYS, { id: "acct" }),
+    identityKeys: async () => TEST_KEYS,
     saveIdentity: async () => {},
   };
 });
@@ -143,5 +140,25 @@ describe("restorePersistedHubs under a rate-limited hub", () => {
     expect(getSession(HUB_ID)?.refusal?.kind).toBe("other");
     // /info once, /auth/challenge once — no second attempt.
     expect(fetchMock.mock.calls.filter((c) => c[0] === `${HUB_URL}/auth/challenge`)).toHaveLength(1);
+  });
+});
+
+describe("restorePersistedHubs under a hub that presents a key nobody endorsed", () => {
+  it("forgets it for the UI to offer again and never signs in to it", async () => {
+    saveOneHub();
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === `${HUB_URL}/info`) {
+        return new Response(JSON.stringify({ public_key: "someone-else", name: "Hub" }), { status: 200 });
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const hubs = await restore();
+    const { takeReinstalledHubs } = await import("../commands/hubs");
+
+    expect(hubs).toEqual([]);
+    expect(takeReinstalledHubs()).toEqual([{ hub_url: HUB_URL, hub_name: "Hub" }]);
+    expect(fetchMock.mock.calls.some((c) => String(c[0]).includes("/auth/"))).toBe(false);
   });
 });

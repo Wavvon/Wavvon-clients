@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-send-dm-guardian"
+description = "Enables the send_dm_guardian command without any pre-configured scope."
+commands.allow = ["send_dm_guardian"]
+
+[[permission]]
+identifier = "deny-send-dm-guardian"
+description = "Denies the send_dm_guardian command without any pre-configured scope."
+commands.deny = ["send_dm_guardian"]

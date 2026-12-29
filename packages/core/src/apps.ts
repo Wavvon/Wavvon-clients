@@ -1,12 +1,9 @@
 // Wire types for the app surface: what a registered app puts on a message.
 
+import type { components } from "@wavvon/sdk";
+
 /** An app-authored "Play" launch card, carried on `Message.game`. */
-export interface GameLaunchCard {
-  entry_url: string;
-  name: string;
-  description?: string | null;
-  thumbnail_url?: string | null;
-}
+export type GameLaunchCard = components["schemas"]["GameLaunchCard"];
 
 /** Defensive parse for a `game` field lifted off an untyped message/WS
  *  payload -- a malformed or partial value degrades to "no launch card"
@@ -19,8 +16,8 @@ export function parseGameLaunchCard(raw: unknown): GameLaunchCard | null {
   return {
     entry_url: r.entry_url,
     name: r.name,
-    description: typeof r.description === "string" ? r.description : null,
-    thumbnail_url: typeof r.thumbnail_url === "string" ? r.thumbnail_url : null,
+    description: typeof r.description === "string" ? r.description : undefined,
+    thumbnail_url: typeof r.thumbnail_url === "string" ? r.thumbnail_url : undefined,
   };
 }
 

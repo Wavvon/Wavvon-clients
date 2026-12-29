@@ -1,27 +1,47 @@
-import { hubFetch } from "../http";
+import type { components } from "@wavvon/sdk";
+import { hubCall, hubCallWithToken } from "../http";
+import { activeSession, getSession } from "../session";
+import { absoluteCrest } from "@wavvon/ui";
 import type {
+  ChannelMember,
   ChannelPermissionsResponse,
   ChannelRoleOverwrites,
   ChannelRolePermissions,
 } from "@wavvon/ui";
 
 export async function getChannelPermissions(channelId: string): Promise<ChannelPermissionsResponse> {
-  const r = await hubFetch(`/channels/${channelId}/permissions`);
-  return r.json() as Promise<ChannelPermissionsResponse>;
+  return (await hubCall((rest) =>
+    rest.GET("/channels/{channel_id}/permissions", { params: { path: { channel_id: channelId } } }),
+  )) as unknown as ChannelPermissionsResponse;
 }
 
-export interface MyChannelPermissions {
-  channel_id: string;
-  permissions: string[];
-  is_owner: boolean;
-}
+export type MyChannelPermissions = components["schemas"]["MyChannelPermissions"];
 
 /** The caller's own effective channel-scoped permissions — unlike
  * getChannelPermissions this needs no manage_roles, so plain members can
  * gate UI affordances (soundboard button, composer, settings gear) on it. */
 export async function getMyChannelPermissions(channelId: string): Promise<MyChannelPermissions> {
-  const r = await hubFetch(`/channels/${channelId}/my-permissions`);
-  return r.json() as Promise<MyChannelPermissions>;
+  return hubCall((rest) =>
+    rest.GET("/channels/{channel_id}/my-permissions", { params: { path: { channel_id: channelId } } }),
+  );
+}
+
+/** The same on another joined hub. */
+export async function getMyChannelPermissionsOn(hubId: string, channelId: string): Promise<MyChannelPermissions> {
+  const s = getSession(hubId);
+  if (!s) throw new Error("Hub not connected");
+  return hubCallWithToken(s.hub_url, s.token, (rest) =>
+    rest.GET("/channels/{channel_id}/my-permissions", { params: { path: { channel_id: channelId } } }),
+  );
+}
+
+/** Everyone who can read a channel shared in an alliance, over every hub of it. */
+export async function getChannelMembers(channelId: string): Promise<ChannelMember[]> {
+  const hubUrl = activeSession().hub_url;
+  const members = await hubCall((rest) =>
+    rest.GET("/channels/{channel_id}/members", { params: { path: { channel_id: channelId } } }),
+  );
+  return members.map((m) => absoluteCrest(m, hubUrl));
 }
 
 export async function setChannelRolePermissions(
@@ -29,25 +49,23 @@ export async function setChannelRolePermissions(
   roleId: string,
   overwrites: ChannelRoleOverwrites,
 ): Promise<ChannelRolePermissions> {
-  const r = await hubFetch(`/channels/${channelId}/permissions/${roleId}`, {
-    method: "PUT",
-    body: JSON.stringify(overwrites),
-  });
-  return r.json() as Promise<ChannelRolePermissions>;
+  return (await hubCall((rest) =>
+    rest.PUT("/channels/{channel_id}/permissions/{role_id}", {
+      params: { path: { channel_id: channelId, role_id: roleId } },
+      body: overwrites,
+    }),
+  )) as ChannelRolePermissions;
 }
 
 export async function clearChannelRolePermissions(channelId: string, roleId: string): Promise<void> {
-  await hubFetch(`/channels/${channelId}/permissions/${roleId}`, { method: "DELETE" });
+  await hubCall((rest) =>
+    rest.DELETE("/channels/{channel_id}/permissions/{role_id}", {
+      params: { path: { channel_id: channelId, role_id: roleId } },
+    }),
+  );
 }
 
-export interface PermissionCatalogueEntry {
-  id: string;
-  /** `hub_and_channel` may also be set as a channel overwrite; `hub` may not,
-   *  and the hub answers 400 for one that tries. */
-  scope: "hub" | "hub_and_channel";
-  /** Dotted prefix, so a screen groups without re-splitting the id. */
-  group: string;
-}
+export type PermissionCatalogueEntry = components["schemas"]["PermissionCatalogueEntry"];
 
 /** The permission catalogue this hub can express.
  *
@@ -56,7 +74,6 @@ export interface PermissionCatalogueEntry {
  *  which shares no spelling with these.
  */
 export async function listPermissionCatalogue(): Promise<PermissionCatalogueEntry[]> {
-  const r = await hubFetch("/permissions");
-  const body = (await r.json()) as { permissions: PermissionCatalogueEntry[] };
+  const body = (await hubCall((rest) => rest.GET("/permissions"))) as { permissions?: PermissionCatalogueEntry[] };
   return body.permissions ?? [];
 }

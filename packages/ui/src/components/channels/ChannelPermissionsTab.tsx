@@ -6,6 +6,7 @@ import {
   type TriState, type PermissionCatalogueEntry,
 } from "../../utils/channelPermissions";
 import { PermissionSections } from "../admin/PermissionSections";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 export interface ChannelPermissionsTabActions {
   getChannelPermissions: (channelId: string) => Promise<ChannelPermissionsResponse>;
@@ -34,7 +35,7 @@ interface Props {
 }
 
 function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  return errorText(e);
 }
 
 export function ChannelPermissionsTab({ channelId, actions, myMaxPriority }: Props) {
@@ -160,7 +161,7 @@ export function ChannelPermissionsTab({ channelId, actions, myMaxPriority }: Pro
   return (
     <div>
       <p className="muted">{t("channel.permissions.hint")}</p>
-      {error && <div className="error" style={{ marginBottom: "var(--space-2)" }}>{error}</div>}
+      {error && <div className="error" style={{ marginBottom: "var(--space-2)" }}>{hubErrorText(error)}</div>}
       <div className="roles-layout">
         <div className="roles-list">
           {(roles ?? []).map((r) => (
@@ -181,7 +182,7 @@ export function ChannelPermissionsTab({ channelId, actions, myMaxPriority }: Pro
                 className={`role-list-item${selectedRoleId === r.role_id ? " active" : ""}`}
                 onClick={() => setSelectedRoleId(r.role_id)}
               >
-                <span className="role-list-name">{r.role_name}</span>
+                <span className="role-list-name">{r.builtin ? t("alliance.role.base") : r.role_name}</span>
               </button>
             </div>
           ))}
@@ -203,28 +204,24 @@ export function ChannelPermissionsTab({ channelId, actions, myMaxPriority }: Pro
                 const inheritedAllow = selectedRole.inherited.includes(permId);
                 const overridden = state !== "inherit";
                 return (
-                  <div
-                    key={permId}
-                    className="settings-row"
-                    style={{ justifyContent: "space-between", alignItems: "center" }}
-                  >
-                    <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <div key={permId} className="settings-row channel-perm-row">
+                    <span className="channel-perm-label">
                       {overridden && <span className="status-dot" style={{ background: "var(--accent)" }} />}
                       {/* Labelled by id from the same catalog the roles screen
                           uses. An id this build has no label for shows as the
                           id: a hub newer than the client is a normal state
                           when every client is multi-hub, and hiding the row
                           would hide a permission that exists. */}
-                      {t(`hub.admin.roles.perm.${permId}`, { defaultValue: permId })}
+                      <span className="channel-perm-name">{t(`hub.admin.roles.perm.${permId}`, { defaultValue: permId })}</span>
                       {state === "inherit" && (
-                        <span className="muted" style={{ fontSize: "var(--text-xs)" }}>
+                        <span className="muted channel-perm-inherited">
                           {inheritedAllow
                             ? t("channel.permissions.inherited_allow")
                             : t("channel.permissions.inherited_deny")}
                         </span>
                       )}
                     </span>
-                    <div style={{ display: "flex", gap: 4 }}>
+                    <div className="channel-perm-choice">
                       <button
                         className={state === "inherit" ? "btn-primary" : "btn-secondary"}
                         disabled={selectedLocked}

@@ -429,6 +429,18 @@ export function CloseIcon({ size = 16 }: { size?: number }) {
   );
 }
 
+export function MoreIcon({ size = 16 }: { size?: number }) {
+  const themed = useThemedIcon("more", size);
+  if (themed) return themed;
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <circle cx="5" cy="12" r="1.8" />
+      <circle cx="12" cy="12" r="1.8" />
+      <circle cx="19" cy="12" r="1.8" />
+    </svg>
+  );
+}
+
 /** One shape, four rotations — a caret that points where it is going. */
 export function ChevronIcon({ size = 16, dir = "down" }: { size?: number; dir?: "up" | "down" | "left" | "right" }) {
   const deg = { up: 180, down: 0, left: 90, right: -90 }[dir];
@@ -637,6 +649,20 @@ export function ReactionAddIcon({ size = 16 }: { size?: number }) {
       <path d="M20.3 12.9A8.5 8.5 0 1 1 11.1 3.7" />
       <path d="M8.5 9.5h.01M14.5 9.5h.01M8.3 14a4.6 4.6 0 0 0 7.4 0" />
       <path d="M18.5 2.5v5M16 5h5" />
+    </svg>
+  );
+}
+
+/** Send a message: the composer's submit on narrow screens, where a word
+ *  took the room the message box needs. */
+export function SendIcon({ size = 18 }: { size?: number }) {
+  const themed = useThemedIcon("send", size);
+  if (themed) return themed;
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 12 20 4l-4 16-4-6.5L4 12z" />
+      <path d="M12 13.5 20 4" />
     </svg>
   );
 }

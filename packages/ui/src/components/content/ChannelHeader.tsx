@@ -15,7 +15,7 @@ interface Props {
   searchOpen: boolean;
   searchQuery: string;
   searchResults: Message[] | null;
-  isAdmin: boolean;
+  canEditDescription: boolean;
   onShowPinned: () => void;
   onToggleSearch: () => void;
   onCloseSearch: () => void;
@@ -42,7 +42,7 @@ export function ChannelHeader({
   searchOpen,
   searchQuery,
   searchResults,
-  isAdmin,
+  canEditDescription,
   onShowPinned,
   onToggleSearch,
   onCloseSearch,
@@ -81,20 +81,21 @@ export function ChannelHeader({
           )}
           <h1 className="channel-header-title">
             {/* The sidebar's icon for this channel's type, not a "#" for every kind. */}
-            <ChannelIcon icon={selectedChannel.icon ?? null} customIconSvg={selectedChannel.custom_icon_svg ?? null} channelType={selectedChannel.channel_type} /> {selectedChannel.name}
+            <ChannelIcon icon={selectedChannel.icon ?? null} customIconSvg={selectedChannel.custom_icon_svg ?? null} channelType={selectedChannel.channel_type} />
+            <span className="channel-header-name">{selectedChannel.name}</span>
             {selectedChannel.nsfw && (
               <span className="channel-temp-badge" style={{ marginLeft: 8 }} title={t("channel.sidebar.nsfw_badge")}>NSFW</span>
             )}
           </h1>
           {selectedChannel.description ? (
             <p
-              className={`channel-description ${isAdmin ? "editable" : ""}`}
-              onClick={() => { if (isAdmin) onOpenEditDescription(selectedChannel); }}
-              title={isAdmin ? t("channel.description.click_edit") : undefined}
+              className={`channel-description ${canEditDescription ? "editable" : ""}`}
+              onClick={() => { if (canEditDescription) onOpenEditDescription(selectedChannel); }}
+              title={canEditDescription ? t("channel.description.click_edit") : undefined}
             >
               {selectedChannel.description}
             </p>
-          ) : isAdmin ? (
+          ) : canEditDescription ? (
             <p
               className="channel-description editable muted"
               onClick={() => onOpenEditDescription(selectedChannel)}

@@ -13,20 +13,22 @@ const USER_ENTRY: Record<string, string> = {
   "About & credits": "Help and information",
   "Help & FAQ": "Help and information",
   "Manage accounts": "Account and backup",
-  Recovery: "Recovery",
+  Recovery: "Identity & recovery",
+  "Identity & recovery": "Identity & recovery",
   Devices: "Devices",
-  "Home hubs": "Home hubs",
   "Blocked users": "Privacy and blocks",
 };
 
-// A count pill is part of the accessible name ("Requests 2").
+// A count pill is part of the accessible name ("Requests 2"), and so is the
+// label of a warning triangle ("Identity & recovery Needs a home hub…").
 function menuName(entry: string) {
-  return new RegExp("^" + entry + "( \\d+)?$");
+  return new RegExp("^" + entry.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "( \\d+)?( [A-Z].*)?$");
 }
 
 /** Opens a user-settings page by its menu entry (the settings must already be open). */
 export async function openSettingsSection(page: Page, section: string) {
-  const entry = USER_ENTRY[section];
+  // An entry's own current name works too.
+  const entry = USER_ENTRY[section] ?? (Object.values(USER_ENTRY).includes(section) ? section : undefined);
   if (!entry) throw new Error(`unknown settings section: ${section}`);
   await page.locator(".settings-menu").getByRole("button", { name: menuName(entry) }).click();
 }

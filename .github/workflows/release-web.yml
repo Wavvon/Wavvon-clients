@@ -35,8 +35,19 @@ jobs:
           OUTPUT: CHANGES.md
           GITHUB_REPO: ${{ github.repository }}
 
+      - name: The line a hub operator copies
+        run: |
+          {
+            echo
+            echo "### Hosting this client on a hub"
+            echo
+            echo '```'
+            echo "WAVVON_WEB_CLIENT=https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/web-dist-hub.tar.gz"
+            echo '```'
+          } >> CHANGES.md
+
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3
         with:
           body_path: CHANGES.md
           prerelease: ${{ contains(github.ref_name, '-') }}
@@ -82,7 +93,7 @@ jobs:
           tar -czf web-dist-hub.tar.gz -C apps/web dist-hub
 
       - name: Upload the tarballs to GitHub Release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3
         with:
           files: |
             web-dist.tar.gz

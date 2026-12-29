@@ -1,0 +1,59 @@
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from "vitest";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { RecoverySetupWizard, type RecoverySetupActions } from "../RecoverySetupWizard";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+describe("a passkey guardian and a home hub added since", () => {
+  it("is registered on the new hub only, keeping the factor, and stays one guardian", async () => {
+    const actions = {
+      extendPasskey: vi.fn(async () => undefined),
+      registerPasskey: vi.fn(async () => undefined),
+      passkeyHubs: vi.fn(async () => ["https://b.example"]),
+      adminHubs: vi.fn(async () => []),
+      friendUnavailable: "",
+    } as unknown as RecoverySetupActions;
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    await act(async () => {
+      root.render(
+        <RecoverySetupWizard
+          identityId="id"
+          joined={[]}
+          homeHubs={["https://a.example", "https://b.example"]}
+          policy={{
+            threshold: 2,
+            waitDays: 7,
+            homeHubs: ["https://a.example", "https://b.example"],
+            issuedAt: 0,
+            guardians: [{ factorId: "pk1", kind: "passkey", label: "YubiKey", passkeyHubs: ["https://a.example"] }],
+          }}
+          start="guardians"
+          actions={actions}
+          onClose={() => undefined}
+        />,
+      );
+    });
+    const button = (label: string) =>
+      [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === label)!;
+    act(() => button("identity.wizard.passkey.extend").click());
+    await flush();
+    expect(actions.extendPasskey).toHaveBeenCalledWith("pk1");
+    const offered = [...host.querySelectorAll(".recovery-hub-list li")].map((li) => li.textContent);
+    expect(offered).toHaveLength(1);
+    expect(offered[0]).toContain("b.example");
+    expect(button("identity.wizard.next").disabled).toBe(true);
+    act(() => button("identity.wizard.passkey.check").click());
+    await flush();
+    act(() => button("identity.wizard.next").click());
+    const rows = [...host.querySelectorAll(".recovery-guardian-list li")];
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.textContent).toContain("YubiKey");
+    expect(host.textContent).not.toContain("identity.wizard.passkey.extend");
+  });
+});

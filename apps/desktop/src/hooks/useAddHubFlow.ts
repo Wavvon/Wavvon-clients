@@ -1,8 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { parseHubInput } from "@wavvon/core";
+import { parseHubInput, joinRefusalKey } from "@wavvon/core";
 import type { Hub, LobbyStatus, Survey } from "../types";
 import i18n from "@wavvon/i18n";
+import { startIdentityLayer } from "../identity/status";
+
+/** The shell's `not_a_hub`: something answers at the address, but no hub. */
+function joinErrorText(e: unknown, url: string): string {
+  if (String(e) !== "not_a_hub") return String(e);
+  return i18n.t("errors.not_a_hub", { host: url.replace(/^\w+:\/\//, "").replace(/\/+$/, "") });
+}
 
 export type HubPreviewState =
   | { state: "idle" }
@@ -54,8 +61,12 @@ export function useAddHubFlow({
   const [hubPreview, setHubPreview] = useState<HubPreviewState>({ state: "idle" });
   const [applicationPreview, setApplicationPreview] = useState<{ hubName: string; form: Survey } | null>(null);
 
+  const hubUrlRef = useRef(hubUrl);
+  hubUrlRef.current = hubUrl;
+
   function handleHubUrlChange(v: string) {
     setHubUrl(v);
+    setError(null);
     const parsed = parseHubInput(v);
     if (parsed?.inviteCode) setInviteCode(parsed.inviteCode);
   }
@@ -97,7 +108,7 @@ export function useAddHubFlow({
           });
         }
       } catch (e) {
-        if (!cancelled) setHubPreview({ state: "error", message: String(e) });
+        if (!cancelled) setHubPreview({ state: "error", message: joinErrorText(e, resolvedUrl) });
       }
     }, 400);
     return () => {
@@ -105,6 +116,9 @@ export function useAddHubFlow({
       clearTimeout(handle);
     };
   }, [hubUrl, showAddHub, showWelcome]);
+
+  // The shell's one error line may still hold something from before the dialog.
+  useEffect(() => { if (showAddHub) setError(null); }, [showAddHub, setError]);
 
   async function handleAddHub(challengeToken?: string, applicationSeen = false) {
     setLoading(true);
@@ -142,11 +156,9 @@ export function useAddHubFlow({
       setHubUrl("");
       setInviteCode("");
       setAdmissionChallenge(null);
-      // Publish to every connected hub (the command loops all sessions) —
-      // the startup-only publish misses hubs joined mid-session, leaving
-      // DMs on them plaintext-inbound / undecryptable-outbound until the
-      // next app restart (same bug class as web's welcome-join, 2026-07-26).
-      invoke("publish_dh_key").catch(() => {});
+      // A joined hub may be a home hub: start the device layer there too,
+      // not only at startup (same bug class as web's welcome-join, 2026-07-26).
+      void startIdentityLayer();
 
       try {
         const status = await invoke<LobbyStatus>("lobby_status", { hubUrl: resolvedUrl });
@@ -171,7 +183,11 @@ export function useAddHubFlow({
         else setError(i18n.t("errors.identity_not_loaded"));
         return;
       }
-      setError(String(e));
+      // An address typed meanwhile is not the one that failed.
+      if (hubUrlRef.current === hubUrl) {
+        const key = joinRefusalKey(e);
+        setError(key ? i18n.t(key) : joinErrorText(e, parseHubInput(hubUrl)?.hubUrl ?? hubUrl));
+      }
     } finally {
       setLoading(false);
     }

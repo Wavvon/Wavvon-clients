@@ -393,12 +393,6 @@
           "markdownDescription": "Enables the accept_badge command without any pre-configured scope."
         },
         {
-          "description": "Enables the accept_dh_key command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-accept-dh-key",
-          "markdownDescription": "Enables the accept_dh_key command without any pre-configured scope."
-        },
-        {
           "description": "Enables the accept_friend command without any pre-configured scope.",
           "type": "string",
           "const": "allow-accept-friend",
@@ -609,12 +603,6 @@
           "markdownDescription": "Enables the assign_role command without any pre-configured scope."
         },
         {
-          "description": "Enables the attest_rotation_request command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-attest-rotation-request",
-          "markdownDescription": "Enables the attest_rotation_request command without any pre-configured scope."
-        },
-        {
           "description": "Enables the auto_connect_saved command without any pre-configured scope.",
           "type": "string",
           "const": "allow-auto-connect-saved",
@@ -651,12 +639,6 @@
           "markdownDescription": "Enables the channel_unban_user command without any pre-configured scope."
         },
         {
-          "description": "Enables the claim_pairing_offer command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-claim-pairing-offer",
-          "markdownDescription": "Enables the claim_pairing_offer command without any pre-configured scope."
-        },
-        {
           "description": "Enables the clear_channel_role_permissions command without any pre-configured scope.",
           "type": "string",
           "const": "allow-clear-channel-role-permissions",
@@ -681,10 +663,10 @@
           "markdownDescription": "Enables the close_pip_window command without any pre-configured scope."
         },
         {
-          "description": "Enables the complete_pairing command without any pre-configured scope.",
+          "description": "Enables the close_visit command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-complete-pairing",
-          "markdownDescription": "Enables the complete_pairing command without any pre-configured scope."
+          "const": "allow-close-visit",
+          "markdownDescription": "Enables the close_visit command without any pre-configured scope."
         },
         {
           "description": "Enables the connection_stats command without any pre-configured scope.",
@@ -705,10 +687,22 @@
           "markdownDescription": "Enables the create_alliance command without any pre-configured scope."
         },
         {
+          "description": "Enables the create_alliance_event command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-create-alliance-event",
+          "markdownDescription": "Enables the create_alliance_event command without any pre-configured scope."
+        },
+        {
           "description": "Enables the create_alliance_invite command without any pre-configured scope.",
           "type": "string",
           "const": "allow-create-alliance-invite",
           "markdownDescription": "Enables the create_alliance_invite command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the create_alliance_poll command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-create-alliance-poll",
+          "markdownDescription": "Enables the create_alliance_poll command without any pre-configured scope."
         },
         {
           "description": "Enables the create_badge_def command without any pre-configured scope.",
@@ -733,12 +727,6 @@
           "type": "string",
           "const": "allow-create-conversation",
           "markdownDescription": "Enables the create_conversation command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the create_event command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-create-event",
-          "markdownDescription": "Enables the create_event command without any pre-configured scope."
         },
         {
           "description": "Enables the create_event_hub command without any pre-configured scope.",
@@ -783,10 +771,28 @@
           "markdownDescription": "Enables the create_role_category command without any pre-configured scope."
         },
         {
-          "description": "Enables the decide_recovery_request command without any pre-configured scope.",
+          "description": "Enables the crest_get command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-decide-recovery-request",
-          "markdownDescription": "Enables the decide_recovery_request command without any pre-configured scope."
+          "const": "allow-crest-get",
+          "markdownDescription": "Enables the crest_get command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the crest_policy_get command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-crest-policy-get",
+          "markdownDescription": "Enables the crest_policy_get command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the crest_policy_put command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-crest-policy-put",
+          "markdownDescription": "Enables the crest_policy_put command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the crest_put command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-crest-put",
+          "markdownDescription": "Enables the crest_put command without any pre-configured scope."
         },
         {
           "description": "Enables the decline_badge command without any pre-configured scope.",
@@ -855,10 +861,46 @@
           "markdownDescription": "Enables the device_list command without any pre-configured scope."
         },
         {
-          "description": "Enables the device_revoke command without any pre-configured scope.",
+          "description": "Enables the device_master_candidates command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-device-revoke",
-          "markdownDescription": "Enables the device_revoke command without any pre-configured scope."
+          "const": "allow-device-master-candidates",
+          "markdownDescription": "Enables the device_master_candidates command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the device_offer_master command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-device-offer-master",
+          "markdownDescription": "Enables the device_offer_master command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the device_retire_this command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-device-retire-this",
+          "markdownDescription": "Enables the device_retire_this command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the device_set_idle_days command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-device-set-idle-days",
+          "markdownDescription": "Enables the device_set_idle_days command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the device_transfer_master command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-device-transfer-master",
+          "markdownDescription": "Enables the device_transfer_master command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the device_unlink command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-device-unlink",
+          "markdownDescription": "Enables the device_unlink command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the directory_identity_can_publish command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-directory-identity-can-publish",
+          "markdownDescription": "Enables the directory_identity_can_publish command without any pre-configured scope."
         },
         {
           "description": "Enables the directory_identity_get command without any pre-configured scope.",
@@ -885,16 +927,58 @@
           "markdownDescription": "Enables the dismiss_banlist_flag command without any pre-configured scope."
         },
         {
+          "description": "Enables the dm_accept_device command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-dm-accept-device",
+          "markdownDescription": "Enables the dm_accept_device command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the dm_accept_identity command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-dm-accept-identity",
+          "markdownDescription": "Enables the dm_accept_identity command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the dm_security_state command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-dm-security-state",
+          "markdownDescription": "Enables the dm_security_state command without any pre-configured scope."
+        },
+        {
           "description": "Enables the edit_message command without any pre-configured scope.",
           "type": "string",
           "const": "allow-edit-message",
           "markdownDescription": "Enables the edit_message command without any pre-configured scope."
         },
         {
-          "description": "Enables the encrypt_dm_dr command without any pre-configured scope.",
+          "description": "Enables the emoji_delete command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-encrypt-dm-dr",
-          "markdownDescription": "Enables the encrypt_dm_dr command without any pre-configured scope."
+          "const": "allow-emoji-delete",
+          "markdownDescription": "Enables the emoji_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the emoji_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-emoji-list",
+          "markdownDescription": "Enables the emoji_list command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the emoji_rename command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-emoji-rename",
+          "markdownDescription": "Enables the emoji_rename command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the emoji_upload command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-emoji-upload",
+          "markdownDescription": "Enables the emoji_upload command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the ensure_alliance_sticker command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-ensure-alliance-sticker",
+          "markdownDescription": "Enables the ensure_alliance_sticker command without any pre-configured scope."
         },
         {
           "description": "Enables the export_account_backup command without any pre-configured scope.",
@@ -907,18 +991,6 @@
           "type": "string",
           "const": "allow-export-full-archive",
           "markdownDescription": "Enables the export_full_archive command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the fetch_dh_key command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-fetch-dh-key",
-          "markdownDescription": "Enables the fetch_dh_key command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the fetch_home_hub_list command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-fetch-home-hub-list",
-          "markdownDescription": "Enables the fetch_home_hub_list command without any pre-configured scope."
         },
         {
           "description": "Enables the fetch_link_preview command without any pre-configured scope.",
@@ -943,12 +1015,6 @@
           "type": "string",
           "const": "allow-fetch-public-profile",
           "markdownDescription": "Enables the fetch_public_profile command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the fingerprint_pubkey command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-fingerprint-pubkey",
-          "markdownDescription": "Enables the fingerprint_pubkey command without any pre-configured scope."
         },
         {
           "description": "Enables the forum_add_post_reaction command without any pre-configured scope.",
@@ -1107,6 +1173,12 @@
           "markdownDescription": "Enables the get_cert_settings command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_channel_members command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-channel-members",
+          "markdownDescription": "Enables the get_channel_members command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_channel_permissions command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-channel-permissions",
@@ -1149,12 +1221,6 @@
           "markdownDescription": "Enables the get_event_rsvps command without any pre-configured scope."
         },
         {
-          "description": "Enables the get_home_hub_list command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-get-home-hub-list",
-          "markdownDescription": "Enables the get_home_hub_list command without any pre-configured scope."
-        },
-        {
           "description": "Enables the get_hub_branding command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-hub-branding",
@@ -1173,10 +1239,16 @@
           "markdownDescription": "Enables the get_hub_settings command without any pre-configured scope."
         },
         {
-          "description": "Enables the get_hub_ws_info command without any pre-configured scope.",
+          "description": "Enables the get_hub_socket_url command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-get-hub-ws-info",
-          "markdownDescription": "Enables the get_hub_ws_info command without any pre-configured scope."
+          "const": "allow-get-hub-socket-url",
+          "markdownDescription": "Enables the get_hub_socket_url command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_hub_url command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-hub-url",
+          "markdownDescription": "Enables the get_hub_url command without any pre-configured scope."
         },
         {
           "description": "Enables the get_lockdown command without any pre-configured scope.",
@@ -1203,22 +1275,16 @@
           "markdownDescription": "Enables the get_messages command without any pre-configured scope."
         },
         {
-          "description": "Enables the get_my_pubkey command without any pre-configured scope.",
+          "description": "Enables the get_my_channel_permissions command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-get-my-pubkey",
-          "markdownDescription": "Enables the get_my_pubkey command without any pre-configured scope."
+          "const": "allow-get-my-channel-permissions",
+          "markdownDescription": "Enables the get_my_channel_permissions command without any pre-configured scope."
         },
         {
           "description": "Enables the get_my_public_key command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-my-public-key",
           "markdownDescription": "Enables the get_my_public_key command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the get_paired_identity command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-get-paired-identity",
-          "markdownDescription": "Enables the get_paired_identity command without any pre-configured scope."
         },
         {
           "description": "Enables the get_pending_deep_link command without any pre-configured scope.",
@@ -1237,24 +1303,6 @@
           "type": "string",
           "const": "allow-get-profile",
           "markdownDescription": "Enables the get_profile command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the get_recovery_contacts command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-get-recovery-contacts",
-          "markdownDescription": "Enables the get_recovery_contacts command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the get_recovery_phrase command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-get-recovery-phrase",
-          "markdownDescription": "Enables the get_recovery_phrase command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the get_rotation_request_bundle command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-get-rotation-request-bundle",
-          "markdownDescription": "Enables the get_rotation_request_bundle command without any pre-configured scope."
         },
         {
           "description": "Enables the get_talk_power command without any pre-configured scope.",
@@ -1311,10 +1359,28 @@
           "markdownDescription": "Enables the grant_user_badge command without any pre-configured scope."
         },
         {
+          "description": "Enables the hub_language_remove command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-hub-language-remove",
+          "markdownDescription": "Enables the hub_language_remove command without any pre-configured scope."
+        },
+        {
           "description": "Enables the hub_language_upload command without any pre-configured scope.",
           "type": "string",
           "const": "allow-hub-language-upload",
           "markdownDescription": "Enables the hub_language_upload command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the hub_settings_get command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-hub-settings-get",
+          "markdownDescription": "Enables the hub_settings_get command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the hub_settings_patch command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-hub-settings-patch",
+          "markdownDescription": "Enables the hub_settings_patch command without any pre-configured scope."
         },
         {
           "description": "Enables the hub_theme_package command without any pre-configured scope.",
@@ -1323,34 +1389,88 @@
           "markdownDescription": "Enables the hub_theme_package command without any pre-configured scope."
         },
         {
+          "description": "Enables the hub_theme_remove command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-hub-theme-remove",
+          "markdownDescription": "Enables the hub_theme_remove command without any pre-configured scope."
+        },
+        {
           "description": "Enables the hub_theme_save command without any pre-configured scope.",
           "type": "string",
           "const": "allow-hub-theme-save",
           "markdownDescription": "Enables the hub_theme_save command without any pre-configured scope."
         },
         {
-          "description": "Enables the hub_theme_upload command without any pre-configured scope.",
+          "description": "Enables the hub_theme_use command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-hub-theme-upload",
-          "markdownDescription": "Enables the hub_theme_upload command without any pre-configured scope."
+          "const": "allow-hub-theme-use",
+          "markdownDescription": "Enables the hub_theme_use command without any pre-configured scope."
         },
         {
-          "description": "Enables the import_account_backup command without any pre-configured scope.",
+          "description": "Enables the hub_themes_list command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-import-account-backup",
-          "markdownDescription": "Enables the import_account_backup command without any pre-configured scope."
+          "const": "allow-hub-themes-list",
+          "markdownDescription": "Enables the hub_themes_list command without any pre-configured scope."
         },
         {
-          "description": "Enables the init_dr_session command without any pre-configured scope.",
+          "description": "Enables the identity_home_hubs command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-init-dr-session",
-          "markdownDescription": "Enables the init_dr_session command without any pre-configured scope."
+          "const": "allow-identity-home-hubs",
+          "markdownDescription": "Enables the identity_home_hubs command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the identity_refresh_control command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-identity-refresh-control",
+          "markdownDescription": "Enables the identity_refresh_control command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the identity_start_layer command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-identity-start-layer",
+          "markdownDescription": "Enables the identity_start_layer command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the identity_state command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-identity-state",
+          "markdownDescription": "Enables the identity_state command without any pre-configured scope."
         },
         {
           "description": "Enables the install_update command without any pre-configured scope.",
           "type": "string",
           "const": "allow-install-update",
           "markdownDescription": "Enables the install_update command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the invite_client_create command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-invite-client-create",
+          "markdownDescription": "Enables the invite_client_create command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the invite_client_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-invite-client-delete",
+          "markdownDescription": "Enables the invite_client_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the invite_client_update command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-invite-client-update",
+          "markdownDescription": "Enables the invite_client_update command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the invite_clients_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-invite-clients-list",
+          "markdownDescription": "Enables the invite_clients_list command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the invite_clients_reorder command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-invite-clients-reorder",
+          "markdownDescription": "Enables the invite_clients_reorder command without any pre-configured scope."
         },
         {
           "description": "Enables the issue_cert command without any pre-configured scope.",
@@ -1389,16 +1509,22 @@
           "markdownDescription": "Enables the list_accounts command without any pre-configured scope."
         },
         {
-          "description": "Enables the list_admin_recovery_requests command without any pre-configured scope.",
+          "description": "Enables the list_alliance_emojis command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-list-admin-recovery-requests",
-          "markdownDescription": "Enables the list_admin_recovery_requests command without any pre-configured scope."
+          "const": "allow-list-alliance-emojis",
+          "markdownDescription": "Enables the list_alliance_emojis command without any pre-configured scope."
         },
         {
-          "description": "Enables the list_alliance_people command without any pre-configured scope.",
+          "description": "Enables the list_alliance_events command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-list-alliance-people",
-          "markdownDescription": "Enables the list_alliance_people command without any pre-configured scope."
+          "const": "allow-list-alliance-events",
+          "markdownDescription": "Enables the list_alliance_events command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the list_alliance_polls command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-alliance-polls",
+          "markdownDescription": "Enables the list_alliance_polls command without any pre-configured scope."
         },
         {
           "description": "Enables the list_alliance_shared_channels command without any pre-configured scope.",
@@ -1563,12 +1689,6 @@
           "markdownDescription": "Enables the list_permission_catalogue command without any pre-configured scope."
         },
         {
-          "description": "Enables the list_recovery_requests_to_attest command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-list-recovery-requests-to-attest",
-          "markdownDescription": "Enables the list_recovery_requests_to_attest command without any pre-configured scope."
-        },
-        {
           "description": "Enables the list_reports command without any pre-configured scope.",
           "type": "string",
           "const": "allow-list-reports",
@@ -1725,6 +1845,12 @@
           "markdownDescription": "Enables the mute_user_cmd command without any pre-configured scope."
         },
         {
+          "description": "Enables the open_account_backup command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-account-backup",
+          "markdownDescription": "Enables the open_account_backup command without any pre-configured scope."
+        },
+        {
           "description": "Enables the open_full_archive command without any pre-configured scope.",
           "type": "string",
           "const": "allow-open-full-archive",
@@ -1737,16 +1863,64 @@
           "markdownDescription": "Enables the open_mini_app command without any pre-configured scope."
         },
         {
+          "description": "Enables the open_parked_socket command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-parked-socket",
+          "markdownDescription": "Enables the open_parked_socket command without any pre-configured scope."
+        },
+        {
           "description": "Enables the open_pip_window command without any pre-configured scope.",
           "type": "string",
           "const": "allow-open-pip-window",
           "markdownDescription": "Enables the open_pip_window command without any pre-configured scope."
         },
         {
-          "description": "Enables the parse_pairing_offer command without any pre-configured scope.",
+          "description": "Enables the open_visit command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-parse-pairing-offer",
-          "markdownDescription": "Enables the parse_pairing_offer command without any pre-configured scope."
+          "const": "allow-open-visit",
+          "markdownDescription": "Enables the open_visit command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the pairing_cancel command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-pairing-cancel",
+          "markdownDescription": "Enables the pairing_cancel command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the pairing_claim command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-pairing-claim",
+          "markdownDescription": "Enables the pairing_claim command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the pairing_host_approve command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-pairing-host-approve",
+          "markdownDescription": "Enables the pairing_host_approve command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the pairing_host_refuse command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-pairing-host-refuse",
+          "markdownDescription": "Enables the pairing_host_refuse command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the pairing_host_start command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-pairing-host-start",
+          "markdownDescription": "Enables the pairing_host_start command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the pairing_host_wait_claim command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-pairing-host-wait-claim",
+          "markdownDescription": "Enables the pairing_host_wait_claim command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the pairing_wait_complete command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-pairing-wait-complete",
+          "markdownDescription": "Enables the pairing_wait_complete command without any pre-configured scope."
         },
         {
           "description": "Enables the patch_channel_banner_file command without any pre-configured scope.",
@@ -1779,12 +1953,6 @@
           "markdownDescription": "The one app command pip.html calls."
         },
         {
-          "description": "Enables the poll_pairing_status command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-poll-pairing-status",
-          "markdownDescription": "Enables the poll_pairing_status command without any pre-configured scope."
-        },
-        {
           "description": "Enables the preview_badge_def command without any pre-configured scope.",
           "type": "string",
           "const": "allow-preview-badge-def",
@@ -1795,12 +1963,6 @@
           "type": "string",
           "const": "allow-preview-hub-info",
           "markdownDescription": "Enables the preview_hub_info command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the publish_dh_key command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-publish-dh-key",
-          "markdownDescription": "Enables the publish_dh_key command without any pre-configured scope."
         },
         {
           "description": "Enables the put_lockdown command without any pre-configured scope.",
@@ -1815,10 +1977,214 @@
           "markdownDescription": "Enables the reconnect_hub command without any pre-configured scope."
         },
         {
-          "description": "Enables the recover_identity_from_phrase command without any pre-configured scope.",
+          "description": "Enables the recovery_abandon command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-recover-identity-from-phrase",
-          "markdownDescription": "Enables the recover_identity_from_phrase command without any pre-configured scope."
+          "const": "allow-recovery-abandon",
+          "markdownDescription": "Enables the recovery_abandon command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_accept_guardian command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-accept-guardian",
+          "markdownDescription": "Enables the recovery_accept_guardian command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_admin_decide command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-admin-decide",
+          "markdownDescription": "Enables the recovery_admin_decide command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_admin_guardian command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-admin-guardian",
+          "markdownDescription": "Enables the recovery_admin_guardian command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_admin_hubs command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-admin-hubs",
+          "markdownDescription": "Enables the recovery_admin_hubs command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_admin_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-admin-list",
+          "markdownDescription": "Enables the recovery_admin_list command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_approval_state command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-approval-state",
+          "markdownDescription": "Enables the recovery_approval_state command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_approve_friend command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-approve-friend",
+          "markdownDescription": "Enables the recovery_approve_friend command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_cancel command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-cancel",
+          "markdownDescription": "Enables the recovery_cancel command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_complete command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-complete",
+          "markdownDescription": "Enables the recovery_complete command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_confirm_totp command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-confirm-totp",
+          "markdownDescription": "Enables the recovery_confirm_totp command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_current command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-current",
+          "markdownDescription": "Enables the recovery_current command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_enrol_totp command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-enrol-totp",
+          "markdownDescription": "Enables the recovery_enrol_totp command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_extend_passkey command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-extend-passkey",
+          "markdownDescription": "Enables the recovery_extend_passkey command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_find_by_phrase command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-find-by-phrase",
+          "markdownDescription": "Enables the recovery_find_by_phrase command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_friend_add command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-friend-add",
+          "markdownDescription": "Enables the recovery_friend_add command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_friend_guardian command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-friend-guardian",
+          "markdownDescription": "Enables the recovery_friend_guardian command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_friend_table command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-friend-table",
+          "markdownDescription": "Enables the recovery_friend_table command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_new_phrase command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-new-phrase",
+          "markdownDescription": "Enables the recovery_new_phrase command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_other_guardians command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-other-guardians",
+          "markdownDescription": "Enables the recovery_other_guardians command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_passkey_hubs command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-passkey-hubs",
+          "markdownDescription": "Enables the recovery_passkey_hubs command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_passkey_lookup_available command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-passkey-lookup-available",
+          "markdownDescription": "Enables the recovery_passkey_lookup_available command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_passkey_lookup_read command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-passkey-lookup-read",
+          "markdownDescription": "Enables the recovery_passkey_lookup_read command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_passkey_lookup_start command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-passkey-lookup-start",
+          "markdownDescription": "Enables the recovery_passkey_lookup_start command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_passkey_page command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-passkey-page",
+          "markdownDescription": "Enables the recovery_passkey_page command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_prove_phrase command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-prove-phrase",
+          "markdownDescription": "Enables the recovery_prove_phrase command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_prove_totp command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-prove-totp",
+          "markdownDescription": "Enables the recovery_prove_totp command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_refresh command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-refresh",
+          "markdownDescription": "Enables the recovery_refresh command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_register_passkey command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-register-passkey",
+          "markdownDescription": "Enables the recovery_register_passkey command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_resend_policy command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-resend-policy",
+          "markdownDescription": "Enables the recovery_resend_policy command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_review command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-review",
+          "markdownDescription": "Enables the recovery_review command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_save_home_hubs command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-save-home-hubs",
+          "markdownDescription": "Enables the recovery_save_home_hubs command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_sign command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-sign",
+          "markdownDescription": "Enables the recovery_sign command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_start command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-start",
+          "markdownDescription": "Enables the recovery_start command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_start_passkey command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-start-passkey",
+          "markdownDescription": "Enables the recovery_start_passkey command without any pre-configured scope."
         },
         {
           "description": "Enables the reject_member command without any pre-configured scope.",
@@ -1869,12 +2235,6 @@
           "markdownDescription": "Enables the remove_reaction command without any pre-configured scope."
         },
         {
-          "description": "Enables the remove_recovery_contact command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-remove-recovery-contact",
-          "markdownDescription": "Enables the remove_recovery_contact command without any pre-configured scope."
-        },
-        {
           "description": "Enables the rename_account command without any pre-configured scope.",
           "type": "string",
           "const": "allow-rename-account",
@@ -1923,6 +2283,12 @@
           "markdownDescription": "Enables the respond_to_alliance_invite command without any pre-configured scope."
         },
         {
+          "description": "Enables the retry_saved_hub command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-retry-saved-hub",
+          "markdownDescription": "Enables the retry_saved_hub command without any pre-configured scope."
+        },
+        {
           "description": "Enables the retry_update_download command without any pre-configured scope.",
           "type": "string",
           "const": "allow-retry-update-download",
@@ -1953,6 +2319,12 @@
           "markdownDescription": "Enables the revoke_invite command without any pre-configured scope."
         },
         {
+          "description": "Enables the rsvp_alliance_event command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-rsvp-alliance-event",
+          "markdownDescription": "Enables the rsvp_alliance_event command without any pre-configured scope."
+        },
+        {
           "description": "Enables the rsvp_event_hub command without any pre-configured scope.",
           "type": "string",
           "const": "allow-rsvp-event-hub",
@@ -1981,12 +2353,6 @@
           "type": "string",
           "const": "allow-save-notification-mutes",
           "markdownDescription": "Enables the save_notification_mutes command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the save_paired_identity command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-save-paired-identity",
-          "markdownDescription": "Enables the save_paired_identity command without any pre-configured scope."
         },
         {
           "description": "Enables the save_profile command without any pre-configured scope.",
@@ -2067,6 +2433,18 @@
           "markdownDescription": "Enables the send_dm command without any pre-configured scope."
         },
         {
+          "description": "Enables the send_dm_guardian command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-send-dm-guardian",
+          "markdownDescription": "Enables the send_dm_guardian command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the send_dm_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-send-dm-item",
+          "markdownDescription": "Enables the send_dm_item command without any pre-configured scope."
+        },
+        {
           "description": "Enables the send_friend_request command without any pre-configured scope.",
           "type": "string",
           "const": "allow-send-friend-request",
@@ -2095,12 +2473,6 @@
           "type": "string",
           "const": "allow-set-active-hub",
           "markdownDescription": "Enables the set_active_hub command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the set_alliance_people_visible command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-set-alliance-people-visible",
-          "markdownDescription": "Enables the set_alliance_people_visible command without any pre-configured scope."
         },
         {
           "description": "Enables the set_badge_def_hidden command without any pre-configured scope.",
@@ -2175,12 +2547,6 @@
           "markdownDescription": "Enables the set_forum_require_tag command without any pre-configured scope."
         },
         {
-          "description": "Enables the set_home_hub_list command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-set-home-hub-list",
-          "markdownDescription": "Enables the set_home_hub_list command without any pre-configured scope."
-        },
-        {
           "description": "Enables the set_hub_listed command without any pre-configured scope.",
           "type": "string",
           "const": "allow-set-hub-listed",
@@ -2197,12 +2563,6 @@
           "type": "string",
           "const": "allow-set-pip-click-through",
           "markdownDescription": "Enables the set_pip_click_through command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the set_recovery_contacts command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-set-recovery-contacts",
-          "markdownDescription": "Enables the set_recovery_contacts command without any pre-configured scope."
         },
         {
           "description": "Enables the set_talk_power_cmd command without any pre-configured scope.",
@@ -2265,16 +2625,22 @@
           "markdownDescription": "Enables the soundboard_play_clip command without any pre-configured scope."
         },
         {
+          "description": "Enables the soundboard_save_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-soundboard-save-settings",
+          "markdownDescription": "Enables the soundboard_save_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the soundboard_set_clip_emoji command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-soundboard-set-clip-emoji",
+          "markdownDescription": "Enables the soundboard_set_clip_emoji command without any pre-configured scope."
+        },
+        {
           "description": "Enables the soundboard_upload_clip command without any pre-configured scope.",
           "type": "string",
           "const": "allow-soundboard-upload-clip",
           "markdownDescription": "Enables the soundboard_upload_clip command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the start_pairing_offer command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-start-pairing-offer",
-          "markdownDescription": "Enables the start_pairing_offer command without any pre-configured scope."
         },
         {
           "description": "Enables the start_whisper command without any pre-configured scope.",
@@ -2283,10 +2649,10 @@
           "markdownDescription": "Enables the start_whisper command without any pre-configured scope."
         },
         {
-          "description": "Enables the sticker_api command without any pre-configured scope.",
+          "description": "Enables the sticker_blocklist command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-sticker-api",
-          "markdownDescription": "Enables the sticker_api command without any pre-configured scope."
+          "const": "allow-sticker-blocklist",
+          "markdownDescription": "Enables the sticker_blocklist command without any pre-configured scope."
         },
         {
           "description": "Enables the sticker_collection_get command without any pre-configured scope.",
@@ -2301,22 +2667,100 @@
           "markdownDescription": "Enables the sticker_collection_update command without any pre-configured scope."
         },
         {
+          "description": "Enables the sticker_copy_to_pack command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sticker-copy-to-pack",
+          "markdownDescription": "Enables the sticker_copy_to_pack command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sticker_ensure_in_channel command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sticker-ensure-in-channel",
+          "markdownDescription": "Enables the sticker_ensure_in_channel command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sticker_hold command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sticker-hold",
+          "markdownDescription": "Enables the sticker_hold command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sticker_limits command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sticker-limits",
+          "markdownDescription": "Enables the sticker_limits command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sticker_pack_create command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sticker-pack-create",
+          "markdownDescription": "Enables the sticker_pack_create command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sticker_pack_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sticker-pack-delete",
+          "markdownDescription": "Enables the sticker_pack_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sticker_pack_rename command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sticker-pack-rename",
+          "markdownDescription": "Enables the sticker_pack_rename command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sticker_packs_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sticker-packs-list",
+          "markdownDescription": "Enables the sticker_packs_list command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sticker_remove command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sticker-remove",
+          "markdownDescription": "Enables the sticker_remove command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sticker_rename command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sticker-rename",
+          "markdownDescription": "Enables the sticker_rename command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sticker_stored_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sticker-stored-delete",
+          "markdownDescription": "Enables the sticker_stored_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sticker_stored_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sticker-stored-list",
+          "markdownDescription": "Enables the sticker_stored_list command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sticker_unblock command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sticker-unblock",
+          "markdownDescription": "Enables the sticker_unblock command without any pre-configured scope."
+        },
+        {
           "description": "Enables the sticker_upload command without any pre-configured scope.",
           "type": "string",
           "const": "allow-sticker-upload",
           "markdownDescription": "Enables the sticker_upload command without any pre-configured scope."
         },
         {
+          "description": "Enables the sticker_usage command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sticker-usage",
+          "markdownDescription": "Enables the sticker_usage command without any pre-configured scope."
+        },
+        {
           "description": "Enables the stop_whisper command without any pre-configured scope.",
           "type": "string",
           "const": "allow-stop-whisper",
           "markdownDescription": "Enables the stop_whisper command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the submit_rotation_request command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-submit-rotation-request",
-          "markdownDescription": "Enables the submit_rotation_request command without any pre-configured scope."
         },
         {
           "description": "Enables the submit_to_directory command without any pre-configured scope.",
@@ -2367,6 +2811,18 @@
           "markdownDescription": "Enables the switch_account command without any pre-configured scope."
         },
         {
+          "description": "Enables the sync_default_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sync-default-profile",
+          "markdownDescription": "Enables the sync_default_profile command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sync_saved_hubs command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sync-saved-hubs",
+          "markdownDescription": "Enables the sync_saved_hubs command without any pre-configured scope."
+        },
+        {
           "description": "Enables the synced_setting_get command without any pre-configured scope.",
           "type": "string",
           "const": "allow-synced-setting-get",
@@ -2377,6 +2833,12 @@
           "type": "string",
           "const": "allow-synced-setting-set",
           "markdownDescription": "Enables the synced_setting_set command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the take_dropped_identities command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-take-dropped-identities",
+          "markdownDescription": "Enables the take_dropped_identities command without any pre-configured scope."
         },
         {
           "description": "Enables the timeout_user_cmd command without any pre-configured scope.",
@@ -2469,10 +2931,22 @@
           "markdownDescription": "Enables the update_role_category command without any pre-configured scope."
         },
         {
+          "description": "Enables the upload_alliance_attachment command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-upload-alliance-attachment",
+          "markdownDescription": "Enables the upload_alliance_attachment command without any pre-configured scope."
+        },
+        {
           "description": "Enables the upload_attachment command without any pre-configured scope.",
           "type": "string",
           "const": "allow-upload-attachment",
           "markdownDescription": "Enables the upload_attachment command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the upload_cap command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-upload-cap",
+          "markdownDescription": "Enables the upload_cap command without any pre-configured scope."
         },
         {
           "description": "Enables the upload_file command without any pre-configured scope.",
@@ -2577,22 +3051,52 @@
           "markdownDescription": "Enables the voice_unmute_user_cmd command without any pre-configured scope."
         },
         {
+          "description": "Enables the vote_alliance_poll command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-vote-alliance-poll",
+          "markdownDescription": "Enables the vote_alliance_poll command without any pre-configured scope."
+        },
+        {
           "description": "Enables the vote_poll command without any pre-configured scope.",
           "type": "string",
           "const": "allow-vote-poll",
           "markdownDescription": "Enables the vote_poll command without any pre-configured scope."
         },
         {
+          "description": "Enables the widget_create command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-widget-create",
+          "markdownDescription": "Enables the widget_create command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the widget_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-widget-list",
+          "markdownDescription": "Enables the widget_list command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the widget_preview command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-widget-preview",
+          "markdownDescription": "Enables the widget_preview command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the widget_remove command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-widget-remove",
+          "markdownDescription": "Enables the widget_remove command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the widget_update command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-widget-update",
+          "markdownDescription": "Enables the widget_update command without any pre-configured scope."
+        },
+        {
           "description": "Denies the accept_badge command without any pre-configured scope.",
           "type": "string",
           "const": "deny-accept-badge",
           "markdownDescription": "Denies the accept_badge command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the accept_dh_key command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-accept-dh-key",
-          "markdownDescription": "Denies the accept_dh_key command without any pre-configured scope."
         },
         {
           "description": "Denies the accept_friend command without any pre-configured scope.",
@@ -2805,12 +3309,6 @@
           "markdownDescription": "Denies the assign_role command without any pre-configured scope."
         },
         {
-          "description": "Denies the attest_rotation_request command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-attest-rotation-request",
-          "markdownDescription": "Denies the attest_rotation_request command without any pre-configured scope."
-        },
-        {
           "description": "Denies the auto_connect_saved command without any pre-configured scope.",
           "type": "string",
           "const": "deny-auto-connect-saved",
@@ -2847,12 +3345,6 @@
           "markdownDescription": "Denies the channel_unban_user command without any pre-configured scope."
         },
         {
-          "description": "Denies the claim_pairing_offer command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-claim-pairing-offer",
-          "markdownDescription": "Denies the claim_pairing_offer command without any pre-configured scope."
-        },
-        {
           "description": "Denies the clear_channel_role_permissions command without any pre-configured scope.",
           "type": "string",
           "const": "deny-clear-channel-role-permissions",
@@ -2877,10 +3369,10 @@
           "markdownDescription": "Denies the close_pip_window command without any pre-configured scope."
         },
         {
-          "description": "Denies the complete_pairing command without any pre-configured scope.",
+          "description": "Denies the close_visit command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-complete-pairing",
-          "markdownDescription": "Denies the complete_pairing command without any pre-configured scope."
+          "const": "deny-close-visit",
+          "markdownDescription": "Denies the close_visit command without any pre-configured scope."
         },
         {
           "description": "Denies the connection_stats command without any pre-configured scope.",
@@ -2901,10 +3393,22 @@
           "markdownDescription": "Denies the create_alliance command without any pre-configured scope."
         },
         {
+          "description": "Denies the create_alliance_event command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-create-alliance-event",
+          "markdownDescription": "Denies the create_alliance_event command without any pre-configured scope."
+        },
+        {
           "description": "Denies the create_alliance_invite command without any pre-configured scope.",
           "type": "string",
           "const": "deny-create-alliance-invite",
           "markdownDescription": "Denies the create_alliance_invite command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the create_alliance_poll command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-create-alliance-poll",
+          "markdownDescription": "Denies the create_alliance_poll command without any pre-configured scope."
         },
         {
           "description": "Denies the create_badge_def command without any pre-configured scope.",
@@ -2929,12 +3433,6 @@
           "type": "string",
           "const": "deny-create-conversation",
           "markdownDescription": "Denies the create_conversation command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the create_event command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-create-event",
-          "markdownDescription": "Denies the create_event command without any pre-configured scope."
         },
         {
           "description": "Denies the create_event_hub command without any pre-configured scope.",
@@ -2979,10 +3477,28 @@
           "markdownDescription": "Denies the create_role_category command without any pre-configured scope."
         },
         {
-          "description": "Denies the decide_recovery_request command without any pre-configured scope.",
+          "description": "Denies the crest_get command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-decide-recovery-request",
-          "markdownDescription": "Denies the decide_recovery_request command without any pre-configured scope."
+          "const": "deny-crest-get",
+          "markdownDescription": "Denies the crest_get command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the crest_policy_get command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-crest-policy-get",
+          "markdownDescription": "Denies the crest_policy_get command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the crest_policy_put command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-crest-policy-put",
+          "markdownDescription": "Denies the crest_policy_put command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the crest_put command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-crest-put",
+          "markdownDescription": "Denies the crest_put command without any pre-configured scope."
         },
         {
           "description": "Denies the decline_badge command without any pre-configured scope.",
@@ -3051,10 +3567,46 @@
           "markdownDescription": "Denies the device_list command without any pre-configured scope."
         },
         {
-          "description": "Denies the device_revoke command without any pre-configured scope.",
+          "description": "Denies the device_master_candidates command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-device-revoke",
-          "markdownDescription": "Denies the device_revoke command without any pre-configured scope."
+          "const": "deny-device-master-candidates",
+          "markdownDescription": "Denies the device_master_candidates command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the device_offer_master command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-device-offer-master",
+          "markdownDescription": "Denies the device_offer_master command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the device_retire_this command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-device-retire-this",
+          "markdownDescription": "Denies the device_retire_this command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the device_set_idle_days command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-device-set-idle-days",
+          "markdownDescription": "Denies the device_set_idle_days command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the device_transfer_master command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-device-transfer-master",
+          "markdownDescription": "Denies the device_transfer_master command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the device_unlink command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-device-unlink",
+          "markdownDescription": "Denies the device_unlink command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the directory_identity_can_publish command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-directory-identity-can-publish",
+          "markdownDescription": "Denies the directory_identity_can_publish command without any pre-configured scope."
         },
         {
           "description": "Denies the directory_identity_get command without any pre-configured scope.",
@@ -3081,16 +3633,58 @@
           "markdownDescription": "Denies the dismiss_banlist_flag command without any pre-configured scope."
         },
         {
+          "description": "Denies the dm_accept_device command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-dm-accept-device",
+          "markdownDescription": "Denies the dm_accept_device command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the dm_accept_identity command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-dm-accept-identity",
+          "markdownDescription": "Denies the dm_accept_identity command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the dm_security_state command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-dm-security-state",
+          "markdownDescription": "Denies the dm_security_state command without any pre-configured scope."
+        },
+        {
           "description": "Denies the edit_message command without any pre-configured scope.",
           "type": "string",
           "const": "deny-edit-message",
           "markdownDescription": "Denies the edit_message command without any pre-configured scope."
         },
         {
-          "description": "Denies the encrypt_dm_dr command without any pre-configured scope.",
+          "description": "Denies the emoji_delete command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-encrypt-dm-dr",
-          "markdownDescription": "Denies the encrypt_dm_dr command without any pre-configured scope."
+          "const": "deny-emoji-delete",
+          "markdownDescription": "Denies the emoji_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the emoji_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-emoji-list",
+          "markdownDescription": "Denies the emoji_list command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the emoji_rename command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-emoji-rename",
+          "markdownDescription": "Denies the emoji_rename command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the emoji_upload command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-emoji-upload",
+          "markdownDescription": "Denies the emoji_upload command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the ensure_alliance_sticker command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-ensure-alliance-sticker",
+          "markdownDescription": "Denies the ensure_alliance_sticker command without any pre-configured scope."
         },
         {
           "description": "Denies the export_account_backup command without any pre-configured scope.",
@@ -3103,18 +3697,6 @@
           "type": "string",
           "const": "deny-export-full-archive",
           "markdownDescription": "Denies the export_full_archive command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the fetch_dh_key command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-fetch-dh-key",
-          "markdownDescription": "Denies the fetch_dh_key command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the fetch_home_hub_list command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-fetch-home-hub-list",
-          "markdownDescription": "Denies the fetch_home_hub_list command without any pre-configured scope."
         },
         {
           "description": "Denies the fetch_link_preview command without any pre-configured scope.",
@@ -3139,12 +3721,6 @@
           "type": "string",
           "const": "deny-fetch-public-profile",
           "markdownDescription": "Denies the fetch_public_profile command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the fingerprint_pubkey command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-fingerprint-pubkey",
-          "markdownDescription": "Denies the fingerprint_pubkey command without any pre-configured scope."
         },
         {
           "description": "Denies the forum_add_post_reaction command without any pre-configured scope.",
@@ -3303,6 +3879,12 @@
           "markdownDescription": "Denies the get_cert_settings command without any pre-configured scope."
         },
         {
+          "description": "Denies the get_channel_members command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-channel-members",
+          "markdownDescription": "Denies the get_channel_members command without any pre-configured scope."
+        },
+        {
           "description": "Denies the get_channel_permissions command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-channel-permissions",
@@ -3345,12 +3927,6 @@
           "markdownDescription": "Denies the get_event_rsvps command without any pre-configured scope."
         },
         {
-          "description": "Denies the get_home_hub_list command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-get-home-hub-list",
-          "markdownDescription": "Denies the get_home_hub_list command without any pre-configured scope."
-        },
-        {
           "description": "Denies the get_hub_branding command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-hub-branding",
@@ -3369,10 +3945,16 @@
           "markdownDescription": "Denies the get_hub_settings command without any pre-configured scope."
         },
         {
-          "description": "Denies the get_hub_ws_info command without any pre-configured scope.",
+          "description": "Denies the get_hub_socket_url command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-get-hub-ws-info",
-          "markdownDescription": "Denies the get_hub_ws_info command without any pre-configured scope."
+          "const": "deny-get-hub-socket-url",
+          "markdownDescription": "Denies the get_hub_socket_url command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_hub_url command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-hub-url",
+          "markdownDescription": "Denies the get_hub_url command without any pre-configured scope."
         },
         {
           "description": "Denies the get_lockdown command without any pre-configured scope.",
@@ -3399,22 +3981,16 @@
           "markdownDescription": "Denies the get_messages command without any pre-configured scope."
         },
         {
-          "description": "Denies the get_my_pubkey command without any pre-configured scope.",
+          "description": "Denies the get_my_channel_permissions command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-get-my-pubkey",
-          "markdownDescription": "Denies the get_my_pubkey command without any pre-configured scope."
+          "const": "deny-get-my-channel-permissions",
+          "markdownDescription": "Denies the get_my_channel_permissions command without any pre-configured scope."
         },
         {
           "description": "Denies the get_my_public_key command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-my-public-key",
           "markdownDescription": "Denies the get_my_public_key command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the get_paired_identity command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-get-paired-identity",
-          "markdownDescription": "Denies the get_paired_identity command without any pre-configured scope."
         },
         {
           "description": "Denies the get_pending_deep_link command without any pre-configured scope.",
@@ -3433,24 +4009,6 @@
           "type": "string",
           "const": "deny-get-profile",
           "markdownDescription": "Denies the get_profile command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the get_recovery_contacts command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-get-recovery-contacts",
-          "markdownDescription": "Denies the get_recovery_contacts command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the get_recovery_phrase command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-get-recovery-phrase",
-          "markdownDescription": "Denies the get_recovery_phrase command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the get_rotation_request_bundle command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-get-rotation-request-bundle",
-          "markdownDescription": "Denies the get_rotation_request_bundle command without any pre-configured scope."
         },
         {
           "description": "Denies the get_talk_power command without any pre-configured scope.",
@@ -3507,10 +4065,28 @@
           "markdownDescription": "Denies the grant_user_badge command without any pre-configured scope."
         },
         {
+          "description": "Denies the hub_language_remove command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-hub-language-remove",
+          "markdownDescription": "Denies the hub_language_remove command without any pre-configured scope."
+        },
+        {
           "description": "Denies the hub_language_upload command without any pre-configured scope.",
           "type": "string",
           "const": "deny-hub-language-upload",
           "markdownDescription": "Denies the hub_language_upload command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the hub_settings_get command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-hub-settings-get",
+          "markdownDescription": "Denies the hub_settings_get command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the hub_settings_patch command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-hub-settings-patch",
+          "markdownDescription": "Denies the hub_settings_patch command without any pre-configured scope."
         },
         {
           "description": "Denies the hub_theme_package command without any pre-configured scope.",
@@ -3519,34 +4095,88 @@
           "markdownDescription": "Denies the hub_theme_package command without any pre-configured scope."
         },
         {
+          "description": "Denies the hub_theme_remove command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-hub-theme-remove",
+          "markdownDescription": "Denies the hub_theme_remove command without any pre-configured scope."
+        },
+        {
           "description": "Denies the hub_theme_save command without any pre-configured scope.",
           "type": "string",
           "const": "deny-hub-theme-save",
           "markdownDescription": "Denies the hub_theme_save command without any pre-configured scope."
         },
         {
-          "description": "Denies the hub_theme_upload command without any pre-configured scope.",
+          "description": "Denies the hub_theme_use command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-hub-theme-upload",
-          "markdownDescription": "Denies the hub_theme_upload command without any pre-configured scope."
+          "const": "deny-hub-theme-use",
+          "markdownDescription": "Denies the hub_theme_use command without any pre-configured scope."
         },
         {
-          "description": "Denies the import_account_backup command without any pre-configured scope.",
+          "description": "Denies the hub_themes_list command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-import-account-backup",
-          "markdownDescription": "Denies the import_account_backup command without any pre-configured scope."
+          "const": "deny-hub-themes-list",
+          "markdownDescription": "Denies the hub_themes_list command without any pre-configured scope."
         },
         {
-          "description": "Denies the init_dr_session command without any pre-configured scope.",
+          "description": "Denies the identity_home_hubs command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-init-dr-session",
-          "markdownDescription": "Denies the init_dr_session command without any pre-configured scope."
+          "const": "deny-identity-home-hubs",
+          "markdownDescription": "Denies the identity_home_hubs command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the identity_refresh_control command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-identity-refresh-control",
+          "markdownDescription": "Denies the identity_refresh_control command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the identity_start_layer command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-identity-start-layer",
+          "markdownDescription": "Denies the identity_start_layer command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the identity_state command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-identity-state",
+          "markdownDescription": "Denies the identity_state command without any pre-configured scope."
         },
         {
           "description": "Denies the install_update command without any pre-configured scope.",
           "type": "string",
           "const": "deny-install-update",
           "markdownDescription": "Denies the install_update command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the invite_client_create command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-invite-client-create",
+          "markdownDescription": "Denies the invite_client_create command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the invite_client_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-invite-client-delete",
+          "markdownDescription": "Denies the invite_client_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the invite_client_update command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-invite-client-update",
+          "markdownDescription": "Denies the invite_client_update command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the invite_clients_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-invite-clients-list",
+          "markdownDescription": "Denies the invite_clients_list command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the invite_clients_reorder command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-invite-clients-reorder",
+          "markdownDescription": "Denies the invite_clients_reorder command without any pre-configured scope."
         },
         {
           "description": "Denies the issue_cert command without any pre-configured scope.",
@@ -3585,16 +4215,22 @@
           "markdownDescription": "Denies the list_accounts command without any pre-configured scope."
         },
         {
-          "description": "Denies the list_admin_recovery_requests command without any pre-configured scope.",
+          "description": "Denies the list_alliance_emojis command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-list-admin-recovery-requests",
-          "markdownDescription": "Denies the list_admin_recovery_requests command without any pre-configured scope."
+          "const": "deny-list-alliance-emojis",
+          "markdownDescription": "Denies the list_alliance_emojis command without any pre-configured scope."
         },
         {
-          "description": "Denies the list_alliance_people command without any pre-configured scope.",
+          "description": "Denies the list_alliance_events command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-list-alliance-people",
-          "markdownDescription": "Denies the list_alliance_people command without any pre-configured scope."
+          "const": "deny-list-alliance-events",
+          "markdownDescription": "Denies the list_alliance_events command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the list_alliance_polls command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-alliance-polls",
+          "markdownDescription": "Denies the list_alliance_polls command without any pre-configured scope."
         },
         {
           "description": "Denies the list_alliance_shared_channels command without any pre-configured scope.",
@@ -3759,12 +4395,6 @@
           "markdownDescription": "Denies the list_permission_catalogue command without any pre-configured scope."
         },
         {
-          "description": "Denies the list_recovery_requests_to_attest command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-list-recovery-requests-to-attest",
-          "markdownDescription": "Denies the list_recovery_requests_to_attest command without any pre-configured scope."
-        },
-        {
           "description": "Denies the list_reports command without any pre-configured scope.",
           "type": "string",
           "const": "deny-list-reports",
@@ -3915,6 +4545,12 @@
           "markdownDescription": "Denies the mute_user_cmd command without any pre-configured scope."
         },
         {
+          "description": "Denies the open_account_backup command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-account-backup",
+          "markdownDescription": "Denies the open_account_backup command without any pre-configured scope."
+        },
+        {
           "description": "Denies the open_full_archive command without any pre-configured scope.",
           "type": "string",
           "const": "deny-open-full-archive",
@@ -3927,16 +4563,64 @@
           "markdownDescription": "Denies the open_mini_app command without any pre-configured scope."
         },
         {
+          "description": "Denies the open_parked_socket command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-parked-socket",
+          "markdownDescription": "Denies the open_parked_socket command without any pre-configured scope."
+        },
+        {
           "description": "Denies the open_pip_window command without any pre-configured scope.",
           "type": "string",
           "const": "deny-open-pip-window",
           "markdownDescription": "Denies the open_pip_window command without any pre-configured scope."
         },
         {
-          "description": "Denies the parse_pairing_offer command without any pre-configured scope.",
+          "description": "Denies the open_visit command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-parse-pairing-offer",
-          "markdownDescription": "Denies the parse_pairing_offer command without any pre-configured scope."
+          "const": "deny-open-visit",
+          "markdownDescription": "Denies the open_visit command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the pairing_cancel command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-pairing-cancel",
+          "markdownDescription": "Denies the pairing_cancel command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the pairing_claim command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-pairing-claim",
+          "markdownDescription": "Denies the pairing_claim command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the pairing_host_approve command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-pairing-host-approve",
+          "markdownDescription": "Denies the pairing_host_approve command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the pairing_host_refuse command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-pairing-host-refuse",
+          "markdownDescription": "Denies the pairing_host_refuse command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the pairing_host_start command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-pairing-host-start",
+          "markdownDescription": "Denies the pairing_host_start command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the pairing_host_wait_claim command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-pairing-host-wait-claim",
+          "markdownDescription": "Denies the pairing_host_wait_claim command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the pairing_wait_complete command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-pairing-wait-complete",
+          "markdownDescription": "Denies the pairing_wait_complete command without any pre-configured scope."
         },
         {
           "description": "Denies the patch_channel_banner_file command without any pre-configured scope.",
@@ -3963,12 +4647,6 @@
           "markdownDescription": "Denies the ping_hub command without any pre-configured scope."
         },
         {
-          "description": "Denies the poll_pairing_status command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-poll-pairing-status",
-          "markdownDescription": "Denies the poll_pairing_status command without any pre-configured scope."
-        },
-        {
           "description": "Denies the preview_badge_def command without any pre-configured scope.",
           "type": "string",
           "const": "deny-preview-badge-def",
@@ -3979,12 +4657,6 @@
           "type": "string",
           "const": "deny-preview-hub-info",
           "markdownDescription": "Denies the preview_hub_info command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the publish_dh_key command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-publish-dh-key",
-          "markdownDescription": "Denies the publish_dh_key command without any pre-configured scope."
         },
         {
           "description": "Denies the put_lockdown command without any pre-configured scope.",
@@ -3999,10 +4671,214 @@
           "markdownDescription": "Denies the reconnect_hub command without any pre-configured scope."
         },
         {
-          "description": "Denies the recover_identity_from_phrase command without any pre-configured scope.",
+          "description": "Denies the recovery_abandon command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-recover-identity-from-phrase",
-          "markdownDescription": "Denies the recover_identity_from_phrase command without any pre-configured scope."
+          "const": "deny-recovery-abandon",
+          "markdownDescription": "Denies the recovery_abandon command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_accept_guardian command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-accept-guardian",
+          "markdownDescription": "Denies the recovery_accept_guardian command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_admin_decide command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-admin-decide",
+          "markdownDescription": "Denies the recovery_admin_decide command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_admin_guardian command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-admin-guardian",
+          "markdownDescription": "Denies the recovery_admin_guardian command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_admin_hubs command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-admin-hubs",
+          "markdownDescription": "Denies the recovery_admin_hubs command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_admin_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-admin-list",
+          "markdownDescription": "Denies the recovery_admin_list command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_approval_state command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-approval-state",
+          "markdownDescription": "Denies the recovery_approval_state command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_approve_friend command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-approve-friend",
+          "markdownDescription": "Denies the recovery_approve_friend command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_cancel command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-cancel",
+          "markdownDescription": "Denies the recovery_cancel command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_complete command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-complete",
+          "markdownDescription": "Denies the recovery_complete command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_confirm_totp command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-confirm-totp",
+          "markdownDescription": "Denies the recovery_confirm_totp command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_current command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-current",
+          "markdownDescription": "Denies the recovery_current command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_enrol_totp command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-enrol-totp",
+          "markdownDescription": "Denies the recovery_enrol_totp command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_extend_passkey command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-extend-passkey",
+          "markdownDescription": "Denies the recovery_extend_passkey command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_find_by_phrase command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-find-by-phrase",
+          "markdownDescription": "Denies the recovery_find_by_phrase command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_friend_add command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-friend-add",
+          "markdownDescription": "Denies the recovery_friend_add command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_friend_guardian command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-friend-guardian",
+          "markdownDescription": "Denies the recovery_friend_guardian command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_friend_table command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-friend-table",
+          "markdownDescription": "Denies the recovery_friend_table command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_new_phrase command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-new-phrase",
+          "markdownDescription": "Denies the recovery_new_phrase command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_other_guardians command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-other-guardians",
+          "markdownDescription": "Denies the recovery_other_guardians command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_passkey_hubs command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-passkey-hubs",
+          "markdownDescription": "Denies the recovery_passkey_hubs command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_passkey_lookup_available command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-passkey-lookup-available",
+          "markdownDescription": "Denies the recovery_passkey_lookup_available command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_passkey_lookup_read command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-passkey-lookup-read",
+          "markdownDescription": "Denies the recovery_passkey_lookup_read command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_passkey_lookup_start command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-passkey-lookup-start",
+          "markdownDescription": "Denies the recovery_passkey_lookup_start command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_passkey_page command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-passkey-page",
+          "markdownDescription": "Denies the recovery_passkey_page command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_prove_phrase command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-prove-phrase",
+          "markdownDescription": "Denies the recovery_prove_phrase command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_prove_totp command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-prove-totp",
+          "markdownDescription": "Denies the recovery_prove_totp command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_refresh command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-refresh",
+          "markdownDescription": "Denies the recovery_refresh command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_register_passkey command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-register-passkey",
+          "markdownDescription": "Denies the recovery_register_passkey command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_resend_policy command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-resend-policy",
+          "markdownDescription": "Denies the recovery_resend_policy command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_review command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-review",
+          "markdownDescription": "Denies the recovery_review command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_save_home_hubs command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-save-home-hubs",
+          "markdownDescription": "Denies the recovery_save_home_hubs command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_sign command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-sign",
+          "markdownDescription": "Denies the recovery_sign command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_start command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-start",
+          "markdownDescription": "Denies the recovery_start command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_start_passkey command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-start-passkey",
+          "markdownDescription": "Denies the recovery_start_passkey command without any pre-configured scope."
         },
         {
           "description": "Denies the reject_member command without any pre-configured scope.",
@@ -4053,12 +4929,6 @@
           "markdownDescription": "Denies the remove_reaction command without any pre-configured scope."
         },
         {
-          "description": "Denies the remove_recovery_contact command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-remove-recovery-contact",
-          "markdownDescription": "Denies the remove_recovery_contact command without any pre-configured scope."
-        },
-        {
           "description": "Denies the rename_account command without any pre-configured scope.",
           "type": "string",
           "const": "deny-rename-account",
@@ -4107,6 +4977,12 @@
           "markdownDescription": "Denies the respond_to_alliance_invite command without any pre-configured scope."
         },
         {
+          "description": "Denies the retry_saved_hub command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-retry-saved-hub",
+          "markdownDescription": "Denies the retry_saved_hub command without any pre-configured scope."
+        },
+        {
           "description": "Denies the retry_update_download command without any pre-configured scope.",
           "type": "string",
           "const": "deny-retry-update-download",
@@ -4137,6 +5013,12 @@
           "markdownDescription": "Denies the revoke_invite command without any pre-configured scope."
         },
         {
+          "description": "Denies the rsvp_alliance_event command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-rsvp-alliance-event",
+          "markdownDescription": "Denies the rsvp_alliance_event command without any pre-configured scope."
+        },
+        {
           "description": "Denies the rsvp_event_hub command without any pre-configured scope.",
           "type": "string",
           "const": "deny-rsvp-event-hub",
@@ -4165,12 +5047,6 @@
           "type": "string",
           "const": "deny-save-notification-mutes",
           "markdownDescription": "Denies the save_notification_mutes command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the save_paired_identity command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-save-paired-identity",
-          "markdownDescription": "Denies the save_paired_identity command without any pre-configured scope."
         },
         {
           "description": "Denies the save_profile command without any pre-configured scope.",
@@ -4251,6 +5127,18 @@
           "markdownDescription": "Denies the send_dm command without any pre-configured scope."
         },
         {
+          "description": "Denies the send_dm_guardian command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-send-dm-guardian",
+          "markdownDescription": "Denies the send_dm_guardian command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the send_dm_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-send-dm-item",
+          "markdownDescription": "Denies the send_dm_item command without any pre-configured scope."
+        },
+        {
           "description": "Denies the send_friend_request command without any pre-configured scope.",
           "type": "string",
           "const": "deny-send-friend-request",
@@ -4279,12 +5167,6 @@
           "type": "string",
           "const": "deny-set-active-hub",
           "markdownDescription": "Denies the set_active_hub command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the set_alliance_people_visible command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-set-alliance-people-visible",
-          "markdownDescription": "Denies the set_alliance_people_visible command without any pre-configured scope."
         },
         {
           "description": "Denies the set_badge_def_hidden command without any pre-configured scope.",
@@ -4359,12 +5241,6 @@
           "markdownDescription": "Denies the set_forum_require_tag command without any pre-configured scope."
         },
         {
-          "description": "Denies the set_home_hub_list command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-set-home-hub-list",
-          "markdownDescription": "Denies the set_home_hub_list command without any pre-configured scope."
-        },
-        {
           "description": "Denies the set_hub_listed command without any pre-configured scope.",
           "type": "string",
           "const": "deny-set-hub-listed",
@@ -4381,12 +5257,6 @@
           "type": "string",
           "const": "deny-set-pip-click-through",
           "markdownDescription": "Denies the set_pip_click_through command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the set_recovery_contacts command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-set-recovery-contacts",
-          "markdownDescription": "Denies the set_recovery_contacts command without any pre-configured scope."
         },
         {
           "description": "Denies the set_talk_power_cmd command without any pre-configured scope.",
@@ -4449,16 +5319,22 @@
           "markdownDescription": "Denies the soundboard_play_clip command without any pre-configured scope."
         },
         {
+          "description": "Denies the soundboard_save_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-soundboard-save-settings",
+          "markdownDescription": "Denies the soundboard_save_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the soundboard_set_clip_emoji command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-soundboard-set-clip-emoji",
+          "markdownDescription": "Denies the soundboard_set_clip_emoji command without any pre-configured scope."
+        },
+        {
           "description": "Denies the soundboard_upload_clip command without any pre-configured scope.",
           "type": "string",
           "const": "deny-soundboard-upload-clip",
           "markdownDescription": "Denies the soundboard_upload_clip command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the start_pairing_offer command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-start-pairing-offer",
-          "markdownDescription": "Denies the start_pairing_offer command without any pre-configured scope."
         },
         {
           "description": "Denies the start_whisper command without any pre-configured scope.",
@@ -4467,10 +5343,10 @@
           "markdownDescription": "Denies the start_whisper command without any pre-configured scope."
         },
         {
-          "description": "Denies the sticker_api command without any pre-configured scope.",
+          "description": "Denies the sticker_blocklist command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-sticker-api",
-          "markdownDescription": "Denies the sticker_api command without any pre-configured scope."
+          "const": "deny-sticker-blocklist",
+          "markdownDescription": "Denies the sticker_blocklist command without any pre-configured scope."
         },
         {
           "description": "Denies the sticker_collection_get command without any pre-configured scope.",
@@ -4485,22 +5361,100 @@
           "markdownDescription": "Denies the sticker_collection_update command without any pre-configured scope."
         },
         {
+          "description": "Denies the sticker_copy_to_pack command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sticker-copy-to-pack",
+          "markdownDescription": "Denies the sticker_copy_to_pack command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sticker_ensure_in_channel command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sticker-ensure-in-channel",
+          "markdownDescription": "Denies the sticker_ensure_in_channel command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sticker_hold command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sticker-hold",
+          "markdownDescription": "Denies the sticker_hold command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sticker_limits command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sticker-limits",
+          "markdownDescription": "Denies the sticker_limits command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sticker_pack_create command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sticker-pack-create",
+          "markdownDescription": "Denies the sticker_pack_create command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sticker_pack_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sticker-pack-delete",
+          "markdownDescription": "Denies the sticker_pack_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sticker_pack_rename command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sticker-pack-rename",
+          "markdownDescription": "Denies the sticker_pack_rename command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sticker_packs_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sticker-packs-list",
+          "markdownDescription": "Denies the sticker_packs_list command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sticker_remove command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sticker-remove",
+          "markdownDescription": "Denies the sticker_remove command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sticker_rename command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sticker-rename",
+          "markdownDescription": "Denies the sticker_rename command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sticker_stored_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sticker-stored-delete",
+          "markdownDescription": "Denies the sticker_stored_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sticker_stored_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sticker-stored-list",
+          "markdownDescription": "Denies the sticker_stored_list command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sticker_unblock command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sticker-unblock",
+          "markdownDescription": "Denies the sticker_unblock command without any pre-configured scope."
+        },
+        {
           "description": "Denies the sticker_upload command without any pre-configured scope.",
           "type": "string",
           "const": "deny-sticker-upload",
           "markdownDescription": "Denies the sticker_upload command without any pre-configured scope."
         },
         {
+          "description": "Denies the sticker_usage command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sticker-usage",
+          "markdownDescription": "Denies the sticker_usage command without any pre-configured scope."
+        },
+        {
           "description": "Denies the stop_whisper command without any pre-configured scope.",
           "type": "string",
           "const": "deny-stop-whisper",
           "markdownDescription": "Denies the stop_whisper command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the submit_rotation_request command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-submit-rotation-request",
-          "markdownDescription": "Denies the submit_rotation_request command without any pre-configured scope."
         },
         {
           "description": "Denies the submit_to_directory command without any pre-configured scope.",
@@ -4551,6 +5505,18 @@
           "markdownDescription": "Denies the switch_account command without any pre-configured scope."
         },
         {
+          "description": "Denies the sync_default_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sync-default-profile",
+          "markdownDescription": "Denies the sync_default_profile command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sync_saved_hubs command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sync-saved-hubs",
+          "markdownDescription": "Denies the sync_saved_hubs command without any pre-configured scope."
+        },
+        {
           "description": "Denies the synced_setting_get command without any pre-configured scope.",
           "type": "string",
           "const": "deny-synced-setting-get",
@@ -4561,6 +5527,12 @@
           "type": "string",
           "const": "deny-synced-setting-set",
           "markdownDescription": "Denies the synced_setting_set command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the take_dropped_identities command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-take-dropped-identities",
+          "markdownDescription": "Denies the take_dropped_identities command without any pre-configured scope."
         },
         {
           "description": "Denies the timeout_user_cmd command without any pre-configured scope.",
@@ -4653,10 +5625,22 @@
           "markdownDescription": "Denies the update_role_category command without any pre-configured scope."
         },
         {
+          "description": "Denies the upload_alliance_attachment command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-upload-alliance-attachment",
+          "markdownDescription": "Denies the upload_alliance_attachment command without any pre-configured scope."
+        },
+        {
           "description": "Denies the upload_attachment command without any pre-configured scope.",
           "type": "string",
           "const": "deny-upload-attachment",
           "markdownDescription": "Denies the upload_attachment command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the upload_cap command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-upload-cap",
+          "markdownDescription": "Denies the upload_cap command without any pre-configured scope."
         },
         {
           "description": "Denies the upload_file command without any pre-configured scope.",
@@ -4761,10 +5745,46 @@
           "markdownDescription": "Denies the voice_unmute_user_cmd command without any pre-configured scope."
         },
         {
+          "description": "Denies the vote_alliance_poll command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-vote-alliance-poll",
+          "markdownDescription": "Denies the vote_alliance_poll command without any pre-configured scope."
+        },
+        {
           "description": "Denies the vote_poll command without any pre-configured scope.",
           "type": "string",
           "const": "deny-vote-poll",
           "markdownDescription": "Denies the vote_poll command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the widget_create command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-widget-create",
+          "markdownDescription": "Denies the widget_create command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the widget_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-widget-list",
+          "markdownDescription": "Denies the widget_list command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the widget_preview command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-widget-preview",
+          "markdownDescription": "Denies the widget_preview command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the widget_remove command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-widget-remove",
+          "markdownDescription": "Denies the widget_remove command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the widget_update command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-widget-update",
+          "markdownDescription": "Denies the widget_update command without any pre-configured scope."
         },
         {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",

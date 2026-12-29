@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 import { useTranslation } from "react-i18next";
 
 export interface ConnectionStatusProps {
@@ -52,6 +53,15 @@ export function ConnectionStatus({
 }: ConnectionStatusProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  useCloseOnEscape(() => setOpen(false), open);
+  // A readout, not a dialog to finish: a click anywhere else puts it away.
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", away);
+    return () => document.removeEventListener("mousedown", away);
+  }, [open]);
 
   const rttBand = !connected ? "poor" : rttMs === null ? "fair" : band(rttMs, RTT_GOOD, RTT_FAIR);
   const label = !connected
@@ -61,7 +71,7 @@ export function ConnectionStatus({
       : `${rttMs} ms`;
 
   return (
-    <div className="conn-status">
+    <div className="conn-status" ref={wrap}>
       <button
         className={`conn-chip ${rttBand}`}
         onClick={() => setOpen((v) => !v)}

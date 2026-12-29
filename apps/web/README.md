@@ -74,7 +74,8 @@ entry point that implies a second hub — it talks to the one hub that
 served it, and cross-hub features that route through that hub (alliance
 channels, forum, alliance voice) all still work.
 
-A hub self-serving the client via `WAVVON_WEB_CLIENT_DIR` wants
+A hub hosting the client itself (`WAVVON_WEB_CLIENT`, a path to the
+directory or its `.tar.gz`, or an http(s) address of the archive) wants
 `dist-hub/`; a general web server or CDN hosting the client for users
 wants `dist/`. `check-hub-build` proves each build actually drops the
 other's screens rather than hiding them — it reads the emitted bundles,

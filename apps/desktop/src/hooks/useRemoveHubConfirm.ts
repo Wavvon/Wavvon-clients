@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { homeHubStatus } from "@wavvon/ui";
-import { fetchWithTimeout } from "../utils/fetchWithTimeout";
+import { readInfo } from "../utils/publicHub";
 import type { Hub } from "../types";
 
 interface Pending {
@@ -25,7 +25,7 @@ interface HubInfoPeek {
  *  desktop keeps no per-hub capability set, and this is one request at the one
  *  moment the answer is needed. A lookup that fails leaves the dialog silent
  *  on home hubs and offers no leave — both are the safe direction. */
-export function useRemoveHubConfirm(removeHub: (hubId: string) => Promise<void>) {
+export function useRemoveHubConfirm(removeHub: (hubId: string, leave?: boolean) => Promise<void>) {
   const [pending, setPending] = useState<Pending | null>(null);
   const [homeHub, setHomeHub] = useState<{ isHomeHub: boolean; isLast: boolean } | null>(null);
   const [canLeave, setCanLeave] = useState(false);
@@ -39,8 +39,7 @@ export function useRemoveHubConfirm(removeHub: (hubId: string) => Promise<void>)
     setPending({ hubId, hubName: hub?.hub_name ?? hub?.hub_url ?? hubId });
 
     if (hub?.hub_url) {
-      void fetchWithTimeout(`${hub.hub_url.replace(/\/+$/, "")}/info`)
-        .then((r) => r.json() as Promise<HubInfoPeek>)
+      void readInfo<HubInfoPeek>(hub.hub_url)
         .then((info) => {
           // Leaving drops the roles and the invite gate is "has no roles", so
           // on an invite-only hub the return that is free today stops being.
@@ -50,10 +49,10 @@ export function useRemoveHubConfirm(removeHub: (hubId: string) => Promise<void>)
         .catch(() => {});
     }
 
-    void invoke<{ hubs: string[] } | null>("get_home_hub_list")
-      .then((designation) => {
-        if (!designation) return;
-        setHomeHub(homeHubStatus(designation.hubs, hub?.hub_url ?? ""));
+    void invoke<string[]>("identity_home_hubs", { fresh: false })
+      .then((hubs) => {
+        if (hubs.length === 0) return;
+        setHomeHub(homeHubStatus(hubs, hub?.hub_url ?? ""));
       })
       .catch(() => {
         /* leave it null — the dialog then says nothing about home hubs */
@@ -72,8 +71,8 @@ export function useRemoveHubConfirm(removeHub: (hubId: string) => Promise<void>)
     if (!pending) return;
     const { hubId } = pending;
     clear();
-    await invoke("leave_hub", { hubId });
-  }, [pending]);
+    await removeHub(hubId, true);
+  }, [pending, removeHub]);
 
   const cancel = useCallback(clear, []);
 

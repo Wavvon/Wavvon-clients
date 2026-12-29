@@ -29,6 +29,7 @@ self.addEventListener("push", (event) => {
       tag: `${payload.kind}:${payload.channel_id || payload.conversation_id || ""}`,
       icon: meta && meta.icon,
       data: {
+        kind: payload.kind,
         hubId: meta && meta.hubId,
         url: meta && meta.url,
         channelId: payload.channel_id,
@@ -41,7 +42,7 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const d = event.notification.data || {};
-  const target = { type: "wavvon-push-open", hubId: d.hubId, channelId: d.channelId, conversationId: d.conversationId };
+  const target = { type: "wavvon-push-open", kind: d.kind, hubId: d.hubId, channelId: d.channelId, conversationId: d.conversationId };
   const appUrl = d.url || self.registration.scope.replace(/push\/.*$/, "");
   event.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });

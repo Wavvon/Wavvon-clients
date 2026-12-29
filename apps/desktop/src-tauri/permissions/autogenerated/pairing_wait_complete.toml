@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pairing-wait-complete"
+description = "Enables the pairing_wait_complete command without any pre-configured scope."
+commands.allow = ["pairing_wait_complete"]
+
+[[permission]]
+identifier = "deny-pairing-wait-complete"
+description = "Denies the pairing_wait_complete command without any pre-configured scope."
+commands.deny = ["pairing_wait_complete"]

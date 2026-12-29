@@ -122,6 +122,11 @@ export function buildInviteLink(hubUrl: string, inviteCode: string): string {
   return `${isLocal ? "http" : "https"}://${host}/join/${inviteCode}`;
 }
 
+/** Whether something is typed besides a scheme, so there is an address to ask. */
+export function hasHubAddress(raw: string): boolean {
+  return !/^(\w+:\/*)?$/.test(raw.trim());
+}
+
 export function parseHubInput(raw: string): HubInputResult | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
@@ -204,10 +209,11 @@ export function parseHubInput(raw: string): HubInputResult | null {
   // Plain hostname — normalise to https (http for localhost/loopback)
   const isLocal =
     trimmed.startsWith("localhost") || trimmed.startsWith("127.");
-  return {
-    hubUrl: `${isLocal ? "http" : "https"}://${trimmed}`,
-    inviteCode: "",
-  };
+  const withScheme = `${isLocal ? "http" : "https"}://${trimmed}`;
+  // A link copied without its scheme still carries its path or query: read
+  // it as the URL it is, so an invite keeps its code.
+  if (/[/?#]/.test(trimmed)) return parseHubInput(withScheme);
+  return { hubUrl: withScheme, inviteCode: "" };
 }
 
 /**
@@ -238,4 +244,34 @@ export function displayHubAddress(hubUrl: string): string {
   } catch {
     return hubUrl;
   }
+}
+
+export type InviteParamResult =
+  | { ok: true; hubUrl: string; inviteCode: string }
+  | { ok: false; reason: "malformed" | "scheme" | "no_code" };
+
+/**
+ * Read the `?invite=<full invite link>` parameter a client address can carry
+ * (`<client address>?invite=https://hub.example/join/<code>`). Only http(s)
+ * links are taken: the value comes from a link someone else wrote, so
+ * anything else is refused rather than guessed at. Returns null when the
+ * parameter is absent, so a normal page load is unaffected.
+ */
+export function inviteFromSearch(search: string): InviteParamResult | null {
+  const raw = new URLSearchParams(search).get("invite");
+  if (raw === null) return null;
+  const value = raw.trim();
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return { ok: false, reason: "malformed" };
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    return { ok: false, reason: "scheme" };
+  }
+  const parsed = parseHubInput(value);
+  if (!parsed) return { ok: false, reason: "malformed" };
+  if (!parsed.inviteCode) return { ok: false, reason: "no_code" };
+  return { ok: true, hubUrl: parsed.hubUrl, inviteCode: parsed.inviteCode };
 }

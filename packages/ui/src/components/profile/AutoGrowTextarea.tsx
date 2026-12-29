@@ -21,7 +21,9 @@ export const AutoGrowTextarea = forwardRef<HTMLTextAreaElement, {
    * to the ordinary bordered input/textarea styling (e.g. forum composers). */
   className?: string;
   style?: CSSProperties;
-}>(function AutoGrowTextarea({ value, onChange, placeholder, ariaLabel, id, maxLength, minHeight = 120, className = "profile-inline-input", style }, forwardedRef) {
+  /** Why nothing can be written here; shown in the field, which is disabled. */
+  disabledReason?: string;
+}>(function AutoGrowTextarea({ value, onChange, placeholder, ariaLabel, id, maxLength, minHeight = 120, className = "profile-inline-input", style, disabledReason }, forwardedRef) {
   const ref = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(forwardedRef, () => ref.current as HTMLTextAreaElement);
   useEffect(() => {
@@ -38,7 +40,9 @@ export const AutoGrowTextarea = forwardRef<HTMLTextAreaElement, {
       value={value}
       maxLength={maxLength}
       onChange={(e) => onChange(e.target.value)}
-      placeholder={placeholder}
+      placeholder={disabledReason ?? placeholder}
+      disabled={!!disabledReason}
+      title={disabledReason}
       aria-label={ariaLabel}
       style={{ fontSize: "var(--text-sm)", resize: "none", overflow: "hidden", minHeight, ...style }}
     />

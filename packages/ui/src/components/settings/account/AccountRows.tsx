@@ -12,8 +12,8 @@ export interface AccountRowData {
   /** The key to show and copy: the identity hubs know this account by. */
   publicKey: string;
   active: boolean;
-  /** Holds its master seed, so an exported file restores this identity (a
-   *  paired device holds a subkey, which would restore a different one). */
+  /** A `.wavvon-backup` can be written: it holds the identity id, the label
+   *  and the home hubs, never a key (identity-control-ux.md §9). */
   exportable: boolean;
 }
 

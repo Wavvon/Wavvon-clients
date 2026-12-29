@@ -23,6 +23,15 @@ export function classifyHubRefusal(status: number, message: string): HubRefusal 
   return { kind: "other", reason: message };
 }
 
+/** The i18n key for a join the hub refused in words the client knows, or
+ *  null to show the hub's own text. Matched as a substring: the web client
+ *  sees the hub's body, the desktop shell an error string wrapping it. */
+export function joinRefusalKey(e: unknown): string | null {
+  const text = String(e instanceof Error ? e.message : e);
+  if (text.includes("This hub requires an invite code")) return "hub.refused.reason_invite_required";
+  return null;
+}
+
 /** The owning hub of an alliance channel refused a visitor's voice grant
  *  because nothing the visitor's alliance roles hold there includes
  *  `voice.join`. Matched as a substring: the web client sees the hub's body,
@@ -31,10 +40,8 @@ export function isVoiceJoinNotGranted(e: unknown): boolean {
   return String(e instanceof Error ? e.message : e).includes("voice_join_not_granted");
 }
 
-/** The owning hub of an alliance channel refused a visitor's read (messages,
- *  forum posts, one post) because the visitor's alliance roles are not granted
- *  `messages.read` there. A closed channel, not a broken one; writing is a
- *  separate permission and may still be open. Matched like the voice one. */
-export function isAllianceReadNotGranted(e: unknown): boolean {
-  return String(e instanceof Error ? e.message : e).includes("alliance_read_not_granted");
+/** The hub that owns an allied channel did not answer the member's hub (503):
+ *  out of reach for now, not gone. */
+export function isAlliedHubUnreachable(e: unknown): boolean {
+  return String(e instanceof Error ? e.message : e).includes("allied_hub_unreachable");
 }

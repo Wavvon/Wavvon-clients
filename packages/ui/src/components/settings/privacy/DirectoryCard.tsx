@@ -106,13 +106,14 @@ export function DirectoryCard({ actions, homeHub, disabledReason }: {
         >
           <Switch label={t("settings.privacy.page.directory_toggle")} checked={on} disabled={!loaded || !!disabledReason} onChange={(v) => void toggle(v)} />
         </SettingsListRow>
-        {on && !disabledReason && (
-          <div className="st-field-grid">
+        {/* Read-only where it cannot be published from: shown, not hidden. */}
+        {on && (
+          <fieldset className="vs-fieldset st-field-grid" disabled={!!disabledReason}>
             <input type="text" maxLength={48} value={fields.name} placeholder={t("findable.name")} aria-label={t("findable.name")} onChange={set("name")} />
             <input type="text" maxLength={160} value={fields.tagline} placeholder={t("settings.privacy.page.directory_tagline")} aria-label={t("findable.tagline")} onChange={set("tagline")} />
             <input type="text" value={fields.tags} placeholder={t("findable.tags_placeholder")} aria-label={t("findable.tags")} onChange={set("tags")} />
             <input type="text" value={fields.languages} placeholder={t("findable.languages_placeholder")} aria-label={t("findable.languages")} onChange={set("languages")} />
-          </div>
+          </fieldset>
         )}
       </SettingsCard>
       {dialog}

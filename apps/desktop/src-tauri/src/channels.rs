@@ -1,37 +1,70 @@
-use crate::state::{active_session, active_ws_tx, AppState, WsCommand};
-use crate::types::ChannelInfo;
+use crate::hub_api::{plain_ok, typed_body};
+use crate::state::{active_api, active_ws_tx, AppState, WsCommand};
+use serde_json::Value;
 use tauri::State;
+use wavvon_sdk::generated::types::{
+    CreateChannelBody, ReorderChannelsBody, SetChannelVisibilityBody, UpdateChannelBody,
+};
 
+/// `PATCH /channels/{channel_id}` with the fields given; the answer is only
+/// checked for a refusal.
+async fn patch_channel(
+    state: &State<'_, AppState>,
+    channel_id: &str,
+    body: Value,
+) -> Result<(), String> {
+    let hub = active_api(state)?;
+    let body: UpdateChannelBody = typed_body(body)?;
+    hub.op_ok(|api| {
+        let (channel_id, body) = (channel_id.to_string(), body.clone());
+        async move {
+            api.update_channel()
+                .channel_id(channel_id)
+                .body(body)
+                .send()
+                .await
+        }
+    })
+    .await?;
+    Ok(())
+}
+
+/// The open hub's channels, or those of another joined hub.
 #[tauri::command]
-pub(crate) async fn list_channels(state: State<'_, AppState>) -> Result<Vec<ChannelInfo>, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    client
-        .get(format!("{hub_url}/channels"))
-        .bearer_auth(&token)
-        .send()
-        .await
-        .map_err(|e| format!("Failed: {e}"))?
+pub(crate) async fn list_channels(
+    hub_url: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<Value>, String> {
+    let hub = crate::state::api_or_active(&state, hub_url)?;
+    hub.op_ok(|api| async move { api.list_channels().send().await })
+        .await?
         .json()
-        .await
         .map_err(|e| format!("Invalid: {e}"))
+}
+
+/// What the other hubs of an alliance call `:name:`.
+#[tauri::command]
+pub(crate) async fn list_alliance_emojis(
+    alliance_id: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<Value>, String> {
+    active_api(&state)?
+        .op_ok(|api| {
+            let id = alliance_id.clone();
+            async move { api.list_alliance_emojis().alliance_id(id).send().await }
+        })
+        .await?
+        .json()
 }
 
 #[tauri::command]
 pub(crate) async fn list_hub_emojis(
     state: State<'_, AppState>,
 ) -> Result<Vec<serde_json::Value>, String> {
-    let (hub_url, token) = active_session(&state)?;
-    state
-        .http_client
-        .get(format!("{hub_url}/emojis"))
-        .bearer_auth(&token)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?
+    let hub = active_api(&state)?;
+    hub.op_ok(|api| async move { api.list_emojis().send().await })
+        .await?
         .json()
-        .await
-        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -46,24 +79,22 @@ pub(crate) async fn create_channel(
     spawner_name_template: Option<String>,
     nsfw: Option<bool>,
     state: State<'_, AppState>,
-) -> Result<ChannelInfo, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let client = state.http_client.clone();
-    crate::http::send_json(
-        client
-            .post(format!("{hub_url}/channels"))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({
-                "name": name,
-                "parent_id": parent_id,
-                "is_category": is_category,
-                "description": description,
-                "channel_type": channel_type,
-                "banner_url": banner_url,
-                "spawner_name_template": spawner_name_template,
-                "nsfw": nsfw.unwrap_or(false),
-            })),
-    )
+) -> Result<Value, String> {
+    let hub = active_api(&state)?;
+    let body: CreateChannelBody = typed_body(serde_json::json!({
+        "name": name,
+        "parent_id": parent_id,
+        "is_category": is_category,
+        "description": description,
+        "channel_type": channel_type,
+        "banner_url": banner_url,
+        "spawner_name_template": spawner_name_template,
+        "nsfw": nsfw.unwrap_or(false),
+    }))?;
+    hub.op_json::<Value, _, _, _, _>(|api| {
+        let body = body.clone();
+        async move { api.create_channel().body(body).send().await }
+    })
     .await
 }
 
@@ -73,16 +104,12 @@ pub(crate) async fn update_channel_description(
     description: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    crate::http::send_ok(
-        state
-            .http_client
-            .patch(format!("{hub_url}/channels/{channel_id}"))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({ "description": description })),
+    patch_channel(
+        &state,
+        &channel_id,
+        serde_json::json!({ "description": description }),
     )
-    .await?;
-    Ok(())
+    .await
 }
 
 #[tauri::command]
@@ -91,16 +118,7 @@ pub(crate) async fn rename_channel(
     name: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    crate::http::send_ok(
-        state
-            .http_client
-            .patch(format!("{hub_url}/channels/{channel_id}"))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({ "name": name })),
-    )
-    .await?;
-    Ok(())
+    patch_channel(&state, &channel_id, serde_json::json!({ "name": name })).await
 }
 
 #[tauri::command]
@@ -109,17 +127,13 @@ pub(crate) async fn move_channel(
     parent_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let body = serde_json::json!({ "parent_id": parent_id });
-    crate::http::send_ok(
-        state
-            .http_client
-            .patch(format!("{hub_url}/channels/{channel_id}"))
-            .bearer_auth(&token)
-            .json(&body),
+    // A null parent_id moves the channel to the top level.
+    patch_channel(
+        &state,
+        &channel_id,
+        serde_json::json!({ "parent_id": parent_id }),
     )
-    .await?;
-    Ok(())
+    .await
 }
 
 #[tauri::command]
@@ -130,18 +144,13 @@ pub(crate) async fn update_channel_appearance(
     custom_icon_svg: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let body =
-        serde_json::json!({ "icon": icon, "color": color, "custom_icon_svg": custom_icon_svg });
-    crate::http::send_ok(
-        state
-            .http_client
-            .patch(format!("{hub_url}/channels/{channel_id}"))
-            .bearer_auth(&token)
-            .json(&body),
+    // A null clears that part of the appearance.
+    patch_channel(
+        &state,
+        &channel_id,
+        serde_json::json!({ "icon": icon, "color": color, "custom_icon_svg": custom_icon_svg }),
     )
-    .await?;
-    Ok(())
+    .await
 }
 
 #[tauri::command]
@@ -150,16 +159,12 @@ pub(crate) async fn set_forum_require_tag(
     require_tag: bool,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    crate::http::send_ok(
-        state
-            .http_client
-            .patch(format!("{hub_url}/channels/{channel_id}"))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({ "forum_require_tag": require_tag })),
+    patch_channel(
+        &state,
+        &channel_id,
+        serde_json::json!({ "forum_require_tag": require_tag }),
     )
-    .await?;
-    Ok(())
+    .await
 }
 
 /// Seconds between one member's messages in this channel, 0 to turn slowmode off.
@@ -169,16 +174,12 @@ pub(crate) async fn set_channel_slowmode(
     secs: i32,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    crate::http::send_ok(
-        state
-            .http_client
-            .patch(format!("{hub_url}/channels/{channel_id}"))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({ "slowmode_secs": secs })),
+    patch_channel(
+        &state,
+        &channel_id,
+        serde_json::json!({ "slowmode_secs": secs }),
     )
-    .await?;
-    Ok(())
+    .await
 }
 
 #[tauri::command]
@@ -187,16 +188,7 @@ pub(crate) async fn set_channel_nsfw(
     nsfw: bool,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    crate::http::send_ok(
-        state
-            .http_client
-            .patch(format!("{hub_url}/channels/{channel_id}"))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({ "nsfw": nsfw })),
-    )
-    .await?;
-    Ok(())
+    patch_channel(&state, &channel_id, serde_json::json!({ "nsfw": nsfw })).await
 }
 
 /// Shown on arrival (channel-browse.md): `None` makes a channel inherit its
@@ -207,16 +199,12 @@ pub(crate) async fn set_channel_default_shown(
     default_shown: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    crate::http::send_ok(
-        state
-            .http_client
-            .patch(format!("{hub_url}/channels/{channel_id}"))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({ "default_shown": default_shown })),
+    patch_channel(
+        &state,
+        &channel_id,
+        serde_json::json!({ "default_shown": default_shown }),
     )
-    .await?;
-    Ok(())
+    .await
 }
 
 /// The member's own choice for one channel; `None` goes back to what the hub
@@ -227,17 +215,35 @@ pub(crate) async fn set_channel_visibility(
     shown: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let url = format!("{hub_url}/channels/{channel_id}/visibility");
-    let req = match shown {
-        Some(shown) => state
-            .http_client
-            .put(url)
-            .bearer_auth(&token)
-            .json(&serde_json::json!({ "shown": shown })),
-        None => state.http_client.delete(url).bearer_auth(&token),
-    };
-    crate::http::send_ok(req).await?;
+    let hub = active_api(&state)?;
+    match shown {
+        Some(shown) => {
+            let body = SetChannelVisibilityBody { shown };
+            hub.op_ok(|api| {
+                let (channel_id, body) = (channel_id.clone(), body.clone());
+                async move {
+                    api.set_channel_visibility()
+                        .channel_id(channel_id)
+                        .body(body)
+                        .send()
+                        .await
+                }
+            })
+            .await?;
+        }
+        None => {
+            hub.op_ok(|api| {
+                let channel_id = channel_id.clone();
+                async move {
+                    api.reset_channel_visibility()
+                        .channel_id(channel_id)
+                        .send()
+                        .await
+                }
+            })
+            .await?;
+        }
+    }
     Ok(())
 }
 
@@ -248,16 +254,12 @@ pub(crate) async fn set_channel_type(
     channel_type: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    crate::http::send_ok(
-        state
-            .http_client
-            .patch(format!("{hub_url}/channels/{channel_id}"))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({ "channel_type": channel_type })),
+    patch_channel(
+        &state,
+        &channel_id,
+        serde_json::json!({ "channel_type": channel_type }),
     )
-    .await?;
-    Ok(())
+    .await
 }
 
 #[tauri::command]
@@ -265,14 +267,12 @@ pub(crate) async fn reorder_channels(
     channel_ids: Vec<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    crate::http::send_ok(
-        state
-            .http_client
-            .post(format!("{hub_url}/channels/reorder"))
-            .bearer_auth(&token)
-            .json(&serde_json::json!({ "channel_ids": channel_ids })),
-    )
+    let hub = active_api(&state)?;
+    let body = ReorderChannelsBody { channel_ids };
+    hub.op_ok(|api| {
+        let body = body.clone();
+        async move { api.reorder_channels().body(body).send().await }
+    })
     .await?;
     Ok(())
 }
@@ -282,13 +282,11 @@ pub(crate) async fn delete_channel(
     channel_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    crate::http::send_ok(
-        state
-            .http_client
-            .delete(format!("{hub_url}/channels/{channel_id}"))
-            .bearer_auth(&token),
-    )
+    let hub = active_api(&state)?;
+    hub.op_ok(|api| {
+        let channel_id = channel_id.clone();
+        async move { api.delete_channel().channel_id(channel_id).send().await }
+    })
     .await?;
     Ok(())
 }
@@ -300,16 +298,6 @@ pub(crate) fn subscribe_channel(
 ) -> Result<(), String> {
     let tx = active_ws_tx(&state)?;
     tx.send(WsCommand::Subscribe(channel_id))
-        .map_err(|_| "WS closed".to_string())
-}
-
-#[tauri::command]
-pub(crate) fn unsubscribe_channel(
-    channel_id: String,
-    state: State<'_, AppState>,
-) -> Result<(), String> {
-    let tx = active_ws_tx(&state)?;
-    tx.send(WsCommand::Unsubscribe(channel_id))
         .map_err(|_| "WS closed".to_string())
 }
 
@@ -344,19 +332,22 @@ pub(crate) async fn patch_channel_banner_file(
     banner_file_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let resp = state
-        .http_client
-        .patch(format!("{hub_url}/channels/{channel_id}"))
-        .bearer_auth(&token)
-        .json(&serde_json::json!({ "banner_file_id": banner_file_id }))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
-    }
-    Ok(())
+    let hub = active_api(&state)?;
+    let body: UpdateChannelBody =
+        typed_body(serde_json::json!({ "banner_file_id": banner_file_id }))?;
+    plain_ok(
+        hub.op(|api| {
+            let (channel_id, body) = (channel_id.clone(), body.clone());
+            async move {
+                api.update_channel()
+                    .channel_id(channel_id)
+                    .body(body)
+                    .send()
+                    .await
+            }
+        })
+        .await,
+    )
 }
 
 #[tauri::command]
@@ -366,7 +357,7 @@ pub(crate) async fn patch_channel_banner_url(
     banner_file_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
+    let hub = active_api(&state)?;
     // Only Some fields go in the body — the hub clears the other banner
     // source column when one is set, so sending an absent field as null
     // would wipe it (same omitted-vs-null trap as update_role).
@@ -377,16 +368,64 @@ pub(crate) async fn patch_channel_banner_url(
     if let Some(id) = banner_file_id {
         body.insert("banner_file_id".into(), serde_json::Value::String(id));
     }
-    let resp = state
-        .http_client
-        .patch(format!("{hub_url}/channels/{channel_id}"))
-        .bearer_auth(&token)
-        .json(&serde_json::Value::Object(body))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !resp.status().is_success() {
-        return Err(resp.text().await.unwrap_or_default());
-    }
-    Ok(())
+    let body: UpdateChannelBody = typed_body(serde_json::Value::Object(body))?;
+    plain_ok(
+        hub.op(|api| {
+            let (channel_id, body) = (channel_id.clone(), body.clone());
+            async move {
+                api.update_channel()
+                    .channel_id(channel_id)
+                    .body(body)
+                    .send()
+                    .await
+            }
+        })
+        .await,
+    )
+}
+
+/// Everyone who can read a channel shared in an alliance, over every hub of it.
+#[tauri::command]
+pub(crate) async fn get_channel_members(
+    channel_id: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<Value>, String> {
+    let hub = active_api(&state)?;
+    let members: Vec<Value> = hub
+        .op_ok(|api| {
+            let channel_id = channel_id.clone();
+            async move {
+                api.list_channel_members()
+                    .channel_id(channel_id)
+                    .send()
+                    .await
+            }
+        })
+        .await?
+        .json()?;
+    Ok(members
+        .into_iter()
+        .map(|m| crate::admin::with_absolute_crest(m, hub.hub_url()))
+        .collect())
+}
+
+/// What the member may do in a channel, as the hub that owns it resolves it.
+#[tauri::command]
+pub(crate) async fn get_my_channel_permissions(
+    channel_id: String,
+    hub_url: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Value, String> {
+    crate::state::api_or_active(&state, hub_url)?
+        .op_ok(|api| {
+            let channel_id = channel_id.clone();
+            async move {
+                api.get_channel_my_permissions()
+                    .channel_id(channel_id)
+                    .send()
+                    .await
+            }
+        })
+        .await?
+        .json()
 }

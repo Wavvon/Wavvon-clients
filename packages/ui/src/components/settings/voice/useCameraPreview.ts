@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { BackgroundProcessor, type BackgroundMode } from "../../../utils/backgroundProcessor";
+import { errorText } from "../../../utils/hubErrorText";
 
 /**
  * A live preview of the chosen camera with the chosen background, for the
@@ -23,6 +24,10 @@ export function useCameraPreview(device: string, mode: BackgroundMode, source: s
   // Bumped by every stop: a getUserMedia that resolves after a newer start or
   // after unmount must release its camera instead of leaving it on.
   const genRef = useRef(0);
+  // The background chosen now: a camera that opens after the user picked one
+  // applies that choice, not the one the page opened with.
+  const chosen = useRef({ mode, source });
+  chosen.current = { mode, source };
 
   function show(stream: MediaStream | null) {
     if (!videoRef.current) return;
@@ -86,7 +91,7 @@ export function useCameraPreview(device: string, mode: BackgroundMode, source: s
         setBgActive(proc.activeMode !== "none");
         show(outRef.current);
       })
-      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+      .catch((e) => setError(errorText(e)));
   }
 
   async function start(devId: string) {
@@ -106,9 +111,9 @@ export function useCameraPreview(device: string, mode: BackgroundMode, source: s
       show(raw);
       setPreviewing(true);
       void refresh();
-      applyEffect(mode, source);
+      applyEffect(chosen.current.mode, chosen.current.source);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     }
   }
 

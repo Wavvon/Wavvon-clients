@@ -1,5 +1,4 @@
 import { findTreeNode, type TreeNode } from "@wavvon/core";
-import type { AllianceSharedChannel } from "../../types";
 
 // nested-channels-ux.md §2.2: cap the per-level indent so deep trees don't
 // eat the whole sidebar width, and let categories past DRILL_DEPTH be
@@ -36,38 +35,6 @@ export function resolveDrillInScope(tree: TreeNode[], focusedSubtreeId: string |
   return { roots: focusedRoot.children, depthOffset: focusedRoot.depth + 1 };
 }
 
-export interface AllianceFlatNode {
-  channel: AllianceSharedChannel;
-  depth: number;
-}
-
-/**
- * Builds a well-rooted forest from an alliance's shared-channel list
- * (roots = entries whose parent isn't itself in the set — either
- * parent_id is null, or it points at an entry the server didn't include,
- * e.g. filtered out as already-local). Order within each parent is
- * preserved as returned by the server.
- */
-export function flattenAllianceChannels(entries: AllianceSharedChannel[]): AllianceFlatNode[] {
-  const ids = new Set(entries.map((e) => e.channel_id));
-  const byParent = new Map<string | null, AllianceSharedChannel[]>();
-  for (const e of entries) {
-    const parentKey = e.parent_id && ids.has(e.parent_id) ? e.parent_id : null;
-    const list = byParent.get(parentKey) ?? [];
-    list.push(e);
-    byParent.set(parentKey, list);
-  }
-  const result: AllianceFlatNode[] = [];
-  function walk(parentId: string | null, depth: number) {
-    for (const e of byParent.get(parentId) ?? []) {
-      result.push({ channel: e, depth });
-      walk(e.channel_id, depth + 1);
-    }
-  }
-  walk(null, 0);
-  return result;
-}
-
 export type DragIntent = "before" | "after" | "nest";
 
 /** Edge-zone ratio (nested-channels-ux.md drag&drop fix): dropping in the
@@ -100,26 +67,4 @@ export function computeDragIntent(
   if (relative < EDGE_ZONE_RATIO) return "before";
   if (relative > 1 - EDGE_ZONE_RATIO) return "after";
   return "nest";
-}
-
-export function allianceChannelIcon(c: AllianceSharedChannel): string {
-  if (c.is_category) return "📁";
-  switch (c.channel_type) {
-    case "forum": return "💬";
-    case "banner": return "🖼️";
-    case "spawner": return "🎙️";
-    case "voice": return "🔊";
-    default: return "#";
-  }
-}
-
-export function allianceChannelSelectable(c: AllianceSharedChannel): boolean {
-  if (c.is_category) return false;
-  return c.channel_type === "text" || c.channel_type === "forum" || c.channel_type === "voice";
-}
-
-// The hub mints and redeems an alliance voice grant only for a voice channel
-// (not_a_voice_space), so the join belongs on voice rows and nowhere else.
-export function allianceChannelOffersVoiceJoin(c: AllianceSharedChannel): boolean {
-  return !c.is_category && c.channel_type === "voice";
 }

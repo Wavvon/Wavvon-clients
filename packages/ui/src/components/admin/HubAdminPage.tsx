@@ -1,3 +1,4 @@
+import { Avatar } from "../Avatar";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Channel } from "@wavvon/core";
@@ -12,7 +13,8 @@ import { HubIconsSection, type HubIconsSectionActions } from "./HubIconsSection"
 import { EmojiPage, type HubEmojiActions } from "./EmojiPage";
 import { SurveyPage, type SurveyAdminSectionActions } from "./SurveyPage";
 import type { JoinFormActions } from "./JoinFormBox";
-import { RequestsPage, type RecoveryQueueActions } from "./RequestsPage";
+import { RequestsPage, waitingRecoveries, type RecoveryQueueActions } from "./RequestsPage";
+import type { RecoveryAdminTextActions } from "./RecoveryAdminTextSection";
 import { RolesSection, type RolesSectionActions } from "./RolesSection";
 import type { MemberRoleManagerActions } from "./memberRoleActions";
 import { MembersPage } from "./MembersPage";
@@ -28,6 +30,7 @@ import { SoundboardAdminSection, type SoundboardAdminSectionActions } from "./So
 import { StickersPage, type StickerPacksActions, type StickerSettingsActions } from "./StickersPage";
 import type { StickerStorageActions } from "./StickerStorageSection";
 import { AttachmentSettingsSection, type AttachmentSettingsActions } from "./AttachmentSettingsSection";
+import { InviteClientsSection, type InviteClientsActions } from "./InviteClientsSection";
 import { HubVisibilityPage, type HubDirectoryListing } from "./HubVisibilityPage";
 import type { WidgetActions } from "./widgets/widgetModel";
 import { HubThemeLanguagesPage, type HubLanguagesActions } from "./HubThemeLanguagesPage";
@@ -41,6 +44,7 @@ import { ReportsPage, groupReports, type ContentReportsActions, type BanlistFlag
 import { BansPage, type FederatedBanlistActions } from "./BansPage";
 import { RaidPage, type LockdownActions } from "./RaidPage";
 import type { NameSource } from "./useNames";
+import { errorText } from "../../utils/hubErrorText";
 
 export type { MemberAction } from "./MembersPage";
 import type { MemberAction } from "./MembersPage";
@@ -60,11 +64,15 @@ export interface HubAdminPageProps {
   onClose: () => void;
 
   hubName: string;
+  /** The name in the hub list: someone who may only answer requests is refused the settings. */
+  joinedHubName: string;
   onHubNameChange: (v: string) => void;
   hubDescription: string;
   onHubDescriptionChange: (v: string) => void;
   hubIcon: string;
   onHubIconChange: (v: string) => void;
+  /** The hub's key: a hub without an image gets the same tile everywhere, seeded by it. */
+  hubId: string;
   /** Present when the hub serves `hub.landing` and the viewer may change its
    *  settings: identity is then edited on a preview of the invite landing. */
   inviteLandingActions?: InviteLandingActions;
@@ -210,6 +218,8 @@ export interface HubAdminPageProps {
   };
   /** Present only on a hub advertising `attachments.stored`, for a viewer holding `hub.settings`. */
   attachmentSettingsActions?: AttachmentSettingsActions;
+  /** "Open with...": present only on a hub advertising `invite.clients`, for a viewer holding `hub.settings`. */
+  inviteClientsActions?: InviteClientsActions;
   /** Present only on a hub advertising `hub.widgets`, for a viewer holding `hub.settings`. */
   widgetActions?: WidgetActions;
   /** Present only on a hub advertising `hub.themes`, for a viewer holding `hub.appearance`. */
@@ -262,6 +272,9 @@ export interface HubAdminPageProps {
   boundSeatsApproved?: boolean;
   /** The recovery requests waiting for an admin, in Richieste; absent for anyone who cannot decide them. */
   recoveryQueue?: RecoveryQueueActions;
+  /** Present on a hub advertising `recovery.admin.guardiantext` when the
+   *  viewer may change its settings: the admins' own words on how they decide. */
+  recoveryAdminTextActions?: RecoveryAdminTextActions;
 }
 
 export function HubAdminPage(props: HubAdminPageProps) {
@@ -373,7 +386,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
   useEffect(() => {
     if (!hasRecoveryQueue) return;
     let stale = false;
-    listRecoveryRef.current?.().then((r) => { if (!stale) setRecoveryCount(r.length); }, () => {});
+    listRecoveryRef.current?.().then((r) => { if (!stale) setRecoveryCount(waitingRecoveries(r)); }, () => {});
     return () => { stale = true; };
   }, [hasRecoveryQueue]);
   const listReportsRef = useRef(mod?.reports.listReports);
@@ -453,7 +466,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
             const { listing } = await directoryInvite();
             await republish(listing?.invite_code ?? null);
           } catch (e) {
-            throw new Error(t("hub.admin.visibility.republish_failed", { error: e instanceof Error ? e.message : String(e) }));
+            throw new Error(t("hub.admin.visibility.republish_failed", { error: errorText(e) }));
           }
         }
       : null;
@@ -476,6 +489,9 @@ export function HubAdminPage(props: HubAdminPageProps) {
   const widgetReason = props.widgetActions
     ? undefined
     : !props.hubSupports("hub.widgets") ? noCap : needs("hub.settings") ?? noCap;
+  const inviteClientsReason = props.inviteClientsActions
+    ? undefined
+    : !props.hubSupports("invite.clients") ? noCap : needs("hub.settings") ?? noCap;
   const themeReason = props.hubThemeActions
     ? undefined
     : !props.hubSupports("hub.themes") ? noCap : needs("hub.appearance") ?? noCap;
@@ -490,9 +506,9 @@ export function HubAdminPage(props: HubAdminPageProps) {
     theme: both(themeReason, languagesReason),
     visibility: both(directoryReason, widgetReason),
     entry: needs("hub.admission"),
-    invites: needs("invites.manage"),
+    invites: needs("invites.manage", "hub.settings"),
     survey: needs("surveys.manage"),
-    requests: needs("hub.admission"),
+    requests: needs("hub.admission", "identity.recovery.approve"),
     members: needs("members.read"),
     roles: props.canManageRoles ? undefined : needs("roles.manage"),
     badges: needs("badges.manage"),
@@ -509,7 +525,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
     attachments: needs("hub.settings"),
     channelicons: needs("hub.appearance"),
     alliances: showAlliances ? undefined : needs("alliances.manage", "roles.manage"),
-    otherhubs: props.crestPolicyActions ? undefined : needs("hub.settings"),
+    otherhubs: props.crestPolicyActions ? undefined : needs("hub.settings", "badges.manage"),
     programs: (props.programsActions && props.canManageRoles) || (can("invites.manage") && props.supportsBoundInvites)
       ? undefined
       : programPerms.length === 0 ? noCap : needs(...programPerms),
@@ -521,11 +537,11 @@ export function HubAdminPage(props: HubAdminPageProps) {
     { requests: props.pendingMembers.length + recoveryCount, reports: reportCount },
     {
       card: [t("hub.admin.overview.name"), t("hub.admin.overview.description"), t("hub.admin.overview.icon"), t("hub.admin.landing.background"), t("hub.admin.landing.languages"), t("hub.admin.landing.tags"), t("hub.admin.card.button"), t("hub.admin.card.adult")],
-      behaviour: [t("hub.admin.behaviour.timezone"), t("hub.admin.behaviour.birthdays"), t("hub.admin.behaviour.name_colors"), t("hub.admin.behaviour.afk_channel"), t("hub.admin.behaviour.max_depth")],
+      behaviour: [t("hub.admin.behaviour.timezone"), t("hub.admin.behaviour.birthdays"), t("hub.admin.behaviour.name_colors"), t("hub.admin.behaviour.afk_channel"), t("hub.admin.behaviour.max_depth"), ...(props.recoveryAdminTextActions ? [t("hub.admin.recovery_text.title")] : [])],
       theme: [t("hub.admin.look.theme_section"), t("translations.new_link")],
       visibility: [t("hub.admin.visibility.directory"), t("hub.admin.visibility.list"), t("hub.admin.visibility.share"), t("hub.admin.visibility.widget"), t("hub.admin.widgets.code"), t("hub.admin.widgets.new")],
       entry: [t("hub.admin.entry.min_level"), t("hub.admin.join.challenge"), t("hub.admin.join.lobby"), t("hub.admin.join.welcome"), t("hub.admin.entry.approval"), t("hub.admin.join.cert_hubs"), t("hub.admin.join.cert_types"), t("hub.admin.join.cert_invite"), t("hub.admin.join.others")],
-      invites: [t("hub.admin.join.invites.code"), t("hub.admin.join.invites.uses"), t("hub.admin.join.invites.expires"), t("hub.admin.join.invites.role"), t("hub.admin.join.invites.bound"), t("hub.admin.join.invites.default_role")],
+      invites: [t("hub.admin.join.invites.code"), t("hub.admin.join.invites.uses"), t("hub.admin.join.invites.expires"), t("hub.admin.join.invites.role"), t("hub.admin.join.invites.bound"), t("hub.admin.join.invites.default_role"), t("hub.admin.invite_clients.title")],
       survey: [t("hub.admin.join.survey.before_toggle"), t("hub.admin.join.survey.after_toggle")],
       bans: [t("hub.admin.mod.bans.ours"), t("hub.admin.mod.bans.lists"), t("hub.admin.mod.bans.exceptions"), t("hub.admin.mod.bans.publish")],
       reports: [t("hub.admin.mod.reports.messages_label"), t("hub.admin.mod.reports.listed_label")],
@@ -585,6 +601,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
             name={props.hubName}
             description={props.hubDescription}
             icon={props.hubIcon}
+            hubId={props.hubId}
             onNameChange={edit(props.onHubNameChange)}
             onDescriptionChange={edit(props.onHubDescriptionChange)}
             onIconChange={edit(props.onHubIconChange)}
@@ -611,8 +628,10 @@ export function HubAdminPage(props: HubAdminPageProps) {
             onAfkTimeoutSecsChange={edit(props.onAfkTimeoutSecsChange)}
             maxChannelDepth={props.maxChannelDepth}
             onMaxChannelDepthChange={edit(props.onMaxChannelDepthChange)}
+            recoveryText={props.recoveryAdminTextActions}
           />
         )}
+
         {section === "admission" && (
           <RequestsPage
             pending={props.pendingMembers}
@@ -624,6 +643,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
             hubName={props.memberHistory?.hubName}
             names={names}
             recovery={props.recoveryQueue}
+            admissionLocked={needs("hub.admission")}
             onLoaded={setRecoveryCount}
           />
         )}
@@ -641,7 +661,12 @@ export function HubAdminPage(props: HubAdminPageProps) {
         )}
 
         {section === "other-hubs" && (
-          <OtherHubsPage crest={props.crestPolicyActions} badges={props.serverTagsActions} />
+          <OtherHubsPage
+            crest={props.crestPolicyActions}
+            crestReason={props.hubSupports("hub.crest") ? needs("hub.settings") ?? noCap : noCap}
+            badges={props.serverTagsActions}
+            badgesReason={needs("badges.manage")}
+          />
         )}
         {section === "programs" && (
           <ProgramsPage
@@ -699,7 +724,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
           />
         )}
 
-        {section === "invites" && (
+        {section === "invites" && can("invites.manage") && (
           <InviteManager
             invites={props.invites}
             usedBy={invitesInUse}
@@ -714,13 +739,17 @@ export function HubAdminPage(props: HubAdminPageProps) {
           />
         )}
 
+        {section === "invites" && (
+          <InviteClientsSection actions={props.inviteClientsActions} disabledReason={inviteClientsReason} />
+        )}
+
         {section === "roles" && <RolesSection key={roleToOpen ?? "list"} initialOpenId={roleToOpen} actions={props.rolesActions} myMaxPriority={props.myMaxPriority} members={props.members} onMemberRolesChanged={props.onMemberRolesChanged} emojisPermission={props.emojisPermission} />}
 
         {section === "integrations" && (
           <section>
             <h1>{t("settings.menu.hub.integrations")}</h1>
             <p className="st-lead">{t("hub.admin.links.integrations.lead")}</p>
-            {can("webhooks.incoming.manage") && <WebhooksSection channels={props.channels} actions={props.webhookActions} />}
+            {can("webhooks.incoming.manage") && <WebhooksSection channels={props.channels} actions={props.webhookActions} hubUrl={props.activeHubUrl} />}
             {can("webhooks.outgoing.manage") && props.outgoingWebhookActions && (
               <OutgoingWebhooksSection channels={props.channels} actions={props.outgoingWebhookActions} />
             )}
@@ -830,14 +859,13 @@ export function HubAdminPage(props: HubAdminPageProps) {
     );
   }
 
-  const iconNode = props.hubIcon
-    ? <img className="settings-menu-hub-icon" src={props.hubIcon} alt="" />
-    : <span className="settings-menu-hub-icon placeholder" aria-hidden="true" />;
+  const menuName = props.hubName || props.joinedHubName;
+  const iconNode = <Avatar src={props.hubIcon || null} name={menuName} pubkey={props.hubId} size={26} />;
   return (
     <DraftProvider value={drafts.register}>
     <DraftFlashContext.Provider value={drafts.state.flash}>
     <SettingsShell
-      header={<>{iconNode}<span className="settings-menu-hub-name">{props.hubName}</span></>}
+      header={<>{iconNode}<span className="settings-menu-hub-name">{menuName}</span></>}
       groups={groups}
       active={active}
       onSelect={props.onTab}

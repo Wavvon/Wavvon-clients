@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { passphraseStrength, PASSPHRASE_STRENGTH_KEY } from "../../utils/passphraseStrength";
 import { IdentityModal } from "./IdentityModal";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 /**
  * Exporting one identity to an encrypted .wavvon-backup file: a passphrase,
@@ -63,7 +64,7 @@ export function ExportIdentityModal({ label, onExport, onClose }: {
           onChange={(e) => setConfirm(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") void submit(); }}
         />
-        {error && <p className="error-text">{error}</p>}
+        {error && <p className="error-text">{hubErrorText(error)}</p>}
         <div className="export-identity-actions">
           <button type="button" className="btn-secondary" onClick={onClose}>{t("modal.cancel")}</button>
           <button type="button" className="btn-primary" onClick={() => void submit()} disabled={working}>

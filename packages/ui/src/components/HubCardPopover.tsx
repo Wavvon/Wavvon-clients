@@ -3,14 +3,11 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useCloseOnEscape } from "../hooks/useCloseOnEscape";
 import type { WornCrest } from "../types";
-import type { GetJson } from "../utils/crest";
 import { loadHubCard, type HubCardData } from "../utils/hubCard";
 import { HubCard } from "./HubCard";
 
 /** What the app gives a crest so a click can open its hub's card. */
 export interface HubCardActions {
-  /** A public JSON read; null for a 404 or a failure. */
-  getJson: GetJson;
   isJoined: (hubUrl: string) => boolean;
   open: (hubUrl: string) => void;
   /** Starts joining; an application is asked for by the join flow itself. */
@@ -44,7 +41,7 @@ export function HubCardPopover({ crest, anchor, actions, onClose }: {
 
   useEffect(() => {
     let live = true;
-    loadHubCard(hubUrl, actions.getJson).then((data) => {
+    loadHubCard(hubUrl).then((data) => {
       if (!live) return;
       if (data) lastSeen.set(hubUrl, data);
       setLoaded(data ?? "failed");
@@ -52,7 +49,7 @@ export function HubCardPopover({ crest, anchor, actions, onClose }: {
     return () => {
       live = false;
     };
-  }, [hubUrl, actions]);
+  }, [hubUrl]);
   const state = loaded === null ? null
     : loaded === "failed" ? { data: lastSeen.get(hubUrl) ?? fromCrest(crest), unverified: true }
     : { data: loaded, unverified: false };

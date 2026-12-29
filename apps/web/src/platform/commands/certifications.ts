@@ -1,30 +1,11 @@
-import { rawFetch, hubFetch } from "../http";
+import type { MyCertification as Certification } from "@wavvon/ui";
+import { hubCall } from "../http";
+import { readInfo, readPublic } from "../publicHub";
 import { loadSavedHubs } from "../storage";
 import { getScoped, setScoped } from "../../utils/accountScope";
 import { loadIdentity } from "../../identity/store";
-import { publicKeyHex } from "@wavvon/core";
 
-export interface Certification {
-  payload: {
-    subject_kind: string;
-    issuer_pubkey: string;
-    issuer_url: string;
-    subject_pubkey: string;
-    member_since: number;
-    standing: "good" | "revoked";
-    pow_level: number | null;
-    issued_at: number;
-    expires_at: number;
-    capabilities: string[];
-    // Achievement badge fields (present → this cert is a named badge).
-    label?: string | null;
-    description?: string | null;
-    icon?: string | null;
-  };
-  signature: string;
-  /** Which hub this cert was read from (client-side annotation). */
-  hub_url?: string;
-}
+export type { MyCertification as Certification } from "@wavvon/ui";
 
 /** Admin: grant a named achievement badge to a member on the active hub. */
 export async function grantUserBadge(
@@ -33,10 +14,10 @@ export async function grantUserBadge(
   description?: string,
   icon?: string,
 ): Promise<void> {
-  await hubFetch(`/admin/certs/${subjectPubkey}/badge`, {
-    method: "POST",
-    body: JSON.stringify({ label, description: description || null, icon: icon || null }),
-  });
+  await hubCall((rest) => rest.POST("/admin/certs/{pubkey}/badge", {
+    params: { path: { pubkey: subjectPubkey } },
+    body: { label, description: description || undefined, icon: icon || undefined },
+  }));
 }
 
 // A member's own earned certifications, read from every saved hub (the
@@ -46,8 +27,8 @@ export async function grantUserBadge(
 // the list is how a member refreshes it. Mirrors the desktop `fetch_my_certs`.
 export async function listMyCertifications(myPubkey: string): Promise<Certification[]> {
   const identity = await loadIdentity();
-  const accountId = identity ? publicKeyHex(identity.seed_hex) : null;
-  const ownSubject = identity && (identity.subkey_cert?.master_pubkey ?? accountId) === myPubkey;
+  const accountId = identity?.id ?? null;
+  const ownSubject = accountId === myPubkey;
   const lists = await Promise.all(
     loadSavedHubs().map(async (hub) => {
       if (ownSubject && accountId) {
@@ -55,7 +36,8 @@ export async function listMyCertifications(myPubkey: string): Promise<Certificat
         return (loadCertCopy(accountId)[hub.hub_url] ?? []).map((c) => ({ ...c, hub_url: hub.hub_url }));
       }
       try {
-        const certs = (await (await rawFetch(`${hub.hub_url}/identity/${myPubkey}/certs`)).json()) as Certification[];
+        const certs = await readPublic<Certification[]>(hub.hub_url, (h) =>
+          h.GET("/identity/{pubkey}/certs", { params: { path: { pubkey: myPubkey } } }));
         return certs.map((c) => ({ ...c, hub_url: hub.hub_url }));
       } catch {
         // Skip unreachable hubs — surface the rest.
@@ -90,7 +72,7 @@ function loadCertCopy(accountId: string): CertCopy {
 export async function refreshCertCopy(hubUrl: string, subject: string, accountId: string): Promise<void> {
   let certs: unknown;
   try {
-    certs = await (await rawFetch(`${hubUrl}/identity/${subject}/certs`)).json();
+    certs = await readPublic<unknown>(hubUrl, (h) => h.GET("/identity/{pubkey}/certs", { params: { path: { pubkey: subject } } }));
   } catch {
     return;
   }
@@ -124,9 +106,7 @@ export async function presentableCertifications(
   accountId: string,
 ): Promise<Certification[]> {
   type Info = { cert_requirement?: { trusted_issuers?: string[]; trusted_types?: { issuer: string }[] } | null };
-  const info = await rawFetch(`${authUrl}/info`)
-    .then((r) => r.json() as Promise<Info>)
-    .catch(() => null);
+  const info = await readInfo<Info>(authUrl).catch(() => null);
   const req = info?.cert_requirement;
   const trusted = [...(req?.trusted_issuers ?? []), ...(req?.trusted_types ?? []).map((t) => t.issuer)];
   if (trusted.length === 0) return [];

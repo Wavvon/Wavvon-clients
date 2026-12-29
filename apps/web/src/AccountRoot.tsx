@@ -2,6 +2,15 @@ import { useEffect, useState } from "react";
 import App from "./App";
 import { getActiveAccountId, setInPlaceSwitchHandler } from "@identity/index";
 import { resetHubSessions } from "@platform";
+import { closeVisits } from "./platform/allianceVisit";
+import { sendIds } from "@wavvon/core";
+import { getScoped, setScoped } from "./utils/accountScope";
+
+const UNSENT_IDS = "wavvon.unsentIds";
+const unsentIds = (accountId: string | null) => ({
+  read: () => getScoped(UNSENT_IDS, accountId),
+  write: (v: string) => setScoped(UNSENT_IDS, v, accountId),
+});
 
 // Account switching is a key-remount, not a page reload: changing App's
 // `key` unmounts the outgoing account's whole tree (App's own unmount effect
@@ -11,12 +20,18 @@ import { resetHubSessions } from "@platform";
 // sessions in platform/session.ts) don't get that for free, so the handler
 // below closes them out explicitly before the remount.
 export default function AccountRoot() {
-  const [activeAccountId, setActiveAccountIdState] = useState<string | null>(() => getActiveAccountId());
+  const [activeAccountId, setActiveAccountIdState] = useState<string | null>(() => {
+    const id = getActiveAccountId();
+    sendIds.keepIn(unsentIds(id));
+    return id;
+  });
   const [pendingInitialView, setPendingInitialView] = useState<"settings-account" | undefined>(undefined);
 
   useEffect(() => {
     setInPlaceSwitchHandler(({ id, returnTo }) => {
+      closeVisits();
       resetHubSessions();
+      sendIds.keepIn(unsentIds(id));
       setPendingInitialView(returnTo);
       setActiveAccountIdState(id);
     });

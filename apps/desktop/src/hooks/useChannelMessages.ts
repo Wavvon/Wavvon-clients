@@ -1,14 +1,16 @@
+import { forumUnread, type ForumNews } from "@wavvon/ui";
 import { useState, useRef, useEffect, type RefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { playMentionPing, playSound, slowmodeRetryAfter } from "@wavvon/core";
+import { canOpenChannel, playMentionPing, playSound, slowmodeRetryAfter, fileKey, newId, sendIds, withSent } from "@wavvon/core";
 import { saveDraft, loadDraft, clearDraft } from "../utils/drafts";
 import { MAX_ATTACHMENT_BYTES } from "../constants";
-import { addressedToMe, askConfirm, firstUnreadId as findFirstUnread, notifyDelivery, readFileAsB64, useOlderPages, usePendingFiles, type PendingFilesState, type SelectedAllianceChannel } from "@wavvon/ui";
+import { toggleReaction as reactionsAfter, resyncMessages, takeText, addressedToMe, askConfirm, firstUnreadId as findFirstUnread, notifyDelivery, readFileAsB64, useJumpToMessage, useOlderPages, usePendingFiles, type PendingFilesState } from "@wavvon/ui";
 import { uploadAttachment } from "../utils/uploadAttachment";
 import { listenerScope } from "../utils/listenerScope";
-import type { Channel, Message, Attachment, AllianceInfo, AllianceSharedChannel, NotifyMode, PresenceStatus } from "../types";
+import type { Channel, Message, Attachment, NotifyMode, PresenceStatus } from "../types";
 import i18n from "@wavvon/i18n";
+import { MENTION_PING_KEY } from "./useSyncedLocal";
 
 export interface ChannelMessagesParams {
   activeHubIdRef: RefObject<string | null>;
@@ -20,6 +22,8 @@ export interface ChannelMessagesParams {
   hubsRef: RefObject<{ hub_id: string; hub_name: string }[]>;
   selectedChannelIdRef: RefObject<string | null>;
   myPresenceRef: RefObject<{ status: PresenceStatus }>;
+  /** "away": the page of a hub that is away covers the open channel. */
+  view: "channels" | "dms" | "away";
   effectiveNotifyMode: (hubId: string, channelId: string) => NotifyMode;
   bumpUnread: (hubId: string, channelId: string, mention?: boolean) => void;
   clearUnread: (hubId: string, channelId: string) => void;
@@ -28,17 +32,9 @@ export interface ChannelMessagesParams {
   clearAllTyping: () => void;
   setError: (msg: string) => void;
   setToast: (msg: string) => void;
-  /** Your own message reached the hub (text, voice note or sticker). */
-  onMessageSent?: () => void;
-  // The alliance axis lives in useAlliances (packages/ui) on both clients;
-  // this hook only wires it to the composer and the channel selection.
-  selectedAllianceChannel: SelectedAllianceChannel | null;
-  allianceMessages: Message[];
-  setSelectedAllianceChannel: React.Dispatch<React.SetStateAction<SelectedAllianceChannel | null>>;
-  setAllianceMessages: React.Dispatch<React.SetStateAction<Message[]>>;
-  clearSelectedAllianceChannel: () => void;
-  selectSharedAllianceChannel: (alliance: AllianceInfo, ch: AllianceSharedChannel) => Promise<void>;
-  sendAllianceMessage: (content: string) => Promise<boolean>;
+  /** Opens an ally's channel on its own hub when the member is in that one
+   *  too; false when it is to be used from here. */
+  openAtOwner: (channel: Channel) => Promise<boolean>;
 }
 
 export interface ChannelMessagesReturn {
@@ -46,8 +42,6 @@ export interface ChannelMessagesReturn {
   setMessages: React.Dispatch<React.SetStateAction<Message[]>>;
   inputText: string;
   setInputText: (v: string) => void;
-  pendingAttachments: Attachment[];
-  setPendingAttachments: React.Dispatch<React.SetStateAction<Attachment[]>>;
   pendingFiles: PendingFilesState;
   replyTarget: Message | null;
   setReplyTarget: React.Dispatch<React.SetStateAction<Message | null>>;
@@ -65,25 +59,22 @@ export interface ChannelMessagesReturn {
   searchOpen: boolean;
   setSearchOpen: React.Dispatch<React.SetStateAction<boolean>>;
   selectedChannel: Channel | null;
-  selectedAllianceChannel: SelectedAllianceChannel | null;
-  allianceMessages: Message[];
+  /** Follows a change of the open channel itself, not of which one is open. */
+  setSelectedChannel: React.Dispatch<React.SetStateAction<Channel | null>>;
+  /** Reads the open channel again, for whoever knows something was missed. */
+  refreshOpenChannel: () => Promise<void>;
   mentionPingEnabled: boolean;
   setMentionPingEnabled: (v: boolean) => void;
   selectChannel: (channel: Channel) => Promise<void>;
-  selectAllianceChannel: (alliance: AllianceInfo, ch: AllianceSharedChannel) => Promise<void>;
   clearSelectedChannel: () => void;
-  setSelectedAllianceChannel: React.Dispatch<React.SetStateAction<SelectedAllianceChannel | null>>;
-  setAllianceMessages: React.Dispatch<React.SetStateAction<Message[]>>;
   handleSend: () => Promise<void>;
   handleSendSticker: (channelId: string, stickerId: string) => Promise<void>;
   handleSendVoice: (file: File) => Promise<void>;
-  handleSendAllianceMessage: () => Promise<void>;
   startEditingMessage: (m: Message) => void;
   cancelEditingMessage: () => void;
   handleSaveEditedMessage: () => Promise<void>;
   handleDeleteMessage: (messageId: string) => Promise<void>;
   toggleReaction: (messageId: string, emoji: string) => Promise<void>;
-  attachFiles: (files: FileList | null) => Promise<void>;
   handleKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => void;
   scrollToMessage: (id: string) => void;
   markUnread: (message: Message) => Promise<void>;
@@ -107,7 +98,6 @@ type PendingNotifEntry = {
 };
 
 export function useChannelMessages({
-  onMessageSent,
   activeHubIdRef,
   publicKeyRef,
   myDisplayNameRef,
@@ -116,6 +106,7 @@ export function useChannelMessages({
   hubsRef,
   selectedChannelIdRef,
   myPresenceRef,
+  view,
   effectiveNotifyMode,
   bumpUnread,
   clearUnread,
@@ -124,18 +115,12 @@ export function useChannelMessages({
   clearAllTyping,
   setError,
   setToast,
-  selectedAllianceChannel,
-  allianceMessages,
-  setSelectedAllianceChannel,
-  setAllianceMessages,
-  clearSelectedAllianceChannel,
-  selectSharedAllianceChannel,
-  sendAllianceMessage,
+  openAtOwner,
 }: ChannelMessagesParams): ChannelMessagesReturn {
   const [messages, setMessages] = useState<Message[]>([]);
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
   const [inputText, setInputTextState] = useState("");
-  const [pendingAttachments, setPendingAttachments] = useState<Attachment[]>([]);
-  const pendingFiles = usePendingFiles();
   const [replyTarget, setReplyTarget] = useState<Message | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editingDraft, setEditingDraft] = useState("");
@@ -146,14 +131,25 @@ export function useChannelMessages({
   const [searchResults, setSearchResults] = useState<Message[] | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [selectedChannel, setSelectedChannel] = useState<Channel | null>(null);
+  const pendingFiles = usePendingFiles(selectedChannel?.id ?? null);
   const [firstUnreadId, setFirstUnreadId] = useState<string | null>(null);
   // Set by "Mark as unread": leaving the channel must not mark it read again.
   const markedUnreadRef = useRef(false);
 
+  // Back from the direct messages, or from a hub that is away: what came to the open channel is seen now.
+  useEffect(() => {
+    if (view !== "channels" || !selectedChannel || markedUnreadRef.current) return;
+    if (activeHubIdRef.current) clearUnread(activeHubIdRef.current, selectedChannel.id);
+    invoke("mark_channel_read", { channelId: selectedChannel.id }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view]);
+
   const [mentionPingEnabled, setMentionPingEnabledState] = useState<boolean>(() => {
-    try { return localStorage.getItem("wavvon.mentionPing") !== "0"; } catch { return true; }
+    try { return localStorage.getItem(MENTION_PING_KEY) !== "0"; } catch { return true; }
   });
   const mentionPingRef = useRef(mentionPingEnabled);
+  const viewRef = useRef(view);
+  viewRef.current = view;
   // The socket listeners below are registered once; the notify levels change
   // after that, so they must read the latest resolver, not the first one.
   const effectiveNotifyModeRef = useRef(effectiveNotifyMode);
@@ -162,7 +158,7 @@ export function useChannelMessages({
   function setMentionPingEnabled(v: boolean) {
     setMentionPingEnabledState(v);
     mentionPingRef.current = v;
-    try { localStorage.setItem("wavvon.mentionPing", v ? "1" : "0"); } catch {}
+    try { localStorage.setItem(MENTION_PING_KEY, v ? "1" : "0"); } catch {}
   }
 
   function setInputText(v: string) {
@@ -188,7 +184,6 @@ export function useChannelMessages({
   const newestMessageId = messages[messages.length - 1]?.id;
   useEffect(() => {
     if (stickToBottom) {
-      (messagesEndChannelRef.current ?? messagesEndRef.current)?.scrollIntoView({ behavior: "smooth" });
       setNewWhileScrolledUp(0);
     } else {
       setNewWhileScrolledUp((n) => n + 1);
@@ -196,7 +191,7 @@ export function useChannelMessages({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [newestMessageId]);
 
-  const loadOlderMessages = useOlderPages({
+  const { loadOlder: loadOlderMessages, loadUntil } = useOlderPages({
     containerRef: messagesContainerRef,
     items: messages,
     setItems: setMessages,
@@ -228,6 +223,10 @@ export function useChannelMessages({
     }, 200);
     return () => { cancelled = true; clearTimeout(handle); };
   }, [searchQuery, selectedChannel]);
+
+  // Messages already told about: a member of two allied hubs gets a shared
+  // channel's from both.
+  const notifiedRef = useRef<Set<string>>(new Set());
 
   const pendingNotifsRef = useRef<Map<string, PendingNotifEntry>>(new Map());
 
@@ -297,7 +296,8 @@ export function useChannelMessages({
               mode: effectiveNotifyModeRef.current(hub_id, channel_id),
               own: message.sender === publicKeyRef.current,
               addressed,
-              inActiveChannel: isActiveChannel,
+              // Behind the direct messages the channel is open but not seen.
+              inActiveChannel: channel_id === selectedChannelIdRef.current && viewRef.current === "channels",
               dnd: myPresenceRef.current?.status === "dnd",
               focused: document.hasFocus(),
             });
@@ -307,10 +307,14 @@ export function useChannelMessages({
                 if (prev.some((m) => m.id === message.id)) return prev;
                 return [...prev, message];
               });
-            } else if (d.unread) {
+            }
+            if (d.unread) {
               bumpUnread(hub_id, channel_id, d.unreadMention);
               setFirstNotify(hub_id, channel_id, message.id);
             }
+            if (notifiedRef.current.has(message.id)) return;
+            if (notifiedRef.current.size > 500) notifiedRef.current.clear();
+            notifiedRef.current.add(message.id);
             if (d.mentionPing && mentionPingRef.current) playMentionPing();
             if (d.systemNotification) {
               const channelName = channelsRef.current.find((c) => c.id === channel_id)?.name ?? channel_id;
@@ -371,50 +375,55 @@ export function useChannelMessages({
       );
 
       scope.add(
-        listen<{ hub_id: string; channel_id: string; post_id: string }>(
-          "post-created",
-          (event) => {
-            const { hub_id, channel_id } = event.payload;
-            if (!channelsRef.current.some((c) => c.id === channel_id)) return;
-            const mode = effectiveNotifyModeRef.current(hub_id, channel_id);
-            if (mode !== "silent" && hub_id !== activeHubIdRef.current || channel_id !== selectedChannelIdRef.current) {
-              bumpUnread(hub_id, channel_id);
-            }
-          }
-        )
-      );
-
-      scope.add(
-        listen<{ hub_id: string; channel_id: string; post_id: string }>(
-          "reply-created",
-          (event) => {
-            const { hub_id, channel_id } = event.payload;
-            if (!channelsRef.current.some((c) => c.id === channel_id)) return;
-            const mode = effectiveNotifyModeRef.current(hub_id, channel_id);
-            if (mode !== "silent" && (hub_id !== activeHubIdRef.current || channel_id !== selectedChannelIdRef.current)) {
-              bumpUnread(hub_id, channel_id);
-            }
-          }
-        )
+        listen<{ hub_id: string; channel_id: string; event: ForumNews }>("forum-event", ({ payload }) => {
+          const { hub_id, channel_id } = payload;
+          if (forumUnread(payload.event, {
+            mode: effectiveNotifyModeRef.current(hub_id, channel_id),
+            me: publicKeyRef.current,
+            inActiveChannel: channel_id === selectedChannelIdRef.current && viewRef.current === "channels",
+            dnd: myPresenceRef.current?.status === "dnd",
+          })) bumpUnread(hub_id, channel_id);
+        })
       );
     })();
     return scope.close;
   }, []);
 
+  // Bumped by every change of what is open: a history that arrives after the
+  // next change belongs to a channel no longer on screen.
+  const openSeqRef = useRef(0);
+
+  async function refreshOpenChannel() {
+    const id = selectedChannelIdRef.current;
+    if (!id) return;
+    const asked = new Set(messagesRef.current.map((m) => m.id));
+    const fresh = await invoke<Message[]>("get_messages", { channelId: id }).catch(() => null);
+    if (fresh && selectedChannelIdRef.current === id) setMessages((prev) => resyncMessages(prev, fresh, asked));
+  }
+
+  // Its hub is back, or its roles opened it: what it holds was never read.
+  const canOpen = !!selectedChannel && canOpenChannel(selectedChannel);
+  useEffect(() => {
+    if (selectedChannel?.allied && canOpen) void refreshOpenChannel();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canOpen]);
+
   async function selectChannel(channel: Channel) {
+    if (channel.allied && await openAtOwner(channel)) return;
+    const seq = ++openSeqRef.current;
     if (selectedChannel && selectedChannel.id !== channel.id) {
       // Whatever arrived while the channel was open was read there.
-      if (!markedUnreadRef.current) {
+      if (!markedUnreadRef.current && viewRef.current === "channels") {
         invoke("mark_channel_read", { channelId: selectedChannel.id }).catch(() => {});
       }
-      await invoke("unsubscribe_channel", { channelId: selectedChannel.id });
     }
     markedUnreadRef.current = false;
     setFirstUnreadId(null);
-    clearSelectedAllianceChannel();
     closeSearch();
     setSelectedChannel(channel);
     setMessages([]);
+    setReplyTarget(null);
+    setEditingMessageId(null);
     clearAllTyping();
     const hubId = activeHubIdRef.current;
     if (hubId) {
@@ -423,73 +432,94 @@ export function useChannelMessages({
     } else {
       setInputText("");
     }
+    if (!canOpenChannel(channel)) return;
     const marker = invoke<number | null>("mark_channel_read", { channelId: channel.id }).catch(() => null);
     try {
       const msgs = await invoke<Message[]>("get_messages", { channelId: channel.id });
+      if (seq !== openSeqRef.current) return;
       setMessages(msgs);
-      setFirstUnreadId(findFirstUnread(msgs, await marker, publicKeyRef.current));
+      const readUpTo = await marker;
+      if (seq !== openSeqRef.current) return;
+      setFirstUnreadId(findFirstUnread(msgs, readUpTo, publicKeyRef.current));
       await invoke("subscribe_channel", { channelId: channel.id });
     } catch (e) {
-      setError(String(e));
+      if (seq === openSeqRef.current) setError(String(e));
     }
   }
 
   function clearSelectedChannel() {
+    openSeqRef.current++;
+    setInputText("");
     setSelectedChannel(null);
     setMessages([]);
   }
 
-  async function selectAllianceChannel(alliance: AllianceInfo, ch: AllianceSharedChannel) {
-    // Desktop subscribes per channel, so leaving one is an explicit step —
-    // this is the platform half that stays here while the alliance half went
-    // to the shared hook. (A branch that opened a shared channel as a local
-    // one went with the merge: ChannelSidebar lists only channels with no
-    // local match, so it could never fire.)
-    if (selectedChannel) {
-      await invoke("unsubscribe_channel", { channelId: selectedChannel.id });
-      setSelectedChannel(null);
-    }
-    await selectSharedAllianceChannel(alliance, ch);
-  }
-
   // Throws so the sticker picker can say why: it owns the error wording.
   async function handleSendSticker(channelId: string, stickerId: string) {
-    const msg = await invoke<Message>("send_message", { channelId, content: "", stickerId });
-    setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
-    onMessageSent?.();
+    const place = `sticker/${channelId}`;
+    // Failed, and yet it is there: picking it again is another one.
+    if (messagesRef.current.some((m) => m.id === sendIds.failedId(place))) sendIds.forget(place);
+    try {
+      const msg = await sendIds.send(place, stickerId, (id) => invoke<Message>("send_message", { id, channelId, content: "", stickerId }));
+      setMessages((prev) => withSent(prev, msg));
+    } catch (e) {
+      // Only the answer was lost: the hub has already shown the sticker here.
+      if (!messagesRef.current.some((m) => m.id === sendIds.failedId(place))) throw e;
+      sendIds.forget(place);
+    }
   }
 
   async function handleSend() {
     if (!selectedChannel) return;
+    const seq = openSeqRef.current;
     const content = inputText;
-    const files = pendingFiles.files;
     const reply = replyTarget;
-    if (!content.trim() && files.length === 0) return;
+    if (!content.trim() && pendingFiles.files.length === 0) return;
+    const taken = pendingFiles.take();
     setInputText("");
     const hubId = activeHubIdRef.current;
-    if (hubId) clearDraft(`${hubId}/${selectedChannel.id}`);
+    const draftKey = `${hubId}/${selectedChannel.id}`;
+    const putTextBack = takeText(draftKey, content);
+    if (hubId) clearDraft(draftKey);
     setReplyTarget(null);
+    const place = `channel/${selectedChannel.id}`;
     try {
-      const uploaded = await Promise.all(
-        files.map((f) => uploadAttachment(selectedChannel.id, f.file, f.asFile)),
-      );
-      const msg = await invoke<Message>("send_message", {
-        channelId: selectedChannel.id,
-        content,
-        attachmentIds: uploaded.length ? uploaded.map((a) => a.id) : null,
-        replyTo: reply?.id ?? null,
-      });
-      pendingFiles.clear();
-      setMessages((prev) => {
+      const msg = await sendIds.send(place, [content, taken.files.map((f) => fileKey(f.file)), reply?.id], async (id) => {
+        const uploaded = await Promise.all(
+          taken.files.map((f) => uploadAttachment(selectedChannel.id, f.file, f.asFile, selectedChannel.allied)),
+        );
+        return invoke<Message>("send_message", {
+          id,
+          channelId: selectedChannel.id,
+          content,
+          attachmentIds: uploaded.length ? uploaded.map((a) => a.id) : null,
+          replyTo: reply?.id ?? null,
+        });
+      }, true);
+      taken.sent();
+      if (seq === openSeqRef.current) setMessages((prev) => {
         if (prev.some((m) => m.id === msg.id)) return prev;
-        return [...prev, msg];
+        return withSent(prev, msg);
       });
-      onMessageSent?.();
     } catch (e) {
-      const wait = slowmodeRetryAfter(String(e));
-      setError(wait === null ? String(e) : i18n.t("channel.slowmode_wait", { seconds: wait }));
-      setInputText(content);
-      setReplyTarget(reply);
+      // Only the answer was lost: the hub has already shown the message here.
+      if (messagesRef.current.some((m) => m.id === sendIds.failedId(place))) {
+        sendIds.forget(place);
+        taken.sent();
+        return;
+      }
+      // A shell rejection is a string; a refusal made here (refuseOversize) an Error.
+      const why = e instanceof Error ? e.message : String(e);
+      const wait = slowmodeRetryAfter(why);
+      setError(wait === null ? why : i18n.t("channel.slowmode_wait", { seconds: wait }));
+      taken.putBack();
+      // Back into the box it came from, which may no longer be the open one.
+      const text = putTextBack(loadDraft(draftKey));
+      saveDraft(draftKey, text);
+      if (seq === openSeqRef.current) {
+        setInputText(text);
+        setReplyTarget((current) => current ?? reply);
+      }
     }
   }
 
@@ -498,24 +528,16 @@ export function useChannelMessages({
   async function handleSendVoice(file: File) {
     if (!selectedChannel) return;
     const reply = replyTarget;
-    const uploaded = await uploadAttachment(selectedChannel.id, file, true);
+    const uploaded = await uploadAttachment(selectedChannel.id, file, true, selectedChannel.allied);
     const msg = await invoke<Message>("send_message", {
+      id: newId(),
       channelId: selectedChannel.id,
       content: "",
       attachmentIds: [uploaded.id],
       replyTo: reply?.id ?? null,
     });
     setReplyTarget(null);
-    setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
-    onMessageSent?.();
-  }
-
-  async function handleSendAllianceMessage() {
-    if (!selectedAllianceChannel || !inputText.trim()) return;
-    if (await sendAllianceMessage(inputText)) {
-      setInputText("");
-      onMessageSent?.();
-    }
+    setMessages((prev) => withSent(prev, msg));
   }
 
   function startEditingMessage(m: Message) {
@@ -558,58 +580,17 @@ export function useChannelMessages({
 
   async function toggleReaction(messageId: string, emoji: string) {
     if (!selectedChannel) return;
-    let optimisticMine = false;
-    setMessages((prev) =>
-      prev.map((m) => {
-        if (m.id !== messageId) return m;
-        const reactions = m.reactions ? [...m.reactions] : [];
-        const idx = reactions.findIndex((r) => r.emoji === emoji);
-        if (idx === -1) {
-          reactions.push({ emoji, count: 1, me: true });
-          optimisticMine = true;
-        } else {
-          const r = reactions[idx];
-          if (r.me) {
-            const next = { ...r, count: r.count - 1, me: false };
-            if (next.count <= 0) reactions.splice(idx, 1);
-            else reactions[idx] = next;
-          } else {
-            reactions[idx] = { ...r, count: r.count + 1, me: true };
-            optimisticMine = true;
-          }
-        }
-        return { ...m, reactions };
-      })
-    );
+    const before = messages.find((m) => m.id === messageId)?.reactions;
+    const mine = before?.some((r) => r.emoji === emoji && r.me);
+    const show = (reactions: Message["reactions"]) =>
+      setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, reactions } : m)));
+    show(reactionsAfter(before, emoji));
     try {
-      if (optimisticMine) {
-        await invoke("add_reaction", { channelId: selectedChannel.id, messageId, emoji });
-      } else {
-        await invoke("remove_reaction", { channelId: selectedChannel.id, messageId, emoji });
-      }
+      await invoke(mine ? "remove_reaction" : "add_reaction", { channelId: selectedChannel.id, messageId, emoji });
     } catch (e) {
+      show(before);
       setError(String(e));
     }
-  }
-
-  async function attachFiles(files: FileList | null) {
-    if (!files || files.length === 0) return;
-    const next: Attachment[] = [...pendingAttachments];
-    let totalBytes = next.reduce((n, a) => n + a.data_b64.length, 0);
-    for (const f of Array.from(files)) {
-      try {
-        const b64 = await readFileAsB64(f);
-        if (totalBytes + b64.length > MAX_ATTACHMENT_BYTES) {
-          setError(i18n.t("errors.attachments_cap", { size: (totalBytes / 1_000_000).toFixed(1) }));
-          break;
-        }
-        totalBytes += b64.length;
-        next.push({ name: f.name, mime: f.type || "application/octet-stream", data_b64: b64 });
-      } catch (e) {
-        setError(String(e));
-      }
-    }
-    setPendingAttachments(next);
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -636,13 +617,7 @@ export function useChannelMessages({
     setFirstUnreadId(null);
   }
 
-  function scrollToMessage(id: string) {
-    const el = document.getElementById(`msg-${id}`);
-    if (!el) return;
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
-    el.classList.add("flash");
-    setTimeout(() => el.classList.remove("flash"), 1200);
-  }
+  const scrollToMessage = useJumpToMessage({ channelId: selectedChannel?.id ?? null, items: messages, loadUntil, closeSearch });
 
   function closeSearch() {
     setSearchOpen(false);
@@ -675,8 +650,6 @@ export function useChannelMessages({
     setMessages,
     inputText,
     setInputText,
-    pendingAttachments,
-    setPendingAttachments,
     pendingFiles,
     replyTarget,
     setReplyTarget,
@@ -694,25 +667,20 @@ export function useChannelMessages({
     searchOpen,
     setSearchOpen,
     selectedChannel,
-    selectedAllianceChannel,
-    setSelectedAllianceChannel,
-    allianceMessages,
-    setAllianceMessages,
+    setSelectedChannel,
+    refreshOpenChannel,
     mentionPingEnabled,
     setMentionPingEnabled,
     selectChannel,
     clearSelectedChannel,
-    selectAllianceChannel,
     handleSend,
     handleSendSticker,
     handleSendVoice,
-    handleSendAllianceMessage,
     startEditingMessage,
     cancelEditingMessage,
     handleSaveEditedMessage,
     handleDeleteMessage,
     toggleReaction,
-    attachFiles,
     handleKeyDown,
     scrollToMessage,
     markUnread,

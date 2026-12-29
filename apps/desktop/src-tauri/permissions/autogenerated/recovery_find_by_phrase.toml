@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-recovery-find-by-phrase"
+description = "Enables the recovery_find_by_phrase command without any pre-configured scope."
+commands.allow = ["recovery_find_by_phrase"]
+
+[[permission]]
+identifier = "deny-recovery-find-by-phrase"
+description = "Denies the recovery_find_by_phrase command without any pre-configured scope."
+commands.deny = ["recovery_find_by_phrase"]

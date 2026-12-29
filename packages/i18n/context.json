@@ -41,21 +41,15 @@
     "note": "Button that removes a member from the hub; they can come back by joining again. The action, not the state."
   },
   "alliance.voice.confirm.body": {
-    "note": "Second line of the confirmation shown before joining a voice channel that belongs to an allied hub.",
+    "note": "Second line of the question asked once per allied hub, before joining a voice room it owns or opening a live there.",
     "placeholders": {
-      "hub": "address of the allied hub that hosts the channel"
+      "hub": "name of the allied hub that owns the room"
     }
   },
   "alliance.voice.confirm.title": {
     "note": "Title of the confirmation shown before joining a voice channel that belongs to an allied hub.",
     "placeholders": {
       "channel": "name of the voice channel"
-    }
-  },
-  "alliance.voice.join_title": {
-    "note": "Tooltip and screen-reader label of the join button on a voice channel of an allied hub, in the channel list.",
-    "placeholders": {
-      "hub": "name of the allied hub that hosts the channel"
     }
   },
   "alliances.detail.leave": {
@@ -457,12 +451,6 @@
   "forum.detail.unlock": {
     "note": "Button that allows replies to a forum post again (moderators only)."
   },
-  "forum.detail.via": {
-    "note": "Mark after the author of a forum post written from an allied hub.",
-    "placeholders": {
-      "hub": "short form of the key of the author's hub"
-    }
-  },
   "forum.list.all_tags": {
     "note": "Filter option that shows posts with any tag."
   },
@@ -504,9 +492,6 @@
   },
   "handover.adopt.hub_label": {
     "note": "Label of the hub the offered identity was last used on, on the screen that receives an identity from another app."
-  },
-  "handover.adopt.identity_label": {
-    "note": "Label of the fingerprint of the identity offered, on the screen that receives an identity from another app."
   },
   "hub.admin.banlist.col.policy": {
     "note": "Column header of the table of ban list sources: what the hub does with the members of that list."
@@ -576,9 +561,6 @@
   },
   "hub.admin.onboarding.mode.click": {
     "note": "Option of the entry check: a single button to press."
-  },
-  "hub.admin.onboarding.mode.off": {
-    "note": "Option of the entry check: no check."
   },
   "hub.admin.onboarding.mode.puzzle": {
     "note": "Option of the entry check: a short puzzle to solve."
@@ -684,7 +666,7 @@
     }
   },
   "hub.remove.title": {
-    "note": "Title of the confirmation for taking a hub off this device.",
+    "note": "Title of the confirmation for taking a hub off the list of hubs, on this device and, through the home hub, on the others.",
     "placeholders": {
       "hub": "name of the hub"
     }
@@ -792,6 +774,22 @@
   },
   "message.ctx.kicked": {
     "note": "Confirmation shown after someone was kicked from the hub. A state, past tense."
+  },
+  "message.ctx.timeout": {
+    "note": "Entry of the right-click menu of a person or a message: silences them for a time picked from the list beside it. An action."
+  },
+  "message.ctx.timed_out": {
+    "note": "Notice after a member was timed out from the menu. The state."
+  },
+  "message.ctx.ban_for": {
+    "note": "Entry of the right-click menu of a person or a message; the list beside it says how long, as in 'Ban for: 7 days'."
+  },
+  "message.ctx.ban_for_confirm": {
+    "note": "Confirmation for banning someone for a time.",
+    "placeholders": {
+      "name": "name of the person",
+      "time": "how long, already in words, as in '7 days'"
+    }
   },
   "message.ctx.mute": {
     "note": "Entry of the right-click menu: stops a person from writing in the hub. The action, not the state."
@@ -922,24 +920,20 @@
       "hub": "name of the hub"
     }
   },
+  "push.identity_recovery": {
+    "note": "System notification title (web push, or the app in the background) when a recovery of the user's own identity was opened somewhere. Short: a notification title."
+  },
+  "push.recovery_approval": {
+    "note": "System notification title when a friend who named this user as recovery guardian is recovering and needs this user's approval."
+  },
+  "push.identity_recovery_admin": {
+    "note": "System notification title for a member who decides as the admin of hub {hub}: a recovery names that hub's admins as guardian and waits. {hub} is the hub name.",
+    "placeholders": {
+      "hub": "name of the hub"
+    }
+  },
   "reconnect.button": {
     "note": "Button of the banner shown when the connection to the hub was lost: tries to connect again."
-  },
-  "recovery.request.progress": {
-    "note": "Progress of an account recovery, seen by the person who asked for it.",
-    "placeholders": {
-      "count": "contacts who confirmed so far",
-      "threshold": "confirmations needed",
-      "status": "state of the request"
-    }
-  },
-  "recovery.vouch.progress": {
-    "note": "Progress line on a recovery request that a contact is asked to confirm.",
-    "placeholders": {
-      "count": "confirmations so far",
-      "threshold": "confirmations needed",
-      "status": "state of the request"
-    }
   },
   "settings.account.accounts.remove_confirm_placeholder": {
     "note": "Placeholder of the field where the person types the account fingerprint to confirm removal.",
@@ -1048,18 +1042,6 @@
   "settings.account.full_archive.strength_strong": {
     "note": "Word for a strong passphrase, shown after \"Strength:\"."
   },
-  "settings.account.home_hubs.paired_read_only": {
-    "note": "Notice in the home hubs settings.",
-    "placeholders": {
-      "label": "name of the account; \"this account\" when none"
-    }
-  },
-  "settings.account.home_hubs.saved_count": {
-    "note": "Confirmation after the home hub list was saved.",
-    "placeholders": {
-      "count": "number of hubs the list was sent to"
-    }
-  },
   "settings.account.identity_backup.restore_now": {
     "note": "Button that restores an account from the backup file chosen."
   },
@@ -1089,30 +1071,6 @@
     "placeholders": {
       "num": "position in the list, from 1"
     }
-  },
-  "settings.pairing.confirm_prompt": {
-    "note": "Asked on the device that scanned a pairing code.",
-    "placeholders": {
-      "label": "name the new device gave itself"
-    }
-  },
-  "settings.pairing.deny_button": {
-    "note": "Button that refuses the pairing request of another device."
-  },
-  "settings.pairing.device_added": {
-    "note": "Line under a device in the list of paired devices.",
-    "placeholders": {
-      "when": "how long ago the device was added"
-    }
-  },
-  "settings.pairing.sync_skipped_reason": {
-    "note": "Result shown after pairing when the preferences could not be copied.",
-    "placeholders": {
-      "reason": "why it was skipped"
-    }
-  },
-  "settings.privacy.trusted_issuers.add": {
-    "note": "Button that trusts the hub typed in the field as an issuer of certificates."
   },
   "settings.profile.fields.activities_label": {
     "note": "Label of the profile field listing games and activities the person is into."
@@ -1390,12 +1348,6 @@
       "reason": "the reason the moderator wrote"
     }
   },
-  "voice.participant.visiting_from": {
-    "note": "Tooltip of the mark on a person who joined voice from an allied hub.",
-    "placeholders": {
-      "hub": "name of their hub"
-    }
-  },
   "voice.screen_share.overlay.expand": {
     "note": "Button that enlarges the small window of a screen share you are watching."
   },
@@ -1475,6 +1427,12 @@
       "name": "the whisperer's display name"
     }
   },
+  "voice.whisper.allied_room_only": {
+    "note": "Tooltip of the disabled Channels and Roles tabs in the whisper panel, while in an allied hub's voice room.",
+    "placeholders": {
+      "hub": "name of the hub that owns the room"
+    }
+  },
   "webhooks.channel.label": {
     "note": "Label of the picker choosing the channel an incoming webhook posts in."
   },
@@ -1545,6 +1503,12 @@
       "host": "host name of the hub"
     }
   },
+  "errors.not_a_hub": {
+    "note": "Error when the address typed to join a hub answers, but is an ordinary web page.",
+    "placeholders": {
+      "host": "host name typed"
+    }
+  },
   "errors.could_not_reach": {
     "note": "Error when a hub cannot be reached at all.",
     "placeholders": {
@@ -1558,11 +1522,11 @@
       "messages": "number of direct messages in the archive"
     }
   },
-  "alliance.people.tab": {
-    "note": "Tab of an allied channel that lists the people of the alliance."
-  },
-  "alliance.people.message": {
-    "note": "Button that opens a direct conversation with a person of an allied hub. The verb, not the noun."
+  "hub.unreachable.title": {
+    "note": "Panel in place of a saved hub's channels while it does not answer.",
+    "placeholders": {
+      "hub": "name of the hub"
+    }
   },
   "app.hub_unreachable_at_start": {
     "note": "Shown at startup when saved hubs did not answer.",
@@ -1646,19 +1610,6 @@
     "note": "Button next to the notice for sections that only work on the active account.",
     "placeholders": {
       "label": "name of the account to make active"
-    }
-  },
-  "recovery.request.progress_sentence": {
-    "note": "Progress sentence of an account recovery.",
-    "placeholders": {
-      "count": "contacts who confirmed so far",
-      "threshold": "confirmations needed"
-    }
-  },
-  "recovery.vouch.asks": {
-    "note": "Message to a recovery contact who is asked to confirm that a person who lost their key is who they say.",
-    "placeholders": {
-      "name": "name of the person asking"
     }
   },
   "voice.stage.dismiss": {
@@ -2032,12 +1983,6 @@
   "hub.admin.crest.preview_name": {
     "note": "Example member name used in the preview of a crest."
   },
-  "dm.key_changed.body": {
-    "note": "Warning in a direct conversation when the other person's encryption key is not the one seen before.",
-    "placeholders": {
-      "name": "display name of the other person"
-    }
-  },
   "hub.admin.roles.section.count": {
     "note": "Counter on a group of permissions in the role editor.",
     "placeholders": {
@@ -2269,12 +2214,6 @@
       "fps": "frames per second"
     }
   },
-  "settings.account.identity_backup.error_other": {
-    "note": "Error when restoring a backup file fails for an unexpected reason.",
-    "placeholders": {
-      "error": "the error text"
-    }
-  },
   "settings.account.identity_backup.export_title": {
     "note": "Title of the dialog that exports an account to a file.",
     "placeholders": {
@@ -2463,7 +2402,7 @@
     "note": "Heading of the settings group about the person's account and security."
   },
   "settings.menu.user.recovery": {
-    "note": "Settings page about getting an account back after losing access to the device."
+    "note": "Settings page name: the identity home hubs, its recovery guardians and policy. Also the user-menu entry that carries the attention mark."
   },
   "settings.menu.hub_group.entry": {
     "note": "Heading of the group of hub admin pages about how people join."
@@ -2524,12 +2463,6 @@
     "note": "Value shown next to the custom audio bitrate slider.",
     "placeholders": {
       "kbps": "kilobits per second"
-    }
-  },
-  "settings.voice.page.packet_ms": {
-    "note": "Option of the audio packet size picker.",
-    "placeholders": {
-      "ms": "milliseconds of audio per packet"
     }
   },
   "themeeditor.copy_name": {
@@ -2610,41 +2543,10 @@
       "name": "name of the theme"
     }
   },
-  "settings.account.page.alert_title": {
-    "note": "Alert at the top of the account page when there is no backup.",
-    "placeholders": {
-      "name": "name of the account"
-    }
-  },
-  "settings.recovery.page.search": {
-    "note": "Placeholder of the search box that picks recovery contacts.",
-    "placeholders": {
-      "hub": "name of the hub whose members are searched"
-    }
-  },
-  "settings.recovery.page.of": {
-    "note": "Option of the picker for how many contacts must confirm a recovery.",
-    "placeholders": {
-      "n": "confirmations needed",
-      "total": "contacts picked"
-    }
-  },
-  "settings.devices.page.this_device": {
-    "note": "Mark on the device the person is using right now.",
-    "placeholders": {
-      "platform": "name of the operating system"
-    }
-  },
   "settings.privacy.page.blocked_on": {
     "note": "Line under a blocked person.",
     "placeholders": {
       "date": "day and month the block started"
-    }
-  },
-  "settings.privacy.page.trusted_since": {
-    "note": "Line under a trusted hub.",
-    "placeholders": {
-      "date": "day and month the trust started"
     }
   },
   "hub.admin.card.members": {
@@ -2723,12 +2625,6 @@
     "note": "Heading of the list of online widgets, in the hub admin.",
     "placeholders": {
       "count": "number of widgets"
-    }
-  },
-  "hub.admin.widgets.preview_caption": {
-    "note": "Caption under the preview of a widget.",
-    "placeholders": {
-      "name": "name of the widget"
     }
   },
   "hub.admin.widgets.changes": {
@@ -2983,6 +2879,18 @@
     "note": "Note on the reports page when an automatic message check is connected.",
     "placeholders": {
       "page": "name of the Integrations page"
+    }
+  },
+  "hub.admin.mod.bans.until": {
+    "note": "After the ban date in the list of bans: when a temporary ban ends.",
+    "placeholders": {
+      "date": "the day the ban ends"
+    }
+  },
+  "errors.hub.missing_permission": {
+    "note": "Shown when the hub refuses an action for lack of a permission.",
+    "placeholders": {
+      "permission": "the permission's name, as shown in the role editor"
     }
   },
   "hub.admin.mod.bans.who_reason": {
@@ -3498,25 +3406,6 @@
       "count": "number of requests"
     }
   },
-  "hub.admin.join.requests.new_account": {
-    "note": "Title of a request from someone who recovered their account under a new key.",
-    "placeholders": {
-      "name": "name they gave"
-    }
-  },
-  "hub.admin.join.requests.confirmations": {
-    "note": "Detail of a recovery request.",
-    "placeholders": {
-      "count": "confirmations so far",
-      "total": "confirmations needed"
-    }
-  },
-  "hub.admin.join.requests.confirmations_open": {
-    "note": "Detail of a recovery request with no fixed number of confirmations.",
-    "placeholders": {
-      "count": "confirmations so far"
-    }
-  },
   "hub.admin.join.form.many_roles": {
     "note": "Option of the role picker of a join question when several roles are granted.",
     "placeholders": {
@@ -3714,6 +3603,1352 @@
     "note": "Names a whisper list whose key is already in use, inside \"Already used by …\".",
     "placeholders": {
       "name": "the whisper list name"
+    }
+  },
+  "hub.admin.widgets.voice_rooms_reason": {
+    "note": "Under Voice rooms in the widget editor, while the widget shows something else.",
+    "placeholders": {
+      "mode": "the name of the widget mode that lists voice rooms"
+    }
+  },
+  "hub.admin.entry.min_level.custom": {
+    "note": "Option in the minimum security level select when the hub holds a level that is none of the named steps.",
+    "placeholders": {
+      "level": "the raw proof-of-work level number"
+    }
+  },
+  "settings.privacy.page.on_hub": {
+    "note": "Title of the privacy group when the person is in exactly one hub (always so on a hub's own web client).",
+    "placeholders": {
+      "hub": "the hub name"
+    }
+  },
+  "hub.admin.widgets.edit_title": {
+    "note": "Title of the dialog that edits a saved widget.",
+    "placeholders": {
+      "name": "the widget's name"
+    }
+  },
+  "hub.admin.widgets.scale": {
+    "note": "Under the widget preview: how large it is drawn compared to its real size.",
+    "placeholders": {
+      "percent": "a whole number, e.g. 62"
+    }
+  },
+  "hub.admin.widgets.place": {
+    "note": "Look bar of the widget editor: label of the choice of where the Join button sits."
+  },
+  "hub.admin.widgets.more_label": {
+    "note": "Widget editor: the word the widget shows after “+N” when names are left out (“+3 more”). The widget itself stays English unless the admin types it."
+  },
+  "hub.admin.widgets.online_label": {
+    "note": "Widget editor: the word the widget shows after the online count (“12 online”)."
+  },
+  "user.profile.badge_hub_menu": {
+    "note": "Accessible name of the small menu a badge on someone's profile opens.",
+    "placeholders": {
+      "hub": "the name of the hub that gave the badge"
+    }
+  },
+  "user.profile.you_trust": {
+    "note": "Under the badges on someone's profile: the hubs among those badges that the viewer marked as trusted. Never \"is a member of\".",
+    "placeholders": {
+      "hubs": "one or more hub names, joined with commas"
+    }
+  },
+  "user.profile.you_distrust": {
+    "note": "Under the badges on someone's profile: the hubs among those badges that the viewer marked as distrusted.",
+    "placeholders": {
+      "hubs": "one or more hub names, joined with commas"
+    }
+  },
+  "user.profile.badge_clear": {
+    "note": "Badge menu on a profile: take the badge's hub off both of the viewer's lists."
+  },
+  "settings.status_colours.merge_warning": {
+    "note": "Appearance › Colour vision: two status colours that a colour-vision deficiency would make look the same.",
+    "placeholders": {
+      "a": "a state's name, e.g. Online",
+      "b": "another state's name, e.g. Do not disturb",
+      "who": "the deficiency, e.g. deuteranopia (lowercase noun)"
+    }
+  },
+  "settings.status_colours.palette": {
+    "note": "Appearance › Colour vision: the choice of a ready-made set of status colours."
+  },
+  "settings.status_colours.customize_close": {
+    "note": "Button that closes the list of status colours being customized."
+  },
+  "message.announce": {
+    "note": "Read aloud by screen readers when a new message arrives; never shown.",
+    "placeholders": {
+      "name": "the sender's display name",
+      "text": "the message as plain text"
+    }
+  },
+  "message.unknown_sender": {
+    "note": "Screen-reader announcement: stands in for the name of a sender the client has no name for."
+  },
+  "message.edited_at": {
+    "note": "Tooltip on the \"(edited)\" tag of a message.",
+    "placeholders": {
+      "time": "the full date and time of the last edit"
+    }
+  },
+  "message.thread.replies": {
+    "note": "Button under a message that opens its replies, after a ▸/▾ arrow.",
+    "placeholders": {
+      "count": "how many replies"
+    }
+  },
+  "themeeditor.new.hub_current": {
+    "note": "Hub settings > Theme and languages > New theme: the option to start from the theme the hub currently offers its members."
+  },
+  "themeeditor.new.hub_current_none": {
+    "note": "Hint under that option, shown disabled, when the hub offers no theme."
+  },
+  "hub.admin.icons.add_needs": {
+    "note": "Hub settings > Channel icons: shown beside the disabled Add button until the icon has a name and an image."
+  },
+  "identity.page.managed_by": {
+    "placeholders": {
+      "master": "name of the user's master device, e.g. Laptop"
+    }
+  },
+  "identity.page.only_master_setup": {
+    "placeholders": {
+      "master": "name of the user's master device"
+    }
+  },
+  "identity.page.this_is_linked": {
+    "placeholders": {
+      "master": "name of the user's master device"
+    }
+  },
+  "identity.page.remove_below_k": {
+    "placeholders": {
+      "k": "how many guardians must agree"
+    }
+  },
+  "identity.guardian.kept": {
+    "placeholders": {
+      "place": "where the user keeps it, e.g. 'Paper' or a password manager's name"
+    }
+  },
+  "identity.guardian.added": {
+    "placeholders": {
+      "date": "a date"
+    }
+  },
+  "identity.guardian.registered_on": {
+    "placeholders": {
+      "list": "hub addresses, comma-separated"
+    }
+  },
+  "identity.guardian.unreachable": {
+    "placeholders": {
+      "hub": "a hub address"
+    }
+  },
+  "identity.guardian.not_registered_on": {
+    "note": "Warning line under a passkey recovery guardian on the identity page: some of the user's home hubs do not hold this passkey yet. The button beside it says 'Register on new home hubs'.",
+    "placeholders": {
+      "list": "comma-separated hub host names"
+    }
+  },
+  "identity.guardian.passkey_hubs": {
+    "placeholders": {
+      "count": "hubs the passkey is registered on",
+      "total": "all home hubs"
+    }
+  },
+  "identity.badge.master": {
+    "note": "Badge for the one device that manages the identity. The user chose 'Master' in Italian too."
+  },
+  "identity.badge.linked": {
+    "note": "Badge for any other device of the identity (Italian: 'Collegato')."
+  },
+  "identity.wizard.threshold.lead": {
+    "placeholders": {
+      "count": "number of guardians"
+    }
+  },
+  "identity.wizard.wait.days": {
+    "placeholders": {
+      "count": "days"
+    }
+  },
+  "identity.wizard.review.summary": {
+    "placeholders": {
+      "k": "guardians that must agree",
+      "n": "all guardians",
+      "days": "waiting days",
+      "hubs": "hub addresses"
+    }
+  },
+  "identity.wizard.review.same_place": {
+    "placeholders": {
+      "list": "guardian names",
+      "place": "where they are kept"
+    }
+  },
+  "identity.wizard.review.refused": {
+    "placeholders": {
+      "reason": "why, a sentence"
+    }
+  },
+  "identity.wizard.review.single_hub": {
+    "placeholders": {
+      "hub": "a hub address"
+    }
+  },
+  "identity.wizard.phrase.word_n": {
+    "placeholders": {
+      "n": "word position, 1-24"
+    }
+  },
+  "identity.wizard.passkey.no_session": {
+    "placeholders": {
+      "hub": "a hub address"
+    }
+  },
+  "identity.wizard.error.hub_unreachable": {
+    "placeholders": {
+      "hub": "a home hub address"
+    }
+  },
+  "recover.backup_read": {
+    "placeholders": {
+      "label": "the identity's label"
+    }
+  },
+  "recover.passkey.needs_hub": {
+    "note": "Reason shown beside the disabled 'With a passkey' choice on 'Recover an identity' when no home hub address is typed yet. Lowercase, shown in parentheses."
+  },
+  "recover.passkey.not_offered": {
+    "note": "Reason beside the disabled 'With a passkey' choice: the typed hub does not support finding an identity by passkey. Lowercase, in parentheses."
+  },
+  "recover.passkey.checking": {
+    "note": "Reason beside the briefly disabled 'With a passkey' choice while the app asks the typed hub what it supports. Lowercase, in parentheses."
+  },
+  "recover.passkey.unreachable": {
+    "note": "Reason beside the disabled 'With a passkey' choice when the typed hub did not answer at all (down or wrong address); the app asks again every few seconds. Lowercase, in parentheses."
+  },
+  "hub.admin.recovery_text.group": {
+    "note": "Group heading in Hub admin › Behaviour for the text below."
+  },
+  "hub.admin.recovery_text.title": {
+    "note": "Title of the field where the hub's admins write, in their own words, how they decide when a member names them as a recovery guardian. 'You' = the hub's admins."
+  },
+  "hub.admin.recovery_text.hint": {
+    "note": "Explains who reads the text and what to put in it."
+  },
+  "hub.admin.recovery_text.placeholder": {
+    "note": "Example text shown in the empty field."
+  },
+  "hub.admin.recovery_text.count": {
+    "note": "Characters used of the maximum, e.g. '120 / 1000'. Placeholders: count, max."
+  },
+  "hub.admin.recovery_text.too_long": {
+    "note": "Error when saving a text over the hub's limit. Placeholder: max."
+  },
+  "recover.passkey.lead": {
+    "note": "Explanation under 'With a passkey' before starting: the home hub opens a web page in the browser where the user uses their passkey; the hub then reports which identity it belongs to."
+  },
+  "recover.passkey.after": {
+    "note": "Explanation once the passkey page was opened: use it, come back; if no identity was found, reopen and try another passkey."
+  },
+  "recover.passkey.open": {
+    "note": "Button: opens the home hub's passkey page in the browser."
+  },
+  "recover.passkey.open_again": {
+    "note": "Button: opens the passkey page again (a new lookup)."
+  },
+  "recover.passkey.used": {
+    "note": "Button pressed after using the passkey on the hub's page: asks the hub which identity it found."
+  },
+  "recover.passkey.nothing_yet": {
+    "note": "Error after 'I've used my passkey' when the hub found nothing: the page was not finished, or the passkey used is not a recovery guardian at this hub."
+  },
+  "recover.factor.passkey_open": {
+    "placeholders": {
+      "n": "page number"
+    }
+  },
+  "recover.status.request": {
+    "placeholders": {
+      "id": "short identity id",
+      "fingerprint": "short code to compare"
+    }
+  },
+  "recover.status.progress": {
+    "placeholders": {
+      "proven": "guardians proven",
+      "k": "guardians needed",
+      "n": "all guardians"
+    }
+  },
+  "recover.status.moves_on": {
+    "placeholders": {
+      "when": "a date and time"
+    }
+  },
+  "recover.friend.aria": {
+    "placeholders": {
+      "name": "the friend's name"
+    }
+  },
+  "recover.friend.body": {
+    "placeholders": {
+      "name": "the friend's name",
+      "device": "name of the new device",
+      "hub": "a hub address"
+    }
+  },
+  "recover.friend.only_if": {
+    "placeholders": {
+      "name": "the friend's name"
+    }
+  },
+  "devices.page.slave": {
+    "placeholders": {
+      "master": "name of the master device"
+    }
+  },
+  "devices.last_used": {
+    "placeholders": {
+      "when": "relative time, e.g. '3 days ago'"
+    }
+  },
+  "devices.linked_at": {
+    "placeholders": {
+      "date": "a date"
+    }
+  },
+  "devices.idle.label": {
+    "placeholders": {
+      "value": "e.g. '90 days' or 'Never'"
+    }
+  },
+  "devices.idle.days": {
+    "placeholders": {
+      "count": "days"
+    }
+  },
+  "devices.idle.aria": {
+    "placeholders": {
+      "device": "device name"
+    }
+  },
+  "devices.become_master.lead": {
+    "placeholders": {
+      "master": "name of the master device"
+    }
+  },
+  "devices.transfer.ask": {
+    "placeholders": {
+      "device": "device name"
+    }
+  },
+  "devices.transfer.compare": {
+    "placeholders": {
+      "device": "device name"
+    }
+  },
+  "devices.transfer.confirm": {
+    "placeholders": {
+      "device": "device name"
+    }
+  },
+  "dm.identity_conflict.body": {
+    "placeholders": {
+      "name": "the contact's name"
+    }
+  },
+  "dm.key_changed.own_body": {
+    "placeholders": {
+      "device": "device name"
+    }
+  },
+  "dm.key_changed.device_body": {
+    "placeholders": {
+      "name": "the contact's name",
+      "device": "device name"
+    }
+  },
+  "dm.notice.own.device_added": {
+    "placeholders": {
+      "device": "device name"
+    }
+  },
+  "dm.notice.own.device_detached": {
+    "placeholders": {
+      "device": "device name",
+      "days": "days"
+    }
+  },
+  "dm.notice.own.device_removed": {
+    "placeholders": {
+      "device": "device name"
+    }
+  },
+  "dm.notice.own.key_changed": {
+    "placeholders": {
+      "device": "device name"
+    }
+  },
+  "dm.notice.own.recovered": {
+    "placeholders": {
+      "hub": "the hub that vouched"
+    }
+  },
+  "dm.notice.peer.device_added": {
+    "placeholders": {
+      "name": "the contact's name",
+      "device": "device name"
+    }
+  },
+  "dm.notice.peer.device_detached": {
+    "placeholders": {
+      "name": "the contact's name",
+      "device": "device name",
+      "days": "days"
+    }
+  },
+  "dm.notice.peer.device_removed": {
+    "placeholders": {
+      "name": "the contact's name",
+      "device": "device name"
+    }
+  },
+  "dm.notice.peer.key_changed": {
+    "placeholders": {
+      "name": "the contact's name",
+      "device": "device name"
+    }
+  },
+  "dm.notice.peer.recovered": {
+    "placeholders": {
+      "name": "the contact's name",
+      "hub": "the hub that vouched"
+    }
+  },
+  "hub.admin.join.requests.recovering": {
+    "placeholders": {
+      "name": "member name",
+      "device": "name of the new device"
+    }
+  },
+  "hub.admin.join.requests.recovery_opened": {
+    "placeholders": {
+      "date": "date and time"
+    }
+  },
+  "hub.admin.join.requests.recovery_proven": {
+    "placeholders": {
+      "count": "guardians proven"
+    }
+  },
+  "identity.recovery_banner.body": {
+    "placeholders": {
+      "device": "name of the new device",
+      "hub": "hub address",
+      "since": "date"
+    }
+  },
+  "identity.recovery_banner.proven": {
+    "placeholders": {
+      "list": "guardian kinds, comma-separated"
+    }
+  },
+  "identity.recovery_banner.locked": {
+    "placeholders": {
+      "when": "date and time"
+    }
+  },
+  "identity.recovery_banner.slave": {
+    "placeholders": {
+      "master": "name of the master device"
+    }
+  },
+  "identity.notice.master_changed": {
+    "placeholders": {
+      "device": "device name"
+    }
+  },
+  "identity.notice.recovery_cancelled": {
+    "placeholders": {
+      "list": "guardian kinds, comma-separated"
+    }
+  },
+  "identity.notice.idle_warning": {
+    "placeholders": {
+      "device": "device name",
+      "date": "date"
+    }
+  },
+  "identity.notice.detached_idle": {
+    "placeholders": {
+      "days": "days"
+    }
+  },
+  "identity.notice.devices_unlinked": {
+    "note": "Banner on the master device after it revoked the subkeys of devices that are gone: detached by its home hubs for going unused, or retired.",
+    "placeholders": {
+      "list": "device labels, comma-separated"
+    }
+  },
+  "identity.notice.recovery_admin_pending": {
+    "note": "In-app banner for a hub admin: someone's identity recovery names the admins of {hub} as a guardian and waits for their approve/refuse decision. {hub} is the hub name.",
+    "placeholders": {
+      "hub": "name of the hub"
+    }
+  },
+  "identity.notice.open_recovery_queue": {
+    "note": "Button on that banner: opens the hub's admin page on its Requests section, where the recovery is decided."
+  },
+  "identity.notice.upgrade_unlinked": {
+    "placeholders": {
+      "list": "identity labels"
+    }
+  },
+  "settings.account.accounts.remove_master_warning": {
+    "note": "Shown in the confirm dialog when the user removes, from this device, an identity whose master device this is. Master device = the one device that holds control of the identity (link devices, home hubs, recovery). Devices = the settings page name."
+  },
+  "identity.error.not_on_home_hub": {
+    "note": "Shown when the identity has home hubs but this device has no session on any of them."
+  },
+  "identity.error.no_hub_accepted": {
+    "note": "Shown when every home hub refused or could not be reached while publishing a signed record (policy, transfer, cancel)."
+  },
+  "user_menu.identity_attention": {
+    "note": "Short tag beside 'Identity & recovery' in the user menu while the identity has no home hub, no recovery, or a review pending."
+  },
+  "identity.error.join_first": {
+    "note": "Shown when the user tries to make a hub their home hub without having joined it. {hubs} = the hub addresses, comma-separated."
+  },
+  "identity.guardian_invite.dm.invitation": {
+    "note": "Text of the direct message that carries a recovery guardian invitation; the receiving app shows Accept/Decline under it."
+  },
+  "identity.guardian_invite.card.body": {
+    "note": "Card under a guardian invitation in a direct message.",
+    "placeholders": {
+      "name": "the inviter's display name"
+    }
+  },
+  "identity.guardian_invite.card.aria": {
+    "placeholders": {
+      "name": "the inviter's display name"
+    }
+  },
+  "identity.guardian_invite.card.only_if": {
+    "placeholders": {
+      "name": "the inviter's display name"
+    }
+  },
+  "identity.guardian_invite.card.accept": {
+    "note": "Button: accept to be a recovery guardian."
+  },
+  "identity.guardian_invite.card.decline": {
+    "note": "Button: decline to be a recovery guardian."
+  },
+  "identity.notice.guardian_accepted": {
+    "placeholders": {
+      "name": "the friend's display name"
+    }
+  },
+  "identity.notice.guardian_declined": {
+    "placeholders": {
+      "name": "the friend's display name"
+    }
+  },
+  "identity.wizard.friend.waiting": {
+    "placeholders": {
+      "name": "the friend's display name"
+    }
+  },
+  "identity.wizard.friend.accepted": {
+    "placeholders": {
+      "name": "the friend's display name"
+    }
+  },
+  "identity.wizard.friend.add": {
+    "note": "Button in the recovery wizard: put a friend who accepted into the guardians."
+  },
+  "identity.wizard.friend.pick": {
+    "note": "Label of the friend picker in the recovery wizard."
+  },
+  "identity.wizard.hubs.joining": {
+    "note": "Recovery setup wizard, home hubs step: shown while a hub typed by address is being joined through the join dialog.",
+    "placeholders": {
+      "hub": "the host name of the hub being joined"
+    }
+  },
+  "identity.wizard.hubs.stop_waiting": {
+    "note": "Recovery setup wizard, home hubs step: link after the joining message, for when the user closed the join dialog and stops waiting for that hub."
+  },
+  "refusal.a_hub_holds_at_most_themes": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of themes"
+    }
+  },
+  "refusal.a_hub_holds_at_most_widgets": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of widgets"
+    }
+  },
+  "refusal.a_hub_lists_at_most_clients": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of clients"
+    }
+  },
+  "refusal.a_hub_may_have_at_most": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of self-tags"
+    }
+  },
+  "refusal.a_program_may_define_at_most": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of badges"
+    }
+  },
+  "refusal.at_most_needs_may_be_declared": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of needs"
+    }
+  },
+  "refusal.at_most_proven_recovery_requests_may": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of open proven recovery requests"
+    }
+  },
+  "refusal.attachments_exceed_mb_cap": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the size limit, in megabytes"
+    }
+  },
+  "refusal.bad_cancel": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.bad_control_chain": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.bad_proof": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.bad_signature": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.bad_signature_hex": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.blob_version_must_exceed_current": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the current blob version number"
+    }
+  },
+  "refusal.cannot_be_empty": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the name of the field that is empty"
+    }
+  },
+  "refusal.cannot_be_granted_to_an_alliance": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the name of the permission"
+    }
+  },
+  "refusal.cannot_grant_permission_you_do_not": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the name of the permission"
+    }
+  },
+  "refusal.cannot_grant_permission_you_do_not_hold": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the name of the permission"
+    }
+  },
+  "refusal.cannot_reach": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the address or name of what could not be reached",
+      "1": "the reason for the failure"
+    }
+  },
+  "refusal.cannot_reach_hub": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.cannot_reach_recipient_hub": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.capacity_is_below_current_claim_count": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the capacity that was asked for",
+      "1": "how many claims the slot already has"
+    }
+  },
+  "refusal.channel_already_exists": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the channel name"
+    }
+  },
+  "refusal.choice_id_is_already_used": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the poll choice id"
+    }
+  },
+  "refusal.clip_exceeds_kb_limit": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the size limit, in kilobytes"
+    }
+  },
+  "refusal.clip_exceeds_s_duration_limit": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the duration limit, in seconds"
+    }
+  },
+  "refusal.does_not_match_its_contents": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the file name",
+      "1": "the type detected from the file contents"
+    }
+  },
+  "refusal.emoji_given_for_which_is_not": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the tag name"
+    }
+  },
+  "refusal.encrypted_envelope": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.failed_to_deliver_badge_offer": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.failed_to_reach_target_hub": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.favorite_hubs_icon_must_be_characters": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of characters"
+    }
+  },
+  "refusal.favorite_hubs_must_have_entries_or": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of entries"
+    }
+  },
+  "refusal.favorite_hubs_name_must_be_characters": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of characters"
+    }
+  },
+  "refusal.favorite_hubs_url_must_be_characters": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of characters"
+    }
+  },
+  "refusal.fetch_error": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.file_exceeds_mb_limit": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the size limit, in megabytes"
+    }
+  },
+  "refusal.hidden_badges_must_be_non_empty": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of ids"
+    }
+  },
+  "refusal.invalid_cert": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.invalid_challenge_difficulty": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the value that was sent"
+    }
+  },
+  "refusal.invalid_challenge_mode": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the value that was sent"
+    }
+  },
+  "refusal.invalid_signature_2": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the kind of signature",
+      "1": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.invalid_signer_cert": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.is_already_registered_by_another_app": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the command name, without the slash"
+    }
+  },
+  "refusal.is_hub_wide_only_and_cannot": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the name of the permission"
+    }
+  },
+  "refusal.left_out_devices": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.left_out_devices_is_not_a": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the device id"
+    }
+  },
+  "refusal.max_attachment_bytes_must_be_between": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the lowest allowed value",
+      "1": "the highest allowed value"
+    }
+  },
+  "refusal.max_clip_secs_must_be_between": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the lowest allowed value",
+      "1": "the highest allowed value"
+    }
+  },
+  "refusal.max_preview_image_bytes_must_be": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the lowest allowed value",
+      "1": "the highest allowed value"
+    }
+  },
+  "refusal.max_upload_bytes_must_be_between": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the lowest allowed value",
+      "1": "the highest allowed value"
+    }
+  },
+  "refusal.missing_permission": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the name of the permission"
+    }
+  },
+  "refusal.multipart_error": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.must_be_0_to": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the name of the field",
+      "1": "the highest allowed value"
+    }
+  },
+  "refusal.must_be_between_and": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the name of the field",
+      "1": "the lowest allowed value",
+      "2": "the highest allowed value"
+    }
+  },
+  "refusal.must_be_characters_or_fewer": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the name of the field",
+      "1": "the maximum number of characters"
+    }
+  },
+  "refusal.must_match_rrggbb": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the name of the colour field"
+    }
+  },
+  "refusal.name_color_mode_must_be_one": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the list of allowed values"
+    }
+  },
+  "refusal.name_must_be_1_to_characters": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of characters"
+    }
+  },
+  "refusal.offer_already_in_state": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the current state of the offer"
+    }
+  },
+  "refusal.offer_not_claimed_yet_current": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the current state of the offer"
+    }
+  },
+  "refusal.offer_not_in_claimed_state_current": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the current state of the offer"
+    }
+  },
+  "refusal.only_the_hub_owner_may": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the action only the owner may do, as a verb phrase"
+    }
+  },
+  "refusal.origin_sent_invalid_image": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.permission_cannot_be_both_allowed_and": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the name of the permission"
+    }
+  },
+  "refusal.question_id_is_already_used": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the question id"
+    }
+  },
+  "refusal.read_error": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.read_error_2": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "refusal.recovery_admin_text_must_be_characters": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of characters"
+    }
+  },
+  "refusal.refused_policy": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason the policy was refused"
+    }
+  },
+  "refusal.retry_after": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the time from which the user may apply again, as a Unix timestamp in seconds"
+    }
+  },
+  "refusal.role_already_exists": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the role name"
+    }
+  },
+  "refusal.security_level_is_below_minimum": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the security level that was reached",
+      "1": "the minimum security level required"
+    }
+  },
+  "refusal.sequence_must_exceed_current": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the current sequence number"
+    }
+  },
+  "refusal.slot_has_claimant_s_move_them": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "how many people have claimed the slot"
+    }
+  },
+  "refusal.slot_is_full": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "how many people have claimed the slot",
+      "1": "the slot capacity"
+    }
+  },
+  "refusal.slowmode_secs_must_be_0_to": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the highest allowed number of seconds"
+    }
+  },
+  "refusal.subscription_requires_an_explicit_channels_list": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the subscription name"
+    }
+  },
+  "refusal.that_recovery_request_is_here": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the state of the request, such as pending or cancelled"
+    }
+  },
+  "refusal.the_device_is_not_linked": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the device id"
+    }
+  },
+  "refusal.the_emoji_for_must_be_a": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the tag name"
+    }
+  },
+  "refusal.the_request_is": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the state of the request, such as pending or cancelled"
+    }
+  },
+  "refusal.this_hub_s_chain_stops_at": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the position where this hub's chain stops",
+      "1": "the position the request needs"
+    }
+  },
+  "refusal.too_many_choices_max_is": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the maximum number of choices"
+    }
+  },
+  "refusal.unknown_channel": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the channel id"
+    }
+  },
+  "refusal.unknown_channel_type": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the channel type that was sent"
+    }
+  },
+  "refusal.unknown_event_type": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the event type that was sent"
+    }
+  },
+  "refusal.unknown_permission": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the permission name that was sent"
+    }
+  },
+  "refusal.unsafe_or_invalid_svg": {
+    "note": "A hub's refusal shown as an error.",
+    "placeholders": {
+      "0": "the reason, in the hub's own words (often technical)"
+    }
+  },
+  "toast.reconnected_announce": {
+    "note": "Read aloud by screen readers when the connection to a hub comes back.",
+    "placeholders": {
+      "hub": "the hub's name"
+    }
+  },
+  "toast.disconnected_announce": {
+    "note": "Read aloud by screen readers when the connection to a hub drops.",
+    "placeholders": {
+      "hub": "the hub's name"
+    }
+  },
+  "dm.items.poll_content": {
+    "note": "The text a poll sent in a direct message carries, read by apps that cannot show polls. Written in the sender's language.",
+    "placeholders": {
+      "question": "the poll's question"
+    }
+  },
+  "dm.items.sticker_content": {
+    "note": "The text of a DM that carries a sticker, read by an app that cannot show the sticker itself.",
+    "placeholders": {
+      "name": "the sticker's name"
+    }
+  },
+  "dm.items.vote_content": {
+    "note": "The text a vote in a direct-message poll carries, read by apps that cannot show polls.",
+    "placeholders": {
+      "question": "the poll's question",
+      "options": "the options chosen, comma-separated"
+    }
+  },
+  "dm.items.event_content": {
+    "note": "The text an event sent in a direct message carries, read by apps that cannot show events.",
+    "placeholders": {
+      "title": "the event's title",
+      "when": "its start date and time"
+    }
+  },
+  "dm.items.rsvp_content": {
+    "note": "The text an answer to a direct-message event carries, read by apps that cannot show events.",
+    "placeholders": {
+      "title": "the event's title",
+      "status": "Going, Maybe or Not going, already translated"
+    }
+  },
+  "identity.page.policy_behind": {
+    "note": "Warning on the Identity & recovery page when one or more home hubs were down when the recovery policy was signed.",
+    "placeholders": {
+      "hubs": "The home hubs still holding the old policy, comma-separated host names",
+      "count": "How many hubs are listed"
+    }
+  },
+  "composer.file_too_large_on": {
+    "note": "Refusal before uploading a file into a shared alliance channel, when the hub that hosts the channel takes smaller files than the user's own hub.",
+    "placeholders": {
+      "name": "File name",
+      "hub": "Name of the hub that hosts the channel",
+      "max": "Largest size that hub takes, formatted (e.g. 2 MB)"
+    }
+  },
+  "composer.file_too_large": {
+    "note": "Shown when a picked file is larger than the hub accepts, before anything is uploaded.",
+    "placeholders": {
+      "name": "the file's name",
+      "max": "the hub's limit, e.g. 25 MB"
+    }
+  },
+  "alliance.channel.write_there": {
+    "note": "Under the messages of a shared alliance channel, and as the title of what is off in it, for somebody who is also a member of the hub that owns the channel.",
+    "placeholders": {
+      "hub": "Name of the hub that owns the channel"
+    }
+  },
+  "alliance.channel.open_there": {
+    "note": "Button beside that sentence: opens that hub.",
+    "placeholders": {
+      "hub": "Name of the hub that owns the channel"
+    }
+  },
+  "user.profile.alliance_role": {
+    "note": "On a person's card opened from a shared alliance channel, under the hub they belong to.",
+    "placeholders": {
+      "role": "Name of their alliance role"
+    }
+  },
+  "alliance.channel.unreachable": {
+    "note": "Under a shared alliance channel in the sidebar, and as the composer placeholder, when the hub that hosts the channel does not answer.",
+    "placeholders": {
+      "hub": "Name of the hub that hosts the channel"
+    }
+  },
+  "alliance.view.owner_unreachable": {
+    "note": "In an open alliance channel whose hosting hub does not answer.",
+    "placeholders": {
+      "hub": "Name of the hub that hosts the channel"
+    }
+  },
+  "typing.one": {
+    "note": "Under the messages, while someone writes.",
+    "placeholders": {
+      "a": "Name of the person writing"
+    }
+  },
+  "typing.two": {
+    "note": "Under the messages, while two people write.",
+    "placeholders": {
+      "a": "Name of one person writing",
+      "b": "Name of the other"
+    }
+  },
+  "typing.three": {
+    "note": "Under the messages, while three people write.",
+    "placeholders": {
+      "a": "Name of a person writing",
+      "b": "Name of the second",
+      "c": "Name of the third"
+    }
+  },
+  "polls.card.label": {
+    "note": "Before the question, in the message that shows a poll."
+  },
+  "events.card.starts_in": {
+    "note": "After the title of an event, in the message that reminds of it.",
+    "placeholders": {
+      "count": "Minutes until the event starts"
+    }
+  },
+  "alliance.channel.owner_only": {
+    "note": "Tooltip of the disabled + on a category an allied hub shares",
+    "placeholders": {
+      "hub": "name of the hub that owns the category"
+    }
+  },
+  "alliance.channel.settings_owner_only": {
+    "note": "Tooltip of the disabled settings gear on a channel or category an allied hub owns.",
+    "placeholders": {
+      "hub": "name of the hub that owns the channel"
+    }
+  },
+  "alliance.channel.not_accessible": {
+    "note": "Why a shared channel in the sidebar cannot be opened",
+    "placeholders": {
+      "hub": "name of the hub that owns the channel"
+    }
+  },
+  "user.profile.hub_unreachable": {
+    "note": "On a person's card, in place of the details their own hub did not send",
+    "placeholders": {
+      "hub": "name of the hub the person is a member of"
+    }
+  },
+  "user.profile.from_hub": {
+    "note": "On the profile card of someone from an allied hub",
+    "placeholders": {
+      "hub": "name of the hub they are a member of"
+    }
+  },
+  "voice.stage.open_camera": {
+    "note": "Button on a person's tile whose camera is on: shows the picture"
+  },
+  "voice.stage.open_camera_of": {
+    "placeholders": {
+      "name": "the person whose camera it is"
+    }
+  },
+  "voice.stage.close_camera_of": {
+    "placeholders": {
+      "name": "the person whose camera it is"
+    }
+  },
+  "alliance.channel.managed_by": {
+    "note": "Tooltip of the disabled edit and delete entries in the menu of a channel an allied hub owns",
+    "placeholders": {
+      "hub": "name of the hub that owns the channel"
+    }
+  },
+  "voice.stage.camera_join_first": {
+    "note": "Tooltip of the disabled button that opens somebody's camera, before entering the voice room"
+  },
+  "voice.stage.camera_old_hub": {
+    "note": "Tooltip of the disabled button that opens somebody's camera, on a hub of an older version"
+  },
+  "alliance.channel.banned": {
+    "note": "Why a channel of an allied hub is closed to the reader",
+    "placeholders": {
+      "hub": "the hub that owns the channel"
+    }
+  },
+  "alliance.role.base": {
+    "note": "Name of the base alliance role that everyone from an allied hub holds"
+  },
+  "composer.no_permission": {
+    "note": "In place of the message box placeholder, disabled"
+  },
+  "forum.list.no_permission": {
+    "note": "Tooltip of the disabled New post button"
+  },
+  "voice.join.no_permission": {
+    "note": "Tooltip of the disabled join button of a voice room"
+  },
+  "voice.camera.no_permission": {
+    "note": "Tooltip of the disabled camera button"
+  },
+  "voice.screen_share.no_permission": {
+    "note": "Tooltip of the disabled screen share button"
+  },
+  "voice.soundboard.no_permission": {
+    "note": "Tooltip of the disabled Soundboard button"
+  },
+  "message.ctx.kick_visitor": {
+    "note": "Why Kick is disabled for a visitor from an allied hub, shown after the word Kick",
+    "placeholders": {
+      "hub": "the hub the person is a member of"
     }
   }
 }

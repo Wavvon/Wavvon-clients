@@ -104,7 +104,7 @@ export function ProfileCard({ accountId, draft, update, clean, onEditAvatar, ext
               />
             )}
             {!clean && (
-              <button type="button" className="pc-link" disabled={!draft.name_color} onClick={() => update({ name_color: null })}>
+              <button type="button" className="pc-link" disabled={!draft.name_color} title={t("settings.profile.card.name_color_reset_hint")} onClick={() => update({ name_color: null })}>
                 {t("settings.profile.card.name_color_reset")}
               </button>
             )}

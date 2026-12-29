@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { Channel } from "@wavvon/core";
+import { uploadUrl } from "@wavvon/sdk";
 import type { SoundboardChip, VoiceParticipant } from "../types";
 import { ChannelIcon, VolumeIcon, GearIcon, PlusIcon, CloseIcon, ChevronIcon, ExpandIcon, BellOffIcon, CameraOnIcon, MicOffIcon, DeafenIcon } from "./Icons";
 import { Avatar } from "./Avatar";
@@ -58,7 +59,7 @@ export function SelfStateIcon({ participant }: { participant: VoiceParticipant }
   return null;
 }
 
-function VoiceParticipantRow({
+export function VoiceParticipantRow({
   participant,
   avatar,
   speaking,
@@ -109,11 +110,6 @@ function VoiceParticipantRow({
         </span>
       )}
       <SelfStateIcon participant={participant} />
-      {participant.visiting_from && (
-        <span className="participant-visiting-from" title={t("voice.participant.visiting_from", { hub: participant.visiting_from })}>
-          {participant.visiting_from}
-        </span>
-      )}
       {isWhisperingToMe && (
         <span className="participant-whisper-badge" title={`${label} is whispering`}>
           whispering
@@ -198,11 +194,13 @@ export function SortableChannelItem({
   soundboardChips,
   hasDraft,
   joinable = true,
+  unavailable,
   onClick,
   onDoubleClick,
   onContextMenu,
   onKeyDown,
   onSettings,
+  settingsDisabledReason,
   onParticipantContextMenu,
   selfPubkey,
 }: {
@@ -245,11 +243,15 @@ export function SortableChannelItem({
   /** A double click joins voice here; false on a hub where only voice
    *  channels can be joined and this is not one. */
   joinable?: boolean;
+  /** Why the channel cannot be opened now; the row stays, disabled. */
+  unavailable?: string;
   onClick: () => void;
   onDoubleClick: () => void;
   onContextMenu: (e: React.MouseEvent) => void;
   onKeyDown?: (e: React.KeyboardEvent) => void;
   onSettings?: (e: React.MouseEvent) => void;
+  /** Why the settings cannot be opened here; the gear stays, disabled. */
+  settingsDisabledReason?: string;
   /** Right-click on a roster participant — the mover's "Move to channel…" surface (events.md §7.1). */
   onParticipantContextMenu?: (e: React.MouseEvent, participant: VoiceParticipant) => void;
   /** Self, named "you" in the summary of a busy room. */
@@ -272,7 +274,9 @@ export function SortableChannelItem({
   const bannerSrc = channel.banner_url
     ? channel.banner_url
     : channel.banner_file_id && hubUrl
-      ? `${hubUrl}/uploads/${channel.banner_file_id}`
+      ? channel.allied
+        ? `${hubUrl}/alliances/${encodeURIComponent(channel.allied.alliance_id)}/uploads/${encodeURIComponent(channel.banner_file_id)}`
+        : uploadUrl(hubUrl, channel.banner_file_id)
       : undefined;
 
   if (isBanner) {
@@ -311,7 +315,8 @@ export function SortableChannelItem({
             <button
               className="channel-settings-btn"
               onClick={(e) => { e.stopPropagation(); onSettings(e); }}
-              title={t("channel.sidebar.channel_settings")}
+              disabled={!!settingsDisabledReason}
+              title={settingsDisabledReason ?? t("channel.sidebar.channel_settings")}
               aria-label={t("channel.sidebar.channel_settings")}
             >
               <GearIcon size={14} />
@@ -332,9 +337,10 @@ export function SortableChannelItem({
     if (mc > 0) ariaLabelParts.push(`${mc} ${mc === 1 ? "mention" : "mentions"}`);
     if (participants.length > 0) ariaLabelParts.push(`${participants.length} ${participants.length === 1 ? "person" : "people"} in voice`);
   }
+  if (unavailable) ariaLabelParts.push(unavailable);
   const channelAriaLabel = ariaLabelParts.join(", ");
 
-  const itemTitle = isSpawner
+  const itemTitle = unavailable ? unavailable : isSpawner
     ? t("channel.spawner.tooltip")
     : isTemporary
       ? t("channel.temp.owner_tooltip", { name: ownerDisplayName || (channel.owner_pubkey ?? "").slice(0, 12) })
@@ -364,13 +370,14 @@ export function SortableChannelItem({
           unread ? "unread" : ""
         } ${muted ? "muted" : ""} ${
           isCurrentVoiceChannel ? "in-voice-here" : ""
-        } ${isSpawner ? "channel-item-spawner" : ""}`}
-        onClick={onClick}
-        onDoubleClick={onDoubleClick}
+        } ${isSpawner ? "channel-item-spawner" : ""} ${unavailable ? "unavailable" : ""}`}
+        onClick={unavailable ? undefined : onClick}
+        onDoubleClick={unavailable ? undefined : onDoubleClick}
         onContextMenu={onContextMenu}
         title={itemTitle}
         {...attributes}
         {...listeners}
+        aria-disabled={unavailable ? true : undefined}
         aria-label={channelAriaLabel}
       >
         {depthOverflow && (
@@ -406,7 +413,8 @@ export function SortableChannelItem({
           <button
             className="channel-settings-btn"
             onClick={(e) => { e.stopPropagation(); onSettings(e); }}
-            title={t("channel.sidebar.channel_settings")}
+            disabled={!!settingsDisabledReason}
+            title={settingsDisabledReason ?? t("channel.sidebar.channel_settings")}
             aria-label={t("channel.sidebar.channel_settings")}
           >
             <GearIcon size={14} />
@@ -467,7 +475,9 @@ export function SortableCategoryItem({
   onContextMenu,
   onKeyDown,
   onAdd,
+  addDisabledReason,
   onSettings,
+  settingsDisabledReason,
   onFocusSubtree,
   focusSubtreeLabel,
 }: {
@@ -487,7 +497,11 @@ export function SortableCategoryItem({
   onContextMenu: (e: React.MouseEvent) => void;
   onKeyDown?: (e: React.KeyboardEvent) => void;
   onAdd: () => void;
+  /** Set when the viewer cannot create a channel here: the "+" is disabled and says why. */
+  addDisabledReason?: string;
   onSettings?: (e: React.MouseEvent) => void;
+  /** Why the settings cannot be opened here; the gear stays, disabled. */
+  settingsDisabledReason?: string;
   /** Provided only past DRILL_DEPTH — re-roots the sidebar to this category (§2.2 drill-in). */
   onFocusSubtree?: () => void;
   focusSubtreeLabel?: string;
@@ -564,7 +578,8 @@ export function SortableCategoryItem({
         <button
           className="btn-icon-small"
           onClick={(e) => { e.stopPropagation(); onAdd(); }}
-          title={t("channel.sidebar.add")}
+          disabled={!!addDisabledReason}
+          title={addDisabledReason ?? t("channel.sidebar.add")}
         >
           <PlusIcon size={13} />
         </button>
@@ -572,7 +587,8 @@ export function SortableCategoryItem({
           <button
             className="btn-icon-small category-settings-btn"
             onClick={(e) => { e.stopPropagation(); onSettings(e); }}
-            title={t("channel.sidebar.category_settings")}
+            disabled={!!settingsDisabledReason}
+            title={settingsDisabledReason ?? t("channel.sidebar.category_settings")}
           >
             <GearIcon size={14} />
           </button>

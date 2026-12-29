@@ -25,7 +25,7 @@ export interface DefaultProfile {
   hidden_badges?: string[];
 }
 
-const DEFAULT_PROFILE_KEY = "wavvon.defaultProfile";
+export const DEFAULT_PROFILE_KEY = "wavvon.defaultProfile";
 
 export function loadDefaultProfile(accountId?: string | null): DefaultProfile | null {
   try {
@@ -60,25 +60,4 @@ export function saveDefaultProfile(profile: DefaultProfile | null, accountId?: s
   } else {
     setScoped(DEFAULT_PROFILE_KEY, JSON.stringify(profile), accountId);
   }
-}
-
-// Hubs whose profile follows the default: linked once via "Use default" in
-// the profile editor, they keep mirroring the default profile (each save of
-// the default also updates them) until a field is edited there. Stored as a
-// per-account list of hub ids.
-const FOLLOWS_DEFAULT_KEY = "wavvon.profileFollowsDefault";
-
-export function loadFollowsDefault(accountId?: string | null): string[] {
-  try {
-    const raw = getScoped(FOLLOWS_DEFAULT_KEY, accountId);
-    if (raw) {
-      const list = JSON.parse(raw) as unknown;
-      if (Array.isArray(list)) return list.filter((x): x is string => typeof x === "string");
-    }
-  } catch { /* fall through */ }
-  return [];
-}
-
-export function saveFollowsDefault(hubIds: string[], accountId?: string | null): void {
-  setScoped(FOLLOWS_DEFAULT_KEY, JSON.stringify(hubIds), accountId);
 }

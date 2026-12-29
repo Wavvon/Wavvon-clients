@@ -28,9 +28,11 @@ interface Props {
   triggerContent?: ReactNode;
   /** The composer's picker: the emoji shortcut opens it. */
   shortcut?: boolean;
+  /** Why it cannot be used here: it shows disabled with it. */
+  disabledReason?: string;
 }
 
-export function EmojiPicker({ onPick, hubUrl, buttonClassName, unicodeOnly, loadHubEmojis, triggerLabel, triggerContent, shortcut = false }: Props) {
+export function EmojiPicker({ onPick, hubUrl, buttonClassName, unicodeOnly, loadHubEmojis, triggerLabel, triggerContent, shortcut = false, disabledReason }: Props) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [popupStyle, setPopupStyle] = useState<CSSProperties>({});
@@ -112,7 +114,8 @@ export function EmojiPicker({ onPick, hubUrl, buttonClassName, unicodeOnly, load
         className={buttonClassName ?? "reaction-add-btn"}
         onClick={handleOpen}
         type="button"
-        title={triggerLabel ?? t(buttonClassName ? "composer.emoji" : "reaction.add")}
+        disabled={!!disabledReason}
+        title={disabledReason ?? triggerLabel ?? t(buttonClassName ? "composer.emoji" : "reaction.add")}
         aria-label={triggerLabel ?? t(buttonClassName ? "composer.emoji" : "reaction.add")}
       >
         {triggerContent ?? triggerLabel ?? (buttonClassName ? (

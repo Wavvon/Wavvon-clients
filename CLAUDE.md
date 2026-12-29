@@ -13,7 +13,7 @@ and run the clients from it alone (you need a hub to talk to — see below).
 apps/web/           Vite + React 19. THE delivery target and source of truth.
 apps/desktop/       Tauri 2 + React 19, multi-account. src-tauri/ is the Rust shell.
 packages/ui/        ~110 shared components + the single canonical styles.css.
-packages/core/      Platform-agnostic TS: wire types + signing, .wavvon-backup, crypto.
+packages/core/      Platform-agnostic TS: hub wire types, parsing, formatting. No crypto: that is @wavvon/sdk.
 packages/i18n/      i18next catalogs (en/it/es/de).
 crates/voice/       Rust audio pipeline used by the desktop shell.
 ```
@@ -57,8 +57,8 @@ entry points, which is why it is a flag and not a second app.
 - Dropped in the hub build: the `+` menu, AddHubModal, the create-hub wizard,
   the directory, the home-hub editor. **Kept**: everything cross-hub that
   routes through the hub itself — alliance channels, messages, forum, *and*
-  alliance voice, which dials the owning hub's relay directly. Defining the
-  flag as "one origin only" breaks alliance voice.
+  alliance voice, whose visit opens a session with the owning hub. Defining
+  the flag as "one origin only" breaks alliance voice.
 - `scripts/check-hub-build.mjs` asserts three **code-only** markers are in
   `dist` and absent from `dist-hub`. i18n keys are useless as markers — every
   catalogue is in both builds (English in the entry chunk, the others as
@@ -109,7 +109,7 @@ pnpm typecheck      # tsc --noEmit across every project — run this before decl
 Shared package suites:
 
 ```bash
-cd packages/core && pnpm test    # incl. wire-format + backup test vectors
+cd packages/core && pnpm test    # parsing, formatting, hub wire types
 cd packages/ui && pnpm test      # component/util suites
 ```
 
@@ -142,6 +142,18 @@ Desktop Rust shell only:
 cd apps/desktop/src-tauri && cargo check && cargo test
 ```
 
+**The SDKs.** Every call to a hub goes through
+[Wavvon-sdk-js](https://github.com/Wavvon/Wavvon-sdk-js) (`@wavvon/sdk` on
+npm) or [Wavvon-sdk-rust](https://github.com/Wavvon/Wavvon-sdk-rust)
+(`wavvon-sdk` on crates.io), with `wavvon-identity` from crates.io (the docs
+wiki's `clients-on-sdks.md`). A release of the clients takes registry versions
+only, so the SDKs are released first. Between releases `develop` may pin an
+unreleased SDK commit while a change needs it: `node scripts/pin-sdk.mjs <sha>
+&& pnpm install` for JS (pnpm 11 builds a git dependency only if
+`pnpm-workspace.yaml`'s `allowBuilds` names the exact tarball, so the script
+moves both), a `git`/`rev` dependency in `apps/desktop/src-tauri/Cargo.toml`
+for Rust.
+
 To actually run and drive the web client, use the **`run-web`** skill in
 `.claude/skills/`; for two-client voice testing, **`voice-e2e`**. You need a hub:
 either point at one you run yourself (see the
@@ -154,7 +166,7 @@ have an invite to.
 
 ### Shared packages
 
-- **`core`** — platform-agnostic TypeScript. Wire types + signing (a byte-for-byte mirror of the server's `identity` crate, incl. recovery envelopes), the cross-platform `.wavvon-backup` format (Argon2id + AES-256-GCM, one account per file, shared test vector with the Rust implementations), invite/URL parsing, reconnect backoff, crypto (`@noble/*`, `@scure/bip39`). No React. Has a vitest suite.
+- **`core`** — platform-agnostic TypeScript: the hub's JSON shapes, invite/URL parsing, formatting, reconnect backoff. No React. Has a vitest suite. Keys, signatures, DM encryption, backup and archive files, pairing and proof-of-work are **not** here: they come from `@wavvon/sdk`, and a second copy is not to be added.
 - **`ui`** — THE component home: shared React 19 components (message stream, composer, sidebars, `ContentArea`, `HubAdminPage` + admin sections, `ChannelSettingsModal`, `SettingsShell` + tabs, events/polls/forum, recovery, backup), the single canonical `styles.css`, and shared utils/workers. Has a vitest suite.
 - **`i18n`** — i18next + i18next-icu, shared catalogs (en/it/es/de).
 
@@ -179,8 +191,43 @@ Used by the desktop shell. Chain: cpal (capture/playback) -> nnnoiseless
 (RNNoise denoise) -> soundboard clip mixing (`soundboard.rs`: Ogg-Opus demux +
 decode, summed post-denoise so RNNoise can't eat the clip) -> audiopus (Opus
 encode/decode) -> ringbuf (bridges the real-time audio thread and tokio async)
--> per-packet AEAD seal -> `transport.rs` (a WebRTC data channel via `str0m`, on hubs
-with `voice.webrtc`) -> hub relay.
+-> encoded Opus packets out (`OutFrame`), opened packets in (`InFrame`).
+
+What carries those packets is not in the pipeline. A room is joined, keyed,
+sealed, opened and paced by `wavvon-sdk`'s `Voice` (`apps/desktop/src-tauri/src/voice_room.rs`
+feeds it the pipeline's packets from a task on the audio thread's runtime, so a
+busy command path never delays a frame, and turns its typed events back into
+the webview events). The hub socket's event stream is lent to the room
+(`Client::join_voice_on`) for as long as it lasts. Mute is the pipeline's, never the
+room's `set_self_state` (that would stop the soundboard too); the self-state
+report is the frontend's own frame on the same socket. The SDK seals one 20 ms
+frame per packet, so the pipeline encodes 20 ms and no frame-duration setting is
+offered (web's encoder is fixed at 20 ms too).
+
+**A channel an allied hub owns is a channel of ours.** The client asks its own
+hub at the ordinary paths and that hub forwards, so nothing in a screen or a
+command asks whose channel it is, except for what the owner alone may do
+(channel settings, shown disabled with the reason). Live media is the one thing
+that does not pass through our hub: for a voice room, its cameras and its shares
+the client opens a *visit*, one session with the owning hub per room, shared and
+counted (`platform/allianceVisit.ts` on web, `utils/allianceVisit.ts` over
+`src-tauri/src/visits.rs` on desktop). Its id, `visit:<channel>`, stands wherever
+a hub id does. Someone who is also a member of the owning hub is sent to their
+own session there instead, since that hub refuses writes relayed for its own
+members.
+
+**Every identity goes through the SDK.** A room is always joined with
+`join_voice_on_as` / `join_voice_as` and a `DhSigner` from
+`AuthCredentials::dh_signer(canonical)` (`auth_creds.rs`), because the hub
+accepts a DH record only under the key it seated the session as. The client's
+own DH key (the seed's, or a paired device's canonical scalar via
+`Identity::device`) is the one peers find under the signer's name. An
+entropy-holding identity seated as its master signs with the master; one seated
+as itself, with its own key; a paired device holds no key that can sign, so it
+signs with `PublishedDhRecord` (a zero signature that only passes when the
+enrolling device already published the record). There is no second carrier: the
+shell's own WebRTC/key-distribution path (`legacy.rs`, `transport.rs`, `crypto.rs`,
+`voice_keys.rs`) is gone.
 
 ---
 
@@ -210,28 +257,28 @@ prop plus a precise gap note in the wiki's `client-parity.md`.
 
 ## Non-obvious constraints
 
-**Wire-format changes are cross-repo operations.** The signing bytes in
-`packages/core/src/identity/wire.ts` and `apps/desktop/src-tauri/src/identity.rs`
-must match the server's `identity` crate **byte-for-byte**, pinned by shared test
-vectors. Those vectors are data: `wire-vectors/wire-vectors.json` is a
-byte-identical copy of the server's `crates/identity/wire-vectors.json`, synced
-only by `node scripts/sync-wire-vectors.mjs [ref]` (which records the commit in
-`wire-vectors/SOURCE`; CI's `check-wire-vectors.mjs` holds it to that commit),
-and both mirrors' tests read their expected outputs from it. Same discipline for the `.wavvon-backup` format (core TS + desktop
-`backup.rs` assert one fixed vector). Use the **`wire-format-change`** skill.
+**Wire-format changes are cross-repo operations, and no signing code lives here.**
+The web client signs and encrypts with `@wavvon/sdk`, the desktop shell with the
+`wavvon-sdk` and `wavvon-identity` crates. A new envelope or layout is added to the
+server's `identity` crate, then to the SDKs, then reaches the clients as a new pin
+(`node scripts/pin-sdk.mjs <sha>` for JS, `rev` in `src-tauri/Cargo.toml` for
+Rust). `wire-vectors/wire-vectors.json` is a byte-identical copy of the server's
+vectors, which the Rust tests here still assert; it is synced only by
+`node scripts/sync-wire-vectors.mjs [ref]` and held to `wire-vectors/SOURCE` by
+CI. Use the **`wire-format-change`** skill.
 
-**Recovery/attestation envelopes are signed with the roster identity key** — the
-key the hub knows the user by — NOT the derived multi-device master key. The
-master signs only multi-device material (subkey certs, etc.). Getting this
-backwards was a real bug on both clients.
+**Every device holds a subkey cert; only the master holds the controller key.**
+"Is this the master?" is `isMaster` on the SDK's `IdentityKeys` (the key file
+carries `controller_seed_hex` on the master only), never "has a cert". Only
+the master signs certs, unlinks, the home hub list, the recovery policy,
+transfers and cancels; a linked device shows those controls disabled with
+"Only your master device (…) can …", never hidden.
 
-**Holding a `subkey_cert` does NOT mean "this is a paired device".** Every
-device self-certifies at its first hub auth (`ensureSelfDeviceCert`), so the
-entropy-holding device has one too. Use `holdsMasterSeed(account)` — a paired
-device's seed derives a *different* master than the cert it was handed names.
-`!!account.subkey_cert` was the old proxy in four places, and it inverts under
-the new behaviour: read as "paired", it would silently stop every identity from
-publishing a home hub designation.
+**Nothing picks a home hub.** An identity starts with none; until the user
+chooses one in Settings → Identity & recovery, DMs, linking, synced prefs and
+recovery are shown disabled with "Choose a home hub first". Do not add an
+automatic designation back — it was removed on purpose
+(Wavvon-docs `identity-control-ux.md` §1-2).
 
 **Tauri command shape**: `#[tauri::command]`, return `Result<T, String>`, never
 unwrap inside. JS calls use camelCase. **Omitted-vs-null trap**: Tauri collapses
@@ -281,10 +328,11 @@ a stranger to ours, and a DH key is published per hub — so resolving peers
 through `activeSession()` answered 404, which voice key distribution reads as
 the (correct, deliberate) "skip this peer". Nobody could wrap for anybody, and
 the room came up silent with every assertion green. Two rules fall out: a
-lookup that happens *during* an alliance visit belongs to
-`voiceVisitRef.current?.hubUrl`, not the active session; and anything we
+lookup that happens *during* an alliance visit belongs to the visited hub,
+not the active session (on web the SDK's visitor client does it:
+`platform/allianceVisit.ts`); and anything we
 publish for peers to read has to be published **where those peers will look**,
-which for a visit means the hub we just authenticated to with a voice-only
+which for a visit means the hub we just authenticated to with a room-only
 token. The hub's visitor allowlist had carried both DH routes from the start
 for exactly this.
 
@@ -301,16 +349,18 @@ on community hubs. Personal-axis state (prefs, DM history, block/mute/ignore,
 home hub list, custom themes, drafts) lives on the user's home hub(s). Don't mix
 them.
 
-**Identity is a keypair, not an account.** No email, password, or username.
-Identity = Ed25519 public key (hex). Multi-device via BIP39 master phrase +
-signed subkey certs (QR pairing). A device certifies **itself** on its first
-hub connect and publishes a `HomeHubList` naming that hub if it has none —
-`ensureSelfDeviceCert` then `ensureHomeHubDesignation`, in that order, since
-the roster→master link has to exist before the list it points at. Naming a
-device in Settings is cosmetic and just re-issues the cert. Recovery = phrase
-import (canonical), `.wavvon-backup` file (secondary, works cross-client), or
-per-hub recovery contacts (vouch -> admin decides). Both clients are
-multi-account; account lists are device-local and never synced to a hub.
+**Identity is a key-controlled stable id, not an account.** No email, no
+password, no username. One master device holds the controller key and signs a
+sequence-numbered control chain kept on the user's home hubs; linked devices
+hold signed subkey certs; recovery is by guardians the user picks (at least
+two), verified at any home hub. The phrase is one guardian, not the identity
+(decisions.md, "Identity control: a stable id, one master device, recovery by
+guardians"). Devices link by QR/code (`createPairingOffer` → claim → the
+master approves after comparing fingerprints, with an idle limit and optional
+DM history). `.wavvon-backup` holds only the identity id, its label and the
+home hub list: importing it fills in the recover screen, it restores nothing.
+Both clients are multi-account; the account id is the identity id, and
+account lists are device-local and never synced to a hub.
 
 ---
 
@@ -370,7 +420,9 @@ after an IndexedDB read and after the transport opens. Both were dropped on
 `ref.current?.`; the keys only when a cached peer answered inside a ~20 ms
 window, which is why it showed up as a CI flake on rejoin and never locally.
 Anything routed to a session that is created asynchronously waits in a buffer
-until it exists (`earlyKeysRef`, `earlyMessagesRef`, `earlyZonesRef`).
+until it exists. On web the SDK's room listens to the socket from the moment
+it sends `voice_join`, so those messages queue in it (no app buffers); the
+desktop keeps its own (`earlyKeysRef`, `earlyMessagesRef`, `earlyZonesRef`).
 
 ---
 

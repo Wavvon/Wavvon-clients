@@ -17,7 +17,6 @@ const values: VoiceSettingsValues = {
   customBitrate: null,
   customNoiseSuppress: true,
   customVad: true,
-  customFrameMs: 20,
   customComplexity: 9,
   mediaOutputDevice: "",
   cameraDevice: "",

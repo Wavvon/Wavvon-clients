@@ -14,13 +14,12 @@ export function VoiceTab({ voice }: { voice: ReturnType<typeof useVoice> }) {
     customBitrate: voice.customBitrate,
     customNoiseSuppress: voice.customNoiseSuppress,
     customVad: voice.customVad,
-    customFrameMs: voice.customFrameMs,
     customComplexity: voice.customComplexity,
     mediaOutputDevice: voice.mediaOutputDeviceId,
   }), [
     voice.voiceInputDevice, voice.voiceOutputDevice, voice.voiceMode, voice.vadThreshold, voice.pttKey,
     voice.audioProfile, voice.customApp, voice.customBitrate, voice.customNoiseSuppress, voice.customVad,
-    voice.customFrameMs, voice.customComplexity, voice.mediaOutputDeviceId,
+    voice.customComplexity, voice.mediaOutputDeviceId,
   ]);
 
   return (

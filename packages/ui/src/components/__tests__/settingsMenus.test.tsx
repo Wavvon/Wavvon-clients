@@ -16,7 +16,7 @@ describe("user settings menu", () => {
     expect(groups.map((g) => [g.id, g.items.map((i) => i.id)])).toEqual([
       ["me", ["profile"]],
       ["device", ["voice", "appearance", "keybinds", "notifications"]],
-      ["account", ["account", "recovery", "devices", "homehubs", "privacy"]],
+      ["account", ["account", "recovery", "devices", "privacy"]],
     ]);
     expect(pinned.id).toBe("help");
   });
@@ -26,6 +26,13 @@ describe("user settings menu", () => {
       userSettingsLayout(t, attention).groups.flatMap((g) => g.items).find((i) => i.id === "account");
     expect(entry()?.attention).toBeUndefined();
     expect(entry("no backup")?.attention).toBe("no backup");
+  });
+
+  it("puts the warning on Identity & recovery only when told", () => {
+    const entry = (warning?: string) =>
+      userSettingsLayout(t, undefined, warning).groups.flatMap((g) => g.items).find((i) => i.id === "recovery");
+    expect(entry()?.warning).toBeUndefined();
+    expect(entry("no home hub")?.warning).toBe("no home hub");
   });
 });
 

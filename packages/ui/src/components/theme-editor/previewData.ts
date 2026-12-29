@@ -40,8 +40,10 @@ export const SAMPLE_HUBS: Hub[] = [
 
 export const SAMPLE_EVENT: HubEvent = {
   id: "sample-event",
+  channel_id: "events",
+  creator_pubkey: "pk-luna",
   title: "",
-  description: null,
+  description: "",
   location: null,
   starts_at: Math.floor(new Date("2030-06-01T21:00:00").getTime() / 1000),
   ends_at: null,

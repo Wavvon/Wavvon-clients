@@ -48,22 +48,12 @@ vi.stubGlobal("localStorage", {
 import { VoiceSession } from "../voice";
 
 const STUB_HANDLERS = {
-  onReady: vi.fn(),
   onClose: vi.fn(),
-  sendKeyOffer: vi.fn(), sendSpeaking: vi.fn(),
-};
-
-const JOIN_INFO = {
-  channelId: "ch1",
-  senderId: 0,
-  participants: [],
-  token: "token",
-  hubUrl: "https://hub.example",
-  rtcSignal: async () => "",
+  onSpeaking: vi.fn(),
 };
 
 function makeSession() {
-  return new VoiceSession(JOIN_INFO, STUB_HANDLERS);
+  return new VoiceSession(STUB_HANDLERS);
 }
 
 beforeEach(() => {

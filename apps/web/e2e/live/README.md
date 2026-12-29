@@ -9,11 +9,9 @@
 > the suite at a farm-hosted `/hub/<slug>`.
 >
 > Two things to know if you drive a **genuinely fresh** hub, because neither is
-> visible on a dev box that already has state. Run the hub API-only with
-> `WAVVON_WEB_CLIENT_DIR=` (empty) so Playwright serves the client under test
-> rather than whatever the hub baked in — that needs a hub built after
-> 2026-08-22, when an empty value started meaning "unset" instead of "a
-> directory called `''`". And a hub with no channels greets its owner with the
+> visible on a dev box that already has state. Run the hub API-only, with
+> `WAVVON_WEB_CLIENT` unset or empty, so Playwright serves the client under
+> test rather than one the hub hosts. And a hub with no channels greets its owner with the
 > first-boot template picker, whose overlay swallows every click behind it;
 > `onboardWithSeed` dismisses it, so the flag lands in the saved owner session.
 
@@ -64,7 +62,7 @@ a hub that serves `dist-hub` instead:
 
 ```powershell
 npm run build:hub                       # from clients/apps/web
-$env:WAVVON_WEB_CLIENT_DIR='C:path	oclientsappswebdist-hub'
+$env:WAVVON_WEB_CLIENT='C:\path\to\clients\apps\web\dist-hub'
 # ...start the hub as above, then:
 $env:WAVVON_E2E_HUB_URL='http://localhost:3010'
 $env:WAVVON_E2E_APP_URL='http://localhost:3010'

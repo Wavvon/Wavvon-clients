@@ -1,25 +1,24 @@
-use crate::state::{active_session, AppState};
+use crate::hub_api::status_answer;
+use crate::state::{active_api, AppState};
+use serde_json::Value;
 use tauri::State;
+use wavvon_sdk::generated::types::{
+    IssueAdminBadgeBody, UpdateAdminSettingsListingBody, UpdateAdminSettingsTagsBody,
+};
 
 #[tauri::command]
 pub(crate) async fn get_discovery_settings(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let res = state
-        .http_client
-        .get(format!(
-            "{}/admin/settings/tags",
-            hub_url.trim_end_matches('/')
-        ))
-        .bearer_auth(&token)
-        .send()
+    let hub = active_api(&state)?;
+    let res = hub
+        .op(|api| async move { api.get_admin_settings_tags().send().await })
         .await
         .map_err(|e| e.to_string())?;
     if !res.status().is_success() {
         return Err(format!("HTTP {}", res.status()));
     }
-    let body: serde_json::Value = res.json().await.map_err(|e| e.to_string())?;
+    let body: serde_json::Value = res.json().map_err(|e| e.to_string())?;
     let tags = body["tags"].clone();
     let nsfw = body["nsfw"].as_bool().unwrap_or(false);
     Ok(serde_json::json!({ "self_tags": tags, "nsfw": nsfw, "emoji": body["emoji"] }))
@@ -32,20 +31,17 @@ pub(crate) async fn set_discovery_tags(
     emoji: Option<std::collections::HashMap<String, String>>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let mut body = serde_json::json!({ "tags": tags, "nsfw": nsfw });
-    if let Some(emoji) = emoji {
-        body["emoji"] = serde_json::json!(emoji);
-    }
-    let res = state
-        .http_client
-        .patch(format!(
-            "{}/admin/settings/tags",
-            hub_url.trim_end_matches('/')
-        ))
-        .bearer_auth(&token)
-        .json(&body)
-        .send()
+    let hub = active_api(&state)?;
+    let body = UpdateAdminSettingsTagsBody {
+        tags,
+        nsfw: Some(nsfw),
+        emoji: emoji.map(Some),
+    };
+    let res = hub
+        .op(|api| {
+            let body = body.clone();
+            async move { api.update_admin_settings_tags().body(body).send().await }
+        })
         .await
         .map_err(|e| e.to_string())?;
     if !res.status().is_success() {
@@ -54,39 +50,24 @@ pub(crate) async fn set_discovery_tags(
     Ok(())
 }
 
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
-pub(crate) struct LinkPreviewInfo {
-    pub url: String,
-    pub title: Option<String>,
-    pub description: Option<String>,
-    pub image_url: Option<String>,
-}
-
 #[tauri::command]
 pub(crate) async fn fetch_link_preview(
     hub_url: String,
     url: String,
     state: State<'_, AppState>,
-) -> Result<LinkPreviewInfo, String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let encoded = crate::messages::urlencoding_emoji(&url);
-    let resp = state
-        .http_client
-        .get(format!(
-            "{}/preview?url={}",
-            hub_url.trim_end_matches('/'),
-            encoded
-        ))
-        .bearer_auth(&token)
-        .send()
+) -> Result<Value, String> {
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let resp = hub
+        .op(|api| {
+            let url = url.clone();
+            async move { api.get_preview().url(url).send().await }
+        })
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
         return Err(format!("HTTP {}", resp.status()));
     }
-    resp.json::<LinkPreviewInfo>()
-        .await
-        .map_err(|e| e.to_string())
+    resp.json::<Value>().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -95,16 +76,14 @@ pub(crate) async fn set_hub_listed(
     listed: bool,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let token = crate::state::session_for_url(&state, &hub_url)?;
-    let res = state
-        .http_client
-        .patch(format!(
-            "{}/admin/settings/listing",
-            hub_url.trim_end_matches('/')
-        ))
-        .bearer_auth(&token)
-        .json(&serde_json::json!({ "listed": listed }))
-        .send()
+    let hub = crate::state::api_for(&state, &hub_url)?;
+    let res = hub
+        .op(|api| async move {
+            api.update_admin_settings_listing()
+                .body(UpdateAdminSettingsListingBody { listed })
+                .send()
+                .await
+        })
         .await
         .map_err(|e| e.to_string())?;
     if !res.status().is_success() {
@@ -119,40 +98,24 @@ pub(crate) async fn set_hub_listed(
 
 #[tauri::command]
 pub(crate) async fn list_badges(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let res = state
-        .http_client
-        .get(format!("{}/badges", hub_url.trim_end_matches('/')))
-        .bearer_auth(&token)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
-    res.json::<serde_json::Value>()
-        .await
-        .map_err(|e| e.to_string())
+    let hub = active_api(&state)?;
+    status_answer(
+        hub.op(|api| async move { api.list_badges().send().await })
+            .await,
+    )?
+    .json::<serde_json::Value>()
 }
 
 #[tauri::command]
 pub(crate) async fn list_pending_badges(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let (hub_url, token) = active_session(&state)?;
-    let res = state
-        .http_client
-        .get(format!("{}/badges/pending", hub_url.trim_end_matches('/')))
-        .bearer_auth(&token)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
-    res.json::<serde_json::Value>()
-        .await
-        .map_err(|e| e.to_string())
+    let hub = active_api(&state)?;
+    status_answer(
+        hub.op(|api| async move { api.list_pending_badges().send().await })
+            .await,
+    )?
+    .json::<serde_json::Value>()
 }
 
 #[tauri::command]
@@ -160,22 +123,14 @@ pub(crate) async fn accept_badge(
     badge_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let res = state
-        .http_client
-        .post(format!(
-            "{}/badges/pending/{}/accept",
-            hub_url.trim_end_matches('/'),
-            badge_id
-        ))
-        .bearer_auth(&token)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
-    Ok(())
+    let hub = active_api(&state)?;
+    let res = hub
+        .op(|api| {
+            let id = badge_id.clone();
+            async move { api.accept_pending_badge().id(id).send().await }
+        })
+        .await;
+    status_answer(res).map(|_| ())
 }
 
 #[tauri::command]
@@ -183,22 +138,14 @@ pub(crate) async fn decline_badge(
     badge_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let res = state
-        .http_client
-        .post(format!(
-            "{}/badges/pending/{}/decline",
-            hub_url.trim_end_matches('/'),
-            badge_id
-        ))
-        .bearer_auth(&token)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
-    Ok(())
+    let hub = active_api(&state)?;
+    let res = hub
+        .op(|api| {
+            let id = badge_id.clone();
+            async move { api.decline_pending_badge().id(id).send().await }
+        })
+        .await;
+    status_answer(res).map(|_| ())
 }
 
 #[tauri::command]
@@ -206,22 +153,14 @@ pub(crate) async fn remove_badge(
     badge_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let res = state
-        .http_client
-        .delete(format!(
-            "{}/badges/{}",
-            hub_url.trim_end_matches('/'),
-            badge_id
-        ))
-        .bearer_auth(&token)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
-    Ok(())
+    let hub = active_api(&state)?;
+    let res = hub
+        .op(|api| {
+            let id = badge_id.clone();
+            async move { api.delete_badge().id(id).send().await }
+        })
+        .await;
+    status_answer(res).map(|_| ())
 }
 
 #[tauri::command]
@@ -230,20 +169,15 @@ pub(crate) async fn grant_badge(
     label: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (hub_url, token) = active_session(&state)?;
-    let res = state
-        .http_client
-        .post(format!(
-            "{}/admin/badges/issued",
-            hub_url.trim_end_matches('/')
-        ))
-        .bearer_auth(&token)
-        .json(&serde_json::json!({ "recipient_hub_url": target_hub_url, "label": label }))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
-    Ok(())
+    let hub = active_api(&state)?;
+    let body: IssueAdminBadgeBody = crate::hub_api::typed_body(
+        serde_json::json!({ "recipient_hub_url": target_hub_url, "label": label }),
+    )?;
+    let res = hub
+        .op(|api| {
+            let body = body.clone();
+            async move { api.issue_admin_badge().body(body).send().await }
+        })
+        .await;
+    status_answer(res).map(|_| ())
 }

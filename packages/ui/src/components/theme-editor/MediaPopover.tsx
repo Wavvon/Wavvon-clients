@@ -9,6 +9,7 @@ import { MediaSlotPreview } from "./MediaSlotPreview";
 import { PopoverShell } from "./PopoverShell";
 import { ICON_SLOT_LABEL, SOUND_SLOT_LABEL } from "./slotLabels";
 import { CHIP_LABEL, MEDIA_LABEL } from "./themeLabels";
+import { hubErrorText } from "../../utils/hubErrorText";
 
 interface Props {
   pkg: ThemePackage;
@@ -90,7 +91,7 @@ export function MediaPopover({ pkg, onChange, onClose }: Props) {
     <PopoverShell title={t(CHIP_LABEL.media)} place="chips" onClose={onClose}>
       {section("sounds", SOUND_NAMES)}
       {section("icons", ICON_NAMES)}
-      {error && <p role="alert" className="te-error">{error}</p>}
+      {error && <p role="alert" className="te-error">{hubErrorText(error)}</p>}
       <input ref={fileRef} type="file" hidden onChange={picked} aria-label={t("themeeditor.media.pick_aria")} />
     </PopoverShell>
   );

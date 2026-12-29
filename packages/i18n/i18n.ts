@@ -147,7 +147,16 @@ export async function initI18n(lng: string = 'en') {
   // initial language and the switcher in Settings, for every app, instead of
   // four call sites that each have to remember.
   setFormatLocale(i18n.language);
-  i18n.on('languageChanged', (next) => setFormatLocale(next));
+  // The page's own language, for screen readers (which pick a voice from it)
+  // and for CSS hyphenation; index.html can only say "en".
+  const setDocumentLang = (code: string) => {
+    if (typeof document !== 'undefined') document.documentElement.lang = code;
+  };
+  setDocumentLang(i18n.language);
+  i18n.on('languageChanged', (next) => {
+    setFormatLocale(next);
+    setDocumentLang(next);
+  });
   return i18n;
 }
 

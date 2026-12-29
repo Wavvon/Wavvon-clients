@@ -22,7 +22,7 @@ const base: HubEvent = {
 
 function render(event: HubEvent) {
   return renderToStaticMarkup(
-    <EventCard event={event} myPubkey="me" isAdmin={false} onRsvp={async () => {}} onUpdate={() => {}} onDelete={() => {}} />,
+    <EventCard event={event} myPubkey="me" canManage={false} onRsvp={async () => {}} onUpdate={() => {}} onDelete={() => {}} />,
   );
 }
 

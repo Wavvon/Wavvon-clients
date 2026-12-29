@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Channel } from "@wavvon/core";
 import type { HubEvent, RsvpStatus } from "../../types";
@@ -6,27 +6,32 @@ import { EventCalendar } from "./EventCalendar";
 import { EventCard, type EventStagingCapability } from "./EventCard";
 import { EventComposer, type CreateEventPayload } from "./EventComposer";
 import { CloseIcon } from "../Icons";
+import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 type EventsView = "list" | "month";
 
 interface Props {
   channelId: string;
   myPubkey: string | null;
-  isAdmin: boolean;
+  /** Who may delete an event here. */
+  canManage: (event: HubEvent) => boolean;
   channels: Channel[];
   getEvents: (params?: { upcoming?: boolean; limit?: number; channelId?: string }) => Promise<HubEvent[]>;
-  deleteEvent: (eventId: string) => Promise<void>;
-  rsvpEvent: (eventId: string, status: RsvpStatus, slotId?: string) => Promise<void>;
+  deleteEvent: (eventId: string, channelId: string) => Promise<void>;
+  rsvpEvent: (eventId: string, status: RsvpStatus, slotId: string | undefined, channelId: string) => Promise<void>;
   createEvent: (payload: CreateEventPayload) => Promise<HubEvent>;
   advancedFieldsSupported?: boolean;
+  canCreate: boolean;
+  /** Whether an event may be for the whole hub instead of this channel. */
+  canHubWide?: boolean;
   staging?: EventStagingCapability;
   /** Set when the panel is hosted in a dialog: adds the close control to the header. */
   onClose?: () => void;
 }
 
 export function EventsPanel({
-  channelId, myPubkey, isAdmin, channels, getEvents, deleteEvent, rsvpEvent, createEvent,
-  advancedFieldsSupported, staging, onClose,
+  channelId, myPubkey, canManage, channels, getEvents, deleteEvent, rsvpEvent, createEvent,
+  advancedFieldsSupported, canCreate, canHubWide = false, staging, onClose,
 }: Props) {
   const { t } = useTranslation();
   const [events, setEvents] = useState<HubEvent[]>([]);
@@ -37,21 +42,26 @@ export function EventsPanel({
   const [viewMonth, setViewMonth] = useState(() => new Date());
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
 
+  // The parent may hand a new getEvents on every render; reading it through a
+  // ref keeps the list from reloading in a loop while the panel is open.
+  const getEventsRef = useRef(getEvents);
+  getEventsRef.current = getEvents;
   const reload = useCallback(async () => {
     try {
-      const list = await getEvents({ upcoming: true, limit: 100, channelId });
+      const list = await getEventsRef.current({ upcoming: true, limit: 100, channelId });
       const now = Math.floor(Date.now() / 1000);
       setEvents(
         list
           .filter((e) => e.starts_at >= now || (e.ends_at !== null && e.ends_at >= now))
           .sort((a, b) => a.starts_at - b.starts_at),
       );
+      setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setLoading(false);
     }
-  }, [getEvents, channelId]);
+  }, [channelId]);
 
   useEffect(() => {
     void reload();
@@ -59,10 +69,11 @@ export function EventsPanel({
 
   async function handleDelete(eventId: string) {
     try {
-      await deleteEvent(eventId);
+      await deleteEvent(eventId, channelId);
+      setError(null);
       setEvents((prev) => prev.filter((e) => e.id !== eventId));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     }
   }
 
@@ -101,7 +112,7 @@ export function EventsPanel({
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
         <h3 style={{ margin: 0, fontSize: "var(--text-md)", fontWeight: 600 }}>{t("events.panel.title")}</h3>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          {isAdmin && (
+          {canCreate && (
             <button className="btn-secondary" onClick={() => setShowComposer(true)}>
               {t("events.panel.create")}
             </button>
@@ -144,10 +155,10 @@ export function EventsPanel({
       )}
 
       {loading && <p className="muted">{t("events.panel.loading")}</p>}
-      {error && <p style={{ color: "var(--danger)" }}>{error}</p>}
+      {error && <p style={{ color: "var(--danger)" }}>{hubErrorText(error)}</p>}
       {!loading && !error && visibleEvents.length === 0 && (
         <p className="muted">
-          {view === "month" ? t("events.calendar.no_events") : isAdmin ? t("events.panel.empty_admin") : t("events.panel.empty")}
+          {view === "month" ? t("events.calendar.no_events") : canCreate ? t("events.panel.empty_admin") : t("events.panel.empty")}
         </p>
       )}
 
@@ -156,8 +167,8 @@ export function EventsPanel({
           key={event.id}
           event={event}
           myPubkey={myPubkey}
-          isAdmin={isAdmin}
-          onRsvp={rsvpEvent}
+          canManage={canManage(event)}
+          onRsvp={(eventId, status, slotId) => rsvpEvent(eventId, status, slotId, channelId)}
           onUpdate={handleUpdate}
           onDelete={handleDelete}
           staging={staging}
@@ -168,7 +179,7 @@ export function EventsPanel({
         <EventComposer
           channelId={channelId}
           channels={channels}
-          canHubWide={isAdmin}
+          canHubWide={canHubWide}
           advancedFieldsSupported={advancedFieldsSupported}
           onSubmit={createEvent}
           onCreated={handleCreated}

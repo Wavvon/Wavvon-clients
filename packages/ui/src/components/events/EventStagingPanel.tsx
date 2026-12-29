@@ -11,6 +11,7 @@ import {
   unassignedGoingPubkeys,
 } from "../../utils/eventStaging";
 import { moveChannelOptions } from "../../utils/voiceMove";
+import { errorText } from "../../utils/hubErrorText";
 
 interface Props {
   eventId: string;
@@ -64,7 +65,7 @@ export function EventStagingPanel({
       setRsvps(nextRsvps);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setLoading(false);
     }
@@ -128,7 +129,7 @@ export function EventStagingPanel({
       // (state.channels flows back down as this panel's `channels` prop), so
       // there's nothing to merge locally here.
     } catch (e) {
-      setSquadRoomError(e instanceof Error ? e.message : String(e));
+      setSquadRoomError(errorText(e));
     } finally {
       setSpawningSquadRooms(false);
     }

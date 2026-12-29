@@ -9,10 +9,7 @@ import { buildFullArchiveActions } from "../../../utils/fullArchiveActions";
 
 interface Props extends PerAccountProps<IdentityRecord> {
   publicKey: string | null;
-  recoveryPhrase: string | null;
-  onShowRecovery: () => void;
   inVoice: boolean;
-  onBackedUp: () => void;
 }
 
 // The accounts on this device and their backups, all active-account-scoped.
@@ -39,9 +36,6 @@ export function ManageAccountsTab(props: Props) {
       )}
       <AccountsSwitcherSection
         inVoice={props.inVoice}
-        onBackedUp={props.onBackedUp}
-        recoveryPhrase={props.recoveryPhrase}
-        onShowRecovery={props.onShowRecovery}
         canExportArchive={!!props.publicKey}
         archiveActions={archiveActions}
       />
