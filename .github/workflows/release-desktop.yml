@@ -183,11 +183,8 @@ jobs:
         shell: pwsh
         run: |
           $sigFile = Get-ChildItem -Path "target" -Recurse -Filter "*.exe.sig" | Select-Object -First 1
-          $exeFile = Get-ChildItem -Path "target" -Recurse -Filter "*.exe" |
-            Where-Object { $_.Extension -eq ".exe" -and $_.Name -notlike "*.sig" } |
-            Select-Object -First 1
           $signature = (Get-Content $sigFile.FullName -Raw).Trim()
-          $filename = $exeFile.Name
+          $filename = $sigFile.BaseName
           $url = "https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$($env:GITHUB_REF_NAME)/$filename"
           @{url=$url;signature=$signature} | ConvertTo-Json -Compress |
             Out-File -FilePath windows.json -Encoding utf8NoBOM
@@ -246,6 +243,14 @@ jobs:
             fs.writeFileSync('latest.json', JSON.stringify(manifest, null, 2));
             console.log('Manifest written for', tag);
           "
+
+      - name: Every link in the manifest answers
+        run: |
+          node -p "Object.values(require('./latest.json').platforms).map(p => p.url).join('\n')" > urls.txt
+          while read -r url; do
+            echo "$url"
+            curl --fail --silent --show-error --location --head --retry 3 --output /dev/null "$url"
+          done < urls.txt
 
       - name: Upload latest.json to GitHub Release
         uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3
