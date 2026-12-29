@@ -53,6 +53,12 @@ export function setSession(hubId: string, session: HubSession): void {
   sessions.set(hubId, session);
 }
 
+/** A hub that has not answered since the start: its socket is still trying. */
+export function notSignedIn(hubId: string): boolean {
+  const s = sessions.get(hubId);
+  return s?.token === "" && !s.refusal;
+}
+
 export function removeSession(hubId: string): void {
   sessions.delete(hubId);
 }

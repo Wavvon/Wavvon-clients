@@ -6,7 +6,7 @@ import { inviteLink } from "./helpers/hubLinks";
 import { chooseHomeHub, confirmInApp, expectInHub, hubApi, newMemberPage, uniqueName, OWNER_NAME } from "../live/helpers/live";
 import {
   asksForTheFloor, bannedAndLetBack, closedWhileDown, expectHears, expel, listedIn, makeChannel, shareChannel, forumNewsAndReadOnly, switchesRooms, vanishesFromRoom, expectInRoom, hostHub, leavesRoom, losesAndGetsBack, memberOn, message, NO_ALLIANCE, openCameraOf, openChannel, person, roleOpensAndCloses, row, say, seesCrestOf,
-  seesCameraFromOutside, shareScreen, transmitContinuously, watchShare, WORLD,
+  seesCameraFromOutside, renameHome, shareScreen, transmitContinuously, watchShare, WORLD,
 } from "../live/helpers/alliance";
 import { backToChannels, becomeFriends, playsClip, refusesWhispers, whispers, writesPrivately } from "../live/helpers/alliedPeople";
 import { tourForum, tourText } from "../live/helpers/alliedTour";
@@ -288,6 +288,20 @@ test.describe.serial("desktop in allied channels", () => {
     } finally {
       await ada.context.close();
     }
+  });
+
+  test("a hub that takes another name shows it at once", async () => {
+    const w = WORLD!;
+    const d = desktop.page;
+    const other = uniqueName("Renamed");
+    await expect(d.locator(".hub-header-name")).toHaveText(w.home.name);
+    try {
+      await renameHome(other);
+      await expect(d.locator(".hub-header-name")).toHaveText(other, { timeout: 10_000 });
+    } finally {
+      await renameHome(w.home.name);
+    }
+    await expect(d.locator(".hub-header-name")).toHaveText(w.home.name, { timeout: 10_000 });
   });
 
   test("the owner hub goes down and comes back", async ({ browser }) => {

@@ -15,6 +15,7 @@ export async function whispers(from: Someone, to: Someone): Promise<void> {
   await panel.locator(".whisper-target-item", { hasText: to.name }).locator("input").check();
   await panel.getByRole("button", { name: /Whisper to \d+ target/ }).click();
   await expect(badge.first()).toBeVisible({ timeout: 15_000 });
+  await expect(to.page.getByText(`${from.name} is whispering to you`).first()).toBeVisible();
   await from.page.getByTitle("Whisper", { exact: true }).click();
   await from.page.locator(".whisper-active-banner").getByRole("button", { name: "Stop" }).click();
   await panel.locator(".whisper-panel-close").click();

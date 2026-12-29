@@ -1,4 +1,4 @@
-export { activeSession, getActiveHubId, setActiveHubId, resetHubSessions, getSession, allSessions, hubSupports, activeHubCapabilities, activeHubSupports } from "./session";
+export { activeSession, getActiveHubId, setActiveHubId, resetHubSessions, getSession, notSignedIn, allSessions, hubSupports, activeHubCapabilities, activeHubSupports } from "./session";
 export { hubCall, HubApiError, asHubApiError, fetchWithTimeout, isNotMemberError } from "./http";
 export { readPublic, readInfo } from "./publicHub";
 export { hubCallAs } from "./hubCallAs";

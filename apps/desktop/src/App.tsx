@@ -956,7 +956,10 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     describe: (s) => ({ title: t("activity.away.title"), body: t("activity.away.body", { ...s }) }),
     onOpenActivity: activity.openPanel,
   });
-  const whisperName = (pk: string) => users.find((u) => u.public_key === pk)?.display_name || pk.slice(0, 8);
+  // A room of an ally holds people who are no members of ours.
+  const whisperName = (pk: string) => users.find((u) => u.public_key === pk)?.display_name
+    || Object.values(voice.voicePartByChannel).flat().find((p) => p.public_key === pk)?.display_name
+    || pk.slice(0, 8);
   // An ally's room is entered from a hub of ours: that one shows we are in voice.
   const voiceHub = hubs.find((h) => h.hub_id === (voice.voiceVisitFrom ?? voice.voiceHubId)) ?? null;
 
@@ -1056,11 +1059,12 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     },
     onHubBrandingChanged: () => {
       invoke<{ timezone?: string | null }>("get_hub_branding")
-        .then((b) => setActiveHubTimezone(b.timezone ?? null))
+        .then((b) => {
+          setActiveHubTimezone(b.timezone ?? null);
+          // The shell has taken the hub's new name and icon from that answer.
+          return invoke<Hub[]>("list_hubs").then(setHubs);
+        })
         .catch(() => {});
-      // The hub's name/icon live in the Rust-side account store, so the
-      // sidebar entry only refreshes by re-reading the saved hub list.
-      invoke<Hub[]>("list_hubs").then(setHubs).catch(() => {});
     },
     onSoundboardPlayed: receiveSoundboardPlayed,
     onSessionLost: (hubId) => {
@@ -1179,7 +1183,11 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       if (activeHub) invoke("open_parked_socket", { hubId: activeHub.hub_id }).catch(() => {});
 
       invoke<{ timezone?: string | null }>("get_hub_branding")
-        .then((b) => { if (!superseded()) setActiveHubTimezone(b.timezone ?? null); })
+        .then(async (b) => {
+          // Renamed while another hub was open.
+          setHubs(await invoke<Hub[]>("list_hubs"));
+          if (!superseded()) setActiveHubTimezone(b.timezone ?? null);
+        })
         .catch(() => { if (!superseded()) setActiveHubTimezone(null); });
 
       const ch = await invoke<Channel[]>("list_channels");

@@ -120,7 +120,7 @@ import {
   getLobbyWelcome,
   submitLobbyPow,
 } from "@platform";
-import { getActiveHubId, getSession, rejoinHub, reauthorizeHub, reconnectHubWebSocket, getUnreadCountsFor, hubSupports, listNotificationsFor, markChannelReadOn } from "@platform";
+import { getActiveHubId, getSession, notSignedIn, rejoinHub, reauthorizeHub, reconnectHubWebSocket, getUnreadCountsFor, hubSupports, listNotificationsFor, markChannelReadOn } from "@platform";
 import {
   getMessages,
   getUnreadCounts,
@@ -765,8 +765,7 @@ export default function App({ initialView }: AppProps = {}) {
         setSelectedChannel(null);
         return;
       }
-      if (loading && getSession(loading)?.token === "") {
-        // Not signed in since the start: its socket is still trying.
+      if (loading && notSignedIn(loading)) {
         clearShown();
         setUnreachableHubId(loading);
         void listConversations().then(setConversations).catch(() => {});
@@ -1070,7 +1069,10 @@ export default function App({ initialView }: AppProps = {}) {
     describe: (s) => ({ title: t("activity.away.title"), body: t("activity.away.body", { ...s }) }),
     onOpenActivity: activity.openPanel,
   });
-  const whisperName = (pk: string) => users.find((u) => u.public_key === pk)?.display_name || pk.slice(0, 8);
+  // A room of an ally holds people who are no members of ours.
+  const whisperName = (pk: string) => users.find((u) => u.public_key === pk)?.display_name
+    || Object.values(voice.voicePartByChannel).flat().find((p) => p.public_key === pk)?.display_name
+    || pk.slice(0, 8);
   // An ally's room is entered from a hub of ours: that one shows we are in voice.
   const voiceHub = hubs.find((h) => (voice.voiceVisitFrom ? h.hub_id === voice.voiceVisitFrom : h.hub_url === voice.voiceHubUrl)) ?? null;
 
@@ -1543,7 +1545,7 @@ export default function App({ initialView }: AppProps = {}) {
         noticeByHub={noticeByHub}
         mentionsByChannel={unreadCounts.mentionsByChannel}
         unreadDmCount={view === "dms" ? 0 : Object.keys(unreadDms).length}
-        pingByHub={pingByHub}
+        pingByHub={{ ...pingByHub, ...Object.fromEntries(hubs.filter((h) => notSignedIn(h.hub_id)).map((h) => [h.hub_id, null])) }}
         hubNotifyMode={hubNotifyMode}
         lobbyHubIds={lobbyHubs}
         voiceHubId={voiceHub?.hub_id ?? null}

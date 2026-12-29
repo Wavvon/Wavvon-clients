@@ -110,6 +110,9 @@ test("a hub that is down when the page starts says so and opens when it is back"
     await dana.page.reload();
     await expect(row(dana.page, w.forum2.name)).toBeVisible({ timeout: 8_000 });
     await expect(dana.page.locator(".top-bar-hubs:visible")).toContainText("2");
+    await dana.page.locator(".top-bar-hubs:visible").click();
+    await expect(dana.page.locator(".hub-drawer-open", { hasText: w.host.name })).toContainText("Not answering", { timeout: 3_000 });
+    await dana.page.keyboard.press("Escape");
     await dana.context.unroute(silent);
 
     await hostHub("stop");
