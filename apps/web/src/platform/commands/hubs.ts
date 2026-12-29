@@ -342,9 +342,12 @@ export async function refreshHubInfo(
       updateSavedHubUrl(hub_id, movedTo);
     }
 
+    // As it is now: removed, or signed in again, while this was asked.
+    const now = getSession(hub_id);
+    if (!now) return null;
     setSession(hub_id, {
-      ...s,
-      hub_url: movedTo ?? s.hub_url,
+      ...now,
+      hub_url: movedTo ?? now.hub_url,
       hub_name: info.name,
       hub_icon: info.icon,
       capabilities,
@@ -441,6 +444,8 @@ export async function reauthorizeHub(
   // joins the room again.
   if (roomIsOn(s.hub_url) && s.ws?.isRetrying()) return;
   const { token, scope, canonicalPubkey } = await loginToHub(client);
+  // Removed while it was signing in.
+  if (!getSession(hub_id)) return;
 
   s.ws?.close();
   // A fresh handshake landing back in "lobby" (e.g. min_security_level was
@@ -698,7 +703,10 @@ export async function restorePersistedHubs(handlers: WsHandlers): Promise<Hub[]>
   const result: Hub[] = [];
   for (const hub of saved) {
     if (kept.get(hub.hub_url) === false) continue;
-    if (!kept.has(hub.hub_url)) listWithoutSession(hub, new Error("no answer yet"), handlers);
+    if (!kept.has(hub.hub_url)) {
+      listWithoutSession(hub, new Error("no answer yet"), handlers);
+      handlers.onStatusChange?.(false, hub.hub_id);
+    }
     result.push({
       hub_id: hub.hub_id,
       hub_name: hub.hub_name,

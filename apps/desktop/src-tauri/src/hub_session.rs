@@ -15,17 +15,28 @@ pub(crate) async fn add_hub(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<HubInfo, String> {
-    Ok(connect_hub(hub_url, invite_code, challenge_token, None, &state, &app).await?)
+    Ok(connect_hub(
+        hub_url,
+        invite_code,
+        challenge_token,
+        None,
+        false,
+        &state,
+        &app,
+    )
+    .await?)
 }
 
 /// Sign in to a hub and seat the session. `known_hub_key` is the key a saved
 /// hub is stored under: a hub presenting another one its old key never
-/// endorsed is refused as `LoginError::HubIdentityChanged`.
+/// endorsed is refused as `LoginError::HubIdentityChanged`. With `still_saved` a
+/// hub removed while it was signing in is not seated.
 async fn connect_hub(
     hub_url: String,
     invite_code: Option<String>,
     challenge_token: Option<String>,
     known_hub_key: Option<&str>,
+    still_saved: bool,
     state: &State<'_, AppState>,
     app: &AppHandle,
 ) -> Result<HubInfo, LoginError> {
@@ -127,6 +138,10 @@ async fn connect_hub(
         }
     }
 
+    if still_saved && !load_saved_hubs().iter().any(|h| h.hub_url == hub_url) {
+        session.ws_task.abort();
+        return Err("removed while signing in".to_string().into());
+    }
     {
         let mut hubs = state.hubs.lock().unwrap();
         // The page connects again after a reload, and the hub counts sockets.
@@ -399,6 +414,7 @@ pub(crate) async fn connect_saved_hub(
         None,
         None,
         Some(&hub.hub_id),
+        false,
         state,
         app,
     )
@@ -491,6 +507,7 @@ async fn restore_hub(hub: &SavedHub, state: &State<'_, AppState>, app: &AppHandl
         None,
         None,
         Some(&hub.hub_id),
+        true,
         state,
         app,
     )

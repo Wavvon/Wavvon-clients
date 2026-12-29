@@ -1,5 +1,4 @@
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
+import { connect, createServer, type AddressInfo, type Socket } from "node:net";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { test, expect } from "@playwright/test";
@@ -374,11 +373,13 @@ test.describe.serial("desktop in allied channels", () => {
     }
   });
 
-  test("a hub that takes the question and never answers does not hold the others", async () => {
+  test("a hub that takes the question and never answers does not hold the others, and a removed one stays out", async () => {
+    test.setTimeout(240_000);
     const w = WORLD!;
     const home = desktop.home;
     await desktop.close({ keepHome: true });
-    const silent = createServer(() => {});
+    const open = new Set<Socket>();
+    const silent = createServer((c) => { open.add(c); c.on("error", () => {}); });
     await new Promise<void>((ok) => silent.listen(0, "127.0.0.1", ok));
     const list = readdirSync(home, { recursive: true, encoding: "utf8" }).find((p) => basename(p) === "hubs.json")!;
     const saved = JSON.parse(readFileSync(join(home, list), "utf8")) as { hub_id: string; hub_name: string; hub_url: string }[];
@@ -392,8 +393,40 @@ test.describe.serial("desktop in allied channels", () => {
       await desktop.page.locator(".top-bar-hubs:visible").click();
       await expect(desktop.page.locator(".hub-drawer-row.offline")).toContainText("SilentNot answering");
     } finally {
-      silent.closeAllConnections();
+      for (const c of open) c.destroy();
       silent.close();
+    }
+
+    // The host, four seconds late on every connection.
+    await desktop.close({ keepHome: true });
+    const slow = createServer((c) => {
+      open.add(c);
+      c.on("error", () => {});
+      setTimeout(() => {
+        const on = connect(Number(new URL(w.host.url).port), "127.0.0.1");
+        on.on("error", () => c.destroy());
+        c.pipe(on).pipe(c);
+      }, 4_000);
+    });
+    await new Promise<void>((ok) => slow.listen(0, "127.0.0.1", ok));
+    const late = `http://127.0.0.1:${(slow.address() as AddressInfo).port}`;
+    writeFileSync(join(home, list), JSON.stringify(saved.map((h) => (h.hub_name === w.host.name ? { ...h, hub_url: late } : h))));
+    try {
+      desktop = await launchDesktopApp({ browserArgs: FAKE_MEDIA, home });
+      const d = desktop.page;
+      d.setDefaultTimeout(20_000);
+      await expect(d.locator(".top-bar-hubs:visible")).toContainText("2", { timeout: 10_000 });
+      await d.locator(".top-bar-hubs:visible").click();
+      await d.locator(`.hub-drawer-open[title*="${new URL(late).host}"]`).click();
+      await d.getByRole("button", { name: "Remove this hub" }).click();
+      await d.locator(".remove-hub-modal .modal-actions .danger").click();
+      await expect(d.locator(".top-bar-hubs:visible")).toContainText("1");
+      await d.waitForTimeout(28_000);
+      await expect(d.locator(".top-bar-hubs:visible")).toContainText("1");
+      expect(readFileSync(join(home, list), "utf8")).not.toContain(w.host.name);
+    } finally {
+      for (const c of open) c.destroy();
+      slow.close();
     }
   });
 });

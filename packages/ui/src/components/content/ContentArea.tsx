@@ -341,7 +341,7 @@ export function ContentArea({
   }, []);
 
   const emojisOf = useMessageEmojis({
-    activeHubId, allianceId: sharedIn ?? null, members: channelMembers, loadHubEmojis, loadAllianceEmojis,
+    activeHubId, channelId: selectedChannel?.id ?? null, allianceId: sharedIn, members: channelMembers, loadHubEmojis, loadAllianceEmojis,
   });
 
   async function toggleThread(messageId: string) {

@@ -765,6 +765,13 @@ export default function App({ initialView }: AppProps = {}) {
         setSelectedChannel(null);
         return;
       }
+      if (loading && getSession(loading)?.token === "") {
+        // Not signed in since the start: its socket is still trying.
+        clearShown();
+        setUnreachableHubId(loading);
+        void listConversations().then(setConversations).catch(() => {});
+        return;
+      }
       const [ch, usr, me, convs, cmds, , dmBlocks] = await Promise.allSettled([
         listChannels(),
         fetchAllUsers(),

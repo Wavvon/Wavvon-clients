@@ -305,3 +305,30 @@ test("a sticker and an emoji of one hub show on a third that has neither", async
     for (const who of [ada, bea, cam]) await who.context.close();
   }
 });
+
+test("a slow hub removed while it is signing in stays removed", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const w = WORLD!;
+  const eli = await memberOn(browser, w.third, uniqueName("Eli"));
+  const p = eli.page;
+  try {
+    await alsoJoins(p, w.host);
+    await openHub(p, w.third.url);
+    await expect(p.locator(".hub-header-name")).toHaveText(w.third.name);
+    await eli.context.route(`${w.host.url}/**`, async (route) => {
+      await new Promise((ok) => setTimeout(ok, 4_000));
+      await route.continue().catch(() => {});
+    });
+    await p.reload();
+    await expect(p.locator(".top-bar-hubs:visible")).toContainText("2", { timeout: 8_000 });
+    await openHub(p, w.host.url);
+    await expect(p.getByRole("heading", { name: `${w.host.name} is not answering` })).toBeVisible({ timeout: 3_000 });
+    await p.getByRole("button", { name: "Remove this hub" }).click();
+    await p.locator(".remove-hub-modal .modal-actions .danger").click();
+    await expect(p.locator(".top-bar-hubs:visible")).toContainText("1");
+    await p.waitForTimeout(20_000);
+    await expect(p.locator(".top-bar-hubs:visible")).toContainText("1");
+  } finally {
+    await eli.context.close();
+  }
+});

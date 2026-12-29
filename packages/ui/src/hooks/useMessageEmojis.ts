@@ -9,8 +9,9 @@ export type EmojisOf = (sender: string) => Map<string, HubEmoji>;
 
 /** The custom emojis a message is read with: those of the hub its author is a
  *  member of, then ours, then those of the other hubs in the alliance. */
-export function useMessageEmojis({ activeHubId, allianceId, members, loadHubEmojis, loadAllianceEmojis }: {
+export function useMessageEmojis({ activeHubId, channelId, allianceId, members, loadHubEmojis, loadAllianceEmojis }: {
   activeHubId: string | null;
+  channelId: string | null;
   /** The alliance the open channel is shared in. */
   allianceId: string | null;
   members: User[] | null | undefined;
@@ -24,6 +25,8 @@ export function useMessageEmojis({ activeHubId, allianceId, members, loadHubEmoj
     loadHubEmojis().then(setOwn).catch(() => setOwn([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeHubId]);
+  // Asked again when a hub is back, whose people are online then.
+  const hubsUp = [...new Set((members ?? []).filter((m) => m.online).map((m) => m.hub_public_key))].sort().join();
   useEffect(() => {
     if (!allianceId) return;
     let live = true;
@@ -32,7 +35,7 @@ export function useMessageEmojis({ activeHubId, allianceId, members, loadHubEmoj
       .catch((e) => console.warn("[alliances] could not list the emojis of the allies:", e));
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allianceId, activeHubId]);
+  }, [allianceId, activeHubId, channelId, hubsUp]);
 
   return useMemo(() => {
     const theirs = allies && allies.id === allianceId ? allies.list : [];

@@ -14,6 +14,7 @@ it("reads a name as the author's hub does, then as ours, then as any ally", asyn
   const Probe = () => {
     of = useMessageEmojis({
       activeHubId: "casa",
+      channelId: "c",
       allianceId: "pact",
       members,
       loadHubEmojis: async () => [emoji("own", "raid")],
