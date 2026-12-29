@@ -403,6 +403,24 @@ test.describe.serial("desktop in allied channels", () => {
     await d.locator(".top-bar-hubs:visible").click();
     await d.locator(`.hub-drawer-open[title*="${new URL(w.host.url).host}"]`).click();
     await expect(d.getByText("This hub hasn't admitted you")).toBeVisible();
+
+    // A notice from another hub leads there, from this page too.
+    const eve = await memberOn(browser, w.home, uniqueName("Eve"));
+    const called = uniqueName("called");
+    try {
+      await openChannel(eve.page, w.text.name);
+      await say(eve.page, `@${me} ${called}`);
+      await expect(d.locator(".hub-unread-pill.mention:visible").first()).toBeVisible();
+      await d.screenshot({ path: "test-results/desktop-refused.png" });
+      await d.getByRole("button", { name: /^Activity/ }).first().click();
+      await d.locator(".activity-panel").getByText(called).click();
+      await expect(message(d, called)).toHaveCount(1);
+      await expect(d.getByText("This hub hasn't admitted you")).toHaveCount(0);
+    } finally {
+      await eve.context.close();
+    }
+    await d.locator(".top-bar-hubs:visible").click();
+    await d.locator(`.hub-drawer-open[title*="${new URL(w.host.url).host}"]`).click();
     await d.getByRole("textbox", { name: "Invite code" }).fill(w.host.invite);
     await d.getByRole("button", { name: "Join with invite" }).click();
 

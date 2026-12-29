@@ -269,7 +269,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     setActiveHubTimezone,
     hubScope, setHubScope, lobbyHubIds,
     pingByHub,
-    handleSwitchHub,
+    handleSwitchHub: switchHub,
     handleRemoveHub,
     hubSwitches,
   } = hubLifecycle;
@@ -281,9 +281,13 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     void offerReinstalled(result.reinstalled);
     if (!result.hubs.some((h) => h.hub_id === hubId)) return;
     if (activeHubIdRef.current && awayHubs.opened?.hub_id !== hubId) return;
-    awayHubs.open(null);
     void handleSwitchHub(hubId);
   });
+  /** Whatever leads to a hub closes the panel of one that is away. */
+  function handleSwitchHub(hubId: string) {
+    awayHubs.open(null);
+    return switchHub(hubId);
+  }
   const listedHubs = useMemo<Hub[]>(
     () => [...hubs, ...awayHubs.away.map((u) => ({ hub_id: u.hub_id, hub_name: u.hub_name, hub_url: u.hub_url, hub_icon: null, is_active: false }))],
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1364,7 +1368,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
 
   /** A hub's recovery requests waiting for its admins, in its admin page. */
   async function openRecoveryQueue(hubId: string) {
-    if (activeHubIdRef.current !== hubId) await handleSwitchHub(hubId);
+    await handleSwitchHub(hubId);
     await openHubAdmin();
     setHubAdminTab("requests");
   }
@@ -1711,9 +1715,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
               activityAttention={!!identityStatus?.approvals.some((a) => !a.over)}
               onBackToChannels={() => setView("channels")}
               onSwitchHub={(hubId) => {
-                const away = awayHubs.away.some((u) => u.hub_id === hubId);
-                awayHubs.open(away ? hubId : null);
-                if (!away) void handleSwitchHub(hubId);
+                if (awayHubs.away.some((u) => u.hub_id === hubId)) awayHubs.open(hubId);
+                else void handleSwitchHub(hubId);
                 setView("channels");
                 setShowDiscover(false);
               }}
@@ -1767,7 +1770,6 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                 onRedeemInvite={async (code) => {
                   const joined = await invoke<Hub>("add_hub", { hubUrl: shownAway.hub_url, inviteCode: code });
                   setHubs(await invoke<Hub[]>("list_hubs"));
-                  awayHubs.open(null);
                   // The shell too: it still has the hub that was open before.
                   await handleSwitchHub(joined.hub_id);
                 }}
