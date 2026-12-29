@@ -387,6 +387,39 @@ test.describe.serial("desktop in allied channels", () => {
     }
   });
 
+  test("put out while the app was closed, they are back in that hub with an invite", async ({ browser }) => {
+    test.setTimeout(240_000);
+    const w = WORLD!;
+    const own = uniqueName("own");
+    await makeChannel(own);
+    const home = desktop.home;
+    await desktop.close({ keepHome: true });
+    await expel(me, "host");
+    desktop = await launchDesktopApp({ browserArgs: FAKE_MEDIA, home });
+    const d = desktop.page;
+    d.setDefaultTimeout(20_000);
+    await expect(d.locator(".top-bar-hubs:visible")).toContainText("2", { timeout: 60_000 });
+    await expect(row(d, w.text.name)).toBeVisible();
+    await d.locator(".top-bar-hubs:visible").click();
+    await d.locator(`.hub-drawer-open[title*="${new URL(w.host.url).host}"]`).click();
+    await expect(d.getByText("This hub hasn't admitted you")).toBeVisible();
+    await d.getByRole("textbox", { name: "Invite code" }).fill(w.host.invite);
+    await d.getByRole("button", { name: "Join with invite" }).click();
+
+    // The hub's own channels, and what is written stays in it.
+    await openChannel(d, own);
+    const text = uniqueName("mine");
+    await say(d, text);
+    await expect(message(d, text)).toHaveCount(1);
+    const ada = await memberOn(browser, w.host, uniqueName("Ada"));
+    try {
+      await openChannel(ada.page, own);
+      await expect(message(ada.page, text)).toHaveCount(1);
+    } finally {
+      await ada.context.close();
+    }
+  });
+
   test("a hub that takes the question and never answers does not hold the others, and a removed one stays out", async () => {
     test.setTimeout(240_000);
     const w = WORLD!;

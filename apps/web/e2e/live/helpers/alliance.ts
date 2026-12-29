@@ -62,10 +62,10 @@ const ask = async (path: string, query: Record<string, string>) => {
 };
 /** What the host lets everyone from an ally do in one of its channels. */
 export const permit = (channel: string, permission: string, ok: boolean) => ask("permit", { channel, permission, ok: String(ok) });
-/** The third hub puts one of its own members out. */
 /** The guest hub takes another name. */
 export const renameHome = (name: string) => ask("rename", { name });
-export const expel = (name: string) => ask("expel", { name });
+/** The third hub, or the host, puts one of its own members out. */
+export const expel = (name: string, hub: "third" | "host" = "third") => ask("expel", { name, hub });
 /** The host makes a text channel, and shares it later. */
 export const makeChannel = (name: string) => ask("room", { name });
 export const shareChannel = (name: string) => ask("share", { name });

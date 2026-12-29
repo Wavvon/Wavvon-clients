@@ -1267,6 +1267,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
         if (allHubs.length > 0) {
           setHubs(allHubs);
           const active = allHubs.find((h) => h.is_active) ?? allHubs[0];
+          if (!active.is_active) await invoke("set_active_hub", { hubId: active.hub_id });
           setActiveHubId(active.hub_id);
         }
       } catch (e) {
@@ -1766,7 +1767,9 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                 onRedeemInvite={async (code) => {
                   const joined = await invoke<Hub>("add_hub", { hubUrl: shownAway.hub_url, inviteCode: code });
                   setHubs(await invoke<Hub[]>("list_hubs"));
-                  setActiveHubId(joined.hub_id);
+                  awayHubs.open(null);
+                  // The shell too: it still has the hub that was open before.
+                  await handleSwitchHub(joined.hub_id);
                 }}
                 onRemoveHub={() => removeHubConfirm.requestRemoveHub(shownAway.hub_id, listedHubs)}
               />
