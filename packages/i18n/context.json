@@ -3795,6 +3795,12 @@
       "count": "days"
     }
   },
+  "identity.wizard.not_saved": {
+    "note": "Shown in the recovery setup while something is chosen and not signed. 0 is the last step, with the button Sign and save.",
+    "placeholders": {
+      "count": "steps left before the last one is done"
+    }
+  },
   "identity.wizard.review.summary": {
     "placeholders": {
       "k": "guardians that must agree",

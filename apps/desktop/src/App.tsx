@@ -24,7 +24,8 @@ import type {
   Message,
 } from "./types";
 import { SavedMessagesModal, hubErrorText, confirmVisit, CHANNEL_ACCESS_CHANGED, CHANNEL_MEMBERS_CHANGED, CHANNEL_RESYNC, FORUM_CHANGED, notifyReminder, type SavedMessage, HubCardContext, type HubCardActions } from "@wavvon/ui";
-import { TakenKeysProvider, useKeysInUse } from "@wavvon/ui";
+import { mayCloseSettings, TakenKeysProvider, useKeysInUse } from "@wavvon/ui";
+import { useAskBeforeQuit } from "./hooks/useAskBeforeQuit";
 import { useKeybindings, formatBinding, KEYBINDS_SETTING, type KeybindStorage } from "@wavvon/ui";
 import { useSavedList } from "./hooks/useSavedList";
 import { PendingApplication } from "./components/PendingApplication";
@@ -129,6 +130,7 @@ const KEYBIND_STORAGE: KeybindStorage = {
 
 function App({ accountId, onboardingExit }: { accountId: string | null; onboardingExit?: OnboardingExit }) {
   const { t, i18n } = useTranslation();
+  useAskBeforeQuit(t);
   const { confirm: confirmReinstalled, dialog: reinstalledDialog } = useConfirm();
   const [showQuickInvite, setShowQuickInvite] = useState(false);
   // Bumped by the pending screen's "check again", so the join application
@@ -1397,6 +1399,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   }, []);
 
   async function closeSettings() {
+    if (!(await mayCloseSettings(t))) return;
     if (voice.micTesting) await voice.toggleMicTest();
     setShowSettings(false);
   }

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { identityErrorText } from "../../utils/identityErrorText";
 import { useTranslation } from "react-i18next";
 import { formatPubkey } from "@wavvon/core";
@@ -9,6 +9,7 @@ import { FriendGuardianEnrol, type FriendGuardianActions } from "./FriendGuardia
 import { HubCardContext } from "../HubCardPopover";
 import { hubErrorText } from "../../utils/hubErrorText";
 import { HubWait } from "./HubWait";
+import { askConfirm } from "../ConfirmDialog";
 import { PLACE_KEY, onPhone, placeText, thisDevicePlace, type GuardianPlace } from "./guardianPlace";
 
 // The recovery setup of identity-control-ux.md §3, master only: home hubs,
@@ -84,6 +85,15 @@ export interface RecoverySetupActions {
 
 type Step = "hubs" | "guardians" | "threshold" | "wait" | "review";
 
+/** Where an unsigned setup stands, to go on from it. */
+export interface SetupState {
+  step: Step;
+  hubs: string[];
+  guardians: DraftGuardian[];
+  threshold: number | null;
+  waitDays: number | null;
+}
+
 const STEP_KEY = {
   hubs: "identity.wizard.step.hubs",
   guardians: "identity.wizard.step.guardians",
@@ -118,6 +128,10 @@ interface Props {
   /** A passkey guardian to register on the new home hubs straight away. */
   extend?: string;
   actions: RecoverySetupActions;
+  /** A setup left unsigned, to go on with. */
+  resume?: SetupState;
+  /** What is chosen and not signed yet; null while nothing is. */
+  onState?: (state: SetupState | null) => void;
   onClose: () => void;
 }
 
@@ -152,10 +166,10 @@ function onHubs(list: DraftGuardian[], hubs: string[]): DraftGuardian[] {
   });
 }
 
-export function RecoverySetupWizard({ identityId, deviceLabel, joined, homeHubs, policy, start, openKind, drop, extend, actions, onClose }: Props) {
+export function RecoverySetupWizard({ identityId, deviceLabel, joined, homeHubs, policy, start, openKind, drop, extend, actions, resume, onState, onClose }: Props) {
   const { t } = useTranslation();
-  const [step, setStep] = useState<Step>(start);
-  const [hubs, setHubs] = useState<string[]>(homeHubs.map(clean));
+  const [step, setStep] = useState<Step>(resume?.step ?? start);
+  const [hubs, setHubs] = useState<string[]>(resume?.hubs ?? homeHubs.map(clean));
   const [savedHubs, setSavedHubs] = useState<string[]>(homeHubs.map(clean));
   const [address, setAddress] = useState("");
   // A hub typed by address that is being joined through the app's own join
@@ -163,7 +177,7 @@ export function RecoverySetupWizard({ identityId, deviceLabel, joined, homeHubs,
   const [joining, setJoining] = useState<string | null>(null);
   const hubCard = useContext(HubCardContext);
   const [guardians, setGuardians] = useState<DraftGuardian[]>(() =>
-    onHubs(
+    onHubs(resume?.guardians ??
       (policy?.guardians ?? [])
         .filter((g) => g.factorId !== drop)
         .map((g) => ({ factorId: g.factorId, kind: g.kind, label: g.label, place: g.place, addedAt: g.addedAt, passkeyHubs: g.passkeyHubs, friendId: g.friendId, adminHubUrl: g.adminHubUrl })),
@@ -178,11 +192,11 @@ export function RecoverySetupWizard({ identityId, deviceLabel, joined, homeHubs,
       return next.length === list.length && next.every((g, i) => g === list[i]) ? list : next;
     });
   }, [savedHubs]);
-  const [threshold, setThreshold] = useState<number | null>(policy?.threshold ?? null);
-  const [waitDays, setWaitDays] = useState<number | null>(policy?.waitDays ?? null);
-  const [enrolling, setEnrolling] = useState<GuardianKind | null>(openKind ?? null);
+  const [threshold, setThreshold] = useState<number | null>(resume ? resume.threshold : policy?.threshold ?? null);
+  const [waitDays, setWaitDays] = useState<number | null>(resume ? resume.waitDays : policy?.waitDays ?? null);
+  const [enrolling, setEnrolling] = useState<GuardianKind | null>(resume ? null : openKind ?? null);
   // A passkey guardian being registered on home hubs added since it was made.
-  const [extending, setExtending] = useState<DraftGuardian | null>(() => (extend ? guardians.find((g) => g.factorId === extend) ?? null : null));
+  const [extending, setExtending] = useState<DraftGuardian | null>(() => (extend && !resume ? guardians.find((g) => g.factorId === extend) ?? null : null));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [review, setReview] = useState<PolicyReview | null>(null);
@@ -211,6 +225,25 @@ export function RecoverySetupWizard({ identityId, deviceLabel, joined, homeHubs,
   useEffect(() => {
     if (threshold !== null && threshold > guardians.length) setThreshold(null);
   }, [guardians.length, threshold]);
+
+  // Against the policy as it was at the start: signing changes the published one.
+  const [signed] = useState(() => ({
+    guardians: (policy?.guardians ?? []).map((g) => g.factorId).join(),
+    threshold: policy?.threshold ?? null,
+    waitDays: policy?.waitDays ?? null,
+  }));
+  const [extended, setExtended] = useState(false);
+  const unsigned = !!resume || extended || guardians.map((g) => g.factorId).join() !== signed.guardians || threshold !== signed.threshold || waitDays !== signed.waitDays;
+  const report = useRef(onState);
+  report.current = onState;
+  useEffect(() => {
+    report.current?.(unsigned ? { step, hubs, guardians, threshold, waitDays } : null);
+  }, [unsigned, step, hubs, guardians, threshold, waitDays]);
+
+  async function cancel() {
+    if (unsigned && !(await askConfirm({ title: t("identity.wizard.discard.title"), body: t("identity.wizard.discard.body"), confirmLabel: t("identity.wizard.discard.confirm"), danger: true }))) return;
+    onClose();
+  }
 
   async function saveHubs() {
     setBusy(true);
@@ -276,6 +309,7 @@ export function RecoverySetupWizard({ identityId, deviceLabel, joined, homeHubs,
   const guardianName = (g: DraftGuardian) => g.label || t(GUARDIAN_KIND_KEY[g.kind]);
   const hubsDirty = hubs.length !== savedHubs.length || hubs.some((h) => !savedHubs.includes(h));
   const steps: Step[] = ["hubs", "guardians", "threshold", "wait", "review"];
+  const stepsLeft = steps.length - 1 - steps.indexOf(step);
 
   return (
     <div className="recovery-wizard" role="dialog" aria-label={t("identity.wizard.title")}>
@@ -284,6 +318,10 @@ export function RecoverySetupWizard({ identityId, deviceLabel, joined, homeHubs,
           <li key={s} className={s === step ? "current" : undefined}>{i + 1}. {t(STEP_KEY[s])}</li>
         ))}
       </ol>
+
+      {unsigned && (
+        <p className="identity-warning-text" role="status">{t("identity.wizard.not_saved", { count: stepsLeft })}</p>
+      )}
 
       {step === "hubs" && (
         <section>
@@ -331,7 +369,7 @@ export function RecoverySetupWizard({ identityId, deviceLabel, joined, homeHubs,
           )}
           {error && <p className="error-text" role="alert">{hubErrorText(error)}</p>}
           <div className="st-actions">
-            <button type="button" className="btn-small" onClick={onClose}>{t("modal.cancel")}</button>
+            <button type="button" className="btn-small" onClick={() => void cancel()}>{t("modal.cancel")}</button>
             {!hubsDirty && savedHubs.length > 0 ? (
               <button type="button" className="btn-small btn-primary" onClick={() => setStep("guardians")}>{t("identity.wizard.next")}</button>
             ) : (
@@ -387,7 +425,7 @@ export function RecoverySetupWizard({ identityId, deviceLabel, joined, homeHubs,
               adminOffered={[]}
               actions={actions}
               extend={extending}
-              onAdded={(g) => { added(g); setExtending(null); }}
+              onAdded={(g) => { added(g); setExtending(null); setExtended(true); }}
               onCancel={() => setExtending(null)}
             />
           ) : enrolling ? (
@@ -425,7 +463,7 @@ export function RecoverySetupWizard({ identityId, deviceLabel, joined, homeHubs,
           {!enrolling && !extending && (
             <>
               <div className="st-actions">
-                <button type="button" className="btn-small" onClick={onClose}>{t("modal.cancel")}</button>
+                <button type="button" className="btn-small" onClick={() => void cancel()}>{t("modal.cancel")}</button>
                 {start === "hubs" && <button type="button" className="btn-small" onClick={() => setStep("hubs")}>{t("identity.wizard.back")}</button>}
                 <button type="button" className="btn-small btn-primary" disabled={guardians.length < 2 || !!enrolling} onClick={() => setStep("threshold")}>
                   {t("identity.wizard.next")}

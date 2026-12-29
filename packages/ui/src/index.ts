@@ -613,6 +613,7 @@ export type { AccountRowData } from "./components/settings/account/AccountRows";
 export { DevicesPage } from "./components/settings/devices/DevicesPage";
 export { IdentityRecoveryPage, WarningTriangle } from "./components/identity/IdentityRecoveryPage";
 export { RecoverySetupWizard } from "./components/identity/RecoverySetupWizard";
+export { hasRecoveryDraft, mayCloseSettings, mayQuit, onRecoveryDraft } from "./components/identity/recoveryDraft";
 export type { AdminGuardianHub, DraftGuardian, HubOption, PolicyReview, RecoverySetupActions } from "./components/identity/RecoverySetupWizard";
 export { RecoveryInProgressBanner, IdentityNoticesBar, IdentityBannerStack, guardianKindList } from "./components/identity/IdentityBanners";
 export { RecoverIdentityFlow } from "./components/identity/RecoverIdentityFlow";

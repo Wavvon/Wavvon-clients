@@ -1,5 +1,6 @@
+import { useTranslation } from "react-i18next";
 import type { Hub } from "@shared/types";
-import { SettingsModal, type KeybindingsState } from "@wavvon/ui";
+import { mayCloseSettings, SettingsModal, type KeybindingsState } from "@wavvon/ui";
 import { SettingsPage } from "./SettingsPage";
 import type { useSettingsProfile } from "../../hooks/useSettingsProfile";
 import type { useNotificationPrefs } from "../../hooks/useNotificationPrefs";
@@ -31,8 +32,9 @@ export function SettingsPageContainer({
   settingsProfile, notifyPrefs, hubs, hubsReady, publicKey, blockedUsers,
   knownNames, inVoice, onHubProfileSaved, onUnblock, webPush, keybindings,
 }: SettingsPageContainerProps) {
+  const { t } = useTranslation();
   if (!settingsProfile.showSettings) return null;
-  const close = () => settingsProfile.setShowSettings(false);
+  const close = async () => { if (await mayCloseSettings(t)) settingsProfile.setShowSettings(false); };
 
   return (
     <SettingsModal onClose={close}>

@@ -1,11 +1,12 @@
 import { placeText } from "./guardianPlace";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatDate, formatPubkey } from "@wavvon/core";
 import type { GuardianKind, GuardianView, IdentityStatus } from "../../identityTypes";
 import { GUARDIAN_KIND_KEY, GUARDIAN_KIND_TITLE_KEY, identityNeedsAttention, isCutOff, policyNamesOtherHubs, policyOnNoHub } from "../../identityTypes";
 import { SettingsCard } from "../settings/voice/SettingsCard";
 import { SettingsListRow } from "../settings/SettingsListRow";
+import { recoveryDraft, setRecoveryDraft, type WizardStart } from "./recoveryDraft";
 import { RecoverySetupWizard, type HubOption, type RecoverySetupActions } from "./RecoverySetupWizard";
 
 interface Props {
@@ -15,7 +16,6 @@ interface Props {
   actions: RecoverySetupActions;
 }
 
-type Wizard = { start: "hubs" | "guardians"; openKind?: GuardianKind; drop?: string; extend?: string } | null;
 
 function hostOf(url: string): string {
   try {
@@ -41,7 +41,15 @@ const HUBS_LATE_MS = 3000;
 
 export function IdentityRecoveryPage({ status, joined, actions }: Props) {
   const { t } = useTranslation();
-  const [wizard, setWizard] = useState<Wizard>(null);
+  const [opened, setWizard] = useState<WizardStart | null>(null);
+  // One left unsigned goes on where it was.
+  const [parked, setParked] = useState(() => status && recoveryDraft(status.identityId));
+  const parkedFor = useRef(status?.identityId);
+  if (parkedFor.current !== status?.identityId) {
+    parkedFor.current = status?.identityId;
+    setParked(status && recoveryDraft(status.identityId));
+  }
+  const wizard = opened ?? parked?.wizard ?? null;
   // The list is unreadable for a moment after a load, while the sessions come
   // back: that is loading, and only a list still unread after a while is a failure.
   const hubsUnread = status?.homeHubs === null;
@@ -102,8 +110,14 @@ export function IdentityRecoveryPage({ status, joined, actions }: Props) {
           openKind={wizard.openKind}
           drop={wizard.drop}
           extend={wizard.extend}
-          actions={actions}
-          onClose={() => setWizard(null)}
+          actions={parked?.actions ?? actions}
+          resume={parked?.state}
+          onState={(state) => setRecoveryDraft(status.identityId, state && { wizard, state, actions: parked?.actions ?? actions })}
+          onClose={() => {
+            setRecoveryDraft(status.identityId, null);
+            setParked(undefined);
+            setWizard(null);
+          }}
         />
       </section>
     );
