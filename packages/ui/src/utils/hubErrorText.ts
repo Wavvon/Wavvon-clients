@@ -4,6 +4,7 @@ import i18n, { refusalOf } from "@wavvon/i18n";
 /** What wraps a refusal on its way here: a status, "Error:" or "HubApiError:", the SDK's "hub answered 409:". */
 const WRAPPER = /^(?:hub answered \d{3}:\s*|\d{3}:\s*|(?:HubApi)?Error:\s*)*/;
 const MISSING_PERMISSION = /^Missing permission:\s*([\w.]+)\s*$/;
+const CANNOT_GRANT = /^Cannot grant permission '([\w.]+)' you do not hold/;
 
 /** The SDK's DM calls hand over a refusal as a JSON string, quotes included. */
 function unquote(message: string): string {
@@ -42,10 +43,11 @@ export function hubErrorText(message: string | null | undefined): string {
   if (!text) return i18n.t("errors.hub.no_reason");
   // The desktop shell's own words for no answer at all.
   if (text === "The hub is not answering") return i18n.t("identity.error.hub_silent");
-  const perm = MISSING_PERMISSION.exec(text);
+  const grant = CANNOT_GRANT.exec(text);
+  const perm = grant ?? MISSING_PERMISSION.exec(text);
   if (perm) {
     const label = i18n.t(`hub.admin.roles.perm.${perm[1]}`, { defaultValue: perm[1] });
-    return i18n.t("errors.hub.missing_permission", { permission: label });
+    return i18n.t(grant ? "errors.hub.cannot_grant" : "errors.hub.missing_permission", { permission: label });
   }
   const refusal = refusalOf(text);
   if (!refusal || !i18n.exists(`refusal.${refusal.code}`)) return message.replace(WRAPPER, "");

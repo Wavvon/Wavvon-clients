@@ -16,6 +16,7 @@ describe("a hub's refusal reads in the reader's language (Wavvon-clients#1075)",
     expect(hubErrorText("Channel 'general-discussion' already exists")).toContain("esiste già");
     expect(errorText(new Error("hub answered 403: Invalid invite code"))).toBe("Codice d'invito non valido");
     expect(hubErrorText("Missing permission: channels.manage")).not.toContain("Missing permission");
+    expect(hubErrorText("Cannot grant permission 'moderation.kick' you do not hold")).toContain("Non puoi dare \"Espellere membri\"");
   });
 
   it("says how long slow mode lasts, and never shows a proxy's page", () => {

@@ -743,7 +743,7 @@ export function HubAdminPage(props: HubAdminPageProps) {
           <InviteClientsSection actions={props.inviteClientsActions} disabledReason={inviteClientsReason} />
         )}
 
-        {section === "roles" && <RolesSection key={roleToOpen ?? "list"} initialOpenId={roleToOpen} actions={props.rolesActions} myMaxPriority={props.myMaxPriority} members={props.members} onMemberRolesChanged={props.onMemberRolesChanged} emojisPermission={props.emojisPermission} />}
+        {section === "roles" && <RolesSection key={roleToOpen ?? "list"} initialOpenId={roleToOpen} actions={props.rolesActions} myMaxPriority={props.myMaxPriority} members={props.members} onMemberRolesChanged={props.onMemberRolesChanged} emojisPermission={props.emojisPermission} canGrant={can} />}
 
         {section === "integrations" && (
           <section>

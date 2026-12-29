@@ -2790,6 +2790,12 @@
       "count": "number of members"
     }
   },
+  "errors.hub.cannot_grant": {
+    "note": "Refusal when someone gives a role a permission they do not hold.",
+    "placeholders": {
+      "permission": "name of the permission"
+    }
+  },
   "hub.admin.people.role.section_all": {
     "note": "Name, for screen readers, of the switch that gives a role every permission of a section.",
     "placeholders": {

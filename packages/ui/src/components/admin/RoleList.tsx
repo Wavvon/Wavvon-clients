@@ -56,7 +56,12 @@ const groupKey = (c: RoleCategory | null) => (c ? `group:${c.id}` : NO_GROUP);
 /** What the pointer is on; between two rows, or from the keyboard, the nearest one. */
 const underPointer: CollisionDetection = (args) => {
   const hit = pointerWithin(args);
-  return hit.length ? hit : closestCenter(args);
+  if (hit.length) return hit;
+  // Away from the list a drop changes nothing.
+  const at = args.pointerCoordinates;
+  const rects = [...args.droppableRects.values()];
+  if (at && !(rects.some((r) => at.x >= r.left && at.x <= r.right) && rects.some((r) => at.y >= r.top) && rects.some((r) => at.y <= r.bottom))) return [];
+  return closestCenter(args);
 };
 
 /** A group of the list. It takes a drop itself only when it has no row to drop on. */

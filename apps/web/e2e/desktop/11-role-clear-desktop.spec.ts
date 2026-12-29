@@ -49,7 +49,13 @@ test.describe("desktop role editor", () => {
     const group = uniqueName("dgroup");
     const made = async () => (await roles()).find((r) => r.name === name);
 
+    // Straight to Roles: who holds one used to be loaded by the Members page only.
     await openRolesAdmin(d);
+    const managerRow = d.locator(".pp-role-row").filter({ hasText: manager.name });
+    await managerRow.getByRole("button", { name: "1 member", exact: true }).click();
+    await expect(d.getByRole("tab", { name: "Members · 1" })).toHaveAttribute("aria-selected", "true");
+    await expect(d.locator(".settings-content")).toContainText(who);
+    await d.locator(".settings-back").click();
     await d.getByRole("button", { name: "+ New role", exact: true }).click();
     const editor = d.locator(".settings-content");
     const nameField = editor.getByRole("textbox", { name: "Name", exact: true });

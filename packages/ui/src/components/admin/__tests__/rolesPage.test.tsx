@@ -51,7 +51,7 @@ function fakeHub(roles: RoleInfo[], groups: RoleCategory[]) {
   return { state, actions };
 }
 
-async function open(actions: unknown, members: MemberAdminInfo[] = []) {
+async function open(actions: unknown, members: MemberAdminInfo[] = [], canGrant?: (p: string) => boolean) {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const draft: { current: DraftState | null } = { current: null };
@@ -60,7 +60,7 @@ async function open(actions: unknown, members: MemberAdminInfo[] = []) {
     draft.current = state;
     return (
       <DraftProvider value={register}>
-        <RolesSection actions={actions as RolesSectionActions} myMaxPriority={1000} members={members} />
+        <RolesSection actions={actions as RolesSectionActions} myMaxPriority={1000} members={members} canGrant={canGrant} />
       </DraftProvider>
     );
   }
@@ -141,6 +141,9 @@ describe("a new role", () => {
     await p.save();
     expect(actions.createRole).not.toHaveBeenCalled();
     expect(p.draft.current!.error).toBe("Give the role a name.");
+    await p.click("Appearance");
+    await p.type(p.field("Name"), "M");
+    expect(p.draft.current!.error).toBeNull();
     p.done();
   });
 
@@ -200,6 +203,50 @@ describe("a role's permissions", () => {
     await act(async () => { p.field("All of Messages").click(); });
     await p.save();
     expect(state.roles[0].permissions).toEqual(["messages.manage"]);
+    p.done();
+  });
+});
+
+describe("someone who does not hold every permission", () => {
+  it("gives a whole section without the ones they lack, and takes it back", async () => {
+    const { actions, state } = fakeHub([role("a", "Admin", 50), EVERYONE], []);
+    const p = await open(actions, [], (id) => id === "messages.send");
+    await p.click("Edit Admin");
+    await act(async () => { p.field("All of Messages").click(); });
+    await p.save();
+    expect(state.roles[0].permissions).toEqual(["messages.send"]);
+    expect(p.field("All of Voice").disabled).toBe(true);
+    await act(async () => { p.field("All of Messages").click(); });
+    await p.save();
+    expect(state.roles[0].permissions).toEqual([]);
+    p.done();
+  });
+});
+
+describe("a group named and not confirmed", () => {
+  async function typed() {
+    const hub = fakeHub([EVERYONE], []);
+    const p = await open(hub.actions);
+    await p.click("+ New role");
+    await p.type(p.field("Name"), "Moderators");
+    await p.type(p.field("Group"), "+");
+    const field = p.field("Name of the new group");
+    await p.type(field, "Staff");
+    await act(async () => { field.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); });
+    return { ...hub, p };
+  }
+
+  it("is made with Save all the same", async () => {
+    const { state, p } = await typed();
+    await p.save();
+    expect(state.groups.map((g) => g.name)).toEqual(["Staff"]);
+    p.done();
+  });
+
+  it("goes away with the new role it was for", async () => {
+    const { p } = await typed();
+    await p.click("Discard");
+    expect(p.draft.current!.dirty).toBe(false);
     p.done();
   });
 });

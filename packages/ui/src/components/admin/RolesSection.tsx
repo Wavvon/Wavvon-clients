@@ -155,6 +155,8 @@ interface Props {
   onMemberRolesChanged?: (publicKey: string, roles: RoleInfo[]) => void;
   /** The hub has `emojis.manage`: offer that permission. */
   emojisPermission?: boolean;
+  /** Whether the viewer holds a permission: nobody can give one they lack. */
+  canGrant?: (permission: string) => boolean;
   /** A role to open at once, e.g. a program's own role from Programmi. */
   initialOpenId?: string | null;
 }
@@ -164,7 +166,7 @@ const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((
 /** H-Ruoli and, one level down, H-Ruolo. Every edit on either is part of the
  *  page's draft, a new role and a group made on its page included. Deleting a
  *  role or a group, and "+ New role group" under the list, are immediate. */
-export function RolesSection({ actions, myMaxPriority, members, onMemberRolesChanged, emojisPermission, initialOpenId }: Props) {
+export function RolesSection({ actions, myMaxPriority, members, onMemberRolesChanged, emojisPermission, canGrant, initialOpenId }: Props) {
   const { t } = useTranslation();
   const [roles, setRoles] = useState<RoleInfo[] | null>(null);
   const [categories, setCategories] = useState<RoleCategory[]>([]);
@@ -375,6 +377,7 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
           onDraft={(patch) => draftRole(open.id, patch)}
           permissionIds={roleEditorIds(offered, open.permissions.filter((p) => emojisPermission || p !== "emojis.manage"))}
           catalogue={catalogue}
+          canGrant={canGrant}
           membersPanel={
             canAssign && open.id !== "builtin-everyone"
               ? {
@@ -394,6 +397,9 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
               ? undefined
               : async () => {
                   if (open.id === NEW_ROLE_ID) {
+                    // A group made for this role alone goes with it.
+                    const group = role.category_id;
+                    if (!effectiveRoles.some((r) => r.id !== NEW_ROLE_ID && r.category_id === group)) setNewGroups((list) => list.filter((g) => g.id !== group));
                     setRoleDrafts(({ [NEW_ROLE_ID]: _gone, ...rest }) => rest);
                     setHolderDrafts(({ [NEW_ROLE_ID]: _gone, ...rest }) => rest);
                     setOpenId(null);

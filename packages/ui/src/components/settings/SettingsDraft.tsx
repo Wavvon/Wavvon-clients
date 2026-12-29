@@ -71,7 +71,12 @@ export function useDraftRegistry(afterSave?: (savedIds: string[]) => Promise<voi
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState(0);
 
+  const counts = useRef<Record<string, number>>({});
   const register = useCallback<Register>((id, section) => {
+    // One more edit after a refusal: what it said may no longer be true.
+    const before = counts.current[id] ?? 0;
+    counts.current[id] = section?.changes ?? 0;
+    if (counts.current[id] > before) setError(null);
     setSections((prev) => {
       if (section) return { ...prev, [id]: section };
       if (!(id in prev)) return prev;
