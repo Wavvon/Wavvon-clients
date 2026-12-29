@@ -307,6 +307,9 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
       await load();
     },
     resetDrafts,
+    undefined,
+    undefined,
+    roleDrafts,
   );
 
   const open = openId === NEW_ROLE_ID ? blank : roles?.find((r) => r.id === openId) ?? null;
@@ -345,6 +348,12 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
   const effectiveRoles = roles.map((r) => withDraft(r, roleDrafts[r.id]));
   // A new role left half written stays in the list, to be found again.
   if (newRoleTouched) effectiveRoles.push(withDraft(blank, roleDrafts[NEW_ROLE_ID]));
+
+  /** A group made on this role's page, not saved yet and used by no other role, goes when the role leaves it. */
+  function dropGroupOf(roleId: string) {
+    const group = effectiveRoles.find((r) => r.id === roleId)?.category_id;
+    if (!effectiveRoles.some((r) => r.id !== roleId && r.category_id === group)) setNewGroups((list) => list.filter((g) => g.id !== group));
+  }
   const offered = catalogue.map((e) => e.id).filter((id) => emojisPermission || id !== "emojis.manage");
   const canAssign = !!(members && actions.assignRoleToUser && actions.removeRoleFromUser);
   const holderCount = (roleId: string) => (holderDrafts[roleId] ?? holdersOf(roleId)).length;
@@ -365,6 +374,7 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
             supportsCategories
               ? (name) => {
                   const id = `new-group-${crypto.randomUUID()}`;
+                  dropGroupOf(open.id);
                   setNewGroups((list) => [...list, { id, name, position: nextPosition, color: null, icon: null, created_at: 0 }]);
                   draftRole(open.id, { category_id: id });
                 }
@@ -374,7 +384,10 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
           showAppearance={!builtin}
           talkPower={!!actions.talkPower}
           categories={supportsCategories ? effectiveCategories : undefined}
-          onDraft={(patch) => draftRole(open.id, patch)}
+          onDraft={(patch) => {
+            if (patch.category_id !== undefined) dropGroupOf(open.id);
+            draftRole(open.id, patch);
+          }}
           permissionIds={roleEditorIds(offered, open.permissions.filter((p) => emojisPermission || p !== "emojis.manage"))}
           catalogue={catalogue}
           canGrant={canGrant}
@@ -397,9 +410,7 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
               ? undefined
               : async () => {
                   if (open.id === NEW_ROLE_ID) {
-                    // A group made for this role alone goes with it.
-                    const group = role.category_id;
-                    if (!effectiveRoles.some((r) => r.id !== NEW_ROLE_ID && r.category_id === group)) setNewGroups((list) => list.filter((g) => g.id !== group));
+                    dropGroupOf(NEW_ROLE_ID);
                     setRoleDrafts(({ [NEW_ROLE_ID]: _gone, ...rest }) => rest);
                     setHolderDrafts(({ [NEW_ROLE_ID]: _gone, ...rest }) => rest);
                     setOpenId(null);
@@ -408,6 +419,7 @@ export function RolesSection({ actions, myMaxPriority, members, onMemberRolesCha
                   if (!(await askConfirm({ title: t("hub.admin.roles.delete_confirm", { name: open.name }), confirmLabel: t("hub.admin.roles.delete"), danger: true }))) return;
                   await guarded(async () => {
                     await actions.deleteRole(open.id);
+                    dropGroupOf(open.id);
                     setRoleDrafts(({ [open.id]: _gone, ...rest }) => rest);
                     setHolderDrafts(({ [open.id]: _gone, ...rest }) => rest);
                     setOpenId(null);

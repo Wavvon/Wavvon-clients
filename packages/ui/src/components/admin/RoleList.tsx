@@ -55,13 +55,13 @@ const groupKey = (c: RoleCategory | null) => (c ? `group:${c.id}` : NO_GROUP);
 
 /** What the pointer is on; between two rows, or from the keyboard, the nearest one. */
 const underPointer: CollisionDetection = (args) => {
-  const hit = pointerWithin(args);
-  if (hit.length) return hit;
-  // Away from the list a drop changes nothing.
+  // Away from the part of the list on screen a drop changes nothing: rows
+  // scrolled out of sight are still there for the pointer to hit.
   const at = args.pointerCoordinates;
-  const rects = [...args.droppableRects.values()];
-  if (at && !(rects.some((r) => at.x >= r.left && at.x <= r.right) && rects.some((r) => at.y >= r.top) && rects.some((r) => at.y <= r.bottom))) return [];
-  return closestCenter(args);
+  const page = document.querySelector(".settings-content")?.getBoundingClientRect();
+  if (at && page && (at.x < page.left || at.x > page.right || at.y < page.top || at.y > page.bottom)) return [];
+  const hit = pointerWithin(args);
+  return hit.length ? hit : closestCenter(args);
 };
 
 /** A group of the list. It takes a drop itself only when it has no row to drop on. */

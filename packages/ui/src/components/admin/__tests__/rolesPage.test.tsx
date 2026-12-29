@@ -147,6 +147,19 @@ describe("a new role", () => {
     p.done();
   });
 
+  it("clears the refusal of an existing role as soon as a name is written", async () => {
+    const { actions } = fakeHub([role("a", "Admin", 50), EVERYONE], []);
+    const p = await open(actions);
+    await p.click("Edit Admin");
+    await p.click("Appearance");
+    await p.type(p.field("Name"), "");
+    await p.save();
+    expect(p.draft.current!.error).toBe("Give the role a name.");
+    await p.type(p.field("Name"), "Boss");
+    expect(p.draft.current!.error).toBeNull();
+    p.done();
+  });
+
   it("is made once when a later step fails and Save is pressed again", async () => {
     const { actions, state } = fakeHub([EVERYONE], []);
     actions.updateRole.mockRejectedValueOnce(new Error("down"));
@@ -240,6 +253,15 @@ describe("a group named and not confirmed", () => {
     const { state, p } = await typed();
     await p.save();
     expect(state.groups.map((g) => g.name)).toEqual(["Staff"]);
+    p.done();
+  });
+
+  it("is not made when another group is chosen after all", async () => {
+    const { state, p } = await typed();
+    await p.type(p.field("Group"), "");
+    await p.save();
+    expect(state.groups).toEqual([]);
+    expect(state.roles.at(-1)).toMatchObject({ name: "Moderators", category_id: null });
     p.done();
   });
 
