@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { inviteLink } from "./helpers/hubLinks";
 import { chooseHomeHub, confirmInApp, expectInHub, hubApi, newMemberPage, uniqueName, OWNER_NAME } from "../live/helpers/live";
 import {
-  asksForTheFloor, bannedAndLetBack, closedWhileDown, expectHears, forumNewsAndReadOnly, switchesRooms, vanishesFromRoom, expectInRoom, hostHub, leavesRoom, losesAndGetsBack, memberOn, message, NO_ALLIANCE, openCameraOf, openChannel, person, roleOpensAndCloses, row, say, seesCrestOf,
+  asksForTheFloor, bannedAndLetBack, closedWhileDown, expectHears, expel, listedIn, makeChannel, shareChannel, forumNewsAndReadOnly, switchesRooms, vanishesFromRoom, expectInRoom, hostHub, leavesRoom, losesAndGetsBack, memberOn, message, NO_ALLIANCE, openCameraOf, openChannel, person, roleOpensAndCloses, row, say, seesCrestOf,
   seesCameraFromOutside, shareScreen, transmitContinuously, watchShare, WORLD,
 } from "../live/helpers/alliance";
 import { backToChannels, becomeFriends, playsClip, refusesWhispers, whispers, writesPrivately } from "../live/helpers/alliedPeople";
@@ -225,6 +225,60 @@ test.describe.serial("desktop in allied channels", () => {
       await writesPrivately(mine, hers);
       await becomeFriends(mine, hers);
       await backToChannels(desktop.page);
+    } finally {
+      await ada.context.close();
+    }
+  });
+
+  test("a link copied on the owner hub, and out of the room when their own hub puts them out", async ({ browser }) => {
+    const w = WORLD!;
+    const d = desktop.page;
+    const ada = await memberOn(browser, w.host, uniqueName("Ada"));
+    const name = uniqueName("hall");
+    const paste = async (text: string) => {
+      await d.locator(".top-bar-hubs:visible").click();
+      await d.getByRole("dialog", { name: "Your hubs" }).getByRole("button", { name: "Join a hub" }).click();
+      await d.getByRole("dialog").getByRole("textbox").first().fill(text);
+    };
+    const openHub = async (url: string) => {
+      await d.locator(".top-bar-hubs:visible").click();
+      await d.locator(`.hub-drawer-open[title*="${new URL(url).host}"]`).click();
+    };
+    try {
+      await makeChannel(name);
+      await openChannel(ada.page, name);
+      const text = uniqueName("welcome");
+      await say(ada.page, text);
+      await shareChannel(name);
+      await expect(person(ada.page, me)).toHaveCount(1, { timeout: 10_000 });
+      await ada.context.grantPermissions(["clipboard-read", "clipboard-write"]);
+      await message(ada.page, text).hover();
+      await message(ada.page, text).getByRole("button", { name: "Copy message link" }).click();
+      const link = await ada.page.evaluate(() => navigator.clipboard.readText());
+      await expect(row(d, name)).toBeEnabled({ timeout: 10_000 });
+      await paste(link);
+      await expect(message(d, text)).toBeVisible({ timeout: 10_000 });
+      await expect(d.getByRole("dialog")).toHaveCount(0);
+
+      await paste(inviteLink(w.third.url, w.third.invite));
+      await d.keyboard.press("Enter");
+      await expect(d.locator(".top-bar-hubs:visible")).toContainText("2", { timeout: 20_000 });
+      await openHub(w.third.url);
+      await expect(d.locator(".hub-header-name")).toHaveText(w.third.name);
+      await openChannel(ada.page, w.voice.name);
+      await openChannel(d, w.voice.name);
+      await row(d, w.voice.name).dblclick();
+      await expectInRoom(d, w.voice.name);
+      await expect(listedIn(ada.page, w.voice.name, me)).toHaveCount(1, { timeout: 10_000 });
+      await expel(me);
+      await expect(listedIn(ada.page, w.voice.name, me)).toHaveCount(0, { timeout: 10_000 });
+      await expect(d.locator(".voice-status-room")).toHaveCount(0, { timeout: 10_000 });
+      await d.screenshot({ path: "test-results/desktop-expelled.png" });
+      await d.getByRole("button", { name: "Remove this hub" }).click();
+      await d.locator(".remove-hub-modal .modal-actions .danger").click();
+      await expect(d.locator(".top-bar-hubs:visible")).toContainText("1", { timeout: 10_000 });
+      await openHub(w.home.url);
+      await expect(d.locator(".hub-header-name")).toHaveText(w.home.name);
     } finally {
       await ada.context.close();
     }
