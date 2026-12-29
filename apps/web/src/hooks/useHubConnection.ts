@@ -24,7 +24,13 @@ export function useHubConnection() {
     [],
   );
 
+  /** A visit to an allied room is no hub of the member's: kept, not announced. */
+  const markVisit = useCallback((linkId: string, connected: boolean) => {
+    setHubConnected((prev) => (prev[linkId] === connected ? prev : { ...prev, [linkId]: connected }));
+  }, []);
+
   return {
+    markVisit,
     hubConnected,
     reconnectingHubs,
     handleStatusChange,

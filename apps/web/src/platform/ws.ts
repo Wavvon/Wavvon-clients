@@ -61,6 +61,10 @@ export interface WsHandlers {
     hubId: string,
   ) => void;
   onAppEvent?: (e: object) => void;
+  /** Who can read a shared channel, or how they appear in it, changed. */
+  onChannelMembersChanged?: (channelId: string, hubId: string) => void;
+  /** The hub cannot say what was missed in a channel: read it again. */
+  onChannelResync?: (channelId: string, hubId: string) => void;
   /** Hub-pushed voice_move (events.md §7.1) — targeted-by-pubkey, like whisper. */
   onVoiceMove?: (e: object) => void;
   /** The hub dropped us from a voice room (`voice.kick`); it has already removed us. */
@@ -158,7 +162,7 @@ export class HubWebSocket {
       h.onWhisper?.(tagged);
     } else if (
       type === "video_participant_enabled" || type === "video_participant_disabled" || type === "video_participants" ||
-      type === "video_offer_in" || type === "video_answer_in" || type === "video_ice_in"
+      type === "video_request_in" || type === "video_offer_in" || type === "video_answer_in" || type === "video_ice_in"
     ) {
       h.onVideo?.(tagged);
     } else if (
@@ -187,6 +191,10 @@ export class HubWebSocket {
       h.onLagged?.(this.hub_id);
     } else if (type === "channels_updated" || type === "access_changed") {
       h.onChannelsUpdated?.(this.hub_id);
+    } else if (type === "channel_members_changed") {
+      h.onChannelMembersChanged?.(tagged.channel_id as string, this.hub_id);
+    } else if (type === "channel_resync") {
+      h.onChannelResync?.(tagged.channel_id as string, this.hub_id);
     } else if (type === "hub_updated") {
       h.onHubUpdated?.(this.hub_id);
     } else if (type === "roles_updated") {
@@ -281,6 +289,10 @@ export class HubWebSocket {
 
   watchVoice(channelId: string): void {
     this.sendFrame({ type: "voice_watch", channel_id: channelId });
+  }
+
+  unwatchVoice(): void {
+    this.sendFrame({ type: "voice_unwatch" });
   }
 
   /** Not the room's own `setSelfState`: that also mutes the room locally, and a

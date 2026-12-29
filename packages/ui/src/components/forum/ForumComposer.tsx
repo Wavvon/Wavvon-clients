@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fileKey, SendIds } from "@wavvon/core";
 import type { ForumTagDef } from "../../types";
-import { describeForumWriteError } from "./forumErrors";
 import { ForumTagPicker } from "./ForumTagPicker";
 import { toggleTagSelection } from "../../utils/forumTags";
 import { AutoGrowTextarea } from "../profile/AutoGrowTextarea";
@@ -16,12 +15,9 @@ const COMPOSER_MIN_HEIGHT = 5 * 21;
 
 interface Props {
   channelId: string;
-  actions: Pick<ForumActions, "createPost" | "createAlliancePost" | "listTags" | "uploadAttachment">;
+  actions: Pick<ForumActions, "createPost" | "listTags" | "uploadAttachment">;
   onCreated: (postId: string) => void;
   onCancel: () => void;
-  /** Set when posting into an alliance-shared forum channel -- routes the
-   * create through the alliance write-proxy instead of the local endpoint. */
-  allianceId?: string;
   /** Channel setting (forum.md §10.1) -- block submit with no tags chosen. */
   forumRequireTag?: boolean;
   /** Admin-only discoverability hint: the tag picker renders nothing when the
@@ -35,7 +31,7 @@ interface PendingFile {
   objectUrl: string;
 }
 
-export function ForumComposer({ channelId, actions, onCreated, onCancel, allianceId, forumRequireTag, showNoTagsHint, canAttach }: Props) {
+export function ForumComposer({ channelId, actions, onCreated, onCancel, forumRequireTag, showNoTagsHint, canAttach }: Props) {
   const { t } = useTranslation();
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -48,12 +44,10 @@ export function ForumComposer({ channelId, actions, onCreated, onCancel, allianc
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
 
   useEffect(() => {
-    // Alliance composers never carry tags (forum.md §10.4 -- remote writes
-    // don't assign the owner's tags in v1).
-    if (allianceId || !actions.listTags) return;
+    if (!actions.listTags) return;
     actions.listTags(channelId).then(setTags).catch(() => {});
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [channelId, allianceId, actions.listTags]);
+  }, [channelId, actions.listTags]);
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const picked = Array.from(e.target.files ?? []);
@@ -73,7 +67,7 @@ export function ForumComposer({ channelId, actions, onCreated, onCancel, allianc
 
   async function handleSubmit() {
     if (!title.trim() || !body.trim()) return;
-    if (!allianceId && forumRequireTag && selectedTagIds.length === 0) {
+    if (forumRequireTag && selectedTagIds.length === 0) {
       setError(t("forum.detail.require_tag_error"));
       return;
     }
@@ -82,7 +76,6 @@ export function ForumComposer({ channelId, actions, onCreated, onCancel, allianc
     try {
       const what = [title.trim(), body.trim(), selectedTagIds, pendingFiles.map((f) => fileKey(f.file))];
       const result = await ids.send(channelId, what, async (id) => {
-        if (allianceId) return actions.createAlliancePost(allianceId, channelId, title.trim(), body.trim(), id);
         // Upload every pending file before creating the post -- a partial
         // upload failure must not leave a post with some attachments missing.
         const attachmentIds = actions.uploadAttachment && canAttach && pendingFiles.length > 0
@@ -93,7 +86,7 @@ export function ForumComposer({ channelId, actions, onCreated, onCancel, allianc
       pendingFiles.forEach((f) => URL.revokeObjectURL(f.objectUrl));
       onCreated(result.id);
     } catch (e) {
-      setError(describeForumWriteError(e, t, !!allianceId));
+      setError(String(e));
     } finally {
       setSubmitting(false);
     }
@@ -128,20 +121,18 @@ export function ForumComposer({ channelId, actions, onCreated, onCancel, allianc
           <EmojiPicker buttonClassName="composer-btn" onPick={(emoji) => setBody((prev) => prev + emoji)} />
         </div>
       </div>
-      {!allianceId && (
-        <ForumTagPicker
-          tags={tags}
-          selected={selectedTagIds}
-          onToggle={(id) => setSelectedTagIds((prev) => toggleTagSelection(prev, id))}
-        />
-      )}
-      {!allianceId && showNoTagsHint && tags.length === 0 && (
+      <ForumTagPicker
+        tags={tags}
+        selected={selectedTagIds}
+        onToggle={(id) => setSelectedTagIds((prev) => toggleTagSelection(prev, id))}
+      />
+      {showNoTagsHint && tags.length === 0 && (
         <div className="settings-section">
           <span className="settings-label">{t("forum.tags.title")}</span>
           <p className="muted">{t("forum.no_tags_hint")}</p>
         </div>
       )}
-      {actions.uploadAttachment && canAttach && !allianceId && (
+      {actions.uploadAttachment && canAttach && (
         <div className="settings-section">
           <label className="settings-label">{t("forum.composer.attachments")}</label>
           <input

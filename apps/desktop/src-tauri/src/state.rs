@@ -38,6 +38,8 @@ pub(crate) struct AppState {
     pub voice_silenced: std::sync::Arc<std::sync::RwLock<HashSet<String>>>,
     /// Live hub sessions keyed by hub_id (the hub's public_key).
     pub hubs: Mutex<HashMap<String, HubSession>>,
+    /// Sessions with allied hubs, by visit id.
+    pub visits: Mutex<HashMap<String, crate::visits::Visit>>,
     /// Connection figures per hub_id, written by that hub's socket task.
     pub conn_stats: Mutex<HashMap<String, ConnStats>>,
     /// Currently active hub_id (what the UI is showing).
@@ -134,25 +136,27 @@ pub(crate) struct VoiceSession {
     /// The pipeline's capture/encode sample rate -- a clip must be
     /// resampled to this rate before being placed in `active_clip`.
     pub opus_rate: u32,
-    /// The hub socket the room was asked for on. `None` for a visit, which has
-    /// its own, and for a mic test.
+    /// The socket the room was asked for on, a hub's or a visit's. `None` for
+    /// a mic test.
     pub carrier: Option<mpsc::UnboundedSender<WsCommand>>,
-    /// Set when the room belongs to an allied hub: the voice-only presence we
-    /// hold there, which lives exactly as long as the call. Never in `hubs`
-    /// — it is not a hub the user joined.
-    pub visit: Option<VoiceVisit>,
-}
-
-pub(crate) struct VoiceVisit {
-    /// Reads the room's events.
-    pub task: JoinHandle<()>,
-    /// The client of its own the room lives on.
-    pub client: wavvon_sdk::Client,
 }
 
 // ---------------------------------------------------------------------------
 // Session helpers (shared across command modules)
 // ---------------------------------------------------------------------------
+
+/// The address, session and socket behind an id: a joined hub's, or a visit's.
+pub(crate) fn link(
+    state: &AppState,
+    id: &str,
+) -> Result<(String, wavvon_sdk::Client, mpsc::UnboundedSender<WsCommand>), String> {
+    if let Some(v) = state.visits.lock().unwrap().get(id) {
+        return Ok((v.hub_url.clone(), v.client.clone(), v.ws_tx.clone()));
+    }
+    let hubs = state.hubs.lock().unwrap();
+    let s = hubs.get(id).ok_or("Hub not connected")?;
+    Ok((s.hub_url.clone(), s.client.clone(), s.ws_tx.clone()))
+}
 
 /// The active hub's session, or an error if no hub is selected.
 pub(crate) fn active_api(state: &AppState) -> Result<HubApi, String> {

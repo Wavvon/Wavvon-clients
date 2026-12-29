@@ -113,6 +113,7 @@ export interface AppModalsProps {
 
   // Channel palette
   paletteOpen: boolean;
+  paletteChannels: Channel[];
   setPaletteOpen: (v: boolean) => void;
   onSelectChannel: (channel: Channel) => void;
 
@@ -179,7 +180,7 @@ export function AppModals(p: AppModalsProps) {
     showHubSetupWizard,
     closeHubSetupWizard,
     handleHubSetupWizardComplete,
-    paletteOpen,
+    paletteOpen, paletteChannels,
     setPaletteOpen,
     onSelectChannel,
     userContextMenu,
@@ -337,9 +338,9 @@ export function AppModals(p: AppModalsProps) {
               setToast(String(e));
             }
           }}
-          onCreateEvent={holds(myRoles, "events.create") ? (channel) => setEventComposerChannelId(channel.id) : undefined}
+          onCreateEvent={contextMenu.channel.allied || holds(myRoles, "events.create") ? (channel) => setEventComposerChannelId(channel.id) : undefined}
           onCreatePoll={
-            isAdmin || myRoles.some((r) => r.permissions?.includes("messages.send"))
+            contextMenu.channel.allied || isAdmin || myRoles.some((r) => r.permissions?.includes("messages.send"))
               ? (channel) => setPollComposerChannelId(channel.id)
               : undefined
           }
@@ -443,7 +444,7 @@ export function AppModals(p: AppModalsProps) {
 
       {paletteOpen && (
         <ChannelPalette
-          channels={channels.filter((c) => !c.is_category)}
+          channels={paletteChannels}
           onClose={() => setPaletteOpen(false)}
           onSelect={(c) => { setPaletteOpen(false); onSelectChannel(c); }}
         />
@@ -452,6 +453,7 @@ export function AppModals(p: AppModalsProps) {
       {userContextMenu && (
         <UserContextMenu
           user={userContextMenu.user}
+          activeHubId={activeHubId}
           publicKey={publicKey}
           can={(p) => holds(myRoles, p)}
           canManageRoles={canManageRoles}
@@ -489,8 +491,10 @@ export function AppModals(p: AppModalsProps) {
         ref={voice.screenShareViewerRef}
         streams={voice.openedStreams}
         mediaOutputDeviceId={voice.mediaOutputDeviceId || undefined}
-        hubId={activeHubId}
-        nameFor={(pk) => users.find((u) => u.public_key === pk)?.display_name || pk.slice(0, 8)}
+        nameFor={(pk) =>
+          users.find((u) => u.public_key === pk)?.display_name
+          || Object.values(voice.voicePartByChannel).flat().find((p) => p.public_key === pk)?.display_name
+          || pk.slice(0, 8)}
       />
 
       {voice.showSharePicker && (

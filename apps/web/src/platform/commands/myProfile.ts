@@ -157,29 +157,3 @@ export async function setWidgetHidden(hubId: string, value: boolean): Promise<vo
   const s = sessionOf(hubId);
   await patchMeOn(s, { widget_hidden: value });
 }
-
-// null = the hub does not offer alliance member discovery; the toggle hides.
-export async function getFindableByAllies(hubId: string): Promise<boolean | null> {
-  if (!hubSupports(hubId, "alliance.people")) return null;
-  const s = sessionOf(hubId);
-  return (await meOn(s)).findable_by_allies ?? false;
-}
-
-// Turning it on also hands that hub the signed home-hub list it will be
-// looked up by: the hub lists only members whose designation it holds, and an
-// ally's DM resolves delivery from it. The list is re-posted as signed, so a
-// paired device (which cannot sign one) can do it too.
-export async function setFindableByAllies(hubId: string, value: boolean): Promise<void> {
-  const s = sessionOf(hubId);
-  if (value) {
-    const identity = await loadIdentity();
-    const list = identity ? await getHomeHubDesignation(identity.id) : null;
-    if (list) {
-      // 409: the hub already holds this very list, which is all this step is for.
-      await hubCallWithToken(s.hub_url, s.token, (rest) =>
-        rest.POST("/identity/{pubkey}/designation", { params: { path: { pubkey: list.identity_id } }, body: list }),
-      ).catch((e) => { if (!(e instanceof HubApiError && e.status === 409)) throw e; });
-    }
-  }
-  await patchMeOn(s, { findable_by_allies: value });
-}

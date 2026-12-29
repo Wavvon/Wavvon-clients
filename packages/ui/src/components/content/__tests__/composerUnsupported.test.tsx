@@ -36,4 +36,24 @@ describe("a composer on a hub that cannot do it here (Wavvon-clients#1097)", () 
     const items = [...host.querySelectorAll(".composer-more-item")] as HTMLButtonElement[];
     expect(items.map((b) => [b.disabled, b.title])).toEqual([[true, "Too old"], [true, "Too old"]]);
   });
+
+  it("disables all of it, with the reason, for someone who may not write here", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    await act(async () => {
+      createRoot(host).render(
+        <I18nextProvider i18n={i18n}>
+          <ChannelComposer
+            channelName="officers" activeHubUrl="https://here.example" inputText="half a thought" replyTarget={null}
+            users={[]} messageInputRef={createRef<HTMLInputElement>()} attach={{ add: () => {}, count: 0 }}
+            onInputTextChange={() => {}} onKeyDown={() => {}} onSend={() => {}} onPingTyping={() => {}} onSetReplyTarget={() => {}}
+            onShowPollComposer={() => {}} onSendVoice={async () => {}} disabledReason="No permission"
+          />
+        </I18nextProvider>,
+      );
+    });
+    const input = host.querySelector("input[type=text]") as HTMLInputElement;
+    expect([input.disabled, input.placeholder, input.value]).toEqual([true, "No permission", "half a thought"]);
+    expect([...host.querySelectorAll("button")].filter((b) => !b.disabled).map((b) => b.getAttribute("aria-label"))).toEqual([i18n.t("composer.more_actions")]);
+  });
 });

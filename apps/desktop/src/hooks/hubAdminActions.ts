@@ -161,7 +161,6 @@ export const inviteActions: InviteManagerActions = {
 export const allianceActions: Omit<AlliancesSectionActions, "ownHubKey"> = {
   listAlliances: () => invoke<Alliance[]>("list_alliances"),
   getAlliance: (allianceId) => invoke<AllianceDetail>("get_alliance", { allianceId }),
-  setAlliancePeopleVisible: (allianceId, visible) => invoke("set_alliance_people_visible", { allianceId, visible }),
   createAlliance: (name) => invoke<Alliance>("create_alliance", { name }),
   leaveAlliance: (allianceId) => invoke("leave_alliance", { allianceId }),
   listPendingAllianceInvites: () => invoke<PendingAllianceInvite[]>("list_pending_alliance_invites"),
@@ -210,12 +209,10 @@ export const allianceRoleActions: AllianceRoleActions = {
   channelPermissions: (channelId) => invoke<ChannelPermissionsResponse>("get_channel_permissions", { channelId }),
 };
 
-/** The alliance actions for one hub; `people` is the hub's `alliance.people`,
- *  `roles` its `alliance.roles`. */
-export function makeAllianceActions(hubUrl: string, people: boolean, roles: boolean): AlliancesSectionActions {
+/** The alliance actions for one hub; `roles` is its `alliance.roles`. */
+export function makeAllianceActions(hubUrl: string, roles: boolean): AlliancesSectionActions {
   return {
     ...allianceActions,
-    setAlliancePeopleVisible: people ? allianceActions.setAlliancePeopleVisible : undefined,
     roles: roles ? allianceRoleActions : undefined,
     ownHubKey: async () => {
       const info = await tryHubInfo(hubUrl);

@@ -36,8 +36,6 @@ function PrivacyBody({ account, hubs, blocks, onUnblock, knownNames }: Omit<Prop
       directory={DISCOVERY_URL && directory ? directory : undefined}
       hubs={hubs.map((h) => ({ id: h.hub_id, name: h.hub_name }))}
       visibility={isActive ? {
-        loadFindableByAllies: profileEditorActions.loadFindableByAllies,
-        saveFindableByAllies: profileEditorActions.saveFindableByAllies,
         loadWidgetHidden: profileEditorActions.loadWidgetHidden,
         saveWidgetHidden: profileEditorActions.saveWidgetHidden,
       } : {}}

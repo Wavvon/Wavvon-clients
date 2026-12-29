@@ -10,7 +10,7 @@ import { LIVES_ITEM, SELF_SHARE_ITEM, arrange, loadFreeLayout, saveFreeLayout, t
 import { LiveTray, type VoiceLive } from "./LiveTray";
 import { VoiceRoomMap, type VoiceRoomMapInfo } from "./VoiceRoomMap";
 import { setVoiceBarSlot } from "../../utils/voiceBarSlot";
-import { PinIcon, ExpandIcon, CalendarIcon, ScreenShareIcon, FullscreenIcon, SpeakerIcon } from "../Icons";
+import { PinIcon, ExpandIcon, CameraOnIcon, CloseIcon, CalendarIcon, ScreenShareIcon, FullscreenIcon, SpeakerIcon } from "../Icons";
 import { friendsFirst } from "../../utils/friendsFirst";
 import { DndContext, closestCenter, PointerSensor, KeyboardSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, rectSortingStrategy, useSortable, arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
@@ -55,6 +55,8 @@ export interface VoiceStageInfo {
   /** You are already in this room. */
   inThisRoom: boolean;
   onJoin: () => void;
+  /** Why the room cannot be joined: the way in shows disabled with it. */
+  joinUnavailable?: string;
   /** Your own pubkey, to find your raised hand. */
   publicKey?: string | null;
   /** Absent on a hub without `voice.hands`, and when you are not in the room. */
@@ -66,8 +68,16 @@ export interface VoiceStageInfo {
   selfShare?: { stream: MediaStream; kbps: number; onStop: () => void };
   /** The room map; absent when you are not in the room. */
   room?: VoiceRoomMapInfo;
-  /** Cameras on in this call, by pubkey, yours included. */
+  /** Cameras open here, by pubkey, yours included. */
   cameras?: Map<string, MediaStream>;
+  /** Whose camera is on, open here or not. */
+  camerasOn?: ReadonlySet<string>;
+  /** Opens or closes someone's camera for you alone; nothing is received
+   *  before you ask. */
+  onWatchCamera?: (publicKey: string, open: boolean) => void;
+  /** Why nobody's camera can be opened here: you are not in the room, or its
+   *  hub is too old to ask through. */
+  cameraUnavailable?: string;
   /** Recent soundboard plays in this room, for the burst on the player. */
   soundboardChips?: SoundboardChip[];
   /** The room's stage as the hub holds it; absent on a hub without `voice.pins`,
@@ -76,19 +86,6 @@ export interface VoiceStageInfo {
 }
 
 const MIN_STAGE = 120;
-/** Up to this many people, every camera opens by itself. */
-export const SMALL_ROOM = 12;
-
-/** Cameras to open without asking: a pinned person's, or anyone's in a small room. */
-export function camerasToOpen(
-  streams: { stream_id: string; sharer_pubkey: string; kind?: string }[],
-  pins: string[],
-  roomSize: number,
-): string[] {
-  return streams
-    .filter((s) => s.kind === "webcam" && (pins.includes(s.sharer_pubkey) || roomSize <= SMALL_ROOM))
-    .map((s) => s.stream_id);
-}
 
 function CameraVideo({ stream, mirrored }: { stream: MediaStream; mirrored: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
@@ -125,7 +122,7 @@ function SelfShareTile({ stream, onStop, label, stopLabel, sent, fullscreenLabel
  * the room. `children` is the viewer of the opened streams.
  */
 export function VoiceStage({
-  participants, friends, speaking, avatars, inThisRoom, onJoin, publicKey, floor, live, selfShare, room, cameras, soundboardChips, stagePins,
+  participants, friends, speaking, avatars, inThisRoom, onJoin, joinUnavailable, publicKey, floor, live, selfShare, room, cameras, camerasOn, onWatchCamera, cameraUnavailable, soundboardChips, stagePins,
   roomName, connectionStatus, onOpenEvents, onOpenHubStreams, liveShareCount = 0, children,
 }: VoiceStageInfo & {
   children?: React.ReactNode;
@@ -138,6 +135,8 @@ export function VoiceStage({
   liveShareCount?: number;
 }) {
   const { t } = useTranslation();
+  // Ours is not among those announced to us.
+  const filming = new Set([...(camerasOn ?? []), ...(publicKey && cameras?.has(publicKey) ? [publicKey] : [])]).size;
   // Without hub pins they last one voice session: leaving the room or moving
   // to another one clears them, so nobody is still pinned next time.
   const [localPins, setLocalPins] = useState<string[]>([]);
@@ -173,17 +172,6 @@ export function VoiceStage({
   }, [openedCount]);
 
   const barRef = useCallback((el: HTMLDivElement | null) => setVoiceBarSlot(el), []);
-
-  // Each camera is opened for you at most once: closing it is a choice that sticks.
-  const autoOpened = useRef<Set<string>>(new Set());
-  useEffect(() => {
-    if (!live || !inThisRoom) return;
-    for (const id of camerasToOpen(live.streams, pins, participants.length)) {
-      if (autoOpened.current.has(id) || live.opened.has(id)) continue;
-      autoOpened.current.add(id);
-      live.onOpen(id);
-    }
-  }, [live, pins, participants.length, inThisRoom]);
 
   function togglePin(pk: string) {
     const pinned = pins.includes(pk);
@@ -295,10 +283,9 @@ export function VoiceStage({
     const name = p.display_name || p.public_key.slice(0, 12);
     const handUp = !!floor?.hands.includes(p.public_key);
     const pinned = pins.includes(p.public_key);
-    // A camera shows in its owner's tile on the stage, and everywhere while
-    // the room is small; in a big room's audience it is only a badge.
     const camera = cameras?.get(p.public_key);
-    const showCamera = !!camera && (pinned || participants.length <= SMALL_ROOM);
+    const showCamera = !!camera;
+    const closedCamera = !camera && p.public_key !== publicKey && !!camerasOn?.has(p.public_key);
     return (
       <li
         key={p.public_key}
@@ -315,18 +302,28 @@ export function VoiceStage({
         {/* Outside the room you hear no clip, so you see no burst either. */}
         {inThisRoom && <SoundboardBurst chips={soundboardChips} pubkey={p.public_key} />}
         <span className="voice-tile-state"><SelfStateIcon participant={p} /></span>
-        {(sharing.has(p.public_key) || (camera && !showCamera)) && (
+        {(sharing.has(p.public_key) || closedCamera) && (
           <span className="voice-tile-badges">
             {sharing.has(p.public_key)
               ? <span className="live-badge">LIVE</span>
-              : camera && !showCamera && <span className="cam-badge" title={t("voice.stage.camera_on")}>{t("voice.stage.camera_badge")}</span>}
+              : <span className="cam-badge" title={t("voice.stage.camera_on")}>{t("voice.stage.camera_badge")}</span>}
           </span>
         )}
         <span className="voice-tile-name">
           {handUp && <span className="voice-stage-hand" role="img" aria-label={t("voice.stage.hand_raised")}>✋ </span>}
           {name}
         </span>
+        {closedCamera && (onWatchCamera || cameraUnavailable) && (
+          <button type="button" className="btn-small voice-tile-open-camera" disabled={!!cameraUnavailable} title={cameraUnavailable} aria-label={t("voice.stage.open_camera_of", { name })} onClick={() => onWatchCamera?.(p.public_key, true)}>
+            <CameraOnIcon size={13} /> {t("voice.stage.open_camera")}
+          </button>
+        )}
         <div className="voice-tile-actions">
+          {showCamera && onWatchCamera && p.public_key !== publicKey && (
+            <button type="button" className="btn-icon" aria-label={t("voice.stage.close_camera_of", { name })} title={t("voice.stage.close_camera_of", { name })} onClick={() => onWatchCamera(p.public_key, false)}>
+              <CloseIcon size={13} />
+            </button>
+          )}
           {showCamera && (
             <button
               type="button"
@@ -374,7 +371,7 @@ export function VoiceStage({
             <span className="voice-room-name">{roomName}</span>
             <span className="voice-room-count">
               {t("voice.stage.in_voice", { count: participants.length })}
-              {cameras && cameras.size > 0 && <>{" · "}{t("voice.stage.cameras", { count: cameras.size })}</>}
+              {filming > 0 && <>{" · "}{t("voice.stage.cameras", { count: filming })}</>}
             </span>
           </span>
         )}
@@ -494,7 +491,7 @@ export function VoiceStage({
             <h2><SpeakerIcon size={26} /> {roomName}</h2>
             <p>{t("voice.stage.empty")}</p>
             {!inThisRoom && (
-              <button type="button" className="voice-room-join-btn" onClick={onJoin}>{t("voice.stage.join")}</button>
+              <button type="button" className="voice-room-join-btn" disabled={!!joinUnavailable} title={joinUnavailable} onClick={onJoin}>{t("voice.stage.join")}</button>
             )}
           </div>
         ) : (
@@ -537,7 +534,7 @@ export function VoiceStage({
       {/* With people in the room the way in sits where the dock will be. */}
       {!inThisRoom && participants.length > 0 && (
         <div className="voice-room-join">
-          <button type="button" className="voice-room-join-btn" onClick={onJoin}>{t("voice.stage.join")}</button>
+          <button type="button" className="voice-room-join-btn" disabled={!!joinUnavailable} title={joinUnavailable} onClick={onJoin}>{t("voice.stage.join")}</button>
         </div>
       )}
       {inThisRoom && floor && !floor.maySpeak && (

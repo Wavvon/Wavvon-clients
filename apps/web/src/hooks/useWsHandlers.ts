@@ -1,14 +1,15 @@
+import { forumUnread, type ForumNews } from "@wavvon/ui";
 import { useMemo, useRef } from "react";
 import { onIdentitySocketEvent } from "../platform/identityStatus";
 import type { RefObject } from "react";
 import {
   activeSession, getSession, sendSetStatusTo, listChannels, reauthorizeHub,
-  refreshHubInfo, listHubs, fetchVoiceRoster, fetchAllUsers, getMessages, HubApiError, shareHomeHubs,
+  refreshHubInfo, listHubs, fetchAllUsers, HubApiError, shareHomeHubs,
 } from "@platform";
 import type { WsHandlers } from "@platform";
 import { classifyHubRefusal, playMentionPing, playSound, takeAppJoin, appSessionKey } from "@wavvon/core";
-import { addressedToMe, FORUM_CHANGED, mergeMissedMessages, notifyDelivery, POLL_DELETED, POLL_VOTES } from "@wavvon/ui";
-import type { Channel, Message, User, Hub, MeInfo, VoiceParticipant, NotifyMode } from "@shared/types";
+import { addressedToMe, CHANNEL_ACCESS_CHANGED, CHANNEL_MEMBERS_CHANGED, CHANNEL_RESYNC, FORUM_CHANGED, notifyDelivery, POLL_DELETED, POLL_VOTES } from "@wavvon/ui";
+import type { Channel, Message, User, Hub, MeInfo, NotifyMode } from "@shared/types";
 import type { AppCloseEvent, AppLaunchEvent, AppOpenEvent, PresenceStatus } from "../types";
 import i18n from "@wavvon/i18n";
 import { PINS_CHANGED } from "../utils/pinsChanged";
@@ -39,7 +40,7 @@ export interface UseWsHandlersParams {
   /** Roles changed on the open hub: read `/me` again (own roles, and through
    *  them the composer's role list). */
   onRolesChanged: () => void;
-  setVoicePartByChannel: React.Dispatch<React.SetStateAction<Record<string, VoiceParticipant[]>>>;
+  loadVoiceRoster: () => Promise<void>;
   onDm: (raw: unknown) => void;
   onDmMemberChanged: (raw: unknown) => void;
   onDmDeliveryFailed: (raw: unknown) => void;
@@ -60,6 +61,14 @@ export interface UseWsHandlersParams {
   // App every render (`loadHubDataRef.current = loadHubData`), same pattern
   // as stableHandlersRef below.
   loadHubDataRef: RefObject<() => Promise<void>>;
+  /** The allies' channels, read again. */
+  loadAlliancesRef: RefObject<() => Promise<unknown>>;
+  /** The open hub, while it does not answer. */
+  unreachableHubIdRef: RefObject<string | null>;
+  /** The open channel's messages, read again. */
+  refreshOpenChannelRef: RefObject<() => Promise<void>>;
+  /** Watches the voice room on screen again, on a socket that is new. */
+  watchViewedRoomRef: RefObject<() => void>;
   voiceOnVoiceState: (raw: unknown) => void;
   voiceOnVoiceZoneState: (raw: unknown) => void;
   voiceOnVoiceZoneCreated: (raw: unknown) => void;
@@ -85,10 +94,10 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
     activeHubIdRef, hubsRef, viewRef, selectedChannelRef, meInfoRef, publicKeyRef,
     myPresenceRef, effectiveNotifyModeRef, mentionPingEnabledRef, whisperOptoutRef,
     setMessages, setStickToBottom, setNewWhileScrolledUp, bumpUnread,
-    setUsers, setChannels, setHubs, setActiveHubTimezone, onRolesChanged, setVoicePartByChannel,
+    setUsers, setChannels, setHubs, setActiveHubTimezone, onRolesChanged, loadVoiceRoster,
     onDm, onDmMemberChanged, onDmDeliveryFailed, onDmHubStatus, receiveTyping, onScreenShare, onStreamSocket,
     receiveSoundboardPlayed, handleStatusChange, setAssertiveAnnouncement, showHubError, onAnyMessageDeleted,
-    loadHubDataRef, voiceOnVoiceState, voiceOnVoiceZoneState, voiceOnVoiceZoneCreated,
+    unreachableHubIdRef, loadHubDataRef, loadAlliancesRef, refreshOpenChannelRef, watchViewedRoomRef, voiceOnVoiceState, voiceOnVoiceZoneState, voiceOnVoiceZoneCreated,
     voiceOnVoiceZoneDestroyed, voiceOnVoicePositionUpdated, voiceOnVoicePositionRefused, handleVideoMessage,
     receiveWhisperEvent, onVoiceMovePush, onVoiceKickedPush, setActiveApps, setActiveOpenApp,
   } = deps;
@@ -98,6 +107,17 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
   // Hubs that turned us away: asked again on this timer only, so an unban or
   // an approval is noticed without knocking all the time.
   const refusedRetry = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  // Messages already told about: a member of two allied hubs gets a shared
+  // channel's from both.
+  const notified = useRef<Set<string>>(new Set());
+
+  /** Reads all a channel shows again, whatever kind it is. */
+  function resyncChannel(channelId: string) {
+    if (selectedChannelRef.current?.id === channelId) void refreshOpenChannelRef.current();
+    for (const type of [CHANNEL_RESYNC, FORUM_CHANGED, PINS_CHANGED, CHANNEL_MEMBERS_CHANGED]) {
+      window.dispatchEvent(new CustomEvent(type, { detail: channelId }));
+    }
+  }
 
   const stableHandlers: WsHandlers = useMemo(() => ({
     onMessage: (raw) => {
@@ -125,7 +145,8 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
           own: msg.sender === myPk,
           addressed,
           // Behind the direct messages the channel is open but not seen.
-          inActiveChannel: isActiveChannel && viewRef.current === "channels",
+          // One of two allied hubs brings what is read on the other.
+          inActiveChannel: m.channel_id === selCh?.id && viewRef.current === "channels",
           dnd: myPresenceRef.current.status === "dnd",
           focused: typeof document !== "undefined" && document.hasFocus(),
         });
@@ -137,6 +158,9 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
         if (d.unread && msgHubId && m.channel_id) {
           bumpUnread(msgHubId, m.channel_id as string, d.unreadMention);
         }
+        if (notified.current.has(msg.id)) return;
+        if (notified.current.size > 500) notified.current.clear();
+        notified.current.add(msg.id);
         if (d.mentionPing && mentionPingEnabledRef.current) {
           try { playMentionPing(); } catch { /* audio context may not be ready */ }
         }
@@ -167,6 +191,12 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
         if (msgHubId === activeHub && typeof m.channel_id === "string") {
           window.dispatchEvent(new CustomEvent(FORUM_CHANGED, { detail: m.channel_id }));
         }
+        if (msgHubId && typeof m.channel_id === "string" && forumUnread(m.event as ForumNews, {
+          mode: effectiveNotifyModeRef.current(msgHubId, m.channel_id),
+          me: publicKeyRef.current,
+          inActiveChannel: m.channel_id === selectedChannelRef.current?.id && viewRef.current === "channels",
+          dnd: myPresenceRef.current.status === "dnd",
+        })) bumpUnread(msgHubId, m.channel_id);
       } else if (type === "reactions_updated") {
         if (msgHubId !== activeHub) return;
         if (m.channel_id !== selectedChannelRef.current?.id) return;
@@ -203,14 +233,11 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       onVoiceMovePush(raw);
     },
     onIdentityEvent: (e, hubId) => onIdentitySocketEvent(e, hubId),
-    onVoiceKicked: (raw) => {
-      const m = raw as { _hub_id?: string };
-      if (m._hub_id !== activeHubIdRef.current) return;
-      onVoiceKickedPush(raw);
-    },
+    // Whichever hub is open: it names the room.
+    onVoiceKicked: (raw) => onVoiceKickedPush(raw),
     onVoiceState: (raw) => {
       const m = raw as { _hub_id?: string; type?: string };
-      if (m.type === "voice_joined") handleVideoMessage(raw as Record<string, unknown>);
+      if (m.type === "voice_joined" || m.type === "voice_participant_left") handleVideoMessage(raw as Record<string, unknown>);
       // The answer to our own join also comes while another hub is open.
       if (m._hub_id !== activeHubIdRef.current && m.type !== "voice_joined") return;
       voiceOnVoiceState(raw);
@@ -220,6 +247,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
     },
     onScreenShare: (raw) => { onScreenShare(raw); },
     onStatusChange: (connected, hubId) => {
+      if (!connected && !getSession(hubId)) return;
       onStreamSocket(hubId, connected);
       onDmHubStatus(hubId, connected);
       const hubName = hubsRef.current.find((h) => h.hub_id === hubId)?.hub_name ?? "hub";
@@ -227,6 +255,7 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       if (connected) {
         // Entering a hub says how to reach this person: their home hubs.
         void shareHomeHubs();
+        getSession(hubId)?.ws?.requestStreamList();
         // Presence is global: push this device's status to the hub that
         // just (re)connected, but only if the user ever picked one here —
         // a fresh device must not stomp a status set elsewhere.
@@ -238,16 +267,17 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
         // (re)connect, same reasoning as the presence push above.
         try { getSession(hubId)?.ws?.setWhisperOptout(whisperOptoutRef.current); } catch { /* ws not ready */ }
       }
-      if (connected && hubId === activeHubIdRef.current) {
+      if (connected && hubId === unreachableHubIdRef.current) {
+        void loadHubDataRef.current();
+      } else if (connected && hubId === activeHubIdRef.current) {
         fetchAllUsers().then(setUsers).catch(() => {});
-        // Messages written while the socket was down never come over it.
+        void loadAlliancesRef.current();
+        // What happened while the socket was down never comes over it.
         const open = selectedChannelRef.current;
-        if (open) {
-          getMessages(open.id).then((fresh) => {
-            if (selectedChannelRef.current?.id === open.id) setMessages((prev) => mergeMissedMessages(prev, fresh));
-          }).catch(() => {});
-        }
-        try { activeSession().ws?.requestStreamList(); } catch {}
+        if (open) resyncChannel(open.id);
+        watchViewedRoomRef.current();
+        loadVoiceRoster().catch(() => {});
+        window.dispatchEvent(new CustomEvent(CHANNEL_ACCESS_CHANGED));
       }
     },
     onError: (raw) => {
@@ -321,9 +351,18 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
     },
     onChannelsUpdated: (hubId) => {
       if (hubId !== activeHubIdRef.current) return;
+      window.dispatchEvent(new CustomEvent(CHANNEL_ACCESS_CHANGED));
       listChannels().then((list) => {
         setChannels(list);
       }).catch(() => {});
+      void loadAlliancesRef.current();
+    },
+    onChannelMembersChanged: (channelId, hubId) => {
+      if (hubId !== activeHubIdRef.current) return;
+      window.dispatchEvent(new CustomEvent(CHANNEL_MEMBERS_CHANGED, { detail: channelId }));
+    },
+    onChannelResync: (channelId, hubId) => {
+      if (hubId === activeHubIdRef.current) resyncChannel(channelId);
     },
     onLagged: (hubId) => {
       if (hubId !== activeHubIdRef.current) return;
@@ -332,7 +371,10 @@ export function useWsHandlers(deps: UseWsHandlersParams) {
       // the member roster (presence), and who's in which voice channel.
       listChannels().then(setChannels).catch(() => {});
       fetchAllUsers().then(setUsers).catch(() => {});
-      fetchVoiceRoster().then(setVoicePartByChannel).catch(() => {});
+      loadVoiceRoster().catch(() => {});
+      void loadAlliancesRef.current();
+      const open = selectedChannelRef.current;
+      if (open) resyncChannel(open.id);
     },
     onRolesUpdated: (hubId) => {
       if (hubId === activeHubIdRef.current) onRolesChanged();

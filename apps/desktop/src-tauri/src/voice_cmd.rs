@@ -1,10 +1,10 @@
 use crate::local_store::{load_voice_gains, load_voice_settings, save_voice_gains_to_disk};
-use crate::state::{active_ws_tx, AppState, VoiceSession, VoiceVisit, WsCommand};
+use crate::state::{active_ws_tx, AppState, VoiceSession, WsCommand};
 use crate::types::AudioDeviceList;
-use crate::voice_room::{Emit, JoinRequest};
+use crate::voice_room::JoinRequest;
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, State};
-use wavvon_sdk::voice::{Voice, VoiceOptions};
+use wavvon_sdk::voice::Voice;
 use wavvon_voice::{InFrame, OutFrame};
 
 /// The audio thread once its devices are open.
@@ -27,9 +27,11 @@ struct Audio {
     opus_out: Option<tokio::sync::mpsc::UnboundedReceiver<OutFrame>>,
 }
 
+/// Joins a room of the active hub, or an ally's over the visit named.
 #[tauri::command]
 pub(crate) async fn voice_join(
     channel_id: String,
+    visit_id: Option<String>,
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<(), String> {
@@ -37,118 +39,11 @@ pub(crate) async fn voice_join(
         return Err("Already in a voice channel".to_string());
     }
 
-    let ws_tx = active_ws_tx(&state)?;
-    start_voice(channel_id, ws_tx, &state, app)
-}
-
-/// Ask our own hub for a grant into an allied hub's voice channel. Separate
-/// from the join so the caller can name the owning hub — which will see this
-/// device's IP — before anything is signed over there.
-#[tauri::command]
-pub(crate) async fn mint_alliance_voice_grant(
-    alliance_id: String,
-    channel_id: String,
-    state: State<'_, AppState>,
-) -> Result<serde_json::Value, String> {
-    let hub = crate::state::active_api(&state)?;
-    let body = wavvon_sdk::generated::types::CreateAllianceVoiceGrantBody { channel_id };
-    let resp = hub
-        .op_ok(|api| {
-            let (alliance_id, body) = (alliance_id.clone(), body.clone());
-            async move {
-                api.create_alliance_voice_grant()
-                    .alliance_id(alliance_id)
-                    .body(body)
-                    .send()
-                    .await
-            }
-        })
-        .await?;
-    resp.json().map_err(|e| format!("Invalid grant: {e}"))
-}
-
-/// Join a voice channel owned by an allied hub (alliances.md, "Voice in
-/// alliance channels"): redeem the grant there for a voice-only session and
-/// run the ordinary voice join on a connection of its own. Returns the id
-/// voice events from that hub carry.
-#[tauri::command]
-pub(crate) async fn alliance_voice_join(
-    channel_id: String,
-    minted: serde_json::Value,
-    state: State<'_, AppState>,
-    app: AppHandle,
-) -> Result<String, String> {
-    if state.voice.lock().unwrap().is_some() {
-        return Err("Already in a voice channel".to_string());
-    }
-    let owner_url = minted["owner_hub_url"]
-        .as_str()
-        .ok_or("grant names no hub")?
-        .trim_end_matches('/')
-        .to_string();
-    let client = state.http_client.clone();
-
-    // Ask the owner what it does before touching the identity: a hub that does
-    // not do alliance voice gets no signature from us at all.
-    let info = crate::http::info(
-        &owner_url,
-        crate::http::MAX_ATTEMPTS,
-        crate::http::ATTEMPT_TIMEOUT,
-    )
-    .await
-    .map_err(|e| {
-        let url = crate::http::url_of(&owner_url, "/info");
-        if matches!(e, wavvon_sdk::Error::Decode(_)) || crate::http::refused_status(&e).is_some() {
-            format!("Invalid /info: {}", crate::http::undecodable(&url))
-        } else {
-            format!("Failed: {}", crate::http::failure_text(&e, &url))
-        }
-    })?;
-    let supports = info["capabilities"]
-        .as_array()
-        .is_some_and(|caps| caps.iter().any(|c| c == "voice.alliance"));
-    if !supports {
-        return Err("owner_hub_no_alliance_voice".to_string());
-    }
-
-    let creds = crate::auth_creds::load_active_credentials()?;
-    let visit_id = format!("alliance-visit:{owner_url}");
-    let store = crate::key_store::active()?;
-    let visitor = creds
-        .visitor_client(&owner_url, &minted, &client, store)
-        .await?;
-    let mut audio = start_audio(&state, &app)?;
-    let voice = match visitor
-        .join_voice_with(&channel_id, VoiceOptions::default())
-        .await
-    {
-        Ok(voice) => voice,
-        Err(e) => {
-            let _ = audio.stop_tx.send(());
-            return Err(e.to_string());
-        }
+    let ws_tx = match visit_id {
+        Some(id) => crate::state::link(&state, &id)?.2,
+        None => active_ws_tx(&state)?,
     };
-    let room = Arc::new(Mutex::new(None));
-    let request = join_request(&channel_id, &room, &mut audio)?;
-    let task = crate::voice_room::spawn_visit_pump(
-        Emit {
-            app: app.clone(),
-            hub_id: visit_id.clone(),
-        },
-        voice,
-        request,
-    );
-    *state.voice.lock().unwrap() = Some(session_of(
-        channel_id,
-        audio,
-        room,
-        None,
-        Some(VoiceVisit {
-            task,
-            client: visitor,
-        }),
-    ));
-    Ok(visit_id)
+    start_voice(channel_id, ws_tx, &state, app)
 }
 
 /// A random (v4) UUID: a zone id.
@@ -169,7 +64,7 @@ fn random_uuid() -> String {
     )
 }
 
-/// The join the ws task (or the visit's pump) runs, with what it needs from
+/// The join the ws task runs, with what it needs from
 /// the audio thread.
 fn join_request(
     channel_id: &str,
@@ -190,7 +85,6 @@ fn session_of(
     audio: Audio,
     room: Arc<Mutex<Option<Voice>>>,
     carrier: Option<tokio::sync::mpsc::UnboundedSender<WsCommand>>,
-    visit: Option<VoiceVisit>,
 ) -> VoiceSession {
     VoiceSession {
         channel_id,
@@ -206,7 +100,6 @@ fn session_of(
         active_clip: audio.active_clip,
         opus_rate: audio.opus_rate,
         carrier,
-        visit,
     }
 }
 
@@ -219,13 +112,7 @@ fn start_voice(
     let mut audio = start_audio(state, &app)?;
     let room = Arc::new(Mutex::new(None));
     let join = WsCommand::JoinVoice(Box::new(join_request(&channel_id, &room, &mut audio)?));
-    *state.voice.lock().unwrap() = Some(session_of(
-        channel_id,
-        audio,
-        room,
-        Some(ws_tx.clone()),
-        None,
-    ));
+    *state.voice.lock().unwrap() = Some(session_of(channel_id, audio, room, Some(ws_tx.clone())));
     if ws_tx.send(join).is_err() {
         if let Some(session) = state.voice.lock().unwrap().take() {
             let _ = session.stop_tx.send(());
@@ -239,9 +126,6 @@ fn start_voice(
 /// already dropped the connection it would use (an account switch).
 pub(crate) fn discard(session: VoiceSession) {
     let _ = session.stop_tx.send(());
-    if let Some(VoiceVisit { task, .. }) = &session.visit {
-        task.abort();
-    }
 }
 
 /// Opens the audio devices on a thread of its own and starts the pipeline.
@@ -404,23 +288,13 @@ pub(crate) async fn voice_leave(state: State<'_, AppState>) -> Result<(), String
         return Ok(());
     };
     let _ = s.stop_tx.send(());
-    // A room the SDK carries leaves by itself, and its socket (the hub's,
-    // or a visitor's own) is handed back or closed with it. One that is still
-    // joining has no handle yet: the join finds its session gone and leaves.
+    // A room the SDK carries leaves by itself, and the socket it was lent is
+    // handed back. One that is still joining has no handle yet: the join finds its session gone and leaves.
     let room = s.room.lock().ok().and_then(|mut room| room.take());
     if let Some(room) = room {
         if let Err(e) = room.leave().await {
             eprintln!("voice: could not leave the room: {e}");
         }
-    }
-    // The visitor connection is the whole of our presence on the owning hub,
-    // so it goes too — once the leave has had a moment to go out.
-    if let Some(VoiceVisit { task, client }) = s.visit {
-        tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-            task.abort();
-            drop(client);
-        });
     }
     Ok(())
 }
@@ -476,19 +350,15 @@ pub(crate) fn send_hub_ws_raw(payload: String, state: State<'_, AppState>) -> Re
         .map_err(|_| "WS closed".to_string())
 }
 
-/// Send a raw WS payload to one specific hub session (not the active one) —
-/// used to re-apply presence to a hub that just (re)connected.
+/// Send a raw WS payload to one specific hub session (not the active one), or
+/// to a visit.
 #[tauri::command]
 pub(crate) fn send_hub_ws_raw_to(
     hub_id: String,
     payload: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let tx = {
-        let hubs = state.hubs.lock().unwrap();
-        let s = hubs.get(&hub_id).ok_or("Hub not connected")?;
-        s.ws_tx.clone()
-    };
+    let (_, _, tx) = crate::state::link(&state, &hub_id)?;
     tx.send(WsCommand::Raw(payload))
         .map_err(|_| "WS closed".to_string())
 }
@@ -595,7 +465,6 @@ pub(crate) fn mic_test_start(state: State<'_, AppState>, app: AppHandle) -> Resu
         active_clip: std::sync::Arc::new(std::sync::Mutex::new(None)),
         opus_rate: 48_000,
         carrier: None,
-        visit: None,
     });
 
     Ok(())
@@ -797,7 +666,7 @@ pub(crate) fn save_whisper_lists(hub_id: String, lists: serde_json::Value) -> Re
 
 // ---------------------------------------------------------------------------
 // Room map (proximity-voice.md): the zone messages. The SDK's room sends them
-// on the socket it lives on, the allied hub's voice-only one while visiting.
+// on the socket it lives on.
 // ---------------------------------------------------------------------------
 
 /// The hub checks `channels.manage` for both of these; the client only asks.

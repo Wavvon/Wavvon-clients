@@ -1,8 +1,12 @@
 import { hubCall } from "../http";
-import type { HubEmoji } from "@wavvon/ui";
+import type { AllianceEmoji, HubEmoji } from "@wavvon/ui";
 
 export async function listHubEmojis(): Promise<HubEmoji[]> {
   return (await hubCall((rest) => rest.GET("/emojis"))) as HubEmoji[];
+}
+
+export async function listAllianceEmojis(allianceId: string): Promise<AllianceEmoji[]> {
+  return hubCall((rest) => rest.GET("/alliances/{alliance_id}/emojis", { params: { path: { alliance_id: allianceId } } }));
 }
 
 export async function uploadHubEmoji(name: string, mime: string, dataB64: string): Promise<void> {

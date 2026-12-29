@@ -5,6 +5,8 @@ import { formatPubkey } from "@wavvon/core";
 import { listenerScope } from "../utils/listenerScope";
 import type { DmMessage, VoiceParticipant, Conversation, User, AppLaunchEvent, AppOpenEvent, AppCloseEvent, PresenceStatus } from "../types";
 import i18n from "@wavvon/i18n";
+import { forgetVisit, isVisit } from "../utils/allianceVisit";
+import { leavingHubs } from "./useHubLifecycle";
 
 export interface WsHandlersParams {
   activeHubIdRef: RefObject<string | null>;
@@ -38,13 +40,16 @@ export interface WsHandlersParams {
   cancelAllReconnectTimers: () => void;
   onVoiceJoined: (channelId: string, participants: VoiceParticipant[], maySpeak: boolean, hubId: string) => void;
   onParticipantJoined: (channelId: string, participant: VoiceParticipant) => void;
-  onParticipantLeft: (channelId: string, pubkey: string) => void;
+  onParticipantLeft: (channelId: string, pubkey: string) => VoiceParticipant | undefined;
   onMicLevel: (level: number) => void;
   onHubErrorVoiceJoin: () => Promise<void>;
-  /** Set while in an allied hub's voice room: the id its socket's events carry. */
-  voiceVisitIdRef: RefObject<string | null>;
-  /** That socket closed under us — the room is gone. */
+  /** The hub the voice room is on, or the visit to it. */
+  voiceLinkIdRef: RefObject<string | null>;
+  /** The visit the room was on ended for good. */
   onVoiceVisitLost: () => void;
+  onChannelMembersChanged: (channelId: string) => void;
+  /** The hub could not say what a channel missed. */
+  onChannelResync: (channelId: string) => void;
   announceVoice: (msg: string) => void;
   hubs: { hub_id: string; hub_name: string; hub_url: string }[];
   channelsRef: RefObject<{ id: string; name: string }[]>;
@@ -54,7 +59,7 @@ export interface WsHandlersParams {
   /// The hub's channel list changed (`channels_updated`).
   onChannelsChanged: () => void;
   /// Hub branding/settings changed (`hub_updated`) — name, icon, timezone.
-  onHubBrandingChanged: () => void;
+  onHubBrandingChanged: (hubId: string) => void;
   /// Roles changed (`roles_updated`): the list, or who holds one.
   onRolesChanged: () => void;
   /// A `soundboard_played` payload, forwarded raw to the shared chip hook.
@@ -66,7 +71,7 @@ export interface WsHandlersParams {
 
 export function useWsHandlers({
   activeHubIdRef,
-  voiceVisitIdRef,
+  voiceLinkIdRef,
   onVoiceVisitLost,
   publicKeyRef,
   selectedChannelIdRef,
@@ -106,6 +111,8 @@ export function useWsHandlers({
   onRolesChanged,
   onSoundboardPlayed,
   onSessionLost,
+  onChannelMembersChanged,
+  onChannelResync,
 }: WsHandlersParams) {
   // The listeners are registered once: they read the hub list through a ref,
   // or a reconnect would name the hubs as they were at mount.
@@ -113,11 +120,10 @@ export function useWsHandlers({
   hubsRef.current = hubs;
   useEffect(() => {
     const scope = listenerScope();
-    // By prefix, not by voiceVisitIdRef: the room answers voice_joined before
-    // alliance_voice_join has returned the id to store, and there is only ever
-    // one visit at a time.
-    const isVoiceHub = (hubId: string) =>
-      hubId === activeHubIdRef.current || hubId.startsWith("alliance-visit:");
+    const isVoiceHub = (hubId: string) => hubId === activeHubIdRef.current || isVisit(hubId);
+    // An ally's room is told twice, by its own hub and by ours.
+    const announces = (hubId: string) =>
+      isVisit(hubId) || !voiceLinkIdRef.current || !isVisit(voiceLinkIdRef.current);
 
     (async () => {
       scope.add(
@@ -125,11 +131,13 @@ export function useWsHandlers({
           "hub-ws-status",
           (event) => {
             const { hub_id, connected } = event.payload;
-            // Not a hub the user joined: nothing to mark or reconnect.
-            if (hub_id.startsWith("alliance-visit:")) {
-              if (!connected && hub_id === voiceVisitIdRef.current) onVoiceVisitLost();
+            // Not a hub the user joined: nothing to announce or reconnect.
+            if (isVisit(hub_id)) {
+              setHubConnected((prev) => (prev[hub_id] === connected ? prev : { ...prev, [hub_id]: connected }));
               return;
             }
+            if (connected) leavingHubs.delete(hub_id);
+            else if (leavingHubs.has(hub_id)) return;
             setHubConnected((prev) => {
               const was = prev[hub_id];
               const next = { ...prev, [hub_id]: connected };
@@ -182,8 +190,7 @@ export function useWsHandlers({
       // soundboard attribution while web handled all four.
       scope.add(
         listen<{ hub_id: string }>("hub-updated", (event) => {
-          if (event.payload.hub_id !== activeHubIdRef.current) return;
-          onHubBrandingChanged();
+          onHubBrandingChanged(event.payload.hub_id);
         })
       );
 
@@ -191,6 +198,25 @@ export function useWsHandlers({
         listen<{ hub_id: string }>("channels-updated", (event) => {
           if (event.payload.hub_id !== activeHubIdRef.current) return;
           onChannelsChanged();
+        })
+      );
+
+      scope.add(
+        listen<{ hub_id: string; channel_id: string }>("channel-members-changed", (event) => {
+          if (event.payload.hub_id === activeHubIdRef.current) onChannelMembersChanged(event.payload.channel_id);
+        })
+      );
+
+      scope.add(
+        listen<{ hub_id: string; channel_id: string }>("channel-resync", (event) => {
+          if (event.payload.hub_id === activeHubIdRef.current) onChannelResync(event.payload.channel_id);
+        })
+      );
+
+      scope.add(
+        listen<string>("visit-closed", (event) => {
+          forgetVisit(event.payload);
+          if (event.payload === voiceLinkIdRef.current) onVoiceVisitLost();
         })
       );
 
@@ -266,6 +292,7 @@ export function useWsHandlers({
           // Events of any kind were dropped: resync what only events keep
           // current. Voice participants are polled already.
           onChannelsChanged();
+          if (selectedChannelIdRef.current) onChannelResync(selectedChannelIdRef.current);
           invoke<User[]>("list_users").then(setUsers).catch(() => {});
         })
       );
@@ -295,7 +322,7 @@ export function useWsHandlers({
 
       scope.add(
         listen<{ hub_id: string; channel_id: string }>("voice-kicked", (event) => {
-          if (event.payload.hub_id !== activeHubIdRef.current) return;
+          // Whichever hub is open: it names the room.
           onVoiceKicked(event.payload);
         })
       );
@@ -411,7 +438,7 @@ export function useWsHandlers({
           (event) => {
             if (!isVoiceHub(event.payload.hub_id)) return;
             onParticipantJoined(event.payload.channel_id, event.payload.participant);
-            if (event.payload.participant.public_key !== publicKeyRef.current) {
+            if (event.payload.participant.public_key !== publicKeyRef.current && announces(event.payload.hub_id)) {
               const name = event.payload.participant.display_name || formatPubkey(event.payload.participant.public_key);
               announceVoice(i18n.t("voice.announce.joined", { name }));
             }
@@ -424,10 +451,9 @@ export function useWsHandlers({
           "voice-participant-left",
           (event) => {
             if (!isVoiceHub(event.payload.hub_id)) return;
-            onParticipantLeft(event.payload.channel_id, event.payload.public_key);
-            if (event.payload.public_key !== publicKeyRef.current) {
-              const u = users.find((u) => u.public_key === event.payload.public_key);
-              const name = u?.display_name || formatPubkey(event.payload.public_key);
+            const left = onParticipantLeft(event.payload.channel_id, event.payload.public_key);
+            if (event.payload.public_key !== publicKeyRef.current && announces(event.payload.hub_id)) {
+              const name = left?.display_name || formatPubkey(event.payload.public_key);
               announceVoice(i18n.t("voice.announce.left", { name }));
             }
           }

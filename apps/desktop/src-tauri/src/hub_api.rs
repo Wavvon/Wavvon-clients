@@ -10,6 +10,18 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use wavvon_sdk::{Client, Error};
 
+/// Names the channel a poll, an event or a message is in, for the calls whose
+/// path does not: the hub finds an ally's by it.
+macro_rules! with_channel {
+    ($req:expr, $channel_id:expr) => {
+        match $channel_id {
+            Some(id) => $req.channel_id(id),
+            None => $req,
+        }
+    };
+}
+pub(crate) use with_channel;
+
 /// The hub gave no answer, or refused to sign us in again.
 #[derive(Debug)]
 pub(crate) struct NoAnswer(String);

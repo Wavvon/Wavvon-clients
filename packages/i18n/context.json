@@ -41,21 +41,15 @@
     "note": "Button that removes a member from the hub; they can come back by joining again. The action, not the state."
   },
   "alliance.voice.confirm.body": {
-    "note": "Second line of the confirmation shown before joining a voice channel that belongs to an allied hub.",
+    "note": "Second line of the question asked once per allied hub, before joining a voice room it owns or opening a live there.",
     "placeholders": {
-      "hub": "address of the allied hub that hosts the channel"
+      "hub": "name of the allied hub that owns the room"
     }
   },
   "alliance.voice.confirm.title": {
     "note": "Title of the confirmation shown before joining a voice channel that belongs to an allied hub.",
     "placeholders": {
       "channel": "name of the voice channel"
-    }
-  },
-  "alliance.voice.join_title": {
-    "note": "Tooltip and screen-reader label of the join button on a voice channel of an allied hub, in the channel list.",
-    "placeholders": {
-      "hub": "name of the allied hub that hosts the channel"
     }
   },
   "alliances.detail.leave": {
@@ -456,12 +450,6 @@
   },
   "forum.detail.unlock": {
     "note": "Button that allows replies to a forum post again (moderators only)."
-  },
-  "forum.detail.via": {
-    "note": "Mark after the author of a forum post written from an allied hub.",
-    "placeholders": {
-      "hub": "short form of the key of the author's hub"
-    }
   },
   "forum.list.all_tags": {
     "note": "Filter option that shows posts with any tag."
@@ -1360,12 +1348,6 @@
       "reason": "the reason the moderator wrote"
     }
   },
-  "voice.participant.visiting_from": {
-    "note": "Tooltip of the mark on a person who joined voice from an allied hub.",
-    "placeholders": {
-      "hub": "name of their hub"
-    }
-  },
   "voice.screen_share.overlay.expand": {
     "note": "Button that enlarges the small window of a screen share you are watching."
   },
@@ -1443,6 +1425,12 @@
     "note": "Toast shown while someone whispers to you in voice.",
     "placeholders": {
       "name": "the whisperer's display name"
+    }
+  },
+  "voice.whisper.allied_room_only": {
+    "note": "Tooltip of the disabled Channels and Roles tabs in the whisper panel, while in an allied hub's voice room.",
+    "placeholders": {
+      "hub": "name of the hub that owns the room"
     }
   },
   "webhooks.channel.label": {
@@ -1534,11 +1522,11 @@
       "messages": "number of direct messages in the archive"
     }
   },
-  "alliance.people.tab": {
-    "note": "Tab of an allied channel that lists the people of the alliance."
-  },
-  "alliance.people.message": {
-    "note": "Button that opens a direct conversation with a person of an allied hub. The verb, not the noun."
+  "hub.unreachable.title": {
+    "note": "Panel in place of a saved hub's channels while it does not answer.",
+    "placeholders": {
+      "hub": "name of the hub"
+    }
   },
   "app.hub_unreachable_at_start": {
     "note": "Shown at startup when saved hubs did not answer.",
@@ -3864,12 +3852,6 @@
   "hub.admin.recovery_text.too_long": {
     "note": "Error when saving a text over the hub's limit. Placeholder: max."
   },
-  "alliance.view.hosted_on": {
-    "note": "Line under an allied channel's name: the alliance it is shared through and the hub that owns the channel. Placeholders: alliance, hub (names, not translated)."
-  },
-  "alliance.view.placeholder": {
-    "note": "Placeholder of the message box in an allied channel. Placeholders: hub (the owning hub's name), channel (the channel name)."
-  },
   "recover.passkey.lead": {
     "note": "Explanation under 'With a passkey' before starting: the home hub opens a web page in the browser where the user uses their passkey; the hub then reports which identity it belongs to."
   },
@@ -4343,12 +4325,6 @@
     "note": "A hub's refusal shown as an error.",
     "placeholders": {
       "0": "the channel name"
-    }
-  },
-  "refusal.channel_type_does_not_accept_alliance": {
-    "note": "A hub's refusal shown as an error.",
-    "placeholders": {
-      "0": "the channel type"
     }
   },
   "refusal.choice_id_is_already_used": {
@@ -4827,10 +4803,22 @@
       "max": "the hub's limit, e.g. 25 MB"
     }
   },
-  "alliance.channel.hosted_on": {
-    "note": "Tooltip on a shared alliance channel in the sidebar, naming the hub that hosts it.",
+  "alliance.channel.write_there": {
+    "note": "Under the messages of a shared alliance channel, and as the title of what is off in it, for somebody who is also a member of the hub that owns the channel.",
     "placeholders": {
-      "hub": "Name of the hub that hosts the channel"
+      "hub": "Name of the hub that owns the channel"
+    }
+  },
+  "alliance.channel.open_there": {
+    "note": "Button beside that sentence: opens that hub.",
+    "placeholders": {
+      "hub": "Name of the hub that owns the channel"
+    }
+  },
+  "user.profile.alliance_role": {
+    "note": "On a person's card opened from a shared alliance channel, under the hub they belong to.",
+    "placeholders": {
+      "role": "Name of their alliance role"
     }
   },
   "alliance.channel.unreachable": {
@@ -4873,6 +4861,94 @@
     "note": "After the title of an event, in the message that reminds of it.",
     "placeholders": {
       "count": "Minutes until the event starts"
+    }
+  },
+  "alliance.channel.owner_only": {
+    "note": "Tooltip of the disabled + on a category an allied hub shares",
+    "placeholders": {
+      "hub": "name of the hub that owns the category"
+    }
+  },
+  "alliance.channel.settings_owner_only": {
+    "note": "Tooltip of the disabled settings gear on a channel or category an allied hub owns.",
+    "placeholders": {
+      "hub": "name of the hub that owns the channel"
+    }
+  },
+  "alliance.channel.not_accessible": {
+    "note": "Why a shared channel in the sidebar cannot be opened",
+    "placeholders": {
+      "hub": "name of the hub that owns the channel"
+    }
+  },
+  "user.profile.hub_unreachable": {
+    "note": "On a person's card, in place of the details their own hub did not send",
+    "placeholders": {
+      "hub": "name of the hub the person is a member of"
+    }
+  },
+  "user.profile.from_hub": {
+    "note": "On the profile card of someone from an allied hub",
+    "placeholders": {
+      "hub": "name of the hub they are a member of"
+    }
+  },
+  "voice.stage.open_camera": {
+    "note": "Button on a person's tile whose camera is on: shows the picture"
+  },
+  "voice.stage.open_camera_of": {
+    "placeholders": {
+      "name": "the person whose camera it is"
+    }
+  },
+  "voice.stage.close_camera_of": {
+    "placeholders": {
+      "name": "the person whose camera it is"
+    }
+  },
+  "alliance.channel.managed_by": {
+    "note": "Tooltip of the disabled edit and delete entries in the menu of a channel an allied hub owns",
+    "placeholders": {
+      "hub": "name of the hub that owns the channel"
+    }
+  },
+  "voice.stage.camera_join_first": {
+    "note": "Tooltip of the disabled button that opens somebody's camera, before entering the voice room"
+  },
+  "voice.stage.camera_old_hub": {
+    "note": "Tooltip of the disabled button that opens somebody's camera, on a hub of an older version"
+  },
+  "alliance.channel.banned": {
+    "note": "Why a channel of an allied hub is closed to the reader",
+    "placeholders": {
+      "hub": "the hub that owns the channel"
+    }
+  },
+  "alliance.role.base": {
+    "note": "Name of the base alliance role that everyone from an allied hub holds"
+  },
+  "composer.no_permission": {
+    "note": "In place of the message box placeholder, disabled"
+  },
+  "forum.list.no_permission": {
+    "note": "Tooltip of the disabled New post button"
+  },
+  "voice.join.no_permission": {
+    "note": "Tooltip of the disabled join button of a voice room"
+  },
+  "voice.camera.no_permission": {
+    "note": "Tooltip of the disabled camera button"
+  },
+  "voice.screen_share.no_permission": {
+    "note": "Tooltip of the disabled screen share button"
+  },
+  "voice.soundboard.no_permission": {
+    "note": "Tooltip of the disabled Soundboard button"
+  },
+  "message.ctx.kick_visitor": {
+    "note": "Why Kick is disabled for a visitor from an allied hub, shown after the word Kick",
+    "placeholders": {
+      "hub": "the hub the person is a member of"
     }
   }
 }

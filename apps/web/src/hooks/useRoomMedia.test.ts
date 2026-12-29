@@ -19,6 +19,7 @@ vi.mock("@platform", () => ({
   activeSession: () => session("home"),
   hubSupports: () => true,
 }));
+vi.mock("../platform/allianceVisit", () => ({ hubLink: (id: string) => sockets[id], linkSupports: () => true }));
 vi.mock("@wavvon/ui", () => ({
   BackgroundProcessor: class {},
   loadBgMode: () => "none",
@@ -87,7 +88,7 @@ beforeEach(() => {
 describe("the camera of a voice room", () => {
   const video = () => {
     const v = run(() => useVideo({ showHubError: (m) => errors.push(m), publicKeyRef: { current: "a" } }));
-    v.createVideoSession("room", "https://home");
+    v.createVideoSession("room", "home");
     return v;
   };
   async function turnOn(v: ReturnType<typeof video>) {
@@ -117,13 +118,23 @@ describe("the camera of a voice room", () => {
     expect(errors).toEqual(["Camera: not here"]);
   });
 
+  it("opens somebody's camera only when asked to", async () => {
+    const v = video();
+    v.handleVideoMessage({ _hub_id: "home", type: "video_participant_enabled", channel_id: "room", pubkey: "b" });
+    await tick();
+    expect(sent.home).toEqual([]);
+    v.watchCamera("b", true);
+    await tick();
+    expect(sent.home).toEqual([{ type: "video_request", channel_id: "room", to_pubkey: "b", watch: true }]);
+  });
+
   it("follows the room's hub only, and comes back after a rejoin", async () => {
     const v = video();
     await turnOn(v);
-    v.handleVideoMessage({ _hub_id: "other", type: "video_participant_enabled", channel_id: "room", pubkey: "z" });
+    v.handleVideoMessage({ _hub_id: "other", type: "video_request_in", channel_id: "room", from_pubkey: "z", to_pubkey: "a", watch: true });
     await tick();
     expect(types("home")).not.toContain("video_offer");
-    v.handleVideoMessage({ _hub_id: "home", type: "video_participant_enabled", channel_id: "room", pubkey: "b" });
+    v.handleVideoMessage({ _hub_id: "home", type: "video_request_in", channel_id: "room", from_pubkey: "b", to_pubkey: "a", watch: true });
     await tick();
     expect(types("home")).toContain("video_offer");
     sent.home = [];
@@ -139,7 +150,9 @@ describe("a screen share", () => {
   const share = () => run(() => useScreenShare({
     activeHubIdRef: active,
     showHubError: (m) => errors.push(m),
-    room: { channelId: "room", hubUrl: "https://home" },
+    room: { channelId: "room", hubUrl: "https://home", linkId: "home" },
+    visitRoom: async () => null,
+    channelById: () => undefined,
   }));
   const opts = { quality: { audio: false }, includeWebcam: false } as never;
   async function start(s: ReturnType<typeof share>) {
@@ -190,5 +203,37 @@ describe("a screen share", () => {
     s.onScreenShare({ _hub_id: "home", type: "stream_rtc_error", stream_id, message: "No active stream with that ID." });
     await tick();
     expect(errors).toEqual(["Screen share: not allowed"]);
+  });
+});
+
+describe("a live in an ally's room", () => {
+  const channel = { id: "far", allied: { hub_public_key: "ally" } } as never;
+  function viewer(visitRoom: Parameters<typeof useScreenShare>[0]["visitRoom"]) {
+    return run(() => useScreenShare({
+      activeHubIdRef: { current: "home" },
+      showHubError: (m) => errors.push(m),
+      room: null,
+      visitRoom,
+      channelById: () => channel,
+    }));
+  }
+
+  it("is watched over a visit, without entering the room, and ends the visit when closed", async () => {
+    const release = vi.fn();
+    const s = viewer(async () => ({ visit: { linkId: "other" } as never, release }));
+    await s.handleWatchStream("far", "s1");
+    s.onStreamSocket("other", true);
+    await tick();
+    expect(errors).toEqual([]);
+    expect(sent.home).toEqual([]);
+    expect(types("other")).toContain("stream_view_offer");
+    s.handleStopWatchStream("far", "s1");
+    expect(release).toHaveBeenCalledOnce();
+  });
+
+  it("goes nowhere when the member says no", async () => {
+    await viewer(async () => null).handleWatchStream("far", "s1");
+    expect(sent.home).toEqual([]);
+    expect(sent.other).toEqual([]);
   });
 });

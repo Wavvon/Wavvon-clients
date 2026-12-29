@@ -1,7 +1,7 @@
 import type { SettingsTab } from "@components/settings/SettingsPage";
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { canOpenHubAdmin, countsToShow, withShown, useConfirm, useUnreadCounts, useNoticeToast, NoticeToast, ClockIcon, HubRefusedPanel, AdmissionChallenge, ApplicationPanel, ApplicationPreview } from "@wavvon/ui";
+import { confirmVisit, canOpenHubAdmin, countsToShow, withShown, useConfirm, useUnreadCounts, useNoticeToast, useNameOf, NoticeToast, ClockIcon, HubRefusedPanel, HubUnreachablePanel, AdmissionChallenge, ApplicationPanel, ApplicationPreview } from "@wavvon/ui";
 import { useNotificationPrefs } from "./hooks/useNotificationPrefs";
 import { useRemoveHubConfirm } from "./hooks/useRemoveHubConfirm";
 import { useTypingIndicators } from "./hooks/useTypingIndicators";
@@ -37,14 +37,14 @@ import { usePathInviteHandoff } from "./hooks/usePathInviteHandoff";
 import { usePermissions } from "./hooks/usePermissions";
 import { useWhisperReply } from "./hooks/useWhisperReply";
 import { useChannelDragEnd } from "./hooks/useChannelDragEnd";
-import { appSessionKey, channelPath, classifyHubRefusal } from "@wavvon/core";
+import { appSessionKey, canOpenChannel, channelPath, classifyHubRefusal } from "@wavvon/core";
+import { openVisit, setVisitSink, type VisitLease } from "./platform/allianceVisit";
 import { getScoped, setScoped } from "./utils/accountScope";
 import { useStatusColours } from "./utils/statusColours";
 import { DISCOVERY_URL, MULTI_HUB } from "./constants";
 import type {
   Channel,
   User,
-  VoiceParticipant,
   Hub,
   MeInfo,
   Conversation,
@@ -56,7 +56,7 @@ import type { AppLaunchEvent, AppOpenEvent } from "./types";
 import { TakenKeysProvider, useKeysInUse } from "@wavvon/ui";
 import { HubTopBar, useHubLayout, useKeybindings, formatBinding, KEYBINDS_SETTING, type KeybindStorage } from "@wavvon/ui";
 import { useUserMenu } from "./hooks/useUserMenu";
-import { useSoundboardChips } from "@wavvon/ui";
+import { visitorHubUrl, useSoundboardChips } from "@wavvon/ui";
 import { WhisperToasts, ActivityPanel, useActivity, useAwaySummary, AwaySummaryNotice, folderOf, whisperActivity, type MentionRole } from "@wavvon/ui";
 import { ContentArea } from "@components/layout/ContentArea";
 import { ChannelSidebarContainer } from "@components/layout/ChannelSidebarContainer";
@@ -101,7 +101,7 @@ import { listFriends, listPendingFriendRequests, sendFriendRequest, acceptFriend
 import { MobileShell } from "@wavvon/ui";
 import { buildChannelTree } from "@wavvon/core";
 import type { TreeNode } from "@wavvon/core";
-import { listAppCommands, getDmBlocks, fetchVoiceRoster, kickFromVoice, activeSession, sendAppJoin, listConversations } from "@platform";
+import { listAppCommands, getDmBlocks, kickFromVoice, activeSession, sendAppJoin, listConversations } from "@platform";
 import { sendSetStatus, searchHub } from "@platform";
 import {
   listHubs,
@@ -109,6 +109,7 @@ import {
   takeReinstalledHubs,
   getMe,
   listChannels,
+  listChannelsOn,
   muteUser,
   timeoutMember,
   kickUser,
@@ -119,7 +120,7 @@ import {
   getLobbyWelcome,
   submitLobbyPow,
 } from "@platform";
-import { getActiveHubId, getSession, rejoinHub, getUnreadCountsFor, hubSupports, listNotificationsFor, markChannelReadOn } from "@platform";
+import { getActiveHubId, getSession, notSignedIn, rejoinHub, reauthorizeHub, reconnectHubWebSocket, getUnreadCountsFor, hubSupports, listNotificationsFor, markChannelReadOn } from "@platform";
 import {
   getMessages,
   getUnreadCounts,
@@ -148,6 +149,9 @@ const KEYBIND_STORAGE: KeybindStorage = {
   read: () => { try { return localStorage.getItem(KEYBINDS_SETTING); } catch { return null; } },
   write: (raw) => { try { localStorage.setItem(KEYBINDS_SETTING, raw); } catch { /* storage unavailable */ } },
 };
+
+/** A hub that has not answered by now stops showing the one before it. */
+const SLOW_HUB_MS = 1500;
 
 export default function App({ initialView }: AppProps = {}) {
   const { t, i18n } = useTranslation();
@@ -199,6 +203,7 @@ export default function App({ initialView }: AppProps = {}) {
     lobbyHubs, setLobbyHubs,
     pendingApprovalHubs, setPendingApprovalHubs,
     refusedHubs, setRefusedHubs,
+    unreachableHubId, setUnreachableHubId,
     handleSwitchHub,
     handleRemoveHub,
   } = hubLifecycle;
@@ -229,15 +234,16 @@ export default function App({ initialView }: AppProps = {}) {
   const [users, setUsers] = useState<User[]>([]);
   const [meInfo, setMeInfo] = useState<MeInfo | null>(null);
   const [slashCommands, setSlashCommands] = useState<Array<{ command: string; description: string; app_name: string }>>([]);
-  const alliances = useAlliances(showHubError);
-  const {
-    userAlliances, setUserAlliances, allianceChannels, setAllianceChannels,
-    selectedAllianceChannel, allianceMessages, loadAlliances,
-    selectAllianceChannel, clearSelectedAllianceChannel, sendAllianceMessage, sendAllianceVoice,
-  } = alliances;
+  const alliances = useAlliances(activeHubId);
+  const { alliedChannels, loadAlliances, resetAlliances, setAlliedShown } = alliances;
+  // Whatever finds, names or counts a channel takes the allies' too; what
+  // edits the hub's own tree takes `channels`.
+  const allChannels = useMemo(() => [...channels, ...alliedChannels], [channels, alliedChannels]);
 
   // === View ===
   const [view, setView] = useState<View>("channels");
+  const channelsRef = useRef<Channel[]>(allChannels);
+  channelsRef.current = allChannels;
   const viewRef = useRef(view);
   viewRef.current = view;
 
@@ -245,11 +251,15 @@ export default function App({ initialView }: AppProps = {}) {
   const unreadCounts = useUnreadCounts();
   const {
     unreadByChannel, unreadByHub, noticeByHub, unreadDms, setUnreadDms,
-    bumpUnread, clearUnread, seedUnreadFromServer,
+    bumpUnread, seedUnreadFromServer,
   } = unreadCounts;
+  // A member of two allied hubs has a shared channel in both: read is read.
+  function clearUnread(hubId: string, channelId: string) {
+    for (const id of new Set([hubId, ...hubs.map((h) => h.hub_id)])) unreadCounts.clearUnread(id, channelId);
+  }
 
   // === Messages ===
-  // App-side navigation when a channel/alliance channel is selected — one of
+  // App-side navigation when a channel is selected — one of
   // the two directions between this hook and useDms has to be a callback
   // defined here, since each needs the other's setter.
   function clearConversationSelection() { setSelectedConversation(null); }
@@ -261,12 +271,7 @@ export default function App({ initialView }: AppProps = {}) {
     clearUnread,
     bumpUnread,
     publicKey,
-    selectedAllianceChannel,
-    allianceMessages,
-    clearSelectedAllianceChannel,
-    selectAllianceChannel,
-    sendAllianceMessage,
-    sendAllianceVoice,
+    openAtOwner,
     onError: showHubError,
   });
   const {
@@ -284,8 +289,7 @@ export default function App({ initialView }: AppProps = {}) {
     messagesEndRef, messagesEndChannelRef, messagesContainerRef, messageInputRef,
     handleScrollToMessage,
     handleSelectChannel,
-    handleSelectAllianceChannel,
-    handleSendAllianceMessage,
+    refreshOpenChannel,
     handleSend,
     handleSaveEdit,
     handleCancelEdit,
@@ -312,9 +316,7 @@ export default function App({ initialView }: AppProps = {}) {
   function resetChannelSelectionState(clearMessages: boolean) {
     setSelectedChannel(null);
     clearConversationSelection();
-    clearSelectedAllianceChannel();
-    setUserAlliances([]);
-    setAllianceChannels({});
+    resetAlliances();
     if (clearMessages) setMessages([]);
   }
   function goToChannelsView() { setView("channels"); }
@@ -372,11 +374,11 @@ export default function App({ initialView }: AppProps = {}) {
   const silencedChannelIds = useMemo(() => {
     if (!activeHubId) return new Set<string>();
     return new Set(
-      channels
+      allChannels
         .filter((c) => !c.is_category && effectiveNotifyMode(activeHubId, c.id) === "silent")
         .map((c) => c.id),
     );
-  }, [channels, activeHubId, effectiveNotifyMode]);
+  }, [allChannels, activeHubId, effectiveNotifyMode]);
   const pubkeyToName = useMemo(() => {
     const m: Record<string, string | null> = {};
     for (const u of users) m[u.public_key] = u.display_name ?? null;
@@ -471,6 +473,7 @@ export default function App({ initialView }: AppProps = {}) {
     const hubId = getActiveHubId();
     for (const id of ids) await setChannelVisibility(id, shown);
     setChannels((cs) => withShown(cs, ids, shown));
+    setAlliedShown(ids, shown);
     if (hubId) for (const id of ids) unreadCounts.setChannelShown(hubId, id, shown);
   }
 
@@ -485,11 +488,13 @@ export default function App({ initialView }: AppProps = {}) {
     disposeVideo: () => {},
     stopShare: () => {},
     stopWhisperIfActive: () => {},
+    receiveWhisper: () => {},
+    whisperOptout: () => false,
+    onKicked: () => {},
     setVoiceChannelNameHint: () => {},
-    clearVoiceChannelNameHint: () => {},
   });
   const voice = useVoice({
-    publicKey, publicKeyRef, meInfoRef, showHubError, refetchChannels, extRef: voiceExtRef, silencedUsers: blockedUsers,
+    publicKey, publicKeyRef, meInfoRef, showHubError, refetchChannels, extRef: voiceExtRef, channelsRef, visitRoom, silencedUsers: blockedUsers,
   });
   const video = useVideo({ showHubError, publicKeyRef });
   const voiceMoveUx = useVoiceMoveUx({ joinVoice: voice.handleVoiceJoin, isInVoice: voice.isInOrJoiningVoice });
@@ -501,8 +506,10 @@ export default function App({ initialView }: AppProps = {}) {
     disposeVideo: video.disposeVideo,
     stopShare: () => stopShareRef.current(),
     stopWhisperIfActive: () => { if (whisper.isWhispering) whisper.stopWhisper(); },
-    setVoiceChannelNameHint: (name) => voiceMoveUx.setVoiceChannelNameHint(name),
-    clearVoiceChannelNameHint: () => voiceMoveUx.setVoiceChannelNameHint(null),
+    receiveWhisper: whisper.receiveWhisperEvent,
+    whisperOptout: () => whisper.whisperOptout,
+    onKicked: (channelId) => voiceKickedUx.onVoiceKickedPush({ type: "voice_kicked", channel_id: channelId }),
+    setVoiceChannelNameHint: voiceMoveUx.setVoiceChannelNameHint,
   };
   const whisperOptoutRef = useRef(whisper.whisperOptout);
   whisperOptoutRef.current = whisper.whisperOptout;
@@ -532,6 +539,10 @@ export default function App({ initialView }: AppProps = {}) {
   useEffect(() => { if (!activeOpenApp) voice.clearRoomMover(); }, [activeOpenApp]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadingHub = useRef(false);
+  // Whose channels are on screen: until the next hub answers they are the last one's.
+  const shownHubRef = useRef<string | null>(null);
+  const unreachableHubIdRef = useRef(unreachableHubId);
+  unreachableHubIdRef.current = unreachableHubId;
 
   // === Identity init ===
 
@@ -587,8 +598,11 @@ export default function App({ initialView }: AppProps = {}) {
 
   // Outbound screen share + cross-channel hub-streams discovery.
   const screenShare = useScreenShare({
-    activeHubIdRef, showHubError,
-    room: voice.voiceChannelId && voice.voiceHubUrl ? { channelId: voice.voiceChannelId, hubUrl: voice.voiceHubUrl } : null,
+    activeHubIdRef, showHubError, visitRoom,
+    channelById: (id) => channelsRef.current.find((c) => c.id === id),
+    room: voice.voiceChannelId && voice.voiceHubUrl && voice.voiceLinkId
+      ? { channelId: voice.voiceChannelId, hubUrl: voice.voiceHubUrl, linkId: voice.voiceLinkId }
+      : null,
   });
   stopShareRef.current = screenShare.handleStopShare;
   const {
@@ -597,10 +611,11 @@ export default function App({ initialView }: AppProps = {}) {
     handleStartShare, handleOpenHubStreams, handleWatchStream,
     handleStopWatchStream, onScreenShare, onStreamSocket,
   } = screenShare;
+  const onVisitSocket = (linkId: string, open: boolean) => { onStreamSocket(linkId, open); hubConnection.markVisit(linkId, open); };
+  const visitSocketRef = useRef(onVisitSocket);
+  visitSocketRef.current = onVisitSocket;
 
   const hubsRef = useRef<Hub[]>([]);
-  const channelsRef = useRef<Channel[]>([]);
-  useEffect(() => { channelsRef.current = channels; }, [channels]);
   useEffect(() => { hubsRef.current = hubs; }, [hubs]);
 
   // Every hub's counts come from that hub, not only the open one's, so each
@@ -634,6 +649,34 @@ export default function App({ initialView }: AppProps = {}) {
 
   const loadHubDataRef = useRef<() => Promise<void>>(async () => {});
   loadHubDataRef.current = loadHubData;
+  const loadAlliancesRef = useRef(loadAlliances);
+  loadAlliancesRef.current = loadAlliances;
+  const refreshOpenChannelRef = useRef(refreshOpenChannel);
+  refreshOpenChannelRef.current = refreshOpenChannel;
+  const watchViewedRoomRef = useRef(voice.watchViewedRoom);
+  watchViewedRoomRef.current = voice.watchViewedRoom;
+
+  const viewedRoom = selectedChannel?.channel_type === "voice" && selectedChannel.id !== voice.voiceChannelId ? selectedChannel.id : null;
+  useEffect(() => {
+    voice.viewRoom(viewedRoom);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewedRoom, activeHubId]);
+
+  // Renamed or edited by someone else while it is open.
+  useEffect(() => {
+    if (!selectedChannel || selectedChannel.allied) return;
+    const now = channels.find((c) => c.id === selectedChannel.id);
+    if (now) setSelectedChannel(now);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [channels]);
+
+  // An ally's channel changes without being opened again: its hub goes and
+  // comes back, its roles open or close it, it stops being shared.
+  useEffect(() => {
+    if (!selectedChannel?.allied) return;
+    setSelectedChannel(alliedChannels.find((c) => c.id === selectedChannel.id) ?? null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alliedChannels]);
 
   const { stableHandlers, stableHandlersRef } = useWsHandlers({
     activeHubIdRef, hubsRef, viewRef, selectedChannelRef, meInfoRef, publicKeyRef,
@@ -641,12 +684,12 @@ export default function App({ initialView }: AppProps = {}) {
     setMessages, setStickToBottom, setNewWhileScrolledUp, bumpUnread,
     setUsers, setChannels, setHubs, setActiveHubTimezone,
     onRolesChanged: () => { getMe().then(setMeInfo).catch(() => {}); },
-    setVoicePartByChannel: voice.setVoicePartByChannel,
+    loadVoiceRoster: voice.loadRoster,
     onDm, onDmMemberChanged, onDmDeliveryFailed, onDmHubStatus, receiveTyping,
     onScreenShare, onStreamSocket, receiveSoundboardPlayed,
     handleStatusChange, setAssertiveAnnouncement, showHubError,
     onAnyMessageDeleted: saved.markDeleted,
-    loadHubDataRef,
+    unreachableHubIdRef, loadHubDataRef, loadAlliancesRef, refreshOpenChannelRef, watchViewedRoomRef,
     voiceOnVoiceState: voice.onVoiceState,
     voiceOnVoiceZoneState: voice.onVoiceZoneState,
     voiceOnVoiceZoneCreated: voice.onVoiceZoneCreated,
@@ -660,6 +703,21 @@ export default function App({ initialView }: AppProps = {}) {
     setActiveApps, setActiveOpenApp,
   });
 
+  // A visit's socket speaks for one room: its cameras, its shares, refusals.
+  // Who is in it and what they do is read by the room itself.
+  useEffect(() => {
+    setVisitSink({
+      onEvent: (raw) => {
+        const h = stableHandlersRef.current;
+        const type = String(raw.type);
+        if (type.startsWith("video_") || type === "voice_joined" || type === "voice_participant_left") h.onVideo?.(raw);
+        else if (type.startsWith("screen_share_") || type.startsWith("stream_")) h.onScreenShare?.(raw);
+        else if (type === "error") h.onError?.(raw);
+      },
+      onState: (linkId, open) => visitSocketRef.current(linkId, open),
+    });
+  }, [stableHandlersRef]);
+
   const hubsRestored = useHubRestore({
     ready, stableHandlers, setHubs, setActiveHubIdState, loadHubData, offerReinstalledHubs, setHomeHubUrl,
     hubCount: hubs.length,
@@ -670,6 +728,13 @@ export default function App({ initialView }: AppProps = {}) {
   async function loadHubData() {
     if (loadingHub.current) return;
     loadingHub.current = true;
+    const loading = getActiveHubId();
+    const clearShown = () => {
+      if (shownHubRef.current === loading || getActiveHubId() !== loading) return;
+      setChannels([]);
+      setUsers([]);
+    };
+    const slow = setTimeout(clearShown, SLOW_HUB_MS);
     // Self-heal the locally-cached hub name+icon (stored at add-time): a
     // rename or icon change done in hub admin — possibly on another device —
     // otherwise never reaches the sidebar, not even across reloads.
@@ -693,21 +758,30 @@ export default function App({ initialView }: AppProps = {}) {
         setRefusedHubs((prev) => new Map(prev).set(getActiveHubId()!, sessionRefusal));
         setChannels([]);
         setUsers([]);
+        resetAlliances();
         // Not the conversations: they live on the home hubs and follow the
         // person to every hub, including one that refuses them (#912).
         void listConversations().then(setConversations).catch(() => {});
         setSelectedChannel(null);
         return;
       }
-      const [ch, usr, me, convs, cmds, voiceRoster, dmBlocks] = await Promise.allSettled([
+      if (loading && notSignedIn(loading)) {
+        clearShown();
+        setUnreachableHubId(loading);
+        void listConversations().then(setConversations).catch(() => {});
+        return;
+      }
+      const [ch, usr, me, convs, cmds, , dmBlocks] = await Promise.allSettled([
         listChannels(),
         fetchAllUsers(),
         getMe(),
         listConversations(),
         listAppCommands().catch(() => [] as Array<{ command: string; description: string; app_name: string }>),
-        fetchVoiceRoster().catch(() => ({} as Record<string, VoiceParticipant[]>)),
+        voice.loadRoster().catch(() => voice.setVoicePartByChannel({})),
         getDmBlocks().catch(() => null),
       ]);
+      // Another hub was opened meanwhile: its turn comes in `finally`.
+      if (getActiveHubId() !== loading) return;
       // A lobby-scoped session (lobby-survey.md Feature 1) 403s every
       // route outside the lobby allowlist — /channels is always in that
       // batch, so its rejection reason is the signal. Checked before
@@ -724,6 +798,7 @@ export default function App({ initialView }: AppProps = {}) {
         // this state and would otherwise show a stale, unrelated hub's data.
         setChannels([]);
         setUsers([]);
+        resetAlliances();
         if (convs.status === "fulfilled") setConversations(convs.value);
         setSelectedChannel(null);
         return;
@@ -746,6 +821,7 @@ export default function App({ initialView }: AppProps = {}) {
       if (refusal) {
         setChannels([]);
         setUsers([]);
+        resetAlliances();
         if (convs.status === "fulfilled") setConversations(convs.value);
         setSelectedChannel(null);
         return;
@@ -758,8 +834,19 @@ export default function App({ initialView }: AppProps = {}) {
           return next;
         });
       }
+      if (ch.status === "rejected") {
+        clearShown();
+        const silent = !(ch.reason instanceof HubApiError) && shownHubRef.current !== loading;
+        setUnreachableHubId(silent ? loading : null);
+        if (silent) {
+          if (convs.status === "fulfilled") setConversations(convs.value);
+          return;
+        }
+      }
       void loadAlliances();
       if (ch.status === "fulfilled") {
+        shownHubRef.current = loading;
+        setUnreachableHubId(null);
         setChannels(ch.value);
         if (!selectedChannelRef.current) {
           const first = ch.value.find((c) => !c.is_category && c.channel_type !== "banner" && c.channel_type !== "spawner");
@@ -817,7 +904,6 @@ export default function App({ initialView }: AppProps = {}) {
       }
       if (convs.status === "fulfilled") setConversations(convs.value);
       if (cmds.status === "fulfilled") setSlashCommands(cmds.value);
-      if (voiceRoster.status === "fulfilled") voice.setVoicePartByChannel(voiceRoster.value);
       // The hub is the source of truth for DM blocks; without this seed the
       // list silently reset to empty on every reload.
       if (dmBlocks.status === "fulfilled" && dmBlocks.value) setBlockedUsers(new Set(dmBlocks.value));
@@ -841,7 +927,9 @@ export default function App({ initialView }: AppProps = {}) {
         }
       }).catch(() => {});
     } finally {
+      clearTimeout(slow);
       loadingHub.current = false;
+      if (getActiveHubId() && getActiveHubId() !== loading) void loadHubDataRef.current();
     }
   }
 
@@ -867,6 +955,14 @@ export default function App({ initialView }: AppProps = {}) {
   }
 
   // === Hub management ===
+
+  function markHubRead(hubId: string) {
+    for (const channelId of Object.keys(unreadByChannel[hubId] ?? {})) {
+      clearUnread(hubId, channelId);
+      markChannelReadOn(hubId, channelId).catch(() => {});
+    }
+    unreadCounts.clearHubUnread(hubId);
+  }
   // handleSwitchHub/handleRemoveHub now live in
   // useHubLifecycle; applyDeepLinkTarget stays here since it also drives
   // handleSelectChannel/handleScrollToMessage (from useChannelMessages).
@@ -886,6 +982,27 @@ export default function App({ initialView }: AppProps = {}) {
     setHubAdminTab("requests");
   }
 
+  /** The member is in the owning hub too, and may open the channel there:
+   *  there they are themselves, not somebody's visitor. */
+  async function openAtOwner(ch: Channel): Promise<boolean> {
+    const owner = ch.allied?.hub_public_key;
+    if (!owner || !getSession(owner)) return false;
+    const theirs = await listChannelsOn(owner).catch(() => null);
+    if (!theirs?.some((c) => c.id === ch.id)) return false;
+    await applyDeepLinkTarget(owner, { kind: "channel", channelId: ch.id });
+    return true;
+  }
+
+  async function visitRoom(ch: Channel): Promise<VisitLease | "here" | null> {
+    if (await openAtOwner(ch)) return "here";
+    const allied = ch.allied!;
+    return openVisit(allied.alliance_id, ch.id, () => confirmVisit(
+      { get: () => getScoped("wavvon.visitedHubs"), set: (raw) => setScoped("wavvon.visitedHubs", raw) },
+      { publicKey: allied.hub_public_key, name: allied.hub_name },
+      ch.name,
+    ));
+  }
+
   async function applyDeepLinkTarget(hubId: string, target: NonNullable<HubInputResult["target"]>) {
     if (getActiveHubId() !== hubId) {
       await handleSwitchHub(hubId);
@@ -894,7 +1011,8 @@ export default function App({ initialView }: AppProps = {}) {
     try {
       list = await listChannels();
     } catch { /* fall back to whatever is already loaded */ }
-    const ch = list.find((c) => c.id === target.channelId);
+    const ch = list.find((c) => c.id === target.channelId)
+      ?? (await loadAlliances())?.find((c) => c.id === target.channelId && c.allied?.hub_public_key !== hubId);
     if (!ch) {
       showHubError(t("hub.permalink.channel_not_found"));
       return;
@@ -916,7 +1034,7 @@ export default function App({ initialView }: AppProps = {}) {
       hub_url: hub.hub_url,
       hub_name: hub.hub_name,
       channel_id: m.channel_id,
-      channel_name: channels.find((c) => c.id === m.channel_id)?.name,
+      channel_name: allChannels.find((c) => c.id === m.channel_id)?.name,
       message_id: m.id,
       author: m.sender_name ?? undefined,
       excerpt: m.content,
@@ -951,8 +1069,9 @@ export default function App({ initialView }: AppProps = {}) {
     describe: (s) => ({ title: t("activity.away.title"), body: t("activity.away.body", { ...s }) }),
     onOpenActivity: activity.openPanel,
   });
-  const whisperName = (pk: string) => users.find((u) => u.public_key === pk)?.display_name || pk.slice(0, 8);
-  const voiceHub = hubs.find((h) => h.hub_url === voice.voiceHubUrl) ?? null;
+  const whisperName = useNameOf(users, voice.voicePartByChannel);
+  // An ally's room is entered from a hub of ours: that one shows we are in voice.
+  const voiceHub = hubs.find((h) => (voice.voiceVisitFrom ? h.hub_id === voice.voiceVisitFrom : h.hub_url === voice.voiceHubUrl)) ?? null;
 
   // addHub only points the session's active hub at the new one when there was
   // none, so for a second hub the React state said "new hub" while every
@@ -988,8 +1107,7 @@ export default function App({ initialView }: AppProps = {}) {
   });
 
   // === Channel / messages ===
-  // handleSelectChannel/handleSelectAllianceChannel/handleSendAllianceMessage
-  // and the composer/edit/reaction handlers below now live in
+  // handleSelectChannel and the composer/edit/reaction handlers now live in
   // useChannelMessages.
 
   // Expands whatever ancestor categories are collapsed so a breadcrumb
@@ -998,7 +1116,7 @@ export default function App({ initialView }: AppProps = {}) {
   function handleBreadcrumbCategoryClick(categoryId: string) {
     const hubId = activeHubId;
     if (!hubId) return;
-    const ancestorsAbove = channelPath(channels, categoryId).slice(0, -1);
+    const ancestorsAbove = channelPath(allChannels, categoryId).slice(0, -1);
     if (ancestorsAbove.length > 0) {
       setCollapsedCategories((prev) => {
         const m = { ...(prev[hubId] ?? {}) };
@@ -1086,12 +1204,12 @@ export default function App({ initialView }: AppProps = {}) {
     banUser: (pubkey, seconds) => banUser(pubkey, seconds).then(() => dropMember(pubkey)),
     timeoutUser: (pubkey, seconds) => timeoutMember(pubkey, seconds, null),
     dm: (user) => {
-      const hubUrl = hubs.find((h) => h.hub_id === activeHubId)?.hub_url;
+      const hubUrl = visitorHubUrl(user, activeHubId) ?? hubs.find((h) => h.hub_id === activeHubId)?.hub_url;
       return handleStartConversation(user.public_key, hubUrl ? { hubUrl, displayName: user.display_name } : undefined);
     },
     homeHubReason: homeHubMissing(identityStatus) ? t("identity.needs_home_hub") : undefined,
     addFriend: (user) => {
-      void sendFriendRequest(user.public_key, undefined, user.display_name ?? undefined)
+      void sendFriendRequest(user.public_key, visitorHubUrl(user, activeHubId), user.display_name ?? undefined)
         .then(() => showNotice(t("toast.friend_request_sent", { name: user.display_name ?? user.public_key.slice(0, 8) })))
         .catch((e) => showHubError(identityErrorText(e)));
     },
@@ -1132,7 +1250,7 @@ export default function App({ initialView }: AppProps = {}) {
 
   useAppKeybinds({
     bindings: keybindings.bindings,
-    hubs, channels, selectedChannel, messageInputRef, unreadByChannel, activeHubIdRef,
+    hubs, channels: allChannels.filter(canOpenChannel), selectedChannel, messageInputRef, unreadByChannel, activeHubIdRef,
     switchHub: handleSwitchHub, handleSelectChannel,
     showKeyboardShortcuts, setShowKeyboardShortcuts,
     setShowSettings,
@@ -1278,7 +1396,7 @@ export default function App({ initialView }: AppProps = {}) {
       )}
       {paletteOpen && (
         <ChannelPalette
-          channels={channels.filter((c) => !c.is_category)}
+          channels={allChannels.filter((c) => !c.is_category && canOpenChannel(c))}
           onClose={() => setPaletteOpen(false)}
           onSelect={(c) => { setPaletteOpen(false); void handleSelectChannel(c); }}
         />
@@ -1315,7 +1433,7 @@ export default function App({ initialView }: AppProps = {}) {
           onSearch={searchHub}
           onClose={() => setShowSearchBar(false)}
           onNavigate={(channelId, messageId) => {
-            const ch = channels.find((c) => c.id === channelId);
+            const ch = allChannels.find((c) => c.id === channelId);
             if (ch) void handleSelectChannel(ch).then(() => handleScrollToMessage(messageId));
             setShowSearchBar(false);
           }}
@@ -1348,9 +1466,11 @@ export default function App({ initialView }: AppProps = {}) {
           streams={hubStreams}
           subscribedIds={openedIds}
           currentChannelId={selectedChannel?.id ?? null}
-          channels={channels}
-          nameFor={(pk) => users.find((u) => u.public_key === pk)?.display_name || pk.slice(0, 8)}
-          onWatch={handleWatchStream}
+          channels={allChannels}
+          nameFor={(pk) => users.find((u) => u.public_key === pk)?.display_name
+            || Object.values(voice.voicePartByChannel).flat().find((p) => p.public_key === pk)?.display_name
+            || pk.slice(0, 8)}
+          onWatch={(channelId, streamId) => void handleWatchStream(channelId, streamId)}
           onStopWatch={handleStopWatchStream}
           onClose={() => setShowHubStreams(false)}
         />
@@ -1382,6 +1502,7 @@ export default function App({ initialView }: AppProps = {}) {
       {userContextMenu && (
         <UserContextMenu
           user={userContextMenu.user}
+          activeHubId={activeHubId}
           publicKey={publicKey}
           can={can}
           canManageRoles={canManageRoles}
@@ -1419,9 +1540,9 @@ export default function App({ initialView }: AppProps = {}) {
         onLayoutChange={setHubLayout}
         unreadByHub={unreadByHub}
         noticeByHub={noticeByHub}
-        mentionsByHub={unreadCounts.mentionsByHub}
+        mentionsByChannel={unreadCounts.mentionsByChannel}
         unreadDmCount={view === "dms" ? 0 : Object.keys(unreadDms).length}
-        pingByHub={pingByHub}
+        pingByHub={{ ...pingByHub, ...Object.fromEntries(hubs.filter((h) => notSignedIn(h.hub_id)).map((h) => [h.hub_id, null])) }}
         hubNotifyMode={hubNotifyMode}
         lobbyHubIds={lobbyHubs}
         voiceHubId={voiceHub?.hub_id ?? null}
@@ -1445,6 +1566,7 @@ export default function App({ initialView }: AppProps = {}) {
       />
 
       <ChannelSidebarContainer
+        hubConnected={hubConnected}
         voice={voice}
         video={video}
         whisper={whisper}
@@ -1481,6 +1603,7 @@ export default function App({ initialView }: AppProps = {}) {
         onOpenQuickInvite={() => setShowQuickInvite(true)}
         onOpenSetupTemplates={() => setShowHubSetupWizard(true)}
         onChannelContextMenu={(e, channel) => { e.preventDefault(); setChannelCtxMenu({ channel, x: e.clientX, y: e.clientY }); }}
+        onMarkHubRead={markHubRead}
         onOpenFriends={() => setShowFriends(true)}
         onOpenVoiceSettings={() => { settingsProfile.setSettingsTab("voice"); setShowSettings(true); }}
         onChooseHomeHub={homeHubMissing(identityStatus) ? () => { settingsProfile.setSettingsTab("recovery"); setShowSettings(true); } : undefined}
@@ -1558,6 +1681,19 @@ export default function App({ initialView }: AppProps = {}) {
             onRemoveHub={() => removeHubConfirm.requestRemoveHub(activeHubId, hubs)}
           />
         </main>
+      ) : activeHubId && unreachableHubId === activeHubId && view !== "dms" ? (
+        <main className="content" style={{ overflow: "auto" }}>
+          <HubUnreachablePanel
+            key={activeHubId}
+            hubName={hubs.find((h) => h.hub_id === activeHubId)?.hub_name ?? ""}
+            onRetry={async () => {
+              if (!getSession(activeHubId)?.token) await reauthorizeHub(activeHubId, stableHandlersRef.current).catch(() => {});
+              else reconnectHubWebSocket(activeHubId);
+              await loadHubData();
+            }}
+            onRemoveHub={() => removeHubConfirm.requestRemoveHub(activeHubId, hubs)}
+          />
+        </main>
       ) : activeHubId && lobbyHubs.has(activeHubId) && publicKey ? (
         <main className="content" style={{ overflow: "auto" }}>
           <Lobby
@@ -1605,6 +1741,7 @@ export default function App({ initialView }: AppProps = {}) {
           );
         })()}
         <ContentArea
+          messageUnavailable={homeHubMissing(identityStatus) ? t("identity.needs_home_hub") : undefined}
           onShowChannel={activeHubSupports("channels.browse")
             ? (ch) => void handleSetChannelShown([ch.id], true).catch((e) => showNotice(String(e)))
             : undefined}
@@ -1626,7 +1763,8 @@ export default function App({ initialView }: AppProps = {}) {
           channelCrud={channelCrud}
           typing={typingIndicators}
           view={view as "channels" | "dms"}
-          channels={channels}
+          channels={allChannels}
+          video={video}
           onBreadcrumbCategoryClick={handleBreadcrumbCategoryClick}
           onOpenImage={(src, alt) => setLightbox({ src, alt })}
           users={users}

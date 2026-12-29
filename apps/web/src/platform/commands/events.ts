@@ -16,9 +16,9 @@ export async function getEvents(params?: { upcoming?: boolean; limit?: number; c
 // re-read `slots.claimants` on open/refresh (events.md §7.5), since the
 // EventCard's own `event` prop is a point-in-time snapshot that never
 // updates when a DIFFERENT client claims a slot.
-export async function getEvent(eventId: string): Promise<HubEvent> {
+export async function getEvent(eventId: string, channelId?: string): Promise<HubEvent> {
   return (await hubCall((rest) =>
-    rest.GET("/events/{event_id}", { params: { path: { event_id: eventId } } }),
+    rest.GET("/events/{event_id}", { params: { path: { event_id: eventId }, query: { channel_id: channelId } } }),
   )) as unknown as HubEvent;
 }
 
@@ -45,17 +45,24 @@ export async function createEvent(data: {
 
 // `slotId` omitted clears any existing slot claim while keeping `status`
 // (used both for plain status changes and to explicitly unclaim a slot).
-export async function rsvpEvent(eventId: string, status: RsvpStatus, slotId?: string): Promise<void> {
+export async function rsvpEvent(
+  eventId: string,
+  status: RsvpStatus,
+  slotId?: string,
+  channelId?: string,
+): Promise<void> {
   await hubCall((rest) =>
     rest.POST("/events/{event_id}/rsvp", {
-      params: { path: { event_id: eventId } },
+      params: { path: { event_id: eventId }, query: { channel_id: channelId } },
       body: { status, ...(slotId !== undefined ? { slot_id: slotId } : {}) },
     }),
   );
 }
 
-export async function deleteEvent(eventId: string): Promise<void> {
-  await hubCall((rest) => rest.DELETE("/events/{event_id}", { params: { path: { event_id: eventId } } }));
+export async function deleteEvent(eventId: string, channelId?: string): Promise<void> {
+  await hubCall((rest) =>
+    rest.DELETE("/events/{event_id}", { params: { path: { event_id: eventId }, query: { channel_id: channelId } } }),
+  );
 }
 
 // Full RSVP list (pubkey + status), used by the staging panel to find plain
@@ -89,52 +96,4 @@ export async function createEventSquadRooms(
       body: { count, name_prefix: namePrefix },
     }),
   )) as unknown as Channel[];
-}
-
-// Events in an alliance channel (hub capability `alliance.events`): the
-// caller's own hub relays them to the hub that owns the channel, which keeps
-// the event in that channel alone.
-
-export async function getAllianceEvents(
-  allianceId: string,
-  channelId: string,
-  params: { upcoming?: boolean; limit?: number },
-): Promise<HubEvent[]> {
-  return (await hubCall((rest) =>
-    rest.GET("/alliances/{alliance_id}/channels/{channel_id}/events", {
-      params: {
-        path: { alliance_id: allianceId, channel_id: channelId },
-        query: { upcoming: params.upcoming, limit: params.limit },
-      },
-    }),
-  )) as unknown as HubEvent[];
-}
-
-export async function createAllianceEvent(
-  allianceId: string,
-  channelId: string,
-  data: Parameters<typeof createEvent>[0],
-): Promise<HubEvent> {
-  const { channel_id: _anchor, hub_wide: _wide, propagate_to_children: _fan, ...body } = data;
-  return (await hubCall((rest) =>
-    rest.POST("/alliances/{alliance_id}/channels/{channel_id}/events", {
-      params: { path: { alliance_id: allianceId, channel_id: channelId } },
-      body,
-    }),
-  )) as unknown as HubEvent;
-}
-
-export async function rsvpAllianceEvent(
-  allianceId: string,
-  channelId: string,
-  eventId: string,
-  status: RsvpStatus,
-  slotId?: string,
-): Promise<void> {
-  await hubCall((rest) =>
-    rest.POST("/alliances/{alliance_id}/channels/{channel_id}/events/{event_id}/rsvp", {
-      params: { path: { alliance_id: allianceId, channel_id: channelId, event_id: eventId } },
-      body: { status, ...(slotId !== undefined ? { slot_id: slotId } : {}) },
-    }),
-  );
 }

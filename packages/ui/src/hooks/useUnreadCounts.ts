@@ -124,7 +124,7 @@ export function useUnreadCounts({
     [unreadByChannel, hiddenByChannel],
   );
 
-  const total = useMemo(() => totalUnread(unreadByHub), [unreadByHub]);
+  const total = useMemo(() => totalUnread(unreadByChannel, hiddenByChannel), [unreadByChannel, hiddenByChannel]);
 
   // Not persisted: a hub with `notifications.inbox` gives them back on the
   // next seed, and an older hub never had them across a restart.

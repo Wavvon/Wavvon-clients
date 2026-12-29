@@ -66,14 +66,12 @@ const lockdownActions = { getLockdown, putLockdown };
 const banlistFlagActions = { listFlags: listBanlistFlags, dismissFlag: dismissBanlistFlag };
 const lookupName = (pk: string) => getUserProfile(pk).then((p) => p.display_name ?? null);
 const programsActions = { listApps: adminListApps, grantNeed: adminGrantAppNeed, grantAllNeeds: adminGrantAllAppNeeds };
-const allianceActionsFor = (people: boolean, roles: boolean) => ({
+const allianceActionsFor = (roles: boolean) => ({
   ...allianceActions,
-  setAlliancePeopleVisible: people ? allianceActions.setAlliancePeopleVisible : undefined,
   roles: roles ? allianceRoleActions : undefined,
 });
 const allianceActionsByCaps = [
-  allianceActionsFor(false, false), allianceActionsFor(true, false),
-  allianceActionsFor(false, true), allianceActionsFor(true, true),
+  allianceActionsFor(false), allianceActionsFor(true),
 ];
 import { adminListApps, adminGrantAppNeed, adminGrantAllAppNeeds } from "../../platform/commands/apps";
 import { outgoingWebhookActions } from "./outgoingWebhookActions";
@@ -262,7 +260,7 @@ export function HubAdminContainer({
         hubThemeActions={activeHubSupports("hub.themes") && canDo("hub.appearance") ? hubThemeActions : undefined}
         hubLanguagesActions={activeHubSupports("hub.languages") && isAdmin ? hubLanguagesActions : undefined}
         clientVersion={import.meta.env.VITE_APP_VERSION}
-        allianceActions={allianceActionsByCaps[(activeHubSupports("alliance.people") ? 1 : 0) + (activeHubSupports("alliance.roles") ? 2 : 0)]}
+        allianceActions={allianceActionsByCaps[activeHubSupports("alliance.roles") ? 1 : 0]}
         hubIconActions={hubIconActions}
         emojiActions={(activeHubSupports("emojis.manage") ? canDo("emojis.manage") : isAdmin)
           ? (activeHubSupports("content.edit") ? emojiActionsWithRename : emojiActions)

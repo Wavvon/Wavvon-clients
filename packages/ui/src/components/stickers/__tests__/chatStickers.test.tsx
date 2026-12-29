@@ -7,8 +7,6 @@ import i18n, { initI18n } from "../../../../../i18n/i18n";
 import { chatStickerActions, dmStickerOf, stickerOfDm } from "../chatStickerActions";
 import type { StickerActions } from "../stickerActions";
 import type { Sticker } from "../../../types";
-import { AllianceView } from "../../content/AllianceView";
-import type { AllianceSharedChannel, Message } from "../../../types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -25,7 +23,7 @@ async function hex(b: Uint8Array): Promise<string> {
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
-describe("stickers in a DM and in an alliance channel (Wavvon-clients#843)", () => {
+describe("stickers in a DM (Wavvon-clients#843)", () => {
   beforeAll(async () => { await initI18n("en"); });
 
   it("the picker sends what it picked, with the active hub as the origin of its own packs", async () => {
@@ -47,31 +45,4 @@ describe("stickers in a DM and in an alliance channel (Wavvon-clients#843)", () 
       .rejects.toThrow("sticker_unavailable");
   });
 
-  it("an alliance sticker read through this hub loads from this hub", async () => {
-    const msg = {
-      id: "m1", channel_id: "c1", sender: "k", sender_name: "Ada", content: "", created_at: 1,
-      sticker: { id: "s1", name: "wave", sha256: "ab", url: "/alliances/al1/stickers/ab", width: 0, height: 0, state: "ok" },
-    } as unknown as Message;
-    const host = document.createElement("div");
-    document.body.appendChild(host);
-    await act(async () => {
-      createRoot(host).render(
-        <I18nextProvider i18n={i18n}>
-          <AllianceView
-            selectedAllianceChannel={{ alliance_id: "al1", alliance_name: "Patto", channel: { channel_id: "c1", channel_name: "piazza", hub_name: "B" } as AllianceSharedChannel }}
-            allianceMessages={[msg]}
-            hubUrl="https://a.example/"
-            inputText=""
-            knownDisplayNames={new Set()}
-            myDisplayName={null}
-            onInputTextChange={() => {}}
-            onSendAllianceMessage={() => {}}
-            onOpenImage={() => {}}
-            scrollback={{ ref: { current: null }, onScroll: () => {} }}
-          />
-        </I18nextProvider>,
-      );
-    });
-    expect((host.querySelector(".sticker-message-img") as HTMLImageElement).getAttribute("src")).toBe("https://a.example/alliances/al1/stickers/ab");
-  });
 });

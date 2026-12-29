@@ -66,6 +66,12 @@ test("scrolling to the top of a channel loads older messages", async ({ page, br
     for (const k of ["scroll-01", "scroll-10", "scroll-11", "scroll-60"]) {
       await expect(list.getByText(k, { exact: true })).toHaveCount(1);
     }
+
+    // On a phone the box to write in stays on the screen, however long the channel.
+    await page.setViewportSize({ width: 390, height: 800 });
+    const box = page.locator('form[aria-label="Compose message"]:visible');
+    if (!(await box.count())) await page.locator(".channel-item:visible", { hasText: name }).click();
+    await expect(box).toBeInViewport({ ratio: 1 });
   } finally {
     for (const c of contexts) await c.close();
   }

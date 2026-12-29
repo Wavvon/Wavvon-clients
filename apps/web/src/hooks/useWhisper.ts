@@ -41,6 +41,12 @@ export function useWhisper({ activeHubId, voiceChannelId }: UseWhisperParams) {
         }
       },
       sendOptout: (enabled: boolean) => {
+        // An allied hub's room is on no session of ours.
+        try {
+          currentRoom()?.setWhisperOptout(enabled);
+        } catch {
+          /* not connected */
+        }
         for (const s of allSessions()) {
           try {
             s.ws?.setWhisperOptout(enabled);

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Friend } from "../../types";
 import { FocusTrap } from "../FocusTrap";
-import { errorText } from "../../utils/allianceSend";
+import { errorText } from "../../utils/hubErrorText";
 import { identityErrorText } from "../../utils/identityErrorText";
 
 /** Platform-calling operations the friends modal needs. `sendFriendRequest`

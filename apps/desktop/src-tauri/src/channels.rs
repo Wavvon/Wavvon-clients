@@ -29,13 +29,32 @@ async fn patch_channel(
     Ok(())
 }
 
+/// The open hub's channels, or those of another joined hub.
 #[tauri::command]
-pub(crate) async fn list_channels(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
-    let hub = active_api(&state)?;
+pub(crate) async fn list_channels(
+    hub_url: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<Value>, String> {
+    let hub = crate::state::api_or_active(&state, hub_url)?;
     hub.op_ok(|api| async move { api.list_channels().send().await })
         .await?
         .json()
         .map_err(|e| format!("Invalid: {e}"))
+}
+
+/// What the other hubs of an alliance call `:name:`.
+#[tauri::command]
+pub(crate) async fn list_alliance_emojis(
+    alliance_id: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<Value>, String> {
+    active_api(&state)?
+        .op_ok(|api| {
+            let id = alliance_id.clone();
+            async move { api.list_alliance_emojis().alliance_id(id).send().await }
+        })
+        .await?
+        .json()
 }
 
 #[tauri::command]
@@ -363,4 +382,50 @@ pub(crate) async fn patch_channel_banner_url(
         })
         .await,
     )
+}
+
+/// Everyone who can read a channel shared in an alliance, over every hub of it.
+#[tauri::command]
+pub(crate) async fn get_channel_members(
+    channel_id: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<Value>, String> {
+    let hub = active_api(&state)?;
+    let members: Vec<Value> = hub
+        .op_ok(|api| {
+            let channel_id = channel_id.clone();
+            async move {
+                api.list_channel_members()
+                    .channel_id(channel_id)
+                    .send()
+                    .await
+            }
+        })
+        .await?
+        .json()?;
+    Ok(members
+        .into_iter()
+        .map(|m| crate::admin::with_absolute_crest(m, hub.hub_url()))
+        .collect())
+}
+
+/// What the member may do in a channel, as the hub that owns it resolves it.
+#[tauri::command]
+pub(crate) async fn get_my_channel_permissions(
+    channel_id: String,
+    hub_url: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Value, String> {
+    crate::state::api_or_active(&state, hub_url)?
+        .op_ok(|api| {
+            let channel_id = channel_id.clone();
+            async move {
+                api.get_channel_my_permissions()
+                    .channel_id(channel_id)
+                    .send()
+                    .await
+            }
+        })
+        .await?
+        .json()
 }

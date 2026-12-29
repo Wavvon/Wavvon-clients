@@ -1,4 +1,5 @@
 import { useVoiceBarSlot } from "../../utils/voiceBarSlot";
+import type { VoiceChannelNameHint } from "../../hooks/useVoiceMoveUx";
 import { Avatar, avatarTone } from "../Avatar";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -16,6 +17,7 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import type { Channel, TreeNode, FlatNode } from "@wavvon/core";
+import { buildChannelTree, canOpenChannel } from "@wavvon/core";
 import { BrowseChannelsModal } from "../channels/BrowseChannelsModal";
 import { inSidebar } from "../channels/browseChannels";
 import { channelPath, findTreeNode, formatPubkey, displayHubAddress } from "@wavvon/core";
@@ -24,8 +26,6 @@ import type {
   NotifyMode,
   User,
   VoiceParticipant,
-  AllianceInfo,
-  AllianceSharedChannel,
   Conversation,
   SoundboardClip,
   SoundboardChip,
@@ -33,23 +33,26 @@ import type {
   WhisperList,
   WhisperReplyBind,
 } from "../../types";
-import { PhoneOffIcon, ChannelIcon, MicOnIcon, MicOffIcon, DeafenIcon, ScreenShareIcon, CameraOnIcon, CameraOffIcon, SpeakerIcon, WhisperIcon, ChevronIcon } from "../Icons";
+import { PhoneOffIcon, ChannelIcon, MicOnIcon, MicOffIcon, DeafenIcon, ScreenShareIcon, CameraOnIcon, CameraOffIcon, WhisperIcon, ChevronIcon } from "../Icons";
 import { HubClock } from "../HubClock";
-import { SortableCategoryItem, SortableChannelItem, VoiceParticipantRow } from "../SortableItems";
+import { SortableCategoryItem, SortableChannelItem } from "../SortableItems";
 import { useMenuInWindow } from "../../hooks/useMenuInWindow";
+import { useVoiceAvatars } from "../../hooks/useVoiceAvatars";
+import type { ChannelMember } from "../../utils/channelMembers";
 import { HubMenuItems, createChannelsReason } from "./HubMenuItems";
 import { SoundboardPopover } from "../voice/SoundboardPopover";
 import { WhisperPanel } from "../voice/WhisperPanel";
 import { MicBelowGateWarning } from "../voice/MicBelowGateWarning";
 import {
-  DRILL_DEPTH, computeIndent, resolveDrillInScope,
-  flattenAllianceChannels, allianceChannelIcon, allianceChannelSelectable,
-  allianceChannelOffersVoiceJoin, computeDragIntent,
+  DRILL_DEPTH, computeIndent, resolveDrillInScope, computeDragIntent,
 } from "./channelSidebarLayout";
 import { isSpawnerChannel, resolveOwnerDisplayName } from "../../utils/spawnerChannels";
 import { dmPeerLabel } from "../../utils/dmPeerLabel";
 import { MembersIcon } from "../Icons";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
+
+const NO_CHANNELS: Channel[] = [];
+const NO_SENSORS: [] = [];
 
 interface SidebarFlatNode extends FlatNode {
   indentDepth: number;
@@ -95,17 +98,14 @@ function loadSidebarWidth(): number {
   return SIDEBAR_DEFAULT_W;
 }
 
-interface SelectedAllianceChannel {
-  alliance_id: string;
-  alliance_name: string;
-  channel: AllianceSharedChannel;
-}
-
 interface Props {
   view: "channels" | "dms";
   activeHubId: string | null;
   hubs: Hub[];
   channels: Channel[];
+  /** Channels allied hubs share, listed under their alliance and otherwise
+   *  like any other. */
+  alliedChannels?: Channel[];
   selectedChannel: Channel | null;
   unreadByChannel: Record<string, Record<string, boolean>>;
   /** Mentions and replies addressed to the member, per hub and channel. */
@@ -113,10 +113,10 @@ interface Props {
   collapsedCategories: Record<string, Record<string, boolean>>;
   voicePartByChannel: Record<string, VoiceParticipant[]>;
   voiceChannelId: string | null;
-  /** Overrides the looked-up channel name for the voice HUD label — set from a
+  /** Overrides the looked-up channel name for the voice HUD label while in that channel — set from a
    *  voice_move push's `target_channel_name` (events.md §7.1), since a
    *  voice-only-presence destination may not be in the local channel list. */
-  voiceChannelNameHint?: string | null;
+  voiceChannelNameHint?: VoiceChannelNameHint | null;
   selfMuted: boolean;
   selfDeafened: boolean;
   /** Unmuted with VAD on, signal present, threshold never crossed. */
@@ -155,9 +155,6 @@ interface Props {
   hubTimezone?: string | null;
   hideSilenced?: boolean;
   silencedChannelIds?: Set<string>;
-  userAlliances: AllianceInfo[];
-  allianceChannels: Record<string, AllianceSharedChannel[]>;
-  selectedAllianceChannel: SelectedAllianceChannel | null;
   conversations: Conversation[];
   selectedConversation: Conversation | null;
   unreadDms: Record<string, boolean>;
@@ -185,11 +182,6 @@ interface Props {
   onVoiceLeave: () => void;
   /** Right-click on a voice-roster participant — the mover's "Move to channel…" surface (events.md §7.1). */
   onParticipantContextMenu?: (e: React.MouseEvent, participant: VoiceParticipant, channelId: string) => void;
-  onSelectAllianceChannel: (alliance: AllianceInfo, channel: AllianceSharedChannel) => void;
-  /** Join voice in a channel an allied hub shares (alliances.md). Omitted
-   *  when this hub cannot mint a grant, so the affordance is simply absent
-   *  rather than a button that fails. */
-  onJoinAllianceVoice?: (alliance: AllianceInfo, channel: AllianceSharedChannel) => void;
   onSelectConversation: (conv: Conversation) => void;
   onOpenFriends?: () => void;
   onToggleSelfMute: () => void;
@@ -233,6 +225,14 @@ interface Props {
   whisperOptout?: boolean;
   onSetWhisperOptout?: (enabled: boolean) => void;
   canUseSoundboard?: boolean;
+  /** Why the camera cannot be turned on in this room: its button shows disabled with it. */
+  cameraUnavailableReason?: string;
+  /** The connection the room is held on: the id of a joined hub, or of a visit to an ally. */
+  voiceLinkId?: string | null;
+  /** The connection to the room's hub is down and being made again. */
+  voiceLinkDown?: boolean;
+  /** Who can enter a room, where the hub lists it: the pictures of visitors. */
+  getChannelMembers?: (channelId: string) => Promise<ChannelMember[]>;
   onListSoundboardClips?: () => Promise<SoundboardClip[]>;
   onTriggerSoundboardClip?: (clip: SoundboardClip) => void;
   soundboardPlayingClipId?: string | null;
@@ -247,13 +247,12 @@ interface Props {
 }
 
 export function ChannelSidebar({
-  view, activeHubId, hubs, channels, selectedChannel,
+  view, activeHubId, hubs, channels, alliedChannels = NO_CHANNELS, selectedChannel,
   unreadByChannel, mentionsByChannel, collapsedCategories,
   voicePartByChannel, voiceChannelId, voiceChannelNameHint, selfMuted, selfDeafened, micBelowGate, onOpenVoiceSettings, onChooseHomeHub,
   users, dmPeerNames, publicKey, pingByHub, hubBannerUrl, isAdmin, canOpenHubAdmin, canOpenHubAdminInvites, canCreateInvites, canCreateChannels, canOpenChannelSettings, hubNotifyMode, hubMuteUntil, hubDropdownOpen,
   hubTimezone,
   hideSilenced, silencedChannelIds,
-  userAlliances, allianceChannels, selectedAllianceChannel,
   conversations, selectedConversation, unreadDms,
   channelTree, effectiveNotifyMode, onToggleCategoryCollapsed,
   onHubDropdownOpenChange, onSetHubMode, onMuteHubUntil, onClearHubUnread, onRemoveHub,
@@ -261,10 +260,10 @@ export function ChannelSidebar({
   onSelectChannel, onChannelContextMenu, onOpenChannelSettings,
   onSetChannelShown, onChangeSurveyAnswers,
   onVoiceJoin, onVoiceLeave, onParticipantContextMenu, voiceChannelsOnly,
-  onSelectAllianceChannel, onJoinAllianceVoice, onSelectConversation,
+  onSelectConversation,
   onOpenFriends, onToggleSelfMute, onToggleSelfDeafen,
   onDragEnd, onToggleHideSilenced, sharing, onScreenShare, screenShareUnavailableReason,
-  videoEnabled, onToggleVideo,
+  videoEnabled, onToggleVideo, cameraUnavailableReason, voiceLinkId, voiceLinkDown, getChannelMembers,
   voiceGains, onSetVoiceGain, inboundWhispers, speaking, cameraOn, hasDraft,
   isWhispering, whisperTargets, whisperLists, showWhisperPanel,
   onToggleWhisperPanel, onCloseWhisperPanel, onStartWhisper, onStopWhisper,
@@ -361,7 +360,7 @@ export function ChannelSidebar({
   const selectedId = selectedChannel?.id ?? null;
   const [browseOpen, setBrowseOpen] = useState(false);
 
-  const flatVisible = useMemo((): SidebarFlatNode[] => {
+  const visibleRows = useCallback((roots: TreeNode[], depthOffset: number, keepEmptyCategories: boolean): SidebarFlatNode[] => {
     const result: SidebarFlatNode[] = [];
     function walk(nodes: TreeNode[]) {
       for (const n of nodes) {
@@ -369,12 +368,12 @@ export function ChannelSidebar({
         if (
           n.node.is_category &&
           !categoryHasVisibleChannel(n, selectedId) &&
-          !(isAdmin && !categoryHasAnyChannel(n))
+          !(keepEmptyCategories && !categoryHasAnyChannel(n))
         ) continue;
         result.push({
           node: n.node,
           depth: n.depth,
-          indentDepth: n.depth - drillScope.depthOffset,
+          indentDepth: n.depth - depthOffset,
           parentId: n.node.parent_id,
           childrenCount: n.children.length,
         });
@@ -382,11 +381,32 @@ export function ChannelSidebar({
         if (!collapsed) walk(n.children);
       }
     }
-    walk(drillScope.roots);
+    walk(roots);
     if (!hideSilenced) return result;
     const silenced = silencedChannelIds ?? new Set<string>();
     return result.filter((n) => n.node.is_category || !silenced.has(n.node.id));
-  }, [drillScope, activeHubId, collapsedCategories, silencedChannelIds, hideSilenced, isAdmin, selectedId]);
+  }, [activeHubId, collapsedCategories, silencedChannelIds, hideSilenced, selectedId]);
+
+  const flatVisible = useMemo(
+    () => visibleRows(drillScope.roots, drillScope.depthOffset, isAdmin),
+    [visibleRows, drillScope, isAdmin],
+  );
+
+  const allianceGroups = useMemo(() => {
+    const groups = new Map<string, { id: string; name: string; channels: Channel[] }>();
+    for (const c of alliedChannels) {
+      const { alliance_id: id, alliance_name: name } = c.allied!;
+      const g = groups.get(id) ?? { id, name, channels: [] };
+      g.channels.push(c);
+      groups.set(id, g);
+    }
+    return [...groups.values()]
+      .map((g) => ({ ...g, rows: visibleRows(buildChannelTree(g.channels), 0, false) }))
+      .filter((g) => g.rows.length > 0);
+  }, [alliedChannels, visibleRows]);
+
+  // Arrow keys walk every row on screen, whoever owns it.
+  const rows = useMemo(() => [...flatVisible, ...allianceGroups.flatMap((g) => g.rows)], [flatVisible, allianceGroups]);
 
   const activeNode = activeId ? flatVisible.find((n) => n.node.id === activeId) : null;
 
@@ -409,9 +429,15 @@ export function ChannelSidebar({
   }
 
   const activeHub = hubs.find((h) => h.hub_id === activeHubId);
-  const avatarByKey = useMemo(() => new Map(users.map((u) => [u.public_key, u.avatar])), [users]);
-  const activePing = activeHubId ? pingByHub[activeHubId] : undefined;
-  const voiceChannelName = voiceChannelNameHint ?? channels.find((c) => c.id === voiceChannelId)?.name;
+  const avatarByKey = useVoiceAvatars(voicePartByChannel, users, getChannelMembers);
+  const voicePing = voiceLinkId ? pingByHub[voiceLinkId] : undefined;
+  const room = channels.find((c) => c.id === voiceChannelId) ?? alliedChannels.find((c) => c.id === voiceChannelId);
+  // While another hub is looked at, the room is in none of the lists.
+  const [lastRoom, setLastRoom] = useState<Channel>();
+  if (room && room !== lastRoom) setLastRoom(room);
+  const voiceRoom = room ?? (lastRoom?.id === voiceChannelId ? lastRoom : undefined);
+  const visitedHub = voiceRoom?.allied?.hub_name;
+  const voiceChannelName = voiceChannelNameHint?.channelId === voiceChannelId && voiceChannelNameHint ? voiceChannelNameHint.name : voiceRoom?.name;
 
   function resolveSoundboardChipName(pubkey: string): string {
     const known = users.find((u) => u.public_key === pubkey)?.display_name;
@@ -467,11 +493,11 @@ export function ChannelSidebar({
   }
 
   const handleChannelKeyDown = useCallback((e: React.KeyboardEvent, index: number) => {
-    const node = flatVisible[index];
+    const node = rows[index];
     if (!node) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      const next = Math.min(index + 1, flatVisible.length - 1);
+      const next = Math.min(index + 1, rows.length - 1);
       setChannelFocusIndex(next);
       channelItemRefs.current[next]?.focus();
     } else if (e.key === "ArrowUp") {
@@ -485,7 +511,7 @@ export function ChannelSidebar({
       channelItemRefs.current[0]?.focus();
     } else if (e.key === "End") {
       e.preventDefault();
-      const last = flatVisible.length - 1;
+      const last = rows.length - 1;
       setChannelFocusIndex(last);
       channelItemRefs.current[last]?.focus();
     } else if (e.key === "ArrowLeft" && node.node.is_category && activeHubId) {
@@ -500,13 +526,111 @@ export function ChannelSidebar({
       }
     } else if ((e.key === "Enter" || e.key === " ") && !node.node.is_category && node.node.channel_type !== "banner") {
       e.preventDefault();
+      if (!canOpenChannel(node.node)) return;
       if (isSpawnerChannel(node.node)) {
         onVoiceJoin(node.node);
       } else {
         onSelectChannel(node.node);
       }
     }
-  }, [flatVisible, activeHubId, collapsedCategories, onToggleCategoryCollapsed, onSelectChannel, onVoiceJoin]);
+  }, [rows, activeHubId, collapsedCategories, onToggleCategoryCollapsed, onSelectChannel, onVoiceJoin]);
+
+  function unavailableReason(c: Channel): string | undefined {
+    if (!c.allied || canOpenChannel(c)) return undefined;
+    return c.allied.unreachable
+      ? t("alliance.channel.unreachable", { hub: c.allied.hub_name })
+      : t(c.allied.banned ? "alliance.channel.banned" : "alliance.channel.not_accessible", { hub: c.allied.hub_name });
+  }
+
+  /** What only the hub that owns the channel may do is shown, disabled. */
+  function ownerOnly(c: Channel, what: "owner_only" | "settings_owner_only"): string | undefined {
+    return c.allied ? t(what === "owner_only" ? "alliance.channel.owner_only" : "alliance.channel.settings_owner_only", { hub: c.allied.hub_name }) : undefined;
+  }
+
+  /** `index` is the row's place among all of them, for the arrow keys. */
+  function renderRow(n: SidebarFlatNode, index: number) {
+    const indent = computeIndent(n.indentDepth);
+    return n.node.is_category ? (
+      <SortableCategoryItem
+        key={n.node.id}
+        channel={n.node}
+        collapsed={!!activeHubId && !!collapsedCategories[activeHubId]?.[n.node.id]}
+        childCount={n.childrenCount}
+        style={{ paddingLeft: indent.paddingLeft }}
+        depth={n.depth}
+        depthOverflow={indent.overflow}
+        isDragTarget={dragOverId === n.node.id}
+        tabIndex={channelFocusIndex === index ? 0 : -1}
+        itemRef={(el) => { channelItemRefs.current[index] = el; }}
+        onToggleCollapsed={() => {
+          if (activeHubId) onToggleCategoryCollapsed(activeHubId, n.node.id);
+        }}
+        onContextMenu={(e) => { e.stopPropagation(); onChannelContextMenu(e, n.node); }}
+        onKeyDown={(e) => handleChannelKeyDown(e, index)}
+        onAdd={() => onOpenCreateChannel(n.node.id, false)}
+        addDisabledReason={ownerOnly(n.node, "owner_only") ?? createReason}
+        onSettings={(canOpenChannelSettings ?? isAdmin) && onOpenChannelSettings ? (_e) => onOpenChannelSettings!(n.node) : undefined}
+        settingsDisabledReason={ownerOnly(n.node, "settings_owner_only")}
+        onFocusSubtree={n.depth >= DRILL_DEPTH ? () => handleFocusSubtree(n.node) : undefined}
+        focusSubtreeLabel={t("channel.sidebar.drill_in", { name: n.node.name })}
+      />
+    ) : (
+      <SortableChannelItem
+        key={n.node.id}
+        channel={n.node}
+        activeHubId={activeHubId}
+        selected={selectedChannel?.id === n.node.id}
+        unread={!!activeHubId && !!unreadByChannel[activeHubId]?.[n.node.id]}
+        unreadCount={activeHubId ? Object.keys(unreadByChannel[activeHubId] ?? {}).filter(id => id === n.node.id).length : 0}
+        mentionCount={activeHubId ? mentionsByChannel[activeHubId]?.[n.node.id] ?? 0 : 0}
+        muted={!!activeHubId && effectiveNotifyMode(activeHubId, n.node.id) === "silent"}
+        // Full roster for every voice channel INCLUDING the one
+        // we're in — blanking our own channel (f3ee45e's
+        // "duplicate self" fix) meant you never saw yourself (or
+        // anyone) under the channel you joined. The footer voice
+        // bar duplicating this is fine: it's the controls
+        // surface (gain sliders); the row is who-is-where.
+        participants={voicePartByChannel[n.node.id] ?? []}
+        selfPubkey={publicKey}
+        isCurrentVoiceChannel={voiceChannelId === n.node.id}
+        hubUrl={activeHub?.hub_url}
+        unavailable={unavailableReason(n.node)}
+        ownerDisplayName={resolveOwnerDisplayName(n.node.owner_pubkey, users)}
+        style={{ paddingLeft: indent.paddingLeft }}
+        depth={n.depth}
+        depthOverflow={indent.overflow}
+        tabIndex={channelFocusIndex === index ? 0 : -1}
+        itemRef={(el) => { channelItemRefs.current[index] = el; }}
+        voiceGains={voiceGains}
+        onSetVoiceGain={onSetVoiceGain}
+        inboundWhispers={inboundWhispers}
+        avatars={avatarByKey}
+        speaking={speaking}
+        cameraOn={cameraOn}
+        soundboardChips={voiceChannelId === n.node.id ? soundboardChips : undefined}
+        hasDraft={hasDraft}
+        onClick={() => {
+          setChannelFocusIndex(index);
+          if (isSpawnerChannel(n.node)) {
+            onVoiceJoin(n.node);
+          } else {
+            onSelectChannel(n.node);
+          }
+        }}
+        joinable={!isSpawnerChannel(n.node) && (!voiceChannelsOnly || n.node.channel_type === "voice")}
+        onDoubleClick={() => {
+          if (isSpawnerChannel(n.node) || voiceChannelId === n.node.id) return;
+          if (voiceChannelsOnly && n.node.channel_type !== "voice") return;
+          onVoiceJoin(n.node);
+        }}
+        onContextMenu={(e) => { e.stopPropagation(); onChannelContextMenu(e, n.node); }}
+        onKeyDown={(e) => handleChannelKeyDown(e, index)}
+        onSettings={(canOpenChannelSettings ?? isAdmin) && onOpenChannelSettings ? (_e) => onOpenChannelSettings!(n.node) : undefined}
+        settingsDisabledReason={ownerOnly(n.node, "settings_owner_only")}
+        onParticipantContextMenu={onParticipantContextMenu ? (e, p) => onParticipantContextMenu(e, p, n.node.id) : undefined}
+      />
+    );
+  }
 
   return (
     <nav className="sidebar" style={{ width: sidebarWidth }} aria-label={t("channel.sidebar.label")}>
@@ -604,7 +728,7 @@ export function ChannelSidebar({
             )}
             {browseOpen && onSetChannelShown && (
               <BrowseChannelsModal
-                channels={channels}
+                channels={[...channels, ...alliedChannels]}
                 unread={(activeHubId && unreadByChannel[activeHubId]) || {}}
                 onSetShown={onSetChannelShown}
                 onChangeAnswers={onChangeSurveyAnswers ? () => {
@@ -649,86 +773,7 @@ export function ChannelSidebar({
                 strategy={verticalListSortingStrategy}
               >
                 <ul className="channel-list">
-                  {flatVisible.map((n, index) => {
-                    const indent = computeIndent(n.indentDepth);
-                    return n.node.is_category ? (
-                      <SortableCategoryItem
-                        key={n.node.id}
-                        channel={n.node}
-                        collapsed={!!activeHubId && !!collapsedCategories[activeHubId]?.[n.node.id]}
-                        childCount={n.childrenCount}
-                        style={{ paddingLeft: indent.paddingLeft }}
-                        depth={n.depth}
-                        depthOverflow={indent.overflow}
-                        isDragTarget={dragOverId === n.node.id}
-                        tabIndex={channelFocusIndex === index ? 0 : -1}
-                        itemRef={(el) => { channelItemRefs.current[index] = el; }}
-                        onToggleCollapsed={() => {
-                          if (activeHubId) onToggleCategoryCollapsed(activeHubId, n.node.id);
-                        }}
-                        onContextMenu={(e) => { e.stopPropagation(); onChannelContextMenu(e, n.node); }}
-                        onKeyDown={(e) => handleChannelKeyDown(e, index)}
-                        onAdd={() => onOpenCreateChannel(n.node.id, false)}
-                        addDisabledReason={createReason}
-                        onSettings={(canOpenChannelSettings ?? isAdmin) && onOpenChannelSettings ? (_e) => onOpenChannelSettings!(n.node) : undefined}
-                        onFocusSubtree={n.depth >= DRILL_DEPTH ? () => handleFocusSubtree(n.node) : undefined}
-                        focusSubtreeLabel={t("channel.sidebar.drill_in", { name: n.node.name })}
-                      />
-                    ) : (
-                      <SortableChannelItem
-                        key={n.node.id}
-                        channel={n.node}
-                        activeHubId={activeHubId}
-                        selected={selectedChannel?.id === n.node.id}
-                        unread={!!activeHubId && !!unreadByChannel[activeHubId]?.[n.node.id]}
-                        unreadCount={activeHubId ? Object.keys(unreadByChannel[activeHubId] ?? {}).filter(id => id === n.node.id).length : 0}
-                        mentionCount={activeHubId ? mentionsByChannel[activeHubId]?.[n.node.id] ?? 0 : 0}
-                        muted={!!activeHubId && effectiveNotifyMode(activeHubId, n.node.id) === "silent"}
-                        // Full roster for every voice channel INCLUDING the one
-                        // we're in — blanking our own channel (f3ee45e's
-                        // "duplicate self" fix) meant you never saw yourself (or
-                        // anyone) under the channel you joined. The footer voice
-                        // bar duplicating this is fine: it's the controls
-                        // surface (gain sliders); the row is who-is-where.
-                        participants={voicePartByChannel[n.node.id] ?? []}
-                        selfPubkey={publicKey}
-                        isCurrentVoiceChannel={voiceChannelId === n.node.id}
-                        hubUrl={activeHub?.hub_url}
-                        ownerDisplayName={resolveOwnerDisplayName(n.node.owner_pubkey, users)}
-                        style={{ paddingLeft: indent.paddingLeft }}
-                        depth={n.depth}
-                        depthOverflow={indent.overflow}
-                        tabIndex={channelFocusIndex === index ? 0 : -1}
-                        itemRef={(el) => { channelItemRefs.current[index] = el; }}
-                        voiceGains={voiceGains}
-                        onSetVoiceGain={onSetVoiceGain}
-                        inboundWhispers={inboundWhispers}
-                        avatars={avatarByKey}
-                        speaking={speaking}
-                        cameraOn={cameraOn}
-                        soundboardChips={voiceChannelId === n.node.id ? soundboardChips : undefined}
-                        hasDraft={hasDraft}
-                        onClick={() => {
-                          setChannelFocusIndex(index);
-                          if (isSpawnerChannel(n.node)) {
-                            onVoiceJoin(n.node);
-                          } else {
-                            onSelectChannel(n.node);
-                          }
-                        }}
-                        joinable={!isSpawnerChannel(n.node) && (!voiceChannelsOnly || n.node.channel_type === "voice")}
-                        onDoubleClick={() => {
-                          if (isSpawnerChannel(n.node) || voiceChannelId === n.node.id) return;
-                          if (voiceChannelsOnly && n.node.channel_type !== "voice") return;
-                          onVoiceJoin(n.node);
-                        }}
-                        onContextMenu={(e) => { e.stopPropagation(); onChannelContextMenu(e, n.node); }}
-                        onKeyDown={(e) => handleChannelKeyDown(e, index)}
-                        onSettings={(canOpenChannelSettings ?? isAdmin) && onOpenChannelSettings ? (_e) => onOpenChannelSettings!(n.node) : undefined}
-                        onParticipantContextMenu={onParticipantContextMenu ? (e, p) => onParticipantContextMenu(e, p, n.node.id) : undefined}
-                      />
-                    );
-                  })}
+                  {flatVisible.map((n, index) => renderRow(n, index))}
                 </ul>
               </SortableContext>
               <DragOverlay>
@@ -753,89 +798,23 @@ export function ChannelSidebar({
               </div>
             ) : <p className="muted">{t("channel.no_channels")}</p>)}
 
-            {userAlliances.length > 0 && (
+            {allianceGroups.length > 0 && (
               <div className="sidebar-alliances">
-                {userAlliances.map((a) => {
-                  const allChans = allianceChannels[a.id] ?? [];
-                  const remoteOnly = allChans.filter(
-                    (c) => !channels.find((local) => local.id === c.channel_id)
-                  );
-                  if (remoteOnly.length === 0) return null;
-                  const flat = flattenAllianceChannels(remoteOnly);
+                {allianceGroups.map((g, gi) => {
+                  const before = flatVisible.length + allianceGroups.slice(0, gi).reduce((sum, o) => sum + o.rows.length, 0);
                   return (
-                    <div key={a.id} className="sidebar-alliance-group">
+                    <div key={g.id} className="sidebar-alliance-group">
                       <div className="sidebar-header sidebar-header-alliance">
-                        <h3>🤝 {a.name}</h3>
+                        <h3>🤝 {g.name}</h3>
                       </div>
-                      <ul className="channel-list">
-                        {flat.map(({ channel: c, depth }) => {
-                          const indentPx = 12 + depth * 14;
-                          if (c.is_category) {
-                            return (
-                              <li
-                                key={c.channel_id}
-                                className="channel-item alliance-category"
-                                style={{ paddingLeft: indentPx }}
-                                title={onJoinAllianceVoice && allianceChannelOffersVoiceJoin(c) ? t("channel.sidebar.dblclick_join") : t("alliance.channel.hosted_on", { hub: c.hub_name })}
-                              >
-                                {allianceChannelIcon(c)} {c.channel_name}
-                              </li>
-                            );
-                          }
-                          const clickable = allianceChannelSelectable(c);
-                          const isSelected =
-                            selectedAllianceChannel?.alliance_id === a.id &&
-                            selectedAllianceChannel.channel.channel_id === c.channel_id;
-                          return (
-                            <li
-                              key={c.channel_id}
-                              className={`channel-item ${isSelected ? "selected" : ""} ${clickable ? "" : "alliance-noninteractive"}`}
-                              style={{ paddingLeft: indentPx }}
-                              onClick={clickable ? () => onSelectAllianceChannel(a, c) : undefined}
-                              // A shared voice room joins on a double-click, as a local one does
-                              // (through the same confirmation as the speaker button).
-                              onDoubleClick={onJoinAllianceVoice && allianceChannelOffersVoiceJoin(c) ? () => onJoinAllianceVoice(a, c) : undefined}
-                              aria-disabled={clickable ? undefined : true}
-                              title={c.unreachable ? t("alliance.channel.unreachable", { hub: c.hub_name }) : t("alliance.channel.hosted_on", { hub: c.hub_name })}
-                            >
-                              {allianceChannelIcon(c)} {c.channel_name}
-                              {onJoinAllianceVoice && allianceChannelOffersVoiceJoin(c) && (
-                                <button
-                                  className="btn-icon alliance-voice-join"
-                                  title={t("alliance.voice.join_title", { hub: c.hub_name })}
-                                  aria-label={t("alliance.voice.join_title", { hub: c.hub_name })}
-                                  onClick={(e) => { e.stopPropagation(); onJoinAllianceVoice(a, c); }}
-                                >
-                                  <SpeakerIcon size={13} />
-                                </button>
-                              )}
-                              <span className="alliance-channel-host">
-                                {c.unreachable ? t("alliance.channel.unreachable", { hub: c.hub_name }) : c.hub_name}
-                              </span>
-                              {/* Who is in a shared room, as under a local one: the
-                                  visitor's own client hears the roster on the
-                                  owning hub's socket (Wavvon-clients#1064). */}
-                              {(voicePartByChannel[c.channel_id]?.length ?? 0) > 0 && (
-                                <ul className="channel-participants" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-                                  {voicePartByChannel[c.channel_id]!.map((p) => (
-                                    <VoiceParticipantRow
-                                      key={p.public_key}
-                                      participant={p}
-                                      avatar={avatarByKey?.get(p.public_key)}
-                                      speaking={speaking?.has(p.public_key)}
-                                      cameraOn={cameraOn?.has(p.public_key)}
-                                      gain={voiceGains?.[p.public_key] ?? 100}
-                                      isWhisperingToMe={inboundWhispers?.has(p.public_key)}
-                                      soundboardChips={voiceChannelId === c.channel_id ? soundboardChips : undefined}
-                                      onSetGain={onSetVoiceGain}
-                                    />
-                                  ))}
-                                </ul>
-                              )}
-                            </li>
-                          );
-                        })}
-                      </ul>
+                      {/* A drag context of its own: rows that are not dropped on, nor dragged. */}
+                      <DndContext sensors={NO_SENSORS}>
+                        <SortableContext items={g.rows.map((n) => n.node.id)} strategy={verticalListSortingStrategy}>
+                          <ul className="channel-list">
+                            {g.rows.map((n, i) => renderRow(n, before + i))}
+                          </ul>
+                        </SortableContext>
+                      </DndContext>
                     </div>
                   );
                 })}
@@ -936,10 +915,11 @@ export function ChannelSidebar({
           <>
             {micBelowGate && onOpenVoiceSettings && <MicBelowGateWarning onOpenSensitivity={onOpenVoiceSettings} />}
             <div className="user-actions">
-              <span className="voice-footer-dot" aria-hidden="true" />
+              <span className={`voice-footer-dot${voiceLinkDown ? " down" : ""}`} aria-hidden="true" />
               <span className="voice-status-label">
                 <strong className="voice-status-room">{voiceChannelName}</strong>
-                {typeof activePing === "number" && <span className="muted"> · {t("voice.footer.ping", { ms: activePing })}</span>}
+                {voiceLinkDown && <span className="muted" role="status"> · {t("reconnect.reconnecting")}</span>}
+                {!voiceLinkDown && typeof voicePing === "number" && <span className="muted"> · {t("voice.footer.ping", { ms: voicePing })}</span>}
               </span>
               <div className="user-actions-icons">
                 <button
@@ -984,8 +964,9 @@ export function ChannelSidebar({
                         <button
                           onClick={handleToggleVideo}
                           className={`btn-icon-gear${videoEnabled ? " on" : ""}`}
+                          disabled={!videoEnabled && !!cameraUnavailableReason}
                           aria-pressed={videoEnabled}
-                          title={videoEnabled ? t("voice.camera.off") : t("voice.camera.on")}
+                          title={videoEnabled ? t("voice.camera.off") : cameraUnavailableReason ?? t("voice.camera.on")}
                           aria-label={videoEnabled ? t("voice.camera.off") : t("voice.camera.on")}
                         >
                           {videoEnabled ? <CameraOnIcon /> : <CameraOffIcon />}
@@ -1036,18 +1017,19 @@ export function ChannelSidebar({
                           whisperOptout={whisperOptout}
                           onSetWhisperOptout={onSetWhisperOptout}
                           onListWhisperRoles={onListWhisperRoles}
+                          roomOnlyReason={visitedHub && t("voice.whisper.allied_room_only", { hub: visitedHub })}
                           whisperReplyBind={whisperReplyBind}
                           onSetWhisperReplyBind={onSetWhisperReplyBind}
                         />
                       </div>,
                       document.body
                     )}
-                    {canUseSoundboard && onTriggerSoundboardClip && onListSoundboardClips && (
+                    {onTriggerSoundboardClip && onListSoundboardClips && (
                       <SoundboardPopover
                         onListClips={onListSoundboardClips}
                         onTrigger={onTriggerSoundboardClip}
                         playingClipId={soundboardPlayingClipId ?? null}
-                        disabledReason={selfDeafened ? t("voice.soundboard_deafened") : null}
+                        disabledReason={!canUseSoundboard ? t("voice.soundboard.no_permission") : selfDeafened ? t("voice.soundboard_deafened") : null}
                       />
                     )}
                     </div>

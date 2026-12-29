@@ -51,7 +51,8 @@ export { MessageAttachments, PendingAttachments } from "./components/Attachments
 export { PendingFiles } from "./components/PendingFiles";
 export { takeText } from "./utils/unsentText";
 export { ownerHub, refuseOversizeShared, refuseOversize, smallerCap, uploadCapOf, UPLOAD_CEILING_BYTES } from "./utils/uploadCap";
-export { mergeMissedMessages } from "./utils/mergeMissedMessages";
+export { CHANNEL_RESYNC, resyncMessages } from "./utils/resyncMessages";
+export { confirmVisit } from "./utils/confirmVisit";
 export { useDmDrafts, type DmDraft } from "./hooks/useDmDrafts";
 export { usePendingFiles } from "./hooks/usePendingFiles";
 export { useArrivedDraft } from "./hooks/useArrivedDraft";
@@ -59,6 +60,8 @@ export type { PendingFile, PendingFilesState, TakenFiles } from "./hooks/usePend
 export { StoredAttachment } from "./components/StoredAttachment";
 export { passphraseStrength, PASSPHRASE_STRENGTH_KEY } from "./utils/passphraseStrength";
 export { countsToShow, firstUnreadId } from "./utils/unreadCounts";
+export { toggleReaction } from "./utils/toggleReaction";
+export { withOwnRow } from "./utils/ownRow";
 export { checkDmPeer, type DmPeerCheck } from "./utils/dmPeer";
 export { heardSpeakers } from "./utils/heardSpeakers";
 export { readFileAsB64 } from "./utils/attachments";
@@ -90,6 +93,7 @@ export type {
 export { AppLaunchCard } from "./components/AppLaunchCard";
 export { ErrorRetry } from "./components/ErrorRetry";
 export { HubRefusedPanel } from "./components/HubRefusedPanel";
+export { HubUnreachablePanel } from "./components/HubUnreachablePanel";
 export { DisplayNamePrompt } from "./components/DisplayNamePrompt";
 export { FocusTrap } from "./components/FocusTrap";
 export { JoinForm } from "./components/JoinForm";
@@ -124,15 +128,11 @@ export { NoticeToast } from "./components/NoticeToast";
 export { VoiceMovePromptModal } from "./components/VoiceMovePromptModal";
 export { StagingPanel } from "./components/StagingPanel";
 export { StagingSlotGroup } from "./components/StagingSlotGroup";
-export { AllianceView } from "./components/content/AllianceView";
-export { AlliancePeoplePanel } from "./components/content/AlliancePeoplePanel";
-export type { AlliancePeopleActions } from "./components/content/AlliancePeoplePanel";
-export type { AllianceChatActions } from "./components/content/AllianceView";
 export { EmojiPicker } from "./components/content/EmojiPicker";
 export { ReconnectBanner } from "./components/content/ReconnectBanner";
 export { EMOJI_CATALOG, QUICK_REACTIONS } from "./emojiCatalog";
 export { ForumView } from "./components/forum/ForumView";
-export type { ForumActions, ForumAllianceContext } from "./components/forum/ForumView";
+export type { ForumActions } from "./components/forum/ForumView";
 export { ForumTagPicker } from "./components/forum/ForumTagPicker";
 export { ForumTagManager } from "./components/forum/ForumTagManager";
 export type { ForumTagManagerActions } from "./components/forum/ForumTagManager";
@@ -148,7 +148,6 @@ export { PollComposer } from "./components/polls/PollComposer";
 export type {
   Alliance,
   AllianceMember,
-  AlliancePerson,
   AllianceDetail,
   AllianceInvite,
   PendingAllianceInvite,
@@ -413,13 +412,9 @@ export {
   DRILL_DEPTH,
   computeIndent,
   resolveDrillInScope,
-  flattenAllianceChannels,
-  allianceChannelIcon,
-  allianceChannelSelectable,
-  allianceChannelOffersVoiceJoin,
   computeDragIntent,
 } from "./components/layout/channelSidebarLayout";
-export type { IndentInfo, DrillInScope, AllianceFlatNode, DragIntent, DragRect } from "./components/layout/channelSidebarLayout";
+export type { IndentInfo, DrillInScope, DragIntent, DragRect } from "./components/layout/channelSidebarLayout";
 export { WhisperPanel } from "./components/voice/WhisperPanel";
 export { WhisperToasts } from "./components/voice/WhisperToasts";
 export { ActivityPanel } from "./components/layout/ActivityPanel";
@@ -563,7 +558,7 @@ export type {
 export { useNoticeToast } from "./hooks/useNoticeToast";
 export type { Notice } from "./hooks/useNoticeToast";
 export { useVoiceMoveUx } from "./hooks/useVoiceMoveUx";
-export type { VoiceMoveMenuState } from "./hooks/useVoiceMoveUx";
+export type { VoiceMoveMenuState, VoiceChannelNameHint } from "./hooks/useVoiceMoveUx";
 export { useVoiceKickedUx } from "./hooks/useVoiceKickedUx";
 export { useFormerMembersState, FormerMembersContext } from "./hooks/useFormerMembers";
 
@@ -601,7 +596,6 @@ export { ROOM_MAP_ATTENUATION } from "./components/content/VoiceRoomMap";
 export type { VoiceRoomMapInfo } from "./components/content/VoiceRoomMap";
 export { useJumpToMessage } from "./hooks/useJumpToMessage";
 export { useOlderPages, mergeOlderPage, MESSAGE_PAGE_SIZE } from "./hooks/useOlderPages";
-export type { AllianceScrollback } from "./hooks/useAlliances";
 export { askConfirm, useConfirm } from "./components/ConfirmDialog";
 export { SettingRow } from "./components/SettingRow";
 export { HoverTips } from "./components/HoverTips";
@@ -657,8 +651,14 @@ export { useHubSetupWizardGate } from "./hooks/useHubSetupWizardGate";
 export { useSoundboardChips, parseSoundboardPlayedEvent } from "./hooks/useSoundboardChips";
 export type { SoundboardPlayedEvent } from "./hooks/useSoundboardChips";
 export { useWhisperKeybinds } from "./hooks/useWhisperKeybinds";
-export { alliancePlace, useAlliances } from "./hooks/useAlliances";
-export type { AllianceDeps, AlliancesReturn, SelectedAllianceChannel } from "./hooks/useAlliances";
+export { useSharedChannel } from "./hooks/useSharedChannel";
+export type { AllianceEmoji } from "./hooks/useMessageEmojis";
+export { useNameOf } from "./hooks/useNameOf";
+export type { SharedChannelDeps, SharedChannelState } from "./hooks/useSharedChannel";
+export { CHANNEL_ACCESS_CHANGED, CHANNEL_MEMBERS_CHANGED, visitorHubUrl, withChannelMembers } from "./utils/channelMembers";
+export type { ChannelMember } from "./utils/channelMembers";
+export { useAlliances } from "./hooks/useAlliances";
+export type { AllianceDeps, AlliancesReturn } from "./hooks/useAlliances";
 export { applyWhisperLogEvent, pickReplyPubkey } from "./utils/whisperInbox";
 export type { InboundWhisperEntry } from "./utils/whisperInbox";
 export { ChannelContextMenu } from "./components/channels/ChannelContextMenu";
@@ -695,7 +695,7 @@ export {
 export type { StatusColours } from "./themes/statusColours";
 export { hubErrorText, errorText } from "./utils/hubErrorText";
 export { holds } from "./utils/holds";
-export { FORUM_CHANGED } from "./utils/forumChanged";
+export { FORUM_CHANGED, forumUnread, type ForumNews } from "./utils/forumChanged";
 export { POLL_DELETED, POLL_VOTES, type PollVotes } from "./utils/pollVotes";
 export { RECOVERY_QUEUE_CHANGED } from "./utils/recoveryQueueChanged";
 

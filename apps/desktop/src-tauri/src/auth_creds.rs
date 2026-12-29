@@ -142,7 +142,7 @@ impl AuthCredentials {
             .map_err(|e| e.to_string())
     }
 
-    /// A client on an allied hub's voice-only visitor session: the grant our own
+    /// A client on an allied hub's session confined to one voice room: the grant our own
     /// hub minted is redeemed there.
     pub async fn visitor_client(
         &self,

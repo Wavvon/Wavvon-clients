@@ -497,6 +497,7 @@ fn info_of(p: &Participant) -> VoiceParticipantInfo {
         visiting_from: p.visiting_from.clone(),
         muted: false,
         deafened: false,
+        camera: None,
     }
 }
 
@@ -507,33 +508,6 @@ fn zone_json(zone: &Zone) -> serde_json::Value {
         "coordinate_system": zone.coordinate_system,
         "attenuation": zone.attenuation,
         "positions": zone.positions,
-    })
-}
-
-/// The task for a room that has a socket of its own (an alliance visit): it
-/// has no other events to forward, so it only runs the room.
-pub(crate) fn spawn_visit_pump(
-    emit: Emit,
-    voice: Voice,
-    req: JoinRequest,
-) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(async move {
-        let Some(mut run) = RoomRun::start(&emit, voice, req).await else {
-            return;
-        };
-        loop {
-            tokio::select! {
-                biased;
-                event = run.voice.next() => match event {
-                    Some(event) => {
-                        run.on_event(&emit, event);
-                    }
-                    None => break,
-                },
-                _ = &mut run.reclaim => break,
-            }
-        }
-        run.end(&emit);
     })
 }
 

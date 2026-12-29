@@ -3,8 +3,7 @@ import { channelButton, createChannel, expectInHub, newMemberPage, uniqueName } 
 
 // P93 — the camera that rides along a screen share can be watched on its own (#753).
 //
-// A small room opens cameras by themselves, and the camera of a share is one.
-// The viewer only drew a sharer whose screen was open, so that camera was
+// The camera of a share opens on a click, like every camera. The viewer only drew a sharer whose screen was open, so that camera was
 // "open" (its chip pressed) and showed nothing, and the first click on its
 // chip closed it. A camera open without its screen is now the picture.
 
@@ -36,7 +35,13 @@ test("the camera of a screen share shows on its own and its chip says so", async
     const screenChip = viewer.locator(".live-chip").filter({ hasNotText: "· camera" }).first();
     await expect(camChip).toBeVisible({ timeout: 20000 });
 
-    // Opened by itself in a two-person room: pressed, and actually playing.
+    // Nobody opens it for the viewer, however small the room.
+    await expect(camChip).toHaveAttribute("aria-pressed", "false");
+    await viewer.waitForTimeout(1500);
+    await expect(viewer.locator(".screen-share-panel video")).toHaveCount(0);
+
+    // Opened: pressed, and actually playing.
+    await camChip.click();
     await expect(camChip).toHaveAttribute("aria-pressed", "true", { timeout: 20000 });
     await expect.poll(() => width(viewer, "main-stream"), { timeout: 60000 }).toBeGreaterThan(0);
     await expect(viewer.locator(".screen-share-panel video.webcam-overlay")).toHaveCount(0);

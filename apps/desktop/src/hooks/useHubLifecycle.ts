@@ -3,6 +3,9 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Hub } from "../types";
 import { useHubPing } from "@wavvon/ui";
 
+/** Hubs being removed: their socket closing is not a lost connection. */
+export const leavingHubs = new Set<string>();
+
 export interface UseHubLifecycleParams {
   setError: (msg: string) => void;
   clearReconnectTimer: (hubId: string) => void;
@@ -113,6 +116,7 @@ export function useHubLifecycle({
   // does not do (decisions.md, "Leave hub does not leave").
   // `leave` asks the hub to delete the membership first, then forgets it too.
   async function handleRemoveHub(hubId: string, leave = false) {
+    leavingHubs.add(hubId);
     try {
       await invoke(leave ? "leave_hub" : "remove_hub", { hubId });
       let remaining = await invoke<Hub[]>("list_hubs");
@@ -129,6 +133,7 @@ export function useHubLifecycle({
       clearHubUnread(hubId);
       onHubRemovedReconnect(hubId);
     } catch (e) {
+      leavingHubs.delete(hubId);
       setError(String(e));
     }
   }

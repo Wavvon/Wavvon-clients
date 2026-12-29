@@ -1,13 +1,14 @@
+import { forumUnread, type ForumNews } from "@wavvon/ui";
 import { useState, useRef, useEffect, type RefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { playMentionPing, playSound, slowmodeRetryAfter, fileKey, newId, sendIds, withSent } from "@wavvon/core";
-import { saveDraft, loadDraft, clearDraft, allianceDraftKey } from "../utils/drafts";
+import { canOpenChannel, playMentionPing, playSound, slowmodeRetryAfter, fileKey, newId, sendIds, withSent } from "@wavvon/core";
+import { saveDraft, loadDraft, clearDraft } from "../utils/drafts";
 import { MAX_ATTACHMENT_BYTES } from "../constants";
-import { takeText, addressedToMe, askConfirm, firstUnreadId as findFirstUnread, notifyDelivery, readFileAsB64, useJumpToMessage, useOlderPages, usePendingFiles, type PendingFilesState, type SelectedAllianceChannel, type StickerToSend } from "@wavvon/ui";
+import { toggleReaction as reactionsAfter, resyncMessages, takeText, addressedToMe, askConfirm, firstUnreadId as findFirstUnread, notifyDelivery, readFileAsB64, useJumpToMessage, useOlderPages, usePendingFiles, type PendingFilesState } from "@wavvon/ui";
 import { uploadAttachment } from "../utils/uploadAttachment";
 import { listenerScope } from "../utils/listenerScope";
-import type { Channel, Message, Attachment, AllianceInfo, AllianceSharedChannel, NotifyMode, PresenceStatus } from "../types";
+import type { Channel, Message, Attachment, NotifyMode, PresenceStatus } from "../types";
 import i18n from "@wavvon/i18n";
 import { MENTION_PING_KEY } from "./useSyncedLocal";
 
@@ -21,7 +22,8 @@ export interface ChannelMessagesParams {
   hubsRef: RefObject<{ hub_id: string; hub_name: string }[]>;
   selectedChannelIdRef: RefObject<string | null>;
   myPresenceRef: RefObject<{ status: PresenceStatus }>;
-  view: "channels" | "dms";
+  /** "away": the page of a hub that is away covers the open channel. */
+  view: "channels" | "dms" | "away";
   effectiveNotifyMode: (hubId: string, channelId: string) => NotifyMode;
   bumpUnread: (hubId: string, channelId: string, mention?: boolean) => void;
   clearUnread: (hubId: string, channelId: string) => void;
@@ -30,17 +32,9 @@ export interface ChannelMessagesParams {
   clearAllTyping: () => void;
   setError: (msg: string) => void;
   setToast: (msg: string) => void;
-  // The alliance axis lives in useAlliances (packages/ui) on both clients;
-  // this hook only wires it to the composer and the channel selection.
-  selectedAllianceChannel: SelectedAllianceChannel | null;
-  allianceMessages: Message[];
-  setSelectedAllianceChannel: React.Dispatch<React.SetStateAction<SelectedAllianceChannel | null>>;
-  setAllianceMessages: React.Dispatch<React.SetStateAction<Message[]>>;
-  clearSelectedAllianceChannel: () => void;
-  selectSharedAllianceChannel: (alliance: AllianceInfo, ch: AllianceSharedChannel) => Promise<void>;
-  sendAllianceMessage: (content: string, files?: { file: File; asFile: boolean }[]) => Promise<boolean>;
-  sendAllianceVoice: (file: File) => Promise<void>;
-  sendAllianceSticker: (sticker: StickerToSend) => Promise<void>;
+  /** Opens an ally's channel on its own hub when the member is in that one
+   *  too; false when it is to be used from here. */
+  openAtOwner: (channel: Channel) => Promise<boolean>;
 }
 
 export interface ChannelMessagesReturn {
@@ -49,8 +43,6 @@ export interface ChannelMessagesReturn {
   inputText: string;
   setInputText: (v: string) => void;
   pendingFiles: PendingFilesState;
-  /** Files for the next message in the open alliance channel. */
-  allianceFiles: PendingFilesState;
   replyTarget: Message | null;
   setReplyTarget: React.Dispatch<React.SetStateAction<Message | null>>;
   editingMessageId: string | null;
@@ -67,21 +59,17 @@ export interface ChannelMessagesReturn {
   searchOpen: boolean;
   setSearchOpen: React.Dispatch<React.SetStateAction<boolean>>;
   selectedChannel: Channel | null;
-  selectedAllianceChannel: SelectedAllianceChannel | null;
-  allianceMessages: Message[];
+  /** Follows a change of the open channel itself, not of which one is open. */
+  setSelectedChannel: React.Dispatch<React.SetStateAction<Channel | null>>;
+  /** Reads the open channel again, for whoever knows something was missed. */
+  refreshOpenChannel: () => Promise<void>;
   mentionPingEnabled: boolean;
   setMentionPingEnabled: (v: boolean) => void;
   selectChannel: (channel: Channel) => Promise<void>;
-  selectAllianceChannel: (alliance: AllianceInfo, ch: AllianceSharedChannel) => Promise<void>;
   clearSelectedChannel: () => void;
-  setSelectedAllianceChannel: React.Dispatch<React.SetStateAction<SelectedAllianceChannel | null>>;
-  setAllianceMessages: React.Dispatch<React.SetStateAction<Message[]>>;
   handleSend: () => Promise<void>;
   handleSendSticker: (channelId: string, stickerId: string) => Promise<void>;
   handleSendVoice: (file: File) => Promise<void>;
-  handleSendAllianceMessage: () => Promise<void>;
-  handleSendAllianceVoice: (file: File) => Promise<void>;
-  handleSendAllianceSticker: (sticker: StickerToSend) => Promise<void>;
   startEditingMessage: (m: Message) => void;
   cancelEditingMessage: () => void;
   handleSaveEditedMessage: () => Promise<void>;
@@ -127,15 +115,7 @@ export function useChannelMessages({
   clearAllTyping,
   setError,
   setToast,
-  selectedAllianceChannel,
-  allianceMessages,
-  setSelectedAllianceChannel,
-  setAllianceMessages,
-  clearSelectedAllianceChannel,
-  selectSharedAllianceChannel,
-  sendAllianceMessage,
-  sendAllianceVoice,
-  sendAllianceSticker,
+  openAtOwner,
 }: ChannelMessagesParams): ChannelMessagesReturn {
   const [messages, setMessages] = useState<Message[]>([]);
   const messagesRef = useRef(messages);
@@ -152,14 +132,11 @@ export function useChannelMessages({
   const [searchOpen, setSearchOpen] = useState(false);
   const [selectedChannel, setSelectedChannel] = useState<Channel | null>(null);
   const pendingFiles = usePendingFiles(selectedChannel?.id ?? null);
-  const allianceFiles = usePendingFiles(
-    selectedAllianceChannel ? `alliance:${selectedAllianceChannel.alliance_id}/${selectedAllianceChannel.channel.channel_id}` : null,
-  );
   const [firstUnreadId, setFirstUnreadId] = useState<string | null>(null);
   // Set by "Mark as unread": leaving the channel must not mark it read again.
   const markedUnreadRef = useRef(false);
 
-  // Back from the direct messages: what came to the open channel is seen now.
+  // Back from the direct messages, or from a hub that is away: what came to the open channel is seen now.
   useEffect(() => {
     if (view !== "channels" || !selectedChannel || markedUnreadRef.current) return;
     if (activeHubIdRef.current) clearUnread(activeHubIdRef.current, selectedChannel.id);
@@ -247,6 +224,10 @@ export function useChannelMessages({
     return () => { cancelled = true; clearTimeout(handle); };
   }, [searchQuery, selectedChannel]);
 
+  // Messages already told about: a member of two allied hubs gets a shared
+  // channel's from both.
+  const notifiedRef = useRef<Set<string>>(new Set());
+
   const pendingNotifsRef = useRef<Map<string, PendingNotifEntry>>(new Map());
 
   function flushNotif(hubId: string) {
@@ -316,7 +297,7 @@ export function useChannelMessages({
               own: message.sender === publicKeyRef.current,
               addressed,
               // Behind the direct messages the channel is open but not seen.
-              inActiveChannel: isActiveChannel && viewRef.current === "channels",
+              inActiveChannel: channel_id === selectedChannelIdRef.current && viewRef.current === "channels",
               dnd: myPresenceRef.current?.status === "dnd",
               focused: document.hasFocus(),
             });
@@ -331,6 +312,9 @@ export function useChannelMessages({
               bumpUnread(hub_id, channel_id, d.unreadMention);
               setFirstNotify(hub_id, channel_id, message.id);
             }
+            if (notifiedRef.current.has(message.id)) return;
+            if (notifiedRef.current.size > 500) notifiedRef.current.clear();
+            notifiedRef.current.add(message.id);
             if (d.mentionPing && mentionPingRef.current) playMentionPing();
             if (d.systemNotification) {
               const channelName = channelsRef.current.find((c) => c.id === channel_id)?.name ?? channel_id;
@@ -391,31 +375,15 @@ export function useChannelMessages({
       );
 
       scope.add(
-        listen<{ hub_id: string; channel_id: string; post_id: string }>(
-          "post-created",
-          (event) => {
-            const { hub_id, channel_id } = event.payload;
-            if (!channelsRef.current.some((c) => c.id === channel_id)) return;
-            const mode = effectiveNotifyModeRef.current(hub_id, channel_id);
-            if (mode !== "silent" && hub_id !== activeHubIdRef.current || channel_id !== selectedChannelIdRef.current) {
-              bumpUnread(hub_id, channel_id);
-            }
-          }
-        )
-      );
-
-      scope.add(
-        listen<{ hub_id: string; channel_id: string; post_id: string }>(
-          "reply-created",
-          (event) => {
-            const { hub_id, channel_id } = event.payload;
-            if (!channelsRef.current.some((c) => c.id === channel_id)) return;
-            const mode = effectiveNotifyModeRef.current(hub_id, channel_id);
-            if (mode !== "silent" && (hub_id !== activeHubIdRef.current || channel_id !== selectedChannelIdRef.current)) {
-              bumpUnread(hub_id, channel_id);
-            }
-          }
-        )
+        listen<{ hub_id: string; channel_id: string; event: ForumNews }>("forum-event", ({ payload }) => {
+          const { hub_id, channel_id } = payload;
+          if (forumUnread(payload.event, {
+            mode: effectiveNotifyModeRef.current(hub_id, channel_id),
+            me: publicKeyRef.current,
+            inActiveChannel: channel_id === selectedChannelIdRef.current && viewRef.current === "channels",
+            dnd: myPresenceRef.current?.status === "dnd",
+          })) bumpUnread(hub_id, channel_id);
+        })
       );
     })();
     return scope.close;
@@ -425,17 +393,32 @@ export function useChannelMessages({
   // next change belongs to a channel no longer on screen.
   const openSeqRef = useRef(0);
 
+  async function refreshOpenChannel() {
+    const id = selectedChannelIdRef.current;
+    if (!id) return;
+    const asked = new Set(messagesRef.current.map((m) => m.id));
+    const fresh = await invoke<Message[]>("get_messages", { channelId: id }).catch(() => null);
+    if (fresh && selectedChannelIdRef.current === id) setMessages((prev) => resyncMessages(prev, fresh, asked));
+  }
+
+  // Its hub is back, or its roles opened it: what it holds was never read.
+  const canOpen = !!selectedChannel && canOpenChannel(selectedChannel);
+  useEffect(() => {
+    if (selectedChannel?.allied && canOpen) void refreshOpenChannel();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canOpen]);
+
   async function selectChannel(channel: Channel) {
+    if (channel.allied && await openAtOwner(channel)) return;
     const seq = ++openSeqRef.current;
     if (selectedChannel && selectedChannel.id !== channel.id) {
       // Whatever arrived while the channel was open was read there.
-      if (!markedUnreadRef.current) {
+      if (!markedUnreadRef.current && viewRef.current === "channels") {
         invoke("mark_channel_read", { channelId: selectedChannel.id }).catch(() => {});
       }
     }
     markedUnreadRef.current = false;
     setFirstUnreadId(null);
-    clearSelectedAllianceChannel();
     closeSearch();
     setSelectedChannel(channel);
     setMessages([]);
@@ -449,6 +432,7 @@ export function useChannelMessages({
     } else {
       setInputText("");
     }
+    if (!canOpenChannel(channel)) return;
     const marker = invoke<number | null>("mark_channel_read", { channelId: channel.id }).catch(() => null);
     try {
       const msgs = await invoke<Message[]>("get_messages", { channelId: channel.id });
@@ -468,17 +452,6 @@ export function useChannelMessages({
     setInputText("");
     setSelectedChannel(null);
     setMessages([]);
-  }
-
-  async function selectAllianceChannel(alliance: AllianceInfo, ch: AllianceSharedChannel) {
-    // The channel left behind stays subscribed: its unread marks and mentions
-    // come from the same events.
-    openSeqRef.current++;
-    setSelectedChannel(null);
-    // The box held the channel's draft, which is saved under that channel.
-    const hubId = activeHubIdRef.current;
-    setInputText(hubId ? loadDraft(allianceDraftKey(hubId, alliance.id, ch.channel_id)) : "");
-    await selectSharedAllianceChannel(alliance, ch);
   }
 
   // Throws so the sticker picker can say why: it owns the error wording.
@@ -513,7 +486,7 @@ export function useChannelMessages({
     try {
       const msg = await sendIds.send(place, [content, taken.files.map((f) => fileKey(f.file)), reply?.id], async (id) => {
         const uploaded = await Promise.all(
-          taken.files.map((f) => uploadAttachment(selectedChannel.id, f.file, f.asFile)),
+          taken.files.map((f) => uploadAttachment(selectedChannel.id, f.file, f.asFile, selectedChannel.allied)),
         );
         return invoke<Message>("send_message", {
           id,
@@ -555,7 +528,7 @@ export function useChannelMessages({
   async function handleSendVoice(file: File) {
     if (!selectedChannel) return;
     const reply = replyTarget;
-    const uploaded = await uploadAttachment(selectedChannel.id, file, true);
+    const uploaded = await uploadAttachment(selectedChannel.id, file, true, selectedChannel.allied);
     const msg = await invoke<Message>("send_message", {
       id: newId(),
       channelId: selectedChannel.id,
@@ -565,20 +538,6 @@ export function useChannelMessages({
     });
     setReplyTarget(null);
     setMessages((prev) => withSent(prev, msg));
-  }
-
-  async function handleSendAllianceMessage() {
-    if (!selectedAllianceChannel || (!inputText.trim() && allianceFiles.files.length === 0)) return;
-    const seq = openSeqRef.current;
-    const taken = allianceFiles.take();
-    const ok = await sendAllianceMessage(inputText, taken.files.map((f) => ({ file: f.file, asFile: f.asFile })));
-    if (!ok) taken.putBack();
-    if (ok) {
-      taken.sent();
-      if (seq === openSeqRef.current) setInputText("");
-      const hubId = activeHubIdRef.current;
-      if (hubId) clearDraft(allianceDraftKey(hubId, selectedAllianceChannel.alliance_id, selectedAllianceChannel.channel.channel_id));
-    }
   }
 
   function startEditingMessage(m: Message) {
@@ -622,37 +581,14 @@ export function useChannelMessages({
   async function toggleReaction(messageId: string, emoji: string) {
     if (!selectedChannel) return;
     const before = messages.find((m) => m.id === messageId)?.reactions;
-    let optimisticMine = false;
-    setMessages((prev) =>
-      prev.map((m) => {
-        if (m.id !== messageId) return m;
-        const reactions = m.reactions ? [...m.reactions] : [];
-        const idx = reactions.findIndex((r) => r.emoji === emoji);
-        if (idx === -1) {
-          reactions.push({ emoji, count: 1, me: true });
-          optimisticMine = true;
-        } else {
-          const r = reactions[idx];
-          if (r.me) {
-            const next = { ...r, count: r.count - 1, me: false };
-            if (next.count <= 0) reactions.splice(idx, 1);
-            else reactions[idx] = next;
-          } else {
-            reactions[idx] = { ...r, count: r.count + 1, me: true };
-            optimisticMine = true;
-          }
-        }
-        return { ...m, reactions };
-      })
-    );
+    const mine = before?.some((r) => r.emoji === emoji && r.me);
+    const show = (reactions: Message["reactions"]) =>
+      setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, reactions } : m)));
+    show(reactionsAfter(before, emoji));
     try {
-      if (optimisticMine) {
-        await invoke("add_reaction", { channelId: selectedChannel.id, messageId, emoji });
-      } else {
-        await invoke("remove_reaction", { channelId: selectedChannel.id, messageId, emoji });
-      }
+      await invoke(mine ? "remove_reaction" : "add_reaction", { channelId: selectedChannel.id, messageId, emoji });
     } catch (e) {
-      setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, reactions: before } : m)));
+      show(before);
       setError(String(e));
     }
   }
@@ -715,7 +651,6 @@ export function useChannelMessages({
     inputText,
     setInputText,
     pendingFiles,
-    allianceFiles,
     replyTarget,
     setReplyTarget,
     editingMessageId,
@@ -732,21 +667,15 @@ export function useChannelMessages({
     searchOpen,
     setSearchOpen,
     selectedChannel,
-    selectedAllianceChannel,
-    setSelectedAllianceChannel,
-    allianceMessages,
-    setAllianceMessages,
+    setSelectedChannel,
+    refreshOpenChannel,
     mentionPingEnabled,
     setMentionPingEnabled,
     selectChannel,
     clearSelectedChannel,
-    selectAllianceChannel,
     handleSend,
     handleSendSticker,
     handleSendVoice,
-    handleSendAllianceMessage,
-    handleSendAllianceVoice: sendAllianceVoice,
-    handleSendAllianceSticker: sendAllianceSticker,
     startEditingMessage,
     cancelEditingMessage,
     handleSaveEditedMessage,

@@ -26,7 +26,7 @@ export interface DesktopApp {
   page: Page;
   /** Where this run's `~/.wavvon` lives, so a spec can inspect or wipe it. */
   home: string;
-  close(): Promise<void>;
+  close(opts?: { keepHome?: boolean }): Promise<void>;
 }
 
 /**
@@ -43,10 +43,12 @@ export async function launchDesktopApp(opts?: {
   timeoutMs?: number;
   /** More WebView2 switches, such as the fake capture sources a media spec needs. */
   browserArgs?: string[];
+  /** The `home` of an app closed with `keepHome`: the same person opens it again. */
+  home?: string;
 }): Promise<DesktopApp> {
   const port = opts?.port ?? DEFAULT_PORT;
   const timeoutMs = opts?.timeoutMs ?? 300_000;
-  const home = mkdtempSync(join(tmpdir(), "wavvon-desktop-e2e-"));
+  const home = opts?.home ?? mkdtempSync(join(tmpdir(), "wavvon-desktop-e2e-"));
 
   // A window left over from an earlier run still holds the debug port, and
   // connectOverCDP would attach to *it* — a spec would then drive an app with
@@ -146,14 +148,23 @@ export async function launchDesktopApp(opts?: {
   return {
     page,
     home,
-    async close() {
+    async close(opts) {
+      // Opened again by the same person: closed as they would, by its window,
+      // or the last things it wrote to localStorage are lost.
+      if (opts?.keepHome) {
+        for (const pid of appPids()) {
+          if (preexisting.has(pid)) continue;
+          try { execFileSync("taskkill", ["/pid", String(pid)], { stdio: "ignore" }); } catch { /* already gone */ }
+        }
+        await waitForPortFree(port, 10_000);
+      }
       await browser.close().catch(() => {});
       kill();
       // The next spec file launches as soon as this returns, and it refuses to
       // start while the port still answers — so wait for the window to
       // actually be gone rather than for taskkill to have been called.
       await waitForPortFree(port, 15_000);
-      rmSync(home, { recursive: true, force: true });
+      if (!opts?.keepHome) rmSync(home, { recursive: true, force: true });
     },
   };
 }

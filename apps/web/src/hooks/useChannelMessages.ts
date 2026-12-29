@@ -1,4 +1,4 @@
-import { fileKey, newId, sendIds, withSent, slowmodeRetryAfter } from "@wavvon/core";
+import { canOpenChannel, fileKey, newId, sendIds, withSent, slowmodeRetryAfter } from "@wavvon/core";
 import i18n from "@wavvon/i18n";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -13,16 +13,15 @@ import {
   subscribeChannel,
   uploadFile,
 } from "@platform";
-import { alliancePlace, askConfirm, firstUnreadId as findFirstUnread, hubErrorText, takeText, useArrivedDraft, useJumpToMessage, useOlderPages, usePendingFiles } from "@wavvon/ui";
-import { saveDraft, loadDraft, clearDraft, allianceDraftKey } from "../utils/drafts";
-import type { SelectedAllianceChannel } from "./useAlliances";
-import type { Channel, Message, Attachment, AllianceInfo, AllianceSharedChannel } from "@shared/types";
+import { toggleReaction, resyncMessages, askConfirm, firstUnreadId as findFirstUnread, hubErrorText, takeText, useArrivedDraft, useJumpToMessage, useOlderPages, usePendingFiles } from "@wavvon/ui";
+import { saveDraft, loadDraft, clearDraft } from "../utils/drafts";
+import type { Channel, Message } from "@shared/types";
 
 export interface UseChannelMessagesParams {
   activeHubId: string | null;
   view: "channels" | "dms";
   setView: (v: "channels" | "dms") => void;
-  // App-side navigation on entering a channel/alliance channel (deselect the
+  // App-side navigation on entering a channel (deselect the
   // DM conversation) — `setSelectedConversation` itself lives in useDms,
   // which is wired to accept `setSelectedChannel` from this hook the same
   // way, so one of the two directions has to go through a callback.
@@ -30,12 +29,9 @@ export interface UseChannelMessagesParams {
   clearUnread: (hubId: string, channelId: string) => void;
   bumpUnread: (hubId: string, channelId: string) => void;
   publicKey: string | null;
-  selectedAllianceChannel: SelectedAllianceChannel | null;
-  allianceMessages: Message[];
-  clearSelectedAllianceChannel: () => void;
-  selectAllianceChannel: (alliance: AllianceInfo, channel: AllianceSharedChannel) => Promise<void>;
-  sendAllianceMessage: (content: string, files?: { file: File; asFile: boolean }[]) => Promise<boolean>;
-  sendAllianceVoice: (file: File) => Promise<void>;
+  /** Opens an ally's channel on its own hub when the member is in that one
+   *  too; false when it is to be used from here. */
+  openAtOwner: (channel: Channel) => Promise<boolean>;
   /** A message of the user's own just reached the hub. */
   onMessageSent?: () => void;
   onError: (msg: string) => void;
@@ -49,8 +45,7 @@ export interface UseChannelMessagesParams {
 // existed.
 export function useChannelMessages({
   activeHubId, view, setView, clearConversationSelection, clearUnread, bumpUnread, publicKey,
-  selectedAllianceChannel, allianceMessages, clearSelectedAllianceChannel, selectAllianceChannel, sendAllianceMessage, sendAllianceVoice,
-  onMessageSent, onError,
+  openAtOwner, onMessageSent, onError,
 }: UseChannelMessagesParams) {
   const [selectedChannel, setSelectedChannel] = useState<Channel | null>(null);
   const selectedChannelRef = useRef<Channel | null>(null);
@@ -68,9 +63,6 @@ export function useChannelMessages({
   const [editingDraft, setEditingDraft] = useState("");
   const [replyTarget, setReplyTarget] = useState<Message | null>(null);
   const pendingFiles = usePendingFiles(selectedChannel?.id ?? null);
-  const allianceFiles = usePendingFiles(
-    selectedAllianceChannel ? `alliance:${selectedAllianceChannel.alliance_id}/${selectedAllianceChannel.channel.channel_id}` : null,
-  );
   const [stickToBottom, setStickToBottom] = useState(true);
   const [newWhileScrolledUp, setNewWhileScrolledUp] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -129,7 +121,24 @@ export function useChannelMessages({
 
   const handleScrollToMessage = useJumpToMessage({ channelId: selectedChannel?.id ?? null, items: messages, loadUntil, closeSearch: handleCloseSearch });
 
+  /** Reads the open channel again, for whoever knows something was missed. */
+  async function refreshOpenChannel() {
+    const id = selectedChannelRef.current?.id;
+    if (!id) return;
+    const asked = new Set(messagesRef.current.map((m) => m.id));
+    const fresh = await getMessages(id).catch(() => null);
+    if (fresh && selectedChannelRef.current?.id === id) setMessages((prev) => resyncMessages(prev, fresh, asked));
+  }
+
+  // Its hub is back, or its roles opened it: what it holds was never read.
+  const canOpen = !!selectedChannel && canOpenChannel(selectedChannel);
+  useEffect(() => {
+    if (selectedChannel?.allied && canOpen) void refreshOpenChannel();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canOpen]);
+
   async function handleSelectChannel(ch: Channel) {
+    if (ch.allied && await openAtOwner(ch)) return;
     // Whatever arrived while the channel was open was read there.
     const prev = selectedChannelRef.current;
     if (prev && prev.id !== ch.id && !markedUnreadRef.current) markChannelRead(prev.id).catch(() => {});
@@ -137,7 +146,6 @@ export function useChannelMessages({
     setFirstUnreadId(null);
     setSelectedChannel(ch);
     clearConversationSelection();
-    clearSelectedAllianceChannel();
     setView("channels");
     setMessages([]);
     setReplyTarget(null);
@@ -148,6 +156,7 @@ export function useChannelMessages({
     } else {
       setInputText("");
     }
+    if (!canOpenChannel(ch)) return;
     const marker = markChannelRead(ch.id).catch(() => null);
     // Channels created after the WS connected are not in the hub's
     // auto-subscribe set; subscribing is idempotent for the rest.
@@ -165,30 +174,6 @@ export function useChannelMessages({
     } catch {}
   }
 
-  function handleSelectAllianceChannel(alliance: AllianceInfo, channel: AllianceSharedChannel) {
-    setSelectedChannel(null);
-    clearConversationSelection();
-    setView("channels");
-    setInputText(activeHubId ? loadDraft(allianceDraftKey(activeHubId, alliance.id, channel.channel_id)) : "");
-    setReplyTarget(null);
-    setEditingMessageId(null);
-    void selectAllianceChannel(alliance, channel);
-  }
-
-  async function handleSendAllianceMessage() {
-    if (!selectedAllianceChannel || (!inputText.trim() && allianceFiles.files.length === 0)) return;
-    // Clear on success only: this used to empty the box first, so a refused
-    // send (an alliance revoked, a hub down) took the message with it.
-    const taken = allianceFiles.take();
-    const ok = await sendAllianceMessage(inputText, taken.files.map((f) => ({ file: f.file, asFile: f.asFile })));
-    if (!ok) taken.putBack();
-    if (ok) {
-      taken.sent();
-      setInputText("");
-      if (activeHubId) clearDraft(allianceDraftKey(activeHubId, selectedAllianceChannel.alliance_id, selectedAllianceChannel.channel.channel_id));
-    }
-  }
-
   async function handleSend() {
     if (!selectedChannel || (!inputText.trim() && pendingFiles.files.length === 0)) return;
     const text = inputText.trim();
@@ -201,7 +186,7 @@ export function useChannelMessages({
     try {
       const sent = await sendIds.send(place, [text, taken.files.map((f) => fileKey(f.file)), replyTarget?.id], async (id) => {
         const uploaded = await Promise.all(
-          taken.files.map((f) => uploadFile(selectedChannel.id, f.file, f.asFile)),
+          taken.files.map((f) => uploadFile(selectedChannel.id, f.file, f.asFile, selectedChannel.allied)),
         );
         return sendMessage(id, selectedChannel.id, text, uploaded.length ? uploaded.map((a) => a.id) : undefined, replyTarget?.id);
       }, true);
@@ -244,7 +229,7 @@ export function useChannelMessages({
   async function handleSendVoice(file: File) {
     if (!selectedChannel) return;
     const channelId = selectedChannel.id;
-    const uploaded = await uploadFile(channelId, file, true);
+    const uploaded = await uploadFile(channelId, file, true, selectedChannel.allied);
     const sent = await sendMessage(newId(), channelId, "", [uploaded.id], replyTarget?.id);
     if (sent && sent.channel_id === selectedChannelIdRef.current) {
       setMessages((prev) => withSent(prev, sent));
@@ -317,12 +302,16 @@ export function useChannelMessages({
 
   async function handleToggleReaction(msgId: string, emoji: string) {
     if (!selectedChannel) return;
-    const msg = messages.find((m) => m.id === msgId);
-    const existing = msg?.reactions?.find((r) => r.emoji === emoji);
+    const before = messages.find((m) => m.id === msgId)?.reactions;
+    const existing = before?.find((r) => r.emoji === emoji);
+    const show = (reactions: Message["reactions"]) =>
+      setMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, reactions } : m)));
+    show(toggleReaction(before, emoji));
     try {
       if (existing?.me) await removeReaction(selectedChannel.id, msgId, emoji);
       else await addReaction(selectedChannel.id, msgId, emoji);
     } catch (e) {
+      show(before);
       onError(hubErrorText(e instanceof Error ? e.message : String(e)));
     }
   }
@@ -347,17 +336,13 @@ export function useChannelMessages({
     loadOlderMessages();
   }
 
-  const boxPlace = selectedChannel
-    ? `channel/${selectedChannel.id}`
-    : selectedAllianceChannel ? alliancePlace(selectedAllianceChannel.alliance_id, selectedAllianceChannel.channel.channel_id) : null;
-  useArrivedDraft(boxPlace, inputText, selectedChannel ? messages : allianceMessages, selectedChannel ? pendingFiles.files.length : allianceFiles.files.length, () => handleInputTextChange(""));
+  const boxPlace = selectedChannel ? `channel/${selectedChannel.id}` : null;
+  useArrivedDraft(boxPlace, inputText, messages, pendingFiles.files.length, () => handleInputTextChange(""));
 
   function handleInputTextChange(v: string) {
     setInputText(v);
     if (!v && boxPlace) sendIds.forget(boxPlace);
-    if (!activeHubId) return;
-    if (selectedChannel) saveDraft(`${activeHubId}/${selectedChannel.id}`, v);
-    else if (selectedAllianceChannel) saveDraft(allianceDraftKey(activeHubId, selectedAllianceChannel.alliance_id, selectedAllianceChannel.channel.channel_id), v);
+    if (activeHubId && selectedChannel) saveDraft(`${activeHubId}/${selectedChannel.id}`, v);
   }
 
   function handleCloseSearch() {
@@ -386,10 +371,7 @@ export function useChannelMessages({
     handleMarkRead,
     firstUnreadId,
     handleSelectChannel,
-    handleSelectAllianceChannel,
-    handleSendAllianceMessage,
-    handleSendAllianceVoice: sendAllianceVoice,
-    allianceFiles,
+    refreshOpenChannel,
     handleSend,
     handleSendSticker,
     handleSaveEdit,

@@ -128,14 +128,18 @@ export function ChannelContextMenu({
       item(t("channel.ctx.create_event"), () => onCreateEvent(channel)),
     isComposerTarget && onCreatePoll &&
       item(t("channel.ctx.create_poll"), () => onCreatePoll(channel)),
-    !channel.is_category && onRenameTempRoom &&
+    !channel.is_category && !channel.allied && onRenameTempRoom &&
       item(t("channel.temp.rename"), () => onRenameTempRoom(channel)),
-    channel.channel_type === "banner" && onEditBanner &&
+    channel.channel_type === "banner" && !channel.allied && onEditBanner &&
       item(t("channel.ctx.edit_banner"), () => onEditBanner(channel)),
   ].filter(Boolean);
 
-  const unavailable = (label: string) => (
-    <button key={label} className="context-menu-item" disabled title={createDisabledReason}>
+  // An ally's channel is its own hub's to edit, whatever the reader may do here.
+  const owner = channel.allied?.hub_name;
+  const ownerOnly = owner === undefined ? undefined : t("alliance.channel.managed_by", { hub: owner });
+
+  const unavailable = (label: string, reason = createDisabledReason) => (
+    <button key={label} className="context-menu-item" disabled title={reason}>
       {label}
     </button>
   );
@@ -147,17 +151,20 @@ export function ChannelContextMenu({
         unavailable(t("channel.ctx.create_category")),
       ].filter(Boolean)
     : [
-        channel.is_category && onCreateChannelIn &&
-          item(t("channel.ctx.create_in", { name: channel.name }), () => onCreateChannelIn(channel.id)),
+        channel.is_category && onCreateChannelIn && (owner !== undefined
+          ? unavailable(t("channel.ctx.create_in", { name: channel.name }), t("alliance.channel.owner_only", { hub: owner }))
+          : item(t("channel.ctx.create_in", { name: channel.name }), () => onCreateChannelIn(channel.id))),
         onCreateChannel && item(t("channel.create.button"), onCreateChannel),
         onCreateCategory && item(t("channel.ctx.create_category"), onCreateCategory),
       ].filter(Boolean);
 
   const manageEntries = [
-    onEditChannel &&
-      item(t("channel.ctx.edit_name", { name: channel.name }), () => onEditChannel(channel)),
-    onDeleteChannel &&
-      item(t("channel.ctx.delete_name", { name: channel.name }), () => onDeleteChannel(channel), true),
+    onEditChannel && (ownerOnly
+      ? unavailable(t("channel.ctx.edit_name", { name: channel.name }), ownerOnly)
+      : item(t("channel.ctx.edit_name", { name: channel.name }), () => onEditChannel(channel))),
+    onDeleteChannel && (ownerOnly
+      ? unavailable(t("channel.ctx.delete_name", { name: channel.name }), ownerOnly)
+      : item(t("channel.ctx.delete_name", { name: channel.name }), () => onDeleteChannel(channel), true)),
   ].filter(Boolean);
 
   const divider = (key: string) => (

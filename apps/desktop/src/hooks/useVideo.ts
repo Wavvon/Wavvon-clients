@@ -21,31 +21,34 @@ const CAMERA_EVENTS = [
   "video-offer-in",
   "video-answer-in",
   "video-ice-in",
+  "video-request-in",
+  "voice-participant-left",
 ];
 
 type CameraMessage = { type: string; hub_id: string; channel_id: string } & Record<string, unknown>;
 
 interface UseVideoParams {
-  activeHubId: string | null;
+  /** The hub the room is on, or the visit to it. */
+  linkId: string | null;
   voiceChannelId: string | null;
   publicKey: string | null;
 }
 
 // Camera video in the voice room: the SDK's CameraMesh holds the connections,
 // this hook the capture, the background effect and what the UI shows.
-export function useVideo({ activeHubId, voiceChannelId, publicKey }: UseVideoParams) {
+export function useVideo({ linkId, voiceChannelId, publicKey }: UseVideoParams) {
   const [videoEnabled, setVideoEnabled] = useState(false);
   const [processedStream, setProcessedStream] = useState<MediaStream | null>(null);
   const [remoteStreams, setRemoteStreams] = useState<Map<string, MediaStream>>(new Map());
+  // Whose camera is on. Media is peer to peer and shows both sides' address,
+  // so one opens only when the member asks for it.
+  const [camerasOn, setCamerasOn] = useState<ReadonlySet<string>>(new Set());
   const rawStream = useRef<MediaStream | null>(null);
   const bgProcessor = useRef<BackgroundProcessor | null>(null);
-  const mesh = useRef<CameraMesh | null>(null);
+  const mesh = useRef<{ room: CameraMesh; linkId: string } | null>(null);
   // The hub lists the open cameras right at the join, before the render that
   // creates the mesh: messages wait here until it exists.
   const early = useRef<CameraMessage[]>([]);
-  // The room stays on the hub it was joined on while the member looks at others.
-  const activeHubIdRef = useRef(activeHubId);
-  activeHubIdRef.current = activeHubId;
 
   useEffect(() => {
     const scope = listenerScope();
@@ -53,7 +56,7 @@ export function useVideo({ activeHubId, voiceChannelId, publicKey }: UseVideoPar
       scope.add(listen<Omit<CameraMessage, "type">>(name, (e) => {
         const msg = { ...e.payload, type: name === "hub-error" ? "error" : name.replace(/-/g, "_") } as CameraMessage;
         if (mesh.current) {
-          void mesh.current.handle(msg);
+          if (msg.hub_id === mesh.current.linkId) void mesh.current.room.handle(msg);
           return;
         }
         early.current.push(msg);
@@ -64,13 +67,13 @@ export function useVideo({ activeHubId, voiceChannelId, publicKey }: UseVideoPar
   }, []);
 
   useEffect(() => {
-    const hubId = activeHubIdRef.current;
-    if (!voiceChannelId || !publicKey || !hubId) return;
+    if (!voiceChannelId || !publicKey || !linkId) return;
     const current = new CameraMesh(
-      (msg) => { invoke("send_hub_ws_raw_to", { hubId, payload: JSON.stringify(msg) }).catch(console.warn); },
+      (msg) => { invoke("send_hub_ws_raw_to", { hubId: linkId, payload: JSON.stringify(msg) }).catch(console.warn); },
       voiceChannelId,
       {
         publicKey,
+        onCameras: (keys) => setCamerasOn(new Set(keys)),
         onStream: (pk, stream) => setRemoteStreams((prev) => new Map(prev).set(pk, stream)),
         onGone: (pk) => setRemoteStreams((prev) => {
           const next = new Map(prev);
@@ -80,15 +83,21 @@ export function useVideo({ activeHubId, voiceChannelId, publicKey }: UseVideoPar
         onRefused: releaseCamera,
       },
     );
-    mesh.current = current;
-    for (const msg of early.current.splice(0)) void current.handle(msg);
+    mesh.current = { room: current, linkId };
+    for (const msg of early.current.splice(0)) if (msg.hub_id === linkId) void current.handle(msg);
     return () => {
       mesh.current = null;
       current.dispose();
       releaseCamera();
       setRemoteStreams(new Map());
+      setCamerasOn(new Set());
     };
-  }, [voiceChannelId, publicKey]);
+  }, [voiceChannelId, linkId, publicKey]);
+
+  function watchCamera(pubkey: string, open: boolean) {
+    if (open) mesh.current?.room.watch(pubkey);
+    else mesh.current?.room.unwatch(pubkey);
+  }
 
   function releaseCamera() {
     rawStream.current?.getTracks().forEach((t) => t.stop());
@@ -100,7 +109,7 @@ export function useVideo({ activeHubId, voiceChannelId, publicKey }: UseVideoPar
   }
 
   async function enableVideo(deviceId?: string) {
-    const room = mesh.current;
+    const room = mesh.current?.room;
     if (!room) return;
     const targetDevice = deviceId ?? (localStorage.getItem(CAMERA_DEVICE_KEY) || undefined);
     try {
@@ -111,7 +120,7 @@ export function useVideo({ activeHubId, voiceChannelId, publicKey }: UseVideoPar
       bgProcessor.current = proc;
       const out = await proc.start(loadBgMode(), loadBgSource());
       // The member may have left the room, or pressed again, while the camera was starting.
-      if (mesh.current !== room || rawStream.current !== stream) {
+      if (mesh.current?.room !== room || rawStream.current !== stream) {
         stream.getTracks().forEach((t) => t.stop());
         proc.stop();
         return;
@@ -120,13 +129,13 @@ export function useVideo({ activeHubId, voiceChannelId, publicKey }: UseVideoPar
       setVideoEnabled(true);
       room.enable(out);
     } catch (e) {
-      if (mesh.current === room) releaseCamera();
+      if (mesh.current?.room === room) releaseCamera();
       console.error("Camera access denied:", e);
     }
   }
 
   async function disableVideo() {
-    mesh.current?.disable();
+    mesh.current?.room.disable();
     releaseCamera();
   }
 
@@ -144,5 +153,5 @@ export function useVideo({ activeHubId, voiceChannelId, publicKey }: UseVideoPar
     return () => window.removeEventListener("wavvon:bgchange", onChange);
   }, []);
 
-  return { videoEnabled, processedStream, remoteStreams, enableVideo, disableVideo };
+  return { videoEnabled, processedStream, remoteStreams, camerasOn, watchCamera, enableVideo, disableVideo };
 }

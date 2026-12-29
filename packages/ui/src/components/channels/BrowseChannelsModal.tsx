@@ -4,7 +4,7 @@ import type { Channel } from "@wavvon/core";
 import { FocusTrap } from "../FocusTrap";
 import { useCloseOnEscape } from "../../hooks/useCloseOnEscape";
 import { Switch } from "../settings/Switch";
-import { browseGroups, isShown } from "./browseChannels";
+import { browseGroupsByAlliance, isShown } from "./browseChannels";
 import { errorText, hubErrorText } from "../../utils/hubErrorText";
 
 interface Props {
@@ -24,7 +24,7 @@ interface Props {
 export function BrowseChannelsModal({ channels, unread, onSetShown, onChangeAnswers, onClose }: Props) {
   useCloseOnEscape(onClose);
   const { t } = useTranslation();
-  const groups = useMemo(() => browseGroups(channels), [channels]);
+  const groups = useMemo(() => browseGroupsByAlliance(channels), [channels]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -59,12 +59,12 @@ export function BrowseChannelsModal({ channels, unread, onSetShown, onChangeAnsw
           {groups.map((g) => {
             const ids = g.channels.map((c) => c.id);
             const allShown = g.channels.every(isShown);
-            const groupName = g.category ? g.path.join(" › ") : t("channel.browse.no_category");
+            const groupName = [...(g.alliance ? [`🤝 ${g.alliance.name}`] : []), ...g.path].join(" › ") || t("channel.browse.no_category");
             return (
-              <section key={g.category?.id ?? "root"} className="settings-section browse-channels-group">
+              <section key={`${g.alliance?.id ?? ""}/${g.category?.id ?? "root"}`} className="settings-section browse-channels-group">
                 <div className="browse-channels-row browse-channels-category">
                   <span className="browse-channels-name">{groupName}</span>
-                  {g.category && (
+                  {(g.category || g.alliance) && (
                     <Switch
                       label={t("channel.browse.show_category", { category: groupName })}
                       checked={allShown}

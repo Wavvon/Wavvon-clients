@@ -1,5 +1,5 @@
-import { UnsupportedByHubError, joinVoice, type Voice } from "@wavvon/sdk";
-import { OwnerHubUnsupportedError, type MintedVoiceGrant } from "./commands/allianceVoice";
+import { joinVoice, type Voice } from "@wavvon/sdk";
+import type { Visit } from "./allianceVisit";
 import { clientForToken } from "./hubClients";
 import { asHubApiError } from "./http";
 import { activeSession } from "./session";
@@ -8,6 +8,8 @@ import { asVoiceFailure } from "./voiceErrors";
 export interface JoinedRoom {
   room: Voice;
   hubUrl: string;
+  /** What carries its signalling: the hub's id, or a visit's link. */
+  linkId: string;
 }
 
 /** Takes the voice channel while it is connecting; true once it is the taker's. */
@@ -47,29 +49,22 @@ export async function joinHubRoom(channelId: string, onChannel: ChannelSink): Pr
     const [client, stream] = await Promise.all([clientForToken(session.hub_url, session.token), session.ws.eventStream()]);
     // The device record travels inline in the join (multi-device-dms-plan.md §3).
     const room = await asHubApiError(session.hub_url, () => joinVoice(client, channelId, client.devices(), { stream, sendFrom: "worker", onChannel }));
-    return { room, hubUrl: session.hub_url };
+    return { room, hubUrl: session.hub_url, linkId: session.hub_id };
   } catch (e) {
     throw asVoiceFailure(e, session.hub_url, startedAt);
   }
 }
 
-/** Joins a channel another hub shares with an alliance. The room lives on the
- *  owning hub, on a voice-only socket of the SDK's own: its key lookups, floor
- *  and pins all go there. */
-export async function joinAllianceRoom(allianceId: string, channelId: string, minted: MintedVoiceGrant, onChannel: ChannelSink): Promise<JoinedRoom> {
-  const ownerHubUrl = minted.owner_hub_url;
+/** Joins an allied hub's room over a visit to it: its key lookups, floor and
+ *  pins all go to the hub that owns it. */
+export async function joinVisitRoom(visit: Visit, channelId: string, onChannel: ChannelSink): Promise<JoinedRoom> {
   const startedAt = performance.now();
   try {
-    const session = activeSession();
-    const client = await clientForToken(session.hub_url, session.token);
-    const room = await asHubApiError(ownerHubUrl, () => client.joinAllianceVoice(allianceId, channelId, {
-      sendFrom: "worker",
-      onChannel,
-      grant: { grant: minted.grant, ownerHubUrl: minted.owner_hub_url, ownerHubPubkey: minted.owner_hub_pubkey },
+    const room = await asHubApiError(visit.hubUrl, () => joinVoice(visit.client, channelId, visit.client.devices(), {
+      stream: visit.stream, sendFrom: "worker", onChannel,
     }));
-    return { room, hubUrl: ownerHubUrl };
+    return { room, hubUrl: visit.hubUrl, linkId: visit.linkId };
   } catch (e) {
-    if (e instanceof UnsupportedByHubError && e.capability === "voice.alliance") throw new OwnerHubUnsupportedError(ownerHubUrl);
-    throw asVoiceFailure(e, ownerHubUrl, startedAt);
+    throw asVoiceFailure(e, visit.hubUrl, startedAt);
   }
 }

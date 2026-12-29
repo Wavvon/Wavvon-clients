@@ -162,8 +162,8 @@ const ScreenShareViewer = forwardRef<ScreenShareViewerRef, Props>(
     return (
       <div className="screen-share-panel">
         {sharers.map(([sharerPubkey, { screen: screenStream, webcam: webcamStream }]) => {
-          // A camera opened without the screen it came with (small rooms
-          // open cameras by themselves) is the picture, not an overlay.
+          // A camera opened without the screen it came with is the picture,
+          // not an overlay.
           const mainStream = screenStream ?? webcamStream;
           const overlayStream = screenStream ? webcamStream : null;
           if (!mainStream) return null;

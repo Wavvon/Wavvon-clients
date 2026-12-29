@@ -1,8 +1,9 @@
 import type { GuardianAnswer } from "@wavvon/ui";
+import { PINS_CHANGED } from "../utils/pinsChanged";
 import { FORUM_CHANGED, holds, POLL_DELETED, POLL_VOTES, type MentionRole, type PollVotes } from "@wavvon/ui";
 import { useHubTrust } from "../hooks/useHubTrust";
 import { noteAppJoin, pollOptionsOf } from "@wavvon/core";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useConnectionStats } from "../hooks/useConnectionStats";
@@ -18,13 +19,11 @@ import type {
   RoleInfo,
   RoleCategory,
   Conversation,
-  AllianceSharedChannel,
   VoiceParticipant,
   LinkPreview,
   AppProfile,
   PostSummary,
   PostDetail,
-  ReplyView,
   ForumTagDef,
   UserProfile,
 } from "../types";
@@ -39,6 +38,7 @@ import {
   type UserProfileCardActions,
   type EventStagingCapability,
   type CreateEventPayload,
+  type AllianceEmoji,
   type HubEmoji,
   type Poll,
   type HubEvent,
@@ -49,7 +49,7 @@ import {
   type StickerActions,
   PinnedMessagesModal,
 } from "@wavvon/ui";
-import type { AllianceChatActions, AlliancePeopleActions, DmItemMessage, AllianceScrollback, DmSecurityState, PendingFilesState, StickerToSend } from "@wavvon/ui";
+import type { DmItemMessage, DmSecurityState, PendingFilesState } from "@wavvon/ui";
 import { absoluteCrest, withProgramNames } from "@wavvon/ui";
 
 function domainOf(url: string): string {
@@ -96,23 +96,7 @@ const forumActions: ForumActions = {
       position: updates.position ?? null,
     }),
   deleteTag: (tagId) => invoke<void>("forum_delete_tag", { tagId }),
-  listAlliancePosts: async (allianceId, channelId, cursor, tagId) =>
-    forumPage(await invoke<PostSummary[]>("alliance_forum_list_posts", { allianceId, channelId, cursor, tagId })),
-  getAlliancePost: (allianceId, channelId, postId, after) =>
-    invoke<PostDetail>("alliance_forum_get_post", { allianceId, channelId, postId, after }),
-  createAlliancePost: (allianceId, channelId, title, body, id) =>
-    invoke<{ id: string }>("alliance_forum_create_post", { id, allianceId, channelId, title, body }),
-  createAllianceReply: (allianceId, channelId, postId, body, id, replyToId) =>
-    invoke<ReplyView>("alliance_forum_create_reply", { id, allianceId, channelId, postId, body, replyToId }),
-  reactAlliance: (allianceId, channelId, postId, replyId, emoji, add) =>
-    invoke<void>("alliance_forum_react", { allianceId, channelId, postId, replyId, emoji, add }),
 };
-
-interface SelectedAllianceChannel {
-  alliance_id: string;
-  alliance_name: string;
-  channel: AllianceSharedChannel;
-}
 
 interface TypingEntry { name: string; ts: number }
 
@@ -130,16 +114,20 @@ interface Props {
   channels: Channel[];
   selectedChannel: Channel | null;
   selectedConversation: Conversation | null;
-  selectedAllianceChannel: SelectedAllianceChannel | null;
   messages: Message[];
   searchResults: Message[] | null;
   searchOpen: boolean;
   searchQuery: string;
   dmMessages: Record<string, DmMessage[]>;
-  allianceMessages: Message[];
-  allianceScrollback: AllianceScrollback;
-  allianceReadRefused?: boolean;
   users: User[];
+  /** Who can read the open channel, when it is shared; see useSharedChannel. */
+  channelMembers?: User[] | null;
+  /** The alliance the open channel is shared in. */
+  sharedIn: string | null;
+  channelPermissions?: ReadonlySet<string> | null;
+  effectivePermissions?: ReadonlySet<string> | null;
+  memberOfOwner?: boolean;
+  messageUnavailable?: string;
   publicKey: string | null;
   blockedUsers: Set<string>;
   knownDisplayNames: Set<string>;
@@ -188,12 +176,8 @@ interface Props {
   onDmGuardianAnswer?: (inviterId: string, accept: boolean, invitedAt: number) => Promise<void>;
   onSendDmItem?: (conversationId: string, item: DmItemMessage) => Promise<void>;
   onSendDmVoice?: (file: File) => Promise<void>;
-  allianceFiles?: PendingFilesState;
-  onSendAllianceVoice?: (file: File) => Promise<void>;
-  onSendAllianceSticker?: (sticker: StickerToSend) => Promise<void>;
   onDmAddPeople?: (pubkeys: string[]) => void;
   onDmLeaveGroup?: () => void;
-  onSendAllianceMessage: () => void;
   onPingTyping: () => void;
   onPingDmTyping: () => void;
   onSetPendingAttachments: (items: Attachment[]) => void;
@@ -225,14 +209,11 @@ interface Props {
   voicePartByChannel: Record<string, VoiceParticipant[]>;
   canMoveMembers: boolean;
   onMoveMember: (targetPubkey: string, targetChannelId: string, eventId?: string) => void;
-  onStartConversation?: (pubkey: string, via?: { hubUrl: string; identityId: string; displayName?: string | null }, name?: string | null) => void;
+  onStartConversation?: (pubkey: string, name?: string | null) => void;
   dmPeerNames?: Record<string, string>;
   mediaOutputDeviceId?: string;
   /** Your own row reads Invisible rather than offline. */
   selfInvisible?: boolean;
-  allianceForumReactions?: boolean;
-  alliancePeopleActions?: AlliancePeopleActions;
-  allianceChatActions?: AllianceChatActions;
   stickerActions?: StickerActions;
   onSendVoice?: (file: File) => Promise<void>;
   /** Absent on a hub without `channels.markunread`. */
@@ -284,8 +265,17 @@ export function ContentArea(props: Props) {
         setPinsVersion((v) => v + 1);
       }
     }).then((fn) => { if (cancelled) fn(); else unlisten = fn; });
-    return () => { cancelled = true; unlisten?.(); };
+    const again = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === pinsChannelId) setPinsVersion((v) => v + 1);
+    };
+    window.addEventListener(PINS_CHANGED, again);
+    return () => { cancelled = true; unlisten?.(); window.removeEventListener(PINS_CHANGED, again); };
   }, [pinsChannelId, activeHubId]);
+  const allied = selectedChannel?.allied;
+  const channelForumActions = useMemo<ForumActions>(
+    () => (allied ? { ...forumActions, uploadAttachment: (id, file) => uploadAttachment(id, file, false, allied) } : forumActions),
+    [allied],
+  );
   const activeHub = hubs.find((h) => h.hub_id === activeHubId);
   const hubTrust = useHubTrust();
   const conn = useConnectionStats();
@@ -317,9 +307,9 @@ export function ContentArea(props: Props) {
     kickUser: (pubkey) => invoke("kick_user_cmd", { targetPublicKey: pubkey, reason: null }),
     banUser: (pubkey, seconds) => invoke("ban_user_cmd", { targetPublicKey: pubkey, reason: null, durationSeconds: seconds ?? null }),
     timeoutUser: (pubkey, seconds) => invoke("timeout_user_cmd", { targetPublicKey: pubkey, durationSeconds: seconds, reason: null }),
-    votePoll: (pollId, optionId) => invoke<Poll>("vote_poll", { pollId, optionIds: [optionId] }),
-    deletePoll: (pollId) => invoke("delete_poll", { hubUrl: activeHub?.hub_url ?? "", pollId }),
-    reportMessage: (messageId, reason) => invoke("report_message", { messageId, reason }),
+    votePoll: (pollId, optionId, channelId) => invoke<Poll>("vote_poll", { pollId, optionIds: [optionId], channelId }),
+    deletePoll: (pollId, channelId) => invoke("delete_poll", { hubUrl: activeHub?.hub_url ?? "", pollId, channelId }),
+    reportMessage: (messageId, reason, channelId) => invoke("report_message", { messageId, reason, channelId }),
     markUnread: props.markUnread,
     ...props.savedActions,
   };
@@ -330,9 +320,9 @@ export function ContentArea(props: Props) {
       mark: hubTrust.mark,
       hubName: (pk) => hubs.find((h) => h.hub_id === pk)?.hub_name ?? null,
     },
-    getUserProfile: async (pubkey) => {
+    getUserProfile: async (pubkey, channelId) => {
       const hubUrl = activeHub?.hub_url ?? "";
-      const profile = absoluteCrest(await invoke<UserProfile>("get_user_profile", { hubUrl, pubkey }), hubUrl);
+      const profile = absoluteCrest(await invoke<UserProfile>("get_user_profile", { hubUrl, pubkey, channelId }), hubUrl);
       if (!profile.badges) return profile;
       return { ...profile, badges: await withProgramNames(profile.badges, () => invoke<{ pubkey: string; name: string }[]>("list_apps", { hubUrl })) };
     },
@@ -400,11 +390,11 @@ export function ContentArea(props: Props) {
     if (!activeHub) return Promise.resolve([]);
     return invoke<HubEvent[]>("get_hub_events", { hubUrl: activeHub.hub_url, channelId: params?.channelId ?? null });
   }
-  function deleteEvent(eventId: string): Promise<void> {
-    return invoke<void>("delete_event", { hubUrl: activeHub?.hub_url ?? "", eventId });
+  function deleteEvent(eventId: string, channelId?: string): Promise<void> {
+    return invoke<void>("delete_event", { hubUrl: activeHub?.hub_url ?? "", eventId, channelId });
   }
-  function rsvpEvent(eventId: string, status: RsvpStatus, slotId?: string): Promise<void> {
-    return invoke<void>("rsvp_event_hub", { hubUrl: activeHub?.hub_url ?? "", eventId, status, slotId: slotId ?? null });
+  function rsvpEvent(eventId: string, status: RsvpStatus, slotId?: string, channelId?: string): Promise<void> {
+    return invoke<void>("rsvp_event_hub", { hubUrl: activeHub?.hub_url ?? "", eventId, status, slotId: slotId ?? null, channelId });
   }
   function createEvent(payload: CreateEventPayload): Promise<HubEvent> {
     return invoke<HubEvent>("create_event_hub", {
@@ -447,12 +437,13 @@ export function ContentArea(props: Props) {
             connected={!!activeHub}
           />
         }
-        forumActions={forumActions}
+        forumActions={channelForumActions}
         messageRowActions={messageRowActions}
         stickerActions={props.stickerActions}
         onSendVoice={props.onSendVoice}
         profileCardActions={profileCardActions}
         loadHubEmojis={loadHubEmojis}
+        loadAllianceEmojis={(allianceId) => invoke<AllianceEmoji[]>("list_alliance_emojis", { allianceId })}
         loadChannelPolls={loadChannelPolls}
         loadThreadReplies={loadThreadReplies}
         loadExpandedThreads={loadExpandedThreads}
@@ -469,7 +460,7 @@ export function ContentArea(props: Props) {
       {showPinned && activeHub && selectedChannel && (
         <PinnedMessagesModal
           channelName={selectedChannel.name}
-          canUnpin={holds(myRoles, "messages.manage")}
+          canUnpin={props.channelPermissions?.has("messages.manage") ?? holds(myRoles, "messages.manage")}
           getPins={() =>
             invoke<PinnedMessageEntry[]>("get_pinned_messages", {
               hubUrl: activeHub.hub_url,

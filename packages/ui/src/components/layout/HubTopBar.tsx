@@ -7,6 +7,7 @@ import { SortableContext, horizontalListSortingStrategy, sortableKeyboardCoordin
 import { formatRelative } from "@wavvon/core";
 import type { Hub, NotifyMode } from "../../types";
 import type { HubNotice } from "../../hooks/useUnreadCounts";
+import { mentionCountsByHub, type MentionMap } from "../../utils/unreadCounts";
 import { Avatar } from "../Avatar";
 import { SortableHubIcon } from "../SortableItems";
 import { MessagesIcon, SearchIcon, ClockIcon, BellIcon, BellOffIcon, MenuIcon, ChevronIcon } from "../Icons";
@@ -30,7 +31,7 @@ export interface HubTopBarProps {
   unreadByHub: Record<string, number>;
   noticeByHub: Record<string, HubNotice>;
   /** Mentions and replies addressed to the member, per hub. */
-  mentionsByHub: Record<string, number>;
+  mentionsByChannel: MentionMap;
   unreadDmCount: number;
   pingByHub: Record<string, number | null>;
   hubNotifyMode: Record<string, NotifyMode>;
@@ -81,7 +82,9 @@ export function HubTopBar(p: HubTopBarProps) {
   );
 
   const hubIds = p.hubs.map((h) => h.hub_id);
-  const badges = tabBadges(p.layout, hubIds, p.unreadByHub, p.mentionsByHub);
+  const offlineHubIds = new Set(hubIds.filter((id) => p.pingByHub[id] === null));
+  const badges = tabBadges(p.layout, hubIds, p.unreadByHub, p.mentionsByChannel);
+  const mentionsByHub = mentionCountsByHub(p.mentionsByChannel);
   const hubById = new Map(p.hubs.map((h) => [h.hub_id, h]));
   const tabs = p.layout.pinned.filter((id) => hubById.has(id) || p.layout.folders.some((f) => f.id === id));
   const onChannels = p.view === "channels";
@@ -108,7 +111,7 @@ export function HubTopBar(p: HubTopBarProps) {
 
   function hubTab(h: Hub) {
     const active = onChannels && h.hub_id === p.activeHubId;
-    const offline = p.pingByHub[h.hub_id] === null;
+    const offline = offlineHubIds.has(h.hub_id);
     const b = badges.tabs[h.hub_id];
     return (
       <SortableHubIcon key={h.hub_id} hubId={h.hub_id}>
@@ -194,29 +197,32 @@ export function HubTopBar(p: HubTopBarProps) {
                   const n = p.noticeByHub[h.hub_id];
                   const count = p.unreadByHub[h.hub_id] ?? 0;
                   const here = onChannels && h.hub_id === p.activeHubId;
+                  const offline = offlineHubIds.has(h.hub_id);
                   const ago = n ? formatRelative(Math.floor(n.at / 1000)) : "";
                   return (
                     <button
                       key={h.hub_id}
                       type="button"
                       role="menuitem"
-                      className={`hub-folder-item${here ? " here" : ""}`}
+                      className={`hub-folder-item${here ? " here" : ""}${offline ? " offline" : ""}`}
                       onClick={() => { setFolderOpen(null); p.onSwitchHub(h.hub_id); }}
                       onContextMenu={(e) => openContext(e, h)}
                     >
                       <Avatar src={h.hub_icon} name={h.hub_name} pubkey={h.hub_id} size={26} />
                       <span className="hub-folder-item-text">
                         <span className={count > 0 || here ? "strong" : undefined}>{h.hub_name}</span>
-                        {(here || (n && count > 0)) && (
-                          <span className={`hub-folder-item-sub${!here && n?.mention ? " mention" : ""}`}>
-                            {here
+                        {(offline || here || (n && count > 0)) && (
+                          <span className={`hub-folder-item-sub${!offline && !here && n?.mention ? " mention" : ""}`}>
+                            {offline
+                              ? t("hubs.not_answering")
+                              : here
                               ? t("hubs.you_are_here")
                               : t(n!.mention ? "hubs.mention_ago" : "hubs.messages_ago", { count, ago })}
                           </span>
                         )}
                       </span>
                       {p.voiceHubId === h.hub_id && <span className="hub-tab-voice">{t("hubs.in_voice")}</span>}
-                      <UnreadMark mentions={count > 0 ? p.mentionsByHub[h.hub_id] ?? 0 : 0} unread={count > 0} />
+                      <UnreadMark mentions={count > 0 ? mentionsByHub[h.hub_id] ?? 0 : 0} unread={count > 0} />
                     </button>
                   );
                 })}
@@ -307,8 +313,9 @@ export function HubTopBar(p: HubTopBarProps) {
           onLayoutChange={p.onLayoutChange}
           unreadByHub={p.unreadByHub}
           noticeByHub={p.noticeByHub}
-          mentionsByHub={p.mentionsByHub}
+          mentionsByHub={mentionsByHub}
           activeHubId={onChannels ? p.activeHubId : null}
+          offlineHubIds={offlineHubIds}
           voiceHubId={p.voiceHubId}
           onSwitchHub={p.onSwitchHub}
           onHubContextMenu={openContext}

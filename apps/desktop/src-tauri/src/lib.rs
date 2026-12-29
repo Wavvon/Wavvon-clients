@@ -42,6 +42,7 @@ mod state;
 mod stickers;
 mod types;
 mod updater;
+mod visits;
 mod voice_cmd;
 mod voice_room;
 #[cfg(test)]
@@ -96,6 +97,7 @@ pub fn run() {
         .setup(|app| {
             app.manage(AppState {
                 hubs: Default::default(),
+                visits: Default::default(),
                 conn_stats: Default::default(),
                 active_hub: Default::default(),
                 voice: Default::default(),
@@ -161,6 +163,7 @@ pub fn run() {
             hub_session::remove_hub,
             hub_session::leave_hub,
             hub_session::auto_connect_saved,
+            hub_session::retry_saved_hub,
             hub_session::reconnect_hub,
             hub_session::preview_hub_info,
             hub_session::get_hub_url,
@@ -169,6 +172,7 @@ pub fn run() {
             // Channels
             channels::list_channels,
             channels::list_hub_emojis,
+            channels::list_alliance_emojis,
             channels::create_channel,
             channels::update_channel_description,
             channels::rename_channel,
@@ -223,7 +227,6 @@ pub fn run() {
             messages::upload_file_bytes,
             messages::upload_attachment,
             messages::upload_cap,
-            messages::upload_alliance_attachment,
             messages::pin_message,
             messages::unpin_message,
             messages::get_pinned_messages,
@@ -231,9 +234,9 @@ pub fn run() {
             voice_cmd::voice_channel_participants,
             voice_cmd::voice_floor,
             voice_cmd::voice_pins,
+            visits::open_visit,
+            visits::close_visit,
             voice_cmd::voice_join,
-            voice_cmd::mint_alliance_voice_grant,
-            voice_cmd::alliance_voice_join,
             voice_cmd::voice_leave,
             voice_cmd::voice_room_map_enable,
             voice_cmd::voice_room_map_disable,
@@ -401,10 +404,11 @@ pub fn run() {
             admin::update_my_profile_on_hub,
             admin::get_me_on_hub,
             // Alliance / federation
+            channels::get_channel_members,
+            channels::get_my_channel_permissions,
             admin_alliance::list_alliances,
             admin_alliance::get_alliance_members,
             admin_alliance::get_alliance,
-            admin_alliance::set_alliance_people_visible,
             admin_alliance::create_alliance,
             admin_alliance::create_alliance_invite,
             admin_alliance::join_alliance,
@@ -413,15 +417,6 @@ pub fn run() {
             admin_alliance::list_pending_alliance_invites,
             admin_alliance::respond_to_alliance_invite,
             admin_alliance::list_alliance_shared_channels,
-            admin_alliance::get_alliance_channel_messages,
-            admin_alliance::send_alliance_channel_message,
-            admin_alliance::ensure_alliance_sticker,
-            admin_alliance::list_alliance_people,
-            admin_alliance::alliance_forum_list_posts,
-            admin_alliance::alliance_forum_get_post,
-            admin_alliance::alliance_forum_create_post,
-            admin_alliance::alliance_forum_create_reply,
-            admin_alliance::alliance_forum_react,
             admin_alliance::share_channel_with_alliance,
             admin_alliance::unshare_channel_from_alliance,
             admin_alliance::alliance_managers,
@@ -539,12 +534,6 @@ pub fn run() {
             events_polls::vote_poll,
             events_polls::create_poll,
             events_polls::get_channel_polls,
-            events_polls::list_alliance_polls,
-            events_polls::create_alliance_poll,
-            events_polls::vote_alliance_poll,
-            events_polls::list_alliance_events,
-            events_polls::create_alliance_event,
-            events_polls::rsvp_alliance_event,
             events_polls::delete_poll,
             events_polls::delete_event,
             events_polls::get_hub_events,

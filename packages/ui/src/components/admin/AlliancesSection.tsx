@@ -24,13 +24,10 @@ export interface AlliancesSectionActions {
   listAllianceSharedChannels: (allianceId: string) => Promise<SharedChannel[]>;
   shareChannelWithAlliance: (allianceId: string, channelId: string, includeDescendants?: boolean) => Promise<void>;
   unshareChannelFromAlliance: (allianceId: string, channelId: string) => Promise<void>;
-  /** `GET /alliances/{id}`: the member hubs with the day each joined, and the people switch. */
+  /** `GET /alliances/{id}`: the member hubs with the day each joined. */
   getAlliance: (allianceId: string) => Promise<AllianceDetail>;
   /** This hub's own key, which tells it apart among the members. */
   ownHubKey: () => Promise<string>;
-  /** The alliance-wide people switch; present only on a hub with
-   *  `alliance.people`. The hub refuses it to anyone who cannot manage the alliance. */
-  setAlliancePeopleVisible?: (allianceId: string, visible: boolean) => Promise<void>;
   /** Admin-initiated direct push to another hub's federation endpoint. */
   sendAlliancePushInvite?: (allianceId: string, targetHubUrl: string, ownHubUrl: string, message: string | null) => Promise<void>;
   /** Mints a signed invite token for this alliance — paired client-side with
@@ -93,8 +90,6 @@ export function AlliancesSection({ activeHubUrl, hubName, channels, actions, man
   const [joinCode, setJoinCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [peopleSaved, setPeopleSaved] = useState<Record<string, boolean>>({});
-  const [peopleDraft, setPeopleDraft] = useState<Record<string, boolean>>({});
   const [managersSaved, setManagersSaved] = useState<Record<string, string[]>>({});
   const [managersDraft, setManagersDraft] = useState<Record<string, string[]>>({});
   const [rolesSaved, setRolesSaved] = useState<Record<string, AllianceRole[]>>({});
@@ -103,7 +98,6 @@ export function AlliancesSection({ activeHubUrl, hubName, channels, actions, man
   const [rolesVersion, setRolesVersion] = useState(0);
 
   const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
-  const peopleChanges = Object.entries(peopleDraft).filter(([id, v]) => peopleSaved[id] !== undefined && v !== peopleSaved[id]);
   const managerChanges = Object.entries(managersDraft).filter(([id, v]) => managersSaved[id] && !sameSet(v, managersSaved[id]));
   // Per alliance, each role's fields that really differ from the saved list.
   const roleChanges = Object.entries(roleEdits).flatMap(([aid, edits]) =>
@@ -124,7 +118,7 @@ export function AlliancesSection({ activeHubUrl, hubName, channels, actions, man
   };
   useDraftSection(
     "alliances",
-    peopleChanges.length + managerChanges.length + roleChangeCount,
+    managerChanges.length + roleChangeCount,
     async () => {
       if (actions.roles) {
         for (const list of Object.values(rolesAdded)) {
@@ -146,33 +140,24 @@ export function AlliancesSection({ activeHubUrl, hubName, channels, actions, man
         resetRoles();
         setRolesVersion((v) => v + 1);
       }
-      for (const [id, v] of peopleChanges) {
-        await actions.setAlliancePeopleVisible!(id, v);
-        setPeopleSaved((s) => ({ ...s, [id]: v }));
-      }
       for (const [id, next] of managerChanges) {
         const before = managersSaved[id];
         for (const role of next.filter((r) => !before.includes(r))) await actions.grantAllianceManager!(id, role);
         for (const role of before.filter((r) => !next.includes(r))) await actions.revokeAllianceManager!(id, role);
         setManagersSaved((s) => ({ ...s, [id]: next }));
       }
-      setPeopleDraft({});
       setManagersDraft({});
     },
     () => {
-      setPeopleDraft({});
       setManagersDraft({});
       resetRoles();
     },
   );
 
   const draftFor = (id: string): AllianceDraft => ({
-    people: peopleDraft[id] ?? peopleSaved[id],
-    setPeople: (v) => setPeopleDraft((d) => ({ ...d, [id]: v })),
     managers: managersDraft[id] ?? managersSaved[id],
     setManagers: (ids) => setManagersDraft((d) => ({ ...d, [id]: ids })),
-    onLoaded: (people, managers) => {
-      if (people !== null) setPeopleSaved((s) => ({ ...s, [id]: people }));
+    onLoaded: (managers) => {
       if (managers) setManagersSaved((s) => ({ ...s, [id]: managers.map((m) => m.role_id) }));
     },
     roles: {

@@ -29,7 +29,9 @@ const trimToNull = (s: string) => {
  * degrade gracefully when omitted: no `listRoleCategories` → flat role list;
  * no `saveMyProfile` → view-only own-profile fields. */
 export interface UserProfileCardActions {
-  getUserProfile: (pubkey: string) => Promise<UserProfile>;
+  /** `channelId` is the channel the person was met in: it is how someone from
+   *  an allied hub is found. */
+  getUserProfile: (pubkey: string, channelId?: string) => Promise<UserProfile>;
   /** Moderator's Unban on a former member's card. Omit unless the viewer may unban. */
   unbanUser?: (pubkey: string) => Promise<void>;
   listRoleCategories?: (hubId: string) => Promise<RoleCategory[]>;
@@ -71,10 +73,18 @@ interface Props {
   myPubkey?: string | null;
   activeHubId?: string | null;
   actions: UserProfileCardActions;
+  /** The channel the card was opened from. */
+  channelId?: string;
+  /** The hub they are a member of, when it is not the open one. */
+  fromHub?: string | null;
+  /** The alliance role the shared channel lists them under. */
+  allianceRole?: string | null;
   onClose: () => void;
   /** Resolves a key to a member's name, for "by whom" on a former member's card. */
   memberName?: (pubkey: string) => string | null;
   onStartConversation?: (pubkey: string) => void;
+  /** Why a message cannot be sent now: the button shows disabled with it. */
+  messageUnavailable?: string;
 }
 
 // Categories rarely change and are shared by every profile card opened
@@ -94,7 +104,7 @@ function loadRoleCategories(hubId: string, listRoleCategories: (hubId: string) =
   return cached;
 }
 
-export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClose, memberName, onStartConversation }: Props) {
+export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, channelId, fromHub, allianceRole, onClose, memberName, onStartConversation, messageUnavailable }: Props) {
   useCloseOnEscape(onClose);
   const { t } = useTranslation();
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -160,7 +170,7 @@ export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClos
   }
 
   useEffect(() => {
-    actions.getUserProfile(pubkey)
+    actions.getUserProfile(pubkey, channelId)
       .then(setProfile)
       .catch((e) => setError(String(e)));
     if (activeHubId && actions.listRoleCategories) {
@@ -255,17 +265,26 @@ export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClos
               >
                 {pubkey.slice(0, 16)}…{pubkey.slice(-8)}
               </div>
+              {fromHub && <div className="muted" style={{ fontSize: "var(--text-sm)" }}>{t("user.profile.from_hub", { hub: fromHub })}</div>}
+              {allianceRole && <div className="muted" style={{ fontSize: "var(--text-sm)" }}>{t("user.profile.alliance_role", { role: allianceRole })}</div>}
               {profile.crest && <div className="profile-card-crest"><CrestMark crest={profile.crest} size={24} /></div>}
             </div>
 
             {onStartConversation && myPubkey !== pubkey && (
               <button
                 className="btn-primary"
+                disabled={!!messageUnavailable}
+                title={messageUnavailable}
                 onClick={() => onStartConversation(pubkey)}
               >
                 {t("user.profile.message")}
               </button>
             )}
+            {profile.unreachable_hub !== undefined ? (
+              <p role="status" className="muted" style={{ fontSize: "var(--text-sm)", margin: 0 }}>
+                {t("user.profile.hub_unreachable", { hub: profile.unreachable_hub })}
+              </p>
+            ) : (<>
             <div style={{ fontSize: "var(--text-sm)", color: "var(--text-muted)" }}>
               {t("user.profile.joined", { date: formatRelative(profile.joined_at) })}
             </div>
@@ -394,6 +413,7 @@ export function UserProfileCard({ pubkey, myPubkey, activeHubId, actions, onClos
                 )
               )}
             </div>
+            </>)}
 
             {dirty && (
               <div className="settings-row" style={{ gap: "var(--space-2)", alignItems: "center" }}>

@@ -491,3 +491,9 @@ export async function deleteSelectedRole(page: Page): Promise<void> {
   await confirmInApp(page);
   await expect(page.getByRole("button", { name: "+ New role", exact: true })).toBeVisible({ timeout: 10000 });
 }
+
+/** Opens the first camera someone else has on: everyone sees that it is on, and
+ *  its picture comes on a click. */
+export async function openTheirCamera(viewer: Page): Promise<void> {
+  await viewer.locator(".voice-tile-open-camera").first().click({ timeout: 30_000 });
+}

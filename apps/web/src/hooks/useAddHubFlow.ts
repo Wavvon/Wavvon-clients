@@ -1,11 +1,11 @@
 import { useRef, useState } from "react";
 import { startIdentityLayer } from "../platform/identityStatus";
 import type { RefObject } from "react";
-import { joinRefusalKey, parseHubInput } from "@wavvon/core";
+import { hubOfChannel, joinRefusalKey, parseHubInput } from "@wavvon/core";
 import i18n from "@wavvon/i18n";
 import type { HubInputResult } from "@wavvon/core";
 import {
-  addHub, listHubs, previewHubInfo, previewApplication, verifyLanFingerprint,
+  addHub, getMyChannelPermissionsOn, listHubs, previewHubInfo, previewApplication, verifyLanFingerprint,
   HubApiError, ChallengeRequiredError,
 } from "@platform";
 import type { WsHandlers } from "@platform";
@@ -92,7 +92,14 @@ export function useAddHubFlow({
         void applyDeepLinkTarget(existing.hub_id, p.target);
         return;
       }
-      pendingDeepLinkTargetRef.current = p.target;
+      const target = p.target;
+      pendingDeepLinkTargetRef.current = target;
+      void hubOfChannel(hubsRef.current, target.channelId, (h, c) => getMyChannelPermissionsOn(h.hub_id, c)).then((hub) => {
+        if (!hub || pendingDeepLinkTargetRef.current !== target) return;
+        pendingDeepLinkTargetRef.current = null;
+        setShowAddHub(false);
+        void applyDeepLinkTarget(hub.hub_id, target);
+      });
     } else {
       pendingDeepLinkTargetRef.current = null;
     }

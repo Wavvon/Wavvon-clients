@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback } from "react";
+import { useContext, useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
+import { WritingOff } from "../content/WritingOff";
 import type { PostSummary, ForumTagDef, User } from "../../types";
-import { formatRelative, formatPubkey, isAllianceReadNotGranted } from "@wavvon/core";
+import { formatRelative, formatPubkey } from "@wavvon/core";
 import type { ForumActions } from "./ForumView";
 import { LockIcon, ForumIcon, SearchIcon } from "../Icons";
 import { Avatar } from "../Avatar";
@@ -26,24 +27,20 @@ interface Props {
   channelDescription?: string | null;
   canCreatePost: boolean;
   publicKey: string | null;
-  actions: Pick<ForumActions, "listPosts" | "listAlliancePosts" | "listTags">;
+  actions: Pick<ForumActions, "listPosts" | "listTags">;
   onOpenPost: (post: PostSummary) => void;
   onNewPost: () => void;
-  /** Set when this channel is a read-through alliance-shared forum, not a
-   * locally-owned one -- routes list fetches through the alliance proxy. */
-  allianceId?: string;
   users: User[];
 }
 
-export function ForumPostList({ channelId, channelName, channelDescription, canCreatePost, publicKey, actions, onOpenPost, onNewPost, allianceId, users }: Props) {
+export function ForumPostList({ channelId, channelName, channelDescription, canCreatePost, publicKey, actions, onOpenPost, onNewPost, users }: Props) {
   const { t } = useTranslation();
+  const writingOff = useContext(WritingOff);
   const [posts, setPosts] = useState<PostSummary[]>([]);
   const [cursor, setCursor] = useState<string | undefined>(undefined);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // The owning hub of an alliance forum does not let our visitors read it.
-  const [readRefused, setReadRefused] = useState(false);
   const [tags, setTags] = useState<ForumTagDef[]>([]);
   const [activeTagId, setActiveTagId] = useState<string | undefined>(undefined);
   const [layout, setLayout] = useState<ForumLayout>(readLayout);
@@ -56,34 +53,29 @@ export function ForumPostList({ channelId, channelName, channelDescription, canC
   const load = useCallback(async (replace: boolean, cur?: string, tagId?: string) => {
     setLoading(true);
     setError(null);
-    setReadRefused(false);
     try {
-      const res = allianceId
-        ? await actions.listAlliancePosts(allianceId, channelId, cur, tagId)
-        : await actions.listPosts(channelId, cur, tagId);
+      const res = await actions.listPosts(channelId, cur, tagId);
       setPosts((prev) => replace ? res.posts : [...prev, ...res.posts]);
       setCursor(res.cursor);
       setHasMore(!!res.cursor);
     } catch (e) {
-      if (allianceId && isAllianceReadNotGranted(e)) setReadRefused(true);
-      else setError(String(e));
+      setError(String(e));
     } finally {
       setLoading(false);
     }
-  }, [channelId, allianceId, actions]);
+  }, [channelId, actions]);
 
   useEffect(() => {
     void load(true, undefined, activeTagId);
   }, [load, activeTagId]);
 
   useEffect(() => {
-    if (allianceId) return;
     const onChanged = (e: Event) => {
       if ((e as CustomEvent<string>).detail === channelId) void load(true, undefined, activeTagId);
     };
     window.addEventListener(FORUM_CHANGED, onChanged);
     return () => window.removeEventListener(FORUM_CHANGED, onChanged);
-  }, [load, activeTagId, channelId, allianceId]);
+  }, [load, activeTagId, channelId]);
 
   useEffect(() => {
     if (!actions.listTags) return;
@@ -126,9 +118,7 @@ export function ForumPostList({ channelId, channelName, channelDescription, canC
             </button>
           ))}
         </div>
-        {canCreatePost && (
-          <button className="forum-new-post" onClick={onNewPost}>{t("forum.list.new_post")}</button>
-        )}
+        <button className="forum-new-post" disabled={!canCreatePost} title={writingOff ?? (canCreatePost ? undefined : t("forum.list.no_permission"))} onClick={onNewPost}>{t("forum.list.new_post")}</button>
       </div>
 
       <div className="forum-filters">
@@ -172,7 +162,7 @@ export function ForumPostList({ channelId, channelName, channelDescription, canC
         {shown.map((p) => <ForumPostRow key={p.id} post={p} users={users} layout={layout} self={!!publicKey && p.author_pubkey === publicKey} onClick={() => onOpenPost(p)} />)}
       </ul>
       {posts.length === 0 && !loading && !error && (
-        <p className="muted forum-list-note">{readRefused ? t("forum.errors.read_not_granted") : t("forum.list.empty")}</p>
+        <p className="muted forum-list-note">{t("forum.list.empty")}</p>
       )}
       {loading && <p className="muted forum-list-note">{t("forum.list.loading")}</p>}
       {hasMore && !loading && (
@@ -207,7 +197,6 @@ function ForumPostRow({ post, users, layout, self, onClick }: { post: PostSummar
   const unread = post.unread_reply_count != null && post.unread_reply_count > 0
     ? <span className="unread-badge">{t("forum.list.new_replies", { count: post.unread_reply_count })}</span>
     : null;
-  const via = post.author_hub ? <span title={post.author_hub}> · via {formatPubkey(post.author_hub)}</span> : null;
 
   return (
     <li>
@@ -226,7 +215,6 @@ function ForumPostRow({ post, users, layout, self, onClick }: { post: PostSummar
                 {tags}
                 {!post.is_deleted && authorName}
                 {formatRelative(post.last_activity_at)}
-                {via}
                 {unread}
               </span>
             </span>
@@ -244,7 +232,6 @@ function ForumPostRow({ post, users, layout, self, onClick }: { post: PostSummar
               {!post.is_deleted && avatar(22)}
               {!post.is_deleted && authorName}
               {formatRelative(post.last_activity_at)}
-              {via}
               {unread}
               <strong className="forum-post-count">{t("forum.list.replies", { count: post.reply_count })}</strong>
             </span>

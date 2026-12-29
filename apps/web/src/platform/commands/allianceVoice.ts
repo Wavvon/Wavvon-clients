@@ -7,7 +7,7 @@ import { hubCall } from "../http";
 // hub signs a grant saying "this pubkey is my member and that channel is
 // shared with us", the owning hub re-checks everything against its own view
 // and hands back a voice-only session. The SDK does all of that
-// (`joinAllianceVoice`, see platform/voiceRoom.ts); this module only mints a
+// (platform/allianceVisit.ts); this module only mints a
 // grant ahead of it, to name the hub being dialed to the user first.
 
 /** Opaque to us: only the two hubs read the payload. */

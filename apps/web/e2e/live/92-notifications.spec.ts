@@ -57,8 +57,9 @@ test("mentions, replies and role mentions count in red, survive a reload and lis
   await page.goto("/");
   await expectInHub(page);
 
-  const busy = await createChannel(page, uniqueName("busy"));
+  // First, so that a reload on an empty hub opens this one and leaves busy unread.
   const parking = await createChannel(page, uniqueName("parking"));
+  const busy = await createChannel(page, uniqueName("busy"));
   const roleName = plainName("Raiders");
   const role = await hubApi<Role>(page, "/roles", {
     method: "POST",

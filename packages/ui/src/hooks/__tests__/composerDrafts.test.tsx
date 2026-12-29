@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { usePendingFiles, type PendingFilesState, type TakenFiles } from "../usePendingFiles";
 import { useDmDrafts } from "../useDmDrafts";
 import { takeText } from "../../utils/unsentText";
-import { useAlliances, type AllianceDeps, type AlliancesReturn } from "../useAlliances";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -106,25 +105,5 @@ describe("what waits in a message box", () => {
     expect(drafts.draft.text).toBe("");
     act(() => root.render(<Probe id="anna" />));
     expect(drafts.draft.text).toBe("secret");
-  });
-});
-
-describe("useAlliances", () => {
-  it("drops the history of a channel left before it arrived", async () => {
-    const answers: Record<string, (m: unknown[]) => void> = {};
-    const deps = {
-      getChannelMessages: (_a: string, channel: string) => new Promise((r) => { answers[channel] = r; }),
-      onError: () => {},
-    } as unknown as AllianceDeps;
-    let state!: AlliancesReturn;
-    const Probe = () => { state = useAlliances(deps); return null; };
-    act(() => root.render(<Probe />));
-    const open = (id: string) =>
-      void state.selectAllianceChannel({ id: "x", name: "X" } as never, { channel_id: id } as never);
-    act(() => open("one"));
-    act(() => open("two"));
-    await act(async () => answers.two([{ id: "m2" }]));
-    await act(async () => answers.one([{ id: "m1" }]));
-    expect(state.allianceMessages.map((m) => m.id)).toEqual(["m2"]);
   });
 });

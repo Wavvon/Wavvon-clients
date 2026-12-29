@@ -150,7 +150,7 @@ export function AllianceRolesBlock({ allianceId, actions, shared, draft }: Props
         {base && (
           <SettingsListRow
             className="lk-role-row"
-            lead={<RolePill name={base.name} colour={null} />}
+            lead={<RolePill name={t("alliance.role.base")} colour={null} />}
             title={t("hub.admin.links.alliance.roles.base_title")}
             description={t("hub.admin.links.alliance.roles.base_desc")}
             extra={open === "base" ? (

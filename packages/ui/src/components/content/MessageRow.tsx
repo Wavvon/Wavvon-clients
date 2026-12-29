@@ -14,6 +14,7 @@ import {
 } from "@wavvon/core";
 import { MessageReactions } from "./MessageReactions";
 import { ReactionPicker } from "./ReactionPicker";
+import { useWritingOff } from "./WritingOff";
 import { MessageEmbeds } from "./MessageEmbeds";
 import { MessageComponents } from "./MessageComponents";
 import { LinkPreviewInMessage } from "./LinkPreviewInMessage";
@@ -37,8 +38,8 @@ import type { MentionRole } from "../../utils/roleMentions";
 import { cardText } from "../../utils/cardText";
 import { pollOfCard } from "../../utils/pollCard";
 import { markdownToPlain } from "../../utils/plainText";
-
-interface HubEmojiEntry { id: string; name: string; url: string; }
+import { alliedStickerSrc } from "../../utils/stickers";
+import type { EmojisOf } from "../../hooks/useMessageEmojis";
 
 /** Platform-calling operations a hoisted MessageRow needs — desktop wires
  * these to Tauri `invoke()`, web to its HTTP/WS `@platform` adapter.
@@ -50,8 +51,8 @@ interface HubEmojiEntry { id: string; name: string; url: string; }
 export interface MessageRowActions {
   pinMessage: (channelId: string, messageId: string) => Promise<void>;
   unpinMessage: (channelId: string, messageId: string) => Promise<void>;
-  votePoll?: (pollId: string, optionId: string) => Promise<Poll>;
-  deletePoll?: (pollId: string) => Promise<void>;
+  votePoll?: (pollId: string, optionId: string, channelId: string) => Promise<Poll>;
+  deletePoll?: (pollId: string, channelId: string) => Promise<void>;
   sendAppJoin: (appId: string, channelId: string) => void;
   fetchLinkPreview: (hubUrl: string, url: string, token?: string | null) => Promise<LinkPreview>;
   muteUser: (pubkey: string) => Promise<void>;
@@ -59,7 +60,7 @@ export interface MessageRowActions {
   /** For good, or for `seconds`. */
   banUser: (pubkey: string, seconds?: number) => Promise<void>;
   timeoutUser: (pubkey: string, seconds: number) => Promise<void>;
-  reportMessage?: (messageId: string, reason: string) => Promise<void>;
+  reportMessage?: (messageId: string, reason: string, channelId: string) => Promise<void>;
   /** Move the reader's marker back to just before this message. Absent on a
    * hub without `channels.markunread`, which would mark the channel read. */
   markUnread?: (message: Message) => Promise<void>;
@@ -97,7 +98,9 @@ interface Props {
   /** Hub custom-emoji `:name:` shortcode resolution — desktop feature web
    * lacked, so a custom emoji inserted via the composer rendered as literal
    * text instead of an image. Omit to skip substitution. */
-  hubEmojiMap?: Map<string, HubEmojiEntry>;
+  emojisOf?: EmojisOf;
+  /** Set when an allied hub owns the channel: it is who holds its stickers. */
+  ownerAllianceId?: string;
   hubBaseUrl?: string;
   displayedMessages: Message[];
   messageRowRef: (el: HTMLLIElement | null) => void;
@@ -108,6 +111,8 @@ interface Props {
   onSaveEdit: () => void;
   onCancelEdit: () => void;
   onStartEdit: (message: Message) => void;
+  /** Why the member's own messages cannot be edited now: shown disabled with it. */
+  editDisabledReason?: string;
   onDeleteMessage: (messageId: string) => void;
   onSetEditingDraft: (v: string) => void;
   onScrollToMessage: (id: string) => void;
@@ -150,7 +155,8 @@ export function MessageRow({
   sessionHubUrl,
   sessionToken,
   hideBirthdays,
-  hubEmojiMap,
+  emojisOf,
+  ownerAllianceId,
   hubBaseUrl,
   displayedMessages,
   messageRowRef,
@@ -161,6 +167,7 @@ export function MessageRow({
   onSaveEdit,
   onCancelEdit,
   onStartEdit,
+  editDisabledReason,
   onDeleteMessage,
   onSetEditingDraft,
   onScrollToMessage,
@@ -178,6 +185,7 @@ export function MessageRow({
   onPollDelete,
 }: Props) {
   const { t } = useTranslation();
+  const off = useWritingOff();
   const [reporting, setReporting] = useState(false);
   const [reportDraft, setReportDraft] = useState("");
   const [reported, setReported] = useState(false);
@@ -296,6 +304,7 @@ export function MessageRow({
       onRemindCustom={actions.remind ? () => setPickingRemind(true) : undefined}
       onPinToggle={() => void togglePin()}
       onEdit={() => onStartEdit(m)}
+      editDisabledReason={editDisabledReason}
       onDelete={() => onDeleteMessage(m.id)}
       onReport={actions.reportMessage ? () => setReporting(true) : undefined}
       onViewProfile={() => onAuthorClick(m.sender)}
@@ -352,7 +361,7 @@ export function MessageRow({
           {m.masquerade && <span className="app-badge">{t("message.via", { name: senderLabel })}</span>}
           {showBirthdayBadge && <span className="birthday-badge" title={t("message.birthday")} aria-label={t("message.birthday")}><CakeIcon size={13} /></span>}
           <span className="action-text">
-            <MessageContent content={actionText} knownNames={knownDisplayNames} myName={myDisplayName} hubEmojiMap={hubEmojiMap} hubBaseUrl={hubBaseUrl ?? activeHub?.hub_url} roles={mentionRoles} />
+            <MessageContent content={actionText} knownNames={knownDisplayNames} myName={myDisplayName} hubEmojiMap={emojisOf?.(m.sender)} hubBaseUrl={hubBaseUrl ?? activeHub?.hub_url} roles={mentionRoles} />
           </span>
           {contextMenu}{pickingRemind && <RemindAtModal onPick={remindAt} onClose={() => setPickingRemind(false)} />}
         </li>
@@ -431,15 +440,15 @@ export function MessageRow({
         ) : (
           <span className="message-main">
             <span className="message-content">
-              <MessageContent content={cardText(m.content)} knownNames={knownDisplayNames} myName={myDisplayName} hubEmojiMap={hubEmojiMap} hubBaseUrl={hubBaseUrl ?? activeHub?.hub_url} roles={mentionRoles} />
+              <MessageContent content={cardText(m.content)} knownNames={knownDisplayNames} myName={myDisplayName} hubEmojiMap={emojisOf?.(m.sender)} hubBaseUrl={hubBaseUrl ?? activeHub?.hub_url} roles={mentionRoles} />
             </span>
             {matchedPoll && actions.votePoll && actions.deletePoll && (
               <PollCard
                 poll={matchedPoll}
                 canDelete={can("messages.manage") || matchedPoll.created_by === publicKey}
-                onVote={actions.votePoll}
+                onVote={(pollId, optionId) => actions.votePoll!(pollId, optionId, m.channel_id)}
                 onUpdate={onPollUpdate}
-                onDeletePoll={actions.deletePoll}
+                onDeletePoll={(pollId) => actions.deletePoll!(pollId, m.channel_id)}
                 onDelete={onPollDelete}
               />
             )}
@@ -458,6 +467,7 @@ export function MessageRow({
               <StickerMessage
                 sticker={m.sticker}
                 hubUrl={(hubBaseUrl ?? activeHub?.hub_url) as string}
+                src={ownerAllianceId && alliedStickerSrc((hubBaseUrl ?? activeHub?.hub_url) as string, ownerAllianceId, m.sticker.sha256)}
                 actions={stickerActions}
                 onError={onError}
               />
@@ -472,7 +482,7 @@ export function MessageRow({
             )}
             <div role="toolbar" aria-label={t("message.actions.aria")} className="message-actions">
               <ReactionPicker onPick={(emoji) => onToggleReaction(m.id, emoji)} />
-              <button className="message-action" onClick={() => onSetReplyTarget(m)} title={t("message.action.reply")} aria-label={t("message.action.reply")}>
+              <button className="message-action" disabled={!!editDisabledReason} onClick={() => onSetReplyTarget(m)} title={editDisabledReason ?? t("message.action.reply")} aria-label={t("message.action.reply")}>
                 <ReplyIcon size={14} />
               </button>
               <button
@@ -487,14 +497,14 @@ export function MessageRow({
                 <button
                   className="message-action"
                   onClick={() => void togglePin()}
-                  title={pinnedMessageIds.has(m.id) ? t("message.action.unpin") : t("message.action.pin")}
+                  {...off(pinnedMessageIds.has(m.id) ? t("message.action.unpin") : t("message.action.pin"))}
                   aria-label={pinnedMessageIds.has(m.id) ? t("message.action.unpin") : t("message.action.pin")}
                 >
                   <PinIcon size={14} />
                 </button>
               )}
               {isMine && (
-                <button className="message-action" onClick={() => onStartEdit(m)} title={t("message.action.edit")} aria-label={t("message.action.edit")}>
+                <button className="message-action" disabled={!!editDisabledReason} onClick={() => onStartEdit(m)} title={editDisabledReason ?? t("message.action.edit")} aria-label={t("message.action.edit")}>
                   <EditIcon size={14} />
                 </button>
               )}
@@ -502,7 +512,7 @@ export function MessageRow({
                 <button
                   className="message-action danger"
                   onClick={() => onDeleteMessage(m.id)}
-                  title={t("message.action.delete")}
+                  {...off(t("message.action.delete"))}
                   aria-label={t("message.action.delete")}
                 >
                   <TrashIcon size={14} />
@@ -516,7 +526,7 @@ export function MessageRow({
                 ) : (
                   <button
                     className="message-action"
-                    title={t("message.report.button")}
+                    {...off(t("message.report.button"))}
                     aria-label={t("message.report.button")}
                     onClick={() => setReporting((v) => !v)}
                   >
@@ -540,7 +550,7 @@ export function MessageRow({
                   disabled={!reportDraft.trim()}
                   onClick={async () => {
                     try {
-                      await actions.reportMessage!(m.id, reportDraft.trim());
+                      await actions.reportMessage!(m.id, reportDraft.trim(), m.channel_id);
                       setReporting(false);
                       setReportDraft("");
                       setReported(true);
@@ -620,7 +630,7 @@ export function MessageRow({
                         {formatRelative(reply.created_at)}
                       </span>
                       <span className="message-content">
-                        <MessageContent content={reply.content} knownNames={knownDisplayNames} myName={myDisplayName} hubEmojiMap={hubEmojiMap} hubBaseUrl={hubBaseUrl ?? activeHub?.hub_url} roles={mentionRoles} />
+                        <MessageContent content={reply.content} knownNames={knownDisplayNames} myName={myDisplayName} hubEmojiMap={emojisOf?.(reply.sender)} hubBaseUrl={hubBaseUrl ?? activeHub?.hub_url} roles={mentionRoles} />
                       </span>
                     </div>
                   );

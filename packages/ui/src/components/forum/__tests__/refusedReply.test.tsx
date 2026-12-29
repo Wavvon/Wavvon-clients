@@ -29,10 +29,10 @@ function type(el: HTMLInputElement | HTMLTextAreaElement, text: string) {
 describe("what the hub refuses", () => {
   beforeAll(async () => { await initI18n("en"); });
 
-  async function reply(allianceId?: string) {
+  async function reply() {
     const refuse = () => Promise.reject(new Error("403:Missing permission: messages.send"));
-    const actions = { getPost: async () => ({ ...POST }), getAlliancePost: async () => ({ ...POST }), createReply: refuse, createAllianceReply: refuse, markPostRead: async () => {} } as unknown as ForumActions;
-    const m = await mount(<ForumPostDetail postId="p1" channelId="f1" publicKey={null} isAdmin={false} canManagePosts={false} actions={actions} onBack={() => {}} allianceId={allianceId} users={[]} />);
+    const actions = { getPost: async () => ({ ...POST }), createReply: refuse, markPostRead: async () => {} } as unknown as ForumActions;
+    const m = await mount(<ForumPostDetail postId="p1" channelId="f1" publicKey={null} isAdmin={false} canManagePosts={false} actions={actions} onBack={() => {}} users={[]} />);
     const box = () => m.host.querySelector<HTMLTextAreaElement>(".forum-reply-composer textarea")!;
     await act(async () => { type(box(), "my long answer"); });
     await act(async () => { m.host.querySelector<HTMLButtonElement>(".forum-reply-send")!.click(); });
@@ -47,8 +47,14 @@ describe("what the hub refuses", () => {
     expect(seen.error).toBe(i18n.t("errors.hub.missing_permission", { permission: i18n.t("hub.admin.roles.perm.messages.send") }));
   });
 
-  it("speaks of alliances only in an allied hub's forum", async () => {
-    expect((await reply("al1")).error).toBe(i18n.t("forum.errors.not_granted"));
+  it("is said before writing, when the member may not reply", async () => {
+    const actions = { getPost: async () => ({ ...POST }), markPostRead: async () => {} } as unknown as ForumActions;
+    const m = await mount(<ForumPostDetail postId="p1" channelId="f1" publicKey={null} isAdmin={false} canManagePosts={false} canReply={false} actions={actions} onBack={() => {}} users={[]} />);
+    const box = m.host.querySelector<HTMLTextAreaElement>(".forum-reply-composer textarea")!;
+    expect(box.disabled).toBe(true);
+    expect(box.placeholder).toBe(i18n.t("composer.no_permission"));
+    expect([...m.host.querySelectorAll<HTMLButtonElement>(".forum-reply-toolbar button")].every((b) => b.disabled)).toBe(true);
+    m.done();
   });
 
   it("is not a search that found nothing", async () => {

@@ -663,6 +663,12 @@
           "markdownDescription": "Enables the close_pip_window command without any pre-configured scope."
         },
         {
+          "description": "Enables the close_visit command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-close-visit",
+          "markdownDescription": "Enables the close_visit command without any pre-configured scope."
+        },
+        {
           "description": "Enables the connection_stats command without any pre-configured scope.",
           "type": "string",
           "const": "allow-connection-stats",
@@ -1167,6 +1173,12 @@
           "markdownDescription": "Enables the get_cert_settings command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_channel_members command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-channel-members",
+          "markdownDescription": "Enables the get_channel_members command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_channel_permissions command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-channel-permissions",
@@ -1261,6 +1273,12 @@
           "type": "string",
           "const": "allow-get-messages",
           "markdownDescription": "Enables the get_messages command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_my_channel_permissions command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-my-channel-permissions",
+          "markdownDescription": "Enables the get_my_channel_permissions command without any pre-configured scope."
         },
         {
           "description": "Enables the get_my_public_key command without any pre-configured scope.",
@@ -1491,16 +1509,16 @@
           "markdownDescription": "Enables the list_accounts command without any pre-configured scope."
         },
         {
+          "description": "Enables the list_alliance_emojis command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-alliance-emojis",
+          "markdownDescription": "Enables the list_alliance_emojis command without any pre-configured scope."
+        },
+        {
           "description": "Enables the list_alliance_events command without any pre-configured scope.",
           "type": "string",
           "const": "allow-list-alliance-events",
           "markdownDescription": "Enables the list_alliance_events command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the list_alliance_people command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-list-alliance-people",
-          "markdownDescription": "Enables the list_alliance_people command without any pre-configured scope."
         },
         {
           "description": "Enables the list_alliance_polls command without any pre-configured scope.",
@@ -1855,6 +1873,12 @@
           "type": "string",
           "const": "allow-open-pip-window",
           "markdownDescription": "Enables the open_pip_window command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the open_visit command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-visit",
+          "markdownDescription": "Enables the open_visit command without any pre-configured scope."
         },
         {
           "description": "Enables the pairing_cancel command without any pre-configured scope.",
@@ -2259,6 +2283,12 @@
           "markdownDescription": "Enables the respond_to_alliance_invite command without any pre-configured scope."
         },
         {
+          "description": "Enables the retry_saved_hub command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-retry-saved-hub",
+          "markdownDescription": "Enables the retry_saved_hub command without any pre-configured scope."
+        },
+        {
           "description": "Enables the retry_update_download command without any pre-configured scope.",
           "type": "string",
           "const": "allow-retry-update-download",
@@ -2443,12 +2473,6 @@
           "type": "string",
           "const": "allow-set-active-hub",
           "markdownDescription": "Enables the set_active_hub command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the set_alliance_people_visible command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-set-alliance-people-visible",
-          "markdownDescription": "Enables the set_alliance_people_visible command without any pre-configured scope."
         },
         {
           "description": "Enables the set_badge_def_hidden command without any pre-configured scope.",
@@ -3345,6 +3369,12 @@
           "markdownDescription": "Denies the close_pip_window command without any pre-configured scope."
         },
         {
+          "description": "Denies the close_visit command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-close-visit",
+          "markdownDescription": "Denies the close_visit command without any pre-configured scope."
+        },
+        {
           "description": "Denies the connection_stats command without any pre-configured scope.",
           "type": "string",
           "const": "deny-connection-stats",
@@ -3849,6 +3879,12 @@
           "markdownDescription": "Denies the get_cert_settings command without any pre-configured scope."
         },
         {
+          "description": "Denies the get_channel_members command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-channel-members",
+          "markdownDescription": "Denies the get_channel_members command without any pre-configured scope."
+        },
+        {
           "description": "Denies the get_channel_permissions command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-channel-permissions",
@@ -3943,6 +3979,12 @@
           "type": "string",
           "const": "deny-get-messages",
           "markdownDescription": "Denies the get_messages command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_my_channel_permissions command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-my-channel-permissions",
+          "markdownDescription": "Denies the get_my_channel_permissions command without any pre-configured scope."
         },
         {
           "description": "Denies the get_my_public_key command without any pre-configured scope.",
@@ -4173,16 +4215,16 @@
           "markdownDescription": "Denies the list_accounts command without any pre-configured scope."
         },
         {
+          "description": "Denies the list_alliance_emojis command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-alliance-emojis",
+          "markdownDescription": "Denies the list_alliance_emojis command without any pre-configured scope."
+        },
+        {
           "description": "Denies the list_alliance_events command without any pre-configured scope.",
           "type": "string",
           "const": "deny-list-alliance-events",
           "markdownDescription": "Denies the list_alliance_events command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the list_alliance_people command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-list-alliance-people",
-          "markdownDescription": "Denies the list_alliance_people command without any pre-configured scope."
         },
         {
           "description": "Denies the list_alliance_polls command without any pre-configured scope.",
@@ -4531,6 +4573,12 @@
           "type": "string",
           "const": "deny-open-pip-window",
           "markdownDescription": "Denies the open_pip_window command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_visit command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-visit",
+          "markdownDescription": "Denies the open_visit command without any pre-configured scope."
         },
         {
           "description": "Denies the pairing_cancel command without any pre-configured scope.",
@@ -4929,6 +4977,12 @@
           "markdownDescription": "Denies the respond_to_alliance_invite command without any pre-configured scope."
         },
         {
+          "description": "Denies the retry_saved_hub command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-retry-saved-hub",
+          "markdownDescription": "Denies the retry_saved_hub command without any pre-configured scope."
+        },
+        {
           "description": "Denies the retry_update_download command without any pre-configured scope.",
           "type": "string",
           "const": "deny-retry-update-download",
@@ -5113,12 +5167,6 @@
           "type": "string",
           "const": "deny-set-active-hub",
           "markdownDescription": "Denies the set_active_hub command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the set_alliance_people_visible command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-set-alliance-people-visible",
-          "markdownDescription": "Denies the set_alliance_people_visible command without any pre-configured scope."
         },
         {
           "description": "Denies the set_badge_def_hidden command without any pre-configured scope.",

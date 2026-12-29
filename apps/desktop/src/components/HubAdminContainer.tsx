@@ -100,11 +100,10 @@ export function HubAdminContainer({
   const crestPolicyActions = useMemo(() => (activeHubUrl ? crestPolicyActionsFor() : null), [activeHubUrl]);
   const crestEditorActions = useMemo(() => (activeHubUrl ? crestEditorActionsFor(activeHubUrl) : undefined), [activeHubUrl]);
   const inviteLandingActions = useMemo(() => (activeHubUrl ? makeInviteLandingActions(activeHubUrl) : null), [activeHubUrl]);
-  const alliancePeople = hubCaps.includes("alliance.people");
   const allianceRolesCap = hubCaps.includes("alliance.roles");
   const allianceActions = useMemo(
-    () => makeAllianceActions(activeHubUrl, alliancePeople, allianceRolesCap),
-    [activeHubUrl, alliancePeople, allianceRolesCap],
+    () => makeAllianceActions(activeHubUrl, allianceRolesCap),
+    [activeHubUrl, allianceRolesCap],
   );
   const loadDirectoryListing = useMemo(
     () => (DISCOVERY_URL && activeHubUrl ? () => loadHubDirectoryListing(DISCOVERY_URL!, activeHubUrl) : undefined),

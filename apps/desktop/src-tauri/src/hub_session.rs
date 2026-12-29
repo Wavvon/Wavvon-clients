@@ -15,17 +15,28 @@ pub(crate) async fn add_hub(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<HubInfo, String> {
-    Ok(connect_hub(hub_url, invite_code, challenge_token, None, &state, &app).await?)
+    Ok(connect_hub(
+        hub_url,
+        invite_code,
+        challenge_token,
+        None,
+        false,
+        &state,
+        &app,
+    )
+    .await?)
 }
 
 /// Sign in to a hub and seat the session. `known_hub_key` is the key a saved
 /// hub is stored under: a hub presenting another one its old key never
-/// endorsed is refused as `LoginError::HubIdentityChanged`.
+/// endorsed is refused as `LoginError::HubIdentityChanged`. With `still_saved` a
+/// hub removed while it was signing in is not seated.
 async fn connect_hub(
     hub_url: String,
     invite_code: Option<String>,
     challenge_token: Option<String>,
     known_hub_key: Option<&str>,
+    still_saved: bool,
     state: &State<'_, AppState>,
     app: &AppHandle,
 ) -> Result<HubInfo, LoginError> {
@@ -127,6 +138,10 @@ async fn connect_hub(
         }
     }
 
+    if still_saved && !load_saved_hubs().iter().any(|h| h.hub_url == hub_url) {
+        session.ws_task.abort();
+        return Err("removed while signing in".to_string().into());
+    }
     {
         let mut hubs = state.hubs.lock().unwrap();
         // The page connects again after a reload, and the hub counts sockets.
@@ -399,6 +414,7 @@ pub(crate) async fn connect_saved_hub(
         None,
         None,
         Some(&hub.hub_id),
+        false,
         state,
         app,
     )
@@ -411,69 +427,160 @@ pub(crate) async fn connect_saved_hub(
     }
 }
 
+/// Signs in to each of `saved` and files what came of it.
+enum Restored {
+    In,
+    Away(UnreachableHub),
+    Reinstalled(ReinstalledHub),
+}
+
+/// How long the start waits for every hub: once one of them is in, and while
+/// none is.
+const PATIENCE_WITH_ONE: std::time::Duration = std::time::Duration::from_secs(3);
+const PATIENCE_WITH_NONE: std::time::Duration = std::time::Duration::from_secs(6);
+
+/// Tries every saved hub at once: one that never answers must not keep the
+/// others off screen. After a while whoever is in shows, and the rest are given
+/// as away while their attempt goes on. Without `hurry` it waits for them all.
+async fn restore_hubs(
+    saved: &[SavedHub],
+    hurry: bool,
+    app: &AppHandle,
+) -> (Vec<UnreachableHub>, Vec<ReinstalledHub>) {
+    use futures_util::stream::{FuturesUnordered, StreamExt};
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let (tries, tries_app) = (saved.to_vec(), app.clone());
+    // One task, so two hubs never write the saved list at the same moment.
+    tauri::async_runtime::spawn(async move {
+        use tauri::Manager;
+        let state = tries_app.state::<AppState>();
+        let mut running: FuturesUnordered<_> = tries
+            .iter()
+            .enumerate()
+            .map(|(i, hub)| {
+                let (state, app) = (&state, &tries_app);
+                async move { (i, restore_hub(hub, state, app).await) }
+            })
+            .collect();
+        while let Some(done) = running.next().await {
+            let _ = tx.send(done);
+        }
+    });
+
+    let mut found: Vec<Option<Restored>> = saved.iter().map(|_| None).collect();
+    let start = tokio::time::Instant::now();
+    loop {
+        let until = if found.iter().any(|r| matches!(r, Some(Restored::In))) {
+            PATIENCE_WITH_ONE
+        } else {
+            PATIENCE_WITH_NONE
+        };
+        tokio::select! {
+            done = rx.recv() => match done {
+                Some((i, restored)) => found[i] = Some(restored),
+                None => break,
+            },
+            () = tokio::time::sleep_until(start + until), if hurry => break,
+        }
+    }
+    let mut unreachable = Vec::new();
+    let mut reinstalled = Vec::new();
+    for (hub, restored) in saved.iter().zip(found) {
+        match restored {
+            Some(Restored::In) => {}
+            Some(Restored::Away(away)) => unreachable.push(away),
+            Some(Restored::Reinstalled(hub)) => reinstalled.push(hub),
+            None => unreachable.push(UnreachableHub::of(hub, "no answer yet".to_string())),
+        }
+    }
+    (unreachable, reinstalled)
+}
+
+async fn restore_hub(hub: &SavedHub, state: &State<'_, AppState>, app: &AppHandle) -> Restored {
+    // A saved hub now presenting a key its old one never endorsed was
+    // reinstalled: a new hub at a familiar address. Signing in would seat
+    // us there as a stranger and file it under the old hub's name, so the
+    // SDK refuses and it is forgotten instead, offered to the member as a
+    // new hub. Any other failure (a 429 included) keeps the hub saved.
+    let (error, refused) = match connect_hub(
+        hub.hub_url.clone(),
+        None,
+        None,
+        Some(&hub.hub_id),
+        true,
+        state,
+        app,
+    )
+    .await
+    {
+        Ok(_) => return Restored::In,
+        Err(LoginError::HubIdentityChanged) => {
+            let _ = remove_hub(hub.hub_id.clone(), state.clone());
+            return Restored::Reinstalled(ReinstalledHub {
+                hub_name: hub.hub_name.clone(),
+                hub_url: hub.hub_url.clone(),
+            });
+        }
+        Err(LoginError::Refused(error)) => (error, true),
+        Err(LoginError::Failed(error)) => (error, false),
+    };
+    // A hub that no longer lets us in still answers the public read,
+    // without what it revoked, so the copy stops claiming it
+    // (Wavvon-clients#565). add_hub refreshed it on success.
+    if let (Ok(creds), Ok(path)) = (
+        crate::auth_creds::load_active_credentials(),
+        crate::certs::cert_copy_path(),
+    ) {
+        tauri::async_runtime::spawn(crate::certs::refresh_cert_copy(
+            hub.hub_url.clone(),
+            creds.cert_subject(),
+            path,
+        ));
+    }
+    Restored::Away(UnreachableHub {
+        refused,
+        ..UnreachableHub::of(hub, error)
+    })
+}
+
+/// Asks one saved hub again: it did not answer, or refused, when the app started.
+#[tauri::command]
+pub(crate) async fn retry_saved_hub(
+    hub_id: String,
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<AutoConnectResult, String> {
+    let connected = state.hubs.lock().unwrap().contains_key(&hub_id);
+    let saved: Vec<SavedHub> = load_saved_hubs()
+        .into_iter()
+        .filter(|h| h.hub_id == hub_id && !connected)
+        .collect();
+    let (unreachable, reinstalled) = restore_hubs(&saved, false, &app).await;
+    Ok(AutoConnectResult {
+        hubs: list_hubs(state),
+        unreachable,
+        reinstalled,
+    })
+}
+
 #[tauri::command]
 pub(crate) async fn auto_connect_saved(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<AutoConnectResult, String> {
     let saved = load_saved_hubs();
-    let mut unreachable = Vec::new();
-    let mut reinstalled = Vec::new();
-    for hub in &saved {
-        // A saved hub now presenting a key its old one never endorsed was
-        // reinstalled: a new hub at a familiar address. Signing in would seat
-        // us there as a stranger and file it under the old hub's name, so the
-        // SDK refuses and it is forgotten instead, offered to the member as a
-        // new hub. Any other failure (a 429 included) keeps the hub saved.
-        let (error, refused) = match connect_hub(
-            hub.hub_url.clone(),
-            None,
-            None,
-            Some(&hub.hub_id),
-            &state,
-            &app,
-        )
-        .await
-        {
-            Ok(_) => continue,
-            Err(LoginError::HubIdentityChanged) => {
-                let _ = remove_hub(hub.hub_id.clone(), state.clone());
-                reinstalled.push(ReinstalledHub {
-                    hub_name: hub.hub_name.clone(),
-                    hub_url: hub.hub_url.clone(),
-                });
-                continue;
-            }
-            Err(LoginError::Refused(error)) => (error, true),
-            Err(LoginError::Failed(error)) => (error, false),
-        };
-        {
-            // A hub that no longer lets us in still answers the public read,
-            // without what it revoked, so the copy stops claiming it
-            // (Wavvon-clients#565). add_hub refreshed it on success.
-            if let (Ok(creds), Ok(path)) = (
-                crate::auth_creds::load_active_credentials(),
-                crate::certs::cert_copy_path(),
-            ) {
-                tauri::async_runtime::spawn(crate::certs::refresh_cert_copy(
-                    hub.hub_url.clone(),
-                    creds.cert_subject(),
-                    path,
-                ));
-            }
-            unreachable.push(UnreachableHub {
-                refused,
-                ..UnreachableHub::of(hub, error)
-            });
-        }
-    }
+    let (unreachable, reinstalled) = restore_hubs(&saved, true, &app).await;
 
-    if let Some(persisted) = load_active_hub_id() {
+    // Not whichever answered first.
+    let opened = {
         let hubs = state.hubs.lock().unwrap();
-        if hubs.contains_key(&persisted) {
-            drop(hubs);
-            *state.active_hub.lock().unwrap() = Some(persisted);
-        }
+        load_active_hub_id()
+            .into_iter()
+            .chain(saved.into_iter().map(|h| h.hub_id))
+            .find(|id| hubs.contains_key(id))
+    };
+    if opened.is_some() {
+        *state.active_hub.lock().unwrap() = opened;
     }
 
     Ok(AutoConnectResult {
@@ -536,16 +643,14 @@ pub(crate) async fn open_parked_socket(
     Ok(())
 }
 
-/// The base URL of a connected hub. Never the session token: the webview's
-/// own sockets take a URL from `get_hub_socket_url` instead.
+/// The base URL of a connected hub, or of a visited one. Never the session
+/// token: the webview's own sockets take a URL from `get_hub_socket_url`.
 #[tauri::command]
 pub(crate) async fn get_hub_url(
     hub_id: String,
     state: State<'_, AppState>,
 ) -> Result<String, String> {
-    let hubs = state.hubs.lock().unwrap();
-    let s = hubs.get(&hub_id).ok_or("Hub not connected")?;
-    Ok(s.hub_url.clone())
+    Ok(crate::state::link(&state, &hub_id)?.0)
 }
 
 /// The socket URL the SDK would open for this hub's session: a single-use
@@ -557,10 +662,7 @@ pub(crate) async fn get_hub_socket_url(
     hub_id: String,
     state: State<'_, AppState>,
 ) -> Result<String, String> {
-    let client = {
-        let hubs = state.hubs.lock().unwrap();
-        hubs.get(&hub_id).ok_or("Hub not connected")?.client.clone()
-    };
+    let (_, client, _) = crate::state::link(&state, &hub_id)?;
     client.socket_url().await.map_err(|e| e.to_string())
 }
 

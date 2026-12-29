@@ -42,6 +42,9 @@ interface Props {
   /** Highest priority among the viewer's own roles; only lower-priority roles are assignable (matches the hub guard). */
   myMaxPriority?: number;
   blockedUsers?: Set<string>;
+  /** The open hub: someone of another hub is a visitor here, with no
+   *  membership a kick could end. */
+  activeHubId: string | null;
   position: { x: number; y: number };
   actions: UserContextMenuActions;
   onClose: () => void;
@@ -55,7 +58,7 @@ interface Props {
 
 export function UserContextMenu({
   user, publicKey, can, canManageRoles, myMaxPriority, blockedUsers,
-  position, actions, onClose, onToast, onError = onToast, onRolesChanged,
+  activeHubId, position, actions, onClose, onToast, onError = onToast, onRolesChanged,
 }: Props) {
   const { t } = useTranslation();
   const pubkey = user.public_key;
@@ -69,6 +72,7 @@ export function UserContextMenu({
   const [history, setHistory] = useState<MemberHistoryEntry[]>([]);
   const isSelf = pubkey === publicKey;
   const former = user.former === true;
+  const visitor = !!user.hub_public_key && user.hub_public_key !== activeHubId;
   const canMute = !isSelf && !former && can("moderation.mute");
   const canKick = !isSelf && !former && can("moderation.kick");
   const canBan = !isSelf && can("moderation.ban.permanent");
@@ -337,7 +341,12 @@ export function UserContextMenu({
                 onBan={(seconds) => actions.banUser(pubkey, seconds)}
               />
             )}
-            {canKick && <button className="context-menu-item danger" onClick={handleKick}>{t("message.ctx.kick")}</button>}
+            {canKick && (
+              <button className="context-menu-item danger" disabled={visitor} title={visitor ? t("message.ctx.kick_visitor", { hub: user.hub_name ?? "" }) : undefined} onClick={handleKick}>
+                {t("message.ctx.kick")}
+                {visitor && <span> · {t("message.ctx.kick_visitor", { hub: user.hub_name ?? "" })}</span>}
+              </button>
+            )}
             {canBan && <button className="context-menu-item danger" onClick={handleBan}>{t("message.ctx.ban")}</button>}
           </>
         )}

@@ -25,6 +25,9 @@ interface Props {
    *  Loaded lazily when the Roles tab is first opened; the tab is hidden
    *  entirely when this prop is absent. */
   onListWhisperRoles?: () => Promise<Array<{ id: string; name: string }>>;
+  /** Why only the people in the room can be picked: it is an allied hub's,
+   *  which knows none of our channels and roles. */
+  roomOnlyReason?: string;
   /** Dedicated reply key ("whisper back at whoever whispered me last").
    *  Row hidden entirely when the handler is absent. */
   whisperReplyBind?: WhisperReplyBind;
@@ -46,7 +49,7 @@ export function WhisperPanel({
   voiceParticipants, voiceChannels,
   isWhispering, whisperTargets, whisperLists,
   onStartWhisper, onStopWhisper, onSaveList, onDeleteList, onClose,
-  whisperOptout, onSetWhisperOptout, onListWhisperRoles,
+  whisperOptout, onSetWhisperOptout, onListWhisperRoles, roomOnlyReason,
   whisperReplyBind, onSetWhisperReplyBind,
 }: Props) {
   const { t } = useTranslation();
@@ -128,7 +131,13 @@ export function WhisperPanel({
         {(["users", "channels", "roles", "lists"] as const)
           .filter(id => id !== "roles" || onListWhisperRoles)
           .map(id => (
-            <button key={id} className={`whisper-tab ${tab === id ? "active" : ""}`} onClick={() => setTab(id)}>
+            <button
+              key={id}
+              className={`whisper-tab ${tab === id ? "active" : ""}`}
+              onClick={() => setTab(id)}
+              disabled={!!roomOnlyReason && (id === "channels" || id === "roles")}
+              title={id === "channels" || id === "roles" ? roomOnlyReason : undefined}
+            >
               {t(`voice.whisper.tab.${id}`)}
             </button>
           ))}

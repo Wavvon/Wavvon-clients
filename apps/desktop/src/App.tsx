@@ -23,14 +23,14 @@ import type {
   LobbyStatus,
   Message,
 } from "./types";
-import { SavedMessagesModal, hubErrorText, mergeMissedMessages, notifyReminder, type SavedMessage, HubCardContext, type HubCardActions } from "@wavvon/ui";
+import { SavedMessagesModal, hubErrorText, confirmVisit, CHANNEL_ACCESS_CHANGED, CHANNEL_MEMBERS_CHANGED, CHANNEL_RESYNC, FORUM_CHANGED, notifyReminder, type SavedMessage, HubCardContext, type HubCardActions } from "@wavvon/ui";
 import { TakenKeysProvider, useKeysInUse } from "@wavvon/ui";
 import { useKeybindings, formatBinding, KEYBINDS_SETTING, type KeybindStorage } from "@wavvon/ui";
 import { useSavedList } from "./hooks/useSavedList";
 import { PendingApplication } from "./components/PendingApplication";
-import { AppLaunchCard, DiscoverPage, Lobby, type CreateEventPayload, type HubEvent, type Poll, ClockIcon, HubRefusedPanel, SettingsModal } from "@wavvon/ui";
-import { useConfirm, useNoticeToast, useVoiceKickedUx, NoticeToast, VoiceMoveMenu, VoiceMoveToast, VoiceMovePromptModal, SearchBar, homeHubMissing, identityNeedsAttention, moveChannelOptions } from "@wavvon/ui";
-import { useVoiceMoveUx, usePresenceStatus, useHubSetupWizardGate, useSoundboardChips } from "@wavvon/ui";
+import { AppLaunchCard, DiscoverPage, Lobby, type CreateEventPayload, type HubEvent, type Poll, ClockIcon, HubRefusedPanel, HubUnreachablePanel, SettingsModal } from "@wavvon/ui";
+import { useConfirm, useNoticeToast, useNameOf, useVoiceKickedUx, NoticeToast, VoiceMoveMenu, VoiceMoveToast, VoiceMovePromptModal, SearchBar, homeHubMissing, identityNeedsAttention, moveChannelOptions } from "@wavvon/ui";
+import { visitorHubUrl, useVoiceMoveUx, usePresenceStatus, useHubSetupWizardGate, useSoundboardChips } from "@wavvon/ui";
 import { WhisperToasts, ActivityPanel, useActivity, useAwaySummary, AwaySummaryNotice, folderOf, whisperActivity, type HubNotification, type MentionRole, type RoleInfo } from "@wavvon/ui";
 import type { GlobalSearchResult } from "@wavvon/ui";
 import { useWhisperReply } from "./hooks/useWhisperReply";
@@ -62,7 +62,7 @@ import {
   formatPubkey,
   buildChannelTree,
 } from "@wavvon/core";
-import { appSessionKey, channelPath, classifyHubRefusal, parseHubInput, pollOptionsOf, type HubRefusal } from "@wavvon/core";
+import { appSessionKey, canOpenChannel, channelPath, classifyHubRefusal, parseHubInput, pollOptionsOf, type HubRefusal } from "@wavvon/core";
 import { useNotificationPrefs } from "./hooks/useNotificationPrefs";
 import { useUnreadCounts, useBatchedAnnouncement, withShown } from "@wavvon/ui";
 import { unreadPersistence } from "./unreadPersistence";
@@ -78,10 +78,14 @@ import { useActiveHubLanguages } from "./hooks/useActiveHubLanguages";
 import { useDms } from "./hooks/useDms";
 import { useChannelMessages } from "./hooks/useChannelMessages";
 import { useAlliances } from "./hooks/useAlliances";
+import { openVisit, type VisitLease } from "./utils/allianceVisit";
+import { PINS_CHANGED } from "./utils/pinsChanged";
 import { useWsHandlers } from "./hooks/useWsHandlers";
 import { useUpdateBanner } from "./hooks/useUpdateBanner";
 import { useFirstNotify } from "./hooks/useFirstNotify";
 import { useRemoveHubConfirm } from "./hooks/useRemoveHubConfirm";
+import { useSelfState } from "./hooks/useSelfState";
+import { useAwayHubs, type AutoConnectResult, type ReinstalledHub } from "./hooks/useAwayHubs";
 import { useSharedHubList, type AwayHub } from "./hooks/useSharedHubList";
 import { useSlashCommands } from "./hooks/useSlashCommands";
 import { SettingsPageContainer } from "./components/SettingsPageContainer";
@@ -142,7 +146,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     unreadDms,
     setUnreadDms,
     bumpUnread,
-    clearUnread,
+    clearUnread: clearUnreadOn,
     clearHubUnread,
     seedUnreadFromServer,
   } = unreadCounts;
@@ -208,7 +212,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     while (id !== null) {
       const mode = channelNotifyMode[hubId]?.[id];
       if (mode !== undefined) return mode;
-      const ch = channels.find((c) => c.id === id);
+      const ch = allChannels.find((c) => c.id === id);
       id = ch?.parent_id ?? null;
     }
     return hubNotifyMode[hubId] ?? "all";
@@ -225,7 +229,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     while (id !== null) {
       const mode = channelNotifyMode[hubId]?.[id];
       if (mode !== undefined) return mode === "silent" ? muteDeadlines.channels[hubId]?.[id] : undefined;
-      const ch = channels.find((c) => c.id === id);
+      const ch = allChannels.find((c) => c.id === id);
       id = ch?.parent_id ?? null;
     }
     return hubNotifyMode[hubId] === "silent" ? muteDeadlines.hubs[hubId] : undefined;
@@ -237,7 +241,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   // sidebar to it; two frames so the unfolded rows exist before scrolling.
   function handleBreadcrumbCategoryClick(categoryId: string) {
     if (!activeHubId) return;
-    expandCategories(activeHubId, channelPath(channels, categoryId).slice(0, -1).map((c) => c.id));
+    expandCategories(activeHubId, channelPath(allChannels, categoryId).slice(0, -1).map((c) => c.id));
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         document.getElementById(`sidebar-node-${categoryId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -266,11 +270,32 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     setActiveHubTimezone,
     hubScope, setHubScope, lobbyHubIds,
     pingByHub,
-    handleSwitchHub,
+    handleSwitchHub: switchHub,
     handleRemoveHub,
     hubSwitches,
   } = hubLifecycle;
   useApplySavedCrest(hubs, publicKey);
+
+  // `hubs` holds the connected ones only.
+  const awayHubs = useAwayHubs(hubs, (hubId, result) => {
+    setHubs(result.hubs);
+    void offerReinstalled(result.reinstalled);
+    if (!result.hubs.some((h) => h.hub_id === hubId)) return;
+    if (activeHubIdRef.current && awayHubs.opened?.hub_id !== hubId) return;
+    void handleSwitchHub(hubId);
+  });
+  /** Whatever leads to a hub closes the panel of one that is away: once
+   *  there, or the channel left under it would show, and count as read. */
+  async function handleSwitchHub(hubId: string) {
+    const from = awayHubs.opened?.hub_id;
+    await switchHub(hubId);
+    if (from) awayHubs.close(from);
+  }
+  const listedHubs = useMemo<Hub[]>(
+    () => [...hubs, ...awayHubs.away.map((u) => ({ hub_id: u.hub_id, hub_name: u.hub_name, hub_url: u.hub_url, hub_icon: null, is_active: false }))],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [hubs, awayHubs.away.map((u) => u.hub_id).join()],
+  );
 
   // Every hub's counts come from that hub, not only the open one's, so each
   // tab shows its mentions after a restart. A failure is tried again on the
@@ -374,7 +399,16 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
 
   // Chat state
   const [channels, setChannels] = useState<Channel[]>([]);
-  useEffect(() => { channelsRef.current = channels; }, [channels]);
+  const alliances = useAlliances(activeHubId, hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? null);
+  const { alliedChannels, loadAlliances, resetAlliances, setAlliedShown } = alliances;
+  // Whatever finds, names or counts a channel takes the allies' too; what
+  // edits the hub's own tree takes `channels`.
+  const allChannels = useMemo(() => [...channels, ...alliedChannels], [channels, alliedChannels]);
+  channelsRef.current = allChannels;
+  // A member of two allied hubs has a shared channel in both: read is read.
+  function clearUnread(hubId: string, channelId: string) {
+    for (const id of new Set([hubId, ...hubs.map((h) => h.hub_id)])) clearUnreadOn(id, channelId);
+  }
 
   // First-run hub setup wizard (decisions.md 2026-07-25): shown once per hub
   // when an admin lands on an empty channel list. localStorage is fine here —
@@ -436,14 +470,13 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
 
   // Ctrl+K quick-switcher palette.
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const removeHubConfirm = useRemoveHubConfirm(handleRemoveHub);
+  const removeHubConfirm = useRemoveHubConfirm(async (hubId, leave) => {
+    await handleRemoveHub(hubId, leave);
+    awayHubs.forget(hubId);
+  });
   // Per account: App is remounted on a switch, and every account has its own hubs.
-  const [hubLayout, setHubLayout] = useSyncedHubLayout(accountId, hubs.map((h) => h.hub_id));
+  const [hubLayout, setHubLayout] = useSyncedHubLayout(accountId, listedHubs.map((h) => h.hub_id));
   const [showKeyboardShortcuts, setShowKeyboardShortcuts] = useState(false);
-
-  // Above useChannelMessages: the alliance state it wires to the composer now
-  // lives here, the way it always has on web.
-  const alliances = useAlliances(setError);
 
   const myMentionRolesRef = useRef<string[]>([]);
   myMentionRolesRef.current = myRoles.filter((r) => r.mentionable).map((r) => r.name);
@@ -456,7 +489,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     hubsRef,
     selectedChannelIdRef,
     myPresenceRef,
-    view,
+    view: awayHubs.opened ? "away" : view,
     effectiveNotifyMode,
     bumpUnread,
     clearUnread,
@@ -465,15 +498,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     clearAllTyping,
     setError,
     setToast,
-    selectedAllianceChannel: alliances.selectedAllianceChannel,
-    allianceMessages: alliances.allianceMessages,
-    setSelectedAllianceChannel: alliances.setSelectedAllianceChannel,
-    setAllianceMessages: alliances.setAllianceMessages,
-    clearSelectedAllianceChannel: alliances.clearSelectedAllianceChannel,
-    selectSharedAllianceChannel: alliances.selectAllianceChannel,
-    sendAllianceMessage: alliances.sendAllianceMessage,
-    sendAllianceVoice: alliances.sendAllianceVoice,
-    sendAllianceSticker: alliances.sendAllianceSticker,
+    openAtOwner,
   });
 
   // Keep refs in sync so useTypingIndicators sees the current channel/conv.
@@ -523,7 +548,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     setUserContextMenu(null);
     if (u.public_key === publicKey) return;
     // Our home hub may never have heard of them: say where they were met.
-    const hubUrl = hubs.find((h) => h.hub_id === activeHubId)?.hub_url;
+    const hubUrl = visitorHubUrl(u, activeHubId) ?? hubs.find((h) => h.hub_id === activeHubId)?.hub_url;
     await dms.handleStartConversation(
       u.public_key,
       hubUrl ? { hubUrl, identityId: u.public_key, displayName: u.display_name } : undefined,
@@ -536,16 +561,9 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       u.public_key,
       publicKey,
       u.display_name || formatPubkey(u.public_key),
+      visitorHubUrl(u, activeHubId),
     );
   }
-
-  const {
-    userAlliances,
-    setUserAlliances,
-    allianceChannels,
-    setAllianceChannels,
-    loadAlliances,
-  } = alliances;
 
   const [hubDropdownOpen, setHubDropdownOpen] = useState(false);
   const [showHubStreams, setShowHubStreams] = useState(false);
@@ -605,7 +623,9 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     myDisplayNameRef.current = myDisplayName;
   }, [myDisplayName]);
 
-  const voice = useVoice({ activeHubId, selectedChannel: channelMessages.selectedChannel, setError, setToast, publicKey, silencedUsers: blockedUsers });
+  const voice = useVoice({ activeHubId, selectedChannel: channelMessages.selectedChannel, setError, setToast, publicKey, ownName: myDisplayName, silencedUsers: blockedUsers, channelsRef, visitRoom });
+  const voiceLinkIdRef = useRef(voice.voiceHubId);
+  voiceLinkIdRef.current = voice.voiceHubId;
 
   useMiniAppVoiceBridge({
     voiceChannelId: voice.voiceChannelId,
@@ -630,12 +650,12 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   }, [voice.voiceChannelId, t]);
 
   const video = useVideo({
-    activeHubId,
+    linkId: voice.voiceHubId,
     voiceChannelId: voice.voiceChannelId,
     publicKey,
   });
 
-  const whisper = useWhisper({ activeHubId, voiceChannelId: voice.voiceChannelId });
+  const whisper = useWhisper({ activeHubId, voiceChannelId: voice.voiceChannelId, voiceLinkId: voice.voiceHubId });
   const soundboard = useSoundboard(voice.voiceChannelId);
   const { chipsByChannel: soundboardChipsByChannel, receiveSoundboardPlayed } = useSoundboardChips(voice.selfDeafened, blockedUsers);
   const cameras = useMemo(() => {
@@ -689,8 +709,9 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     const hubId = activeHubId;
     for (const id of ids) await invoke("set_channel_visibility", { channelId: id, shown });
     setChannels((cs) => withShown(cs, ids, shown));
+    setAlliedShown(ids, shown);
     if (hubId) for (const id of ids) setUnreadChannelShown(hubId, id, shown);
-  }, [activeHubId, setUnreadChannelShown]);
+  }, [activeHubId, setUnreadChannelShown, setAlliedShown]);
 
   // Whether the open hub has an onboarding survey, so Browse channels can
   // offer "Change my answers".
@@ -765,18 +786,20 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   // No dismiss, as on web: with no hub there is nothing else to show. Not
   // before the saved hubs are restored, and not when they were saved but
   // unreachable: that is not "no hub".
-  const [startup, setStartup] = useState<"loading" | "done" | "unreachable">("loading");
-  // Saved hubs that did not answer at startup: `hubs` holds the connected ones only.
-  const [unreachableHubs, setUnreachableHubs] = useState<AwayHub[]>([]);
-  const showWelcome = startup === "done" && hubs.length === 0;
-  const refusedAtStart = unreachableHubs.find((u) => u.refused && !hubs.some((h) => h.hub_url === u.hub_url));
+  const [startup, setStartup] = useState<"loading" | "done">("loading");
+  const showWelcome = startup === "done" && hubs.length === 0 && awayHubs.away.length === 0;
+  // The panel of a hub this device has no session with: the one opened, or
+  // with no other hub the first of them.
+  const shownAway = view === "dms" && hasActiveHub
+    ? undefined
+    : awayHubs.opened ?? (hasActiveHub ? undefined : awayHubs.away.find((u) => u.refused) ?? awayHubs.away[0]);
   const hubListReady = useSharedHubList({
     started: startup !== "loading",
     hubs,
     noHomeHub: homeHubMissing(identityStatus),
     onHubs: (list, away) => {
       setHubs(list);
-      setUnreachableHubs((prev) => [...prev, ...away]);
+      awayHubs.add(away);
       if (list.some((h) => h.hub_id === activeHubIdRef.current)) return;
       const next = list[0]?.hub_id ?? null;
       if (next) void invoke("set_active_hub", { hubId: next }).catch(() => {});
@@ -821,7 +844,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   const { routeDeepLinkRef, openTarget, pendingLinkTarget } = useDeepLink({
     hubsRef,
     activeHubId,
-    channels,
+    channels: allChannels,
     channelMessages,
     setView,
     handleSwitchHub,
@@ -829,6 +852,49 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     setInviteCode,
     setShowAddHub,
   });
+
+  /** The member is in the owning hub too, and may open the channel there:
+   *  there they are themselves, not somebody's visitor. */
+  async function openAtOwner(ch: Channel): Promise<boolean> {
+    const owner = hubs.find((h) => h.hub_id === ch.allied?.hub_public_key);
+    if (!owner) return false;
+    const theirs = await invoke<Channel[]>("list_channels", { hubUrl: owner.hub_url }).catch(() => null);
+    if (!theirs?.some((c) => c.id === ch.id)) return false;
+    await handleSwitchHub(owner.hub_id);
+    openTarget({ hubId: owner.hub_id, channelId: ch.id });
+    return true;
+  }
+
+  async function visitRoom(ch: Channel): Promise<VisitLease | "here" | null> {
+    if (await openAtOwner(ch)) return "here";
+    const allied = ch.allied!;
+    const asked = `wavvon:acct:${accountId}:wavvon.visitedHubs`;
+    return openVisit(allied.alliance_id, ch.id, () => confirmVisit(
+      { get: () => localStorage.getItem(asked), set: (raw) => localStorage.setItem(asked, raw) },
+      { publicKey: allied.hub_public_key, name: allied.hub_name },
+      ch.name,
+    ));
+  }
+
+  // Renamed or edited by someone else while it is open.
+  useEffect(() => {
+    const open = channelMessages.selectedChannel;
+    if (!open || open.allied) return;
+    const now = channels.find((c) => c.id === open.id);
+    if (now) channelMessages.setSelectedChannel(now);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [channels]);
+
+  // An ally's channel changes without being opened again: its hub goes and
+  // comes back, its roles open or close it, it stops being shared.
+  useEffect(() => {
+    const open = channelMessages.selectedChannel;
+    if (!open?.allied) return;
+    const now = alliedChannels.find((c) => c.id === open.id);
+    if (now) channelMessages.setSelectedChannel(now);
+    else channelMessages.clearSelectedChannel();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alliedChannels]);
 
   function toggleSaveMessage(m: Message) {
     const e = savedEntryFor(m);
@@ -843,7 +909,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       hub_url: hub.hub_url,
       hub_name: hub.hub_name,
       channel_id: m.channel_id,
-      channel_name: channels.find((c) => c.id === m.channel_id)?.name,
+      channel_name: allChannels.find((c) => c.id === m.channel_id)?.name,
       message_id: m.id,
       author: m.sender_name ?? undefined,
       excerpt: m.content,
@@ -897,8 +963,10 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     describe: (s) => ({ title: t("activity.away.title"), body: t("activity.away.body", { ...s }) }),
     onOpenActivity: activity.openPanel,
   });
-  const whisperName = (pk: string) => users.find((u) => u.public_key === pk)?.display_name || pk.slice(0, 8);
-  const voiceHub = hubs.find((h) => h.hub_id === voice.voiceHubId) ?? null;
+  useSelfState(voice, hubs);
+  const whisperName = useNameOf(users, voice.voicePartByChannel);
+  // An ally's room is entered from a hub of ours: that one shows we are in voice.
+  const voiceHub = hubs.find((h) => h.hub_id === (voice.voiceVisitFrom ?? voice.voiceHubId)) ?? null;
 
   const {
     showFriends,
@@ -956,11 +1024,11 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     onHubReconnected: (hubId) => {
       onHubReconnected(hubId);
       onDmHubStatus(hubId, true);
-      const openId = selectedChannelIdRef.current;
-      if (hubId !== activeHubIdRef.current || !openId) return;
-      invoke<Message[]>("get_messages", { channelId: openId }).then((fresh) => {
-        if (selectedChannelIdRef.current === openId) channelMessages.setMessages((prev) => mergeMissedMessages(prev, fresh));
-      }).catch(() => {});
+      if (hubId !== activeHubIdRef.current) return;
+      void latestRef.current.loadAlliances();
+      window.dispatchEvent(new CustomEvent(CHANNEL_ACCESS_CHANGED));
+      // What happened while the socket was down never comes over it.
+      if (selectedChannelIdRef.current) latestRef.current.resyncChannel(selectedChannelIdRef.current);
     },
     scheduleReconnect: (hubId) => {
       onDmHubStatus(hubId, false);
@@ -972,8 +1040,12 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     onParticipantLeft: voice.onParticipantLeft,
     onMicLevel: voice.onMicLevel,
     onHubErrorVoiceJoin: voice.onHubErrorVoiceJoin,
-    voiceVisitIdRef: voice.voiceVisitIdRef,
-    onVoiceVisitLost: leaveVoiceChannel,
+    voiceLinkIdRef,
+    onVoiceVisitLost: () => latestRef.current.leaveVoiceChannel(),
+    onChannelMembersChanged: (channelId) => {
+      window.dispatchEvent(new CustomEvent(CHANNEL_MEMBERS_CHANGED, { detail: channelId }));
+    },
+    onChannelResync: (channelId) => latestRef.current.resyncChannel(channelId),
     announceVoice,
     hubs,
     channelsRef,
@@ -983,18 +1055,21 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     onVoiceMove: onVoiceMovePush,
     onVoiceKicked: voiceKickedUx.onVoiceKickedPush,
     onChannelsChanged: () => {
+      window.dispatchEvent(new CustomEvent(CHANNEL_ACCESS_CHANGED));
       invoke<Channel[]>("list_channels").then(setChannels).catch(() => {});
+      void latestRef.current.loadAlliances();
     },
     onRolesChanged: () => {
       void invoke<MeInfo>("get_me").then((me) => setMyRoles(me.roles)).catch(() => {});
     },
-    onHubBrandingChanged: () => {
-      invoke<{ timezone?: string | null }>("get_hub_branding")
-        .then((b) => setActiveHubTimezone(b.timezone ?? null))
+    onHubBrandingChanged: (hubId) => {
+      invoke<{ timezone?: string | null }>("get_hub_branding", { hubId })
+        .then((b) => {
+          if (hubId === activeHubIdRef.current) setActiveHubTimezone(b.timezone ?? null);
+          // The shell has taken the hub's new name and icon from that answer.
+          return invoke<Hub[]>("list_hubs").then(setHubs);
+        })
         .catch(() => {});
-      // The hub's name/icon live in the Rust-side account store, so the
-      // sidebar entry only refreshes by re-reading the saved hub list.
-      invoke<Hub[]>("list_hubs").then(setHubs).catch(() => {});
     },
     onSoundboardPlayed: receiveSoundboardPlayed,
     onSessionLost: (hubId) => {
@@ -1019,6 +1094,16 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   // For the socket handlers, which are bound once.
   const loadHubDataRef = useRef<() => Promise<void>>(async () => {});
   loadHubDataRef.current = loadHubData;
+  const latestRef = useRef({ loadAlliances, resyncChannel, leaveVoiceChannel });
+  latestRef.current = { loadAlliances, resyncChannel, leaveVoiceChannel };
+
+  /** Reads all a channel shows again, whatever kind it is. */
+  function resyncChannel(channelId: string) {
+    if (selectedChannelIdRef.current === channelId) void channelMessages.refreshOpenChannel();
+    for (const type of [CHANNEL_RESYNC, FORUM_CHANGED, PINS_CHANGED, CHANNEL_MEMBERS_CHANGED]) {
+      window.dispatchEvent(new CustomEvent(type, { detail: channelId }));
+    }
+  }
 
   async function loadHubData() {
     const seq = ++loadSeqRef.current;
@@ -1079,6 +1164,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
         if (activeHub && !hubConnected[activeHub.hub_id]) scheduleReconnect(activeHub.hub_id);
         channelMessages.clearSelectedChannel();
         setChannels([]);
+        resetAlliances();
         setUsers([]);
         // Not the conversations: they live on the home hubs and follow the
         // person to every hub, including one that refuses them (#912).
@@ -1092,10 +1178,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
         setChannels([]);
         setUsers([]);
         void invoke<Conversation[]>("list_conversations").then(setConversations).catch(() => {});
-        channelMessages.setSelectedAllianceChannel(null);
         channelMessages.clearSelectedChannel();
-        setUserAlliances([]);
-        setAllianceChannels({});
+        resetAlliances();
         return;
       }
 
@@ -1104,7 +1188,11 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       if (activeHub) invoke("open_parked_socket", { hubId: activeHub.hub_id }).catch(() => {});
 
       invoke<{ timezone?: string | null }>("get_hub_branding")
-        .then((b) => { if (!superseded()) setActiveHubTimezone(b.timezone ?? null); })
+        .then(async (b) => {
+          // Renamed while another hub was open.
+          setHubs(await invoke<Hub[]>("list_hubs"));
+          if (!superseded()) setActiveHubTimezone(b.timezone ?? null);
+        })
         .catch(() => { if (!superseded()) setActiveHubTimezone(null); });
 
       const ch = await invoke<Channel[]>("list_channels");
@@ -1134,6 +1222,23 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
 
   const { updateStatus, dismissUpdate } = useUpdateBanner();
 
+  // Said once, and joining is the member's explicit act: adopting an
+  // unendorsed key is exactly what the Rust side refused to do.
+  async function offerReinstalled(reinstalled: ReinstalledHub[]) {
+    for (const h of reinstalled) {
+      const join = await confirmReinstalled({
+        title: t("hub.reinstalled.title", { name: h.hub_name }),
+        body: t("hub.reinstalled.body", { url: h.hub_url }),
+        confirmLabel: t("hub.reinstalled.join"),
+      });
+      if (join) {
+        setHubUrl(h.hub_url);
+        setShowAddHub(true);
+        break;
+      }
+    }
+  }
+
   // Auto-connect saved hubs on app start + load our own public key once
   useEffect(() => {
     (async () => {
@@ -1155,25 +1260,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
         } catch {}
       }
       try {
-        const { hubs: allHubs, unreachable, reinstalled } = await invoke<{
-          hubs: Hub[];
-          unreachable: AwayHub[];
-          reinstalled: { hub_name: string; hub_url: string }[];
-        }>("auto_connect_saved");
-        // Said once, and joining is the member's explicit act: adopting an
-        // unendorsed key is exactly what the Rust side refused to do.
-        for (const h of reinstalled) {
-          const join = await confirmReinstalled({
-            title: t("hub.reinstalled.title", { name: h.hub_name }),
-            body: t("hub.reinstalled.body", { url: h.hub_url }),
-            confirmLabel: t("hub.reinstalled.join"),
-          });
-          if (join) {
-            setHubUrl(h.hub_url);
-            setShowAddHub(true);
-            break;
-          }
-        }
+        const { hubs: allHubs, unreachable, reinstalled } = await invoke<AutoConnectResult>("auto_connect_saved");
+        await offerReinstalled(reinstalled);
         // A hub that could not be reached is still saved; say so rather than
         // let it vanish, and never fall back to the welcome screen for it.
         for (const h of unreachable) console.warn("Saved hub unreachable at startup:", h.hub_url, h.error);
@@ -1182,11 +1270,12 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
         if (silent.length > 0) setToast(t("app.hub_unreachable_at_start", { hub: names(silent) }));
         // With no other hub its panel shows instead.
         else if (unreachable.length > 0 && allHubs.length > 0) setToast(t("hub.refused.body", { hub: names(unreachable) }));
-        setUnreachableHubs(unreachable);
-        setStartup(unreachable.length > 0 && allHubs.length === 0 ? "unreachable" : "done");
+        awayHubs.add(unreachable);
+        setStartup("done");
         if (allHubs.length > 0) {
           setHubs(allHubs);
           const active = allHubs.find((h) => h.is_active) ?? allHubs[0];
+          if (!active.is_active) await invoke("set_active_hub", { hubId: active.hub_id });
           setActiveHubId(active.hub_id);
         }
       } catch (e) {
@@ -1197,7 +1286,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       // can be matched against the hubs this account has joined.
       try {
         const link = await invoke<string | null>("get_pending_deep_link");
-        if (link) routeDeepLinkRef.current(link, hubsRef.current);
+        if (link) void routeDeepLinkRef.current(link, hubsRef.current);
       } catch { /* no launch link */ }
       // The device layer runs on a home hub, once one is connected.
       void startIdentityLayer();
@@ -1233,10 +1322,10 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   // pane. Only fires when nothing's selected; user-driven channel
   // changes don't re-trigger because selectedChannel is set.
   useEffect(() => {
-    if (channelMessages.selectedChannel || channelMessages.selectedAllianceChannel) return;
+    if (channelMessages.selectedChannel) return;
     if (channels.length === 0) return;
     // A link is opening its own channel.
-    if (pendingLinkTarget?.hubId === activeHubId && channels.some((c) => c.id === pendingLinkTarget?.channelId)) return;
+    if (pendingLinkTarget?.hubId === activeHubId && allChannels.some((c) => c.id === pendingLinkTarget?.channelId)) return;
     // Skip categories and banner channels — pick the first interactive leaf.
     const firstLeaf = channels.find((c) => !c.is_category && c.channel_type !== "banner");
     if (firstLeaf) {
@@ -1246,7 +1335,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     // listing it would re-trigger every render. Channels is the real
     // signal we want to watch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [channels, channelMessages.selectedChannel, channelMessages.selectedAllianceChannel, pendingLinkTarget]);
+  }, [channels, channelMessages.selectedChannel, pendingLinkTarget]);
 
   // Reload data when switching hubs
   useEffect(() => {
@@ -1255,8 +1344,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     setMyRoles([]);
     setChannels([]);
     channelMessages.clearSelectedChannel();
-    channelMessages.setSelectedAllianceChannel(null);
-    channelMessages.setAllianceMessages([]);
+    resetAlliances();
     if (activeHubId) {
       loadHubData();
       const hub = hubs.find((h) => h.hub_id === activeHubId);
@@ -1284,7 +1372,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
 
   /** A hub's recovery requests waiting for its admins, in its admin page. */
   async function openRecoveryQueue(hubId: string) {
-    if (activeHubIdRef.current !== hubId) await handleSwitchHub(hubId);
+    await handleSwitchHub(hubId);
     await openHubAdmin();
     setHubAdminTab("requests");
   }
@@ -1320,11 +1408,11 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
   const silencedChannelIds = useMemo(() => {
     if (!activeHubId || !hideSilenced) return new Set<string>();
     return new Set(
-      channels
+      allChannels
         .filter((c) => !c.is_category && effectiveNotifyMode(activeHubId, c.id) === "silent")
         .map((c) => c.id)
     );
-  }, [activeHubId, hideSilenced, channels, channelNotifyMode, hubNotifyMode]);
+  }, [activeHubId, hideSilenced, allChannels, channelNotifyMode, hubNotifyMode]);
 
   const handleDragEnd = useChannelDragEnd(channels, channelTree, maxChannelDepth, setChannels, setError);
 
@@ -1392,13 +1480,18 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     whisperLists: whisper.whisperLists,
     whisperReply: whisperReplyBind,
   });
+  function openListedHub(hubId: string) {
+    if (awayHubs.away.some((u) => u.hub_id === hubId)) awayHubs.open(hubId);
+    else void handleSwitchHub(hubId);
+    setView("channels");
+  }
   useAppKeybinds({
     bindings: keybindings.bindings,
-    hubs,
-    activeHubId,
-    channels,
+    hubs: listedHubs,
+    activeHubId: shownAway?.hub_id ?? activeHubId,
+    onAwayPage: !!shownAway,
+    channels: shownAway ? [] : allChannels.filter(canOpenChannel),
     view,
-    setView,
     voice,
     channelMessages,
     unreadByChannel,
@@ -1408,7 +1501,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     setPaletteOpen,
     setShowSearchBar,
     setShowKeyboardShortcuts,
-    handleSwitchHub,
+    openHub: openListedHub,
     openSettings,
     leaveVoiceChannel,
   });
@@ -1438,6 +1531,92 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
       handleDiscoverJoin(p?.hubUrl ?? url, p?.inviteCode ?? "");
     },
   };
+
+  // A hub that refuses or holds this person back shows its panel in
+  // place of the messages, never in place of the direct messages,
+  // which follow the person to every hub (Wavvon-clients#912).
+  const hubPanel = shownAway?.refused ? (
+    <HubRefusedPanel
+      key={shownAway.hub_id}
+      hubName={shownAway.hub_name}
+      refusal={classifyHubRefusal(403, shownAway.error) ?? { kind: "other", reason: shownAway.error }}
+      onRedeemInvite={async (code) => {
+        const joined = await invoke<Hub>("add_hub", { hubUrl: shownAway.hub_url, inviteCode: code });
+        setHubs(await invoke<Hub[]>("list_hubs"));
+        // The shell too: it still has the hub that was open before.
+        await handleSwitchHub(joined.hub_id);
+      }}
+      onRemoveHub={() => removeHubConfirm.requestRemoveHub(shownAway.hub_id, listedHubs)}
+    />
+  ) : shownAway ? (
+    <HubUnreachablePanel
+      key={shownAway.hub_id}
+      hubName={shownAway.hub_name || shownAway.hub_url}
+      onRetry={() => awayHubs.retryNow(shownAway.hub_id)}
+      onRemoveHub={() => removeHubConfirm.requestRemoveHub(shownAway.hub_id, listedHubs)}
+    />
+  ) : !hasActiveHub || view === "dms" ? null : activeHubId && hubScope[activeHubId] === "lobby" && publicKey ? (
+    <Lobby
+      hubId={activeHubId}
+      hubName={hubs.find((h) => h.hub_id === activeHubId)?.hub_name ?? ""}
+      pubkeyHex={publicKey}
+      actions={{
+        getStatus: () => invoke<LobbyStatus>("lobby_status", { hubUrl: hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? "" }),
+        getWelcome: () => invoke<LobbyWelcomeInfo>("lobby_get_welcome", { hubUrl: hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? "" }),
+        submitProof: (powProof) => invoke<{ promoted: boolean; new_level: number }>("lobby_submit_proof", { hubUrl: hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? "", powProof }),
+      }}
+      onPromoted={() => {
+        setHubScope((prev) => ({ ...prev, [activeHubId]: "member" }));
+        loadHubData();
+        setToast(t("app.welcome_toast", {
+          hub: hubs.find((h) => h.hub_id === activeHubId)?.hub_name ?? t("app.the_hub"),
+        }));
+        const resolvedUrl = hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? "";
+        invoke<{ id: string } | null>("survey_current", { hubUrl: resolvedUrl })
+          .then((survey) => { if (survey) setPendingSurveyHubId(activeHubId); })
+          .catch(() => {});
+      }}
+    />
+  ) : activeHubId && refusedHubs.has(activeHubId) ? (
+    <HubRefusedPanel
+      key={activeHubId}
+      hubName={hubs.find((h) => h.hub_id === activeHubId)?.hub_name ?? ""}
+      refusal={refusedHubs.get(activeHubId)!}
+      onRedeemInvite={async (code) => {
+        // Authenticating again with the code is the redemption; the
+        // new session replaces the refused one.
+        const hubUrl = hubs.find((h) => h.hub_id === activeHubId)?.hub_url;
+        if (!hubUrl) return;
+        await invoke("add_hub", { hubUrl, inviteCode: code });
+        await loadHubData();
+      }}
+      onRemoveHub={() => removeHubConfirm.requestRemoveHub(activeHubId, hubs)}
+    />
+  ) : myApprovalStatus === "pending" ? (
+    <div className="empty-state pending-approval">
+      <div className="pending-approval-icon"><ClockIcon size={32} /></div>
+      <h1>{t("app.approval.title")}</h1>
+      <p>
+        {t("app.approval.hub_requires", {
+          hub: hubs.find((h) => h.hub_id === activeHubId)?.hub_name
+            ?? t("app.approval.this_hub"),
+        })}
+      </p>
+      <p className="muted">{t("app.approval.wait_hint")}</p>
+      <PendingApplication
+        hubUrl={hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? null}
+        refreshToken={approvalChecks}
+      />
+      <button onClick={() => { setApprovalChecks((n) => n + 1); void loadHubData(); }} className="primary">
+        {t("app.approval.check_again")}
+      </button>
+      {hubs.length > 1 && (
+        <p className="muted" style={{ marginTop: "var(--space-4)" }}>
+          {t("app.approval.switch_hint")}
+        </p>
+      )}
+    </div>
+  ) : null;
 
   return (
     <TakenKeysProvider value={keysInUse}>
@@ -1590,7 +1769,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
             }}
             hubs={hubs}
             hubsReady={startup !== "loading" && hubListReady}
-            awayHubs={unreachableHubs.filter((u) => !hubs.some((h) => h.hub_url === u.hub_url)).map((u) => u.hub_name || u.hub_url)}
+            awayHubs={awayHubs.away.map((u) => u.hub_name || u.hub_url)}
             activeHubId={activeHubId}
             publicKey={publicKey}
             blockedUsers={blockedUsers}
@@ -1606,20 +1785,20 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
         )}
           <div className="main-layout">
             <HubTopBar
-              hubs={hubs}
-              activeHubId={activeHubId}
+              hubs={listedHubs}
+              activeHubId={shownAway?.hub_id ?? activeHubId}
               view={view}
               multiHub
               layout={hubLayout}
               onLayoutChange={setHubLayout}
               unreadByHub={unreadByHub}
               noticeByHub={noticeByHub}
-              mentionsByHub={unreadCounts.mentionsByHub}
+              mentionsByChannel={unreadCounts.mentionsByChannel}
               unreadDmCount={view === "dms" ? 0 : Object.keys(unreadDms).length}
-              pingByHub={pingByHub}
+              pingByHub={{ ...pingByHub, ...Object.fromEntries(awayHubs.away.filter((u) => !u.refused).map((u) => [u.hub_id, null])) }}
               hubNotifyMode={hubNotifyMode}
               lobbyHubIds={lobbyHubIds}
-              voiceHubId={voice.voiceHubId}
+              voiceHubId={voiceHub?.hub_id ?? null}
               onSwitchToDms={() => {
                 // While the hubs are still connecting the list comes with the home hubs.
                 if (hasActiveHub) loadConversations();
@@ -1630,8 +1809,11 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
               activityOpen={activity.open}
               activityAttention={!!identityStatus?.approvals.some((a) => !a.over)}
               onBackToChannels={() => setView("channels")}
-              onSwitchHub={(hubId) => { handleSwitchHub(hubId); setView("channels"); setShowDiscover(false); }}
-              onRemoveHub={(hubId: string) => removeHubConfirm.requestRemoveHub(hubId, hubs)}
+              onSwitchHub={(hubId) => {
+                openListedHub(hubId);
+                setShowDiscover(false);
+              }}
+              onRemoveHub={(hubId: string) => removeHubConfirm.requestRemoveHub(hubId, listedHubs)}
               onSetHubNotifyMode={setHubMode}
               hubMuteUntil={notifyPrefs.muteDeadlines.hubs}
               onMuteHubUntil={(hubId, until) => setHubMode(hubId, "silent", until)}
@@ -1670,124 +1852,49 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                   />
                 ) : undefined}
               />
-            // A hub that refuses or holds this person back shows its panel in
-            // place of its channels, never in place of the direct messages,
-            // which follow the person to every hub (Wavvon-clients#912).
-            ) : !hasActiveHub && refusedAtStart ? (
-              <HubRefusedPanel
-                key={refusedAtStart.hub_id}
-                hubName={refusedAtStart.hub_name}
-                refusal={classifyHubRefusal(403, refusedAtStart.error) ?? { kind: "other", reason: refusedAtStart.error }}
-                onRedeemInvite={async (code) => {
-                  const joined = await invoke<Hub>("add_hub", { hubUrl: refusedAtStart.hub_url, inviteCode: code });
-                  setHubs(await invoke<Hub[]>("list_hubs"));
-                  setActiveHubId(joined.hub_id);
-                }}
-                onRemoveHub={() => {
-                  void invoke("remove_hub", { hubId: refusedAtStart.hub_id }).then(() => {
-                    const left = unreachableHubs.filter((u) => u.hub_id !== refusedAtStart.hub_id);
-                    setUnreachableHubs(left);
-                    if (!left.length) setStartup("done");
-                  }, (e: unknown) => setError(String(e)));
-                }}
-              />
             ) : !hasActiveHub ? (
-              startup === "loading" ? null : <div className="empty-state">
+              hubPanel ?? (startup === "loading" ? null : <div className="empty-state">
                 <p className="muted">{t("app.no_hubs")}</p>
                 <button className="primary" onClick={() => setShowAddHub(true)}>
                   {t("app.add_hub")}
                 </button>
-              </div>
-            ) : view !== "dms" && activeHubId && hubScope[activeHubId] === "lobby" && publicKey ? (
-              <Lobby
-                hubId={activeHubId}
-                hubName={hubs.find((h) => h.hub_id === activeHubId)?.hub_name ?? ""}
-                pubkeyHex={publicKey}
-                actions={{
-                  getStatus: () => invoke<LobbyStatus>("lobby_status", { hubUrl: hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? "" }),
-                  getWelcome: () => invoke<LobbyWelcomeInfo>("lobby_get_welcome", { hubUrl: hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? "" }),
-                  submitProof: (powProof) => invoke<{ promoted: boolean; new_level: number }>("lobby_submit_proof", { hubUrl: hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? "", powProof }),
-                }}
-                onPromoted={() => {
-                  setHubScope((prev) => ({ ...prev, [activeHubId]: "member" }));
-                  loadHubData();
-                  setToast(t("app.welcome_toast", {
-                    hub: hubs.find((h) => h.hub_id === activeHubId)?.hub_name ?? t("app.the_hub"),
-                  }));
-                  const resolvedUrl = hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? "";
-                  invoke<{ id: string } | null>("survey_current", { hubUrl: resolvedUrl })
-                    .then((survey) => { if (survey) setPendingSurveyHubId(activeHubId); })
-                    .catch(() => {});
-                }}
-              />
-            ) : view !== "dms" && activeHubId && refusedHubs.has(activeHubId) ? (
-              <HubRefusedPanel
-                key={activeHubId}
-                hubName={hubs.find((h) => h.hub_id === activeHubId)?.hub_name ?? ""}
-                refusal={refusedHubs.get(activeHubId)!}
-                onRedeemInvite={async (code) => {
-                  // Authenticating again with the code is the redemption; the
-                  // new session replaces the refused one.
-                  const hubUrl = hubs.find((h) => h.hub_id === activeHubId)?.hub_url;
-                  if (!hubUrl) return;
-                  await invoke("add_hub", { hubUrl, inviteCode: code });
-                  await loadHubData();
-                }}
-                onRemoveHub={() => removeHubConfirm.requestRemoveHub(activeHubId, hubs)}
-              />
-            ) : view !== "dms" && myApprovalStatus === "pending" ? (
-              <div className="empty-state pending-approval">
-                <div className="pending-approval-icon"><ClockIcon size={32} /></div>
-                <h1>{t("app.approval.title")}</h1>
-                <p>
-                  {t("app.approval.hub_requires", {
-                    hub: hubs.find((h) => h.hub_id === activeHubId)?.hub_name
-                      ?? t("app.approval.this_hub"),
-                  })}
-                </p>
-                <p className="muted">{t("app.approval.wait_hint")}</p>
-                <PendingApplication
-                  hubUrl={hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? null}
-                  refreshToken={approvalChecks}
-                />
-                <button onClick={() => { setApprovalChecks((n) => n + 1); void loadHubData(); }} className="primary">
-                  {t("app.approval.check_again")}
-                </button>
-                {hubs.length > 1 && (
-                  <p className="muted" style={{ marginTop: "var(--space-4)" }}>
-                    {t("app.approval.switch_hint")}
-                  </p>
-                )}
-              </div>
+              </div>)
             ) : (
               <>
                 <ChannelSidebarContainer
-                  onRequestRemoveHub={(hubId) => removeHubConfirm.requestRemoveHub(hubId, hubs)}
+                  hubConnected={hubConnected}
+                  onRequestRemoveHub={(hubId) => removeHubConfirm.requestRemoveHub(hubId, listedHubs)}
                   onOpenSetupTemplates={() => setShowHubSetupWizard(true)}
                   view={view}
                   soundboardChipsByChannel={soundboardChipsByChannel}
                   whisperReplyBind={whisperReplyBind}
                   onSetWhisperReplyBind={setWhisperReplyBind}
-                  channels={channels}
-                  users={users}
+                  channels={shownAway ? [] : channels}
+                  users={shownAway ? [] : users}
                   publicKey={publicKey}
-                  isAdmin={isAdmin}
-                  myRoles={myRoles}
+                  isAdmin={!shownAway && isAdmin}
+                  myRoles={shownAway ? [] : myRoles}
                   collapsedCategories={collapsedCategories}
                   onToggleCategoryCollapsed={toggleCategoryCollapsed}
                   voiceChannelNameHint={voiceChannelNameHint}
-                  setVoiceChannelNameHint={setVoiceChannelNameHint}
                   setVoiceMoveMenu={setVoiceMoveMenu}
                   hubDropdownOpen={hubDropdownOpen}
                   setHubDropdownOpen={setHubDropdownOpen}
                   hideSilenced={hideSilenced}
                   setHideSilenced={setHideSilenced}
                   silencedChannelIds={silencedChannelIds}
-                  userAlliances={userAlliances}
-                  allianceChannels={allianceChannels}
-                  channelTree={channelTree}
+                  alliedChannels={shownAway ? [] : alliedChannels}
+                  channelTree={shownAway ? [] : channelTree}
                   effectiveNotifyMode={effectiveNotifyMode}
                   clearHubFirstNotify={clearHubFirstNotify}
+                  onMarkHubRead={(hubId) => {
+                    const hubUrl = hubs.find((h) => h.hub_id === hubId)?.hub_url;
+                    for (const channelId of Object.keys(unreadCounts.unreadByChannel[hubId] ?? {})) {
+                      clearUnread(hubId, channelId);
+                      if (hubUrl) invoke("mark_channel_read", { channelId, hubUrl }).catch(() => {});
+                    }
+                    clearHubUnread(hubId);
+                  }}
                   openHubAdmin={openHubAdmin}
                   openHubAdminInvites={openHubAdminInvites}
                   setShowQuickInvite={setShowQuickInvite}
@@ -1801,8 +1908,8 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                   openVoiceSettings={() => { settingsProfile.setSettingsTab("voice"); void openSettings(); }}
                   onChooseHomeHub={homeHubMissing(identityStatus) ? () => { settingsProfile.setSettingsTab("recovery"); void openSettings(); } : undefined}
                   onDragEnd={handleDragEnd}
-                  onSetChannelShown={channelBrowse ? handleSetChannelShown : undefined}
-                  onChangeSurveyAnswers={activeHubHasSurvey && activeHubId ? () => setPendingSurveyHubId(activeHubId) : undefined}
+                  onSetChannelShown={channelBrowse && !shownAway ? handleSetChannelShown : undefined}
+                  onChangeSurveyAnswers={activeHubHasSurvey && activeHubId && !shownAway ? () => setPendingSurveyHubId(activeHubId) : undefined}
                   showWhisperPanel={showWhisperPanel}
                   setShowWhisperPanel={setShowWhisperPanel}
                   voice={voice}
@@ -1810,30 +1917,11 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                   whisper={whisper}
                   soundboard={soundboard}
                   notifyPrefs={notifyPrefs}
-                  hubLifecycle={hubLifecycle}
+                  hubLifecycle={shownAway ? { ...hubLifecycle, activeHubId: shownAway.hub_id, hubs: listedHubs } : hubLifecycle}
                   channelMessages={channelMessages}
                   unreadCounts={unreadCounts}
                   dms={dms}
                 />
-                {showSaved && (
-                  <SavedMessagesModal
-                    items={saved.list}
-                    onJump={openSavedMessage}
-                    onRemove={saved.remove}
-                    onDismissReminder={saved.dismissReminder}
-                    onClose={() => setShowSaved(false)}
-                  />
-                )}
-                {showSearchBar && (
-                  <SearchBar
-                    onSearch={(q) => invoke<GlobalSearchResult[]>("search_messages_global", { q })}
-                    onClose={() => setShowSearchBar(false)}
-                    onNavigate={(channelId, messageId) => {
-                      if (activeHubId) openTarget({ hubId: activeHubId, channelId, messageId });
-                      setShowSearchBar(false);
-                    }}
-                  />
-                )}
                 {voiceMoveToast && (
                   <VoiceMoveToast
                     channelName={voiceMoveToast.channelName}
@@ -1859,7 +1947,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                     onClose={() => setVoiceMoveMenu(null)}
                   />
                 )}
-                {channelMessages.selectedChannel && (() => {
+                {!hubPanel && channelMessages.selectedChannel && (() => {
                   const channelId = channelMessages.selectedChannel.id;
                   const cards = Array.from(activeApps.values()).filter(
                     (e) => e.channel_id === channelId
@@ -1877,13 +1965,17 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                     </div>
                   );
                 })()}
+                {hubPanel ? (
+                  <main className="content" style={{ overflow: "auto" }}>{hubPanel}</main>
+                ) : (
                 <ContentAreaContainer
+                  messageUnavailable={homeHubMissing(identityStatus) ? t("identity.needs_home_hub") : undefined}
                   cameras={cameras}
                   soundboardChipsByChannel={soundboardChipsByChannel}
-                  allianceScrollback={alliances.allianceScrollback}
-                  allianceReadRefused={alliances.allianceReadRefused}
+                  allianceChannels={alliances.allianceChannels}
+                  video={video}
                   view={view}
-                  channels={channels}
+                  channels={allChannels}
                   users={users}
                   publicKey={publicKey}
                   onBreadcrumbCategoryClick={handleBreadcrumbCategoryClick}
@@ -1924,7 +2016,27 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
                     remind: (m, at) => { const e = savedEntryFor(m); if (e) saved.remind(e, at); },
                   }}
                 />
+                )}
               </>
+            )}
+            {showSaved && (
+              <SavedMessagesModal
+                items={saved.list}
+                onJump={openSavedMessage}
+                onRemove={saved.remove}
+                onDismissReminder={saved.dismissReminder}
+                onClose={() => setShowSaved(false)}
+              />
+            )}
+            {showSearchBar && (
+              <SearchBar
+                onSearch={(q) => invoke<GlobalSearchResult[]>("search_messages_global", { q })}
+                onClose={() => setShowSearchBar(false)}
+                onNavigate={(channelId, messageId) => {
+                  if (activeHubId) openTarget({ hubId: activeHubId, channelId, messageId });
+                  setShowSearchBar(false);
+                }}
+              />
             )}
           </div>
 
@@ -1945,7 +2057,14 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
             settingsProfile.setSettingsTab("recovery");
             setShowSettings(true);
           }}
-          addHub={addHubFlow}
+          addHub={{
+            ...addHubFlow,
+            // A link to a channel is opened, on whichever joined hub shows it.
+            handleHubUrlChange: (v) => {
+              addHubFlow.handleHubUrlChange(v);
+              if (parseHubInput(v)?.target) void routeDeepLinkRef.current(v, hubsRef.current);
+            },
+          }}
           channelCrud={channelCrud}
           voice={voice}
           hubs={hubs}
@@ -1982,8 +2101,12 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
           closeHubSetupWizard={closeHubSetupWizard}
           handleHubSetupWizardComplete={handleHubSetupWizardComplete}
           paletteOpen={paletteOpen}
+          paletteChannels={allChannels.filter((c) => !c.is_category && canOpenChannel(c))}
           setPaletteOpen={setPaletteOpen}
-          onSelectChannel={channelMessages.selectChannel}
+          onSelectChannel={(channel) => {
+            awayHubs.open(null);
+            return channelMessages.selectChannel(channel);
+          }}
           userContextMenu={userContextMenu}
           setUserContextMenu={setUserContextMenu}
           blockedUsers={blockedUsers}

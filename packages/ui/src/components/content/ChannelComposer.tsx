@@ -37,6 +37,8 @@ interface Props {
   mentionQuery?: string | null;
   /** Overrides "Message #channel", for a place that is not a channel. */
   placeholder?: string;
+  /** Why nothing can be written here at all: every control shows disabled with it. */
+  disabledReason?: string;
   /** Sending is not possible right now (a DM blocked by an identity conflict). */
   sendDisabled?: boolean;
   /** Pending files stay listed but no more can be added (the place cannot
@@ -76,7 +78,8 @@ export function ChannelComposer({
   replyTarget,
   files,
   attach,
-  unsupportedReason,
+  unsupportedReason: missingReason,
+  disabledReason,
   users,
   slashSuggestions = [],
   slashSelectedIdx = 0,
@@ -96,16 +99,18 @@ export function ChannelComposer({
   onSetReplyTarget,
   onFillMention,
   onFillSlashCommand,
-  onShowPollComposer,
+  onShowPollComposer: showPollComposer,
   stickers,
   onSendVoice,
   onVoiceError,
 }: Props) {
+  const unsupportedReason = disabledReason ?? missingReason;
+  const onShowPollComposer = disabledReason ? undefined : showPollComposer;
   const { t } = useTranslation();
   const [moreOpen, setMoreOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const canSend = !sendDisabled && (inputText.trim().length > 0 || (files?.files.length ?? attach?.count ?? 0) > 0);
-  const addFiles = attachDisabled ? undefined : files ? (l: FileList | null) => files.add(l) : attach?.add;
+  const canSend = !sendDisabled && !disabledReason && (inputText.trim().length > 0 || (files?.files.length ?? attach?.count ?? 0) > 0);
+  const addFiles = attachDisabled || disabledReason ? undefined : files ? (l: FileList | null) => files.add(l) : attach?.add;
 
   function closeMore() {
     setMoreOpen(false);
@@ -265,6 +270,8 @@ export function ChannelComposer({
             <input
               ref={messageInputRef}
               type="text"
+              disabled={!!disabledReason}
+              title={disabledReason}
               value={inputText}
               onChange={(e) => {
                 if (isComposing?.current) return;
@@ -278,23 +285,24 @@ export function ChannelComposer({
               }}
               onKeyDown={onKeyDown}
               placeholder={
-                placeholder ?? (replyTarget
+                disabledReason ?? placeholder ?? (replyTarget
                   ? t("composer.placeholder.reply", { name: users.find((u) => u.public_key === replyTarget.sender)?.display_name ?? "user" })
                   : t("composer.placeholder", { channel: channelName }))
               }
             />
           </div>
           <div className="composer-actions">
-            {(files || attach) && onSendVoice ? (
+            {(files || attach) && onSendVoice && !disabledReason ? (
               <VoiceRecordButton onSend={onSendVoice} onError={onVoiceError ?? (() => {})} disabled={sendDisabled} />
             ) : unsupportedReason && (
               <VoiceRecordButton onSend={() => {}} onError={() => {}} disabledReason={unsupportedReason} />
             )}
-            {stickers ? <StickerPicker {...stickers} /> : unsupportedReason && <StickerButtonUnavailable reason={unsupportedReason} />}
+            {stickers && !disabledReason ? <StickerPicker {...stickers} /> : unsupportedReason && <StickerButtonUnavailable reason={unsupportedReason} />}
             <EmojiPicker
               hubUrl={activeHubUrl}
               buttonClassName="composer-btn"
-              shortcut
+              shortcut={!disabledReason}
+              disabledReason={disabledReason}
               loadHubEmojis={loadHubEmojis}
               onPick={(emoji) => {
                 onInputTextChange(inputText + emoji);

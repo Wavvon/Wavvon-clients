@@ -10,6 +10,7 @@ import { buildProfileEditorActions, loadDefaultProfileAsync, pullDefaultProfile 
 import { listenIdentityEvents, resetIdentityStatus } from "./identity/status";
 import { hubErrorText, PROFILE_PULL_MS, within } from "@wavvon/ui";
 import { sendIds } from "@wavvon/core";
+import { forgetVisits } from "./utils/allianceVisit";
 
 // Account switching is a key-remount, not a reload -- the desktop analogue
 // of web's AccountRoot.tsx (decisions.md "Account switching is an in-place
@@ -54,7 +55,7 @@ export default function AccountRoot() {
   useEffect(() => {
     // The shell's identity events reach the status store for whichever account is active.
     listenIdentityEvents();
-    setInPlaceSwitchHandler(({ id }) => { resetIdentityStatus(); setOnboardingExit(undefined); open(id); });
+    setInPlaceSwitchHandler(({ id }) => { resetIdentityStatus(); forgetVisits(); setOnboardingExit(undefined); open(id); });
     refresh().catch((e) => setError(String(e)));
     return () => setInPlaceSwitchHandler(null);
   }, []);

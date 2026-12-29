@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import type { RefObject } from "react";
-import { allSessions, getSession } from "@platform";
+import { hubLink } from "../platform/allianceVisit";
 import { CameraMesh } from "@wavvon/sdk";
 import { BackgroundProcessor, loadBgMode, loadBgSource } from "@wavvon/ui";
 
@@ -19,7 +19,7 @@ export interface UseVideoParams {
 // camera on/off toggle, the local/remote streams, and background-effect wiring.
 export function useVideo({ showHubError, publicKeyRef }: UseVideoParams) {
   // The room stays on the hub it was joined on while the member looks at others.
-  const videoSessionRef = useRef<{ mesh: CameraMesh; hubId: string } | null>(null);
+  const videoSessionRef = useRef<{ mesh: CameraMesh; linkId: string } | null>(null);
   // The hub pushes `video_participants` right after `voice_joined`, while the
   // session is only created once the voice transport is up. That roster was
   // dropped on every join, so a newcomer whose key sorts first, and is
@@ -33,6 +33,9 @@ export function useVideo({ showHubError, publicKeyRef }: UseVideoParams) {
   const [videoEnabled, setVideoEnabled] = useState(false);
   const [localVideoStream, setLocalVideoStream] = useState<MediaStream | null>(null);
   const [remoteVideoStreams, setRemoteVideoStreams] = useState<Map<string, MediaStream>>(new Map());
+  // Whose camera is on. Media is peer to peer and shows both sides' address,
+  // so one opens only when the member asks for it.
+  const [camerasOn, setCamerasOn] = useState<ReadonlySet<string>>(new Set());
 
   // Per-instance teardown on unmount (key-remounted account switch etc.);
   // module-level WS sessions are reset separately by AccountRoot.
@@ -46,12 +49,12 @@ export function useVideo({ showHubError, publicKeyRef }: UseVideoParams) {
 
   // Created on voice-join (camera off) so it catches the hub's
   // video_participants roster pushed at join time.
-  function createVideoSession(channelId: string, hubUrl: string) {
-    const hubId = allSessions().find((s) => s.hub_url === hubUrl)?.hub_id;
+  function createVideoSession(channelId: string, linkId: string) {
     const myPk = publicKeyRef.current;
-    if (!hubId || !myPk) return;
-    const mesh = new CameraMesh((m) => getSession(hubId)?.ws?.send(m), channelId, {
+    if (!myPk) return;
+    const mesh = new CameraMesh((m) => hubLink(linkId)?.send(m), channelId, {
       publicKey: myPk,
+      onCameras: (keys) => setCamerasOn(new Set(keys)),
       onStream: (pk, s) => setRemoteVideoStreams((prev) => new Map(prev).set(pk, s)),
       onGone: (pk) => setRemoteVideoStreams((prev) => { const n = new Map(prev); n.delete(pk); return n; }),
       onRefused: (message) => {
@@ -59,7 +62,7 @@ export function useVideo({ showHubError, publicKeyRef }: UseVideoParams) {
         showHubError("Camera: " + message);
       },
     });
-    videoSessionRef.current = { mesh, hubId };
+    videoSessionRef.current = { mesh, linkId };
     for (const m of earlyMessagesRef.current.splice(0)) handleVideoMessage(m);
   }
 
@@ -68,8 +71,13 @@ export function useVideo({ showHubError, publicKeyRef }: UseVideoParams) {
     backgroundProcessorRef.current?.stop();
     backgroundProcessorRef.current = null;
     setLocalVideoStream(null);
-    setRemoteVideoStreams(new Map());
     setVideoEnabled(false);
+  }
+
+  function watchCamera(publicKey: string, open: boolean) {
+    const mesh = videoSessionRef.current?.mesh;
+    if (open) mesh?.watch(publicKey);
+    else mesh?.unwatch(publicKey);
   }
 
   // The camera belongs to the room: leaving it, or changing it, turns it off.
@@ -77,13 +85,15 @@ export function useVideo({ showHubError, publicKeyRef }: UseVideoParams) {
     earlyMessagesRef.current = [];
     videoSessionRef.current?.mesh.dispose();
     videoSessionRef.current = null;
+    setRemoteVideoStreams(new Map());
+    setCamerasOn(new Set());
     cameraOff();
   }
 
   function handleVideoMessage(raw: Record<string, unknown>) {
     const session = videoSessionRef.current;
     if (session) {
-      if (raw._hub_id === session.hubId) void session.mesh.handle(raw);
+      if (raw._hub_id === session.linkId) void session.mesh.handle(raw);
       return;
     }
     const held = earlyMessagesRef.current;
@@ -170,6 +180,8 @@ export function useVideo({ showHubError, publicKeyRef }: UseVideoParams) {
     videoEnabled,
     localVideoStream,
     remoteVideoStreams,
+    camerasOn,
+    watchCamera,
     handleToggleVideo,
     handleStopVideo,
     handleVideoMessage,

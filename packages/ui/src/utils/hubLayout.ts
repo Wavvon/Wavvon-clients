@@ -1,3 +1,5 @@
+import type { MentionMap } from "./unreadCounts";
+
 // How a member arranges their hubs in the top bar: folders of hubs, and an
 // ordered list of what is pinned as a tab (hub ids and folder ids). Personal
 // state: it rides the synced settings, never a hub.
@@ -131,17 +133,23 @@ export interface Badge {
   unread: boolean;
 }
 
-/** Each notification counted in exactly one place: a pinned tab or the rest. */
-type Counts = Record<string, number>;
-
-export function tabBadges(layout: HubLayout, hubIds: string[], unreadByHub: Counts, mentionsByHub: Counts): { tabs: Record<string, Badge>; rest: Badge } {
+/** Each notification counted in exactly one place: a pinned tab or the rest.
+ *  A channel two allied hubs share counts once where both are. */
+export function tabBadges(layout: HubLayout, hubIds: string[], unreadByHub: Record<string, number>, mentionsByChannel: MentionMap): { tabs: Record<string, Badge>; rest: Badge } {
   const tabs: Record<string, Badge> = {};
   const rest: Badge = { mentions: 0, unread: false };
+  const seen = new Map<Badge, Set<string>>();
   for (const h of hubIds) {
     if ((unreadByHub[h] ?? 0) === 0) continue;
     const home = badgeHome(layout, h);
     const b = home ? (tabs[home] ??= { mentions: 0, unread: false }) : rest;
-    b.mentions += mentionsByHub[h] ?? 0;
+    const counted = seen.get(b) ?? new Set();
+    seen.set(b, counted);
+    for (const [channel, n] of Object.entries(mentionsByChannel[h] ?? {})) {
+      if (counted.has(channel)) continue;
+      counted.add(channel);
+      b.mentions += n;
+    }
     b.unread = true;
   }
   return { tabs, rest };

@@ -264,8 +264,8 @@ export function AppModals(p: AppModalsProps) {
             }
           }}
           onEditBanner={p.setBannerEditChannel}
-          onCreateEvent={canDo("events.create") ? (channel) => setEventComposerChannelId(channel.id) : undefined}
-          onCreatePoll={canSendMessages ? (channel) => setPollComposerChannelId(channel.id) : undefined}
+          onCreateEvent={channelCtxMenu.channel.allied || canDo("events.create") ? (channel) => setEventComposerChannelId(channel.id) : undefined}
+          onCreatePoll={channelCtxMenu.channel.allied || canSendMessages ? (channel) => setPollComposerChannelId(channel.id) : undefined}
           onRenameTempRoom={
             channelCtxMenu.channel.is_temporary && channelCtxMenu.channel.owner_pubkey === publicKey && !isAdmin
               ? (channel) => {

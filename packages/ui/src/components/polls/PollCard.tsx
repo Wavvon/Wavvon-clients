@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useWritingOff } from "../content/WritingOff";
 import type { Poll } from "../../types";
 import { CloseIcon } from "../Icons";
 import { useConfirm } from "../ConfirmDialog";
@@ -17,6 +18,7 @@ interface Props {
 
 export function PollCard({ poll, canDelete, onVote, onUpdate, onDeletePoll, onDelete }: Props) {
   const { t } = useTranslation();
+  const off = useWritingOff();
   const [voting, setVoting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { confirm, dialog } = useConfirm();
@@ -62,7 +64,7 @@ export function PollCard({ poll, canDelete, onVote, onUpdate, onDeletePoll, onDe
             className="btn-ghost"
             style={{ fontSize: "var(--text-xs)", color: "var(--danger)" }}
             onClick={handleDelete}
-            title={t("polls.card.delete")}
+            {...off(t("polls.card.delete"))}
             aria-label={t("polls.card.delete")}
           >
             <CloseIcon size={14} />
@@ -77,7 +79,8 @@ export function PollCard({ poll, canDelete, onVote, onUpdate, onDeletePoll, onDe
             <button
               key={opt.id}
               className={opt.voted ? "poll-option poll-option--voted" : "poll-option"}
-              disabled={voting !== null}
+              {...off()}
+              disabled={voting !== null || off().disabled}
               onClick={() => handleVote(opt.id)}
               style={{
                 position: "relative",

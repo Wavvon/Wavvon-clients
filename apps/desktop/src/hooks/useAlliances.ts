@@ -1,36 +1,19 @@
-import { useMemo, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useAlliances as useSharedAlliances } from "@wavvon/ui";
-import { uploadAllianceAttachment } from "../utils/uploadAttachment";
-import type { AllianceInfo, AllianceSharedChannel, Message } from "../types";
+import { readInfo } from "../utils/publicHub";
+import type { AllianceInfo, AllianceSharedChannel } from "../types";
 
-export type { SelectedAllianceChannel, AlliancesReturn } from "@wavvon/ui";
-
-// Desktop's half of the shared alliance hook: the Tauri commands, and nothing
-// else. Selection and messages used to live in useChannelMessages here — they
-// are alliance state, so they moved in with the rest of it when the two app
-// copies converged (2026-09-07).
-export function useAlliances(setError: (msg: string) => void) {
-  const onError = useRef(setError);
-  onError.current = setError;
-
-  const deps = useMemo(
-    () => ({
-      listAlliances: () => invoke<AllianceInfo[]>("list_alliances"),
-      listSharedChannels: (allianceId: string) =>
-        invoke<AllianceSharedChannel[]>("list_alliance_shared_channels", { allianceId }),
-      getChannelMessages: (allianceId: string, channelId: string, before?: string) =>
-        invoke<Message[]>("get_alliance_channel_messages", { allianceId, channelId, cursor: before }),
-      sendChannelMessage: async (id: string, allianceId: string, channelId: string, content: string, attachmentIds?: string[], stickerId?: string) => {
-        await invoke("send_alliance_channel_message", { id, allianceId, channelId, content, attachmentIds, stickerId });
-      },
-      ensureChannelSticker: (allianceId: string, channelId: string, s: { sha256: string; origin_hub_url: string; name: string }) =>
-        invoke<{ id: string }>("ensure_alliance_sticker", { allianceId, channelId, sha256: s.sha256, originHubUrl: s.origin_hub_url, name: s.name }),
-      uploadChannelFile: uploadAllianceAttachment,
-      onError: (message: string) => onError.current(message),
-    }),
-    [],
-  );
-
-  return useSharedAlliances(deps);
+/** Which alliances the open hub is in, and what they share. */
+export function useAlliances(activeHubId: string | null, hubUrl: string | null) {
+  return useSharedAlliances({
+    activeHubId,
+    // An older hub lists shared channels it cannot open like its own.
+    listAlliances: async () => {
+      if (!hubUrl) return [];
+      const { capabilities } = await readInfo<{ capabilities?: string[] }>(hubUrl);
+      return capabilities?.includes("alliance.channels") ? invoke<AllianceInfo[]>("list_alliances") : [];
+    },
+    listSharedChannels: (allianceId) =>
+      invoke<AllianceSharedChannel[]>("list_alliance_shared_channels", { allianceId }),
+  });
 }

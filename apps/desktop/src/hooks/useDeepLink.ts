@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { parseHubInput } from "@wavvon/core";
+import { invoke } from "@tauri-apps/api/core";
+import { hubOfChannel, parseHubInput } from "@wavvon/core";
 import type { Channel, Hub } from "../types";
 import type { useChannelMessages } from "./useChannelMessages";
 import type { useDms } from "./useDms";
@@ -44,12 +45,16 @@ export function useDeepLink({
     void handleSwitchHub(target.hubId);
   }
 
-  function routeDeepLink(url: string, joined: Hub[]) {
+  async function routeDeepLink(url: string, joined: Hub[]) {
     const parsed = parseHubInput(url);
     if (!parsed) return;
     const host = (u: string) => { try { return new URL(u).host.toLowerCase(); } catch { return ""; } };
-    const hub = parsed.target ? joined.find((h) => host(h.hub_url) === host(parsed.hubUrl)) : undefined;
+    const hub = parsed.target
+      ? joined.find((h) => host(h.hub_url) === host(parsed.hubUrl))
+        ?? await hubOfChannel(joined, parsed.target.channelId, (h, channelId) => invoke("get_my_channel_permissions", { channelId, hubUrl: h.hub_url }))
+      : undefined;
     if (hub && parsed.target) {
+      setShowAddHub(false);
       openTarget({
         hubId: hub.hub_id,
         channelId: parsed.target.channelId,
@@ -68,7 +73,7 @@ export function useDeepLink({
     let cancelled = false;
     let unlisten: (() => void) | null = null;
     listen<string>("join-hub-requested", (event) => {
-      routeDeepLinkRef.current(event.payload, hubsRef.current);
+      void routeDeepLinkRef.current(event.payload, hubsRef.current);
     }).then((fn) => {
       if (cancelled) fn(); else unlisten = fn;
     });

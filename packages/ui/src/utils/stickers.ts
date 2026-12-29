@@ -1,10 +1,16 @@
 import i18n from "@wavvon/i18n";
-import { isAllianceOwnerUnreachable } from "@wavvon/core";
+import { isAlliedHubUnreachable } from "@wavvon/core";
 import { stickerUrl, type SavedSticker } from "@wavvon/sdk";
 import type { Sticker } from "../types";
 
 export function stickerSrc(hubUrl: string, sha256: string): string {
   return stickerUrl(hubUrl, sha256);
+}
+
+/** A sticker in an allied channel: the hub that owns the channel holds it, and
+ *  ours passes it on. */
+export function alliedStickerSrc(hubUrl: string, allianceId: string, sha256: string): string {
+  return `${hubUrl.replace(/\/+$/, "")}/alliances/${encodeURIComponent(allianceId)}/stickers/${encodeURIComponent(sha256)}`;
 }
 
 /** Only http(s) origins become links: the URL is the hub's own record of where
@@ -90,7 +96,7 @@ export function parseHubError(e: unknown): { status: number | null; body: string
  *  never "does not exist": the origin may only be offline. */
 export function stickerErrorKey(e: unknown, ctx: StickerErrorContext = "send"): string {
   // The hub owning an alliance channel is down: not the sticker's fault.
-  if (isAllianceOwnerUnreachable(e)) return "refusal.alliance_owner_unreachable";
+  if (isAlliedHubUnreachable(e)) return "refusal.allied_hub_unreachable";
   const { status, body } = parseHubError(e);
   switch (status) {
     case 400:

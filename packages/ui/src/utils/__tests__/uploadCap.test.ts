@@ -19,13 +19,11 @@ describe("a file past the hub's upload cap (Wavvon-clients#1089)", () => {
 });
 
 describe("a shared channel's cap is its owning hub's (Wavvon-clients#1098)", () => {
-  const channels = [{ channel_id: "c1", hub_public_key: "A", hub_name: "Orbita" }];
   beforeAll(async () => { await initI18n("en"); });
-  const members = [{ hub_public_key: "A", hub_url: "https://a.example" }, { hub_public_key: "B", hub_url: "https://b.example" }];
+  const members = [{ hub_public_key: "A", hub_name: "Orbita", hub_url: "https://a.example" }, { hub_public_key: "B", hub_name: "B", hub_url: "https://b.example" }];
   it("finds the owner by the channel's hub key", () => {
-    expect(ownerHub(channels, members, "c1")).toEqual({ url: "https://a.example", name: "Orbita" });
-    expect(ownerHub(channels, members, "other")).toBeNull();
-    expect(ownerHub(channels, [], "c1")).toBeNull();
+    expect(ownerHub(members, "A")).toEqual({ url: "https://a.example", name: "Orbita" });
+    expect(ownerHub(members, "C")).toBeNull();
   });
   it("takes the smaller of the caps it knows", () => {
     expect(smallerCap(5, 2)).toBe(2);

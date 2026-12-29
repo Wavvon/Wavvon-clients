@@ -1,12 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type React from "react";
 import type { DragEndEvent } from "@dnd-kit/core";
 import { formatPubkey, hubBannerUrl } from "@wavvon/core";
 import type { Channel, TreeNode } from "@wavvon/core";
-import { ChannelSidebar, camerasOn, useConfirm } from "@wavvon/ui";
+import { ChannelSidebar, camerasOn } from "@wavvon/ui";
 import type { WhisperReplyBind } from "@wavvon/ui";
-import { listRoles, listSoundboardClips } from "@platform";
+import { getChannelMembers, listRoles, listSoundboardClips } from "@platform";
 import { activeHubLanding, activeHubSupports } from "../../platform/session";
 import { hasDraft } from "../../utils/drafts";
 import type { useVoice } from "../../hooks/useVoice";
@@ -22,7 +22,7 @@ import type { useChannelCrud } from "../../hooks/useChannelCrud";
 import type { useChannelMessages } from "../../hooks/useChannelMessages";
 import type { useHubAdmin } from "../../hooks/useHubAdmin";
 import type { SoundboardChip, UnreadCounts } from "@wavvon/ui";
-import type { AllianceSharedChannel, User } from "@shared/types";
+import type { User } from "@shared/types";
 
 type VoiceState = ReturnType<typeof useVoice>;
 type VideoState = ReturnType<typeof useVideo>;
@@ -39,6 +39,8 @@ type ChannelMessagesState = ReturnType<typeof useChannelMessages>;
 type HubAdminState = ReturnType<typeof useHubAdmin>;
 
 export interface ChannelSidebarContainerProps {
+  /** Hubs and visits by whether their socket is up. */
+  hubConnected: Record<string, boolean>;
   voice: VoiceState;
   video: VideoState;
   whisper: WhisperState;
@@ -47,6 +49,7 @@ export interface ChannelSidebarContainerProps {
   hubLifecycle: HubLifecycleState;
   onRequestRemoveHub: (hubId: string) => void;
   unreadCounts: UnreadCountsState;
+  onMarkHubRead: (hubId: string) => void;
   dms: DmsState;
   alliances: AlliancesState;
   screenShare: ScreenShareState;
@@ -90,7 +93,7 @@ export interface ChannelSidebarContainerProps {
 // (decisions.md state-access-design.md Phase 1). Also owns the two bits of
 // UI-local state (hub dropdown, whisper panel) that only this component reads.
 export function ChannelSidebarContainer({
-  voice, video, whisper, voiceMoveUx, notifyPrefs, hubLifecycle, unreadCounts, onRequestRemoveHub,
+  hubConnected, voice, video, whisper, voiceMoveUx, notifyPrefs, hubLifecycle, unreadCounts, onMarkHubRead, onRequestRemoveHub,
   dms, alliances, screenShare, channelCrud, channelMessages, hubAdmin,
   view, channels, channelTree, users, publicKey, isAdmin, canCreateInvites, canOpenHubAdmin, canOpenHubAdminInvites,
   canManageRoles, canEditChannelPermissions, canMoveMembers, canUseSoundboard, canScreenShare, canUseCamera, silencedChannelIds,
@@ -98,26 +101,29 @@ export function ChannelSidebarContainer({
   onOpenQuickInvite, onOpenSetupTemplates, onChannelContextMenu, onOpenFriends, onOpenVoiceSettings, onChooseHomeHub,
   onDragEnd, onSetChannelShown, onChangeSurveyAnswers,
 }: ChannelSidebarContainerProps) {
+  // The hub ends what we may no longer send; the capture here ends with it.
+  const lostShare = !!voice.myVoicePerms && !canScreenShare && screenShare.sharing;
+  const lostCamera = !!voice.myVoicePerms && !canUseCamera && video.videoEnabled;
+  useEffect(() => {
+    if (lostShare) screenShare.handleStopShare();
+    if (lostCamera) void video.handleToggleVideo();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lostShare, lostCamera]);
   const { t } = useTranslation();
   // Inviting and editing a channel are the same grant on the hub: channels.manage.
   const canManageChannels = canCreateInvites;
   const [hubDropdownOpen, setHubDropdownOpen] = useState(false);
   const [showWhisperPanel, setShowWhisperPanel] = useState(false);
-  // Our hub has to sign the grant, so its capability decides whether the
-  // affordance exists at all. The owning hub's half is checked when the grant
-  // is redeemed — asking every allied hub for its /info on every load would be
-  // a request storm for a button almost nobody presses.
-  const allianceVoice = activeHubSupports("voice.alliance");
   const activeHubUrl = hubLifecycle.hubs.find((h) => h.hub_id === hubLifecycle.activeHubId)?.hub_url ?? null;
 
-  const { selectedChannel, handleSelectChannel, handleSelectAllianceChannel } = channelMessages;
+  const { selectedChannel, handleSelectChannel } = channelMessages;
   const { activeHubId, hubs, activeHubTimezone, pingByHub } = hubLifecycle;
 
-  const { confirm, dialog } = useConfirm();
+  // Told live in the room we are in and in the one on screen.
+  const onScreen = selectedChannel ? voice.voicePartByChannel[selectedChannel.id] : undefined;
+  const cameraOn = new Set([...camerasOn(screenShare.hubStreams, onScreen), ...video.camerasOn]);
 
   return (
-    <>
-    {dialog}
     <ChannelSidebar
       view={view}
       activeHubId={activeHubId}
@@ -150,9 +156,7 @@ export function ChannelSidebarContainer({
       hubTimezone={activeHubTimezone}
       hideSilenced={notifyPrefs.hideSilenced}
       silencedChannelIds={silencedChannelIds}
-      userAlliances={alliances.userAlliances}
-      allianceChannels={alliances.allianceChannels}
-      selectedAllianceChannel={alliances.selectedAllianceChannel}
+      alliedChannels={alliances.alliedChannels}
       conversations={dms.conversations}
       selectedConversation={dms.selectedConversation}
       unreadDms={unreadCounts.unreadDms}
@@ -170,7 +174,7 @@ export function ChannelSidebarContainer({
       hubMuteUntil={notifyPrefs.muteDeadlines.hubs}
       onMuteHubUntil={(hubId, until) => notifyPrefs.setHubMode(hubId, "silent", until)}
       onToggleHideSilenced={notifyPrefs.toggleHideSilenced}
-      onClearHubUnread={unreadCounts.clearHubUnread}
+      onClearHubUnread={onMarkHubRead}
       onRemoveHub={onRequestRemoveHub}
       onOpenHubAdmin={() => void hubAdmin.openHubAdmin()}
       onOpenHubAdminInvites={() => { void hubAdmin.openHubAdmin(); hubAdmin.setHubAdminTab("invites"); }}
@@ -202,18 +206,6 @@ export function ChannelSidebarContainer({
           currentChannelId: channelId,
         });
       } : undefined}
-      onSelectAllianceChannel={(a, c) => handleSelectAllianceChannel(a, c as AllianceSharedChannel)}
-      onJoinAllianceVoice={allianceVoice ? (a, c) => void voice.handleAllianceVoiceJoin(
-        a.id,
-        c.channel_id,
-        // The visitor dials the owning hub directly, so its operator sees
-        // this IP. Name the address before anything is minted.
-        (ownerHubUrl, channelName) => confirm({
-          title: t("alliance.voice.confirm.title", { channel: channelName }),
-          body: t("alliance.voice.confirm.body", { hub: ownerHubUrl }),
-          confirmLabel: t("alliance.voice.confirm.join"),
-        }),
-      ) : undefined}
       onOpenFriends={onOpenFriends}
       onSelectConversation={dms.handleSelectConversation}
       onToggleSelfMute={voice.handleToggleMute}
@@ -225,7 +217,7 @@ export function ChannelSidebarContainer({
       onSetVoiceGain={voice.handleSetVoiceGain}
       inboundWhispers={whisper.inboundWhispers}
       speaking={voice.voiceActiveUsers}
-      cameraOn={camerasOn(screenShare.hubStreams)}
+      cameraOn={cameraOn}
       hasDraft={hasDraft}
       canUseSoundboard={canUseSoundboard}
       onListSoundboardClips={listSoundboardClips}
@@ -233,13 +225,17 @@ export function ChannelSidebarContainer({
       soundboardPlayingClipId={voice.soundboardPlayingClipId}
       soundboardChips={voice.voiceChannelId ? soundboardChipsByChannel[voice.voiceChannelId] ?? [] : []}
       sharing={screenShare.sharing}
-      onScreenShare={canScreenShare || screenShare.sharing ? () => {
+      onScreenShare={() => {
         if (screenShare.sharing) screenShare.handleStopShare();
         else screenShare.handleStartShare();
-      } : undefined}
-      screenShareUnavailableReason={activeHubSupports("streams.webrtc") ? undefined : t("voice.share.hub_too_old")}
+      }}
+      screenShareUnavailableReason={!activeHubSupports("streams.webrtc") ? t("voice.share.hub_too_old") : canScreenShare ? undefined : t("voice.screen_share.no_permission")}
       videoEnabled={video.videoEnabled}
-      onToggleVideo={canUseCamera || video.videoEnabled ? video.handleToggleVideo : undefined}
+      onToggleVideo={video.handleToggleVideo}
+      cameraUnavailableReason={canUseCamera ? undefined : t("voice.camera.no_permission")}
+      voiceLinkId={voice.voiceLinkId}
+      voiceLinkDown={!!voice.voiceLinkId && hubConnected[voice.voiceLinkId] === false}
+      getChannelMembers={activeHubSupports("alliance.channels") ? getChannelMembers : undefined}
       isWhispering={whisper.isWhispering}
       whisperTargets={whisper.whisperTargets}
       whisperLists={whisper.whisperLists}
@@ -256,6 +252,5 @@ export function ChannelSidebarContainer({
       whisperOptout={whisper.whisperOptout}
       onSetWhisperOptout={whisper.setWhisperOptout}
     />
-    </>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import App from "./App";
 import { getActiveAccountId, setInPlaceSwitchHandler } from "@identity/index";
 import { resetHubSessions } from "@platform";
+import { closeVisits } from "./platform/allianceVisit";
 import { sendIds } from "@wavvon/core";
 import { getScoped, setScoped } from "./utils/accountScope";
 
@@ -28,6 +29,7 @@ export default function AccountRoot() {
 
   useEffect(() => {
     setInPlaceSwitchHandler(({ id, returnTo }) => {
+      closeVisits();
       resetHubSessions();
       sendIds.keepIn(unsentIds(id));
       setPendingInitialView(returnTo);

@@ -33,7 +33,7 @@ beforeEach(() => {
 
 describe("signing in again while the socket is down", () => {
   it("keeps the socket a voice room rides, which joins the room again", async () => {
-    setCurrentRoom({ room: {} as never, hubUrl: URL });
+    setCurrentRoom({ room: {} as never, hubUrl: URL, linkId: "hub" });
     await reauthorizeHub("hub", {});
     expect(ws.close).not.toHaveBeenCalled();
     expect(getSession("hub")?.token).toBe("old");
@@ -43,7 +43,7 @@ describe("signing in again while the socket is down", () => {
     ["the room is on another hub", "https://other.example", true],
     ["the hub ended the socket", URL, false],
   ])("replaces it when %s", async (_why, hubUrl, retrying) => {
-    setCurrentRoom({ room: {} as never, hubUrl });
+    setCurrentRoom({ room: {} as never, hubUrl, linkId: "hub" });
     ws.isRetrying = () => retrying;
     await reauthorizeHub("hub", {});
     expect(ws.close).toHaveBeenCalledOnce();

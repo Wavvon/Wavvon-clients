@@ -11,7 +11,7 @@ import { RolePage } from "./RolePage";
 import { draftChangeCount, effectiveDraft, type RoleDraft } from "./roleDraft";
 import { movableRoles } from "./RoleOrderEditor";
 import { roleName } from "./peopleFormat";
-import { errorText } from "../../utils/allianceSend";
+import { errorText } from "../../utils/hubErrorText";
 import { hubErrorText } from "../../utils/hubErrorText";
 
 /** Permission ids this build ships a label for.
