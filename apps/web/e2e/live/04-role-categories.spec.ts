@@ -85,6 +85,9 @@ test("a role is dragged into a group and back out", async ({ page }) => {
     await page.mouse.move(to.x + 40, to.y + to.height / 2, { steps: 8 });
     await expect(box).toHaveClass(/over/);
     await page.mouse.up();
+    // dnd-kit swallows clicks for 50 ms after a drop, faster than any hand:
+    // the next click of the spec got lost there on CI.
+    await page.waitForTimeout(100);
   };
 
   await dragTo(cat);
