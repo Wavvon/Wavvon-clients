@@ -1439,6 +1439,12 @@
   "welcome.alliances_label": {
     "note": "Label of the alliances section of the welcome screen."
   },
+  "composer.pasted_image": {
+    "note": "File name given to a picture pasted into a message, without the extension.",
+    "placeholders": {
+      "when": "date and time of the paste, for example 2026-12-30 14.05.09"
+    }
+  },
   "errors.attachments_cap": {
     "note": "Error when the files attached to a message add up to more than the limit.",
     "placeholders": {

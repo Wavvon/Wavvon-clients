@@ -181,7 +181,7 @@ interface Props {
   onPingTyping: () => void;
   onPingDmTyping: () => void;
   onSetPendingAttachments: (items: Attachment[]) => void;
-  onAttachFiles: (files: FileList | null) => void;
+  onAttachFiles: (files: ArrayLike<File> | null) => void;
   onOpenEditDescription: (channel: Channel) => void;
   /** Shows a channel the member hid; present on hubs with `channels.browse`. */
   onShowChannel?: (channel: Channel) => void;

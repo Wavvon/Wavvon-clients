@@ -57,7 +57,7 @@ interface Props {
   dmTypingByKey: Record<string, TypingEntry>;
   messagesEndRef: React.RefObject<HTMLDivElement | null>;
   onSetPendingAttachments: (items: Attachment[]) => void;
-  onAttachFiles: (files: FileList | null) => void;
+  onAttachFiles: (files: ArrayLike<File> | null) => void;
   onInputTextChange: (v: string) => void;
   onPingDmTyping: () => void;
   onSendDm: () => void;

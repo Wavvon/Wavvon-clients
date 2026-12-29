@@ -274,6 +274,7 @@
   "channel.temp.rename_title": "Rinomina la tua stanza",
   "color_picker.apply": "Applica",
   "composer.attach": "Allega file",
+  "composer.pasted_image": "Immagine incollata {when}",
   "composer.file_too_large": "“{name}” è troppo grande: questo hub accetta file fino a {max}.",
   "composer.file_too_large_on": "“{name}” è troppo grande: {hub}, che ospita questo canale, accetta file fino a {max}.",
   "composer.create_poll": "Crea sondaggio",
