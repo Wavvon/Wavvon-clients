@@ -84,6 +84,7 @@ import { useWsHandlers } from "./hooks/useWsHandlers";
 import { useUpdateBanner } from "./hooks/useUpdateBanner";
 import { useFirstNotify } from "./hooks/useFirstNotify";
 import { useRemoveHubConfirm } from "./hooks/useRemoveHubConfirm";
+import { useSelfState } from "./hooks/useSelfState";
 import { useAwayHubs, type AutoConnectResult, type ReinstalledHub } from "./hooks/useAwayHubs";
 import { useSharedHubList, type AwayHub } from "./hooks/useSharedHubList";
 import { useSlashCommands } from "./hooks/useSlashCommands";
@@ -962,6 +963,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     describe: (s) => ({ title: t("activity.away.title"), body: t("activity.away.body", { ...s }) }),
     onOpenActivity: activity.openPanel,
   });
+  useSelfState(voice, hubs);
   const whisperName = useNameOf(users, voice.voicePartByChannel);
   // An ally's room is entered from a hub of ours: that one shows we are in voice.
   const voiceHub = hubs.find((h) => h.hub_id === (voice.voiceVisitFrom ?? voice.voiceHubId)) ?? null;

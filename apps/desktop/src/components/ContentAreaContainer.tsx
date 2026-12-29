@@ -3,7 +3,8 @@ import { camerasOn, memberActivity, useArrivedDraft, useSharedChannel, visitorHu
 import type { AlliancesReturn, ChannelMember, MessageRowActions, SoundboardChip } from "@wavvon/ui";
 import { HubStreamsPanel, liveScreenShares, typingForScope } from "@wavvon/ui";
 import { ContentArea } from "./ContentArea";
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
+import { useRoomSupports } from "../hooks/useSelfState";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { sendIds } from "@wavvon/core";
@@ -11,7 +12,6 @@ import { useHubCapabilities } from "../hooks/useHubCapabilities";
 import { useStickers } from "../hooks/useStickers";
 import { useFriendKeys } from "../hooks/useFriendKeys";
 import { saveDraft } from "../utils/drafts";
-import { isVisit } from "../utils/allianceVisit";
 import type { Channel, User, RoleInfo } from "../types";
 import type { useVoice } from "../hooks/useVoice";
 import type { useVideo } from "../hooks/useVideo";
@@ -100,27 +100,7 @@ export function ContentAreaContainer({
   const { activeHubId } = hubLifecycle;
   const caps = useHubCapabilities(hubLifecycle.hubs.find((h) => h.hub_id === activeHubId)?.hub_url ?? null);
 
-  // Tell the room our mute and deafen state (hubs with voice.mute.state).
-  // Push-to-talk mutes between key presses, which is not being muted, so a
-  // push-to-talk member reports only a deafen.
-  // The room's hub, which need not be the open one. A visit needs a hub as new
-  // as ours.
-  const voiceHubId = voice.voiceHubId;
-  const voiceCaps = useHubCapabilities(hubLifecycle.hubs.find((h) => h.hub_id === voiceHubId)?.hub_url ?? null);
-  const roomSupports = (cap: string) => (!!voiceHubId && isVisit(voiceHubId)) || voiceCaps.includes(cap);
-  const supportsSelfState = roomSupports("voice.mute.state");
-  useEffect(() => {
-    if (!voice.voiceChannelId || !voiceHubId || !supportsSelfState) return;
-    invoke("send_hub_ws_raw_to", {
-      hubId: voiceHubId,
-      payload: JSON.stringify({
-        type: "voice_self_state",
-        channel_id: voice.voiceChannelId,
-        muted: voice.voiceMode !== "ptt" && voice.selfMuted,
-        deafened: voice.selfDeafened,
-      }),
-    }).catch(() => { /* the next change resends */ });
-  }, [voice.joins, voice.voiceChannelId, voice.selfMuted, voice.selfDeafened, voice.voiceMode, voiceHubId, supportsSelfState]);
+  const roomSupports = useRoomSupports(voice.voiceHubId, hubLifecycle.hubs);
   const { selectedChannel } = channelMessages;
   const boxPlace = selectedChannel ? `channel/${selectedChannel.id}` : null;
   useArrivedDraft(

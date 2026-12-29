@@ -415,6 +415,20 @@ test.describe.serial("desktop in allied channels", () => {
     // what was saved and the palette are where they always are.
     await expect(d.locator(".voice-status-room")).toHaveText(w.voice.name);
     await expect(row(d, w.text.name)).toHaveCount(0);
+    const nora = await memberOn(browser, w.host, uniqueName("Nora"));
+    try {
+      await row(nora.page, w.voice.name).dblclick();
+      await expectInRoom(nora.page, w.voice.name);
+      const off = nora.page.locator(".channel-item-wrap", { has: row(nora.page, w.voice.name) }).locator(".voice-self-state");
+      await expect(listedIn(nora.page, w.voice.name, me)).toHaveCount(1);
+      await expect(off).toHaveCount(0);
+      await d.getByRole("button", { name: /^Mute mic/ }).first().click();
+      await expect(off).toHaveCount(1);
+      await d.getByRole("button", { name: /^Unmute mic/ }).first().click();
+      await expect(off).toHaveCount(0);
+    } finally {
+      await nora.context.close();
+    }
     await d.keyboard.press("Control+k");
     await expect(d.locator(".global-search-input")).toBeVisible();
     await d.keyboard.press("Escape");
