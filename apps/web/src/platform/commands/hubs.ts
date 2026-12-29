@@ -443,7 +443,13 @@ export async function reauthorizeHub(
   // A room on this socket ends with it. The SDK is reconnecting already and
   // joins the room again.
   if (roomIsOn(s.hub_url) && s.ws?.isRetrying()) return;
-  const { token, scope, canonicalPubkey } = await loginToHub(client);
+  const { token, scope, canonicalPubkey } = await loginToHub(client).catch((e: unknown) => {
+    // Silent since the start, and now it answers no: say that instead.
+    const refusal = e instanceof HubApiError ? classifyHubRefusal(e.status, e.message) : null;
+    const now = getSession(hub_id);
+    if (refusal && now?.token === "") setSession(hub_id, { ...now, refusal });
+    throw e;
+  });
   // Removed while it was signing in.
   if (!getSession(hub_id)) return;
 

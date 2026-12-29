@@ -1,7 +1,7 @@
 import type { SettingsTab } from "@components/settings/SettingsPage";
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { confirmVisit, canOpenHubAdmin, countsToShow, withShown, useConfirm, useUnreadCounts, useNoticeToast, NoticeToast, ClockIcon, HubRefusedPanel, HubUnreachablePanel, AdmissionChallenge, ApplicationPanel, ApplicationPreview } from "@wavvon/ui";
+import { confirmVisit, canOpenHubAdmin, countsToShow, withShown, useConfirm, useUnreadCounts, useNoticeToast, useNameOf, NoticeToast, ClockIcon, HubRefusedPanel, HubUnreachablePanel, AdmissionChallenge, ApplicationPanel, ApplicationPreview } from "@wavvon/ui";
 import { useNotificationPrefs } from "./hooks/useNotificationPrefs";
 import { useRemoveHubConfirm } from "./hooks/useRemoveHubConfirm";
 import { useTypingIndicators } from "./hooks/useTypingIndicators";
@@ -1069,10 +1069,7 @@ export default function App({ initialView }: AppProps = {}) {
     describe: (s) => ({ title: t("activity.away.title"), body: t("activity.away.body", { ...s }) }),
     onOpenActivity: activity.openPanel,
   });
-  // A room of an ally holds people who are no members of ours.
-  const whisperName = (pk: string) => users.find((u) => u.public_key === pk)?.display_name
-    || Object.values(voice.voicePartByChannel).flat().find((p) => p.public_key === pk)?.display_name
-    || pk.slice(0, 8);
+  const whisperName = useNameOf(users, voice.voicePartByChannel);
   // An ally's room is entered from a hub of ours: that one shows we are in voice.
   const voiceHub = hubs.find((h) => (voice.voiceVisitFrom ? h.hub_id === voice.voiceVisitFrom : h.hub_url === voice.voiceHubUrl)) ?? null;
 

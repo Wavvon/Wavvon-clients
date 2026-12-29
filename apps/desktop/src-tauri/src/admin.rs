@@ -125,9 +125,15 @@ pub(crate) async fn get_me(state: State<'_, AppState>) -> Result<Value, String> 
 // ---------------------------------------------------------------------------
 
 #[tauri::command]
-pub(crate) async fn get_hub_branding(state: State<'_, AppState>) -> Result<HubBranding, String> {
-    let hub_id = state.active_hub.lock().unwrap().clone();
-    let hub = active_api(&state)?;
+pub(crate) async fn get_hub_branding(
+    hub_id: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<HubBranding, String> {
+    let hub_id = hub_id.or_else(|| state.active_hub.lock().unwrap().clone());
+    let hub = hub_id
+        .as_ref()
+        .and_then(|id| state.hubs.lock().unwrap().get(id).map(|s| s.api()))
+        .ok_or("Hub not connected")?;
     let info: InfoResponse = hub
         .op_ok(|api| async move { api.get_info().send().await })
         .await?

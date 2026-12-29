@@ -451,12 +451,6 @@
   "forum.detail.unlock": {
     "note": "Button that allows replies to a forum post again (moderators only)."
   },
-  "forum.detail.via": {
-    "note": "Mark after the author of a forum post written from an allied hub.",
-    "placeholders": {
-      "hub": "short form of the key of the author's hub"
-    }
-  },
   "forum.list.all_tags": {
     "note": "Filter option that shows posts with any tag."
   },

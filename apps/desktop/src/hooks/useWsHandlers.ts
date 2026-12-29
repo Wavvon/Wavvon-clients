@@ -59,7 +59,7 @@ export interface WsHandlersParams {
   /// The hub's channel list changed (`channels_updated`).
   onChannelsChanged: () => void;
   /// Hub branding/settings changed (`hub_updated`) — name, icon, timezone.
-  onHubBrandingChanged: () => void;
+  onHubBrandingChanged: (hubId: string) => void;
   /// Roles changed (`roles_updated`): the list, or who holds one.
   onRolesChanged: () => void;
   /// A `soundboard_played` payload, forwarded raw to the shared chip hook.
@@ -190,8 +190,7 @@ export function useWsHandlers({
       // soundboard attribution while web handled all four.
       scope.add(
         listen<{ hub_id: string }>("hub-updated", (event) => {
-          if (event.payload.hub_id !== activeHubIdRef.current) return;
-          onHubBrandingChanged();
+          onHubBrandingChanged(event.payload.hub_id);
         })
       );
 

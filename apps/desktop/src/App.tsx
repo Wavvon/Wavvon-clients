@@ -29,7 +29,7 @@ import { useKeybindings, formatBinding, KEYBINDS_SETTING, type KeybindStorage } 
 import { useSavedList } from "./hooks/useSavedList";
 import { PendingApplication } from "./components/PendingApplication";
 import { AppLaunchCard, DiscoverPage, Lobby, type CreateEventPayload, type HubEvent, type Poll, ClockIcon, HubRefusedPanel, HubUnreachablePanel, SettingsModal } from "@wavvon/ui";
-import { useConfirm, useNoticeToast, useVoiceKickedUx, NoticeToast, VoiceMoveMenu, VoiceMoveToast, VoiceMovePromptModal, SearchBar, homeHubMissing, identityNeedsAttention, moveChannelOptions } from "@wavvon/ui";
+import { useConfirm, useNoticeToast, useNameOf, useVoiceKickedUx, NoticeToast, VoiceMoveMenu, VoiceMoveToast, VoiceMovePromptModal, SearchBar, homeHubMissing, identityNeedsAttention, moveChannelOptions } from "@wavvon/ui";
 import { visitorHubUrl, useVoiceMoveUx, usePresenceStatus, useHubSetupWizardGate, useSoundboardChips } from "@wavvon/ui";
 import { WhisperToasts, ActivityPanel, useActivity, useAwaySummary, AwaySummaryNotice, folderOf, whisperActivity, type HubNotification, type MentionRole, type RoleInfo } from "@wavvon/ui";
 import type { GlobalSearchResult } from "@wavvon/ui";
@@ -956,10 +956,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     describe: (s) => ({ title: t("activity.away.title"), body: t("activity.away.body", { ...s }) }),
     onOpenActivity: activity.openPanel,
   });
-  // A room of an ally holds people who are no members of ours.
-  const whisperName = (pk: string) => users.find((u) => u.public_key === pk)?.display_name
-    || Object.values(voice.voicePartByChannel).flat().find((p) => p.public_key === pk)?.display_name
-    || pk.slice(0, 8);
+  const whisperName = useNameOf(users, voice.voicePartByChannel);
   // An ally's room is entered from a hub of ours: that one shows we are in voice.
   const voiceHub = hubs.find((h) => h.hub_id === (voice.voiceVisitFrom ?? voice.voiceHubId)) ?? null;
 
@@ -1057,10 +1054,10 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
     onRolesChanged: () => {
       void invoke<MeInfo>("get_me").then((me) => setMyRoles(me.roles)).catch(() => {});
     },
-    onHubBrandingChanged: () => {
-      invoke<{ timezone?: string | null }>("get_hub_branding")
+    onHubBrandingChanged: (hubId) => {
+      invoke<{ timezone?: string | null }>("get_hub_branding", { hubId })
         .then((b) => {
-          setActiveHubTimezone(b.timezone ?? null);
+          if (hubId === activeHubIdRef.current) setActiveHubTimezone(b.timezone ?? null);
           // The shell has taken the hub's new name and icon from that answer.
           return invoke<Hub[]>("list_hubs").then(setHubs);
         })
@@ -1698,7 +1695,7 @@ function App({ accountId, onboardingExit }: { accountId: string | null; onboardi
               noticeByHub={noticeByHub}
               mentionsByChannel={unreadCounts.mentionsByChannel}
               unreadDmCount={view === "dms" ? 0 : Object.keys(unreadDms).length}
-              pingByHub={{ ...pingByHub, ...Object.fromEntries(awayHubs.away.map((u) => [u.hub_id, null])) }}
+              pingByHub={{ ...pingByHub, ...Object.fromEntries(awayHubs.away.filter((u) => !u.refused).map((u) => [u.hub_id, null])) }}
               hubNotifyMode={hubNotifyMode}
               lobbyHubIds={lobbyHubIds}
               voiceHubId={voiceHub?.hub_id ?? null}

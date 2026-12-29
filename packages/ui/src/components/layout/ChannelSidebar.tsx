@@ -539,7 +539,7 @@ export function ChannelSidebar({
 
   /** What only the hub that owns the channel may do is shown, disabled. */
   function ownerOnly(c: Channel, what: "owner_only" | "settings_owner_only"): string | undefined {
-    return c.allied ? t(`alliance.channel.${what}`, { hub: c.allied.hub_name }) : undefined;
+    return c.allied ? t(what === "owner_only" ? "alliance.channel.owner_only" : "alliance.channel.settings_owner_only", { hub: c.allied.hub_name }) : undefined;
   }
 
   /** `index` is the row's place among all of them, for the arrow keys. */

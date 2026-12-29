@@ -474,7 +474,6 @@
   "forum.detail.sending": "Wird gesendet…",
   "forum.detail.unlock": "Entsperren",
   "forum.detail.unpin": "Lospinnen",
-  "forum.detail.via": "· über {hub}",
   "forum.list.all_tags": "Alle",
   "forum.list.empty": "Noch keine Beiträge. Sei der Erste!",
   "forum.list.load_more": "Mehr laden",

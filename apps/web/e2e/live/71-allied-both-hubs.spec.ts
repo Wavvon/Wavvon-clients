@@ -335,3 +335,27 @@ test("a slow hub removed while it is signing in stays removed", async ({ browser
     await eli.context.close();
   }
 });
+
+test("a silent hub that then answers no says it let the person go", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const w = WORLD!;
+  const benName = uniqueName("Ben");
+  const ben = await memberOn(browser, w.third, benName);
+  const p = ben.page;
+  const silent = `${w.third.url}/**`;
+  try {
+    await alsoJoins(p, w.host);
+    await ben.context.route(silent, () => {});
+    await p.reload();
+    await openHub(p, w.third.url);
+    await expect(p.getByRole("heading", { name: `${w.third.name} is not answering` })).toBeVisible({ timeout: 10_000 });
+    await expel(benName);
+    await ben.context.unroute(silent);
+    await p.getByRole("button", { name: "Retry" }).click();
+    await expect(p.getByText("This hub hasn't admitted you")).toBeVisible({ timeout: 60_000 });
+    await p.locator(".top-bar-hubs:visible").click();
+    await expect(p.locator(".hub-drawer-open", { hasText: w.third.name })).not.toContainText("Not answering");
+  } finally {
+    await ben.context.close();
+  }
+});

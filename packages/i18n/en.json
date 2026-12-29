@@ -474,7 +474,6 @@
   "forum.detail.sending": "Sending…",
   "forum.detail.unlock": "Unlock",
   "forum.detail.unpin": "Unpin",
-  "forum.detail.via": "· via {hub}",
   "forum.list.all_tags": "All",
   "forum.list.empty": "No posts yet. Be the first!",
   "forum.list.load_more": "Load more",
