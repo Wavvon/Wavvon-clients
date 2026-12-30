@@ -47,7 +47,8 @@ export interface PolicyReview {
   /** The home hub that could complete a recovery by itself. */
   hubAlone: string | null;
   /** Proving every guardian ends the master's cancel. */
-  locks: boolean;
+  /** Null when it could not be worked out. */
+  locks: boolean | null;
 }
 
 /** A home hub that offers the hub-admin guardian, and its admins' own words
@@ -91,6 +92,18 @@ export interface RecoverySetupActions {
 
 type Step = "hubs" | "simple" | "guardians" | "threshold" | "wait" | "review";
 
+/** How far the enrolment of one guardian has got. */
+interface EnrolProgress {
+  phrase?: { factorId: string; words: string[] };
+  checking?: boolean;
+  totp?: { factorId: string; otpauthUri: string; secret: string };
+  totpDone?: boolean;
+  passkey?: string;
+  registered?: string[];
+  /** Proven, and waiting for the place it is kept in. */
+  ready?: Omit<DraftGuardian, "place" | "label">;
+}
+
 /** Where an unsigned setup stands, to go on from it. */
 export interface SetupState {
   step: Step;
@@ -100,6 +113,9 @@ export interface SetupState {
   guardians: DraftGuardian[];
   threshold: number | null;
   waitDays: number | null;
+  /** The guardian being added. */
+  enrolling: GuardianKind | null;
+  progress: EnrolProgress;
 }
 
 const STEP_KEY = {
@@ -209,7 +225,16 @@ export function RecoverySetupWizard({ identityId, deviceLabel, joined, homeHubs,
   const [waitDays, setWaitDays] = useState<number | null>(resume ? resume.waitDays : policy?.waitDays ?? null);
   const k = strong ? threshold : 1;
   const days = waitDays ?? (strong ? null : SIMPLE_WAIT_DAYS);
-  const [enrolling, setEnrolling] = useState<GuardianKind | null>(resume ? null : openKind ?? null);
+  const [enrolling, setEnrolling] = useState<GuardianKind | null>(resume ? resume.enrolling : openKind ?? null);
+  const [progress, setProgress] = useState<EnrolProgress>(resume?.progress ?? {});
+  const [attempt, setAttempt] = useState(0);
+  const advance = (next: EnrolProgress) => setProgress((p) => ({ ...p, ...next }));
+  function enrol(kind: GuardianKind | null, extend: DraftGuardian | null = null) {
+    setProgress({});
+    setAttempt((n) => n + 1);
+    setEnrolling(kind);
+    setExtending(extend);
+  }
   // A passkey guardian being registered on home hubs added since it was made.
   const [extending, setExtending] = useState<DraftGuardian | null>(() => (extend && !resume ? guardians.find((g) => g.factorId === extend) ?? null : null));
   const [busy, setBusy] = useState(false);
@@ -233,7 +258,7 @@ export function RecoverySetupWizard({ identityId, deviceLabel, joined, homeHubs,
     setReview(null);
     if (!reviewing || k === null || days === null) return;
     let stale = false;
-    actions.review(guardians, k, days).then((r) => { if (!stale) setReview(r); }, (e) => { if (!stale) setReview({ refusal: errText(e), samePlace: [], hubAlone: null, locks: true }); });
+    actions.review(guardians, k, days).then((r) => { if (!stale) setReview(r); }, (e) => { if (!stale) setReview({ refusal: errText(e), samePlace: [], hubAlone: null, locks: null }); });
     return () => { stale = true; };
   }, [reviewing, savedHubs, guardians, k, days]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -255,12 +280,13 @@ export function RecoverySetupWizard({ identityId, deviceLabel, joined, homeHubs,
     waitDays: policy?.waitDays ?? null,
   }));
   const [extended, setExtended] = useState(false);
-  const unsigned = !!resume || extended || guardians.map((g) => g.factorId).join() !== signed.guardians || (!!policy && (k !== signed.threshold || days !== signed.waitDays));
+  const started = !!enrolling && Object.keys(progress).length > 0;
+  const unsigned = !!resume || extended || started || guardians.map((g) => g.factorId).join() !== signed.guardians || (!!policy && (k !== signed.threshold || days !== signed.waitDays));
   const report = useRef(onState);
   report.current = onState;
   useEffect(() => {
-    report.current?.(unsigned ? { step, strong, hubs, guardians, threshold, waitDays } : null);
-  }, [unsigned, step, strong, hubs, guardians, threshold, waitDays]);
+    report.current?.(unsigned ? { step, strong, hubs, guardians, threshold, waitDays, enrolling: started ? enrolling : null, progress: started ? progress : {} } : null);
+  }, [unsigned, step, strong, hubs, guardians, threshold, waitDays, started, enrolling, progress]);
 
   const chooser: Step = strong ? "guardians" : "simple";
   function goStrong(on: boolean) {
@@ -304,7 +330,7 @@ export function RecoverySetupWizard({ identityId, deviceLabel, joined, homeHubs,
 
   function added(g: DraftGuardian) {
     setGuardians((list) => [...list.filter((x) => x.factorId !== g.factorId), { ...g, addedAt: g.addedAt ?? Math.floor(Date.now() / 1000) }]);
-    setEnrolling(null);
+    enrol(null);
   }
 
   useEffect(() => {
@@ -355,11 +381,11 @@ export function RecoverySetupWizard({ identityId, deviceLabel, joined, homeHubs,
             </span>
             <span className="st-actions">
               {g.kind === "passkey" && g.passkeyHubs && savedHubs.some((h) => !g.passkeyHubs!.includes(h)) && (
-                <button type="button" className="btn-small" disabled={!!enrolling || !!extending} onClick={() => setExtending(g)}>
+                <button type="button" className="btn-small" disabled={!!enrolling || !!extending} onClick={() => enrol(null, g)}>
                   {t("identity.wizard.passkey.extend")}
                 </button>
               )}
-              <button type="button" className="btn-small" onClick={() => { setGuardians(guardians.filter((x) => x.factorId !== g.factorId)); setEnrolling(g.kind); }}>
+              <button type="button" className="btn-small" onClick={() => { setGuardians(guardians.filter((x) => x.factorId !== g.factorId)); enrol(g.kind); }}>
                 {t("identity.guardian.replace")}
               </button>
               <button type="button" className="btn-small" onClick={() => setGuardians(guardians.filter((x) => x.factorId !== g.factorId))}>
@@ -373,6 +399,7 @@ export function RecoverySetupWizard({ identityId, deviceLabel, joined, homeHubs,
 
   const enrolPanel = extending ? (
       <EnrolGuardian
+        key={attempt}
         deviceLabel={deviceLabel}
         kind="passkey"
         identityId={identityId}
@@ -380,11 +407,14 @@ export function RecoverySetupWizard({ identityId, deviceLabel, joined, homeHubs,
         adminOffered={[]}
         actions={actions}
         extend={extending}
-        onAdded={(g) => { added(g); setExtending(null); setExtended(true); }}
-        onCancel={() => setExtending(null)}
+        progress={progress}
+        onProgress={advance}
+        onAdded={(g) => { added(g); setExtended(true); }}
+        onCancel={() => enrol(null)}
       />
     ) : enrolling ? (
       <EnrolGuardian
+        key={attempt}
         deviceLabel={deviceLabel}
         kind={enrolling}
         identityId={identityId}
@@ -393,8 +423,10 @@ export function RecoverySetupWizard({ identityId, deviceLabel, joined, homeHubs,
         friendsInPolicy={guardians.flatMap((g) => (g.kind === "friend" && g.friendId ? [g.friendId] : []))}
         actions={actions}
         noPlace={!strong}
+        progress={progress}
+        onProgress={advance}
         onAdded={added}
-        onCancel={() => setEnrolling(null)}
+        onCancel={() => enrol(null)}
       />
     ) : (
       <div className="recovery-kind-cards">
@@ -405,7 +437,7 @@ export function RecoverySetupWizard({ identityId, deviceLabel, joined, homeHubs,
             : kind === "phrase" && guardians.some((g) => g.kind === "phrase") ? t("identity.wizard.phrase.one")
             : null;
           return (
-            <button key={kind} type="button" className="recovery-kind-card" disabled={!!reason} onClick={() => setEnrolling(kind)}>
+            <button key={kind} type="button" className="recovery-kind-card" disabled={!!reason} onClick={() => enrol(kind)}>
               <strong>{t(CARD_KEY[kind].title)}</strong>
             {!strong && kind === "passkey" && <span className="recovery-kind-tag">{t("identity.wizard.simple.recommended")}</span>}
               <span className="muted">{reason ?? t(!strong && kind === "passkey" ? "identity.wizard.simple.passkey" : CARD_KEY[kind].body)}</span>
@@ -419,7 +451,7 @@ export function RecoverySetupWizard({ identityId, deviceLabel, joined, homeHubs,
     <>
       {review?.hubAlone && <p className="identity-warning-text">{t("identity.wizard.warn.hub_alone", { hub: review.hubAlone, days: days ?? 1 })}</p>}
       {guardians.length === 1 && <p className="identity-warning-text">{t("identity.wizard.warn.single")}</p>}
-      {review && !review.locks && <p className="identity-warning-text">{t("identity.wizard.warn.never_locks")}</p>}
+      {review?.locks === false && <p className="identity-warning-text">{t("identity.wizard.warn.never_locks")}</p>}
       {review?.locks && k === guardians.length && <p className="identity-warning-text">{t("identity.wizard.threshold.all")}</p>}
       {review?.samePlace.map((w) => (
         <p key={w.place} className="identity-warning-text">
@@ -703,6 +735,8 @@ interface EnrolProps {
   actions: RecoverySetupActions;
   onAdded: (g: DraftGuardian) => void;
   onCancel: () => void;
+  progress: EnrolProgress;
+  onProgress: (next: EnrolProgress) => void;
   /** The only guardian: where it is kept warns of nothing, so it is not asked. */
   noPlace?: boolean;
   /** A passkey guardian already in the policy, registered on the home hubs it does not cover yet. */
@@ -723,25 +757,16 @@ function EnrolGuardian(props: EnrolProps) {
   return <EnrolOwn {...props} />;
 }
 
-function EnrolOwn({ kind, identityId, deviceLabel, homeHubs, adminOffered, actions, onAdded, onCancel, extend, noPlace }: EnrolProps) {
+function EnrolOwn({ kind, identityId, deviceLabel, homeHubs, adminOffered, actions, onAdded, onCancel, progress, onProgress, extend, noPlace }: EnrolProps) {
   const { t } = useTranslation();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [ready, setReadyState] = useState<Omit<DraftGuardian, "place" | "label"> | null>(null);
-  const setReady = (g: Omit<DraftGuardian, "place" | "label">) => (noPlace ? onAdded(g) : setReadyState(g));
+  const { phrase, checking, totp, totpDone, passkey, ready, registered = extend?.passkeyHubs ?? [] } = progress;
+  const setReady = (g: Omit<DraftGuardian, "place" | "label">) => (noPlace ? onAdded(g) : onProgress({ ready: g }));
 
-  // phrase
-  const [phrase, setPhrase] = useState<{ factorId: string; words: string[] } | null>(null);
-  const [checking, setChecking] = useState(false);
   const asked = useMemo(() => (phrase ? pickThree(phrase.words.length) : []), [phrase]);
   const [typed, setTyped] = useState<string[]>(["", "", ""]);
-  // totp
-  const [totp, setTotp] = useState<{ factorId: string; otpauthUri: string; secret: string } | null>(null);
   const [code, setCode] = useState("");
-  const [totpDone, setTotpDone] = useState(false);
-  // passkey
-  const [passkey, setPasskey] = useState<string | null>(null);
-  const [registered, setRegistered] = useState<string[]>(extend?.passkeyHubs ?? []);
 
   /** Runs one step with the busy flag and the error line; false when it failed. */
   function run(f: Task) {
@@ -757,10 +782,11 @@ function EnrolOwn({ kind, identityId, deviceLabel, homeHubs, adminOffered, actio
 
 
   useEffect(() => {
-    if (kind === "phrase") void run(async () => setPhrase(await actions.newPhrase()));
-    if (kind === "totp") void run(async () => setTotp(await actions.enrolTotp()));
-    if (kind === "passkey" && extend) void run(async () => { await actions.extendPasskey(extend.factorId); setPasskey(extend.factorId); });
-    else if (kind === "passkey") void run(async () => setPasskey(await actions.startPasskey()));
+    if (Object.keys(progress).length) return;
+    if (kind === "phrase") void run(async () => onProgress({ phrase: await actions.newPhrase() }));
+    if (kind === "totp") void run(async () => onProgress({ totp: await actions.enrolTotp() }));
+    if (kind === "passkey" && extend) void run(async () => { await actions.extendPasskey(extend.factorId); onProgress({ passkey: extend.factorId }); });
+    else if (kind === "passkey") void run(async () => onProgress({ passkey: await actions.startPasskey() }));
   }, [kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (ready) {
@@ -784,7 +810,7 @@ function EnrolOwn({ kind, identityId, deviceLabel, homeHubs, adminOffered, actio
           </ul>
           <div className="st-actions">
             <button type="button" className="btn-small" onClick={onCancel}>{t("modal.cancel")}</button>
-            <button type="button" className="btn-small btn-primary" onClick={() => setChecking(true)}>{t("identity.wizard.phrase.written")}</button>
+            <button type="button" className="btn-small btn-primary" onClick={() => onProgress({ checking: true })}>{t("identity.wizard.phrase.written")}</button>
           </div>
         </>
       )}
@@ -804,7 +830,7 @@ function EnrolOwn({ kind, identityId, deviceLabel, homeHubs, adminOffered, actio
             </label>
           ))}
           <div className="st-actions">
-            <button type="button" className="btn-small" onClick={() => setChecking(false)}>{t("identity.wizard.back")}</button>
+            <button type="button" className="btn-small" onClick={() => onProgress({ checking: false })}>{t("identity.wizard.back")}</button>
             <button
               type="button"
               className="btn-small btn-primary"
@@ -838,7 +864,7 @@ function EnrolOwn({ kind, identityId, deviceLabel, homeHubs, adminOffered, actio
               type="button"
               className="btn-small btn-primary"
               disabled={busy || code.length !== 6}
-              onClick={() => void run(async () => { await actions.confirmTotp(totp.factorId, code); setTotpDone(true); })}
+              onClick={() => void run(async () => { await actions.confirmTotp(totp.factorId, code); onProgress({ totpDone: true }); })}
             >
               {t("identity.wizard.totp.confirm")}
             </button>
@@ -876,7 +902,7 @@ function EnrolOwn({ kind, identityId, deviceLabel, homeHubs, adminOffered, actio
               disabled={busy}
               onClick={() => void run(async () => {
                 const fresh = await actions.passkeyHubs(passkey);
-                setRegistered([...new Set([...(extend?.passkeyHubs ?? []), ...fresh])]);
+                onProgress({ registered: [...new Set([...(extend?.passkeyHubs ?? []), ...fresh])] });
               })}
             >
               {t("identity.wizard.passkey.check")}

@@ -28,7 +28,7 @@ test("an authenticator that is not kept leaves the hub", async ({ browser }) => 
     await page.getByRole("menu").getByRole("menuitem", { name: "Profile", exact: true }).click();
     await openSettingsSection(page, "Identity & recovery");
     const wizard = page.getByRole("dialog", { name: "Set up recovery" });
-    const enrol = async (p: Page) => {
+    const enrol = async (p: Page, leave = false) => {
       await p.getByRole("button", { name: "Set up recovery" }).first().click();
       await wizard.getByRole("button", { name: /^Authenticator app/ }).click();
       const next = wizard.locator(".recovery-enrol").getByRole("button", { name: "Next" });
@@ -39,6 +39,11 @@ test("an authenticator that is not kept leaves the hub", async ({ browser }) => 
         await wizard.getByRole("button", { name: "Check code", exact: true }).click({ timeout: 2000 });
         await expect(next).toBeVisible({ timeout: 2000 });
       }).toPass({ timeout: 15_000 });
+      if (leave) {
+        // Confirmed but not added yet: it is found again where it was.
+        await openSettingsSection(p, "Appearance");
+        await openSettingsSection(p, "Identity & recovery");
+      }
       await next.click();
       await expect(wizard.locator(".recovery-guardian-list li")).toHaveCount(1);
     };
@@ -55,7 +60,7 @@ test("an authenticator that is not kept leaves the hub", async ({ browser }) => 
     await expect.poll(held).toBe(0);
     await wizard.getByRole("button", { name: "Cancel" }).click();
 
-    await enrol(page);
+    await enrol(page, true);
     await wizard.getByRole("button", { name: "Sign and save" }).click();
     await expect(wizard).toHaveCount(0, { timeout: 30_000 });
     await expect(page.getByText(/1 of 1 guardians/)).toBeVisible();

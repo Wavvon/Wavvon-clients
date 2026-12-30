@@ -84,6 +84,24 @@ describe("a recovery setup left unsigned (Wavvon-clients#1236)", () => {
     expect(hasRecoveryDraft()).toBe(false);
   });
 
+  it("keeps a guardian that is being added, and forgets it once cancelled", async () => {
+    let made = 0;
+    const using = () => ({ ...actions(), newPhrase: async () => ({ factorId: `p${++made}`, words: Array.from({ length: 24 }, (_, i) => `w${made}-${i}`) }) }) as RecoverySetupActions;
+    await open("me", using());
+    await click(/^Set up recovery/);
+    await click(/^Recovery phrase/);
+    const words = document.querySelector(".recovery-phrase-words")!.textContent;
+    expect(hasRecoveryDraft()).toBe(true);
+    await act(async () => root.unmount());
+    await open("me", using());
+    expect(document.querySelector(".recovery-phrase-words")!.textContent).toBe(words);
+    expect(made).toBe(1);
+    await act(async () => document.querySelector<HTMLButtonElement>(".recovery-enrol .st-actions button")!.click());
+    expect(document.querySelector(".recovery-phrase-words")).toBeNull();
+    await click(/^Recovery phrase/);
+    expect(document.querySelector(".recovery-phrase-words")!.textContent).not.toBe(words);
+  });
+
   it("takes back the authenticators it does not keep", async () => {
     const dropped: string[][] = [];
     const using = {

@@ -100,6 +100,7 @@ setPolicyResender(async (hubs) => {
     const client = await clientOn(hub);
     if (client && friends.length) await putRecoveryFriends(client, keys.identityId, friends).catch(() => undefined);
   }
+  await copyTotpSecrets(policy, keys.identityId, await readOwnHomeHubs());
   // Only to the hubs that missed it.
   await toEveryHub(hubs, async (hub) => {
     await postControlChain(hub, keys.identityId, keys.controlChain, CALL);
@@ -138,6 +139,14 @@ async function homeHubKeys(identityId: string): Promise<PolicyHub[]> {
     if (!named) throw new Error(i18n.t("identity.wizard.error.hub_unreachable", { hub: norm(a.hubUrl) }));
     return { url: norm(a.hubUrl), hub_pubkey: named.hub_pubkey };
   });
+}
+
+/** Has the authenticator secrets of `policy` copied to the home hubs that lack
+ *  them, which would refuse the policy. */
+async function copyTotpSecrets(policy: RecoveryPolicy, identityId: string, hubs: string[]): Promise<void> {
+  for (const f of policy.factors.filter((x) => x.kind === "totp")) {
+    await onEveryClient(notDown(hubs), (c) => replicateRecoveryTotp(c, identityId, f.factor_id));
+  }
 }
 
 async function currentPolicy(identityId: string, hubs: string[]): Promise<RecoveryPolicy | null> {
@@ -306,11 +315,11 @@ export function recoverySetupActions(): RecoverySetupActions {
     dropTotps(kept) {
       for (const id of enrolled) {
         if (kept.includes(id)) continue;
-        // One that fails is tried again with the next; the hub drops it by itself after a day.
+        // Tried once: a hub drops by itself, after a day, one no policy names.
+        enrolled.delete(id);
         void (async () => {
           const keys = await ownKeys();
           await dropRecoveryTotp(await homeHubClient(), keys.identityId, id);
-          enrolled.delete(id);
         })().catch(() => undefined);
       }
     },
@@ -434,6 +443,8 @@ export function recoverySetupActions(): RecoverySetupActions {
       }
       saveGuardianNotes({ ...notes, ...next });
       await anchorRecoveryPolicy(keys, policy, up, CALL);
+      // With one down, the copying hub would wait on it: the resend does it later.
+      if (up.length === hubUrls.length) await copyTotpSecrets(policy, keys.identityId, up);
       const out = await toEveryHub(up, (hub) => putRecoveryPolicy(hub, policy, CALL));
       if (!out.accepted.length) throw out.failed[0]?.error ?? new Error("no home hub took the policy");
       rememberPolicySeq(policy.sequence);

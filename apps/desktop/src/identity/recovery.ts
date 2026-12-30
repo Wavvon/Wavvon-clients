@@ -79,8 +79,9 @@ export function recoverySetupActions(): RecoverySetupActions {
     dropTotps(kept) {
       for (const factorId of enrolled) {
         if (kept.includes(factorId)) continue;
-        // One that fails is tried again with the next; the hub drops it by itself after a day.
-        void invoke("recovery_drop_totp", { factorId }).then(() => enrolled.delete(factorId), () => undefined);
+        // Tried once: a hub drops by itself, after a day, one no policy names.
+        enrolled.delete(factorId);
+        void invoke("recovery_drop_totp", { factorId }).catch(() => undefined);
       }
     },
     async confirmTotp(factorId, code) {

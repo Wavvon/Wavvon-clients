@@ -298,6 +298,21 @@ pub(crate) async fn recovery_save_home_hubs(
     Ok(())
 }
 
+/// Has the authenticator secrets of `policy` copied to the home hubs that lack
+/// them, which would refuse the policy.
+async fn copy_totp_secrets(state: &AppState, policy: &RecoveryPolicy, id: &str, urls: &[String]) {
+    for f in policy.factors.iter().filter(|f| f.kind == FactorKind::Totp) {
+        for hub in urls {
+            let Some(client) = client_on(state, hub) else {
+                continue;
+            };
+            if let Some(Ok(_)) = bounded(replicate_recovery_totp(&client, id, &f.factor_id)).await {
+                break;
+            }
+        }
+    }
+}
+
 /// After the home hubs change: copy the authenticator secret to the new ones
 /// and sign the policy again over the new list.
 async fn follow_home_hubs(
@@ -312,18 +327,7 @@ async fn follow_home_hubs(
         // The secret is copied from the first home hub that answers: the first
         // in the list may be the one that is down.
         let urls = crate::identity_layer::answering_first(state, urls).await;
-        for f in policy.factors.iter().filter(|f| f.kind == FactorKind::Totp) {
-            for hub in &urls {
-                let Some(client) = client_on(state, hub) else {
-                    continue;
-                };
-                if let Some(Ok(_)) =
-                    bounded(replicate_recovery_totp(&client, id, &f.factor_id)).await
-                {
-                    break;
-                }
-            }
-        }
+        copy_totp_secrets(state, &policy, id, &urls).await;
         // The user may have signed a policy in the wizard meanwhile: that one
         // is newer than the one being followed and must not be replaced.
         if known_policy_seq(state).await > policy.sequence {
@@ -948,6 +952,10 @@ pub(crate) async fn recovery_sign(
     anchor_recovery_policy(&identity, &signed, &targets, None, &opts)
         .await
         .map_err(sdk_err)?;
+    // With one down, the copying hub would wait on it: the resend does it later.
+    if targets.len() == signed.home_hubs.len() {
+        copy_totp_secrets(&state, &signed, id, &targets).await;
+    }
     let (policy, opts) = (&signed, &opts);
     let fan = wavvon_sdk::to_every_hub(&targets, |hub| async move {
         put_recovery_policy(&hub, policy, opts).await
@@ -1011,6 +1019,8 @@ pub(crate) async fn recovery_resend_policy(
             let _ = bounded(put_recovery_friends(&client, &id, &friends)).await;
         }
     }
+    let answering = crate::identity_layer::not_down(&home);
+    copy_totp_secrets(&state, &p, &id, &answering).await;
     // The policy as signed, to the hubs named and nowhere else.
     let opts = sign_opts(&state);
     // After the control chain that carries it.
