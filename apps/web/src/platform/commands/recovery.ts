@@ -432,6 +432,8 @@ export function recoverySetupActions(): RecoverySetupActions {
       const policy = keys.signRecoveryPolicy({ ...b, issued_at: Math.floor(Date.now() / 1000) });
       const hubUrls = policy.home_hubs.map((h) => h.url);
       const up = notDown(hubUrls);
+      // With one down, the copying hub would wait on it: the resend does it later.
+      if (up.length === hubUrls.length) await copyTotpSecrets(policy, keys.identityId, up);
       // What a home hub that misses it needs once it is back: the friend table
       // and this very policy (#1061). Kept first: the page may close from here on.
       keepPolicy(policy, friends);
@@ -443,8 +445,6 @@ export function recoverySetupActions(): RecoverySetupActions {
       }
       saveGuardianNotes({ ...notes, ...next });
       await anchorRecoveryPolicy(keys, policy, up, CALL);
-      // With one down, the copying hub would wait on it: the resend does it later.
-      if (up.length === hubUrls.length) await copyTotpSecrets(policy, keys.identityId, up);
       const out = await toEveryHub(up, (hub) => putRecoveryPolicy(hub, policy, CALL));
       if (!out.accepted.length) throw out.failed[0]?.error ?? new Error("no home hub took the policy");
       rememberPolicySeq(policy.sequence);

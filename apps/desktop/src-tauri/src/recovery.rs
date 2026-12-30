@@ -947,15 +947,15 @@ pub(crate) async fn recovery_sign(
             .collect::<Vec<_>>(),
     );
     let opts = sign_opts(&state);
+    // With one down, the copying hub would wait on it: the resend does it later.
+    if targets.len() == signed.home_hubs.len() {
+        copy_totp_secrets(&state, &signed, id, &targets).await;
+    }
     // Kept first: the app may close before a hub takes it.
     keep_policy(&signed)?;
     anchor_recovery_policy(&identity, &signed, &targets, None, &opts)
         .await
         .map_err(sdk_err)?;
-    // With one down, the copying hub would wait on it: the resend does it later.
-    if targets.len() == signed.home_hubs.len() {
-        copy_totp_secrets(&state, &signed, id, &targets).await;
-    }
     let (policy, opts) = (&signed, &opts);
     let fan = wavvon_sdk::to_every_hub(&targets, |hub| async move {
         put_recovery_policy(&hub, policy, opts).await

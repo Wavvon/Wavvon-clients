@@ -115,6 +115,8 @@ export interface SetupState {
   waitDays: number | null;
   /** The guardian being added. */
   enrolling: GuardianKind | null;
+  /** The signed passkey being registered on more hubs. */
+  extending: DraftGuardian | null;
   progress: EnrolProgress;
 }
 
@@ -236,7 +238,7 @@ export function RecoverySetupWizard({ identityId, deviceLabel, joined, homeHubs,
     setExtending(extend);
   }
   // A passkey guardian being registered on home hubs added since it was made.
-  const [extending, setExtending] = useState<DraftGuardian | null>(() => (extend && !resume ? guardians.find((g) => g.factorId === extend) ?? null : null));
+  const [extending, setExtending] = useState<DraftGuardian | null>(() => (resume ? resume.extending : guardians.find((g) => g.factorId === extend) ?? null));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [review, setReview] = useState<PolicyReview | null>(null);
@@ -280,13 +282,13 @@ export function RecoverySetupWizard({ identityId, deviceLabel, joined, homeHubs,
     waitDays: policy?.waitDays ?? null,
   }));
   const [extended, setExtended] = useState(false);
-  const started = !!enrolling && Object.keys(progress).length > 0;
+  const started = (!!enrolling || !!extending) && Object.keys(progress).length > 0;
   const unsigned = !!resume || extended || started || guardians.map((g) => g.factorId).join() !== signed.guardians || (!!policy && (k !== signed.threshold || days !== signed.waitDays));
   const report = useRef(onState);
   report.current = onState;
   useEffect(() => {
-    report.current?.(unsigned ? { step, strong, hubs, guardians, threshold, waitDays, enrolling: started ? enrolling : null, progress: started ? progress : {} } : null);
-  }, [unsigned, step, strong, hubs, guardians, threshold, waitDays, started, enrolling, progress]);
+    report.current?.(unsigned ? { step, strong, hubs, guardians, threshold, waitDays, enrolling: started ? enrolling : null, extending: started ? extending : null, progress: started ? progress : {} } : null);
+  }, [unsigned, step, strong, hubs, guardians, threshold, waitDays, started, enrolling, extending, progress]);
 
   const chooser: Step = strong ? "guardians" : "simple";
   function goStrong(on: boolean) {
@@ -875,6 +877,7 @@ function EnrolOwn({ kind, identityId, deviceLabel, homeHubs, adminOffered, actio
         <>
           <p className="identity-warning-text">{t("identity.wizard.totp.replicated")}</p>
           <div className="st-actions">
+            <button type="button" className="btn-small" onClick={onCancel}>{t("modal.cancel")}</button>
             <button type="button" className="btn-small btn-primary" onClick={() => setReady({ factorId: totp.factorId, kind: "totp" })}>{t("identity.wizard.next")}</button>
           </div>
         </>

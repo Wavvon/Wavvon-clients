@@ -39,7 +39,7 @@ test("an unsigned recovery setup is found again, and leaving asks", async ({ bro
     await expect(wizard.locator(".recovery-guardian-list li")).toHaveCount(1);
 
     // Closing asks, from the button and from Escape, and keeps the setup.
-    const ask = page.getByRole("dialog", { name: "Recovery is not active yet" });
+    const ask = page.getByRole("dialog", { name: "Your recovery changes are not saved yet" });
     const settings = page.locator(".settings-modal");
     await page.locator(".settings-close-x").click();
     await ask.getByRole("button", { name: "Cancel" }).click();

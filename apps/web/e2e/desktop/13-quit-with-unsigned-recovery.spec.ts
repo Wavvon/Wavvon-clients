@@ -68,7 +68,7 @@ test.describe("quitting the desktop app with an unsigned recovery setup", () => 
     await openSettingsSection(d, "Identity & recovery");
     await expect(wizard.locator(".recovery-guardian-list li")).toHaveCount(1);
 
-    const ask = d.getByRole("dialog", { name: "Recovery is not active yet" });
+    const ask = d.getByRole("dialog", { name: "Your recovery changes are not saved yet" });
     closeWindow();
     await ask.getByRole("button", { name: "Cancel" }).click();
     await expect(ask).toHaveCount(0);
